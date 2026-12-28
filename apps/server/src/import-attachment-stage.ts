@@ -117,6 +117,7 @@ interface Stage {
   site: string;
   file: Promise<FileHandle>;
   members: Map<string, Member>;
+  /** Packed retained bytes between turns, plus reserved writes during a turn. */
   end: number;
   uploads: number;
   /** Uploads, previews and the import itself use the file one after another. */
@@ -126,6 +127,7 @@ interface Stage {
 }
 interface Store {
   stages: Map<string, Stage>;
+  /** Physical scratch reservations across stages, including active uploads. */
   bytes: number;
 }
 const stores = new WeakMap<Pool, Store>();
@@ -143,10 +145,14 @@ const memberKey = (path: string, zip: boolean) => JSON.stringify([zip, path]);
 function discard(store: Store, id: string, stage: Stage) {
   if (store.stages.get(id) !== stage) return;
   store.stages.delete(id);
-  store.bytes -= stage.end;
   clearTimeout(stage.timer);
   stage.ended.abort();
-  void stage.file.then((f) => f.close()).catch(() => {});
+  void stage.file
+    .then(async (f) => {
+      await f.close();
+      store.bytes -= stage.end;
+    })
+    .catch(() => {});
 }
 
 function owned(store: Store, actor: string, site: string, id: string): Stage {
@@ -190,6 +196,33 @@ function live(stage: Stage) {
   if (stage.ended.signal.aborted) throw new AttachmentFailure("gone");
 }
 
+async function readAt(file: FileHandle, data: Buffer, offset: number) {
+  for (let at = 0; at < data.length; ) {
+    const { bytesRead } = await file.read(
+      data,
+      at,
+      data.length - at,
+      offset + at,
+    );
+    if (!bytesRead) throw new AttachmentFailure("gone");
+    at += bytesRead;
+  }
+}
+
+async function writeAt(file: FileHandle, data: Uint8Array, offset: number) {
+  for (let at = 0; at < data.length; ) {
+    const { bytesWritten } = await file.write(
+      data,
+      at,
+      data.length - at,
+      offset + at,
+    );
+    if (!bytesWritten)
+      throw new Error("attachment scratch write made no progress");
+    at += bytesWritten;
+  }
+}
+
 function bytesOf(stage: Stage, { start, size }: Member): StagedFile {
   return {
     size,
@@ -197,18 +230,8 @@ function bytesOf(stage: Stage, { start, size }: Member): StagedFile {
       if (offset < 0 || length < 0 || offset + length > size)
         throw new RangeError("attachment range");
       live(stage);
-      const file = await stage.file;
       const data = Buffer.alloc(length);
-      for (let at = 0; at < length; ) {
-        const { bytesRead } = await file.read(
-          data,
-          at,
-          length - at,
-          start + offset + at,
-        );
-        if (!bytesRead) throw new AttachmentFailure("gone");
-        at += bytesRead;
-      }
+      await readAt(await stage.file, data, start + offset);
       return data;
     },
   };
@@ -254,12 +277,16 @@ async function inspectMember(
   }
 }
 
-/** Appends a request's bytes to the supply's file, and answers their size and checksum. */
+const blockBytes = 65536;
+
+/** Compare a retry against its own member before reserving any scratch bytes. */
 async function receive(
   store: Store,
   stage: Stage,
+  before: Member | undefined,
   request: Pick<Request, "body" | "signal">,
   maxBytes: number,
+  scratchBytes: number,
 ) {
   const file = await stage.file;
   const start = stage.end;
@@ -267,49 +294,118 @@ async function receive(
   const reader = request.body?.getReader();
   const stop = () => void reader?.cancel().catch(() => {});
   const ended = AbortSignal.any([request.signal, stage.ended.signal]);
+  const check = () => {
+    if (ended.aborted) throw new AttachmentFailure("gone");
+  };
+  let size = 0;
+  const prior = before?.sha256 === null ? undefined : before;
+  let comparing = prior !== undefined;
+  const block = Buffer.alloc(blockBytes);
+
+  function reserve(length: number) {
+    check();
+    if (store.bytes + length > scratchBytes)
+      throw new AttachmentFailure("full");
+    stage.end += length;
+    store.bytes += length;
+  }
+
+  // Until the first difference, the old member is the only copy of the prefix.
+  // Materialize it in the append area before storing any changed bytes.
+  async function copyPrefix() {
+    if (!prior) return;
+    reserve(size);
+    for (let at = 0; at < size; at += blockBytes) {
+      const bytes = block.subarray(0, Math.min(blockBytes, size - at));
+      await readAt(file, bytes, prior.start + at);
+      check();
+      await writeAt(file, bytes, start + at);
+      stage.timer.refresh();
+    }
+    comparing = false;
+  }
+
   if (ended.aborted) stop();
   ended.addEventListener("abort", stop, { once: true });
   try {
     while (reader) {
       const { value, done } = await reader.read();
-      live(stage);
+      check();
       if (done) break;
-      const at = stage.end;
-      if (
-        at + value.length - start > maxBytes ||
-        at + value.length > limits.expandedBytes
-      )
+      if (size + value.length > maxBytes)
         throw new AttachmentFailure("too_large");
-      if (store.bytes + value.length > heldBytes)
-        throw new AttachmentFailure("full");
-      stage.end += value.length;
-      store.bytes += value.length;
-      hash.update(value);
-      for (let written = 0; written < value.length; ) {
-        const { bytesWritten } = await file.write(
-          value,
-          written,
-          value.length - written,
-          at + written,
-        );
-        written += bytesWritten;
+      for (let at = 0; at < value.length; at += blockBytes) {
+        const part = value.subarray(at, at + blockBytes);
+        if (comparing && prior) {
+          const equal = block.subarray(0, part.length);
+          if (size + part.length <= prior.size) {
+            await readAt(file, equal, prior.start + size);
+            if (!equal.equals(part)) await copyPrefix();
+          } else await copyPrefix();
+        }
+        if (!comparing) {
+          reserve(part.length);
+          await writeAt(file, part, start + size);
+        }
+        size += part.length;
+        stage.timer.refresh();
       }
-      stage.timer.refresh();
+      hash.update(value);
     }
+    check();
+    if (comparing && size === prior?.size) return null;
+    if (comparing) await copyPrefix();
+    check();
+    return { start, size, sha256: hash.digest("hex") };
   } finally {
     ended.removeEventListener("abort", stop);
     reader?.releaseLock();
   }
-  if (request.signal.aborted) throw new AttachmentFailure("gone");
-  return { start, size: stage.end - start, sha256: hash.digest("hex") };
 }
 
-/** Takes back what the last upload wrote. */
+/** Release reserved bytes only once the file has actually shrunk. */
 async function rewind(store: Store, stage: Stage, start: number) {
+  if (stage.ended.signal.aborted || stage.end === start) return;
+  await (await stage.file).truncate(start);
   if (stage.ended.signal.aborted) return;
   store.bytes -= stage.end - start;
   stage.end = start;
-  await (await stage.file).truncate(start);
+}
+
+/** Pack retained ranges left in file order. The turn excludes all other
+ * reads/writes, and each block is read before any overlapping destination write.
+ * A failed move invalidates the supply. The file has no name to survive a crash.
+ */
+async function compact(store: Store, id: string, stage: Stage) {
+  const file = await stage.file;
+  const kept = [...stage.members.values()]
+    .filter(({ sha256, size }) => sha256 !== null && size > 0)
+    .sort((a, b) => a.start - b.start);
+  let end = 0;
+  try {
+    const block = Buffer.alloc(blockBytes);
+    for (const member of kept) {
+      if (member.start !== end) {
+        for (let at = 0; at < member.size; at += blockBytes) {
+          const bytes = block.subarray(
+            0,
+            Math.min(blockBytes, member.size - at),
+          );
+          await readAt(file, bytes, member.start + at);
+          live(stage);
+          await writeAt(file, bytes, end + at);
+          stage.timer.refresh();
+        }
+        member.start = end;
+      }
+      end += member.size;
+    }
+    live(stage);
+    await rewind(store, stage, end);
+  } catch (error) {
+    discard(store, id, stage);
+    throw error;
+  }
 }
 
 /**
@@ -324,6 +420,7 @@ export async function addAttachment(
   id: string,
   { path, zip, declared }: { path: string; zip: boolean; declared?: number },
   request: Pick<Request, "body" | "signal">,
+  budget = { supplyBytes: limits.expandedBytes, scratchBytes: heldBytes },
 ): Promise<ImportFileSent> {
   const maxFileBytes = await limitAt(pool, actor, site);
   if (
@@ -343,49 +440,68 @@ export async function addAttachment(
   try {
     return await inTurn(stage, async () => {
       const start = stage.end;
+      const key = memberKey(path, zip);
+      const before = stage.members.get(key);
+      const otherBytes = start - (before?.sha256 != null ? before.size : 0);
+      let max: number;
       try {
         const sent =
           declared === undefined
             ? await receive(
                 store,
                 stage,
+                before,
                 request,
-                zip ? limits.expandedBytes : maxFileBytes,
+                Math.min(
+                  zip ? budget.supplyBytes : maxFileBytes,
+                  budget.supplyBytes - otherBytes,
+                ),
+                budget.scratchBytes,
               )
             : { start, size: declared, sha256: null };
-        const max = await limitAt(pool, actor, site);
-        const key = memberKey(path, zip);
-        const before = stage.members.get(key);
-        if (before?.sha256 && before.sha256 === sent.sha256)
-          await rewind(store, stage, start);
-        else {
-          const member: Member = { path, zip, ...sent };
-          await inspectMember(stage, member, max);
-          let entries = 0,
-            names = 0,
-            bytes = 0;
-          const kept = new Map(stage.members).set(key, member);
-          for (const { inspected } of kept.values())
-            for (const file of inspected?.files ?? []) {
-              entries++;
-              names += Buffer.byteLength(file.path);
-              if ("digest" in file) bytes += file.size;
-            }
-          if (
-            entries > limits.entries ||
-            names > limits.metadataBytes ||
-            bytes > limits.expandedBytes
-          )
-            throw new AttachmentFailure("too_large");
-          live(stage);
-          stage.members.set(key, member);
-        }
-        return { max_file_bytes: max, send: false };
+        max = await limitAt(pool, actor, site);
+        live(stage);
+        if (request.signal.aborted) throw new AttachmentFailure("gone");
+        if (!sent) return { max_file_bytes: max, send: false };
+
+        const member: Member = { path, zip, ...sent };
+        await inspectMember(stage, member, max);
+        let entries = 0,
+          names = 0,
+          bytes = 0;
+        const kept = new Map(stage.members).set(key, member);
+        for (const { inspected } of kept.values())
+          for (const file of inspected?.files ?? []) {
+            entries++;
+            names += Buffer.byteLength(file.path);
+            if ("digest" in file) bytes += file.size;
+          }
+        if (
+          entries > limits.entries ||
+          names > limits.metadataBytes ||
+          bytes > limits.expandedBytes
+        )
+          throw new AttachmentFailure("too_large");
+        live(stage);
+        if (request.signal.aborted) throw new AttachmentFailure("gone");
+        stage.members.set(key, member);
       } catch (error) {
-        await rewind(store, stage, start);
+        try {
+          await rewind(store, stage, start);
+        } catch (truncateError) {
+          discard(store, id, stage);
+          throw truncateError;
+        }
         live(stage);
         throw error;
       }
+
+      // Validation and cancellation checks precede this commit. Finish packing
+      // even if the request disconnects now, just as after a successful PUT.
+      if (before?.sha256 != null && before.size)
+        await compact(store, id, stage);
+      live(stage);
+      return { max_file_bytes: max, send: false };
     });
   } finally {
     stage.uploads--;
@@ -406,8 +522,14 @@ export async function dropAttachments(
   const stage = owned(store, actor, site, id);
   if (files)
     await inTurn(stage, async () => {
-      for (const { path, zip } of files)
-        stage.members.delete(memberKey(path, zip));
+      let freed = false;
+      for (const { path, zip } of files) {
+        const key = memberKey(path, zip);
+        const member = stage.members.get(key);
+        if (member?.sha256 != null && member.size) freed = true;
+        stage.members.delete(key);
+      }
+      if (freed) await compact(store, id, stage);
     });
   if (!files || (!stage.uploads && !stage.members.size))
     discard(store, id, stage);
