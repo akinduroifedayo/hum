@@ -231,7 +231,9 @@ export function VerbatimText({
         style,
       ]}
     >
-      {children}
+      {/* Native tabs can have zero width. Spaces scale with the font and
+          keep values separate in selections and screen-reader text too. */}
+      {children.replaceAll("\t", "    ")}
     </Text>
   );
 }
