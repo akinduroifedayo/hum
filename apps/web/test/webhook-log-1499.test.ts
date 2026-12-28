@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WebhookInstall, WebhookLogRow } from "@hum/session";
+import { webhookEventGroups } from "../src/webhook-events.ts";
 import {
   createWebhookLogApi,
   type WebhookLogFilters,
@@ -8,6 +9,7 @@ import {
 } from "../src/webhooks/delivery/api.ts";
 import {
   allSkipped,
+  eventText,
   happenedText,
   initialWebhookLog,
   NO_WEBHOOK_FILTERS,
@@ -472,6 +474,41 @@ describe("webhook delivery log state", () => {
         { id: "w1", name: "Line board" },
         { id: "w2", name: "Old feed, removed" },
       ],
+    );
+  });
+});
+
+describe("a delivery's event", () => {
+  it("reads as the event picked for the webhook, not as the reader's own notice", () => {
+    for (const { kind, label } of webhookEventGroups().flatMap(
+      ({ events }) => events,
+    ))
+      assert.equal(eventText(kind), label, kind);
+  });
+
+  it("tells the approval events apart", () => {
+    assert.deepEqual(
+      [
+        "approval_waiting",
+        "approval_approved",
+        "approval_rejected",
+        "approval_reassigned",
+        "work_commented",
+      ].map(eventText),
+      [
+        "Work order waiting for approval",
+        "Work order approved",
+        "Work order approval rejected",
+        "Work order approval reassigned",
+        "Comment added to a work order",
+      ],
+    );
+  });
+
+  it("still names a test, a known event no longer offered and an unknown one", () => {
+    assert.deepEqual(
+      ["test", "approval_upgrade_summary", "from_a_newer_hum"].map(eventText),
+      ["Test", "Approvals waiting for me", "Event"],
     );
   });
 });

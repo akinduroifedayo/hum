@@ -1,6 +1,5 @@
 import {
   isNotificationKind,
-  notificationEventLabel,
   type WebhookInstall,
   type WebhookLog,
   type WebhookLogRow,
@@ -15,6 +14,7 @@ import {
   deliveryRecordKinds,
 } from "../../delivery-log-api.ts";
 import type { IconId } from "../../shell-model.ts";
+import { webhookEventLabel } from "../../webhook-events.ts";
 import {
   type WebhookLogFilters,
   type WebhookState,
@@ -70,7 +70,7 @@ export function toggleResult(
 export function eventText(event: string): string {
   if (event === "test") return words.testEvent();
   return isNotificationKind(event)
-    ? notificationEventLabel(event)
+    ? webhookEventLabel(event)
     : words.unknownEvent();
 }
 
