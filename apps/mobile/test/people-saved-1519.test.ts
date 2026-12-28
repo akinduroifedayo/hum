@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it, type TestContext } from "node:test";
-import { humMarkTiles, type SessionLoss, type SessionView } from "@hum/session";
+import {
+  humMarkAt,
+  humMarkTiles,
+  type SessionLoss,
+  type SessionView,
+} from "@hum/session";
 import ts from "typescript";
 import type { Answer, PhoneSignIn } from "../src/auth/api.ts";
 import * as authCopy from "../src/auth/copy.ts";
@@ -17,7 +22,7 @@ import { newPeopleMemory } from "../src/people/model.ts";
 import { peopleShelf } from "../src/people/saved.ts";
 import { header as shellCopy } from "../src/shell/copy.ts";
 import { refused } from "../src/sites/copy.ts";
-import { mountPart } from "./draw-part.ts";
+import { mountPart, styleOf } from "./draw-part.ts";
 import { said } from "./phone-people-sites-1361-draw.ts";
 import {
   after,
@@ -950,7 +955,7 @@ function appOwner(
   const focused: unknown[] = [];
   const app = mountPart("../App.tsx", "App", {
     platform,
-    more: ["auth/ui.tsx"],
+    more: ["auth/ui.tsx", "shell/mark.tsx"],
     extra: {
       ...machine,
       newProfile,
@@ -969,7 +974,9 @@ function appOwner(
         return props.children;
       },
       Screen: "View",
-      HumMarkTile: () => h("View", {}),
+      Svg: "View",
+      Path: "View",
+      humMarkAt,
       look,
       signIn: authCopy.signIn,
       shellCopy,
@@ -1693,8 +1700,11 @@ for (const platform of ["ios", "android"] as const)
       assert.equal((await shown()).screen, checking);
 
       // One busy status, inside the provider the signed-in screens took away.
+      // The mark is drawn but is no stop: VoiceOver's focus stayed on it.
+      const { tile } = humMarkTiles.auth[platform];
+      assert.ok(app.parts.some((part) => styleOf(part).width === tile));
       const [status, ...more] = app.parts.filter(
-        ({ props }) => props.accessibilityLabel,
+        ({ props }) => props.accessible || props.accessibilityLabel,
       );
       assert.ok(status);
       assert.deepEqual(more, []);
