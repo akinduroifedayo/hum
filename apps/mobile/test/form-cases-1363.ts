@@ -2247,6 +2247,7 @@ export const forms: Record<string, FormCase> = {
     props: () => ({
       data: {
         ...pms,
+        facts: { nodes: [] },
         reads: { get: () => ({ value: held, at: 0 }), put: nothing },
       },
       pmId: "pm-1",
