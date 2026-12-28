@@ -8,6 +8,7 @@ import {
   Fragment,
   type ReactElement,
   useEffect,
+  useState,
 } from "react";
 import type { Root } from "react-dom/client";
 import type { AssetsApi } from "../src/assets-api.ts";
@@ -25,13 +26,14 @@ import { PM_ID, pmBody, SITE } from "./pm-state-samples.ts";
 mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-28T15:00:00Z") });
 const react = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { usePms } = await import("../src/pms/usePms.ts");
+const { usePmRead, usePms } = await import("../src/pms/usePms.ts");
 const { PmsPage } = await import("../src/pms/PmScreens.tsx");
 // After the screens: react-aria would take this small page for a whole browser.
 const { mount, page } = await import("./client-root.ts");
 Object.assign(page, { body: { nodeType: 1 }, getElementById: () => null });
 
 const OTHER = "55555555-5555-4555-8555-555555555555";
+const OTHER_SITE = "66666666-6666-4666-8666-666666666666";
 /** The parts that hold the setup's state; the rest is only read. */
 const LIVE = ["PmSetup", "PmSetupForm", "PmContents", "InstructionsPanel"];
 
@@ -161,10 +163,13 @@ async function open() {
     meters: { list: { saved: undefined, failed: false }, actions: {} },
   } as unknown as PmMeters;
   let pms = {} as Pms;
+  let moveTo = (_: string) => {};
   root = await mount(() => {
+    const [siteId, setSiteId] = useState<string>(SITE);
+    moveTo = setSiteId;
     pms = usePms({
       session,
-      siteId: SITE,
+      siteId,
       active: true,
       online: true,
       onSignedOut: signedOut,
@@ -230,6 +235,7 @@ async function open() {
     read,
     setup,
     go: (move: (pms: Pms) => void) => press(() => move(pms)),
+    site: (id: string) => press(() => moveTo(id)),
     /** Opens the instruction and presses Approve; its answer waits. */
     async approve() {
       if (!drawn.has("InstructionsPanel"))
@@ -435,5 +441,106 @@ describe("PM setup after an instruction approval (#1484)", () => {
     assert.deepEqual(page.state(), { ...waiting, title });
     await page.read(1).answer(approved(8));
     assert.deepEqual(page.state(), { ...settled(8), title });
+  });
+
+  for (const site of [SITE, OTHER_SITE])
+    it(`leaves another PM's refresh alone when Open current PM answers late, ${site === SITE ? "same" : "another"} site`, async () => {
+      const page = await open();
+      const sent = await page.save();
+      await sent?.answer({ error: "pm_changed" }, 409);
+      await page.openCurrent();
+      await page.approve();
+      await page.approvals[0]?.answer();
+      await page.go((pms) => pms.closeSetup());
+
+      if (site !== SITE) await page.site(site);
+      await page.setup(OTHER, 3);
+      await page.title("Other draft");
+      await page.approve();
+      await page.approvals[1]?.answer();
+      const title = "Other draft";
+      assert.deepEqual(page.state(), { ...waiting, title });
+
+      await page.read(1).answer(answer(8));
+      assert.equal(page.reads(OTHER).length, 2);
+      assert.deepEqual(page.state(), { ...waiting, title });
+      await page.read(1, OTHER).answer(approved(4, { id: OTHER }));
+      assert.deepEqual(page.state(), { ...settled(4), title });
+      const saved = await page.save();
+      assert.equal(saved?.body?.version, 14);
+      assert.equal("switched_off" in (saved?.body ?? {}), false);
+    });
+
+  it("leaves another PM's refresh alone when an earlier PM asks to reload late", async () => {
+    const page = await open();
+    let reload = () => {};
+    await page.go((pms) => {
+      reload = pms.detail.reload;
+    });
+    await page.go((pms) => pms.closeSetup());
+    await page.setup(OTHER, 3);
+    await page.approve();
+    await page.approvals[0]?.answer();
+    await page.go(() => reload());
+    assert.equal(page.reads(OTHER).length, 2);
+    await page.read(1, OTHER).answer(approved(4, { id: OTHER }));
+    assert.deepEqual(page.state(), { ...settled(4), title: TITLE });
+  });
+
+  it("keeps a newer confirmed answer over a late one from before the approval", async () => {
+    const page = await open();
+    const shown = async () => {
+      let version = 0;
+      await page.go((pms) => {
+        version = pms.detail.saved?.value.version?.number ?? 0;
+      });
+      return version;
+    };
+    const sent = await page.save();
+    await sent?.answer({ error: "pm_changed" }, 409);
+    await page.openCurrent();
+    await page.approve();
+    await page.approvals[0]?.answer();
+    await page.read(2).answer(approved(9));
+    await page.read(1).answer(answer(8));
+    assert.equal(await shown(), 9);
+    // Save still waits for a read asked for after the late answer.
+    assert.deepEqual(page.state(), { ...waiting, title: TITLE });
+    await page.read(3).answer({ error: "failed" }, 500);
+    assert.deepEqual(page.state(), { ...failed, title: TITLE });
+    assert.equal(await shown(), 9);
+    await page.retry();
+    await page.read(4).answer(approved(9));
+    assert.deepEqual(page.state(), { ...settled(9), title: TITLE });
+  });
+
+  it("ignores an answer from an earlier access to the same record", async () => {
+    type Load = Parameters<typeof usePmRead<string>>[3];
+    const answers: ((value: string) => Promise<void>)[] = [];
+    const load: Load = () =>
+      new Promise((done) =>
+        answers.push((value) => act(async () => done({ ok: true, value }))),
+      );
+    const signedOut = () => {};
+    let read = {} as ReturnType<typeof usePmRead<string>>;
+    let reopen = (_: { cache: object }) => {};
+    root = await mount(() => {
+      const [opening, setOpening] = useState<{ cache: object }>({ cache: {} });
+      reopen = setOpening;
+      read = usePmRead("record", true, true, load, signedOut, opening);
+      return null;
+    });
+    await answers[0]?.("first");
+    const { put } = read;
+    await act(async () => read.invalidate());
+    await act(async () => reopen({ cache: {} }));
+    const asked = answers.length;
+    await act(async () => put("late"));
+    assert.equal(answers.length, asked);
+    await answers[asked - 1]?.("second");
+    assert.equal(read.saved?.value, "second");
+    await act(async () => put("late"));
+    assert.equal(read.saved?.value, "second");
+    assert.equal(answers.length, asked);
   });
 });
