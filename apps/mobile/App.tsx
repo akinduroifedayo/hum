@@ -93,6 +93,8 @@ type SessionOwner = {
   retirement: "active" | "leaving" | "settled";
   /** The first confirmed loss. A sign-out underway can still fail and need it. */
   loss?: SessionLoss | "restored";
+  /** Hum is being asked once more why the session ended. */
+  asking?: boolean;
 };
 
 export function App() {
@@ -140,6 +142,8 @@ export function App() {
       currentOwner.current = null;
     };
   }, [owner]);
+  // A lost session shows nothing more while Hum is asked why it ended.
+  const [fenced, setFenced] = useState<typeof owner>(null);
   const forgettingToken = useRef<Promise<void> | null>(null);
   const syncIdentity = profile?.view.sync_identity;
   const latestProfile = useRef(profile);
@@ -153,27 +157,42 @@ export function App() {
     async (error: SessionLoss | "restored") => {
       const lost = owner;
       const lostProfile = latestProfile.current;
-      if (!lost || !lostProfile || currentOwner.current !== lost) return;
+      if (
+        !lost ||
+        !lostProfile ||
+        currentOwner.current !== lost ||
+        lost.retirement === "settled"
+      )
+        return;
       // A restore is why the same session ended, so it replaces another reason.
       if (error === "restored") lost.loss = error;
       lost.loss ??= error;
-      const waiting = () =>
-        currentOwner.current === lost && lost.retirement === "active";
-      if (!waiting()) return;
-      // Only the reason waits for Hum. What this person saved can't open again.
+      // Only the reason waits, for Hum or for a sign-out underway. What this
+      // person had open closes now, and what they saved can't open again.
+      setFenced(lost);
       phonePeople.clear(lost.server, lost.personId);
       phoneCompliance.clear(lost.server, lost.personId);
       phoneWeekPms.clear(lost.server, lost.personId);
       phoneApprovals.clear(lost.server, lost.personId);
-      const reason = await settledLoss(
+      const waiting = () =>
+        currentOwner.current === lost && lost.retirement === "active";
+      if (!waiting()) return;
+      // One check answers for every call that lost the session. A known
+      // restore needs none.
+      if (lost.asking && lost.loss !== "restored") return;
+      lost.asking = true;
+      const answer = await settledLoss(
         lost.loss,
         lostProfile,
         lost.token,
         authApi(lost.server),
       );
-      if (reason === "restored") lost.loss = reason;
+      lost.asking = false;
+      if (answer === "restored") lost.loss = answer;
       if (!waiting()) return;
       lost.retirement = "settled";
+      // Read from the owner: a restore may have reached it during the check.
+      const reason = lost.loss;
       if (typeof reason === "object") {
         endedReview.current = {
           server: lost.server,
@@ -324,6 +343,7 @@ export function App() {
   );
   const screen = (() => {
     if (!fontsLoaded && !fontError) return bootScreen;
+    if (owner && owner === fenced) return bootScreen;
     switch (state.kind) {
       case "booting":
       case "checking":

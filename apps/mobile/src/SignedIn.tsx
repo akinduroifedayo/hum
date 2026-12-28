@@ -600,7 +600,18 @@ export function SignedIn({
       return authApi(server)
         .session(token, syncIdentity)
         .then((answer) => {
-          if (!live || request < latestSessionAnswer) return;
+          if (!live) {
+            // The app closes this screen before it knows why the session
+            // ended. A restore is the reason, so it still counts.
+            if (
+              answer.kind === "refused" &&
+              answer.error.error === "session_ended" &&
+              answer.error.restored
+            )
+              callbacks.current.onLost("restored");
+            return;
+          }
+          if (request < latestSessionAnswer) return;
           latestSessionAnswer = request;
           if (answer.kind === "ok") {
             started.serverAnswered();

@@ -1405,3 +1405,62 @@ it("a failed sign-out still settles on the check that was already running", asyn
     ["session-ended", "session_ended", 1, 1],
   );
 });
+
+it("a known restore ends the session without waiting for the check", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const check = Promise.withResolvers<Answer<SessionView>>();
+  const app = appOwner(
+    newProfile(scope.server, restorable()),
+    "token",
+    open(db, secureSlots()),
+    undefined,
+    () => check.promise,
+  );
+  t.after(app.unmount);
+  await settled();
+  app.draw();
+  void app.onLost("signed_out");
+  void app.onLost("restored");
+  await settled();
+  app.draw();
+  const ended = ["session-ended", "restored", 1];
+  assert.deepEqual([app.screen, app.ended, app.forgotten], ended);
+  check.resolve({ kind: "unreachable" });
+  await settled();
+  app.draw();
+  assert.deepEqual([app.screen, app.ended, app.forgotten], ended);
+});
+
+it("a sign-out that fails after an unanswered check asks Hum again", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const hold = Promise.withResolvers<void>();
+  const answers: Answer<SessionView>[] = [{ kind: "unreachable" }, restored];
+  const app = appOwner(
+    newProfile(scope.server, restorable()),
+    "token",
+    open(db, secureSlots()),
+    () => hold.promise,
+    async () => {
+      const answer = answers.shift();
+      assert.ok(answer);
+      return answer;
+    },
+  );
+  t.after(app.unmount);
+  await settled();
+  app.draw();
+  void app.onLost("signed_out");
+  const leaving = app.leave();
+  await settled();
+  assert.equal(answers.length, 1);
+  hold.reject(new Error("local sign-out failed"));
+  await assert.rejects(leaving, /local sign-out failed/);
+  await settled();
+  app.draw();
+  assert.deepEqual(
+    [app.screen, app.ended, app.forgotten],
+    ["session-ended", "restored", 1],
+  );
+});
