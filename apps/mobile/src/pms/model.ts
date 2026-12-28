@@ -77,6 +77,7 @@ export interface PmFacts {
 }
 
 export interface PmEntry {
+  awaitingSwitchOff?: boolean;
   node: PmNode;
   view: PmView<PmRow>;
   asset: PmAsset;
@@ -102,7 +103,10 @@ function assetFor(pm: PmRow, assets: ReadonlyMap<string, PmAsset>): PmAsset {
  * Every PM at the site as last synced. A pending skip never changes these:
  * the dates and outcome stay Hum's until the pull confirms the skip.
  */
-export function pmEntries(facts: PmFacts): PmEntry[] {
+export function pmEntries(
+  facts: PmFacts,
+  replacements?: ReadonlyMap<string, number>,
+): PmEntry[] {
   const assets = new Map(facts.assets.map((a) => [a.id, a]));
   const byPm = new Map<string, PmOutcome[]>();
   for (const outcome of facts.outcomes) {
@@ -118,16 +122,30 @@ export function pmEntries(facts: PmFacts): PmEntry[] {
     const asset = assetFor(node.pm, assets);
     const history = pmHistory(byPm.get(node.pm.id) ?? []);
     const open = pmRowOpenOrderOf(node.pm, facts.orders);
-    const pm = node.pm.meter_id
-      ? withMeterFacts(node.pm, {
-          state: pmShownState(node.pm.switched_off, asset.state),
+    // Approval settles the switch-off, but only Hum can supply its version.
+    // Keep the actual row for edits and project the change only into the view.
+    const awaitingSwitchOff =
+      !node.pm.switched_off &&
+      (replacements?.get(node.pm.id) ?? -1) >= node.pm.version;
+    const row = awaitingSwitchOff
+      ? {
+          ...node.pm,
+          state: pmShownState(true, asset.state),
+          switched_off: true,
+          switched_off_by_import: false,
+        }
+      : node.pm;
+    const pm = row.meter_id
+      ? withMeterFacts(row, {
+          state: pmShownState(row.switched_off, asset.state),
           siteShare: share,
           meters: facts.meters ?? new Map(),
           open,
           today,
         })
-      : node.pm;
+      : row;
     return {
+      awaitingSwitchOff,
       node,
       asset,
       history,

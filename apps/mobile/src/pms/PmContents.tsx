@@ -55,7 +55,7 @@ import {
   listProblem,
   type PmInstructionItem,
   pmInstructionItems,
-  replacementNote,
+  replacementWarning,
   type StepDraft,
   type StepDraftProblem,
   stepDraftOf,
@@ -462,7 +462,7 @@ export function InstructionsSetup({
   pmId: string | null;
   back: Back;
   /** An upload or approval made the PM a newer version. */
-  onChanged: () => void;
+  onChanged: (switchesOff: boolean) => void;
 }) {
   const pad = usePad();
   if (!pmId)
@@ -497,7 +497,7 @@ function SavedInstructions({
   data: PhonePms;
   pmId: string;
   back: Back;
-  onChanged: () => void;
+  onChanged: (switchesOff: boolean) => void;
 }) {
   const pad = usePad();
   const access = useDocumentsAccess();
@@ -635,7 +635,7 @@ function SavedInstructions({
               onBusy={setBusy}
               onSaved={() => {
                 settled(pmCopy.instructionAdded);
-                onChanged();
+                onChanged(false);
               }}
             />
           </View>
@@ -708,7 +708,7 @@ function InstructionPage({
   /** Hum's instruction rows as they are now, or null without an answer. */
   reread: () => Promise<OwnerDocuments<"pm"> | null>;
   /** The approval changed the PM, or may have. */
-  onChanged: () => void;
+  onChanged: (switchesOff: boolean) => void;
   /** Back to the list, with what happened, or null when nobody knows. */
   onSettled: (text: string | null) => void;
 }) {
@@ -727,7 +727,7 @@ function InstructionPage({
     () => api.detail(row.id),
   );
   const versions = shown(history.view)?.versions;
-  const note = versions ? replacementNote(versions, row.newest.id) : null;
+  const warning = versions ? replacementWarning(versions, row.newest.id) : null;
   const approve = async () => {
     if (!rendered || busy) return;
     onBusy(true);
@@ -736,7 +736,7 @@ function InstructionPage({
       api,
       { id: row.newest.id, digest: rendered.digest },
       reread,
-      onChanged,
+      (approved) => onChanged(approved && !!warning?.switchesOff),
     );
     onBusy(false);
     if (outcome.kind === "refused") return setProblem(outcome.text);
@@ -768,7 +768,7 @@ function InstructionPage({
         />
         {approving && rendered && versions ? (
           <>
-            {note ? <Footnote align="start">{note}</Footnote> : null}
+            {warning ? <Footnote align="start">{warning.note}</Footnote> : null}
             <ActionButton
               label={workOrderDocumentsCopy.approve(row.newest.number)}
               onPress={() => void approve()}

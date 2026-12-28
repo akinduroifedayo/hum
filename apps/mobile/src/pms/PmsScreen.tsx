@@ -259,14 +259,20 @@ export function PmsScreen({
   const [synced, setSynced] = useState<ReadonlySet<string>>(new Set());
   const seen = useRef(new Map<string, string>());
   const withdrawn = useRef(new Set<string>());
+  const replacementKey = `replacements:${data.siteId}`;
+  const replacements =
+    data.reads.get<ReadonlyMap<string, number>>(replacementKey)?.value;
   const entries = useMemo(
     () =>
-      pmEntries({
-        ...data.facts,
-        nodes: withAnswers(data.facts.nodes, answers),
-        today: data.today,
-      }),
-    [data.facts, data.today, answers],
+      pmEntries(
+        {
+          ...data.facts,
+          nodes: withAnswers(data.facts.nodes, answers),
+          today: data.today,
+        },
+        replacements,
+      ),
+    [data.facts, data.today, answers, replacements],
   );
   const routes = useMemo(
     () => routeEntries(data.routes, data.facts.siteShare),
@@ -349,8 +355,7 @@ export function PmsScreen({
   };
   const keepDetail = (detail: PmDetail) => {
     const key = `detail:${detail.pm.id}`;
-    const kept = data.reads.get<PmDetail>(key)?.value.pm.version ?? 0;
-    if (kept <= detail.pm.version) data.reads.put(key, detail, new Date());
+    data.reads.put(key, detail, new Date());
   };
   const afterSave = (detail: PmDetail) => {
     const id = detail.pm.id;
@@ -401,7 +406,23 @@ export function PmsScreen({
     data.refresh();
   };
   /** Asked for here, so the answer lands even after its form has closed. */
-  const rereadPm = async (id: string) => {
+  const rereadPm = async (id: string, switchesOff: boolean) => {
+    if (
+      switchesOff &&
+      entry?.node.pm.id === id &&
+      !entry.node.pm.switched_off
+    ) {
+      // Detail can already be ahead of sync when the approver opens the file.
+      const before = Math.max(
+        entry.node.pm.version,
+        data.reads.get<PmDetail>(`detail:${id}`)?.value.pm.version ?? 0,
+      );
+      data.reads.put(
+        replacementKey,
+        new Map(replacements).set(id, before),
+        new Date(),
+      );
+    }
     data.refresh();
     const now = await data.api.detail(id);
     if (now.kind !== "ok") return;
@@ -1069,7 +1090,9 @@ function PmPage({
   const pm = entry?.node.pm;
   const title = pm?.title ?? pmCopy.title;
   const offer =
-    entry && !denied ? pmSwitchOffer(entry.view, data.may, data.online) : null;
+    entry && !entry.awaitingSwitchOff && !denied
+      ? pmSwitchOffer(entry.view, data.may, data.online)
+      : null;
   const settle = (
     move: PmSwitchMove,
     outcome: PmControlOutcome<PmDetail, PmDetail>,
@@ -1142,6 +1165,7 @@ function PmPage({
               onOpenWorkOrder={(id) =>
                 onOpenWorkOrder(id, entry.node.pm.code ?? pmCopy.title)
               }
+              onServerCopy={onServerCopy}
               offer={offer}
               onSwitch={setSwitching}
               onSkip={setSkipping}
@@ -1258,6 +1282,7 @@ function PageBody({
   entry,
   synced,
   onOpenWorkOrder,
+  onServerCopy,
   offer,
   onSwitch,
   onSkip,
@@ -1270,6 +1295,7 @@ function PageBody({
   entry: PmEntry;
   synced: boolean;
   onOpenWorkOrder: (id: string) => void;
+  onServerCopy: (detail: PmDetail) => void;
   offer: PmSwitchMove | null;
   onSwitch: (move: PmSwitchMove) => void;
   onSkip: (target: PmRowSkipTarget) => void;
@@ -1293,6 +1319,16 @@ function PageBody({
     () => data.api.detail(pm.id),
     view.last?.id,
   ).view;
+  // Reopening the page or reconnecting can supply the first fresh detail.
+  const detail = shown(remote);
+  useEffect(() => {
+    if (
+      entry.awaitingSwitchOff &&
+      detail?.pm.id === pm.id &&
+      detail.pm.version > pm.version
+    )
+      onServerCopy(detail);
+  }, [entry.awaitingSwitchOff, detail, pm.id, pm.version]);
   const meter = view.pm.meter ?? null;
   const unit = meter?.unit ?? null;
   const cycleUnit = orderUnit(node, data.meters.of(pm.asset_id));

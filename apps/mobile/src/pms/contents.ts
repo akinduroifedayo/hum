@@ -240,19 +240,23 @@ export function pmInstructionItems(
  * What approving a version does to its PM when it replaces a safety text an
  * import brought in (Import rule 25); null for any other.
  */
-export function replacementNote(
+export function replacementWarning(
   versions: readonly Pick<
     DocumentFile,
     "id" | "number" | "mime_type" | "imported_text"
   >[],
   versionId: string,
-): string | null {
+) {
   const version = versions.find((v) => v.id === versionId);
   if (!version || !versions.some((v) => v.imported_text && v !== version))
     return null;
-  return version.mime_type === "application/pdf"
-    ? pmCopy.replacesImported(version.number)
-    : pmCopy.replacesImportedNotPdf(version.number);
+  const switchesOff = version.mime_type === "application/pdf";
+  return {
+    switchesOff,
+    note: switchesOff
+      ? pmCopy.replacesImported(version.number)
+      : pmCopy.replacesImportedNotPdf(version.number),
+  };
 }
 
 /**
@@ -265,13 +269,13 @@ export async function approvePmInstruction(
   api: Pick<DocumentsApi, "approvePm">,
   version: { id: string; digest: string },
   reread: () => Promise<Pick<OwnerDocuments<"pm">, "instructions"> | null>,
-  onChanged: () => void,
+  onChanged: (approved: boolean) => void,
 ): Promise<
   { kind: "approved" } | { kind: "unknown" } | { kind: "refused"; text: string }
 > {
   const answer = await api.approvePm(version.id, version.digest);
   if (answer.kind === "ok") {
-    onChanged();
+    onChanged(true);
     return { kind: "approved" };
   }
   const rows: readonly InstructionRow[] = (await reread())?.instructions ?? [];
@@ -281,17 +285,15 @@ export async function approvePmInstruction(
   } as const;
   if (rows.some(({ state }) => state.waiting?.version_id === version.id))
     return refused;
-  onChanged();
-  if (
-    rows.some(
-      ({ state }) =>
-        state.kind === "issued" &&
-        state.issued.id === version.id &&
-        state.issued.digest === version.digest &&
-        state.issued.approval !== null,
-    )
-  )
-    return { kind: "approved" };
+  const issued = rows.some(
+    ({ state }) =>
+      state.kind === "issued" &&
+      state.issued.id === version.id &&
+      state.issued.digest === version.digest &&
+      state.issued.approval !== null,
+  );
+  onChanged(issued);
+  if (issued) return { kind: "approved" };
   return answer.kind === "unreachable" ? { kind: "unknown" } : refused;
 }
 
@@ -311,6 +313,12 @@ export function pmReadCache(): PmReadCache {
   return {
     get: <T>(key: string) => (kept.get(key) as Loaded<T> | undefined) ?? null,
     put: (key, value, at) => {
+      // The form, instructions and PM page can finish their reads out of order.
+      if (key.startsWith("detail:")) {
+        const previous = kept.get(key)?.value as PmDetail | undefined;
+        if (previous && previous.pm.version > (value as PmDetail).pm.version)
+          return;
+      }
       kept.set(key, { value, at: at.toISOString() });
     },
   };

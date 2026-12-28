@@ -109,7 +109,7 @@ export function PmForm({
   assetId?: string;
   onSaved: (detail: PmDetail, created: boolean) => void;
   /** An upload or approval changed this PM: reads it again, then settles. */
-  onInstructionsChanged: (pmId: string) => Promise<void>;
+  onInstructionsChanged: (pmId: string, switchesOff: boolean) => Promise<void>;
   /** The PM, its asset or the permission went away: close with this. */
   onGone: (message: string) => void;
   /**
@@ -658,11 +658,11 @@ export function PmForm({
           data={data}
           pmId={pmId}
           back={toForm}
-          onChanged={() => {
+          onChanged={(switchesOff) => {
             if (!pmId) return;
             setInstructionsChanged(true);
             setRereading((n) => n + 1);
-            void onInstructionsChanged(pmId).finally(() =>
+            void onInstructionsChanged(pmId, switchesOff).finally(() =>
               setRereading((n) => n - 1),
             );
           }}

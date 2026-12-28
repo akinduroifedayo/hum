@@ -79,6 +79,8 @@ function hum({
     },
     commit() {
       state.approved = versions[0];
+      if (!versions.some((v) => v.imported_text && v !== state.approved))
+        return;
       state.pm = {
         ...state.pm,
         version: state.pm.version + 1,
@@ -249,7 +251,7 @@ const held = (server: Hum) => ({
   meters: { of: () => [], failed: false, retry: () => {}, add: () => null },
 });
 
-const open = (server: Hum, look: Look = {}) =>
+const open = (server: Hum, look: Look = {}, data = held(server)) =>
   openForm(
     {
       file: "pms/PmsScreen.tsx",
@@ -260,8 +262,8 @@ const open = (server: Hum, look: Look = {}) =>
         useDocumentsAccess: () => ({ api: server.documentsApi }),
       },
       props: (closed) => ({
-        data: held(server),
-        startAt: PM,
+        data,
+        startAt: data.facts.nodes[0]?.pm.id,
         from: "more",
         onOpenWorkOrder: () => {},
         onClose: closed,
@@ -295,6 +297,11 @@ const back = async (screen: Screen) => {
 };
 const settled = (screen: Screen) => screen.with({});
 const isOff = (screen: Screen) => says(screen).includes(REASON);
+
+const awaitingStatus = (screen: Screen) => {
+  assert.ok(screen.says().includes("Switched off"), says(screen));
+  assert.doesNotMatch(says(screen), /^On$|\[Switch (off|on)\]|\[Skip cycle\]/m);
+};
 
 const APPROVE = "[Approve v2]";
 
@@ -375,10 +382,10 @@ describe("the PM after the approval", () => {
     assert.ok(isOff(screen), says(screen));
     await screen.tap("Switch on");
     await screen.last("Switch on");
-    assert.ok(!isOff(screen), says(screen));
+    assert.ok(screen.says().includes("[Switch off]"), says(screen));
     late.open();
     await settled(screen);
-    assert.ok(!isOff(screen), says(screen));
+    assert.ok(screen.says().includes("[Switch off]"), says(screen));
     assert.equal(
       server.reads.get<PmDetail>(`detail:${PM}`)?.value.pm.switched_off,
       false,
@@ -400,9 +407,97 @@ describe("the PM after the approval", () => {
     };
     await screen.tap("Approve v2");
     await back(screen);
+    assert.equal(asked, 3);
+    awaitingStatus(screen);
     late.open();
     await settled(screen);
     assert.ok(isOff(screen), says(screen));
+    assert.ok(screen.says().includes("[Switch on]"));
+  });
+
+  it("does not restore the old On row after failed reads or an offline return", async () => {
+    const server = hum();
+    const data = held(server);
+    const { screen } = await open(server, {}, data);
+    await toInstruction(screen);
+    const answer = server.detail;
+    const old = await server.detail();
+    server.detail = async () => lost as never;
+    await screen.tap("Approve v2");
+    await back(screen);
+    awaitingStatus(screen);
+    const offline = await open(server, {}, { ...data, online: false });
+    awaitingStatus(offline.screen);
+    server.detail = async () => old;
+    await offline.screen.with({ data });
+    awaitingStatus(offline.screen);
+    for (const scope of [{ siteId: "s-2" }, { reads: pmReadCache() }]) {
+      const separate = await open(server, {}, { ...data, ...scope });
+      assert.ok(separate.screen.says().includes("[Switch off]"));
+    }
+    const other = dated({
+      id: "other",
+      title: "Pump service",
+      version: 3,
+      switched_off: false,
+    });
+    const next = await open(
+      server,
+      {},
+      {
+        ...data,
+        facts: {
+          ...data.facts,
+          nodes: data.facts.nodes.map((node) => ({ ...node, pm: other })),
+        },
+      },
+    );
+    assert.ok(next.screen.says().includes("[Switch off]"), says(next.screen));
+    assert.ok(next.screen.says().includes("# Pump service"));
+    server.detail = answer;
+    await offline.screen.with({ data: { ...data, online: false } });
+    await offline.screen.with({ data });
+    assert.ok(
+      offline.screen.says().includes("[Switch on]"),
+      says(offline.screen),
+    );
+    assert.ok(next.screen.says().includes("[Switch off]"));
+  });
+
+  it("does not trust a pre-approval detail newer than sync, even when it arrives last", async () => {
+    const server = hum();
+    const data = held(server);
+    server.pm = { ...server.pm, version: 4 };
+    const { screen } = await open(server, {}, data);
+    await toInstruction(screen);
+    const before = await server.detail();
+    const late = gate();
+    let reads = 0;
+    server.detail = async () => {
+      if (++reads !== 1) return lost as never;
+      await late.shut;
+      return before;
+    };
+    await screen.tap("Approve v2");
+    await back(screen);
+    awaitingStatus(screen);
+    await screen.with({ data: held(server) });
+    assert.ok(screen.says().includes("[Switch on]"), says(screen));
+    late.open();
+    await settled(screen);
+    assert.ok(isOff(screen), says(screen));
+    assert.ok(screen.says().includes("[Switch on]"));
+  });
+
+  it("leaves an ordinary approval on without a PM reply", async () => {
+    const server = hum({ versions: [file(2), file(1)] });
+    const { screen } = await open(server);
+    await toInstruction(screen);
+    server.detail = async () => lost as never;
+    await screen.tap("Approve v2");
+    await back(screen);
+    assert.ok(screen.says().includes("On"));
+    assert.ok(screen.says().includes("[Switch off]"));
   });
 
   it("keeps what was typed, and saves it over the version the approval made", async () => {
