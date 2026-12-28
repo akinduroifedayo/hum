@@ -33,6 +33,9 @@ export interface OnTheSpotStart {
 export interface Change {
   /** Queued before an export restore. Field versions no longer share a history. */
   before_restore?: true | undefined;
+  /** Install of the displayed copy when queued. Null means unknown on an
+   * updated phone. Older phones omit this field altogether. */
+  queued_install?: string | null;
   on_the_spot?: OnTheSpotStart;
   /** Made on the device; the server applies a change_id once. */
   change_id: string;
@@ -334,6 +337,14 @@ function parseChange(value: unknown, path: string): Change {
   )
     fail(`${path}.seen_status`, "must be a whole number, 0 or more");
   return {
+    ...(value.queued_install === undefined
+      ? {}
+      : {
+          queued_install:
+            value.queued_install === null
+              ? null
+              : uuid(value.queued_install, `${path}.queued_install`),
+        }),
     ...(value.before_restore === true ? { before_restore: true as const } : {}),
     change_id: text(value.change_id, `${path}.change_id`),
     table,

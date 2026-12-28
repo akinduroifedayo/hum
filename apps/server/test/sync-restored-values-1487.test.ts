@@ -205,6 +205,8 @@ describe("an edit of a gone record, or from before a restore (#1478, #1487)", ()
     assert.equal(receipt.outcome, "late");
     await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
     const decision = await push({
+      queued_install: (await h.pool.query("SELECT id FROM sync_epoch")).rows[0]
+        .id,
       table: "sync_conflict",
       record_id: receipt.review_id,
       op: "command",

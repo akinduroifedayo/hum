@@ -376,7 +376,7 @@ import { mountSitePerformanceRoutes } from "./site-performance-routes.ts";
 import { mountSiteTargetRoutes } from "./site-target-routes.ts";
 import { createSiteTargetsService } from "./site-targets.ts";
 import type { SitesService } from "./sites.ts";
-import { AccessEnded, type SyncService } from "./sync.ts";
+import { AccessEnded, PhoneUpdateRequired, type SyncService } from "./sync.ts";
 import {
   parseTimeSheetPress,
   type TimeSheetExportError,
@@ -5738,6 +5738,8 @@ export function createApp({
       } catch (err) {
         if (err instanceof CursorRefused)
           return c.json({ error: "cursor_refused", sites: err.sites }, 400);
+        if (err instanceof PhoneUpdateRequired)
+          return c.json({ error: "phone_update_required" }, 409);
         if (err instanceof AccessEnded)
           return deny(c, { error: "signed_out" }, 401);
         if (err instanceof ProtocolError || err instanceof SyntaxError)

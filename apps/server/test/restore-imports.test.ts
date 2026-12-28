@@ -355,7 +355,11 @@ test("queued work, late review and replay across two restores", async (t) => {
   const other = live.outcomes[1]?.record_id;
   const third = live.outcomes[2]?.record_id;
   assert.ok(active && gone && other && third);
+  const install = async () =>
+    (await h.app.query("SELECT id FROM sync_epoch")).rows[0].id;
+  let current = await install();
   const edit = (record_id: string, name: string, late = false) => ({
+    queued_install: current,
     change_id: randomUUID(),
     site_id: site,
     table: "location",
@@ -423,6 +427,7 @@ test("queued work, late review and replay across two restores", async (t) => {
     const zip = await exported(h.app, admin, join(dir, `${round}.zip`));
     h = await load(t, zip, admin);
     phone = await importsAt(h.app, site, password, device, now);
+    current = await install();
     assert.deepEqual(
       await phone.call("/api/sync/pull", { cursors: { [site]: cursor } }, 400),
       { error: "cursor_refused", sites: [site] },
@@ -440,9 +445,10 @@ test("queued work, late review and replay across two restores", async (t) => {
     assert.deepEqual(await push(sent), { ...receipt, replayed: true });
     assert.equal((await row(other)).version, 2);
     const answer = await push(pending);
-    assert.equal(answer.outcome, "applied");
+    assert.equal(answer.outcome, "conflict");
+    assert.equal(answer.conflicts.length, 1);
     assert.deepEqual(await push(pending), { ...answer, replayed: true });
-    assert.equal((await row(third)).name, pending.fields.name);
+    assert.equal((await row(third)).name, "Old Room");
     const conflict = await push(queued);
     assert.equal(conflict.outcome, "conflict");
     assert.equal(conflict.conflicts.length, 1);

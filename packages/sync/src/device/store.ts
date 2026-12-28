@@ -785,7 +785,10 @@ export class DeviceStore {
         change.site_id,
         { change_id: changeId },
         {},
-        { before_restore: change.before_restore },
+        {
+          before_restore: change.before_restore,
+          queued_install: change.queued_install ?? null,
+        },
       );
     });
   }
@@ -811,6 +814,7 @@ export class DeviceStore {
           {},
           {
             before_restore: change.before_restore,
+            queued_install: change.queued_install ?? null,
             resends: changeId,
             on_the_spot: change.on_the_spot,
             nameplate:
@@ -841,6 +845,7 @@ export class DeviceStore {
         ),
         {
           before_restore: change.before_restore,
+          queued_install: change.queued_install ?? null,
           resends: changeId,
           reason: change.reason,
         },
@@ -1778,7 +1783,7 @@ export class DeviceStore {
 
   private resetForRestore(): void {
     this.db.exec(`DELETE FROM sync_cursor;
-        DELETE FROM sync_meta WHERE key LIKE 'move:%';
+        DELETE FROM sync_meta WHERE key LIKE 'move:%' OR key LIKE 'install:%';
         DELETE FROM redownload_record;
         DELETE FROM sync_redownload;
         DELETE FROM server_record;
@@ -1918,11 +1923,18 @@ export class DeviceStore {
           [page.site_id, page.cursor],
         );
         // A partial redownload still shows the old copy, including its origin.
-        if (into === "server_record" || !page.more)
+        if (into === "server_record" || !page.more) {
           this.db.run(
             "INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)",
             [`move:${page.site_id}`, response.install_id ?? page.cursor],
           );
+          // Keep this separate from the legacy move cursor. Only an actual
+          // install ID can identify the copy displayed at enqueue time.
+          this.db.run(
+            "INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)",
+            [`install:${page.site_id}`, response.install_id ?? ""],
+          );
+        }
         if (into === "redownload_record" && !page.more)
           this.finishRedownload(page.site_id);
       }
@@ -2145,7 +2157,10 @@ export class DeviceStore {
       ]);
       this.saveStockCountCopy(site_id, null);
       this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
-      this.db.run("DELETE FROM sync_meta WHERE key = ?", [`move:${site_id}`]);
+      this.db.run("DELETE FROM sync_meta WHERE key IN (?, ?)", [
+        `move:${site_id}`,
+        `install:${site_id}`,
+      ]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [site_id]);
@@ -2183,6 +2198,7 @@ export class DeviceStore {
     base: Record<string, number>,
     {
       before_restore,
+      queued_install,
       resends,
       nameplate,
       on_the_spot,
@@ -2193,6 +2209,7 @@ export class DeviceStore {
     }: Pick<
       Change,
       | "before_restore"
+      | "queued_install"
       | "resends"
       | "nameplate"
       | "on_the_spot"
@@ -2203,16 +2220,21 @@ export class DeviceStore {
       made_at?: string;
     } = {},
   ): string {
+    const copy = (key: string) =>
+      this.db.get<{ value: string }>(
+        "SELECT value FROM sync_meta WHERE key = ?",
+        [`${key}:${siteId}`],
+      )?.value;
     const origin =
       op === "command" &&
       ((table === "asset" && fields.kind === "move") ||
         (table === "work_order" && fields.kind === "start"))
-        ? this.db.get<{ value: string }>(
-            "SELECT value FROM sync_meta WHERE key = ?",
-            [`move:${siteId}`],
-          )?.value
+        ? copy("move")
         : undefined;
     const change: Change = {
+      // Corrections can carry untouched fields with their original bases.
+      queued_install:
+        queued_install === undefined ? copy("install") || null : queued_install,
       ...(origin && { move_origin: origin }),
       change_id: this.newId(),
       table,

@@ -508,6 +508,7 @@ async function verify(t: TestContext, h: Db, restored: boolean) {
     );
   }
   const change = {
+    queued_install: initial[0].id,
     change_id: randomUUID(),
     record_id: randomUUID(),
     site_id: site,

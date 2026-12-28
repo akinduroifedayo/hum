@@ -84,7 +84,13 @@ function changeOf(change: Sent): Change {
 
 async function push(token: string, change: Sent): Promise<Receipt> {
   const r = await call(token, "POST", "/api/sync/push", {
-    changes: [changeOf(change)],
+    changes: [
+      {
+        queued_install: (await h.pool.query("SELECT id FROM sync_epoch"))
+          .rows[0].id,
+        ...changeOf(change),
+      },
+    ],
   });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body.receipts[0] as Receipt;

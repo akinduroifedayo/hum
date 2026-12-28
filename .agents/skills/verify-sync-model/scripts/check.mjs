@@ -169,6 +169,7 @@ const MUTANTS = {
     instance: "restore",
     breaks: ["RefusalDiscardable"],
   },
+  admit_legacy: { instance: "restore", breaks: ["LegacyCannotWrite"] },
   push_first: { instance: "restore", breaks: ["DownloadBeforePush"] },
   forget_unanswered: { instance: "phones", breaks: ["PhoneKeepsUntilStored"] },
   uploading_before_answer: {
@@ -528,6 +529,7 @@ const WITNESSES = {
   NeverSynced: "phones",
   NeverRetriedAfterAnswerLost: "phones",
   NeverDiscardedLocalRefusal: "restore",
+  NeverUpdatedAndRetried: "restore",
   NeverResentAfterDownload: "restore",
   NeverRestoredNoteAccepted: "document_note",
   NeverQueuedAtEnd: "access",

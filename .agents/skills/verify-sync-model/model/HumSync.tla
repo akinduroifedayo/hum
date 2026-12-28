@@ -40,6 +40,7 @@ Drawn == Instance = "chart"
 Range(s) == {s[i] : i \in 1..Len(s)}
 
 VARIABLES
+  legacy,     \* a phone without an enqueue install, after a restore
   downloading, \* the restored copy still needs a complete initial pull
   gen,        \* person.access_generation
   ended,      \* person.access_ended_at is set
@@ -77,10 +78,11 @@ hum == <<gen, ended, session, role, resolvedBy, queuedAtEnd, gi>>
 rec == <<stored, storedBy, applied, appliedAs, review, storedWhileEnded, discarded>>
 net == <<reqs, pushes>>
 phone == <<signedIn, meta, outbox, st, rcpt, stamp, sending, answering, heard, phase, waitReq, pulled>>
-vars == <<downloading, hum, rec, net, phone>>
+vars == <<legacy, downloading, hum, rec, net, phone>>
 
 Init ==
   /\ downloading = (Instance = "restore")
+  /\ legacy \in IF downloading THEN BOOLEAN ELSE {FALSE}
   /\ gen = 0 /\ ended = FALSE /\ session = [d \in Devices |-> "live"]
   /\ role = "edit" /\ resolvedBy = "none" /\ queuedAtEnd = {}
   /\ stored = [c \in Changes |-> "none"] /\ storedBy = [c \in Changes |-> "none"]
@@ -349,7 +351,8 @@ LaneSendsBatch == \E d \in Devices :
   /\ phase[d] = "push" /\ Len(b) > 0 /\ pushes < MaxPushes
   /\ st' = [c \in Changes |-> IF c \in Range(b) /\ st[c] \in shown THEN "uploading" ELSE st[c]]
   /\ sending' = [sending EXCEPT ![d] = @ \cup Range(b)]
-  /\ reqs' = Append(reqs, [dev |-> d, batch |-> b, i |-> 1, st |-> "working",
+  /\ reqs' = Append(reqs, [dev |-> d, batch |-> b, i |-> 1, old |-> legacy,
+                           st |-> IF legacy /\ Mutant # "admit_legacy" THEN "upgrade" ELSE "working",
                            fromSaved |-> {c \in Range(b) : st[c] = "saved"}])
   /\ pushes' = pushes + 1
   /\ waitReq' = [waitReq EXCEPT ![d] = Len(reqs) + 1]
@@ -450,8 +453,17 @@ NormalStep ==
 \* The complete download commits before the next push. A timeout or
 \* restart leaves the durable marker alone. Collapse page boundaries.
 Next ==
-  \/ NormalStep /\ UNCHANGED downloading
-  \/ LanePulls /\ downloading' = FALSE
+  \/ NormalStep /\ UNCHANGED <<legacy, downloading>>
+  \/ LanePulls /\ downloading' = FALSE /\ UNCHANGED legacy
+  \* App update preserves the store, including an unanswered batch.
+  \/ legacy /\ phase["d1"] = "idle" /\ legacy' = FALSE
+     /\ UNCHANGED <<downloading, hum, rec, net, phone>>
+
+\* A legacy request never reaches pushOne, even after a full redownload.
+LegacyCannotWrite == \A r \in 1..Len(reqs) : reqs[r].old => reqs[r].i = 1
+NeverUpdatedAndRetried ==
+  ~(Instance = "restore" /\ Len(reqs) = 2 /\ reqs[1].st = "upgrade"
+    /\ ~reqs[2].old /\ rcpt["e1"] = "applied")
 
 DownloadBeforePush == downloading => pushes = 0
 NeverDiscardedLocalRefusal ==

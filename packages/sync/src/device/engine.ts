@@ -117,7 +117,12 @@ export class SyncEngine {
       this.store.markUploading(ids, shown);
       let receipts: Awaited<ReturnType<Transport["push"]>>["receipts"];
       try {
-        ({ receipts } = await this.transport.push({ changes: batch }, signal));
+        // A later pull cannot supply the missing origin of an inherited edit.
+        const changes = batch.map((change) => ({
+          queued_install: null,
+          ...change,
+        }));
+        ({ receipts } = await this.transport.push({ changes }, signal));
       } catch (err) {
         if (!signal?.aborted) {
           const offline =

@@ -179,6 +179,8 @@ import {
   refusal as workOrderRefusal,
 } from "./work-orders.ts";
 
+export class PhoneUpdateRequired extends Error {}
+
 /**
  * The person's access ended while their push was on its way: a session
  * whose access ended uploads nothing more (Foundation rule 8). The route
@@ -571,7 +573,11 @@ function needsOf(entry: WritableTable, change: Change) {
   );
 }
 
-function replayPayload({ before_restore: _history, ...payload }: Change) {
+function replayPayload({
+  before_restore: _history,
+  queued_install: _install,
+  ...payload
+}: Change) {
   return payload;
 }
 
@@ -3736,6 +3742,56 @@ export function createSyncService({
     }
   }
 
+  /** Check the whole batch before committing even its first item. An older
+   * phone keeps HTTP failures queued but settles individual refusals. */
+  async function admitPhone(
+    who: Identity,
+    changes: Change[],
+  ): Promise<Change[]> {
+    const {
+      rows: [epoch],
+    } = await pool.query<{ id: string; restored: boolean }>(
+      "SELECT id, base_seq > 0 AS restored FROM sync_epoch",
+    );
+    if (!epoch) throw new Error("sync_epoch is empty");
+    if (epoch.restored) {
+      const legacy = changes.filter(
+        (c) => !c.before_restore && c.queued_install === undefined,
+      );
+      if (legacy.length) {
+        const missing = await pool.query(
+          `SELECT FROM unnest($1::text[]) AS incoming(id)
+           WHERE NOT EXISTS (SELECT FROM sync_change
+             WHERE change_id=incoming.id AND person_id=$2 AND device_id=$3)
+           LIMIT 1`,
+          [legacy.map((c) => c.change_id), who.person_id, who.device_id],
+        );
+        if (missing.rowCount) throw new PhoneUpdateRequired();
+      }
+    }
+    // Keep transport metadata out of exact receipt comparisons. Unknown
+    // history takes the same value checks as a known pre-restore change.
+    return changes.map(({ queued_install, ...change }) => {
+      if (
+        !epoch.restored ||
+        queued_install === epoch.id ||
+        change.before_restore
+      )
+        return change;
+      // An untagged move has no verified export snapshot. #1506 can
+      // still recognise a no-op or the original placement on both sides.
+      // Force a different history for every other placement, even if the
+      // old app already replaced its cursor or both versions coincide.
+      if (
+        change.table === "asset" &&
+        change.op === "command" &&
+        change.fields.kind === "move"
+      )
+        return { ...change, move_origin: "unknown" };
+      return { ...change, before_restore: true };
+    });
+  }
+
   async function pushOne(who: Identity, change: Change): Promise<Receipt> {
     return withActor(pool, who.person_id, async (tx) => {
       await lockChange(tx, change.change_id);
@@ -4413,6 +4469,7 @@ export function createSyncService({
       }),
 
     async push(who, changes) {
+      if (who.client === "phone") changes = await admitPhone(who, changes);
       await finalizeDue();
       const receipts: Receipt[] = [];
       for (const change of changes) receipts.push(await pushOne(who, change));

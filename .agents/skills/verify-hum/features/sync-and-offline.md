@@ -31,6 +31,10 @@ Needs two PostgreSQL clusters: transaction IDs belong to a cluster, so a restore
 5. Sync twice more with nothing changed. Each answer's `pages[].rows` is empty. Rows that come back on every sync after a database copy mean the new sync identity was set before the migrations: `SELECT base_seq FROM sync_epoch` shows 0.
 6. Change the motor's Model from web and sync. The phone gets that change, and the next sync is empty again.
 
+Repeat with a phone from before the app recorded the install on each queued change. Try both a push before the first pull and a push after a full redownload. Include a fresh edit on that old app, an unanswered photo and an edit whose version number was reused. After sign-in the whole push gets 409 `phone_update_required` if even one untagged change has no receipt for that person and device. A batch of their existing receipts still replays. On an install that never had a restore, the old app still syncs.
+
+The old app shows its usual sync failure and queued count. Restart offline and check the original files and queue. Update in place and sign in as the same person. Each inherited change without an install sends `queued_install: null`, even with a current cursor. Check conflicts and refusals before trying a fresh edit against the downloaded copy. That edit sends the pull's `install_id` as `queued_install` and syncs normally. See `apps/server/test/phone-update-1487.test.ts` and the move cases in `import-refresh-undo-1506.test.ts`.
+
 A pull with an old cursor answers 400 `cursor_refused` only when the phone sends no identity Hum can compare. That is an older app on a database copy, or an app updated since its last sync: its first pull after the sign-in is refused, and it downloads every site then.
 
 A phone that calls the new Hum before the export is back gets 401 `signed_out`, as from any Hum without an organisation. The app shows `Sign in to <Organisation>`, never first run, and doesn't say that Hum was restored. No one can sign in until the restore is done. The phone keeps its queue, photos, document notes and device ID, and makes no more calls, also after a restart. After the restore, step 3 is the same.

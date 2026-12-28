@@ -88,7 +88,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 
 | Slice | Changes | What moves | Bounds |
 | --- | --- | --- | --- |
-| `restore` | one queued edit or a refusal held only on the phone after an export restore | sign in again, pull before push, interrupted pull, restart and retry | 2 pushes |
+| `restore` | one queued edit or a refusal held only on the phone after an export restore | sign in again, pull before push, interrupted pull, old app refused after redownload, update, restart and retry | 2 pushes |
 | `phones` | edits e1 on phone d1, e2 on phone d2 | saves, the 4-second Saved timer, batches, lost requests and answers, timeouts, app restarts, replays | 3 pushes, access and roles still |
 | `document_note` | one offline Needs update note | end and restore access, sign in with the original stamp, retry after a lost response, supervisor review and finalization | 2 pushes |
 | `access` | edit e1 and clash choice k1 on d1 | the above, plus access ends once and is restored, roles change, sign-in again, review accept, reject, Undo, finalize, the author discards a refused edit | 3 pushes |
@@ -108,6 +108,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 
 | Rule (in `HumSync.tla`) | In plain words | Mutant that breaks it |
 | --- | --- | --- |
+| `LegacyCannotWrite` | An older phone with an unanswered edit cannot advance past the first item after restore. `NeverUpdatedAndRetried` witnesses the same queue succeeding after update. | `admit_legacy` |
 | `DownloadBeforePush` | After an export restore no batch leaves until a complete pull. `NeverResentAfterDownload` witnesses an answered retry. Pages, identity comparisons, field conflicts and file selection are tested in code. | `push_first` |
 | `AppliedOnce` | Hum writes each change into its record at most once. | `no_dedupe` |
 | `AppliedThroughReceiptOrReview` | A change is written only on arrival or by an accepted late entry. | `late_applied` |
@@ -200,6 +201,7 @@ Sync commit: `b56b63ca618d2a54cbd8255f0bee5415cc90e455`. All three models were l
 | `SavedTimerFires` | `queueSavedSoon` in `apps/mobile/src/sync/lane.ts`, `DeviceStore.queueSaved` |
 | `Init` (restore), `LaneStarts`, `LanePulls` | `syncLane` opens a session with `DeviceStore.beginSession`. After a change of install, `SyncEngine.push` waits for `pull`. The document note queue also checks the marker before replay. Only the last `applyPull` clears `sync_meta.restore_pending`. The model treats all pages as one completed pull and a restart or timeout before the last page as an interrupted pull. |
 | `LaneStarts`, `LaneEndsPush` | `run` in `lane.ts`, `SyncEngine.push` in `packages/sync/src/device/engine.ts` |
+| `legacy`, `LaneSendsBatch`, `PushGetsNoAnswer` | `admitPhone` in `sync.ts` refuses a legacy push before any transaction. The restore slice models an old phone after redownload with one unreceipted edit. HTTP 409 uses the unanswered queue transition, abstracting away the online error display. Updating between runs preserves the queue. Batch admission, existing receipts, install stamps and field comparisons are endpoint tests. |
 | `LaneSendsBatch` | `SyncEngine.push` (`shown`), `DeviceStore.oldestQueuedPerRecord`, `markUploading` |
 | `PushAnswered` | `DeviceStore.applyReceipts`, then `markQueued` |
 | `PushGetsNoAnswer` | the `REQUEST_MS` deadline in `lane.ts` `guard`, `SyncEngine.push` catch, `markQueued` |
