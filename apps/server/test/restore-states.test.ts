@@ -256,7 +256,7 @@ test("imports are history, record events stay quiet and the receiving install ow
     );
   const stored = {
     import_batch:
-      "id site_id number kind file_name headers columns identify digest sources continues undone_at undone_by version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by",
+      "id site_id number kind file_name headers columns identify digest sources continues undone_at undone_by version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by attachments",
     import_batch_kept:
       "site_id batch_id record_id reason sync_seq sync_txid created_at created_by",
     import_batch_missing:
