@@ -6,7 +6,6 @@ import {
   checkSessionStatus,
   observeSession,
   SESSION_STATUS_PATH,
-  type SessionLoss,
   SYNC_IDENTITY_HEADER,
 } from "@hum/session";
 import { httpTransport, keepForReview } from "@hum/sync/device";
@@ -35,7 +34,12 @@ import { initialState, profileOf, reduce } from "./src/auth/machine.ts";
 import { newProfile, type Profile } from "./src/auth/profile.ts";
 import { SignInScreen } from "./src/auth/SignInScreen";
 import { credentialFetch, devBuild } from "./src/auth/server.ts";
-import { settledLoss } from "./src/auth/session-loss.ts";
+import {
+  betterReason,
+  explained,
+  type LossReason,
+  settledLoss,
+} from "./src/auth/session-loss.ts";
 import {
   deviceId,
   forgetToken,
@@ -91,8 +95,8 @@ type SessionOwner = {
   server: string;
   personId: string;
   retirement: "active" | "leaving" | "settled";
-  /** The first confirmed loss. A sign-out underway can still fail and need it. */
-  loss?: SessionLoss | "restored";
+  /** The best reason heard so far. A sign-out underway can still fail and need it. */
+  loss?: LossReason;
   /** Hum is being asked once more why the session ended. */
   asking?: boolean;
 };
@@ -154,7 +158,7 @@ export function App() {
     token: string;
   } | null>(null);
   const loseSession = useCallback(
-    async (error: SessionLoss | "restored") => {
+    async (error: LossReason) => {
       const lost = owner;
       const lostProfile = latestProfile.current;
       if (
@@ -164,9 +168,7 @@ export function App() {
         lost.retirement === "settled"
       )
         return;
-      // A restore is why the same session ended, so it replaces another reason.
-      if (error === "restored") lost.loss = error;
-      lost.loss ??= error;
+      lost.loss = betterReason(lost.loss, error);
       // Only the reason waits, for Hum or for a sign-out underway. What this
       // person had open closes now, and what they saved can't open again.
       setFenced(lost);
@@ -177,9 +179,9 @@ export function App() {
       const waiting = () =>
         currentOwner.current === lost && lost.retirement === "active";
       if (!waiting()) return;
-      // One check answers for every call that lost the session. A known
-      // restore needs none.
-      if (lost.asking && lost.loss !== "restored") return;
+      // One check answers for every call that lost the session. Once Hum has
+      // said why, the session settles on that without waiting for it.
+      if (lost.asking && !explained(lost.loss)) return;
       lost.asking = true;
       const answer = await settledLoss(
         lost.loss,
@@ -188,11 +190,12 @@ export function App() {
         authApi(lost.server),
       );
       lost.asking = false;
-      if (answer === "restored") lost.loss = answer;
+      // Another call may have told the owner more during the check.
+      const reason = betterReason(lost.loss, answer);
+      lost.loss = reason;
       if (!waiting()) return;
+      // What arrives from here on is too late to change the reason.
       lost.retirement = "settled";
-      // Read from the owner: a restore may have reached it during the check.
-      const reason = lost.loss;
       if (typeof reason === "object") {
         endedReview.current = {
           server: lost.server,

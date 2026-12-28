@@ -106,6 +106,7 @@ import {
   RECHECK_MS,
   type SessionCheck,
 } from "./auth/session-check.ts";
+import { explained, type LossReason, lossIn } from "./auth/session-loss.ts";
 import {
   deviceId as loadDeviceId,
   markRecordingOffline,
@@ -389,7 +390,8 @@ export function SignedIn({
   token: string;
   via: "boot" | "sign-in" | "setup";
   onProfile: (change: (profile: Profile) => Profile) => void;
-  onLost: (error: SessionLoss | "restored") => void;
+  /** Belongs to one session: it changes only when the token, server or person does. */
+  onLost: (error: LossReason) => void;
   onSignOut: () => void;
   onDesignTokens: () => void;
 }) {
@@ -488,6 +490,9 @@ export function SignedIn({
 
   useEffect(() => {
     let live = true;
+    // The session these requests go out for, whoever is signed in when one
+    // is answered.
+    const { onLost } = callbacks.current;
     let opened: DeviceStore;
     try {
       opened = openPhoneStore(server, personId, () => offlineAtEdit.current);
@@ -508,7 +513,7 @@ export function SignedIn({
       if (!live) return;
       // A guest's access ended (#176): Hum says why on the session check.
       if (error === "guest_access_ended") void ask();
-      else callbacks.current.onLost(error);
+      else onLost(error);
     };
     const keepPictures = pictureKeeper({
       store: opened,
@@ -600,15 +605,11 @@ export function SignedIn({
       return authApi(server)
         .session(token, syncIdentity)
         .then((answer) => {
+          const loss = lossIn(answer);
           if (!live) {
             // The app closes this screen before it knows why the session
-            // ended. A restore is the reason, so it still counts.
-            if (
-              answer.kind === "refused" &&
-              answer.error.error === "session_ended" &&
-              answer.error.restored
-            )
-              callbacks.current.onLost("restored");
+            // ended, so an answer that says why still counts.
+            if (loss && explained(loss)) onLost(loss);
             return;
           }
           if (request < latestSessionAnswer) return;
@@ -616,23 +617,9 @@ export function SignedIn({
           if (answer.kind === "ok") {
             started.serverAnswered();
             callbacks.current.onProfile((p) => ({ ...p, view: answer.value }));
-          } else if (
-            answer.kind === "refused" &&
-            (answer.error.error === "session_ended" ||
-              answer.error.error === "signed_out")
-          ) {
+          } else if (loss) {
             started.retire();
-            lost(
-              answer.error.error === "session_ended" && answer.error.restored
-                ? "restored"
-                : answer.error.error,
-            );
-          } else if (
-            answer.kind === "refused" &&
-            answer.error.error === "guest_access_ended"
-          ) {
-            started.retire();
-            lost({ guest_access_ended: answer.error.reason });
+            lost(loss);
           }
           move({ type: "answer", answer });
         });
@@ -921,7 +908,7 @@ export function SignedIn({
               access: backlogFor,
             }),
             now: Date.now,
-            onLost: (error) => callbacks.current.onLost(error),
+            onLost: callbacks.current.onLost,
           })
         : null,
     [server, token, personId, siteId, backlogFor],
@@ -938,7 +925,7 @@ export function SignedIn({
         ? backlogStore({
             api: backlogApi(server, token, siteId),
             now: Date.now,
-            onLost: (error) => callbacks.current.onLost(error),
+            onLost: callbacks.current.onLost,
           })
         : null,
     [server, token, siteId, backlogFor],
@@ -951,7 +938,7 @@ export function SignedIn({
         ? backlogChangeStore({
             api: backlogApi(server, token, siteId),
             now: Date.now,
-            onLost: (error) => callbacks.current.onLost(error),
+            onLost: callbacks.current.onLost,
             onSaved: (choice) => void homeInsight.current?.settle(choice),
           })
         : null,
@@ -993,8 +980,7 @@ export function SignedIn({
     if (!siteId || !backlogFor) return null;
     const api = overviewApi(server, token, siteId);
     const pins = homePinsApi(server, token, siteId);
-    const lost = (error: "signed_out" | "session_ended") =>
-      callbacks.current.onLost(error);
+    const lost = callbacks.current.onLost;
     return {
       overview: overviewStore({
         api,
@@ -1510,7 +1496,7 @@ export function SignedIn({
           setAwayExport(null);
           setExportNotice(notice);
         },
-        lost: (error) => callbacks.current.onLost(error),
+        lost: callbacks.current.onLost,
         done: () => setAwayExport(null),
       },
     );
@@ -1528,7 +1514,7 @@ export function SignedIn({
         if (answer.kind === "refused") {
           const { error } = answer.error;
           if (error === "signed_out" || error === "session_ended")
-            return callbacks.current.onLost(error);
+            return onLost(error);
           if (error === "expired")
             return Alert.alert(exporting.expiredTitle, exporting.expiredBody, [
               { text: exporting.ok },
