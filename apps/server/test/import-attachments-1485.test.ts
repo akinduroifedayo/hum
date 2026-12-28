@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
+import { type FileHandle, open } from "node:fs/promises";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
@@ -214,6 +215,164 @@ describe("photos and documents beside the import files (#1485)", () => {
   async function undoPlan(id: string): Promise<ImportUndo> {
     return parseImportUndo((await call("GET", at(`/${id}/undo`))).body);
   }
+
+  // Run the small aggregate-budget cases before other tests stage files.
+  it("retries a ZIP over half the supply budget and imports after a lost reply", async () => {
+    const id = randomUUID();
+    await setLimit(100);
+    const bytes = await zipOf(
+      { "guide.pdf": pdf("guide"), "oversized.bin": Buffer.alloc(2304, 7) },
+      0,
+    );
+    const budget = {
+      supplyBytes: bytes.length,
+      scratchBytes: bytes.length * 2,
+    };
+    assert.ok(bytes.length > 2048);
+    const upload = (
+      body: ReadableStream<Uint8Array>,
+      supplyId = id,
+      actor = h.admin,
+      where = site,
+    ) =>
+      addAttachment(
+        h.appPool,
+        actor,
+        where,
+        supplyId,
+        { path: "plant.zip", zip: true },
+        { body, signal: new AbortController().signal },
+        budget,
+      );
+    await upload(new Blob([bytes]).stream());
+    const body = request("ID,Name,Files\nP1,Feed pump,guide.pdf", {
+      attachments: { id, files: 1 },
+    });
+    const { digest } = await preview(body);
+    // The client lost the successful PUT reply. Resend with different chunking.
+    const bodyStream = new ReadableStream<Uint8Array>({
+      start(c) {
+        for (let at = 0; at < bytes.length; at += 119)
+          c.enqueue(bytes.subarray(at, at + 119));
+        c.close();
+      },
+    });
+    await upload(bodyStream);
+    // Another actor and site fill the shared store with a separate supply.
+    const actor = await h.person("ZIP sender", "Admin");
+    const other = (await h.createSite(`Other ${randomUUID()}`, [])).id;
+    const otherId = randomUUID();
+    const repeat = () => new Blob([bytes]).stream();
+    await upload(repeat(), otherId, actor, other);
+    await assert.rejects(upload(repeat(), randomUUID()), { problem: "full" });
+    await Promise.all([upload(repeat()), upload(repeat())]);
+    const otherHeaders = h.bearer((await h.signIn(actor)).token);
+    assert.equal((await cancel(otherId, {}, otherHeaders, other)).status, 200);
+    await assert.rejects(upload(new Blob([bytes, bytes]).stream()), {
+      problem: "too_large",
+    });
+    assert.equal((await preview(body)).digest, digest);
+    assert.equal((await confirm(body, digest)).status, 201);
+    assert.deepEqual(
+      (await documents()).map((file) => file.bytes),
+      [pdf("guide")],
+    );
+  });
+
+  it("charges replaced and removed ranges while keeping an interrupted member", async () => {
+    const id = randomUUID();
+    const attachments = { id, files: 3 };
+    await setLimit(200_000);
+    const budget = { supplyBytes: 350_000, scratchBytes: 400_000 };
+    const first = pdf("original");
+    const middle = Buffer.alloc(130_000, 7);
+    const last = pdf("last");
+    const body = request("ID,Name,Files\nP1,Feed pump,first.pdf;last.pdf", {
+      attachments,
+    });
+    const put = (
+      path: string,
+      bytes: Buffer | ReadableStream<Uint8Array>,
+      signal = new AbortController().signal,
+      scratchBytes = budget.scratchBytes,
+    ) =>
+      addAttachment(
+        h.appPool,
+        h.admin,
+        site,
+        id,
+        { path, zip: false },
+        {
+          body: Buffer.isBuffer(bytes) ? new Blob([bytes]).stream() : bytes,
+          signal,
+        },
+        { ...budget, scratchBytes },
+      );
+
+    await put("first.pdf", first);
+    await put("middle.bin", middle);
+    await put("last.pdf", last);
+    const changed = Buffer.from(middle);
+    changed[changed.length - 1] = 8;
+    await put("middle.bin", changed);
+    await put("middle.bin", changed, undefined, 0);
+    const { digest } = await preview(body);
+    const lost = new AbortController();
+    let waiting = () => {};
+    const written = new Promise<void>((resolve) => {
+      waiting = resolve;
+    });
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(c) {
+          pulls++;
+          if (pulls === 1) c.enqueue(changed.subarray(0, 65536));
+          else if (pulls === 2) c.enqueue(pdf("changed suffix"));
+          else waiting();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const failed = assert.rejects(put("middle.bin", stream, lost.signal), {
+      problem: "gone",
+    });
+    await written;
+    lost.abort();
+    await failed;
+    assert.equal((await preview(body)).digest, digest);
+    await put("middle.bin", changed, undefined, 0);
+
+    await assert.rejects(put("extra.bin", Buffer.alloc(91_000)), {
+      problem: "too_large",
+    });
+    await assert.rejects(
+      put("extra.bin", Buffer.alloc(41_000), undefined, 300_000),
+      {
+        problem: "full",
+      },
+    );
+    await put("first.pdf", first.subarray(0, first.length - 1));
+    const final = pdf("replacement");
+    await put("first.pdf", final);
+    assert.notEqual((await preview(body)).digest, digest);
+    assert.equal(
+      (
+        await cancel(id, {
+          files: [{ path: "middle.bin", zip: false }],
+        })
+      ).status,
+      200,
+    );
+    await assert.rejects(put("extra.bin", Buffer.alloc(91_000)), {
+      problem: "too_large",
+    });
+    await run({ ...body, attachments: { id, files: 2 } });
+    assert.deepEqual(
+      (await documents()).map((file) => file.bytes),
+      [final, last],
+    );
+  });
 
   for (const [form, supply] of [
     ["folder", folder],
@@ -812,66 +971,6 @@ describe("photos and documents beside the import files (#1485)", () => {
     );
   });
 
-  it("retries a ZIP over half the supply budget and imports after a lost reply", async () => {
-    const id = randomUUID();
-    await setLimit(100);
-    const bytes = await zipOf(
-      { "guide.pdf": pdf("guide"), "oversized.bin": Buffer.alloc(2304, 7) },
-      0,
-    );
-    const budget = { supplyBytes: 4096, scratchBytes: 4 * 4096 };
-    assert.ok(bytes.length > budget.supplyBytes / 2);
-    const upload = (
-      body: ReadableStream<Uint8Array>,
-      scratchBytes = budget.scratchBytes,
-      supplyId = id,
-    ) =>
-      addAttachment(
-        h.appPool,
-        h.admin,
-        site,
-        supplyId,
-        { path: "plant.zip", zip: true },
-        { body, signal: new AbortController().signal },
-        { ...budget, scratchBytes },
-      );
-    await upload(new Blob([bytes]).stream());
-    const body = request("ID,Name,Files\nP1,Feed pump,guide.pdf", {
-      attachments: { id, files: 1 },
-    });
-    const { digest } = await preview(body);
-    // The client lost the successful PUT reply. Resend with different chunking.
-    const bodyStream = new ReadableStream<Uint8Array>({
-      start(c) {
-        for (let at = 0; at < bytes.length; at += 119)
-          c.enqueue(bytes.subarray(at, at + 119));
-        c.close();
-      },
-    });
-    await upload(bodyStream);
-    // The same path in another supply needs storage from the shared budget.
-    await assert.rejects(
-      upload(
-        new Blob([await zipOf({ "other.pdf": pdf("other") })]).stream(),
-        bytes.length,
-        randomUUID(),
-      ),
-      {
-        problem: "full",
-      },
-    );
-    await upload(new Blob([bytes]).stream(), bytes.length);
-    await assert.rejects(upload(new Blob([bytes, bytes]).stream()), {
-      problem: "too_large",
-    });
-    assert.equal((await preview(body)).digest, digest);
-    assert.equal((await confirm(body, digest)).status, 201);
-    assert.deepEqual(
-      (await documents()).map((file) => file.bytes),
-      [pdf("guide")],
-    );
-  });
-
   it("retries a streamed 600 MiB ZIP through the upload route", {
     skip: process.env.HUM_TEST_LARGE_IMPORT_ZIP !== "1",
     timeout: 120_000,
@@ -934,94 +1033,82 @@ describe("photos and documents beside the import files (#1485)", () => {
     );
   });
 
-  it("reclaims replaced and removed ranges while keeping an interrupted member", async () => {
-    const id = randomUUID();
-    const attachments = { id, files: 3 };
-    await setLimit(200_000);
-    const budget = { supplyBytes: 150_000, scratchBytes: 300_000 };
+  it("keeps both staged files through an append error and never moves live ranges", async (t) => {
+    let id = randomUUID();
     const first = pdf("original");
-    const middle = Buffer.alloc(130_000, 7);
-    const last = pdf("last");
-    const body = request("ID,Name,Files\nP1,Feed pump,first.pdf;last.pdf", {
-      attachments,
-    });
-    const put = (
-      path: string,
-      bytes: Buffer | ReadableStream<Uint8Array>,
-      signal = new AbortController().signal,
-      scratchBytes = budget.scratchBytes,
-    ) =>
+    const later = Buffer.alloc(140_000, 7);
+    const changed = pdf("replaced");
+    await setLimit(200_000);
+    const put = (bytes: Buffer) =>
       addAttachment(
         h.appPool,
         h.admin,
         site,
         id,
-        { path, zip: false },
+        { path: "first.pdf", zip: false },
         {
-          body: Buffer.isBuffer(bytes) ? new Blob([bytes]).stream() : bytes,
-          signal,
+          body: new Blob([bytes]).stream(),
+          signal: new AbortController().signal,
         },
-        { ...budget, scratchBytes },
       );
-
-    await put("first.pdf", first);
-    await put("middle.bin", middle);
-    await put("last.pdf", last);
-    const changed = Buffer.from(middle);
-    changed[changed.length - 1] = 8;
-    await put("middle.bin", changed);
-    await put("middle.bin", changed, undefined, 0);
+    await put(first);
+    assert.equal((await send(id, "later.bin", later)).status, 201);
+    const body = request("ID,Name,Files\nP1,Feed pump,first.pdf;later.bin", {
+      attachments: { id, files: 2 },
+    });
     const { digest } = await preview(body);
-    const lost = new AbortController();
-    let waiting = () => {};
-    const written = new Promise<void>((resolve) => {
-      waiting = resolve;
-    });
-    let pulls = 0;
-    const stream = new ReadableStream<Uint8Array>(
-      {
-        pull(c) {
-          pulls++;
-          if (pulls === 1) c.enqueue(changed.subarray(0, 65536));
-          else if (pulls === 2) c.enqueue(pdf("changed suffix"));
-          else waiting();
-        },
-      },
-      { highWaterMark: 0 },
-    );
-    const failed = assert.rejects(put("middle.bin", stream, lost.signal), {
-      problem: "gone",
-    });
-    await written;
-    lost.abort();
-    await failed;
-    assert.equal((await preview(body)).digest, digest);
-    await put("middle.bin", changed, undefined, 0);
 
-    // The aggregate raw cap still applies to independent members.
-    await assert.rejects(put("extra.bin", Buffer.alloc(21_000)), {
-      problem: "too_large",
+    const handle = await open(import.meta.filename, "r");
+    const prototype = Object.getPrototypeOf(handle) as FileHandle;
+    await handle.close();
+    const write = prototype.write;
+    const ioError = Object.assign(new Error("scratch I/O failure"), {
+      code: "EIO",
     });
-    // Their cumulative history exceeds the supply and scratch caps, but only
-    // the current replacement should count after each successful upload.
-    for (let i = 0; i < 30; i++)
-      await put("first.pdf", Buffer.alloc(18_000 - i, i));
-    const final = pdf("replacement");
-    await put("first.pdf", final);
-    assert.notEqual((await preview(body)).digest, digest);
-    assert.equal(
-      (
-        await cancel(id, {
-          files: [{ path: "middle.bin", zip: false }],
-        })
-      ).status,
-      200,
+    let failAppend = true;
+    let moves = 0;
+    let watchMoves = true;
+    t.mock.method(
+      prototype,
+      "write",
+      async function (
+        this: FileHandle,
+        bytes: Uint8Array,
+        offset: number,
+        length: number,
+        position: number,
+      ) {
+        if (watchMoves && position < first.length + later.length) {
+          if (++moves === 2) throw ioError;
+        } else if (failAppend) {
+          await Reflect.apply(write, this, [bytes, offset, 1, position]);
+          throw ioError;
+        }
+        return Reflect.apply(write, this, [bytes, offset, length, position]);
+      },
     );
-    await run({ ...body, attachments: { id, files: 2 } });
+    const truncate = t.mock.method(prototype, "truncate", async () => {
+      throw ioError;
+    });
+    await assert.rejects(put(changed), { code: "EIO" });
+    assert.equal(truncate.mock.callCount(), 1);
+    truncate.mock.restore();
+    assert.equal((await preview(body)).digest, digest);
+    failAppend = false;
+    await run(body);
     assert.deepEqual(
-      (await documents()).map((file) => file.bytes),
-      [final, last],
+      (await documents()).map(({ bytes }) => bytes),
+      [first, later],
     );
+
+    id = randomUUID();
+    watchMoves = false;
+    await put(first);
+    assert.equal((await send(id, "later.bin", later)).status, 201);
+    watchMoves = true;
+    await put(changed);
+    assert.equal(moves, 0);
+    assert.equal((await cancel(id)).status, 200);
   });
 
   it("a file sent again replaces itself, and a changed or missing one stops the import", async () => {

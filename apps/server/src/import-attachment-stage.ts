@@ -117,7 +117,7 @@ interface Stage {
   site: string;
   file: Promise<FileHandle>;
   members: Map<string, Member>;
-  /** Packed retained bytes between turns, plus reserved writes during a turn. */
+  /** Append offset and physical reservation, including superseded ranges. */
   end: number;
   uploads: number;
   /** Uploads, previews and the import itself use the file one after another. */
@@ -286,7 +286,7 @@ async function receive(
   before: Member | undefined,
   request: Pick<Request, "body" | "signal">,
   maxBytes: number,
-  scratchBytes: number,
+  budget: { supplyBytes: number; scratchBytes: number },
 ) {
   const file = await stage.file;
   const start = stage.end;
@@ -304,7 +304,9 @@ async function receive(
 
   function reserve(length: number) {
     check();
-    if (store.bytes + length > scratchBytes)
+    if (stage.end + length > budget.supplyBytes)
+      throw new AttachmentFailure("too_large");
+    if (store.bytes + length > budget.scratchBytes)
       throw new AttachmentFailure("full");
     stage.end += length;
     store.bytes += length;
@@ -372,45 +374,9 @@ async function rewind(store: Store, stage: Stage, start: number) {
   stage.end = start;
 }
 
-/** Pack retained ranges left in file order. The turn excludes all other
- * reads/writes, and each block is read before any overlapping destination write.
- * A failed move invalidates the supply. The file has no name to survive a crash.
- */
-async function compact(store: Store, id: string, stage: Stage) {
-  const file = await stage.file;
-  const kept = [...stage.members.values()]
-    .filter(({ sha256, size }) => sha256 !== null && size > 0)
-    .sort((a, b) => a.start - b.start);
-  let end = 0;
-  try {
-    const block = Buffer.alloc(blockBytes);
-    for (const member of kept) {
-      if (member.start !== end) {
-        for (let at = 0; at < member.size; at += blockBytes) {
-          const bytes = block.subarray(
-            0,
-            Math.min(blockBytes, member.size - at),
-          );
-          await readAt(file, bytes, member.start + at);
-          live(stage);
-          await writeAt(file, bytes, end + at);
-          stage.timer.refresh();
-        }
-        member.start = end;
-      }
-      end += member.size;
-    }
-    live(stage);
-    await rewind(store, stage, end);
-  } catch (error) {
-    discard(store, id, stage);
-    throw error;
-  }
-}
-
 /**
  * Adds one file, or one ZIP, to a supply. The same path again replaces the
- * one before it, so a retry never makes a second copy. With `declared`, only
+ * one before it. An identical retry writes nothing. With `declared`, only
  * the size is sent: enough for a file over the site's limit.
  */
 export async function addAttachment(
@@ -442,8 +408,6 @@ export async function addAttachment(
       const start = stage.end;
       const key = memberKey(path, zip);
       const before = stage.members.get(key);
-      const otherBytes = start - (before?.sha256 != null ? before.size : 0);
-      let max: number;
       try {
         const sent =
           declared === undefined
@@ -452,14 +416,11 @@ export async function addAttachment(
                 stage,
                 before,
                 request,
-                Math.min(
-                  zip ? budget.supplyBytes : maxFileBytes,
-                  budget.supplyBytes - otherBytes,
-                ),
-                budget.scratchBytes,
+                zip ? budget.supplyBytes : maxFileBytes,
+                budget,
               )
             : { start, size: declared, sha256: null };
-        max = await limitAt(pool, actor, site);
+        const max = await limitAt(pool, actor, site);
         live(stage);
         if (request.signal.aborted) throw new AttachmentFailure("gone");
         if (!sent) return { max_file_bytes: max, send: false };
@@ -485,23 +446,14 @@ export async function addAttachment(
         live(stage);
         if (request.signal.aborted) throw new AttachmentFailure("gone");
         stage.members.set(key, member);
+        return { max_file_bytes: max, send: false };
       } catch (error) {
-        try {
-          await rewind(store, stage, start);
-        } catch (truncateError) {
-          discard(store, id, stage);
-          throw truncateError;
-        }
+        // A failed truncate leaves the unused tail reserved. Future uploads
+        // append beyond it, and discarding the stage releases the whole file.
+        await rewind(store, stage, start).catch(() => {});
         live(stage);
         throw error;
       }
-
-      // Validation and cancellation checks precede this commit. Finish packing
-      // even if the request disconnects now, just as after a successful PUT.
-      if (before?.sha256 != null && before.size)
-        await compact(store, id, stage);
-      live(stage);
-      return { max_file_bytes: max, send: false };
     });
   } finally {
     stage.uploads--;
@@ -522,14 +474,8 @@ export async function dropAttachments(
   const stage = owned(store, actor, site, id);
   if (files)
     await inTurn(stage, async () => {
-      let freed = false;
-      for (const { path, zip } of files) {
-        const key = memberKey(path, zip);
-        const member = stage.members.get(key);
-        if (member?.sha256 != null && member.size) freed = true;
-        stage.members.delete(key);
-      }
-      if (freed) await compact(store, id, stage);
+      for (const { path, zip } of files)
+        stage.members.delete(memberKey(path, zip));
     });
   if (!files || (!stage.uploads && !stage.members.size))
     discard(store, id, stage);
