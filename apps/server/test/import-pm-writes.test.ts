@@ -606,7 +606,7 @@ it("a safety cell with nothing readable in it is refused with its value, before 
       ).rows;
     const before = await rows();
     for (const field of ["steps", "checklist", "procedure"] as const)
-      for (const value of [" \t\r\n ", "\ufeff", "\u00a0", "\u200b"])
+      for (const value of [" \t\r\n ", "\ufeff", "\u00a0", "\u200b", "\u2800"])
         assert.deepEqual(
           await writeImportedPm(
             tx,

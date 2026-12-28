@@ -14,19 +14,24 @@ import {
 } from "@hum/session";
 
 /**
+ * A character that shows ink. No Unicode property covers blank glyphs, so
+ * these are named: the blank Braille cell, the interlinear annotation marks,
+ * the blank hieroglyphs and the null notehead.
+ */
+const READABLE =
+  /[^\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\u2800\uFFF9-\uFFFB\u{13441}\u{13442}\u{1D159}]/u;
+
+/**
  * The field of the first safety cell that holds something, but nothing a
- * person could read: only white space, control or default-ignorable
- * characters. Nobody could review it, so it can't come in (Import rule 25).
+ * person could read. Nobody could review it, so it can't come in (Import
+ * rule 25). It only tests the cell: accepted text keeps every character.
  */
 export function unreadableCell(
   safety: Pick<PmValues, "steps" | "checklist" | "procedure">,
 ) {
   for (const field of ["steps", "checklist", "procedure"] as const) {
     const value = safety[field];
-    if (
-      value &&
-      !/[^\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(value)
-    )
+    if (value && !READABLE.test(value))
       return { field, code: "invalid", value } as const;
   }
   return null;

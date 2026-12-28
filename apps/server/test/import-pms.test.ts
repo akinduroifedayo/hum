@@ -254,6 +254,7 @@ test("a safety cell with nothing readable in it is an error that keeps the cell'
       "\u200b\u2060",
       "\u00ad\ufe0f",
       "\0\u0085\u2028",
+      "\u2800",
     ])
       assert.deepEqual(
         map({ ...pm, steps: "Lock out", [field]: value }),

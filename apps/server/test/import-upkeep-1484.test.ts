@@ -591,6 +591,71 @@ it("a safety cell with nothing readable in it is an error that keeps it, and an 
   );
 });
 
+// Unicode calls these blank glyphs symbols, letters or formats, not white space.
+const BLANK_GLYPHS = [
+  "\u2800",
+  " \u2800\r\n\u2800\u200b",
+  "\ufff9\ufffa\ufffb",
+  "\u{13441}\u{13442}",
+  "\u{1d159}",
+];
+const READABLE = [
+  "⠠⠇⠕⠉⠅\u2800⠕⠥⠞",
+  "\u2800\u2800Lock out\u2800\r\n",
+  "\u2800⠁\u2800",
+  " 锁定\u3000电源 ",
+  "أوقف المضخة\u200f",
+  "पंप बंद करें\u200d",
+  "펌프를 잠그세요\u3164",
+  "𓀀\u{13441}𓀁",
+  "\u{1d158}\u{1d159}",
+  "🔒\ufe0f",
+  "\u2800.",
+];
+for (const [format, table] of [
+  ["CSV", csv],
+  ["XLSX", xlsx],
+] as const)
+  it(`${format} safety cells of blank glyphs alone are errors, and readable text in any script comes in byte for byte`, async () => {
+    await newAsset("Kiln");
+    const cells = [...BLANK_GLYPHS, ...READABLE];
+    const file = upload(
+      await table(`scripts.${format.toLowerCase()}`, [
+        PM_HEADS,
+        ...cells.map((steps, i) => [
+          `P${i}`,
+          `Job ${i}`,
+          "Kiln",
+          "7",
+          "",
+          steps,
+        ]),
+      ]),
+      { kind: "pm", heads: PMS },
+    );
+    assert.deepEqual(reasons(await imports.preview(file)), [
+      ...BLANK_GLYPHS.map((value) => ({
+        code: "invalid",
+        field: "steps",
+        value,
+      })),
+      ...READABLE.map(() => null),
+    ]);
+    const report = await imports.load(file);
+    assert.equal(await count("pm"), READABLE.length);
+    for (const [i, text] of READABLE.entries()) {
+      const [stored, ...others] = await filesOf(
+        idIn(report, `P${BLANK_GLYPHS.length + i}`),
+      );
+      assert.deepEqual(others, []);
+      assert.equal(
+        stored?.data.toString("hex"),
+        Buffer.from(text).toString("hex"),
+      );
+      assert.equal(stored?.digest, mediaDigest([sha256(Buffer.from(text))]));
+    }
+  });
+
 it("two rows of one old number differ by a trailing space in safety text, and only there", async () => {
   await newAsset("Kiln");
   const line = (steps: string, title = "Job") => [

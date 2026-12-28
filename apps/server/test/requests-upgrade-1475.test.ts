@@ -338,11 +338,14 @@ async function upgrades(t: TestContext, had: string[]) {
   for (const file of fs.readdirSync(migrationsDir))
     if (file.endsWith(".sql") && file <= LAST && file !== COMMENTS)
       include(file);
-  // Deployed main has the approval answers and all three import migrations.
+  // Deployed main has the approval answers and every import migration.
   // Fresh installs apply the imports after 0210.
   include("0197_work_order_approval_answers.sql");
   include("0212_import_parts.sql");
   include("0213_import_people.sql");
+  include("0214_import_meters_and_pms.sql");
+  // Builds on 0191, which is below LAST.
+  include("0215_imported_pm_replacements.sql");
   include("0217_import_refresh.sql");
   had.forEach(include);
   const time = { now: Date.now() };

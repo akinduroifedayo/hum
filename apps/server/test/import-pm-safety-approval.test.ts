@@ -306,6 +306,7 @@ const CELLS = {
   "spaces, tabs, CRLF and scripts": "  1. Isolate Ω\r\n\t2. 锁定  \r\n\r\n",
   "markup literals": '<script>alert("x")</script>\n<b>Lock</b> &amp; tag',
   "a byte order mark and an emoji": "\ufeff\n  Réviser 🛠️\n",
+  "braille with blank cells": "\u2800⠠⠇⠕⠉⠅\u2800⠕⠥⠞\u2800\n",
   "old line ends": "1. Stop\r2. Lock\r3. Try",
   "blank edges": "\u00a0\t\r\n1. Lock out\r \u200b",
   "long prose": "Check the guard, then the next one.  ".repeat(4000),
