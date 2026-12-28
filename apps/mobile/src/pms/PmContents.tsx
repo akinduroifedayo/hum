@@ -16,7 +16,6 @@ import {
   type OwnerDocuments,
   type PmCarriesRefusal,
   type PmIssuedInstruction,
-  type PmStatusReceipt,
   pmChecklistSections,
   pmInstructionState,
   removePmStep,
@@ -463,7 +462,7 @@ export function InstructionsSetup({
   pmId: string | null;
   back: Back;
   /** An upload or approval made the PM a newer version. */
-  onChanged: (status?: PmStatusReceipt) => void;
+  onChanged: () => void;
 }) {
   const pad = usePad();
   if (!pmId)
@@ -498,7 +497,7 @@ function SavedInstructions({
   data: PhonePms;
   pmId: string;
   back: Back;
-  onChanged: (status?: PmStatusReceipt) => void;
+  onChanged: () => void;
 }) {
   const pad = usePad();
   const access = useDocumentsAccess();
@@ -712,7 +711,7 @@ function InstructionPage({
   /** Hum's instruction rows as they are now, or null without an answer. */
   reread: () => Promise<OwnerDocuments<"pm"> | null>;
   /** The approval changed the PM, or may have. */
-  onChanged: (status?: PmStatusReceipt) => void;
+  onChanged: () => void;
   /** Back to the list, with what happened, or null when nobody knows. */
   onSettled: (text: string | null) => void;
 }) {
@@ -736,6 +735,16 @@ function InstructionPage({
     if (!rendered || busy) return;
     onBusy(true);
     setProblem(null);
+    const finish = warning?.switchesOff
+      ? data.beginApproval(
+          pmId,
+          data.reads.get<PmDetail>(`detail:${pmId}`)?.value.pm.version,
+        )
+      : undefined;
+    if (warning?.switchesOff && !finish) {
+      onBusy(false);
+      return;
+    }
     const outcome = await approvePmInstruction(
       api,
       {
@@ -745,15 +754,10 @@ function InstructionPage({
         document: row.id,
       },
       reread,
-      (status, legacy) => {
-        if (legacy && warning?.switchesOff) {
-          const node = data.facts.nodes.find((n) => n.pm.id === pmId);
-          if (node) data.waitForStatus(pmId, node.status?.version);
-        }
-        onChanged(warning?.switchesOff ? status : undefined);
-      },
     );
     onBusy(false);
+    if (finish && !finish(outcome.status)) return;
+    if (outcome.kind !== "refused" || !outcome.waiting) onChanged();
     if (outcome.kind === "refused") return setProblem(outcome.text);
     onSettled(
       outcome.kind === "approved"

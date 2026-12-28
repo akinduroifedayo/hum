@@ -124,12 +124,23 @@ export function pmStatusReader(
     return origin && store?.siteOrigin(site) === origin ? store : null;
   };
   return {
-    waitForStatus(id: string, seen?: number) {
-      if (origin) active()?.awaitPmStatus(site, id, origin, seen);
+    beginApproval(id: string, seen?: number) {
+      const store = active();
+      if (!store || !origin) return;
+      const finish = store.beginPmApproval(site, id, origin, seen);
+      if (!finish) return;
+      changed();
+      return (result: "pending" | "unchanged" | PmStatusReceipt) => {
+        if (active() !== store || !finish(result)) return false;
+        changed();
+        return true;
+      };
     },
     async detail(id: string) {
-      const token = active()
-        ?.pendingPmStatuses()
+      const store = active();
+      const generation = store?.access().access;
+      const token = store
+        ?.readablePmStatuses()
         .find((p) => p.site_id === site && p.id === id)?.token;
       const answer = await load(id);
       if (origin && token && answer.kind === "ok") {
@@ -138,7 +149,10 @@ export function pmStatusReader(
           pm.id === id &&
           pm.site_id === site &&
           (install_id === undefined || install_id === origin) &&
-          active()?.settlePmStatus(
+          store &&
+          active() === store &&
+          generation === store.access().access &&
+          store.settlePmStatus(
             {
               id,
               site_id: site,

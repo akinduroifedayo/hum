@@ -263,8 +263,8 @@ export function replacementWarning(
 /**
  * Approves a version on a PM. A lost answer can follow a saved approval, so
  * Hum's rows settle it: only that exact file issued counts as approved, and
- * while it still waits nothing has changed. Otherwise `onChanged` has the PM
- * read again, and an unknown outcome is left unclaimed.
+ * while it still waits nothing has changed. The PM can need a fresh read
+ * even when the approval itself is known.
  */
 export async function approvePmInstruction(
   api: Pick<DocumentsApi, "approvePm">,
@@ -273,9 +273,10 @@ export async function approvePmInstruction(
     OwnerDocuments<"pm">,
     "instructions" | "pm_status" | "owner"
   > | null>,
-  onChanged: (status?: PmStatusReceipt, legacy?: boolean) => void,
 ): Promise<
-  { kind: "approved" } | { kind: "unknown" } | { kind: "refused"; text: string }
+  | { kind: "approved"; status: PmStatusReceipt | "pending" | "unchanged" }
+  | { kind: "unknown"; status: "pending" }
+  | { kind: "refused"; text: string; status: "unchanged"; waiting: boolean }
 > {
   const answer = await api.approvePm(version.id, version.digest);
   if (answer.kind === "ok") {
@@ -291,34 +292,45 @@ export async function approvePmInstruction(
         (file) => file.id === version.id && file.digest === version.digest,
       ) &&
       replacementWarning(versions, version.id)?.switchesOff;
-    onChanged(pm_status, legacy);
-    return { kind: "approved" };
+    return {
+      kind: "approved",
+      status: pm_status ?? (legacy ? "pending" : "unchanged"),
+    };
   }
   const documents = await reread();
   const rows: readonly InstructionRow[] = documents?.instructions ?? [];
   const refused = {
     kind: "refused",
     text: approveProblem(answer).text,
+    status: "unchanged",
+    waiting: false,
   } as const;
-  if (rows.some(({ state }) => state.waiting?.version_id === version.id))
-    return refused;
-  const issued = rows.some(
-    ({ id, state }) =>
-      id === version.document &&
-      state.kind === "issued" &&
-      state.issued.id === version.id &&
-      state.issued.digest === version.digest &&
-      state.issued.approval !== null,
-  );
-  onChanged(
-    issued ? documents?.pm_status : undefined,
-    issued &&
-      documents?.pm_status === undefined &&
-      documents?.owner.kind === "pm" &&
-      documents.owner.id === version.pm,
-  );
-  if (issued) return { kind: "approved" };
-  return answer.kind === "unreachable" ? { kind: "unknown" } : refused;
+  if (
+    documents?.owner.kind === "pm" &&
+    documents.owner.id === version.pm &&
+    rows.some(
+      ({ id, state }) =>
+        id === version.document && state.waiting?.version_id === version.id,
+    )
+  ) {
+    return { ...refused, waiting: true };
+  }
+  const issued =
+    documents?.owner.kind === "pm" &&
+    documents.owner.id === version.pm &&
+    rows.some(
+      ({ id, state }) =>
+        id === version.document &&
+        state.kind === "issued" &&
+        state.issued.id === version.id &&
+        state.issued.digest === version.digest &&
+        state.issued.approval !== null,
+    );
+  if (issued)
+    return { kind: "approved", status: documents?.pm_status ?? "pending" };
+  return answer.kind === "unreachable"
+    ? { kind: "unknown", status: "pending" }
+    : refused;
 }
 
 export interface Loaded<T> {

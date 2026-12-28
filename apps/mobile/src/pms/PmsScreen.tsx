@@ -184,7 +184,12 @@ export interface PhonePms {
   me: string;
   reads: PmReadCache;
   origin?: string;
-  waitForStatus: (id: string, seen?: number) => void;
+  beginApproval: (
+    id: string,
+    seen?: number,
+  ) =>
+    | ((result: "pending" | "unchanged" | PmStatusReceipt) => boolean)
+    | undefined;
   rememberStatus: (
     status: PmStatusReceipt,
     command: boolean,
@@ -430,13 +435,7 @@ export function PmsScreen({
     data.refresh();
   };
   /** Asked for here, so the answer lands even after its form has closed. */
-  const rereadPm = async (id: string, status?: PmStatusReceipt) => {
-    if (status?.id === id && status.site_id === data.siteId)
-      data.rememberStatus(
-        status,
-        true,
-        data.facts.nodes.find((n) => n.pm.id === id)?.statusPending,
-      );
+  const rereadPm = async (id: string) => {
     data.refresh();
     const now = await data.api.detail(id);
     if (now.kind !== "ok" || !data.reads.accepts(now.value)) return;

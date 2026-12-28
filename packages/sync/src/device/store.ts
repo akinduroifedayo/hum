@@ -584,6 +584,9 @@ export class DeviceStore {
   /** Changes out in a try Hum hasn't answered; a restart forgets them. */
   private readonly sending = new Set<string>();
   private closed = false;
+  // While the POST can still commit, a concurrent read cannot settle it.
+  // A cold start retains the SQLite hold, with no live request callbacks.
+  private readonly approving = new Set<string>();
 
   private constructor(db: SqlDriver, isOffline?: () => boolean) {
     this.db = db;
@@ -949,15 +952,57 @@ export class DeviceStore {
 
   /** A legacy approval proves no PM revision. Each new uncertainty invalidates
    * reads already in flight, even a second approval of the same document. */
-  awaitPmStatus(site: string, id: string, origin: string, seen?: number): void {
+  awaitPmStatus(site: string, id: string, origin: string, seen?: number) {
     if (this.siteOrigin(site) !== origin) return;
-    this.db.run(
+    // Keep the actual pre-dispatch revision with the nonce. A replay of
+    // that row is not new evidence, even when SQLite was behind detail.
+    return this.db.get<{ token: string }>(
       `INSERT OR REPLACE INTO pm_status_pending
-       SELECT site_id,id,?,hex(randomblob(16)) FROM server_record
+       SELECT site_id,id,?,json_object('op',hex(randomblob(16)),'seen',max(version,?)) FROM server_record
        WHERE table_name='pm' AND site_id=? AND id=?
-       AND NOT EXISTS (SELECT 1 FROM pm_status WHERE site_id=? AND id=? AND version>?)`,
-      [origin, site, id, site, id, seen ?? 0],
+       AND NOT EXISTS (SELECT 1 FROM pm_status WHERE site_id=? AND id=? AND version>?) RETURNING token`,
+      [origin, seen ?? 0, site, id, site, id, seen ?? 0],
+    )?.token;
+  }
+
+  beginPmApproval(site: string, id: string, origin: string, seen = 0) {
+    if (this.siteOrigin(site) !== origin) return;
+    const previous = this.pendingPmStatuses().find(
+      (p) => p.site_id === site && p.id === id,
     );
+    const token = this.awaitPmStatus(
+      site,
+      id,
+      origin,
+      Math.max(seen, this.pmStatuses(site).get(id)?.version ?? 0),
+    );
+    if (!token) return;
+    this.approving.add(token);
+    return (result: "pending" | "unchanged" | PmStatusReceipt) => {
+      if (
+        !this.approving.delete(token) ||
+        this.closed ||
+        !this.db.get("SELECT 1 FROM pm_status_pending WHERE token=?", [token])
+      )
+        return false;
+      const status = typeof result === "string" ? undefined : result;
+      const receipt =
+        status?.site_id === site &&
+        status.id === id &&
+        status.install_id === origin;
+      // A refusal cancels only this attempt. Never uncover an earlier
+      // uncertain approval on a refused retry. A newer switch beats a receipt.
+      if (receipt || (result !== "pending" && !previous))
+        this.db.transaction(() => {
+          if (receipt) this.writePmStatus(status, true);
+          this.db.run("DELETE FROM pm_status_pending WHERE token=?", [token]);
+        });
+      return true;
+    };
+  }
+
+  readablePmStatuses() {
+    return this.pendingPmStatuses().filter((p) => !this.approving.has(p.token));
   }
 
   pendingPmStatuses() {
@@ -966,16 +1011,45 @@ export class DeviceStore {
     );
   }
 
-  settlePmStatus(status: PmStatusReceipt, token: string): boolean {
-    if (this.siteOrigin(status.site_id) !== status.install_id) return false;
-    const pending = this.db.get(
-      `SELECT 1 FROM pm_status_pending p JOIN server_record r
+  private acceptsPmRead(
+    site: string,
+    id: string,
+    token: string,
+    version: number,
+    source: "detail" | "pull",
+  ) {
+    if (this.approving.has(token)) return false;
+    // Older phones stored just a hex nonce. Use the held copy as their
+    // baseline. Never regress either a pulled row or a confirmed switch.
+    const baseline = this.db.get<{ seen: number }>(
+      `SELECT CASE WHEN substr(p.token,1,1)='{' THEN json_extract(p.token,'$.seen')
+                   ELSE r.version END AS seen
+       FROM pm_status_pending p JOIN server_record r
        ON r.table_name='pm' AND r.site_id=p.site_id AND r.id=p.id
        WHERE p.token=? AND p.site_id=? AND p.id=? AND r.version<=?
        AND NOT EXISTS (SELECT 1 FROM pm_status s WHERE s.site_id=p.site_id AND s.id=p.id AND s.version>?)`,
-      [token, status.site_id, status.id, status.version, status.version],
+      [token, site, id, version, version],
     );
-    if (!pending) return false;
+    // A delta can replay a pre-approval row. A fresh detail can also
+    // resolve an idempotent approval which made no new revision.
+    return (
+      !!baseline &&
+      (source === "detail" ? version >= baseline.seen : version > baseline.seen)
+    );
+  }
+
+  settlePmStatus(status: PmStatusReceipt, token: string): boolean {
+    if (
+      this.siteOrigin(status.site_id) !== status.install_id ||
+      !this.acceptsPmRead(
+        status.site_id,
+        status.id,
+        token,
+        status.version,
+        "detail",
+      )
+    )
+      return false;
     this.db.transaction(() => {
       this.writePmStatus(status, true);
       this.db.run("DELETE FROM pm_status_pending WHERE token=?", [token]);
@@ -1854,6 +1928,7 @@ export class DeviceStore {
    */
   startRedownload(siteId: string): void {
     this.db.transaction(() => {
+      this.db.run("DELETE FROM sync_meta WHERE key=?", [`pm-page:${siteId}`]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [siteId]);
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [siteId]);
       this.db.run(
@@ -1861,6 +1936,56 @@ export class DeviceStore {
         [siteId],
       );
     });
+  }
+
+  /** Remember only PM rows requested after this operation. Evidence travels
+   * with the site cursor, including across a restart between pages. */
+  private pmPageEvidence(
+    page: PullResponse["pages"][number],
+    response: PullResponse,
+    pending: readonly { site_id: string; id: string; token: string }[],
+  ) {
+    const site = page.site_id;
+    const key = `pm-page:${site}`;
+    const { install_id, access } = response;
+    const previous = this.db.get<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key=?",
+      [key],
+    );
+    const seen:
+      | { install_id: string; access?: number; tokens: string[] }
+      | undefined = previous && JSON.parse(previous.value);
+    const tokens = new Set(
+      seen && seen.install_id === install_id && seen.access === access
+        ? seen.tokens
+        : [],
+    );
+    for (const p of pending) {
+      if (
+        p.site_id !== site ||
+        !response.install_id ||
+        this.siteOrigin(site) !== response.install_id
+      )
+        continue;
+      const pm = page.rows.find(
+        (item) => item.table === "pm" && item.row.id === p.id,
+      )?.row;
+      if (
+        pm?.site_id === site &&
+        this.acceptsPmRead(site, p.id, p.token, pm.version, "pull")
+      )
+        tokens.add(p.token);
+    }
+    if (page.more && tokens.size)
+      this.db.run("INSERT OR REPLACE INTO sync_meta (key,value) VALUES (?,?)", [
+        key,
+        JSON.stringify({ install_id, access, tokens: [...tokens] }),
+      ]);
+    else if (previous) this.db.run("DELETE FROM sync_meta WHERE key=?", [key]);
+    if (!page.more)
+      for (const p of pending)
+        if (p.site_id === site && tokens.has(p.token))
+          this.db.run("DELETE FROM pm_status_pending WHERE token=?", [p.token]);
   }
 
   applyPull(
@@ -1886,6 +2011,7 @@ export class DeviceStore {
           .map((r) => r.site_id),
       );
       for (const page of response.pages) {
+        if (pending.length) this.pmPageEvidence(page, response, pending);
         const into = redownloading.has(page.site_id)
           ? "redownload_record"
           : "server_record";
@@ -1974,21 +2100,6 @@ export class DeviceStore {
          AND refusal IS NULL AND site_id NOT IN (SELECT value FROM json_each(?))`,
         [JSON.stringify(response.sites)],
       );
-      // A cursor may continue a scan begun before the approval. Require
-      // the actual PM on a later request, in the visible copy. A no-op
-      // with no delta can still settle on an equal-version detail.
-      for (const { site_id, id, token } of pending)
-        if (
-          response.pages.some(
-            (page) =>
-              page.site_id === site_id &&
-              (!redownloading.has(site_id) || !page.more) &&
-              page.rows.some(
-                (item) => item.table === "pm" && item.row.id === id,
-              ),
-          )
-        )
-          this.db.run("DELETE FROM pm_status_pending WHERE token=?", [token]);
       this.db.run(
         `DELETE FROM pm_status_pending AS s WHERE NOT EXISTS (
           SELECT 1 FROM sync_meta WHERE key = 'move:' || s.site_id AND value = s.install_id
@@ -2193,7 +2304,10 @@ export class DeviceStore {
       ]);
       this.saveStockCountCopy(site_id, null);
       this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
-      this.db.run("DELETE FROM sync_meta WHERE key = ?", [`move:${site_id}`]);
+      this.db.run("DELETE FROM sync_meta WHERE key IN (?,?)", [
+        `move:${site_id}`,
+        `pm-page:${site_id}`,
+      ]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [site_id]);

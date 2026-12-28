@@ -2175,7 +2175,7 @@ export function SignedIn({
       siteId,
       pmOrigin,
       pmApi.detail,
-      onLocalWrite,
+      () => setRevision((r) => r + 1),
     );
   const pms: PhonePms | undefined =
     opened &&
@@ -2202,7 +2202,7 @@ export function SignedIn({
           subTypes: subTypesFor(subTypes, "preventive"),
           api: { ...pmApi, detail: statusReader.detail },
           origin: pmOrigin,
-          waitForStatus: statusReader.waitForStatus,
+          beginApproval: statusReader.beginApproval,
           drafts: draftsApi,
           partsApi,
           me: shown.person.name,

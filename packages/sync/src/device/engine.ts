@@ -146,7 +146,7 @@ export class SyncEngine {
     if (signal?.aborted) return false;
     const restarted = new Set<string>();
     for (;;) {
-      const pending = this.store.pendingPmStatuses();
+      const pending = this.store.readablePmStatuses();
       let response: Awaited<ReturnType<Transport["pull"]>>;
       try {
         response = await this.transport.pull(

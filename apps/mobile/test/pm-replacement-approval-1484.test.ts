@@ -226,8 +226,9 @@ const held = (
   );
   const data = {
     origin: store.siteOrigin(SITE),
+    beginApproval: reader.beginApproval,
     waitForStatus: (id: string, seen?: number) => {
-      reader.waitForStatus(id, seen);
+      if (data.origin) store.awaitPmStatus(SITE, id, data.origin, seen);
       refreshNodes();
     },
     rememberStatus: (
@@ -373,6 +374,9 @@ function phone(server: Hum) {
   pull(server.pm);
   return {
     pull,
+    get store() {
+      return store;
+    },
     restart() {
       store.close();
       store = connect();
@@ -396,6 +400,187 @@ const unconfirmed = (screen: Screen) =>
   );
 
 describe("replacement approval before PM receipts", () => {
+  it("guards before dispatch and across a lost reply, both failed reads and a cold reopen", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    const fresh = server.detail;
+    const late = gate();
+    const old = server.detailNow();
+    let stale: Promise<unknown> | undefined;
+    server.approve = async () => {
+      assert.ok(device.data().facts.nodes[0]?.statusPending);
+      server.detail = async () => {
+        await late.shut;
+        return ok(old);
+      };
+      stale = device.data().api.detail(PM);
+      server.commit();
+      server.documents = async () => lost;
+      server.detail = async () => lost as never;
+      return lost;
+    };
+    await screen.tap("Approve v2");
+    assert.doesNotMatch(says(screen), /Version 2 approved/);
+    late.open();
+    await stale;
+    await back(screen);
+    unconfirmed(screen);
+    const reopened = await open(server, {}, device.data());
+    unconfirmed(reopened.screen);
+    device.restart();
+    const cold = await open(server, {}, { ...device.data(), online: false });
+    unconfirmed(cold.screen);
+    await cold.screen.with({ data: device.data() });
+    unconfirmed(cold.screen);
+    server.detail = fresh;
+    const recovered = await open(server, {}, device.data());
+    await settled(recovered.screen);
+    assert.ok(isOff(recovered.screen), says(recovered.screen));
+    device.restart();
+    assert.equal(device.data().facts.nodes[0]?.status?.switched_off, true);
+    device.store.close();
+  });
+
+  it("cancels a refused attempt without cancelling a previous uncertainty", async () => {
+    const server = hum();
+    const device = phone(server);
+    const { screen } = await open(server, {}, device.data());
+    await toInstruction(screen);
+    server.approve = async () => refused("document_digest_mismatch");
+    server.documents = async () => lost;
+    server.detail = async () => lost as never;
+    await screen.tap("Approve v2");
+    assert.equal(device.store.pendingPmStatuses().length, 0);
+    const first = device.data().beginApproval(PM);
+    const retry = device.data().beginApproval(PM);
+    assert.ok(retry?.("unchanged"));
+    assert.equal(first?.("unchanged"), false);
+    device.restart();
+    assert.ok(device.data().facts.nodes[0]?.statusPending);
+    device.store.close();
+  });
+
+  it("keeps a dispatched attempt through process loss and ignores retired sessions", async () => {
+    const server = hum();
+    const device = phone(server);
+    let current: DeviceStore | null = device.store;
+    const reader = pmStatusReader(
+      () => current,
+      SITE,
+      "epoch",
+      server.pmsApi.detail,
+      () => {},
+    );
+    const finish = reader.beginApproval(PM);
+    assert.ok(finish);
+    server.commit();
+    current = null;
+    device.restart();
+    assert.equal(finish("unchanged"), false);
+    assert.ok(device.data().facts.nodes[0]?.statusPending);
+    const other = phone(server);
+    assert.equal(other.data().facts.nodes[0]?.statusPending, undefined);
+    const next = device.data().beginApproval(PM);
+    device.store.startRedownload(SITE);
+    device.pull(server.pm, "new-install");
+    assert.equal(next?.("pending"), false);
+    assert.equal(device.store.pendingPmStatuses().length, 0);
+    other.store.close();
+    device.store.close();
+  });
+
+  it("settles only a completed download containing this approval's PM in one access generation", async () => {
+    const server = hum();
+    const device = phone(server);
+    const old = server.pm;
+    server.commit();
+    const page = (more: boolean, pm?: PmRow, access = 7, site = SITE) => {
+      const store = device.store;
+      store.applyPull(
+        {
+          sites: [SITE, "elsewhere"],
+          install_id: "epoch",
+          access,
+          pages: [
+            {
+              site_id: site,
+              more,
+              cursor: more ? "partial" : "done",
+              rows: pm
+                ? [
+                    {
+                      table: "pm",
+                      row: {
+                        ...pm,
+                        field_versions: {},
+                      } as unknown as ServerRow,
+                    },
+                  ]
+                : [],
+            },
+          ],
+        },
+        store.readablePmStatuses(),
+      );
+    };
+    const heldBack = () =>
+      assert.equal(device.store.pendingPmStatuses().length, 1);
+    device.data().beginApproval(PM, old.version + 1)?.("pending");
+    page(false, old);
+    page(false, { ...old, version: old.version + 1 });
+    heldBack();
+    device.data().beginApproval(PM)?.("pending");
+    server.pm = { ...server.pm, version: 6 };
+    page(false, undefined, 7, "elsewhere");
+    heldBack();
+    device.store.startRedownload(SITE);
+    page(true, server.pm);
+    heldBack();
+    device.store.startRedownload(SITE);
+    page(false, old);
+    heldBack();
+    device.store.startRedownload(SITE);
+    page(true, server.pm);
+    device.data().beginApproval(PM)?.("pending");
+    page(false);
+    heldBack();
+    device.store.startRedownload(SITE);
+    page(true, { ...server.pm, version: 8 });
+    page(false, undefined, 8);
+    heldBack();
+    device.store.startRedownload(SITE);
+    page(true, { ...server.pm, version: 12 }, 8);
+    device.restart();
+    heldBack();
+    page(false, undefined, 8, "elsewhere");
+    heldBack();
+    page(false, undefined, 8);
+    device.restart();
+    const data = device.data();
+    assert.equal(data.facts.nodes[0]?.statusPending, undefined);
+    assert.equal(data.facts.nodes[0]?.pm.version, 12);
+    server.detail = async () => lost as never;
+    const viewer = await open(
+      server,
+      {},
+      {
+        ...data,
+        may: { ...data.may, build: false, skip: false, apply: false },
+      },
+    );
+    assert.ok(
+      viewer.screen.says().includes("Switched off"),
+      says(viewer.screen),
+    );
+    assert.doesNotMatch(
+      says(viewer.screen),
+      /\[Switch on\]|\[Edit PM\]|\[Skip cycle\]/,
+    );
+    device.store.close();
+  });
+
   for (const lostReply of [false, true]) {
     it(`holds controls offline after ${lostReply ? "exact issued recovery" : "a receiptless success"} and accepts a fresh enable`, async () => {
       const server = hum();
