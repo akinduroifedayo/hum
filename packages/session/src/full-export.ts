@@ -90,10 +90,14 @@ export interface RestoredList {
     /** Sites whose AI waits for its key. */
     ai: number;
     webhooks: number;
+    /** Rules at live sites that only an Admin switches on again. */
     automations: number;
   };
-  /** The sites `remaining.mail` and `remaining.ai` count, by site code. */
-  sites: { mail: string[]; ai: string[] };
+  /**
+   * The sites `remaining.mail` and `remaining.ai` count, and those with the
+   * rules `remaining.automations` counts, by site code.
+   */
+  sites: { mail: string[]; ai: string[]; automations: string[] };
 }
 
 /**

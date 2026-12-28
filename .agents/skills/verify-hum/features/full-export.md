@@ -31,7 +31,7 @@ After a restore (#1487) the same page is a list of what is left: `Northfield Foo
 4. A reset link settles nothing. The mark goes when that person has set a password and this tab comes back.
 5. `Close this list`, or the last line settled, brings back the page above, with focus on its title. Closing settles nothing: each screen keeps its marks and can still settle them, after a reload too.
 
-Readback: `GET /api/full-exports/restored`, signed in as Ada. `{"restored":null}` or a 404 shows the page above. `sites.mail` and `sites.ai` hold the ids of the sites those two lines count. If the run's server has no restore, answer that `GET` and `POST /api/full-exports/restored/close` in the browser, and say that you did.
+Readback: `GET /api/full-exports/restored`, signed in as Ada. `{"restored":null}` or a 404 shows the page above. `sites.mail` and `sites.ai` hold the ids of the sites those two lines count, and `sites.automations` those with the automation rules counted. If the run's server has no restore, answer that `GET` and `POST /api/full-exports/restored/close` in the browser, and say that you did.
 
 Readback for the open site: `GET /api/sites/<site id>/off-since-restore`, signed in as an Admin there; a site's own Admin may ask too. `{"off":null}` or a 404 shows every screen without marks. The browser asks once as one of these screens opens, once after a save that settles one, and once when the tab comes back.
 

@@ -42,6 +42,11 @@ const restored = (
   sites: {
     mail: siteIds("mail", remaining.mail),
     ai: siteIds("ai", remaining.ai),
+    // One site can hold several of the rules counted.
+    automations: siteIds(
+      "automations",
+      Math.min(remaining.automations ?? 0, 2),
+    ),
   },
   ...over,
 });
@@ -198,7 +203,17 @@ describe("the answers Hum gives", () => {
         { mail: ["a", ""], ai: ["c"] },
         { mail: ["a", "a"], ai: ["c"] },
         { mail: ["a"], ai: ["c"] },
-      ].map((sites) => ({ restored: { ...restored(ALL), sites } })),
+      ].map((sites) => ({
+        restored: { ...restored(ALL), sites: { automations: ["r"], ...sites } },
+      })),
+      ...[undefined, [], ["r", "r"], [""], ["1", "2", "3", "4", "5"]].map(
+        (automations) => ({
+          restored: {
+            ...restored(ALL),
+            sites: { ...restored(ALL).sites, automations },
+          },
+        }),
+      ),
     ])
       assert.equal((await api(bad).read("person")).ok, false);
   });

@@ -167,8 +167,8 @@ export interface Restored {
   records: number;
   files: number;
   remaining: Record<RestoredKind, number>;
-  /** The sites `remaining` counts for these two, by site code. */
-  sites: { mail: string[]; ai: string[] };
+  /** The sites `remaining` counts for mail and AI, and those with the rules it counts, by site code. */
+  sites: { mail: string[]; ai: string[]; automations: string[] };
 }
 
 export function instant(v: unknown): string {
@@ -182,7 +182,7 @@ export function whole(v: unknown): number {
   return v as number;
 }
 
-/** As many different sites as the count beside them says. */
+/** Different sites, one for each thing counted. */
 function siteIds(v: unknown, count: unknown): string[] {
   if (!Array.isArray(v) || v.length !== count || new Set(v).size !== count)
     throw new Error("expected the counted sites");
@@ -190,6 +190,14 @@ function siteIds(v: unknown, count: unknown): string[] {
     if (text(id) === "") throw new Error("expected a site");
     return id;
   });
+}
+
+/** The sites that hold `count` things between them, each at least one. */
+function sitesOf(v: unknown, count: unknown): string[] {
+  const n = whole(count);
+  if (!Array.isArray(v) || v.length > n || (n > 0 && v.length === 0))
+    throw new Error("expected the counted sites");
+  return siteIds(v, v.length);
 }
 
 function parseRestored(v: unknown): Restored | null {
@@ -215,6 +223,7 @@ function parseRestored(v: unknown): Restored | null {
       sites: {
         mail: siteIds(sites.mail, remaining.mail),
         ai: siteIds(sites.ai, remaining.ai),
+        automations: sitesOf(sites.automations, remaining.automations),
       },
     };
   });

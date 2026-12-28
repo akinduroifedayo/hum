@@ -40,7 +40,7 @@ For [visual review](../references/visual-review.md). Start the launcher from a c
 | Rule notices | Dana, on web, iPhone and Android | `Notifications` has six: three work orders, an asset, a location and a PM. Each opens its record |
 | Pause notices | Ada (two), Priya (one), on web, iPhone and Android | Web opens the rule. A phone marks the notice read and opens nothing |
 | No permission | Dana | `Manage` has no `Automation rules` |
-| After a restore | Ada, then Priya | Last, because it can’t be undone: run the step below, then reload. Ada has `Review and switch on`; Priya reads `An Admin can switch it on.` Phones download the site again |
+| After a restore | Ada, then Priya | Last, because it can’t be undone: run the step below, then reload. It gives Hum a new identity and brings back no package, so `Full export` has no list of what is left. Ada has `Review and switch on`; Priya reads `An Admin can switch it on.` Phones download the site again |
 
 ```sh
 HUM_URL=<endpoints.api> DATABASE_URL=<endpoints.database> node scripts/dev-fixture-automation.mjs restored   # both from run.json

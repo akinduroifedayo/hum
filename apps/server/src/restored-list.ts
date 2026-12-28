@@ -28,6 +28,15 @@ const LEFT = `SELECT o.kind, o.record_id::text AS id, o.kept, s.id AS site_id, s
       OR (a.id IS NOT NULL AND held.sites IS NULL) END
   WHERE o.settled_at IS NULL`;
 
+/**
+ * The rules each live site's list shows as off since the restore, as `set_here`
+ * in `automation-rules.ts` tells it. They have no `restore_off` row.
+ */
+const RULES_LEFT = `SELECT s.id AS site_id, s.code, count(*) AS n
+  FROM automation_rule r JOIN site s ON s.id = r.site_id AND s.deleted_at IS NULL
+  WHERE r.deleted_at IS NULL AND r.state_seq <= (SELECT base_seq FROM sync_epoch)
+  GROUP BY s.id`;
+
 /** The list a company-level Admin works through; null once it is closed or nothing is left. */
 export async function restoredList(db: Db): Promise<RestoredList | null> {
   const { rows } = await db.query<{
@@ -38,6 +47,7 @@ export async function restoredList(db: Db): Promise<RestoredList | null> {
     records: string;
     files: string;
     left: Partial<Record<OffKind, { n: number; sites: string[] }>> | null;
+    rules: { n: number; sites: string[] } | null;
   }>(
     `SELECT r.restore_id::text AS id, o.name AS organisation, r.package_at AS made_at,
        r.restored_at AS finished_at, r.records::text, r.files::text,
@@ -45,14 +55,20 @@ export async function restoredList(db: Db): Promise<RestoredList | null> {
         FROM (SELECT kind, count(DISTINCT id) AS n,
                 array_agg(site_id ORDER BY code, site_id)
                   FILTER (WHERE kind IN ('mail', 'ai')) AS sites
-              FROM (${LEFT}) l GROUP BY kind) k) AS left
+              FROM (${LEFT}) l GROUP BY kind) k) AS left,
+       (SELECT jsonb_build_object('n', sum(n), 'sites', array_agg(site_id ORDER BY code, site_id))
+        FROM (${RULES_LEFT}) x HAVING count(*) > 0) AS rules
      FROM restore_completion r CROSS JOIN organisation o
      WHERE r.closed_at IS NULL`,
   );
   const row = rows[0];
-  if (!row?.left) return null;
-  const { left } = row;
-  const sites = { mail: left.mail?.sites ?? [], ai: left.ai?.sites ?? [] };
+  if (!row || (!row.left && !row.rules)) return null;
+  const left = row.left ?? {};
+  const sites = {
+    mail: left.mail?.sites ?? [],
+    ai: left.ai?.sites ?? [],
+    automations: row.rules?.sites ?? [],
+  };
   return {
     id: row.id,
     organisation: row.organisation,
@@ -66,9 +82,9 @@ export async function restoredList(db: Db): Promise<RestoredList | null> {
       mail: sites.mail.length,
       passwords: left.password?.n ?? 0,
       ai: sites.ai.length,
-      // Neither exists yet. Each counts its own here when it does.
+      // None exist yet. They count here when they do.
       webhooks: 0,
-      automations: 0,
+      automations: row.rules?.n ?? 0,
     },
     sites,
   };

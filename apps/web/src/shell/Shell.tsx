@@ -137,7 +137,11 @@ import type { RestoredLinks } from "../full-export/RestoredPanels.tsx";
 import { useFullExport } from "../full-export/useFullExport.ts";
 import { useOffSinceRestore } from "../full-export/useOffSinceRestore.ts";
 import { useRestored } from "../full-export/useRestored.ts";
-import { createFullExportApi, createRestoredApi } from "../full-export-api.ts";
+import {
+  createFullExportApi,
+  createRestoredApi,
+  type Restored,
+} from "../full-export-api.ts";
 import { mayMakeFullExport } from "../full-export-model.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { HomeScreen } from "../home/HomeScreen.tsx";
@@ -1192,16 +1196,22 @@ export function Shell({
       // `Open` goes with the page it was on.
       setLanding(document.body);
     });
-  /** Mail or AI, opened once Hum has switched to the site it is left at. */
+  type LeftAtSite = keyof Restored["sites"];
+  /** Mail, AI or the rules, opened once Hum has switched to the site it is left at. */
   const [openingLeft, setOpeningLeft] = useState<{
     siteId: string;
-    kind: "mail" | "ai";
+    kind: LeftAtSite;
   } | null>(null);
-  const leftAt = (kind: "mail" | "ai") =>
+  const leftAt = (kind: LeftAtSite) =>
     restored.list && siteToSettle(session, restored.list.sites[kind]);
-  const showLeft = (kind: "mail" | "ai") =>
-    kind === "ai" ? openLeft("ai", "ai") : openLeft("mail-service", null);
-  const openLeftAtSite = (kind: "mail" | "ai") => {
+  const showLeft = (kind: LeftAtSite) => {
+    if (kind === "ai") return openLeft("ai", "ai");
+    if (kind === "mail") return openLeft("mail-service", null);
+    // The list, not a rule opened from a notice before.
+    setRuleOpening((was) => ({ ...was, rule: null }));
+    openLeft("automation-rules", null);
+  };
+  const openLeftAtSite = (kind: LeftAtSite) => {
     const siteId = leftAt(kind);
     if (siteId === null) return;
     if (siteId === site.id) return showLeft(kind);
@@ -1211,7 +1221,7 @@ export function Shell({
   const leftRef = useRef({ open: openLeftAtSite, show: showLeft });
   leftRef.current = { open: openLeftAtSite, show: showLeft };
   // The list and the roles as they are once the leave checks are answered.
-  const openLeftGuarded = (kind: "mail" | "ai") => () =>
+  const openLeftGuarded = (kind: LeftAtSite) => () =>
     guard(() => leavePage(() => leftRef.current.open(kind)));
   useEffect(() => {
     if (!openingLeft) return;
@@ -1228,6 +1238,9 @@ export function Shell({
     }),
     ...(leftAt("mail") && { mail: openLeftGuarded("mail") }),
     ...(ai && leftAt("ai") && { ai: openLeftGuarded("ai") }),
+    ...(leftAt("automations") && {
+      automations: openLeftGuarded("automations"),
+    }),
   };
   const settings = requestView
     ? ("request" as const)
