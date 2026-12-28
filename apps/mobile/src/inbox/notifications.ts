@@ -478,16 +478,22 @@ export function showEmpty(input: {
 // ---------------------------------------------------------------------------
 // The copy kept on the phone
 
-/** Cached purchase notices follow the current site's effective read access. */
+/**
+ * Cached purchase and webhook notices follow what the person may do now at
+ * the site they were saved for, as Hum's own list does.
+ */
 export function visibleNotifications(
   saved: SavedNotifications | null,
   mayReadPurchases: boolean,
+  maySetUpWebhooks: boolean,
 ): SavedNotifications | null {
-  if (!saved || mayReadPurchases) return saved;
+  if (!saved) return saved;
   const rows = saved.rows.filter(
     (row) =>
-      row.record_table !== "purchase_order" &&
-      row.record_table !== "purchase_request",
+      (mayReadPurchases ||
+        (row.record_table !== "purchase_order" &&
+          row.record_table !== "purchase_request")) &&
+      (maySetUpWebhooks || row.kind !== "webhook_switched_off"),
   );
   return rows.length === saved.rows.length ? saved : { ...saved, rows };
 }
