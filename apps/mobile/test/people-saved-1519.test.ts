@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { it } from "node:test";
+import { it, type TestContext } from "node:test";
 import type { SessionLoss, SessionView } from "@hum/session";
+import ts from "typescript";
 import type { Answer, PhoneSignIn } from "../src/auth/api.ts";
 import * as machine from "../src/auth/machine.ts";
 import { newProfile, type Profile } from "../src/auth/profile.ts";
-import { settledLoss } from "../src/auth/session-loss.ts";
+import * as sessionLoss from "../src/auth/session-loss.ts";
 import { type PeopleApi, peopleApi } from "../src/people/api.ts";
 import { newPeopleMemory } from "../src/people/model.ts";
 import { peopleShelf } from "../src/people/saved.ts";
@@ -921,11 +922,14 @@ function appOwner(
   holdSignOut = async () => {},
   askHum?: (token: string, identity?: string) => Promise<Answer<SessionView>>,
   endPush = async () => {},
+  runSession?: (props: SessionProps) => () => void,
 ) {
   let onLost!: (error: SessionLoss | "restored") => Promise<void>;
   let onSignOut!: () => Promise<void>;
   let screen: string;
   let ended: Profile["ended"] = null;
+  let guest: string | undefined;
+  const handoffs: (string | null)[] = [];
   let signIn!: (server: string, answer: PhoneSignIn) => Promise<void>;
   const forgetToken = () => {
     forgotten++;
@@ -952,18 +956,20 @@ function appOwner(
       SafeAreaProvider: children,
       ShellProvider: children,
       SignedIn: (props: {
+        token: string;
         onLost: typeof onLost;
         onSignOut: typeof onSignOut;
       }) => {
         ({ onLost, onSignOut } = props);
         screen = "signed-in";
-        standInHooks.useEffect(
-          () => () => {
+        standInHooks.useEffect(() => {
+          const stop = runSession?.({ token: props.token, onLost });
+          return () => {
+            stop?.();
             people?.unmount();
             people = null;
-          },
-          [],
-        );
+          };
+        }, []);
         return h("View", {});
       },
       SignInScreen: (props: {
@@ -972,6 +978,8 @@ function appOwner(
       }) => {
         signIn = props.onSignedIn;
         ended = props.state.profile?.ended ?? null;
+        guest =
+          props.state.kind === "session-ended" ? props.state.guest : undefined;
         screen =
           props.state.kind === "sign-in"
             ? (props.state.notice ?? "sign-in")
@@ -998,8 +1006,14 @@ function appOwner(
       phoneApprovals: unusedShelf,
       openPhoneStore: () => ({ close() {} }),
       pendingOf: () => 0,
+      REQUEST_MS: 500,
+      httpTransport: ({ token }: { token: () => string | null }) => ({
+        pushEndedGuest: () => handoffs.push(token()),
+      }),
+      keepForReview: async (_store: unknown, send: (batch: object) => void) =>
+        send({}),
       authApi: () => ({ session: askHum }),
-      settledLoss,
+      ...sessionLoss,
       sendPendingSignOut: () => {},
       credentialFetch: () => {},
       devBuild: false,
@@ -1030,6 +1044,12 @@ function appOwner(
     get forgotten() {
       return forgotten;
     },
+    /** Why Session ended says a guest's access ended. */
+    get guest() {
+      return guest;
+    },
+    /** The token of each hand-over of queued work to the Review queue. */
+    handoffs,
     leave: () => onSignOut(),
     /** Opens the real People list, for as long as the app keeps SignedIn up. */
     openPeople(screen: ReturnType<typeof list>) {
@@ -1464,3 +1484,351 @@ it("a sign-out that fails after an unanswered check asks Hum again", async (t) =
     ["session-ended", "restored", 1],
   );
 });
+
+type SessionProps = {
+  token: string;
+  onLost: (error: SessionLoss | "restored") => void;
+};
+
+/** A hook's function in SignedIn.tsx, as it ships: the one that calls `inside`. */
+function signedInHook(
+  hook: "useEffect" | "useMemo",
+  inside: string,
+  names: Record<string, unknown>,
+) {
+  const tree = ts.createSourceFile(
+    "SignedIn.tsx",
+    readFileSync(new URL("../src/SignedIn.tsx", import.meta.url), "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const find = (node: ts.Node): string | undefined =>
+    ts.isCallExpression(node) &&
+    node.expression.getText() === hook &&
+    node.arguments[0]?.getText().includes(`${inside}(`)
+      ? node.arguments[0].getText()
+      : ts.forEachChild(node, find);
+  const source = find(tree);
+  assert.ok(source, `SignedIn.tsx has no ${hook} that calls ${inside}`);
+  const { outputText } = ts.transpileModule(`(${source})`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  });
+  const js = outputText.replace(/^"use strict";/, "").trim();
+  return new Function(...Object.keys(names), `return ${js}`)(
+    ...Object.values(names),
+  );
+}
+
+/** SignedIn's sync and session check, running. `answer` is Hum's reply to the check it makes at boot. */
+function signedInSession() {
+  const answer = Promise.withResolvers<Answer<SessionView>>();
+  const nothing = () => {};
+  const emptied = { clear: nothing, clearAll: nothing };
+  let lane!: (error: SessionLoss | "restored" | "guest_access_ended") => void;
+  const start = (
+    token: string,
+    callbacks: { current: Pick<SessionProps, "onLost"> },
+  ) => {
+    const names = {
+      ...sessionLoss,
+      server: scope.server,
+      personId: scope.personId,
+      token,
+      via: "boot",
+      syncIdentity: "before",
+      callbacks,
+      authApi: () => ({ session: () => answer.promise }),
+      openPhoneStore: () => ({ close: nothing }),
+      store: { current: null },
+      offlineAtEdit: { current: false },
+      humReplies: { subscribe: () => nothing },
+      setStoreStatus: nothing,
+      pendingOf: () => 0,
+      pictureKeeper: () => nothing,
+      documentKeeper: () => ({ refresh: nothing, stop: nothing }),
+      refreshKeptDocuments: { current: nothing },
+      credentialFetch: nothing,
+      devBuild: false,
+      httpTransport: () => ({}),
+      resumeRequestSends: () => ({ stop: nothing }),
+      requesterReportApi: () => ({ send: nothing }),
+      reportSends: { current: null },
+      syncLane: (options: { onLost: typeof lane }) => {
+        lane = options.onLost;
+        return { sync: nothing, retire: nothing, serverAnswered: nothing };
+      },
+      readPart: nothing,
+      deleteFile: nothing,
+      linkUp: { current: true },
+      lane: { current: null },
+      AppState: { addEventListener: () => ({ remove: nothing }) },
+      nextCheck: () => "done",
+      refresh: { current: nothing },
+      askAgain: { current: nothing },
+      auditMemory: emptied,
+      assetFitCache: emptied,
+      assetTypeFitCache: emptied,
+      recentChoices: { current: emptied },
+    };
+    return signedInHook("useEffect", "syncLane", names)() as () => void;
+  };
+  return {
+    answer,
+    start,
+    lane: (error: Parameters<typeof lane>[0]) => lane(error),
+  };
+}
+
+const guestEnd = { guest_access_ended: "end_date" } as const;
+const guestRefused: Answer<SessionView> = {
+  kind: "refused",
+  error: { error: "guest_access_ended", reason: "end_date" },
+};
+/** A guest signed in as the phone starts, with SignedIn's own session check. */
+async function guestApp(t: TestContext) {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const [site] = session("Admin").sites;
+  assert.ok(site);
+  const view: SessionView = {
+    ...restorable(),
+    sites: [site],
+    guest: { site_id: site.id, ends_on: "2026-12-28" },
+  };
+  const shelf = open(db, secureSlots());
+  const fallback = Promise.withResolvers<Answer<SessionView>>();
+  const hold = Promise.withResolvers<void>();
+  const own = signedInSession();
+  const app = appOwner(
+    newProfile(scope.server, view),
+    "guest-token",
+    shelf,
+    () => hold.promise,
+    () => fallback.promise,
+    undefined,
+    ({ token, onLost }) =>
+      token === "guest-token"
+        ? own.start(token, { current: { onLost } })
+        : () => {},
+  );
+  t.after(app.unmount);
+  await settled();
+  app.draw();
+  return {
+    app,
+    view,
+    shelf,
+    fallback,
+    hold,
+    own,
+    async shown() {
+      await settled();
+      app.draw();
+      await settled();
+      const { screen, ended, guest, handoffs, forgotten } = app;
+      return { screen, ended, guest, handoffs, forgotten };
+    },
+  };
+}
+const keptForReview = {
+  screen: "session-ended",
+  ended: null,
+  guest: "end_date",
+  handoffs: ["guest-token"],
+  forgotten: 1,
+};
+const backFromExport = {
+  screen: "session-ended",
+  ended: "restored",
+  guest: undefined,
+  handoffs: [],
+  forgotten: 1,
+};
+
+type GuestRun = Awaited<ReturnType<typeof guestApp>>;
+for (const [name, run] of Object.entries<(on: GuestRun) => void>({
+  "a guest end alone": ({ app }) => {
+    void app.onLost(guestEnd);
+  },
+  "a guest end, then a plain 401": ({ app }) => {
+    void app.onLost(guestEnd);
+    void app.onLost("session_ended");
+  },
+  "a plain 401, then a guest end": ({ app }) => {
+    void app.onLost("session_ended");
+    void app.onLost(guestEnd);
+  },
+  "a plain 401 that Hum explains when asked again": ({ app, fallback }) => {
+    void app.onLost("signed_out");
+    fallback.resolve(guestRefused);
+  },
+  "a plain 401 that SignedIn's own check explains after it closed": ({
+    app,
+    own,
+  }) => {
+    own.lane("guest_access_ended");
+    void app.onLost("signed_out");
+    app.draw();
+    assert.equal(app.screen, "blank");
+    own.answer.resolve(guestRefused);
+  },
+  "SignedIn's own check, with the screen still open": ({ own }) => {
+    own.answer.resolve(guestRefused);
+  },
+}))
+  it(`an ended guest's queued work goes to review once after ${name}`, async (t) => {
+    const on = await guestApp(t);
+    const { onLost } = on.app;
+    run(on);
+    assert.deepEqual(await on.shown(), keptForReview);
+    // Whatever arrives once the session is settled changes nothing.
+    on.own.answer.resolve(guestRefused);
+    on.fallback.resolve(restored);
+    void onLost(guestEnd);
+    void onLost("restored");
+    assert.deepEqual(await on.shown(), keptForReview);
+  });
+
+for (const [name, losses, expected] of [
+  ["a guest end first", [guestEnd, "session_ended"], keptForReview],
+  ["a guest end last", ["session_ended", guestEnd], keptForReview],
+  ["a restore first", ["restored", guestEnd], backFromExport],
+  ["a restore last", [guestEnd, "restored"], backFromExport],
+] as const)
+  for (const succeeds of [true, false])
+    it(`a manual sign-out that ${succeeds ? "succeeds" : "fails"} during ${name}`, async (t) => {
+      const { app, hold, shown } = await guestApp(t);
+      const leaving = app.leave();
+      for (const loss of losses) void app.onLost(loss);
+      const { screen, handoffs } = await shown();
+      assert.deepEqual([screen, handoffs], ["blank", []]);
+      if (succeeds) {
+        hold.resolve();
+        await leaving;
+      } else {
+        hold.reject(new Error("local sign-out failed"));
+        await assert.rejects(leaving, /local sign-out failed/);
+      }
+      assert.deepEqual(
+        await shown(),
+        succeeds
+          ? {
+              screen: "signed-out",
+              ended: "signed_out",
+              guest: undefined,
+              handoffs: [],
+              forgotten: 0,
+            }
+          : expected,
+      );
+    });
+
+it("a failed manual sign-out asks why, and keeps an ended guest's work for review", async (t) => {
+  const { app, fallback, hold, shown } = await guestApp(t);
+  const leaving = app.leave();
+  void app.onLost("signed_out");
+  hold.reject(new Error("local sign-out failed"));
+  await assert.rejects(leaving, /local sign-out failed/);
+  assert.equal((await shown()).screen, "blank");
+  fallback.resolve(guestRefused);
+  assert.deepEqual(await shown(), keptForReview);
+});
+
+it("a restored Hum gets no hand-over from a guest whose session it doesn't hold", async (t) => {
+  const { app, fallback, shown } = await guestApp(t);
+  void app.onLost("session_ended");
+  fallback.resolve(restored);
+  assert.deepEqual(await shown(), backFromExport);
+});
+
+for (const [name, reply] of [
+  ["guest end", guestRefused],
+  ["restore", restored],
+] as const)
+  it(`a ${name} from the old session's check leaves the same person's next sign-in alone`, async (t) => {
+    const { app, view, shelf, fallback, hold, own, shown } = await guestApp(t);
+    void app.onLost("signed_out");
+    hold.resolve();
+    await app.leave();
+    app.draw();
+    await app.signIn(scope.server, { session: view, token: "new-token" });
+    app.draw();
+    const cache = shelf.cache(scope);
+    cache.save(dallas, { view: fresh, at: 456 });
+    own.answer.resolve(reply);
+    fallback.resolve(reply);
+    const { screen, handoffs, forgotten } = await shown();
+    assert.deepEqual([screen, handoffs, forgotten], ["signed-in", [], 0]);
+    assert.equal(cache.read(dallas)?.at, 456);
+  });
+
+for (const closed of [true, false])
+  it(`SignedIn's check reports to the session that asked, ${closed ? "closed" : "open"}`, async () => {
+    const told: string[] = [];
+    const callbacks = { current: { onLost: () => void told.push("asked") } };
+    const { answer, start } = signedInSession();
+    const stop = start("old-token", callbacks);
+    callbacks.current = { onLost: () => void told.push("next") };
+    if (closed) stop();
+    answer.resolve(restored);
+    await settled();
+    assert.deepEqual(told, ["asked"]);
+  });
+
+for (const [hook, made] of [
+  ["useMemo", "complianceStore"],
+  ["useMemo", "backlogStore"],
+  ["useMemo", "backlogChangeStore"],
+  ["useMemo", "overviewStore"],
+  ["useMemo", "exportStore"],
+  ["useMemo", "customReportStore"],
+  ["useEffect", "watchAwayExport"],
+] as const)
+  it(`${made} reports a lost session to the one it was made for`, () => {
+    const told: string[] = [];
+    const callbacks = { current: { onLost: () => void told.push("asked") } };
+    const nothing = () => ({});
+    let lose: (() => void) | undefined;
+    signedInHook(hook, made, {
+      callbacks,
+      server: scope.server,
+      token: "old-token",
+      personId: scope.personId,
+      siteId: dallas,
+      backlogFor: "all",
+      connection: "online",
+      onTrail: false,
+      awayExport: { siteId: dallas },
+      mayFollowAway: true,
+      phoneCompliance: { cache: nothing },
+      newDeviceId: nothing,
+      shareReportCsv: nothing,
+      ...Object.fromEntries(
+        [
+          "auditApi",
+          "backlogApi",
+          "backlogViewsApi",
+          "combinedReportSource",
+          "complianceApi",
+          "complianceViewsApi",
+          "customReportApi",
+          "customReportStore",
+          "exportStore",
+          "homePinsApi",
+          "overviewApi",
+          "overviewStore",
+          "phoneArrangement",
+          "reportLibraryApi",
+        ].map((name) => [name, nothing]),
+      ),
+      [made]: (...given: { onLost?: () => void; lost?: () => void }[]) => {
+        const options = given.at(-1);
+        lose = options?.onLost ?? options?.lost;
+      },
+    })();
+    callbacks.current = { onLost: () => void told.push("next") };
+    assert.ok(lose);
+    lose();
+    assert.deepEqual(told, ["asked"]);
+  });
