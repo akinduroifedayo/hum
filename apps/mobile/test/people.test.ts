@@ -413,7 +413,7 @@ describe("what a people answer means", () => {
 describe("people list (51-15, 51-25)", () => {
   it("opens a read-only person online and keeps the saved detail available offline", () => {
     const person = { ...sam, may_act: false, may_end: false };
-    const memory = newPeopleMemory();
+    const memory = newPeopleMemory().site("A").details;
     assert.equal(mayOpenPerson(person.id, true, memory), true);
     assert.equal(mayOpenPerson(person.id, false, memory), false);
     memory.people.set(person.id, person);

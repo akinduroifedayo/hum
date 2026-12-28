@@ -227,8 +227,10 @@ export function PersonScreen({
   const activity = useRecordActivity(audit, "person", id);
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  const saved = memory.site(site.id);
+  const details = saved.details;
   const [detail, setDetail] = useState<PersonDetail | null>(
-    () => memory.people.get(id) ?? null,
+    () => details.people.get(id) ?? null,
   );
   const mailOn = useMailOn(api, site.id);
   const [working, setWorking] = useState<Working>(null);
@@ -260,11 +262,11 @@ export function PersonScreen({
 
   const keep = useCallback(
     (person: PersonDetail) => {
-      memory.people.set(person.id, person);
+      details.people.set(person.id, person);
       setDetail(person);
       callbacks.current.onPerson(person);
     },
-    [memory],
+    [details],
   );
 
   useEffect(() => {
@@ -304,7 +306,7 @@ export function PersonScreen({
   const load = useCallback(() => {
     const request = ++detailRequest.current;
     api.detail(id).then((answer) => {
-      if (request !== detailRequest.current) return;
+      if (!saved.current(details) || request !== detailRequest.current) return;
       const result = outcome(answer);
       if (result.kind === "stale") {
         callbacks.current.onChanged();
@@ -312,7 +314,7 @@ export function PersonScreen({
       }
       if (settle(result, refusedAction.open)) keep(result.value);
     });
-  }, [api, id, keep, settle]);
+  }, [api, id, keep, settle, saved, details]);
 
   useEffect(() => {
     if (live) load();
@@ -327,6 +329,7 @@ export function PersonScreen({
     if (!live || working) return;
     setWorking(which);
     send().then((answer) => {
+      if (!saved.current(details)) return;
       setWorking(null);
       const result = outcome(answer);
       // An open role sheet closes on any answer but no connection.

@@ -654,8 +654,8 @@ const offline = { props: { connection: "offline" } };
 /** Someone who opened the list or the page while the phone had a signal. */
 const withSaved = () => {
   const memory = newPeopleMemory();
-  memory.lists.set(dallas, { view: listed, at: Date.now() });
-  memory.people.set(sam.id, sam);
+  memory.site(dallas).save({ view: listed, at: Date.now() });
+  memory.site(dallas).details.people.set(sam.id, sam);
   return memory;
 };
 
@@ -731,7 +731,7 @@ export const shows: Record<string, Scene> = {
     person(look, readOnly(omar)).show(),
   "person: locked out, no signal": async (look) => {
     const memory = newPeopleMemory();
-    memory.people.set(omar.id, omar);
+    memory.site(dallas).details.people.set(omar.id, omar);
     return person(look, omar, { props: { live: false, memory } }).show();
   },
   "person: unlocked": async (look) => after(person(look, omar), "Unlock now"),
@@ -752,7 +752,7 @@ export const shows: Record<string, Scene> = {
   "person: a guest to restore, no signal": async (look) => {
     const memory = newPeopleMemory();
     const who = endedGuest("end_date");
-    memory.people.set(who.id, who);
+    memory.site(dallas).details.people.set(who.id, who);
     return person(look, who, { props: { live: false, memory } }).show();
   },
   "person: with what changed": async (look) =>

@@ -795,9 +795,9 @@ export function SignedIn({
   // Self-hosted push (#414): this session's device, and a tapped push.
   usePushRegistration({ platform, server, token, siteId });
   const [pushTap, clearPushTap] = usePushTap();
-  const [thisDevice, setThisDevice] = useState("");
+  const [thisDevice, setThisDevice] = useState<string | null>(null);
   useEffect(() => {
-    loadDeviceId().then(setThisDevice, () => {});
+    loadDeviceId().then(setThisDevice, () => setThisDevice(""));
   }, []);
   const similar = useMemo(() => similarReader(server, token), [server, token]);
   const organisationId = profile.view.organisation.id;
@@ -813,18 +813,11 @@ export function SignedIn({
             })
           : undefined,
       ),
-    [server, personId, organisationId, thisDevice],
+    [server, personId, organisationId, thisDevice, token],
   );
-  useEffect(() => {
-    const sites = manageableSites(profile.view).map((site) => site.id);
-    people.cache?.retain(sites);
-    for (const id of people.lists.keys()) {
-      if (!sites.includes(id)) {
-        people.lists.delete(id);
-        people.people.clear();
-        people.agents.clear();
-      }
-    }
+  useLayoutEffect(() => () => people.retire(), [people]);
+  useLayoutEffect(() => {
+    people.retain(manageableSites(profile.view).map((site) => site.id));
   }, [profile.view, people]);
   // Money is read live per session and kept in memory only (#416); a new
   // token or server makes a new reader so old answers can't land.
@@ -3059,7 +3052,7 @@ export function SignedIn({
                       },
                     }
                   : undefined,
-              deviceId: thisDevice,
+              deviceId: thisDevice ?? "",
               nameOf: (id) =>
                 placeNames.get(id) ??
                 [
@@ -3223,8 +3216,10 @@ export function SignedIn({
               onClose={() => setScreen(null)}
             />
           ) : null}
-          {visibleManageScreen === "people" ||
-          visibleManageScreen === "agents" ? (
+          {/* Resolve the disk scope before the first People request. */}
+          {thisDevice !== null &&
+          (visibleManageScreen === "people" ||
+            visibleManageScreen === "agents") ? (
             <PeopleScreen
               key={JSON.stringify([
                 visibleManageScreen,

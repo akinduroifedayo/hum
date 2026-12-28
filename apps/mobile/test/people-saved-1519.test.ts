@@ -17,6 +17,8 @@ import {
   listed,
   no,
   ok,
+  person,
+  sam,
   session,
   tulsa,
 } from "./phone-people-sites-1361-samples.ts";
@@ -235,7 +237,7 @@ it("a same-site 404 removes the list and open imported detail even after restart
   const words = said(await screen.show({ connection: "online" })).join(" ");
   assert.doesNotMatch(words, /Kai Moss|Not invited yet|Add person/);
   assert.deepEqual(alerts, [refused.title]);
-  assert.equal(memory.lists.has(dallas), false);
+  assert.equal(memory.site(dallas).list, null);
   assert.equal(open(db).cache(scope).read(dallas), null);
 
   // No refresh or alert acknowledgement before the phone goes offline again.
@@ -315,7 +317,7 @@ for (const { name, earlier, later, saved } of [
     assert.doesNotMatch(words, /Kai Moss/);
     if (saved) assert.match(words, /Ren Vale/);
     assert.equal(
-      memory.lists.get(dallas)?.view.not_invited[0]?.name ?? null,
+      memory.site(dallas).list?.view.not_invited[0]?.name ?? null,
       saved,
     );
     assert.equal(cache.read(dallas)?.view.not_invited[0]?.name ?? null, saved);
@@ -371,9 +373,210 @@ for (const change of ["site", "account"] as const) {
     );
     assert.equal(alert.mock.callCount(), 0);
     assert.deepEqual(
-      active.lists.get(site.id)?.view.not_invited,
+      active.site(site.id).list?.view.not_invited,
       other.not_invited,
     );
     assert.deepEqual(active.cache?.read(site.id), data);
+  });
+}
+
+for (const status of [403, 404]) {
+  for (const leave of [true, false]) {
+    it(`A's ${status} ${leave ? "after leaving" : "while open"} removes only A across restart`, async (t) => {
+      const file = join(mkdtempSync(join(tmpdir(), "hum-sites-")), "phone.db");
+      let db = new DatabaseSync(file);
+      t.after(() => db.close());
+      const memory = newPeopleMemory(open(db).cache(scope));
+      const view = adminAtBoth;
+      const site = view.sites[1];
+      assert.ok(site);
+      const look = { platform: "android" as const };
+      const b = list(look, {
+        props: { view, site, memory },
+        api: { list: async () => ok(other) },
+      });
+      await b.show();
+      const detail = person(look, sam, { props: { site, memory } });
+      await detail.show();
+      detail.unmount();
+      assert.equal(memory.site(dallas).details.people.has(sam.id), false);
+      const aDetail = person(look, sam, { props: { memory } });
+      await aDetail.show();
+      aDetail.unmount();
+      assert.ok(memory.site(dallas).details.people.has(sam.id));
+      const pending = Promise.withResolvers<Response>();
+      let revoked = false;
+      const api = peopleApi(scope.server, "token", {
+        fetch: async (url) => {
+          assert.equal(new URL(url).searchParams.get("site"), dallas);
+          return revoked ? pending.promise : Response.json(before);
+        },
+      });
+      const alert = t.mock.fn();
+      const a = list(
+        { ...look, extra: { Alert: { alert } } },
+        { props: { view, memory }, api },
+      );
+      await a.show();
+      assert.ok(memory.cache?.read(dallas));
+      await a.show({ connection: "offline" });
+      revoked = true;
+      a.now({ connection: "online" });
+      if (leave) a.unmount();
+      pending.resolve(
+        Response.json(
+          { error: status === 403 ? "not_allowed" : "not_found" },
+          { status },
+        ),
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(alert.mock.callCount(), leave ? 0 : 1);
+      if (!leave) a.unmount();
+      assert.equal(memory.site(dallas).details.people.has(sam.id), false);
+      assert.match(
+        said(await b.show({ connection: "offline" })).join(" "),
+        /Ren Vale/,
+      );
+      const offline = person(look, sam, {
+        props: { site, memory, live: false },
+      });
+      assert.match(said(await offline.show()).join(" "), /Roles by site/);
+      offline.unmount();
+      b.unmount();
+      db.close();
+      db = new DatabaseSync(file);
+      const cold = open(db).cache(scope);
+      assert.equal(cold.read(dallas)?.at, undefined);
+      assert.equal(cold.read(tulsa)?.view.not_invited[0]?.name, "Ren Vale");
+    });
+  }
+}
+
+it("returning to A before denial drops open data and pending reads until a fresh authorized GET", async (t) => {
+  const file = join(mkdtempSync(join(tmpdir(), "hum-return-")), "phone.db");
+  let db = new DatabaseSync(file);
+  t.after(() => db.close());
+  const memory = newPeopleMemory(open(db).cache(scope));
+  const props = { view: adminAtBoth, memory };
+  const look = { platform: "ios" as const };
+  const denial = Promise.withResolvers<Response>();
+  const stale = Promise.withResolvers<Response>();
+  const lateDetail =
+    Promise.withResolvers<Awaited<ReturnType<PeopleApi["detail"]>>>();
+  const responses = [
+    Promise.resolve(Response.json(before)),
+    denial.promise,
+    stale.promise,
+  ];
+  const api = peopleApi(scope.server, "token", {
+    fetch: async (url) => {
+      assert.equal(new URL(url).searchParams.get("site"), dallas);
+      const response = responses.shift();
+      if (!response) throw new Error("offline");
+      return response;
+    },
+  });
+  const first = list(look, { props, api });
+  await first.show();
+  await first.show({ connection: "offline" });
+  first.now({ connection: "online" });
+  first.unmount();
+  const alert = t.mock.fn();
+  const returned = list(
+    { ...look, extra: { Alert: { alert } } },
+    {
+      props: { ...props, connection: "offline" },
+      api,
+    },
+  );
+  t.after(returned.unmount);
+  await after(returned, "Kai Moss, No role · no email, Not invited");
+  const pending = person(look, sam, {
+    props,
+    api: { detail: () => lateDetail.promise },
+  });
+  pending.now();
+  pending.unmount();
+  assert.match(
+    said(returned.now({ connection: "online" })).join(" "),
+    /Not invited yet/,
+  );
+  denial.resolve(Response.json({ error: "not_found" }, { status: 404 }));
+  assert.doesNotMatch(
+    said(await returned.show()).join(" "),
+    /Kai Moss|Not invited yet/,
+  );
+  assert.equal(alert.mock.callCount(), 1);
+  stale.resolve(Response.json(before));
+  lateDetail.resolve(ok(sam));
+  assert.doesNotMatch(said(await returned.show()).join(" "), /Kai Moss/);
+  assert.equal(memory.site(dallas).details.people.size, 0);
+  assert.equal(memory.site(dallas).read(), null);
+  await returned.show({ connection: "offline" });
+  responses.push(Promise.resolve(Response.json(other)));
+  assert.match(
+    said(await returned.show({ connection: "online" })).join(" "),
+    /Ren Vale/,
+  );
+  const restored = person(look, sam, { props });
+  await restored.show();
+  restored.unmount();
+  assert.ok(memory.site(dallas).details.people.has(sam.id));
+  await returned.show({ connection: "offline" });
+  assert.match(
+    said(await returned.show({ connection: "online" })).join(" "),
+    /Ren Vale/,
+  );
+  db.close();
+  db = new DatabaseSync(file);
+  const cold = newPeopleMemory(open(db).cache(scope));
+  assert.equal(cold.site(dallas).read()?.view.not_invited[0]?.name, "Ren Vale");
+  assert.equal(cold.site(dallas).details.people.size, 0);
+});
+
+for (const change of [
+  "new list",
+  "regrant",
+  "retired session",
+  "sign-in",
+] as const) {
+  it(`a delayed refusal cannot cross a ${change} at the same site`, async (t) => {
+    const db = new DatabaseSync(":memory:");
+    t.after(() => db.close());
+    const shelf = open(db);
+    const memory = newPeopleMemory(shelf.cache(scope));
+    memory.retain([dallas, tulsa]);
+    const look = { platform: "android" as const };
+    const refusal = Promise.withResolvers<ListAnswer>();
+    const old = list(look, {
+      props: { memory },
+      api: { list: () => refusal.promise },
+    });
+    old.now();
+    old.unmount();
+    if (change === "regrant") {
+      memory.retain([tulsa]);
+      memory.retain([dallas, tulsa]);
+    }
+    if (change === "retired session") memory.retire();
+    if (change === "sign-in") shelf.clear(scope.server, scope.personId);
+    const current =
+      change === "sign-in" || change === "retired session"
+        ? newPeopleMemory(shelf.cache(scope))
+        : memory;
+    const active = list(look, {
+      props: { memory: current },
+      api: { list: async () => ok(other) },
+    });
+    t.after(active.unmount);
+    if (change === "new list") await active.show();
+    else current.site(dallas).save({ view: other, at: 42 });
+    await active.show({ connection: "offline" });
+    refusal.resolve(lostSite);
+    assert.match(said(await active.show()).join(" "), /Ren Vale/);
+    assert.equal(
+      open(db).cache(scope).read(dallas)?.view.not_invited[0]?.name,
+      "Ren Vale",
+    );
   });
 }

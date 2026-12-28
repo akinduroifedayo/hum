@@ -131,9 +131,8 @@ export function PeopleScreen({
   const large = fontScale >= largeTextScale;
   const api = useMemo(() => peopleApi(server, token), [server, token]);
   const agents = useMemo(() => agentsApi(server, token), [server, token]);
-  const [list, setList] = useState<SavedPeople | null>(
-    () => memory.lists.get(site.id) ?? memory.cache?.read(site.id) ?? null,
-  );
+  const saved = memory.site(site.id);
+  const [list, setList] = useState<SavedPeople | null>(() => saved.read());
   const [reach, setReach] = useState<Reach>("asking");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<PeopleStatus>("all");
@@ -156,21 +155,21 @@ export function PeopleScreen({
   const requests = useMemo(
     () => ({
       api,
-      memory,
+      saved,
       siteId,
       active: false,
       latest: 0,
-      confirmed: 0,
       refused: false,
+      refusalAlreadyShown: false,
     }),
-    [api, memory, siteId],
+    [api, saved, siteId],
   );
-  // Retire the list at the site or account change commit.
+  // Navigation retires UI callbacks. The session still owns the request.
   useLayoutEffect(() => {
     requests.active = true;
     return () => {
       requests.active = false;
-      requests.confirmed = requests.latest;
+      requests.latest++;
     };
   }, [requests]);
   const callbacks = useRef({ onChanged, onClose, onLost });
@@ -179,17 +178,16 @@ export function PeopleScreen({
   const showPerson = useCallback(
     (person: PersonDetail) => {
       if (!requests.active) return;
-      const saved = memory.lists.get(siteId);
-      if (!saved) return;
+      const list = saved.list;
+      if (!list || !saved.current()) return;
       const next = {
-        ...saved,
-        view: { ...saved.view, ...withPerson(saved.view, person) },
+        ...list,
+        view: { ...list.view, ...withPerson(list.view, person) },
       };
-      memory.lists.set(siteId, next);
-      memory.cache?.save(siteId, next);
+      saved.save(next);
       setList(next);
     },
-    [memory, requests, siteId],
+    [requests, saved],
   );
   const now = new Date();
   useLockExpiry(
@@ -198,75 +196,88 @@ export function PeopleScreen({
       .sort()[0] ?? null,
   );
 
+  useLayoutEffect(
+    () =>
+      saved.onRefused(() => {
+        requests.refused = true;
+        requests.latest++;
+        setList(null);
+        setLayers([]);
+        const denied = saved.details;
+        if (requests.refusalAlreadyShown) return callbacks.current.onClose();
+        return Alert.alert(
+          refused.title,
+          refused.body(siteName, refusedAction.open),
+          [
+            {
+              text: refused.ok,
+              onPress: () => {
+                if (
+                  !requests.active ||
+                  !requests.refused ||
+                  !saved.current(denied) ||
+                  saved.list
+                )
+                  return;
+                callbacks.current.onChanged();
+                callbacks.current.onClose();
+              },
+            },
+          ],
+          { cancelable: false },
+        );
+      }),
+    [saved, requests, siteName],
+  );
+
   const load = useCallback(
     (refusalAlreadyShown = false) => {
       if (!requests.active) return;
-      const { api, memory, siteId } = requests;
+      const { api, saved, siteId } = requests;
+      const confirm = saved.beginList();
       const request = ++requests.latest;
       api.list(siteId).then((answer) => {
-        if (!requests.active || request <= requests.confirmed) return;
         // A missing site on the list means access was lost. A missing person
         // on a detail or edit still uses the usual stale-record outcome.
         const result =
           answer.kind === "refused" && answer.error.error === "not_found"
             ? { kind: "refused" as const }
             : outcome(answer);
-        // A reconnect or a transient answer can't supersede a site refusal.
-        if (request !== requests.latest && result.kind !== "refused") return;
+        // Only a definitive list answer changes this site's authority.
+        const loaded =
+          result.kind === "ok" ? { view: result.value, at: Date.now() } : null;
+        if (result.kind === "refused") {
+          requests.refusalAlreadyShown = refusalAlreadyShown;
+          confirm(null);
+          requests.refusalAlreadyShown = false;
+          return;
+        }
+        if (loaded && !confirm(loaded)) return;
+        if (!requests.active || request !== requests.latest) return;
+        if (loaded) {
+          requests.refused = false;
+          setList(loaded);
+          setLayers((current) =>
+            current.filter(
+              (layer) =>
+                layer.kind !== "imported" ||
+                loaded.view.not_invited.some((row) => row.id === layer.id),
+            ),
+          );
+          if (!loaded.view.not_invited.length) setStatus("all");
+          return setReach("answered");
+        }
         switch (result.kind) {
-          case "ok": {
-            requests.confirmed = request;
-            requests.refused = false;
-            const loaded = { view: result.value, at: Date.now() };
-            memory.lists.set(siteId, loaded);
-            memory.cache?.save(siteId, loaded);
-            setList(loaded);
-            setLayers((current) =>
-              current.filter(
-                (layer) =>
-                  layer.kind !== "imported" ||
-                  loaded.view.not_invited.some((row) => row.id === layer.id),
-              ),
-            );
-            if (!loaded.view.not_invited.length) setStatus("all");
-            return setReach("answered");
-          }
           case "unreachable":
             return setReach("unreachable");
           case "lost":
             return callbacks.current.onLost(result.error);
-          case "refused":
-            requests.confirmed = request;
-            requests.refused = true;
-            memory.cache?.forget(siteId);
-            memory.lists.delete(siteId);
-            memory.people.clear();
-            memory.agents.clear();
-            setList(null);
-            setLayers([]);
-            if (refusalAlreadyShown) return callbacks.current.onClose();
-            return Alert.alert(
-              refused.title,
-              refused.body(siteName, refusedAction.open),
-              [
-                {
-                  text: refused.ok,
-                  onPress: () => {
-                    if (!requests.active || requests.confirmed !== request)
-                      return;
-                    callbacks.current.onChanged();
-                    callbacks.current.onClose();
-                  },
-                },
-              ],
-              { cancelable: false },
-            );
           default:
             return setReach("failed");
         }
       });
     },
-    [requests, siteName],
+    [requests],
   );
 
   useEffect(() => {
@@ -493,7 +504,7 @@ export function PeopleScreen({
                             row={row}
                             timeZone={site.time_zone}
                             onPress={
-                              mayOpenAgent(row.id, live, memory.agents)
+                              mayOpenAgent(row.id, live, saved.details.agents)
                                 ? () => push({ kind: "agent", id: row.id, row })
                                 : undefined
                             }
@@ -527,7 +538,7 @@ export function PeopleScreen({
                             onPress={
                               row.access === "not_invited"
                                 ? () => push({ kind: "imported", id: row.id })
-                                : mayOpenPerson(row.id, live, memory)
+                                : mayOpenPerson(row.id, live, saved.details)
                                   ? () =>
                                       push({ kind: "person", id: row.id, row })
                                   : undefined
@@ -617,7 +628,7 @@ export function PeopleScreen({
           site={site}
           api={agents}
           live={live}
-          saved={memory.agents}
+          saved={saved.details.agents}
           onRefused={refuse}
           onUnreachable={unreachable}
           onChanged={load}

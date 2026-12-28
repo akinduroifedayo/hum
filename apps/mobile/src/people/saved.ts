@@ -20,6 +20,7 @@ interface File {
 }
 
 export interface PeopleCache {
+  current(siteId: string): boolean;
   retain(sites: string[]): void;
   forget(siteId: string): void;
   read(siteId: string): SavedPeople | null;
@@ -58,6 +59,7 @@ export function peopleShelf(open: () => File) {
         generation === cleared.get(owner) &&
         (allowed === undefined || allowed.has(siteId));
       return {
+        current,
         retain(sites) {
           if (generation !== cleared.get(owner)) return;
           allowed = new Set(sites);

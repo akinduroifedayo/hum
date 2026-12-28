@@ -131,25 +131,114 @@ export function requesterRefused<T>(answer: PeopleAnswer<T>): boolean {
   );
 }
 
-export interface PeopleMemory {
-  lists: Map<string, SavedPeople>;
-  cache?: PeopleCache;
-  people: Map<string, PersonDetail>;
-  agents: Map<string, AgentDetail>;
+function details() {
+  return {
+    people: new Map<string, PersonDetail>(),
+    agents: new Map<string, AgentDetail>(),
+  };
 }
 
-export const newPeopleMemory = (cache?: PeopleCache): PeopleMemory => ({
-  cache,
-  lists: new Map(),
-  people: new Map(),
-  agents: new Map(),
-});
+// One request order per site survives navigation. A denial retires every
+// outstanding read, including a later request that hasn't answered yet.
+function sitePeople(id: string, allowed: () => boolean, cache?: PeopleCache) {
+  let issued = 0;
+  let confirmed = 0;
+  let list: SavedPeople | null = null;
+  let pages = details();
+  const listeners = new Set<() => void>();
+
+  function current(captured = pages) {
+    return captured === pages && allowed() && (cache?.current(id) ?? true);
+  }
+
+  function invalidate() {
+    confirmed = issued;
+    list = null;
+    // Detach maps captured by pending detail reads and edits.
+    pages = details();
+  }
+
+  function save(answer: SavedPeople) {
+    if (!current()) return;
+    list = answer;
+    cache?.save(id, answer);
+  }
+
+  return {
+    current,
+    invalidate,
+    save,
+    get details() {
+      return pages;
+    },
+    get list() {
+      return list;
+    },
+    read: () => (current() ? (list ?? cache?.read(id) ?? null) : null),
+    // Call only for a successful list or an explicit site refusal (null).
+    beginList() {
+      const number = ++issued;
+      const authorized = current();
+      return (answer: SavedPeople | null) => {
+        if (!authorized || !current() || number <= confirmed) return false;
+        if (answer) {
+          confirmed = number;
+          save(answer);
+        } else {
+          invalidate();
+          cache?.forget(id);
+          for (const notify of listeners) notify();
+        }
+        return true;
+      };
+    },
+    onRefused(notify: () => void) {
+      listeners.add(notify);
+      return () => {
+        listeners.delete(notify);
+      };
+    },
+  };
+}
+
+export function newPeopleMemory(cache?: PeopleCache) {
+  const sites = new Map<string, ReturnType<typeof sitePeople>>();
+  let allowed: Set<string> | undefined;
+  return {
+    cache,
+    site(id: string) {
+      let site = sites.get(id);
+      if (!site) {
+        site = sitePeople(
+          id,
+          () => allowed === undefined || allowed.has(id),
+          cache,
+        );
+        sites.set(id, site);
+      }
+      return site;
+    },
+    retain(ids: string[]) {
+      allowed = new Set(ids);
+      cache?.retain(ids);
+      for (const [id, site] of sites) {
+        if (!allowed.has(id)) site.invalidate();
+      }
+    },
+    retire() {
+      allowed = new Set();
+      for (const site of sites.values()) site.invalidate();
+    },
+  };
+}
+
+export type PeopleMemory = ReturnType<typeof newPeopleMemory>;
 
 /** All listed people open online; offline the phone needs a saved detail. */
 export function mayOpenPerson(
   personId: string,
   live: boolean,
-  memory: PeopleMemory,
+  memory: ReturnType<typeof details>,
 ): boolean {
   return live || memory.people.has(personId);
 }
