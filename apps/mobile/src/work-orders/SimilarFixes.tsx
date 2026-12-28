@@ -3,6 +3,7 @@ import { type SimilarFix, spokenText } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import {
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -66,6 +67,7 @@ function useFixes(
   order: WorkOrderNode,
   online: boolean,
   viewer: string,
+  foreground: RefObject<symbol | undefined>,
 ) {
   const sync = data.similar?.sync;
   const held = useRef({ data, order });
@@ -109,7 +111,7 @@ function useFixes(
     basis: Basis;
     /** What the phone held when it could not ask again, so only a later change retries. */
     refusedAt?: Basis;
-    syncFailure?: { foreground: boolean };
+    syncFailure?: { interval: symbol };
   } | null>(null);
   const last = loaded?.request.question === question ? loaded : null;
   const stock = data.partIssueAccess?.revision;
@@ -141,10 +143,11 @@ function useFixes(
       // Words changed here have to reach Hum before it can list them.
       if (last?.fixes && (last.refusedAt || mustSend.current)) {
         const tapped = last.request.attempt !== request.attempt;
-        let foreground = false;
+        let interval: symbol | undefined;
         const sent = await sync?.(signal, tapped ? "try-again" : "sync", () => {
-          // Capture activity before the sync helper defers updating the list.
-          foreground = AppState.currentState === "active";
+          // Capture the interval before the sync helper defers updating the list.
+          interval =
+            AppState.currentState === "active" ? foreground.current : undefined;
         });
         if (signal.aborted) return;
         // A newer edit may still be queued even when this run succeeded.
@@ -166,7 +169,7 @@ function useFixes(
             fixes,
             basis: last.basis,
             refusedAt: basis,
-            ...(sent === false && { syncFailure: { foreground } }),
+            ...(sent === false && interval && { syncFailure: { interval } }),
           });
           return;
         }
@@ -197,7 +200,7 @@ function useFixes(
     };
     void ask();
     return () => control.abort();
-  }, [request, outdated, sync]);
+  }, [request, outdated, sync, foreground]);
   const { fixes, partial, failed } = useMemo(() => {
     const settled = last?.request === request && !outdated;
     if (!last?.fixes)
@@ -263,6 +266,22 @@ export function useSimilarFixes({
   const visible = useMemo(() => visibleOrders(data, order), [data, order]);
   const allowed = !!reader && visible.has(order.id);
   const viewer = [data.personId, data.guest, ...data.roles].join("/");
+  const mode = !online ? "offline" : order.version > 0 ? "live" : "waiting";
+  const shown = allowed && open;
+  const nested = shown && selected && visible.has(selected) ? selected : null;
+  const canAnnounce = platform === "ios" && mode === "live" && shown && !nested;
+  const foreground = useRef<symbol | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!canAnnounce) return;
+    foreground.current = Symbol();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") foreground.current = Symbol();
+    });
+    return () => {
+      subscription.remove();
+      foreground.current = undefined;
+    };
+  }, [canAnnounce]);
   const {
     fixes: live,
     partial,
@@ -270,8 +289,7 @@ export function useSimilarFixes({
     refusal,
     whole,
     retry,
-  } = useFixes(reader, data, order, online && allowed, viewer);
-  const mode = !online ? "offline" : order.version > 0 ? "live" : "waiting";
+  } = useFixes(reader, data, order, online && allowed, viewer, foreground);
   const held = useMemo(
     () =>
       mode === "live" ? [] : heldFixes(data, order, new Date().toISOString()),
@@ -280,8 +298,6 @@ export function useSimilarFixes({
   const local = held.filter(({ id }) => !visible.get(id)?.details_unsent);
   const fixes = mode === "live" ? live : local;
   const summaries = data.similar?.summaries;
-  const shown = allowed && open;
-  const nested = shown && selected && visible.has(selected) ? selected : null;
   const close = () => {
     select(null);
     setOpen(false);
@@ -298,15 +314,13 @@ export function useSimilarFixes({
     seenRefusal.current = refusal;
     // A refusal can settle before React commits the failure notice.
     if (
-      platform === "ios" &&
-      refusal.foreground &&
+      canAnnounce &&
+      refusal.interval === foreground.current &&
       AppState.currentState === "active" &&
-      shown &&
-      !nested &&
       liveFailure
     )
       AccessibilityInfo.announceForAccessibility(t("mobile.similar.failed"));
-  }, [refusal, platform, shown, nested, liveFailure]);
+  }, [refusal, canAnnounce, liveFailure]);
   const count = liveFailure
     ? t("mobile.similar.failed")
     : fixes === undefined || (mode === "live" && partial)

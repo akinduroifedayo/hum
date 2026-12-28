@@ -8,12 +8,20 @@ import {
   type SimilarFixSummary,
   timeSheet,
 } from "@hum/session";
-import { type Transport, TransportError } from "@hum/sync/device";
+import {
+  DeviceStore,
+  httpTransport,
+  type Transport,
+  TransportError,
+} from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { signOut } from "../src/auth/copy.ts";
 import * as machine from "../src/auth/machine.ts";
 import { newProfile, type Profile } from "../src/auth/profile.ts";
 import { phoneStorage } from "../src/auth/saved.ts";
+import { addLocation } from "../src/locations/store.ts";
 import { requestsCopy } from "../src/requests/copy.ts";
+import { syncLane } from "../src/sync/lane.ts";
 import { codeOf } from "../src/work-orders/model.ts";
 import * as fixesModel from "../src/work-orders/similar-fixes.ts";
 import * as model from "../src/work-orders/similar-summary.ts";
@@ -344,7 +352,18 @@ function phone(
     },
   };
   const announced: string[] = [];
-  const AppState = { currentState: "active" as string | null };
+  const listeners = new Set<(state: string) => void>();
+  const AppState = {
+    currentState: "active" as string | null,
+    addEventListener: (_event: "change", listener: (state: string) => void) => {
+      listeners.add(listener);
+      return { remove: () => listeners.delete(listener) };
+    },
+  };
+  const appState = (state: string) => {
+    AppState.currentState = state;
+    for (const listener of listeners) listener(state);
+  };
   const AccessibilityInfo = {
     announceForAccessibility: (message: string) => announced.push(message),
   };
@@ -414,6 +433,8 @@ function phone(
   return {
     announced,
     AppState,
+    appState,
+    listeners,
     asked,
     data,
     props,
@@ -959,6 +980,7 @@ describe("when the work it lists changes on the phone", () => {
       assert.ok(visible.kids.includes(notice.node));
       assert.ok(visible.kids.includes(retry.node));
       assert.equal(rowAfter.path, rowBefore.path);
+      assert.equal(rowAfter.props.label, rowBefore.props.label);
       assert.ok(after.indexOf(notice) < after.indexOf(retry));
       assert.ok(after.indexOf(retry) < after.indexOf(rowAfter));
       assert.deepEqual(p.announced, [failureText]);
@@ -1008,6 +1030,77 @@ describe("when the work it lists changes on the phone", () => {
         assert.deepEqual(p.announced, [failureText]);
       });
 
+    for (const when of ["before the timer", "before the effect"] as const)
+      it(`drops a settled 409 when iOS leaves and resumes ${when}`, async () => {
+        const p = phone();
+        const store = DeviceStore.open(nodeSqliteDriver(":memory:"));
+        assert.ok(addLocation(store, "site", "Line 3", null).ok);
+        const lane = syncLane({
+          store,
+          transport: httpTransport({
+            baseUrl: SERVER,
+            token: () => "fixture-token",
+            fetch: async (url) => {
+              assert.equal(new URL(url).pathname, "/api/sync/push");
+              return Response.json({ error: "conflict" }, { status: 409 });
+            },
+          }),
+          linkUp: true,
+          active: true,
+          onStatus: () => {},
+          onSynced: () => assert.fail("expected a refusal"),
+          onLost: () => assert.fail("the session is still valid"),
+        });
+        try {
+          let settled = Promise.withResolvers<void>();
+          Object.assign(p.data.similar, {
+            sync: fixesModel.fixSync((trigger, done) => {
+              lane.sync(trigger, (success, skipped) => {
+                assert.equal(success, false);
+                assert.equal(skipped, undefined);
+                done?.(success, skipped);
+                settled.resolve();
+              });
+            }),
+          });
+          await p.show();
+          p.notes.set(job(2).id, { ...NOTES, cause: "Pulley loose" });
+          holds(p, job(2, { details_unsent: true }), job(1));
+          p.draw();
+          await settled.promise;
+          const leaveAndResume = () => {
+            p.appState("inactive");
+            p.appState("background");
+            p.appState("active");
+          };
+          if (when === "before the timer") leaveAndResume();
+          mock.timers.tick(1);
+          await land();
+          if (when === "before the effect") leaveAndResume();
+          assert.match(p.text(), /Couldn’t look.*Belt slipping/);
+          assert.deepEqual(p.announced, []);
+
+          settled = Promise.withResolvers<void>();
+          p.tap("Try again");
+          p.draw();
+          await settled.promise;
+          mock.timers.tick(1);
+          await land();
+          assert.match(p.text(), /Couldn’t look.*Belt slipping/);
+          const spoken = ["Couldn’t look for similar work"];
+          assert.deepEqual(p.announced, spoken);
+          leaveAndResume();
+          leaveAndResume();
+          assert.match(p.text(), /Couldn’t look.*Belt slipping/);
+          assert.deepEqual(p.announced, spoken);
+        } finally {
+          p.unmount();
+          lane.retire();
+          store.close();
+        }
+        assert.equal(p.listeners.size, 0);
+      });
+
     it("keeps a background refusal silent when its sync timer runs after resume", async () => {
       const p = phone();
       let finish: Parameters<Parameters<typeof fixesModel.fixSync>[0]>[1];
@@ -1028,6 +1121,33 @@ describe("when the work it lists changes on the phone", () => {
       await land();
       assert.match(p.text(), /Couldn’t look.*Belt slipping/);
       assert.deepEqual(p.announced, []);
+    });
+
+    it("drops speech when the sheet closes and reopens after settlement", async () => {
+      const { p, syncs, correct, still } = await correcting();
+      correct("Pulley loose");
+      const header = p
+        .draw()
+        .parts.find(({ props }) => props.cancel === "Close");
+      assert.ok(header);
+      assert.equal(p.listeners.size, 1);
+      // The sheet closes before the settled request reaches the speech effect.
+      void syncs[0]?.end(false);
+      (header.props.onClose as () => void)();
+      p.draw();
+      assert.equal(p.listeners.size, 0);
+      await p.show();
+      assert.match(await still(), /Couldn’t look.*Belt slipping/);
+      assert.deepEqual(p.announced, []);
+    });
+
+    it("delivers a foreground refusal once across a wall clock change", async () => {
+      const { p, syncs, correct, still } = await correcting();
+      correct("Pulley loose");
+      await syncs[0]?.end(false);
+      mock.timers.setTime(Date.now() - 60_000);
+      assert.match(await still(), /Couldn’t look.*Belt slipping/);
+      assert.deepEqual(p.announced, ["Couldn’t look for similar work"]);
     });
 
     it("does not replay a failure that settled under an earlier record", async () => {
@@ -1061,6 +1181,7 @@ describe("when the work it lists changes on the phone", () => {
 
     it("keeps Retry before the surviving button on Android without posting a speech event", async () => {
       const { p, syncs, correct } = await correcting("android");
+      assert.equal(p.listeners.size, 0);
       correct("Pulley loose");
       await syncs[0]?.end(false);
       const labels = p
