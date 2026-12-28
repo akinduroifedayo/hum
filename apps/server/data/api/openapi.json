@@ -61469,6 +61469,10 @@
    "PullResponse": {
     "type": "object",
     "properties": {
+     "install_id": {
+      "description": "Stable across changes to which records the person can see.",
+      "type": "string"
+     },
      "sites": {
       "description": "Every site the person belongs to now.",
       "type": "array",

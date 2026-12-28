@@ -288,9 +288,20 @@ describe("two restored writes that carry one transaction ID (#1487)", () => {
     const back = await lastWrite(fan);
     await restore();
     const undo = `${path}/${batch.id}/undo`;
+    // Hum undoes no import from before a restore (Import rule 31). It once
+    // did, and what that wrote is still read: here, as if never restored.
+    assert.deepEqual(await api("Admin", "GET", undo), {
+      state: "unavailable",
+      before_restore: true,
+    });
+    const { rows } = await h.pool.query("SELECT base_seq FROM sync_epoch");
+    const restoredAt = (seq: string) =>
+      h.pool.query("UPDATE sync_epoch SET base_seq = $1", [seq]);
+    await restoredAt("0");
     await api("Admin", "POST", undo, {
       digest: (await api("Admin", "GET", undo)).digest,
     });
+    await restoredAt(rows[0].base_seq);
     const undone = await lastWrite(pump);
     assert.equal(await lastWrite(fan), undone, "one transaction undoes both");
     await sameId(retired, undone);

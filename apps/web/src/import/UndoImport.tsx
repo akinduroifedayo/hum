@@ -11,7 +11,7 @@ import { Modal, Primary } from "../asset-types/TypeDialogs.tsx";
 import type { ImportApi } from "../import-api.ts";
 import { importCopy as words } from "../import-copy.ts";
 import { statesCopy } from "../states-copy.ts";
-import { ImportNote, KeptList } from "./ImportParts.tsx";
+import { ImportNote, KeptList, RefreshUndo } from "./ImportParts.tsx";
 
 type Asking = Extract<ImportUndo, { state: "ready" | "blocked" }>;
 
@@ -39,20 +39,30 @@ export function UndoImport({
   const [asking, setAsking] = useState<Asking | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<
-    "changed" | "lost" | "checkFailed" | "unavailable" | null
+    "changed" | "lost" | "checkFailed" | "restored" | "unavailable" | null
   >(null);
   const { kind, undo_first: first } = report;
   const mixed = report.sources?.some(
     (s) => s.mapping && s.mapping.kind !== kind,
   );
+  const includesOtherKinds = [
+    kind,
+    ...(report.sources ?? []).map((s) => s.mapping?.kind),
+  ].some((k) => k === "person" || k === "part");
   const files = importFileNames(report);
   const name = words.batch(report.number);
   if (report.undone) return null;
+  if (report.before_restore || note === "restored")
+    return <p role="status">{t("web.import.undo.afterRestore", { name })}</p>;
+  if (note === "unavailable")
+    return <p role="status">{t("web.import.undo.blocked", { name })}</p>;
 
   const show = (undo: ImportUndo) => {
     if (undo.state === "ready" || undo.state === "blocked") setAsking(undo);
-    else if (undo.state === "unavailable") setNote("unavailable");
-    else onOpen(report);
+    else if (undo.state === "unavailable") {
+      setAsking(null);
+      setNote(undo.before_restore ? "restored" : "unavailable");
+    } else onOpen(report);
   };
   const failed = (error: string, note: "lost" | "checkFailed") => {
     setNote(note);
@@ -111,11 +121,6 @@ export function UndoImport({
           {t("web.import.undo.checkFailed", { name })}
         </p>
       ) : null}
-      {note === "unavailable" ? (
-        <p className="hum-field-error" role="alert">
-          {t("web.import.undo.unavailable", { name })}
-        </p>
-      ) : null}
       {asking?.state === "ready" ? (
         <Modal
           width={520}
@@ -142,6 +147,9 @@ export function UndoImport({
                   asking.by_kind?.[k] ?? (k === kind ? asking.removed : 0);
                 return n > 0 ? <p key={k}>{words.undoGoes(k, n)}</p> : null;
               })}
+              {asking.refreshes ? (
+                <RefreshUndo refreshes={asking.refreshes} />
+              ) : null}
               {asking.kept.retired > 0 ? (
                 <p>{words.undoStays("retired", asking.kept.retired)}</p>
               ) : null}
@@ -165,7 +173,13 @@ export function UndoImport({
                 </p>
               ) : null}
               {asking.kept.retired > 0 ? (
-                <p>{t("web.import.undo.hidden")}</p>
+                <p>
+                  {t(
+                    asking.refreshes
+                      ? "web.import.undo.hiddenRetired"
+                      : "web.import.undo.hidden",
+                  )}
+                </p>
               ) : null}
               {note === "lost" ? (
                 <p className="hum-field-error" role="alert">
@@ -206,7 +220,11 @@ export function UndoImport({
         <Modal
           width={520}
           title={t("web.import.undo.blocked", { name })}
-          intro={t("web.import.undo.blockedIntro")}
+          intro={t(
+            report.counts.refreshed > 0
+              ? "web.import.undo.depends"
+              : "web.import.undo.blockedIntro",
+          )}
           busy={false}
           onClose={close}
           onSubmit={close}
@@ -254,7 +272,11 @@ export function UndoImport({
                   );
                 })}
               </ul>
-              <p>{t(`web.import.undo.fix.${mixed ? "several" : kind}`)}</p>
+              <p>
+                {t(
+                  `web.import.undo.fix.${mixed ? (includesOtherKinds ? "several" : "mixedUnchanged") : kind}`,
+                )}
+              </p>
             </div>
           }
           note=""
