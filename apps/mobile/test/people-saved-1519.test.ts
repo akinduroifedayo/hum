@@ -1715,8 +1715,10 @@ for (const platform of ["ios", "android"] as const)
       // Nothing to press while there is nothing the person can do.
       assert.ok(app.parts.every(({ props }) => !props.onPress));
 
-      // TalkBack reads the live region; VoiceOver has none, so focus goes there.
-      assert.equal(status.props.accessibilityLiveRegion, "polite");
+      // TalkBack focuses the only stop and reads it. A live region on it, or
+      // around it, made TalkBack say the same words again.
+      assert.ok(app.parts.every(({ props }) => !props.accessibilityLiveRegion));
+      // VoiceOver doesn't move there by itself, so Hum asks it to.
       const spoken = platform === "ios" ? 1 : 0;
       assert.equal(app.focused.length, spoken);
       void app.onLost("signed_out");
