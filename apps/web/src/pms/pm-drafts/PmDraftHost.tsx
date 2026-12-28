@@ -14,6 +14,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { PmDetail } from "../../pms-api.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import type { Pms } from "../usePms.ts";
+import { useStillOpen } from "../useStillOpen.ts";
 import { PmDraftPanelView } from "./PmDraftPanel.tsx";
 import { PmDraftReview } from "./PmDraftReview.tsx";
 import { type PmDraftsApi, pmDraftsApi } from "./pm-drafts-api.ts";
@@ -64,6 +65,7 @@ export function PmDraftHost({
   api?: PmDraftsApi;
 }) {
   const copy = pmDraftReviewCopy;
+  const stillOpen = useStillOpen();
   const today = siteToday(new Date(), timeZone);
   const [list, setList] = useState<PmDraftList | null>(null);
   const [listFailed, setListFailed] = useState(false);
@@ -184,10 +186,11 @@ export function PmDraftHost({
   }
 
   function approved(saved: PmDetail) {
-    onDirty(false);
     pms.list.reload();
     pms.detail.put(saved);
     notify(t("web.pms.created", { code: saved.pm.code ?? saved.pm.title }));
+    if (!stillOpen()) return;
+    onDirty(false);
     const outcome = pmAfterSave(saved, { apply: pms.may.apply });
     pms.setAfterSave(
       outcome.kind === "none" ? null : { pmId: saved.pm.id, outcome },
@@ -258,6 +261,8 @@ export function PmDraftHost({
           onApproved={approved}
           onRejected={close}
           onLeave={() => {
+            // A late refusal leaves too.
+            if (!stillOpen()) return;
             onDirty(false);
             pms.openList();
           }}

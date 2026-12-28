@@ -17,7 +17,8 @@ import type { LocationsApi } from "../src/locations-api.ts";
 import type { PmMeters } from "../src/pms/usePmMeters.ts";
 import type { Pms } from "../src/pms/usePms.ts";
 import { type Drawn, elements, nameOf } from "./drive-component.ts";
-import { PM_ID, pmBody, SITE } from "./pm-state-samples.ts";
+import { PM_ID, pmBody, pmDetail, SITE } from "./pm-state-samples.ts";
+import { ROUTE, routeAnswer } from "./routes-522-samples.ts";
 
 // The real PM setup and its real reads under React itself, with every answer
 // given by hand: an instruction approval must hold Save until a read asked for
@@ -30,12 +31,34 @@ const { usePmRead, usePms } = await import("../src/pms/usePms.ts");
 const { PmsPage } = await import("../src/pms/PmScreens.tsx");
 // After the screens: react-aria would take this small page for a whole browser.
 const { mount, page } = await import("./client-root.ts");
-Object.assign(page, { body: { nodeType: 1 }, getElementById: () => null });
+Object.assign(window, {
+  matchMedia: () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }),
+});
+/** Every field a late answer moved the focus to. */
+const focused: string[] = [];
+Object.assign(page, {
+  body: { nodeType: 1 },
+  getElementById: (id: string) => ({
+    focus: () => focused.push(id),
+    scrollIntoView() {},
+  }),
+});
 
 const OTHER = "55555555-5555-4555-8555-555555555555";
 const OTHER_SITE = "66666666-6666-4666-8666-666666666666";
 /** The parts that hold the setup's state; the rest is only read. */
-const LIVE = ["PmSetup", "PmSetupForm", "PmContents", "InstructionsPanel"];
+const LIVE = [
+  "PmSetup",
+  "PmDraftHost",
+  "PmSetupForm",
+  "PmContents",
+  "InstructionsPanel",
+  "RouteBuilder",
+];
 
 const drawn = new Map<string, unknown>();
 type Portal = { children?: unknown };
@@ -107,6 +130,7 @@ async function close() {
   await act(async () => root?.unmount());
   root = null;
   drawn.clear();
+  focused.length = 0;
 }
 afterEach(close);
 
@@ -155,8 +179,14 @@ async function open() {
     currentSiteCode: "D02",
   } as unknown as Session;
   const never = { list: () => new Promise(() => {}) };
-  const signedOut = () => {};
-  const notify = () => {};
+  let signOuts = 0;
+  const signedOut = () => void signOuts++;
+  const notices: string[] = [];
+  const notify = (message: string) => void notices.push(message);
+  let dirty = false;
+  const onDirty = (now: boolean) => {
+    dirty = now;
+  };
   const pmMeters = {
     assetId: "",
     setAssetId: () => {},
@@ -185,7 +215,7 @@ async function open() {
       notify,
       onOpenWorkOrder: notify,
       onOpenAsset: notify,
-      onDirty: notify,
+      onDirty,
     }) as unknown as Drawn & { key: string };
     return LIVE.includes(nameOf(setup))
       ? createElement(Live, { of: setup, key: setup.key })
@@ -227,9 +257,39 @@ async function open() {
     await read(reads(id).length - 1, id).answer(answer(number, { id }));
     await press(() => pms.openSetup(id));
   };
+  /** Submits a form and gives the request it sent. */
+  const submit = async (part: string) => {
+    const form = find(part, (e) => e.type === "form");
+    const before = asked.length;
+    const at = {};
+    await press(() =>
+      form.props.onSubmit({
+        target: at,
+        currentTarget: at,
+        preventDefault() {},
+      }),
+    );
+    return asked.slice(before).find((a) => a.method !== "GET") ?? null;
+  };
   await setup(PM_ID, 7);
   return {
     asked,
+    notices,
+    submit,
+    find,
+    press,
+    dirty: () => dirty,
+    signOuts: () => signOuts,
+    screen: () => pms.screen,
+    detail: () => pms.detail.saved?.value,
+    /** Presses Cancel; the detail read it sent, if any, waits. */
+    async cancel() {
+      const before = asked.length;
+      await press(
+        find("PmSetupForm", (e) => e.props.children === "Cancel").props.onClick,
+      );
+      return asked[before] ?? null;
+    },
     approvals,
     reads,
     read,
@@ -258,19 +318,7 @@ async function open() {
           .props //
           .onChange({ target: { value } }),
       ),
-    async save() {
-      const form = find("PmSetupForm", (e) => e.type === "form");
-      const before = asked.length;
-      const at = {};
-      await press(() =>
-        form.props.onSubmit({
-          target: at,
-          currentTarget: at,
-          preventDefault() {},
-        }),
-      );
-      return asked.slice(before).find((a) => a.method === "PATCH") ?? null;
-    },
+    save: () => submit("PmSetupForm"),
     retry: () =>
       press(
         find("PmSetupForm", (e) => nameOf(e) === "PreviewCard").props.onRetry,
@@ -543,4 +591,203 @@ describe("PM setup after an instruction approval (#1484)", () => {
     assert.equal(read.saved?.value, "second");
     assert.equal(answers.length, asked);
   });
+});
+
+/** A PM Hum drafted from typed words, waiting for its review. */
+const DRAFT = {
+  id: "d1",
+  state: "ready",
+  pm_id: null,
+  asset: { id: "a1", name: "Drive Motor M-304", code: "AST-0304" },
+  start_on: "2027-01-04",
+  source: { kind: "description", text: "belts" },
+  language: "en",
+  requested_by: "p1",
+  requested_by_name: "Priya Nair",
+  created_at: "2026-12-28T09:00:00.000Z",
+  decided_by_name: null,
+  decided_at: null,
+  reject_reason: null,
+  revision: 1,
+  fields: [],
+  counts: { drafted: 0, ai: 0, confirmed: 0, edited: 0, cleared: 0 },
+  cited_pages: [],
+  safety_left_out: [],
+  procedure_id: null,
+  procedures: [],
+  may_decide: true,
+};
+
+type Page = Awaited<ReturnType<typeof open>>;
+
+describe("an answer to a PM setup that was left (#1484)", () => {
+  /** What the person opens next, and the draft they type there. */
+  const next = {
+    "another PM": async (page: Page) => page.setup(OTHER, 3),
+    "another PM at another site": async (page: Page) => {
+      await page.site(OTHER_SITE);
+      await page.setup(OTHER, 3);
+    },
+    "the same PM again": async (page: Page) =>
+      page.go((pms) => pms.openSetup(PM_ID)),
+  };
+  /** Leaves the first setup and types in the next; gives its untouched check. */
+  async function moveOn(page: Page, to: keyof typeof next) {
+    await page.go((pms) => pms.closeSetup());
+    await next[to](page);
+    await page.title("Other draft");
+    const screen = page.screen();
+    focused.length = 0;
+    page.notices.length = 0;
+    return () => {
+      assert.deepEqual(page.screen(), screen);
+      assert.equal(page.state().title, "Other draft");
+      assert.equal(page.dirty(), true);
+      assert.deepEqual(focused, []);
+      assert.deepEqual(page.notices, []);
+    };
+  }
+  const places = Object.keys(next) as (keyof typeof next)[];
+
+  for (const to of places) {
+    for (const [body, status] of [
+      [approved(8), 200],
+      [{ error: "failed" }, 500],
+    ] as const)
+      it(`leaves ${to} alone when Cancel answers ${status} late`, async () => {
+        const page = await open();
+        await page.approve();
+        await page.approvals[0]?.answer();
+        const cancelled = await page.cancel();
+        assert.equal(cancelled?.method, "GET");
+        const untouched = await moveOn(page, to);
+        await page.read(1).answer(approved(8));
+        await cancelled?.answer(body, status);
+        untouched();
+        assert.equal(page.state().save, true);
+      });
+
+    it(`leaves ${to} alone when a save lands late`, async () => {
+      const page = await open();
+      const sent = await page.save();
+      const untouched = await moveOn(page, to);
+      await sent?.answer(answer(8));
+      untouched();
+      // What was saved still shows on the PM it belongs to.
+      if (to === "another PM") {
+        await page.go((pms) => pms.openPm(PM_ID));
+        assert.equal(page.detail()?.version?.number, 8);
+      }
+    });
+
+    it(`leaves ${to} alone when a save is refused late`, async () => {
+      const page = await open();
+      const sent = await page.save();
+      const untouched = await moveOn(page, to);
+      await sent?.answer({ error: "bad_request", field: "title" }, 400);
+      untouched();
+    });
+
+    for (const [body, status] of [
+      [answer(8), 200],
+      [{ error: "failed" }, 500],
+    ] as const)
+      it(`leaves ${to} alone when Open current PM answers ${status} late`, async () => {
+        const page = await open();
+        await (await page.save())?.answer({ error: "pm_changed" }, 409);
+        await page.openCurrent();
+        const untouched = await moveOn(page, to);
+        const before = page.state();
+        await page.read(1).answer(body, status);
+        untouched();
+        assert.deepEqual(page.state(), before);
+      });
+  }
+
+  it("still ends the session when a late save finds it over", async () => {
+    const page = await open();
+    const sent = await page.save();
+    const untouched = await moveOn(page, "another PM");
+    await sent?.answer({ error: "session_ended" }, 401);
+    assert.equal(page.signOuts(), 1);
+    untouched();
+  });
+
+  it("goes back to the PM on Cancel, read again or not", async () => {
+    for (const [body, status, version] of [
+      [approved(9), 200, 9],
+      [{ error: "failed" }, 500, 8],
+    ] as const) {
+      const page = await open();
+      await page.approve();
+      await page.approvals[0]?.answer();
+      await page.read(1).answer(approved(8));
+      const cancelled = await page.cancel();
+      assert.equal(page.screen().kind, "setup");
+      await cancelled?.answer(body, status);
+      assert.deepEqual(page.screen(), { kind: "page", id: PM_ID });
+      assert.equal(page.detail()?.version?.number, version);
+      await close();
+    }
+    const page = await open();
+    assert.equal(await page.cancel(), null);
+    assert.deepEqual(page.screen(), { kind: "page", id: PM_ID });
+  });
+
+  it("goes back to the PM on Save, and says so", async () => {
+    const page = await open();
+    await page.title("New title");
+    await (await page.save())?.answer(answer(8, { title: "New title" }));
+    assert.deepEqual(page.screen(), { kind: "page", id: PM_ID });
+    assert.deepEqual(page.notices, ["PM saved"]);
+    assert.equal(page.dirty(), false);
+  });
+
+  it("leaves another PM alone when a route's save lands late", async () => {
+    for (const [body, status] of [
+      [routeAnswer({ site_id: SITE }), 200],
+      [{ error: "failed" }, 500],
+    ] as const) {
+      const page = await open();
+      await page.go((pms) => pms.openPm(ROUTE));
+      await page.read(0, ROUTE).answer(routeAnswer({ site_id: SITE }));
+      await page.go((pms) => pms.openSetup(ROUTE));
+      const sent = await page.submit("RouteBuilder");
+      assert.equal(sent?.method, "PATCH");
+      const untouched = await moveOn(page, "another PM");
+      await sent?.answer(body, status);
+      untouched();
+      await close();
+    }
+  });
+
+  for (const late of ["onApproved", "onLeave"])
+    it(`leaves another PM alone when a draft's review calls ${late} late`, async () => {
+      const page = await open();
+      await page.go((pms) => pms.openSetup(null));
+      const entry = () =>
+        page.find("PmDraftHost", (e) => "entry" in e.props).props.entry;
+      // With the list unknown, New PM still offers the draft.
+      await page.asked.at(-1)?.answer({ error: "failed" }, 500);
+      await page.press(entry().button.props.onClick);
+      await page.press(() =>
+        entry().side.props.onCreate(
+          { document: null, words: "belts" },
+          null,
+          0,
+        ),
+      );
+      const created = page.asked.at(-1);
+      assert.equal(created?.method, "POST");
+      await created?.answer({ draft: DRAFT }, 201);
+      // The callback a slow approval or refusal still holds once it answers.
+      const review = page.find("PmDraftHost", (e) => late in e.props).props;
+      const untouched = await moveOn(page, "another PM");
+      await page.press(() => review[late](pmDetail({ code: "PM-0150" })));
+      assert.deepEqual(
+        page.notices.splice(0),
+        late === "onApproved" ? ["PM-0150 created"] : [],
+      );
+      untouched();
+    });
 });

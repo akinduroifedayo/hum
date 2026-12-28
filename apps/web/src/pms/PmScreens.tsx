@@ -171,6 +171,7 @@ import { RoutePage } from "./RoutePage.tsx";
 import { RouteGroup } from "./RouteRows.tsx";
 import type { PmMeters } from "./usePmMeters.ts";
 import type { PmKindFilter, Pms } from "./usePms.ts";
+import { useStillOpen } from "./useStillOpen.ts";
 import "../pms.css";
 import "../routes.css";
 
@@ -1545,6 +1546,7 @@ function PmSetupForm({
   entry?: PmSetupEntry;
 }) {
   const heading = useHeading<HTMLHeadingElement>();
+  const stillOpen = useStillOpen();
   const section = pms.screen.kind === "setup" ? pms.screen.section : undefined;
   useEffect(() => {
     if (!section) return;
@@ -1716,16 +1718,18 @@ function PmSetupForm({
     );
     setBusy(false);
     if (result.ok) {
-      onDirty(false);
       pms.list.reload();
       if (id) pms.detail.put(result.value);
-      notify(
-        id
-          ? t("web.pms.saved")
-          : t("web.pms.created", {
-              code: result.value.pm.code ?? result.value.pm.title,
-            }),
-      );
+      // "PM saved" names no PM, so it would speak for the one open now.
+      if (!id)
+        notify(
+          t("web.pms.created", {
+            code: result.value.pm.code ?? result.value.pm.title,
+          }),
+        );
+      if (!stillOpen()) return;
+      if (id) notify(t("web.pms.saved"));
+      onDirty(false);
       afterSaved(result.value);
       return;
     }
@@ -1734,6 +1738,7 @@ function PmSetupForm({
       pms.onSignedOut();
       return;
     }
+    if (!stillOpen()) return;
     const contents = pmContentsFailure(result.error);
     if (contents) {
       setRefusedContents(contents);
@@ -1751,6 +1756,7 @@ function PmSetupForm({
     setCurrentBusy(true);
     const result = await pms.api.detail(pms.siteId, id);
     setCurrentBusy(false);
+    if (result.ok && !stillOpen()) return;
     if (result.ok && !isRouteDetail(result.value)) {
       setCurrent(result.value);
       setOriginal(result.value);
@@ -1774,6 +1780,7 @@ function PmSetupForm({
   async function close() {
     if (!id || !instructionsChanged) return pms.closeSetup();
     const result = await pms.api.detail(pms.siteId, id);
+    if (!stillOpen()) return;
     if (!result.ok) return pms.closeSetup();
     pms.detail.put(result.value);
     pms.list.reload();
