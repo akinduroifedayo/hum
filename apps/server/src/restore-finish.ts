@@ -71,6 +71,8 @@ export async function validateLoaded(
     UNION ALL SELECT FROM agent_proposal p JOIN comment c ON c.id=p.comment_id
       WHERE (c.work_order_id,c.created_by) IS DISTINCT FROM (p.work_order_id,p.agent_id::text)
     UNION ALL SELECT FROM agent_proposal p JOIN request r ON r.id=p.request_id WHERE r.site_id<>p.site_id
+      -- A confirm sends the request as the program, with the proposal's ID. A triage may name anyone's.
+      OR (p.kind='request_create' AND (r.id,r.created_by) IS DISTINCT FROM (p.id,p.agent_id::text))
     UNION ALL SELECT FROM comment c JOIN agent a ON a.id::text=c.created_by WHERE c.work_order_id IS NULL
     UNION ALL SELECT FROM work_order_approval a JOIN work_order w ON w.id=a.work_order_id JOIN approval_rule r ON r.id=a.rule_id
       WHERE w.site_id<>a.site_id OR r.site_id<>a.site_id
@@ -81,7 +83,9 @@ export async function validateLoaded(
     UNION ALL SELECT FROM work_order_approval a JOIN work_order_event e ON e.id=a.started_event_id
       WHERE e.work_order_id<>a.work_order_id OR e.to_status IS DISTINCT FROM 'in_progress'
     UNION ALL SELECT FROM work_order_approval a JOIN work_order_approval b ON b.id=a.resubmitted_from
-      WHERE b.work_order_id<>a.work_order_id
+      -- Asked later than the one it follows, so no chain can loop. A rejected one may since have ended.
+      WHERE b.work_order_id<>a.work_order_id OR b.asked_order>=a.asked_order
+        OR NOT EXISTS(SELECT FROM work_order_approval_decision d WHERE d.approval_id=b.id AND d.decision='rejected')
     UNION ALL SELECT FROM media m JOIN work_order w ON w.id=m.work_order_id WHERE m.site_id<>w.site_id
     UNION ALL SELECT FROM media m JOIN request r ON r.id=m.request_id WHERE m.site_id<>r.site_id
     UNION ALL SELECT FROM document_version v JOIN document d ON d.id=v.document_id
