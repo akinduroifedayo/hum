@@ -485,7 +485,12 @@ nav a:hover,
     transparent 3px 7px
   );
 }
-.dark :focus-visible, .hosting article:first-child :focus-visible {
+.dark :focus-visible,
+.hosting article:first-child :focus-visible,
+.instrument :focus-visible,
+.evidence :focus-visible,
+.macro :focus-visible,
+.film :focus-visible {
   outline-color: #ffaf30;
 }
 .dark {
