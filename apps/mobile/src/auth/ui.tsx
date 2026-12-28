@@ -15,10 +15,12 @@ import {
   type Ref,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
 } from "react";
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   type HostInstance,
   KeyboardAvoidingView,
@@ -361,6 +363,47 @@ export function AuthTitle({ title, help }: { title: string; help?: string }) {
         </HumText>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * What a phone shows while Hum is asked why its session ended: sign-in's mark
+ * and title, still, with nothing to press until there is an answer.
+ */
+export function CheckingSignIn() {
+  const { platform, fontScale } = useShell();
+  const background = useBackground();
+  const size = look[platform];
+  const large = fontScale >= largeTextScale;
+  const status = useRef<ViewInstance>(null);
+  // TalkBack reads the live region. VoiceOver has none, so its focus goes there.
+  useEffect(() => {
+    if (platform === "ios" && status.current)
+      AccessibilityInfo.sendAccessibilityEvent(status.current, "focus");
+  }, [platform]);
+  return (
+    <Screen style={[styles.fill, { backgroundColor: background }]}>
+      <View
+        style={[
+          styles.scroll,
+          {
+            paddingTop: large ? size.headerTop : markTop,
+            paddingHorizontal: size.margin,
+          },
+        ]}
+      >
+        {large ? null : <Mark />}
+        <View
+          ref={status}
+          accessible
+          accessibilityLabel={spokenText(signIn.checking)}
+          accessibilityLiveRegion="polite"
+          accessibilityState={{ busy: true }}
+        >
+          <AuthTitle title={signIn.checking} />
+        </View>
+      </View>
+    </Screen>
   );
 }
 

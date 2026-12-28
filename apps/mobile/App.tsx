@@ -50,6 +50,7 @@ import {
   saveSignIn,
   sendPendingSignOut,
 } from "./src/auth/storage";
+import { CheckingSignIn } from "./src/auth/ui";
 import { phoneCompliance } from "./src/pm-compliance/storage.ts";
 import { clearPushAccess, endPush } from "./src/push/phone";
 import { SignedIn } from "./src/SignedIn";
@@ -146,8 +147,13 @@ export function App() {
       currentOwner.current = null;
     };
   }, [owner]);
-  // A lost session shows nothing more while Hum is asked why it ended.
-  const [fenced, setFenced] = useState<typeof owner>(null);
+  // A lost session's screens stay closed while Hum is asked why it ended.
+  // A sign-out underway asks nothing unless it fails.
+  const [fenced, setFenced] = useState<{
+    owner: SessionOwner;
+    asking: boolean;
+  } | null>(null);
+  const closed = fenced && fenced.owner === owner ? fenced : null;
   const forgettingToken = useRef<Promise<void> | null>(null);
   const syncIdentity = profile?.view.sync_identity;
   const latestProfile = useRef(profile);
@@ -171,7 +177,7 @@ export function App() {
       lost.loss = betterReason(lost.loss, error);
       // Only the reason waits, for Hum or for a sign-out underway. What this
       // person had open closes now, and what they saved can't open again.
-      setFenced(lost);
+      setFenced({ owner: lost, asking: lost.retirement === "active" });
       phonePeople.clear(lost.server, lost.personId);
       phoneCompliance.clear(lost.server, lost.personId);
       phoneWeekPms.clear(lost.server, lost.personId);
@@ -346,7 +352,7 @@ export function App() {
   );
   const screen = (() => {
     if (!fontsLoaded && !fontError) return bootScreen;
-    if (owner && owner === fenced) return bootScreen;
+    if (closed) return closed.asking ? <CheckingSignIn /> : bootScreen;
     switch (state.kind) {
       case "booting":
       case "checking":
@@ -424,7 +430,7 @@ export function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-        {state.kind === "signed-in" ? (
+        {state.kind === "signed-in" && !closed ? (
           screen
         ) : (
           <ShellProvider platform={platform}>{screen}</ShellProvider>

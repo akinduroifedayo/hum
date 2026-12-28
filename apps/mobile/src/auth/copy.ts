@@ -26,6 +26,7 @@ export const signIn = {
   forgot: t("mobile.auth.copy.signIn.forgot"),
   primary: t("mobile.auth.copy.signIn.primary"),
   loading: t("mobile.auth.copy.signIn.loading"),
+  checking: t("mobile.auth.copy.signIn.checking"),
   wrongDetails: t("mobile.auth.copy.signIn.wrongDetails"),
   paused: {
     title: t("mobile.auth.copy.signIn.paused.title"),

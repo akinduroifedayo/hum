@@ -1566,6 +1566,7 @@ export const mobile = {
   "mobile.auth.copy.signIn.forgot": "Forgot password?",
   "mobile.auth.copy.signIn.primary": "Sign in",
   "mobile.auth.copy.signIn.loading": "Signing in…",
+  "mobile.auth.copy.signIn.checking": "Checking your sign-in…",
   "mobile.auth.copy.signIn.wrongDetails":
     "That email and password don’t match. Check both and try again.",
   "mobile.auth.copy.signIn.paused.title": "Sign-in is paused",
