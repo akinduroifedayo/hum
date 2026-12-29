@@ -91,6 +91,11 @@ it("names a person only when a person switched the PM off, paused or not", () =>
     title: "Switched off by Sample Planner",
     body: "8 Feb 2026, 10:41 AM · Seasonal shutdown. Hum creates no new work orders while this PM is switched off.",
   });
+  const byHum = pmSwitchedOff(
+    row(1, { ...off, switched_off_by_name: "system:pm" }),
+  );
+  assert.ok(byHum);
+  assert.equal(pmSwitchedOffText(byHum, null).title, "Switched off by Hum");
   const stopped = pmSwitchedOff(
     row(1, { ...off, switched_off_reason: "Line is scrapped." }),
   );
@@ -193,6 +198,12 @@ it("explains every refusal about the PM's state, and leaves the rest to the clie
   assert.equal(pmControlRefusal("role_refused"), null);
   assert.equal(pmControlRefusal("toString"), null);
   assert.match(pmControlRefusalText("paused"), /asset isn’t in service/);
+  const unapproved = pmControlRefusal("pm_procedures_unapproved");
+  assert.ok(unapproved);
+  assert.match(pmControlRefusalText(unapproved), /must approve every safety/);
+  const missing = pmControlRefusal("pm_procedures_missing");
+  assert.ok(missing);
+  assert.match(pmControlRefusalText(missing), /can’t make work orders/);
 });
 
 it("offers no raise on a stale meter PM whose order the reader can't see (#519)", () => {

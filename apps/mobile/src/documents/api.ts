@@ -122,6 +122,7 @@ function fileOf(value: unknown): DocumentFile {
     created_by_name: text(v.created_by_name),
     digest: text(v.digest),
     part_size: count(v.part_size),
+    ...(v.imported_text === true && { imported_text: true }),
   };
 }
 
@@ -180,12 +181,27 @@ export function parseOwnerDocuments(
   };
 }
 
+function pmStatus(value: unknown) {
+  if (value === undefined) return {};
+  const row = object(value);
+  return {
+    pm_status: {
+      id: text(row.id),
+      site_id: text(row.site_id),
+      install_id: text(row.install_id),
+      version: count(row.version),
+      switched_off: flag(row.switched_off),
+    },
+  };
+}
+
 /** `GET /api/pms/:id/documents`: a PM's work instructions. */
 export function parsePmDocuments(body: unknown): OwnerDocuments<"pm"> {
   const v = object(body);
   const owner = ownerOf(v.owner);
   if (owner.kind !== "pm") throw new BadAnswer();
   return {
+    ...pmStatus(v.pm_status),
     owner: { ...owner, kind: owner.kind },
     documents: list(v.documents, summaryOf),
     instructions: list(v.instructions, instructionRowOf),
@@ -197,6 +213,7 @@ export function parsePmDocuments(body: unknown): OwnerDocuments<"pm"> {
 export function parseDocumentDetail(body: unknown): DocumentDetail {
   const v = object(body);
   return {
+    ...pmStatus(v.pm_status),
     id: text(v.id),
     title: recordText(v.title_message_key, text(v.title)),
     ...(typeof v.title_message_key === "string"
@@ -246,6 +263,7 @@ function waitingOf(value: unknown): WaitingVersion {
   return {
     ...versionRefOf(v),
     ...(v.mime_type === undefined ? {} : { mime_type: text(v.mime_type) }),
+    ...(v.imported_text === true && { imported_text: true }),
     approve: flag(v.approve),
   };
 }

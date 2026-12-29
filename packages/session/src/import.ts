@@ -12,12 +12,26 @@ import {
   strOrNull,
   unreadable,
 } from "./parse.ts";
+import {
+  type PmDraftCheck,
+  type PmField,
+  type PmMeterField,
+  pmFieldProblems,
+  pmFields,
+  pmMeterFieldProblems,
+  pmMeterFields,
+} from "./pms.ts";
+import { urgencies } from "./work-order-priority.ts";
+import { workTypes } from "./work-orders.ts";
 
 export const importDependencies = {
   location: [],
   asset: ["location"],
   part: [],
   person: [],
+  meter: ["asset"],
+  pm: ["asset", "meter"],
+  work_order: ["person", "location", "asset"],
 } as const;
 export type ImportKind = keyof typeof importDependencies;
 export const importKinds = Object.keys(importDependencies) as ImportKind[];
@@ -177,9 +191,110 @@ export const importFields = {
     "unit_cost",
   ],
   person: ["name", "email", "rate"],
+  meter: ["name", "asset", "meter_kind", "unit", "latest_reading"],
+  pm: [
+    "title",
+    "asset",
+    "name",
+    "mode",
+    "interval_days",
+    "first_due",
+    "last_done_on",
+    "meter",
+    "meter_interval",
+    "last_done_reading",
+    "steps",
+    "checklist",
+    "procedure",
+  ],
+  /** Its name is its title. */
+  work_order: [
+    "name",
+    "description",
+    "asset",
+    "location",
+    "status",
+    "priority",
+    "work_type",
+    "estimated_hours",
+    "created_on",
+    "due",
+    "started_on",
+    "completed_on",
+    "closed_on",
+    "assigned_to",
+    "completed_by",
+    "problem",
+    "cause",
+    "remedy",
+    "time_taken",
+    "parts_used",
+  ],
 } as const satisfies Record<ImportKind, readonly string[]>;
 
 export type ImportField = (typeof importFields)[ImportKind][number];
+
+/** The field a file can't do without: what Hum calls the record. */
+export const importNameField = {
+  location: "name",
+  asset: "name",
+  part: "name",
+  person: "name",
+  meter: "name",
+  pm: "title",
+  work_order: "name",
+} as const satisfies Record<ImportKind, ImportField>;
+
+/** The column behind each field of the PM form that can refuse a row. */
+export function pmFormField(field: PmField | PmMeterField): ImportField {
+  switch (field) {
+    case "asset_id":
+      return "asset";
+    case "title":
+      return "title";
+    case "start_on":
+      return "first_due";
+    case "meter_id":
+      return "meter";
+    case "start_reading":
+      return "last_done_reading";
+    case "meter_interval":
+    case "meter_lead_percent":
+      return "meter_interval";
+    case "interval_days":
+    case "lead_days":
+    case "estimated_hours":
+    case "tolerance_share":
+      return "interval_days";
+  }
+}
+
+/** Safety text, which comes in exactly as the file has it (Import rule 25). */
+const safetyFields = ["steps", "checklist", "procedure"] as const;
+export const isSafetyField = (field: unknown): boolean =>
+  safetyFields.some((f) => f === field);
+
+/** Fields the old system has its own words for, and what each word can become. */
+const orderChoices = {
+  // To plan is stored as approved.
+  status: ["approved", "planned", "closed"],
+  priority: urgencies,
+  work_type: workTypes,
+} as const satisfies Partial<Record<ImportField, readonly string[]>>;
+export const importChoices = {
+  ...orderChoices,
+  meter_kind: ["hours", "counter"],
+  mode: ["fixed", "floating"],
+} as const;
+export type ImportMeterKind = (typeof importChoices)["meter_kind"][number];
+export type ImportChoiceField = keyof typeof importChoices;
+export const importChoiceFields = Object.keys(
+  orderChoices,
+) as (keyof typeof orderChoices)[];
+export const isChoiceField = (field: unknown): field is ImportChoiceField =>
+  field === "meter_kind" ||
+  field === "mode" ||
+  importChoiceFields.some((f) => f === field);
 
 /** What the Admin decided about a file. Columns go by position, since names can be empty or repeat. */
 export interface ImportMapping {
@@ -191,6 +306,10 @@ export interface ImportMapping {
   rules?: ColumnRule[];
   /** The stock unit of parts whose row gives none, or null to leave them out. */
   stock_unit?: string | null;
+  /** What meters whose row doesn't say count, or null to leave them out. */
+  meter_kind?: ImportMeterKind | null;
+  /** What a work order that gives none of a choice gets, or null to leave it out. */
+  blanks?: Partial<Record<ImportChoiceField, string | null>>;
 }
 
 export const MAX_STOCK_UNIT_LENGTH = 60;
@@ -205,15 +324,47 @@ export const partTextLimits = {
 } as const satisfies Partial<Record<ImportField, number>>;
 
 /** Fields whose values name something of one site. */
-const siteFields: readonly unknown[] = ["storeroom", "bin"];
+const siteFields: readonly unknown[] = ["storeroom", "bin", "asset", "meter"];
 
-/** Whether the Admin can say what each value of this field's column becomes. */
-export const takesMatches = (kind: ImportKind, field: ImportField): boolean =>
+export const isDateField = (field: unknown): boolean =>
+  dateFields.includes(field);
+const dateFields: readonly unknown[] = [
+  "installed_on",
+  "first_due",
+  "last_done_on",
+  "created_on",
+  "due",
+  "started_on",
+  "completed_on",
+  "closed_on",
+];
+
+/**
+ * What the Admin can decide about this field's column: what each value
+ * becomes, the order its dates are read in, or where its cells split.
+ */
+export function columnAnswer(
+  kind: ImportKind,
+  field: ImportField,
+): "matches" | "choice" | "order" | "separator" | null {
   // A person's values are emails and wages, which nothing saves for reuse.
-  kind !== "person" &&
-  (kind !== "part" || field === "stock_unit" || siteFields.includes(field));
+  if (kind === "person" || isSafetyField(field)) return null;
+  if (dateFields.includes(field)) return "order";
+  if (field === "attachments") return "separator";
+  if (kind === "part")
+    return field === "stock_unit" || siteFields.includes(field)
+      ? "matches"
+      : null;
+  if (isChoiceField(field)) return "choice";
+  if (kind !== "work_order") return "matches";
+  if (personLinks.some((f) => f === field)) return "separator";
+  return field === "asset" || field === "location" ? "matches" : null;
+}
 
-/** The mapping as saved for the whole company, without what names one site's bins. */
+export const takesMatches = (kind: ImportKind, field: ImportField): boolean =>
+  columnAnswer(kind, field) !== null;
+
+/** The mapping as saved for the whole company, without what names one site's records. */
 export function companyMapping({
   rules,
   ...mapping
@@ -229,12 +380,15 @@ export type ImportRef =
   | { by: "source" | "code"; value: string }
   | { by: "row"; value: number; source?: string };
 
-export type ImportLink = "parent" | "location";
+const links = ["parent", "location", "asset", "meter"] as const;
+export type ImportLink = (typeof links)[number];
 
 export interface ImportDifference {
   field: ImportField;
   hum: string | null;
   file: string | null;
+  /** Set on safety text, which is never quoted in part: only that it isn't the same. */
+  text?: true;
 }
 
 /** What made the last edit to a record since it came in (Import rule 15). */
@@ -298,6 +452,26 @@ export type ImportReason =
   | { code: "parent_loop"; value: string }
   | { code: "parent_retired"; value: string }
   | { code: "parent_elsewhere"; value: string }
+  | { code: "blank"; field: ImportField }
+  /**
+   * The cell's exact text: Hum can't use it, or it doesn't fit what else the
+   * row or Hum says of the record.
+   */
+  | { code: "invalid" | "conflict"; field: ImportField; value: string }
+  /** The PM form's own refusals, by its fields. */
+  | {
+      code: "invalid_pm";
+      problems: PmDraftCheck["problems"];
+      meter_problems: PmDraftCheck["meterProblems"];
+    }
+  /** Its asset or meter is in the files and isn't coming in. */
+  | {
+      code: "link_error";
+      field: ImportLink;
+      parent: ImportRef;
+      /** The other record's name, when the Admin left it out. */
+      left_out?: string;
+    }
   /** An undone import left it in Hum under this code, out of everyday lists. */
   | { code: "kept_undone"; value: string }
   | { code: "email_invalid" }
@@ -307,6 +481,18 @@ export type ImportReason =
   | { code: "name_unusable" }
   /** Two people have this name, and the row has no email to tell them apart. */
   | { code: "name_ambiguous" }
+  /** Only work orders that don't come in name this person. */
+  | { code: "person_unused" }
+  /** Someone a work order names can't come in. The people list says why. */
+  | { code: "person_error"; field: (typeof personLinks)[number] }
+  /** A cell that may name several people, and nobody has said where it splits. */
+  | { code: "people_unsplit"; field: (typeof personLinks)[number] }
+  /** A work order that gives no status, priority or work type. The Admin chooses one. */
+  | { code: "choice_missing"; field: ImportChoiceField }
+  /** A work order that names neither an asset nor a location. */
+  | { code: "place_missing" }
+  | { code: "asset_retired" | "asset_elsewhere"; value: string }
+  | { code: "invalid_hours"; value: string }
   | { code: "rate_invalid" }
   | { code: "rates_differ" }
   /** Already in Hum with other values, which stay. Only in reports from before refreshes. */
@@ -346,7 +532,7 @@ export interface ImportOutcome {
   rate?: string | null;
   result: ImportResult;
   reason: ImportReason | null;
-  /** The name of the parent and location it goes under, where Hum found them. */
+  /** The name of the parent and location it goes under, where Hum found them. A meter's or PM's parent is its asset. */
   parent: string | null;
   location: string | null;
 }
@@ -444,6 +630,8 @@ export interface ImportFileSent {
 export interface ImportPreview {
   /** What parts wait for, or were given: absent when every bin and unit is in the file. */
   parts?: ImportPartChoices;
+  /** Absent when every new meter's row says what it counts. */
+  meters?: { no_kind: number };
   locations?: { id: string; name: string; code: string }[];
   outcomes: ImportOutcome[];
   counts: ImportCounts;
@@ -624,11 +812,17 @@ export interface ImportReport extends ImportBatch {
 
 export type ImportBatchName = Pick<ImportBatch, "id" | "number">;
 
-/** A Retired asset, a record of the same import that a kept one links to, or a person invited since. */
-export const importKeptReasons = ["retired", "linked", "invited"] as const;
+/** A Retired asset, a record of the same import that a kept one links to, a person invited since, or a Cancelled work order. */
+export const importKeptReasons = [
+  "retired",
+  "linked",
+  "invited",
+  "cancelled",
+] as const;
 export type ImportKeptReason = (typeof importKeptReasons)[number];
 
 export interface ImportKept {
+  kind?: ImportKind;
   /** The place the same undo kept with this asset. */
   location?: string;
   id: string;
@@ -680,6 +874,11 @@ export const importDependentKinds = [
   "serial_spare_repair",
   /** A role, crew, labour rate or work at another site. It counts and names the people. */
   "person_use",
+  "meter_reading",
+  "meter_decision",
+  "pm_cycle_outcome",
+  /** Work, comments or anything else recorded on an imported work order. It counts and names the orders. */
+  "work_order_use",
 ] as const;
 export type ImportDependentKind = (typeof importDependentKinds)[number];
 
@@ -709,7 +908,9 @@ export type ImportUndo =
       /** Names exactly these records. The undo runs only if it still holds. */
       digest: string;
       removed: number;
-      by_kind?: Record<ImportKind, number> & { kept_locations: number };
+      /** Meters and PMs are counted only when some go. */
+      by_kind?: Record<"location" | "asset" | "part", number> &
+        Partial<Record<ImportKind, number>> & { kept_locations: number };
       /** Photos and documents it attached that nobody has changed since. */
       attachments?: number;
       kept: Record<ImportKeptReason, number>;
@@ -752,6 +953,12 @@ const isKind = (value: unknown): value is ImportKind =>
 export const binKey = ({ storeroom, bin }: BinWords): string =>
   JSON.stringify([storeroom, bin]);
 
+const isChoice = <F extends ImportChoiceField>(
+  field: F,
+  value: unknown,
+): value is (typeof importChoices)[F][number] =>
+  importChoices[field].some((choice) => choice === value);
+
 const isPosition = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
 
@@ -773,7 +980,7 @@ export function readImportMapping(
       return null;
     used.add(field);
   }
-  if (!used.has("name")) return null;
+  if (!used.has(importNameField[kind])) return null;
   // People are matched by email or name, never by an old number.
   if (kind === "person" && identify !== null) return null;
   const mapping: ImportMapping = { kind, columns: [...columns], identify };
@@ -782,6 +989,29 @@ export function readImportMapping(
     if (kind !== "part" || !(stock_unit === null || isStockUnit(stock_unit)))
       return null;
     mapping.stock_unit = stock_unit;
+  }
+  const { meter_kind } = value;
+  if (meter_kind !== undefined) {
+    if (
+      kind !== "meter" ||
+      !(meter_kind === null || isChoice("meter_kind", meter_kind))
+    )
+      return null;
+    mapping.meter_kind = meter_kind;
+  }
+  const { blanks } = value;
+  if (blanks !== undefined) {
+    if (kind !== "work_order" || !isObject(blanks)) return null;
+    mapping.blanks = {};
+    for (const [field, to] of Object.entries(blanks)) {
+      if (
+        !isChoiceField(field) ||
+        !importChoiceFields.some((f) => f === field) ||
+        !(to === null || isChoice(field, to))
+      )
+        return null;
+      mapping.blanks[field] = to;
+    }
   }
   if (value.rules === undefined) return mapping;
   if (!Array.isArray(value.rules)) return null;
@@ -793,19 +1023,21 @@ export function readImportMapping(
     if (
       !isPosition(column) ||
       !columns[column] ||
-      !takesMatches(kind, columns[column]) ||
       seen.has(column) ||
       Object.keys(rule).length !== 2
     )
       return null;
     seen.add(column);
-    if (columns[column] === "installed_on") {
+    const field = columns[column];
+    const answer = columnAnswer(kind, field);
+    if (answer === null) return null;
+    if (answer === "separator") {
+      const known = separators.find((s) => s === separator);
+      if (!known) return null;
+      rules.push({ column, separator: known });
+    } else if (answer === "order") {
       if (order !== null && order !== "day" && order !== "month") return null;
       rules.push({ column, order });
-    } else if (columns[column] === "attachments") {
-      const chosen = separators.find((s) => s === separator);
-      if (!chosen) return null;
-      rules.push({ column, separator: chosen });
     } else {
       if (!Array.isArray(matches)) return null;
       const targets = new Map<string, string | null>();
@@ -813,6 +1045,8 @@ export function readImportMapping(
         if (!isObject(match)) return null;
         const { from, to } = match;
         if (!token(from) || targets.has(from) || (to !== null && !token(to)))
+          return null;
+        if (to !== null && isChoiceField(field) && !isChoice(field, to))
           return null;
         targets.set(from, to);
       }
@@ -865,7 +1099,6 @@ function parseCounts(value: unknown, path: string): ImportCounts {
 const allFields = importKinds.flatMap((kind): readonly ImportField[] => [
   ...importFields[kind],
 ]);
-const links = ["parent", "location"] as const;
 
 function origins(value: unknown, path: string) {
   return value == null
@@ -922,6 +1155,19 @@ function parsePartChoices(value: unknown): ImportPartChoices {
   };
 }
 
+/** One problem for each field that has one. */
+function problemsOf<F extends string, P extends string>(
+  fields: readonly F[],
+  problems: readonly P[],
+  value: unknown,
+  path: string,
+): Partial<Record<F, P>> {
+  const found: Partial<Record<F, P>> = {};
+  for (const [field, problem] of Object.entries(object(value, path)))
+    found[oneOf(fields, field, path)] = oneOf(problems, problem, path);
+  return found;
+}
+
 function parseReason(value: unknown, path: string): ImportReason | null {
   if (value === null) return null;
   const reason = object(value, path);
@@ -937,6 +1183,7 @@ function parseReason(value: unknown, path: string): ImportReason | null {
         field: oneOf(allFields, difference.field, `${path}.field`),
         hum: strOrNull(difference.hum, `${path}.hum`),
         file: strOrNull(difference.file, `${path}.file`),
+        ...(difference.text === true && { text: true as const }),
       };
     });
   switch (reason.code) {
@@ -958,7 +1205,20 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     case "name_ambiguous":
     case "rate_invalid":
     case "rates_differ":
+    case "person_unused":
+    case "place_missing":
       return { code: reason.code };
+    case "person_error":
+    case "people_unsplit":
+      return {
+        code: reason.code,
+        field: oneOf(personLinks, reason.field, `${path}.field`),
+      };
+    case "choice_missing":
+      return {
+        code: reason.code,
+        field: oneOf(importChoiceFields, reason.field, `${path}.field`),
+      };
     case "bin_unplaced":
       return { code: reason.code, ...parseWords(reason, path) };
     case "rows_differ":
@@ -1003,6 +1263,43 @@ function parseReason(value: unknown, path: string): ImportReason | null {
           left_out: str(reason.left_out, `${path}.left_out`),
         }),
       };
+    case "blank":
+      return {
+        code: reason.code,
+        field: oneOf(allFields, reason.field, `${path}.field`),
+      };
+    case "invalid":
+    case "conflict":
+      return {
+        code: reason.code,
+        field: oneOf(allFields, reason.field, `${path}.field`),
+        value: text(),
+      };
+    case "invalid_pm":
+      return {
+        code: reason.code,
+        problems: problemsOf(
+          pmFields,
+          pmFieldProblems,
+          reason.problems,
+          `${path}.problems`,
+        ),
+        meter_problems: problemsOf(
+          pmMeterFields,
+          pmMeterFieldProblems,
+          reason.meter_problems,
+          `${path}.meter_problems`,
+        ),
+      };
+    case "link_error":
+      return {
+        code: reason.code,
+        field: oneOf(links, reason.field, `${path}.field`),
+        parent: parseRef(reason.parent, `${path}.parent`),
+        ...(reason.left_out !== undefined && {
+          left_out: str(reason.left_out, `${path}.left_out`),
+        }),
+      };
     case "unplaced":
     case "bad_date":
     case "invalid_quantity":
@@ -1010,8 +1307,11 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     case "parent_loop":
     case "parent_retired":
     case "parent_elsewhere":
+    case "asset_retired":
     case "kept_undone":
     case "child_elsewhere":
+    case "asset_elsewhere":
+    case "invalid_hours":
       return { code: reason.code, value: text() };
     case "source_unconfirmed":
       return {
@@ -1143,6 +1443,16 @@ export function parseImportPreview(body: unknown): ImportPreview {
   const preview = object(body, "preview");
   return {
     ...(preview.parts ? { parts: parsePartChoices(preview.parts) } : {}),
+    ...(preview.meters
+      ? {
+          meters: {
+            no_kind: amount(
+              object(preview.meters, "meters").no_kind,
+              "meters.no_kind",
+            ),
+          },
+        }
+      : {}),
     ...(preview.locations
       ? {
           locations: list(preview.locations, "locations").map((v) => {
@@ -1357,6 +1667,9 @@ export function parseImportReport(body: unknown): ImportReport {
     kept: list(report.kept, "kept").map((entry) => {
       const kept = object(entry, "kept");
       return {
+        ...(kept.kind !== undefined && {
+          kind: oneOf(importKinds, kept.kind, "kept.kind"),
+        }),
         id: recordId(kept.id, "kept.id"),
         code: strOrNull(kept.code, "kept.code"),
         name: str(kept.name, "kept.name"),
@@ -1415,6 +1728,13 @@ export function parseImportUndo(body: unknown): ImportUndo {
             location: amount(by.location, "location"),
             part: amount(by.part, "part"),
             person: amount(by.person, "person"),
+            ...(by.meter !== undefined && {
+              meter: amount(by.meter, "meter"),
+            }),
+            ...(by.pm !== undefined && { pm: amount(by.pm, "pm") }),
+            ...(by.work_order !== undefined && {
+              work_order: amount(by.work_order, "work_order"),
+            }),
             kept_locations: amount(by.kept_locations, "kept_locations"),
           },
         }),
@@ -1422,6 +1742,7 @@ export function parseImportUndo(body: unknown): ImportUndo {
           retired: amount(kept.retired, "kept.retired"),
           linked: amount(kept.linked, "kept.linked"),
           invited: amount(kept.invited, "kept.invited"),
+          cancelled: amount(kept.cancelled, "kept.cancelled"),
         },
         ...(undo.refreshes !== undefined && {
           refreshes: parseRefreshes(undo.refreshes),
@@ -1497,15 +1818,6 @@ export function parseImportSources(body: unknown) {
   });
 }
 
-// Meter and PM rows must never reach a different kind’s writer.
-export function unsupportedKind(value: string) {
-  const label = value.trim().toLowerCase().replace(/s$/, "");
-  return (
-    (label === "meter" || label === "pm") &&
-    !importKinds.some((k) => String(k) === label)
-  );
-}
-
 export function readImportSplit(
   raw: unknown,
   width: number,
@@ -1524,7 +1836,7 @@ export function readImportSplit(
       !isObject(c) ||
       typeof c.value !== "string" ||
       seen.has(c.value) ||
-      (c.kind !== "left_out" && (!isKind(c.kind) || unsupportedKind(c.value)))
+      (c.kind !== "left_out" && !isKind(c.kind))
     )
       return null;
     seen.add(c.value);

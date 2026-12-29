@@ -283,12 +283,32 @@ test("a PM's work instructions load from the PM, and another owner's list is ref
     use_version: false,
     keep_on_phones: false,
   };
+  const pm_status = {
+    id: "pm-1",
+    site_id: "site",
+    install_id: "epoch",
+    version: 5,
+    switched_off: true,
+  };
   let owner = { kind: "pm", id: "pm-1", name: "PM-0042" };
   const api = documentsApi("https://hum.example.test", "fixture-token", {
     fetch: async (url) => {
+      if (url === "https://hum.example.test/api/document-versions/v2/approve")
+        return Response.json({
+          owner,
+          powers,
+          pm_status,
+          id: "doc",
+          title: "Steps",
+          versions: [],
+          notes: [],
+          archived_at: null,
+          max_file_bytes: 1000,
+        });
       assert.equal(url, "https://hum.example.test/api/pms/pm-1/documents");
       return Response.json({
         owner,
+        pm_status,
         documents: [],
         instructions: [],
         powers,
@@ -299,6 +319,11 @@ test("a PM's work instructions load from the PM, and another owner's list is ref
   const answer = await api.pm("pm-1");
   assert.equal(answer.kind, "ok");
   if (answer.kind === "ok") assert.equal(answer.value.owner.kind, "pm");
+  const approved = await api.approvePm("v2", "d".repeat(64));
+  for (const reply of [approved, answer]) {
+    assert.equal(reply.kind, "ok");
+    if (reply.kind === "ok") assert.deepEqual(reply.value.pm_status, pm_status);
+  }
   owner = { kind: "work_order", id: "pm-1", name: "WO-1130" };
   assert.notEqual((await api.pm("pm-1")).kind, "ok");
 });

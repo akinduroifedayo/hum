@@ -13,6 +13,7 @@ import {
   pmOpenCycle,
   pmTimeWindow,
 } from "./pm-schedule.ts";
+import { pmSwitcherName } from "./pm-state-controls.ts";
 import { isDay } from "./schedule.ts";
 
 /** PM compliance (PM rule 7; GLOSSARY): on-time cycles over due cycles, paused and switched-off left out. */
@@ -464,7 +465,8 @@ function offPeriods(pm: PmCompliancePmFacts) {
   let current: (typeof periods)[number] | null = null;
   for (const s of pm.switches) {
     if (s.off && !current) {
-      current = { ...s, from: s.day, to: null };
+      const by = s.by && { ...s.by, name: pmSwitcherName(s.by.name) };
+      current = { ...s, by, from: s.day, to: null };
       periods.push(current);
     } else if (!s.off && current) {
       current.to = s.day;
@@ -474,7 +476,7 @@ function offPeriods(pm: PmCompliancePmFacts) {
   const now = pm.switched_off;
   if (now) {
     const by = now.by_name
-      ? { name: now.by_name, role: current?.by?.role ?? null }
+      ? { name: pmSwitcherName(now.by_name), role: current?.by?.role ?? null }
       : null;
     const facts = { ...now, by, from: now.day, to: null };
     if (current) Object.assign(current, facts);

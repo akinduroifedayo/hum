@@ -7,6 +7,7 @@ import {
   checklistStepProblem,
   type DocumentFile,
   dayLabel,
+  type InstructionRow,
   limitsLine,
   normaliseStepFields,
   type OwnerDocuments,
@@ -15,6 +16,7 @@ import {
   type PmApplyRefusal,
   type PmCarriesRefusal,
   type PmPartDraft,
+  type PmStatusReceipt,
   type PmVersionEntry,
   pmContentsOf,
   pmInstructionState,
@@ -22,6 +24,8 @@ import {
   sitePhotoTime,
   workOrderStatusLabels,
 } from "@hum/session";
+import type { DocumentsApi } from "../documents/api.ts";
+import { approveProblem } from "../documents/work-order-documents.ts";
 import type { PmDetail } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import type { PmSaveFailure } from "./model.ts";
@@ -233,6 +237,107 @@ export function pmInstructionItems(
   });
 }
 
+/**
+ * What approving a version does to its PM when it replaces a safety text an
+ * import brought in (Import rule 25); null for any other.
+ */
+export function replacementWarning(
+  versions: readonly Pick<
+    DocumentFile,
+    "id" | "number" | "mime_type" | "imported_text"
+  >[],
+  versionId: string,
+) {
+  const version = versions.find((v) => v.id === versionId);
+  if (!version || !versions.some((v) => v.imported_text && v !== version))
+    return null;
+  const switchesOff = version.mime_type === "application/pdf";
+  return {
+    switchesOff,
+    note: switchesOff
+      ? pmCopy.replacesImported(version.number)
+      : pmCopy.replacesImportedNotPdf(version.number),
+  };
+}
+
+/**
+ * Approves a version on a PM. A lost answer can follow a saved approval, so
+ * Hum's rows settle it: only that exact file issued counts as approved, and
+ * Waiting can race a POST that has yet to acquire the PM lock. A legacy
+ * approval still needs a fresh PM read to establish the switch position.
+ */
+export async function approvePmInstruction(
+  api: Pick<DocumentsApi, "approvePm">,
+  version: { id: string; digest: string; document: string; pm: string },
+  reread: () => Promise<Pick<
+    OwnerDocuments<"pm">,
+    "instructions" | "pm_status" | "owner"
+  > | null>,
+): Promise<
+  | { kind: "approved"; status: PmStatusReceipt | "pending" | "unchanged" }
+  | { kind: "unknown"; status: "ambiguous" }
+  | {
+      kind: "refused";
+      text: string;
+      status: "unchanged" | "ambiguous";
+      waiting: boolean;
+    }
+> {
+  const answer = await api.approvePm(version.id, version.digest);
+  if (answer.kind === "ok") {
+    // POST returns document detail even on an idempotent retry. Before
+    // pm_status it proves approval, never the PM's current switch position.
+    const { pm_status, owner, id, versions } = answer.value;
+    const legacy =
+      pm_status === undefined &&
+      owner?.kind === "pm" &&
+      owner.id === version.pm &&
+      id === version.document &&
+      versions.some(
+        (file) => file.id === version.id && file.digest === version.digest,
+      ) &&
+      replacementWarning(versions, version.id)?.switchesOff;
+    return {
+      kind: "approved",
+      status: pm_status ?? (legacy ? "pending" : "unchanged"),
+    };
+  }
+  const documents = await reread();
+  const rows: readonly InstructionRow[] = documents?.instructions ?? [];
+  const refused = {
+    kind: "refused",
+    text: approveProblem(answer).text,
+    status: answer.kind === "unreachable" ? "ambiguous" : "unchanged",
+    waiting: false,
+  } as const;
+  if (
+    documents?.owner.kind === "pm" &&
+    documents.owner.id === version.pm &&
+    rows.some(
+      ({ id, state }) =>
+        id === version.document && state.waiting?.version_id === version.id,
+    )
+  ) {
+    return { ...refused, waiting: true };
+  }
+  const issued =
+    documents?.owner.kind === "pm" &&
+    documents.owner.id === version.pm &&
+    rows.some(
+      ({ id, state }) =>
+        id === version.document &&
+        state.kind === "issued" &&
+        state.issued.id === version.id &&
+        state.issued.digest === version.digest &&
+        state.issued.approval !== null,
+    );
+  if (issued)
+    return { kind: "approved", status: documents?.pm_status ?? "pending" };
+  return answer.kind === "unreachable"
+    ? { kind: "unknown", status: "ambiguous" }
+    : refused;
+}
+
 export interface Loaded<T> {
   value: T;
   /** ISO time it loaded. */
@@ -240,15 +345,26 @@ export interface Loaded<T> {
 }
 
 export interface PmReadCache {
+  accepts(detail: PmDetail): boolean;
   get<T>(key: string): Loaded<T> | null;
   put<T>(key: string, value: T, at: Date): void;
 }
 
-export function pmReadCache(): PmReadCache {
+export function pmReadCache(origin?: string): PmReadCache {
+  const accepts = (detail: PmDetail) =>
+    !origin || !detail.install_id || detail.install_id === origin;
   const kept = new Map<string, Loaded<unknown>>();
   return {
+    accepts,
     get: <T>(key: string) => (kept.get(key) as Loaded<T> | undefined) ?? null,
     put: (key, value, at) => {
+      // The form, instructions and PM page can finish their reads out of order.
+      if (key.startsWith("detail:")) {
+        if (!accepts(value as PmDetail)) return;
+        const previous = kept.get(key)?.value as PmDetail | undefined;
+        if (previous && previous.pm.version > (value as PmDetail).pm.version)
+          return;
+      }
       kept.set(key, { value, at: at.toISOString() });
     },
   };

@@ -36,6 +36,7 @@ import {
   staleKey,
   staleLine,
   syncMark,
+  withCurrentStatus,
 } from "./state-controls.ts";
 
 export function PmStaleList({
@@ -78,10 +79,13 @@ export function PmStaleList({
   const pms = shown(view);
   const rows =
     pms &&
-    pmStaleRows(pms, {
-      may: { apply: data.may.apply && !denied },
-      online: data.online,
-    });
+    withCurrentStatus(
+      pmStaleRows(pms, {
+        may: { apply: data.may.apply && !denied },
+        online: data.online,
+      }),
+      data.facts.nodes,
+    );
 
   return (
     <>
@@ -156,7 +160,7 @@ function StaleRow({
   onOpenWorkOrder,
   onRaise,
 }: {
-  row: PmStaleRow;
+  row: PmStaleRow & { statusPending?: boolean };
   today: string;
   onOpen: (() => void) | undefined;
   onOpenWorkOrder: (order: PmOrderLink) => void;
@@ -164,7 +168,7 @@ function StaleRow({
 }) {
   const { pm, action } = row;
   const line = staleLine(row, today);
-  const pill = row.state === "on" ? null : statePill(row);
+  const pill = row.statusPending || row.state === "on" ? null : statePill(row);
   return (
     <View>
       <ListRow

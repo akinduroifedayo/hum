@@ -1,10 +1,15 @@
 import { t } from "@hum/i18n/mobile";
-import { type DocumentFile, documentViewOf, spokenText } from "@hum/session";
-import { phoneSizes, radius, spacing } from "@hum/tokens";
+import {
+  type DocumentFile,
+  fileViewOf,
+  importedTextOf,
+  spokenText,
+} from "@hum/session";
+import { nativeTextStyle, phoneSizes, radius, spacing } from "@hum/tokens";
 import { Asset } from "expo-asset";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -19,6 +24,10 @@ import { HumText, useShell } from "../shell/ui";
 import { fileDigest } from "../work-orders/media.ts";
 import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
+import {
+  importedTextDocument,
+  importedTextURL,
+} from "./imported-text-document.ts";
 import { documentCopy as copy, documentPreviewHeight } from "./model.ts";
 import { DocumentMeta, DocumentProblem, documentStyles } from "./ui";
 import { type RenderedCopy, shownCopy } from "./work-order-documents.ts";
@@ -72,13 +81,15 @@ export function DocumentViewer({
   const window = useWindowDimensions();
   const [frameWidth, setFrameWidth] = useState(0);
   const [pageRatio, setPageRatio] = useState<number | null>(null);
-  const view = documentViewOf(file.mime_type);
+  const view = fileViewOf(file);
   const web = useRef<WebView<object>>(null);
   const [preview, setPreview] = useState<{
     uri: string;
     root: string;
     digest: string | null;
+    text?: string;
   } | null>(null);
+  const [textZoom, setTextZoom] = useState(1);
   const [pages, setPages] = useState<{ page: number; pages: number } | null>(
     null,
   );
@@ -89,6 +100,14 @@ export function DocumentViewer({
   const [downloadError, setDownloadError] = useState(false);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const loaded = preview !== null && loadedUri === preview.uri;
+  const text = preview?.text;
+  const textSize =
+    nativeTextStyle(platform, "body").fontSize * fontScale * textZoom;
+  const textSource = useMemo(
+    () =>
+      text === undefined ? null : importedTextDocument(text, colors, textSize),
+    [text, colors, textSize],
+  );
 
   const reachable = online || local !== null;
 
@@ -114,11 +133,27 @@ export function DocumentViewer({
       if (!source && local === null) throw new Error("Connection needed");
       directory.create();
       const suffix = file.mime_type.split("/")[1];
-      const filename = view === "image" ? `source.${suffix}` : "source.pdf";
+      const filename = view === "pdf" ? "source.pdf" : `source.${suffix}`;
       const data = new File(directory, filename);
-      if (local !== null) new File(local).copy(data);
+      if (local !== null) await new File(local).copy(data);
       else if (source)
         await fetchFile(source, data, file.byte_size, abort.signal);
+      if (view === "text") {
+        const bytes = await data.bytes();
+        if (bytes.length !== file.byte_size)
+          throw new Error("Incomplete document");
+        const digest = await fileDigest(
+          data.uri,
+          file.byte_size,
+          file.part_size,
+          async (_, at, length) => bytes.subarray(at, at + length),
+        );
+        if (digest !== file.digest) throw new Error("Not Hum's copy");
+        const text = importedTextOf(bytes);
+        if (!abort.signal.aborted)
+          setPreview({ uri: data.uri, root: directory.uri, digest, text });
+        return;
+      }
       const hashed = approving
         ? await fileDigest(data.uri, file.byte_size, file.part_size, readPart)
         : null;
@@ -130,7 +165,7 @@ export function DocumentViewer({
           directory,
           approving ? "approve.html" : "preview.html",
         );
-        new File(asset.localUri).copy(html);
+        await new File(asset.localUri).copy(html);
         uri = html.uri;
       } else if (view === "image") {
         const html = new File(directory, "preview.html");
@@ -171,6 +206,7 @@ export function DocumentViewer({
     attempt,
     colors.canvas,
     file.byte_size,
+    file.digest,
     file.id,
     file.mime_type,
     file.part_size,
@@ -202,7 +238,7 @@ export function DocumentViewer({
         .replace(/^\.+$/, "document");
       directory.create();
       const output = new File(directory, name);
-      if (local !== null) new File(local).copy(output);
+      if (local !== null) await new File(local).copy(output);
       else if (source) await fetchFile(source, output, file.byte_size);
       await inSystemWindow(() =>
         Sharing.shareAsync(output.uri, {
@@ -219,7 +255,11 @@ export function DocumentViewer({
   }
 
   function zoom(amount: number) {
-    if (view === "pdf") {
+    if (view === "text") {
+      setTextZoom((now) =>
+        amount === 0 ? 1 : Math.max(1, Math.min(4, now + amount)),
+      );
+    } else if (view === "pdf") {
       web.current?.injectJavaScript(`window.humZoom(${amount});true;`);
     } else if (amount === 0) {
       setReset((value) => value + 1);
@@ -308,18 +348,50 @@ export function DocumentViewer({
           style={[
             styles.preview,
             {
+              backgroundColor: view === "text" ? colors.surface : colors.canvas,
+              borderColor: colors.hairline,
               height: documentPreviewHeight(
                 frameWidth || window.width,
                 window.height,
                 fontScale,
                 pageRatio,
               ),
-              backgroundColor: colors.canvas,
-              borderColor: colors.hairline,
             },
           ]}
         >
-          {preview ? (
+          {preview && textSource ? (
+            <WebView<object>
+              key={preview.uri}
+              source={textSource}
+              // The library hands non-whitelisted origins to the OS. Route
+              // every request through our decision instead.
+              originWhitelist={["*"]}
+              onShouldStartLoadWithRequest={({ url }) =>
+                url === importedTextURL
+              }
+              javaScriptEnabled={false}
+              javaScriptCanOpenWindowsAutomatically={false}
+              setSupportMultipleWindows={false}
+              allowFileAccess={false}
+              allowFileAccessFromFileURLs={false}
+              allowUniversalAccessFromFileURLs={false}
+              mixedContentMode="never"
+              domStorageEnabled={false}
+              // Android expects an array at the native boundary and its setter is a no-op.
+              dataDetectorTypes={platform === "android" ? undefined : "none"}
+              suppressMenuItems={["translate", "lookup", "share"]}
+              setBuiltInZoomControls={false}
+              // The static document already applies the shell's text scale.
+              textZoom={100}
+              nestedScrollEnabled
+              automaticallyAdjustContentInsets={false}
+              onLoad={() => setLoadedUri(preview.uri)}
+              onError={() => setError(true)}
+              onRenderProcessGone={() => setError(true)}
+              onContentProcessDidTerminate={() => setError(true)}
+              style={{ backgroundColor: colors.surface }}
+            />
+          ) : preview ? (
             <WebView<object>
               key={`${preview.uri}:${reset}`}
               ref={web}

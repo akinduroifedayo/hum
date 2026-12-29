@@ -154,11 +154,16 @@ export function pairedPeople(
 export const peopleChoice = (drafts: readonly Draft[]): Choice =>
   drafts.find((d) => d.people)?.people ?? { confirmed: false, merges: [] };
 
-/** The choice goes with the first file that holds people, for the people of every file. */
+/** The first file that holds people, or else work orders, which name some. */
+const namesPeople = (drafts: readonly Draft[]): Draft | undefined =>
+  (["person", "work_order"] as const)
+    .map((kind) => drafts.find((d) => d.matches.some((m) => m.kind === kind)))
+    .find((d) => d);
+
+/** The choice goes with that file, for the people of every file. */
 export function choosePeople(drafts: readonly Draft[], people: Choice) {
-  const at = drafts.findIndex((d) =>
-    d.matches.some((m) => m.kind === "person"),
-  );
+  const first = namesPeople(drafts);
+  const at = drafts.findIndex((d) => d === first);
   return drafts.map((d, i) => ({
     ...d,
     people: i === at ? people : undefined,
@@ -209,7 +214,7 @@ export function peopleQuestions(
   drafts: readonly Draft[],
   preview: ImportPreview | null,
 ): (SourceQuestion & { d: Draft })[] {
-  const d = drafts.find((d) => d.matches.some((m) => m.kind === "person"));
+  const d = namesPeople(drafts);
   return d &&
     preview &&
     newPeople(preview.outcomes) > 0 &&

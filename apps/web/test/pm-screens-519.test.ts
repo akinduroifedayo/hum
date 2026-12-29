@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { describe, it } from "node:test";
+import type { OwnerDocuments } from "@hum/session";
 import ts from "typescript";
+import type { DocumentsFailure } from "../src/documents-api.ts";
 
 // The #519 meter and combined PMs on the real web screens: list, page, setup
 // and a saved version, rendered from `PmsPage` with a fake read state, as
@@ -844,5 +846,84 @@ describe("a meter or combined PM that is paused or switched (#519 with #520)", (
     const row = pmRowOf(detailOf(meterOnlyRow(), { open: meterOrder }));
     assert.equal(row.open_work_order?.due_reading, 14_520);
     assert.equal(row.open_work_order?.reading_from, 14_470);
+  });
+});
+
+describe("PM safety approval after a lost reply (#1484)", () => {
+  const issued = {
+    id: "pdf",
+    number: 2,
+    digest: "read",
+    approval: { by_name: "Sample Supervisor" },
+  };
+  const failure = { error: "server_error", status: 504 } as const;
+
+  async function attempt(state: unknown, error: DocumentsFailure = failure) {
+    const { approvePmInstruction } = await import("../src/pms/PmContents.tsx");
+    const calls: string[] = [];
+    const outcome = await approvePmInstruction(
+      {
+        async approveOnPm(id, digest) {
+          calls.push(`approve ${id} ${digest}`);
+          return { ok: false, error };
+        },
+      },
+      "pdf",
+      "read",
+      async () => {
+        calls.push("read");
+        return state
+          ? ({
+              instructions: [{ state }],
+            } as OwnerDocuments<"pm">)
+          : undefined;
+      },
+      () => calls.push("refresh PM"),
+    );
+    return { outcome, calls };
+  }
+
+  it("confirms the exact approved PDF once, even with a newer version waiting", async () => {
+    for (const error of [failure, { error: "no_connection" } as const]) {
+      assert.deepEqual(
+        await attempt(
+          { kind: "issued", issued, waiting: { version_id: "later" } },
+          error,
+        ),
+        {
+          outcome: "approved",
+          calls: ["approve pdf read", "read", "refresh PM"],
+        },
+      );
+    }
+  });
+
+  it("keeps the retry when a refused PDF is still waiting", async () => {
+    const error = { error: "server_error", status: 500 } as const;
+    assert.deepEqual(
+      await attempt(
+        {
+          kind: "issued",
+          issued: { ...issued, id: "original" },
+          waiting: { version_id: "pdf" },
+        },
+        error,
+      ),
+      { outcome: error, calls: ["approve pdf read", "read"] },
+    );
+  });
+
+  it("refreshes the PM without claiming approval on an inconclusive read", async () => {
+    for (const state of [
+      undefined,
+      { kind: "issued", issued: { ...issued, id: "another" } },
+      { kind: "issued", issued: { ...issued, digest: "different" } },
+      { kind: "issued", issued: { ...issued, approval: null } },
+    ]) {
+      assert.deepEqual(await attempt(state), {
+        outcome: "unknown",
+        calls: ["approve pdf read", "read", "refresh PM"],
+      });
+    }
   });
 });

@@ -55,7 +55,7 @@ export const PERSON_NAME = `(SELECT jsonb_build_object('person_name', p.name,
 
 /** The work orders assigned to the guest: `$1` is the site and `$5` the guest. */
 export const GUEST_ASSIGNED = `(SELECT w.id FROM work_order w
-  WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)`;
+  WHERE w.site_id = $1 AND w.undone_at IS NULL AND w.assignee_ids ? $5::text)`;
 
 /** The stops' assets on the route work orders assigned to the guest (#522). */
 export const GUEST_STOP_ASSETS = `(SELECT c.asset_id FROM work_order_checkpoint c

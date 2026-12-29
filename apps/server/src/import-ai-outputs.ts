@@ -1,4 +1,8 @@
-import { type ImportKind, importFields, importKinds } from "@hum/session";
+import {
+  type ImportKind,
+  importProposalFields,
+  importProposalKinds,
+} from "@hum/session";
 
 /**
  * All the text about an import's files that may leave Hum. A heading or value
@@ -154,7 +158,7 @@ const KINDS = new Set(
   ["location", "asset", "part", "person", "meter", "pm", "work order"],
 );
 const KIND_FIELDS = new Set<string>([
-  ...importKinds.flatMap((kind) => importFields[kind]),
+  ...importProposalKinds.flatMap((kind) => importProposalFields[kind]),
   ...phrases(
     // i18n-ignore: Hum's own words in the AI protocol, never shown
     `barcode, category, completed_on, description, due, email, estimated_hours,

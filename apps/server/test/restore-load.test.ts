@@ -519,7 +519,7 @@ describe("owner restore", () => {
     const old = join(dir, "old");
     await mkdir(old);
     for (const name of migrationFiles().filter(
-      (n) => !/^0(162|179|181|200|218)_/.test(n),
+      (n) => !/^0(162|179|181|191|200|214|218|225)_/.test(n),
     ))
       await copyFile(join(migrationsDir, name), join(old, name));
     const earlier = await restoreDatabase(old);

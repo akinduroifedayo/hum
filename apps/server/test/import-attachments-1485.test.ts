@@ -1418,6 +1418,114 @@ describe("photos and documents beside the import files (#1485)", () => {
     assert.equal((await documents()).filter((d) => d.archived).length, 1);
   });
 
+  it("undoes PMs alongside live and archived asset files without treating either as safety text", async () => {
+    const place = await run(
+      request("ID,Name\nL1,West bay", { columns: [null, "name"] }),
+    );
+    const location = place.outcomes[0]?.record_id;
+    assert.ok(location);
+    const first = await run(
+      request("ID,Name,Files\nA0,Pump,", {
+        location,
+        kind: "asset",
+        continues: null,
+      }),
+    );
+    const body = request(
+      "ID,Name,Files\nA1,Fan,note.txt;copy.txt;manual.pdf\nA0,Pump II,guide.pdf",
+      {
+        location,
+        kind: "asset",
+        continues: first.id,
+        attachments: await folder({
+          "note.txt": Buffer.from("Isolate."),
+          "copy.txt": Buffer.from("Isolate."),
+          "manual.pdf": pdf("Fan"),
+          "guide.pdf": pdf("Pump"),
+        }),
+      },
+    );
+    for (const file of request(
+      "ID,Name,Asset,Kind,Unit,Reading\nM1,Hours,A1,hours,h,40",
+      {
+        kind: "meter",
+        columns: [
+          null,
+          "name",
+          "asset",
+          "meter_kind",
+          "unit",
+          "latest_reading",
+        ],
+        continues: first.id,
+      },
+    ).files)
+      body.files.push({ ...file, file_name: "meters.csv" });
+    for (const file of request(
+      "ID,Title,Asset,Days,Last,Steps\nP1,Check fan,A1,30,2026-01-01,Isolate.",
+      {
+        kind: "pm",
+        columns: [
+          null,
+          "title",
+          "asset",
+          "interval_days",
+          "last_done_on",
+          "steps",
+        ],
+        continues: first.id,
+      },
+    ).files)
+      body.files.push({ ...file, file_name: "plans.csv" });
+    const saved = await run(body);
+    assert.equal(saved.counts.refreshed, 1);
+    assert.equal(saved.counts.new, 3);
+    const asset = first.outcomes[0]?.record_id;
+    const name = async () =>
+      (await h.pool.query("SELECT name FROM asset WHERE id=$1", [asset]))
+        .rows[0].name;
+    assert.equal(await name(), "Pump II");
+    const docs = async () =>
+      (
+        await h.pool.query(
+          "SELECT id, asset_id, safety, pm_id, archived_at FROM document WHERE site_id=$1 ORDER BY id",
+          [site],
+        )
+      ).rows;
+    const rows = await docs();
+    const ordinary = rows.filter((d) => !d.pm_id);
+    assert.deepEqual(
+      ordinary.map((d) => d.safety),
+      [false, false, false],
+    );
+    assert.deepEqual(
+      rows.filter((d) => d.pm_id).map((d) => d.safety),
+      [true],
+    );
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(
+        tx,
+        "document",
+        ordinary.find((d) => d.asset_id !== asset).id,
+        {
+          archived_at: new Date(),
+          archived_by: h.admin,
+        },
+      ),
+    );
+    const plan = await undoPlan(saved.id);
+    assert.ok(
+      plan.state === "ready" && plan.attachments === 2,
+      JSON.stringify(plan),
+    );
+    const undone = await call("POST", at(`/${saved.id}/undo`), {
+      digest: plan.digest,
+    });
+    assert.equal(undone.status, 200, JSON.stringify(undone.body));
+    assert.equal(await name(), "Pump");
+    assert.ok((await docs()).every((d) => d.archived_at));
+  });
+
   it("protects a refreshed asset's new main photo when Undo would clear it", async () => {
     const place = await run(
       request("ID,Name\nL1,Boiler house", { columns: [null, "name"] }),

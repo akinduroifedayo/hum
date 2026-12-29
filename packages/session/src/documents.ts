@@ -76,6 +76,8 @@ export interface DocumentFile {
   digest: string;
   /** The size of the parts the digest was taken over. */
   part_size: number;
+  /** A PM's safety text as an import brought it in, by Hum's own record of the import (#1484). */
+  imported_text?: true;
 }
 
 /** One row of a documents list. */
@@ -121,6 +123,15 @@ export interface AssetDocuments {
   max_file_bytes: number;
 }
 
+/** PM state observed after reading its instructions or approving a replacement. */
+export interface PmStatusReceipt {
+  id: string;
+  site_id: string;
+  install_id: string;
+  version: number;
+  switched_off: boolean;
+}
+
 /** `GET /api/locations/:id/documents`, `/api/asset-types/:id/documents`, `/api/pms/:id/documents`, `/api/parts/:id/documents`. */
 export interface OwnerDocuments<
   K extends "location" | "asset_type" | "pm" | "part" =
@@ -131,6 +142,7 @@ export interface OwnerDocuments<
   documents: DocumentSummary[];
   /** A PM's work instructions, as its next work order issues them. */
   instructions?: InstructionRow[];
+  pm_status?: PmStatusReceipt;
   powers: DocumentPowers;
   max_file_bytes: number;
 }
@@ -146,6 +158,7 @@ export interface DocumentNote {
 
 /** `GET /api/documents/:id`. */
 export interface DocumentDetail {
+  pm_status?: PmStatusReceipt;
   id: string;
   title: string;
   title_message_key?: string;
@@ -313,6 +326,26 @@ export function documentViewOf(mimeType: string): DocumentView {
     (VIEWABLE_DOCUMENT_TYPES as Record<string, "pdf" | "image">)[
       mimeType.toLowerCase()
     ] ?? "download"
+  );
+}
+
+/**
+ * How Hum's viewer shows a version: a PM's imported safety text opens word
+ * for word, and any other text file still downloads.
+ */
+export function fileViewOf(file: {
+  mime_type: string;
+  imported_text?: boolean;
+}): DocumentView | "text" {
+  return file.imported_text && file.mime_type === "text/plain"
+    ? "text"
+    : documentViewOf(file.mime_type);
+}
+
+/** Imported safety text with every character kept, or an error when its bytes aren't UTF-8. */
+export function importedTextOf(bytes: Uint8Array): string {
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+    bytes,
   );
 }
 
