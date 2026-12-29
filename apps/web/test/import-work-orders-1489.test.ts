@@ -15,9 +15,11 @@ import {
   type Draft,
   type Matching,
   mappingOf,
+  repeatedRows,
   requestOf,
   rowsIn,
   sameMapping,
+  sheetLines,
   sourceQuestions,
   valueDecisions,
 } from "../src/import-model.ts";
@@ -172,7 +174,101 @@ describe("work orders on the import screen (#1489)", () => {
       merges: [],
     });
     // Named by a work order, they are no row of a people sheet.
-    assert.deepEqual(rowsIn(preview.outcomes, "person", "orders.csv"), []);
+    assert.deepEqual(
+      rowsIn(preview.outcomes, "person", "orders.csv", drafts),
+      [],
+    );
+  });
+
+  describe("an order whose rows hold different work", () => {
+    const north: Draft = {
+      ...draft(
+        matching({
+          columns: ["left_out", "name", "remedy", "time_taken", "left_out"],
+        }),
+        "north.csv",
+      ),
+      table: {
+        headers: ["ID", "Title", "Remedy", "Time", "Extra"],
+        header_row: 1,
+        rows: [
+          ["W1", "Fit seal", "Replaced the seal", "1.5 h", ""],
+          ["W2", "Check fan", "Cleaned", "", ""],
+          ["W1", "Fit seal", "Realigned the shaft", "0.5 h", ""],
+          ["W1", "Fit seal ", "Replaced the seal", "1.5 h", "left out"],
+        ].map((cells, i) => ({ row: i + 2, cells })),
+      },
+    };
+    // Other columns, in another order.
+    const south: Draft = {
+      ...draft(
+        matching({
+          columns: ["time_taken", "left_out", "remedy", "name"],
+          identify: 1,
+        }),
+        "south.csv",
+      ),
+      table: {
+        headers: ["Time", "ID", "Remedy", "Title"],
+        header_row: 1,
+        rows: [
+          ["1.5 h", "W1", "Replaced the seal", "Fit seal"],
+          ["0.7 h", "W1", "Tested under load", "Fit seal"],
+        ].map((cells, i) => ({ row: i + 2, cells })),
+      },
+    };
+    const drafts = [north, south];
+    const at = (source: string, ...rows: number[]) =>
+      rows.map((row) => ({ source, row }));
+    const record = (
+      origins: ImportOutcome["origins"] & object,
+      over: Partial<ImportOutcome> = {},
+    ) => outcome({ origins, rows: origins.map((o) => o.row), ...over });
+    const w1 = record([...at("north.csv", 2, 4, 5), ...at("south.csv", 2, 3)]);
+    const w2 = record(at("north.csv", 3), { source_id: "W2" });
+    const rows = (
+      outcomes: ImportOutcome[],
+      name: string,
+      kind: "work_order" | "asset" = "work_order",
+    ) => rowsIn(outcomes, kind, name, drafts).map((o) => o.rows);
+
+    it("shows each different row in its own file, as one record", () => {
+      assert.deepEqual(rows([w1, w2], "north.csv"), [[2, 4], [3]]);
+      assert.deepEqual(rows([w1, w2], "south.csv"), [[3]]);
+      assert.ok(north.table);
+      assert.deepEqual(
+        sheetLines(
+          north.table,
+          rowsIn([w1, w2], "work_order", "north.csv", drafts),
+          "new",
+        ).map(({ row, cells, first }) => [row, cells[2], first]),
+        [
+          [2, "Replaced the seal", true],
+          [4, "Realigned the shaft", false],
+          [3, "Cleaned", true],
+        ],
+      );
+    });
+
+    it("does the same whatever happens to the record", () => {
+      for (const result of ["no_change", "skipped", "left_out"] as const)
+        assert.deepEqual(rows([{ ...w1, result }], "north.csv"), [[2, 4]]);
+      const error = { ...w1, result: "error" as const };
+      assert.deepEqual(rows([error], "north.csv"), [[2, 4, 5]]);
+      assert.deepEqual(rows([error], "south.csv"), [[2, 3]]);
+    });
+
+    it("counts only rows that say the same as repeats", () => {
+      assert.equal(repeatedRows([w1, w2], drafts), 2);
+      assert.equal(repeatedRows([{ ...w1, result: "error" }], drafts), 0);
+    });
+
+    it("still shows any other kind of record once", () => {
+      const asset = { ...w1, kind: "asset" as const };
+      assert.deepEqual(rows([asset], "north.csv", "asset"), [[2]]);
+      assert.deepEqual(rows([asset], "south.csv", "asset"), []);
+      assert.equal(repeatedRows([asset], drafts), 4);
+    });
   });
 
   it("never blames a Retired asset for what a Cancelled order keeps", () => {
