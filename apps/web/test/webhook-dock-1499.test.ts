@@ -297,15 +297,70 @@ describe("a send from the webhook log dock that loses its button", () => {
     assert.equal(moves.length, 2, "someone elsewhere isn't moved");
   });
 
+  it("follows the first usable recovery button, even if the reply was lost offline", () => {
+    const { page, send, dock, again, element, now, moves, heard } = scene({
+      height: 276,
+    });
+    const list = {
+      clientHeight: 195,
+      style: { setProperty() {} },
+    } as unknown as HTMLElement;
+    const watch = watchDock(() => element);
+    page.activeElement = send;
+    heard.get("focusin")?.({ target: send });
+    watch.pressed();
+    send.disabled = true;
+    const render = (online: boolean) => {
+      now.settle = online ? again : null;
+      again.disabled = !online;
+      const answer = watch.answered("unknown", online);
+      if (watch.inside() && returnToDock(element) && answer)
+        showDock(list, element);
+    };
+    render(false);
+    assert.equal(page.activeElement, dock);
+    render(true);
+    assert.equal(page.activeElement, again);
+    assert.deepEqual(moves, [
+      "focus dock",
+      "focus again",
+      "show dock",
+      "show again",
+    ]);
+    // After scrolling back to read, neither a render nor another outage follows it.
+    render(true);
+    render(false);
+    render(true);
+    assert.deepEqual(moves.slice(4), ["focus dock", "focus again"]);
+    watch.stop();
+  });
+
+  it("forgets a pending reveal when the person leaves, even if they return", () => {
+    const { send, elsewhere, element, heard } = scene();
+    const watch = watchDock(() => element);
+    for (const kind of ["focusin", "pointerdown"]) {
+      heard.get("focusin")?.({ target: send });
+      watch.pressed();
+      heard.get(kind)?.({ target: elsewhere });
+      heard.get("focusin")?.({ target: send });
+      assert.equal(watch.answered("unknown", true), false);
+    }
+    watch.stop();
+  });
+
   it("takes one answer for each send pressed in the dock", () => {
     const { element } = scene();
     const watch = watchDock(() => element);
-    assert.equal(watch.answered(false), false, "nothing was pressed");
+    assert.equal(watch.answered("unknown", true), false, "nothing was pressed");
     for (const _ of ["Send again", "Try again"]) {
       watch.pressed();
-      assert.equal(watch.answered(true), false, "still on its way");
-      assert.equal(watch.answered(false), true);
-      assert.equal(watch.answered(false), false, "the connection came back");
+      assert.equal(watch.answered("sending", true), false, "still on its way");
+      assert.equal(watch.answered("unknown", true), true);
+      assert.equal(
+        watch.answered("unknown", true),
+        false,
+        "the connection came back",
+      );
     }
     watch.stop();
   });
