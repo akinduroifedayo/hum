@@ -55,6 +55,7 @@ export interface FirstWeekFile {
 
 export interface FirstWeekSaved {
   person: string;
+  signedIn(): boolean;
   list(): SavedList | null;
   queue(): Waiting[];
   saveList(saved: SavedList | null): void;
@@ -129,6 +130,7 @@ export function firstWeekShelf(open: (name: string) => FirstWeekFile | null) {
       const signedIn = () => (forgotten.get(name) ?? 0) === since;
       return {
         person,
+        signedIn,
         list() {
           const value = read("list");
           if (!isObject(value) || typeof value.readAt !== "number") return null;

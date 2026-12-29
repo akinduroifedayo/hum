@@ -7,7 +7,10 @@ import type { Front } from "../src/first-week/store.ts";
 import { countedTables, onReturn, pulledFrom } from "../src/first-week/sync.ts";
 import {
   allDone,
+  by,
   hum,
+  INSTALL,
+  OTHER_INSTALL,
   OTHER_SITE,
   open,
   phone,
@@ -30,6 +33,98 @@ const admin = session.withRole(session.sampleSession, "Admin");
 const here = session.currentSite(admin);
 
 describe("when the phone reads the list (#1517)", () => {
+  it("sends a report seen during the first read once, then reads again", async () => {
+    const server = hum();
+    const { shut, pass } = gate();
+    server.readGate = shut;
+    const { store } = open(server);
+    store.reportOpened(SITE, null);
+    store.reportOpened(SITE, null);
+    assert.deepEqual(server.calls, ["read"]);
+    pass();
+    await settle();
+    assert.deepEqual(server.calls, ["read", "report here null", "read"]);
+    assert.deepEqual(server.marks, [INSTALL]);
+  });
+
+  it("drops an early report on loss of site access, even if restored", async () => {
+    const server = hum(week({}, { site_id: here.id }));
+    const { shut, pass } = gate();
+    server.readGate = shut;
+    const { store } = open(server);
+    store.signedInAs(admin);
+    store.reportOpened(here.id, null);
+    store.signedInAs({ ...admin, companyRole: null, rolesAt: {} });
+    store.reportOpened(here.id, null);
+    store.signedInAs(admin);
+    pass();
+    await settle();
+    assert.deepEqual(server.writes(), []);
+  });
+
+  it("never carries an early report from a failed read to a later install", async () => {
+    const server = hum();
+    server.fail.read = "no-connection";
+    const app = open(server);
+    app.store.reportOpened(SITE, null);
+    await settle();
+    server.fail = {};
+    server.list = week({}, { install: OTHER_INSTALL });
+    await app.back();
+    assert.deepEqual(server.calls, ["read", "read"]);
+  });
+
+  it("keeps an early custom report offline only once its own list arrives", async () => {
+    const server = hum();
+    const app = open(server);
+    const report = "20000000-0000-4000-8000-000000000001";
+    app.store.reportOpened(SITE, report);
+    app.store.reportOpened(OTHER_SITE, null);
+    app.store.setOnline(false);
+    await settle();
+    assert.deepEqual(server.calls, ["read"]);
+    await app.sync();
+    assert.deepEqual(server.calls, ["read", `report here ${report}`, "read"]);
+    assert.deepEqual(server.marks, [INSTALL]);
+  });
+
+  it("rechecks a stale first answer once for counted rows synced on Today", async () => {
+    const server = hum(week({ data: { counts: { assets: 0 } } }));
+    const { shut, pass } = gate();
+    const read = server.api.read;
+    server.api.read = async () => {
+      const answer = await read();
+      await shut;
+      return answer;
+    };
+    const app = open(server);
+    app.store.inFront(today);
+    server.list = week({
+      data: { done: by("2026-12-21T15:00:00.000Z"), counts: { assets: 1 } },
+    });
+    await app.bring(["asset"]);
+    await app.bring(["work_order"]);
+    pass();
+    await settle();
+    assert.deepEqual(server.calls, ["read", "read"]);
+    assert.deepEqual(app.store.state().list, server.list);
+  });
+
+  it("ignores other sites and pulls still awaiting a successful sync on first read", async () => {
+    const server = hum();
+    const { shut, pass } = gate();
+    server.readGate = shut;
+    const app = open(server);
+    app.store.inFront(today);
+    await app.bring(["asset"], OTHER_SITE);
+    app.store.pulled([{ site: SITE, tables: ["asset"] }]);
+    pass();
+    await settle();
+    assert.equal(server.reads(), 1);
+    await app.sync();
+    assert.equal(server.reads(), 2);
+  });
+
   it("reads once for an app start on Today, and never for idle syncs", async () => {
     const server = hum(week());
     const app = open(server);

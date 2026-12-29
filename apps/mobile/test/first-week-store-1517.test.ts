@@ -164,8 +164,10 @@ describe("the first week on a phone (#1517)", () => {
   it("doesn't bring the list back when a read lands after signing out", async () => {
     const server = hum(week());
     const app = open(server);
+    app.store.reportOpened(SITE, null);
     app.files.shelf.forgetList(SERVER, "p-ana");
     await settle();
+    assert.deepEqual(server.writes(), []);
     app.store.close();
     const again = open(server, { files: app.files, online: false });
     assert.equal(again.store.state().list, null);

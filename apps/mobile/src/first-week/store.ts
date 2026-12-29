@@ -152,6 +152,11 @@ export function firstWeekStore({
   /** Hum said this person has no list, so there is nothing to ask. */
   let none = false;
   let reading = false;
+  /** Only this read can identify the list for a report seen while it runs. */
+  let firstRead: {
+    reports: Map<string, string | null>;
+    synced: Set<string>;
+  } | null = null;
   /** The list went out of view during this read. */
   let left = false;
   /** The sites where what a step counts changed since the last read. */
@@ -244,11 +249,14 @@ export function firstWeekStore({
     wanted = false;
     left = false;
     changed.clear();
+    if (!kept) firstRead = { reports: new Map(), synced: new Set() };
     reading = true;
     if (failed) show();
     const answer = await api.read();
     reading = false;
-    if (closed) return false;
+    const early = firstRead;
+    firstRead = null;
+    if (closed || !saved.signedIn()) return false;
     if (answer.kind === "ok") {
       const { done, skipped } = firstWeekProgress(answer.value.steps);
       failed = false;
@@ -261,6 +269,13 @@ export function firstWeekStore({
             : { done, skipped },
       });
       prune(answer.value);
+      const site = answer.value.site_id;
+      if (early && adminAt(site)) {
+        const report = early.reports.get(site);
+        if (report !== undefined && !reportDone(answer.value))
+          choose({ kind: "report", report });
+        if (early.synced.has(site) && inView(read())) wanted = true;
+      }
       // Their list is there, so the 404 was about the report.
       if (asked?.choice.kind === "report")
         setQueue(queue.filter((each) => each !== asked));
@@ -342,11 +357,11 @@ export function firstWeekStore({
   }
 
   /** The list, its card or its row is in front of the person. */
-  const inView = (): boolean =>
+  const inView = (current = state): boolean =>
     front !== null &&
     (kept === null ||
       front.place !== "today" ||
-      (front.site === kept.list.site_id && state.onHome));
+      (front.site === kept.list.site_id && current.onHome));
 
   const ask = () => {
     wanted = true;
@@ -405,6 +420,9 @@ export function firstWeekStore({
         isAdminAt(session, code),
       );
       adminAt = (site) => sites.some(({ id }) => id === site);
+      if (firstRead)
+        for (const site of firstRead.reports.keys())
+          if (!adminAt(site)) firstRead.reports.delete(site);
       const listed = kept?.list.site_id ?? known;
       const lost = listed !== null && !adminAt(listed);
       if (lost) setKnown(null);
@@ -418,7 +436,9 @@ export function firstWeekStore({
       for (const each of pulled) if (countsIn(each)) changed.add(each.site);
     },
     synced() {
-      if (kept && changed.has(kept.list.site_id) && inView()) ask();
+      if (!inView()) return;
+      if (kept && changed.has(kept.list.site_id)) ask();
+      else if (firstRead) firstRead.synced = new Set(changed);
     },
     refresh: ask,
     inFront(next) {
@@ -441,7 +461,12 @@ export function firstWeekStore({
       show();
     },
     reportOpened(site, report) {
-      if (kept?.list.site_id !== site || reportDone(kept.list)) return;
+      if (closed || !saved.signedIn() || !adminAt(site)) return;
+      if (!kept) {
+        firstRead?.reports.set(site, report);
+        return;
+      }
+      if (kept.list.site_id !== site || reportDone(kept.list)) return;
       choose({ kind: "report", report });
     },
     close() {
