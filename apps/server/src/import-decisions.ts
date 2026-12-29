@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { t } from "@hum/i18n/server";
 import {
   type ImportAiKind,
   type ImportFieldWord,
@@ -15,6 +16,7 @@ import {
   nameContains,
   parentInputs,
   parentsShown,
+  pmScheduleWords,
   wordsOf,
 } from "@hum/session";
 import { isFormal } from "./import-ai-formal.ts";
@@ -33,6 +35,10 @@ import {
   tableOf,
 } from "./import-ai-sources.ts";
 import { canMean, equipmentWords } from "./import-ai-terms.ts";
+import {
+  type ScheduleColumns,
+  scheduleColumns,
+} from "./import-pm-proposals.ts";
 import type { ChosenSheet, ReadSet } from "./import-sources.ts";
 
 /** What a kind column's values mean, by Hum's own words for them. */
@@ -54,6 +60,8 @@ export interface StoredSheet {
   rows: number;
   /** Null when it couldn't place them, or a person had confirmed them. */
   kinds: StoredProposal<ImportAiKind> | null;
+  /** Local field positions only, separate from the provider's answer. */
+  schedule?: ScheduleColumns;
   /** The kinds a person confirmed before Hum asked. An older answer doesn't say. */
   confirmed?: readonly ImportAiKind[];
   split: StoredSplit | null;
@@ -341,12 +349,12 @@ function rowsOf(chosen: ChosenSheet, kinds: readonly string[]): number {
 /** What a person is shown of a kept answer about one sheet. */
 export interface VisibleProposals {
   /** Null when Hum didn't ask about the sheet. */
-  kinds: ImportProposalOf<ImportAiKind> | null;
+  kinds: ImportProposalOf<ImportAiKind | "pm"> | null;
   /** `found` is the column in the sheet. Null when its file is left out. */
   split: { words: StoredSplit; found: ImportKindColumn | null } | null;
   columns: (Pick<
     ImportProposalColumn,
-    "id" | "index" | "proposal" | "manual"
+    "id" | "index" | "proposal" | "manual" | "localOnly"
   > & {
     /** Hum's own word for the heading. */
     heading: string;
@@ -385,6 +393,72 @@ const shownIf = <T>(
 
 const kindsShown = ({ kinds }: StoredSheet) => shownIf(kinds, isProposable);
 
+/** Use the very same local proposals for review and audit. Never add one to
+ * an older answer or to a sheet whose schedule no longer checks out. */
+function withSchedule(
+  visible: VisibleProposals,
+  asked?: StoredSheet,
+  table?: ImportTable,
+): VisibleProposals {
+  const schedule = asked?.schedule;
+  if (
+    !schedule ||
+    asked.confirmed?.length ||
+    asked.split ||
+    (table && !isDeepStrictEqual(schedule, scheduleColumns(table, asked)))
+  )
+    return visible;
+  const kinds = visible.kinds;
+  const reason = t("server.import.pmSchedule");
+  visible.kinds = {
+    group: "needs_a_look",
+    values: kinds?.group === "needs_a_look" ? [...kinds.values, "pm"] : ["pm"],
+    reason:
+      kinds?.group === "needs_a_look"
+        ? [kinds.reason, reason].join(" ")
+        : reason,
+  };
+  for (const [key, word] of Object.entries(schedule)) {
+    if (!pmScheduleWords.includes(word)) continue;
+    const index = Number(key);
+    const heading = word.slice(3).replaceAll("_", " ");
+    let column = visible.columns.find((c) => c.index === index);
+    if (!column) {
+      // A file left out has only the columns dispatched to the provider.
+      column = {
+        index,
+        id: columnId(asked.id, index),
+        heading,
+        manual: null,
+        proposal: null,
+        values: [],
+        held: false,
+      };
+      visible.columns.push(column);
+    }
+    if (column.held || column.manual === "procedure") continue;
+    const previous = column.proposal;
+    if (!previous) {
+      column.localOnly = true;
+      column.manual = null;
+      column.heading = heading;
+    }
+    const why = t("server.import.pmColumn");
+    column.proposal = {
+      group: "needs_a_look",
+      values:
+        previous?.group === "needs_a_look"
+          ? [...previous.values, word]
+          : [word],
+      reason:
+        previous?.group === "needs_a_look"
+          ? [previous.reason, why].join(" ")
+          : why,
+    };
+  }
+  return visible;
+}
+
 /**
  * The one reading of a kept answer beside its sheet, for the screen and the
  * audit alike. All of it goes by the sheet's own rows and headings under
@@ -400,7 +474,7 @@ export function visibleProposals(
   const parent = table.headers.findIndex(
     (_, at) => columnId(id, at) === asked?.parents?.column,
   );
-  return {
+  const visible: VisibleProposals = {
     kinds: asked ? kindsShown(asked) : null,
     split: found && { words: splitWords(id, found), found },
     columns: table.headers.map((source, index) => {
@@ -436,6 +510,7 @@ export function visibleProposals(
         : null,
     words: asked ? sheetWords(table, asked.confirmed) : new Set(),
   };
+  return withSchedule(visible, asked, table);
 }
 
 /**
@@ -444,7 +519,7 @@ export function visibleProposals(
  */
 function visibleWithoutFile(asked: StoredSheet): VisibleProposals {
   const { split } = asked;
-  return {
+  const visible: VisibleProposals = {
     kinds: kindsShown(asked),
     split:
       split &&
@@ -475,6 +550,7 @@ function visibleWithoutFile(asked: StoredSheet): VisibleProposals {
     parents: null,
     words: new Set(),
   };
+  return withSchedule(visible, asked);
 }
 
 function sheetDecisions(
