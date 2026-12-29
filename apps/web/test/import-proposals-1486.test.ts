@@ -1317,6 +1317,7 @@ describe("the open import with the AI", () => {
     at.answerAll(byGroup);
     await at.importNow();
     assert.equal(at.runs[0]?.proposals, at.sent[0]?.body.id);
+    assert.deepEqual(at.runs[0]?.proposal_files, ["f1"]);
 
     const other = openWith();
     await settle();
@@ -1325,6 +1326,72 @@ describe("the open import with the AI", () => {
     other.answerAll(byGroup);
     await other.importNow();
     assert.equal(other.runs[0]?.proposals, other.sent[0]?.body.id);
+  });
+
+  it("says which of two files with the same bytes it brings in", async () => {
+    const copy = source("copy.csv", null, "ID,Name,Area,Steps", "P1,Fan,Bay,x");
+    const at = openWith({
+      items: [PUMPS(), copy],
+      proposed: { ...NAMED, "copy.csv": NAMED["pumps.csv"] },
+    });
+    await settle();
+    at.press("Leave this sheet out");
+    at.page.tree();
+    at.get("HoldsQuestion").onRead(["asset"]);
+    at.identify();
+    at.answerAll(byGroup);
+    await at.importNow();
+    const [sent] = at.runs as { files: ImportProposalsRequest["files"] }[];
+    assert.deepEqual(
+      sent?.files.map((f) => f.file_name),
+      ["copy.csv"],
+    );
+    assert.equal(at.sent[0]?.body.files[0]?.file, sent?.files[0]?.file);
+    assert.equal(at.runs[0]?.proposals, at.sent[0]?.body.id);
+    assert.deepEqual(at.runs[0]?.proposal_files, ["f2"]);
+  });
+
+  it("names the files in the order the import sends them, once for each workbook", () => {
+    const book = source("b.xlsx › One", "One", "ID,Name", "1,Fan");
+    const two = {
+      ...source("b.xlsx › Two", "Two", "ID,Name", "2,Bed"),
+      upload: book.upload,
+    };
+    const items = [PUMPS(), book, two];
+    const drafts = items.map((i) => draftOf(i, 1));
+    const asked = model.askOf(
+      drafts,
+      new Map([
+        [items[0]?.upload as Item["upload"], [null]],
+        [book.upload, ["One", "Two"]],
+      ]),
+      "s1",
+    );
+    assert.ok(asked);
+    const read = parseImportProposals(answerTo(asked, items, {}));
+    const [pumps, one, other] = drafts.map((d) => ({
+      ...d,
+      ...model.readAs(d, ["asset"]),
+    })) as [Draft, Draft, Draft];
+    for (const [now, ids] of [
+      [
+        [pumps, one, other],
+        ["f1", "f2"],
+      ],
+      [
+        [other, pumps, one],
+        ["f2", "f1"],
+      ],
+      [[one], ["f2"]],
+    ] as const)
+      assert.deepEqual(model.recordOf({ asked, read }, now), {
+        proposals: "s1",
+        proposal_files: ids,
+      });
+    const moved = { ...one, ...draftOf(book, 2) };
+    assert.equal(model.recordOf({ asked, read }, [moved]), null);
+    const short = { ...read, files: read.files.slice(0, 1) };
+    assert.equal(model.recordOf({ asked, read: short }, [one]), null);
   });
 
   it("still records when saved matches answer the file after all", async () => {

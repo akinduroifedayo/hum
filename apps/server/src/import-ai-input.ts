@@ -335,14 +335,25 @@ export function isProcedureColumn(
 }
 
 /**
- * Whether today's rules still let a proposal about this column be shown, by
- * Hum's own word for its heading. What nobody was shown, nobody decided.
+ * What today's rules make of one column: why a person maps it, or the fields
+ * its cells allow a proposal for. What is sent, shown and audited all ask here.
  */
-export const isShownColumn = (
-  heading: string,
-  cells: readonly string[],
-): boolean =>
-  sendsOf(heading) !== undefined && !isProcedureColumn(heading, cells);
+export function columnRule(heading: string, cells: readonly string[]) {
+  const { header, masked } = projectHeading(heading);
+  const sends = sendsOf(header);
+  const manual: ManualColumn["why"] | null = isProcedureColumn(heading, cells)
+    ? "procedure"
+    : sends
+      ? null
+      : "unreadable";
+  return {
+    header,
+    masked,
+    sends,
+    manual,
+    formal: manual ? [] : formalFields(cells),
+  };
+}
 
 /** Worked out once for a sheet as it was read. */
 const held = new WeakMap<ImportTable, readonly boolean[]>();
@@ -474,20 +485,16 @@ export function importAiInput(
       const before = columns.length;
       for (const [at, source] of headers.entries()) {
         const id = columnId(sheet, at);
-        const { header, masked: isMasked } = projectHeading(source);
-        const sends = sendsOf(header);
         const cells = rows.map((row) => row.cells[at] ?? "");
-        if (isMasked) masked.push(id);
-        if (isProcedureColumn(source, cells)) {
-          manual.push({ id, why: "procedure" });
-          continue;
-        }
-        if (!sends) {
-          manual.push({ id, why: "unreadable" });
+        const rule = columnRule(source, cells);
+        const { header, sends } = rule;
+        if (rule.masked) masked.push(id);
+        if (rule.manual) {
+          manual.push({ id, why: rule.manual });
           continue;
         }
         columns.push(id);
-        formal[id] = formalFields(cells);
+        formal[id] = rule.formal;
         if (sends === "values") values[id] = choiceValues(cells);
         packet.push(
           JSON.stringify({

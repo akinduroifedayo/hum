@@ -726,6 +726,109 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
     }
   });
 
+  describe("two uploads with the same bytes", () => {
+    const text =
+      "ID,Asset Name,Serial Number,Area\nPMP-1,Brindow pump,S-1,Coil Bay\nPMP-1-MTR,Brindow drive,S-2,Coil Bay";
+    const [north, south] = [csv("north.csv", text), csv("south.csv", text)];
+    const tree = [
+      says("f1s1", "asset"),
+      says("f2s1", "asset"),
+      says("word:pump", "asset_type:02"),
+      says("f1s1:parents", "f1s1c1"),
+      says("f2s1:parents", "f2s1c1"),
+    ];
+    const taking = (upload: ImportUpload, type = "Pump") =>
+      mapped(
+        upload,
+        mapping("asset", 0, [null, "name", "serial_number", "location"], {
+          types: { rules: [{ contains: "pump", type: typeId(type) }] },
+          parents: { column: 0 },
+        }),
+      );
+    const unitText = "Name,Unit\nCoil seal,PCS\nFan belt,pcs";
+    const units = (upload: ImportUpload) =>
+      mapped(
+        upload,
+        mapping("part", 0, ["name", "stock_unit"], {
+          rules: [
+            {
+              column: 1,
+              matches: ["PCS", "pcs"].map((from) => ({ from, to: "each" })),
+            },
+          ],
+        }),
+      );
+    async function both(said: object[], ...uploads: ImportUpload[]) {
+      t.reply({ proposals: said });
+      const { body } = await t.ask(
+        site,
+        await Promise.all(uploads.map((upload) => asked(upload))),
+      );
+      assert.equal(body.outcome, "proposals", JSON.stringify(body));
+      return body.proposals as string;
+    }
+    const brief = async (batch: string) =>
+      (await decided(batch)).map((row) => [...row.slice(0, 3), row[4]]);
+
+    it("records a type and a hierarchy on the copy brought in, and only what was shown of the other", async () => {
+      for (const [file, slot, other] of [
+        [south, "f2", "f1"],
+        [north, "f1", "f2"],
+      ] as const) {
+        await newPlant();
+        const proposals = await both(tree, north, south);
+        const batch = await made(taking(file), {
+          proposals,
+          proposal_files: [slot],
+        });
+        assert.deepEqual(
+          await brief(batch),
+          [
+            // Nobody was asked about the types or parents of a file left out.
+            [`${other}s1`, "kinds", "rejected", 2],
+            [`${slot}s1`, "kinds", "accepted", 2],
+            [`${slot}s1:pump`, "type", "accepted", 1],
+            [`${slot}s1`, "parents", "accepted", 1],
+          ].sort(([a], [b]) =>
+            String(a).slice(0, 2).localeCompare(String(b).slice(0, 2)),
+          ),
+        );
+      }
+    });
+
+    it("records what a word means on the copy brought in", async () => {
+      const [one, two] = [csv("one.csv", unitText), csv("two.csv", unitText)];
+      const said = ["f1", "f2"].flatMap((file) => [
+        says(`${file}s1`, "part"),
+        says(`${file}s1c2`, "part.stock_unit"),
+        says(`${file}s1c2v1`, "unit:each"),
+      ]);
+      const proposals = await both(said, one, two);
+      const batch = await made(units(two), {
+        proposals,
+        proposal_files: ["f2"],
+      });
+      assert.deepEqual(await brief(batch), [
+        ["f1s1", "kinds", "rejected", 2],
+        ["f1s1c2", "field", "rejected", 2],
+        ["f2s1", "kinds", "accepted", 2],
+        ["f2s1c2v1", "value", "accepted", 2],
+        ["f2s1c2", "field", "accepted", 2],
+      ]);
+    });
+
+    it("records nothing of either copy when an older page doesn't say which", async () => {
+      assert.deepEqual(
+        await brief(
+          await made(taking(south), {
+            proposals: await both(tree, north, south),
+          }),
+        ),
+        [],
+      );
+    });
+  });
+
   it("records a rule for the proposed words as used when the request doesn't say it was proposed", async () => {
     const { proposals } = await propose(reply, register);
     const { proposed: _, ...rule } = pumpRule();

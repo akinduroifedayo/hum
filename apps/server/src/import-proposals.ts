@@ -26,16 +26,7 @@ import type { Pool } from "pg";
 import { holdRoles } from "./access.ts";
 import { type AiReceipt, type AiReceiptGateway, holdAiSettings } from "./ai.ts";
 import { importRefusal } from "./import-ai.ts";
-import { isFormal } from "./import-ai-formal.ts";
-import {
-  fileId,
-  heldColumns,
-  type ImportAiInput,
-  importAiInput,
-  offersHierarchy,
-  projectHeading,
-} from "./import-ai-input.ts";
-import { closedValue } from "./import-ai-outputs.ts";
+import { fileId, heldColumns, projectHeading } from "./import-ai-input.ts";
 import {
   type ImportAiUpload,
   type ImportUploadMatch,
@@ -48,13 +39,11 @@ import { liveStarterTypes } from "./import-asset-types.ts";
 import {
   type ImportDecision,
   importDecisions,
-  isProposable,
-  proposedSplit,
   type StoredFile,
-  type StoredProposal,
   type StoredSheet,
   type StoredType,
   splitWords,
+  visibleProposals,
 } from "./import-decisions.ts";
 import { savedMatches } from "./import-matches.ts";
 import { type ReadSet, readUpload } from "./import-sources.ts";
@@ -265,43 +254,22 @@ const toStored = (
     }),
   }));
 
-/** In one order of keys: `jsonb` keeps its own. */
-const needsALook = <T>({ values, reason }: StoredProposal<T>) => ({
-  group: "needs_a_look" as const,
-  values,
-  reason,
-});
 const hintOf = (hint: ImportSystemHint | null = null) =>
   hint && { name: hint.name, reason: hint.reason };
 
-/** Every way a column writes one of Hum's listed words, in any of its rows. */
-const spelled = (
-  rows: readonly { cells: readonly string[] }[],
-  index: number,
-  word: string,
-): string[] => [
-  ...new Set(
-    rows
-      .map(({ cells }) => (cells[index] ?? "").trim())
-      .filter((cell) => cell !== "" && closedValue(cell) === word),
-  ),
-];
-
 /**
  * The answer a screen gets: the person's own files beside what Hum stored
- * about them, if anything. `input` is what today's rules make of the same
- * files, so an answer stored under older rules shows no more than a new one.
+ * about them, if anything. An answer stored under older rules shows no more
+ * than a new one.
  */
 const toFiles = (
   { files, uploads }: OpenedImport,
-  stored: readonly StoredFile[] = [],
-  input: ImportAiInput | null = null,
-): ImportProposalFile[] => {
-  const manual = new Map(input?.manual.map(({ id, why }) => [id, why]));
-  return uploads.map(({ sheets }, file): ImportProposalFile => {
-    return {
+  stored?: readonly StoredFile[],
+): ImportProposalFile[] =>
+  uploads.map(
+    ({ sheets }, file): ImportProposalFile => ({
       id: fileId(file),
-      system: hintOf(stored[file]?.system),
+      system: hintOf(stored?.[file]?.system),
       sheets: sheets.map(
         ({
           id,
@@ -312,16 +280,15 @@ const toFiles = (
           confirmed,
           ...rest
         }): ImportProposalSheet => {
-          const asked = stored[file]?.sheets.find((s) => s.id === id);
           const table = files[file]?.sources[rest.position];
-          const held = asked && table ? heldColumns(table) : [];
-          const split = asked && table ? proposedSplit(asked, table) : null;
-          const tree = rest.columns.find(
-            (c) =>
-              c.id === asked?.parents?.column &&
-              table &&
-              offersHierarchy(table, c.index),
-          );
+          const seen =
+            stored && table
+              ? visibleProposals(
+                  id,
+                  stored[file]?.sheets.find((s) => s.id === id),
+                  table,
+                )
+              : null;
           return {
             id,
             sheet,
@@ -329,69 +296,48 @@ const toFiles = (
             state,
             problem,
             confirmed,
-            kinds:
-              !asked || confirmed.length
-                ? null
-                : asked.kinds && isProposable(asked.kinds.values)
-                  ? needsALook(asked.kinds)
-                  : { group: "cant_place" },
-            split: split && {
-              group: "needs_a_look",
-              ...split,
-              reason: "kind_words",
-            },
-            parents:
-              tree && asked?.parents
-                ? {
-                    group: "needs_a_look",
-                    column: tree.index,
-                    reason: asked.parents.reason,
-                  }
-                : null,
+            kinds: confirmed.length ? null : (seen?.kinds ?? null),
+            split: seen?.split?.found
+              ? {
+                  group: "needs_a_look",
+                  ...seen.split.found,
+                  reason: "kind_words",
+                }
+              : null,
+            parents: seen?.parents
+              ? { group: "needs_a_look", ...seen.parents }
+              : null,
             mapped: rest.mapped && {
               mappings: rest.mapped.mappings,
               ...(rest.mapped.split && { split: rest.mapped.split }),
             },
-            columns: rest.columns.map((matched): ImportProposalColumn => {
-              const { index, id, heading } = matched;
-              const column = asked?.columns.find((c) => c.id === id);
-              return {
+            columns: rest.columns.map(
+              ({ index, id, heading }): ImportProposalColumn => ({
                 index,
                 id,
                 heading,
-                proposal:
-                  !column || manual.has(id)
-                    ? null
-                    : column.fields &&
-                        isFormal(column.fields.values, input?.formal[id])
-                      ? needsALook(column.fields)
-                      : { group: "cant_place" },
-                values:
-                  manual.has(id) || held[index]
-                    ? []
-                    : (column?.values ?? []).flatMap(
-                        ({ word, field, to, reason }) => {
-                          const from = table
-                            ? spelled(table.rows, index, word).filter(
-                                (cell) => cell !== to,
-                              )
-                            : [];
-                          return from.length && canMean(word, field, to)
-                            ? { group: "needs_a_look", field, from, to, reason }
-                            : [];
-                        },
-                      ),
-                manual: manual.get(id) ?? null,
-                ...(held[index] &&
-                  manual.get(id) !== "procedure" && { held: true as const }),
-              };
-            }),
+                proposal: seen?.columns[index]?.proposal ?? null,
+                values: (seen?.columns[index]?.values ?? []).map(
+                  ({ field, from, to, reason }) => ({
+                    group: "needs_a_look",
+                    field,
+                    from,
+                    to,
+                    reason,
+                  }),
+                ),
+                manual: seen?.columns[index]?.manual ?? null,
+                ...(seen?.columns[index]?.held &&
+                  seen.columns[index].manual !== "procedure" && {
+                    held: true as const,
+                  }),
+              }),
+            ),
           };
         },
       ),
-    };
-  });
-};
+    }),
+  );
 
 interface StoredAnswer {
   files: StoredFile[];
@@ -585,7 +531,7 @@ export function createImportProposals({
           why: null,
           proposals: id,
           offer: { try_again: false, by_hand: true },
-          files: toFiles(opened, files, importAiInput(opened.files, {})),
+          files: toFiles(opened, files),
           types: await toTypes(pool, site, types.filter(named(opened, files))),
         };
       };
@@ -757,6 +703,7 @@ export async function decisionsFor(
   site: string,
   set: string,
   file: ReadSet,
+  places?: readonly number[],
 ): Promise<ImportDecision[] | null> {
   const found = await tx.client.query<StoredAnswer>(
     "SELECT files, types FROM import_proposal_set WHERE id = $1 AND site_id = $2",
@@ -770,6 +717,7 @@ export async function decisionsFor(
   return importDecisions(
     stored.files,
     file,
+    places,
     stored.types,
     new Map(starters.map(({ id, starter }) => [id, starter])),
   );

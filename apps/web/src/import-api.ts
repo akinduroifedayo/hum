@@ -198,6 +198,8 @@ export interface ImportApi {
           save?: SaveMatches[];
           /** The answered proposals the person decided on. */
           proposals?: string;
+          /** The answer's id for each of `files`, in their order. */
+          proposal_files?: string[];
         }),
   ): Promise<ImportResultOf<ImportReport>>;
   /** Sends one photo, document or ZIP beside the files, or with `sized` only its size. */

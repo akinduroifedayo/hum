@@ -397,7 +397,12 @@ export interface ImportProposalsRead {
   why: ImportProposalsAnswer["why"];
   /** Sent with the import. Null unless `outcome` is `proposals`. */
   proposals: string | null;
-  files: { system: ImportSystemHint | null; sheets: ImportProposedSheet[] }[];
+  files: {
+    /** Its place in the answer. Sent with the import, beside `proposals`. */
+    id: string;
+    system: ImportSystemHint | null;
+    sheets: ImportProposedSheet[];
+  }[];
   types: ImportProposedType[];
 }
 
@@ -427,6 +432,7 @@ export function parseImportProposals(body: unknown): ImportProposalsRead {
     files: list(answer.files, "files").map((v) => {
       const file = object(v, "file");
       return {
+        id: str(file.id, "file.id"),
         system: systemOf(file.system),
         sheets: list(file.sheets, "sheets").map(sheetOf),
       };
