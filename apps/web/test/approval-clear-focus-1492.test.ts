@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { mount, unmountAll } from "./drive-component.ts";
 
 // Keyboard focus on an approval stays clear of the foot and a pushed item's
@@ -35,7 +35,7 @@ function sheet() {
   };
   const head = { offsetHeight: 60 };
   const foot = { offsetHeight: 57 };
-  const work = {};
+  const work = { offsetHeight: 1000 };
   const page: { focused: typeof link | null } = { focused: null };
   const main = Object.assign(new EventTarget(), {
     style: {
@@ -62,6 +62,7 @@ beforeEach(() => {
   Object.assign(globalThis, { ResizeObserver: Watch });
 });
 afterEach(() => {
+  mock.restoreAll();
   unmountAll();
   Reflect.deleteProperty(globalThis, "ResizeObserver");
 });
@@ -109,5 +110,76 @@ describe("keyboard focus on an approval", () => {
     link.top = 850;
     resized();
     assert.deepEqual(link.scrolls, []);
+  });
+
+  // Holding the page still as words above change, the browser scrolls before
+  // the new sizes are told.
+  const pageScrolls = (
+    { main, link, foot, work }: ReturnType<typeof sheet>,
+    ms = 1000,
+  ) => {
+    work.offsetHeight = 1080;
+    foot.offsetHeight = 182;
+    link.top = 700;
+    tell(main, "scroll", ms);
+    resized();
+  };
+  /** The page gets to an event at `ms`. */
+  const tell = (main: EventTarget, type: string, ms: number, over = {}) => {
+    mock.method(performance, "now", () => ms);
+    main.dispatchEvent(Object.assign(new Event(type), over));
+  };
+  const focusOn = ({ main, link, page }: ReturnType<typeof sheet>) => {
+    open(main);
+    page.focused = link;
+    main.dispatchEvent(new Event("focusin"));
+  };
+
+  it("comes back when the page itself scrolled as the foot grew", () => {
+    const shown = sheet();
+    focusOn(shown);
+    pageScrolls(shown);
+    assert.deepEqual(shown.link.scrolls, [{ block: "nearest" }]);
+  });
+
+  it("comes back after a zoom, by key or by wheel", () => {
+    for (const type of ["keydown", "wheel"])
+      for (const held of ["ctrlKey", "metaKey"]) {
+        const shown = sheet();
+        focusOn(shown);
+        tell(shown.main, type, 990, { [held]: true });
+        pageScrolls(shown);
+        assert.equal(shown.link.scrolls.length, 1, `${held} ${type}`);
+        unmountAll();
+      }
+  });
+
+  it("stays where it is when the foot grows as the person scrolls away", () => {
+    for (const type of ["wheel", "touchmove", "keydown"]) {
+      const shown = sheet();
+      focusOn(shown);
+      tell(shown.main, type, 700);
+      // It keeps moving for a while after the last push.
+      tell(shown.main, "scroll", 900);
+      pageScrolls(shown, 1100);
+      assert.deepEqual(shown.link.scrolls, [], type);
+      unmountAll();
+    }
+  });
+
+  it("counts a Tab, or a push long over, as no scroll of theirs", () => {
+    const tabbed = sheet();
+    open(tabbed.main);
+    tell(tabbed.main, "keydown", 990);
+    tabbed.page.focused = tabbed.link;
+    tabbed.main.dispatchEvent(new Event("focusin"));
+    pageScrolls(tabbed);
+    assert.equal(tabbed.link.scrolls.length, 1);
+    unmountAll();
+    const later = sheet();
+    focusOn(later);
+    tell(later.main, "wheel", 100);
+    pageScrolls(later);
+    assert.equal(later.link.scrolls.length, 1);
   });
 });
