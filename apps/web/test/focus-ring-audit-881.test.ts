@@ -40,6 +40,8 @@ const AUDITED: Record<string, number> = {
   "close-out.css": 1,
   "delivery-log.css": 1,
   "full-export.css": 1,
+  // .fw-open: the whole row rings, as in locations.css.
+  "home/first-week.css": 1,
   "import.css": 1,
   "notifications.css": 2,
   "people.css": 1, // the invite results, focused from code the same way

@@ -8,6 +8,7 @@ import {
   beforeEach,
   describe,
   it,
+  type TestContext,
   test,
 } from "node:test";
 import {
@@ -41,7 +42,8 @@ import {
   type Role,
   titleFromRequest,
 } from "@hum/session";
-import type pg from "pg";
+import type { Receipt } from "@hum/sync";
+import pg from "pg";
 import sharp from "sharp";
 import { createApp } from "../src/app.ts";
 import { EXPORT_RECORDS, SECRET_KEYS } from "../src/full-export-records.ts";
@@ -62,6 +64,9 @@ import {
 import { smtpStub } from "./smtp-stub.ts";
 import {
   callHeaders,
+  noCloseOutRequired,
+  PASSWORD,
+  readyToSchedule,
   type SyncHarness,
   services,
   startSyncHarness,
@@ -301,6 +306,8 @@ async function sameAsStored(
   made: ReturnType<typeof unpack>,
   table: string,
   key = "id",
+  /** Columns the package holds more of than the row. */
+  but: readonly string[] = [],
 ) {
   const { rows: columns } = await h.pool.query<{
     name: string;
@@ -315,7 +322,9 @@ async function sameAsStored(
       .map(({ name, type }) =>
         type === "timestamp with time zone"
           ? `to_char("${name}" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') AS "${name}"`
-          : `"${name}"::text`,
+          : type === "ARRAY"
+            ? `to_json("${name}")::text AS "${name}"`
+            : `"${name}"::text`,
       )
       .join(", ")} FROM "${table}" t ORDER BY t."${key}"`,
   );
@@ -331,8 +340,9 @@ async function sameAsStored(
       const text = stored[index]?.[name] ?? null;
       const value = row[name];
       const where = `${table}.${name}`;
+      if (but.includes(name)) continue;
       if (text === null || value === null) assert.equal(value, text, where);
-      else if (type === "jsonb")
+      else if (type === "jsonb" || type === "ARRAY")
         assert.deepEqual(value, JSON.parse(text), where);
       else if (type === "timestamp with time zone") {
         const [, second, micro = ""] =
@@ -3187,6 +3197,347 @@ test("a full export keeps saved value and kind choices and the retired asset kep
     kept.map((r) => [r.batch_id, r.record_id, r.reason]),
     [[batch.id, press, "retired"]],
   );
+});
+
+/** Runs `work` once, right before the next build fixes the moment it holds. */
+function beforeTheMoment(t: TestContext, work: () => Promise<unknown>) {
+  const { query } = pg.Client.prototype;
+  let ran = false;
+  t.mock.method(pg.Client.prototype, "query", function (
+    this: pg.Client,
+    ...args: Parameters<typeof query>
+  ) {
+    const next = () => query.apply(this, args);
+    if (
+      ran ||
+      !String(args[0]).startsWith("SELECT statement_timestamp() AS at")
+    )
+      return next();
+    ran = true;
+    return work().then(next);
+  } as typeof query);
+  return { ran: () => ran };
+}
+
+describe("the first week list (#1493)", () => {
+  interface Company {
+    h: SyncHarness;
+    site: string;
+    lead: string;
+    web: Record<string, string>;
+    phone: Record<string, string>;
+    phoneSession: string;
+  }
+  const DEVICES = { web: randomUUID(), phone: randomUUID() };
+  const opened: SyncHarness[] = [];
+  const made: { of: Company; package: ReturnType<typeof unpack> }[] = [];
+
+  /** A company whose first Admin is signed in on the web and on a phone. */
+  async function company(): Promise<Company> {
+    const h = await startSyncHarness();
+    opened.push(h);
+    const site = (await h.pool.query("SELECT id FROM site")).rows[0].id;
+    await noCloseOutRequired(h.pool, site);
+    const lead = await h.person("Sam Sample");
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: lead,
+        roles: ["Technician"],
+      }),
+    );
+    const signedIn = async (client: "web" | "phone") => {
+      const signed = await h.auth.signIn({
+        email: "ada@example.test",
+        password: PASSWORD,
+        client,
+        device_id: DEVICES[client],
+      });
+      assert.ok(signed.ok);
+      return signed.token;
+    };
+    const web = h.bearer(await signedIn("web"));
+    const phoneSession = await signedIn("phone");
+    const phone = h.bearer(phoneSession);
+    return { h, site, lead, web, phone, phoneSession };
+  }
+
+  const list = async ({ h }: Company) =>
+    (await h.pool.query("SELECT * FROM first_week_list")).rows[0];
+
+  /** The package of the newest export, once it is ready. */
+  async function packageOf(of: Company) {
+    const { h, phoneSession } = of;
+    const { latest } = await pageOf(h, phoneSession);
+    assert.equal(latest?.state, "ready");
+    const { bytes } = await downloaded(h, phoneSession, latest?.id as string);
+    const next = unpack(bytes);
+    made.push({ of, package: next });
+    return next;
+  }
+
+  async function exported(of: Company) {
+    await make(of.h, of.phoneSession);
+    return packageOf(of);
+  }
+
+  /** The list in a package, which is the stored one but for the steps in `done`. */
+  async function listIn(of: Company, from: ReturnType<typeof unpack>) {
+    const [row] = await sameAsStored(of.h, from, "first_week_list", "id", [
+      "done",
+    ]);
+    return row;
+  }
+
+  /** Everything an export must leave as it was: the row, its trail and its numbers. */
+  const traces = async ({ h }: Company) => ({
+    row: (await h.pool.query("SELECT t::text AS row FROM first_week_list t"))
+      .rows,
+    trail: (
+      await h.pool.query(
+        "SELECT e::text AS entry FROM audit_entry e WHERE table_name <> 'full_export' ORDER BY id",
+      )
+    ).rows,
+  });
+
+  async function finishedJob({ h, site, lead }: Company, title: string) {
+    const { id } = await withActor(h.pool, h.admin, async (tx) => {
+      const place = await createRecord(tx, "location", {
+        site_id: site,
+        name: `${title} bay`,
+      });
+      return createRecord(tx, "work_order", {
+        site_id: site,
+        location_id: place.id,
+        title,
+        work_type: "corrective",
+        urgency: "normal",
+        priority: 3,
+        target_from: new Date(),
+        finish_by: new Date(),
+        lead_id: lead,
+      });
+    });
+    const move = (status: string) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "work_order", id, { status }),
+      );
+    await move("approved");
+    await move("planned");
+    await readyToSchedule(h.pool, h.admin, id);
+    for (const status of ["scheduled", "in_progress", "complete"])
+      await move(status);
+    return id;
+  }
+
+  /** Closes a finished job over sync, as each kind of client can. */
+  async function close(
+    { h, site }: Company,
+    as: Record<string, string>,
+    id: string,
+  ) {
+    const res = await h.app.request("http://hum.test/api/sync/push", {
+      method: "POST",
+      headers: callHeaders(as),
+      body: JSON.stringify({
+        changes: [
+          {
+            change_id: randomUUID(),
+            site_id: site,
+            table: "work_order",
+            record_id: id,
+            op: "command",
+            fields: { kind: "close", from: "complete" },
+            base: {},
+            made_at: new Date().toISOString(),
+          },
+        ],
+      }),
+    });
+    const { receipts } = (await res.json()) as { receipts: Receipt[] };
+    assert.equal(receipts[0]?.outcome, "applied", JSON.stringify(receipts));
+  }
+
+  const statusIn = (from: ReturnType<typeof unpack>, id: string) =>
+    from.records("work_order").find((order) => order.id === id)?.status;
+
+  after(async () => {
+    for (const each of made) each.package.remove();
+    for (const each of opened) await each.close();
+  });
+
+  it("holds a phone's close that lands right before its moment, in the order and in the list", async (t) => {
+    const one = await company();
+    const order = await finishedJob(one, "Seal closed at the last moment");
+    const pause = beforeTheMoment(t, () => close(one, one.phone, order));
+    await make(one.h, one.phoneSession);
+    assert.ok(pause.ran());
+    const next = await packageOf(one);
+    assert.equal(statusIn(next, order), "closed");
+    const { done } = await listIn(one, next);
+    assert.deepEqual(Object.keys(done), ["close"]);
+    assert.equal(done.close.record_id, order);
+  });
+
+  describe("in one company, export after export", () => {
+    let one: Company;
+    let order = "";
+    before(async () => {
+      one = await company();
+    });
+
+    it("holds the list whole, with the person's own choices and no step a web close did", async () => {
+      const id = await finishedJob(one, "Seal closed on the web");
+      await close(one, one.web, id);
+      const { h, phoneSession } = one;
+      const { install } = (await (
+        await call(h, h.app, phoneSession, "GET", "/api/first-week")
+      ).json()) as { install: string };
+      for (const [path, body] of [
+        ["steps/labels", { install, skipped: true }],
+        ["visibility", { install, hidden: true }],
+      ] as const) {
+        const at = `/api/first-week/${path}`;
+        const res = await call(h, h.app, phoneSession, "PUT", at, body);
+        assert.equal(res.status, 200);
+      }
+      const next = await exported(one);
+      assert.equal(statusIn(next, id), "closed");
+      const [row] = await sameAsStored(h, next, "first_week_list");
+      assert.deepEqual(
+        [row.person_id, row.site_id, row.skipped, row.hidden, row.done],
+        [h.admin, one.site, ["labels"], true, {}],
+      );
+    });
+
+    it("holds nothing of a phone's close that lands after its moment", async () => {
+      order = await finishedJob(one, "Seal closed on a phone");
+      await whileBuilding(one.h, async () => {
+        const { latest } = await pageOf(one.h, one.phoneSession);
+        await start(one.h, one.phoneSession, latest?.id ?? null);
+        await close(one, one.phone, order);
+      });
+      const next = await packageOf(one);
+      assert.equal(statusIn(next, order), "complete");
+      assert.deepEqual((await listIn(one, next)).done, {});
+    });
+
+    it("holds a step nobody has read yet as done, and changes nothing itself", async () => {
+      const was = await traces(one);
+      const next = await exported(one);
+      assert.deepEqual(await traces(one), was);
+      assert.deepEqual((await list(one)).done, {});
+      const row = await listIn(one, next);
+      assert.deepEqual(Object.keys(row.done), ["close"]);
+      assert.deepEqual(
+        [row.done.close.record_id, row.done.close.by_name],
+        [order, "Ada Admin"],
+      );
+      const { h, phoneSession } = one;
+      await call(h, h.app, phoneSession, "GET", "/api/first-week");
+      assert.deepEqual(row.done, (await list(one)).done);
+    });
+
+    it("keeps the first one the list already has over an earlier one in the trail", async () => {
+      const { h, site } = one;
+      await withActor(h.pool, h.admin, async (tx) => {
+        const place = await createRecord(tx, "location", {
+          site_id: site,
+          name: "Pump room",
+        });
+        await createRecord(tx, "asset", {
+          site_id: site,
+          location_id: place.id,
+          name: "Transfer pump",
+        });
+      });
+      const kept = {
+        at: "2026-01-05T08:00:00.000Z",
+        by_name: "Bea Before",
+        record_id: randomUUID(),
+      };
+      await withActor(h.pool, "system:test", (tx) =>
+        tx.client.query(
+          "UPDATE first_week_list SET done = done || jsonb_build_object('data', $1::jsonb)",
+          [JSON.stringify(kept)],
+        ),
+      );
+      const [row] = await sameAsStored(
+        h,
+        await exported(one),
+        "first_week_list",
+      );
+      assert.deepEqual(row.done.data, kept);
+    });
+
+    it("makes no package while it can't read a step", async (t) => {
+      t.mock.method(console, "error", () => {});
+      const { query } = pg.Client.prototype;
+      let refused = 0;
+      t.mock.method(pg.Client.prototype, "query", function (
+        this: pg.Client,
+        ...args: Parameters<typeof query>
+      ) {
+        if (
+          !/FROM audit_entry e WHERE [\s\S]*'label_print'/.test(String(args[0]))
+        )
+          return query.apply(this, args);
+        refused += 1;
+        return Promise.reject(new Error("stopped by the test"));
+      } as typeof query);
+      const { latest } = await make(one.h, one.phoneSession);
+      assert.equal(refused, 1);
+      assert.deepEqual([latest?.state, latest?.failure], ["failed", "unknown"]);
+    });
+  });
+
+  it("holds neither a Hum's identity nor anything of a sign-in session, in any file", async () => {
+    assert.equal(made.length, 5);
+    for (const { of, package: each } of made) {
+      const { rows: sessions } = await of.h.pool.query<{
+        id: string;
+        token_hash: string;
+      }>("SELECT id::text, token_hash FROM auth_session");
+      const { rows: epoch } = await of.h.pool.query<{ id: string }>(
+        "SELECT id::text FROM sync_epoch",
+      );
+      const secrets = {
+        identity: epoch[0]?.id as string,
+        token: of.phoneSession,
+        ...Object.fromEntries(
+          sessions.map(({ token_hash }, at) => [`hash ${at}`, token_hash]),
+        ),
+      };
+      assert.ok(sessions.length >= 2);
+      assert.deepEqual(foundIn(each, secrets), []);
+      assert.ok(!each.paths.includes("records/auth_session.jsonl"));
+      // The trail names the session each of its emptied entries was about.
+      const ids = Object.fromEntries(sessions.map(({ id }) => [id, id]));
+      const trail = each
+        .records("audit_entry")
+        .map((entry) =>
+          entry.table_name === "auth_session"
+            ? { ...entry, record_id: null }
+            : entry,
+        );
+      assert.ok(
+        !Object.keys(ids).some((id) => JSON.stringify(trail).includes(id)),
+      );
+      assert.deepEqual(
+        foundIn(each, ids).filter((at) => !at.endsWith("/audit_entry.jsonl")),
+        [],
+      );
+      const copies = each
+        .records("audit_entry")
+        .filter((entry) => entry.table_name === "auth_session");
+      assert.ok(copies.length >= 2);
+      for (const { before_value, after_value } of copies)
+        assert.deepEqual({ ...before_value, ...after_value }, {});
+      const own = each.lines("first_week_list").join("");
+      for (const device of Object.values(DEVICES))
+        assert.ok(!own.includes(device));
+    }
+  });
 });
 
 test("an export holds one moment while people keep working, and blocks none of them", async (t) => {

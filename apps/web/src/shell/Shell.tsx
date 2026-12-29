@@ -50,6 +50,7 @@ import type { PeopleKind } from "../agents-model.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
 import { aiCopy } from "../ai-copy.ts";
+import { automaticFetch, writeSignal } from "../api-call.ts";
 import { ApprovalRulesPage } from "../approval-rules/ApprovalRulesPage.tsx";
 import type { ApprovalsApi } from "../approvals-api.ts";
 import { AskHumPanel, AskHumTrigger } from "../ask/AskHum.tsx";
@@ -115,6 +116,7 @@ import { DocumentsSection } from "../documents/DocumentsSection.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
 import { words as documentsCopy } from "../documents-copy.ts";
 import { ownerDocumentsList } from "../documents-model.ts";
+import { createFirstWeekApi } from "../first-week-api.ts";
 import {
   AssetFlagsCard,
   FlagDialogs,
@@ -138,10 +140,13 @@ import { useRestored } from "../full-export/useRestored.ts";
 import { createFullExportApi, createRestoredApi } from "../full-export-api.ts";
 import { mayMakeFullExport } from "../full-export-model.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
+import { countText, type FirstWeekPlace } from "../home/first-week-model.ts";
+import { type LabelTrip, replayLabels } from "../home/first-week-return.ts";
+import { createFirstWeekStore } from "../home/first-week-store.ts";
 import { HomeScreen } from "../home/HomeScreen.tsx";
 import type { PinReport } from "../home/home-model.ts";
 import { siteVisitKey } from "../home/site-visit.ts";
-import { createHomeVisits } from "../home/useHome.ts";
+import { createHomeVisits, useStore } from "../home/useHome.ts";
 import { webHomeDestinations } from "../home-shortcuts.ts";
 import { ImportPage } from "../import/ImportPage.tsx";
 import { ImportTrayContext } from "../import/ImportTray.tsx";
@@ -229,6 +234,7 @@ import {
 } from "../priority/PrioritySettingsPage.tsx";
 import { createReportBuilderApi } from "../report-builder-api.ts";
 import { type ReportLanding, reportLanding } from "../report-link.ts";
+import { createReportOpenings, reportOnScreen } from "../report-opened.ts";
 import { BacklogChangePanel } from "../reports/BacklogChangePanel.tsx";
 import { BacklogReport } from "../reports/BacklogReport.tsx";
 import type { ReportLeaveGuard } from "../reports/builder/useReportLeave.ts";
@@ -313,7 +319,7 @@ import {
   WorkOrdersPage,
 } from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
-import { useActivityHistory } from "./activity-history.ts";
+import { entryKey, useActivityHistory } from "./activity-history.ts";
 import { CommandMenu } from "./CommandMenu.tsx";
 import { Dock, type ShellPage } from "./Dock.tsx";
 import { ProfileProvider } from "./Profile.tsx";
@@ -560,6 +566,9 @@ export function Shell({
   const [restoreLanding, setRestoreLanding] = useState<
     RestoreLanding | "ai" | null
   >(null);
+  /** From Home's first week (#1493): the page opens with its form ready. */
+  const [addingPerson, setAddingPerson] = useState(false);
+  const [addingAsset, setAddingAsset] = useState(false);
   const [assetWorkSource, setAssetWorkSource] = useState<
     (AssetWorkOrigin & { siteId: string; stamped: boolean }) | null
   >(null);
@@ -572,6 +581,7 @@ export function Shell({
     opened: string;
     stamped: boolean;
     pickList?: boolean;
+    labels?: LabelTrip;
   } | null>(null);
   const fromHome = homeSource?.siteId === site.id ? homeSource : null;
   const [homeVisitOf] = useState(createHomeVisits);
@@ -652,6 +662,8 @@ export function Shell({
       setOpenPerson(null);
       setPeopleKind("people");
       setRestoreLanding(null);
+      setAddingPerson(false);
+      setAddingAsset(false);
       setRequestView(null);
       setPurchaseOrder(null);
       setTransferOpening(null);
@@ -1137,6 +1149,28 @@ export function Shell({
     ? () => guard(() => setPage("purchase-approval-settings"))
     : undefined;
   const mayApprovalRules = mayHere(session, "setUpApprovalRules");
+  const [firstWeek] = useState(() =>
+    createFirstWeekStore({
+      api: createFirstWeekApi(),
+      automatic: createFirstWeekApi(automaticFetch),
+      kept: assetTypes.store,
+      personId: assetTypes.identity.personId,
+      // First run's own toast comes with the site it just made.
+      justSetUp: announced?.done ? site.id : null,
+    }),
+  );
+  const firstWeekState = useStore(firstWeek, firstWeek.current);
+  // Whether this person has a list can change with their roles.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `visitKey` is why
+  useEffect(() => {
+    if (sites.online) firstWeek.refresh();
+  }, [firstWeek, visitKey, sites.online]);
+  useEffect(() => writeSignal.subscribe(firstWeek.dataChanged), [firstWeek]);
+  const onFirstWeekHome =
+    page === "home" && firstWeekState.list?.site_id === site.id;
+  useEffect(() => {
+    if (onFirstWeekHome) return () => firstWeek.leftHome();
+  }, [firstWeek, onFirstWeekHome]);
   const settingsLinks = {
     onApprovalRules: mayApprovalRules
       ? () => guard(() => setPage("approval-rules"))
@@ -1910,8 +1944,13 @@ export function Shell({
         (screen?.kind === "asset" && fromAsset?.assetId === screen.id)
       )
         setAssetWorkSource(fromAsset);
-      if (fromHome && (shows === "home" || shows === fromHome.opened))
+      if (fromHome && (shows === "home" || shows === fromHome.opened)) {
         setHomeSource(fromHome);
+        // Forward reopens the studio without clicking the first-week row.
+        const marker = replayLabels(fromHome.labels, entryKey(), visitKey);
+        if (marker)
+          homeVisitOf(assetTypes.identity.personId, site.id).firstWeek = marker;
+      }
       if (fromUpgrade?.source === shows) restoreUpgrade(fromUpgrade);
     },
     showRequest: (requestId, source, arrival) =>
@@ -1982,6 +2021,128 @@ export function Shell({
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [fromHome, mayOpenHomePickList, orderShown, settings, workOrderOpening]);
+  const openFirstWeek = () => {
+    const at = firstWeekState.list?.site_id;
+    if (at === undefined) return;
+    guard(() =>
+      leavePage(() => {
+        if (page !== "home" || requestView) setPage("home");
+        firstWeek.open();
+        if (at !== site.id) sites.onSwitchSite(at);
+      }),
+    );
+  };
+  const openFirstWeekStep = (place: FirstWeekPlace) => {
+    const openPage = (next: ShellPage) =>
+      openFromHome(next, () => setPage(next));
+    const openAssets = () =>
+      openFromHome(
+        assets.activeAsset
+          ? `asset:${assets.activeAsset.id}`
+          : `location:${locations.state.selected ?? ""}`,
+        () => setPage("assets"),
+      );
+    const openQueue = (opening: true | "complete") =>
+      openFromHome("work_order:", () => {
+        setWorkOrdersOpening(opening);
+        setPage("work-orders");
+      });
+    switch (place) {
+      case "import":
+        return openPage("import");
+      case "new_asset":
+        openAssets();
+        return setAddingAsset(true);
+      case "labels": {
+        const home = entryKey();
+        openAssets();
+        const studio = entryKey();
+        if (home && studio && home !== studio)
+          setHomeSource((source) =>
+            source
+              ? { ...source, labels: { home, studio, access: visitKey } }
+              : source,
+          );
+        return labelActions.print?.([], "batch");
+      }
+      case "people":
+        return openPage("people");
+      case "invite":
+        openPage("people");
+        return setAddingPerson(true);
+      case "pms":
+        pms.openList();
+        return openPage("pms");
+      case "new_pm":
+        openPage("pms");
+        return pms.openSetup(null);
+      case "orders":
+        return openQueue(true);
+      case "complete_orders":
+        return openQueue("complete");
+      case "reports":
+        return openHomeReport("overview");
+    }
+  };
+  const startAsset = useRef(assets.startCreate);
+  startAsset.current = assets.startCreate;
+  useEffect(() => {
+    if (!addingAsset || page !== "assets" || !assets.editable) return;
+    setAddingAsset(false);
+    startAsset.current(null);
+  }, [addingAsset, page, assets.editable]);
+  // A report the first Admin opened, told once it is on the screen.
+  const tellReportOpened = useRef<(report: string | null) => void>(() => {});
+  tellReportOpened.current = (report) =>
+    firstWeek.reportOpened(site.id, report);
+  const [reportOpenings] = useState(() =>
+    createReportOpenings((report) => tellReportOpened.current(report)),
+  );
+  const [snapshotOf, setSnapshotOf] = useState<string | null>(null);
+  const reportOpening = reportOnScreen(
+    settings === "reports" && pms.may.read && firstWeekState.list
+      ? {
+          page: reportPage?.kind ?? null,
+          view: reportView,
+          loaded: {
+            overview: reportsOverview.backlog !== null,
+            backlog: backlog.backlog !== null,
+            "pm-compliance": pmCompliance.report !== null,
+          },
+          report:
+            openReport.kind === "open"
+              ? {
+                  id: openReport.report.id,
+                  ready: openReport.results !== null && !openReport.running,
+                }
+              : null,
+          run:
+            openRun.kind === "open" && openRun.run.report_id !== null
+              ? {
+                  id: openRun.run.report_id,
+                  ready: openRun.run.results !== null && !openRun.running,
+                }
+              : null,
+          snapshot:
+            snapshotOf === null ? null : { id: snapshotOf, ready: true },
+        }
+      : null,
+  );
+  const latestOpening = useRef(reportOpening);
+  latestOpening.current = reportOpening;
+  const openingKey = reportOpening?.key;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new key is a new opening
+  useEffect(() => {
+    reportOpenings.show(latestOpening.current);
+  }, [reportOpenings, openingKey]);
+  const inReports = settings === "reports";
+  useEffect(() => {
+    if (inReports) return () => reportOpenings.left();
+  }, [reportOpenings, inReports]);
+  const showsSnapshot = reportPage?.kind === "snapshot";
+  useEffect(() => {
+    if (showsSnapshot) return () => setSnapshotOf(null);
+  }, [showsSnapshot]);
   const openHomeReport = (view: ReportView) =>
     openFromHome("reports", () => {
       setPage("reports");
@@ -3328,6 +3489,16 @@ export function Shell({
                 : null
             }
             narrowStatus={nav === "bar" ? statusBar : undefined}
+            firstWeek={
+              firstWeekState.list
+                ? {
+                    count:
+                      firstWeekState.counted &&
+                      countText(firstWeekState.counted),
+                    onOpen: openFirstWeek,
+                  }
+                : null
+            }
           />
           {partsApi &&
           purchaseOrder?.siteId !== site.id &&
@@ -3497,6 +3668,18 @@ export function Shell({
               marks={requestMarks}
               visit={homeVisitOf(assetTypes.identity.personId, site.id)}
               destinations={homeDestinations}
+              firstWeek={{
+                store: firstWeek,
+                onGo: openFirstWeekStep,
+                onHidden: () =>
+                  notify(
+                    t("web.firstWeek.hidden"),
+                    false,
+                    { label: t("web.firstWeek.undo"), run: firstWeek.open },
+                    visitKey,
+                  ),
+                onNotSaved: () => notify(t("web.firstWeek.notSaved")),
+              }}
               confirmAccess={sites.confirmAccess}
               onOpenOrder={openHomeOrder}
               onReports={() => openHomeReport(reportView)}
@@ -3886,6 +4069,7 @@ export function Shell({
               place={reportPage}
               online={sites.online}
               onSignedOut={sites.onSitesChanged}
+              onLoaded={setSnapshotOf}
               onBack={() => setReportPlace(null)}
               onOpenOrder={
                 workOrders
@@ -4325,6 +4509,7 @@ export function Shell({
                 return sites.confirmAccess();
               }}
               openPerson={openPerson}
+              adding={addingPerson}
               kind={peopleKind}
               openAgentTrail={mayTrail ? openAgentTrail : undefined}
               restore={offSince}
@@ -4926,7 +5111,10 @@ export function Shell({
                 })
               }
               onOpenReport={(id, view) =>
-                guard(() => showSavedReport(id, view))
+                guard(() => {
+                  if (sites.online) reportOpenings.recorded(id);
+                  showSavedReport(id, view);
+                })
               }
               onStartReport={(report) =>
                 guard(() => showBuilder({ kind: "new", ...report }))
