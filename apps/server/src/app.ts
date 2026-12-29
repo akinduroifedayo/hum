@@ -4372,12 +4372,17 @@ export function createApp({
     mountImportRoutes(gate.routes.forbidAgents(), imports, async (c) => {
       // The gate's cached permit predates the provider reply.
       const who = await authenticate(c, "passive");
-      if (!who.ok) return deny(c, who.error, 401);
       const { identity } = c.get("permit");
-      return who.identity.session_id === identity.session_id &&
+      if (
+        who.ok &&
+        who.identity.session_id === identity.session_id &&
         who.identity.person_id === identity.person_id
-        ? null
-        : deny(c, { error: "signed_out" }, 401);
+      )
+        return null;
+      // The gate queued a renewal on entry. A late refusal must leave any
+      // newer browser session alone, including after a sign-in as the same person.
+      c.header("Set-Cookie", undefined);
+      return deny(c, who.ok ? { error: "signed_out" } : who.error, 401);
     });
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
