@@ -9,7 +9,7 @@ import {
   type WorkOrderStatus,
 } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, StyleSheet, View } from "react-native";
 import { AgentName } from "../agents/ui";
 import { WordsBy } from "../agents/WordsBy";
@@ -43,7 +43,6 @@ import {
   editOptions,
   editProblem,
   editsOf,
-  lateLine,
   mayConfirmPick,
   mayEdit,
   moveBlock,
@@ -53,12 +52,10 @@ import {
   type ProposalPick,
   priorityRow,
   type RowView,
-  ranOut,
   rawOf,
   readingFlagNote,
   returnedNote,
   rowViews,
-  type SentDecision,
   shownRows,
   sourcesLine,
   staleNote,
@@ -71,8 +68,63 @@ import { RejectSheet } from "./RejectSheet";
 
 type Raw = Partial<Record<AgentProposalField, EditRaw>>;
 
-/** The longest wait before looking at the clock again, since a person can set it. */
+/** The longest wait before looking at the clock again, and the shortest between two asks. */
 const CLOCK_CHECK_MS = 60_000;
+
+/**
+ * Asks Hum how an edit stands once this phone's clock says its time is up.
+ * That clock can be wrong, so it changes nothing here: Confirm stays until
+ * Hum says the edit closed. While Hum says it still waits, it asks at most
+ * once a minute, however often the clock crosses the deadline, and once more
+ * after each reconnect.
+ */
+function useAskAtDeadline(
+  endsAt: number | null,
+  online: boolean,
+  busy: boolean,
+  ask: () => void,
+) {
+  const latest = useRef(ask);
+  latest.current = ask;
+  const look = useRef<(() => void) | null>(null);
+  const rest = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!online) return;
+    return () => {
+      if (rest.current) clearTimeout(rest.current);
+      rest.current = null;
+    };
+  }, [online]);
+  useEffect(() => {
+    if (endsAt === null || !online || busy) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      clearTimeout(timer);
+      if (rest.current) return;
+      const left = endsAt - Date.now();
+      if (left > 0) {
+        timer = setTimeout(check, Math.min(left, CLOCK_CHECK_MS));
+        return;
+      }
+      rest.current = setTimeout(() => {
+        rest.current = null;
+        look.current?.();
+      }, CLOCK_CHECK_MS);
+      latest.current();
+    };
+    look.current = check;
+    check();
+    // A phone's timers sleep with the app.
+    const front = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
+    });
+    return () => {
+      look.current = null;
+      clearTimeout(timer);
+      front.remove();
+    };
+  }, [endsAt, online, busy]);
+}
 
 /**
  * One outside agent's proposal (DESIGN *Outside agents › Phones*): who
@@ -80,7 +132,7 @@ const CLOCK_CHECK_MS = 60_000;
  * buttons. None is primary, and only `Reject` has red words.
  */
 export function ProposalBlock({
-  view: given,
+  view,
   timeZone,
   online,
   offlineSince,
@@ -88,8 +140,7 @@ export function ProposalBlock({
   lists,
   problem,
   note = null,
-  sent = null,
-  onLapsed,
+  onDeadline,
   onConfirm,
   onReject,
   onOpenWorkOrder,
@@ -106,10 +157,8 @@ export function ProposalBlock({
   problem: string | null;
   /** A line under the fields: a merge's `WO-1042 keeps Priority 3.` */
   note?: string | null;
-  /** A decision whose answer isn't here. One sent in time still counts after the deadline. */
-  sent?: SentDecision | null;
-  /** The time to confirm ran out while Hum can be reached: ask it how the proposal ended. */
-  onLapsed?: () => void;
+  /** By this phone's clock the time to confirm is up: ask Hum. */
+  onDeadline?: () => void;
   onConfirm: (pick: ProposalPick) => void;
   onReject: (reason: string) => void;
   onOpenWorkOrder?: (id: string) => void;
@@ -130,32 +179,7 @@ export function ProposalBlock({
   const [rejecting, setRejecting] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const now = Date.now();
-  const [checks, checkClock] = useReducer((n: number) => n + 1, 0);
-  const endsAt = confirmEndsAt(given);
-  const over = endsAt !== null && now >= endsAt;
-  /** Once shown as run out, a Reject on its way doesn't bring Confirm back. */
-  const wasLapsed = useRef(false);
-  const lapsed = over && (sent !== "waiting" || wasLapsed.current);
-  const view = lapsed ? ranOut(given) : given;
   const footer = blockFooter(view, { online, offlineSince, timeZone, now });
-  if (lapsed && sent === "lost" && footer.kind === "closed")
-    footer.line = lateLine(given, { kind: "unreachable" });
-  useEffect(() => {
-    void checks;
-    if (endsAt === null || over) return;
-    const timer = setTimeout(
-      checkClock,
-      Math.min(Math.max(0, endsAt - Date.now()), CLOCK_CHECK_MS),
-    );
-    // A phone's timers sleep with the app.
-    const front = AppState.addEventListener("change", (state) => {
-      if (state === "active") checkClock();
-    });
-    return () => {
-      clearTimeout(timer);
-      front.remove();
-    };
-  }, [endsAt, over, checks]);
   const header = blockHeader(view, timeZone);
   const rows = rowViews(view, timeZone);
   const returned = returnedNote(view);
@@ -175,10 +199,7 @@ export function ProposalBlock({
   const until = confirmUntil(view, timeZone);
   const shown = [...rows, tellsRow(view, pick)].filter((row) => row !== null);
   const confirm = () => {
-    if (!ready || busy) return;
-    // The deadline may have passed since this button was drawn.
-    if (endsAt !== null && Date.now() >= endsAt) checkClock();
-    else onConfirm(pick);
+    if (ready && !busy) onConfirm(pick);
   };
   const startEdit = () => {
     setRaw(rawOf(view));
@@ -193,18 +214,7 @@ export function ProposalBlock({
       AccessibilityInfo.announceForAccessibility(blockCopy.canConfirm);
     held.current = holds;
   }, [holds, open]);
-  // Confirm went with no press, so a screen reader hears why.
-  const wasOpen = useRef(open);
-  const closedLine = lapsed && footer.kind === "closed" ? footer.line : null;
-  useEffect(() => {
-    if (closedLine && !wasLapsed.current) {
-      if (wasOpen.current)
-        AccessibilityInfo.announceForAccessibility(closedLine);
-      if (online) onLapsed?.();
-    }
-    wasLapsed.current = lapsed;
-    wasOpen.current = open;
-  }, [closedLine, lapsed, open, online, onLapsed]);
+  useAskAtDeadline(confirmEndsAt(view), online, busy, () => onDeadline?.());
   useLeaveForm(
     editing && JSON.stringify(raw) !== JSON.stringify(rawOf(view)),
     null,

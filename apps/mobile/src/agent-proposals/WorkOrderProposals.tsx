@@ -10,13 +10,14 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { Note, TextButton } from "../auth/ui";
 import { PhoneHoldUndoBar } from "../work-orders/HoldSection";
 import type { ProposalsAnswer } from "./api.ts";
 import { blockCopy, decisionCopy } from "./copy.ts";
 import {
   approvedToast,
+  blockFooter,
   type CreatedRecord,
   confirmBody,
   confirmedToast,
@@ -122,6 +123,8 @@ export function useRecordProposals(
   const setViews = useCallback(
     (update: (views: AgentProposalView[]) => AgentProposalView[]) => {
       asked.current += 1;
+      // Hum just answered, so an earlier load that failed says nothing now.
+      setFailed(false);
       show(update);
     },
     [],
@@ -171,9 +174,13 @@ export function RecordProposals({
   const [busy, setBusy] = useState<string | null>(null);
   /** Decisions on their way: a second press, before `busy` shows, sends nothing. */
   const deciding = useRef(new Set<string>());
-  /** Views whose decision got no answer. A fresh read gives a new view, which says how it stands. */
-  const unanswered = useRef(new WeakSet<AgentProposalView>());
-  const [failedDecision, setFailedDecision] = useState(false);
+  /** Decisions that got no answer, each on its record's page: Hum may have saved them. Kept until a read says. */
+  const [lost, setLost] = useState<{ view: AgentProposalView; code: string }[]>(
+    [],
+  );
+  const unsure = lost.filter((l) => l.code === code).map((l) => l.view);
+  const sure = (id: string) =>
+    setLost((was) => was.filter((l) => l.view.id !== id));
   const [refused, setRefused] = useState<{ id: string; line: string } | null>(
     null,
   );
@@ -186,6 +193,8 @@ export function RecordProposals({
   const here = useRef(true);
   const shown = useRef(views);
   shown.current = views;
+  const page = useRef({ api: proposals.api, code });
+  page.current = { api: proposals.api, code };
   const stackY = useRef<number | null>(null);
   const targetY = useRef<{ id: string; y: number } | null>(null);
   const revealed = useRef<string | null>(null);
@@ -209,30 +218,61 @@ export function RecordProposals({
       for (const timer of timers.current) clearTimeout(timer);
     };
   }, []);
-  // Back online, the blocks read again and the buttons return.
-  useEffect(() => {
-    if (proposals.online) setFailedDecision(false);
-  }, [proposals.online]);
   const later = (ms: number, run: () => void) => {
     timers.current.push(setTimeout(run, ms));
   };
   const replace = (view: AgentProposalView) =>
     setViews((was) => was.map((v) => (v.id === view.id ? view : v)));
 
-  /** An edit's time ran out here: Hum closes it, unless someone confirmed it in time. */
-  const readEnd = async (view: AgentProposalView) => {
-    const answer = await proposals.api.detail(view.id);
+  /** The newest decision or read of each proposal: an answer to an older one says nothing now. */
+  const newest = useRef(new Map<string, symbol>());
+  const start = (id: string) => {
+    const turn = Symbol();
+    newest.current.set(id, turn);
+    return () => newest.current.get(id) === turn;
+  };
+  /** Asks Hum how a proposal stands. Only its answer closes one here. */
+  const readAgain = async (view: AgentProposalView) => {
+    const from = page.current;
+    const current = start(view.id);
+    const answer = await from.api.detail(view.id);
     if (
       answer.kind !== "ok" ||
       !here.current ||
-      deciding.current.has(view.id) ||
-      !shown.current.includes(view)
+      !current() ||
+      page.current.api !== from.api ||
+      page.current.code !== from.code
     )
       return;
     const { proposal } = answer.value;
-    replace(proposal);
-    if (proposal.state === "closed") proposals.decided(view.id, Date.now());
+    sure(view.id);
+    // Still waiting: its block and buttons stay as they are.
+    if (proposal.state === "waiting") return;
+    // A sync's list leaves out one that isn't waiting, so it may have gone.
+    setViews((was) =>
+      was.some((v) => v.id === proposal.id)
+        ? was.map((v) => (v.id === proposal.id ? proposal : v))
+        : [...was, proposal],
+    );
+    proposals.decided(
+      view.id,
+      proposal.undo_until ? Date.parse(proposal.undo_until) : Date.now(),
+    );
+    // Its buttons went with no press, so a screen reader hears why.
+    const footer = blockFooter(proposal, {
+      online: proposals.online,
+      offlineSince: proposals.offlineSince,
+      timeZone,
+      now: Date.now(),
+    });
+    if (footer.kind !== "buttons")
+      AccessibilityInfo.announceForAccessibility(footer.line);
   };
+  // Back online, or after a sync, Hum can say what became of a lost decision.
+  const { online, offlineSince: syncedAt } = proposals;
+  useEffect(() => {
+    if (online) for (const view of unsure) void readAgain(view);
+  }, [online, syncedAt, code]);
 
   const say = (text: string) => {
     if (toast) toast({ text });
@@ -258,7 +298,8 @@ export function RecordProposals({
     outcome: DecisionOutcome,
     text: string,
   ) => {
-    setFailedDecision(outcome.kind === "failed");
+    if (outcome.kind === "failed")
+      setLost((was) => [...was, { view, code: page.current.code }]);
     setRefused(
       outcome.kind === "refused" ? { id: view.id, line: outcome.line } : null,
     );
@@ -370,12 +411,13 @@ export function RecordProposals({
     deciding.current.add(view.id);
     setBusy(view.id);
     setMissed(null);
+    sure(view.id);
+    start(view.id);
     const answer = await proposals.api.confirm(
       view.id,
       confirmBody(view, pick),
     );
     deciding.current.delete(view.id);
-    if (answer.kind === "unreachable") unanswered.current.add(view);
     setBusy(null);
     if (cameLate(view, answer)) return;
     const outcome = decisionOutcome(answer, timeZone);
@@ -392,9 +434,10 @@ export function RecordProposals({
     deciding.current.add(view.id);
     setBusy(view.id);
     setMissed(null);
+    sure(view.id);
+    start(view.id);
     const answer = await proposals.api.reject(view.id, reason);
     deciding.current.delete(view.id);
-    if (answer.kind === "unreachable") unanswered.current.add(view);
     setBusy(null);
     if (cameLate(view, answer)) return;
     settle(
@@ -405,6 +448,7 @@ export function RecordProposals({
   };
   const undoNow = async (view: AgentProposalView) => {
     setUndo(null);
+    start(view.id);
     const answer = await proposals.api.undo(view.id);
     proposals.undone(view.id);
     if (answer.kind === "ok") {
@@ -416,7 +460,8 @@ export function RecordProposals({
     }
   };
 
-  if (views.length === 0 && !failed && !undo && !missed) return null;
+  if (views.length === 0 && !failed && !undo && !missed && !unsure.length)
+    return null;
   const undoBar = undo ? (
     <PhoneHoldUndoBar
       text={undo.text}
@@ -439,7 +484,25 @@ export function RecordProposals({
     >
       {views.some((view) => view.id === undo?.view.id) ? null : undoBar}
       {missed ? <Note tone="neutral" icon="alert" body={missed} /> : null}
-      {failed || failedDecision ? (
+      {unsure.map((view) => (
+        <Note
+          key={view.id}
+          tone="neutral"
+          icon="alert"
+          body={lateLine(view, { kind: "unreachable" })}
+          action={
+            <TextButton
+              align="start"
+              label={blockCopy.tryAgain}
+              onPress={() => {
+                reload();
+                void readAgain(view);
+              }}
+            />
+          }
+        />
+      ))}
+      {failed && unsure.length === 0 ? (
         <Note
           tone="neutral"
           icon="alert"
@@ -449,10 +512,7 @@ export function RecordProposals({
             <TextButton
               align="start"
               label={blockCopy.tryAgain}
-              onPress={() => {
-                setFailedDecision(false);
-                reload();
-              }}
+              onPress={reload}
             />
           }
         />
@@ -480,14 +540,7 @@ export function RecordProposals({
             lists={lists}
             problem={refused?.id === view.id ? refused.line : null}
             note={priorityOf ? mergeNote(view, priorityOf) : null}
-            sent={
-              deciding.current.has(view.id)
-                ? "waiting"
-                : unanswered.current.has(view)
-                  ? "lost"
-                  : null
-            }
-            onLapsed={() => void readEnd(view)}
+            onDeadline={() => void readAgain(view)}
             onConfirm={(pick) => void confirm(view, pick)}
             onReject={(reason) => void reject(view, reason)}
             onOpenWorkOrder={onOpenWorkOrder}

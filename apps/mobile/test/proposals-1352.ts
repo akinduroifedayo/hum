@@ -266,7 +266,7 @@ export function proposalPage(
   const page = {
     told,
     calls,
-    show: () => mounted.show(() => given).at(-1) as Drawn,
+    show: () => mounted.show(() => ({ ...given, ...props })).at(-1) as Drawn,
     /** Lets an answer from Hum arrive. */
     settle: () => new Promise((done) => setImmediate(done)),
     press: (label: string) => tap(button(page.show(), label)),
