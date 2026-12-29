@@ -8,13 +8,11 @@ import {
   creditedWords,
   crewHomeView,
   dayLabel,
-  type HoldReason,
   hoursText,
   initials,
   type Monitor,
   type MonitorOrder,
   type MonitorState,
-  mayHere,
   namesOf,
   readinessCheckLabels,
   type Session,
@@ -29,9 +27,10 @@ import { Select } from "@/select.tsx";
 import {
   createJobTimer,
   type HomeJobDetail,
+  type HomeJobs,
   type HomeJobsInput,
-  homeJobsOf,
   type TimerPress,
+  timerButtonOf,
 } from "../home-jobs.ts";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { ProblemRaisedByLine } from "../requests/RaisedBy.tsx";
@@ -57,7 +56,11 @@ import {
 } from "./HomeParts.tsx";
 import { buttonClass, RowGroup, type RowState, WorkRow } from "./HomeRow.tsx";
 import { useLostAccess } from "./home-access.ts";
-import { type CrewPart, splitAttention } from "./home-model.ts";
+import {
+  type CrewPart,
+  crewAttention,
+  type FilledButton,
+} from "./home-model.ts";
 import type { HomeVisit } from "./useHome.ts";
 
 export type HomeWorks = Pick<
@@ -374,8 +377,8 @@ export function CrewSections({
   works: HomeWorks | null;
   /** The card that sits next to the reviews, and to `rows` cards in all. */
   beside: ((rows?: number) => ReactNode) | null;
-  /** Whether the first `Review` is the page's one filled button. */
-  filled: boolean;
+  /** The page's one filled button. */
+  filled: FilledButton | null;
   context: HomeContext;
 }) {
   const view = crewHomeView({
@@ -411,11 +414,7 @@ export function CrewSections({
   const mine = view.groups.find((group) => group.kind === "my_work");
   const crew = view.groups.find((group) => group.kind === "crew");
   const blocked = view.groups.find((group) => group.kind === "blocked");
-  const waiting = view.groups.find((group) => group.kind === "attention");
-  const { reviews, attention } = splitAttention(
-    waiting?.rows ?? [],
-    mayHere(session, "closeWorkOrders"),
-  );
+  const waiting = crewAttention(view, session);
   const cards = (crew?.crews.length ?? 0) + (waiting ? 1 : 0);
   // The tall card beside the reviews has room for two of these under them.
   const reviewsAt = show.indexOf("reviews");
@@ -442,10 +441,10 @@ export function CrewSections({
       <>
         {waiting ? (
           <Reviews
-            rows={reviews}
+            rows={waiting.reviews}
             works={works}
             span={beside ? "wide" : "full"}
-            filled={filled}
+            filled={filled === "review"}
             context={context}
           />
         ) : null}
@@ -463,11 +462,11 @@ export function CrewSections({
         {waiting ? (
           <HomeCard
             title={t("web.home.attention.title")}
-            count={attention.length}
+            count={waiting.attention.length}
             span={spanOf(cards - 1)}
           >
             <CrewRows
-              rows={attention}
+              rows={waiting.attention}
               context={context}
               empty={t("web.home.attention.none")}
             />
@@ -556,6 +555,8 @@ function JobDetail({
   const [category, setCategory] = useState(categories[0]?.key ?? "");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const button =
+    detail.state === "ready" ? timerButtonOf(detail.time, categories) : null;
   const chosen = categories.some(({ key }) => key === category)
     ? category
     : (categories[0]?.key ?? "");
@@ -588,7 +589,7 @@ function JobDetail({
           ) : null}
           <p className="home-sub">{detail.time.workedText}</p>
           <div className="home-actions">
-            {detail.time.myTimer.canStart ? (
+            {button === "start" ? (
               <button
                 type="button"
                 className={buttonClass(filled)}
@@ -600,7 +601,7 @@ function JobDetail({
                 {t("web.home.timer.start")}
               </button>
             ) : null}
-            {detail.time.myTimer.canStop && chosen ? (
+            {button === "stop" ? (
               <>
                 {categories.length > 1 ? (
                   <label className="home-inline">
@@ -645,35 +646,25 @@ function JobDetail({
 
 /** A technician's shift beside the job they are looking at, held jobs and their reasons included. */
 export function ShiftSections({
-  session,
-  personId,
   works,
-  holdReasons,
+  input,
+  jobs,
   categories,
-  visit,
+  onChoose,
   filled,
   context,
 }: {
-  session: Session;
-  personId: string;
   works: HomeWorks | null;
-  holdReasons: readonly HoldReason[];
+  /** What `jobs` was read from, for a press to check again. */
+  input: HomeJobsInput | null;
+  jobs: HomeJobs;
   categories: readonly TimeCategory[];
-  visit: HomeVisit;
-  /** Whether the timer is the page's one filled button. */
-  filled: boolean;
+  onChoose: (id: string) => void;
+  /** The page's one filled button. */
+  filled: FilledButton | null;
   context: HomeContext;
 }) {
-  const [chosen, setChosen] = useState(visit.job);
   const { panel, press } = useDetails();
-  const input: HomeJobsInput | null = works && {
-    session,
-    personId,
-    works,
-    chosen,
-    holdReasons,
-    now: context.now,
-  };
   const latest = useRef({ input, works, online: context.online });
   latest.current = { input, works, online: context.online };
   const timer = useRef(
@@ -685,19 +676,17 @@ export function ShiftSections({
       },
     }),
   );
-  const jobs = input ? homeJobsOf(input) : null;
-  const selected = jobs?.state === "ready" ? jobs.selected : null;
+  const selected = jobs.state === "ready" ? jobs.selected : null;
   const id = selected?.order.id;
   const unread = id !== undefined && !works?.details[id];
   const load = works?.loadDetail;
   useEffect(() => {
     if (id && unread) load?.(id);
   }, [id, unread, load]);
-  useLostAccess(jobs?.state === "lost");
+  useLostAccess(jobs.state === "lost");
 
   const name = t("web.home.shift.title");
-  if (!works || !jobs || jobs.state === "hidden" || jobs.state === "lost")
-    return null;
+  if (!works || jobs.state === "hidden" || jobs.state === "lost") return null;
   if (jobs.state !== "ready")
     return (
       <HomeCard title={name} span="full">
@@ -736,8 +725,7 @@ export function ShiftSections({
                   facts={[order.scheduled_start_time]}
                   onOpen={() => {
                     press();
-                    visit.job = order.id;
-                    setChosen(order.id);
+                    onChoose(order.id);
                   }}
                 />
               )}
@@ -773,7 +761,7 @@ export function ShiftSections({
               detail={selected.detail}
               online={context.online}
               categories={categories}
-              filled={filled}
+              filled={filled === "timer"}
               onPress={async (press) =>
                 (await timer.current(selected.order.id, press)).ok
               }

@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 858 user triggers on 162 public tables through migration 0225. It uses the names from PostgreSQL, grouped by table. The six exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off` and `work_order_approval_told`.
+This list covers all 870 user triggers on 165 public tables through migration 0234. It uses the names from PostgreSQL, grouped by table. The six exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -78,6 +78,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `document_version` | Record, `hum_a_document_version_rules`, `hum_b_document_version_replaces`, `hum_z_document_version_copy_issues`, `hum_z_document_version_issues`, `hum_z_document_version_settles`, `hum_zz_pm_version` | Check document scope and file integrity. Keep approvals, issuance, settlement, copies and PM history as recorded. Current upload limits and live approval rights can differ. |
 | `equipment_flag` | Record, `hum_a_equipment_flag_rules` | A handled or withdrawn flag is historical. The photo is decoded and stored again under its own ID with the base64 CHECK. No fresh flag is raised. |
 | `equipment_flag_photo` | Record, `hum_a_equipment_flag_photo_fixed` | A handled or withdrawn flag is historical. The photo is decoded and stored again under its own ID with the base64 CHECK. No fresh flag is raised. |
+| `first_week_list` | Record, `hum_a_first_week_list_rules` | Keep the skipped steps, whether it is hidden or was seen finished, and every first occurrence as the package has them. The rules compare successive edits and check the person who makes one. The steps CHECK stays on, and one organisation and the site and person foreign keys bind the row. An install that had no list gets none. |
 | `home_default` | Record, `hum_a_home_default_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_filter` | Record, `hum_a_home_filter_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_layout` | Record, `hum_a_home_layout_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
@@ -90,6 +91,8 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `import_batch_missing` | Append | Preserve the source ID and visibility recorded when a refresh found a record absent. |
 | `import_batch_refresh` | Append | Keep the earlier values and editing history alongside the batch and its `continues` links. Restore does not undo a refresh. |
 | `import_batch_kept` | Append | Preserve the original author, stamp, batch, site, record and reason. A later import can change the asset without changing this history. |
+| `import_proposal_decision` | Append, `hum_import_proposal_decision_audit` | Keep the decision, its set, batch and original audit entry. Replay must not write a second entry. |
+| `import_proposal_set` | Append | Keep the saved proposals and request digests. Pending claims stay out and no provider runs. |
 | `import_person` | Record | Keep the waiting email and rate of someone not invited yet, under their person’s ID. No login, invitation or labour rate is made. |
 | `import_batch` | Record | Preserve `undone_at` and `undone_by` together.  Keep every column from 0166, including site and number, kind, file name, headers, mapping, identifier, digest, versions, stamps and deletion state, and `sources` from 0171. The digest identifies a preview. It grants no access. The original audit source refers to this ID. |
 | `import_batch_row` | Append | Keep all IDs, site, position, rows, source ID, name, result, reason, parent, location, record ID, failed cells, stamps, and `kind` and `origins` from 0171. Validate the batch and site together. A historical target need no longer be live. Never rerun the import. |

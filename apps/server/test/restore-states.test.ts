@@ -198,7 +198,7 @@ test("every exported kind has a restore decision", () => {
 audit_entry backlog_insight_dismissal backlog_view chart_insight_dismissal
 checklist_result checklist_signoff checklist_step checklist_template checkpoint_result
 closeout_ai_field comment comment_version document document_note document_part
-document_version equipment_flag equipment_flag_photo home_default home_filter home_layout
+document_version equipment_flag equipment_flag_photo first_week_list home_default home_filter home_layout
 home_layout_name home_pin home_start_choice home_starting_layout import_batch import_batch_kept import_batch_missing import_batch_refresh import_batch_row import_matches import_person import_proposal_decision import_proposal_set label_print labour_rate
 location media media_part meter meter_decision meter_reading notification
 notification_item organisation part part_bin part_bin_count part_bin_count_movement
@@ -237,7 +237,7 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "865", tables: "164" }],
+    [{ triggers: "870", tables: "165" }],
   );
   for (const name of [
     "hum_undone_link()",

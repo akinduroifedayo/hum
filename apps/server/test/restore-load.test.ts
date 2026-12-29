@@ -31,6 +31,7 @@ import { checkRestore } from "../src/restore-reader.ts";
 import { documentedChanges } from "./restore-changes.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import {
+  before0181,
   before0200,
   editArchive,
   exported,
@@ -39,6 +40,7 @@ import {
   readArchive,
   replace,
   server,
+  standInFirstWeek,
   standInRestoreOff,
 } from "./restore-fixture.ts";
 import { assertQuiet, seedQuiet } from "./restore-quiet.ts";
@@ -517,19 +519,24 @@ describe("owner restore", () => {
     const old = join(dir, "old");
     await mkdir(old);
     for (const name of migrationFiles().filter(
-      (n) => !/^0(162|179|191|200|214|225)_/.test(n),
+      (n) => !/^0(162|179|181|191|200|214|218|225)_/.test(n),
     ))
       await copyFile(join(migrationsDir, name), join(old, name));
     const earlier = await restoreDatabase(old);
     t.after(() => earlier.close());
+    await standInFirstWeek(earlier.owner);
     const initial = await setup(earlier.app);
     assert.ok(initial.ok);
     const id = initial.view.person.id;
+    await earlier.owner.query("DELETE FROM first_week_list");
     await standInRestoreOff(earlier.owner);
     const packed = join(dir, "old.zip");
     await exported(earlier.app, id, packed);
     const check = await checkRestore(
-      await editArchive(await readArchive(packed), dir, before0200),
+      await editArchive(await readArchive(packed), dir, (m, files) => {
+        before0200(m, files);
+        before0181(m, files);
+      }),
       server,
       limits,
     );
