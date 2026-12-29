@@ -320,6 +320,7 @@ export const ai = (over: Partial<AiSettingsView> = {}): AiSettingsView => ({
     agents: [],
     local_servers: [],
   },
+  import_disclosure: null,
   ...over,
 });
 const aiOff = ai({
@@ -398,6 +399,11 @@ const aiRead =
 export const aiShows: Record<string, Show> = {
   "AI settings": aiShown(),
   "AI settings, off": aiShown({ [`GET ${AI}`]: ok(aiOff) }),
+  "AI settings, import matching off": aiShown({
+    [`GET ${AI}`]: ok(
+      ai({ features: { ...ai().features, import_matching: false } }),
+    ),
+  }),
   "AI settings, provider not reached": aiShown({
     [`GET ${AI}`]: ok(
       ai({

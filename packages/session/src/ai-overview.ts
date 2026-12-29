@@ -10,6 +10,7 @@ import {
   aiFeatureSends,
   aiFeatures,
   isAiSetupMode,
+  OPT_IN,
 } from "./ai.ts";
 import {
   DEFAULT_RECORDING_KEEP_DAYS,
@@ -36,6 +37,9 @@ export const aiOverviewCopy = perLanguage(() => ({
   unreachable: t("session.ai-overview.unreachable"),
   sends: (kinds: readonly string[]) =>
     t("session.ai-overview.sends", { format: andList(kinds) }),
+  /** What an opt-in feature would send, read before anyone turns it on. */
+  wouldSend: (kinds: readonly string[]) =>
+    t("session.ai-overview.wouldSend", { format: andList(kinds) }),
   sendsNothingOff: t("session.ai-overview.sendsNothingOff"),
   sendsNothingSite: t("session.ai-overview.sendsNothingSite"),
   sendsNothingUnavailable: t("session.ai-overview.sendsNothingUnavailable"),
@@ -130,6 +134,8 @@ export interface AiFeatureRow {
   editable: boolean;
   /** What it sends now, or why it sends nothing. */
   detail: string;
+  /** `detail` also says what turning the feature on would send, so show it with the site off too. */
+  beforeOn: boolean;
 }
 
 export function aiFeatureRows(view: AiSettingsView): AiFeatureRow[] {
@@ -138,18 +144,28 @@ export function aiFeatureRows(view: AiSettingsView): AiFeatureRow[] {
   return aiFeatures.map((feature) => {
     const on = view.features[feature];
     const sends = aiFeatureSends(view, feature);
+    const beforeOn = OPT_IN.has(feature) && !(siteOn && on);
+    const now = !siteOn
+      ? copy.sendsNothingSite
+      : !on
+        ? copy.sendsNothingOff
+        : sends.length > 0
+          ? copy.sends(sends)
+          : copy.sendsNothingUnavailable;
     return {
       feature,
       label: AI_FEATURES[feature].label,
       on: siteOn && on,
       editable: siteOn,
-      detail: !siteOn
-        ? copy.sendsNothingSite
-        : !on
-          ? copy.sendsNothingOff
-          : sends.length > 0
-            ? copy.sends(sends)
-            : copy.sendsNothingUnavailable,
+      detail: beforeOn
+        ? t("session.ai-overview.beforeOn", {
+            now,
+            wouldSend: copy.wouldSend(
+              AI_FEATURES[feature].sends.map(({ label }) => label),
+            ),
+          })
+        : now,
+      beforeOn,
     };
   });
 }

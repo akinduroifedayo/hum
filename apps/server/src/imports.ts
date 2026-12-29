@@ -38,6 +38,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import type { AiReceiptGateway } from "./ai.ts";
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
 import { bindAttachments } from "./import-attachment-bind.ts";
 import {
@@ -47,6 +48,7 @@ import {
   releaseAttachments,
   withAttachments,
 } from "./import-attachment-stage.ts";
+import { type ImportDecision, readProposalFiles } from "./import-decisions.ts";
 import {
   editsSince,
   historyAt,
@@ -87,6 +89,12 @@ import {
   type SiteRecord,
   type SiteRecords,
 } from "./import-plan.ts";
+import {
+  createImportProposals,
+  decisionsFor,
+  type ImportProposalsService,
+  writeDecisions,
+} from "./import-proposals.ts";
 import { type ReadSet, readRequest, readSources } from "./import-sources.ts";
 import {
   columnOf,
@@ -115,6 +123,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 export interface ImportsService {
   read: typeof readSources;
+  propose: ImportProposalsService["ask"];
   matches(site: string): ReturnType<typeof savedMatches>;
   editMatches(
     actor: string,
@@ -1188,9 +1197,23 @@ async function importingAt(
     : { error: "role_refused" };
 }
 
-export function createImportsService({ pool }: { pool: Pool }): ImportsService {
+export function createImportsService({
+  pool,
+  gateway = null,
+  limitMs,
+}: {
+  pool: Pool;
+  gateway?: AiReceiptGateway | null;
+  /** How long the AI may take to answer. */
+  limitMs?: number;
+}): ImportsService {
   return {
     read: readSources,
+    propose: createImportProposals({
+      pool,
+      gateway,
+      ...(limitMs && { limitMs }),
+    }).ask,
     matches: (site) => savedMatches(pool, site),
     editMatches: (actor, site, body) => editMatches(pool, actor, site, body),
     async preview(personId, siteId, body) {
@@ -1213,12 +1236,23 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
     async run(personId, siteId, body) {
       const file = await readRequest(body, true);
       if ("error" in file) return file;
-      const { id, digest, save } = body as Record<string, unknown>;
+      const { id, digest, save, proposals, proposal_files } = body as Record<
+        string,
+        unknown
+      >;
       if (
         typeof id !== "string" ||
         !UUID.test(id) ||
-        typeof digest !== "string"
+        typeof digest !== "string" ||
+        (proposals !== undefined &&
+          (typeof proposals !== "string" || !UUID.test(proposals)))
       )
+        return { error: "bad_request" };
+      const places =
+        proposal_files === undefined
+          ? undefined
+          : readProposalFiles(proposal_files, file.hashes.length);
+      if (places === null || (places && proposals === undefined))
         return { error: "bad_request" };
       const saves = readSaves(save, file.sources ?? []);
       if (!saves) return { error: "bad_request" };
@@ -1249,6 +1283,17 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
               return report ?? { error: "id_taken" };
             }
 
+            let decisions: ImportDecision[] | null = null;
+            if (proposals !== undefined) {
+              decisions = await decisionsFor(
+                tx,
+                siteId,
+                proposals,
+                file,
+                places,
+              );
+              if (!decisions) return { error: "proposals_mismatch" };
+            }
             const { mentions } = readPeople(file.files);
             if (mentions.length > 0)
               await lockPeople(tx, site.organisation_id, siteId, mentions);
@@ -1304,6 +1349,17 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
                     { site_id: siteId, organisation_id: site.organisation_id },
                     batchId,
                     files,
+                  );
+                }
+                if (proposals && decisions) {
+                  // A person decided these, so the trail names them, not the file.
+                  await setAuditContext(tx, { role, source: "person" });
+                  await writeDecisions(
+                    tx,
+                    siteId,
+                    proposals,
+                    batchId,
+                    decisions,
                   );
                 }
                 const report = await readReport(tx.client, siteId, batchId);

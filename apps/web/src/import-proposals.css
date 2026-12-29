@@ -1,0 +1,133 @@
+/* What the AI proposes in an import (#1486, DESIGN.md "Import"). It adds to
+   import.css, whose question card and tables these screens use. */
+
+.import-ai-reason {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.import-ai-reason bdi {
+  unicode-bidi: isolate;
+}
+.import-ai-waiting {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.import-ask > .import-note {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.import-ai.import-question > header {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-unit);
+}
+.import-ai-at {
+  flex: 1;
+  color: var(--text-secondary);
+}
+.import-ai > header .is-back > svg {
+  transform: rotate(180deg);
+}
+.import-ai > header > h2 {
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.import-ai-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.import-ai-values :is(th, td) {
+  height: 32px;
+  padding-inline: 0;
+}
+.import-ai-values td.import-file {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(.import-start-side, .import-whole) .form-panel > :is(p, ul) + p,
+.import-start-side .form-panel > p + :is(p, button) {
+  margin-block-start: var(--space-sm);
+}
+.form-panel.import-ai .import-question-body {
+  padding: var(--space-sm) 0 0;
+}
+.form-panel.import-ai > p:first-child {
+  margin-block-start: var(--space-lg);
+}
+.form-panel.import-ai h2 {
+  margin: var(--space-unit) 0 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.import-ai-hand {
+  display: grid;
+  width: 100%;
+  gap: var(--space-md);
+}
+.import-ask .import-question {
+  position: static;
+  width: 100%;
+  max-height: none;
+  box-shadow: none;
+}
+.import-page p.import-ai-last {
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.import-decide-lines {
+  min-height: 0;
+  overflow-y: auto;
+}
+.import-decide h3 {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg) 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+/* A question is the page here, with its three buttons in sight. */
+.import-narrow .import-ai-answers {
+  inset-block-end: calc(-1 * var(--space-lg));
+  display: grid;
+  background: var(--bg-ground);
+}
+@media (max-width: 767px) and (min-height: 600px) {
+  .import-ai-answers {
+    position: sticky;
+    z-index: 1;
+    inset-block-end: 0;
+  }
+  /* What takes focus stops above the three buttons. */
+  .sites-body:has(.import-ai-answers) {
+    scroll-padding-block-end: 200px;
+  }
+}
+@media (max-width: 767px) {
+  .form-panel .import-ai-answers {
+    display: grid;
+    margin-block-start: var(--space-sm);
+    padding-block: var(--space-sm);
+    background: var(--bg-sheet);
+  }
+  .import-ask .form-panel .import-ai-answers .hum-btn {
+    min-height: 44px;
+    margin-block: 0;
+  }
+  .import-ai .import-table.import-values th:nth-child(2) {
+    width: 56px;
+  }
+  .import-ai .import-table.import-values th:last-child {
+    width: 42%;
+  }
+}
