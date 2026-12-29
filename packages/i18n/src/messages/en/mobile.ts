@@ -5581,6 +5581,7 @@ export const mobile = {
   "mobile.agent-proposals.copy.wait.permit":
     "Waits for the permit or lockout check",
   "mobile.agent-proposals.copy.wait.approval": "Waits for approval",
+  "mobile.agent-proposals.copy.wait.newApproval": "Needs a new approval",
   "mobile.agent-proposals.copy.wait.signoff": "Waits for checklist sign-off",
   "mobile.agent-proposals.copy.wait.closeout": "Waits for close-out",
   "mobile.agent-proposals.copy.wait.schedule": "Needs a day and shift",

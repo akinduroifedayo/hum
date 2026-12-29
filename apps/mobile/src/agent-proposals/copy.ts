@@ -46,6 +46,7 @@ export const moveCopy: Readonly<Record<string, string>> = {
 export const waitCopy = {
   permit: t("mobile.agent-proposals.copy.wait.permit"),
   approval: t("mobile.agent-proposals.copy.wait.approval"),
+  newApproval: t("mobile.agent-proposals.copy.wait.newApproval"),
   signoff: t("mobile.agent-proposals.copy.wait.signoff"),
   closeout: t("mobile.agent-proposals.copy.wait.closeout"),
   schedule: t("mobile.agent-proposals.copy.wait.schedule"),

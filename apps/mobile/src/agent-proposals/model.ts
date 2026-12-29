@@ -660,8 +660,9 @@ function moveWait(code: string): string | null {
     case "work_order_permit_not_met":
       return waitCopy.permit;
     case "work_order_waiting_approval":
-    case "work_order_approval_rejected":
       return waitCopy.approval;
+    case "work_order_approval_rejected":
+      return waitCopy.newApproval;
     case "checklist_not_signed":
       return waitCopy.signoff;
     case "work_order_closeout_no_checklist":

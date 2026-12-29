@@ -11,9 +11,15 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import {
+  AccessibilityInfo,
+  type HostInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Note, TextButton } from "../auth/ui";
 import { PhoneHoldUndoBar } from "../work-orders/HoldSection";
+import type { RevealUndo } from "../work-orders/undo-visibility.ts";
 import type { ProposalsAnswer } from "./api.ts";
 import { blockCopy, decisionCopy } from "./copy.ts";
 import {
@@ -237,6 +243,7 @@ export function RecordProposals({
   code,
   timeZone,
   lists,
+  prepareUndo,
   revealProposalId,
   onReveal,
   onOpenWorkOrder,
@@ -250,6 +257,7 @@ export function RecordProposals({
   code: string;
   timeZone: string;
   lists: EditLists;
+  prepareUndo?: (() => RevealUndo) | undefined;
   revealProposalId?: string;
   onReveal?: (y: number) => void;
   onOpenWorkOrder?: (id: string) => void;
@@ -295,10 +303,32 @@ export function RecordProposals({
   const [refused, setRefused] = useState<{ id: string; line: string } | null>(
     null,
   );
-  const [undo, setUndo] = useState<{
+  const bar = useRef<HostInstance>(null);
+  const [pendingUndo, setUndo] = useState<{
+    stay: Stay;
+    expires: number;
+    reveal: RevealUndo | undefined;
     view: AgentProposalView;
     text: string;
   } | null>(null);
+  // A sync can close or reopen this choice before its local timer fires.
+  const undo =
+    pendingUndo?.stay === stay &&
+    pendingUndo.expires > Date.now() &&
+    cards.some(
+      (v) =>
+        v.id === pendingUndo.view.id &&
+        !v.final &&
+        v.undo_until === pendingUndo.view.undo_until,
+    )
+      ? pendingUndo
+      : null;
+  useEffect(() => {
+    if (pendingUndo && !undo) setUndo(null);
+  }, [pendingUndo, undo]);
+  const revealedUndo = useRef<RevealUndo | undefined>(undefined);
+  const activeUndo = useRef(undo);
+  activeUndo.current = undo;
   /** A choice or Undo that didn't go through, for a page with no toast. */
   const [missed, setMissed] = useState<string | null>(null);
   const here = useRef(true);
@@ -486,6 +516,7 @@ export function RecordProposals({
     outcome: DecisionOutcome,
     text: string,
     from: Stay,
+    reveal?: RevealUndo,
   ) => {
     setRefused((was) =>
       outcome.kind === "refused"
@@ -515,12 +546,27 @@ export function RecordProposals({
                 },
               },
             });
-          else if (here.current) {
-            setUndo({ view, text });
-            later(UNDO_MS, () =>
-              setUndo((was) => (was?.view.id === view.id ? null : was)),
-            );
-          } else onMessage?.(text);
+          else if (!here.current) onMessage?.(text);
+          else if (
+            page.current.stay === from &&
+            shown.current.some((v) => v.id === view.id && v.state === "waiting")
+          ) {
+            const now = Date.now();
+            const expires = Math.min(now + UNDO_MS, Date.parse(until));
+            if (expires > now) {
+              const next = {
+                view: outcome.view,
+                text,
+                stay: from,
+                expires,
+                reveal,
+              };
+              setUndo(next);
+              later(expires - now, () =>
+                setUndo((was) => (was === next ? null : was)),
+              );
+            }
+          }
         }
         const after = refreshAfterUndo(outcome.view, Date.now());
         later(after ?? 0, () => {
@@ -619,9 +665,25 @@ export function RecordProposals({
     mark(view.id, "waiting");
     reopen(view.id);
     start(view.id);
+    const revealUndo = prepareUndo?.();
     const answer = await stay.api.confirm(view.id, confirmBody(view, pick));
     deciding.current.delete(view.id);
     setBusy((was) => (was === view.id ? null : was));
+    if (!toast && answer.kind === "ok") {
+      const result = answer.value.proposal;
+      // A sync can already have brought back a newer card after Undo.
+      const current = shown.current.find((v) => v.id === view.id);
+      if (
+        result.id !== view.id ||
+        result.kind !== view.kind ||
+        result.record?.id !== view.record?.id ||
+        (current?.comment?.decision_version ?? 0) >
+          (result.comment?.decision_version ?? 0)
+      ) {
+        reload();
+        return;
+      }
+    }
     if (cameLate(view, answer, stay, unsettled)) return;
     const outcome = decisionOutcome(answer, timeZone);
     settle(
@@ -631,6 +693,13 @@ export function RecordProposals({
         ? approvedToast(view, pick, outcome.created.code)
         : confirmedToast(view, pick),
       stay,
+      outcome.kind === "done" &&
+        !outcome.view.final &&
+        (outcome.view.state === "confirmed" ||
+          outcome.view.state === "edited") &&
+        page.current.line === line
+        ? revealUndo
+        : undefined,
     );
   };
   const reject = async (
@@ -682,12 +751,37 @@ export function RecordProposals({
   if (cards.length === 0 && !failed && !undo && !missed && !unsure.length)
     return null;
   const undoBar = undo ? (
-    <PhoneHoldUndoBar
-      text={undo.text}
-      undoLabel={decisionCopy.undo}
-      onUndo={() => void undoNow(undo.view)}
-      onDismiss={() => setUndo(null)}
-    />
+    <View
+      ref={bar}
+      collapsable={false}
+      onLayout={() => {
+        const node = bar.current;
+        if (
+          !node ||
+          !undo.reveal ||
+          !prepareUndo ||
+          revealedUndo.current === undo.reveal
+        )
+          return;
+        revealedUndo.current = undo.reveal;
+        undo.reveal(
+          node,
+          () =>
+            here.current &&
+            bar.current === node &&
+            activeUndo.current === undo &&
+            page.current.line === line &&
+            Date.now() < undo.expires,
+        );
+      }}
+    >
+      <PhoneHoldUndoBar
+        text={undo.text}
+        undoLabel={decisionCopy.undo}
+        onUndo={() => void undoNow(undo.view)}
+        onDismiss={() => setUndo(null)}
+      />
+    </View>
   ) : null;
   return (
     <View
@@ -701,7 +795,6 @@ export function RecordProposals({
           : undefined
       }
     >
-      {cards.some((view) => view.id === undo?.view.id) ? null : undoBar}
       {missed ? <Note tone="neutral" icon="alert" body={missed} /> : null}
       {unsure.map((view) => (
         <Note

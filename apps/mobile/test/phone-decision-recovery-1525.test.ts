@@ -6,6 +6,7 @@ import {
   parseAgentProposalView,
   UNDO_MS,
 } from "@hum/session";
+import { prepareUndoReveal } from "../src/work-orders/undo-visibility.ts";
 import { NOW } from "./inbox-1352.ts";
 import {
   button,
@@ -16,6 +17,7 @@ import {
   write,
 } from "./inbox-screen.ts";
 import { change, proposalPage } from "./proposals-1352.ts";
+import { frame } from "./yoga-style.ts";
 
 // A choice whose answer was lost (#1525), on the shipped page with its shipped
 // reads. Hum's list leaves out a proposal once it is decided, so the page must
@@ -206,6 +208,7 @@ function open(
   hum: ReturnType<typeof session>,
   target: ProposalTarget = "work_order",
   id = "wo-1",
+  sheet?: { platform: "ios" | "android"; props: object },
 ) {
   let synced = 1;
   const proposals = {
@@ -224,12 +227,15 @@ function open(
     code: "WO-1042",
     covered: false,
     proposals,
+    ...sheet?.props,
   };
   const page = proposalPage(
     "../test/record-proposals-page.tsx",
     "RecordProposalsPage",
     {},
     props,
+    sheet?.platform,
+    sheet ? 402 : 390,
   );
   const show = async () => {
     page.show();
@@ -267,6 +273,177 @@ describe("a choice whose answer was lost", () => {
     mock.timers.reset();
     mock.timers.enable({ apis: ["Date", "setTimeout"], now: new Date(NOW) });
   });
+  /** A 402 × 874 sheet with 144 points outside the scroll view and a pinned bar. */
+  const sheet = async (
+    kind = "comment",
+    platform: "ios" | "android" = "ios",
+  ) => {
+    const view = made(kind);
+    const hum = session({ [HERE]: [made("change", { id: "first" }), view] });
+    const content = { current: null };
+    const viewport = {
+      offset: 0,
+      height: 874 - 144,
+      clear: 88,
+      interaction: 0,
+    };
+    const scrolls: number[] = [];
+    const frames: (() => void)[] = [];
+    const scroll = {
+      current: {
+        getInnerViewRef: () => content.current,
+        scrollTo: ({ y, animated }: { y: number; animated: boolean }) => {
+          assert.equal(animated, false);
+          viewport.offset = y;
+          scrolls.push(y);
+        },
+      },
+    };
+    const page = open(hum, "work_order", "wo-1", {
+      platform,
+      props: {
+        toast: undefined,
+        content,
+        prepareUndo: () =>
+          prepareUndoReveal(scroll, viewport, true, (run) => frames.push(run)),
+      },
+    });
+    await page.show();
+    const confirm = pressable(page.drawn())
+      .filter((p) => p.props.label === "Confirm")
+      .at(-1);
+    assert.ok(confirm);
+    viewport.offset = frame(confirm.node).y - 12;
+    tap(confirm);
+    const layout = () => {
+      for (const run of frames.splice(0)) run();
+    };
+    return { view, hum, page, viewport, scrolls, layout };
+  };
+
+  for (const platform of ["ios", "android"] as const)
+    for (const kind of ["comment", "comment_edit"])
+      it(`reveals the second ${kind}'s Undo after layout on ${platform}`, async () => {
+        const { view, hum, page, viewport, scrolls, layout } = await sheet(
+          kind,
+          platform,
+        );
+        hum.answer("confirm", ok(undoing(view)));
+        await page.show();
+        const undo = frame(button(page.drawn(), "Undo").node);
+        assert.ok(undo.y + undo.height < viewport.offset);
+        layout();
+        assert.ok(undo.y >= viewport.offset);
+        assert.ok(
+          undo.y + undo.height <=
+            viewport.offset + viewport.height - viewport.clear,
+        );
+        assert.equal(scrolls.length, 1);
+        const before = viewport.offset;
+        await page.show();
+        layout();
+        assert.equal(viewport.offset, before);
+        assert.equal(scrolls.length, 1);
+        page.press("Undo");
+        assert.deepEqual(hum.calls, ["confirm", "undo"]);
+        hum.answer("undo", ok(view));
+        never(await page.show(), /^\[Undo/);
+      });
+
+  it("leaves visible Undo alone and respects a touch before the frame", async () => {
+    for (const touched of [false, true]) {
+      const { view, hum, page, viewport, scrolls, layout } = await sheet();
+      hum.answer("confirm", ok(undoing(view)));
+      await page.show();
+      if (touched) viewport.interaction++;
+      else viewport.offset = frame(button(page.drawn(), "Undo").node).y - 100;
+      layout();
+      assert.deepEqual(scrolls, []);
+    }
+  });
+
+  it("never scrolls for a lost, stale, wrong or expired answer or a later read", async () => {
+    for (const why of ["lost", "stale", "wrong", "expired", "left"]) {
+      const { view, hum, page, scrolls, layout } = await sheet();
+      if (why === "left") page.props.id = "wo-2";
+      await page.show();
+      hum.answer(
+        "confirm",
+        why === "lost"
+          ? lost
+          : why === "stale"
+            ? refused("proposal_changed", { proposal: view })
+            : ok({
+                ...undoing(view),
+                ...(why === "wrong" ? { id: "first" } : {}),
+                ...(why === "expired" ? { undo_until: at(-1) } : {}),
+              }),
+      );
+      never(await page.show(), /^\[Undo/);
+      if (why === "lost") {
+        page.synced();
+        await page.show();
+        hum.answer("detail", ok(undoing(view)));
+        never(await page.show(), /^\[Undo/);
+      }
+      layout();
+      assert.deepEqual(scrolls, [], why);
+    }
+  });
+
+  it("leaves a newer card in place when an old success arrives after Undo", async () => {
+    const { view, hum, page, scrolls, layout } = await sheet();
+    hum.lists[HERE] = [
+      { ...view, comment: { ...comment, decision_version: 2 } },
+    ];
+    page.synced();
+    await page.show();
+    hum.answer(
+      "confirm",
+      ok({ ...undoing(view), comment: { ...comment, decision_version: 1 } }),
+    );
+    const shown = await page.show();
+    has(shown, "[Confirm]");
+    never(shown, /^\[Undo/);
+    layout();
+    assert.deepEqual(scrolls, []);
+  });
+
+  it("doesn't follow a dismissed bar, a different session or a covered page", async () => {
+    for (const why of ["dismiss", "session", "cover"]) {
+      const { view, hum, page, scrolls, layout } = await sheet();
+      hum.answer("confirm", ok(undoing(view)));
+      has(await page.show(), "[Undo]");
+      if (why === "dismiss") page.press("Dismiss");
+      if (why === "session")
+        page.props.proposals.api = session({ [HERE]: [] }).api;
+      if (why === "cover") page.props.covered = true;
+      never(await page.show(), /^\[Undo/);
+      layout();
+      assert.deepEqual(scrolls, []);
+    }
+  });
+
+  it("uses only the remaining Undo time even if layout comes late", async () => {
+    for (const ms of [1500, UNDO_MS + 1000]) {
+      const { view, hum, page, scrolls, layout } = await sheet();
+      hum.answer(
+        "confirm",
+        ok({
+          ...undoing(view),
+          undo_until: new Date(Date.now() + ms).toISOString(),
+        }),
+      );
+      await page.show();
+      mock.timers.tick(Math.min(ms, UNDO_MS) - 1);
+      has(await page.show(), "[Undo]");
+      mock.timers.tick(1);
+      layout();
+      never(await page.show(), /^\[Undo/);
+      assert.deepEqual(scrolls, []);
+    }
+  });
+
   /** Confirm, whose answer is lost once a sync's list has left the proposal out. */
   const loses = async (view = made("change")) => {
     const hum = session({ [HERE]: [view] });

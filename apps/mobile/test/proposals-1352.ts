@@ -230,6 +230,8 @@ export function proposalPage(
   name: string,
   api: Record<string, unknown>,
   props: Record<string, unknown>,
+  platform: "ios" | "android" = "ios",
+  width = 390,
 ) {
   const colors = humTheme.light;
   const told: { text: string; action?: { onPress: () => void } }[] = [];
@@ -244,9 +246,9 @@ export function proposalPage(
   };
   const mounted = mount(
     {
-      platform: "ios",
+      platform,
       fontScale: 1,
-      width: 390,
+      width,
       sync: { kind: "synced", ago: "just-now" },
       mayBeEmpty: true,
     },
@@ -255,12 +257,12 @@ export function proposalPage(
     {
       ...stands,
       useShell: () => ({
-        platform: "ios",
+        platform,
         scheme: "light",
         fontScale: 1,
         motion: { pressScale: 0.97 },
         colors,
-        type: phoneType.ios,
+        type: phoneType[platform],
       }),
     },
     files,

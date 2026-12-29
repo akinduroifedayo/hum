@@ -9,6 +9,7 @@ import {
 } from "@hum/session";
 import {
   confirmBody,
+  moveBlock,
   type ProposalPick,
   queueRowView,
 } from "../src/agent-proposals/model.ts";
@@ -306,7 +307,7 @@ describe("a proposed status move", () => {
         "[Confirm, off]",
         "[Edit]",
         "[Reject]",
-        "Waits for approval",
+        "Needs a new approval",
       ],
     ],
     [
@@ -653,6 +654,20 @@ describe("deciding on the work order", () => {
       await page.settle();
       assert.deepEqual(sent, [[view.id, { seen: view.seen }]]);
       assert.equal(page.told[0]?.text, text);
+    }
+  });
+
+  it("distinguishes rejected approval from waiting even without a returned decision", () => {
+    const rejected = start(
+      {},
+      { blocked: "Rejected.", blocked_code: "work_order_approval_rejected" },
+    );
+    assert.equal(moveBlock(rejected)?.wait, "Needs a new approval");
+    for (const platform of platforms) {
+      const shown = lines(rejected, {}, { platform });
+      assert.ok(shown.includes("Needs a new approval"));
+      assert.ok(shown.includes("[Confirm, off]"));
+      assert.ok(!shown.includes("Waits for approval"));
     }
   });
 

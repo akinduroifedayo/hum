@@ -392,6 +392,7 @@ import type {
 } from "./store.ts";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import type { StartResult, StopResult, TimerStop, TodayList } from "./today.ts";
+import { prepareUndoReveal } from "./undo-visibility.ts";
 import { useRejectionSight } from "./useRejectionSight";
 import {
   useWorkIndex,
@@ -1022,7 +1023,13 @@ function WorkOrderPage({
   const openingStep = useRef(initialStep);
   const groupY = useRef(new Map<string, number>());
   const stepY = useRef(new Map<string, number>());
-  const view = useRef({ height: 0, offset: 0, clear: 0, codeBottom: Infinity });
+  const view = useRef({
+    height: 0,
+    offset: 0,
+    clear: 0,
+    interaction: 0,
+    codeBottom: Infinity,
+  });
   /** Where the record was read to, so Back from Activity returns there. */
   const [pageOffset, setPageOffset] = useState(offset);
   /** Scrolls a message in the attachments section fully clear of the pinned bar. */
@@ -1085,6 +1092,10 @@ function WorkOrderPage({
     ),
   });
   const over = similar.recordOpen ? null : purchaseWindow;
+  const readingOrder = step.kind === "page" && !similar.open && !over;
+  useEffect(() => {
+    if (!readingOrder) view.current.interaction++;
+  }, [readingOrder]);
   const events = data.eventsOf(order.id);
   const agentProposals = useWorkOrderProposals(
     data.proposals,
@@ -1959,6 +1970,11 @@ function WorkOrderPage({
         <WorkOrderProposals
           proposals={data.proposals}
           state={agentProposals}
+          prepareUndo={
+            readingOrder
+              ? () => prepareUndoReveal(scroll, view.current, reduceMotion)
+              : undefined
+          }
           onMessage={onMessage}
           code={code}
           timeZone={data.timeZone}
@@ -2481,7 +2497,7 @@ function WorkOrderPage({
   const rejected = order.approval?.state === "rejected" ? order.approval : null;
   const sight = useRejectionSight(
     scroll,
-    step.kind === "page" && !similar.open && !over,
+    readingOrder,
     order.id,
     rejected?.id,
     rejected?.started_before ?? false,
@@ -2834,7 +2850,10 @@ function WorkOrderPage({
                 maintainVisibleContentPosition={
                   !showingActivity ? { minIndexForVisible: 0 } : undefined
                 }
-                onTouchStart={pickList.stop}
+                onTouchStart={() => {
+                  view.current.interaction++;
+                  pickList.stop();
+                }}
                 onScrollBeginDrag={sight.drag}
                 onScrollEndDrag={sight.release}
                 onMomentumScrollBegin={sight.momentum}
