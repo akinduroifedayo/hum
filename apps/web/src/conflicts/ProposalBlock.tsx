@@ -118,6 +118,7 @@ const SOURCE_ICONS: Record<AgentProposalSource["kind"], IconId> = {
 /** Reveal the warning and the buttons together. The pushed Inbox header
  * covers part of the scroller. The work order header sits outside it. */
 function revealRetry(actions: HTMLElement) {
+  // i18n-ignore: CSS selectors for the two proposal scroll containers.
   const pane = actions.closest(".inbox-sheet, .wo-body");
   const warning = actions.parentElement?.querySelector(".inbox-problem");
   const buttons = actions.querySelectorAll("button");
