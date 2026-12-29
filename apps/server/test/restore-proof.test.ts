@@ -44,6 +44,8 @@ import {
   inCopy,
   problemsAfter,
 } from "./restore-proof/faults.ts";
+import { reportEvidence } from "./restore-proof/import-ask.ts";
+import { mockProvider, seedLoom } from "./restore-proof/loom.ts";
 import {
   seedOldWork,
   verifyOldWork,
@@ -134,6 +136,12 @@ const MID_SEND = `(SELECT id FROM mail_delivery
 
 // `$id` is the record a fault changed; every line the comparison may say is listed.
 const FAULTS: [name: string, sql: string, problems: string[]][] = [
+  [
+    "a hierarchy decision attributed to another column",
+    `UPDATE import_proposal_decision SET proposed='{"column":"f3s1c2"}',used='{"column":"f3s1c2"}'
+     WHERE about='parents' AND target='f3s1' RETURNING id`,
+    ["import_proposal_decision id=$id: proposed, used"],
+  ],
   [
     "history detached from its imported order",
     `UPDATE work_order_import SET work_order_id=gen_random_uuid()
@@ -308,6 +316,7 @@ const FAULTS: [name: string, sql: string, problems: string[]][] = [
 describe("an invented plant, exported and restored", () => {
   let dir = "";
   let week: FirstWeek;
+  let checkReplay: (pool: pg.Pool) => Promise<void>;
   let h: Awaited<ReturnType<typeof startSyncHarness>>;
   let target: Awaited<ReturnType<typeof restoreDatabase>>;
   /** The receiving install's event readers, as they were before the restore. */
@@ -338,7 +347,29 @@ describe("an invented plant, exported and restored", () => {
     await seedPlant(h);
     const verifyProposals = await seedProposals(h, model);
     const walk = await seedOldWork(h);
-    const verifySix = await seedSix(h);
+    const { verify: verifySix, ask } = await seedSix(h);
+    const source = mockProvider();
+    const loom = await seedLoom(h, source);
+    await loom.verify(h.appPool);
+    const evidence = await reportEvidence(h.appPool);
+    assert.equal(evidence.length, 26);
+    const restored = mockProvider();
+    const quiet = () => {
+      assert.equal(model.requests.length, 1);
+      assert.equal(source.sent.length, 1);
+      assert.equal(restored.sent.length, 0);
+      ask.quiet();
+    };
+    quiet();
+    checkReplay = async (pool) => {
+      quiet();
+      await loom.replay(pool, PASSWORD, restored.ai);
+      quiet();
+      await ask.replay(pool, PASSWORD, restored);
+      assert.deepEqual(await reportEvidence(pool), evidence);
+      assert.equal(source.sent.length, 1);
+      assert.equal(model.requests.length, 1);
+    };
     await verifyProposals(h.appPool);
     await verifyOldWork(h.appPool, walk);
     await verifySix(h.appPool);
@@ -380,6 +411,9 @@ describe("an invented plant, exported and restored", () => {
     await verifyProposals(target.app);
     await verifyOldWork(target.app, walk);
     await verifySix(target.app);
+    await loom.verify(target.app);
+    assert.deepEqual(await reportEvidence(target.app), evidence);
+    quiet();
     assert.deepEqual(
       (
         await target.app.query(
@@ -419,6 +453,16 @@ describe("an invented plant, exported and restored", () => {
     });
 
   it("still matches after the faults", matches);
+
+  it("replays proposals and imports silently and sends only a freshly requested Summary", () =>
+    inCopy(target, async (_, connectionString) => {
+      const pool = new pg.Pool({ connectionString });
+      try {
+        await checkReplay(pool);
+      } finally {
+        await pool.end();
+      }
+    }));
 
   it("keeps the first Admin's hidden progress and next step after sign-in", async () => {
     await inCopy(target, async (_, connectionString) => {
@@ -873,6 +917,7 @@ describe("an invented plant, exported and restored", () => {
       "later",
       "later",
       "ready",
+      "ready", // Loom shed
     ]);
     assert.deepEqual(
       restored.map((plan) => [

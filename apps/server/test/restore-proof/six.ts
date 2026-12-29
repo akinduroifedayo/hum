@@ -5,6 +5,7 @@ import { refusalOf } from "../answers.ts";
 import { csv, idIn, importRunner, upload } from "../import-runner.ts";
 import { files } from "../import-six-kinds.ts";
 import type { SyncHarness } from "../sync-harness.ts";
+import { askSix } from "./import-ask.ts";
 
 const keys = {
   asset: "A",
@@ -41,7 +42,8 @@ export async function seedSix(h: SyncHarness) {
  (SELECT count(*) FROM mail_delivery) AS deliveries`)
     ).rows;
   const quiet = await noise();
-  const first = await api.load(...files(false));
+  const ask = await askSix(h, site, files(false));
+  const { first } = ask;
   assert.equal(first.counts.new, 15);
   const id = (key: string) => idIn(first, key);
   await withActor(h.pool, h.admin, (tx) =>
@@ -120,7 +122,8 @@ export async function seedSix(h: SyncHarness) {
     { digest: version.digest },
   );
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
-  return async (pool: Pool) => {
+  const verify = async (pool: Pool) => {
+    ask.quiet();
     const read = async (text: string, ...values: unknown[]) =>
       (await pool.query({ text, values, rowMode: "array" })).rows;
     assert.deepEqual(
@@ -202,4 +205,5 @@ export async function seedSix(h: SyncHarness) {
       [[id("A1"), 14, version.id, h.admin, true]],
     );
   };
+  return { verify, ask };
 }

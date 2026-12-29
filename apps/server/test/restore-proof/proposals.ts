@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { parseImportPreview, parseImportReport } from "@hum/session";
+import {
+  parseImportPreview,
+  parseImportReport,
+  saidToSend,
+} from "@hum/session";
 import type pg from "pg";
 import { createAiService, parseAiConfig } from "../../src/ai.ts";
 import type { StoredFile } from "../../src/import-decisions.ts";
@@ -83,6 +87,7 @@ export async function seedProposals(
   const set = randomUUID();
   const request = {
     id: set,
+    sends: saidToSend("import_matching"),
     disclosure: await disclosureAt(h.appPool, model.ai.config, person, site),
     files: [await asked(omitted), await asked(retained)],
   };
