@@ -4,6 +4,7 @@ import type {
   AutomationRuleRun,
   AutomationRulesError,
   AutomationRulesView,
+  RuleDraftError,
   Site,
   UnavailableRule,
 } from "@hum/session";
@@ -18,13 +19,15 @@ import {
 } from "react";
 import { MenuItem } from "@/menu.tsx";
 import { AiSwitch } from "../ai/AiSettingsPage.tsx";
-import type { Result } from "../api-call.ts";
+import type { Failure, Result } from "../api-call.ts";
 import { RowMore } from "../asset-types/RowMore.tsx";
 import { Modal, Primary, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { SheetNote } from "../auth/Field.tsx";
+import { lostRuleAccess } from "../automation-rule-draft-model.ts";
 import {
   type AutomationRulesApi,
   createAutomationRulesApi,
+  type DraftRefused,
   type RulesRefused,
 } from "../automation-rules-api.ts";
 import {
@@ -98,6 +101,8 @@ export function AutomationRulesPage({
   const [said, setSaid] = useState("");
   const [editing, setEditing] = useState<{
     rule: AutomationRule | null;
+    /** Opened from `Describe a rule`. */
+    describing?: boolean;
   } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -115,7 +120,9 @@ export function AutomationRulesPage({
   const landing = useRef<{ more: string | null } | null>(null);
   const linked = useRef(initialRule);
   /** The rule whose page just closed; null when it was a new one. */
-  const closed = useRef<{ id: string | null } | null>(null);
+  const closed = useRef<{ id: string | null; describing: boolean } | null>(
+    null,
+  );
   const live = useRef(true);
   /** Counts calls, so a slower, older answer never replaces a newer list. */
   const asked = useRef(0);
@@ -123,39 +130,43 @@ export function AutomationRulesPage({
   const mayBuild = access.builds && !refused;
 
   const lostRole = useCallback(
-    (error: RulesRefused) => {
-      if (error.error === "role_refused") setRefused(true);
-      if (
-        error.error === "role_refused" ||
-        (error.error === "server_error" && error.status === 401)
-      )
-        onRefused();
+    (error: DraftRefused) => {
+      if (!live.current || !lostRuleAccess(error)) return;
+      ++asked.current;
+      setRefused(true);
+      setEditing(null);
+      setLeaving(false);
+      setDirty(false);
+      if (error.error !== "role_refused") setView(null);
+      onRefused();
     },
     [onRefused],
   );
 
   const ask = useCallback(
-    async (
-      call: Promise<Result<AutomationRulesView, AutomationRulesError>>,
-    ): Promise<{ view: AutomationRulesView } | { refused: RulesRefused }> => {
+    async <E extends AutomationRulesError | RuleDraftError>(
+      call: Promise<Result<AutomationRulesView, E>>,
+      siteOnly = false,
+    ): Promise<{ view: AutomationRulesView } | { refused: Failure<E> }> => {
       const mine = ++asked.current;
       const answer = await call;
-      if (!live.current) return { refused: { error: "no_connection" } };
+      if (!live.current || mine !== asked.current)
+        return { refused: { error: "no_connection" } };
       if (!answer.ok) {
-        lostRole(answer.error);
+        // A missing individual rule doesn't mean the site was lost.
+        if (siteOnly || answer.error.error !== "not_found")
+          lostRole(answer.error);
         return { refused: answer.error };
       }
-      if (mine === asked.current) {
-        setView((was) => latestView(was, answer.value));
-        setFailed(false);
-      }
+      setView((was) => latestView(was, answer.value));
+      setFailed(false);
       return { view: answer.value };
     },
     [lostRole],
   );
 
   const reload = useCallback(async () => {
-    const answer = await ask(api.list(site.id));
+    const answer = await ask(api.list(site.id), true);
     return "view" in answer ? answer.view : null;
   }, [ask, api, site.id]);
   const load = useCallback(async () => {
@@ -176,7 +187,7 @@ export function AutomationRulesPage({
     else setProblem(t("web.automationRules.ruleGone"));
   }, [reload]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     live.current = true;
     return () => {
       live.current = false;
@@ -290,13 +301,13 @@ export function AutomationRulesPage({
     target?.scrollIntoView({ block: "nearest" });
   }, [dialog, id, view]);
 
-  const open = (rule: AutomationRule | null) => {
+  const open = (rule: AutomationRule | null, describing = false) => {
     setProblem(null);
     setSaid("");
-    setEditing({ rule });
+    setEditing({ rule, describing });
   };
   const close = (rule: string | null) => {
-    closed.current = { id: rule };
+    closed.current = { id: rule, describing: !!editing?.describing };
     setLeaving(false);
     setDirty(false);
     setEditing(null);
@@ -309,10 +320,15 @@ export function AutomationRulesPage({
   };
   useLayoutEffect(() => {
     if (editing || !closed.current) return;
-    const { id: rule } = closed.current;
+    const { id: rule, describing } = closed.current;
     closed.current = null;
     (
-      document.getElementById(rule ? `${id}-${rule}-name` : `${id}-add`) ??
+      document.getElementById(
+        rule
+          ? `${id}-${rule}-name`
+          : `${id}-${describing ? "describe" : "add"}`,
+      ) ??
+      document.getElementById(`${id}-add`) ??
       pageHeading()
     )?.focus();
   }, [editing, id]);
@@ -325,18 +341,37 @@ export function AutomationRulesPage({
   const choices = view?.choices;
   const restored = restoredText(rules);
   const editor = editing && mayBuild && choices ? editing : null;
-  const editorTitle = editor?.rule?.name ?? t("web.automationRules.newTitle");
-  const addButton = (label: string) => (
-    <button
-      id={`${id}-add`}
-      type="button"
-      className="hum-btn hum-btn--primary"
-      disabled={locked || !choices}
-      onClick={() => open(null)}
-    >
-      <Icon id="plus" size={16} />
-      {label}
-    </button>
+  const editorTitle =
+    editor?.rule?.name ??
+    (editor?.describing
+      ? t("web.ruleDraft.describe")
+      : t("web.automationRules.newTitle"));
+  const starts = (label: string) => (
+    <>
+      {view?.can_describe ? (
+        <button
+          id={`${id}-describe`}
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={locked || !choices}
+          onClick={() => open(null, true)}
+        >
+          <Icon id="sparkles" size={14} />
+          {t("web.ruleDraft.describe")}
+          <span className="sr-only">{t("web.ruleDraft.withAi")}</span>
+        </button>
+      ) : null}
+      <button
+        id={`${id}-add`}
+        type="button"
+        className="hum-btn hum-btn--primary"
+        disabled={locked || !choices}
+        onClick={() => open(null)}
+      >
+        <Icon id="plus" size={16} />
+        {label}
+      </button>
+    </>
   );
 
   return (
@@ -412,6 +447,7 @@ export function AutomationRulesPage({
         {editor && choices ? (
           <RuleEditor
             rule={editor.rule}
+            describing={!!editor.describing}
             title={editorTitle}
             choices={choices}
             site={site}
@@ -421,7 +457,8 @@ export function AutomationRulesPage({
             ask={ask}
             reload={reload}
             notify={notify}
-            onRule={(rule) => setEditing({ rule })}
+            onRefused={lostRole}
+            onRule={(rule) => setEditing({ ...editor, rule })}
             onDirty={setDirty}
             onLeave={leave}
             onDone={() => close(editor.rule?.id ?? null)}
@@ -499,7 +536,7 @@ export function AutomationRulesPage({
                     body={t("web.automationRules.noneHelp")}
                     actions={
                       mayBuild
-                        ? addButton(t("web.automationRules.addFirst"))
+                        ? starts(t("web.automationRules.addFirst"))
                         : null
                     }
                   />
@@ -510,9 +547,11 @@ export function AutomationRulesPage({
                         <h2>{t("web.automationRules.list")}</h2>
                         <p>{t("web.automationRules.listHelp")}</p>
                       </div>
-                      {mayBuild
-                        ? addButton(t("web.automationRules.add"))
-                        : null}
+                      {mayBuild ? (
+                        <span className="automation-starts">
+                          {starts(t("web.automationRules.add"))}
+                        </span>
+                      ) : null}
                     </div>
                     <ol className="reason-list">
                       {rules.map((rule, index) =>
@@ -597,7 +636,7 @@ export function AutomationRulesPage({
           api={api}
           onOpen={onOpenRecord}
           onRefused={(refusal) => {
-            lostRole(refusal);
+            if (refusal.error !== "not_found") lostRole(refusal);
             closeDialog(dialog.rule.id);
             void explain(refusal);
           }}

@@ -39,6 +39,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "agent_grant",
     "approval_rule",
     "automation_rule",
+    "automation_rule_draft_decision",
     "automation_rule_run",
     "backlog_insight_dismissal",
     "backlog_view",

@@ -635,12 +635,17 @@ export function shownRuns(
   return { runs, more: next ? "page" : null };
 }
 
-/** A change answers without the choices, so the ones last read stay. */
+/** A change answers without the choices, or whether a rule can be described, so what was last read stays. */
 export function latestView(
   was: AutomationRulesView | null,
   now: AutomationRulesView,
 ): AutomationRulesView {
-  return { ...now, choices: now.choices ?? was?.choices };
+  if (now.choices) return now;
+  return {
+    ...now,
+    choices: was?.choices,
+    ...(was?.can_describe ? { can_describe: true as const } : {}),
+  };
 }
 
 /** Insert unreadable rows at their original places for movement and focus. */

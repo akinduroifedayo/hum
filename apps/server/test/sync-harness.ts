@@ -26,12 +26,17 @@ import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type pg from "pg";
 import { createAgentProposalsService } from "../src/agent-proposals.ts";
 import { createAgentsService } from "../src/agents.ts";
-import { type AiConfig, createAiGateway } from "../src/ai.ts";
+import { type AiConfig, createAiGateway, createAiService } from "../src/ai.ts";
+import { createAiAcceptance } from "../src/ai-acceptance.ts";
 import { createApp } from "../src/app.ts";
 import { createAskService } from "../src/ask.ts";
 import { createAssetsService } from "../src/assets.ts";
 import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
+import {
+  createRuleDraftProofs,
+  createRuleDrafts,
+} from "../src/automation-draft.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
 import { createBacklogService } from "../src/backlog.ts";
 import { createBacklogViewsService } from "../src/backlog-views.ts";
@@ -189,6 +194,7 @@ export function services(
     purchaseOrderRead: purchasing?.canReadOrder,
   });
   const notifications = createNotificationsService({ pool, now });
+  const automationRules = createAutomationRulesService({ pool, now });
   const relay = fakeRelay();
   const push = createPushService({ pool, notifications, relay });
   const backlog = createBacklogService({
@@ -268,7 +274,21 @@ export function services(
     homeWidgets: createHomeWidgetsService({ pool }),
     homeLayouts: createHomeLayoutsService({ pool }),
     homeDefaults: createHomeDefaultsService({ pool, now }),
-    automationRules: createAutomationRulesService({ pool }),
+    automationRules,
+    ...(ai
+      ? {
+          ai: createAiService({ pool, ...ai }),
+          aiAcceptance: createAiAcceptance(
+            pool,
+            createAiGateway({ pool, ...ai }),
+          ),
+          ruleDrafts: createRuleDrafts({
+            gateway: createAiGateway({ pool, ...ai }),
+            rules: automationRules,
+            proofs: createRuleDraftProofs(undefined, now),
+          }),
+        }
+      : {}),
     ask: createAskService({
       pool,
       now,
