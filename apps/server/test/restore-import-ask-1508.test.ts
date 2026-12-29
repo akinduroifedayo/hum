@@ -4,9 +4,14 @@ import { mkdtemp } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { migrationFiles } from "@hum/db";
-import { parseImportAsk, parseImportReport } from "@hum/session";
+import {
+  type ImportFact,
+  type ImportReport,
+  parseImportAsk,
+  parseImportReport,
+} from "@hum/session";
 import type { Pool } from "pg";
 import { createAiService, parseAiConfig } from "../src/ai.ts";
 import { summaryFacts } from "../src/import-ask-facts.ts";
@@ -16,21 +21,29 @@ import { csv, disclosureAt } from "./import-ai-harness.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { exported, server } from "./restore-fixture.ts";
 import { importsAt, startImports } from "./restore-imports.ts";
-import { PASSWORD } from "./sync-harness.ts";
+import { comparePlant, readersOf } from "./restore-proof/compare.ts";
+import { seedImports } from "./restore-proof/imports.ts";
+import { seedUpkeep } from "./restore-proof/upkeep.ts";
+import { PASSWORD, startSyncHarness } from "./sync-harness.ts";
 
 // Keep row identity, provenance, rejected cells and the actual record behind the link.
 // Transaction ids belong to the cluster that loaded the rows.
-async function evidence(db: Pool) {
+async function evidence(db: Pool, site: string | null) {
   const records = (
-    await db.query(`
+    await db.query(
+      `
     SELECT to_jsonb(b) - 'sync_txid' AS batch, to_jsonb(r) - 'sync_txid' AS outcome,
            to_jsonb(l) - 'sync_txid' AS location
     FROM import_batch b JOIN import_batch_row r ON r.batch_id=b.id
-    LEFT JOIN location l ON l.id=r.record_id ORDER BY b.number,r.position`)
+    LEFT JOIN location l ON l.id=r.record_id WHERE ($1::uuid IS NULL OR b.site_id=$1) ORDER BY b.number,r.position`,
+      [site],
+    )
   ).rows;
   const audit = (
     await db.query(
-      `SELECT id,table_name,record_id,source_id,source_name,source_by_id FROM audit_entry WHERE source='import' ORDER BY id`,
+      `SELECT id,table_name,record_id,source_id,source_name,source_by_id FROM audit_entry WHERE source='import'
+       AND ($1::uuid IS NULL OR source_id IN (SELECT id FROM import_batch WHERE site_id=$1)) ORDER BY id`,
+      [site],
     )
   ).rows;
   return { records, audit };
@@ -42,7 +55,98 @@ function answered(body: unknown) {
   return answer.facts;
 }
 
-test("restore keeps import evidence without rerunning Ask Hum or Summary (#1508)", async (t) => {
+test("restore keeps import evidence without rerunning Ask Hum or Summary (#1508)", (t) =>
+  proveRestore(t, false));
+
+test("the invented plant keeps import rows, proposal decisions and Ask Hum evidence (#1507, #1508)", (t) =>
+  proveRestore(t, true));
+
+async function plantSource(t: TestContext) {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const { id: site } = await h.createSite("Glint Mill", []);
+  const tannery = await seedImports(h);
+  const shed = await seedUpkeep(h);
+  // Rebuild the facts from every finished report, including undone imports.
+  const sites: {
+    id: string;
+    reports: { report: ImportReport; facts: ImportFact[] }[];
+  }[] = [];
+  for (const [id, expected] of [
+    [tannery, 7],
+    [shed.site, 5],
+  ] as const) {
+    const api = await importsAt(
+      h.appPool,
+      id,
+      PASSWORD,
+      randomUUID(),
+      undefined,
+      shed.ai,
+    );
+    const batches = await api.list();
+    assert.equal(batches.length, expected);
+    const reports = [];
+    for (const batch of batches) {
+      const report = await api.report(batch.id);
+      const facts = summaryFacts(report);
+      assert.ok(facts);
+      reports.push({ report, facts });
+    }
+    sites.push({ id, reports });
+  }
+  return {
+    app: h.appPool,
+    pool: h.pool,
+    site,
+    admin: h.admin,
+    async check(copy: Pool, password: string) {
+      for (const { id, reports } of sites) {
+        const restored = await importsAt(
+          copy,
+          id,
+          password,
+          randomUUID(),
+          undefined,
+          shed.ai,
+        );
+        assert.deepEqual(
+          (await restored.list()).map((b) => b.id),
+          reports.map(({ report }) => report.id),
+        );
+        for (const { report, facts } of reports) {
+          const read = await restored.report(report.id);
+          assert.deepEqual(read.outcomes, report.outcomes);
+          assert.deepEqual(read.counts, report.counts);
+          assert.deepEqual(summaryFacts(read), facts);
+        }
+        if (id === shed.site) {
+          assert.deepEqual(
+            await restored.call(
+              `/api/sites/${id}/imports/proposals`,
+              shed.question,
+            ),
+            shed.answer,
+          );
+        }
+      }
+      assert.equal(shed.sent.length, 1);
+    },
+  };
+}
+
+async function millSource(t: TestContext) {
+  const source = await restoreDatabase();
+  t.after(() => source.close());
+  return {
+    app: source.app,
+    pool: source.app,
+    ...(await startImports(source.app)),
+    check: null,
+  };
+}
+
+async function proveRestore(t: TestContext, plant: boolean) {
   const jobs: string[] = [];
   const provider = createServer(async (req, res) => {
     if (req.url === "/check") return void res.end();
@@ -78,9 +182,9 @@ test("restore keeps import evidence without rerunning Ask Hum or Summary (#1508)
     },
     { HUM_AI_SECRET_KEY: randomBytes(32).toString("base64") },
   );
-  const source = await restoreDatabase();
-  t.after(() => source.close());
-  const { site, admin } = await startImports(source.app);
+  const source = await (plant ? plantSource(t) : millSource(t));
+  const { site, admin } = source;
+  const scope = plant ? site : null;
   const ai = createAiService({ pool: source.app, config });
   const on = await ai.setProvider(admin, site, true, {
     version: 0,
@@ -152,7 +256,7 @@ test("restore keeps import evidence without rerunning Ask Hum or Summary (#1508)
   assert.equal(jobs.length, 2);
   assert.match(jobs[0] ?? "", /^import_review\./);
   assert.equal(jobs[1], "import_summary");
-  const saved = await evidence(source.app);
+  const saved = await evidence(source.app, scope);
   assert.equal(saved.records.length, 2);
   assert.equal(saved.records[0].location.name, "Glint Bay");
   assert.deepEqual(
@@ -170,9 +274,10 @@ test("restore keeps import evidence without rerunning Ask Hum or Summary (#1508)
 
   server.migrations = migrationFiles();
   const dir = await mkdtemp(join(tmpdir(), "hum-ask-"));
-  const check = await exported(source.app, admin, join(dir, "mill.zip"));
+  const check = await exported(source.pool, admin, join(dir, "mill.zip"));
   const target = await restoreDatabase();
   t.after(() => target.close());
+  const readers = await readersOf(target.app);
   const client = await target.owner.connect();
   const password = "Fresh mill phrase 87!";
   try {
@@ -187,6 +292,11 @@ test("restore keeps import evidence without rerunning Ask Hum or Summary (#1508)
     client.release();
   }
 
+  if (source.check) {
+    await comparePlant(source.pool, target.app, readers);
+    assert.equal(jobs.length, 2);
+    await source.check(target.app, password);
+  }
   const restored = await importsAt(
     target.app,
     site,
@@ -213,7 +323,7 @@ test("restore keeps import evidence without rerunning Ask Hum or Summary (#1508)
     await restored.call(root, { ...request, digest: "0".repeat(64) }, 409),
     { error: "id_taken" },
   );
-  assert.deepEqual(await evidence(target.app), saved);
+  assert.deepEqual(await evidence(target.app, scope), saved);
 
   // #1498 answers are transient. Rebuild counts and links locally from the report.
   assert.deepEqual(summaryFacts(read), facts);
@@ -231,5 +341,5 @@ test("restore keeps import evidence without rerunning Ask Hum or Summary (#1508)
     summary,
   );
   assert.deepEqual(jobs.slice(2), ["import_summary"]);
-  assert.deepEqual(await evidence(target.app), saved);
-});
+  assert.deepEqual(await evidence(target.app, scope), saved);
+}
