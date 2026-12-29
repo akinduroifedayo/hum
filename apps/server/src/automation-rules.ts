@@ -36,7 +36,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, workOrderVisibleTo } from "./access.ts";
-import { isApprovalKind } from "./approval-notices.ts";
+import { isApprovalKind, KEY_RUN_EVENTS } from "./approval-notices.ts";
 import { didText } from "./automation-did.ts";
 import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
 import { lockRuleAuthors } from "./automation-safety.ts";
@@ -218,11 +218,15 @@ async function thingsAt(
   return rows;
 }
 
-/** Each rule's runs since the site's week began, and its last one. */
+/** The events whose runs a reader sees: null, every one, for a person. */
+const runEventsFor = (key: boolean) => (key ? KEY_RUN_EVENTS : null);
+
+/** Each rule's runs since the site's week began, and its last one, of those a `key` or a person may read. */
 async function runsOf(
   db: Db,
   rules: readonly string[],
   timeZone: string,
+  key: boolean,
 ): Promise<Map<string, AutomationRule["runs"]>> {
   const week = weekStartOf(siteToday(new Date(), timeZone));
   const { rows } = await db.query<{
@@ -232,11 +236,13 @@ async function runsOf(
   }>(
     `SELECT rule.id,
             (SELECT count(*)::int FROM automation_rule_run
-             WHERE rule_id = rule.id AND created_at >= $2) AS week,
+             WHERE rule_id = rule.id AND created_at >= $2
+               AND ($3::text[] IS NULL OR event = ANY ($3))) AS week,
             (SELECT max(created_at) FROM automation_rule_run
-             WHERE rule_id = rule.id) AS last
+             WHERE rule_id = rule.id
+               AND ($3::text[] IS NULL OR event = ANY ($3))) AS last
      FROM unnest($1::uuid[]) AS rule (id)`,
-    [rules, siteWeekBounds(week, timeZone).start],
+    [rules, siteWeekBounds(week, timeZone).start, runEventsFor(key)],
   );
   return new Map(
     rows.map(({ id, week, last }) => [
@@ -295,6 +301,7 @@ async function viewOf(
     db,
     rows.map((row) => row.id),
     timeZone,
+    key,
   );
   const things = await thingsAt(
     db,
@@ -336,7 +343,9 @@ const RUNS_PAGE = 50;
 /**
  * A page of the runs of a rule that did something, newest first, after the run
  * `before`: only those on a record `actor` may open now, as `canRead` in
- * `notifications.ts` decides it for someone who builds the site's rules.
+ * `notifications.ts` decides it for someone who builds the site's rules. A
+ * `key` gets none that an approval started, whatever the rule starts from now,
+ * and can't page from one.
  */
 async function runsPage(
   db: Db,
@@ -344,6 +353,7 @@ async function runsPage(
   { id, site }: { id: string; site: string },
   before: string | null,
   limit: number,
+  key: boolean,
 ): Promise<AutomationRuleRuns> {
   const { rows } = await db.query<
     Omit<AutomationRuleRun, "at" | "did"> & { at: Date; did: unknown }
@@ -363,8 +373,10 @@ async function runsPage(
        WHERE run.record_table = 'pm' AND id = run.record_id AND deleted_at IS NULL
      ) record ON true
      WHERE run.rule_id = $2 AND run.site_id = $3 AND run.did <> '[]'
+       AND ($7::text[] IS NULL OR run.event = ANY ($7))
        AND ($4::uuid IS NULL OR (run.created_at, run.id) <
-            (SELECT created_at, id FROM automation_rule_run WHERE id = $4 AND rule_id = $2))
+            (SELECT created_at, id FROM automation_rule_run WHERE id = $4 AND rule_id = $2
+               AND ($7::text[] IS NULL OR event = ANY ($7))))
      ORDER BY run.created_at DESC, run.id DESC
      LIMIT $5`,
     [
@@ -374,6 +386,7 @@ async function runsPage(
       before,
       limit + 1,
       sessionText("session.records.unplacedAssets"),
+      runEventsFor(key),
     ],
   );
   const runs = rows.slice(0, limit).map((run) => ({
@@ -868,7 +881,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
       );
       if (!rows[0] || (!access.builds && isApprovalKind(rows[0].event)))
         return NOT_FOUND;
-      return runsPage(pool, actor, { id, site }, before, limit);
+      return runsPage(pool, actor, { id, site }, before, limit, !access.builds);
     },
   };
 }

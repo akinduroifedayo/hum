@@ -3,9 +3,11 @@ import { randomUUID } from "node:crypto";
 import { beforeEach, test } from "node:test";
 import { createRecord, setAuditContext, updateRecord } from "@hum/db";
 import {
+  type AuditPage,
   type AutomationRuleInput,
   type AutomationRulesView,
   NOTIFICATION_EVENTS,
+  parseAutomationRuleRuns,
   parseAutomationRules,
   parseRulePreview,
   type RuleCondition,
@@ -38,6 +40,7 @@ import {
  */
 
 type Context = Parameters<typeof setAuditContext>[1];
+type Asker = Parameters<typeof ask>[0];
 
 const APPROVALS = [
   "approval_waiting",
@@ -512,6 +515,145 @@ test("a program's key isn't shown a rule that starts from an approval, nor its r
     ((await view(ask(who, "GET", root()))).unavailable ?? []).map((r) => r.id);
   assert.deepEqual(await listed(byKey()), [shown]);
   assert.deepEqual(await listed("Planner"), [hidden, shown]);
+});
+
+const NOTHING = { runs: [], next: null };
+const UNKNOWN = "future_event";
+
+/** One stored run of `rule`, whose own event is long gone. */
+const stored = (rule: string, event: string, order: string) =>
+  writeAs(
+    h.admin,
+    async (tx) =>
+      (
+        await createRecord(tx, "automation_rule_run", {
+          site_id: site,
+          rule_id: rule,
+          rule_version: 1,
+          event_id: randomUUID(),
+          event,
+          record_table: "work_order",
+          record_id: order,
+          did: JSON.stringify([{ kind: "notify" }]),
+        })
+      ).id,
+  );
+const runsFor = async (who: Asker, rule: string, query = "") =>
+  parseAutomationRuleRuns(
+    (await good(ask(who, "GET", `${root()}/${rule}/runs${query}`))).body,
+  );
+const idsFor = async (who: Asker, rule: string) =>
+  (await runsFor(who, rule)).runs.map((run) => run.id);
+const countFor = async (who: Asker, rule: string) =>
+  (await view(ask(who, "GET", root()))).rules.find((r) => r.id === rule)?.runs;
+/** How many entries of a rule's runs the record's Activity shows. */
+const activityFor = async (who: Asker, order: string) => {
+  const { body } = await good(
+    ask(
+      who,
+      "GET",
+      `/api/sites/${site}/audit?table=work_order&record=${order}`,
+    ),
+  );
+  return (body as AuditPage).entries.filter((entry) =>
+    entry.action.startsWith("Notice raised"),
+  ).length;
+};
+/** Starts the rule from `event`, by the editor's own call. */
+async function startFrom(rule: string, event: RuleEventKind) {
+  const { rules } = await view(ask("Planner", "GET", root()));
+  const now = rules.find((r) => r.id === rule) ?? assert.fail("no rule");
+  await good(
+    ask("Planner", "PUT", `${root()}/${rule}`, {
+      ...ruleFor(event),
+      version: now.version,
+    }),
+  );
+}
+
+test("a key reads a rule's runs by the event each one keeps, whatever the rule starts from now", async () => {
+  const rule = await switchedOn("work_order_created");
+  const order = await make(input());
+  const visible: string[] = [];
+  const all: string[] = [];
+  // Newest last: an approval's run is first, last and between the others.
+  for (const event of [
+    ...APPROVALS,
+    "work_order_created",
+    "approval_waiting",
+    "meter_reading_confirmed",
+    UNKNOWN,
+    "work_order_created",
+    "approval_rejected",
+  ]) {
+    const run = await stored(rule, event, order);
+    all.unshift(run);
+    if (event !== UNKNOWN && !event.startsWith("approval_"))
+      visible.unshift(run);
+  }
+  assert.deepEqual(await idsFor(byKey(), rule), visible);
+  assert.deepEqual(await idsFor("Planner", rule), all);
+
+  const { runs } = await runsFor(byKey(), rule);
+  assert.deepEqual(await countFor(byKey(), rule), {
+    week: visible.length,
+    last: runs[0]?.at,
+  });
+  assert.equal((await countFor("Planner", rule))?.week, all.length);
+  assert.equal(await activityFor(byKey(), order), visible.length);
+  assert.equal(await activityFor("Planner", order), all.length);
+
+  // Pages are filled after the hidden ones are left out, and end with no next.
+  const paged: string[] = [];
+  let next: string | null = null;
+  do {
+    const page = await runsFor(
+      byKey(),
+      rule,
+      `?limit=1${next ? `&before=${next}` : ""}`,
+    );
+    assert.equal(page.runs.length, 1);
+    paged.push(...page.runs.map((run) => run.id));
+    next = page.next;
+  } while (next);
+  assert.deepEqual(paged, visible);
+  // A run it can't read is no place to page from, as one that isn't there.
+  for (const run of [...all.filter((r) => !visible.includes(r)), randomUUID()])
+    assert.deepEqual(await runsFor(byKey(), rule, `?before=${run}`), NOTHING);
+  assert.deepEqual(
+    (await runsFor("Planner", rule, `?before=${all[0]}`)).runs.map((r) => r.id),
+    all.slice(1),
+  );
+});
+
+test("starting a rule from another event shows a key no run an approval started, and hides no other for good", async () => {
+  const rule = await switchedOn("approval_approved");
+  const order = await make(input());
+  const approved = await stored(rule, "approval_approved", order);
+  await startFrom(rule, "work_order_created");
+  assert.deepEqual(await runsFor(byKey(), rule), NOTHING);
+  assert.deepEqual(await countFor(byKey(), rule), { week: 0, last: null });
+  assert.deepEqual(await idsFor("Planner", rule), [approved]);
+
+  const created = await stored(rule, "work_order_created", order);
+  assert.deepEqual(await idsFor(byKey(), rule), [created]);
+  await startFrom(rule, "approval_waiting");
+  assert.equal(
+    (await ask(byKey(), "GET", `${root()}/${rule}/runs`)).status,
+    404,
+  );
+  assert.deepEqual(await idsFor("Planner", rule), [created, approved]);
+  await startFrom(rule, "work_commented");
+  assert.deepEqual(await idsFor(byKey(), rule), [created]);
+
+  // Once the rule is gone, what it did stays in Activity, for each as before.
+  const { rules } = await view(ask("Planner", "GET", root()));
+  const version = rules.find((r) => r.id === rule)?.version;
+  await good(ask("Planner", "DELETE", `${root()}/${rule}?version=${version}`));
+  for (const who of [byKey(), "Planner"] as const)
+    assert.equal((await ask(who, "GET", `${root()}/${rule}/runs`)).status, 404);
+  assert.equal(await activityFor(byKey(), order), 1);
+  assert.equal(await activityFor("Planner", order), 2);
 });
 
 /**
