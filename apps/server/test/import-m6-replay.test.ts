@@ -57,6 +57,16 @@ pcs,Cycles,Floating,Daily,,,,,
 Boxes,Zorbs,Quivermode,Monthly,,,,,
 Zorbs,,,Biweekly,,,,,`,
 );
+// The two populated Unit columns on choices.csv keep its PM values manual.
+// Exercise the same spellings independently without contradictory units.
+const recurrence = csv(
+  "recurrence.csv",
+  `Recurrence Type,Frequency
+Calendar,Weekly
+Floating,Daily
+Quivermode,Monthly
+,Biweekly`,
+);
 const places = csv(
   "bays.csv",
   `ID,Name,Steps,Email,Phone,Labour Rate
@@ -153,11 +163,22 @@ it("replays #1495 through matching and applies the proposed rules locally", asyn
       say("f2s1c4v2", "days:1"),
       say("f2s1c4v3", "days:7"),
       say("f2s1c4v4", "days:7"),
+      say("f3s1c1v1", "schedule:fixed"),
+      say("f3s1c1v2", "schedule:floating"),
+      say("f3s1c1v3", "schedule:fixed"),
+      say("f3s1c2v1", "days:7"),
+      say("f3s1c2v2", "days:1"),
+      say("f3s1c2v3", "days:7"),
+      say("f3s1c2v4", "days:7"),
       say("f2s1c5", "part.quantity"),
       say("f2s1c5v1", "days:1"),
     ],
   });
-  const files = [await asked(assets), await asked(choices)];
+  const files = [
+    await asked(assets),
+    await asked(choices),
+    await asked(recurrence),
+  ];
   const start = performance.now();
   const res = await t.ask(site, files);
   const elapsedMs = performance.now() - start;
@@ -178,6 +199,10 @@ it("replays #1495 through matching and applies the proposed rules locally", asyn
   ]);
   assert.ok(!wire.includes("f2s1c5"));
   const sheets = body.files.flatMap((f) => f.sheets);
+  assert.deepEqual(
+    sheets[1]?.columns.slice(2, 4).map((c) => c.values),
+    [[], []],
+  );
   const safety = sheets[1]?.columns[4];
   assert.ok(safety && safety.id === "f2s1c5" && safety.manual === "procedure");
   const check = replay(files, t.requests, [safety.id]);
@@ -209,8 +234,8 @@ it("replays #1495 through matching and applies the proposed rules locally", asyn
           {
             "part.stock_unit": "f2s1c1",
             "meter.meter_kind": "f2s1c2",
-            "pm.mode": "f2s1c3",
-            "pm.interval_days": "f2s1c4",
+            "pm.mode": "f3s1c1",
+            "pm.interval_days": "f3s1c2",
           }[v.field],
         );
         for (const from of v.from) place(v.field, from, v.to, v);

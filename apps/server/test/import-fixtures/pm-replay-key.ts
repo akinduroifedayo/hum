@@ -7,6 +7,8 @@ export const sheets = {
   f4s1: null,
   f5s1: null,
   f6s1: null,
+  f7s1: null,
+  f8s1: null,
 };
 export const columns = {
   f1s1c1: ["pm.title"],
@@ -37,6 +39,16 @@ export const columns = {
   f6s1c4: null,
   f6s1c5: null,
   f6s1c6: null,
+  f7s1c1: null,
+  f7s1c2: null,
+  f7s1c3: null,
+  f7s1c4: null,
+  f7s1c5: null,
+  f8s1c1: null,
+  f8s1c2: null,
+  f8s1c3: null,
+  f8s1c4: null,
+  f8s1c5: null,
 };
 export const schedules = {
   f1s1: [
@@ -61,6 +73,8 @@ export const schedules = {
   f4s1: null,
   f5s1: null,
   f6s1: null,
+  f7s1: null,
+  f8s1: null,
 };
 export const decisions = [
   ["f1s1", "accepted", 2, ["pm"], ["pm"]],
@@ -110,6 +124,34 @@ export const completed = [
     null,
   ],
   [
+    "Manual calendar",
+    "Zirrel",
+    "fixed",
+    7,
+    "2023-05-01",
+    null,
+    null,
+    null,
+    true,
+    "import",
+    null,
+    null,
+  ],
+  [
+    "Manual usage",
+    "Zirrel",
+    "fixed",
+    null,
+    null,
+    "Spindle",
+    60,
+    124,
+    true,
+    "import",
+    null,
+    null,
+  ],
+  [
     "Seal check",
     "Zirrel",
     "fixed",
@@ -125,13 +167,15 @@ export const completed = [
   ],
 ];
 
-// One asset and meter, three PMs still requiring a person, before and after.
+// One asset and meter, five PMs still requiring a person, before and after.
 export const facts = [
-  ["new", 5, false],
-  ["new.pm", 3, true],
+  ["new", 7, false],
+  ["new.pm", 5, true],
 ];
 export const links = [
   { source: "calendar.csv", row: 2 },
   { source: "calendar.csv", row: 3 },
   { source: "cycles.csv", row: 2 },
+  { source: "extra-days.csv", row: 2 },
+  { source: "extra-unit.csv", row: 2 },
 ];

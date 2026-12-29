@@ -10,7 +10,7 @@ export const matches = {
     Biweekly: null,
   },
   types: { pump: "Pump", motor: "Motor", press: "Press" },
-  parents: { f1s1: 1, f2s1: null },
+  parents: { f1s1: 1, f2s1: null, f3s1: null },
 };
 
 // Each list is the complete choice of ids, including mandatory zero totals.

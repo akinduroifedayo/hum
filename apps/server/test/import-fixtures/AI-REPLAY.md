@@ -67,11 +67,11 @@ env -u DATABASE_URL node scripts/with-test-postgres.mjs node --test apps/server/
 env -u DATABASE_URL node scripts/with-test-postgres.mjs node --test apps/server/test/import-{m6-replay,ai-bench,ask-bench,ai-replay,fixtures}.test.ts
 ```
 
-[The new replay](../import-m6-replay.test.ts) uses synthetic CSVs, the real matching route and Ask and summary services, and a loopback script. [Hand keys](m6-replay-key.ts) stay outside the script and packet. These results use production code at `b2dc90f66486ad3afe0d4af021bc698115e3bdff`, Node 24.22.3 and PostgreSQL 17.12. The original manifest covers only the earlier jobs.
+[The new replay](../import-m6-replay.test.ts) uses synthetic CSVs, the real matching route and Ask and summary services, and a loopback script. [Hand keys](m6-replay-key.ts) stay outside the script and packet. The matching and schedule runs include the manual conflict fix at `9e55d388905cb878ea9df41adb32f099b23f3640` and use Node 24.22.3 and PostgreSQL 17.12. The original manifest covers only the earlier jobs.
 
 ### Matching
 
-One shared request took 71.06 ms for equipment.csv (26 rows, 773 bytes) and choices.csv (4 rows, 263 bytes). Timing includes the route and loopback, excluding the subsequent local import. Each spelling counts once within its field, so PCS and pcs share a proposal but count as two targets. Types count offered words and hierarchy counts sheets.
+One shared request took 155.23 ms for equipment.csv (26 rows, 773 bytes), choices.csv (4 rows, 263 bytes) and recurrence.csv (4 rows, 85 bytes). Timing includes the route and loopback, excluding the subsequent local import. Each spelling counts once within its field, so PCS and pcs share a proposal but count as two targets. Types count offered words and hierarchy counts sheets.
 
 | Job | Placed / targets | Needs a look right / wrong | Can't place right / missed |
 | --- | ---: | ---: | ---: |
@@ -80,17 +80,17 @@ One shared request took 71.06 ms for equipment.csv (26 rows, 773 bytes) and choi
 | PM mode | 2/3 | 2 / 0 | 1 / 0 |
 | PM interval days | 2/4 | 2 / 0 | 2 / 0 |
 | Asset type rule | 3/3 | 3 / 0 | 0 / 0 |
-| Parent column | 1/2 | 1 / 0 | 1 / 0 |
+| Parent column | 1/3 | 1 / 0 | 2 / 0 |
 
 Hum is sure had 0 right and 0 wrong in every job, coverage 0 and precision null. **No job qualifies at 98%.** Missing placements count as Can't place in the bench. Scores describe what survived Hum's checks. The script also tried unsupported aliases, a nonexistent boiler target and a safety column.
 
 The first 20 ID shapes were numeric. Six later rows had different shapes. Hum can still extract listed equipment words across the file. After confirmation, local records show a late pump guard with its parent and a plural pumps match. A pump motor and a child of two identically named presses errored as ambiguous. There was no further request.
 
-**PM value scope.** Calendar and floating map to modes. Daily and weekly map to whole days. Monthly and biweekly remain unplaced. The [separate schedule replay](#local-pm-schedules) follows drafts through import.
+**PM value scope.** The script offers the same PM answers on two sheets. Populated Unit columns keep both PM fields manual on choices.csv. Only recurrence.csv contributes PM value scores. Calendar and floating map to modes. Daily and weekly map to whole days. Monthly and biweekly remain unplaced. The [separate schedule replay](#local-pm-schedules) follows drafts through import.
 
 ### Category selection
 
-bays.csv had 3 rows and 151 bytes. Each job has one ordered ID key, including required zero totals. Each received three valid replies. The script selected the intended list, then added an irrelevant zero category, then abstained. The extra ID makes the list wrong even though the visible facts stay identical. Empty replies return unsupported with local totals. Time below covers the first service call and link checks per job.
+bays.csv had 3 rows and 151 bytes. Each job has one ordered ID key, including required zero totals. Each received three valid replies. The script selected the intended list, then added an irrelevant zero category, then abstained. The extra ID makes the list wrong even though the visible facts stay identical. Empty replies return unsupported with local totals. The original timing at `b2dc90f6` covers the first service call and link checks per job.
 
 | Job | Lists placed | Exact / wrong / abstained | Keyed facts with counts and links | ms |
 | --- | ---: | ---: | ---: | ---: |
@@ -114,12 +114,14 @@ env -u DATABASE_URL node scripts/with-test-postgres.mjs node --test apps/server/
 
 | Job | Correct Needs a look | Correct abstentions | Wrong or missed |
 | --- | ---: | ---: | ---: |
-| Sheets | 2 | 4 | 0 |
-| Columns | 12 | 15 | 0 |
-| Whole schedules | 2 | 4 | 0 |
+| Sheets | 2 | 6 | 0 |
+| Columns | 12 | 25 | 0 |
+| Whole schedules | 2 | 6 | 0 |
 
 A unitless interval, an instruction after the first 20 rows and two files kept by hand give no placements. The two protected columns are hard checks outside the column denominator. Controls change, drop and add placements, inject a masked literal and target each safety column.
 
-The person keeps both calendar rows and only the PM kind on the meter sheet, declines the meter mode and maps Steps manually. The audit has 12 accepted, one edited and one rejected decision. Preview writes no PM. All three arrive switched off, with the procedure unapproved and unchanged including whitespace. Ask and Summary select required categories by script. Hum supplies the five new records and three PM links requiring attention. Replaying the saved answer preserves the disclosed headings without another dispatch.
+Two further sheets contradict themselves. One lists 7 days and a monthly cadence. The other gives an interval of 60 minutes for an hours meter. Neither receives a PM proposal. The matching packet keeps Cadence local and includes the approved Meter unit heading and listed value minutes. Replaying an older answer with both stale mappings yields the same proposals and disclosures without another dispatch.
 
-On Node 24.22.3 and PostgreSQL 17.12, one offline run took 111 ms for matching, 68 ms for preview and its no-write check, and 227 ms for import. The matching request was 2,111 bytes. Calendar, cycles, unclear, held, manual and source CSVs were 231, 103, 42, 466, 47 and 75 bytes respectively. Timing varies. Paid calls and spend were zero. Real model cost, latency, tokens and quality are unknown. Each PM job had zero sure placements, zero sure coverage and null precision. No replay qualifies at 98%.
+The person explicitly chooses 7 days and 60 meter units on those two sheets. Neither manual choice earns any proposal decision. On the unambiguous sheets the person keeps both calendar rows and only the PM kind on the meter sheet, declines the meter mode and maps Steps manually. The audit has 12 accepted, one edited and one rejected decision. Preview writes no PM. All five arrive switched off, with the procedure unapproved and unchanged including whitespace. Ask and Summary select required categories by script. Hum supplies the seven new records and five PM links requiring attention. Replaying the saved answer preserves the disclosed headings without another dispatch.
+
+On Node 24.22.3 and PostgreSQL 17.12, one offline run took 149 ms for matching, 128 ms for preview and its no-write check, and 217 ms for import. The matching request was 2,513 bytes. Calendar, cycles, unclear, held, manual, source, extra-days and extra-unit CSVs were 231, 103, 42, 466, 47, 75, 87 and 82 bytes respectively. Timing varies. Paid calls and spend were zero. Real model cost, latency, tokens and quality are unknown. Each PM job had zero sure placements, zero sure coverage and null precision. No replay qualifies at 98%.

@@ -17,6 +17,7 @@ import {
   summariseImport,
 } from "../src/import-ask.ts";
 import { importAskPacket } from "../src/import-ask-facts.ts";
+import type { StoredFile } from "../src/import-decisions.ts";
 import { readClosedBody } from "./import-ai-closed-set.ts";
 import { asked, csv, opened, startImportAi } from "./import-ai-harness.ts";
 import { takingSuggestions } from "./import-answers.ts";
@@ -55,7 +56,17 @@ const equipment = csv(
   "source.csv",
   "Asset,Location,Meter,Kind,Unit,Reading\nZirrel,Lune bay,Spindle,hours,hr,124",
 );
+const conflictingDays = csv(
+  "extra-days.csv",
+  "Title,Asset,Interval days,Cadence,First due\nManual calendar,Zirrel,7,monthly,2023-05-08",
+);
+const conflictingUnit = csv(
+  "extra-unit.csv",
+  "Title,Asset,Meter,Meter interval,Meter unit\nManual usage,Zirrel,Spindle,60,minutes",
+);
 const maskedValues = [
+  "Manual calendar",
+  "Manual usage",
   "Zirrel",
   "Spindle",
   "Lune bay",
@@ -140,6 +151,8 @@ it("scores local PM placements and follows the person's choices through completi
     await asked(unsafe),
     await asked(manual, { skip: "by_hand" }),
     await asked(equipment, { skip: "by_hand" }),
+    await asked(conflictingDays),
+    await asked(conflictingUnit),
   ];
   // The only valid scripted placement is asset. Even explicit PM answers
   // cannot rescue an ambiguous sheet or target either protected column.
@@ -173,6 +186,8 @@ it("scores local PM placements and follows the person's choices through completi
       ["f4s1", "asked", 3],
       ["f5s1", "by_hand", 3],
       ["f6s1", "by_hand", 6],
+      ["f7s1", "asked", 5],
+      ["f8s1", "asked", 5],
     ],
   );
   assert.equal(sheets[0]?.columns[6]?.manual, "procedure");
@@ -193,6 +208,12 @@ it("scores local PM placements and follows the person's choices through completi
       "f3s1c2",
       "f3s1c3",
       "f4s1c2",
+      "f7s1c1",
+      "f7s1c2",
+      "f8s1c1",
+      "f8s1c2",
+      "f8s1c3",
+      "f8s1c5",
     ],
   );
   assert.deepEqual(
@@ -201,6 +222,14 @@ it("scores local PM placements and follows the person's choices through completi
     ),
     sent.map((c) => c.id),
   );
+  assert.deepEqual(sent.slice(-6), [
+    { sheet: "f7s1", id: "f7s1c1", header: "title" },
+    { sheet: "f7s1", id: "f7s1c2", header: "asset" },
+    { sheet: "f8s1", id: "f8s1c1", header: "title" },
+    { sheet: "f8s1", id: "f8s1c2", header: "asset" },
+    { sheet: "f8s1", id: "f8s1c3", header: "meter" },
+    { sheet: "f8s1", id: "f8s1c5", header: "meter unit", values: ["minutes"] },
+  ]);
   const askedSet = { files, uploads: files, id };
   // Exercise the web reader at runtime without compiling its DOM dependencies
   // as part of the server package.
@@ -221,6 +250,50 @@ it("scores local PM placements and follows the person's choices through completi
     disclosed.flatMap((d) => d.headings.map((h) => h.toLowerCase())),
     sent.map((c) => c.header),
   );
+  // An older reply kept both mappings before looking for conflicting evidence.
+  // Copy it under a fresh id without changing the actual saved answer.
+  const stored = await t.h.pool.query<{ files: StoredFile[] }>(
+    "SELECT files FROM import_proposal_set WHERE id=$1",
+    [id],
+  );
+  const kept = stored.rows[0]?.files;
+  assert.ok(kept);
+  const days = kept[6]?.sheets[0];
+  const usage = kept[7]?.sheets[0];
+  assert.ok(days && usage);
+  for (const sheet of [days, usage]) {
+    assert.equal(sheet.schedule, undefined);
+    assert.equal(sheet.schedule_checked, undefined);
+  }
+  days.schedule = {
+    0: "pm.title",
+    1: "pm.asset",
+    2: "pm.interval_days",
+    4: "pm.first_due",
+  };
+  usage.schedule = {
+    0: "pm.title",
+    1: "pm.asset",
+    2: "pm.meter",
+    3: "pm.meter_interval",
+  };
+  const legacy = randomUUID();
+  await withActor(t.h.appPool, t.sam, ({ client }) =>
+    client.query(
+      `INSERT INTO import_proposal_set (id,site_id,files,request_digest,profile_id,profile_label,sent_digest)
+     SELECT $2,site_id,$3,request_digest,profile_id,profile_label,sent_digest FROM import_proposal_set WHERE id=$1`,
+      [id, legacy, JSON.stringify(kept)],
+    ),
+  );
+  const stale = await t.ask(site, files, legacy);
+  assert.equal(stale.status, 200);
+  const replay = parseImportProposals(stale.body);
+  assert.deepEqual(replay, { ...read, id: legacy, proposals: legacy });
+  assert.deepEqual(
+    sentHeadings({ asked: { ...askedSet, id: legacy }, read: replay }),
+    disclosed,
+  );
+  assert.equal(t.requests.length, 1);
   const jobs = observed(sheets);
   const sizes = files.map((f) => ({
     name: f.file_name,
@@ -366,6 +439,23 @@ it("scores local PM placements and follows the person's choices through completi
       },
       { ...meter, sources: source(take(1)) },
       { ...calendar, sources: source(take(0)) },
+      // Explicit manual choices ignore Cadence and treat 60 as meter units.
+      {
+        ...conflictingDays,
+        sources: source({
+          kind: "pm",
+          columns: ["title", "asset", "interval_days", null, "first_due"],
+          identify: 0,
+        }),
+      },
+      {
+        ...conflictingUnit,
+        sources: source({
+          kind: "pm",
+          columns: ["title", "asset", "meter", "meter_interval", null],
+          identify: 0,
+        }),
+      },
     ],
   };
   const path = `/api/sites/${site}/imports`;
@@ -432,14 +522,23 @@ it("scores local PM placements and follows the person's choices through completi
     ...answers.sent(request),
     id: randomUUID(),
     digest: preview.digest,
-    proposals: id,
-    proposal_files: ["f6", "f2", "f1"],
+    proposals: legacy,
+    proposal_files: ["f6", "f2", "f1", "f7", "f8"],
   });
   assert.equal(done.status, 201, JSON.stringify(done.body));
   const report = parseImportReport(done.body);
   const completionMs = performance.now() - writing;
-  assert.equal(report.counts.new, 5, JSON.stringify(report.outcomes));
+  assert.equal(report.counts.new, 7, JSON.stringify(report.outcomes));
   assert.deepEqual(await records(), key.completed);
+  assert.deepEqual(
+    (
+      await t.h.pool.query(
+        "SELECT unit FROM meter WHERE site_id=$1 AND name='Spindle'",
+        [site],
+      )
+    ).rows,
+    [{ unit: "hr" }],
+  );
   const decisions = await t.h.pool.query({
     rowMode: "array",
     text: "SELECT target,decision,row_count,proposed,used FROM import_proposal_decision WHERE batch_id=$1 ORDER BY target",
