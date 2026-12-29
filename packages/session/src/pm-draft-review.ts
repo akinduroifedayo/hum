@@ -1,6 +1,7 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { AI_FEATURES, type AiFeature, aiFeatures } from "./ai.ts";
+import { aiOverviewCopy } from "./ai-overview.ts";
 import { type ChecklistStepFields, limitsLine } from "./checklist.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import {
@@ -1678,7 +1679,9 @@ export function aiProposalLines(decided: AiProposalsDecided): {
   };
 }
 
-function acceptanceWhere(feature: AiFeature): string | null {
+function acceptanceWhere(feature: AiFeature, on: boolean): string | null {
+  if (feature === "approver_brief" && on)
+    return aiOverviewCopy.sends(AI_FEATURES[feature].sends.map((s) => s.label));
   if (feature === "pm_drafts") return t("session.pm-draft-review.keptWhere");
   if (feature === "pm_interval_proposals")
     return t("session.pm-interval-proposal.rateWhere");
@@ -1688,7 +1691,7 @@ function acceptanceWhere(feature: AiFeature): string | null {
 export interface AiAcceptanceRow {
   feature: AiFeature;
   label: string;
-  /** Where people meet the feature; null where DESIGN.md names none. */
+  /** Where people meet the feature, or what the enabled approver’s brief sends. */
   where: string | null;
   /** `On` or `Off`, as text: only an Admin changes it. */
   state: string;
@@ -1700,7 +1703,7 @@ export function aiAcceptanceRows(answer: AiAcceptance): AiAcceptanceRow[] {
   return answer.features.map(({ feature, on, kept, proposals }) => ({
     feature,
     label: AI_FEATURES[feature].label,
-    where: acceptanceWhere(feature),
+    where: acceptanceWhere(feature, on),
     state: on
       ? t("session.pm-draft-review.on")
       : t("session.pm-draft-review.off"),

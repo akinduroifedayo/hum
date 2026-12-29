@@ -16,6 +16,7 @@ import {
   siteToggleRequest,
 } from "../src/ai-overview.ts";
 import { DEFAULT_SITE_MEDIA, type SiteMediaSettings } from "../src/media.ts";
+import { aiAcceptanceRows } from "../src/pm-draft-review.ts";
 import { aiRaces } from "./ai-race-fixture.ts";
 
 const SITE = "00000000-0000-4000-8000-000000000164";
@@ -53,6 +54,22 @@ function view(overrides: Partial<AiSettingsView> = {}): AiSettingsView {
 }
 
 describe("AI settings overview (#164)", () => {
+  it("describes the same limited brief data to Admins and Managers (#1492)", () => {
+    const feature = "approver_brief";
+    const disclosure =
+      "Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.";
+    const manager = (on: boolean) =>
+      aiAcceptanceRows({
+        features: [{ feature, on, kept: null, proposals: null }],
+      })[0];
+    assert.equal(manager(true)?.where, disclosure);
+    assert.equal(manager(false)?.where, null);
+    assert.equal(
+      aiFeatureRows(view()).find((row) => row.feature === feature)?.detail,
+      disclosure,
+    );
+  });
+
   it("turns a site back on with its last mode, even when it has an older saved key", () => {
     assert.deepEqual(siteToggleRequest(view(), false), {
       version: 3,

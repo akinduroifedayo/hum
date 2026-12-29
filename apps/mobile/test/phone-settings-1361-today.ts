@@ -243,7 +243,7 @@ Purchase suggestions, On
 Nameplate reading, On
 Report drafts, On
 Similar past fixes, On
-Approver’s brief, On
+Approver’s brief, On, Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 Dallas Plant 02 · seen by Managers and Admins
 `,
   "recordings, dimmed": `
@@ -2821,7 +2821,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
@@ -2951,7 +2951,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
@@ -2971,7 +2971,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 `,
@@ -2982,7 +2982,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
@@ -2995,7 +2995,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
@@ -3048,7 +3048,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
@@ -3064,7 +3064,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
@@ -3122,7 +3122,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
@@ -3135,7 +3135,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
@@ -3156,7 +3156,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
@@ -3177,7 +3177,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
@@ -3202,7 +3202,7 @@ Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
 Approver’s brief
-Sends the work type and the work order’s title and description.
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
