@@ -8,7 +8,7 @@ import { importsAt } from "../restore-imports.ts";
 
 type Imports = Awaited<ReturnType<typeof importsAt>>;
 
-/** The same two parts throughout. The later files' quantities and prices
+/** Two parts refreshed and a third left out. The later files' quantities and prices
  * would change both cost books if Hum posted opening balances again. */
 export async function seedPartRefresh(pool: Pool, admin: string, site: string) {
   const file = await partFileAt(pool, admin, site, true);
@@ -18,11 +18,12 @@ export async function seedPartRefresh(pool: Pool, admin: string, site: string) {
   };
   const api = await importsAt(pool, site);
   const first = await api.send(
-    parts("P1,Seal,8,2.50,Original\nP2,Shim,3,4,\n"),
+    parts("P1,Seal,8,2.50,Original\nP2,Shim,3,4,\nP3,Pin,2,3,\n"),
   );
   const seal = first.outcomes[0]?.record_id;
   const shim = first.outcomes[1]?.record_id;
-  assert.ok(seal && shim && seal !== shim);
+  const pin = first.outcomes[2]?.record_id;
+  assert.ok(seal && shim && pin && seal !== shim);
 
   const stock = async (
     db: Pool,
@@ -36,8 +37,8 @@ export async function seedPartRefresh(pool: Pool, admin: string, site: string) {
               c.on_hand::float AS qty, c.average_cost::float AS cost, c.stock_value::float AS value
        FROM part p JOIN part_bin b ON b.part_id=p.id
        JOIN part_site_cost c ON c.part_id=p.id
-       WHERE p.site_id=$1 AND p.deleted_at IS NULL ORDER BY p.id=$2 DESC`,
-      [site, seal],
+       WHERE p.site_id=$1 AND p.deleted_at IS NULL ORDER BY p.id=$2 DESC, p.id=$3 DESC`,
+      [site, seal, shim],
     );
     assert.deepEqual(rows, [
       {
@@ -57,6 +58,15 @@ export async function seedPartRefresh(pool: Pool, admin: string, site: string) {
         qty: 3,
         cost: 4,
         value: 12,
+      },
+      {
+        id: pin,
+        name: "Pin",
+        description: null,
+        bin: 2,
+        qty: 2,
+        cost: 3,
+        value: 6,
       },
     ]);
   };
@@ -99,6 +109,10 @@ export async function seedPartRefresh(pool: Pool, admin: string, site: string) {
         ["P1", seal, "refreshed", "refreshed"],
         ["P2", shim, "skipped", "edited"],
       ],
+    );
+    assert.deepEqual(
+      report.missing.map((r) => r.id),
+      [pin],
     );
     const facts = summaryFacts(report);
     assert.ok(facts);

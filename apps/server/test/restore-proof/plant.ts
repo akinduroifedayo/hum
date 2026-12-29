@@ -7,6 +7,7 @@ import { seedImports } from "./imports.ts";
 import { seedInventory } from "./inventory.ts";
 import { openMill, seedNotices } from "./notices.ts";
 import { seedOldWork } from "./old-work.ts";
+import { seedPartRefresh } from "./part-refresh.ts";
 import { seedPrograms } from "./programs.ts";
 import { seedReports } from "./reports.ts";
 import { seedRestoredBefore, seedSince } from "./since.ts";
@@ -35,6 +36,8 @@ export async function seedPlant(h: SyncHarness): Promise<void> {
   await seedSince(h);
   if (HAS_UPKEEP) await seedUpkeep(h);
   if (HAS_OLD_WORK) await seedOldWork(h);
+  const store = await h.createSite("OW Spindle Store", []);
+  await seedPartRefresh(h.appPool, h.admin, store.id);
   await seedAccess(h);
   await seedPrograms(h);
   await seedNotices(h, mill);

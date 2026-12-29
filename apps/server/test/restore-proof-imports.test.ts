@@ -37,7 +37,7 @@ const ELSEWHERE = [
 ];
 
 /**
- * What only the shed and the rope walk import, where Hum has it. The whole
+ * What only the shed, rope walk and spindle store import. The whole
  * plant is held to these, and restore-proof-import-candidates.test.ts to more.
  */
 const CANDIDATES = [
@@ -48,6 +48,8 @@ const CANDIDATES = [
   "import_batch_row.kind=pm",
   "import_batch_row.kind=work_order",
   "import_batch_refresh.kind=work_order",
+  "import_batch_refresh.kind=part",
+  "import_batch_missing.kind=part",
   "import_batch_kept.reason=cancelled",
 ];
 

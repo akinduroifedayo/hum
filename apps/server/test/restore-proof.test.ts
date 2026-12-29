@@ -297,6 +297,9 @@ describe("an invented plant, exported and restored", () => {
     await register(target.app, OWN_READER);
     readers = await readersOf(target.app);
     await seedPlant(h);
+    // Export discovers earned steps while the source sessions still exist.
+    // Have the owner read them first so the stored row must match exactly.
+    assert.ok(await services(h.appPool).firstWeek.read(h.admin));
     assert.equal(
       await readEvents(h.appPool, SOURCE_READER, async () => {}, { limit: 5 }),
       5,
@@ -713,7 +716,7 @@ describe("an invented plant, exported and restored", () => {
     // files, one of them undone, a file and its refresh, then a set that was
     // undone, a set and its refresh. Then the foundry's: stock, parts, two of
     // people, places and their refresh, and one more that was undone. Last,
-    // the shed's and the rope walk's, where Hum has their kinds of import.
+    // the shed, rope walk and spindle store (parts, undone refresh, refresh).
     const states = before.map((plan) => plan?.state);
     assert.deepEqual(states, [
       "later",
@@ -732,6 +735,9 @@ describe("an invented plant, exported and restored", () => {
       "undone",
       ...(HAS_UPKEEP ? SHED_UNDO : []),
       ...(HAS_OLD_WORK ? WALK_UNDO : []),
+      "later",
+      "undone",
+      "ready",
     ]);
     assert.deepEqual(
       restored.map((plan) => [
