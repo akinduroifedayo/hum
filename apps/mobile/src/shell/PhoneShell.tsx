@@ -65,7 +65,9 @@ import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
 import { ApprovalScreen } from "../approvals/ApprovalScreen";
 import { heldSimilar } from "../approvals/held-similar.ts";
 import {
+  approvalDestination,
   backFromReview,
+  orderWithApprovalBack,
   type ReviewOrigin,
   reviewFromOrder,
 } from "../approvals/review.ts";
@@ -1068,6 +1070,7 @@ function FlagEntries({
 
 /** A message card's text, optional second line and action (default `OK`, which closes it). */
 interface Later {
+  approval?: true;
   text: string;
   offlineBody?: string | null;
   action?: { label: string; onPress: () => void };
@@ -1947,8 +1950,12 @@ function Frame({
     activeInboxNav.origin.store === inbox.approvals?.store
       ? activeInboxNav?.origin
       : undefined;
+  const fetchingBack =
+    fetching && inboxList === "approvals" && inboxId
+      ? approvalDestination()
+      : undefined;
   const inboxBack = !inboxDetail
-    ? notificationCopy.inbox
+    ? (fetchingBack ?? notificationCopy.inbox)
     : approvalPage
       ? (origin?.code ?? t("mobile.approvals.title"))
       : proposalOfItem(inboxId) !== null
@@ -3202,6 +3209,16 @@ function Frame({
     tab === "assets" && flags && (flags.mayFlag || flags.mayHandle) ? (
       <FlagEntries flags={flags} onOpen={setFlagsOpen} />
     ) : null;
+  // The approval foot can wrap or stack. Keep its confirmation in the
+  // same layout, leaving the shell timer and announcement in one place.
+  const inApproval =
+    later?.approval && approvalPage && inboxId !== null && !rootCovered;
+  const laterCard = later ? (
+    <MessageCard
+      message={{ kind: "later", ...later, body: laterBody }}
+      onAction={later.action?.onPress ?? (() => setLater(null))}
+    />
+  ) : null;
   const inboxTab = (
     <InboxTab
       inbox={inbox.data}
@@ -3535,6 +3552,7 @@ function Frame({
             >
               <ApprovalScreen
                 phone={inbox.approvals}
+                confirmation={inApproval ? laterCard : null}
                 siteName={site.name}
                 onChanged={setInboxChanged}
                 leave={leaveInbox}
@@ -3554,7 +3572,8 @@ function Frame({
                   heldSimilar(workOrders, item, new Date().toISOString())
                 }
                 onDone={(text) => {
-                  showMessage(text);
+                  setSheetOpen(false);
+                  setLater({ text, approval: true });
                   feed?.fetchRecord();
                 }}
               />
@@ -3805,6 +3824,7 @@ function Frame({
                 ) : null
               ) : inboxFetching && fetching ? (
                 <FetchingRecord
+                  back={fetchingBack}
                   code={fetching.code ?? fetching.name}
                   onBack={() => {
                     setFetching(null);
@@ -4197,7 +4217,10 @@ function Frame({
         <WorkOrderScreens
           key={`work:${site.id}:${presses}`}
           data={workData}
-          open={workOrderOpen}
+          open={orderWithApprovalBack(
+            workOrderOpen,
+            approvalPage ? inboxId : null,
+          )}
           ask={askParts}
           over={purchaseWindow}
           review={
@@ -4273,12 +4296,7 @@ function Frame({
             }}
           />
         ) : null}
-        {later ? (
-          <MessageCard
-            message={{ kind: "later", ...later, body: laterBody }}
-            onAction={later.action?.onPress ?? (() => setLater(null))}
-          />
-        ) : null}
+        {inApproval ? null : laterCard}
       </View>
       {flags && flagsOpen ? (
         <FlagsScreen
