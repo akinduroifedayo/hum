@@ -43804,7 +43804,7 @@
     "tags": [
      "Site settings and notifications"
     ],
-    "summary": "The site's AI settings. A provider's key is never shown.",
+    "summary": "The site's AI settings. A provider's key is never shown. Older servers may omit `import_matching` or `approver_brief`. Show a switch only for a feature the client recognises and the server returns. A missing switch differs from a switch set to false.",
     "parameters": [
      {
       "name": "siteId",
@@ -43979,6 +43979,15 @@
       "schema": {
        "type": "string",
        "format": "uuid"
+      }
+     },
+     {
+      "name": "features",
+      "in": "query",
+      "required": false,
+      "description": "Additional features to include, separated by commas. Request `import_matching` for import matching and `approver_brief` for the approver’s brief. Hum ignores unknown names and returns only the original features when this parameter is absent.",
+      "schema": {
+       "type": "string"
       }
      },
      {
@@ -45482,7 +45491,7 @@
     "x-hum-status": 401
    },
    "429": {
-    "description": "`too_many_requests`: Slow down. Try again in 12 seconds.",
+    "description": "`too_many_requests`: retry_after in the body and the Retry-After header both give the seconds to wait. Example message: Slow down. Try again in 12 seconds.",
     "content": {
      "application/json": {
       "schema": {
@@ -47963,13 +47972,13 @@
        "nameplate_reading": {
         "type": "boolean"
        },
-       "import_matching": {
-        "type": "boolean"
-       },
        "report_drafts": {
         "type": "boolean"
        },
        "similar_fixes": {
+        "type": "boolean"
+       },
+       "import_matching": {
         "type": "boolean"
        },
        "approver_brief": {
@@ -47985,10 +47994,8 @@
        "week_drafts",
        "purchase_suggestions",
        "nameplate_reading",
-       "import_matching",
        "report_drafts",
-       "similar_fixes",
-       "approver_brief"
+       "similar_fixes"
       ]
      },
      "saved": {
@@ -71323,7 +71330,7 @@
   },
   {
    "code": "too_many_requests",
-   "message": "Slow down. Try again in 12 seconds."
+   "message": "retry_after in the body and the Retry-After header both give the seconds to wait. Example message: Slow down. Try again in 12 seconds."
   },
   {
    "code": "person_only",

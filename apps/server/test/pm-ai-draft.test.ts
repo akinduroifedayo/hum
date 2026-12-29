@@ -913,6 +913,50 @@ describe("deciding a PM draft (#525)", () => {
     await draftOf(site);
     const path = `/api/sites/${site.id}/ai-acceptance`;
     const { features } = await api("manager", "GET", path);
+    const names = (rows: Body[]) => rows.map((row) => row.feature);
+    // Released clients reject even one unknown name.
+    assert.deepEqual(names(features), [
+      "structured_close_out",
+      "ask_hum",
+      "triage_suggestions",
+      "pm_drafts",
+      "pm_interval_proposals",
+      "week_drafts",
+      "purchase_suggestions",
+      "nameplate_reading",
+      "report_drafts",
+      "similar_fixes",
+    ]);
+    for (const role of ["admin", "manager"] as const) {
+      const current = await api(
+        role,
+        "GET",
+        `${path}?features=unknown,import_matching`,
+      );
+      assert.deepEqual(
+        current.features.filter(
+          (row: Body) => row.feature !== "import_matching",
+        ),
+        features,
+      );
+      assert.equal(names(current.features).includes("import_matching"), true);
+      for (const requested of [
+        "approver_brief",
+        "import_matching,approver_brief",
+      ]) {
+        const reply = await api(role, "GET", `${path}?features=${requested}`);
+        assert.deepEqual(
+          names(reply.features).filter(
+            (name) => !names(features).includes(name),
+          ),
+          requested.split(","),
+        );
+      }
+      assert.deepEqual(
+        (await api(role, "GET", `${path}?features=unknown`)).features,
+        features,
+      );
+    }
     const of = (name: string) => features.find((f: Body) => f.feature === name);
     assert.deepEqual(of("pm_drafts"), {
       feature: "pm_drafts",

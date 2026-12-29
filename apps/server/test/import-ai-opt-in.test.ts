@@ -137,7 +137,9 @@ describe("import matching is off until an Admin turns it on (#1486)", () => {
     assert.deepEqual(requests, sends ? ["import_matching"] : []);
     const { gateway } = on(config);
     assert.equal(await gateway.ready(site, "import_matching"), sends);
-    const accepted = await createAiAcceptance(h.appPool, gateway)(sam, site);
+    const accepted = await createAiAcceptance(h.appPool, gateway)(sam, site, [
+      "import_matching",
+    ]);
     assert.ok("features" in accepted);
     assert.equal(
       accepted.features.find(({ feature }) => feature === "import_matching")

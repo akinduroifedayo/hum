@@ -141,8 +141,9 @@ export interface AiFeatureRow {
 export function aiFeatureRows(view: AiSettingsView): AiFeatureRow[] {
   const siteOn = view.mode !== "off";
   const copy = aiOverviewCopy;
-  return aiFeatures.map((feature) => {
+  return aiFeatures.flatMap((feature) => {
     const on = view.features[feature];
+    if (on === undefined) return [];
     const sends = aiFeatureSends(view, feature);
     const beforeOn = OPT_IN.has(feature) && !(siteOn && on);
     const now = !siteOn

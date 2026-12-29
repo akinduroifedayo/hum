@@ -5,6 +5,7 @@ import {
   type AiSettingsView,
   aiFeatureOn,
   aiFeatures,
+  parseAiSettingsView,
 } from "../src/ai.ts";
 import {
   afterFeatureSave,
@@ -23,6 +24,35 @@ import {
 import { DEFAULT_SITE_MEDIA, type SiteMediaSettings } from "../src/media.ts";
 import { aiAcceptanceRows } from "../src/pm-draft-review.ts";
 import { aiRaces } from "./ai-race-fixture.ts";
+
+it("omits absent additions but validates every supplied switch and all original ones", () => {
+  const { import_disclosure, features, ...settings } = view();
+  const { import_matching, approver_brief, ...original } = features;
+  const read = (flags: unknown) =>
+    parseAiSettingsView({ ...settings, features: flags });
+  const old = read(original);
+  assert.deepEqual(old.features, original);
+  assert.equal(old.import_disclosure, null);
+  assert.deepEqual(
+    aiFeatureRows(old).map((row) => row.feature),
+    Object.keys(original),
+  );
+  for (const feature of ["import_matching", "approver_brief"] as const) {
+    const supported = read({ ...original, [feature]: false });
+    assert.equal(supported.features[feature], false);
+    assert.deepEqual(
+      aiFeatureRows(supported).map((row) => row.feature),
+      aiFeatures.filter((name) => name in supported.features),
+    );
+    for (const invalid of [null, 0, "false", undefined])
+      assert.throws(
+        () => read({ ...original, [feature]: invalid }),
+        new RegExp(`features[.]${feature}`),
+      );
+  }
+  const { ask_hum, ...incomplete } = original;
+  assert.throws(() => read(incomplete), /features.ask_hum/);
+});
 
 const SITE = "00000000-0000-4000-8000-000000000164";
 
