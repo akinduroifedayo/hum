@@ -71,7 +71,9 @@ export function UndoImport({
     setNote(note);
     onLost(error);
   };
+  // Native disabled would blur the opener before the dialog captures it.
   const check = async () => {
+    if (busy) return;
     setNote(null);
     setBusy(true);
     const result = await api.undoPlan(siteId, report.id);
@@ -103,7 +105,8 @@ export function UndoImport({
         type="button"
         className="hum-btn hum-btn--secondary"
         aria-busy={(busy && !asking) || undefined}
-        disabled={first !== null || !online || busy}
+        aria-disabled={busy || undefined}
+        disabled={first !== null || !online}
         onClick={() => void check()}
       >
         {busy && !asking
@@ -230,6 +233,7 @@ export function UndoImport({
       {asking?.state === "blocked" ? (
         <Modal
           width={520}
+          className="import-blocked"
           title={t("web.import.undo.blocked", { name })}
           intro={t(
             report.counts.refreshed > 0

@@ -216,11 +216,14 @@ export function ImportReportView({
   );
   const whole = (
     <div className="import-whole">
-      <h1 ref={heading} tabIndex={-1} className="import-state">
-        {t(undone ? "web.import.undo.done" : "web.import.done", {
-          name: words.batch(report.number),
-        })}
-      </h1>
+      <div className="import-actions">
+        <h1 ref={heading} tabIndex={-1} className="import-state">
+          {t(undone ? "web.import.undo.done" : "web.import.done", {
+            name: words.batch(report.number),
+          })}
+        </h1>
+        {undo}
+      </div>
       {undone ? (
         <p className="import-by">
           {t("web.import.undo.by", { who: undone.by, when: when(undone.at) })}
@@ -317,10 +320,7 @@ export function ImportReportView({
           {t("web.import.from.notAsked", { name: words.batch(report.number) })}
         </p>
       ) : null}
-      <div className="import-actions">
-        {download}
-        {undo}
-      </div>
+      <div className="import-actions">{download}</div>
     </div>
   );
   if (narrow)
