@@ -61,6 +61,7 @@ const answer = (
     parents?: number;
     values?: object[][];
     held?: number;
+    procedure?: number;
   } = {},
   types: [string, string, string][] = [],
 ) => ({
@@ -95,7 +96,7 @@ const answer = (
           heading,
           proposal: { group: "cant_place" },
           values: sheet.values?.[index] ?? [],
-          manual: null,
+          manual: sheet.procedure === index ? "procedure" : null,
           ...(sheet.held === index && { held: true }),
         })),
       },
@@ -188,6 +189,10 @@ describe("what an import still asks about its assets (#1495)", () => {
     const heldIn = (held: number, d = draft) =>
       targets(setFor(item, d, { parents: 0, held }, RULES), d);
     assert.deepEqual(heldIn(1), []);
+    assert.deepEqual(
+      targets(setFor(item, draft, { parents: 0, procedure: 1 }, RULES), draft),
+      [],
+    );
     // The numbers show the hierarchy, and the names alone the types.
     assert.deepEqual(heldIn(0), ["type:pump", "type:motor"]);
     assert.deepEqual(assets.parentsByHand(draft), { column: 0 });

@@ -361,7 +361,8 @@ const holds = (
   columns: readonly number[],
 ) =>
   sheetFor(set, draft)?.columns.some(
-    ({ index, held }) => held && columns.includes(index),
+    ({ index, held, manual }) =>
+      (held || manual === "procedure") && columns.includes(index),
   ) ?? false;
 
 /** The type rules nobody has answered that some asset of this file fits. */

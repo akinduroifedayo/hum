@@ -382,7 +382,8 @@ const toFiles = (
                         },
                       ),
                 manual: manual.get(id) ?? null,
-                ...(held[index] && { held: true as const }),
+                ...(held[index] &&
+                  manual.get(id) !== "procedure" && { held: true as const }),
               };
             }),
           };

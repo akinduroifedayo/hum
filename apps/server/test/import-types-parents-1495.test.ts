@@ -600,7 +600,8 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
         const fresh = await propose(said, file, id);
         assert.deepEqual(fresh.types, [], late);
         assert.equal(fresh.files[0]?.sheets[0]?.parents, null, late);
-        assert.equal(fresh.files[0]?.sheets[0]?.columns[1]?.held, true);
+        const names = fresh.files[0]?.sheets[0]?.columns[1];
+        assert.ok(names?.held || names?.manual === "procedure", late);
         const asks = t.requests.length;
         assert.deepEqual(await propose(said, file, id), fresh);
         assert.equal(t.requests.length, asks);
@@ -642,8 +643,10 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
     );
     assert.equal(body.files[0]?.sheets[0]?.parents?.column, 0);
     assert.deepEqual(
-      body.files[0]?.sheets[0]?.columns.map(({ held }) => held ?? false),
-      [false, false, true],
+      body.files[0]?.sheets[0]?.columns.map(
+        ({ held, manual }) => held ?? manual,
+      ),
+      [null, null, "procedure"],
     );
   });
 

@@ -135,7 +135,10 @@ export interface ImportProposalColumn {
   values: ImportProposedValue[];
   /** Why Hum kept it from the AI. A person maps it. */
   manual: "procedure" | "unreadable" | null;
-  /** One of its cells holds an instruction, so nothing proposed uses it (Import rule 25). */
+  /**
+   * One of its cells holds an instruction, so nothing proposed uses it, as with
+   * a `procedure` (Import rule 25).
+   */
   held?: true;
 }
 
