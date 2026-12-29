@@ -2471,6 +2471,10 @@ function Frame({
   )?.pm;
   const weekSite = firstWeekSite(firstWeekState, session);
   const weekHere = weekSite?.id === site.id;
+  const askSession = ask?.session;
+  useLayoutEffect(() => {
+    if (!weekHere) askSession?.endFirstWeek();
+  }, [weekHere, askSession]);
   const firstWeekOpen =
     weekHere && firstWeekIn?.siteId === site.id && !firstWeekIn.away;
   const pageScope = askScopeHere({

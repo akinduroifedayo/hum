@@ -306,6 +306,12 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
     /** Asked from the first week's list, or about it. */
     forFirstWeek: () =>
       page?.source === "first_week" || about?.source === "first_week",
+    /** The list has gone. Leave unrelated conversations alone. */
+    endFirstWeek() {
+      if (about?.source !== "first_week") return;
+      about = null;
+      end();
+    },
     /** An empty conversation about the same thing, checked the same way. */
     startOver() {
       const state = conversation.read();
