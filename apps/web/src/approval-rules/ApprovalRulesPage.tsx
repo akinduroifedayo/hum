@@ -44,6 +44,7 @@ import { copy } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
+import { useMedia } from "../use-media.ts";
 import { EndApprovals } from "./EndApprovals.tsx";
 import { RuleSheet } from "./RuleSheet.tsx";
 
@@ -539,6 +540,9 @@ function RuleRow({
   onRemove: () => void;
 }) {
   const { name } = rule;
+  const narrow = useMedia("(width < 768px)");
+  const first = locked || index === 0;
+  const last = locked || index === view.rules.length - 1;
   const waiting = waitingUnder(view, rule).length;
   const higher = overlapAbove(
     view.rules,
@@ -576,30 +580,44 @@ function RuleRow({
         ))}
       </div>
       <div className="approval-actions">
-        <button
-          id={`${id}-up`}
-          type="button"
-          className="hum-btn hum-btn--secondary reason-move"
-          aria-label={t("web.approvalRules.up", { name })}
-          disabled={locked || index === 0}
-          onClick={() => onMove("up")}
-        >
-          <Icon id="arrow-up" size={14} />
-        </button>
-        <button
-          id={`${id}-down`}
-          type="button"
-          className="hum-btn hum-btn--secondary reason-move"
-          aria-label={t("web.approvalRules.down", { name })}
-          disabled={locked || index === view.rules.length - 1}
-          onClick={() => onMove("down")}
-        >
-          <Icon id="arrow-down" size={14} />
-        </button>
+        {narrow ? null : (
+          <>
+            <button
+              id={`${id}-up`}
+              type="button"
+              className="hum-btn hum-btn--secondary reason-move"
+              aria-label={t("web.approvalRules.up", { name })}
+              disabled={first}
+              onClick={() => onMove("up")}
+            >
+              <Icon id="arrow-up" size={14} />
+            </button>
+            <button
+              id={`${id}-down`}
+              type="button"
+              className="hum-btn hum-btn--secondary reason-move"
+              aria-label={t("web.approvalRules.down", { name })}
+              disabled={last}
+              onClick={() => onMove("down")}
+            >
+              <Icon id="arrow-down" size={14} />
+            </button>
+          </>
+        )}
         <RowMore label={t("web.approvalRules.more", { name })}>
           <MenuItem isDisabled={locked} onAction={onEdit}>
             {t("web.approvalRules.edit")}
           </MenuItem>
+          {narrow && (
+            <MenuItem isDisabled={first} onAction={() => onMove("up")}>
+              {t("web.orderPage.moveUp")}
+            </MenuItem>
+          )}
+          {narrow && (
+            <MenuItem isDisabled={last} onAction={() => onMove("down")}>
+              {t("web.orderPage.moveDown")}
+            </MenuItem>
+          )}
           <MenuItem isDisabled={locked} isDestructive onAction={onRemove}>
             {t("web.approvalRules.remove")}
           </MenuItem>

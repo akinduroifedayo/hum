@@ -3854,9 +3854,12 @@ li[data-met="true"] .nq-check-state {
 .nq-similar :is(p, dl, time) {
   color: var(--text-secondary);
   font-size: 13px;
-  line-height: 18px;
+  line-height: 1.385;
 }
-.nq-similar :is(h3, dd) {
+.wo-job .nq-similar :is(h2, h3, .nq-link, .nq-count) {
+  line-height: 1.429;
+}
+.nq-similar :is(h3, dt, dd) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -3886,17 +3889,19 @@ li[data-met="true"] .nq-check-state {
   padding-block: 2px;
 }
 .nq-similar dt {
-  flex: 0 0 5em;
+  /* Keep the usual 65px label. When the line grows, the label takes
+     more room and the value wraps onto a full line of its own. */
+  flex: 0 0 max(65px, 3lh);
 }
 .nq-similar dd {
-  flex: 1 1 14em;
+  flex: 1 1 calc(100% - 65px - 12px);
   color: var(--text-primary);
 }
 .nq-similar .nq-similar-none > p:first-child {
   color: var(--text-primary);
   font-size: 14px;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 1.429;
 }
 @media (width < 768px) {
   .nq-similar-head {
@@ -4103,6 +4108,20 @@ li[data-met="true"] .nq-check-state {
 }
 .nq-steps {
   grid-column: 2;
+}
+/* The estimate and its edit link share the Details grid. When the text
+   outgrows the label column, give each label and value a full row. */
+.nq-details > .nq-facts > div {
+  container: order-fact / inline-size;
+}
+@container order-fact (width < 11lh) {
+  .nq-facts :is(dt, dd) {
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
+  }
+  .nq-facts :is(dt, dd, .nq-link) {
+    line-height: 1.54;
+  }
 }
 .nq-steps > ol {
   margin: 0;
@@ -4396,6 +4415,36 @@ li[data-met="true"] .nq-check-state {
   }
 }
 
+.wo-cost-estimate-form,
+.wo-cost-estimate-form :is(.at-row-field, .wo-cost-suggestion) {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.wo-cost-estimate-form :is(.hum-label, .at-help, .hum-field-error, .wo-link),
+.wk-sheet:has(.wo-cost-estimate-form) .wk-sheet-foot :is(.wo-asks, .hum-btn) {
+  line-height: 1.429;
+}
+/* Stack the actions when the text needs the full width of the sheet. */
+.wk-sheet:has(.wo-cost-estimate-form) .wk-sheet-foot {
+  container: estimate-foot / inline-size;
+}
+@container estimate-foot (width < 16lh) {
+  .wk-row-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.wo-cost-estimate-form .hum-btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  line-height: 1.429;
+}
+.wo-cost-estimate-form .hum-input {
+  min-width: 0;
+  min-height: 1lh;
+}
 .wo-cost-estimate-form {
   display: grid;
   gap: var(--space-lg);

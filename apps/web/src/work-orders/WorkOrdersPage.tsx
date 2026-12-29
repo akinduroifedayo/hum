@@ -112,6 +112,7 @@ import type { DocumentsApi } from "../documents-api.ts";
 import { pageHeading, restoreFocus } from "../focus-return.ts";
 import { createGuestsApi } from "../guest-api.ts";
 import { ShortagePurchaseDialog } from "../LivePurchaseDraft.tsx";
+import { workOrderAddress } from "../links.ts";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import { mediaCopy } from "../media-copy.ts";
@@ -166,7 +167,7 @@ import {
 } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
-import { similarScopeOf } from "../similar-fixes-model.ts";
+import { type FixFocus, similarScopeOf } from "../similar-fixes-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { loadFailureBody } from "../states-model.ts";
 import type { TriageApi } from "../triage-api.ts";
@@ -361,6 +362,7 @@ export interface WorkOrdersPageProps {
   onOpened: () => void;
   /** The work order on screen, for Going back (#768). */
   onSelected?: (id: string | null) => void;
+  fixFocus?: FixFocus | null;
   /** A link from one work order to another was followed (#1470). */
   onFollow: (source: string, destination: string) => void;
   /** The board on screen, for what Ask Hum is about (M5). */
@@ -432,6 +434,7 @@ export function WorkOrdersPage({
   opening,
   onOpened,
   onSelected,
+  fixFocus,
   onFollow,
   onBoard,
   kept,
@@ -641,6 +644,7 @@ export function WorkOrdersPage({
   const recordBody = useRef<HTMLDivElement>(null);
   /** The job another screen opened; that screen took its focus with it. */
   const entering = useRef<string | null>(null);
+  const pendingFix = useRef(fixFocus);
   const listRef = useRef<HTMLElement>(null);
   const railId = useId();
   const barReasonId = useId();
@@ -651,7 +655,7 @@ export function WorkOrdersPage({
     setBoard("work_orders");
     setOpenedFrom("elsewhere");
     setSelected(opening);
-    entering.current = opening;
+    entering.current = pendingFix.current ? null : opening;
     onOpened();
   }, [opening, onOpened]);
 
@@ -1019,6 +1023,24 @@ export function WorkOrdersPage({
       ?.focus({ preventScroll: true });
     entered();
   }, [enterRecord]);
+  // The loading title is replaced when the record arrives. Wait for
+  // that title, or for the returning link in the separately loaded list.
+  useEffect(() => {
+    const fix = pendingFix.current;
+    if (!fix) return;
+    if (fix.order !== selected) {
+      pendingFix.current = null;
+      return;
+    }
+    if (
+      !state ||
+      state.kind === "loading" ||
+      (fix.link && state.kind !== "failed")
+    )
+      return;
+    pendingFix.current = null;
+    restoreFocus(null, document, pageHeading);
+  }, [selected, state]);
   const landed = order?.id ?? null;
   useEffect(() => {
     if (landed === null || landed !== entering.current) return;
@@ -2469,9 +2491,19 @@ export function WorkOrdersPage({
                       )}
                       timeZone={site.time_zone}
                       online={online}
+                      onReady={(list) => {
+                        const fix = pendingFix.current;
+                        if (!fix?.link || fix.order !== order.id) return;
+                        pendingFix.current = null;
+                        const link = list.querySelector<HTMLAnchorElement>(
+                          `li a[href="${workOrderAddress(site.id, fix.link)}"]`,
+                        );
+                        restoreFocus(link, document, pageHeading);
+                      }}
                       onOpen={(id) =>
                         leaveRecord(() => {
                           onFollow(order.id, id);
+                          pendingFix.current = { order: id, link: null };
                           setOpenedFrom("elsewhere");
                           setSelected(id);
                         })

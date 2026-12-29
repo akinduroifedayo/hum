@@ -132,3 +132,41 @@ export function followSummary(
   })();
   return stop;
 }
+
+export interface FixFocus {
+  order: string;
+  /** Null targets the record heading on the way in. */
+  link: string | null;
+}
+
+/** A middle entry can be both a destination and a source. Use the tab
+ * entries, not the last rendered record: Back can beat the detail read. */
+export function similarVisits() {
+  const links = new Map<
+    string,
+    { source: string; destination: string; next: string }
+  >();
+  let current: string | null = null;
+  return {
+    follow(
+      key: string | null,
+      next: string | null,
+      source: string,
+      destination: string,
+    ) {
+      current = next;
+      if (key && next) links.set(key, { source, destination, next });
+    },
+    replay(key: string | null, order: string): FixFocus | null {
+      const from = current;
+      current = key;
+      const back = key && links.get(key);
+      if (back && back.source === order && back.next === from)
+        return { order, link: back.destination };
+      const forward = from && links.get(from);
+      return forward && forward.next === key && forward.destination === order
+        ? { order, link: null }
+        : null;
+    },
+  };
+}

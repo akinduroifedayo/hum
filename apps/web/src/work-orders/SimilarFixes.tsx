@@ -1,6 +1,13 @@
 import { t } from "@hum/i18n/web";
 import type { SimilarFix } from "@hum/session";
-import { type MouseEvent, useEffect, useId, useState } from "react";
+import {
+  type MouseEvent,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { workOrderAddress } from "../links.ts";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { AiMark } from "../pms/pm-drafts/AiMark.tsx";
@@ -113,6 +120,7 @@ export function SimilarFixes({
   scope,
   timeZone,
   online,
+  onReady,
   onOpen,
 }: {
   api: SimilarApi;
@@ -121,6 +129,7 @@ export function SimilarFixes({
   scope: SimilarScope;
   timeZone: string;
   online: boolean;
+  onReady?: (section: HTMLElement) => void;
   onOpen: (id: string) => void;
 }) {
   const headingId = useId();
@@ -142,9 +151,18 @@ export function SimilarFixes({
     };
   }, [api, workOrderId, tries]);
 
+  const section = useRef<HTMLElement>(null);
+  const ready = useEffectEvent(() => {
+    if (section.current) onReady?.(section.current);
+  });
+  useEffect(() => {
+    if (load.kind !== "loading") ready();
+  }, [load.kind]);
+
   const fixes = load.kind === "loaded" ? load.fixes : [];
   return (
     <section
+      ref={section}
       className="nq-similar"
       aria-labelledby={headingId}
       aria-busy={load.kind === "loading" || undefined}

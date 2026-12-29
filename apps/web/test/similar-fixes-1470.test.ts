@@ -9,6 +9,7 @@ import {
   noSimilarFixes,
   similarFixRows,
   similarScopeOf,
+  similarVisits,
 } from "../src/similar-fixes-model.ts";
 import { createWorkOrdersApi } from "../src/work-orders-api.ts";
 import {
@@ -263,4 +264,39 @@ it("reads the server's answer, and refuses one it can't read", async () => {
     value: [fix()],
   });
   assert.equal((await reading({ fixes: [{ id: "x" }] })).ok, false);
+});
+
+describe("focus after following earlier work", () => {
+  it("returns to the opened link even before the destination renders", () => {
+    const visits = similarVisits();
+    visits.follow("one", "two", "open", "earlier");
+    for (let i = 0; i < 2; i++) {
+      assert.deepEqual(visits.replay("one", "open"), {
+        order: "open",
+        link: "earlier",
+      });
+      assert.deepEqual(visits.replay("two", "earlier"), {
+        order: "earlier",
+        link: null,
+      });
+    }
+  });
+
+  it("distinguishes Back from Forward through the same middle order", () => {
+    const visits = similarVisits();
+    visits.follow("one", "two", "a", "b");
+    visits.follow("two", "three", "b", "c");
+    assert.deepEqual(visits.replay("two", "b"), { order: "b", link: "c" });
+    assert.deepEqual(visits.replay("one", "a"), { order: "a", link: "b" });
+    assert.deepEqual(visits.replay("two", "b"), { order: "b", link: null });
+    assert.equal(visits.replay("other", "a"), null);
+  });
+
+  it("ignores an unrelated record or a tab without entry keys", () => {
+    const visits = similarVisits();
+    visits.follow("one", "two", "a", "b");
+    assert.equal(visits.replay("one", "other"), null);
+    visits.follow(null, null, "a", "b");
+    assert.equal(visits.replay(null, "a"), null);
+  });
 });
