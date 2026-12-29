@@ -882,6 +882,15 @@ export interface NotificationWhatParams {
   author?: string | null;
 }
 
+/**
+ * What happened, for someone it isn't about: a rule's event in the editor, the
+ * history and the notice the rule sends.
+ */
+export const ruleEventLabel = (kind: NotificationKind): string =>
+  kind === "approval_waiting"
+    ? t("session.work-order-approval.waiting")
+    : notificationWhat(kind);
+
 /** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
 export function notificationWhat(
   kind: NotificationKind,
@@ -968,7 +977,7 @@ export function notificationWhat(
     case "automation_rule_notice":
       return params.rule && params.started_by && params.started_by !== kind
         ? t("session.notifications.what.byAutomationRule", {
-            what: notificationWhat(params.started_by),
+            what: ruleEventLabel(params.started_by),
             rule: params.rule,
           })
         : t("session.notifications.what.automationRule");

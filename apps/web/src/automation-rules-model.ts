@@ -77,6 +77,7 @@ const recordLabels = {
   asset: t("web.automationRules.group.assets"),
   location: t("web.automationRules.group.locations"),
   pm: t("web.automationRules.group.pms"),
+  meter_reading: t("web.routes.meterReadings"),
 };
 export const eventGroups = Object.entries(recordLabels).map(
   ([record, label]) => ({
@@ -271,6 +272,23 @@ const eventPhrases: Record<RuleEventKind, string> = {
   location_changed: t("web.automationRules.when.locationChanged"),
   pm_created: t("web.automationRules.when.pmCreated"),
   pm_changed: t("web.automationRules.when.pmChanged"),
+  approval_waiting: t("web.automationRules.when.approvalWaiting"),
+  approval_approved: t("web.automationRules.when.approvalApproved"),
+  approval_rejected: t("web.automationRules.when.approvalRejected"),
+  approval_reassigned: t("web.automationRules.when.approvalReassigned"),
+  work_on_hold: t("web.automationRules.when.workOnHold"),
+  work_moved_back: t("web.automationRules.when.workMovedBack"),
+  work_cancelled: t("web.automationRules.when.workCancelled"),
+  work_reopened: t("web.automationRules.when.workReopened"),
+  breakdown_on_the_spot: t("web.automationRules.when.breakdownOnTheSpot"),
+  safety_on_the_spot: t("web.automationRules.when.safetyOnTheSpot"),
+  priority_one_created: t("web.automationRules.when.priorityOneCreated"),
+  work_commented: t("web.automationRules.when.workCommented"),
+  pm_work_order_created: t("web.automationRules.when.pmWorkOrderCreated"),
+  pm_cycle_outcome_recorded: t(
+    "web.automationRules.when.pmCycleOutcomeRecorded",
+  ),
+  meter_reading_confirmed: t("web.automationRules.when.readingConfirmed"),
 };
 
 function detailPhrase({ kind, value, name }: ConditionDraft): string {

@@ -36,6 +36,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, workOrderVisibleTo } from "./access.ts";
+import { isApprovalKind } from "./approval-notices.ts";
 import { didText } from "./automation-did.ts";
 import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
 import { lockRuleAuthors } from "./automation-safety.ts";
@@ -256,10 +257,17 @@ async function restoredOn(db: Db, timeZone: string): Promise<string | null> {
   return rows[0] ? siteToday(rows[0].at, timeZone) : null;
 }
 
-async function viewOf(db: Db, site: string): Promise<AutomationRulesView> {
+/** The site's rules. No answer to a program's `key` names an approval's event, so it isn't told of a rule on one, read or not. */
+async function viewOf(
+  db: Db,
+  site: string,
+  { key = false } = {},
+): Promise<AutomationRulesView> {
   const rows: Row[] = [];
   const unavailable: UnavailableRule[] = [];
-  const storedRows = await storedOf(db, site);
+  const storedRows = (await storedOf(db, site)).filter(
+    ({ event }) => !key || !isApprovalKind(event),
+  );
   const { rows: zones } = await db.query<{ time_zone: string }>(
     "SELECT time_zone FROM site WHERE id = $1",
     [site],
@@ -624,7 +632,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
     async list(actor: string, site: string): Promise<Answer> {
       const access = await ruleAccess(pool, actor, site);
       if ("error" in access) return access;
-      const view = await viewOf(pool, site);
+      const view = await viewOf(pool, site, { key: !access.builds });
       return access.builds
         ? { ...view, choices: await choicesAt(pool, site) }
         : view;
@@ -852,11 +860,12 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
       if ("error" in access) return access;
       if (before !== null && !UUID.test(before)) return BAD_REQUEST;
       if (!UUID.test(id)) return NOT_FOUND;
-      const { rows } = await pool.query(
-        "SELECT 1 FROM automation_rule WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+      const { rows } = await pool.query<{ event: string }>(
+        "SELECT event FROM automation_rule WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
         [id, site],
       );
-      if (rows.length === 0) return NOT_FOUND;
+      if (!rows[0] || (!access.builds && isApprovalKind(rows[0].event)))
+        return NOT_FOUND;
       return runsPage(pool, actor, { id, site }, before, limit);
     },
   };

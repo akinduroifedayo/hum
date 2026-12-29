@@ -43329,7 +43329,7 @@
      "Site settings and notifications"
     ],
     "summary": "A site's automation rules, in the order they run.",
-    "description": "Only an agent whose role there may build rules reads them. If Hum cannot read a rule, unavailable lists its id, name, version and one-based position in the full list. An unavailable rule still off since the restore includes restored_on, the site date or null when unknown. The other rules stay in rules. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, never comes to a key.",
+    "description": "Only an agent whose role there may build rules reads them. If Hum cannot read a rule, unavailable lists its id, name, version and one-based position in the full list. An unavailable rule still off since the restore includes restored_on, the site date or null when unknown. The other rules stay in rules. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, never comes to a key, and neither does a rule that starts from an approval of a work order.",
     "parameters": [
      {
       "name": "siteId",
@@ -43497,7 +43497,7 @@
      "Site settings and notifications"
     ],
     "summary": "What one automation rule did, newest first.",
-    "description": "A run is here only when it did something and its record is one the caller may open now. A rule that was removed answers `not_found`; what it did stays in the audit trail.",
+    "description": "A run is here only when it did something and its record is one the caller may open now. A rule that was removed answers `not_found`; what it did stays in the audit trail. A rule that starts from an approval of a work order answers `not_found` to a key.",
     "parameters": [
      {
       "name": "siteId",
@@ -50962,12 +50962,23 @@
       "enum": [
        "asset_changed",
        "asset_created",
+       "breakdown_on_the_spot",
        "location_changed",
        "location_created",
+       "meter_reading_confirmed",
        "pm_changed",
        "pm_created",
+       "pm_cycle_outcome_recorded",
+       "pm_work_order_created",
+       "priority_one_created",
+       "safety_on_the_spot",
+       "work_cancelled",
+       "work_commented",
+       "work_moved_back",
+       "work_on_hold",
        "work_order_created",
-       "work_order_status_moved"
+       "work_order_status_moved",
+       "work_reopened"
       ]
      },
      "conditions": {

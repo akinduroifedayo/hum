@@ -5,10 +5,12 @@ import type {
   AutomationRuleChoices,
   AutomationRuleState,
   RuleChoice,
+  RuleEventKind,
   RuleMatch,
   RulePreviewView,
   UnavailableRule,
 } from "@hum/session";
+import { ruleEventConditions, ruleEventLabel } from "@hum/session";
 import { observeWrites } from "../src/api-call.ts";
 import { createAutomationRulesApi } from "../src/automation-rules-api.ts";
 import {
@@ -17,6 +19,7 @@ import {
   conditionKinds,
   controlOf,
   draftOfRule,
+  eventGroups,
   exampleText,
   failureText,
   footAction,
@@ -137,6 +140,72 @@ describe("a rule in words", () => {
       }),
       "When a work order is created with “hot bearing” in the title and priority 2, raised by Grace, tell Crew B.",
     );
+  });
+  it("offers every event a rule can start from once, by its own name", () => {
+    const offered = eventGroups.map(({ label, events }) => [
+      label,
+      events.map(ruleEventLabel),
+    ]);
+    assert.deepEqual(offered, [
+      [
+        "Work orders",
+        [
+          "Work order created",
+          "Work order status moved",
+          "Waiting for approval",
+          "Approved",
+          "Rejected",
+          "Approval reassigned",
+          "Put on hold",
+          "Moved back",
+          "Cancelled",
+          "Reopened",
+          "Breakdown raised on the spot",
+          "Safety work raised on the spot",
+          "Priority 1 created",
+          "Commented",
+          "PM work order created",
+        ],
+      ],
+      ["Assets", ["Asset created", "Asset changed"]],
+      ["Locations", ["Location created", "Location changed"]],
+      ["PMs", ["PM created", "PM changed", "PM cycle outcome recorded"]],
+      ["Meter readings", ["Meter reading confirmed"]],
+    ]);
+    assert.deepEqual(
+      eventGroups.flatMap((g) => g.events).sort(),
+      Object.keys(ruleEventConditions).sort(),
+    );
+  });
+  it("builds a rule from an approval or a confirmed reading, with the conditions that fit", () => {
+    const asked = (event: RuleEventKind) => {
+      const made = draft({ event, conditions: [] });
+      assert.deepEqual(ruleProblems(made), {});
+      assert.equal(previewMissing(made), null);
+      assert.equal(ruleTrigger(made)?.event, event);
+      assert.equal(ruleInput(made).event, event);
+      return [ruleSentence(made), conditionKinds(made).length];
+    };
+    assert.deepEqual(asked("approval_waiting"), [
+      "When a work order waits for approval, tell Crew B.",
+      12,
+    ]);
+    assert.deepEqual(asked("approval_approved"), [
+      "When a work order is approved, tell Crew B.",
+      12,
+    ]);
+    assert.deepEqual(asked("approval_rejected"), [
+      "When a work order is rejected, tell Crew B.",
+      12,
+    ]);
+    assert.deepEqual(asked("approval_reassigned"), [
+      "When a work order’s approval is reassigned, tell Crew B.",
+      12,
+    ]);
+    assert.deepEqual(asked("meter_reading_confirmed"), [
+      "When a meter reading is confirmed, tell Crew B.",
+      5,
+    ]);
   });
   it("waits for an event and someone to tell", () => {
     assert.equal(ruleSentence(draft({ event: "" })), null);

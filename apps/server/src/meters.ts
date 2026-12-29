@@ -324,9 +324,11 @@ async function insertReading(
     siteId: site,
     recordId: input.id,
   });
-  if (flag)
+  // A reading Hum doesn't flag is confirmed as it is saved, and a held one
+  // when a supervisor accepts it (Event rule 2).
+  if (flag || !held)
     await emitEvent(tx, {
-      kind: "meter_reading_flagged",
+      kind: flag ? "meter_reading_flagged" : "meter_reading_confirmed",
       siteId: site,
       recordId: input.id,
     });

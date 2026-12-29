@@ -16,6 +16,7 @@ const AUTOMATION = [
   "0190_automation_rule_runs.sql",
   "0193_automation_rule_state_seq.sql",
   "0205_automation_reader.sql",
+  "0225_automation_rule_events.sql",
 ];
 
 /** Everything migrations make, by name and text, and who may use it. */
@@ -85,7 +86,7 @@ for (const LATE of LATE_FILES)
     await landsLate(t, [LATE]);
   });
 
-it("applies the automation migrations after 0224, and the engine's reader with them", async (t) => {
+it("applies the automation migrations to an install that has 0224, and the engine's reader with them", async (t) => {
   const pool = await landsLate(t, AUTOMATION);
   const { rows } = await pool.query("SELECT name FROM hum_event_reader");
   assert.deepEqual(rows, [{ name: "automation_rules" }]);
@@ -178,6 +179,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    "0225_automation_rule_events.sql",
   ],
 };
 
