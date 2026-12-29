@@ -314,7 +314,7 @@ for (const held of [false, true])
         fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
     const { pool, close } = await freshDatabase(dir);
     t.after(close);
-    const old = ["location", "asset", "part", "person", "meter", "pm"];
+    const old = ["asset", "location", "meter", "part", "person", "pm"];
     // What the meter and PM import (#1484) leaves when it lands first.
     for (const table of ["import_batch", "import_batch_row"])
       await pool.query(
@@ -398,3 +398,65 @@ for (const held of [false, true])
     await assert.rejects(addRow(id, "other"), { code: "23514" });
     await assert.rejects(keep(id, "other"), { code: "23514" });
   });
+
+test("0228 stops at a kind check it doesn't know, and changes nothing", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of fs.readdirSync(migrationsDir))
+    if (name < "0228_")
+      fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
+  const { pool, close } = await freshDatabase(dir);
+  t.after(close);
+  const checks = async () =>
+    (
+      await pool.query<{ name: string; check: string }>(
+        `SELECT conname AS name, pg_get_constraintdef(oid) AS check FROM pg_constraint
+         WHERE conname IN ('import_batch_kind_check', 'import_batch_row_kind_check', 'import_batch_kept_reason_check')
+         ORDER BY 1`,
+      )
+    ).rows;
+  const known = "kind IN ('location', 'asset', 'part', 'person')";
+  const set = async (table: string, check: string | null) => {
+    await pool.query(
+      `ALTER TABLE ${table} DROP CONSTRAINT IF EXISTS ${table}_kind_check`,
+    );
+    if (check)
+      await pool.query(
+        `ALTER TABLE ${table} ADD CONSTRAINT ${table}_kind_check CHECK ${check}`,
+      );
+  };
+  const start = await checks();
+  for (const table of ["import_batch", "import_batch_row"])
+    for (const check of [
+      "(length(kind) > 0)",
+      `(${known} AND length(kind) > 4)`,
+      "(kind <> 'asset')",
+      `(${known}) NOT VALID`,
+      null,
+    ])
+      await t.test(`${table}: ${check ?? "no check"}`, async () => {
+        await set(table, check);
+        try {
+          const before = await checks();
+          await assert.rejects(
+            migrate(pool),
+            new RegExp(
+              `0228_import_work_orders.sql failed: ${table}_kind_check `,
+            ),
+          );
+          assert.deepEqual(await checks(), before);
+          const { rowCount } = await pool.query(
+            "SELECT 1 FROM schema_migration WHERE name = '0228_import_work_orders.sql'",
+          );
+          assert.equal(rowCount, 0);
+        } finally {
+          // So a case that wrongly applies doesn't hide the next one.
+          await pool.query(
+            "DELETE FROM schema_migration WHERE name = '0228_import_work_orders.sql'",
+          );
+          await set(table, `(${known})`);
+        }
+      });
+  assert.deepEqual(await checks(), start);
+  assert.deepEqual(await migrate(pool), ["0228_import_work_orders.sql"]);
+});
