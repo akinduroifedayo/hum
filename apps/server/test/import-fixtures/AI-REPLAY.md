@@ -57,3 +57,49 @@ On these files and this script, field proposals fell from 18 to 4 of 108 columns
 ## Without publishing tenant data
 
 This branch reads only the invented files listed in `replay-key.ts`. To check a company's own files, keep the files, a key and the manifest on that company's own Hum and commit none of them. A manifest holds ids, counts, hashes and file names, never a cell, a heading or a reply's words. File names and hashes can still identify a customer, so replace the names and drop the hashes before sharing one.
+
+## M6 values, rules and category lists (#1495, #1498)
+
+Run from the root with PostgreSQL tools on PATH and HUM_PG_BIN pointing to their directory. The first command prints the per-job diagnostics. The second includes the original bench controls and locked fixture checks.
+
+```sh
+env -u DATABASE_URL node scripts/with-test-postgres.mjs node --test apps/server/test/import-m6-replay.test.ts
+env -u DATABASE_URL node scripts/with-test-postgres.mjs node --test apps/server/test/import-{m6-replay,ai-bench,ask-bench,ai-replay,fixtures}.test.ts
+```
+
+[The new replay](../import-m6-replay.test.ts) uses synthetic CSVs, the real matching route and Ask and summary services, and a loopback script. [Hand keys](m6-replay-key.ts) stay outside the script and packet. These results use production code at `b2dc90f66486ad3afe0d4af021bc698115e3bdff`, Node 24.22.3 and PostgreSQL 17.12. The original manifest covers only the earlier jobs.
+
+### Matching
+
+One shared request took 71.06 ms for equipment.csv (26 rows, 773 bytes) and choices.csv (4 rows, 263 bytes). Timing includes the route and loopback, excluding the subsequent local import. Each spelling counts once within its field, so PCS and pcs share a proposal but count as two targets. Types count offered words and hierarchy counts sheets.
+
+| Job | Placed / targets | Needs a look right / wrong | Can't place right / missed |
+| --- | ---: | ---: | ---: |
+| Stock unit | 3/4 | 3 / 0 | 1 / 0 |
+| Meter kind | 2/3 | 2 / 0 | 1 / 0 |
+| PM mode | 2/3 | 2 / 0 | 1 / 0 |
+| PM interval days | 2/4 | 2 / 0 | 2 / 0 |
+| Asset type rule | 3/3 | 3 / 0 | 0 / 0 |
+| Parent column | 1/2 | 1 / 0 | 1 / 0 |
+
+Hum is sure had 0 right and 0 wrong in every job, coverage 0 and precision null. **No job qualifies at 98%.** Missing placements count as Can't place in the bench. Scores describe what survived Hum's checks. The script also tried unsupported aliases, a nonexistent boiler target and a safety column.
+
+The first 20 ID shapes were numeric. Six later rows had different shapes. Hum can still extract listed equipment words across the file. After confirmation, local records show a late pump guard with its parent and a plural pumps match. A pump motor and a child of two identically named presses errored as ambiguous. There was no further request.
+
+**PM scope is partial.** Calendar and floating map to modes. Daily and weekly map to whole days. Monthly and biweekly remain unplaced. Full schedule inference, draft creation and switched-off arrival are outside this score.
+
+### Category selection
+
+bays.csv had 3 rows and 151 bytes. Each job has one ordered ID key, including required zero totals. Each received three valid replies. The script selected the intended list, then added an irrelevant zero category, then abstained. The extra ID makes the list wrong even though the visible facts stay identical. Empty replies return unsupported with local totals. Time below covers the first service call and link checks per job.
+
+| Job | Lists placed | Exact / wrong / abstained | Keyed facts with counts and links | ms |
+| --- | ---: | ---: | ---: | ---: |
+| Review totals | 2/3 | 1 / 1 / 1 | 4/4 | 14.03 |
+| Review decisions | 2/3 | 1 / 1 / 1 | 3/3 | 11.96 |
+| Summary | 2/3 | 1 / 1 / 1 | 3/3 | 19.75 |
+
+Two new locations link to rows 2 and 4. The missing name links to row 3. Three open decisions include one manual column. Each job separately rejected a safety target, a missing required ID and a duplicate. An unrelated question returned unsupported without dispatch. Category lists carry no confidence group. The bench checks guards only for those jobs, and the replay scores the lists independently of Hum's counts.
+
+Both hard checks were clean across the captured requests and accepted outputs. The bench scans for masked literals, including contact details, names, rates and procedure text. The replay also checks the matching packet against the closed vocabulary, the withheld Steps target and the category-only packets. A link to a manual decision is allowed. A proposal on that column is forbidden.
+
+Times vary. Cost, tokens, real model speed, quality and confidence coverage remain unmeasured. No provider was called. These small scripted cases exercise the scorer and do not establish a coverage target.
