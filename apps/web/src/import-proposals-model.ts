@@ -433,16 +433,13 @@ export function parentsAsk(
 
 export const typeTarget = (word: string) => `type:${word}` as const;
 
-/**
- * What a file still asks once its columns have fields: what Hum proposes for
- * their values, its assets' types and hierarchy, and the assets two rules fit.
- */
-export function furtherQuestions(
+/** A mapped column can open its value proposal while other fields are undecided. */
+export function valueQuestions(
   set: ProposalSet | null,
   draft: Draft,
   rejected: Rejected,
 ): SourceQuestion[] {
-  const values = draft.matches.flatMap((m): SourceQuestion[] => {
+  return draft.matches.flatMap((m): SourceQuestion[] => {
     const table = kindTable(draft, m.kind);
     const asked = table ? valueDecisions(m, table) : new Map();
     return m.columns.flatMap((_, target) => {
@@ -453,6 +450,15 @@ export function furtherQuestions(
         : [];
     });
   });
+}
+
+/** Once all columns have fields, include asset types and hierarchy too. */
+export function furtherQuestions(
+  set: ProposalSet | null,
+  draft: Draft,
+  rejected: Rejected,
+): SourceQuestion[] {
+  const values = valueQuestions(set, draft, rejected);
   if (!assetMatch(draft)) return values;
   const kind = "asset" as const;
   const { unclear } = typesLeft(assetsOf(draft), assetMatch(draft)?.types);
@@ -559,14 +565,19 @@ export function questionAfter<T extends SourceQuestion & { d: Draft }>(
   return questions[here === -1 ? 0 : here];
 }
 
-/** The headings that went to the AI, for each sheet it was asked about. */
-export const sentHeadings = (
-  set: ProposalSet | null,
-  drafts: readonly Draft[],
-) =>
-  drafts.flatMap((d) => {
-    const columns = sheetFor(set, d)?.columns.filter((c) => c.proposal) ?? [];
-    return columns.length
-      ? [{ file: d.source.name, headings: columns.map((c) => c.heading) }]
-      : [];
+/**
+ * Follow the answer's upload order, even for sheets since left out. A
+ * cant_place proposal counts. A null proposal has no such evidence.
+ */
+export function sentHeadings(set: ProposalSet | null) {
+  if (!set) return [];
+  return set.read.files.flatMap((answer, index) => {
+    const name = set.asked.files[index]?.file_name;
+    if (!name) return [];
+    return answer.sheets.flatMap(({ id, sheet, columns }) => {
+      const headings = columns.filter((c) => c.proposal).map((c) => c.heading);
+      const file = sheet === null ? name : `${name} › ${sheet}`;
+      return headings.length ? [{ id, file, headings }] : [];
+    });
   });
+}

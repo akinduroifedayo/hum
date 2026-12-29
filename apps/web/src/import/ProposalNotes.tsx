@@ -2,7 +2,6 @@ import { t } from "@hum/i18n/web";
 import type { ImportSystemHint } from "@hum/session";
 import { aiCopy } from "../ai-copy.ts";
 import { importFileProblem } from "../import-copy.ts";
-import type { Draft } from "../import-model.ts";
 import { type Disclosure, sentHeadings } from "../import-proposals-model.ts";
 import { AiMark } from "../pms/pm-drafts/AiMark.tsx";
 import { ImportNote } from "./ImportParts.tsx";
@@ -115,20 +114,18 @@ export function ProposalStatus({ proposals }: { proposals: Proposals }) {
 /** On `Whole import`: which headings went to the AI. */
 export function WhatWasSent({
   proposals: { set, provider, sends },
-  drafts,
 }: {
   proposals: Proposals;
-  drafts: readonly Draft[];
 }) {
-  const sent = sentHeadings(set, drafts);
+  const sent = sentHeadings(set);
   if (!sent.length) return null;
   return (
     <section className="form-panel">
       <h2>{t("web.import.ai.sentTitle", { provider })}</h2>
       <p>{sends}</p>
       <ul className="import-list">
-        {sent.map(({ file, headings }) => (
-          <li key={file}>
+        {sent.map(({ id, file, headings }) => (
+          <li key={id}>
             {t("web.import.ai.sentSheet", {
               file,
               headings: headings.join(", "),
