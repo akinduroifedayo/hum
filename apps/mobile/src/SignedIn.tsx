@@ -348,6 +348,7 @@ import {
   subTypesOf,
   timeSheetOf,
   undoHold,
+  workOrderRemoved,
   workOrdersOf,
 } from "./work-orders/store.ts";
 import {
@@ -2432,6 +2433,7 @@ export function SignedIn({
             discardRefusal(opened, order.refusal);
             onLocalWrite();
           },
+          removed: (id) => workOrderRemoved(opened, id),
           review: (table, id) => reviewOf(opened, inbox, table, id),
           late: (table, id) => lateOf(opened, inbox, table, id),
           audit: recordAudit,
