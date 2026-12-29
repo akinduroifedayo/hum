@@ -20,6 +20,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
+import { automaticFetch } from "../api-call.ts";
 import { createFirstWeekApi } from "../first-week-api.ts";
 import { pageHeading } from "../focus-return.ts";
 import { AiMark } from "../pms/pm-drafts/AiMark.tsx";
@@ -281,7 +282,10 @@ function useReturn(
 function useSuggestion(state: FirstWeekState, context: HomeContext) {
   const { siteId, online } = context;
   const [writing] = useState(() =>
-    createFirstWeekWriting(createFirstWeekApi()),
+    createFirstWeekWriting(
+      createFirstWeekApi(),
+      createFirstWeekApi(automaticFetch),
+    ),
   );
   const subject = useMemo(
     () => suggestionSubject(state, { siteId, online }),

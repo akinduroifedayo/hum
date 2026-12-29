@@ -44,6 +44,7 @@ describe("the first week suggestion's route (#1500)", () => {
   let respond: (res: http.ServerResponse) => unknown;
   /** What happens between Hum's look at the records and the gateway's. */
   let beforeSend: () => Promise<unknown>;
+  let clock: number;
 
   const json =
     (body: unknown, status = 200) =>
@@ -109,6 +110,51 @@ describe("the first week suggestion's route (#1500)", () => {
       await updateRecord(tx, "site_member", rows[0].id, { roles: ["Manager"] });
     });
 
+  /** Makes them an Admin again: the same role, given anew. */
+  const regainAdmin = () =>
+    withActor(h.pool, "test:roles", (tx) =>
+      updateRecord(tx, "person", h.admin, { company_role: "Admin" }),
+    );
+
+  /** Someone takes the first Admin off the site, then adds them back, while they keep no company role. */
+  const siteAdminAgain = () =>
+    withActor(h.pool, "test:roles", async (tx) => {
+      const { rows } = await tx.client.query(
+        "SELECT id FROM site_member WHERE person_id = $1 AND site_id = $2 AND deleted_at IS NULL",
+        [h.admin, home],
+      );
+      await removeRecord(tx, "site_member", rows[0].id, { roles: [] });
+      await createRecord(tx, "site_member", {
+        site_id: home,
+        person_id: h.admin,
+        roles: ["Admin"],
+      });
+    });
+
+  /** A page's own check, on its timer. */
+  const check = (who = ada) => suggest({ ...who, "x-hum-automatic-read": "1" });
+
+  /** The provider's next answer waits here until the test lets it go. */
+  function held(body: unknown = PICK) {
+    let release = () => {};
+    const gone = new Promise<void>((done) => {
+      release = done;
+    });
+    let arrived = () => {};
+    const came = new Promise<void>((done) => {
+      arrived = done;
+    });
+    respond = async (res) => {
+      // The gateway holds the settings lock until the head arrives.
+      res.writeHead(200, { "content-type": "application/json" });
+      res.flushHeaders();
+      arrived();
+      await gone;
+      res.end(JSON.stringify(body));
+    };
+    return { came, release: () => release() };
+  }
+
   /** A restored Hum answers with the same records and settings as another install. */
   const restored = () =>
     h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
@@ -119,6 +165,7 @@ describe("the first week suggestion's route (#1500)", () => {
     seen = [];
     respond = json(PICK);
     beforeSend = async () => {};
+    clock = Date.now();
     provider = http.createServer(async (req, res) => {
       let body = "";
       for await (const chunk of req) body += chunk;
@@ -165,6 +212,7 @@ describe("the first week suggestion's route (#1500)", () => {
               return gateway.send(...sent);
             },
           },
+          now: () => clock,
           timeoutMs: 500,
         }),
       },
@@ -413,5 +461,188 @@ describe("the first week suggestion's route (#1500)", () => {
     };
     assert.deepEqual(await suggest(), NOT_FOUND);
     assert.equal(seen.length, 1);
+  });
+
+  describe("an answer from before access changed (#1500)", () => {
+    it("is never played once a lost role is given back", async () => {
+      respond = async (res) => {
+        await loseAdmin();
+        json(PICK)(res);
+      };
+      assert.deepEqual(await suggest(), NOT_FOUND);
+      await regainAdmin();
+      respond = json({ fact: null });
+      assert.deepEqual(await suggest(), NOTHING);
+      assert.equal(seen.length, 2, "asked for the access they have now");
+    });
+
+    it("is never played when it was kept before the role was lost", async () => {
+      assert.ok(parseFirstWeekSuggestion((await suggest())[1]));
+      await loseAdmin();
+      await regainAdmin();
+      respond = json({ fact: null });
+      assert.deepEqual(await suggest(), NOTHING);
+      assert.equal(seen.length, 2);
+    });
+
+    for (const [why, again] of [
+      [
+        "a role was lost and given back",
+        async () => {
+          await loseAdmin();
+          await regainAdmin();
+        },
+      ],
+      [
+        "they were taken off the site and added again",
+        async () => siteAdminAgain(),
+      ],
+    ] as const) {
+      it(`is dropped when ${why} before it came`, async () => {
+        await withActor(h.pool, "test:roles", (tx) =>
+          updateRecord(tx, "person", h.admin, {
+            company_role: why.startsWith("a role") ? "Admin" : null,
+          }),
+        );
+        const provider = held();
+        const waiting = suggest();
+        await provider.came;
+        await again();
+        provider.release();
+        assert.deepEqual(await waiting, NOTHING);
+        respond = json({ fact: null });
+        assert.deepEqual(await suggest(), NOTHING);
+        assert.equal(seen.length, 2, "and it wasn't kept");
+      });
+
+      it(`isn't asked for when ${why} just before it was sent`, async () => {
+        await withActor(h.pool, "test:roles", (tx) =>
+          updateRecord(tx, "person", h.admin, {
+            company_role: why.startsWith("a role") ? "Admin" : null,
+          }),
+        );
+        beforeSend = again;
+        assert.deepEqual(await suggest(), NOTHING);
+        assert.deepEqual(seen, []);
+      });
+    }
+
+    it("doesn't replace the answer to a newer question", async () => {
+      const old = held();
+      const waiting = suggest();
+      await old.came;
+      await loseAdmin();
+      await regainAdmin();
+      respond = json({ fact: null });
+      assert.deepEqual(await suggest(), NOTHING);
+      old.release();
+      assert.deepEqual(await waiting, NOTHING);
+      assert.deepEqual(await suggest(), NOTHING);
+      assert.equal(seen.length, 2);
+    });
+
+    it("isn't given to, or kept from, a session that ended meanwhile", async () => {
+      const provider = held();
+      const waiting = suggest();
+      await provider.came;
+      await withActor(h.pool, h.admin, async (tx) => {
+        const { rows } = await tx.client.query(
+          "SELECT id FROM auth_session WHERE person_id = $1 AND deleted_at IS NULL",
+          [h.admin],
+        );
+        for (const { id } of rows)
+          await removeRecord(tx, "auth_session", id, {
+            ended_reason: "signed_out",
+          });
+      });
+      provider.release();
+      assert.deepEqual(await waiting, NOT_FOUND);
+      respond = json({ fact: null });
+      assert.deepEqual(await suggest(await bearer(h.admin)), NOTHING);
+      assert.equal(seen.length, 2);
+    });
+  });
+
+  describe("a page's own checks (#1500)", () => {
+    it("send nothing while nothing has changed, with or without a pick", async () => {
+      for (const pick of [PICK, { fact: null }]) {
+        seen = [];
+        respond = json(pick);
+        await importedPm();
+        const first = await suggest();
+        for (const _ of [1, 2, 3]) assert.deepEqual(await check(), first);
+        assert.equal(seen.length, 1);
+      }
+    });
+
+    it("ask once an asset becomes critical, with the same counts", async () => {
+      const critical = (safety: number) =>
+        withActor(h.pool, h.admin, (tx) =>
+          updateRecord(tx, "asset", boiler, {
+            criticality: JSON.stringify({
+              safety,
+              production: 1,
+              quality: 1,
+              repairCost: 1,
+            }),
+          }),
+        );
+      await critical(4);
+      assert.deepEqual(await suggest(), NOTHING);
+      assert.deepEqual(seen, []);
+      await critical(5);
+      assert.ok(parseFirstWeekSuggestion((await check())[1]));
+      assert.equal(seen.length, 1);
+    });
+
+    it("ask again once the feature is off and on", async () => {
+      await feature("first_week_suggestions", false);
+      assert.deepEqual(await suggest(), NOTHING);
+      await feature("first_week_suggestions", true);
+      assert.ok(parseFirstWeekSuggestion((await check())[1]));
+      await feature("first_week_suggestions", false);
+      assert.deepEqual(await check(), NOTHING);
+      await feature("first_week_suggestions", true);
+      assert.ok(parseFirstWeekSuggestion((await check())[1]));
+      assert.equal(seen.length, 2);
+    });
+
+    it("try again at once when nothing was sent", async () => {
+      const step = async (skipped: boolean) => {
+        const [, list] = await call(ada, "GET", "/first-week");
+        await call(ada, "PUT", "/first-week/steps/pms", {
+          install: parseFirstWeek(list).install,
+          skipped,
+        });
+      };
+      beforeSend = () => step(true);
+      assert.deepEqual(await suggest(), NOTHING);
+      assert.deepEqual(seen, []);
+      beforeSend = async () => {};
+      await step(false);
+      assert.ok(parseFirstWeekSuggestion((await check())[1]));
+    });
+
+    it("leave a failing provider alone for a while, but not a person or a new question", async () => {
+      respond = json("down", 503);
+      assert.deepEqual(await suggest(), NOTHING);
+      for (const _ of [1, 2, 3]) assert.deepEqual(await check(), NOTHING);
+      assert.equal(seen.length, 1);
+      clock += 5 * 60_000;
+      assert.deepEqual(await check(), NOTHING);
+      assert.deepEqual(await check(), NOTHING);
+      assert.equal(seen.length, 2, "one more try after five minutes");
+      respond = json(PICK);
+      await importedPm();
+      assert.ok(parseFirstWeekSuggestion((await check())[1]));
+      assert.equal(seen.length, 3, "new records are a new question");
+
+      respond = json("down", 503);
+      await importedPm();
+      await check();
+      respond = json(PICK);
+      assert.ok(parseFirstWeekSuggestion((await suggest())[1]));
+      assert.equal(seen.length, 5, "opening Home tries at once");
+    });
   });
 });

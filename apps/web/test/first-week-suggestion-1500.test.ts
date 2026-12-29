@@ -53,14 +53,18 @@ const onPms = (pms: Record<string, number> = PMS) =>
     counts: { labels: { assets: 8, labelled: 0 }, pms },
   });
 
+interface Asked {
+  signal: AbortSignal | undefined;
+  /** A check the page makes by itself, not the first question of a visit. */
+  automatic: boolean;
+  answer: (value: FirstWeekSuggestion | null) => Promise<void>;
+  fail: () => Promise<void>;
+}
+
 /** Home on `list`: the real store and the suggestion it follows. */
 async function home(list: FirstWeek = onPms()) {
   const world = { list, down: false, site: SITE, online: true };
-  const asked: {
-    signal: AbortSignal | undefined;
-    answer: (value: FirstWeekSuggestion | null) => Promise<void>;
-    fail: () => Promise<void>;
-  }[] = [];
+  const asked: Asked[] = [];
   const lost = { ok: false, error: { error: "no_connection" } } as const;
   const saved = async (change: (list: FirstWeek) => FirstWeek) => {
     if (world.down) return lost;
@@ -69,6 +73,23 @@ async function home(list: FirstWeek = onPms()) {
     queueMicrotask(() => store.dataChanged());
     return { ok: true, value: undefined } as const;
   };
+  const suggest =
+    (automatic: boolean): FirstWeekApi["suggest"] =>
+    (signal) =>
+      new Promise((resolve) => {
+        asked.push({
+          signal,
+          automatic,
+          answer: async (value) => {
+            resolve({ ok: true, value });
+            await settle();
+          },
+          fail: async () => {
+            resolve(lost);
+            await settle();
+          },
+        });
+      });
   const api: FirstWeekApi = {
     read: async () =>
       world.down ? lost : { ok: true, value: structuredClone(world.list) },
@@ -82,27 +103,14 @@ async function home(list: FirstWeek = onPms()) {
     setHidden: (_install, hidden) => saved((list) => ({ ...list, hidden })),
     completionSeen: () => saved((list) => list),
     reportOpened: () => saved((list) => list),
-    suggest: (signal) =>
-      new Promise((resolve) => {
-        asked.push({
-          signal,
-          answer: async (value) => {
-            resolve({ ok: true, value });
-            await settle();
-          },
-          fail: async () => {
-            resolve(lost);
-            await settle();
-          },
-        });
-      }),
+    suggest: suggest(false),
   };
   const store = createFirstWeekStore({
     api,
     kept: memoryStore(),
     personId: "p1",
   });
-  const writing = createFirstWeekWriting(api);
+  const writing = createFirstWeekWriting(api, { suggest: suggest(true) });
   const follow = () => {
     const state = store.current();
     writing.follow(
@@ -183,14 +191,19 @@ describe("the AI suggestion on Home (#1500)", () => {
     }
   });
 
-  it("goes when AI is off by the next read, and stays gone", async () => {
+  it("goes when AI is off by the next read, and comes back once it is on", async () => {
     const { asked, said, tick } = await home();
     await asked[0]?.answer(suggestion());
     await tick();
     await asked[1]?.answer(null);
     assert.equal(said(), null);
     await tick();
-    assert.equal(asked.length, 2);
+    await asked[2]?.answer(null);
+    assert.equal(said(), null);
+    await tick();
+    await asked[3]?.answer(suggestion());
+    assert.deepEqual(said(), suggestion());
+    assert.equal(asked.length, 4);
   });
 
   it("goes when the check fails or takes too long", async () => {
@@ -220,12 +233,69 @@ describe("the AI suggestion on Home (#1500)", () => {
     assert.deepEqual(said(), other);
   });
 
-  it("doesn't ask again on each minute when it had nothing to say", async () => {
-    const { asked, tick } = await home();
+  const quiet: [string, (one: Asked | undefined) => unknown][] = [
+    ["had nothing to say", (one) => one?.answer(null)],
+    ["failed", (one) => one?.fail()],
+    ["took too long", () => mock.timers.tick(3_000)],
+  ];
+  for (const [why, end] of quiet)
+    it(`checks on each read after it ${why}, and shows what a record now gives`, async () => {
+      const { asked, said, tick } = await home();
+      assert.equal(asked[0]?.automatic, false);
+      await end(asked[0]);
+      await tick();
+      assert.equal(asked.length, 2);
+      assert.equal(asked[1]?.automatic, true, "Hum may leave the AI alone");
+      mock.timers.tick(2_000);
+      assert.equal(said(), null, "no bars open up on a page someone reads");
+      await asked[1]?.answer(null);
+      await tick();
+      await asked[2]?.answer(suggestion());
+      assert.deepEqual(said(), suggestion());
+    });
+
+  it("asks once for each read, however often Home draws", async () => {
+    const { asked, follow } = await home();
     await asked[0]?.answer(null);
-    await tick();
-    await tick();
+    for (const _ of [1, 2, 3]) follow();
+    await settle();
     assert.equal(asked.length, 1);
+  });
+
+  it("asks nothing while the list is being read", async () => {
+    const { asked, store } = await home();
+    await asked[0]?.answer(null);
+    store.tick();
+    assert.equal(store.current().reading, true);
+    assert.equal(asked.length, 1);
+    await settle();
+    assert.equal(asked.length, 2);
+  });
+
+  it("drops an old answer that comes after a newer question", async () => {
+    const { asked, said, tick } = await home();
+    mock.timers.tick(1_000);
+    assert.equal(said(), "waiting");
+    await tick();
+    assert.equal(asked[0]?.signal?.aborted, true);
+    assert.equal(asked[1]?.automatic, false, "the visit has had no answer yet");
+    assert.equal(said(), "waiting", "the bars stay where they are");
+    await asked[0]?.answer(suggestion({ total: 11 }));
+    assert.equal(said(), "waiting");
+    await asked[1]?.answer(suggestion());
+    await asked[0]?.answer(suggestion({ total: 11 }));
+    assert.deepEqual(said(), suggestion());
+  });
+
+  it("gives up three seconds after it first asked, however often the list is read", async () => {
+    const { asked, said, tick } = await home();
+    mock.timers.tick(1_500);
+    await tick();
+    mock.timers.tick(1_400);
+    assert.equal(said(), "waiting");
+    mock.timers.tick(100);
+    assert.equal(said(), null);
+    assert.equal(asked[1]?.signal?.aborted, true);
   });
 
   it("asks again when the step's records change", async () => {
