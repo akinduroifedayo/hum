@@ -100,10 +100,13 @@ export function createWebhookResend({
   }
 
   function keep(next: Pending | null) {
+    const previous = pending;
     pending = next;
     try {
       if (next) journal?.setItem(key, JSON.stringify(next));
-      else journal?.removeItem(key);
+      // A reopened log may have settled this intent and started another.
+      else if (previous && read()?.intent === previous.intent)
+        journal?.removeItem(key);
     } catch {
       // Without storage the intent still holds while this page is open.
     }
