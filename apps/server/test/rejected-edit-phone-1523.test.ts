@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { it } from "node:test";
-import type { WorkOrderApproval } from "@hum/session";
+import type {
+  AgentProposalConfirm,
+  AgentProposalView,
+  WorkOrderApproval,
+} from "@hum/session";
 import type { DeviceStore } from "@hum/sync/device";
 import {
   begin,
@@ -14,7 +18,19 @@ import {
   said,
   submit,
 } from "./approval-calls.ts";
-import { edit, h, id, make, rule, schedule, site } from "./approval-harness.ts";
+import { confirm, proposed, shown } from "./approval-doors.ts";
+import {
+  byKey,
+  edit,
+  h,
+  id,
+  make,
+  pastUndo,
+  rule,
+  schedule,
+  send,
+  site,
+} from "./approval-harness.ts";
 
 // A planner's phone against Hum's real sync (#1523): it queues no correction
 // of rejected work that never started. What it queued before it heard, and
@@ -56,6 +72,16 @@ const { approvalsApi, withRead } = (await import(
     read: ReadonlyMap<string, WorkOrderApproval | null>,
     at: string,
   ) => Known;
+};
+const { confirmBody, editsOf, writtenFields } = (await import(
+  "../../mobile/src/agent-proposals/model.ts" as string
+)) as {
+  confirmBody: (view: AgentProposalView, pick: object) => AgentProposalConfirm;
+  editsOf: (view: AgentProposalView, raw: object) => object | null;
+  writtenFields: (
+    view: AgentProposalView,
+    body: AgentProposalConfirm,
+  ) => string[];
 };
 
 async function plannerPhone() {
@@ -152,4 +178,43 @@ it("still changes work that had started when it was rejected", async () => {
   const now = await orderAs("Planner", order);
   assert.equal(now.title, "Carries on");
   assert.ok(now.approval?.state === "rejected" && now.approval.started_before);
+});
+
+it("plans rejected work from a mixed proposal whose title the phone keeps", async () => {
+  const { order } = await rejectedWork();
+  const { title, description, lead_id } = await orderAs("Planner", order);
+  assert.ok(lead_id);
+  const proposal = await proposed(
+    send(byKey(), "PATCH", `/api/work-orders/${order}`, {
+      title: "Swap the gearbox",
+      description: "Use the spare from the store",
+      lead_id: null,
+      reason: "The spare fits, and another crew is free.",
+    }),
+  );
+  const view = await shown(proposal, "Planner");
+  const bodyOf = (raw: object) =>
+    confirmBody(view, {
+      choices: {},
+      edits: editsOf(view, raw),
+      urgency: null,
+    });
+  assert.deepEqual(writtenFields(view, bodyOf({})).sort(), [
+    "description",
+    "lead_id",
+    "title",
+  ]);
+  const body = bodyOf({ title, description });
+  assert.deepEqual(writtenFields(view, body), ["lead_id"]);
+  const { status, body: answer } = await confirm(proposal, "Planner", body);
+  assert.equal(status, 200, JSON.stringify(answer));
+  await pastUndo();
+  const now = await orderAs("Planner", order);
+  assert.deepEqual(
+    [now.title, now.description, now.lead_id],
+    [title, description, null],
+  );
+  // No correction reached it, so the web still can't submit it again.
+  assert.ok(now.approval?.state === "rejected");
+  assert.equal(now.approval.submit_again?.locked, "nothing_changed");
 });

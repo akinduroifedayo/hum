@@ -2,6 +2,7 @@ import { t as mobileText } from "@hum/i18n/mobile";
 import { t } from "@hum/i18n/session";
 import {
   creditedWords,
+  type PartReservationCommand,
   pendingReservations,
   type ReservationClient,
   ReservationEditor,
@@ -13,7 +14,7 @@ import {
   type ShortagePurchase,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useReducer, useState } from "react";
+import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
@@ -53,8 +54,29 @@ export function PartsRequired(
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
+  const latest = useRef(host);
+  latest.current = host;
   const access = reservationAccess(host);
   if (!access) return null;
+  // An open sheet keeps its review, but offers and sends by what holds now.
+  const live: ReservationHost = {
+    ...host,
+    destinations: () =>
+      latest.current.source.accessibleOrders.filter(
+        ({ id }) => !latest.current.webOnly?.has(id),
+      ),
+  };
+  const maySend = (command: PartReservationCommand) => {
+    const now = latest.current;
+    const may = reservationAccess(now);
+    if (now.order.id !== host.order.id) return false;
+    if (now.source.viewerId !== host.source.viewerId) return false;
+    return command.kind === "reserve_part"
+      ? !!may?.reserve && !now.correctedOnWeb?.(now.order.id)
+      : !!may?.move &&
+          !now.correctedOnWeb?.(now.order.id) &&
+          !now.correctedOnWeb?.(command.destination_work_order_id);
+  };
   const webOnly = host.webOnly?.has(host.order.id) ?? false;
   const offered = {
     ...access,
@@ -62,7 +84,7 @@ export function PartsRequired(
     move: access.move && !webOnly,
   };
   if (purchase && !host.may("preparePurchases")) setPurchase(null);
-  const recovered = draft?.recover(host);
+  const recovered = draft?.recover(live);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
   const failure = host.source.failed ? (
@@ -107,7 +129,7 @@ export function PartsRequired(
             rows={rows}
             menu={menu}
             onMenu={setMenu}
-            onMove={(id) => setEditor(new ReservationEditor(host, id))}
+            onMove={(id) => setEditor(new ReservationEditor(live, id))}
             onPurchase={host.renderPurchase ? openPurchase : undefined}
           />
         ))}
@@ -116,7 +138,7 @@ export function PartsRequired(
         <TextButton
           align="start"
           label={t("session.reservations.reserve")}
-          onPress={() => setEditor(new ReservationEditor(host, null))}
+          onPress={() => setEditor(new ReservationEditor(live, null))}
         />
       )}
       {saved !== null && (
@@ -137,7 +159,7 @@ export function PartsRequired(
           <ReservationSheet
             editor={editor}
             webOnly={host.webOnly}
-            correctedOnWeb={host.correctedOnWeb}
+            maySend={maySend}
             close={() => setEditor(null)}
             saved={(id) => {
               setSaved(id);
@@ -157,13 +179,13 @@ export function PartsRequired(
 function ReservationSheet({
   editor,
   webOnly,
-  correctedOnWeb,
+  maySend,
   close,
   saved,
 }: {
   editor: ReservationEditor;
   webOnly: ReadonlySet<string> | undefined;
-  correctedOnWeb: ((id: string) => boolean) | undefined;
+  maySend: (command: PartReservationCommand) => boolean;
   close: () => void;
   saved: (id: string) => void;
 }) {
@@ -197,8 +219,7 @@ function ReservationSheet({
       render();
       return;
     }
-    if (!locked && changes.some((id) => correctedOnWeb?.(id))) return;
-    const pending = editor.submit();
+    const pending = editor.submit(maySend);
     render();
     const result = await pending;
     if (result)
@@ -264,11 +285,7 @@ function ReservationSheet({
                   value={editor.choice}
                   placeholder={t("session.reservations.choose")}
                   disabled={locked}
-                  options={
-                    editor.sourceId
-                      ? view.options.filter((o) => !webOnly?.has(o.value))
-                      : view.options
-                  }
+                  options={view.options}
                   onChange={(v) => {
                     editor.select(v);
                     render();

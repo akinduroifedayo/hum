@@ -30,6 +30,7 @@ import {
   refreshAfterUndo,
   undoLine,
   withDecision,
+  writtenFields,
 } from "./model.ts";
 import { ProposalBlock } from "./ProposalBlock";
 import type { PhoneProposals, PreviewToast } from "./phone.ts";
@@ -312,9 +313,10 @@ export function RecordProposals({
       },
     });
   const confirm = async (view: AgentProposalView, pick: ProposalPick) => {
+    const body = confirmBody(view, pick);
     if (
       view.kind === "change" &&
-      correctsWork(view.rows.map((row) => row.field)) &&
+      correctsWork(writtenFields(view, body)) &&
       correctedOnWeb?.()
     ) {
       setRefused({ id: view.id, line: t("mobile.approvals.planner") });
@@ -322,10 +324,7 @@ export function RecordProposals({
     }
     setBusy(view.id);
     setMissed(null);
-    const answer = await proposals.api.confirm(
-      view.id,
-      confirmBody(view, pick),
-    );
+    const answer = await proposals.api.confirm(view.id, body);
     setBusy(null);
     if (cameLate(view, answer)) return;
     const outcome = decisionOutcome(answer, timeZone);

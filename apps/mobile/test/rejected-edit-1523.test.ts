@@ -415,13 +415,182 @@ it("a proposal that corrects rejected work isn't confirmed, and one that plans i
   }
 });
 
+describe("a proposal that corrects rejected work and plans it too", () => {
+  const TITLE = "Filler 2 seal leak";
+  const NOTE = "Check the guard first";
+  type Row = ReturnType<typeof change>["rows"][number];
+  const [day] = change().rows;
+  assert.ok(day);
+  const text = (
+    field: "title" | "description",
+    now: string | null,
+    proposed: string,
+    over: Partial<Row> = {},
+  ): Row => ({
+    ...day,
+    field,
+    base: { value: now, names: [] },
+    now: { value: now, names: [] },
+    proposed: { value: proposed, names: [] },
+    ...over,
+  });
+  const moved = {
+    base: { value: "Seal leak", names: [] },
+    changed_since: { by_name: "Lena Okafor", at: AT },
+  };
+  const title = text("title", TITLE, "Swap the seal");
+  const details = text("description", NOTE, "Swap both seals");
+
+  /** Presses the block's own buttons; `typed` and `keep` answer a field. */
+  async function confirm(
+    rows: Row[],
+    {
+      typed,
+      keep,
+      rejected = true,
+    }: {
+      typed?: Record<string, string>;
+      keep?: "now" | "proposed";
+      rejected?: boolean;
+    } = {},
+  ) {
+    const sent: unknown[] = [];
+    const view = change({ rows, seen: { scheduled_day: 3 } });
+    const shown = proposalPage(
+      "agent-proposals/WorkOrderProposals.tsx",
+      "RecordProposals",
+      {
+        confirm: async (_: string, body: unknown) => {
+          sent.push(body);
+          return { kind: "unreachable" };
+        },
+      },
+      {
+        state: { views: [view], failed: false, reload() {}, setViews() {} },
+        code: "WO-1042",
+        correctedOnWeb: () => rejected,
+      },
+    );
+    if (typed) shown.press("Edit");
+    for (const [was, now] of Object.entries(typed ?? {})) {
+      const field = shown
+        .show()
+        .parts.find((p) => p.props.value === was && p.props.onChangeText);
+      assert.ok(field, was);
+      (field.props.onChangeText as (v: string) => void)(now);
+    }
+    if (keep) {
+      const choice = shown
+        .show()
+        .parts.find((p) => Array.isArray(p.props.choices) && p.props.onChange);
+      assert.ok(choice);
+      (choice.props.onChange as (v: string) => void)(keep);
+    }
+    const act = shown
+      .show()
+      .parts.find((p) =>
+        /^(Confirm|Save and confirm)/.test(String(p.props.label)),
+      );
+    assert.ok(act?.props.onPress);
+    (act.props.onPress as () => void)();
+    await shown.settle();
+    const told = heard(shown.show()).includes(ON_WEB);
+    shown.leave();
+    return { sent, told };
+  }
+
+  it("sends the plan once the title and details are kept as they are now", async () => {
+    assert.deepEqual(
+      await confirm([day, title], { typed: { "Swap the seal": TITLE } }),
+      {
+        sent: [{ seen: { scheduled_day: 3 }, edits: { title: TITLE } }],
+        told: false,
+      },
+    );
+    assert.deepEqual(
+      await confirm([day, title, details], {
+        typed: { "Swap the seal": TITLE, "Swap both seals": NOTE },
+      }),
+      {
+        sent: [
+          {
+            seen: { scheduled_day: 3 },
+            edits: { title: TITLE, description: NOTE },
+          },
+        ],
+        told: false,
+      },
+    );
+    // No details now, and none kept.
+    const first = text("description", null, "Swap both seals");
+    const none = await confirm([day, first], {
+      typed: { "Swap both seals": "" },
+    });
+    assert.equal(none.sent.length, 1);
+  });
+
+  it("sends the plan when the title someone changed since is kept", async () => {
+    const rows = [day, { ...title, ...moved }];
+    assert.deepEqual(await confirm(rows, { keep: "now" }), {
+      sent: [{ seen: { scheduled_day: 3 }, choices: { title: "now" } }],
+      told: false,
+    });
+    assert.deepEqual(await confirm(rows, { keep: "proposed" }), {
+      sent: [],
+      told: true,
+    });
+  });
+
+  it("sends the plan when the title already matches", async () => {
+    const same = text("title", TITLE, TITLE);
+    assert.equal((await confirm([day, same])).sent.length, 1);
+  });
+
+  it("sends nothing, and says why, while either is still changed", async () => {
+    const stopped = { sent: [], told: true };
+    assert.deepEqual(await confirm([day, title]), stopped);
+    assert.deepEqual(await confirm([day, details]), stopped);
+    for (const typed of [
+      { "Swap the seal": TITLE },
+      { "Swap both seals": NOTE },
+      { "Swap the seal": "My own title", "Swap both seals": NOTE },
+      // What the agent's proposal was based on isn't what it says now.
+      { "Swap the seal": "Seal leak", "Swap both seals": NOTE },
+    ] as Record<string, string>[])
+      assert.deepEqual(
+        await confirm([day, title, details], { typed }),
+        stopped,
+      );
+    // An unchanged title someone then types over is a correction too.
+    assert.deepEqual(
+      await confirm([day, text("title", TITLE, TITLE)], {
+        typed: { [TITLE]: "My own title" },
+      }),
+      stopped,
+    );
+  });
+
+  it("still sends the lot for work that isn't rejected", async () => {
+    const { sent } = await confirm([day, title], { rejected: false });
+    assert.deepEqual(sent, [{ seen: { scheduled_day: 3 } }]);
+  });
+});
+
+type Move = Extract<
+  panel.PartReservationCommand,
+  { kind: "move_part_reservation" }
+>;
+
 describe("the parts of rejected work", () => {
   function parts() {
     const host = reservationFixture();
     const rejected = new Set<string>();
     let commits = 0;
-    host.source.commit = async () => {
+    const sent: string[] = [];
+    host.source.commit = async (command) => {
       commits += 1;
+      if (command.kind === "move_part_reservation")
+        sent.push(command.destination_work_order_id);
       return "unknown";
     };
     host.source.outcome = async () => "saved";
@@ -455,6 +624,13 @@ describe("the parts of rejected work", () => {
       tree
         .show(() => ({
           ...host,
+          // A sync hands the page new orders; what a sheet opened with stays.
+          source: {
+            ...host.source,
+            preview: (command: Move) => host.source.preview(command),
+            outcome: (command: panel.PartReservationCommand) =>
+              host.source.outcome(command),
+          },
           webOnly: new Set(rejected),
           correctedOnWeb: (id: string) => rejected.has(id),
         }))
@@ -463,7 +639,16 @@ describe("the parts of rejected work", () => {
     const find = (label: string) =>
       draw().find((p) => p.label === label && p.onPress);
     const note = () => draw().some((p) => p.children === ON_WEB);
-    return { host, rejected, draw, find, note, commits: () => commits, tree };
+    return {
+      host,
+      rejected,
+      draw,
+      find,
+      note,
+      commits: () => commits,
+      sent,
+      tree,
+    };
   }
   const reserve = panelText("session.reservations.reserve");
   const save = panelText("session.reservations.save");
@@ -518,6 +703,161 @@ describe("the parts of rejected work", () => {
     await run(check.onPress);
     assert.equal(at.commits(), 1);
     assert.equal(at.find(save), undefined);
+    at.tree.unmount();
+  });
+
+  const move = panelText("session.reservations.move");
+  const review = panelText("session.reservations.review");
+  const none = panelText("session.reservations.none");
+  const cancel = panelText("session.reservations.cancel");
+  const FIRST = "00000000-0000-4000-8000-000000000003";
+  const OTHER = "00000000-0000-4000-8000-000000000013";
+
+  /** Move, open over two jobs it could go to. */
+  async function moving() {
+    const at = parts();
+    const { source } = at.host;
+    const first = source.accessibleOrders.find(({ id }) => id === FIRST);
+    assert.ok(first);
+    source.accessibleOrders = [
+      ...source.accessibleOrders,
+      { ...first, id: OTHER, code: "WO-3", title: "Grease the chain" },
+    ];
+    const previews: string[] = [];
+    const answer = source.preview;
+    source.preview = async (command) => {
+      const to = command.destination_work_order_id;
+      previews.push(to);
+      const seen = await answer(command);
+      // The fixture answers for its first job; the same figures, for this one.
+      return JSON.parse(JSON.stringify(seen).replaceAll(FIRST, to));
+    };
+    const menu = at
+      .draw()
+      .find((p) => String(p.label).startsWith("Actions for"));
+    await run(menu?.onPress);
+    const row = at
+      .draw()
+      .find((p) => String(p.label).startsWith(move) && p.onPress);
+    await run(row?.onPress);
+    const picker = () => at.draw().find((p) => p.options && p.onChange);
+    return {
+      ...at,
+      previews,
+      pick: (id: string) => {
+        const part = picker();
+        assert.ok(part);
+        (part.onChange as (v: string) => void)(id);
+      },
+      offered: () =>
+        ((picker()?.options ?? []) as { value: string }[]).map((o) => o.value),
+      said: () => JSON.stringify(at.draw().map((p) => [p.children, p.lines])),
+      change: (id: string, over: object | null) => {
+        source.accessibleOrders = source.accessibleOrders.flatMap((job) =>
+          job.id !== id ? [job] : over ? [{ ...job, ...over }] : [],
+        );
+      },
+    };
+  }
+
+  it("moves nothing to a job picked after the button was drawn, once that job is rejected", async () => {
+    const at = await moving();
+    at.pick(FIRST);
+    await run(at.find(review)?.onPress);
+    const drawn = at.find(move)?.onPress;
+    assert.ok(drawn);
+    at.pick(OTHER);
+    at.rejected.add(OTHER);
+    // The tap on the button as it was drawn for the first job, twice.
+    await run(drawn);
+    await run(drawn);
+    assert.deepEqual(at.previews, [FIRST]);
+    assert.deepEqual(at.sent, []);
+    // The first job can still take it.
+    at.pick(FIRST);
+    await run(at.find(review)?.onPress);
+    await run(at.find(move)?.onPress);
+    assert.deepEqual(at.sent, [FIRST]);
+    at.tree.unmount();
+  });
+
+  it("moves nothing when the job is rejected while Hum checks the move", async () => {
+    for (const late of [FIRST, "source"]) {
+      const at = await moving();
+      at.pick(FIRST);
+      await run(at.find(review)?.onPress);
+      const gate = Promise.withResolvers<void>();
+      const answer = at.host.source.preview;
+      at.host.source.preview = async (command) => {
+        await gate.promise;
+        return answer(command);
+      };
+      await run(at.find(move)?.onPress);
+      at.rejected.add(late === "source" ? at.host.order.id : late);
+      gate.resolve();
+      await run(() => {});
+      assert.deepEqual(at.sent, [], late);
+      assert.ok(at.note());
+      at.tree.unmount();
+    }
+  });
+
+  for (const [name, over] of [
+    [
+      "moved to another site",
+      { site_id: "00000000-0000-4000-8000-00000000000b" },
+    ],
+    ["closed", { status: "closed" }],
+    ["out of this person's reach", null],
+  ] as const)
+    it(`moves nothing to a job that is now ${name}`, async () => {
+      const at = await moving();
+      at.pick(FIRST);
+      await run(at.find(review)?.onPress);
+      const drawn = at.find(move)?.onPress;
+      at.change(FIRST, over);
+      assert.deepEqual(at.offered(), [OTHER]);
+      assert.ok(at.find(move)?.disabled);
+      await run(drawn);
+      assert.deepEqual(at.sent, []);
+      at.tree.unmount();
+    });
+
+  it("explains a Move with nowhere to go, and leaves Cancel", async () => {
+    const at = await moving();
+    assert.deepEqual(at.offered(), [FIRST, OTHER]);
+    assert.ok(!at.said().includes(none));
+    at.rejected.add(FIRST);
+    assert.deepEqual(at.offered(), [OTHER]);
+    at.rejected.add(OTHER);
+    assert.deepEqual(at.offered(), []);
+    assert.ok(at.said().includes(none));
+    assert.ok(at.find(review)?.disabled);
+    const head = at.draw().find((p) => p.cancel === cancel && p.onClose);
+    assert.ok(head);
+    await run(head.onClose);
+    assert.ok(!at.said().includes(none));
+    at.tree.unmount();
+  });
+
+  it("still checks a move whose answer was lost, after its job is rejected", async () => {
+    const at = await moving();
+    const asked: string[] = [];
+    at.host.source.outcome = async (command) => {
+      if (command.kind === "move_part_reservation")
+        asked.push(command.destination_work_order_id);
+      return "saved";
+    };
+    at.pick(FIRST);
+    await run(at.find(review)?.onPress);
+    await run(at.find(move)?.onPress);
+    assert.deepEqual(at.sent, [FIRST]);
+    at.rejected.add(FIRST);
+    const check = at.find(panelText("session.reservations.check"));
+    assert.ok(check && !check.disabled);
+    await run(check.onPress);
+    assert.deepEqual(asked, [FIRST]);
+    assert.deepEqual(at.sent, [FIRST]);
     at.tree.unmount();
   });
 });
