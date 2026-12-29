@@ -3,6 +3,7 @@ import type {
   FirstWeekCounts,
   FirstWeekDone,
   FirstWeekStep,
+  FirstWeekSuggestion,
 } from "@hum/session";
 import type { FirstWeekApi } from "../src/first-week/api.ts";
 import { type FirstWeekFile, firstWeekShelf } from "../src/first-week/saved.ts";
@@ -100,6 +101,34 @@ export const settle = async () => {
     await new Promise((resolve) => setImmediate(resolve));
 };
 
+type Suggested = Awaited<ReturnType<FirstWeekApi["suggest"]>>;
+
+/** Records' ids, as Hum makes them. */
+const recordId = (code: string) =>
+  `20000000-0000-4000-8000-${Buffer.from(code.padEnd(6).slice(-6)).toString("hex")}`;
+export const sourcesOf = (kind: "asset" | "pm", codes: string[]) =>
+  codes.map((code) => ({ kind, id: recordId(code), code }));
+
+/** What Hum's AI says of `week()`'s PMs. */
+export const suggestion = (
+  change: Partial<FirstWeekSuggestion> = {},
+): FirstWeekSuggestion => ({
+  site_id: SITE,
+  step: "pms",
+  fact: "imported_pms_off",
+  total: 12,
+  critical: 3,
+  critical_assets: 3,
+  assets: [
+    { id: recordId("BP-1"), code: "BP-1", name: "Boiler" },
+    { id: recordId("K-2"), code: "K-2", name: "Compressor" },
+    { id: recordId("CH-1"), code: "CH-1", name: "Chiller" },
+  ],
+  sources: sourcesOf("pm", ["PM-0107", "PM-0112", "PM-0118"]),
+  written_at: "2026-12-30T13:58:00.000Z",
+  ...change,
+});
+
 /** One Hum, which keeps the list and what each phone asked of it. */
 export function hum(list: FirstWeek | null = week()) {
   const held = {
@@ -113,6 +142,19 @@ export function hum(list: FirstWeek | null = week()) {
     /** Holds writes until it is called. */
     gate: null as Promise<void> | null,
     readGate: null as Promise<void> | null,
+    /** Every ask for the AI's suggestion. `answer` settles a held one. */
+    asks: [] as {
+      signal: AbortSignal | undefined;
+      /** No person had just opened the list. */
+      automatic: boolean;
+      answer: (reply: Suggested) => Promise<void>;
+    }[],
+    /** What AI settings say, each time the phone reads them. */
+    ai: (): ReturnType<FirstWeekApi["ai"]> =>
+      Promise.resolve({ kind: "unreachable" }),
+    aiReads: 0,
+    /** Asks wait for `answer`. Otherwise there is nothing to say. */
+    holdAsks: false,
   };
   const saved = async (
     install: string,
@@ -175,6 +217,22 @@ export function hum(list: FirstWeek | null = week()) {
         `report ${site === SITE ? "here" : "elsewhere"} ${report}`,
         () => undefined,
       ),
+    suggest: (signal, automatic = false) =>
+      new Promise((resolve) => {
+        held.asks.push({
+          signal,
+          automatic,
+          answer: async (reply) => {
+            resolve(reply);
+            await settle();
+          },
+        });
+        if (!held.holdAsks) resolve({ kind: "ok", value: null });
+      }),
+    ai: () => {
+      held.aiReads++;
+      return held.ai();
+    },
   };
   return Object.assign(held, {
     api,
@@ -224,7 +282,7 @@ export function open(
     },
     /** The app comes back from the background. */
     back: async () => {
-      store.refresh();
+      store.returned();
       await settle();
     },
   });

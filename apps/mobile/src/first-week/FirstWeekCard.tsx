@@ -14,6 +14,7 @@ import {
   StepWords,
   useArriving,
 } from "./FirstWeekParts";
+import { StepSuggestion, type Suggested } from "./FirstWeekSuggestion";
 import type { FirstWeekView } from "./model.ts";
 
 /** The list on Today: the count, the next step and its button (#1517). */
@@ -22,6 +23,7 @@ export function FirstWeekCard({
   server,
   filled,
   arriving,
+  suggested,
   onSeeAll,
   onOpen,
   onHide,
@@ -33,6 +35,7 @@ export function FirstWeekCard({
   filled: boolean;
   /** The person comes back from the tab its button opened. */
   arriving: boolean;
+  suggested: Suggested;
   onSeeAll: () => void;
 } & Omit<FirstWeekActions, "onSkip">) {
   const { colors, type, fontScale } = useShell();
@@ -107,6 +110,7 @@ export function FirstWeekCard({
           >
             <StepWords row={shown} />
           </View>
+          {shown.next ? <StepSuggestion suggested={suggested} /> : null}
           {shown.next ? (
             <ActionButton
               ref={at}

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { humTheme } from "@hum/tokens";
+import { askWholeSite } from "../src/ask/session.ts";
 import * as typeCopy from "../src/asset-types/copy.ts";
 import { firstWeekApi } from "../src/first-week/api.ts";
 import { firstWeekView, waitingFor } from "../src/first-week/model.ts";
@@ -13,6 +14,7 @@ import {
   firstWeekSite,
   isAdminSomewhere,
 } from "../src/first-week/store.ts";
+import { suggestionLines } from "../src/first-week/suggestion.ts";
 import * as shellCopy from "../src/shell/copy.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
 import * as sheetRows from "../src/shell/sheet.ts";
@@ -26,10 +28,13 @@ import {
 import {
   allDone,
   by,
+  hum,
   INSTALL,
+  open,
   SERVER,
   SITE,
   settle,
+  suggestion,
   TZ,
   week,
 } from "./first-week-samples-1517.ts";
@@ -41,6 +46,7 @@ import {
   isTarget,
   looks,
   pressable,
+  readable,
   screen,
   slot,
   tap,
@@ -62,6 +68,7 @@ const extra = {
   ...typeCopy,
   ...sheetRows,
   t,
+  suggestionLines,
   filterOptions,
   Share: {
     sharedAction: "shared",
@@ -76,6 +83,7 @@ const extra = {
   },
   KeyboardRoom: slot(),
   Animated: { View: "View" },
+  useSyncExternalStore: (_: unknown, read: () => unknown) => read(),
   // To every edge, as on a phone, so a page is as wide as the screen.
   StyleSheet: {
     absoluteFill: { position: "absolute", left: 0, right: 0, top: 0 },
@@ -87,7 +95,9 @@ const extra = {
 };
 const more = [
   "first-week/FirstWeekParts.tsx",
+  "first-week/FirstWeekSuggestion.tsx",
   "first-week/FirstWeekWaiting.tsx",
+  "pms/drafts/ui.tsx",
   "pms/PmPages.tsx",
   "asset-types/ui.tsx",
   "people/ui.tsx",
@@ -122,12 +132,38 @@ const actions = {
   onSeeAll: () => calls.push("see all"),
   onClose: () => calls.push("back"),
 };
+const suggesting = (
+  said: session.FirstWeekSuggestion | "waiting" | null,
+  { old = false, fits = true } = {},
+) => {
+  const shown =
+    said && said !== "waiting"
+      ? { suggestion: said, fetchedAt: Date.parse("2026-12-30T14:15:00Z"), old }
+      : said;
+  return {
+    suggested: {
+      writing: { current: () => shown, subscribe: () => () => {} },
+      timeZone: TZ,
+      fits: () => fits,
+      onOpen: ({ kind, code }: { kind: string; code: string }) =>
+        calls.push(`${kind} ${code}`),
+    },
+  };
+};
+const nothing = suggesting(null);
 const card = (look: Look, props: object) =>
   stage("first-week/FirstWeekCard.tsx", "FirstWeekCard", {
     ...look,
     extra,
     more,
-  })({ server: SERVER, filled: true, arriving: false, ...actions, ...props });
+  })({
+    server: SERVER,
+    filled: true,
+    arriving: false,
+    ...nothing,
+    ...actions,
+    ...props,
+  });
 const waiting = (look: Look) => {
   const draw = stage("first-week/FirstWeekWaiting.tsx", "WaitingCard", {
     ...look,
@@ -156,6 +192,8 @@ const page = (look: Look) => {
       waiting: null,
       hidden: false,
       left: false,
+      ask: null,
+      ...nothing,
       ...actions,
       ...props,
     });
@@ -495,6 +533,293 @@ it("cuts nothing and keeps every target, at every size", () => {
     }
 });
 
+const onPms = week({
+  data: { done: by("2026-12-21T15:00:00.000Z") },
+  labels: { skipped: true },
+  people: { skipped: true },
+});
+const waitingBars = (drawn: Drawn) =>
+  drawn.parts.filter((p) => styleOf(p).height === 12);
+
+for (const platform of platforms)
+  describe(`the AI suggestion on ${platform} (#1522)`, () => {
+    const words = [
+      "AI suggestion",
+      session.firstWeekSuggestionText(suggestion()),
+      "From",
+      "[PM-0107]",
+      "[PM-0112]",
+      "[PM-0118]",
+      "and 9 more",
+      "Wed 30 Dec, 07:58",
+    ];
+
+    it("stands in the next step, between its fact and its button", () => {
+      const view = viewOf(onPms);
+      const fact = "12 came in switched off, so none has raised work yet";
+      const today = screen(
+        card({ platform }, { view, ...suggesting(suggestion()) }),
+      );
+      const at = today.indexOf(fact);
+      assert.deepEqual(today.slice(at + 1), [
+        ...words,
+        "[Review 12 PMs]",
+        "[See all six steps]",
+      ]);
+      const all = screen(
+        page({ platform })({ view, ...suggesting(suggestion()) }),
+      );
+      const row = all.findIndex((said) => said.startsWith("[Step 4 of 6"));
+      assert.deepEqual(all.slice(row + 1, row + 11), [
+        ...words,
+        "[Review 12 PMs]",
+        "[Skip Review and switch on your PMs]",
+      ]);
+      assert.equal(all.filter((said) => said === "AI suggestion").length, 1);
+    });
+
+    it("says when it was written and fetched, where Hum can't be reached", () => {
+      const view = viewOf(onPms, { online: false });
+      for (const drawn of [
+        card(
+          { platform },
+          { view, ...suggesting(suggestion(), { old: true }) },
+        ),
+        page({ platform })({
+          view,
+          ...suggesting(suggestion(), { old: true }),
+        }),
+      ])
+        assert.ok(
+          screen(drawn).includes(
+            "Written Wed 30 Dec, 07:58. Fetched Wed 30 Dec, 08:15",
+          ),
+        );
+    });
+
+    it("leaves no gap once unsent work here can change it", () => {
+      const view = viewOf(onPms);
+      for (const show of [
+        (props: object) => card({ platform }, { view, ...props }),
+        (props: object) => page({ platform })({ view, ...props }),
+      ]) {
+        const unsure = show(suggesting(suggestion(), { fits: false }));
+        assert.deepEqual(screen(unsure), screen(show(nothing)));
+        assert.equal(heightOf(unsure), heightOf(show(nothing)));
+      }
+    });
+
+    it("does nothing but open what it counted", () => {
+      const view = viewOf(onPms);
+      for (const drawn of [
+        card({ platform }, { view, ...suggesting(suggestion()) }),
+        page({ platform })({ view, ...suggesting(suggestion()) }),
+      ]) {
+        const inIt = pressable(drawn).filter((p) => p.props.role === "link");
+        assert.equal(inIt.length, 3);
+        assert.deepEqual(did(), [], "drawing it does nothing");
+        for (const link of inIt) tap(link);
+        assert.deepEqual(did(), ["pm PM-0107", "pm PM-0112", "pm PM-0118"]);
+      }
+    });
+
+    it("reads `AI suggestion` first, then each link alone", () => {
+      const drawn = card(
+        { platform },
+        { view: viewOf(onPms), ...suggesting(suggestion()) },
+      );
+      const spoken = drawn.parts.filter((p) =>
+        String(p.props.accessibilityLabel).startsWith("AI suggestion. "),
+      );
+      assert.equal(spoken.length, 1);
+      assert.equal(spoken[0]?.props.accessible, true);
+      const grouped = drawn.parts.filter((p) => p.props.accessible === true);
+      for (const link of pressable(drawn))
+        assert.ok(
+          !grouped.some((p) => p !== link && link.path.startsWith(p.path)),
+        );
+    });
+
+    it("holds its place with two still bars a screen reader never meets", () => {
+      const view = viewOf(onPms);
+      for (const show of [
+        (props: object) => card({ platform }, { view, ...props }),
+        (props: object) => page({ platform })({ view, ...props }),
+      ]) {
+        const quiet = show(nothing);
+        const bars = show(suggesting("waiting"));
+        assert.equal(waitingBars(bars).length, 2);
+        assert.deepEqual(screen(bars), screen(quiet));
+        const hidden = bars.parts.filter(
+          (p) =>
+            p.props.accessibilityElementsHidden === true &&
+            p.props.importantForAccessibility === "no-hide-descendants",
+        );
+        for (const bar of waitingBars(bars)) {
+          assert.ok(hidden.some((p) => bar.path.startsWith(p.path)));
+          assert.equal(
+            styleOf(bar).backgroundColor,
+            humTheme.light.surface,
+            "seen on the next step's ground",
+          );
+        }
+        assert.equal(waitingBars(quiet).length, 0);
+        const text = show(suggesting(suggestion()));
+        assert.ok(
+          Math.abs(heightOf(bars) - heightOf(text)) <= 44,
+          `${heightOf(bars)} then ${heightOf(text)}`,
+        );
+      }
+    });
+
+    it("leaves no gap when there is nothing to say", () => {
+      const view = viewOf(onPms);
+      const drawn = card({ platform }, { view });
+      assert.ok(!drawn.parts.some((p) => /AI/.test(String(p.props.children))));
+      const body = styleOf(
+        drawn.parts.find(
+          (p) => styleOf(p).backgroundColor === humTheme.light.focusBg,
+        ),
+      );
+      assert.ok(body.gap, "a gap stands only between what is drawn");
+    });
+  });
+
+it("follows the phone's own store on Today, from bars to words to nothing (#1522)", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const server = hum(onPms);
+    server.holdAsks = true;
+    const { store } = open(server);
+    store.siteOpened(SITE);
+    store.inFront({ place: "today", site: SITE });
+    await settle();
+    const { suggested } = suggesting(null);
+    const drawn = () =>
+      texts(
+        card(
+          {},
+          {
+            view: viewOf(onPms),
+            suggested: { ...suggested, writing: store.suggestion },
+          },
+        ),
+      ).map(wordsOf);
+    mock.timers.tick(300);
+    assert.equal(store.suggestion.current(), "waiting");
+    assert.ok(!drawn().includes("AI suggestion"));
+    await server.asks[0]?.answer({ kind: "ok", value: suggestion() });
+    assert.ok(drawn().includes("AI suggestion"));
+    assert.ok(drawn().includes("PM-0107"));
+    store.setOnline(false);
+    assert.ok(drawn().some((each) => each.startsWith("Written")));
+    store.aiRead({ site: SITE, suggestions: false, askHum: true });
+    assert.ok(!drawn().includes("AI suggestion"));
+    store.close();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+it("cuts no suggestion and keeps every link's target, at every size", () => {
+  const long = suggestion({
+    total: 1204,
+    assets: suggestion().assets.map((each) => ({
+      ...each,
+      name: "Reciprocating ammonia compressor, cold store annexe",
+    })),
+    sources: suggestion().sources.map((each) => ({
+      ...each,
+      code: `${each.code}-PACKAGING`,
+    })),
+  });
+  for (const look of looks)
+    for (const list of [
+      card(look, { view: viewOf(onPms), ...suggesting(long) }),
+      page(look)({
+        view: viewOf(onPms),
+        ...suggesting(long),
+        ask: { asking: false, strip: null, onAsk: () => {} },
+      }),
+    ]) {
+      const drawn = {
+        ...list,
+        parts: list.parts.filter(
+          (part) => !part.path.includes("/TitleWord>/View[0]/"),
+        ),
+      };
+      inside(drawn);
+      const theme = humTheme[look.scheme];
+      for (const part of texts(drawn)) {
+        assert.equal(part.props.numberOfLines, undefined);
+        if (!part.path.includes("StepSuggestion")) continue;
+        assert.equal(part.props.lines, undefined, wordsOf(part));
+        readable(part.props.color, [theme.focusBg]);
+      }
+      for (const link of pressable(drawn))
+        if (link.props.role === "link" || link.props.label === "Ask Hum")
+          isTarget(link, look.platform);
+    }
+});
+
+describe("Ask Hum from the list (#1522)", () => {
+  const ask = (asking = false) => ({
+    ask: { asking, strip: null, onAsk: () => calls.push("ask") },
+  });
+
+  it("is one outlined button by the count, 44 or 48 high", () => {
+    for (const platform of platforms) {
+      const drawn = page({ platform })({ view: viewOf(onPms), ...ask() });
+      const it = button(drawn, "Ask Hum");
+      assert.equal(
+        Math.round(frame(it.node).height),
+        platform === "ios" ? 44 : 48,
+        platform,
+      );
+      const fill = humTheme.light.ctaPrimaryBg;
+      assert.deepEqual(
+        pressable(drawn)
+          .filter((p) => styleOf(p).backgroundColor === fill)
+          .map((p) => p.props.label),
+        ["Review 12 PMs"],
+      );
+      tap(it);
+      assert.deepEqual(did(), ["ask"]);
+    }
+  });
+
+  it("isn't there where the person can't ask, and stays with no suggestion", () => {
+    const show = page({});
+    const names = (props: object) =>
+      pressable(show({ view: viewOf(onPms), ...props })).map(
+        (p) => p.props.label,
+      );
+    assert.ok(!names({ ask: null }).includes("Ask Hum"));
+    assert.ok(names(ask()).includes("Ask Hum"));
+    assert.ok(
+      names({ ...ask(), view: viewOf(onPms, { online: false }) }).includes(
+        "Ask Hum",
+      ),
+    );
+  });
+
+  it("takes a screen reader back to it once its sheet closes", () => {
+    const show = page({});
+    const view = viewOf(onPms);
+    landed.length = 0;
+    show({ view, ...ask() });
+    show({ view, ...ask(true) });
+    assert.equal(landed.length, 0);
+    const back = show({ view, ...ask() });
+    assert.deepEqual(landed, [{ host: button(back, "Ask Hum").path }]);
+    show({ view, ...ask() });
+    assert.equal(landed.length, 1);
+    show({ view, ...ask(true) });
+    show({ view, ...ask(), covered: true });
+    assert.equal(landed.length, 1, "a job opened over the list has the focus");
+  });
+});
+
 describe("where the list goes and whose it is (#1517)", () => {
   it("opens each step's own screen", () => {
     const opened: string[] = [];
@@ -671,6 +996,60 @@ describe("the first week in the shell (#1517)", () => {
   it("tells Hum only of the report in front of the person", () => {
     assert.equal(shell.split(".reportOpened(").length, 2);
     assert.ok(shell.includes("const reportOpening = reportInFront({"));
+  });
+
+  it("opens a suggestion's asset with Back to the list, and its PM over it (#1522)", () => {
+    assert.ok(shell.includes("pm: openWeekPm,"));
+    assert.ok(
+      shell.includes(
+        "setPmTrailIn({ siteId: site.id, pms: [{ pmId, order: null, back: weekBack }], });",
+      ),
+    );
+    assert.ok(
+      shell.includes(
+        'assets.openAsset(id); selectTab("assets"); setLinkedAsset({ siteId: site.id, id, back: weekBack });',
+      ),
+    );
+    assert.ok(shell.includes("? { ...linkedAsset, onBack: leaveTab }"));
+    assert.ok(shell.includes("useBack(leaveTab,"));
+  });
+
+  it("asks about the site and the list, and only where this phone knows Ask Hum is on (#1522)", () => {
+    assert.ok(shell.includes('const about = askWholeSite("first_week");'));
+    assert.ok(
+      shell.includes("ask && askParts && firstWeek.store.askHumAt(site.id) ?"),
+    );
+    assert.ok(
+      shell.includes(
+        "askHumRead( backlogRead.after.site_id, backlogRead.insight.ai, );",
+      ),
+    );
+    assert.ok(
+      shell.includes(
+        "if (askHumOff) firstWeekStore?.askHumRead(site.id, false);",
+      ),
+    );
+    assert.equal(
+      session.askScopeText(askWholeSite("first_week"), ["Dallas Plant 02"]),
+      "Dallas Plant 02 · Your first week",
+    );
+  });
+
+  it("fits its questions to the next step, and hears what AI settings say (#1522)", () => {
+    assert.ok(
+      shell.includes("firstWeekProgress(firstWeekState.list.steps).next"),
+    );
+    assert.ok(shell.includes("stillFits(suggestion, locations.assets)"));
+    assert.ok(
+      read("src/SignedIn.tsx").includes(
+        "onRead={(view) => firstWeek?.aiRead(aiNow(view))}",
+      ),
+    );
+    assert.ok(
+      read("src/first-week/useFirstWeek.ts").includes(
+        "onReturn(AppState, store.returned)",
+      ),
+    );
   });
 
   it("is forgotten at every way out that forgets this week's PMs", () => {
