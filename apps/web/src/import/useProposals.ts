@@ -1,9 +1,9 @@
 import type { ImportFileProblem } from "@hum/session";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { AiApi } from "../ai-api.ts";
 import type { ImportApi } from "../import-api.ts";
 import type { Draft } from "../import-model.ts";
-import { askedId, askedStore } from "../import-proposals-id.ts";
+import { askedId, askedStore, keptId } from "../import-proposals-id.ts";
 import {
   type Asked,
   askOf,
@@ -18,6 +18,7 @@ import {
   type Sheets,
   sameAsk,
   sameDisclosure,
+  stoppedInHum,
 } from "../import-proposals-model.ts";
 
 /** What lets this page ask: the words it showed before the files were chosen. */
@@ -44,6 +45,8 @@ interface Attempt {
   state: AskState;
   /** Asks again on purpose, so not with the id this tab remembers. */
   fresh?: boolean;
+  /** This page's requests may have reached the AI, so it can't say nothing was sent. */
+  mayHaveGone?: boolean;
 }
 
 export interface Proposals {
@@ -53,6 +56,7 @@ export interface Proposals {
   open: { sheets: number; columns: number };
   set: ProposalSet | null;
   state: AskState | null;
+  mayHaveGone: boolean;
   rejected: Rejected;
   setRejected: (rejected: Rejected) => void;
   /** What the import sends, so the audit trail can say what became of each proposal. */
@@ -144,14 +148,28 @@ export function useProposals({
   const asked = attempt?.asked ?? null;
   const turn = attempt?.turn ?? 0;
   const fresh = attempt?.fresh;
-  const settle = useEffectEvent((state: AskState) =>
-    setAttempt(asked && { asked, turn, state, fresh }),
+  /** The requests that left this page and may have reached the AI, with the turn each last left on. */
+  const gone = useRef(new Map<string, number>());
+  const settle = useEffectEvent((state: AskState, before = false) =>
+    setAttempt(
+      asked && {
+        asked,
+        turn,
+        state,
+        fresh,
+        mayHaveGone: before || gone.current.size > 0,
+      },
+    ),
   );
   const lose = useEffectEvent(onLost);
   useEffect(() => {
     if (!gate || !asked || !waiting || !online) return;
     const stop = new AbortController();
     const ask = async () => {
+      // This turn's request left already and was dropped, as when the
+      // connection went. Only the person sends it again.
+      if (gone.current.get(asked.id) === turn)
+        return settle({ is: "down", fresh: false });
       const now = await gate.ai.settings(siteId);
       if (stop.signal.aborted) return;
       if (!now.ok) {
@@ -159,33 +177,41 @@ export function useProposals({
         if (error !== "no_connection" && error !== "server_error") lose(error);
         return settle({ is: "down", fresh: false });
       }
-      const words = disclosureOf(now.value);
-      if (!words && matchingDown(now.value))
-        return settle({ is: "down", fresh: false });
-      if (!sameDisclosure(gate.disclosed, words))
-        return settle({ is: words ? "changed" : "off" });
       const { files } = asked;
       const { id: disclosure, provider, sends } = gate.disclosed;
       const told = disclosure + provider + sends;
       const store = askedStore();
+      const before =
+        gone.current.has(asked.id) ||
+        (!fresh && (await keptId(store, siteId, told, files)) !== null);
+      if (stop.signal.aborted) return;
+      const words = disclosureOf(now.value);
+      const down = !words && matchingDown(now.value) !== null;
+      const same = sameDisclosure(gate.disclosed, words);
+      if (!same && !down && !words) return settle({ is: "off" }, before);
+      if (!same && !before)
+        return settle(down ? { is: "down", fresh: false } : { is: "changed" });
+      const propose = (id: string) => {
+        gone.current.set(asked.id, turn);
+        return api.propose(siteId, { id, disclosure, files }, stop.signal);
+      };
+      // An earlier try may have an answer in Hum, whatever the settings say
+      // now. It keeps the disclosure the person was shown, so the server
+      // sends it nowhere else.
       let id = await askedId(store, siteId, told, asked, fresh);
       if (stop.signal.aborted) return;
-      let result = await api.propose(
-        siteId,
-        { id, disclosure, files },
-        stop.signal,
-      );
-      // Someone else asked with the id this tab remembers.
-      if (!result.ok && result.error.error === "id_taken" && id !== asked.id) {
-        id = await askedId(store, siteId, told, asked, true);
-        if (stop.signal.aborted) return;
-        result = await api.propose(
-          siteId,
-          { id, disclosure, files },
-          stop.signal,
-        );
+      let result = await propose(id);
+      if (!result.ok && result.error.error === "id_taken") {
+        if (!same) return settle({ is: "changed" }, before);
+        // Someone else asked with the id this tab remembers.
+        if (id !== asked.id) {
+          id = await askedId(store, siteId, told, asked, true);
+          if (stop.signal.aborted) return;
+          result = await propose(id);
+        }
       }
       if (stop.signal.aborted) return;
+      if (!before && stoppedInHum(result)) gone.current.delete(asked.id);
       const state = settled(result);
       if (state === "lost") {
         if (!result.ok) lose(result.error.error);
@@ -193,7 +219,7 @@ export function useProposals({
       }
       if (result.ok && state.is === "answered")
         setSet({ asked: { ...asked, id }, read: result.value });
-      settle(state);
+      settle(state, before);
     };
     // React's StrictMode mounts twice, and only the second may ask.
     const soon = setTimeout(() => void ask(), 0);
@@ -230,6 +256,7 @@ export function useProposals({
     set,
     open,
     state,
+    mayHaveGone: about?.mayHaveGone ?? false,
     rejected,
     setRejected,
     recordAs,

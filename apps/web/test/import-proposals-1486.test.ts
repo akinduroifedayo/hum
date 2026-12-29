@@ -31,6 +31,7 @@ import {
 const { ImportPage } = await import("../src/import/ImportPage.tsx");
 const { ImportStart } = await import("../src/import/ImportStart.tsx");
 const { OpenImport } = await import("../src/import/OpenImport.tsx");
+const { ProposalStatus } = await import("../src/import/ProposalNotes.tsx");
 
 const settle = () => new Promise((done) => setTimeout(done, 5));
 
@@ -736,7 +737,7 @@ describe("the open import with the AI", () => {
       return run();
     });
     const disclosed = model.disclosureOf(view());
-    const page = mount(OpenImport as Drawn["type"], {
+    const props = {
       siteId: "site",
       siteName: "Plant",
       supply: { ask: () => {} },
@@ -759,7 +760,8 @@ describe("the open import with the AI", () => {
             ai: { settings: async () => ({ ok: true, value: settings() }) },
           }
         : null,
-    });
+    };
+    const page = mount(OpenImport as Drawn["type"], props);
     const find = (name: string) =>
       elements(page.tree()).find(
         (e) => typeof e.type === "function" && e.type.name === name,
@@ -814,6 +816,7 @@ describe("the open import with the AI", () => {
     page.tree();
     return {
       page,
+      props,
       api,
       sent,
       runs,
@@ -1273,5 +1276,162 @@ describe("the open import with the AI", () => {
     await at.get("Modal").onSubmit({ preventDefault: () => {} });
     assert.equal(at.runs.length, 2);
     assert.deepEqual(at.runs[1], at.runs[0]);
+  });
+
+  const TWO = view({
+    status: { kind: "ready", provider: { id: "q", label: "Other" } },
+    import_disclosure: "other",
+  });
+  const lostReply = () => {
+    throw new TypeError("lost");
+  };
+  const byHand = (r: ImportProposalsRequest, why: string) =>
+    Response.json({
+      ...answerTo(r, [], {}),
+      outcome: "by_hand",
+      why,
+      proposals: null,
+    });
+  const NOT_SENT = "Nothing was sent";
+  const NO_ANSWER = "No proposals came back";
+  const CHANGED =
+    "AI settings changed after you chose these files. Match them by hand, or choose them again to see what would be sent.";
+  /** The title and words the screen shows for the last request. */
+  const note = (at: ReturnType<typeof openWith>) => {
+    const { proposals } = at.get("ProposalStatus");
+    const drawn = mount(ProposalStatus as Drawn["type"], { proposals }).tree();
+    const found = elements(drawn).find((e) => e.props.title);
+    return [found?.props.title, textOf(found?.props.children)];
+  };
+  const tryAgain = async (at: ReturnType<typeof openWith>) => {
+    at.get("ProposalStatus").proposals.again();
+    at.page.tree();
+    await settle();
+  };
+
+  it("gets the answer Hum stored when its reply was lost and the provider switched since", async () => {
+    let now = view();
+    let turn = 0;
+    const at = openWith({
+      settings: () => now,
+      reply: (r) =>
+        ++turn === 1
+          ? lostReply()
+          : Response.json(answerTo(r, [PUMPS()], NAMED)),
+    });
+    await settle();
+    assert.equal(at.state(), "down");
+    now = TWO;
+    await tryAgain(at);
+    assert.equal(at.state(), "answered");
+    assert.deepEqual(at.sent[1]?.body, at.sent[0]?.body);
+    const { provider } = at.get("ProposalStatus").proposals;
+    assert.equal(provider, "Plant model", "it names who answered");
+    assert.ok(at.get("HoldsQuestion").ask);
+  });
+
+  it("never says nothing was sent once a request may have gone", async () => {
+    const retry = async (
+      now: AiSettingsView,
+      reply: (r: ImportProposalsRequest) => Response,
+    ) => {
+      let settings = view();
+      let turn = 0;
+      const at = openWith({
+        settings: () => settings,
+        reply: (r) => (++turn === 1 ? lostReply() : reply(r)),
+      });
+      await settle();
+      settings = now;
+      await tryAgain(at);
+      for (const { body } of at.sent)
+        assert.deepEqual(body, at.sent[0]?.body, "no other id or destination");
+      return at;
+    };
+    const taken = (error: string, try_again: boolean) => () =>
+      Response.json(
+        { error, offer: { try_again, by_hand: true } },
+        { status: 409 },
+      );
+    const changed = (r: ImportProposalsRequest) => byHand(r, "changed");
+    const OTHER_DOWN = view({
+      status: {
+        kind: "unavailable",
+        reason: "unreachable",
+        provider: { id: "q", label: "Other" },
+      },
+      import_disclosure: "other",
+    });
+    for (const [now, reply] of [
+      [TWO, changed],
+      [OTHER_DOWN, changed],
+      // The settings changed after the page's last look at them.
+      [view(), changed],
+      [TWO, taken("id_taken", true)],
+    ] as const) {
+      const at = await retry(now, reply);
+      assert.equal(at.sent.length, 2);
+      assert.deepEqual(note(at), [NO_ANSWER, CHANGED]);
+      assert.equal(at.get("ProposalStatus").proposals.again, null);
+      at.kind("asset");
+      assert.ok(at.find("RecordGrid"), "the rest goes by hand");
+    }
+    const saved = await retry(view(), taken("matches_taken", false));
+    assert.equal(note(saved)[0], NO_ANSWER);
+    const off = await retry(OFF, changed);
+    assert.deepEqual([off.state(), off.sent.length], ["off", 1]);
+  });
+
+  it("says nothing was sent when the request was stopped before it went", async () => {
+    const at = openWith({ settings: () => TWO });
+    await settle();
+    assert.deepEqual(at.sent, []);
+    assert.deepEqual(note(at), [NOT_SENT, CHANGED]);
+    const late = openWith({ reply: (r) => byHand(r, "changed") });
+    await settle();
+    assert.deepEqual(note(late), [NOT_SENT, CHANGED]);
+  });
+
+  it("doesn't ask again by itself when the connection drops and returns", async () => {
+    const at = openWith({ reply: () => new Promise(() => {}) });
+    await settle();
+    for (const online of [false, true]) {
+      at.page.update({ ...at.props, online });
+      at.page.tree();
+      await settle();
+    }
+    assert.equal(at.sent.length, 1);
+    assert.equal(at.state(), "down");
+    await tryAgain(at);
+    assert.equal(at.sent.length, 2);
+    assert.deepEqual(at.sent[1]?.body, at.sent[0]?.body);
+  });
+
+  it("checks the request this tab remembers after a reload", async () => {
+    const kept = new Map<string, string>();
+    Object.assign(globalThis, {
+      window: Object.assign(new EventTarget(), {
+        sessionStorage: {
+          getItem: (key: string) => kept.get(key) ?? null,
+          setItem: (key: string, value: string) => void kept.set(key, value),
+        },
+      }),
+    });
+    try {
+      const before = openWith({ reply: lostReply });
+      await settle();
+      await settle();
+      const reloaded = openWith({
+        settings: () => TWO,
+        reply: (r) => byHand(r, "changed"),
+      });
+      await settle();
+      await settle();
+      assert.equal(reloaded.sent[0]?.body.id, before.sent[0]?.body.id);
+      assert.deepEqual(note(reloaded), [NO_ANSWER, CHANGED]);
+    } finally {
+      unmountAll();
+      Reflect.deleteProperty(globalThis, "window");
+    }
   });
 });

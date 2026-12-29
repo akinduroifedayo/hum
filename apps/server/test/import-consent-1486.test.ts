@@ -3,9 +3,17 @@ import { randomBytes, randomUUID } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { updateRecord, withActor } from "@hum/db";
 import { type ImportProposalsRequest, parseAiSettingsView } from "@hum/session";
-import { type AiConfig, createAiService, parseAiConfig } from "../src/ai.ts";
+import type { Pool } from "pg";
+import {
+  type AiConfig,
+  createAiGateway,
+  createAiService,
+  parseAiConfig,
+} from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
+import { createImportProposals } from "../src/import-proposals.ts";
 import { asked, csv } from "./import-ai-harness.ts";
 import { callHeaders, services, startSyncHarness } from "./sync-harness.ts";
 
@@ -17,6 +25,7 @@ describe("a request for proposals goes only where the person was shown (#1486)",
   let ai: ReturnType<typeof createAiService>;
   let sam: string;
   let headers: Record<string, string>;
+  let one: AiConfig;
   let files: ImportProposalsRequest["files"];
   /** The same Hum after its operator gave provider `one` another address. */
   let moved: App;
@@ -53,17 +62,18 @@ describe("a request for proposals goes only where the person was shown (#1486)",
       request_path: "/run",
       no_training: true,
     });
-    const config = (one: string): AiConfig =>
+    const config = (first: string): AiConfig =>
       parseAiConfig(
         {
           local_servers: [
-            profile("one", "Model one", one),
+            profile("one", "Model one", first),
             profile("two", "Model two", b),
           ],
         },
         { HUM_AI_SECRET_KEY: key },
       );
-    h = await startSyncHarness({ ai: { config: config(a), fetch } });
+    one = config(a);
+    h = await startSyncHarness({ ai: { config: one, fetch } });
     moved = createApp({
       checkDatabase: async () => ({ version: "test" }),
       services: services(h.appPool, undefined, undefined, undefined, {
@@ -277,6 +287,120 @@ describe("a request for proposals goes only where the person was shown (#1486)",
     await pick("two");
     assertChanged(await ask(before, id));
     assert.deepEqual(sent(), [1, 0]);
+  });
+
+  it("gives the stored answer after a switch only to who asked, while they may import and matching is on", async () => {
+    const before = await shown();
+    const id = randomUUID();
+    const first = await ask(before, id);
+    assert.equal(first.body.outcome, "proposals");
+    await pick("two");
+    const refused = async (status: number, word: string) => {
+      const { status: got, body } = await ask(before, id);
+      assert.deepEqual([got, body.error ?? body.why], [status, word]);
+      assert.equal(body.proposals ?? null, null);
+    };
+    const { rows } = await h.pool.query(
+      "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+      [site, sam],
+    );
+    const roles = (list: string[]) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site_member", rows[0].id, { roles: list }),
+      );
+    await roles(["Viewer"]);
+    await refused(403, "role_refused");
+    await roles(["Admin"]);
+    await ai.setFeature(sam, site, "import_matching", false);
+    await refused(200, "ai_off");
+    await ai.setFeature(sam, site, "import_matching", true);
+    const mine = [headers, site] as const;
+    headers = h.bearer((await h.signIn(h.admin)).token);
+    await refused(409, "id_taken");
+    headers = mine[0];
+    site = await newSite();
+    await refused(409, "id_taken");
+    site = mine[1];
+    assert.deepEqual((await ask(before, id)).body, first.body);
+    assert.deepEqual(sent(), [1, 0]);
+  });
+
+  it("sends a request the first provider got and dropped nowhere else, and once for each retry the person makes", async () => {
+    const before = await shown();
+    const id = randomUUID();
+    answer = (res) => void res.destroy();
+    assert.equal((await ask(before, id)).body.why, "unreachable");
+    assert.deepEqual([sent(), await kept(id)], [[1, 0], []]);
+    await pick("two");
+    for (const { body } of await Promise.all([
+      ask(before, id),
+      ask(before, id),
+    ]))
+      assert.ok(["changed", "not_answered"].includes(body.why), body.why);
+    assert.deepEqual(sent(), [1, 0]);
+    await pick("one");
+    answer = async (res) => {
+      await new Promise((done) => setTimeout(done, 300));
+      res.end('{"proposals":[]}');
+    };
+    const [a, b] = await Promise.all([ask(before, id), ask(before, id)]);
+    assert.equal(a.body.outcome, "proposals");
+    assert.deepEqual(a.body, b.body);
+    assert.deepEqual([sent(), await kept(id)], [[2, 0], ["one"]]);
+    // Choosing the files again under the new provider's name is a new request.
+    await pick("two");
+    assert.equal((await ask(await shown())).body.outcome, "proposals");
+    assert.deepEqual(sent(), [2, 1]);
+  });
+
+  it("asks nobody for a request whose server stopped, once the provider was switched", async () => {
+    const before = await shown();
+    const done = randomUUID();
+    await ask(before, done);
+    const id = randomUUID();
+    // Left by a server that stopped, for the very same files and choices.
+    await h.pool.query(
+      `INSERT INTO import_proposal_claim (id, request_digest, holder, claimed_at)
+       SELECT $1, request_digest, gen_random_uuid(), now() - interval '3 minutes'
+       FROM import_proposal_set WHERE id = $2`,
+      [id, done],
+    );
+    await pick("two");
+    assertChanged(await ask(before, id));
+    assert.deepEqual([sent(), await kept(id)], [[1, 0], []]);
+    await pick("one");
+    assert.equal((await ask(before, id)).body.outcome, "proposals");
+    assert.deepEqual([sent(), await kept(id)], [[2, 0], ["one"]]);
+  });
+
+  it("doesn't send for a copy that found another asking, when that one fails at once", async () => {
+    const id = randomUUID();
+    let claims = 0;
+    const query = async (text: string, values: unknown[]) => {
+      if (!text.includes("INSERT INTO import_proposal_claim") || claims++)
+        return h.appPool.query(text, values);
+      // The other copy claims the id just before this one, and fails just after.
+      const other = [id, values[1], randomUUID()];
+      await h.appPool.query(text, [...other, values[3]]);
+      const lost = await h.appPool.query(text, values);
+      await h.appPool.query("SELECT hum_end_import_claim($1, $2)", [
+        id,
+        other[2],
+      ]);
+      return lost;
+    };
+    const pool = new Proxy(h.appPool, {
+      get: (from, key) =>
+        key === "query" ? query : Reflect.get(from, key, from),
+    }) as Pool;
+    const gateway = createAiGateway({ pool: h.appPool, config: one });
+    const answered = await createImportProposals({ pool, gateway }).ask(
+      sam,
+      site,
+      { id, disclosure: await shown(), files },
+    );
+    assert.equal("why" in answered && answered.why, "not_answered");
+    assert.deepEqual([sent(), await kept(id)], [[0, 0], []]);
   });
 
   it("shows no address or token, and passes neither it nor them on", async () => {

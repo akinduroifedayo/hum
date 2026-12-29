@@ -32,7 +32,7 @@ export type ImportMatches =
       refused: RefusedImportAiProposal[];
       receipt: AiReceipt;
     }
-  /** Nothing was sent, and trying again won't change that. */
+  /** This call sent nothing, and trying again won't change that. */
   | {
       outcome: "by_hand";
       why: "ai_off" | "changed" | "nothing_to_send" | "too_large" | "malformed";
