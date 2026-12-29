@@ -28,6 +28,7 @@ export * from "./auth.ts";
 export * from "./automation-planning.ts";
 export * from "./automation-purchase.ts";
 export * from "./automation-raised.ts";
+export * from "./automation-rule-drafts.ts";
 export * from "./automation-rules.ts";
 export * from "./backlog.ts";
 export * from "./backlog-change.ts";

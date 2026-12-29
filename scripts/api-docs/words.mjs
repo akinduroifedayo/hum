@@ -958,7 +958,7 @@ export const AREAS = {
   "Audit trail, conflicts and sync": {
     "GET /api/sites/:siteId/audit": {
       is: "The site's audit trail, newest first: who changed what, and when.",
-      more: "A key gets no approval of a work order, no change to an automation rule that started from one before or after that change, and no run that one started. Its exports leave the same entries out.",
+      more: "A key gets no approval of a work order, no change to an automation rule that started from one before or after that change, no run that one started, and no decision about a rule AI drafted. Its exports leave the same entries out.",
       query: {
         q: may(
           { ...text, minLength: 2 },
@@ -1013,7 +1013,7 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/automation-rules": {
       is: "A site's automation rules, in the order they run.",
-      more: "Only an agent whose role there may build rules reads them. If Hum cannot read a rule, unavailable lists its id, name, version and one-based position in the full list. An unavailable rule still off since the restore includes restored_on, the site date or null when unknown. The other rules stay in rules. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do, but for a key never one that an approval of a work order started. choices, what a rule can name, never comes to a key, and neither does a rule that starts from an approval of a work order.",
+      more: "Only an agent whose role there may build rules reads them. If Hum cannot read a rule, unavailable lists its id, name, version and one-based position in the full list. An unavailable rule still off since the restore includes restored_on, the site date or null when unknown. The other rules stay in rules. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do, but for a key never one that an approval of a work order started. choices, what a rule can name, and can_describe, whether AI can draft one, never come to a key, and neither does a rule that starts from an approval of a work order.",
     },
     "GET /api/sites/:siteId/automation-rules/:ruleId/runs": {
       is: "What one automation rule did, newest first.",

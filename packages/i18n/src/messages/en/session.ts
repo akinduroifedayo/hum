@@ -734,6 +734,13 @@ export const session = {
   "session.ai.similarFixes.samePart": "how many share a part",
   "session.ai.similarFixes.sameAsset": "how many are on the same asset",
   "session.ai.similarFixes.usualMinutes": "their usual time",
+  "session.ai.ruleDrafts.label": "Rule drafts",
+  "session.ai.ruleDrafts.request": "the words typed for the rule",
+  "session.ai.ruleDrafts.matchedSubTypes": "the names of any work sub-types",
+  "session.ai.ruleDrafts.matchedCrews": "crews",
+  "session.ai.ruleDrafts.matchedPlaces": "places",
+  "session.ai.ruleDrafts.matchedAssets":
+    "assets at the site that those words match",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",

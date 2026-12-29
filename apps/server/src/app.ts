@@ -184,6 +184,7 @@ import type { AuthService, Identity } from "./auth.ts";
 import {
   type AutomationRulesService,
   mountAutomationRuleRoutes,
+  type RuleDrafts,
 } from "./automation-rule-routes.ts";
 import type { BacklogService } from "./backlog.ts";
 import { mountBacklogViewRoutes } from "./backlog-view-routes.ts";
@@ -1228,6 +1229,8 @@ export function createApp({
     homeLayouts?: HomeLayoutsService;
     homeDefaults?: HomeDefaultsService;
     automationRules?: AutomationRulesService;
+    /** Without it, nobody can describe a rule in words. */
+    ruleDrafts?: RuleDrafts;
     ask?: AskService;
     reportBuilder?: ReportBuilderService;
     /** Without it, the route that drafts a chart with AI doesn't exist. */
@@ -1334,6 +1337,7 @@ export function createApp({
     homeLayouts,
     homeDefaults,
     automationRules,
+    ruleDrafts,
     ask,
     reportBuilder,
     reportDraftAsks,
@@ -4343,7 +4347,8 @@ export function createApp({
   if (homeWidgets) mountHomeWidgetRoutes(gate.routes, homeWidgets);
   if (homeLayouts) mountHomeLayoutRoutes(gate.routes, homeLayouts);
   if (homeDefaults) mountHomeDefaultRoutes(gate.routes, homeDefaults);
-  if (automationRules) mountAutomationRuleRoutes(gate.routes, automationRules);
+  if (automationRules)
+    mountAutomationRuleRoutes(gate.routes, automationRules, ruleDrafts);
   if (workOrders)
     mountShortageRoutes(
       gate.routes,

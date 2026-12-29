@@ -1,6 +1,6 @@
 import type { AutomationRulesView } from "@hum/session";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RulesRefused } from "../automation-rules-api.ts";
+import type { DraftRefused } from "../automation-rules-api.ts";
 
 /**
  * Whether the person may still build rules here. The app's own access can be
@@ -17,7 +17,7 @@ export function useRuleAccess(builds: boolean, onRefused: () => void) {
   }, [builds]);
   return {
     mayBuild: builds && !refused,
-    refusal: useCallback((error: RulesRefused) => {
+    refusal: useCallback((error: DraftRefused) => {
       if (error.error === "role_refused") setRefused(true);
       if (
         error.error === "role_refused" ||

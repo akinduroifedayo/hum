@@ -22,6 +22,11 @@ import { Checkbox, CheckboxGroup } from "@/checkbox.tsx";
 import { Select } from "@/select.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import {
+  type DraftMarks,
+  type DraftNotes,
+  rowLine,
+} from "../automation-rule-draft-model.ts";
+import {
   type ActionRow,
   actionLabels,
   type ConditionDraft,
@@ -41,6 +46,7 @@ import {
   subTypesOffered,
   thingKind,
 } from "../automation-rules-model.ts";
+import { AiMark } from "../pms/pm-drafts/AiMark.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
 import { UnitInput } from "../shell/UnitInput.tsx";
@@ -66,6 +72,42 @@ export function Warning({ id, text }: { id?: string; text: string }) {
     </p>
   );
 }
+
+/** What a draft left open: a choice to make, not a problem. */
+export function Hint({ id, texts }: { id: string; texts: readonly string[] }) {
+  return texts.length ? (
+    <div id={id}>
+      {texts.map((text) => (
+        <p key={text} className="at-help">
+          {text}
+        </p>
+      ))}
+    </div>
+  ) : null;
+}
+
+export const describedBy = (...ids: (string | false | null | undefined)[]) =>
+  ids.filter(Boolean).join(" ") || undefined;
+
+/** After the label of a field Hum filled in, until the person changes it. */
+export function DraftedMark() {
+  return (
+    <>
+      <AiMark hidden>{t("web.ruleDraft.ai")}</AiMark>
+      <span className="sr-only">{t("web.ruleDraft.byHum")}</span>
+    </>
+  );
+}
+
+const markedLabel = (label: string, drafted: boolean) =>
+  drafted ? (
+    <span className="plate-label">
+      <span>{label}</span>
+      <DraftedMark />
+    </span>
+  ) : (
+    label
+  );
 
 function RemoveButton({
   label,
@@ -96,6 +138,8 @@ export function ConditionRow({
   choices,
   problem,
   misfit,
+  drafted = false,
+  note,
   disabled,
   onChange,
   onTyping,
@@ -107,32 +151,36 @@ export function ConditionRow({
   choices: AutomationRuleChoices;
   problem: string | undefined;
   misfit: boolean;
+  /** Hum filled it in, and nobody has changed it. */
+  drafted?: boolean;
+  /** What a draft left open here. */
+  note?: string;
   disabled: boolean;
   onChange: (patch: Partial<ConditionDraft>) => void;
   onTyping: (typing: boolean) => void;
   onRemove: () => void;
 }) {
   const { kind, reading } = row;
-  const warning = misfit
-    ? t("web.automationRules.misfit")
-    : goneCondition(row, choices);
+  const line = rowLine({ misfit, gone: goneCondition(row, choices), note });
+  const byHum = (label: string) =>
+    drafted ? t("web.ruleDraft.fieldByHum", { field: label }) : label;
   return (
-    <div className="automation-condition">
+    <div className={`automation-condition${drafted ? " is-ai" : ""}`}>
+      {drafted ? <AiMark hidden>{t("web.ruleDraft.ai")}</AiMark> : null}
       <div className="automation-condition-parts">
         <Row
           id={id}
-          label={t("web.automationRules.condition")}
+          label={byHum(t("web.automationRules.condition"))}
           hideLabel
           error={kind ? null : problem}
         >
           {(control) => (
             <Select
               {...control}
-              aria-describedby={
-                [control["aria-describedby"], warning && `${id}-warning`]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
+              aria-describedby={describedBy(
+                control["aria-describedby"],
+                line && `${id}-line`,
+              )}
               value={kind}
               disabled={disabled}
               onChange={(event) =>
@@ -168,8 +216,11 @@ export function ConditionRow({
         ) : kind ? (
           <ConditionValue
             row={{ ...row, kind }}
+            label={byHum(conditionLabels[kind])}
             choices={choices}
             problem={problem}
+            open={line && !line.warns ? `${id}-line` : null}
+            note={note}
             disabled={disabled}
             onChange={onChange}
             onTyping={onTyping}
@@ -187,10 +238,16 @@ export function ConditionRow({
           onClick={onRemove}
         />
       </div>
-      {warning ? <Warning id={`${id}-warning`} text={warning} /> : null}
+      {line?.warns ? (
+        <Warning id={`${id}-line`} text={line.text} />
+      ) : line ? (
+        <Hint id={`${id}-line`} texts={[line.text]} />
+      ) : null}
     </div>
   );
 }
+
+const openHint = (notes: readonly string[]) => notes.join(" ") || undefined;
 
 /** The meter or its kind, over or under, and the limit in its unit. */
 function ReadingValue({
@@ -271,21 +328,27 @@ function ReadingValue({
 
 function ConditionValue({
   row,
+  label,
   choices,
   problem,
+  open,
+  note,
   disabled,
   onChange,
   onTyping,
 }: {
   row: ConditionDraft & { kind: RuleCondition["kind"] };
+  label: string;
   choices: AutomationRuleChoices;
   problem: string | undefined;
+  /** The id of what a draft left open here, shown under the row. */
+  open: string | null;
+  note: string | undefined;
   disabled: boolean;
   onChange: (patch: Partial<ConditionDraft>) => void;
   onTyping: (typing: boolean) => void;
 }) {
   const { kind, value, name } = row;
-  const label = conditionLabels[kind];
   const thing = thingKind(kind);
   const offered = thing
     ? isGone(choices, thing, value)
@@ -299,7 +362,10 @@ function ConditionValue({
         label={label}
         placeholder={chooseLabels[kind]}
         hint={
-          kind === "location" ? t("web.automationRules.placeHelp") : undefined
+          <>
+            {open ? <span className="sr-only">{note} </span> : null}
+            {kind === "location" ? t("web.automationRules.placeHelp") : null}
+          </>
         }
         error={problem}
         options={offered}
@@ -319,6 +385,7 @@ function ConditionValue({
         {(control) => (
           <input
             {...control}
+            aria-describedby={describedBy(control["aria-describedby"], open)}
             className="hum-input"
             value={value}
             disabled={disabled}
@@ -336,6 +403,7 @@ function ConditionValue({
       {(control) => (
         <Select
           {...control}
+          aria-describedby={describedBy(control["aria-describedby"], open)}
           value={value}
           disabled={disabled}
           onChange={({ target }) =>
@@ -725,6 +793,8 @@ export function TellPeople({
   notify,
   choices,
   problem,
+  drafted,
+  notes,
   disabled,
   onChange,
   onRemove,
@@ -733,6 +803,10 @@ export function TellPeople({
   notify: Notify;
   choices: AutomationRuleChoices;
   problem: string | undefined;
+  /** Which of these Hum filled in, and nobody has changed. */
+  drafted: Pick<DraftMarks, "people" | "roles" | "crews">;
+  /** What a draft left open in each. */
+  notes: Pick<DraftNotes, "people" | "roles" | "crews">;
   disabled: boolean;
   onChange: (notify: Notify) => void;
   onRemove: () => void;
@@ -751,7 +825,9 @@ export function TellPeople({
     >
       <div className="automation-tell">
         <CheckboxGroup
-          label={t("web.automationRules.roles")}
+          label={markedLabel(t("web.automationRules.roles"), drafted.roles)}
+          className={drafted.roles ? "is-ai" : undefined}
+          hint={openHint(notes.roles)}
           value={roles}
           isDisabled={disabled}
           isInvalid={problem !== undefined}
@@ -772,7 +848,9 @@ export function TellPeople({
         </CheckboxGroup>
         {crewsOffered.length ? (
           <CheckboxGroup
-            label={t("web.automationRules.crews")}
+            label={markedLabel(t("web.automationRules.crews"), drafted.crews)}
+            className={drafted.crews ? "is-ai" : undefined}
+            hint={openHint(notes.crews)}
             value={crews.map((c) => c.id)}
             isDisabled={disabled}
             onChange={(picked) =>
@@ -802,7 +880,8 @@ export function TellPeople({
         }}
       >
         <RecordPicker
-          label={t("web.automationRules.people")}
+          label={markedLabel(t("web.automationRules.people"), drafted.people)}
+          hint={openHint(notes.people)}
           placeholder={t("web.automationRules.addPerson")}
           options={choices.person.filter(
             (p) => !people.some((told) => told.id === p.id),
@@ -820,7 +899,7 @@ export function TellPeople({
         />
       </div>
       {people.length ? (
-        <ul className="automation-people">
+        <ul className={`automation-people${drafted.people ? " is-ai" : ""}`}>
           {people.map((person) => (
             <li key={person.id}>
               {person.name}

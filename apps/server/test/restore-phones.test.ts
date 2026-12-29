@@ -37,6 +37,7 @@ import {
   before0189,
   before0200,
   before0217,
+  before0221,
   editArchive,
   exported,
   limits,
@@ -354,6 +355,7 @@ before(async () => {
       before0182(m, files);
       before0189(m, files);
       before0217(m, files);
+      before0221(m, files);
       m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
       delete m.left_out.restore_completion;
     }),
@@ -363,6 +365,7 @@ before(async () => {
     m.hum.migrations = m.hum.migrations.filter((n) => existsSync(join(old, n)));
     delete m.left_out.restore_completion;
     before0189(m, files);
+    before0221(m, files);
     for (const table of [
       "import_batch",
       "import_matches",

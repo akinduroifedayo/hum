@@ -277,6 +277,8 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/automation-rules": automationRules,
   "POST /api/sites/:siteId/automation-rules": automationRules,
   "POST /api/sites/:siteId/automation-rules/preview": automationRules,
+  "POST /api/sites/:siteId/automation-rules/draft": automationRules,
+  "POST /api/sites/:siteId/automation-rules/draft/decision": automationRules,
   "PUT /api/sites/:siteId/automation-rules/order": automationRules,
   "PUT /api/sites/:siteId/automation-rules/:ruleId": automationRules,
   "DELETE /api/sites/:siteId/automation-rules/:ruleId": automationRules,
