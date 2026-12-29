@@ -8,7 +8,7 @@ Add a rule and switch it on, fill gaps on a work order, raise work from a meter 
 
 ## How to get to it (user POV)
 
-Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. Priya, who has no other settings, lands on it directly. On a narrow window, `Manage` is in the `More` menu and then beside `Asset types`, or beside `Labour and cost` for a Manager. The phone has no page for it yet (#1518): it shows the notices, and opens a purchase suggestion in the request form.
+Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. Priya, who has no other settings, lands on it directly. On a narrow window, `Manage` is in the `More` menu and then beside `Asset types`, or beside `Labour and cost` for a Manager. Phones (Planner, Manager and Admin): open the site sheet → `Automation rules`. It lists every rule with its state, and a rule’s page has `Pause` or `Resume`. Rules are built, edited, first switched on and removed on the web only. The phone also shows the notices, and opens a purchase suggestion in the request form.
 
 ## Driving it with the browser and native controls
 
@@ -46,6 +46,7 @@ All are at D02 unless the row says otherwise. Ada chooses a site after signing i
 | Something it names is gone | Priya | `Night cover`: Crew C was archived |
 | Long names | Priya, Dana | `Combustion air blower RTO-2…` and its order: everything wraps, and only the page’s path is cut short, over the whole name in the heading. `Tell the technician about every breakdown…` has a name of 100 characters, and Dana a notice from it |
 | Rule notices | Dana, on web, iPhone and Android | `Notifications` has seven: four work orders, an asset, a location and a PM. Each opens its record |
+| Rules on a phone | Priya, on iPhone and Android | The same rules, order and states as the web. One Hum can’t read keeps its place and opens nothing. A rule off or restored has no button. With no signal the list says `As it was at` and the button can’t be pressed |
 | Pause notices | Ada (three), Priya (two), on web, iPhone and Android | Web opens the rule. A phone marks the notice read and opens nothing |
 | Fills in planning, and another rule on the same gap | Priya | `Mixer breakdowns`, and `Mixer paddle jams on start`, which it filled in: Marco, Crew B, a sub-type, two checks and a checklist. `Mixer work to Crew A` is lower and warns that the first rule's crew is used |
 | Rule for one meter, limit changed since | Priya | `Hot bearing on M-304` says `over 95 °C`. Its order `Check the hot bearing on M-304` still says `limit 90 °C`, and `Matched again at 97 °C` |

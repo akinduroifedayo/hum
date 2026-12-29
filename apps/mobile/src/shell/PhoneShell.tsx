@@ -1078,7 +1078,7 @@ type Message =
   | ({ kind: "later"; body: string | null } & Later)
   | { kind: "sync-error"; queued: number };
 
-function MessageCard({
+export function MessageCard({
   message,
   onAction,
 }: {
