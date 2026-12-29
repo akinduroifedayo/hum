@@ -1016,6 +1016,12 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/ai-acceptance": {
       is: "How often people keep each AI feature's drafts as they are.",
+      query: {
+        features: may(
+          text,
+          "Additional features to include, separated by commas. Request `import_matching` for import matching. Hum ignores unknown names.",
+        ),
+      },
     },
     "GET /api/sites/:siteId/mail-service": {
       is: "The site's mail settings. The password is never shown.",

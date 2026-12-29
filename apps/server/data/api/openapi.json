@@ -44046,6 +44046,15 @@
       }
      },
      {
+      "name": "features",
+      "in": "query",
+      "required": false,
+      "description": "Additional features to include, separated by commas. Request `import_matching` for import matching. Hum ignores unknown names.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
       "name": "limit",
       "in": "query",
       "required": false,
@@ -45545,7 +45554,7 @@
     "x-hum-status": 401
    },
    "429": {
-    "description": "`too_many_requests`: Slow down. Try again in 12 seconds.",
+    "description": "`too_many_requests`: retry_after in the body and the Retry-After header both give the seconds to wait. Example message: Slow down. Try again in 12 seconds.",
     "content": {
      "application/json": {
       "schema": {
@@ -48026,13 +48035,13 @@
        "nameplate_reading": {
         "type": "boolean"
        },
-       "import_matching": {
-        "type": "boolean"
-       },
        "report_drafts": {
         "type": "boolean"
        },
        "similar_fixes": {
+        "type": "boolean"
+       },
+       "import_matching": {
         "type": "boolean"
        }
       },
@@ -48045,7 +48054,6 @@
        "week_drafts",
        "purchase_suggestions",
        "nameplate_reading",
-       "import_matching",
        "report_drafts",
        "similar_fixes"
       ]
@@ -71581,7 +71589,7 @@
   },
   {
    "code": "too_many_requests",
-   "message": "Slow down. Try again in 12 seconds."
+   "message": "retry_after in the body and the Retry-After header both give the seconds to wait. Example message: Slow down. Try again in 12 seconds."
   },
   {
    "code": "person_only",

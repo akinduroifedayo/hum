@@ -232,6 +232,7 @@ export function AiSettingsPage({
   });
 
   const view = load.kind === "loaded" && !refused ? load.view : null;
+  if (feature && view && view.features[feature] === undefined) setFeature(null);
   if (landing && (setup || feature || pending || recordings.dirty))
     setLanding(false);
   else if (landing && view && !restore?.checking) {
@@ -272,6 +273,7 @@ export function AiSettingsPage({
     } else if (effect === "error") setFailed(aiCopy.serverError);
   };
   const toggle = async (feature: AiFeature, on: boolean, label: string) => {
+    if (view?.features[feature] === undefined) return false;
     setPending(feature);
     setFailed(null);
     const before = taken.current;
@@ -826,7 +828,7 @@ function FeatureSetting({
   onDirty: (dirty: boolean) => void;
 }) {
   const { label, sends } = AI_FEATURES[feature];
-  const [on, setOn] = useState(view.features[feature]);
+  const [on, setOn] = useState(view.features[feature] === true);
   const dirty = aiFeatureDirty(view, feature, on);
   useEffect(() => {
     onDirty(dirty);
