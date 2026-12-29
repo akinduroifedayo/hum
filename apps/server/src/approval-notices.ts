@@ -193,6 +193,23 @@ export const KEY_RULE_EVENTS: readonly string[] = Object.keys(
 ).filter((kind) => !isApprovalKind(kind));
 
 /**
+ * SQL for whether `reader` is a key that isn't told which rule made a change,
+ * since no event a key may read started the run it was made in. `rule` is the
+ * rule's id, `change` the row its transaction wrote, and `events` the
+ * parameter that holds `KEY_RULE_EVENTS`.
+ */
+export const ruleKeptFromKey = (
+  reader: string,
+  rule: string,
+  change: string,
+  events: string,
+) => `(hum_is_agent(${reader}) AND NOT EXISTS (
+    SELECT 1 FROM automation_rule_run run
+    WHERE run.rule_id = ${rule} AND run.sync_txid = ${change}.sync_txid
+      AND hum_sync_era(run.sync_seq) = hum_sync_era(${change}.sync_seq)
+      AND run.event = ANY (${events}::text[])))`;
+
+/**
  * Expand the original grants once inside Postgres. Intersect with live
  * deciders (including the own-request bar) and readable work at this site.
  * Guests cannot decide. Only the detail query fetches codes and titles.

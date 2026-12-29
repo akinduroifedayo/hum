@@ -113,7 +113,7 @@ import {
 } from "./access.ts";
 import { raisedByOf, wordsOfOrders } from "./agent-fields.ts";
 import { AGENT_PROPOSALS_ACTOR } from "./agent-proposals.ts";
-import { KEY_RULE_EVENTS } from "./approval-notices.ts";
+import { KEY_RULE_EVENTS, ruleKeptFromKey } from "./approval-notices.ts";
 import {
   type AuditName,
   auditColumn,
@@ -545,6 +545,8 @@ interface Row {
   hold_reasons: Record<string, unknown> | null;
   /** The rule on the site's list that made it; null for a viewer who may not build rules. */
   rule_id: string | null;
+  /** An automation rule made it, and the viewer is a key that isn't told which. */
+  rule_kept: boolean;
   /** A rule set running for the first time, or the first since a restore; else it was resumed. */
   first_switch_on: boolean | null;
   /** A rule's author until this entry, by the name they had then. */
@@ -1137,6 +1139,8 @@ async function readRows(
   const people = sql.add(viewer.people);
   const buildsRules = sql.add(mayDo(viewer.held, "buildAutomationRules"));
   const site = sql.add(viewer.siteId);
+  const me = sql.add(viewer.personId);
+  const keyRuleEvents = sql.add(KEY_RULE_EVENTS);
   // i18n-ignore: SQL and its LIMIT clause
   const res = await db.query<Row>(
     `WITH ${base}
@@ -1145,8 +1149,10 @@ async function readRows(
          SELECT r.id FROM automation_rule r
          WHERE r.id = e.source_id AND r.site_id = ${site}::uuid AND r.deleted_at IS NULL
            -- A key's list holds no rule on an approval, so it gets no id for one.
-           AND (r.event = ANY (${sql.add(KEY_RULE_EVENTS)}::text[])
-             OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${sql.add(viewer.personId)}))) END AS rule_id,
+           AND (r.event = ANY (${keyRuleEvents}::text[])
+             OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))) END AS rule_id,
+       e.source IS NOT DISTINCT FROM 'automation_rule'
+         AND ${ruleKeptFromKey(me, "e.source_id", "e", keyRuleEvents)} AS rule_kept,
        CASE WHEN ${people}::boolean THEN lg.email END AS actor_email,
        self.site_roles AS self_site_roles, self.company_role AS self_company_role
      FROM entries e
@@ -1181,7 +1187,11 @@ async function readRows(
      ${limit === null ? "" : `LIMIT ${sql.add(limit)}`}`,
     sql.params,
   );
-  return res.rows;
+  return res.rows.map((row) =>
+    row.rule_kept
+      ? { ...row, rule_id: null, source_name: null, source_by_name: null }
+      : row,
+  );
 }
 
 class BadCursor extends Error {}
