@@ -1,17 +1,20 @@
 import {
   type FirstWeek,
   type FirstWeekStep,
+  type FirstWeekSuggestion,
   isFirstWeekInstall,
   isFirstWeekStep,
   parseFirstWeek,
+  parseFirstWeekSuggestion,
 } from "@hum/session";
 import { storeFileName } from "../sync/person-store.ts";
 
 /**
  * The first week list as Hum last gave it, and the choices Hum doesn't have
  * yet (#1517), in one file per server and person. Signing out forgets the
- * list; the choices stay, as queued work does, until that person is back. So
- * does the site of a list Today would show, and nothing else about it.
+ * list, its suggestion and whether Ask Hum was on; the choices stay, as queued
+ * work does, until that person is back. So does the site of a list Today would
+ * show, and nothing else about it.
  */
 
 export type Choice =
@@ -47,6 +50,17 @@ export interface SavedList {
   lastCount: Count | null;
 }
 
+/** The AI's suggestion as Hum last gave it, for the list it was written about. */
+export interface HeldSuggestion {
+  /** The install, site, step and counts it is about. */
+  key: string;
+  suggestion: FirstWeekSuggestion;
+  /** When Hum answered, in ms since the epoch. */
+  fetchedAt: number;
+  /** A sync changed what the steps count, and the list isn't read since. */
+  unread: boolean;
+}
+
 /** A key-value file; a kv-store file in the app, a Map in tests. */
 export interface FirstWeekFile {
   get(key: string): string | null;
@@ -62,6 +76,11 @@ export interface FirstWeekSaved {
   /** The site of a list Today would show, where this phone knows of one. */
   known(): string | null;
   saveKnown(site: string | null): void;
+  held(): HeldSuggestion | null;
+  saveHeld(held: HeldSuggestion | null): void;
+  /** The site where Ask Hum was last known to be on. */
+  askHum(): string | null;
+  saveAskHum(site: string | null): void;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -161,12 +180,45 @@ export function firstWeekShelf(open: (name: string) => FirstWeekFile | null) {
         saveKnown(site) {
           if (signedIn()) write("known", site);
         },
+        held() {
+          const value = read("suggestion");
+          if (
+            !isObject(value) ||
+            typeof value.key !== "string" ||
+            typeof value.fetchedAt !== "number"
+          )
+            return null;
+          try {
+            const suggestion = parseFirstWeekSuggestion(value);
+            return (
+              suggestion && {
+                key: value.key,
+                suggestion,
+                fetchedAt: value.fetchedAt,
+                unread: value.unread !== false,
+              }
+            );
+          } catch {
+            return null;
+          }
+        },
+        saveHeld(held) {
+          if (signedIn()) write("suggestion", held);
+        },
+        askHum() {
+          const site = read("ask-hum");
+          return typeof site === "string" ? site : null;
+        },
+        saveAskHum(site) {
+          if (signedIn()) write("ask-hum", site);
+        },
       };
     },
     forgetList(server: string, person: string) {
       const name = nameOf(server, person);
       forgotten.set(name, (forgotten.get(name) ?? 0) + 1);
-      open(name)?.set("list", "null");
+      for (const key of ["list", "suggestion", "ask-hum"])
+        open(name)?.set(key, "null");
     },
     /** For a person who is no longer an Admin anywhere. What waits stays, for when they are again. */
     forget(server: string, person: string) {

@@ -48,7 +48,7 @@ export function useFirstWeek({
   }, [store, session]);
   useEffect(() => store?.setOnline(online), [store, online]);
   useEffect(
-    () => (store ? onReturn(AppState, store.refresh) : undefined),
+    () => (store ? onReturn(AppState, store.returned) : undefined),
     [store],
   );
   useEffect(() => {

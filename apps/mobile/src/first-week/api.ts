@@ -1,10 +1,15 @@
 import {
+  type AiFeature,
   type FirstWeek,
   type FirstWeekStep,
+  type FirstWeekSuggestion,
+  parseAiAcceptance,
   parseFirstWeek,
+  parseFirstWeekSuggestion,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import { type ComplianceError, parseError } from "../pm-compliance/api.ts";
+import type { AiNow } from "./suggestion.ts";
 
 type Saved = Promise<Answer<undefined, ComplianceError>>;
 
@@ -16,6 +21,23 @@ export interface FirstWeekApi {
   completionSeen(install: string): Saved;
   /** `report` is null for one of Hum's own reports. */
   reportOpened(install: string, site: string, report: string | null): Saved;
+  /** The next step's AI suggestion (#1500), which writes nothing. Null never says why. */
+  suggest(
+    signal?: AbortSignal,
+  ): Promise<Answer<FirstWeekSuggestion | null, ComplianceError>>;
+  /** What AI settings say at `site` now. Unlike their own page's read, it doesn't check on the provider. */
+  ai(site: string): Promise<Answer<AiNow, ComplianceError>>;
+}
+
+/** An answer Hum gave but this phone can't read is nothing to show. */
+function readSuggestion(body: unknown): FirstWeekSuggestion | null {
+  if (typeof body !== "object" || body === null || !("suggestion" in body))
+    throw new Error("not a suggestion answer");
+  try {
+    return parseFirstWeekSuggestion(body);
+  } catch {
+    return null;
+  }
 }
 
 function parseSaved(body: unknown): undefined {
@@ -41,5 +63,33 @@ export function firstWeekApi(
     completionSeen: (install) => write("PUT", "completion-seen", { install }),
     reportOpened: (install, site_id, report_id) =>
       write("POST", "report-opened", { install, site_id, report_id }),
+    suggest: (signal) =>
+      call(
+        `${path}/suggestion`,
+        {
+          method: "POST",
+          secret: true,
+          token,
+          ...(signal && { signal }),
+          // Hum was reached and failed, which isn't a lost connection.
+          fallbackHttpError: { error: "failed" },
+        },
+        readSuggestion,
+      ),
+    ai: (site) =>
+      call(
+        `/api/sites/${encodeURIComponent(site)}/ai-acceptance`,
+        { method: "GET", secret: true, token },
+        (body) => {
+          const { features } = parseAiAcceptance(body);
+          const on = (feature: AiFeature) =>
+            features.some((each) => each.feature === feature && each.on);
+          return {
+            site,
+            suggestions: on("first_week_suggestions"),
+            askHum: on("ask_hum"),
+          };
+        },
+      ),
   };
 }

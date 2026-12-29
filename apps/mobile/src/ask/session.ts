@@ -13,6 +13,7 @@ import {
   askCopy,
   askScopeText,
   type BacklogFilters,
+  type FirstWeekStep,
   openingBacklogView,
   type WorkOrderDraft,
 } from "@hum/session";
@@ -171,6 +172,9 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
   });
   let reader: AskReader | null = null;
   let source: AskSource | null = null;
+  /** What the page shown is about, and what the conversation is about. */
+  let page: AskScope | null = null;
+  let about: AskScope | null = null;
   let lastView: AskView = "open";
   let draftIndexGeneration = 0;
   let savedDraft: number | null = null;
@@ -199,6 +203,7 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
     savedDraft = null;
     unasked = true;
     source = from;
+    about = scope;
     conversation.start(scope, from);
   };
   const end = () => {
@@ -291,6 +296,13 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
       return view === null ? null : view === "open" ? "sheet" : "strip";
     },
     start,
+    /** Call with what the page shown is about. */
+    pageIs(here: AskScope) {
+      page = here;
+    },
+    /** Asked from the first week's list, or about it. */
+    forFirstWeek: () =>
+      page?.source === "first_week" || about?.source === "first_week",
     /** An empty conversation about the same thing, checked the same way. */
     startOver() {
       const state = conversation.read();
@@ -351,7 +363,8 @@ export function askSession(options: Parameters<typeof askConversation>[0]) {
       const state = conversation.read();
       if (
         state.kind === "closed" ||
-        (state.kind === "ready" && state.turns.length === 0)
+        (state.kind === "ready" && state.turns.length === 0) ||
+        (unasked && about?.source === "first_week")
       )
         end();
       else if (followed === conversation.version())
@@ -427,19 +440,43 @@ export interface AskStarter {
   fills: boolean;
 }
 
-/** Only questions `readAskQuestion` can read in this scope. */
-export function askStarters(scope: AskScope, mayDraft: boolean): AskStarter[] {
+const STEP_STARTERS: Record<FirstWeekStep, AskQuestionKey[]> = {
+  data: ["jobs", "priority"],
+  labels: ["p1", "jobs"],
+  people: ["priority", "p1p2", "jobs"],
+  pms: ["p1p2", "priority", "jobs"],
+  close: ["jobs", "p1", "p1p2", "priority"],
+  report: ["priority", "jobs"],
+};
+type AskQuestionKey = "jobs" | "p1" | "p1p2" | "priority";
+
+/**
+ * Only questions `readAskQuestion` can read in this scope. From the first
+ * week's list they fit its next `step`, where there is one.
+ */
+export function askStarters(
+  scope: AskScope,
+  mayDraft: boolean,
+  step: FirstWeekStep | null = null,
+): AskStarter[] {
   const asks = (question: string): AskStarter => ({
     label: question,
     question,
     fills: false,
   });
-  if (!("id" in scope))
-    return [
-      asks(t("mobile.ask.starter.jobs")),
-      asks(t("mobile.ask.starter.p1")),
-      asks(t("mobile.ask.starter.priority")),
-    ];
+  if (!("id" in scope)) {
+    const words = {
+      jobs: t("mobile.ask.starter.jobs"),
+      p1: t("mobile.ask.starter.p1"),
+      p1p2: t("mobile.ask.starter.p1p2"),
+      priority: t("mobile.ask.starter.priority"),
+    };
+    const fitting: AskQuestionKey[] =
+      scope.source === "first_week" && step
+        ? STEP_STARTERS[step]
+        : ["jobs", "p1", "priority"];
+    return fitting.map((key) => asks(words[key]));
+  }
   return [
     asks(t("mobile.ask.starter.assetJobs")),
     asks(t("mobile.ask.starter.assetP1")),
