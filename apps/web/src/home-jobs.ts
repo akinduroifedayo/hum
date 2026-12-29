@@ -9,6 +9,7 @@ import {
   openToday,
   type Role,
   type Session,
+  type TimeCategory,
   todayLists,
   type WorkOrder,
   type WorkOrderDetail,
@@ -160,6 +161,34 @@ export function homeJobsOf(input: HomeJobsInput): HomeJobs {
     as_of: at,
     failure: trouble?.failure ?? null,
   };
+}
+
+/**
+ * The timer button beside a job, or null for none. Stopping needs a time type
+ * to log under.
+ */
+export function timerButtonOf(
+  { myTimer }: Pick<TimeStripView, "myTimer">,
+  categories: readonly TimeCategory[],
+): TimerPress["kind"] | null {
+  if (myTimer.canStart) return "start";
+  return myTimer.canStop && categories.length > 0 ? "stop" : null;
+}
+
+/**
+ * Whether the page has a timer button beside `My shift`, even one that can't
+ * be pressed now. Null until that is known; `categories` is null until read.
+ */
+export function timerShown(
+  jobs: HomeJobs,
+  categories: readonly TimeCategory[] | null,
+): boolean | null {
+  if (jobs.state === "loading") return null;
+  const detail = jobs.state === "ready" ? jobs.selected?.detail : undefined;
+  if (detail?.state === "loading") return null;
+  if (detail?.state !== "ready") return false;
+  if (categories === null && detail.time.myTimer.canStop) return null;
+  return timerButtonOf(detail.time, categories ?? []) !== null;
 }
 
 export type TimerPress = { kind: "start" } | { kind: "stop"; category: string };

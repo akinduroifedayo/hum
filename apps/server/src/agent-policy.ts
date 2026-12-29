@@ -20,7 +20,8 @@ import { workOrderMoveKinds } from "@hum/session";
  *   guests and requesters, managing people and agents, deciding a proposal,
  *   importing records and reading past imports, and the company's saved matches,
  *   which hold values from its files and decide what a later import writes,
- *   making, seeing and downloading a full export, and what a restore left off,
+ *   making, seeing and downloading a full export, what a restore left off,
+ *   their first-week list,
  *   the figure Hum suggests to a person typing a work order's estimated cost,
  *   and what a person always does (AI rule 5): choosing or marking readiness checks,
  *   approving a document or safety procedure, and comments. Refused whatever
@@ -78,6 +79,7 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/session(?:\/|$)/,
   /^\/api\/links\//,
   /^\/api\/notifications(?:\/|$)/,
+  /^\/api\/first-week(?:\/|$)/,
   /^\/api\/notification-settings$/,
   /^\/api\/push\/device$/,
   /^\/api\/full-exports(?:\/|$)/,

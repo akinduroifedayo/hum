@@ -96,7 +96,12 @@ const REQUESTS = "0210_requests_from_keys.sql";
 const PEOPLE_BATCH = "0213_import_people.sql";
 // Replaces a function SOURCES makes, so an install without that lacks this too.
 const REFRESH_UNDO = "0224_import_refresh_undo.sql";
+// 0218 changes functions 0181 makes, so it never lands before it (#1493).
+const FIRST_WEEK = "0181_first_week.sql";
+const FIRST_WEEK_CHECKS = "0218_first_week_own_reports.sql";
 const ORDERS = {
+  "main before the first week list": [FIRST_WEEK, FIRST_WEEK_CHECKS],
+  "a Hum with the first week list as first published": [FIRST_WEEK_CHECKS],
   "main before the restore": [COMPLETION, UPLOAD, JOBS, LIST, RUNNER],
   "the restore from before approvals and imported people": [
     APPROVALS,
@@ -118,6 +123,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    "0236_import_part_refresh.sql",
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -134,6 +140,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    "0236_import_part_refresh.sql",
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -157,6 +164,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    "0236_import_part_refresh.sql",
   ],
 };
 

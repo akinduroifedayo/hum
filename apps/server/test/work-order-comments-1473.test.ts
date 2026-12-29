@@ -1759,7 +1759,7 @@ describe("comments on work orders from a key (#1473)", () => {
          FROM audit_entry e
          WHERE (table_name = 'comment' AND record_id = $1)
             OR (table_name = 'comment_version' AND after_value ->> 'comment_id' = $1::text)
-         ORDER BY id`,
+         ORDER BY e.id`,
         [comment],
       )
     ).rows;
