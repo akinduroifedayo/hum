@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { restoreFocus } from "../src/focus-return.ts";
-import { restoreLabelRow } from "../src/home/first-week-return.ts";
+import {
+  replayLabels,
+  restoreLabelRow,
+} from "../src/home/first-week-return.ts";
 
 function page() {
   const body = { isConnected: true };
@@ -52,4 +55,26 @@ it("a control that already took focus keeps it", () => {
   doc.activeElement = control;
   restoreLabelRow("home", "home", row, doc);
   assert.equal(doc.activeElement, control);
+});
+
+// Forward replays the stamped screen without running the row's click handler.
+it("each Forward to the same studio re-arms Back, even after Escape", () => {
+  const trip = { home: "home", studio: "assets", access: "admin" };
+  for (const escaped of [false, false, true]) {
+    const { doc, row, close } = page();
+    const marker = replayLabels(trip, "assets", "admin");
+    assert.deepEqual(marker, { step: "labels", entry: "home" });
+    restoreLabelRow(marker.entry, "home", row, doc);
+    if (!escaped) close();
+    assert.equal(doc.activeElement, row);
+  }
+});
+
+it("other entries, other steps and changed access cannot replay labels", () => {
+  const trip = { home: "home", studio: "assets", access: "admin" };
+  assert.equal(replayLabels(trip, "home", "admin"), null);
+  assert.equal(replayLabels(trip, "other", "admin"), null);
+  assert.equal(replayLabels(trip, null, "admin"), null);
+  assert.equal(replayLabels(undefined, "assets", "admin"), null);
+  assert.equal(replayLabels(trip, "assets", "other"), null);
 });

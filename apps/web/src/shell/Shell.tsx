@@ -141,6 +141,7 @@ import { createFullExportApi, createRestoredApi } from "../full-export-api.ts";
 import { mayMakeFullExport } from "../full-export-model.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { countText, type FirstWeekPlace } from "../home/first-week-model.ts";
+import { type LabelTrip, replayLabels } from "../home/first-week-return.ts";
 import { createFirstWeekStore } from "../home/first-week-store.ts";
 import { HomeScreen } from "../home/HomeScreen.tsx";
 import type { PinReport } from "../home/home-model.ts";
@@ -318,7 +319,7 @@ import {
   WorkOrdersPage,
 } from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
-import { useActivityHistory } from "./activity-history.ts";
+import { entryKey, useActivityHistory } from "./activity-history.ts";
 import { CommandMenu } from "./CommandMenu.tsx";
 import { Dock, type ShellPage } from "./Dock.tsx";
 import { ProfileProvider } from "./Profile.tsx";
@@ -580,6 +581,7 @@ export function Shell({
     opened: string;
     stamped: boolean;
     pickList?: boolean;
+    labels?: LabelTrip;
   } | null>(null);
   const fromHome = homeSource?.siteId === site.id ? homeSource : null;
   const [homeVisitOf] = useState(createHomeVisits);
@@ -1942,8 +1944,13 @@ export function Shell({
         (screen?.kind === "asset" && fromAsset?.assetId === screen.id)
       )
         setAssetWorkSource(fromAsset);
-      if (fromHome && (shows === "home" || shows === fromHome.opened))
+      if (fromHome && (shows === "home" || shows === fromHome.opened)) {
         setHomeSource(fromHome);
+        // Forward reopens the studio without clicking the first-week row.
+        const marker = replayLabels(fromHome.labels, entryKey(), visitKey);
+        if (marker)
+          homeVisitOf(assetTypes.identity.personId, site.id).firstWeek = marker;
+      }
       if (fromUpgrade?.source === shows) restoreUpgrade(fromUpgrade);
     },
     showRequest: (requestId, source, arrival) =>
@@ -2046,9 +2053,18 @@ export function Shell({
       case "new_asset":
         openAssets();
         return setAddingAsset(true);
-      case "labels":
+      case "labels": {
+        const home = entryKey();
         openAssets();
+        const studio = entryKey();
+        if (home && studio && home !== studio)
+          setHomeSource((source) =>
+            source
+              ? { ...source, labels: { home, studio, access: visitKey } }
+              : source,
+          );
         return labelActions.print?.([], "batch");
+      }
       case "people":
         return openPage("people");
       case "invite":

@@ -18,7 +18,7 @@ import {
 } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { pageHeading } from "../focus-return.ts";
-import { tabNavigation } from "../shell/activity-history.ts";
+import { entryKey } from "../shell/activity-history.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
 import {
@@ -189,13 +189,6 @@ function useSaid(list: FirstWeek | null) {
     if (done.length > 0) setSaid(changeText("done", done, list));
   }, [list]);
   return { said, say: setSaid };
-}
-
-function entryKey() {
-  const tab = tabNavigation();
-  return tab?.currentEntry
-    ? (tab.entries()[tab.currentEntry.index]?.key ?? null)
-    : null;
 }
 
 /** Back from a step: the same row, where nothing else has taken focus. */

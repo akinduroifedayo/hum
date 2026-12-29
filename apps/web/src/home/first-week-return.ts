@@ -4,6 +4,22 @@ import {
   returnTarget,
 } from "../focus-return.ts";
 
+export interface LabelTrip {
+  home: string;
+  studio: string;
+  access: string;
+}
+
+export function replayLabels(
+  trip: LabelTrip | undefined,
+  current: string | null,
+  access: string,
+) {
+  return trip && trip.studio === current && trip.access === access
+    ? { step: "labels" as const, entry: trip.home }
+    : null;
+}
+
 export function restoreLabelRow(
   origin: string | null,
   current: string | null,
