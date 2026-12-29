@@ -982,6 +982,24 @@ export function proposers(
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
+/** Only the id stays in this tab. The queue reads the current proposal again. */
+export interface ProposalSource {
+  entry: string;
+  visit: string;
+  id: string;
+}
+
+export function proposalForEntry(
+  source: ProposalSource | null,
+  entry: string | null,
+  visit: string,
+  count: number | null,
+): string | null {
+  return source?.entry === entry && source.visit === visit && count !== null
+    ? source.id
+    : null;
+}
+
 /** The tray's rows: oldest first, without those decided here, for one agent or all. */
 export function trayRows(
   rows: readonly AgentProposalQueueRow[],

@@ -36,6 +36,7 @@ import {
   type ProposalPick,
   priorityChange,
   priorityFor,
+  proposalForEntry,
   proposalKey,
   proposers,
   provenanceLine,
@@ -1697,5 +1698,24 @@ describe("a new request from a key (#1475)", () => {
       kind: "toast",
       text: "This asset or location was removed or retired, so nothing was sent. You can reject this proposal.",
     });
+  });
+});
+
+describe("a work order opened from Agent proposals", () => {
+  it("restores only the source entry in the same person's site and roles", () => {
+    const source = { entry: "queue", visit: "D02 Planner", id: "proposal-4" };
+    const land = (
+      entry: string | null,
+      visit = source.visit,
+      count: number | null = 1,
+    ) => proposalForEntry(source, entry, visit, count);
+    assert.equal(land("queue"), source.id);
+    assert.equal(land("queue", source.visit, 0), source.id);
+    assert.equal(land("order"), null);
+    assert.equal(land(null), null);
+    assert.equal(land("queue", "FW1 Planner"), null);
+    assert.equal(land("queue", "D02 Technician"), null);
+    assert.equal(land("queue", source.visit, null), null);
+    assert.equal(proposalForEntry(null, "queue", source.visit, 1), null);
   });
 });

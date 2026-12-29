@@ -387,7 +387,7 @@ export function ProposalBlock({
         </p>
       ) : null}
       {deciding && stale ? (
-        <p className="inbox-note is-amber">
+        <p className="inbox-note ap-stale">
           <Icon id="alert" size={16} />
           <span>{stale}</span>
         </p>

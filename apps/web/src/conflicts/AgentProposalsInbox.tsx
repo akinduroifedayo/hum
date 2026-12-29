@@ -123,6 +123,9 @@ export function AgentProposalsInbox({
   segments,
   notify,
   onOpenRecord,
+  opening = null,
+  onOpened,
+  onOpenOrder,
   waiting,
   onCountsChanged,
 }: {
@@ -137,6 +140,9 @@ export function AgentProposalsInbox({
   /** The tray's segmented control, shared with the other segments. */
   segments: ReactNode;
   notify: (text: string, done?: boolean, action?: ToastAction) => void;
+  opening: string | null;
+  onOpened: () => void;
+  onOpenOrder: (orderId: string, proposalId: string) => void;
   onOpenRecord: (table: string, id: string) => void;
   /** The tab's count, polled apart from the queue. */
   waiting: number | null;
@@ -145,14 +151,22 @@ export function AgentProposalsInbox({
   const [queue, setQueue] = useState<Queue>({ kind: "loading" });
   const [from, setFrom] = useState<string | null>(null);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState(opening);
+  const returning = useRef(opening !== null);
+  const selectedRow = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (opening) onOpened();
+  }, [opening, onOpened]);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [busy, setBusy] = useState(false);
   const [unsaved, setUnsaved] = useState<{ id: string; text: string } | null>(
     null,
   );
   const [options, setOptions] = useState<WorkOrdersView | null>(null);
-  const [pushed, setPushed] = useState(false);
+  const [pushed, setPushed] = useState(
+    layout === "compact" && opening !== null,
+  );
   const blockKeys = useRef<BlockKeys>(null);
   const mainRef = useRef<HTMLElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
@@ -287,6 +301,13 @@ export function AgentProposalsInbox({
     const was = screenWas.current;
     screenWas.current = screen;
     const main = mainRef.current;
+    // A removed proposal leaves the compact list (or the usual first row).
+    // A compact detail already takes focus on its Inbox button below.
+    if (returning.current && queue.kind !== "loading") {
+      returning.current = false;
+      if (screen !== "detail")
+        (selectedRow.current ?? titleRef.current)?.focus();
+    }
     if (!main || was === screen) return;
     if (screen === "detail") {
       main.scrollTop = 0;
@@ -490,6 +511,10 @@ export function AgentProposalsInbox({
     listScroll.current = mainRef.current?.scrollTop ?? 0;
     setPushed(true);
   };
+  const openRecord = (target: ProposalTarget, id: string) => {
+    if (target === "work_order" && row) onOpenOrder(id, row.id);
+    else onOpenRecord(target, id);
+  };
   const openSource = (s: AgentProposalSource) => onOpenRecord(s.kind, s.id);
   const position = showingKept
     ? undefined
@@ -503,7 +528,11 @@ export function AgentProposalsInbox({
   const tray = (
     <div className="inbox-tray">
       <div className="tray-head inbox-tray-head">
-        <h1 className="hum-type-title-page inbox-title" tabIndex={-1}>
+        <h1
+          ref={titleRef}
+          className="hum-type-title-page inbox-title"
+          tabIndex={-1}
+        >
           {conflictsCopy.title}
         </h1>
         <p className="inbox-intro">{copy.intro(siteName)}</p>
@@ -544,6 +573,7 @@ export function AgentProposalsInbox({
                   type="button"
                   className={`inbox-row ap-row${on ? " is-selected" : ""}`}
                   aria-current={on ? "true" : undefined}
+                  ref={on ? selectedRow : null}
                   data-row-id={r.id}
                   onClick={() => open(r.id)}
                 >
@@ -630,7 +660,7 @@ export function AgentProposalsInbox({
                 className="inbox-link"
                 onClick={() =>
                   row.record &&
-                  onOpenRecord(proposalTarget(row.kind), row.record.id)
+                  openRecord(proposalTarget(row.kind), row.record.id)
                 }
               >
                 {openWord(proposalTarget(row.kind))}
@@ -649,7 +679,7 @@ export function AgentProposalsInbox({
           view={view}
           siteName={siteName}
           pushed={compact}
-          onOpen={onOpenRecord}
+          onOpen={openRecord}
         />
         <ProposalBlock
           key={view.id}
