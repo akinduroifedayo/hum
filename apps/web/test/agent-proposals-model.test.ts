@@ -546,6 +546,18 @@ describe("refused decisions", () => {
     );
   });
 
+  it("says a reject from an older card wasn't saved, in the late answer's words (#1525)", () => {
+    const failure = { error: "proposal_changed", proposal: view() } as const;
+    const says =
+      "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.";
+    assert.deepEqual(refusalOf(failure, "reject"), {
+      kind: "replace",
+      view: failure.proposal,
+      toast: says,
+    });
+    assert.equal(lateLine(view(), failure), says);
+  });
+
   it("says nothing was saved once the role or the proposal is gone", () => {
     assert.deepEqual(refusalOf({ error: "role_refused" }), {
       kind: "barred",

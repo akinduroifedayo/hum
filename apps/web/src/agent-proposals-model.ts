@@ -774,6 +774,18 @@ export function refusalOf(
         toast: t("web.workOrderApproval.refusedRejected"),
       };
     case "proposal_changed":
+      return {
+        kind: "replace",
+        view: failure.proposal,
+        // The card that comes back can look the same as the one rejected (#1525).
+        toast:
+          act === "reject"
+            ? copy.lateNotSaved(
+                recordName(failure.proposal),
+                failure.proposal.agent.name,
+              )
+            : null,
+      };
     case "priority_changed":
       return { kind: "replace", view: failure.proposal, toast: null };
     case "work_order_locked":

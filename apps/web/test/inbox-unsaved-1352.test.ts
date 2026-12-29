@@ -471,9 +471,12 @@ describe("an agent proposal Hum couldn't save", () => {
     assert.deepEqual(said(block.tree()), [null]);
   });
 
-  const commentAt = (decision_version?: number): AgentProposalView => ({
+  const commentAt = (
+    decision_version?: number,
+    kind: "comment" | "comment_edit" = "comment",
+  ): AgentProposalView => ({
     ...proposal,
-    kind: "comment",
+    kind,
     rows: [
       {
         field: "comment",
@@ -493,6 +496,8 @@ describe("an agent proposal Hum couldn't save", () => {
       ...(decision_version === undefined ? {} : { decision_version }),
     },
   });
+  const STALE =
+    "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.";
   const formReason = (dialog: Drawn) =>
     reasonField(mount(dialog.type, dialog.props).tree()).props.value;
 
@@ -500,16 +505,37 @@ describe("an agent proposal Hum couldn't save", () => {
     ["the Agent proposals tab", "inbox"],
     ["its record", "record"],
   ] as const)
-    for (const [why, error, after] of [
-      ["it was confirmed and undone since", "proposal_changed", commentAt(4)],
-      ["an older Hum takes no version", "bad_request", commentAt()],
+    for (const [why, error, kind, version, says] of [
+      [
+        "a comment was confirmed and undone since",
+        "proposal_changed",
+        "comment",
+        4,
+        [STALE],
+      ],
+      [
+        "an edit was confirmed and undone since",
+        "proposal_changed",
+        "comment_edit",
+        4,
+        [STALE],
+      ],
+      [
+        "an older Hum takes no version",
+        "bad_request",
+        "comment",
+        undefined,
+        [],
+      ],
     ] as const)
       it(`on ${what}, has the person reject again on the card as it is once ${why} (#1525)`, async () => {
         const { proposalsCopy } = await import(
           "../src/agent-proposals-copy.ts"
         );
-        let now = commentAt(0);
+        const after = commentAt(version, kind);
+        let now = commentAt(0, kind);
         const asked: unknown[][] = [];
+        const toasts: string[] = [];
         const api = {
           queue: async () => ({
             ok: true,
@@ -533,7 +559,7 @@ describe("an agent proposal Hum couldn't save", () => {
           api,
           timeZone: "America/Chicago",
           online: true,
-          notify: noop,
+          notify: (text: string) => toasts.push(text),
           onCountsChanged: noop,
         };
         const mounted =
@@ -575,6 +601,9 @@ describe("an agent proposal Hum couldn't save", () => {
         assert.equal(formOpen(block.tree()), false);
         assert.deepEqual(props().view, after);
         assert.equal(asked.length, 1, "nothing is sent again on its own");
+        // Said once, as the card can look just as it did.
+        assert.deepEqual(toasts, says);
+        assert.equal(props().problem === null, says.length === 1);
 
         button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
         assert.equal(formReason(form()), "Wrong belt");
@@ -585,6 +614,7 @@ describe("an agent proposal Hum couldn't save", () => {
           [proposal.id, "Wrong belt", 0],
           [proposal.id, "Wrong belt", seen(after)],
         ]);
+        assert.deepEqual(toasts, says);
       });
 
   const readAfter: [string, AgentProposalView | null][] = [
@@ -648,8 +678,8 @@ describe("an agent proposal answered late", () => {
     created_at: "2026-12-09T09:12:00.000Z",
   };
 
-  /** Two proposals wait; the first is confirmed, and `land` gives the answer. */
-  const confirmFirst = async () => {
+  /** Two proposals wait; the first is decided, and `land` gives the answer. */
+  const confirmFirst = async (act: "confirm" | "reject" = "confirm") => {
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
     const toasts: string[] = [];
     const reads: string[] = [];
@@ -708,7 +738,8 @@ describe("an agent proposal answered late", () => {
     const props = () => one(mounted.tree(), "ProposalBlock").props;
     assert.equal(props().view.id, proposal.id);
     const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
-    button(block.tree(), proposalsCopy.confirm).props.onClick(pressed());
+    if (act === "reject") void props().onReject("Wrong machine", 0);
+    else button(block.tree(), proposalsCopy.confirm).props.onClick(pressed());
     return {
       proposalsCopy,
       toasts,
@@ -773,6 +804,32 @@ describe("an agent proposal answered late", () => {
       assert.deepEqual(toasts, [says]);
     });
   }
+
+  const stale = {
+    ok: false,
+    error: { error: "proposal_changed", proposal },
+  };
+  it("says once which proposal a stale reject was for, and leaves the open one alone (#1525)", async () => {
+    const { toasts, props, openOther, land } = await confirmFirst("reject");
+    await openOther();
+    await land(stale);
+    assert.deepEqual(toasts, [notSaved]);
+    assert.equal(props().view.id, other.id);
+    assert.equal(props().problem, null);
+  });
+
+  it("says a stale reject once when the page is gone before the answer (#1525)", async () => {
+    const { toasts, land } = await confirmFirst("reject");
+    unmountAll();
+    await land(stale);
+    assert.deepEqual(toasts, [notSaved]);
+  });
+
+  it("still changes the card without a word for a stale confirm", async () => {
+    const { toasts, land } = await confirmFirst();
+    await land(stale);
+    assert.deepEqual(toasts, []);
+  });
 
   it("lets the open proposal finish loading after a late refusal", async () => {
     const { reads, props, openOther, holdReads, land } = await confirmFirst();
@@ -851,7 +908,7 @@ describe("an agent proposal on its record's page", () => {
         reject: async (_id: string, reason: string) => {
           reasons.push(reason);
           return error
-            ? { ok: false, error: { error } }
+            ? { ok: false, error: { error, proposal } }
             : { ok: true, value: { proposal } };
         },
         undo: async () => ({ ok: false, error: { error: "no_connection" } }),
@@ -888,6 +945,16 @@ describe("an agent proposal on its record's page", () => {
       reasons,
     };
   };
+
+  it("says a stale reject once, by its record, when the page is gone before the answer (#1525)", async () => {
+    const { toasts, dialog } = await onRecord("proposal_changed");
+    const answered = dialog.props.onReject("Wrong machine");
+    unmountAll();
+    assert.equal(await answered, false);
+    assert.deepEqual(toasts, [
+      "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.",
+    ]);
+  });
 
   it("keeps a failed Reject open, with why inside it", async () => {
     const { proposalsCopy, toasts, props, block, dialog } =
