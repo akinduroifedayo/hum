@@ -50972,13 +50972,22 @@
        "pm_work_order_created",
        "priority_one_created",
        "safety_on_the_spot",
+       "work_assigned",
        "work_cancelled",
        "work_commented",
+       "work_due",
        "work_moved_back",
        "work_on_hold",
        "work_order_created",
        "work_order_status_moved",
-       "work_reopened"
+       "work_parts_issued",
+       "work_parts_kit_ready",
+       "work_parts_moved",
+       "work_parts_picked",
+       "work_parts_returned",
+       "work_parts_short",
+       "work_reopened",
+       "work_rescheduled"
       ]
      },
      "conditions": {
@@ -78788,7 +78797,7 @@
   },
   {
    "name": "work_due",
-   "description": "A work order is due today or overdue, at the start of its lead's shift.",
+   "description": "A work order is due today or overdue.",
    "record": [
     "work_order"
    ]

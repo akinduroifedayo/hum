@@ -1100,8 +1100,7 @@ export const EVENTS = {
   pm_cycle_outcome_recorded: "A PM cycle's outcome was recorded.",
   mentioned: "A comment mentioned a person or a crew.",
   work_commented: "Someone commented on a work order.",
-  work_due:
-    "A work order is due today or overdue, at the start of its lead's shift.",
+  work_due: "A work order is due today or overdue.",
   pm_work_order_created: "Hum created a work order from a PM.",
   pm_work_orders_summary:
     "The site's daily summary of work orders created from PMs.",

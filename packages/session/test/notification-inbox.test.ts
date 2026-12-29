@@ -277,6 +277,16 @@ describe("reading Hum's answers", () => {
       says("approval_waiting"),
       "Waiting for approval · rule “Breakdowns”",
     );
+    assert.equal(
+      says("work_assigned"),
+      "Assigned to someone or to a crew · rule “Breakdowns”",
+    );
+    assert.equal(
+      says("work_rescheduled"),
+      "Day or shift changed · rule “Breakdowns”",
+    );
+    assert.equal(says("work_due"), "Due today or overdue · rule “Breakdowns”");
+    assert.equal(notificationWhat("work_assigned"), "Assigned to you");
     assert.equal(says("approval_approved"), "Approved · rule “Breakdowns”");
     assert.equal(
       says("meter_reading_confirmed"),

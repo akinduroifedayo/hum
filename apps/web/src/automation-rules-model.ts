@@ -288,6 +288,15 @@ const eventPhrases: Record<RuleEventKind, string> = {
   pm_cycle_outcome_recorded: t(
     "web.automationRules.when.pmCycleOutcomeRecorded",
   ),
+  work_assigned: t("web.automationRules.when.workAssigned"),
+  work_rescheduled: t("web.automationRules.when.workRescheduled"),
+  work_due: t("web.automationRules.when.workDueOrOverdue"),
+  work_parts_moved: t("web.automationRules.when.partsMoved"),
+  work_parts_short: t("web.automationRules.when.partsShort"),
+  work_parts_issued: t("web.automationRules.when.partsIssued"),
+  work_parts_returned: t("web.automationRules.when.partsReturned"),
+  work_parts_picked: t("web.automationRules.when.partsPicked"),
+  work_parts_kit_ready: t("web.automationRules.when.partsKitReady"),
   meter_reading_confirmed: t("web.automationRules.when.readingConfirmed"),
 };
 

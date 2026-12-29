@@ -2579,6 +2579,9 @@ export const session = {
   "session.notifications.what.pmCreated": "PM created",
   "session.notifications.what.pmChanged": "PM changed",
   "session.notifications.what.automationRule": "Automation rule",
+  "session.notifications.event.assigned": "Assigned to someone or to a crew",
+  "session.notifications.event.rescheduled": "Day or shift changed",
+  "session.notifications.event.due": "Due today or overdue",
   "session.notifications.what.byAutomationRule": "{what} · rule “{rule}”",
   "session.notifications.what.automationRulePaused":
     "Automation rule paused by Hum",
