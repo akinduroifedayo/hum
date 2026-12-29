@@ -150,6 +150,33 @@ export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
       : c.json(result);
   });
 
+  gate.post("/api/sites/:siteId/imports/ask", async (c, auth) => {
+    c.header("Cache-Control", "no-store");
+    const read = await readBody(c);
+    if (read instanceof Response) return read;
+    const result = await imports.ask(
+      auth.actor,
+      auth.siteId,
+      read.body,
+      c.req.raw.signal,
+    );
+    return "error" in result ? importRefusal(c, result) : c.json(result);
+  });
+
+  gate.post("/api/sites/:siteId/imports/:id/summary", async (c, auth) => {
+    c.header("Cache-Control", "no-store");
+    const read = await readBody(c);
+    if (read instanceof Response) return read;
+    const result = await imports.summarise(
+      auth.actor,
+      auth.siteId,
+      c.req.param("id") ?? "",
+      read.body,
+      c.req.raw.signal,
+    );
+    return "error" in result ? importRefusal(c, result) : c.json(result);
+  });
+
   gate.post("/api/sites/:siteId/imports", async (c, auth) => {
     c.header("Cache-Control", "no-store");
     const read = await readBody(c);
