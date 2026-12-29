@@ -78,7 +78,7 @@ import { RulePreviewPanel, useRulePreview } from "./RulePreview.tsx";
 
 function revealControl(field: Element) {
   // React Aria focuses a clipped input inside the visible checkbox.
-  const control = field.matches('input[type="checkbox"]')
+  const control = field.matches("input[type=checkbox]")
     ? (field.closest("label") ?? field)
     : field;
   control.scrollIntoView({ block: "nearest" });

@@ -179,6 +179,7 @@ const ORDERS = {
     "0212_import_parts.sql",
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
+    "0221_automation_rule_draft_decisions.sql",
     REFRESH_UNDO,
     "0229_automation_rule_events.sql",
   ],
