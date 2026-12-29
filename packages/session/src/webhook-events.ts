@@ -62,16 +62,23 @@ const ownNeeded: Partial<Record<WebhookEventGroupId, Action>> = {
 };
 
 /**
- * None is sent these, so the picker doesn't offer them. The first is made once,
- * at the upgrade that also brought webhooks. The others are how an automation
- * rule tells people: a rule calls a webhook with the event that
- * started it instead.
+ * How Hum tells people about an automation rule. No webhook may ask for them
+ * (Event rules 1): a rule calls a webhook with the event that started it
+ * instead, and what a rule changes is an ordinary event.
  */
-export const notOffered: ReadonlySet<NotificationKind> = new Set([
-  "approval_upgrade_summary",
+export const peopleOnly: ReadonlySet<NotificationKind> = new Set([
   "automation_rule_notice",
   "automation_rule_paused",
   "purchase_suggested",
+]);
+
+/**
+ * None is sent these, so the picker doesn't offer them. The first is made once,
+ * at the upgrade that also brought webhooks.
+ */
+export const notOffered: ReadonlySet<NotificationKind> = new Set([
+  "approval_upgrade_summary",
+  ...peopleOnly,
 ]);
 
 /** No role is sent these. */

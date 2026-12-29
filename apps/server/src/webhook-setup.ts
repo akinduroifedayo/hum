@@ -16,6 +16,7 @@ import {
   type PrivateAddressesAnswer,
   type PrivateAddressesChange,
   type PrivateAddressesSaved,
+  peopleOnly,
   type Role,
   sameRoles,
   type WebhookAccount,
@@ -209,7 +210,9 @@ function draftOf(settings: WebhookSettings): Draft {
   if (/[\s\p{Cc}]/u.test(address))
     refuse({ error: "address_refused", reason: "invalid_address" });
   const events = [...new Set(settings.events)].sort();
-  if (!events.every(isNotificationKind))
+  const mayAskFor = (kind: string): kind is NotificationKind =>
+    isNotificationKind(kind) && !peopleOnly.has(kind);
+  if (!events.every(mayAskFor))
     refuse({ error: "invalid", field: "events", problem: "unknown" });
   const { account } = settings;
   if ("id" in account)

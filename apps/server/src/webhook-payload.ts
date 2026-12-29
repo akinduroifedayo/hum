@@ -92,7 +92,7 @@ type SentBy =
 
 /**
  * Every kind on the one event list, and what decides whether a webhook has
- * something to send for it. A webhook may ask for any of them: choosing and
+ * something to send for it. A webhook may ask for any but `peopleOnly`: choosing and
  * sending are separate, and a kind an account may hear nothing of now can
  * yield once its role changes. The picker leaves out what is `upgrade_only` or `named_people_only`. A new kind doesn't compile until it is placed
  * here.

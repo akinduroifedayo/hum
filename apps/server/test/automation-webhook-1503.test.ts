@@ -22,6 +22,7 @@ import {
 } from "../src/automation-engine.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
 import { createMetersService } from "../src/meters.ts";
+import { dispatchEvents } from "../src/notifications.ts";
 import {
   callWebhook,
   drainWebhooks,
@@ -793,6 +794,66 @@ test("one rule raises work, tells people and calls a webhook once however often 
   assert.equal((await drain(real)).length, 1);
   assert.deepEqual(await drain(real), []);
   assert.deepEqual(bodies, ["meter_reading_confirmed"]);
+});
+
+test("a webhook hears of the work a rule raises, and only people get the rule's notice (Event rules 1)", async () => {
+  const at = await plant();
+  const hook = await hooks.add(at.site, "Line board", ["work_order_created"]);
+  await steps.addOn(
+    planner,
+    at.site,
+    calling(hook, {
+      event: "asset_changed",
+      actions: [
+        {
+          kind: "raise_work_order",
+          title: "Check the guard",
+          work_type: "corrective",
+          urgency: "normal",
+        },
+        { kind: "notify", people: [planner], roles: [], crews: [] },
+      ],
+    }),
+  );
+  await as(h.admin, (tx) =>
+    updateRecord(tx, "asset", at.pump, { name: "Feed pump 2" }),
+  );
+  const { rows: changed } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM hum_event WHERE record_id = $1 AND kind = 'asset_changed'",
+    [at.pump],
+  );
+  await steps.deliver(changed.map(({ id }) => id));
+
+  const { rows: caused } = await h.pool.query<{ id: string; kind: string }>(
+    `SELECT id, kind FROM hum_event
+     WHERE site_id = $1 AND caused_by_rule IS NOT NULL ORDER BY kind`,
+    [at.site],
+  );
+  assert.deepEqual(
+    caused.map(({ kind }) => kind),
+    ["automation_rule_notice", "work_order_created"],
+  );
+  const types: unknown[] = [];
+  const sent = await drain({
+    webhookPayload: async (pool, input) => {
+      const body = await webhookPayload(pool, input);
+      types.push(body?.type);
+      return body;
+    },
+  });
+  assert.equal(sent.length, 1);
+  assert.deepEqual(types, ["work_order_created"]);
+  assert.deepEqual(
+    (await log(hook)).map(({ event_id, state }) => [event_id, state]),
+    [[caused[1]?.id, "accepted"]],
+  );
+
+  await dispatchEvents(h.appPool);
+  const { rows: told } = await h.pool.query(
+    "SELECT person_id FROM notification WHERE site_id = $1 AND kind = 'automation_rule_notice'",
+    [at.site],
+  );
+  assert.deepEqual(told, [{ person_id: planner }]);
 });
 
 test("the preview counts the calls and says why there are none, and writes and sends nothing", async () => {

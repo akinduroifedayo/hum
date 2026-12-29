@@ -594,6 +594,26 @@ describe("webhook setup", () => {
     assert.deepEqual((await made({ events: [] })).events, []);
   });
 
+  it("refuses the three notices only people get, alone or beside others, new or changed (Event rules 1)", async () => {
+    const { id, version } = await made({ events: ["work_order_created"] });
+    const refused = { error: "invalid", field: "events", problem: "unknown" };
+    await writesNothing(async () => {
+      for (const kind of [
+        "automation_rule_notice",
+        "automation_rule_paused",
+        "purchase_suggested",
+      ])
+        for (const events of [[kind], ["work_order_created", kind]]) {
+          assert.deepEqual(await create({ events }), refused, kind);
+          assert.deepEqual(
+            await edit({ id, version }, { events }),
+            refused,
+            kind,
+          );
+        }
+    });
+  });
+
   it("saves nothing for an address the check refuses or can't check", async () => {
     const hook = await made();
     const off = await restored();

@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, it } from "node:test";
 import {
+  NOTIFICATION_EVENTS,
   type Role,
   roles,
   sampleSession,
@@ -1362,6 +1363,19 @@ describe("choosing events", () => {
     assert.ok(groups.every(({ events }) => events.length > 0));
     for (const { label } of groups.flatMap(({ events }) => events))
       assert.doesNotMatch(label, /\b(you|your|I)\b|I’m/i, label);
+  });
+
+  it("offers every event but the upgrade's summary and the three notices only people get", () => {
+    const offered = new Set<string>(kinds);
+    assert.deepEqual(
+      Object.keys(NOTIFICATION_EVENTS).filter((kind) => !offered.has(kind)),
+      [
+        "approval_upgrade_summary",
+        "automation_rule_notice",
+        "automation_rule_paused",
+        "purchase_suggested",
+      ],
+    );
   });
 
   it("finds a group by its name and an event by its words", () => {
