@@ -1,5 +1,6 @@
 import {
   type AiFeature,
+  aiAcceptancePath,
   type FirstWeek,
   type FirstWeekStep,
   type FirstWeekSuggestion,
@@ -84,7 +85,7 @@ export function firstWeekApi(
       ),
     ai: (site) =>
       call(
-        `/api/sites/${encodeURIComponent(site)}/ai-acceptance`,
+        `/api/sites/${encodeURIComponent(site)}${aiAcceptancePath}`,
         { method: "GET", secret: true, token },
         (body) => {
           const { features } = parseAiAcceptance(body);

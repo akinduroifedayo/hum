@@ -369,8 +369,9 @@ describe("the first week on a phone, against Hum (#1522)", () => {
     await until("AI settings and the list are read", () => {
       const since = calls.slice(reads);
       return (
-        since.includes(`GET /api/sites/${site}/ai-acceptance`) &&
-        since.includes("GET /api/first-week")
+        since.includes(
+          `GET /api/sites/${site}/ai-acceptance?features=import_matching,first_week_suggestions`,
+        ) && since.includes("GET /api/first-week")
       );
     });
     await new Promise((done) => setTimeout(done, 200));

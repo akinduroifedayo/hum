@@ -25,6 +25,18 @@ export const aiFeatures = [
 
 export type AiFeature = (typeof aiFeatures)[number];
 
+// Older clients reject unknown acceptance rows. List additions here so
+// clients request only names they know and can read older settings without them.
+export const additionalAiFeatures = [
+  "import_matching",
+  "first_week_suggestions",
+] as const satisfies readonly AiFeature[];
+type AdditionalFeature = (typeof additionalAiFeatures)[number];
+export const isAdditionalAiFeature = (feature: AiFeature) =>
+  (additionalAiFeatures as readonly AiFeature[]).includes(feature);
+
+export const aiAcceptancePath = `/ai-acceptance?features=${additionalAiFeatures.join(",")}`;
+
 export interface AiSends {
   /** The payload field a feature may pass to the provider. */
   field: string;
@@ -333,7 +345,8 @@ export interface AiSettingsView {
   mode: AiMode;
   resume_mode: Exclude<AiMode, "off"> | null;
   status: AiStatus;
-  features: Record<AiFeature, boolean>;
+  features: Record<Exclude<AiFeature, AdditionalFeature>, boolean> &
+    Partial<Record<AdditionalFeature, boolean>>;
   /** The site's saved destination and whether a key or token is stored. */
   saved: {
     mode: AiSetupMode;
@@ -485,8 +498,10 @@ export function parseAiSettingsView(body: unknown): AiSettingsView {
     resume_mode,
     status: status(body.status),
     features: Object.fromEntries(
-      aiFeatures.map((f) => [f, bool(features[f], `features.${f}`)]),
-    ) as Record<AiFeature, boolean>,
+      aiFeatures
+        .filter((f) => !isAdditionalAiFeature(f) || Object.hasOwn(features, f))
+        .map((f) => [f, bool(features[f], `features.${f}`)]),
+    ) as AiSettingsView["features"],
     saved: savedView,
     catalog: {
       managed:

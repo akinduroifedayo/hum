@@ -1049,7 +1049,6 @@ describe("the suggestion's words and links (#1522)", () => {
         status: { kind } as session.AiSettingsView["status"],
         features: {
           ask_hum: true,
-          first_week_suggestions: true,
           ...features,
         } as session.AiSettingsView["features"],
       });
@@ -1058,9 +1057,14 @@ describe("the suggestion's words and links (#1522)", () => {
       suggestions,
       askHum,
     });
-    assert.deepEqual(view("ready", {}), now(true, true));
-    assert.deepEqual(view("off", {}), now(false, false));
-    assert.deepEqual(view("ready", { ask_hum: false }), now(true, false));
+    assert.deepEqual(view("ready", {}), now(false, true));
+    const enabled = { first_week_suggestions: true };
+    assert.deepEqual(view("ready", enabled), now(true, true));
+    assert.deepEqual(view("off", enabled), now(false, false));
+    assert.deepEqual(
+      view("ready", { ...enabled, ask_hum: false }),
+      now(true, false),
+    );
     assert.deepEqual(
       view("ready", { first_week_suggestions: false }),
       now(false, true),
@@ -1121,7 +1125,10 @@ describe("the suggestion's words and links (#1522)", () => {
       kind: "ok",
       value: { site: SITE, suggestions: false, askHum: true },
     });
-    assert.equal(path, `/api/sites/${SITE}/ai-acceptance`);
+    assert.equal(
+      path,
+      `/api/sites/${SITE}/ai-acceptance?features=import_matching,first_week_suggestions`,
+    );
   });
 
   it("marks only an automatic ask as one", async () => {

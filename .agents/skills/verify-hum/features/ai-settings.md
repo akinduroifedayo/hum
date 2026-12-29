@@ -21,6 +21,12 @@ Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off j
    With the site off, `Import matching` alone also says what it would send: `Sends nothing while AI is off at this site. When on, it sends column names Hum recognises …`. Its own page says the same.
 3. To verify a feature change, first supply a configured, approved disposable provider through the installation’s supported setup. With the site enabled, change the Structured close-out switch, choose `Save feature setting`, reopen it, verify the flag in the same GET, then restore it. Import matching starts off at every site, Hum Cloud included, and only its own switch turns it on. Turning site AI on, changing the provider or switching another feature leaves it off. Check that its row and page say `Off. Sends nothing. When on, it sends …` before you turn it on, and `Sends …` afterwards.
 
+## Mixed versions
+
+Check Web and phone Settings as an Admin and AI features as a Manager. Expect ten features when either side predates import matching. Expect eleven when both support import matching and only one side or neither supports first week suggestions. Expect twelve when both support both additions. Check the acceptance request with no query, with `?features=import_matching`, then with `?features=import_matching,first_week_suggestions`. Unknown names add no rows.
+
+Save an original switch, reopen settings and check the stored choices. A save leaves absent switches absent and preserves choices the client cannot see. Import matching starts off and explains what turning it on would send. With AI ready, first week suggestions starts on and discloses only the step and counts. With an older server the phone list still works without a suggestion.
+
 ## Driving it on a phone
 
 Preconditions: Ada signed in on the phone at the fixture's site, online.

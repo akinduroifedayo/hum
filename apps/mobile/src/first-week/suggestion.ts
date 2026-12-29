@@ -267,7 +267,8 @@ export const aiNow = ({
   features,
 }: Pick<AiSettingsView, "site_id" | "status" | "features">): AiNow => ({
   site: site_id,
-  suggestions: status.kind === "ready" && features.first_week_suggestions,
+  suggestions:
+    status.kind === "ready" && features.first_week_suggestions === true,
   askHum: status.kind === "ready" && features.ask_hum,
 });
 
