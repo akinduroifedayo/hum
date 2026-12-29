@@ -66,6 +66,7 @@ import {
 } from "./ApprovalPastWork.tsx";
 import { SheetHead } from "./SheetParts.tsx";
 import type { Approvals } from "./useApprovals.ts";
+import { useClearFocus } from "./useClearFocus.ts";
 
 const POLL_MS = 15_000;
 /** How long the item before stays while the next one loads. */
@@ -500,6 +501,8 @@ export function ApprovalsInbox({
       (row ?? headingRef.current)?.focus({ preventScroll: true });
     }
   });
+
+  useClearFocus(mainRef, current !== null, screen);
 
   const open = (id: string, focusTitle = false) => {
     if (focusTitle) focusNext.current = { id };

@@ -232,6 +232,12 @@
   line-height: var(--type-title-section-line-height);
 }
 
+/* Keyboard focus stops clear of what lies over the item, with room for its
+   ring. useClearFocus.ts measures both. */
+.apv-item :focus-visible {
+  scroll-margin-block: calc(var(--apv-head, 0px) + var(--space-sm))
+    calc(var(--apv-foot, 0px) + var(--space-sm));
+}
 /* The answer stays in view, over a solid ground. */
 .apv-foot {
   position: sticky;
