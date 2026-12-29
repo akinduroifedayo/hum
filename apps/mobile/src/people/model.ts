@@ -6,7 +6,7 @@ import {
   endAccessAgentsLine,
   type IssuedLink,
   type LinkKind,
-  type PeopleAndAgentsView,
+  type NotInvitedPerson,
   type PeopleError,
   type PersonDetail,
   type PersonRow,
@@ -23,6 +23,7 @@ import {
   peopleScreen,
   personScreen,
 } from "./copy.ts";
+import type { PeopleCache, SavedPeople } from "./saved.ts";
 
 /**
  * What a people answer means for a screen. `refused`: the person's roles no
@@ -130,27 +131,150 @@ export function requesterRefused<T>(answer: PeopleAnswer<T>): boolean {
   );
 }
 
-/**
- * The people lists and pages loaded this session, kept in memory only, so
- * that with no connection or a failed load the last ones still show.
- */
-export interface PeopleMemory {
-  lists: Map<string, { view: PeopleAndAgentsView; at: number }>;
-  people: Map<string, PersonDetail>;
-  agents: Map<string, AgentDetail>;
+function details() {
+  return {
+    people: new Map<string, PersonDetail>(),
+    agents: new Map<string, AgentDetail>(),
+  };
 }
 
-export const newPeopleMemory = (): PeopleMemory => ({
-  lists: new Map(),
-  people: new Map(),
-  agents: new Map(),
-});
+// One request order per site survives navigation. A denial retires every
+// outstanding read, including a later request that hasn't answered yet.
+function sitePeople(id: string, allowed: () => boolean, cache?: PeopleCache) {
+  let issued = 0;
+  let list: SavedPeople | null = null;
+  const checking = new Set<number>();
+  let restore: (() => void) | null = null;
+  let fallback: SavedPeople | null = null;
+  let changed = false;
+  let pages = details();
+  const listeners = new Set<() => void>();
+
+  function current(captured = pages) {
+    return captured === pages && allowed() && (cache?.current(id) ?? true);
+  }
+
+  function invalidate() {
+    checking.clear();
+    restore = null;
+    fallback = null;
+    changed = false;
+    list = null;
+    // Detach maps captured by pending detail reads and edits.
+    pages = details();
+  }
+
+  function save(answer: SavedPeople) {
+    if (!current()) return;
+    list = answer;
+    if (checking.size) changed = true;
+    else cache?.save(id, answer);
+  }
+
+  return {
+    current,
+    invalidate,
+    save,
+    get details() {
+      return pages;
+    },
+    get list() {
+      return list;
+    },
+    read() {
+      if (!current()) return null;
+      return list ?? (checking.size ? fallback : (cache?.read(id) ?? null));
+    },
+    beginList() {
+      if (!current()) return null;
+      // Overlapping requests share one suspension. Neither a detail edit nor
+      // an earlier success may publish while a later refusal is possible.
+      if (!checking.size && cache) {
+        fallback = list ?? cache.read(id);
+        restore = cache.suspend(id);
+        if (!restore) {
+          invalidate();
+          cache.forget(id);
+          return null;
+        }
+      }
+      const number = ++issued;
+      checking.add(number);
+      // null revokes access. An inconclusive response (undefined) releases
+      // only this request and never cancels an older outstanding check.
+      return (answer: SavedPeople | null | undefined) => {
+        if (!current() || !checking.delete(number)) return false;
+        if (answer === null) {
+          invalidate();
+          cache?.forget(id);
+          for (const notify of listeners) notify();
+          return true;
+        }
+        if (answer) {
+          for (const older of checking) {
+            if (older < number) checking.delete(older);
+          }
+          list = answer;
+          changed = true;
+        }
+        if (!checking.size) {
+          if (changed && list) cache?.save(id, list);
+          else restore?.();
+          restore = null;
+          fallback = null;
+          changed = false;
+        }
+        return true;
+      };
+    },
+    onRefused(notify: () => void) {
+      listeners.add(notify);
+      return () => {
+        listeners.delete(notify);
+      };
+    },
+  };
+}
+
+// A failed device lookup (null) must not launch an unscoped list request.
+export function newPeopleMemory(cache?: PeopleCache | null) {
+  const sites = new Map<string, ReturnType<typeof sitePeople>>();
+  let allowed: Set<string> | undefined;
+  return {
+    cache,
+    site(id: string) {
+      let site = sites.get(id);
+      if (!site) {
+        site = sitePeople(
+          id,
+          () => cache !== null && (allowed === undefined || allowed.has(id)),
+          cache ?? undefined,
+        );
+        sites.set(id, site);
+      }
+      return site;
+    },
+    retain(ids: string[]) {
+      allowed = new Set(ids);
+      cache?.retain(ids);
+      for (const [id, site] of sites) {
+        if (!allowed.has(id)) site.invalidate();
+      }
+    },
+    retire() {
+      allowed = new Set();
+      for (const site of sites.values()) site.invalidate();
+    },
+  };
+}
+
+export type PeopleMemory = ReturnType<typeof newPeopleMemory>;
 
 /** All listed people open online; offline the phone needs a saved detail. */
 export function mayOpenPerson(
   personId: string,
   live: boolean,
-  memory: PeopleMemory,
+  memory: ReturnType<typeof details>,
 ): boolean {
   return live || memory.people.has(personId);
 }
@@ -172,8 +296,32 @@ export function clock(ms: number): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+export type ListPerson = PersonRow | NotInvitedPerson;
+export type PeopleStatus = "all" | ListPerson["access"];
+
+export const peopleStatuses: [PeopleStatus, string][] = [
+  ["all", peopleScreen.all],
+  ["active", personScreen.active],
+  ["invited", peopleScreen.invited],
+  ["not_invited", peopleScreen.notInvited],
+  ["ended", peopleScreen.accessEnded],
+];
+
+export function importedNote(row: NotInvitedPerson, timeZone: string): string {
+  const day = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+  }).format(new Date(row.imported_at));
+  return peopleScreen.importedNote(row.import_number, day, firstName(row.name));
+}
+
 /** The line under a name in the list: `Planner · Storekeeper`, `Manager · Every site`. */
-export function rowMeta(row: PersonRow): string {
+export function rowMeta(row: ListPerson): string {
+  if (row.access === "not_invited")
+    return row.email
+      ? peopleScreen.fromImport(row.import_number)
+      : peopleScreen.noEmail;
   const parts = row.company_role
     ? [row.company_role, peopleScreen.everySite]
     : [...row.roles];
@@ -198,14 +346,17 @@ export function pageMeta(
 }
 
 export function filterPeople(
-  rows: readonly PersonRow[],
+  rows: readonly ListPerson[],
   query: string,
-): PersonRow[] {
+  status: PeopleStatus = "all",
+): ListPerson[] {
   const q = query.trim().toLowerCase();
-  if (!q) return [...rows];
   return rows.filter(
     (r) =>
-      r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q),
+      (status === "all" || r.access === status) &&
+      (!q ||
+        r.name.toLowerCase().includes(q) ||
+        r.email?.toLowerCase().includes(q)),
   );
 }
 

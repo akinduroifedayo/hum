@@ -15,10 +15,12 @@ import {
   type Ref,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
 } from "react";
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   type HostInstance,
   KeyboardAvoidingView,
@@ -74,7 +76,8 @@ export function useBackground(): string {
   return useShell().colors.canvas;
 }
 
-export function Mark() {
+/** `decorative` where a screen reader should pass it by for the words below. */
+export function Mark({ decorative = false }: { decorative?: boolean }) {
   const { platform } = useShell();
   const tile = humMarkTiles.auth[platform];
   return (
@@ -82,7 +85,7 @@ export function Mark() {
       size={tile.tile}
       radius={tile.radius}
       mark={tile.mark}
-      label={shellCopy.hum}
+      label={decorative ? undefined : shellCopy.hum}
     />
   );
 }
@@ -361,6 +364,48 @@ export function AuthTitle({ title, help }: { title: string; help?: string }) {
         </HumText>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * What a phone shows while Hum is asked why its session ended: sign-in's mark
+ * and title, still, with nothing to press until there is an answer.
+ */
+export function CheckingSignIn() {
+  const { platform, fontScale } = useShell();
+  const background = useBackground();
+  const size = look[platform];
+  const large = fontScale >= largeTextScale;
+  const status = useRef<ViewInstance>(null);
+  // TalkBack focuses the only stop and reads it, so a live region here would say
+  // it twice. VoiceOver doesn't go there by itself, so Hum moves its focus.
+  // The mark stays decorative: as a stop of its own, it kept that focus.
+  useEffect(() => {
+    if (platform === "ios" && status.current)
+      AccessibilityInfo.sendAccessibilityEvent(status.current, "focus");
+  }, [platform]);
+  return (
+    <Screen style={[styles.fill, { backgroundColor: background }]}>
+      <View
+        style={[
+          styles.scroll,
+          {
+            paddingTop: large ? size.headerTop : markTop,
+            paddingHorizontal: size.margin,
+          },
+        ]}
+      >
+        {large ? null : <Mark decorative />}
+        <View
+          ref={status}
+          accessible
+          accessibilityLabel={spokenText(signIn.checking)}
+          accessibilityState={{ busy: true }}
+        >
+          <AuthTitle title={signIn.checking} />
+        </View>
+      </View>
+    </Screen>
   );
 }
 
