@@ -171,7 +171,9 @@ export function firstWeekStore({
   let missed: Waiting | null = null;
   /** Hum said this person has no list, so there is nothing to ask. */
   let none = false;
-  let reading = false;
+  let reading: ReturnType<FirstWeekApi["read"]> | null = null;
+  /** A restored list needs its own site's AI settings before we can ask. */
+  let needsSettings: string | null = null;
   /** The list went out of view during this read. */
   let left = false;
   /** The sites where what a step counts changed since the last read. */
@@ -212,7 +214,7 @@ export function firstWeekStore({
       onHome:
         list !== null && !list.hidden && (finishing || !list.completion_seen),
       known,
-      retrying: failed && reading,
+      retrying: failed && reading !== null,
     };
   };
   const setKnown = (site: string | null) => {
@@ -238,6 +240,7 @@ export function firstWeekStore({
         !old &&
         inFrontNow() &&
         fresh &&
+        needsSettings === null &&
         !running &&
         !wanted &&
         queue.length === 0,
@@ -313,10 +316,10 @@ export function firstWeekStore({
     left = false;
     changed.clear();
     writing.readStarts();
-    reading = true;
+    reading = api.read();
     if (failed) show();
-    const answer = await api.read();
-    reading = false;
+    const answer = await reading;
+    reading = null;
     if (closed) return false;
     if (answer.kind === "ok") {
       const { done, skipped } = firstWeekProgress(answer.value.steps);
@@ -325,7 +328,11 @@ export function firstWeekStore({
       // Another Hum's AI is not this one's.
       if (kept && kept.list.install !== answer.value.install) {
         loseAi();
-        recheckAgain();
+        needsSettings = answer.value.site_id;
+        void recheckOff();
+      } else if (needsSettings !== null && rechecks === 0) {
+        // Retry an unanswered settings read with the next fresh list.
+        void recheckOff();
       }
       writing.read(suggestionSubject(answer.value));
       setKept({
@@ -345,6 +352,7 @@ export function firstWeekStore({
     if (answer.kind === "refused" && answer.error.error === "not_found") {
       failed = false;
       none = true;
+      needsSettings = null;
       setKept(null);
       setKnown(null);
       loseAi();
@@ -442,6 +450,7 @@ export function firstWeekStore({
     settingsFrom = settingsAt;
   };
   const takeSettings = ({ site, suggestions, askHum }: AiNow) => {
+    if (needsSettings === site) needsSettings = null;
     writing.setOff(site, !suggestions);
     setAskHum(askHum ? site : null);
   };
@@ -454,11 +463,14 @@ export function firstWeekStore({
   /** Someone may have switched it on elsewhere. Only AI settings can say so. */
   const recheckOff = async () => {
     const site = openSite;
-    if (!online || site === null || !writing.isOffAt(site)) return;
+    if (!online || site === null || !adminAt(site)) return;
+    if (needsSettings !== site && !writing.isOffAt(site)) return;
     settingsAt += 1;
     const asked = settingsAt;
     rechecks += 1;
     const answer = await api.ai(site);
+    // Let the list identify the install before publishing either switch.
+    if (reading) await reading;
     rechecks -= 1;
     if (closed || asked < settingsFrom || site !== openSite) return;
     if (answer.kind !== "ok" || answer.value.site !== site) return;
@@ -466,9 +478,9 @@ export function firstWeekStore({
     takeSettings(answer.value);
     suggest();
   };
-  /** The answer on its way is now out of date, so ask for one that isn't. */
+  /** Replace an outdated read or resume a restore when access returns. */
   const recheckAgain = () => {
-    if (rechecks > 0) void recheckOff();
+    if (rechecks > 0 || needsSettings !== null) void recheckOff();
   };
 
   /** Pins a choice to the list in front of the person, for good. */

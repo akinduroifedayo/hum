@@ -129,11 +129,28 @@ describe("an AI settings read whose Hum, site or access is gone (#1522)", () => 
     });
   }
 
-  it("reads no settings for a new Hum when none were on their way", async () => {
+  it("checks a new Hum even when the old one's off was settled", async () => {
     const off = await knownOff();
     await otherHum(off);
-    assert.equal(off.server.aiReads, 0);
+    assert.equal(off.server.aiReads, 1);
     assert.equal(off.server.asks.length, 0);
+    await off.reply(0, says(ON));
+    assert.equal(off.server.asks.length, 1);
+  });
+
+  it("waits through a refused settings read and retries on reconnect", async () => {
+    const off = await knownOff();
+    await otherHum(off);
+    await off.reply(0, { kind: "refused", error: { error: "forbidden" } });
+    off.store.setOnline(false);
+    await off.app.back();
+    assert.equal(off.server.aiReads, 1);
+    off.store.setOnline(true);
+    await settle();
+    assert.equal(off.server.aiReads, 2);
+    assert.equal(off.server.asks.length, 0);
+    await off.reply(1, says(ON));
+    assert.equal(off.server.asks.length, 1);
   });
 
   const ends: [string, (off: Off) => unknown][] = [
@@ -170,6 +187,83 @@ describe("an AI settings read whose Hum, site or access is gone (#1522)", () => 
       assert.equal(off.server.aiReads, 1);
       const cold = open(off.server, { files: off.app.files, online: false });
       assert.equal(cold.store.askHumAt(SITE), false);
+    });
+  }
+});
+
+describe("AI settings before the first restored list (#1522)", () => {
+  it("keeps a settings-first reply when the install is unchanged", async () => {
+    const off = await knownOff();
+    const list = Promise.withResolvers<void>();
+    off.server.readGate = list.promise;
+    await off.app.back();
+    await off.reply(0, says(ON));
+    assert.equal(off.server.asks.length, 0);
+    list.resolve();
+    await settle();
+    assert.equal(off.isOn(), true);
+    assert.equal(off.server.aiReads, 1);
+    assert.equal(off.server.asks.length, 1);
+  });
+
+  for (const enabled of [false, true]) {
+    it(`waits for the restored Hum with suggestions ${enabled ? "on" : "off"}`, async () => {
+      const server = hum(onPms());
+      const list = "/api/first-week";
+      const settings = `/api/sites/${SITE}/ai-acceptance`;
+      const calls: string[] = [];
+      const restored = Promise.withResolvers<Response>();
+      const old = Promise.withResolvers<Response>();
+      const current = Promise.withResolvers<Response>();
+      const acceptance = (on: boolean) =>
+        Response.json({
+          features: [
+            { feature: "first_week_suggestions", on, kept: null },
+            { feature: "ask_hum", on, kept: null },
+          ],
+        });
+      const replies = [old, current];
+      Object.assign(
+        server.api,
+        firstWeekApi(SERVER, "token-1", {
+          fetch: async (url) => {
+            const path = url.slice(SERVER.length);
+            calls.push(path);
+            if (path === list)
+              return calls.length === 1
+                ? Response.json(onPms())
+                : restored.promise;
+            if (path === settings) {
+              const reply = replies.shift();
+              assert.ok(reply);
+              return reply.promise;
+            }
+            return Response.json({ suggestion: suggestion() });
+          },
+        }),
+      );
+      const app = open(server);
+      const { store } = app;
+      store.signedInAs(admin);
+      store.siteOpened(SITE);
+      store.aiRead(OFF);
+      store.inFront(TODAY);
+      await settle();
+      await app.back();
+      old.resolve(acceptance(true));
+      await settle();
+      assert.deepEqual(calls, [list, list, settings]);
+      assert.equal(store.askHumAt(SITE), false);
+      restored.resolve(Response.json(onPms({ install: OTHER_INSTALL })));
+      await settle();
+      assert.deepEqual(calls, [list, list, settings, settings]);
+      assert.equal(store.askHumAt(SITE), false);
+      assert.equal(store.suggestion.current(), null);
+      current.resolve(acceptance(enabled));
+      await settle();
+      assert.deepEqual(calls.slice(4), enabled ? [`${list}/suggestion`] : []);
+      assert.equal(store.askHumAt(SITE), enabled);
+      assert.equal(store.suggestion.current() !== null, enabled);
     });
   }
 });
