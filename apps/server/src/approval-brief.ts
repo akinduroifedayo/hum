@@ -51,13 +51,20 @@ const faultTerm =
 const contextWord =
   /^(?:a|an|the|it|is|was|has|been|at|on|under|during|in|from|of|to|when|and|with|belt|bearing|chain|conveyor|fan|filter|gearbox|line|machine|motor|pipe|press|pump|seal|shaft|valve|shift|full|oil|water|repeatedly|twice|today|yesterday|last|week|parts|are|shelf)$/;
 
-function observation(sentence: string): string | null {
+function providerTerms(sentence: string): string | null {
   if (!/^[a-zA-Z][a-z ]*[.]?$/.test(sentence)) return null;
   const words = sentence.toLowerCase().replace(/[.]$/, "").split(/ +/);
   if (!words.every((word) => faultTerm.test(word) || contextWord.test(word)))
     return null;
   return words.filter((word) => faultTerm.test(word)).join(" ");
 }
+
+// A disclosure term says nothing about grammar: "press" and "pump" can
+// also give orders. Only separate complete reports of a fault or its impact.
+// A stock note can accompany them, but is never a reason to pick.
+const faultReport =
+  /^(?:the (?:belt|bearing|chain|conveyor|fan|filter|gearbox|line|machine|motor|pipe|press|pump|seal|shaft|valve)|it) (?:drips|fails|failed|jams|leaks|leaked|overheats|overheated|slips|stalls|stops|trips|vibrates|weeps|stopped the line)(?: at full pressure| under load| during operation| on startup)?(?: repeatedly| twice)?(?: today| yesterday| last week)?[.]?$/i;
+const stockNote = /^parts are on the shelf[.]?$/i;
 
 function ownWords({ work_order, facts }: ApprovalItem) {
   const { title, title_by } = work_order;
@@ -78,8 +85,13 @@ function ownWords({ work_order, facts }: ApprovalItem) {
   ];
   if (reasons.length)
     lines.push({ text: why, source: "description", ...(by && { by }) });
-  const terms = reasons.map(observation);
-  const selectable = !terms.includes(null);
+  const terms = reasons.map(providerTerms);
+  const disclosable = !terms.includes(null);
+  const selectable =
+    disclosable &&
+    // Segmentation discards standalone marks, including warning symbols.
+    reasons.join(" ") === why.replace(/\s+/g, " ") &&
+    reasons.every((text) => faultReport.test(text) || stockNote.test(text));
   const action = /^(check|inspect|repair|replace|service|test) /i.exec(title);
   return {
     lines,
@@ -88,7 +100,7 @@ function ownWords({ work_order, facts }: ApprovalItem) {
     ),
     sentences: [
       action?.[1]?.toLowerCase() ?? "",
-      ...terms.map((term) => (selectable ? (term ?? "") : "")),
+      ...terms.map((term) => (disclosable ? (term ?? "") : "")),
     ],
   };
 }

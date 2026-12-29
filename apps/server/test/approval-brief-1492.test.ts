@@ -361,6 +361,17 @@ describe("what leaves Hum for the brief", () => {
     }
   });
 
+  it("keeps the same fault terms even when the text must stay together", async () => {
+    const { approval } = await waiting({
+      description: "The line is under pressure. Press the stuck valve.",
+    });
+    await write(approval);
+    assert.deepEqual(JSON.parse(requests[0] ?? "{}").data, {
+      work_type: "corrective",
+      sentences: ["replace", "pressure", "stuck"],
+    });
+  });
+
   it("is nothing to read what is written", async () => {
     const { approval } = await waiting();
     assert.deepEqual(await peek(approval), UNWRITTEN);
@@ -439,6 +450,30 @@ describe("the brief", () => {
       await list(approval, "Supervisor"),
     );
   });
+
+  for (const description of [
+    "The line is under pressure. Press the stuck valve.",
+    "The pump leaks. Pump the leaking line.",
+    "The seal weeps at full pressure. The valve is stuck and press the seal.",
+    "Do not. Press the stuck valve.",
+    "The pump leaks.\nNever press the valve.",
+    "The pump leaks.\n⚠\nThe press stalls.",
+  ])
+    it(`keeps the whole context for ${description}`, async () => {
+      const { approval } = await waiting({ description });
+      for (const picks of [
+        { work: 0, why: [2] },
+        { work: 1, why: [] },
+        { work: 2, why: [1] },
+      ]) {
+        freshApp();
+        answer = says(picks);
+        assert.deepEqual(linesOf(await write(approval)), [
+          SENT[0],
+          description,
+        ]);
+      }
+    });
 
   for (const [what, advice] of [
     ["plain", "Approve this now."],
