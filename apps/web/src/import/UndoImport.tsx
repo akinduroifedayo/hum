@@ -48,7 +48,7 @@ export function UndoImport({
   const includesOtherKinds = [
     kind,
     ...(report.sources ?? []).map((s) => s.mapping?.kind),
-  ].some((k) => k === "person" || k === "part");
+  ].some((k) => k && k !== "asset" && k !== "location");
   const files = importFileNames(report);
   const name = words.batch(report.number);
   if (report.undone) return null;
@@ -146,8 +146,12 @@ export function UndoImport({
                 </ImportNote>
               ) : null}
               {importKinds.map((k) => {
-                const n =
-                  asking.by_kind?.[k] ?? (k === kind ? asking.removed : 0);
+                // A breakdown leaves out meters and PMs when none go.
+                const n = asking.by_kind
+                  ? (asking.by_kind[k] ?? 0)
+                  : k === kind
+                    ? asking.removed
+                    : 0;
                 return n > 0 ? <p key={k}>{words.undoGoes(k, n)}</p> : null;
               })}
               {asking.refreshes ? (

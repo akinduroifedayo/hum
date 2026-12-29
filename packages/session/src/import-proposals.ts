@@ -5,7 +5,6 @@ import {
   type ImportSplit,
   type ImportUpload,
   importFields,
-  importKinds,
 } from "./import.ts";
 import type { ImportFileProblem } from "./import-csv.ts";
 import {
@@ -29,10 +28,26 @@ export interface ImportSystemHint {
   reason: string;
 }
 
+/**
+ * The kinds and fields Hum names to the AI, and all it may propose. An import
+ * also takes meters and PMs, which a person maps (#1484). A kind added to
+ * `importFields` stays out until it is named here.
+ */
+export const importAiFields = {
+  location: importFields.location,
+  asset: importFields.asset,
+  part: importFields.part,
+  person: importFields.person,
+} as const satisfies Partial<Record<ImportKind, readonly string[]>>;
+export type ImportAiKind = keyof typeof importAiFields;
+export const importAiKinds = Object.keys(importAiFields) as ImportAiKind[];
+export const isImportAiKind = (kind: string): kind is ImportAiKind =>
+  importAiKinds.some((known) => known === kind);
+
 /** A field with its kind, as a proposal names it: `asset.name`. */
 export type ImportFieldWord = {
-  [K in ImportKind]: `${K}.${(typeof importFields)[K][number]}`;
-}[ImportKind];
+  [K in ImportAiKind]: `${K}.${(typeof importFields)[K][number]}`;
+}[ImportAiKind];
 
 /** One sheet of a file, with what the person has chosen for it so far. */
 export interface ImportProposalSource {
@@ -40,7 +55,7 @@ export interface ImportProposalSource {
   /** Null until they say which row holds the headings. */
   header_row: number | null;
   /** The kinds they confirmed. They win over the AI's. */
-  kinds?: ImportKind[];
+  kinds?: ImportAiKind[];
   /** Nothing of the sheet is sent. */
   skip?: "by_hand" | "left_out";
   /** The saved matches to use, which must fit the sheet's headings. Nothing of the sheet is sent. */
@@ -90,9 +105,9 @@ export interface ImportProposalSheet {
   state: "asked" | "mapped" | "by_hand" | "left_out" | "unreadable";
   /** Set when `unreadable`. `no_header`: nobody chose a heading row. */
   problem: ImportFileProblem["problem"] | null;
-  confirmed: ImportKind[];
+  confirmed: ImportAiKind[];
   /** Null when Hum didn't ask, or the person had confirmed the kinds. */
-  kinds: ImportProposalOf<ImportKind> | null;
+  kinds: ImportProposalOf<ImportAiKind> | null;
   split: ImportProposedSplit | null;
   /** The saved matches, when `mapped`. */
   mapped: { mappings: ImportMapping[]; split?: ImportSplit } | null;
@@ -182,8 +197,8 @@ const oneOf = <T extends string>(
   path: string,
 ): T => known.find((word) => word === value) ?? unreadable(path);
 
-const fieldWords = importKinds.flatMap((kind) =>
-  importFields[kind].map((field) => `${kind}.${field}` as ImportFieldWord),
+const fieldWords = importAiKinds.flatMap((kind) =>
+  importAiFields[kind].map((field) => `${kind}.${field}` as ImportFieldWord),
 );
 
 function proposalOf<T extends string>(
@@ -214,7 +229,7 @@ function splitOf(value: unknown): ImportProposedSplit | null {
       const { value: cell, kind } = object(choice, "split.choice");
       return {
         value: str(cell, "split.value"),
-        kind: oneOf(importKinds, kind, "split.kind"),
+        kind: oneOf(importAiKinds, kind, "split.kind"),
       };
     }),
     blank: amount(blank, "split.blank"),
@@ -242,7 +257,7 @@ function sheetOf(value: unknown): ImportProposedSheet {
       sheet.state,
       "sheet.state",
     ),
-    kinds: proposalOf(sheet.kinds, importKinds, "sheet.kinds"),
+    kinds: proposalOf(sheet.kinds, importAiKinds, "sheet.kinds"),
     split: splitOf(sheet.split),
     columns: list(sheet.columns, "sheet.columns").map((v) => {
       const column = object(v, "column");

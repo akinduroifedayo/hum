@@ -76,6 +76,8 @@ const mapping = (kind: ImportKind, heads: readonly string[]) => {
     location: ["name", "parent"],
     asset: ["name", "parent", "location"],
     part: ["name", "stock_unit", "storeroom", "bin", "quantity", "unit_cost"],
+    meter: [],
+    pm: [],
   };
   return {
     kind,

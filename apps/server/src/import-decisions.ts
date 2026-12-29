@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import {
+  type ImportAiKind,
   type ImportFieldWord,
-  type ImportKind,
   type ImportSplit,
   type ImportSystemHint,
   importKinds,
@@ -30,7 +30,7 @@ export interface StoredSheet {
   header_row: number;
   rows: number;
   /** Null when it couldn't place them, or a person had confirmed them. */
-  kinds: StoredProposal<ImportKind> | null;
+  kinds: StoredProposal<ImportAiKind> | null;
   split: StoredSplit | null;
   /** Every column sent, by Hum's words for its heading. `fields` is null when it couldn't place it. */
   columns: {

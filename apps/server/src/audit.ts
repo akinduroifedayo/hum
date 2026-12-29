@@ -2079,6 +2079,10 @@ function importKindWords(kind: unknown): string {
       return t("server.audit.importProposal.kind.part");
     case "person":
       return t("server.audit.importProposal.kind.person");
+    case "meter":
+      return t("server.audit.importProposal.kind.meter");
+    case "pm":
+      return t("server.audit.importProposal.kind.pm");
     case "left_out":
       return t("server.audit.importProposal.kind.left_out");
     default:
@@ -2097,14 +2101,43 @@ const IMPORT_FIELD_COLUMNS: Record<string, [table: string, column: string]> = {
   "part.unit_cost": ["part_opening_balance", "unit_cost"],
   "person.email": ["login", "email"],
   "person.rate": ["labour_rate", "rate"],
+  "meter.asset": ["pm", "asset_id"],
+  "meter.meter_kind": ["meter", "kind"],
+  "pm.asset": ["pm", "asset_id"],
+  "pm.meter": ["pm", "meter_id"],
 };
+
+/** The name of an import's field that no column of Hum's has by itself. */
+function importOwnField(word: string): string | null {
+  switch (word) {
+    case "meter.latest_reading":
+      return t("server.audit.importProposal.field.latest_reading");
+    case "pm.name":
+      return t("server.audit.importProposal.field.old_name");
+    case "pm.first_due":
+      return t("server.audit.importProposal.field.first_due");
+    case "pm.last_done_on":
+      return t("server.audit.importProposal.field.last_done_on");
+    case "pm.last_done_reading":
+      return t("server.audit.importProposal.field.last_done_reading");
+    case "pm.steps":
+      return t("server.audit.importProposal.field.steps");
+    case "pm.checklist":
+      return t("server.audit.importProposal.field.checklist");
+    case "pm.procedure":
+      return t("server.audit.importProposal.field.procedure");
+    default:
+      return null;
+  }
+}
 
 /** The name of a proposal's `asset.name`. */
 function importFieldWords(word: string): string {
   const [kind = "", field = ""] = word.split(".");
   return field === "attachments"
     ? t("server.audit.importProposal.attachments")
-    : columnName(...(IMPORT_FIELD_COLUMNS[word] ?? [kind, field]));
+    : (importOwnField(word) ??
+        columnName(...(IMPORT_FIELD_COLUMNS[word] ?? [kind, field])));
 }
 
 function importProposalWords(about: unknown, value: unknown): string | null {

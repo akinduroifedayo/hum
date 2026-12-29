@@ -69,10 +69,13 @@ const LATER_TABLES = [
   "import_proposal_set",
 ];
 const LATER_IMPORTS = [
+  "0191_imported_pm_procedures.sql",
   "0212_import_parts.sql",
   "0213_import_people.sql",
+  "0214_import_meters_and_pms.sql",
   "0217_import_refresh.sql",
   "0224_import_refresh_undo.sql",
+  "0225_imported_pm_replacements.sql",
   "0230_import_proposals.sql",
 ];
 /** It changes a function 0169 makes, so no release has it without that one. */
@@ -338,8 +341,7 @@ before(async () => {
   await source.owner.query("DROP TABLE restore_off");
   assert.deepEqual(await migrate(source.owner), [
     SOURCES,
-    ...RESTORES,
-    ...LATER_IMPORTS,
+    ...[...RESTORES, ...LATER_IMPORTS].sort(),
   ]);
   await exported(source.app, admin, current);
   const api = phone(source.app);

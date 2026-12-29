@@ -5632,6 +5632,10 @@ export const mobile = {
   "mobile.pms.copy.waitingLine": "{state} · Version {n} waiting for approval",
   "mobile.pms.copy.instructionAdded": "Work instruction added.",
   "mobile.pms.copy.instructionApproved": "Version {n} approved.",
+  "mobile.pms.copy.replacesImported":
+    "v{n} replaces safety text imported with this PM. Approving it switches the PM off until someone switches it on again.",
+  "mobile.pms.copy.replacesImportedNotPdf":
+    "Only a PDF can replace safety text imported with this PM. If you approve v{n}, this PM can’t make work orders.",
   "mobile.pms.copy.issuedNone":
     "No work instructions were issued with this version.",
   "mobile.pms.copy.currentVersion": "Current version",

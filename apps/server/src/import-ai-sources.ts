@@ -1,15 +1,15 @@
 import {
   IMPORT_HEADER_ROWS,
+  type ImportAiKind,
   type ImportFieldWord,
   type ImportFileProblem,
-  type ImportKind,
   type ImportMapping,
   type ImportSource,
   type ImportSplit,
   type ImportSystemHint,
   type ImportTable,
-  importFields,
-  importKinds,
+  importAiFields,
+  importAiKinds,
   importTable,
   readImportMapping,
   readImportSplit,
@@ -34,13 +34,13 @@ export interface ImportSheetMapping {
 }
 
 /** The column that identifies each kind's records. Only a person picks it (Import rule 14). */
-export type ImportIdentify = Partial<Record<ImportKind, number | null>>;
+export type ImportIdentify = Partial<Record<ImportAiKind, number | null>>;
 
 export interface ImportSheetChoices {
   /** Null until they say which row holds the headings. */
   header_row: number | null;
   /** Missing or empty until they confirm one. */
-  kinds?: ImportKind[];
+  kinds?: ImportAiKind[];
   left_out?: boolean;
   /** They map it themselves, so none of it is sent. */
   by_hand?: boolean;
@@ -83,11 +83,11 @@ export interface ImportSheetMatch {
   /** Set when `unreadable`. `no_header`: nobody chose a heading row. */
   problem: ImportFileProblem["problem"] | null;
   /** The kinds a person confirmed. They win over `kind`. */
-  confirmed: ImportKind[];
+  confirmed: ImportAiKind[];
   kind: ImportAiDecision | null;
   /** How the sheet's several kinds divide its rows, when one column says so. */
   split: ImportKindColumn | null;
-  identify: Record<ImportKind, number | null>;
+  identify: Record<ImportAiKind, number | null>;
   /** Set when `mapped`, unchanged. */
   mapped: ImportSheetMapping | null;
   /** Every column once, or none when Hum couldn't read the headings. */
@@ -141,7 +141,7 @@ function tableOf(
 /** The one column that tells a sheet's kinds of record apart. Null when none or several could. */
 export function kindColumn(table: ImportTable): ImportKindColumn | null {
   const found = table.headers.flatMap((_, column) => {
-    const kinds = new Map<string, ImportKind>();
+    const kinds = new Map<string, ImportAiKind>();
     let blank = 0;
     for (const { cells } of table.rows) {
       const value = (cells[column] ?? "").trim();
@@ -173,7 +173,7 @@ function openSheet(
   if (!isHeaderRow(header_row)) return null;
   const read = tableOf(source, header_row);
   const headings = "problem" in read ? null : read.headers;
-  const identifies = (kind: ImportKind) =>
+  const identifies = (kind: ImportAiKind) =>
     (mapped
       ? mapped.mappings.find((mapping) => mapping.kind === kind)?.identify
       : choices.identify?.[kind]) ?? null;
@@ -187,7 +187,7 @@ function openSheet(
   if (
     headings &&
     ((mapped && !fitsMapping(mapped, headings.length)) ||
-      !importKinds.every((kind) => isColumn(identify[kind], headings.length)))
+      !importAiKinds.every((kind) => isColumn(identify[kind], headings.length)))
   )
     return null;
   const state = left_out
@@ -234,7 +234,7 @@ function openSheet(
 
 export interface OpenedImport {
   files: { sources: (ImportTable | null)[] }[];
-  confirmed: Record<string, ImportKind[]>;
+  confirmed: Record<string, ImportAiKind[]>;
   uploads: ImportUploadMatch[];
 }
 
@@ -293,7 +293,7 @@ export async function matchImportSources(
     site,
     disclosure,
     files,
-    vocabulary: importFields,
+    vocabulary: importAiFields,
     confirmed,
     ...(signal && { signal }),
   });
@@ -340,7 +340,7 @@ export async function matchImportSources(
 }
 
 export interface ImportSheetDecisions {
-  kinds: readonly ImportKind[];
+  kinds: readonly ImportAiKind[];
   /** The kind column and what each of its values is. Without it, each kind reads every row. */
   split?: ImportSplit;
   /** Wins over the sheet's own `identify`, for the kinds it names. */
@@ -379,11 +379,11 @@ export type ImportMappingDraft =
         | "competing";
       columns: number[];
     }
-  | { refused: "no_name" | "does_not_fit"; kind: ImportKind };
+  | { refused: "no_name" | "does_not_fit"; kind: ImportAiKind };
 
 const fitsSplit = (
   split: ImportSplit,
-  kinds: readonly ImportKind[],
+  kinds: readonly ImportAiKind[],
   width: number,
 ): boolean => {
   const held = new Set(split.choices.map(({ kind }) => kind));
@@ -405,7 +405,7 @@ export function draftImportMappings(
   { kinds, split, identify = {}, columns }: ImportSheetDecisions,
 ): ImportMappingDraft {
   const width = sheet.columns.length;
-  const confirmed = importKinds.filter((kind) => kinds.includes(kind));
+  const confirmed = importAiKinds.filter((kind) => kinds.includes(kind));
   if (sheet.state !== "asked") return { refused: "not_asked" };
   if (confirmed.length === 0) return { refused: "no_kind" };
   if (split && !fitsSplit(split, confirmed, width))

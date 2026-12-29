@@ -41,8 +41,8 @@ import {
 // restore was first built (#1481, #1483, #1475). A restore keeps them, and a
 // package from before approvals gets the upgrade's holds with it (#1487).
 
-/** The migrations that brought them. None changes the layout of another table. */
-const SINCE = /^0(177|182|186|197|210|213)_/;
+/** The migrations that brought them, and the PM imports that came after (#1484). None changes the layout of another table. */
+const SINCE = /^0(177|182|186|191|197|210|213|214|225)_/;
 const ORDER = {
   work_type: "corrective",
   urgency: "normal",

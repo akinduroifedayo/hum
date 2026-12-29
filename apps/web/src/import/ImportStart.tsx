@@ -92,7 +92,7 @@ export function ImportStart({
                 ? t("web.import.reading", { file: reading })
                 : t("web.import.dropFiles")}
             </h2>
-            <p>{t("web.import.filesHold")}</p>
+            <p>{t("web.import.filesEvery")}</p>
             <input
               ref={picker}
               type="file"
@@ -131,7 +131,7 @@ export function ImportStart({
           )}
           <section className="form-panel">
             <h2>{t("web.import.order")}</h2>
-            <p>{t("web.import.links")}</p>
+            <p>{t("web.import.linkedRecords")}</p>
           </section>
           <section
             className="form-panel"

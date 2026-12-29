@@ -522,8 +522,8 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
   ] as const)
     it(`restores one from ${name}`, async () => {
       const omitted = new Set<string>(missing);
-      // 0209 checks 0172/0173 links and 0210 follows it. 0212, 0213 and 0217
-      // extend 0171's row format, and 0224 replaces its link guard.
+      // 0209 checks 0172/0173 links and 0210 follows it. 0212, 0213, 0214
+      // and 0217 extend 0171's row format, and 0224 replaces its link guard.
       if (omitted.has(COMMENTS)) {
         omitted.add("0209_work_order_status_from_keys.sql");
         omitted.add("0210_requests_from_keys.sql");
@@ -531,6 +531,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
       if (omitted.has(SOURCES)) {
         omitted.add("0212_import_parts.sql");
         omitted.add("0213_import_people.sql");
+        omitted.add("0214_import_meters_and_pms.sql");
         omitted.add("0217_import_refresh.sql");
         omitted.add("0224_import_refresh_undo.sql");
       }

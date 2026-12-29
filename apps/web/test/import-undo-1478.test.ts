@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { type ImportReport, parseImportReport } from "@hum/session";
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createImportApi } from "../src/import-api.ts";
 import { importReason } from "../src/import-copy.ts";
@@ -420,6 +421,27 @@ describe("undoing an import from its report (#1478)", () => {
     assert.equal(page.sent.length, 1);
   });
 
+  it("a blocked undo speaks of assets and locations only when the import holds nothing else", async () => {
+    const source = (kind: string, columns: (string | null)[]) => ({
+      name: `${kind}.csv`,
+      headers: ["Name", "Asset"],
+      header_row: 1,
+      mapping: { kind, identify: 0, columns },
+    });
+    for (const [other, columns, fix] of [
+      ["location", ["name", null], /these assets and locations/],
+      ["meter", ["name", "asset"], /what depends on these records/],
+      ["pm", ["title", "asset"], /what depends on these records/],
+    ] as const) {
+      const page = draw([[200, BLOCKED]], {
+        ...REPORT,
+        sources: [source("asset", ["name", null]), source(other, [...columns])],
+      });
+      await page.ask();
+      assert.match(text(page.dialog().body), fix, other);
+    }
+  });
+
   it("lists assets an undone import kept last, as hidden, each with why", async () => {
     const page = draw([
       [
@@ -512,5 +534,89 @@ describe("undoing an import from its report (#1478)", () => {
       importReason({ code: "kept_undone", value: "A-0002" }, "asset"),
       "Hum kept A-0002 when its import was undone, so it can’t come in again.",
     );
+  });
+});
+
+describe("the undo question counts only the kinds that go (#1484)", () => {
+  // The answers for the refused files are what Hum gave on PostgreSQL: it
+  // leaves out `meter` and `pm` when none go, even for the first file's kind.
+  const none = { location: 0, asset: 0, part: 0, person: 0, kept_locations: 0 };
+  const oneAsset = { ...none, asset: 1 };
+
+  /** What the question says, with the component run by React itself. */
+  async function question(kind: string, undo: object) {
+    // After the screens: react-aria would take this small page for a browser.
+    const client = await import("./client-root.ts");
+    let tree: unknown;
+    const props = {
+      siteId: "site",
+      siteName: "Plant",
+      report: parseImportReport({ ...REPORT, kind }),
+      api: createImportApi(async () => Response.json(undo)),
+      online: true,
+      onOpen: () => {},
+      onLost: assert.fail,
+      onDone: () => {},
+    };
+    const root = await client.mount(() => {
+      tree = UndoImport(props);
+      return null;
+    });
+    try {
+      await act(async () => {
+        button(tree, "Undo Import 1").props.onClick();
+        await new Promise((then) => setTimeout(then, 5));
+      });
+      const body = renderToStaticMarkup(one(tree, "Modal").props.body);
+      return [...body.matchAll(/<p>(.*?)<\/p>/g)].map(([, line]) => line);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  }
+
+  it("a refused PM file first, then one new asset: only the asset goes", async () => {
+    assert.deepEqual(
+      await question("pm", { ...ready("a", 1), by_kind: oneAsset }),
+      ["1 asset goes, with any change made to it since."],
+    );
+  });
+
+  it("a refused meter file first, then assets that go, go back and stay: no meter", async () => {
+    assert.deepEqual(
+      await question("meter", {
+        ...ready("a", 1, 1),
+        by_kind: oneAsset,
+        refreshes: { restored: 1, edited: [] },
+      }),
+      [
+        "1 asset goes, with any change made to it since.",
+        "1 refreshed record goes back to its old values.",
+        "1 Retired asset stays, so its history isn’t lost.",
+        "Retired assets and the records kept with them are hidden from everyday lists.",
+      ],
+    );
+  });
+
+  it("still counts every kind that goes", async () => {
+    assert.deepEqual(
+      await question("pm", {
+        ...ready("a", 6),
+        by_kind: { ...oneAsset, meter: 2, pm: 3 },
+      }),
+      [
+        "1 asset goes, with any change made to it since.",
+        "2 meters go, with their first readings and any changes made to them since.",
+        "3 PMs go, with their safety text and any changes made to them since.",
+      ],
+    );
+  });
+
+  it("an answer with no breakdown still counts the import's own kind", async () => {
+    assert.deepEqual(await question("asset", ready("a", 2)), [
+      "2 assets go, with any changes made to them since.",
+    ]);
+    assert.deepEqual(await question("pm", ready("a", 2)), [
+      "2 PMs go, with their safety text and any changes made to them since.",
+    ]);
   });
 });

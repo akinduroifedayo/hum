@@ -334,6 +334,9 @@ export const pmCopy = {
   instructionAdded: t("mobile.pms.copy.instructionAdded"),
   instructionApproved: (n: number) =>
     t("mobile.pms.copy.instructionApproved", { n }),
+  replacesImported: (n: number) => t("mobile.pms.copy.replacesImported", { n }),
+  replacesImportedNotPdf: (n: number) =>
+    t("mobile.pms.copy.replacesImportedNotPdf", { n }),
   issuedNone: t("mobile.pms.copy.issuedNone"),
   currentVersion: t("mobile.pms.copy.currentVersion"),
   versionHistory: t("mobile.pms.copy.versionHistory"),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { inflateRawSync } from "node:zlib";
-import { type ImportTable, importFields } from "@hum/session";
+import { type ImportTable, importAiFields, importFields } from "@hum/session";
 import {
   type ImportAiInput,
   importAiInput,
@@ -342,7 +342,7 @@ test("file and sheet names are never read, and repeated ones stay distinct", () 
 
 test("sends the kinds and fields the caller passes, without procedure or safety ones", () => {
   const source = [{ sources: [numbered(1)] }];
-  assert.deepEqual(importAiInput(source, importFields)?.data, {
+  assert.deepEqual(importAiInput(source, importAiFields)?.data, {
     columns: ['{"sheet":"f1s1","id":"f1s1c1","header":"id","samples":["#"]}'],
     kinds: ["location", "asset", "part", "person"],
     fields: [

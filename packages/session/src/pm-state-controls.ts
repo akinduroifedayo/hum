@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import type {
   PmCapabilities,
   PmPausedBy,
@@ -30,6 +31,10 @@ export type PmSwitchedOff =
       reason: string | null;
     };
 
+/** Hum switches a PM off itself when a replaced safety procedure is approved. */
+export const pmSwitcherName = (name: string) =>
+  name.startsWith("system:") ? t("session.pm-state.hum") : name;
+
 export function pmSwitchedOff(pm: PmScheduleRow): PmSwitchedOff | null {
   if (!pm.switched_off) return null;
   if (pmNotSwitchedOnYet(pm))
@@ -37,7 +42,9 @@ export function pmSwitchedOff(pm: PmScheduleRow): PmSwitchedOff | null {
   if (pmImportedOff(pm)) return { kind: "import" };
   return {
     kind: "person",
-    name: pm.switched_off_by_name ?? null,
+    name: pm.switched_off_by_name
+      ? pmSwitcherName(pm.switched_off_by_name)
+      : null,
     at: pm.switched_off_at ?? null,
     reason: pm.switched_off_reason ?? null,
   };
@@ -97,6 +104,8 @@ const refusals = {
   pm_already_switched_off: "already_off",
   pm_not_switched_off: "already_on",
   pm_asset_retired: "retired",
+  pm_procedures_unapproved: "procedures_unapproved",
+  pm_procedures_missing: "procedures_missing",
 } as const;
 
 export type PmControlRefusal = (typeof refusals)[keyof typeof refusals];

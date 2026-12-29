@@ -6,7 +6,7 @@ import {
   type ImportMapping,
   type ImportSplit,
   type ImportUpload,
-  importFields,
+  importAiFields,
 } from "@hum/session";
 import {
   draftImportMappings,
@@ -189,7 +189,7 @@ describe("import files on their way to the AI and back (#1486)", () => {
             '{"sheet":"f1s2","id":"f1s2c4","header":"unit","values":["cycles"]}',
           ],
           kinds: ["location", "asset", "part", "person"],
-          fields: Object.entries(importFields).flatMap(([kind, fields]) =>
+          fields: Object.entries(importAiFields).flatMap(([kind, fields]) =>
             fields.map((field) => `${kind}.${field}`),
           ),
           systems: ["Atlas CMMS", "MaintainX", "UpKeep"],

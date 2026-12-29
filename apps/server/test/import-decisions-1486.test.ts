@@ -533,6 +533,30 @@ describe("what an import made of its proposals (#1486)", () => {
         "Unit cost",
       ],
       person: ["People", "Name", "Email", "Hourly rate"],
+      meter: [
+        "Meters",
+        "Meter name",
+        "Asset",
+        "Meter kind",
+        "Unit",
+        "Latest reading",
+      ],
+      pm: [
+        "PMs",
+        "Title",
+        "Asset",
+        "Name in the old system",
+        "Schedule",
+        "Time interval in days",
+        "First due",
+        "Last done on",
+        "Meter",
+        "Meter interval",
+        "Reading when last done",
+        "Steps",
+        "Checklist",
+        "Procedure",
+      ],
     };
     for (const kind of importKinds) {
       site = await t.newSite();

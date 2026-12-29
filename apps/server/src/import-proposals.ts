@@ -2,8 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { type ActorTx, withActor } from "@hum/db";
 import {
+  type ImportAiKind,
   type ImportFieldWord,
-  type ImportKind,
   type ImportProposalColumn,
   type ImportProposalFile,
   type ImportProposalOffer,
@@ -13,8 +13,9 @@ import {
   type ImportProposalsRefusal,
   type ImportSource,
   type ImportSystemHint,
-  importKinds,
+  importAiKinds,
   importTable,
+  isImportAiKind,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
 } from "@hum/session";
@@ -115,11 +116,11 @@ function readChoices(value: unknown): [string | null, Choices] | null {
     [kinds, skip, matches].filter((choice) => choice !== undefined).length > 1
   )
     return null;
-  let confirmed: ImportKind[] | undefined;
+  let confirmed: ImportAiKind[] | undefined;
   if (kinds !== undefined) {
     if (!Array.isArray(kinds) || new Set(kinds).size !== kinds.length)
       return null;
-    confirmed = importKinds.filter((kind) => kinds.includes(kind));
+    confirmed = importAiKinds.filter((kind) => kinds.includes(kind));
     if (confirmed.length === 0 || confirmed.length !== kinds.length)
       return null;
   }
@@ -199,9 +200,6 @@ async function readFiles(
   return read;
 }
 
-const isKind = (value: string): value is ImportKind =>
-  importKinds.some((kind) => kind === value);
-
 /** Hum's record of an answer: what was asked and proposed, in its own words. */
 const toStored = (
   hashes: readonly string[],
@@ -223,7 +221,7 @@ const toStored = (
           kinds:
             sheet.confirmed.length === 0 && sheet.kind?.group === "needs_a_look"
               ? {
-                  values: sheet.kind.values.filter(isKind),
+                  values: sheet.kind.values.filter(isImportAiKind),
                   reason: sheet.kind.reason,
                 }
               : null,
@@ -292,7 +290,7 @@ const toFiles = (
             kinds:
               !asked || confirmed.length
                 ? null
-                : asked.kinds
+                : asked.kinds?.values.every(isImportAiKind)
                   ? needsALook(asked.kinds)
                   : { group: "cant_place" },
             split: split && {

@@ -1,18 +1,38 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { createRecord, migrate, migrationFiles, withActor } from "@hum/db";
-import { type ImportKind, parseImportReport } from "@hum/session";
+import {
+  createRecord,
+  migrate,
+  migrationFiles,
+  migrationsDir,
+  withActor,
+} from "@hum/db";
+import {
+  type ImportKind,
+  type ImportReport,
+  parseImportReport,
+} from "@hum/session";
 import type { PullResponse, PushResponse } from "@hum/sync";
 import { hashPassword } from "../src/passwords.ts";
+import { runPmSweep } from "../src/pms.ts";
 import { loadRestore } from "../src/restore-load.ts";
+import { checkRestore } from "../src/restore-reader.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { objectOf } from "./answers.ts";
+import { wideSheet } from "./import-runner.ts";
 import { copyDatabase, restoreDatabase } from "./restore-db.ts";
-import { exported, server } from "./restore-fixture.ts";
+import {
+  before0230,
+  editArchive,
+  exported,
+  limits,
+  readArchive,
+  server,
+} from "./restore-fixture.ts";
 import { importsAt, startImports } from "./restore-imports.ts";
 
 const password = "New test phrase 987!";
@@ -870,4 +890,293 @@ test("an ordinary full restore keeps import documents and only allows Undo on th
   await on.undo(refresh.id);
   assert.deepEqual(await files(), [manual, { ...notes, archived: true }]);
   assert.deepEqual(await on.look(first.id), RESTORED);
+});
+
+const STEPS = "  1. Isolate Ω\r\n\t2. 锁定  ";
+const CHECKS = "\u00a0- Guard shut\t\r";
+const planFile = {
+  files: [
+    {
+      file_name: "locations.csv",
+      file: Buffer.from("ID,Name\nB1,Press Bay\n").toString("base64"),
+      sources: [
+        {
+          sheet: null,
+          header_row: 1,
+          mappings: [
+            { kind: "location", columns: [null, "name"], identify: 0 },
+          ],
+        },
+      ],
+    },
+    {
+      file_name: "assets.csv",
+      file: Buffer.from("ID,Name,Location\nA1,Press,B1\n").toString("base64"),
+      sources: [
+        {
+          sheet: null,
+          header_row: 1,
+          mappings: [
+            {
+              kind: "asset",
+              columns: [null, "name", "location"],
+              identify: 0,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      file_name: "plans.csv",
+      file: Buffer.from(
+        `ID,Title,Asset,Every,Steps,Checks\r\nP1,Check guards,A1,7,"${STEPS}","${CHECKS}"\r\n`,
+      ).toString("base64"),
+      sources: [
+        {
+          sheet: null,
+          header_row: 1,
+          mappings: [
+            {
+              kind: "pm",
+              columns: [
+                null,
+                "title",
+                "asset",
+                "interval_days",
+                "steps",
+                "checklist",
+              ],
+              identify: 0,
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+const planIn = (report: { outcomes: ImportReport["outcomes"] }) => {
+  const id = report.outcomes.find((o) => o.kind === "pm")?.record_id;
+  assert.ok(id);
+  return id;
+};
+const textsOf = async (pool: Db["app"], pm: string) =>
+  (
+    await pool.query<{ id: string; digest: string; data: string }>(
+      `SELECT v.id, v.digest, convert_from(p.data, 'UTF8') AS data
+       FROM document d JOIN document_version v ON v.document_id = d.id
+       JOIN document_part p ON p.version_id = v.id
+       WHERE d.pm_id = $1 ORDER BY data DESC`,
+      [pm],
+    )
+  ).rows;
+
+test("an imported PM comes back off with its exact safety texts, and still needs every approval (#1484)", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-plans-"));
+  const source = await database(t);
+  const { site, admin } = await startImports(source.app);
+  const api = await importsAt(source.app, site);
+  const made = await api.send(planFile);
+  const pm = planIn(made);
+  const texts = await textsOf(source.app, pm);
+  assert.deepEqual(texts.map((x) => x.data).sort(), [CHECKS, STEPS].sort());
+  const [first, second] = texts;
+  assert.ok(first && second);
+  await api.call(`/api/document-versions/${first.id}/approve`, {
+    digest: first.digest,
+  });
+
+  const h = await load(
+    t,
+    await exported(source.app, admin, join(dir, "plans.zip")),
+    admin,
+  );
+  const back = await importsAt(h.app, site, password);
+  assert.deepEqual(await textsOf(h.app, pm), texts);
+  assert.deepEqual(await back.look(made.id), RESTORED);
+  const on = `/api/sites/${site}/pms/${pm}/switch-on`;
+  assert.deepEqual(await back.call(on, {}, 409), {
+    error: "pm_procedures_unapproved",
+  });
+  await back.call(`/api/document-versions/${second.id}/approve`, {
+    digest: second.digest,
+  });
+  await back.call(on, {});
+  await runPmSweep(h.app, new Date(Date.now() + 8 * 86_400_000));
+  const issued = async (pool: Db["app"]) =>
+    (
+      await pool.query(
+        `SELECT v.copied_from_id AS id, v.digest FROM work_order w
+         JOIN document d ON d.work_order_id = w.id
+         JOIN document_version v ON v.id = d.issued_version_id
+         WHERE w.pm_id = $1`,
+        [pm],
+      )
+    ).rows
+      .map((r) => `${r.id} ${r.digest}`)
+      .sort();
+  const carried = texts.map((x) => `${x.id} ${x.digest}`).sort();
+  assert.deepEqual(await issued(h.app), carried);
+
+  // A PM that is on, with its issued order, comes back so a second time.
+  const again = await load(
+    t,
+    await exported(h.app, admin, join(dir, "again.zip")),
+    admin,
+  );
+  assert.deepEqual(await issued(again.app), carried);
+  const { rows } = await again.app.query(
+    `SELECT switched_off,
+       (SELECT array_agg(state) FROM hum_pm_import_procedures(id)) AS texts
+     FROM pm WHERE id = $1`,
+    [pm],
+  );
+  assert.deepEqual(rows, [
+    { switched_off: false, texts: ["approved", "approved"] },
+  ]);
+});
+
+test("an export from before PM imports restores, and takes one afterwards (#1484)", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-before-plans-"));
+  const older = await mkdtemp(join(tmpdir(), "hum-migrations-"));
+  const added = [
+    "0191_imported_pm_procedures.sql",
+    "0214_import_meters_and_pms.sql",
+    "0225_imported_pm_replacements.sql",
+  ];
+  for (const name of migrationFiles())
+    if (!added.includes(name))
+      await copyFile(join(migrationsDir, name), join(older, name));
+  const source = await restoreDatabase(older);
+  t.after(() => source.close());
+  const { site, admin } = await startImports(source.app);
+  await (await importsAt(source.app, site)).run("ID,Name\nL1,Mill Hall\n");
+  const zip = await exported(source.app, admin, join(dir, "older.zip"));
+  const h = await load(t, zip, admin);
+  const api = await importsAt(h.app, site, password);
+  const made = await api.send(planFile);
+  const pm = planIn(made);
+  assert.equal((await textsOf(h.app, pm)).length, 2);
+  await api.undo(made.id);
+  assert.equal(
+    (
+      await h.app.query("SELECT FROM pm WHERE id = $1 AND deleted_at IS NULL", [
+        pm,
+      ])
+    ).rowCount,
+    0,
+  );
+});
+
+test("an export with import proposals and an unapproved PM keeps both, and one from before proposals still holds its PM (#1484, #1486)", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-both-"));
+  const source = await database(t);
+  const { site, admin } = await startImports(source.app);
+  const api = await importsAt(source.app, site);
+  const made = await api.send(planFile);
+  const pm = planIn(made);
+  const texts = await textsOf(source.app, pm);
+  assert.equal(texts.length, 2);
+  // Taken now, it holds no proposal, as every package from before 0230.
+  const now = join(dir, "now.zip");
+  await exported(source.app, admin, now);
+  const path = await editArchive(await readArchive(now), dir, (m, files) => {
+    before0230(m, files);
+    m.hum.migrations = m.hum.migrations.filter((name) => name < "0230_");
+  });
+  const older = await checkRestore(path, server, limits);
+  assert.ok(older.ok);
+  assert.deepEqual([...older.missingTables].sort(), [
+    "import_proposal_decision",
+    "import_proposal_set",
+  ]);
+
+  await withActor(source.app, admin, async ({ client }) => {
+    const { rows } = await client.query(
+      `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
+       VALUES (gen_random_uuid(), $1, '[]', repeat('a', 64), 'plant-model', 'Plant model server', repeat('b', 64)) RETURNING id`,
+      [site],
+    );
+    await client.query(
+      `INSERT INTO import_proposal_decision (site_id, set_id, batch_id, target, about, proposed, used, decision, row_count)
+       VALUES ($1, $2, $3, 'f3s1', 'kinds', '["asset"]', '["pm"]', 'edited', 1)`,
+      [site, rows[0].id, made.id],
+    );
+  });
+  const decided = async (h: Db) =>
+    (await h.app.query("SELECT * FROM import_proposal_decision")).rows;
+  const kept = await decided(source);
+  assert.equal(kept.length, 1);
+  const newer = await exported(source.app, admin, join(dir, "both.zip"));
+
+  for (const [zip, decisions] of [
+    [older, []],
+    [newer, kept],
+  ] as const) {
+    const h = await load(t, zip, admin);
+    assert.deepEqual(await decided(h), decisions);
+    assert.deepEqual(await textsOf(h.app, pm), texts);
+    const back = await importsAt(h.app, site, password);
+    const on = `/api/sites/${site}/pms/${pm}/switch-on`;
+    for (const { id, digest } of texts) {
+      assert.deepEqual(await back.call(on, {}, 409), {
+        error: "pm_procedures_unapproved",
+      });
+      await back.call(`/api/document-versions/${id}/approve`, { digest });
+    }
+    await back.call(on, {});
+  }
+});
+
+test("unnumbered stock imported beside meters and PMs comes back row by row, with its PMs off (#1484)", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-wide-"));
+  const source = await database(t);
+  const { site, admin } = await startImports(source.app);
+  await withActor(source.app, admin, async (tx) => {
+    const { id: storeroom_id } = await createRecord(tx, "storeroom", {
+      site_id: site,
+      name: "Main store",
+    });
+    await createRecord(tx, "storeroom_bin", {
+      site_id: site,
+      storeroom_id,
+      name: "A-01",
+    });
+  });
+  const from = await importsAt(source.app, site);
+  const made = await from.send({ files: [wideSheet(null)] });
+  assert.deepEqual(
+    made.outcomes.filter((o) => o.kind === "part").map((o) => o.rows),
+    [[2], [3], [4]],
+  );
+  const stored = async (h: Db) =>
+    (
+      await h.app.query(
+        `SELECT (SELECT jsonb_agg(b.on_hand ORDER BY b.id) FROM part_bin b) AS stock,
+                (SELECT jsonb_agg(o ORDER BY o.id) FROM part_opening_balance o) AS opened,
+                (SELECT jsonb_agg(m ORDER BY m.id) FROM meter m) AS meters,
+                (SELECT jsonb_agg(p ORDER BY p.id) FROM pm p) AS pms`,
+      )
+    ).rows[0];
+  const before = await stored(source);
+  assert.deepEqual(
+    [before.opened, before.meters, before.pms].map((rows) => rows.length),
+    [3, 2, 2],
+  );
+  const back = await load(
+    t,
+    await exported(source.app, admin, join(dir, "wide.zip")),
+    admin,
+  );
+  assert.deepEqual(await stored(back), before);
+  for (const pm of before.pms)
+    assert.deepEqual(
+      [pm.switched_off, pm.switched_off_reason],
+      [true, "import"],
+    );
+  const on = await importsAt(back.app, site, password);
+  assert.deepEqual(await on.report(made.id), {
+    ...(await from.report(made.id)),
+    before_restore: true,
+  });
+  assert.deepEqual(await on.look(made.id), RESTORED);
 });
