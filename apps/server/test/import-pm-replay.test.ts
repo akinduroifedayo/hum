@@ -19,7 +19,13 @@ import {
 import { importAskPacket } from "../src/import-ask-facts.ts";
 import type { StoredFile } from "../src/import-decisions.ts";
 import { readClosedBody } from "./import-ai-closed-set.ts";
-import { asked, csv, opened, startImportAi } from "./import-ai-harness.ts";
+import {
+  asked,
+  csv,
+  opened,
+  startImportAi,
+  workbook,
+} from "./import-ai-harness.ts";
 import { takingSuggestions } from "./import-answers.ts";
 import {
   type Job,
@@ -134,6 +140,45 @@ function differences(answers: Job["answers"], proposals: Proposal[]) {
     ([id, v]) => v !== null && !proposals.some((p) => p.id === id),
   );
   return { wrong, missed };
+}
+
+type Harness = Awaited<ReturnType<typeof startImportAi>>;
+
+async function copyReply(
+  t: Harness,
+  id: string,
+  change: (kept: StoredFile[]) => void,
+) {
+  const stored = await t.h.pool.query<{ files: StoredFile[] }>(
+    "SELECT files FROM import_proposal_set WHERE id=$1",
+    [id],
+  );
+  const kept = stored.rows[0]?.files;
+  assert.ok(kept);
+  change(kept);
+  const legacy = randomUUID();
+  await withActor(t.h.appPool, t.sam, ({ client }) =>
+    client.query(
+      `INSERT INTO import_proposal_set (id,site_id,files,request_digest,profile_id,profile_label,sent_digest)
+     SELECT $2,site_id,$3,request_digest,profile_id,profile_label,sent_digest FROM import_proposal_set WHERE id=$1`,
+      [id, legacy, JSON.stringify(kept)],
+    ),
+  );
+  return legacy;
+}
+
+function selectRequired(t: Harness) {
+  // The script selects mandatory categories without seeing any rows or counts.
+  t.reply({
+    get facts() {
+      const sources: string[] = JSON.parse(t.requests.at(-1) ?? "").data
+        .sources;
+      return sources
+        .map((s) => JSON.parse(s))
+        .filter((c) => c.required)
+        .map((c) => c.id);
+    },
+  });
 }
 
 it("scores local PM placements and follows the person's choices through completion", async (ctx) => {
@@ -252,39 +297,27 @@ it("scores local PM placements and follows the person's choices through completi
   );
   // An older reply kept both mappings before looking for conflicting evidence.
   // Copy it under a fresh id without changing the actual saved answer.
-  const stored = await t.h.pool.query<{ files: StoredFile[] }>(
-    "SELECT files FROM import_proposal_set WHERE id=$1",
-    [id],
-  );
-  const kept = stored.rows[0]?.files;
-  assert.ok(kept);
-  const days = kept[6]?.sheets[0];
-  const usage = kept[7]?.sheets[0];
-  assert.ok(days && usage);
-  for (const sheet of [days, usage]) {
-    assert.equal(sheet.schedule, undefined);
-    assert.equal(sheet.schedule_checked, undefined);
-  }
-  days.schedule = {
-    0: "pm.title",
-    1: "pm.asset",
-    2: "pm.interval_days",
-    4: "pm.first_due",
-  };
-  usage.schedule = {
-    0: "pm.title",
-    1: "pm.asset",
-    2: "pm.meter",
-    3: "pm.meter_interval",
-  };
-  const legacy = randomUUID();
-  await withActor(t.h.appPool, t.sam, ({ client }) =>
-    client.query(
-      `INSERT INTO import_proposal_set (id,site_id,files,request_digest,profile_id,profile_label,sent_digest)
-     SELECT $2,site_id,$3,request_digest,profile_id,profile_label,sent_digest FROM import_proposal_set WHERE id=$1`,
-      [id, legacy, JSON.stringify(kept)],
-    ),
-  );
+  const legacy = await copyReply(t, id, (kept) => {
+    const days = kept[6]?.sheets[0];
+    const usage = kept[7]?.sheets[0];
+    assert.ok(days && usage);
+    for (const sheet of [days, usage]) {
+      assert.equal(sheet.schedule, undefined);
+      assert.equal(sheet.schedule_checked, undefined);
+    }
+    days.schedule = {
+      0: "pm.title",
+      1: "pm.asset",
+      2: "pm.interval_days",
+      4: "pm.first_due",
+    };
+    usage.schedule = {
+      0: "pm.title",
+      1: "pm.asset",
+      2: "pm.meter",
+      3: "pm.meter_interval",
+    };
+  });
   const stale = await t.ask(site, files, legacy);
   assert.equal(stale.status, 200);
   const replay = parseImportProposals(stale.body);
@@ -473,17 +506,7 @@ it("scores local PM placements and follows the person's choices through completi
   const uploads = await Promise.all(
     request.files.map((f) => opened(f, { header_row: 1 })),
   );
-  // The script selects mandatory categories without seeing any rows or counts.
-  t.reply({
-    get facts() {
-      const sources: string[] = JSON.parse(t.requests.at(-1) ?? "").data
-        .sources;
-      return sources
-        .map((s) => JSON.parse(s))
-        .filter((c) => c.required)
-        .map((c) => c.id);
-    },
-  });
+  selectRequired(t);
   function checkFacts(
     answer: ImportAskAnswer,
     outcomes: readonly (ImportOutcome & { record_id?: string | null })[],
@@ -580,4 +603,157 @@ it("scores local PM placements and follows the person's choices through completi
       paidCalls: 0,
     }),
   );
+});
+
+it("summarises only the chosen PM and audits omitted schedules by what can still be checked", async (ctx) => {
+  const t = await startImportAi();
+  ctx.after(() => t.close());
+  const site = await t.newSite();
+  await t.ai.setFeature(t.sam, site, "ask_hum", true);
+  await withActor(t.h.appPool, t.sam, async (tx) => {
+    const location = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Lune bay",
+    });
+    await createRecord(tx, "asset", {
+      site_id: site,
+      location_id: location.id,
+      name: "Zirrel",
+    });
+  });
+  const heads = ["Title", "Asset", "Interval days"];
+  const book = workbook("plans.xlsx", [
+    ["Keep", [heads, ["Seal check", "Zirrel", "7"]]],
+    ["Skip", [heads, ["Drive service", "Zirrel", "14"]]],
+    [
+      "Conflict",
+      [
+        [...heads, "CAdence"],
+        ["Rotor check", "Zirrel", "7", "Monthly"],
+      ],
+    ],
+  ]);
+  // Identical omitted files differ only in the check recorded with the reply.
+  const files = [
+    await asked(book),
+    await asked(manual),
+    await asked({ ...manual, file_name: "copy.csv" }),
+  ];
+  t.reply({ proposals: [] });
+  const fresh = await t.ask(site, files);
+  const read = parseImportProposals(fresh.body);
+  assert.ok(read.proposals);
+  const manualSheet = read.files[0]?.sheets[2];
+  assert.ok(manualSheet);
+  assert.deepEqual(observed([manualSheet]), {
+    sheets: [],
+    columns: [],
+    schedules: [],
+  });
+  readClosedBody(t.requests[0] ?? "");
+  const legacy = await copyReply(t, read.proposals, (kept) => {
+    const [keep, skip, conflict] = kept[0]?.sheets ?? [];
+    const old = kept[1]?.sheets[0];
+    const current = kept[2]?.sheets[0];
+    assert.ok(keep && skip && conflict && old && current);
+    for (const sheet of [keep, skip, old, current]) {
+      assert.equal(sheet.schedule_checked, "both_spellings");
+      assert.deepEqual(sheet.schedule, {
+        0: "pm.title",
+        1: "pm.asset",
+        2: "pm.interval_days",
+      });
+    }
+    assert.equal(conflict.schedule, undefined);
+    conflict.schedule = keep.schedule;
+    for (const sheet of [keep, skip, conflict, old])
+      sheet.schedule_checked = true;
+  });
+  const stale = await t.ask(site, files, legacy);
+  assert.deepEqual(parseImportProposals(stale.body), {
+    ...read,
+    id: legacy,
+    proposals: legacy,
+  });
+  assert.equal(t.requests.length, 1);
+  const path = `/api/sites/${site}/imports`;
+  const answers = takingSuggestions((body) =>
+    t.call("POST", `${path}/preview`, body),
+  );
+  const request = {
+    files: [
+      {
+        ...book,
+        sources: [
+          {
+            sheet: "Keep",
+            header_row: 1,
+            mappings: [
+              {
+                kind: "pm",
+                columns: ["title", "asset", "interval_days"],
+                identify: null,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const preview = await answers.preview(request);
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  const done = await t.call("POST", path, {
+    ...answers.sent(request),
+    id: randomUUID(),
+    digest: parseImportPreview(preview.body).digest,
+    proposals: legacy,
+    proposal_files: ["f1"],
+  });
+  assert.equal(done.status, 201, JSON.stringify(done.body));
+  const report = parseImportReport(done.body);
+  const audit = await t.h.pool.query({
+    rowMode: "array",
+    text: "SELECT target,decision,row_count FROM import_proposal_decision WHERE batch_id=$1 ORDER BY target",
+    values: [report.id],
+  });
+  // Skip can be read again. The old omitted file cannot. The new one
+  // carries both checks. No decision belongs to the stale conflict.
+  assert.deepEqual(
+    audit.rows,
+    ["f1s1", "f1s2", "f3s1"].flatMap((sheet) =>
+      ["", "c1", "c2", "c3"].map((field) => [
+        sheet + field,
+        sheet === "f1s1" ? "accepted" : "rejected",
+        1,
+      ]),
+    ),
+  );
+  selectRequired(t);
+  const summary = await summariseImport(
+    { pool: t.h.appPool, gateway: t.gateway, imports: t.imports },
+    { person: t.sam, site, disclosure: await t.told(site), id: report.id },
+  );
+  assert.ok("outcome" in summary && summary.outcome === "answered");
+  assert.deepEqual(
+    summary.facts.map((f) => [f.id, f.count, f.needs_person]),
+    [
+      ["new", 1, false],
+      ["new.pm", 1, true],
+    ],
+  );
+  const record = report.outcomes[0];
+  assert.ok(record?.record_id);
+  assert.deepEqual(summary.facts.find((f) => f.id === "new.pm")?.links, [
+    {
+      position: 0,
+      rows: [{ source: "plans.xlsx › Keep", row: 2 }],
+      record_id: record.record_id,
+    },
+  ]);
+  assert.deepEqual(JSON.parse(t.requests[1] ?? ""), {
+    feature: "ask_hum",
+    data: importAskPacket("import_summary", null),
+  });
+  assert.deepEqual((await t.ask(site, files, legacy)).body, stale.body);
+  assert.equal(t.requests.length, 2);
 });
