@@ -295,13 +295,20 @@ function useReturn(
 }
 
 /** The next step's suggestion while the panel is open. */
-function useSuggestion(state: FirstWeekState, context: HomeContext) {
+function useSuggestion(
+  state: FirstWeekState,
+  context: HomeContext,
+  store: FirstWeekStore,
+) {
   const { siteId, online } = context;
-  const [writing] = useState(() =>
-    createFirstWeekWriting(
-      createFirstWeekApi(),
-      createFirstWeekApi(automaticFetch),
-    ),
+  const writing = useMemo(
+    () =>
+      createFirstWeekWriting(
+        createFirstWeekApi(),
+        createFirstWeekApi(automaticFetch),
+        store.recheckOwnership,
+      ),
+    [store],
   );
   const subject = useMemo(
     () => suggestionSubject(state, { siteId, online }),
@@ -311,7 +318,7 @@ function useSuggestion(state: FirstWeekState, context: HomeContext) {
     () => writing.follow(subject, state),
     [writing, subject, state],
   );
-  useEffect(() => writing.stop, [writing]);
+  useLayoutEffect(() => writing.stop, [writing]);
   return useSyncExternalStore(
     writing.subscribe,
     writing.current,
@@ -411,7 +418,7 @@ export function FirstWeekPanel({
   const progress = listed && list ? firstWeekProgress(list.steps) : null;
   const ending = progress && panelEnd(progress);
   const { said, say } = useSaid(listed ? list : null);
-  const suggestion = useSuggestion(state, context);
+  const suggestion = useSuggestion(state, context, store);
   useReturn(panel, visit, listed);
   useFinishedShown(end, ending === "finished", online, store.finishedShown);
 

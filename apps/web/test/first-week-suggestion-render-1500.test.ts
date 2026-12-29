@@ -37,8 +37,8 @@ const CHILLER = about("0193b1a0-0000-7000-8000-0000000000a2", "Chiller");
 
 const settle = () => new Promise((done) => setImmediate(done));
 
-async function home(first: () => Response) {
-  const world = { respond: first };
+async function home(first: () => Response | Promise<Response>) {
+  const world = { respond: first, owner: true, reads: 0, site: SITE };
   const asked: { automatic: boolean; body: unknown }[] = [];
   globalThis.fetch = async (path, init) => {
     assert.equal(path, "/api/first-week/suggestion");
@@ -53,17 +53,24 @@ async function home(first: () => Response) {
     counts: { labels: { assets: 1, labelled: 0 } },
   });
   const store = createFirstWeekStore({
-    api: { read: async () => ({ ok: true, value: list }) } as FirstWeekApi,
+    api: {
+      read: async () => {
+        world.reads++;
+        return world.owner
+          ? { ok: true, value: list }
+          : { ok: false, error: { error: "not_found" } };
+      },
+    } as FirstWeekApi,
     kept: memoryStore(),
     personId: "p1",
   });
   const props = () => ({
-    home: { store },
+    home: { store, onAsk: () => {} },
     state: store.current(),
     filled: "first_week",
     visit: { firstWeek: null, firstWeekAsked: 0 },
     context: {
-      siteId: SITE,
+      siteId: world.site,
       timeZone: "Europe/Berlin",
       online: true,
       now: new Date("2026-12-21T09:00:00Z"),
@@ -84,6 +91,8 @@ async function home(first: () => Response) {
   await read();
   return {
     world,
+    store,
+    draw,
     asked,
     read,
     /** The next step as Home draws it. */
@@ -121,8 +130,57 @@ describe("the suggestion as Home draws it (#1500)", () => {
     ]);
   });
 
+  const missing = () => Response.json({ error: "not_found" }, { status: 404 });
+
+  it("removes the list and Ask when the suggestion finds a lost Admin role", async () => {
+    const { world, read, html, store, draw, asked } = await home(says(BOILER));
+    assert.match(html(), /Boiler/);
+    world.respond = () => {
+      world.owner = false;
+      return missing();
+    };
+    await read();
+    assert.equal(world.reads, 3);
+    assert.equal(store.current().list, null);
+    assert.equal(store.current().counted, null);
+    assert.equal(draw(), null);
+    assert.equal(asked.length, 2);
+    world.owner = true;
+    world.respond = says(CHILLER);
+    await read();
+    assert.match(html(), /Chiller/);
+  });
+
+  it("checks ownership once per refusal even if only suggestions are missing", async () => {
+    let attempts = 0;
+    const { world, read, asked, html } = await home(() =>
+      ++attempts <= 3 ? new Response(null, { status: 404 }) : says(null)(),
+    );
+    assert.equal(world.reads, 2);
+    assert.equal(asked.length, 1);
+    assert.doesNotMatch(html(), /fw-suggestion/);
+    await read();
+    assert.equal(world.reads, 4);
+    assert.equal(asked.length, 2);
+  });
+
+  it("ignores a late refusal after leaving the site", async () => {
+    let release = () => {};
+    const refusal = new Promise<Response>((resolve) => {
+      release = () => resolve(missing());
+    });
+    const { world, draw, asked } = await home(() => refusal);
+    world.site = "another";
+    assert.equal(draw(), null);
+    release();
+    await settle();
+    assert.equal(world.reads, 1);
+    assert.equal(asked.length, 1);
+  });
+
   const nothing: [string, () => Response][] = [
     ["nothing to say, as with AI off", says(null)],
+    ["forbidden", () => Response.json({ error: "forbidden" }, { status: 403 })],
     ["an error", () => Response.json({ error: "x" }, { status: 500 })],
     [
       "no connection",
@@ -142,6 +200,7 @@ describe("the suggestion as Home draws it (#1500)", () => {
       assert.match(html(), /Boiler/);
       world.respond = respond;
       await read();
+      assert.equal(world.reads, 4);
       assert.doesNotMatch(html(), /fw-suggestion/);
     });
 });
