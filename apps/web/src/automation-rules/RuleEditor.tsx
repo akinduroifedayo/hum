@@ -44,6 +44,7 @@ import {
 import { pageHeading } from "../focus-return.ts";
 import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { liftToast } from "../shell/lift-toast.ts";
 import { submitInPlace } from "../submit-in-place.ts";
 import { ConditionRow, TellPeople } from "./RuleFields.tsx";
 import { RulePreviewPanel, useRulePreview } from "./RulePreview.tsx";
@@ -459,7 +460,7 @@ export function RuleEditor({
         </div>
       </div>
 
-      <div className="settings-foot">
+      <div ref={liftToast} className="settings-foot">
         <div className="settings-foot-row automation-foot">
           {alert || note ? (
             <div

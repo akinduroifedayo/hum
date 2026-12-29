@@ -8,6 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { rulesAccess } from "../src/automation-rules-model.ts";
+import { compareWeight, cssRules, weight } from "./css-rules.ts";
 
 // Settings › Automation rules (#1494): who has the entry, and where it is.
 // Rendered as the repo renders its copied parts (pm-meter-render.test.ts).
@@ -109,6 +110,49 @@ describe("the settings list", () => {
     assert.ok(shown.includes(t("web.automationRules.title")));
     assert.ok(!shown.includes(t("web.approvalRules.title")));
     assert.ok(!shown.includes(t("web.fullExport.title")));
+  });
+});
+
+describe("Labour and cost, where Manage opens for a Manager", () => {
+  it("keeps its way to the settings list on a narrow window", () => {
+    const rules = ["asset-types.css", "labour/labour-settings.css"].flatMap(
+      (file) => cssRules(readFileSync(new URL(file, src), "utf8")),
+    );
+    const showing = (selector: string, display: string) => {
+      const rule = rules.find(
+        (r) =>
+          r.selectors.includes(selector) &&
+          r.declarations.some(([p, v]) => p === "display" && v === display),
+      );
+      return rule ?? assert.fail(`no ${selector} { display: ${display} }`);
+    };
+    // Whatever hides the earlier crumbs on a phone weighs less than what keeps this one.
+    for (const [hides, keeps, display] of [
+      [
+        ".sheet-crumbs.at-crumbs li:not(:last-child)",
+        ".labour-sheet .sheet-crumbs.at-crumbs li:not(:last-child)",
+        "flex",
+      ],
+      [
+        ".sheet-crumbs.at-crumbs li:last-child::before",
+        ".labour-sheet .sheet-crumbs.at-crumbs li:last-child::before",
+        "inline",
+      ],
+    ] as const) {
+      showing(hides, "none");
+      assert.deepEqual(showing(keeps, display).within, []);
+      assert.ok(compareWeight(weight(keeps), weight(hides)) > 0, keeps);
+    }
+  });
+});
+
+describe("a rule's page", () => {
+  it("lifts a toast above its foot on a narrow window", () => {
+    const page = readFileSync(
+      new URL("automation-rules/RuleEditor.tsx", src),
+      "utf8",
+    );
+    assert.match(page, /<div ref=\{liftToast\} className="settings-foot">/);
   });
 });
 

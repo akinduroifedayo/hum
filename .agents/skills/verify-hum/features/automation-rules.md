@@ -8,7 +8,7 @@ Add a rule and switch it on, pause and resume it, read why Hum paused one, open 
 
 ## How to get to it (user POV)
 
-Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. Priya, who has no other settings, lands on it directly. On a narrow window, `Manage` is in the `More` menu and then beside `Asset types`. The phone has no page for it yet (#1518): it shows the notices.
+Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. Priya, who has no other settings, lands on it directly. On a narrow window, `Manage` is in the `More` menu and then beside `Asset types`, or beside `Labour and cost` for a Manager. The phone has no page for it yet (#1518): it shows the notices.
 
 ## Driving it with the browser and native controls
 
