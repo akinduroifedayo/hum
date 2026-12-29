@@ -791,7 +791,7 @@ function Workspace({
         <HomeWarnings backlog={backlog} />
         <div className="home-first-week" inert={isEditing}>
           <FirstWeekPanel
-            home={firstWeek}
+            home={{ ...firstWeek, onAsk: askHere && firstWeek.onAsk }}
             state={week}
             filled={filled}
             visit={visit}
