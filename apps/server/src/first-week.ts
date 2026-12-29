@@ -365,17 +365,7 @@ export function createFirstWeekService({
 
   /** The list as one moment had it, or null for anyone but the first Admin while they are an Admin there. */
   async function read(person: string): Promise<FirstWeek | null> {
-    const seen = await onSnapshot(async (client) => {
-      const own = await ownList(client, person);
-      if (!own) return null;
-      const { list, time_zone } = own;
-      const found: ListRow["done"] = {};
-      return {
-        list,
-        found,
-        shown: await shownList(client, list, time_zone, found),
-      };
-    });
+    const seen = await onSnapshot((client) => lookAt(client, person));
     if (!seen) return null;
     const { list, found, shown } = seen;
     const steps = firstWeekSteps.filter((step) => found[step]);
@@ -385,6 +375,19 @@ export function createFirstWeekService({
         for (const step of steps) onStepError(step, err);
       });
     return shown;
+  }
+
+  /** The list as `client`'s transaction sees it, with the first ones the row doesn't have yet. */
+  async function lookAt(client: PoolClient, person: string) {
+    const own = await ownList(client, person);
+    if (!own) return null;
+    const { list, time_zone } = own;
+    const found: ListRow["done"] = {};
+    return {
+      list,
+      found,
+      shown: await shownList(client, list, time_zone, found),
+    };
   }
 
   /** Reads every step, and puts the first ones the row doesn't have yet in `found`. */
@@ -535,6 +538,12 @@ export function createFirstWeekService({
 
   return {
     read,
+    /** What `read` answers, inside the caller's own transaction, keeping nothing it finds. */
+    look: async (
+      client: PoolClient,
+      person: string,
+    ): Promise<FirstWeek | null> =>
+      (await lookAt(client, person))?.shown ?? null,
     /** Skipping a done step changes nothing a reader sees. */
     skip: (person: string, install: string, step: FirstWeekStep) =>
       choose(person, install, ({ skipped }) => ({

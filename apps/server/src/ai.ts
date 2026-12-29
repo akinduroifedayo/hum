@@ -486,7 +486,8 @@ export type AiSendResult =
         | "site_missing"
         | "feature_off"
         | "unavailable"
-        | "refused_field";
+        | "refused_field"
+        | "changed";
       field?: string;
     }
   | { sent: false; reason: "unreachable" };
@@ -506,6 +507,11 @@ export interface AiGateway {
     input: Record<string, unknown>,
     /** Ends the request before the gateway's own time limit. */
     signal?: AbortSignal,
+    /**
+     * Asked last, while the site's AI settings can't change: false sends
+     * nothing, because what `input` was made from has changed.
+     */
+    still?: (db: PoolClient) => Promise<boolean>,
   ): Promise<AiSendResult>;
 }
 
@@ -532,7 +538,7 @@ export function createAiGateway({
       );
     },
 
-    async send(siteId, feature, input, signal) {
+    async send(siteId, feature, input, signal, still) {
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
       const response = await withActor<Response | AiSendResult>(
         pool,
@@ -559,6 +565,8 @@ export function createAiGateway({
               reason: "refused_field",
               field: payload.field,
             };
+          if (still && !(await still(client)))
+            return { sent: false, reason: "changed" };
           try {
             return await fetchImpl(
               endpoint(policy.profile, policy.profile.request_path),

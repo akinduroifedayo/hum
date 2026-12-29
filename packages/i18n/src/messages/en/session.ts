@@ -732,6 +732,11 @@ export const session = {
   "session.ai.similarFixes.samePart": "how many share a part",
   "session.ai.similarFixes.sameAsset": "how many are on the same asset",
   "session.ai.similarFixes.usualMinutes": "their usual time",
+  "session.ai.firstWeekSuggestions.label": "First week suggestions",
+  "session.ai.firstWeekSuggestions.step": "which setup step is next",
+  "session.ai.firstWeekSuggestions.counts": "that step’s counts",
+  "session.ai.firstWeekSuggestions.facts":
+    "counts of unlabelled assets or switched-off PMs, critical ones separately",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",
@@ -768,6 +773,7 @@ export const session = {
   "session.ask.source.home": "Home",
   "session.ask.source.reports": "Reports",
   "session.ask.source.backlog": "Backlog",
+  "session.ask.source.firstWeek": "Your first week",
   "session.ask.jobs": {
     one: "{count} matching work order in Backlog on {at}.",
     other: "{count} matching work orders in Backlog on {at}.",
@@ -3926,4 +3932,30 @@ export const session = {
     "the location changed from {from} to {to}",
   "session.approvalAskedAgain.noPlace": "none",
   "session.approvalAskedAgain.and": "{first} and {last}",
+  "session.first-week-suggestion.imported": {
+    one: "{count} imported PM is still switched off, and it’s on critical assets: {assets}. Start there.",
+    other:
+      "{total} imported PMs are still switched off, {critical} on critical assets: {assets}. Start there.",
+  },
+  "session.first-week-suggestion.importedOnOne": {
+    one: "{count} imported PM is still switched off, and it’s on a critical asset: {assets}. Start there.",
+    other:
+      "{total} imported PMs are still switched off, {critical} on a critical asset: {assets}. Start there.",
+  },
+  "session.first-week-suggestion.copied": {
+    one: "{count} PM from an asset type isn’t switched on yet, and it’s on critical assets: {assets}. Start there.",
+    other:
+      "{total} PMs from asset types aren’t switched on yet, {critical} on critical assets: {assets}. Start there.",
+  },
+  "session.first-week-suggestion.copiedOnOne": {
+    one: "{count} PM from an asset type isn’t switched on yet, and it’s on a critical asset: {assets}. Start there.",
+    other:
+      "{total} PMs from asset types aren’t switched on yet, {critical} on a critical asset: {assets}. Start there.",
+  },
+  "session.first-week-suggestion.unlabelled": {
+    one: "{count} asset has no label yet, and it’s critical: {assets}. Start there.",
+    other:
+      "{total} assets have no label yet, {critical} of them critical: {assets}. Start there.",
+  },
+  "session.first-week-suggestion.more": "{more} more",
 } as const satisfies Catalog;

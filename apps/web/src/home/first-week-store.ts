@@ -16,6 +16,8 @@ export interface FirstWeekState {
   /** The last read didn't come back. */
   failed: boolean;
   reading: boolean;
+  /** A press is still on its way to Hum. */
+  saving: boolean;
   /** The site whose Home had the panel last time in this browser. */
   expected: string | null;
   /** A finished list stays on this visit to Home: just shown, or asked for. */
@@ -79,6 +81,7 @@ export function createFirstWeekStore({
     readAt: null,
     failed: false,
     reading: false,
+    saving: false,
     expected: justSetUp ?? remembered(),
     staying: false,
     asked: 0,
@@ -112,11 +115,13 @@ export function createFirstWeekStore({
     }
   }
 
-  function draw() {
+  function draw(change: Partial<FirstWeekState> = {}) {
     if (!known) return;
     const list = presses.reduce((now, press) => press(now), known);
     const { done, skipped } = firstWeekProgress(list.steps);
     set({
+      ...change,
+      saving: presses.length > 0,
       list,
       ...(done !== null && skipped !== null && { counted: { done, skipped } }),
     });
@@ -133,15 +138,19 @@ export function createFirstWeekStore({
     const answer = await from.read();
     // Something was pressed meanwhile, so this may be from before it.
     if (readAgain || presses.length > 0) {
-      set({ reading: false });
-      if (presses.length === 0) await read(from);
+      if (presses.length > 0) {
+        set({ reading: false });
+        return;
+      }
+      // Straight into the next read, so nobody sees it as settled.
+      state = { ...state, reading: false };
+      await read(from);
       return;
     }
     if (answer.ok) {
       none = false;
-      set({ reading: false, failed: false, readAt: now() });
       known = answer.value;
-      draw();
+      draw({ reading: false, failed: false, readAt: now() });
       return;
     }
     const { error } = answer.error;
@@ -181,8 +190,9 @@ export function createFirstWeekStore({
     if (answer.ok) known = known && press(known);
     // Another Hum's list needs a new look at it, never the same press again.
     else if (answer.error.error === "install_changed") readAgain = true;
-    draw();
+    // The read starts first, so nobody sees a moment with neither.
     if (presses.length === 0 && readAgain) void read(api);
+    draw();
     return answer.ok;
   }
 

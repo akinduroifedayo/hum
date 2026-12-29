@@ -27,7 +27,11 @@
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
-.fw-head > .home-icon {
+.fw-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
   margin-inline-start: auto;
 }
 .fw-head > h2:focus-visible {
@@ -129,6 +133,40 @@
   grid-column: 4;
   color: var(--text-secondary);
 }
+.fw-suggestion {
+  display: grid;
+  min-height: 58px;
+  align-content: start;
+  gap: 4px;
+  grid-column: 2 / -1;
+  overflow-wrap: anywhere;
+  padding-block: 8px 0;
+}
+.fw-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+}
+.fw-from > .home-link {
+  position: relative;
+  min-height: 24px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.fw-suggestion > .hum-skeleton {
+  width: min(520px, 95%);
+  height: 12px;
+  margin-block: 4px;
+  /* --bg-skeleton is under 1.10:1 on the next step's ground (#796). */
+  background: var(--bg-sheet);
+}
+.fw-suggestion > .hum-skeleton + .hum-skeleton {
+  width: min(280px, 60%);
+}
 .fw-actions {
   grid-column: 2 / -1;
   transition: opacity var(--duration-popover) var(--ease-out);
@@ -179,6 +217,14 @@
 }
 /* Below 768, and at 200% text, Skip goes under the fact. */
 @media (width < 48em) {
+  .fw-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .fw-controls {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
   .fw-step {
     align-items: start;
     grid-template-columns: 20px minmax(0, 1fr) 16px;
@@ -192,8 +238,13 @@
     grid-column: 2 / -1;
     grid-row: 2;
   }
-  .fw-actions {
+  .fw-suggestion {
+    grid-column: 2 / -1;
     grid-row: 3;
+    padding-block-end: 8px;
+  }
+  .fw-actions {
+    grid-row: 4;
   }
   .fw-actions > div {
     display: grid;
@@ -212,9 +263,19 @@
   .fw-side:has(> .hum-btn) {
     padding-block-start: 4px;
   }
-  .fw-head > .home-icon {
+  .fw-from > .home-link {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .fw-controls > .home-icon {
     width: 44px;
     height: 44px;
+  }
+}
+/* The words take about this much on a phone, so the button below stays put. */
+@media (width < 30em) {
+  .fw-suggestion[aria-hidden] {
+    min-height: 180px;
   }
 }
 @media (pointer: coarse) {
@@ -223,7 +284,11 @@
   .fw-skip {
     min-height: 44px;
   }
-  .fw-head > .home-icon {
+  .fw-from > .home-link {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .fw-controls > .home-icon {
     width: 44px;
     height: 44px;
   }
