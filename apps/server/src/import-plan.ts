@@ -642,6 +642,7 @@ export function planImportSet(
       plan.existing.push(...part.existing);
       for (const planned of part.parts)
         plan.parts.push({ ...planned, outcome: planned.outcome + offset });
+      plan.missing.push(...missingFrom(kind, stock.parts, records, group));
       plan.places = part.places;
       plan.no_unit = part.no_unit;
       return;
@@ -942,7 +943,7 @@ function matchSource<T extends Numbered>(
 /** What the files' lists gave before that none of them holds. */
 function missingFrom(
   kind: ImportKind,
-  here: readonly SiteRecord[],
+  here: readonly (Numbered & Pick<SiteRecord, "name" | "undone">)[],
   records: readonly FileRecord[],
   files: readonly PlanSource[],
 ): ImportMissing[] {

@@ -666,11 +666,10 @@ async function refreshedBy(db: Db, batchId: string): Promise<RefreshBefore[]> {
   return rows.map((r) => ({ ...r, edited: edited.has(r.id) }));
 }
 
-/** The site's assets and locations, and the orders the batch brought back. */
 async function sitePlaced(
   db: Db,
   siteId: string,
-  batchId: string,
+  before: RefreshBefore[],
 ): Promise<SitePlaced[]> {
   const { rows } = await db.query<SitePlaced>(
     `SELECT 'asset' AS kind, id, parent_id, location_id, state = 'retired' AS retired,
@@ -683,9 +682,16 @@ async function sitePlaced(
      UNION ALL
      SELECT 'work_order', w.id, NULL, NULL, false, w.undone_at IS NOT NULL, w.version,
             w.code, w.title, NULL
-     FROM work_order w JOIN import_batch_refresh f ON f.record_id = w.id
-     WHERE f.batch_id = $2 AND w.site_id = $1 AND w.deleted_at IS NULL`,
-    [siteId, batchId],
+     FROM work_order w
+     WHERE w.id = ANY ($3::uuid[]) AND w.site_id = $1 AND w.deleted_at IS NULL
+     UNION ALL
+     SELECT 'part', id, NULL, NULL, false, false, version, code, name, NULL
+     FROM part WHERE site_id = $1 AND deleted_at IS NULL AND id = ANY ($2::uuid[])`,
+    [
+      siteId,
+      before.filter((r) => r.kind === "part").map((r) => r.id),
+      before.filter((r) => r.kind === "work_order").map((r) => r.id),
+    ],
   );
   return rows;
 }
@@ -811,7 +817,7 @@ export async function planUndo(
   let refresh = none;
   let inTheWay: DependentRow[] = [];
   if (before.length > 0) {
-    for (const record of await sitePlaced(db, siteId, batchId))
+    for (const record of await sitePlaced(db, siteId, before))
       live.set(record.id, record);
     const planned = planRefreshUndo(
       before,
@@ -822,7 +828,9 @@ export async function planUndo(
     refresh = planned;
     inTheWay = planned.inTheWay.flatMap(({ id, link }) => {
       const record = live.get(id);
-      return record ? [{ ...record, kept: null, link }] : [];
+      return record && record.kind !== "part"
+        ? [{ ...record, kind: record.kind, kept: null, link }]
+        : [];
     });
   }
   const { restore, edited, placed } = refresh;

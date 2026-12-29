@@ -628,3 +628,9 @@ pnpm test:changed # only the tests your branch can affect; add --list to see the
 `pnpm test:changed` compares the branch with `origin/main` and picks the tests that import or read a changed file. Use it while you work. It reads code, so it can miss a test that builds a path while it runs, and it doesn't replace CI, which runs every test on the pull request.
 
 CI runs every part of `pnpm check`, side by side, on every pull request and every push to `main`. `AGENTS.md`, *Merge authority*, says what else a pull request needs before you merge.
+
+### iPhone check on GitHub
+
+`.github/workflows/ios.yml` runs on a GitHub Mac when a pull request changes the phone app or code it shares. It runs the two push tests that need macOS, builds the Release app for the iOS Simulator, and passes when an iPhone 17 shows the sign-in screen. It uses no Hum server, signing or secrets, and it doesn't test a real iPhone or TestFlight. GitHub's Macs are free only for public repositories, so the job skips itself if this one becomes private.
+
+To run it by hand, open Actions › iOS › Run workflow and choose a branch, or run `gh workflow run ios.yml --ref <branch>`. Both work once the workflow is on `main`. The run keeps its last screenshot for 3 days as the `iphone-sign-in` artifact, also when the sign-in screen didn't appear.

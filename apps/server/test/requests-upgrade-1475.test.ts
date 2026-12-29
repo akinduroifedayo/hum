@@ -355,6 +355,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0227_work_order_import_undo.sql");
   include("0228_import_work_orders.sql");
   include("0231_reimport_cancelled_work_orders.sql");
+  include("0236_import_part_refresh.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({
