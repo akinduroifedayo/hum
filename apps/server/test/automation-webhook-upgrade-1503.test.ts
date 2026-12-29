@@ -84,3 +84,100 @@ test("webhooks from before 0233 keep their deliveries, and a rule that was on ca
     { did: [{ kind: "webhook", webhook: quiet, skipped: null }] },
   ]);
 });
+
+test("an upgrade keeps both live and expired claims uncertain without treating an unclaimed delivery as sent", async (t) => {
+  const dispatch = "0235_webhook_dispatch.sql";
+  const claims = "0237_webhook_claims.sql";
+  const older = fs.mkdtempSync(path.join(os.tmpdir(), "hum-before-dispatch-"));
+  for (const file of fs.readdirSync(migrationsDir))
+    if (file !== dispatch && file !== claims)
+      fs.copyFileSync(path.join(migrationsDir, file), path.join(older, file));
+  const h = await startSyncHarness({ migrationDirectory: older });
+  t.after(() => h.close());
+  const at = await automationPlant(h);
+  const hooks = webhookSteps(h.appPool, h.admin);
+  const ids = [];
+  for (const name of ["Line board", "Stores board", "Pump board"])
+    ids.push(await hooks.add(at.site, name, ["work_order_created"]));
+  await at.addOn(
+    at.planner,
+    at.site,
+    at.rule({
+      actions: ids.map((webhook) => ({ kind: "webhook", webhook })),
+    }),
+  );
+  const record = await at.raise();
+  // The subscription reader got here before the rules. A stopped worker
+  // left two leases behind and no answers. The third was never claimed.
+  await h.pool.query(
+    `INSERT INTO webhook_delivery
+       (webhook_id,event_id,created_at,state,due_at,claim,claimed_until)
+     SELECT hook,e.id,now(),'waiting',now(),
+            CASE WHEN n < 3 THEN gen_random_uuid() END,
+            CASE n WHEN 1 THEN now()+interval '1 minute' WHEN 2 THEN now()-interval '1 minute' END
+     FROM hum_event e CROSS JOIN unnest($1::uuid[]) WITH ORDINALITY AS w(hook,n)
+     WHERE e.record_id=$2 AND e.kind='work_order_created'`,
+    [ids, record],
+  );
+  const leases = async () =>
+    (
+      await h.pool.query(
+        "SELECT id,claim,claimed_until,attempts,state,due_at FROM webhook_delivery ORDER BY id",
+      )
+    ).rows;
+  const before = await leases();
+  assert.equal(before.length, 3);
+  assert.deepEqual(await migrate(h.pool), [dispatch, claims]);
+  assert.deepEqual(await leases(), before);
+  assert.deepEqual(await migrate(h.pool), []);
+  const evidence = await h.pool.query(
+    `SELECT claimed_at_upgrade,dispatch_started_at FROM webhook_delivery
+     ORDER BY array_position($1::uuid[],webhook_id)`,
+    [ids],
+  );
+  assert.deepEqual(
+    evidence.rows,
+    [true, true, null].map((claimed_at_upgrade) => ({
+      claimed_at_upgrade,
+      dispatch_started_at: null,
+    })),
+  );
+
+  await at.run([record]);
+  for (const id of ids)
+    await at.edit("webhook", id, {
+      off_reason: "paused",
+      off_since: new Date(),
+    });
+  const sent: string[] = [];
+  const drain = () =>
+    drainWebhooks({
+      pool: h.appPool,
+      setup: hooks.setup,
+      now: () => new Date(Date.now() + 120_000),
+      maySend: async () => true,
+      webhookPayload: async () => ({}),
+      send: async ({ headers }) => {
+        sent.push(headers["webhook-id"]);
+        return { outcome: "accepted", status: 204 };
+      },
+    });
+  await drain();
+  for (const id of ids)
+    await at.edit("webhook", id, { off_reason: null, off_since: null });
+  await drain();
+  assert.deepEqual(sent, []);
+  const runs = await h.pool.query(
+    "SELECT did FROM automation_rule_run WHERE record_id=$1",
+    [record],
+  );
+  assert.deepEqual(runs.rows, [
+    {
+      did: ids.map((webhook, i) => ({
+        kind: "webhook",
+        webhook,
+        skipped: i === 2 ? "paused" : "unconfirmed",
+      })),
+    },
+  ]);
+});

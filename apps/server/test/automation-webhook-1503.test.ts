@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { after, before, test, type TestContext } from "node:test";
+import { after, before, type TestContext, test } from "node:test";
 import {
   type ActorTx,
   createRecord,
@@ -425,7 +425,7 @@ test("a call stopped after the rule ran and before it was sent corrects the run,
   assert.deepEqual((await didAt(at.site)).at(-1), called(hook));
 });
 
-async function loseDispatch(t: TestContext, hook: string) {
+async function pauseAfterLostDispatch(t: TestContext, hook: string) {
   const received: string[] = [];
   const receiver = createServer((request, response) => {
     received.push(request.url ?? "");
@@ -463,6 +463,11 @@ async function loseDispatch(t: TestContext, hook: string) {
   assert.equal(delivery.attempts, 0);
   ahead += 2 * minute;
   await stop(hook, "paused");
+  return delivery.id;
+}
+
+async function loseDispatch(t: TestContext, hook: string) {
+  await pauseAfterLostDispatch(t, hook);
   assert.deepEqual(await drain(), []);
   assert.deepEqual(await drain(), []);
   assert.equal((await log(hook))[0]?.attempts, 0);
@@ -502,6 +507,33 @@ test("a pause after a lost dispatch leaves the call unconfirmed, even with no re
     await action(technician),
     "Hum couldn’t confirm a webhook call. Hum won’t retry it automatically.",
   );
+});
+
+test("a manual resend before correction leaves the original stopped call unconfirmed", async (t) => {
+  const at = await plant();
+  const hook = await hooks.add(at.site);
+  await steps.addOn(planner, at.site, calling(hook));
+  await steps.deliver([(await raise(at)).event]);
+  const deliveryId = await pauseAfterLostDispatch(t, hook);
+  await stop(hook, null);
+  const sent: string[] = [];
+  assert.equal(
+    await drainWebhooks(queue({}, sent), {
+      deliveryId,
+      siteId: at.site,
+      personId: h.admin,
+    }),
+    1,
+  );
+  assert.deepEqual(sent, [deliveryId]);
+  assert.deepEqual(await drain(), []);
+  assert.deepEqual(await drain(), []);
+  assert.deepEqual(await didAt(at.site), [called(hook, "unconfirmed")]);
+  const tries = await h.pool.query(
+    "SELECT manual,outcome FROM webhook_try WHERE delivery_id=$1",
+    [deliveryId],
+  );
+  assert.deepEqual(tries.rows, [{ manual: true, outcome: "accepted" }]);
 });
 
 test("a rule joining a paused subscription after a lost dispatch sees the same uncertainty", async (t) => {

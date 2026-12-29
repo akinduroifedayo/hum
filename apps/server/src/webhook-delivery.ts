@@ -124,7 +124,7 @@ async function queueDeliveries(
           ) AS v(again,state,skipped,stopped_by,due_at)
           WHERE v.again = (NOT d.by_rule AND coalesce(d.skipped IN ('unsubscribed','changed'),false)))
         WHERE EXCLUDED.by_rule
-      RETURNING d.id,d.state,d.skipped,d.stopped_by,d.attempts,d.dispatch_started_at`,
+      RETURNING d.id,d.state,d.skipped,d.stopped_by,d.attempts,d.dispatch_started_at,d.claimed_at_upgrade`,
     [event, at, calledByRule],
   );
   return rows;
@@ -142,6 +142,7 @@ type Stopped = {
   skipped: string | null;
   stopped_by: string | null;
   dispatch_started_at: Date | null;
+  claimed_at_upgrade: boolean | null;
   attempts: number;
 };
 
@@ -149,7 +150,8 @@ type Stopped = {
 function notCalled(delivery: Stopped): RuleCallSkip | null {
   const { state, skipped, stopped_by, attempts } = delivery;
   if (attempts > 0 || (state !== "skipped" && state !== "failed")) return null;
-  if (delivery.dispatch_started_at) return "unconfirmed";
+  if (delivery.dispatch_started_at || delivery.claimed_at_upgrade)
+    return "unconfirmed";
   if (state === "failed" || skipped === "off")
     return stopped_by === "paused" ? "paused" : "off";
   return ruleCallSkips.find((reason) => reason === skipped) ?? "changed";
@@ -200,7 +202,8 @@ const CORRECTED_AT_ONCE = 100;
 
 /**
  * Corrects the runs that say they called a webhook when the call was stopped
- * before its first try. One from before a restore or a copy, which its event's
+ * before its first recorded automatic try. A manual resend cannot settle
+ * an earlier uncertain dispatch. One from before a restore or a copy, which its event's
  * epoch shows, may have been sent with no try written down, so its run says
  * only that this install won't send it.
  */
@@ -217,18 +220,26 @@ function correctSomeRuns(pool: Pool): Promise<number> {
         webhook_id: string;
         rule_runs: string[];
         here: boolean;
+        unconfirmed_before_resend: boolean | null;
       }
     >(
       `SELECT id,webhook_id,state,skipped,stopped_by,attempts,dispatch_started_at,rule_runs,
+              claimed_at_upgrade,unconfirmed_before_resend,
               EXISTS (SELECT FROM webhook_event s WHERE s.event_id=d.event_id
                         AND s.epoch=(SELECT id FROM sync_epoch)) AS here
        FROM webhook_delivery d
-       WHERE rule_runs <> '{}' AND attempts=0 AND due_at IS NULL AND claim IS NULL
+       WHERE rule_runs <> '{}' AND due_at IS NULL AND claim IS NULL
+         AND (attempts=0 OR (unconfirmed_before_resend AND NOT EXISTS (
+           SELECT FROM webhook_try t WHERE t.delivery_id=d.id AND NOT t.manual)))
        ORDER BY id LIMIT ${CORRECTED_AT_ONCE} FOR UPDATE SKIP LOCKED`,
     );
     if (stopped.length === 0) return 0;
     for (const delivery of stopped) {
-      const skipped = delivery.here ? notCalled(delivery) : "restore";
+      const skipped = !delivery.here
+        ? "restore"
+        : delivery.unconfirmed_before_resend
+          ? "unconfirmed"
+          : notCalled(delivery);
       const { rows: runs } = await tx.client.query<{
         id: string;
         did: { kind: string; webhook?: string }[];
@@ -269,7 +280,7 @@ function correctSomeRuns(pool: Pool): Promise<number> {
       }
     }
     await tx.client.query(
-      "UPDATE webhook_delivery SET rule_runs='{}' WHERE id = ANY($1::uuid[])",
+      "UPDATE webhook_delivery SET rule_runs='{}',unconfirmed_before_resend=NULL WHERE id = ANY($1::uuid[])",
       [stopped.map((delivery) => delivery.id)],
     );
     return stopped.length;
@@ -318,7 +329,13 @@ async function claim({ pool, now }: WebhookQueue, resend?: Resend) {
       ) AS next
       FOR UPDATE OF w SKIP LOCKED
     ), claimed AS (
-      UPDATE webhook_delivery d SET claim=gen_random_uuid(),claimed_until=$1::timestamptz+interval '1 minute'
+      UPDATE webhook_delivery d SET claim=gen_random_uuid(),claimed_until=$1::timestamptz+interval '1 minute',
+        -- Only the original queued runs need this correction. A manual answer
+        -- belongs to the resend, even when it arrives before the next pass.
+        unconfirmed_before_resend=CASE
+          WHEN $2 IS NOT NULL AND d.due_at IS NULL AND d.attempts=0 AND d.rule_runs <> '{}'
+            AND (d.dispatch_started_at IS NOT NULL OR d.claimed_at_upgrade) THEN true
+          ELSE d.unconfirmed_before_resend END
       FROM candidates c WHERE d.id=c.id AND d.claim IS NULL AND d.attempts=c.attempts AND d.due_at IS NOT DISTINCT FROM c.due_at
       RETURNING d.*
     )

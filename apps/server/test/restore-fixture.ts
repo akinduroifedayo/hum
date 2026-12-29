@@ -268,6 +268,7 @@ export const WEBHOOK_MIGRATIONS = [
   "0206_webhook_restore.sql",
   "0233_automation_rule_webhook.sql",
   "0235_webhook_dispatch.sql",
+  "0237_webhook_claims.sql",
 ];
 /** An archive from before webhooks, so from every release before 0224. */
 export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {
