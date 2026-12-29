@@ -128,6 +128,10 @@ describe("the shared contract for drafting a rule", () => {
         "shift",
         "raised_by",
         "person",
+        "lead",
+        "checklist_template",
+        "meter",
+        "part",
       ].map((kind) => [kind, []]),
     );
     const view = (more: object) => parseAutomationRules({ rules: [], ...more });

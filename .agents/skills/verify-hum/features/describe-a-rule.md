@@ -16,7 +16,7 @@ Preconditions: start the launcher with Hum's own stand-in provider, which needs 
 
 | Words | What comes |
 | --- | --- |
-| `When a breakdown is created on Line 3, tell Crew B and every Planner.` | Clean: every field filled, with its preview |
+| `When a breakdown is created on Line 3, tell Crew B and every Planner.` | Clean: every field filled, with its preview. Add `Raise a work order` by hand: it needs a new preview before `Confirm draft` |
 | `When a breakdown is created on Line 9, tell Crew Z, and call Line board.` | Incomplete: a location and a crew to choose, and a webhook left out |
 | `When a work order is put on hold on Line 3, tell Crew B.` | Clean, from the event `Put on hold` |
 | `When a work order’s day or shift changes, tell Crew B.` | The event `Day or shift changed`, with only the rule's name to add |
@@ -34,7 +34,7 @@ Preconditions: start the launcher with Hum's own stand-in provider, which needs 
 7. **Fields filled by hand.** Type a rule name, then words, then `Draft it`. `Keep my fields` sends nothing. `Draft it` in the dialog replaces them.
 8. **Leaving.** With a draft on screen, use the page's path and the browser's Back. Both ask. Stay keeps the draft. After leaving, `automation_rule_draft_decision` has no row for it.
 9. **Decisions in flight.** Drop a successful Confirm reply, then Reject. Find the saved rule once, off. Reverse the order and verify that Confirm cannot add a rule after a rejection. Repeat while letting both requests overlap. The first recorded choice wins.
-10. **Lost access.** Revoke the role or site before a decision or preview. Check that the editor closes. Sign out while a response is held, then release it. No draft or success message returns.
+10. **Lost access.** Revoke the role before a decision or preview. Check that the page turns to plain values, with the words still there to copy. Revoke the site instead, and check that the page and the words are gone. Sign out while a response is held, then release it. No draft or success message returns.
 
 ## What must be true
 

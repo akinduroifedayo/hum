@@ -345,14 +345,19 @@ describe("a missing choice is not a problem (#1505)", () => {
         new URL(`../src/automation-rules/${file}`, import.meta.url),
         "utf8",
       );
-    for (const file of ["RuleDescribe.tsx", "RuleEditor.tsx"])
-      assert.doesNotMatch(source(file), /<Warning|automation-warning/, file);
-    const uses = source("RuleFields.tsx").match(
-      /<Warning[^>]*text=\{[^}]*\}|automation-warning/g,
-    );
+    const usesIn = (file: string) =>
+      source(file).match(/<Warning[^>]*text=\{[^}]*\}|automation-warning/g);
+    assert.equal(usesIn("RuleDescribe.tsx"), null);
+    // A rule above that gets there first (#1502).
+    assert.deepEqual(usesIn("RuleEditor.tsx"), ["<Warning text={text}"]);
+    const uses = usesIn("RuleFields.tsx");
     assert.deepEqual(uses, [
       "automation-warning",
       "<Warning id={`${id}-line`} text={line.text}",
+      '<Warning text={t("web.automationRules.misfit")}',
+      "<Warning key={kind} text={goneText(fillRefs[kind], fill[kind].name)}",
+      '<Warning text={goneText("checklist_template", checklist.name)}',
+      '<Warning text={goneText("part", part.name)}',
       '<Warning key={id} text={goneText("crew", name)}',
       '<Warning key={id} text={goneText("person", name)}',
     ]);

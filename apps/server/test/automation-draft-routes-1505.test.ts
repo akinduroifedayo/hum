@@ -838,14 +838,6 @@ describe("confirming", () => {
       [{ actions: [] }, "actions"],
       [{ id: taken }, "id"],
       [{ id: theirs }, "id"],
-      [
-        {
-          actions: [
-            { kind: "notify", people: [], roles: [], crews: [other.crew] },
-          ],
-        },
-        "actions",
-      ],
     ] as const)
       is(
         await at.decide({ proof, rule: ruleOf(got, over), preview_key }),
@@ -853,6 +845,19 @@ describe("confirming", () => {
         { error: "invalid", field },
         JSON.stringify(over),
       );
+    const foreign = ruleOf(got, {
+      actions: [{ kind: "notify", people: [], roles: [], crews: [other.crew] }],
+    });
+    is(
+      await at.decide({
+        proof,
+        rule: foreign,
+        preview_key: await at.preview(foreign),
+      }),
+      400,
+      { error: "invalid", field: "actions" },
+      "another site's crew",
+    );
     for (const body of [null, [], "x", { proof }, { proof, rule: 7 }])
       is(await at.decide(body), 400, { error: "bad_request" });
     assert.equal(await at.written(), before);
