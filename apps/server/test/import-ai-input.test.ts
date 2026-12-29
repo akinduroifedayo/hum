@@ -8,7 +8,7 @@ import {
   importAiInput,
   readImportAiReply,
 } from "../src/import-ai-input.ts";
-import { ANSWERS, TYPES, VALUES, WORDS } from "./import-ai-closed-set.ts";
+import { ANSWERS, TYPES, VALUES } from "./import-ai-closed-set.ts";
 import {
   type Job,
   type Model,
@@ -220,7 +220,7 @@ test("personal data never travels, wherever it sits and however it is written", 
     // The fixed lists hold numbers of their own, and are the same for every file.
     assert.deepEqual(
       [input.data.types, input.data.words, input.data.answers],
-      [TYPES, WORDS, ANSWERS],
+      [TYPES, [], ANSWERS],
     );
     const own = {
       ...input,
@@ -362,7 +362,7 @@ test("sends the kinds and fields the caller passes, without procedure or safety 
     ],
     systems: ["Atlas CMMS", "MaintainX", "UpKeep"],
     types: TYPES,
-    words: WORDS,
+    words: [],
     answers: ANSWERS,
   });
   const { kinds, fields } =

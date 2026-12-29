@@ -107,6 +107,7 @@ const answer = (
     contains,
     type: { id: typeId, name },
     reason: why,
+    sheets: ["f1s1"],
   })),
 });
 const RULES: [string, string, string][] = [
@@ -183,6 +184,16 @@ describe("what an import still asks about its assets (#1495)", () => {
       model.rejectionFor(draft, "parents"),
       model.rejectionFor(other, "parents"),
     );
+  });
+
+  it("asks about a rule only for a sheet it is for", () => {
+    const [pump, ...others] = set.read.types;
+    assert.ok(pump);
+    const types = [{ ...pump, sheets: ["f2s1"] }, ...others];
+    assert.deepEqual(targets({ ...set, read: { ...set.read, types } }, draft), [
+      "type:motor",
+      "parents",
+    ]);
   });
 
   it("asks nothing that uses a column holding an instruction, and leaves it to the person", () => {

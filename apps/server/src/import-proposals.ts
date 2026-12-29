@@ -14,19 +14,17 @@ import {
   type ImportProposedType,
   type ImportSource,
   type ImportSystemHint,
-  type ImportTable,
   importAiKinds,
   importTable,
   isImportAiKind,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
-  wordsOf,
 } from "@hum/session";
 import type { Pool } from "pg";
 import { holdRoles } from "./access.ts";
 import { type AiReceipt, type AiReceiptGateway, holdAiSettings } from "./ai.ts";
 import { importRefusal } from "./import-ai.ts";
-import { fileId, heldColumns, projectHeading } from "./import-ai-input.ts";
+import { fileId, projectHeading } from "./import-ai-input.ts";
 import {
   type ImportAiUpload,
   type ImportUploadMatch,
@@ -34,7 +32,6 @@ import {
   type OpenedImport,
   openImportSources,
 } from "./import-ai-sources.ts";
-import { canMean, equipmentWords } from "./import-ai-terms.ts";
 import { liveStarterTypes } from "./import-asset-types.ts";
 import {
   type ImportDecision,
@@ -224,6 +221,7 @@ const toStored = (
                   reason: sheet.kind.reason,
                 }
               : null,
+          ...(sheet.confirmed.length > 0 && { confirmed: sheet.confirmed }),
           split: sheet.split && splitWords(sheet.id, sheet.split),
           ...(sheet.split && { split_found: true as const }),
           columns: columns.map(({ id, heading, decision, values }) => ({
@@ -532,7 +530,7 @@ export function createImportProposals({
           proposals: id,
           offer: { try_again: false, by_hand: true },
           files: toFiles(opened, files),
-          types: await toTypes(pool, site, types.filter(named(opened, files))),
+          types: await toTypes(pool, site, types, offeredOn(opened, files)),
         };
       };
       const tryAgain = (
@@ -649,31 +647,24 @@ export function createImportProposals({
 }
 
 /**
- * Whether a cell of the sheets asked about holds a rule's word, in a column a
- * proposal may use. The AI never sees a name, so its rule alone is no evidence.
+ * The sheets a rule for a word is offered on: those whose own rows show an
+ * asset's name with it. An answer kept under older rules gets no further.
  */
-function named(
+function offeredOn(
   { files, uploads }: OpenedImport,
   stored: readonly StoredFile[],
-): (rule: StoredType) => boolean {
-  const tables = uploads.flatMap(({ sheets }, file): ImportTable[] =>
+): (word: string) => string[] {
+  const sheets = uploads.flatMap(({ sheets }, file) =>
     sheets.flatMap(({ id, position }) => {
       const table = files[file]?.sources[position];
-      return table && stored[file]?.sheets.some((s) => s.id === id)
-        ? [table]
+      const asked = stored[file]?.sheets.find((s) => s.id === id);
+      return table && asked
+        ? [{ id, words: visibleProposals(id, asked, table).words }]
         : [];
     }),
   );
-  const cells = tables.flatMap((table) => {
-    const held = heldColumns(table);
-    return table.rows.flatMap((row) => row.cells.filter((_, at) => !held[at]));
-  });
-  // As `nameContains` reads them: whole words, the last maybe a plural.
-  const text = [...new Set(cells)]
-    .map((cell) => ` ${wordsOf(cell).join(" ")} `)
-    .join("\n");
-  return ({ word }) =>
-    text.includes(` ${word} `) || text.includes(` ${word}s `);
+  return (word) =>
+    sheets.flatMap(({ id, words }) => (words.has(word) ? [id] : []));
 }
 
 /** The rules a site can still use: one for a type the company archived or renamed is no longer Hum's to offer. */
@@ -681,17 +672,20 @@ async function toTypes(
   pool: Pool,
   site: string,
   types: readonly StoredType[],
+  offered: (word: string) => string[],
 ): Promise<ImportProposedType[]> {
   if (types.length === 0) return [];
   const live = await liveStarterTypes(pool, site);
   return types.flatMap(({ word, type, reason }) => {
     const found = live.find(({ starter }) => starter === type);
-    return found && equipmentWords.includes(word)
+    const sheets = offered(word);
+    return found && sheets.length > 0
       ? {
           group: "needs_a_look",
           contains: word,
           type: { id: found.id, name: found.name },
           reason,
+          sheets,
         }
       : [];
   });

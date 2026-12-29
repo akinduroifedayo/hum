@@ -221,7 +221,7 @@ export const AI_FEATURES: Record<
       { field: "fields", label: t("session.ai.importMatching.fields") },
       { field: "systems", label: t("session.ai.importMatching.systems") },
       { field: "types", label: t("session.ai.importMatching.types") },
-      { field: "words", label: t("session.ai.importMatching.words") },
+      { field: "words", label: t("session.ai.importMatching.foundWords") },
       { field: "answers", label: t("session.ai.importMatching.answers") },
     ],
   },

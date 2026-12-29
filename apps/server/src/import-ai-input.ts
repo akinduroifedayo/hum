@@ -12,12 +12,14 @@ import {
   closedSample,
   closedValue,
   closedVocabulary,
+  kindValue,
   MASK,
   plain,
   sendsOf,
 } from "./import-ai-outputs.ts";
 import {
   canMean,
+  equipmentWord,
   equipmentWords,
   parentsTarget,
   readAnswer,
@@ -91,12 +93,25 @@ export const sheetId = (file: number, sheet: number) =>
 export const columnId = (sheet: string, column: number) =>
   `${sheet}c${column + 1}`;
 
+/** The one heading that names a sheet's records, when it says they are assets. */
+const NAMES_ONLY_ASSETS = /^(?:asset|equipment|machine)(?:s| name| title)?$/;
+/** One that names some record. With two of them, one is a reference to another record. */
+const NAMES_RECORDS =
+  /^(?:name|title|full name|first name|last name|assets|items|machines|(?:asset|equipment|machine|item|part|meter|pm|work order|person|employee)(?: name| title)?)$/;
+/** What Hum keeps for an asset and no other kind of record. */
+const OF_ASSETS =
+  /(?:^| )serial(?: no| number)?$|^(?:install date|installation date|installed on|date installed|commissioning date)$/;
+const SAYS_KIND = /(?:^| )(?:kind|type)$/;
+/** Listed words for records of no kind the AI may name. */
+const OTHER_RECORDS = /^(?:meters?|pms?|work orders?)$/;
+
 /** The fields of each kind of record an import fills, as `importFields` lists them. */
 export type ImportAiVocabulary = Readonly<Record<string, readonly string[]>>;
 
 /**
  * The kinds a person confirmed for a sheet, by its id (`f1s1`). None means the
  * sheet is left out. Hum checks the reply against them and never sends them.
+ * They also say whether a sheet's names are assets'.
  */
 export type ConfirmedKinds = Readonly<Record<string, readonly string[]>>;
 
@@ -110,8 +125,8 @@ export interface ImportAiInput {
   /**
    * Flat, as the AI gateway takes it: one JSON string per column, the kinds of
    * record, their fields as `kind.field`, and the systems a file may come from.
-   * Then Hum's own asset types, the words a rule for one may look for, and
-   * what a listed value may mean, which are the same for every file.
+   * Then Hum's own asset types, the listed equipment words Hum found in the
+   * assets' names, and what a listed value may mean.
    */
   data: {
     columns: string[];
@@ -398,6 +413,67 @@ export function offersHierarchy(table: ImportTable, column: number): boolean {
   );
 }
 
+/**
+ * The names of the assets a sheet lists, by the sheet alone, as nobody has
+ * matched its columns yet. None when Hum can't tell that they are assets'
+ * names, or when the column holds an instruction anywhere (Import rule 25).
+ */
+function assetNames(
+  table: ImportTable,
+  confirmed: readonly string[] | undefined,
+): string[] {
+  const headings = table.headers.map((h) => projectHeading(h).header);
+  const naming = headings.flatMap((h, at) =>
+    NAMES_RECORDS.test(h) ? [at] : [],
+  );
+  const [name = -1] = naming;
+  const alone = confirmed?.length === 1 && confirmed[0] === "asset";
+  if (
+    naming.length !== 1 ||
+    (confirmed?.length && !confirmed.includes("asset")) ||
+    heldColumns(table)[name]
+  )
+    return [];
+  const heading = headings[name] ?? "";
+  if (
+    !alone &&
+    !NAMES_ONLY_ASSETS.test(heading) &&
+    !(
+      /^(?:name|item(?: name)?)$/.test(heading) &&
+      headings.some((h) => OF_ASSETS.test(h))
+    )
+  )
+    return [];
+  // A column that tells kinds of record apart leaves only the rows of assets.
+  const kinds = headings.flatMap((h, at) => (SAYS_KIND.test(h) ? [at] : []));
+  const other = (cell: string) => {
+    const kind = kindValue(cell)?.kind;
+    return kind ? kind !== "asset" : OTHER_RECORDS.test(closedValue(cell));
+  };
+  const divided = kinds.filter((at) =>
+    table.rows.some(({ cells }) => other(cells[at] ?? "")),
+  );
+  return table.rows
+    .filter(({ cells }) =>
+      divided.every((at) => kindValue(cells[at] ?? "")?.kind === "asset"),
+    )
+    .map(({ cells }) => cells[name] ?? "");
+}
+
+/**
+ * The equipment words Hum finds in the names of the assets a sheet lists.
+ * What is sent, shown and audited about asset types all ask here.
+ */
+export const sheetWords = (
+  table: ImportTable,
+  confirmed: readonly string[] | undefined,
+): ReadonlySet<string> =>
+  new Set(
+    [...new Set(assetNames(table, confirmed))].flatMap(
+      (name) => equipmentWord(name) ?? [],
+    ),
+  );
+
 function choiceValues(cells: readonly string[]): string[] {
   const values = new Set<string>();
   for (const cell of cells) {
@@ -465,6 +541,7 @@ function sampleRows(sheets: ImportAiFile["sources"]): ImportTable["rows"][] {
 export function importAiInput(
   files: readonly unknown[],
   vocabulary: ImportAiVocabulary,
+  confirmed: ConfirmedKinds = {},
 ): ImportAiInput | null {
   if (!files.every(isFile)) return null;
   const named: string[] = [];
@@ -475,6 +552,7 @@ export function importAiInput(
   const values: Record<string, string[]> = {};
   const manual: ManualColumn[] = [];
   const packet: string[] = [];
+  const found = new Set<string>();
   for (const [fileAt, { sources }] of files.entries()) {
     const sent = columns.length;
     const samples = sampleRows(sources);
@@ -511,6 +589,7 @@ export function importAiInput(
         );
       }
       if (columns.length > before) sheets.push(sheet);
+      for (const word of sheetWords(table, confirmed[sheet])) found.add(word);
     }
     if (columns.length > sent) named.push(fileId(fileAt));
   }
@@ -520,7 +599,8 @@ export function importAiInput(
       ...closedVocabulary(vocabulary),
       systems: [...importSystems],
       types: [...starterTypes],
-      words: [...equipmentWords],
+      // Always Hum's own spelling and order, never the file's.
+      words: equipmentWords.filter((word) => found.has(word)),
       answers: [...valueAnswers],
     },
     files: named,

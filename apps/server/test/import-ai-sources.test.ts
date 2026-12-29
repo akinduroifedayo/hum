@@ -15,7 +15,7 @@ import {
   type ImportSheetMatch,
   type ImportSourceMatches,
 } from "../src/import-ai-sources.ts";
-import { ANSWERS, TYPES, WORDS } from "./import-ai-closed-set.ts";
+import { ANSWERS, TYPES } from "./import-ai-closed-set.ts";
 import { csv, opened, startImportAi, workbook } from "./import-ai-harness.ts";
 
 const fixture = (name: string) =>
@@ -195,7 +195,7 @@ describe("import files on their way to the AI and back (#1486)", () => {
           ),
           systems: ["Atlas CMMS", "MaintainX", "UpKeep"],
           types: TYPES,
-          words: WORDS,
+          words: [],
           answers: ANSWERS,
         },
       }),

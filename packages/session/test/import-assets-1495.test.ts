@@ -120,6 +120,7 @@ describe("asset types and hierarchy in an import (#1495)", () => {
       contains: "pump",
       type: { id: PUMP, name: "Pump" },
       reason: "Fits.",
+      sheets: ["f1s1"],
     };
     assert.deepEqual(parseImportProposals(answer([type])).types, [type]);
     // A server from before #1495 sends none.
@@ -128,6 +129,8 @@ describe("asset types and hierarchy in an import (#1495)", () => {
       {},
       [{ ...type, group: "hum_is_sure" }],
       [{ ...type, type: "Pump" }],
+      [{ ...type, sheets: undefined }],
+      [{ ...type, sheets: [1] }],
     ])
       assert.throws(() => parseImportProposals(answer(bad)));
   });

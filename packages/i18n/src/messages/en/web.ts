@@ -11319,8 +11319,8 @@ export const web = {
     other: "{n} assets go under another.",
   },
   "web.import.ai.parentsProposal": "the hierarchy",
-  "web.import.ai.ruleWhy":
-    "The AI saw no asset names. Hum checks every name in the file itself.",
+  "web.import.ai.ruleSource":
+    "The AI saw no asset names, only equipment words from Hum’s own list. Hum checks every name in the file itself.",
   "web.import.assets.title": "Asset types and hierarchy",
   "web.import.assets.types": "Asset types",
   "web.import.assets.type": "Asset type",

@@ -8,8 +8,8 @@ import {
 /**
  * What the AI may say beyond a field's name (Import rule 24): what a listed
  * word of a column means, and which of Hum's own asset types an equipment
- * word is. Every text here is the same for every file, so none of it tells an
- * AI what a file holds.
+ * word is. The lists are the same for every file. Of the equipment words the AI
+ * gets only those Hum finds in the file's asset names (`equipmentWord`).
  */
 
 const phrases = (list: string): string[] =>
@@ -134,6 +134,27 @@ export const equipmentWords: readonly string[] = [
     ...ALSO,
   ]),
 ];
+
+const inText = equipmentWords.map(
+  (word) => [word, ` ${word} `, ` ${word}s `] as const,
+);
+
+/**
+ * The one equipment word an asset's name has, as `nameContains` finds it. The
+ * longest wins, so `Main air compressor` is `air compressor`. Null when it has
+ * none, or two that aren't parts of one another, such as `Pump motor`: only a
+ * person can say which that is.
+ */
+export function equipmentWord(name: string): string | null {
+  const text = ` ${wordsOf(name).join(" ")} `;
+  const found = inText.flatMap(([word, one, many]) =>
+    text.includes(one) || text.includes(many) ? [word] : [],
+  );
+  const [longest = null] = found.toSorted((a, b) => b.length - a.length);
+  return found.every((word) => ` ${longest} `.includes(` ${word} `))
+    ? longest
+    : null;
+}
 
 const WORD_TARGET = "word:";
 export const wordTarget = (word: string) => `${WORD_TARGET}${word}`;

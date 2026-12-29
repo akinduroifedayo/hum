@@ -137,9 +137,9 @@ Give the fixture a loopback AI destination through `HUM_AI_CONFIG`, with a stand
 
 ### Values, asset types and hierarchy (#1495)
 
-Use an asset file of more than 20 rows with an `ID` and a `Name` column. Past row 20 put `PMP-204` Coolant pump, `PMP-204-MTR` Drive motor and `PMP-205` Pump motor. Make the stand-in answer `word:pump` with `asset_type:02`, `word:motor` with `asset_type:01` and `f1s1:parents` with `f1s1c1`.
+Use an asset file of more than 20 rows with an `ID` and an `Asset Name` column. Past row 20 put `PMP-204` Coolant pump, `PMP-204-MTR` Drive motor and `PMP-205` Pump motor. Make the stand-in answer `word:pump` with `asset_type:02`, `word:motor` with `asset_type:01` and `f1s1:parents` with `f1s1c1`.
 
-1. Choose the file, confirm Assets, then answer the columns. Verify that no asset name or number is in the request body. Verify that the questions then go on to `Name contains “pump” means Pump`, the motor rule and the hierarchy, with Import off until each has an answer.
+1. Choose the file, confirm Assets, then answer the columns. Verify that no asset name or number is in the request body, and that `data.words` is `["motor","pump"]`. Under `Data sent to …`, verify `words on Hum’s own equipment list, such as “pump”, that Hum finds in asset names`. With the heading `Name` alone, or with `Wear gloves` as the last asset name, verify that `data.words` is empty. Verify that the questions then go on to `Name contains “pump” means Pump`, the motor rule and the hierarchy, with Import off until each has an answer.
 2. Confirm pump. For motor choose Edit, change the words or the type, and confirm. Choose Undo and verify that the question is back. Verify that `PMP-205` then asks for one type, and that Import stays off until it has one.
 3. On the hierarchy, verify each asset under its parent. Choose Edit, give one asset No parent, and confirm. With every asset given No parent, the Audit trail says the hierarchy was rejected, with the number of assets it was proposed for.
 4. Import. Verify the types on rows past the 20th, the hierarchy, and that each default PM is Switched off. In the Audit trail verify `Asset type rule` and `Hierarchy` entries that name no asset.

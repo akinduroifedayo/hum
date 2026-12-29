@@ -218,7 +218,7 @@ export function TypeRuleQuestion({
       onReject={onReject}
     >
       <AiReason>{rule.reason}</AiReason>
-      <p>{t("web.import.ai.ruleWhy")}</p>
+      <p>{t("web.import.ai.ruleSource")}</p>
       {editing ? (
         <div className="import-rule">
           <input

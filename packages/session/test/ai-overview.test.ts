@@ -457,7 +457,7 @@ describe("import matching in the overview (#1486)", () => {
     "the shape of codes, numbers and dates with their letters and digits hidden, " +
     "the kinds of record Hum can import, the names of Hum’s fields, " +
     "the names of other maintenance systems a file may come from, " +
-    "the names of Hum’s own asset types, Hum’s own list of equipment words, " +
+    "the names of Hum’s own asset types, words on Hum’s own equipment list, such as “pump”, that Hum finds in asset names, " +
     "and the units and schedules Hum knows.";
 
   it("says what turning it on would send before anyone does, and that it sends nothing now", () => {

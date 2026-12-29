@@ -77,6 +77,8 @@ export interface ImportProposedType {
   contains: string;
   type: { id: string; name: string };
   reason: string;
+  /** The ids of the sheets it is for: those whose asset names have the word. */
+  sheets: string[];
 }
 
 /** The column whose names or numbers show what each asset is part of. Hum finds the parents. */
@@ -204,7 +206,7 @@ export type ImportProposalsAnswer = {
   offer: ImportProposalOffer;
   /** Every file and sheet sent to Hum, whatever the outcome, so a person can go on by hand. */
   files: ImportProposalFile[];
-  /** Rules for the asset types of every sheet asked about. None unless `outcome` is `proposals`. */
+  /** Rules for asset types, each for the sheets it names. None unless `outcome` is `proposals`. */
   types: ImportProposedType[];
 } & (
   | {
@@ -325,6 +327,9 @@ const typesOf = (value: unknown): ImportProposedType[] =>
       ...said,
       contains: str(found.contains, "types.contains"),
       type: { id: str(id, "type.id"), name: str(name, "type.name") },
+      sheets: list(found.sheets, "types.sheets").map((id) =>
+        str(id, "types.sheets"),
+      ),
     };
   });
 

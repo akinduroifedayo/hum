@@ -23,7 +23,7 @@ import type {
   ImportAiVocabulary,
 } from "../src/import-ai-input.ts";
 import { planImport } from "../src/import-plan.ts";
-import { ANSWERS, TYPES, WORDS } from "./import-ai-closed-set.ts";
+import { ANSWERS, TYPES } from "./import-ai-closed-set.ts";
 import { disclosureAt } from "./import-ai-harness.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -227,11 +227,10 @@ describe("asking the site's AI to match an import (#1486)", () => {
     assert.equal(requests.length, 1);
     const sent = JSON.parse(requests[0] ?? "");
     assert.equal(requests[0], JSON.stringify(sent));
-    // README shows the start of the three lists that never change.
+    // README shows the start of the two lists that never change.
     const documented = JSON.parse(documentedRequest);
     for (const [list, whole] of [
       ["types", TYPES],
-      ["words", WORDS],
       ["answers", ANSWERS],
     ] as const) {
       assert.deepEqual(sent.data[list], whole);

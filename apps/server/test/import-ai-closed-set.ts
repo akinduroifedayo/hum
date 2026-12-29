@@ -140,7 +140,7 @@ const FIELDS = [
 
 const SYSTEMS = ["Atlas CMMS", "MaintainX", "UpKeep"];
 
-/** The three lists #1495 added. They are the same bytes whatever a file holds. */
+/** The lists #1495 added. An import is sent all of `TYPES` and `ANSWERS`, and of `WORDS` those its asset names hold. */
 export const TYPES = phrases(
   `01 Motor, 02 Pump, 03 Gearbox, 04 Conveyor, 05 Compressor, 06 Fan or blower,
   07 Valve, 08 Actuator, 09 Heat exchanger, 10 Boiler, 11 Chiller,
@@ -194,7 +194,11 @@ export function readClosedBody(body: string): SentColumn[] {
   assert.deepEqual(fields, FIELDS);
   assert.deepEqual(systems, SYSTEMS);
   assert.deepEqual(types, TYPES);
-  assert.deepEqual(words, WORDS);
+  // Only those the file's asset names hold, in the list's order and each once.
+  assert.deepEqual(
+    words,
+    WORDS.filter((word) => words.includes(word)),
+  );
   assert.deepEqual(answers, ANSWERS);
   assert.equal(
     body,

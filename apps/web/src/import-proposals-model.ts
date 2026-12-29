@@ -393,16 +393,18 @@ export function typeAsks(
   rejected: Rejected,
 ): ImportProposedType[] {
   const matching = assetMatch(draft);
+  const sheet = sheetFor(set, draft);
   if (
     !set ||
     !matching ||
-    !sheetFor(set, draft) ||
+    !sheet ||
     holds(set, draft, [matching.columns.indexOf("name")])
   )
     return [];
   const assets = assetsOf(draft);
   return set.read.types.filter(
     (type) =>
+      type.sheets.includes(sheet.id) &&
       !ruledBy(matching.types, type) &&
       !rejected.has(rejectionFor(draft, { word: type.contains })) &&
       coveredBy(assets, type.contains).length > 0,

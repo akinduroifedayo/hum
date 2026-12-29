@@ -42,7 +42,7 @@ type Mapped = ReturnType<typeof mapped>;
 const register = csv(
   "Quillbeam register.csv",
   [
-    "ID,Name,Area",
+    "ID,Asset Name,Area",
     ...Array.from(
       { length: 26 },
       (_, i) => `Q-${i + 1},Brindow line ${i},Coil Bay`,
@@ -182,7 +182,7 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
       [
         ["pump", { id: typeId("Pump"), name: "Pump" }],
         ["motor", { id: typeId("Motor"), name: "Motor" }],
-        // No name here holds "boiler", so Hum leaves that one out.
+        // No name here holds "boiler", so it was never sent.
       ],
     );
     assert.deepEqual(body.files[0]?.sheets[0]?.parents, {
@@ -664,7 +664,7 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
     assert.equal(await valuesOf("Fan belt,Remove power"), 0);
   });
 
-  it("offers only the rules the file's own names bear out, though the AI is sent the same for any names", async () => {
+  it("offers only the rules the file's own names bear out, and sends the AI no other word", async () => {
     const named = async (name: string) => {
       const { types } = await propose(
         reply,
@@ -674,7 +674,11 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
     };
     const [pumpSent, pump] = await named("pump");
     const [motorSent, motor] = await named("motor");
-    assert.equal(pumpSent, motorSent);
+    const wordsIn = (body: unknown) => JSON.parse(`${body}`).data.words;
+    assert.deepEqual(
+      [wordsIn(pumpSent), wordsIn(motorSent)],
+      [["pump"], ["motor"]],
+    );
     assert.deepEqual([pump, motor], [["pump"], ["motor"]]);
   });
 

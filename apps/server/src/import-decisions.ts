@@ -24,6 +24,7 @@ import {
   heldColumns,
   offersHierarchy,
   sheetId,
+  sheetWords,
 } from "./import-ai-input.ts";
 import { closedValue, kindValue, MASK } from "./import-ai-outputs.ts";
 import {
@@ -53,6 +54,8 @@ export interface StoredSheet {
   rows: number;
   /** Null when it couldn't place them, or a person had confirmed them. */
   kinds: StoredProposal<ImportAiKind> | null;
+  /** The kinds a person confirmed before Hum asked. An older answer doesn't say. */
+  confirmed?: readonly ImportAiKind[];
   split: StoredSplit | null;
   /** Hum found `split` in the sheet by the rule of `kindColumn`. An older answer doesn't say. */
   split_found?: true;
@@ -229,6 +232,7 @@ const ruleWords = (contains: string) => {
 /** What became of each rule for asset types whose word is in an asset's name here. */
 function typeDecisions(
   sheet: StoredSheet,
+  { words }: VisibleProposals,
   chosen: ChosenSheet,
   mapping: ImportMapping,
   types: readonly StoredType[],
@@ -240,9 +244,10 @@ function typeDecisions(
   const covers = (contains: string) =>
     names.filter((text) => nameContains(text, contains)).length;
   return types.flatMap(({ word, type }) => {
-    // A type the company archived or renamed was never offered.
+    // A word this sheet doesn't show to be an asset's was never offered on it,
+    // nor a type the company archived or renamed.
     if (
-      !equipmentWords.includes(word) ||
+      !words.has(word) ||
       ![...starters.values()].includes(type) ||
       covers(word) === 0
     )
@@ -352,6 +357,8 @@ export interface VisibleProposals {
   })[];
   /** The place of the column that shows each asset's parent. */
   parents: { column: number; reason: string } | null;
+  /** The equipment words of its asset names, which a rule for a type needs. */
+  words: ReadonlySet<string>;
 }
 
 /** Every way a column writes one of Hum's listed words, in any of its rows. */
@@ -427,6 +434,7 @@ export function visibleProposals(
       asked?.parents && parent !== -1 && offersHierarchy(table, parent)
         ? { column: parent, reason: asked.parents.reason }
         : null,
+    words: asked ? sheetWords(table, asked.confirmed) : new Set(),
   };
 }
 
@@ -465,6 +473,7 @@ function visibleWithoutFile(asked: StoredSheet): VisibleProposals {
       };
     }),
     parents: null,
+    words: new Set(),
   };
 }
 
@@ -534,7 +543,7 @@ function sheetDecisions(
   const assets = chosen?.mappings.find(({ kind }) => kind === "asset");
   if (chosen && assets)
     decisions.push(
-      ...typeDecisions(sheet, chosen, assets, types, starters),
+      ...typeDecisions(sheet, visible, chosen, assets, types, starters),
       ...parentsDecision(sheet, visible, chosen, assets),
     );
   return decisions;
