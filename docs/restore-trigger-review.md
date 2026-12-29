@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 865 user triggers on 164 public tables through migration 0224. It uses the names from PostgreSQL, grouped by table. The six exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off` and `work_order_approval_told`.
+This list covers all 869 user triggers on 165 public tables through migration 0229. It uses the names from PostgreSQL, grouped by table. The six exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -59,6 +59,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `audit_export` | Record | Only the common rules apply. |
 | `auth_session` | Record | Sessions are excluded. No original token or session is installed. |
 | `automation_rule` | Record, `hum_a_automation_rule_site` | Keep the rule as it was left. The single organisation covers its author. The fixed-site update guard has no previous row to compare. Its `state_seq` is at or below the new `base_seq`, so it reads as off until an Admin switches it on. |
+| `automation_rule_draft_decision` | Record | Only the common rules apply. |
 | `automation_rule_run` | Record | Only the common rules apply. |
 | `backlog_insight_dismissal` | Record | Only the common rules apply. |
 | `backlog_view` | Record, `hum_a_backlog_view_rules` | Personal views and dismissals keep their owner. No interactive actor edits them or gains underlying report access here. |
