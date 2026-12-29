@@ -21,6 +21,10 @@ Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off j
    With the site off, `Import matching` alone also says what it would send: `Sends nothing while AI is off at this site. When on, it sends column names Hum recognises …`. Its own page says the same.
 3. To verify a feature change, first supply a configured, approved disposable provider through the installation’s supported setup. With the site enabled, change the Structured close-out switch, choose `Save feature setting`, reopen it, verify the flag in the same GET, then restore it. Import matching starts off at every site, Hum Cloud included, and only its own switch turns it on. Turning site AI on, changing the provider or switching another feature leaves it off. Check that its row and page say `Off. Sends nothing. When on, it sends …` before you turn it on, and `Sends …` afterwards.
 
+## Mixed versions
+
+With a server from before import matching, check that Web and phone still show the original features to Admins and Managers. Admins see no import matching switch or disclosure. Save an original feature and reopen settings. With an older client on the new server, check the same list and confirm the save preserves any import matching choice. With both updated, verify import matching returns on both lists.
+
 ## Driving it on a phone
 
 Preconditions: Ada signed in on the phone at the fixture's site, online.

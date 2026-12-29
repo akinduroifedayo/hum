@@ -360,7 +360,8 @@ const KEPT = {
 };
 export const aiRoutes = (routes: Routes = {}): Routes => ({
   [`GET ${AI}`]: ok(ai()),
-  [`GET /api/sites/${SITE.id}/ai-acceptance`]: ok(KEPT),
+  [`GET /api/sites/${SITE.id}/ai-acceptance?features=import_matching`]:
+    ok(KEPT),
   "GET /api/sites": ok({ sites: [site()], may_create: true }),
   ...routes,
 });

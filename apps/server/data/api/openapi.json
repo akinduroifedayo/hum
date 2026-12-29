@@ -43982,6 +43982,15 @@
       }
      },
      {
+      "name": "features",
+      "in": "query",
+      "required": false,
+      "description": "Additional features to include, separated by commas. Request `import_matching` for import matching. Hum ignores unknown names.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
       "name": "limit",
       "in": "query",
       "required": false,
@@ -47962,13 +47971,13 @@
        "nameplate_reading": {
         "type": "boolean"
        },
-       "import_matching": {
-        "type": "boolean"
-       },
        "report_drafts": {
         "type": "boolean"
        },
        "similar_fixes": {
+        "type": "boolean"
+       },
+       "import_matching": {
         "type": "boolean"
        }
       },
@@ -47981,7 +47990,6 @@
        "week_drafts",
        "purchase_suggestions",
        "nameplate_reading",
-       "import_matching",
        "report_drafts",
        "similar_fixes"
       ]
