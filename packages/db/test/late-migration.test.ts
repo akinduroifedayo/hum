@@ -10,14 +10,18 @@ import { freshDatabase } from "../src/testing.ts";
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists. The next start applies 0163 by itself.
 const LATE_FILES = ["0163_full_export.sql", "0182_import_person.sql"];
-/** Automation rules (#1494) and their reader (#1504), which landed after 0224. */
+/** Automation rules (#1494), readings that start one (#1502) and their reader (#1504), which landed after 0224. */
 const AUTOMATION = [
   "0189_automation_rules.sql",
   "0190_automation_rule_runs.sql",
   "0193_automation_rule_state_seq.sql",
+  "0204_reading_confirmed.sql",
   "0205_automation_reader.sql",
   "0229_automation_rule_events.sql",
 ];
+
+/** A rule's planning actions (#1501), whose first file has a lower number than 0205. */
+const PLANNING = ["0203_rule_readiness.sql", "0216_rule_planning.sql"];
 
 /** Everything migrations make, by name and text, and who may use it. */
 async function shape(pool: pg.Pool) {
@@ -171,12 +175,15 @@ const ORDERS = {
     ANSWERS,
     JOBS,
     LIST,
+    ...PLANNING.slice(0, 1),
+    "0204_reading_confirmed.sql",
     "0205_automation_reader.sql",
     STATUS,
     REQUESTS,
     RUNNER,
     "0212_import_parts.sql",
     PEOPLE_BATCH,
+    ...PLANNING.slice(1),
     "0217_import_refresh.sql",
     REFRESH_UNDO,
     "0229_automation_rule_events.sql",
@@ -203,4 +210,24 @@ describe("every order the restore's files can land in ends the same", () => {
       assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
       assert.deepEqual(await migrate(older.pool), []);
     });
+});
+
+it("applies the planning migrations to an install that has 0205 already", async (t) => {
+  await landsLate(t, PLANNING);
+});
+
+it("applies 0204 to an install that already has 0229, whose facts it adds to", async (t) => {
+  await landsLate(t, ["0204_reading_confirmed.sql"]);
+});
+
+it("applies 0203, 0204 and 0205 to an install that already has 0216", async (t) => {
+  await landsLate(t, [
+    "0203_rule_readiness.sql",
+    "0204_reading_confirmed.sql",
+    "0205_automation_reader.sql",
+  ]);
+});
+
+it("applies every automation and planning file to an install that has main's", async (t) => {
+  await landsLate(t, [...AUTOMATION, ...PLANNING].sort());
 });

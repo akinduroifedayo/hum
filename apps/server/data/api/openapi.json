@@ -20272,16 +20272,16 @@
                  "number"
                 ]
                },
-               "lead_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "sub_type_id": {
                 "type": [
                  "null",
                  "string"
+                ]
+               },
+               "lead_days": {
+                "type": [
+                 "null",
+                 "number"
                 ]
                },
                "meter_id": {
@@ -20376,8 +20376,8 @@
                "title",
                "urgency",
                "estimated_hours",
-               "lead_days",
                "sub_type_id",
+               "lead_days",
                "meter_id",
                "mode",
                "interval_days",
@@ -21021,16 +21021,16 @@
                 "number"
                ]
               },
-              "lead_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "sub_type_id": {
                "type": [
                 "null",
                 "string"
+               ]
+              },
+              "lead_days": {
+               "type": [
+                "null",
+                "number"
                ]
               },
               "meter_id": {
@@ -21123,8 +21123,8 @@
               "title",
               "urgency",
               "estimated_hours",
-              "lead_days",
               "sub_type_id",
+              "lead_days",
               "meter_id",
               "mode",
               "interval_days",
@@ -23751,16 +23751,16 @@
                  "number"
                 ]
                },
-               "lead_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "sub_type_id": {
                 "type": [
                  "null",
                  "string"
+                ]
+               },
+               "lead_days": {
+                "type": [
+                 "null",
+                 "number"
                 ]
                },
                "meter_id": {
@@ -23857,8 +23857,8 @@
                "title",
                "urgency",
                "estimated_hours",
-               "lead_days",
                "sub_type_id",
+               "lead_days",
                "meter_id",
                "mode",
                "interval_days",
@@ -24502,16 +24502,16 @@
                 "number"
                ]
               },
-              "lead_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "sub_type_id": {
                "type": [
                 "null",
                 "string"
+               ]
+              },
+              "lead_days": {
+               "type": [
+                "null",
+                "number"
                ]
               },
               "meter_id": {
@@ -24604,8 +24604,8 @@
               "title",
               "urgency",
               "estimated_hours",
-              "lead_days",
               "sub_type_id",
+              "lead_days",
               "meter_id",
               "mode",
               "interval_days",
@@ -50990,7 +50990,7 @@
      "actions": {
       "type": "array",
       "items": {
-       "$ref": "#/components/schemas/NotifyAction"
+       "$ref": "#/components/schemas/RuleAction"
       }
      }
     },
@@ -51036,6 +51036,18 @@
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
+     "lead": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "meter": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
      "person": {
       "type": "array",
       "items": {
@@ -51048,13 +51060,19 @@
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
+     "sub_type": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
      "raised_by": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
-     "sub_type": {
+     "checklist_template": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RuleChoice"
@@ -51066,10 +51084,13 @@
      "location",
      "crew",
      "shift",
+     "lead",
+     "meter",
      "person",
      "asset_type",
+     "sub_type",
      "raised_by",
-     "sub_type"
+     "checklist_template"
     ]
    },
    "AutomationRuleRun": {
@@ -62694,6 +62715,161 @@
      "next"
     ]
    },
+   "RaiseMatch": {
+    "description": "A time a rule matched, with the reading that made it match, if one did.",
+    "type": "object",
+    "properties": {
+     "event_id": {
+      "type": "string"
+     },
+     "at": {
+      "description": "When the reading was taken, or else when the rule ran.",
+      "type": "string"
+     },
+     "reading": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "meter": {
+        "type": "string"
+       },
+       "value": {
+        "type": "number"
+       },
+       "unit": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "meter",
+       "value",
+       "unit"
+      ]
+     }
+    },
+    "required": [
+     "event_id",
+     "at",
+     "reading"
+    ]
+   },
+   "RaiseWorkOrderAction": {
+    "description": "Raises a work order To plan on the asset the event is about, unless this rule already has one open there. The priority comes from the site's table.",
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "raise_work_order"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "work_type": {
+      "type": "string",
+      "enum": [
+       "breakdown",
+       "corrective",
+       "improvement",
+       "inspection",
+       "preventive",
+       "safety"
+      ]
+     },
+     "urgency": {
+      "type": "string",
+      "enum": [
+       "emergency",
+       "high",
+       "low",
+       "normal"
+      ]
+     }
+    },
+    "required": [
+     "kind",
+     "title",
+     "work_type",
+     "urgency"
+    ]
+   },
+   "RaisedByRule": {
+    "description": "The automation rule that raised a work order, and what it matched. The names are as they were when it raised the work.",
+    "type": "object",
+    "properties": {
+     "rule_id": {
+      "description": "For someone who may build the site's rules, while the rule is on the list.",
+      "type": "string"
+     },
+     "rule": {
+      "type": "string"
+     },
+     "author": {
+      "type": "string"
+     },
+     "match": {
+      "description": "What raised it; null when its run isn't there.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/RaiseMatch"
+       }
+      ]
+     },
+     "limits": {
+      "description": "The limits that match was past, as the rule had them when it ran.",
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "limit": {
+         "type": "number"
+        },
+        "unit": {
+         "description": "The meter's unit as the author saw it. The limit means nothing in another.",
+         "type": "string"
+        },
+        "is": {
+         "type": "string",
+         "enum": [
+          "over",
+          "under"
+         ]
+        }
+       },
+       "required": [
+        "limit",
+        "unit",
+        "is"
+       ]
+      }
+     },
+     "again": {
+      "description": "How often it matched since, while the work was open.",
+      "type": "number"
+     },
+     "matched_again": {
+      "description": "Those matches, newest first: all of them, or the newest 500.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RaiseMatch"
+      }
+     }
+    },
+    "required": [
+     "rule",
+     "author",
+     "match",
+     "limits",
+     "again",
+     "matched_again"
+    ]
+   },
    "ReadSiteFigure": {
     "type": "object",
     "properties": {
@@ -62961,6 +63137,71 @@
      "name",
      "kind",
      "accepted"
+    ]
+   },
+   "ReadingTest": {
+    "description": "A confirmed reading past a limit, of one meter or of every meter of a kind and unit. A limit is never read against another unit: a meter of the kind in another one isn't covered. A reading at the limit is neither over nor under it.",
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "meter_id": {
+        "type": "string"
+       },
+       "is": {
+        "type": "string",
+        "enum": [
+         "over",
+         "under"
+        ]
+       },
+       "limit": {
+        "type": "number"
+       },
+       "unit": {
+        "description": "The meter's unit as the author saw it. The limit means nothing in another.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "meter_id",
+       "is",
+       "limit",
+       "unit"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "meter_kind": {
+        "type": "string",
+        "enum": [
+         "counter",
+         "hours"
+        ]
+       },
+       "is": {
+        "type": "string",
+        "enum": [
+         "over",
+         "under"
+        ]
+       },
+       "limit": {
+        "type": "number"
+       },
+       "unit": {
+        "description": "The meter's unit as the author saw it. The limit means nothing in another.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "meter_kind",
+       "is",
+       "limit",
+       "unit"
+      ]
+     }
     ]
    },
    "Recipient": {
@@ -67119,6 +67360,81 @@
      "required"
     ]
    },
+   "RuleAction": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "fill_crew",
+         "fill_lead",
+         "fill_sub_type"
+        ]
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "apply_readiness"
+        ]
+       },
+       "checks": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "enum": [
+          "machine_available",
+          "parts_kitted",
+          "permit_or_lockout",
+          "tools_or_contractor_booked"
+         ]
+        }
+       }
+      },
+      "required": [
+       "kind",
+       "checks"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "apply_checklist"
+        ]
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "$ref": "#/components/schemas/NotifyAction"
+     },
+     {
+      "$ref": "#/components/schemas/RaiseWorkOrderAction"
+     }
+    ]
+   },
    "RuleChoice": {
     "type": "object",
     "properties": {
@@ -67149,13 +67465,45 @@
        "safety",
        null
       ]
+     },
+     "parent_id": {
+      "description": "The location a location is in; null at the top, and for anything else.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "meter": {
+      "description": "Of a meter, whose `code` is its asset's; null for anything else.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "counter",
+         "hours"
+        ]
+       },
+       "unit": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "unit"
+      ]
      }
     },
     "required": [
      "id",
      "code",
      "name",
-     "work_type"
+     "work_type",
+     "parent_id",
+     "meter"
     ]
    },
    "RuleCondition": {
@@ -67283,6 +67631,24 @@
        "kind": {
         "type": "string",
         "enum": [
+         "reading"
+        ]
+       },
+       "value": {
+        "$ref": "#/components/schemas/ReadingTest"
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
          "asset",
          "asset_type",
          "crew",
@@ -67312,8 +67678,11 @@
       "enum": [
        "asset",
        "asset_type",
+       "checklist_template",
        "crew",
+       "lead",
        "location",
+       "meter",
        "person",
        "raised_by",
        "shift",
@@ -71448,6 +71817,10 @@
       "items": {
        "$ref": "#/components/schemas/WorkOrderGrantField"
       }
+     },
+     "raised_by_rule": {
+      "description": "The automation rule that raised it. Only the site reader's detail GET includes it.",
+      "$ref": "#/components/schemas/RaisedByRule"
      }
     },
     "required": [
@@ -78816,7 +79189,7 @@
   },
   {
    "name": "meter_reading_recorded",
-   "description": "A meter reading was recorded.",
+   "description": "A meter reading was recorded. One held for review gives this once a supervisor accepts it, and nothing if they refuse it.",
    "record": [
     "meter_reading"
    ]
@@ -78830,7 +79203,7 @@
   },
   {
    "name": "meter_reading_confirmed",
-   "description": "A meter reading was confirmed.",
+   "description": "A meter reading counts: Hum didn't flag it when it was saved, or a person confirmed it or recorded a rollover or replacement for it. Each reading gives this once at most.",
    "record": [
     "meter_reading"
    ]

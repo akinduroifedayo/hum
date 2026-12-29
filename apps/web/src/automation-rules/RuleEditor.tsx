@@ -1,12 +1,12 @@
 import { t } from "@hum/i18n/web";
-import {
-  type AutomationRule,
-  type AutomationRuleChoices,
-  type AutomationRulesError,
-  type AutomationRulesView,
-  type RuleEventKind,
-  ruleEventLabel,
-  type Site,
+import type {
+  AutomationRule,
+  AutomationRuleChoices,
+  AutomationRulesError,
+  AutomationRulesView,
+  RuleEventKind,
+  Site,
+  UnavailableRule,
 } from "@hum/session";
 import {
   type FormEvent,
@@ -17,40 +17,65 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { Select } from "@/select.tsx";
 import type { Result } from "../api-call.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
+import { SheetNote } from "../auth/Field.tsx";
 import type {
   AutomationRulesApi,
   RulesRefused,
 } from "../automation-rules-api.ts";
 import {
+  type ActionRow,
+  actionLabels,
+  actionMisfits,
+  actionsOffered,
   addedByLostSave,
   type ConditionDraft,
   conditionKinds,
   draftOfRule,
+  emptyActions,
+  emptyCondition,
   eventGroups,
+  eventName,
   failureText,
   footAction,
   isDirty,
+  listedRules,
+  misfitNote,
   misfits,
+  movedTo,
+  overlapNotes,
+  plainRule,
+  previewAsk,
   previewMissing,
   type RuleDraft,
   ruleInput,
   ruleProblems,
   ruleSentence,
-  ruleTrigger,
 } from "../automation-rules-model.ts";
 import { pageHeading } from "../focus-return.ts";
 import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { liftToast } from "../shell/lift-toast.ts";
 import { submitInPlace } from "../submit-in-place.ts";
-import { ConditionRow, TellPeople } from "./RuleFields.tsx";
+import {
+  ChooseChecks,
+  ConditionRow,
+  FillBlanks,
+  RaiseWork,
+  TellPeople,
+  UseChecklist,
+  Warning,
+} from "./RuleFields.tsx";
 import { RulePreviewPanel, useRulePreview } from "./RulePreview.tsx";
 
+/** One rule on its page: built and changed there, or read there by someone who has lost the role. */
 export function RuleEditor({
+  mayBuild,
   rule,
+  rules,
   title,
   choices,
   site,
@@ -62,11 +87,15 @@ export function RuleEditor({
   notify,
   onRule,
   onDirty,
+  onRefusal,
   onLeave,
   onDone,
 }: {
+  mayBuild: boolean;
   /** As last saved, or null while a new one isn't. */
   rule: AutomationRule | null;
+  /** The site's list as last read, in the order the rules run, with those Hum can't read. */
+  rules: readonly (AutomationRule | UnavailableRule)[];
   title: string;
   choices: AutomationRuleChoices;
   site: Pick<Site, "id" | "name" | "time_zone">;
@@ -80,6 +109,8 @@ export function RuleEditor({
   notify: (message: string, done?: boolean) => void;
   onRule: (rule: AutomationRule) => void;
   onDirty: (dirty: boolean) => void;
+  /** Told of a preview Hum refused; `ask` tells of the rest itself. */
+  onRefusal: (refusal: RulesRefused) => void;
   /** Asks first when something isn't saved. */
   onLeave: () => void;
   onDone: () => void;
@@ -87,6 +118,8 @@ export function RuleEditor({
   /** One for every try at this add, so one whose answer was lost isn't made twice. */
   const [newId] = useState(() => crypto.randomUUID());
   const [draft, setDraft] = useState(() => draftOfRule(rule));
+  /** The rule this one goes above when it is saved, or null to keep its place. */
+  const [above, setAbove] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   /** Words being typed; the preview waits until the field is left. */
   const [typing, setTyping] = useState(false);
@@ -98,14 +131,36 @@ export function RuleEditor({
   const focusNext = useRef<string | null>(null);
   const id = useId();
 
+  const ruleId = rule?.id ?? newId;
+  const edited = isDirty(draft, draftOfRule(rule));
+  const dirty = edited || above !== null;
+  const place = above ?? rule?.id;
+  // Unchanged, it is asked about just as it is saved, so the answer's key fits it.
+  const asked =
+    rule && !edited
+      ? {
+          event: rule.event,
+          conditions: rule.conditions,
+          actions: rule.actions,
+        }
+      : previewAsk(draft);
   const preview = useRulePreview({
     api,
     site: site.id,
-    trigger: ruleTrigger(draft),
+    ask:
+      mayBuild && asked ? { ...asked, ...(place ? { id: place } : {}) } : null,
     waiting: typing || !online,
+    onRefusal,
   });
-
-  const dirty = isDirty(draft, draftOfRule(rule));
+  const others = rules.filter((r) => r.id !== ruleId);
+  const at = rules.findIndex((r) => r.id === place);
+  const overlaps = asked
+    ? (overlapNotes(rules, choices, {
+        id: ruleId,
+        rule: asked,
+        index: at < 0 ? others.length : at,
+      }).get(ruleId) ?? [])
+    : [];
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useEffect(() => {
     pageHeading()?.focus();
@@ -127,8 +182,10 @@ export function RuleEditor({
       ),
     });
 
-  const problems = tried ? ruleProblems(draft) : {};
+  const problems = tried ? ruleProblems(draft, choices) : {};
   const unfit = misfits(draft);
+  const unfitActions = actionMisfits(draft);
+  const misfit = misfitNote(draft);
   const action = footAction(rule, {
     dirty,
     fresh: preview.key !== null,
@@ -139,6 +196,7 @@ export function RuleEditor({
   const adopt = (saved: AutomationRule) => {
     onRule(saved);
     setDraft(draftOfRule(saved));
+    setAbove(null);
     setTried(false);
   };
   const refuse = (failure: RulesRefused) => {
@@ -150,12 +208,12 @@ export function RuleEditor({
   };
 
   const save = async () => {
-    if (busy || !online || unfit.length > 0) return;
+    if (busy || !online || !mayBuild || misfit) return;
     flushSync(() => {
       setTried(true);
       setTyping(false);
     });
-    if (Object.keys(ruleProblems(draft)).length > 0) {
+    if (Object.keys(ruleProblems(draft, choices)).length > 0) {
       if (!focusFirstWrong(form.current))
         document.getElementById(`${id}-add-action`)?.focus();
       return;
@@ -164,10 +222,21 @@ export function RuleEditor({
     setAlert(null);
     setRefused(null);
     const input = ruleInput(draft);
-    const answer = await ask(
+    let answer = await ask(
       rule ? api.edit(site.id, rule, input) : api.add(site.id, newId, input),
     );
+    if ("view" in answer && above) {
+      const list = listedRules(answer.view);
+      const rest = list.filter((r) => r.id !== ruleId);
+      const index = rest.findIndex((r) => r.id === above);
+      if (index >= 0) {
+        const saved = answer.view.rules.find((r) => r.id === ruleId);
+        if (saved) onRule(saved);
+        answer = await ask(api.reorder(site.id, movedTo(list, ruleId, index)));
+      }
+    }
     if ("view" in answer) {
+      setAbove(null);
       const saved = answer.view.rules.find((r) => r.id === (rule?.id ?? newId));
       notify(t("web.automationRules.saved", { name: input.name }), true);
       if (!saved || saved.state.kind === "on") {
@@ -197,7 +266,7 @@ export function RuleEditor({
   };
 
   const switchOn = async () => {
-    if (busy || !online || !rule) return;
+    if (busy || !online || !mayBuild || !rule) return;
     setBusy(true);
     setAlert(null);
     setRefused(null);
@@ -246,9 +315,23 @@ export function RuleEditor({
     const key = crypto.randomUUID();
     focusNext.current = `${id}-${key}`;
     set({
-      conditions: [...draft.conditions, { key, kind: "", value: "", name: "" }],
+      conditions: [...draft.conditions, { key, ...emptyCondition("") }],
     });
   };
+  const addAction = (row: ActionRow) => {
+    focusNext.current = `${id}-${row}`;
+    set({ [row]: emptyActions[row] });
+  };
+  const actionRow = (row: ActionRow) => ({
+    id: `${id}-${row}`,
+    misfit: unfitActions.includes(row),
+    disabled: busy,
+    onRemove: () => {
+      focusNext.current = `${id}-add-action`;
+      set({ [row]: null });
+    },
+  });
+  const offered = actionsOffered(draft);
   const authorGone =
     rule?.state.kind === "paused_by_hum" && rule.state.reason === "author_gone";
   const waits = "waits" in action && action.waits;
@@ -256,8 +339,8 @@ export function RuleEditor({
     ? null
     : !online
       ? t("web.automationRules.offlineHelp")
-      : unfit.length
-        ? t("web.automationRules.misfitFoot")
+      : misfit
+        ? misfit
         : rule?.state.kind === "restored" && !admin
           ? t("web.automationRules.adminOnly")
           : waits
@@ -276,6 +359,56 @@ export function RuleEditor({
       t("web.automationRules.resuming"),
     ],
   };
+
+  if (!mayBuild)
+    return (
+      <>
+        <div className="sites-body">
+          <div className="sites-title">
+            <h1 className="hum-type-title-page">{title}</h1>
+          </div>
+          <div className="settings-page">
+            <SheetNote
+              tone="neutral"
+              icon="lock"
+              title={t("web.automationRules.noAccess")}
+              body={t("web.automationRules.noAccessHelp", { site: site.name })}
+            />
+            <section className="form-panel">
+              <dl className="automation-plain">
+                {plainRule(draft).map(({ label, values }) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    {values.map((value, index) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: the lines never move, and two can say the same.
+                      <dd key={index}>{value}</dd>
+                    ))}
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
+        </div>
+        <div className="settings-foot">
+          <div className="settings-foot-row">
+            {edited ? (
+              <div className="settings-foot-note" role="status">
+                <p>{t("web.automationRules.unsaved")}</p>
+              </div>
+            ) : null}
+            <div className="settings-foot-actions">
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={onLeave}
+              >
+                {t("web.automationRules.close")}
+              </button>
+            </div>
+          </div>
+        </div>
+      </>
+    );
 
   return (
     <>
@@ -335,7 +468,7 @@ export function RuleEditor({
                         <optgroup key={label} label={label}>
                           {events.map((event) => (
                             <option key={event} value={event}>
-                              {ruleEventLabel(event)}
+                              {eventName(event)}
                             </option>
                           ))}
                         </optgroup>
@@ -396,22 +529,72 @@ export function RuleEditor({
               </fieldset>
 
               <fieldset className="form-panel" aria-labelledby={`${id}-then`}>
-                <h2 id={`${id}-then`}>{t("web.automationRules.then")}</h2>
+                <h2 id={`${id}-then`} tabIndex={-1}>
+                  {t("web.automationRules.then")}
+                </h2>
+                {draft.fill ? (
+                  <FillBlanks
+                    {...actionRow("fill")}
+                    draft={draft}
+                    fill={draft.fill}
+                    choices={choices}
+                    problems={problems}
+                    onChange={(fill) => set({ fill })}
+                  />
+                ) : null}
+                {draft.readiness ? (
+                  <ChooseChecks
+                    {...actionRow("readiness")}
+                    checks={draft.readiness}
+                    problem={problems.readiness}
+                    onChange={(readiness) => set({ readiness })}
+                  />
+                ) : null}
+                {draft.checklist ? (
+                  <UseChecklist
+                    {...actionRow("checklist")}
+                    checklist={draft.checklist}
+                    choices={choices}
+                    problem={problems.checklist}
+                    onChange={(checklist) => set({ checklist })}
+                  />
+                ) : null}
+                {draft.raise ? (
+                  <RaiseWork
+                    {...actionRow("raise")}
+                    work={draft.raise}
+                    problems={problems}
+                    onChange={(raise) => set({ raise })}
+                    onTyping={setTyping}
+                  />
+                ) : null}
                 {draft.notify ? (
                   <TellPeople
-                    id={`${id}-tell`}
+                    {...actionRow("notify")}
                     notify={draft.notify}
                     choices={choices}
-                    problem={problems.actions}
-                    disabled={busy}
+                    problem={problems.notify}
                     onChange={(notify) => set({ notify })}
-                    onRemove={() => {
-                      focusNext.current = `${id}-add-action`;
-                      set({ notify: null });
-                    }}
                   />
-                ) : (
-                  <>
+                ) : null}
+                {overlaps.map(({ key, above: higher, text }) => (
+                  <div key={key} className="automation-overlap">
+                    <Warning text={text} />
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        focusNext.current = `${id}-then`;
+                        setAbove(higher);
+                      }}
+                    >
+                      {t("web.automationRules.moveUp")}
+                    </button>
+                  </div>
+                ))}
+                {offered.length ? (
+                  <MenuTrigger>
                     <button
                       id={`${id}-add-action`}
                       type="button"
@@ -420,25 +603,32 @@ export function RuleEditor({
                         problems.actions ? `${id}-no-action` : undefined
                       }
                       disabled={busy}
-                      onClick={() => {
-                        focusNext.current = `${id}-tell`;
-                        set({ notify: { people: [], roles: [], crews: [] } });
-                      }}
                     >
                       <Icon id="plus" size={16} />
                       {t("web.automationRules.addAction")}
                     </button>
-                    {problems.actions ? (
-                      <p
-                        id={`${id}-no-action`}
-                        className="hum-field-error"
-                        role="alert"
-                      >
-                        {problems.actions}
-                      </p>
-                    ) : null}
-                  </>
-                )}
+                    <Menu aria-label={t("web.automationRules.addAction")}>
+                      {offered.map((row) => (
+                        <MenuItem
+                          key={row}
+                          id={row}
+                          onAction={() => addAction(row)}
+                        >
+                          {actionLabels[row]}
+                        </MenuItem>
+                      ))}
+                    </Menu>
+                  </MenuTrigger>
+                ) : null}
+                {problems.actions ? (
+                  <p
+                    id={`${id}-no-action`}
+                    className="hum-field-error"
+                    role="alert"
+                  >
+                    {problems.actions}
+                  </p>
+                ) : null}
               </fieldset>
             </form>
             <RulePreviewPanel
@@ -503,7 +693,7 @@ export function RuleEditor({
                 disabled={
                   !online ||
                   waits ||
-                  (action.kind === "save" && unfit.length > 0)
+                  (action.kind === "save" && misfit !== null)
                 }
                 onClick={
                   action.kind === "save" ? undefined : () => void switchOn()

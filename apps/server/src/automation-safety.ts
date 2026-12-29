@@ -1,5 +1,5 @@
 import { type ActorTx, updateRecord } from "@hum/db";
-import { MOST_RUNS_AN_HOUR } from "@hum/session";
+import { AUTOMATION_ACTOR, MOST_RUNS_AN_HOUR } from "@hum/session";
 import type { PoolClient } from "pg";
 import { heldAt, mayDo, personRoles } from "./access.ts";
 import { asSystem } from "./close-out.ts";
@@ -11,7 +11,7 @@ import { emitEvent } from "./events.ts";
  */
 
 /** Signs what the engine writes and what is written here. */
-export const SYSTEM_AUTOMATION = "system:automation";
+export const SYSTEM_AUTOMATION = AUTOMATION_ACTOR;
 
 /**
  * Keeps the access of everyone who wrote a rule at the site, and of

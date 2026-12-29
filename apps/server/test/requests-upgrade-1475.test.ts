@@ -344,11 +344,14 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0197_work_order_approval_answers.sql");
   include("0199_restore_jobs.sql");
   include("0200_after_restore.sql");
+  include("0203_rule_readiness.sql");
+  include("0204_reading_confirmed.sql");
   include("0205_automation_reader.sql");
   include("0211_restore_job_runner.sql");
   include("0212_import_parts.sql");
   include("0213_import_people.sql");
   include("0215_import_attachments.sql");
+  include("0216_rule_planning.sql");
   include("0217_import_refresh.sql");
   include("0224_import_refresh_undo.sql");
   include("0229_automation_rule_events.sql");

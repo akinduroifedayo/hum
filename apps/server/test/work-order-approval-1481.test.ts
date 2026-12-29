@@ -811,6 +811,8 @@ const WORK_ORDER_MAKERS: Record<string, string> = {
   "sync.ts": "on-the-spot work from a person's own phone",
 };
 const INSERT_CALLERS: Record<string, string> = {
+  "automation-raise.ts":
+    "Hum raises work with the urgency a person set in the rule",
   "work-orders.ts": "a person's create",
   "close-out.ts": "a follow-up, always normal",
   "pms.ts": "a PM's own urgency, set by a person",

@@ -3450,8 +3450,6 @@ td.wo-muted {
   rotate: 180deg;
 }
 .nq-record-title .wo-title {
-  display: -webkit-box;
-  overflow: hidden;
   margin: 0;
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -3460,8 +3458,6 @@ td.wo-muted {
   letter-spacing: -0.022em;
   line-height: 32px;
   text-wrap: balance;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 .nq-record-title .wo-title:focus-visible {
   border-radius: var(--radius-xs);
@@ -3640,6 +3636,23 @@ td.wo-muted {
   margin: 0;
   font-size: 14px;
   line-height: 20px;
+}
+.wo-raised {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.wo-raised > :is(p, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wo-raised > :is(p + p, ol) {
+  color: var(--text-secondary);
 }
 /* As tall as the "None yet" line, so the sections below stay put. */
 .wo-record-left > section > .wo-plan-head + [aria-busy="true"] {

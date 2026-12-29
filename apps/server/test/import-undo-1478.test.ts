@@ -1709,6 +1709,7 @@ describe("undoing an import (#1478)", () => {
       write: "a meter with a starting reading",
       table: "meter",
       saved: 200,
+      // Its reading is recorded, and confirmed: nothing flagged it.
       leaves: { rows: 1, readings: 1, trail: 2, events: 2 },
     },
     {

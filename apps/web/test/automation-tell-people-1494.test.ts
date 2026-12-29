@@ -12,6 +12,8 @@ const person = (id: string, name: string) => ({
   code: null,
   name,
   work_type: null,
+  parent_id: null,
+  meter: null,
 });
 const choices: AutomationRuleChoices = {
   sub_type: [],
@@ -19,6 +21,9 @@ const choices: AutomationRuleChoices = {
   asset_type: [],
   location: [],
   crew: [],
+  lead: [],
+  checklist_template: [],
+  meter: [],
   raised_by: [],
   shift: [],
   person: [person("ada", "Ada Sample"), person("ben", "Ben Sample")],

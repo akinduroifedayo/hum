@@ -14,6 +14,7 @@ import {
   type SourceRef,
   type Stamp,
   screenStamp,
+  sourceStamp,
   stampState,
 } from "../activity-return.ts";
 import {
@@ -54,6 +55,12 @@ interface TabNavigation {
 export const tabNavigation = () =>
   (window as { navigation?: TabNavigation }).navigation ?? null;
 
+/** A place in one record's Activity. */
+export interface ActivityOrigin {
+  source: SourceRef;
+  place: ActivityPlace;
+}
+
 export interface ActivityHistory {
   /** The screen behind a temporary panel, using the same name as its stamp. */
   shows: string;
@@ -62,11 +69,15 @@ export interface ActivityHistory {
   returned: (id: number) => void;
   /** A request opened from Activity: the source entry keeps `place`, one entry is added. */
   opened: (way: RequestWayIn, place: ActivityPlace | undefined) => void;
-  /** `orders` are the two addresses when a link to a work order was followed. */
+  /**
+   * `orders` are the two addresses when a link to a work order was followed;
+   * `from` is where in a record's Activity the link sat, so Back returns there.
+   */
   openedScreens: (
     source: string,
     destination: string,
     orders?: { source: string; destination: string },
+    from?: ActivityOrigin,
   ) => boolean;
   /** The crumb or S5 `Back` on a request this history opened: traverse to its source. */
   back: () => boolean;
@@ -341,6 +352,7 @@ export function useActivityHistory(shell: {
       source: string,
       destination: string,
       orders?: { source: string; destination: string },
+      origin?: ActivityOrigin,
     ) => {
       if (orders) opening.current = orders.destination;
       if (!tabNavigation()) {
@@ -350,7 +362,9 @@ export function useActivityHistory(shell: {
       const siteId = latest.current.siteId;
       const on = readStamp(history.state, token.current, siteId);
       const idx = on?.idx ?? nav.here?.idx ?? 0;
-      const from = screenStamp(idx, token.current, siteId, source);
+      const from = origin
+        ? sourceStamp(idx, token.current, siteId, origin.source, origin.place)
+        : screenStamp(idx, token.current, siteId, source);
       const to = screenStamp(idx + 1, token.current, siteId, destination);
       history.replaceState(stampState(from), "", orders?.source);
       history.pushState(stampState(to), "", orders?.destination);

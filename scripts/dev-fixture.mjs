@@ -52,6 +52,9 @@ const subTypes = [
   ["improvement", "Energy saving"],
 ];
 
+if (process.env.HUM_FIXTURE === "automation")
+  (await import("./dev-fixture-automation.mjs")).refuseUnlessLocal();
+
 const setup = await fetch(`${server}/api/setup`).then((r) => r.json());
 if (emptyCompany && setup.state !== "new")
   throw new Error(
