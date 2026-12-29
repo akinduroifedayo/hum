@@ -23,8 +23,8 @@ export type Look = {
   more?: string[];
 };
 
-/** The part on screen, kept there: what it is drawn as each time it is shown. */
-export function stage(
+/** The part on screen, with the same mount across draws. */
+export function mountPart(
   file: string,
   name: string,
   {
@@ -36,7 +36,7 @@ export function stage(
     extra = {},
     more = [],
   }: Look = {},
-): (props: Record<string, unknown>) => Drawn {
+) {
   const mounted = mount(
     {
       platform,
@@ -60,7 +60,20 @@ export function stage(
     },
     more,
   );
-  return (props) => mounted.show(() => props).at(-1) as Drawn;
+  return {
+    draw: (props: Record<string, unknown>) =>
+      mounted.show(() => props).at(-1) as Drawn,
+    unmount: mounted.unmount,
+  };
+}
+
+/** The part on screen, kept there: what it is drawn as each time it is shown. */
+export function stage(
+  file: string,
+  name: string,
+  look?: Look,
+): (props: Record<string, unknown>) => Drawn {
+  return mountPart(file, name, look).draw;
 }
 
 export const draw = (

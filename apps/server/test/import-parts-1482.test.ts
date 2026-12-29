@@ -478,6 +478,87 @@ describe("source IDs (#1482)", () => {
     );
   });
 
+  it("keeps parts as they are alone when their sheet also holds locations and assets", () => {
+    const other = (kind: "location" | "asset", ...fields: string[]) => ({
+      kind,
+      columns: HEADERS.map((head) =>
+        head === "Maker" && fields.includes("name")
+          ? ("name" as const)
+          : head === "Storeroom" && fields.includes("location")
+            ? ("location" as const)
+            : null,
+      ),
+      identify: null,
+    });
+    const plan = (identify: number | null, rows: Row[], mixed: boolean) => {
+      const parts = source(rows, "plant.csv");
+      parts.mapping = { ...MAPPING, identify };
+      return planFiles(
+        mixed
+          ? [
+              { ...parts, mapping: other("location", "name") },
+              { ...parts, mapping: other("asset", "name", "location") },
+              parts,
+            ]
+          : [parts],
+        ONE_BIN,
+      );
+    };
+    const row = { ...GOOD, Maker: "Main store" };
+    const rows = [row, row, { ...row, Quantity: "3", Cost: "4" }];
+    const partsOf = ({ outcomes }: ReturnType<typeof plan>) =>
+      outcomes
+        .filter(({ kind }) => kind === "part")
+        .map((o) => [o.rows, why(o)]);
+    const stockOf = ({ parts }: ReturnType<typeof plan>) =>
+      parts.map(({ stock }) => [stock?.quantity, stock?.unit_cost]);
+
+    const [alone, mixed] = [plan(null, rows, false), plan(null, rows, true)];
+    assert.deepEqual(partsOf(mixed), [
+      [[2], "new"],
+      [[3], "new"],
+      [[4], "new"],
+    ]);
+    assert.deepEqual(partsOf(mixed), partsOf(alone));
+    assert.deepEqual(stockOf(mixed), [
+      [8, 2.5],
+      [8, 2.5],
+      [3, 4],
+    ]);
+    assert.deepEqual(stockOf(mixed), stockOf(alone));
+    // A location or an asset repeated down the sheet is still one record.
+    assert.deepEqual(
+      mixed.outcomes
+        .filter(({ kind }) => kind !== "part")
+        .map((o) => [o.kind, o.rows, why(o)]),
+      [
+        ["location", [2, 3, 4], "new"],
+        ["asset", [2, 3, 4], "new"],
+      ],
+    );
+
+    // An old number still says which rows are one part.
+    const numbered = plan(0, [...rows.slice(0, 2), { ...row, ID: "P2" }], true);
+    assert.deepEqual(partsOf(numbered), [
+      [[2, 3], "new"],
+      [[4], "new"],
+    ]);
+    assert.deepEqual(stockOf(numbered), [
+      [8, 2.5],
+      [8, 2.5],
+    ]);
+    assert.deepEqual(
+      partsOf(plan(0, rows, true)).map(([, reason]) => reason),
+      [
+        {
+          code: "rows_differ",
+          rows: [2, 3, 4],
+          origins: [2, 3, 4].map((at) => ({ source: "plant.csv", row: at })),
+        },
+      ],
+    );
+  });
+
   it("trusts only an earlier import to say which part an ID means, and never plans a used ID as new", () => {
     const known = (id: string, ...source_ids: string[]) =>
       sitePart(id, { source_ids });
