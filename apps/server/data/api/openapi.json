@@ -20272,16 +20272,16 @@
                  "number"
                 ]
                },
-               "lead_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "sub_type_id": {
                 "type": [
                  "null",
                  "string"
+                ]
+               },
+               "lead_days": {
+                "type": [
+                 "null",
+                 "number"
                 ]
                },
                "meter_id": {
@@ -20376,8 +20376,8 @@
                "title",
                "urgency",
                "estimated_hours",
-               "lead_days",
                "sub_type_id",
+               "lead_days",
                "meter_id",
                "mode",
                "interval_days",
@@ -21021,16 +21021,16 @@
                 "number"
                ]
               },
-              "lead_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "sub_type_id": {
                "type": [
                 "null",
                 "string"
+               ]
+              },
+              "lead_days": {
+               "type": [
+                "null",
+                "number"
                ]
               },
               "meter_id": {
@@ -21123,8 +21123,8 @@
               "title",
               "urgency",
               "estimated_hours",
-              "lead_days",
               "sub_type_id",
+              "lead_days",
               "meter_id",
               "mode",
               "interval_days",
@@ -23751,16 +23751,16 @@
                  "number"
                 ]
                },
-               "lead_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
                "sub_type_id": {
                 "type": [
                  "null",
                  "string"
+                ]
+               },
+               "lead_days": {
+                "type": [
+                 "null",
+                 "number"
                 ]
                },
                "meter_id": {
@@ -23857,8 +23857,8 @@
                "title",
                "urgency",
                "estimated_hours",
-               "lead_days",
                "sub_type_id",
+               "lead_days",
                "meter_id",
                "mode",
                "interval_days",
@@ -24502,16 +24502,16 @@
                 "number"
                ]
               },
-              "lead_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
               "sub_type_id": {
                "type": [
                 "null",
                 "string"
+               ]
+              },
+              "lead_days": {
+               "type": [
+                "null",
+                "number"
                ]
               },
               "meter_id": {
@@ -24604,8 +24604,8 @@
               "title",
               "urgency",
               "estimated_hours",
-              "lead_days",
               "sub_type_id",
+              "lead_days",
               "meter_id",
               "mode",
               "interval_days",
@@ -32136,6 +32136,9 @@
                "part_name": {
                 "type": "string"
                },
+               "suggested_by": {
+                "$ref": "#/components/schemas/SuggestedBy"
+               },
                "jobs": {
                 "type": "array",
                 "items": {
@@ -32573,6 +32576,14 @@
               "code": {
                "type": "string"
               },
+              "status": {
+               "type": "string",
+               "enum": [
+                "approved",
+                "pending",
+                "rejected"
+               ]
+              },
               "jobs": {
                "type": "array",
                "items": {
@@ -32584,14 +32595,6 @@
               },
               "site_id": {
                "type": "string"
-              },
-              "status": {
-               "type": "string",
-               "enum": [
-                "approved",
-                "pending",
-                "rejected"
-               ]
               },
               "version": {
                "type": "number"
@@ -32697,6 +32700,9 @@
               },
               "part_name": {
                "type": "string"
+              },
+              "suggested_by": {
+               "$ref": "#/components/schemas/SuggestedBy"
               },
               "requester_id": {
                "type": "string"
@@ -32864,9 +32870,9 @@
              "required": [
               "id",
               "code",
+              "status",
               "jobs",
               "site_id",
-              "status",
               "version",
               "part_id",
               "available_actions",
@@ -33045,6 +33051,199 @@
     },
     "x-hum-mcp-tools": [
      "get_purchase_request"
+    ]
+   }
+  },
+  "/api/sites/{siteId}/purchase-suggestions/{suggestionId}": {
+   "get": {
+    "operationId": "get-api-sites-siteid-purchase-suggestions-suggestionid",
+    "tags": [
+     "Parts, stock and vendors"
+    ],
+    "summary": "The part and quantity an automation rule suggested asking for, with the request already submitted from it.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "suggestionId",
+      "in": "path",
+      "required": true,
+      "description": "The suggestion's id: the `record_id` of a `purchase_suggested` event.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "suggestion": {
+           "$ref": "#/components/schemas/PurchaseSuggestion"
+          }
+         },
+         "required": [
+          "suggestion"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`role_refused`: This agent’s role can’t make this change at this site.\n\n`forbidden`: This key may not make this call.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "role_refused"
+       },
+       {
+        "code": "forbidden"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`conflict`: This doesn’t fit what Hum holds now. Read the record again, then decide.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "conflict"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "preparePurchases"
+     ],
+     "roles": [
+      "Storekeeper"
+     ],
+     "words": "“Prepare and amend purchase requests and orders”: Storekeeper."
+    },
+    "x-hum-mcp-tools": [
+     "get_purchase_suggestion"
     ]
    }
   },
@@ -33357,6 +33556,14 @@
               "code": {
                "type": "string"
               },
+              "status": {
+               "type": "string",
+               "enum": [
+                "approved",
+                "pending",
+                "rejected"
+               ]
+              },
               "jobs": {
                "type": "array",
                "items": {
@@ -33368,14 +33575,6 @@
               },
               "site_id": {
                "type": "string"
-              },
-              "status": {
-               "type": "string",
-               "enum": [
-                "approved",
-                "pending",
-                "rejected"
-               ]
               },
               "version": {
                "type": "number"
@@ -33481,6 +33680,9 @@
               },
               "part_name": {
                "type": "string"
+              },
+              "suggested_by": {
+               "$ref": "#/components/schemas/SuggestedBy"
               },
               "requester_id": {
                "type": "string"
@@ -33648,9 +33850,9 @@
              "required": [
               "id",
               "code",
+              "status",
               "jobs",
               "site_id",
-              "status",
               "version",
               "part_id",
               "available_actions",
@@ -47150,15 +47352,15 @@
        "name": {
         "type": "string"
        },
+       "unit": {
+        "type": "string"
+       },
        "kind": {
         "type": "string",
         "enum": [
          "counter",
          "hours"
         ]
-       },
-       "unit": {
-        "type": "string"
        },
        "flag_multiple": {
         "type": "number"
@@ -47174,8 +47376,8 @@
       "required": [
        "id",
        "name",
-       "kind",
        "unit",
+       "kind",
        "flag_multiple",
        "recent_confirmed"
       ]
@@ -51000,7 +51202,7 @@
      "actions": {
       "type": "array",
       "items": {
-       "$ref": "#/components/schemas/NotifyAction"
+       "$ref": "#/components/schemas/RuleAction"
       }
      }
     },
@@ -51040,7 +51242,25 @@
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
+     "part": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
      "shift": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "lead": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "meter": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RuleChoice"
@@ -51058,13 +51278,19 @@
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
+     "sub_type": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
      "raised_by": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RuleChoice"
       }
      },
-     "sub_type": {
+     "checklist_template": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RuleChoice"
@@ -51075,11 +51301,15 @@
      "asset",
      "location",
      "crew",
+     "part",
      "shift",
+     "lead",
+     "meter",
      "person",
      "asset_type",
+     "sub_type",
      "raised_by",
-     "sub_type"
+     "checklist_template"
     ]
    },
    "AutomationRuleRun": {
@@ -54572,6 +54802,7 @@
        "purchase_plan_changed",
        "purchase_request_decided",
        "purchase_request_needs_approval",
+       "purchase_suggested",
        "report_export_failed",
        "report_export_ready",
        "report_failed",
@@ -59976,9 +60207,6 @@
      "name": {
       "type": "string"
      },
-     "email": {
-      "type": "string"
-     },
      "login": {
       "description": "`guest`: a contractor guest, shown with the Guest badge and no roles.",
       "type": "string",
@@ -59986,6 +60214,9 @@
        "guest",
        "staff"
       ]
+     },
+     "email": {
+      "type": "string"
      },
      "access": {
       "type": "string",
@@ -62425,6 +62656,43 @@
      ]
     }
    },
+   "PurchaseSuggestion": {
+    "description": "One suggestion, for a Storekeeper to open in the request form.",
+    "type": "object",
+    "properties": {
+     "id": {
+      "description": "The rule's run. The request sent from it carries this as its `operation_id`.",
+      "type": "string"
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "suggested_by": {
+      "$ref": "#/components/schemas/SuggestedBy"
+     },
+     "request_id": {
+      "description": "The request already submitted from it.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "part_id": {
+      "type": "string"
+     },
+     "units": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "site_id",
+     "suggested_by",
+     "request_id",
+     "part_id",
+     "units"
+    ]
+   },
    "PushDeliveryEntry": {
     "type": "object",
     "properties": {
@@ -62488,6 +62756,7 @@
        "purchase_plan_changed",
        "purchase_request_decided",
        "purchase_request_needs_approval",
+       "purchase_suggested",
        "report_export_failed",
        "report_export_ready",
        "report_failed",
@@ -62702,6 +62971,161 @@
     "required": [
      "wakes",
      "next"
+    ]
+   },
+   "RaiseMatch": {
+    "description": "A time a rule matched, with the reading that made it match, if one did.",
+    "type": "object",
+    "properties": {
+     "event_id": {
+      "type": "string"
+     },
+     "at": {
+      "description": "When the reading was taken, or else when the rule ran.",
+      "type": "string"
+     },
+     "reading": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "meter": {
+        "type": "string"
+       },
+       "value": {
+        "type": "number"
+       },
+       "unit": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "meter",
+       "value",
+       "unit"
+      ]
+     }
+    },
+    "required": [
+     "event_id",
+     "at",
+     "reading"
+    ]
+   },
+   "RaiseWorkOrderAction": {
+    "description": "Raises a work order To plan on the asset the event is about, unless this rule already has one open there. The priority comes from the site's table.",
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "raise_work_order"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "work_type": {
+      "type": "string",
+      "enum": [
+       "breakdown",
+       "corrective",
+       "improvement",
+       "inspection",
+       "preventive",
+       "safety"
+      ]
+     },
+     "urgency": {
+      "type": "string",
+      "enum": [
+       "emergency",
+       "high",
+       "low",
+       "normal"
+      ]
+     }
+    },
+    "required": [
+     "kind",
+     "title",
+     "work_type",
+     "urgency"
+    ]
+   },
+   "RaisedByRule": {
+    "description": "The automation rule that raised a work order, and what it matched. The names are as they were when it raised the work.",
+    "type": "object",
+    "properties": {
+     "rule_id": {
+      "description": "For someone who may build the site's rules, while the rule is on the list.",
+      "type": "string"
+     },
+     "rule": {
+      "type": "string"
+     },
+     "author": {
+      "type": "string"
+     },
+     "match": {
+      "description": "What raised it; null when its run isn't there.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/RaiseMatch"
+       }
+      ]
+     },
+     "limits": {
+      "description": "The limits that match was past, as the rule had them when it ran.",
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "limit": {
+         "type": "number"
+        },
+        "unit": {
+         "description": "The meter's unit as the author saw it. The limit means nothing in another.",
+         "type": "string"
+        },
+        "is": {
+         "type": "string",
+         "enum": [
+          "over",
+          "under"
+         ]
+        }
+       },
+       "required": [
+        "limit",
+        "unit",
+        "is"
+       ]
+      }
+     },
+     "again": {
+      "description": "How often it matched since, while the work was open.",
+      "type": "number"
+     },
+     "matched_again": {
+      "description": "Those matches, newest first: all of them, or the newest 500.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RaiseMatch"
+      }
+     }
+    },
+    "required": [
+     "rule",
+     "author",
+     "match",
+     "limits",
+     "again",
+     "matched_again"
     ]
    },
    "ReadSiteFigure": {
@@ -62973,6 +63397,71 @@
      "accepted"
     ]
    },
+   "ReadingTest": {
+    "description": "A confirmed reading past a limit, of one meter or of every meter of a kind and unit. A limit is never read against another unit: a meter of the kind in another one isn't covered. A reading at the limit is neither over nor under it.",
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "meter_id": {
+        "type": "string"
+       },
+       "is": {
+        "type": "string",
+        "enum": [
+         "over",
+         "under"
+        ]
+       },
+       "limit": {
+        "type": "number"
+       },
+       "unit": {
+        "description": "The meter's unit as the author saw it. The limit means nothing in another.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "meter_id",
+       "is",
+       "limit",
+       "unit"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "meter_kind": {
+        "type": "string",
+        "enum": [
+         "counter",
+         "hours"
+        ]
+       },
+       "is": {
+        "type": "string",
+        "enum": [
+         "over",
+         "under"
+        ]
+       },
+       "limit": {
+        "type": "number"
+       },
+       "unit": {
+        "description": "The meter's unit as the author saw it. The limit means nothing in another.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "meter_kind",
+       "is",
+       "limit",
+       "unit"
+      ]
+     }
+    ]
+   },
    "Recipient": {
     "type": "object",
     "properties": {
@@ -63095,14 +63584,14 @@
        {
         "type": "object",
         "properties": {
-         "day": {
-          "type": "string"
-         },
          "crew_id": {
           "type": [
            "null",
            "string"
           ]
+         },
+         "day": {
+          "type": "string"
          },
          "shift_id": {
           "type": "string"
@@ -63124,8 +63613,8 @@
          }
         },
         "required": [
-         "day",
          "crew_id",
+         "day",
          "shift_id",
          "kind",
          "shift_name",
@@ -65121,13 +65610,6 @@
           "number"
          ]
         },
-        "stock_unit": {
-         "description": "On parts quantities only: null when no single unit covers them all.",
-         "type": [
-          "null",
-          "string"
-         ]
-        },
         "value": {
          "type": [
           "null",
@@ -65139,6 +65621,13 @@
          "type": [
           "null",
           "number"
+         ]
+        },
+        "stock_unit": {
+         "description": "On parts quantities only: null when no single unit covers them all.",
+         "type": [
+          "null",
+          "string"
          ]
         },
         "counted": {
@@ -65156,16 +65645,6 @@
        ]
       }
      },
-     "mark": {
-      "type": "string",
-      "enum": [
-       "area",
-       "bar",
-       "gauge",
-       "line",
-       "slice"
-      ]
-     },
      "unit": {
       "type": "string",
       "enum": [
@@ -65176,6 +65655,16 @@
        "share",
        "stock_units",
        "work_orders"
+      ]
+     },
+     "mark": {
+      "type": "string",
+      "enum": [
+       "area",
+       "bar",
+       "gauge",
+       "line",
+       "slice"
       ]
      },
      "of": {
@@ -65208,8 +65697,8 @@
     },
     "required": [
      "marks",
-     "mark",
      "unit",
+     "mark",
      "of",
      "color",
      "trend"
@@ -67129,6 +67618,84 @@
      "required"
     ]
    },
+   "RuleAction": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "fill_crew",
+         "fill_lead",
+         "fill_sub_type"
+        ]
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "apply_readiness"
+        ]
+       },
+       "checks": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "enum": [
+          "machine_available",
+          "parts_kitted",
+          "permit_or_lockout",
+          "tools_or_contractor_booked"
+         ]
+        }
+       }
+      },
+      "required": [
+       "kind",
+       "checks"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "apply_checklist"
+        ]
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "$ref": "#/components/schemas/NotifyAction"
+     },
+     {
+      "$ref": "#/components/schemas/RaiseWorkOrderAction"
+     },
+     {
+      "$ref": "#/components/schemas/SuggestPurchaseAction"
+     }
+    ]
+   },
    "RuleChoice": {
     "type": "object",
     "properties": {
@@ -67159,13 +67726,45 @@
        "safety",
        null
       ]
+     },
+     "parent_id": {
+      "description": "The location a location is in; null at the top, and for anything else.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "meter": {
+      "description": "Of a meter, whose `code` is its asset's; null for anything else.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "unit": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "counter",
+         "hours"
+        ]
+       }
+      },
+      "required": [
+       "unit",
+       "kind"
+      ]
      }
     },
     "required": [
      "id",
      "code",
      "name",
-     "work_type"
+     "work_type",
+     "parent_id",
+     "meter"
     ]
    },
    "RuleCondition": {
@@ -67293,6 +67892,24 @@
        "kind": {
         "type": "string",
         "enum": [
+         "reading"
+        ]
+       },
+       "value": {
+        "$ref": "#/components/schemas/ReadingTest"
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
          "asset",
          "asset_type",
          "crew",
@@ -67322,8 +67939,12 @@
       "enum": [
        "asset",
        "asset_type",
+       "checklist_template",
        "crew",
+       "lead",
        "location",
+       "meter",
+       "part",
        "person",
        "raised_by",
        "shift",
@@ -68531,6 +69152,7 @@
           "purchase_plan_changed",
           "purchase_request_decided",
           "purchase_request_needs_approval",
+          "purchase_suggested",
           "report_export_failed",
           "report_export_ready",
           "report_failed",
@@ -69401,6 +70023,46 @@
      "name",
      "description",
      "bins"
+    ]
+   },
+   "SuggestPurchaseAction": {
+    "description": "A rule's `Suggest a purchase request`. It names what to ask for and nothing else: a Storekeeper picks the vendor and the bin in the request form, submits it, and a Manager decides it as any other request.",
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "suggest_purchase"
+      ]
+     },
+     "part": {
+      "type": "string"
+     },
+     "quantity": {
+      "description": "Whole stock units.",
+      "type": "number"
+     }
+    },
+    "required": [
+     "kind",
+     "part",
+     "quantity"
+    ]
+   },
+   "SuggestedBy": {
+    "description": "The rule behind a suggestion and who wrote it, as they were named then.",
+    "type": "object",
+    "properties": {
+     "rule": {
+      "type": "string"
+     },
+     "author": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rule",
+     "author"
     ]
    },
    "SyncedRow": {
@@ -71458,6 +72120,10 @@
       "items": {
        "$ref": "#/components/schemas/WorkOrderGrantField"
       }
+     },
+     "raised_by_rule": {
+      "description": "The automation rule that raised it. Only the site reader's detail GET includes it.",
+      "$ref": "#/components/schemas/RaisedByRule"
      }
     },
     "required": [
@@ -76249,6 +76915,39 @@
    }
   },
   {
+   "name": "get_purchase_suggestion",
+   "title": "Get purchase suggestion",
+   "description": "Get purchase suggestion.",
+   "call": "GET /api/sites/:siteId/purchase-suggestions/:suggestionId",
+   "input": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "suggestion_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "site_id",
+     "suggestion_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "list_receivable_orders",
    "title": "List receivable orders",
    "description": "List receivable orders.",
@@ -78826,7 +79525,7 @@
   },
   {
    "name": "meter_reading_recorded",
-   "description": "A meter reading was recorded.",
+   "description": "A meter reading was recorded. One held for review gives this once a supervisor accepts it, and nothing if they refuse it.",
    "record": [
     "meter_reading"
    ]
@@ -78840,7 +79539,7 @@
   },
   {
    "name": "meter_reading_confirmed",
-   "description": "A meter reading was confirmed.",
+   "description": "A meter reading counts: Hum didn't flag it when it was saved, or a person confirmed it or recorded a rollover or replacement for it. Each reading gives this once at most.",
    "record": [
     "meter_reading"
    ]
@@ -79198,6 +79897,13 @@
    "description": "Hum paused an automation rule: it ran more than 100 times in an hour, or its author can no longer build rules at the site.",
    "record": [
     "automation_rule"
+   ]
+  },
+  {
+   "name": "purchase_suggested",
+   "description": "An automation rule suggested a purchase request. Nothing is requested until a Storekeeper submits it.",
+   "record": [
+    "automation_rule_run"
    ]
   }
  ],

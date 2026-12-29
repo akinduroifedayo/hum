@@ -515,6 +515,7 @@ export function Shell({
     id: string;
     allocatedId?: string;
     stockAlert?: boolean;
+    fromRule?: boolean;
     sourceRequest?: boolean;
     openKey?: number;
   } | null>(null);
@@ -1791,6 +1792,7 @@ export function Shell({
         setTransferOpening({ siteId: target.siteId, id: target.id });
         return;
       case "part_stock_alert":
+      case "purchase_suggestion":
         if (
           target.siteId !== site.id ||
           !mayHere(session, "preparePurchases")
@@ -1803,6 +1805,7 @@ export function Shell({
           siteId: site.id,
           id: target.id,
           stockAlert: true,
+          fromRule: target.kind === "purchase_suggestion",
           openKey: ++stockAlertOpens.current,
         });
         return;
@@ -1921,7 +1924,11 @@ export function Shell({
     },
     showSource: (source) => {
       if (source.table === "work_order") replayWorkOrder(source.recordId);
-      else {
+      else if (source.table === "location") {
+        setPage("assets");
+        assets.recheckPlace(source.recordId);
+        assets.setRailTab("activity");
+      } else {
         reopenAsset(source.recordId);
         assets.setRailTab("activity");
       }
@@ -1945,12 +1952,16 @@ export function Shell({
         assets.recheckPlace(screen.id || null);
       } else if (screen?.kind === "request")
         openTarget({ kind: "request", id: screen.id });
-      else if (
+      else if (screen?.kind === "automation_rule") {
+        openAutomationRules(screen.id);
+        setLanding(document.body);
+      } else if (
         screen?.kind === "page" &&
         screen.page !== "request" &&
         Object.hasOwn(pageSection, screen.page)
       )
         setPage(screen.page as ShellPage);
+      if (shows === "automation-rules") setLanding(document.body);
       if (
         (screen?.kind === "work_order" && fromAsset?.orderId === screen.id) ||
         (screen?.kind === "asset" && fromAsset?.assetId === screen.id)
@@ -1981,7 +1992,9 @@ export function Shell({
             : `location:${locations.state.selected ?? ""}`
           : page === "parts" && activePartActivitySource
             ? "part-activity"
-            : page,
+            : page === "automation-rules" && ruleOpening.rule
+              ? `automation_rule:${ruleOpening.rule}`
+              : page,
     settling:
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
     order:
@@ -1992,7 +2005,7 @@ export function Shell({
         ? workOrderAddress(site.id, orderShown)
         : null,
   });
-  const { opened: openedFromActivity } = activityHistory;
+  const { opened: openedFromActivity, openedScreens } = activityHistory;
   /** Opens a record or Reports from Home, so its Back and the browser's both return. */
   const openFromHome = (opened: string, open: () => void, pickList = false) => {
     const stamped = activityHistory.openedScreens("home", opened);
@@ -2152,7 +2165,11 @@ export function Shell({
   ) => {
     if (from) requestFromRef.current = from;
     const target = recordTarget(row);
-    if (target.kind === "part_stock_alert" && target.siteId)
+    if (
+      (target.kind === "part_stock_alert" ||
+        target.kind === "purchase_suggestion") &&
+      target.siteId
+    )
       stockAlertOrigin.current = {
         page,
         siteId: target.siteId,
@@ -2781,7 +2798,18 @@ export function Shell({
                   })
               : undefined,
             onOpenRule: automation.builds
-              ? (rule) => guard(() => openAutomationRules(rule))
+              ? (rule, from) =>
+                  guard(() => {
+                    if (from)
+                      openedScreens(
+                        `${from.source.table}:${from.source.recordId}`,
+                        `automation_rule:${rule}`,
+                        undefined,
+                        from,
+                      );
+                    openAutomationRules(rule);
+                    setLanding(document.body);
+                  })
               : undefined,
             returning: activityHistory.returning,
             onReturned: activityHistory.returned,
@@ -2790,6 +2818,7 @@ export function Shell({
     [
       guard,
       openedFromActivity,
+      openedScreens,
       activityHistory.returning,
       activityHistory.returned,
       hasRequestView,
@@ -3855,6 +3884,7 @@ export function Shell({
                   ? purchaseInitial.id
                   : undefined
               }
+              fromRule={purchaseInitial?.fromRule}
               onStockAlertUnavailable={setStockAlertUnavailable}
               onReturnToInbox={returnToStockAlertInbox}
               onHome={fromHome?.opened === "purchases" ? returnHome : undefined}
@@ -4424,14 +4454,23 @@ export function Shell({
               site={site}
               access={automation}
               initialRule={ruleOpening.rule}
-              onOpenRecord={({ record_table: kind, record_id: recordId }) => {
+              onOpenRecord={(
+                { record_table: kind, record_id: recordId },
+                rule,
+              ) => {
                 if (
-                  kind === "work_order" ||
-                  kind === "asset" ||
-                  kind === "location" ||
-                  kind === "pm"
+                  kind !== "work_order" &&
+                  kind !== "asset" &&
+                  kind !== "location" &&
+                  kind !== "pm"
                 )
-                  openTarget({ kind, id: recordId });
+                  return;
+                // Browser Back returns to the rule (#768).
+                openedScreens(
+                  `automation_rule:${rule}`,
+                  kind === "pm" ? "pms" : `${kind}:${recordId}`,
+                );
+                openTarget({ kind, id: recordId });
               }}
               online={sites.online}
               compact={layout === "compact"}

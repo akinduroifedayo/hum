@@ -29,6 +29,8 @@ export async function lockPurchasing(
 export interface RequestRow extends RecordFields {
   site_id: string;
   code: string;
+  /** The draft it was sent from; for one a rule suggested, the rule's run. */
+  operation_id: string | null;
   part_bin_id: string | null;
   line_kind: "stock" | "item" | "service";
   destination_work_order_id: string | null;

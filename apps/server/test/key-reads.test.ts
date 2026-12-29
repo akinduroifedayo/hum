@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  createRecord,
+  setAuditContext,
+  updateRecord,
+  withActor,
+} from "@hum/db";
 import {
   type AddAgentRequest,
   dayIn,
@@ -677,8 +682,19 @@ describe("every read a key is offered is open to it (#1467)", () => {
           },
         ],
       });
-    await withActor(data.h.pool, data.h.admin, (tx) =>
-      createRecord(tx, "automation_rule_run", {
+    const ran = await withActor(data.h.pool, data.h.admin, async (tx) => {
+      await setAuditContext(tx, {
+        source: {
+          kind: "automation_rule",
+          id: ruleIds.approved,
+          name: "approved",
+          by: {
+            personId: data.h.admin,
+            role: { role: "Admin", company: false },
+          },
+        },
+      });
+      return createRecord(tx, "automation_rule_run", {
         site_id: site.id,
         rule_id: ruleIds.approved,
         rule_version: 1,
@@ -686,9 +702,12 @@ describe("every read a key is offered is open to it (#1467)", () => {
         event: "work_order_created",
         record_table: "work_order",
         record_id: literal.id,
-        did: JSON.stringify([{ kind: "notify" }]),
-      }),
-    );
+        did: JSON.stringify([
+          { kind: "notify" },
+          { kind: "suggest_purchase", part_id: fixture.part.id, units: 4 },
+        ]),
+      });
+    });
 
     const { single, combined: many } = await heldPurchases(data);
     const makeAs =
@@ -739,6 +758,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
       measure: "backlog",
       report_id: report,
       rule_id: ruleIds.approved,
+      suggestion_id: ran.id,
       person_id: colleague,
       agent_id: agent.id,
       week_start: "2026-12-21",
@@ -1036,7 +1056,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
     );
     assert.deepEqual(
       did.runs.map((run: Answer) => [run.record_id, run.name, run.did]),
-      [[literal.id, "approved", "Notice raised"]],
+      [[literal.id, "approved", "Notice raised, Purchase request suggested"]],
     );
     for (const [who, site, error] of [
       [technician.key, data.site.id, "role_refused"],

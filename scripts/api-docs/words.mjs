@@ -249,6 +249,10 @@ export const PATH_WORDS = {
   ],
   "part-issues": ["The issue's id.", id],
   "stock-alerts": ["The alert's id.", id],
+  "purchase-suggestions": [
+    "The suggestion's id: the `record_id` of a `purchase_suggested` event.",
+    id,
+  ],
   vendors: ["The vendor's id.", id],
   "audit/exports": [
     "The export's id, from `GET /api/sites/{siteId}/audit/exports`.",
@@ -777,6 +781,9 @@ export const AREAS = {
     "GET /api/sites/:siteId/purchase-requests/:requestId": {
       is: "One purchase request and the details the key can read.",
     },
+    "GET /api/sites/:siteId/purchase-suggestions/:suggestionId": {
+      is: "The part and quantity an automation rule suggested asking for, with the request already submitted from it.",
+    },
     "GET /api/sites/:siteId/purchase-orders/receivable": {
       is: "Purchase orders with something left to receive.",
       query: {
@@ -1107,10 +1114,12 @@ export const EVENTS = {
     "The site's daily summary of work orders created from PMs.",
   home_default_changed:
     "A published Home layout was added, changed or withdrawn.",
-  meter_reading_recorded: "A meter reading was recorded.",
+  meter_reading_recorded:
+    "A meter reading was recorded. One held for review gives this once a supervisor accepts it, and nothing if they refuse it.",
   meter_reading_flagged:
     "A meter reading looks wrong and is waiting for a person.",
-  meter_reading_confirmed: "A meter reading was confirmed.",
+  meter_reading_confirmed:
+    "A meter reading counts: Hum didn't flag it when it was saved, or a person confirmed it or recorded a rollover or replacement for it. Each reading gives this once at most.",
   meter_reading_voided: "A meter reading was voided.",
   agent_added: "An agent was added.",
   agent_key_issued: "An agent was given a new key.",
@@ -1167,4 +1176,6 @@ export const EVENTS = {
   automation_rule_notice: "An automation rule told people about a record.",
   automation_rule_paused:
     "Hum paused an automation rule: it ran more than 100 times in an hour, or its author can no longer build rules at the site.",
+  purchase_suggested:
+    "An automation rule suggested a purchase request. Nothing is requested until a Storekeeper submits it.",
 };

@@ -6226,7 +6226,7 @@ Nothing else is in the list. What a rule never does isn’t shown greyed out. Ab
 - It counts what would have been raised, suggested or called, and does none of it: `Would have called Line board 6 times. Nothing was sent.`
 - If it can’t be worked out it says so, with `Try again`, and `Switch on` waits for it. `Save rule` doesn’t.
 
-**On the record.** What a rule did is an entry in Activity in the form *Integrations and four more writes (#1462)* gives an automatic source, with the words `Crew B assigned by rule “Line 3 breakdowns”`. Everyone who can open the record sees it. The rule’s name is a link for people who may build rules. A field a rule filled looks like any other field, anyone who may change it can, and the rule doesn’t put it back.
+**On the record.** What a rule did is an entry in Activity in the form *Integrations and four more writes (#1462)* gives an automatic source, with the words `Crew B assigned by rule “Line 3 breakdowns”`. Everyone who can open the record sees it. The rule’s name is a link for people who may build rules, and opens the rule. Browser Back returns to that name in Activity (*Going back*, #768). A field a rule filled looks like any other field, anyone who may change it can, and the rule doesn’t put it back.
 
 - **Work it raised** says so where a request’s origin would stand: `Raised by rule “Hot bearing on Line 3”, by Priya Nair`. Under it is the reading that started it: `Bearing temperature 94 °C, limit 90 °C, today 08:05`. It is To plan like any other.
 - **Matched again.** While that work order is open, further matches raise nothing. They are a line under that one: `Matched again at 97 °C, today 11:20`, the newest first. After three, `Show all 9`. The count and the newest line are read out together.
@@ -6255,7 +6255,7 @@ Nothing else is in the list. What a rule never does isn’t shown greyed out. Ab
 | Someone else changed the rule | `Priya Natarajan changed this rule at 09:20.` with `Show their version`. Nothing is overwritten |
 | Something it names is gone | In amber on the row and the field: `Crew B was archived. Choose another crew.` That action does nothing until then |
 | No connection | The rules can be read. `No connection. Changing automation rules needs a connection; the web keeps nothing on this computer.` |
-| No permission | `Automation rules` is absent from Settings. A page that is open turns to plain values |
+| No permission | `Automation rules` is absent from Settings. A page that is open turns to plain values. If the person can still read the page and unsaved words remain, show “Your changes weren’t saved. You can still copy them from here.” A change of order alone shows no note. If access to the site ends, show neither the page nor its words. (Ife, 2026-12-26) |
 | Long words | Names and sentences wrap, on the list and in the read-back |
 
 | Width | Automation rules |

@@ -343,6 +343,7 @@ test("on a server started normally, a rule switched on tells its person once, ab
     await planner("POST", `${base}/preview`, {
       event: input.event,
       conditions: input.conditions,
+      actions: input.actions,
     }),
   );
   await planner("POST", `${base}/${rule}/switch-on`, {

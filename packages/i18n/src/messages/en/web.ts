@@ -164,6 +164,7 @@ export const web = {
   "web.purchases.allStates": "All statuses",
   "web.purchases.shown": "{count} shown",
   "web.purchases.shownLoaded": "{count} in loaded results",
+  "web.purchases.openingSuggestion": "Opening the suggestion…",
   "web.purchases.chooseOrder": "Select a purchase order",
   "web.purchases.noOrders": "No purchase orders yet",
   "web.purchases.noRequests": "No purchase requests yet",
@@ -4734,6 +4735,7 @@ export const web = {
   "web.week-copy.weekCopy.changesDuring":
     "Changes during baseline {number} · {countText}",
   "web.week-copy.weekCopy.backlog": "Backlog",
+  "web.week-copy.weekCopy.byRule": "Automation rule · {name} · {at}",
   "web.week-copy.weekCopy.reasonLine": "Reason: {reason}",
   "web.week-copy.weekCopy.noChanges": "No changes since the lock.",
   "web.week-copy.weekCopy.changesFailed": "Couldn’t load schedule changes.",
@@ -11499,15 +11501,16 @@ export const web = {
     other: "{count} people. The first to decide settles it.",
   },
   "web.automationRules.title": "Automation rules",
-  "web.automationRules.intro":
-    "Hum follows these by itself at {site}. They tell people when something happens.",
+  "web.automationRules.introGaps":
+    "Hum follows these by itself at {site}. They fill gaps and tell people. They never overwrite what a person set.",
   "web.automationRules.list": "Rules, run from the top",
-  "web.automationRules.listHelp": "Every rule that matches runs.",
+  "web.automationRules.listOrder":
+    "Every rule that matches runs. If two fill the same field, the higher one does.",
   "web.automationRules.add": "Add rule",
   "web.automationRules.addFirst": "Add the first rule",
   "web.automationRules.none": "No automation rules yet",
-  "web.automationRules.noneHelp":
-    "A rule does a small job by itself. For example, tell Crew B about every breakdown on Line 3.",
+  "web.automationRules.noneExample":
+    "A rule does a small job by itself. For example, give every breakdown on Line 3 to Crew B.",
   "web.automationRules.loading": "Loading automation rules",
   "web.automationRules.loadFailed": "Couldn’t load the automation rules",
   "web.automationRules.loadOffline":
@@ -11580,6 +11583,7 @@ export const web = {
   "web.automationRules.whenHelp":
     "A change made by a rule, an import or a restore doesn’t start a rule.",
   "web.automationRules.event": "Event",
+  "web.automationRules.event.readingConfirmed": "A meter reading is confirmed",
   "web.automationRules.chooseEvent": "Choose an event",
   "web.automationRules.if": "If all of these match",
   "web.automationRules.every.time": "Every time this happens at this site",
@@ -11594,12 +11598,52 @@ export const web = {
   "web.automationRules.misfit":
     "This doesn’t fit the event. Remove it, or choose another event.",
   "web.automationRules.misfitFoot": "A condition doesn’t fit the event.",
+  "web.automationRules.misfitAction": "An action doesn’t fit the event.",
   "web.automationRules.then": "Then",
   "web.automationRules.addAction": "Add action",
   "web.automationRules.tell": "Tell people",
   "web.automationRules.tellHelp":
     "They are told as they have chosen in Notifications.",
-  "web.automationRules.removeTell": "Remove action: Tell people",
+  "web.automationRules.removeAction": "Remove action: {action}",
+  "web.automationRules.fill": "Fill in the lead, crew or sub-type",
+  "web.automationRules.fillHelp":
+    "Only when it is blank, on work that is To plan or Planned. Never on on-the-spot work.",
+  "web.automationRules.fill.lead": "Lead",
+  "web.automationRules.fill.crew": "Crew",
+  "web.automationRules.fill.subType": "Sub-type",
+  "web.automationRules.fill.none": "Leave as it is",
+  "web.automationRules.readiness": "Choose readiness checks",
+  "web.automationRules.readinessHelp": "It never marks one as met.",
+  "web.automationRules.checks": "Readiness checks",
+  "web.automationRules.checklist": "Use a checklist",
+  "web.automationRules.checklistHelp":
+    "Only while no result has been recorded.",
+  "web.automationRules.checklist.template": "Checklist",
+  "web.automationRules.checklist.hint": "Choose a checklist",
+  "web.automationRules.raise": "Raise a work order",
+  "web.automationRules.raiseHelp":
+    "It is raised on that asset, one open work order at a time. Priority comes from the priority table, and approval rules still apply.",
+  "web.automationRules.raise.title": "Title",
+  "web.automationRules.noTitle": "Give the work order a title.",
+  "web.automationRules.badTitle": "Use 200 characters or fewer.",
+  "web.automationRules.overlap.lead":
+    "Fills Lead on the same work as rule {number}. Rule {number} is higher, so its lead is used.",
+  "web.automationRules.overlap.crew":
+    "Fills Crew on the same work as rule {number}. Rule {number} is higher, so its crew is used.",
+  "web.automationRules.overlap.subType":
+    "Fills Sub-type on the same work as rule {number}. Rule {number} is higher, so its sub-type is used.",
+  "web.automationRules.overlap.readiness":
+    "Chooses the same readiness check as rule {number} on the same work. Rule {number} is higher, so it does it.",
+  "web.automationRules.overlap.checklist":
+    "Uses a checklist on the same work as rule {number}. Rule {number} is higher, so its checklist is used.",
+  "web.automationRules.purchase": "Suggest a purchase request",
+  "web.automationRules.purchaseHelp": "A person approves it.",
+  "web.automationRules.part": "Part",
+  "web.automationRules.choosePart": "Choose a part",
+  "web.automationRules.noPart": "Choose a part.",
+  "web.automationRules.quantity": "Quantity",
+  "web.automationRules.quantityHelp": "In stock units",
+  "web.automationRules.badQuantity": "Use a whole number of 1 or more.",
   "web.automationRules.roles": "Roles",
   "web.automationRules.crews": "Crews",
   "web.automationRules.people": "People",
@@ -11610,6 +11654,7 @@ export const web = {
   "web.automationRules.group.assets": "Assets",
   "web.automationRules.group.locations": "Locations",
   "web.automationRules.group.pms": "PMs",
+  "web.automationRules.group.readings": "Meter readings",
   "web.automationRules.kind.workType": "Work type",
   "web.automationRules.kind.subType": "Work sub-type",
   "web.automationRules.kind.priority": "Priority",
@@ -11622,6 +11667,18 @@ export const web = {
   "web.automationRules.kind.shift": "Shift",
   "web.automationRules.kind.raisedBy": "Raised by",
   "web.automationRules.kind.titleWords": "Words in the title",
+  "web.automationRules.kind.reading": "Reading",
+  "web.automationRules.readingHelp": "Only confirmed readings count.",
+  "web.automationRules.meter": "Meter or kind of meter",
+  "web.automationRules.meterOn": "{meter} on {asset}",
+  "web.automationRules.anyHours": "Any hours meter",
+  "web.automationRules.anyCounter": "Any counter",
+  "web.automationRules.is": "Over or under",
+  "web.automationRules.over": "is over",
+  "web.automationRules.under": "is under",
+  "web.automationRules.limit": "Limit",
+  "web.automationRules.badLimit": "Use numbers only, like 14,298.",
+  "web.automationRules.choose.meter": "Choose a meter, or a kind of meter.",
   "web.automationRules.choose.workType": "Choose a work type.",
   "web.automationRules.choose.subType": "Choose a sub-type.",
   "web.automationRules.choose.priority": "Choose a priority.",
@@ -11691,11 +11748,30 @@ export const web = {
   "web.automationRules.with.crew": "crew {name}",
   "web.automationRules.with.shift": "shift {name}",
   "web.automationRules.with.titleWords": "“{words}” in the title",
+  "web.automationRules.with.anyHours": "any hours meter",
+  "web.automationRules.with.anyCounter": "any counter",
+  "web.automationRules.with.over": "{name} over {limit}",
+  "web.automationRules.with.under": "{name} under {limit}",
   "web.automationRules.every": "every {role}",
-  "web.automationRules.sentence": "When {start}, tell {who}.",
-  "web.automationRules.sentenceRaisedBy":
-    "When {start}, raised by {name}, tell {who}.",
+  "web.automationRules.does.lead": "{name} as lead",
+  "web.automationRules.does.fill": "fill in {names}",
+  "web.automationRules.does.readiness": {
+    one: "choose the readiness check {checks}",
+    other: "choose the readiness checks {checks}",
+  },
+  "web.automationRules.does.checklist": "use the checklist {name}",
+  "web.automationRules.does.raise":
+    "raise the work order “{title}” with work type {type} and urgency {urgency}",
+  "web.automationRules.does.tell": "tell {who}",
+  "web.automationRules.sentenceDoes": "When {start}, {does}.",
+  "web.automationRules.sentenceDoesRaisedBy":
+    "When {start}, raised by {name}, {does}.",
+  "web.automationRules.does.asked": "{quantity} × {part}",
+  "web.automationRules.does.purchase": "suggest a purchase request for {asked}",
   "web.automationRules.unnamed": "something without a name",
+  "web.automationRules.plain": "{label}: {value}",
+  "web.automationRules.unsaved":
+    "Your changes weren’t saved. You can still copy them from here.",
   "web.automationRules.gone.crew": "{name} was archived. Choose another crew.",
   "web.automationRules.gone.shift":
     "{name} was archived. Choose another shift.",
@@ -11707,14 +11783,32 @@ export const web = {
     "{name} was removed. Choose another asset type.",
   "web.automationRules.gone.location":
     "{name} was removed. Choose another location.",
+  "web.automationRules.gone.part": "{name} was removed. Choose another part.",
   "web.automationRules.gone.person":
     "{name} has no access here any more. Choose someone else.",
+  "web.automationRules.gone.lead":
+    "{name} can’t lead work here any more. Choose another lead.",
+  "web.automationRules.gone.checklist":
+    "{name} was removed. Choose another checklist.",
+  "web.automationRules.gone.meter":
+    "{name} was removed, or its asset was retired. Choose another meter.",
+  "web.automationRules.gone.meterUnit":
+    "{name} counts in {unit} now. Choose it again, then check the limit.",
+  "web.automationRules.gone.hours":
+    "There is no hours meter here any more. Choose another meter.",
+  "web.automationRules.gone.counter":
+    "There is no counter in {unit} here any more. Choose another meter.",
   "web.automationRules.noName": "Give the rule a name.",
   "web.automationRules.badName": "Use 100 characters or fewer.",
   "web.automationRules.noEvent": "Choose an event.",
   "web.automationRules.noKind": "Choose a condition.",
   "web.automationRules.noAction": "Add at least one action.",
   "web.automationRules.noRecipient": "Choose who to tell.",
+  "web.automationRules.noFill": "Choose a lead, a crew or a sub-type.",
+  "web.automationRules.otherWorkType":
+    "This isn’t a sub-type of the rule’s work type. Choose another.",
+  "web.automationRules.noChecks": "Choose at least one check.",
+  "web.automationRules.noChecklist": "Choose a checklist.",
   "web.automationRules.notHere":
     "Something chosen here can’t be used any more. Choose again.",
   "web.automationRules.preview": "The last 30 days",
@@ -11723,6 +11817,11 @@ export const web = {
   "web.automationRules.preview.matched": {
     one: "Would have matched once",
     other: "Would have matched {count} times",
+  },
+  "web.automationRules.preview.suggested": {
+    one: "Would have suggested {count} purchase request. Nothing was requested.",
+    other:
+      "Would have suggested {count} purchase requests. Nothing was requested.",
   },
   "web.automationRules.preview.none":
     "Would not have matched anything. Check the conditions, or switch it on for what comes next.",
@@ -11737,10 +11836,36 @@ export const web = {
     other:
       "{count} more events can’t be judged. Hum didn’t record enough about them.",
   },
-  "web.automationRules.preview.judged":
-    "Judged on the records as they were then. Nobody was told.",
   "web.automationRules.preview.showAll": "Show all {count}",
   "web.automationRules.preview.showFewer": "Show fewer",
+  "web.automationRules.preview.judgedOnly":
+    "Judged on the records as they were then. Nobody was told, and nothing was changed.",
+  "web.automationRules.preview.nothingToFill": "Nothing to fill in",
+  "web.automationRules.preview.tells": "tells {who}",
+  "web.automationRules.preview.raised": {
+    one: "Would have raised at least {count} work order. None was raised.",
+    other: "Would have raised at least {count} work orders. None was raised.",
+  },
+  "web.automationRules.preview.raisedNone": "Would have raised no work order.",
+  "web.automationRules.preview.didRaise": "work order raised",
+  "web.automationRules.preview.didMatchAgain": "matched again",
+  "web.automationRules.preview.noAsset":
+    "no work order raised: there is no asset on this",
+  "web.automationRules.preview.assetRetired":
+    "no work order raised: its asset is retired",
+  "web.automationRules.preview.voided": "voided since",
+  "web.automationRules.raised.by": "Raised by rule “{rule}”, by {author}",
+  "web.automationRules.raised.reading":
+    "{meter} {value}, limit {limit}, {when}",
+  "web.automationRules.raised.readingOnly": "{meter} {value}, {when}",
+  "web.automationRules.raised.today": "today {time}",
+  "web.automationRules.raised.againAt": "Matched again at {value}, {when}",
+  "web.automationRules.raised.again": "Matched again, {when}",
+  "web.automationRules.raised.count": {
+    one: "Matched {count} more time. {newest}",
+    other: "Matched {count} more times. {newest}",
+  },
+  "web.automationRules.raised.newest": "The newest {count} are shown.",
   "web.automationRules.preview.failed": "Couldn’t work this out",
   "web.automationRules.preview.offline":
     "Connect to Hum to see how often it would have matched.",

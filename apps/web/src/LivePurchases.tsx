@@ -6,14 +6,17 @@ import {
   type PurchaseRequestRecord,
   parsePurchaseRequests,
   parsePurchaseResponse,
+  parsePurchaseSuggestion,
   parseStockAlert,
   purchaseCommand,
   purchaseJobLabel,
   purchaseQueueDetail,
   purchaseRequestsPath,
+  purchaseSuggestionPath,
   replenishmentRows,
   replenishmentWords,
   stockAlertPath,
+  suggestedByWords,
   purchaseCopy as w,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
@@ -48,6 +51,7 @@ import { purchaseReturnTarget } from "./purchase-return.ts";
 import {
   activeStockAlertId,
   activeStockAlertSuggestion,
+  byRule,
   initStockAlert,
   leaveStockAlert,
   openPurchaseRow,
@@ -162,6 +166,7 @@ export function LivePurchases({
   parts,
   jobs,
   stockAlert,
+  fromRule = false,
   onStockAlertUnavailable,
   onReturnToInbox,
   onHome,
@@ -178,6 +183,8 @@ export function LivePurchases({
   parts: PartsApi | undefined;
   jobs: WorkOrdersApi | undefined;
   stockAlert?: string | undefined;
+  /** That id is what an automation rule suggested, not an alert's. */
+  fromRule?: boolean | undefined;
   onStockAlertUnavailable?: (unavailable: boolean) => void;
   onReturnToInbox?: () => void;
   /** Back from the order Home opened, until another is opened here. */
@@ -210,21 +217,31 @@ export function LivePurchases({
   const stockAlertAbort = useRef<AbortController | null>(null);
   const activeAlert = activeStockAlertId(stockAlertState);
   const suggestion = activeStockAlertSuggestion(stockAlertState);
+  const [suggestionReads, readSuggestionAgain] = useState(0);
   function clearStockAlert() {
     stockAlertAbort.current?.abort();
     stockAlertAbort.current = null;
     setStockAlertState(leaveStockAlert());
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a refused submit reads the suggestion again.
   useEffect(() => {
     if (!activeAlert || !online || !prepare) return;
     const controller = new AbortController();
     stockAlertAbort.current = controller;
     void call(
-      stockAlertPath(site.id, activeAlert),
+      fromRule
+        ? purchaseSuggestionPath(site.id, activeAlert)
+        : stockAlertPath(site.id, activeAlert),
       { method: "GET", signal: controller.signal },
-      parseStockAlert,
+      (body) =>
+        fromRule ? parsePurchaseSuggestion(body) : parseStockAlert(body),
     ).then((result) => {
       if (controller.signal.aborted) return;
+      // Someone has submitted it already, so their request is what there is.
+      if (result.ok && byRule(result.value) && result.value.request_id) {
+        onOpenRequest?.(result.value.request_id);
+        return;
+      }
       setStockAlertState((current) =>
         resolveStockAlert(
           current,
@@ -235,7 +252,7 @@ export function LivePurchases({
       edit(result.ok ? "new" : null);
     });
     return () => controller.abort();
-  }, [activeAlert, online, prepare, site.id]);
+  }, [activeAlert, online, prepare, site.id, fromRule, suggestionReads]);
   const [selected, setSelected] = useState(initialId);
   const [open, setOpen] = useState(initialId !== undefined);
   const [reload, setReload] = useState(0);
@@ -1085,9 +1102,13 @@ export function LivePurchases({
             <div className="purchase-scroll">
               <section className="parts-detail-pane purchase-detail">
                 <p role="status">
-                  {alertUnavailable ? w.denied : replenishmentWords.loading()}
+                  {alertUnavailable
+                    ? w.denied
+                    : fromRule
+                      ? t("web.purchases.openingSuggestion")
+                      : replenishmentWords.loading()}
                 </p>
-                {!alertUnavailable && (
+                {!alertUnavailable && !fromRule && (
                   <div className="purchase-panel">
                     <PurchaseFacts
                       facts={replenishmentRows().map(([label]) => ({
@@ -1118,8 +1139,12 @@ export function LivePurchases({
             jobs={jobs}
             record={editor === "new" ? undefined : editor}
             before={editor === "new" ? undefined : (quote ?? undefined)}
-            suggestion={suggestion ?? undefined}
-            alertId={activeAlert}
+            {...(suggestion && byRule(suggestion)
+              ? {
+                  fromRule: suggestion,
+                  onRefused: () => readSuggestionAgain((n) => n + 1),
+                }
+              : { suggestion: suggestion ?? undefined, alertId: activeAlert })}
             offline={!online}
             onOpenRequest={onOpenRequest}
             onOpenJob={onOpenJob}
@@ -1229,6 +1254,9 @@ export function LivePurchases({
                   <span>
                     {site.name} · {w.version} {quote.version}
                   </span>
+                  {row.suggested_by && (
+                    <span>{suggestedByWords(row.suggested_by)}</span>
+                  )}
                 </PurchaseHead>
                 <PurchasePanel title={orders ? w.order : w.request}>
                   <PurchaseTerms

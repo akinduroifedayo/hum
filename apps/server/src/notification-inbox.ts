@@ -27,6 +27,7 @@ import {
   upgradeOrders,
 } from "./approval-notices.ts";
 import { approvalsFor } from "./approvals-waiting.ts";
+import { SUGGESTED_PART } from "./automation-purchase.ts";
 import { readSnapshot } from "./backlog.ts";
 import {
   canRead,
@@ -280,6 +281,8 @@ async function whatOf(
   } else if (kind === "automation_rule_notice") {
     params.rule = ruleNamed(p.rule_id);
     params.started_by = isNotificationKind(p.started_by) ? p.started_by : null;
+  } else if (kind === "purchase_suggested") {
+    params.rule = ruleNamed(p.rule_id);
   } else if (kind === "automation_rule_paused") {
     params.rule = ruleNamed(item.record_id);
     params.author = names.authors.get(String(p.author_id)) ?? null;
@@ -363,6 +366,7 @@ async function load(
               WHEN 'pm' THEN pm.code
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_code'
               WHEN 'part_stock_alert' THEN stock_part.code
+              WHEN 'automation_rule_run' THEN suggested_part.code
               WHEN 'purchase_order' THEN po.code
               WHEN 'purchase_request' THEN CASE
                 WHEN approval.payload ? 'held_amendment_id' THEN NULL
@@ -381,6 +385,7 @@ async function load(
               WHEN 'home_default' THEN hd.name
               WHEN 'automation_rule' THEN automation_rule.name
               WHEN 'part_stock_alert' THEN stock_part.name
+              WHEN 'automation_rule_run' THEN suggested_part.name
               WHEN 'report_run' THEN report_run.name
               WHEN 'purchase_order' THEN po_vendor.name
               WHEN 'purchase_request' THEN CASE
@@ -417,6 +422,7 @@ async function load(
      LEFT JOIN part_stock_alert stock_alert ON n.record_table = 'part_stock_alert' AND stock_alert.id = n.record_id
      LEFT JOIN part_stock_target stock_target ON stock_target.id = stock_alert.target_id AND stock_target.site_id = n.site_id
      LEFT JOIN part stock_part ON stock_part.id = stock_target.part_id
+     LEFT JOIN LATERAL (${SUGGESTED_PART}) suggested_part ON n.record_table = 'automation_rule_run'
      LEFT JOIN work_order w ON n.record_table = 'work_order' AND w.id = n.record_id
      LEFT JOIN equipment_flag f ON n.record_table = 'equipment_flag' AND f.id = n.record_id
      LEFT JOIN document d ON n.record_table = 'document' AND d.id = n.record_id

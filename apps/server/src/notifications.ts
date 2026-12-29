@@ -32,6 +32,7 @@ import {
   summaryCounts,
   toldNow,
 } from "./approval-notices.ts";
+import { readSuggestion } from "./automation-purchase.ts";
 import { canSeeDocumentUpdate } from "./documents.ts";
 import { crewMembers, peopleOn, readWorkPlan } from "./events.ts";
 import { publishedTo } from "./home-audience.ts";
@@ -305,6 +306,7 @@ const RECORD_TABLES: Record<NotificationEventRecord, string> = {
   home_default: "home_default",
   report_run: "report_run",
   automation_rule: "automation_rule",
+  automation_rule_run: "automation_rule_run",
 };
 
 function tableOf(table: string): string {
@@ -406,6 +408,13 @@ export async function canRead(
       return (
         !!rule && mayDo(heldAt(person, rule.site_id), "buildAutomationRules")
       );
+    }
+    case "automation_rule_run": {
+      // A run opens only as the purchase it suggested, for whoever prepares one.
+      const suggestion = await readSuggestion(db, recordId, personId);
+      if (!suggestion) return false;
+      const held = heldAt(person, suggestion.site_id);
+      return mayDo(held, "readSiteRecords") && mayDo(held, "preparePurchases");
     }
     case "home_default": {
       // A withdrawn one still reads to the people it was for: they are told.

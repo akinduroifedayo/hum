@@ -1,35 +1,43 @@
 import { t } from "@hum/i18n/web";
 import type { RulePreviewView } from "@hum/session";
-import { useEffect, useState } from "react";
-import type { AutomationRulesApi } from "../automation-rules-api.ts";
+import { useEffect, useRef, useState } from "react";
+import type {
+  AutomationRulesApi,
+  RulesRefused,
+} from "../automation-rules-api.ts";
 import {
   EXAMPLES,
   exampleText,
   previewTexts,
   type RuleDraft,
-  type RuleTrigger,
+  type RulePreviewAsk,
 } from "../automation-rules-model.ts";
 import { TryAgain } from "../shell/States.tsx";
 import { Warning } from "./RuleFields.tsx";
 
 /**
  * What the rule on screen would have matched. `key` is null unless the answer
- * shown is for exactly this event and these conditions.
+ * shown is for exactly this event, these conditions and these actions.
  */
 export function useRulePreview({
   api,
   site,
-  trigger,
+  ask,
   waiting,
+  onRefusal,
 }: {
   api: AutomationRulesApi;
   site: string;
   /** Null while part of it is missing. */
-  trigger: RuleTrigger | null;
+  ask: RulePreviewAsk | null;
   /** While words are typed, or with no connection. */
   waiting: boolean;
+  /** Told of every answer that wasn't a preview. */
+  onRefusal: (refusal: RulesRefused) => void;
 }) {
-  const wanted = trigger && JSON.stringify(trigger);
+  const refusal = useRef(onRefusal);
+  refusal.current = onRefusal;
+  const wanted = ask && JSON.stringify(ask);
   const [shown, setShown] = useState<{
     wanted: string;
     view: RulePreviewView;
@@ -44,11 +52,14 @@ export function useRulePreview({
     if (!wanted || waiting || answered || broke) return;
     const request = new AbortController();
     void api
-      .preview(site, JSON.parse(wanted) as RuleTrigger, request.signal)
+      .preview(site, JSON.parse(wanted) as RulePreviewAsk, request.signal)
       .then((answer) => {
         if (request.signal.aborted) return;
         if (answer.ok) setShown({ wanted, view: answer.value });
-        else setFailed(wanted);
+        else {
+          setFailed(wanted);
+          refusal.current(answer.error);
+        }
       });
     return () => request.abort();
   }, [api, site, wanted, waiting, answered, broke, round]);
@@ -82,7 +93,7 @@ export function RulePreviewPanel({
 }) {
   const [all, setAll] = useState(false);
   const texts =
-    view && !failed && !missing ? previewTexts(view, timeZone) : null;
+    view && !failed && !missing ? previewTexts(view, timeZone, draft) : null;
   const matches = texts && view ? view.matches : [];
   const progress =
     missing ??
@@ -98,17 +109,21 @@ export function RulePreviewPanel({
       aria-busy={working || undefined}
     >
       <h2>{t("web.automationRules.preview")}</h2>
-      <p className="automation-answer" role="status">
-        {failed
-          ? t("web.automationRules.preview.failed")
-          : (texts?.answer ?? t("web.automationRules.preview.waits"))}
-      </p>
+      <div className="automation-outcome" role="status">
+        <p className="automation-answer">
+          {failed
+            ? t("web.automationRules.preview.failed")
+            : (texts?.answer ?? t("web.automationRules.preview.waits"))}
+        </p>
+        {texts?.tooOften ? <Warning text={texts.tooOften} /> : null}
+      </div>
       {progress ? <p className="automation-quiet">{progress}</p> : null}
       {failed ? <TryAgain onClick={again} disabled={!online} /> : null}
       {texts ? (
         <>
+          {texts.raised ? <p>{texts.raised}</p> : null}
+          {texts.suggested ? <p>{texts.suggested}</p> : null}
           {texts.days ? <p>{texts.days}</p> : null}
-          {texts.tooOften ? <Warning text={texts.tooOften} /> : null}
           {matches.length > 0 ? (
             <ul>
               {(all ? matches : matches.slice(0, EXAMPLES)).map((match) => (
@@ -134,7 +149,7 @@ export function RulePreviewPanel({
           ) : null}
           {texts.unknown ? <p>{texts.unknown}</p> : null}
           <p className="automation-quiet">
-            {t("web.automationRules.preview.judged")}
+            {t("web.automationRules.preview.judgedOnly")}
           </p>
         </>
       ) : null}

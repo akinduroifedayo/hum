@@ -526,6 +526,11 @@ export function splitAtName(
   title: string,
   name: string,
 ): [before: string, quoted: string, after: string] | null {
+  const marked = title.lastIndexOf(`“${name}”`);
+  if (marked >= 0) {
+    const end = marked + name.length + 2;
+    return [title.slice(0, marked), title.slice(marked, end), title.slice(end)];
+  }
   const at = title.lastIndexOf(name);
   if (at < 0) return null;
   const from = at - (title.slice(0, at).match(/\S*$/)?.[0].length ?? 0);

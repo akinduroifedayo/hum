@@ -91,11 +91,15 @@ async function change(rule: string, over: Partial<AutomationRuleInput>) {
   );
 }
 async function switchOn(rule: string) {
-  const { version, event, conditions } = await now(rule);
+  const { version, event, conditions, actions } = await now(rule);
   const { key } = parseRulePreview(
     (
       await good(
-        ask("Planner", "POST", `${root()}/preview`, { event, conditions }),
+        ask("Planner", "POST", `${root()}/preview`, {
+          event,
+          conditions,
+          actions,
+        }),
       )
     ).body,
   );

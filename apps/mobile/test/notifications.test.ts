@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  countUnread,
   type NotificationView,
   notificationWhat,
   parseNotificationPage,
@@ -766,18 +767,23 @@ it("hides cached purchase alerts immediately when the current site loses purchas
   const work = row();
   const order = row({ id: "po", record_table: "purchase_order" });
   const request = row({ id: "pr", record_table: "purchase_request" });
+  const suggested = row({ id: "run", record_table: "automation_rule_run" });
   const saved = {
     siteId: "s1",
     savedAt: NOW,
-    rows: [work, order, request],
+    rows: [work, order, request, suggested],
     pendingRead: ["po"],
   };
-  assert.equal(visibleNotifications(saved, true), saved);
-  assert.deepEqual(visibleNotifications(saved, false), {
+  assert.equal(visibleNotifications(saved, true, true), saved);
+  assert.deepEqual(visibleNotifications(saved, false, false), {
     ...saved,
     rows: [work],
   });
-  assert.deepEqual(saved.rows, [work, order, request]);
+  // A Storekeeper who is now only a Manager: the badge counts what is left.
+  const manager = visibleNotifications(saved, true, false)?.rows ?? [];
+  assert.deepEqual(manager, [work, order, request]);
+  assert.equal(countUnread(saved.rows) - countUnread(manager), 1);
+  assert.deepEqual(saved.rows, [work, order, request, suggested]);
 });
 
 it("keeps the target comment on an order mention, and drops one that isn't a comment id", () => {

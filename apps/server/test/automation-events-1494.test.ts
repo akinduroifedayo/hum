@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { beforeEach, test } from "node:test";
-import { createRecord, setAuditContext, updateRecord } from "@hum/db";
+import {
+  type ActorTx,
+  createRecord,
+  setAuditContext,
+  updateRecord,
+} from "@hum/db";
 import {
   type AuditPage,
   type AutomationRuleInput,
@@ -20,6 +25,7 @@ import {
 import { runAutomationRules } from "../src/automation-engine.ts";
 import { sweepDueWork, wallInstant } from "../src/due-work.ts";
 import { emitEvent } from "../src/events.ts";
+import { parseMeterReading, recordMeterReading } from "../src/meters.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { insertWorkOrder } from "../src/work-orders.ts";
 import { approve, ask, good, reassign, reject } from "./approval-calls.ts";
@@ -79,8 +85,15 @@ const preview = async (
   who: Who = "Planner",
 ) =>
   parseRulePreview(
-    (await good(ask(who, "POST", `${root()}/preview`, { event, conditions })))
-      .body,
+    (
+      await good(
+        ask(who, "POST", `${root()}/preview`, {
+          event,
+          conditions,
+          actions: ruleFor(event).actions,
+        }),
+      )
+    ).body,
   );
 const last = ({ rules }: AutomationRulesView) =>
   rules.at(-1) ?? assert.fail("no rule");
@@ -314,10 +327,15 @@ test("a confirmed reading runs its rule once about its asset; a flagged or void 
     { kind: "asset", value: press },
   ]);
   assert.deepEqual(
-    seen.matches.map((m) => [m.record_table, m.record_id, m.title]),
+    seen.matches.map((m) => [
+      m.record_table,
+      m.record_id,
+      m.title,
+      m.reading?.value,
+    ]),
     [
-      ["asset", press, "Example Press"],
-      ["asset", press, "Example Press"],
+      ["asset", press, "Run hours", 40],
+      ["asset", press, "Run hours", 100],
     ],
   );
   const { body } = await good(ask("Planner", "GET", `${root()}/${rule}/runs`));
@@ -325,7 +343,7 @@ test("a confirmed reading runs its rule once about its asset; a flagged or void 
   assert.ok((await noticeFor(press)).includes("meter_reading_confirmed"));
 });
 
-test("a reading condition isn't one yet, and a reading takes no work order condition", async () => {
+test("a reading condition names a meter and its limit, and a reading takes no work order condition", async () => {
   for (const conditions of [
     [{ kind: "reading", value: 90 }],
     [{ kind: "work_type", value: "breakdown" }],
@@ -343,7 +361,31 @@ test("a reading condition isn't one yet, and a reading takes no work order condi
 
 test("an import, a quiet change such as a restore, and a rule's own change start no rule from any of these events", async () => {
   await approvalRule("Big jobs");
-  const reading = await take(200);
+  /** Takes a new meter's first reading, which is confirmed as it is saved. */
+  const readNew = async (tx: ActorTx) => {
+    const { id: on } = await createRecord(tx, "meter", {
+      site_id: site,
+      asset_id: press,
+      name: `Sample meter ${randomUUID()}`,
+      kind: "hours",
+      unit: "hr",
+    });
+    const reading = randomUUID();
+    const input = parseMeterReading(
+      reading,
+      {
+        meter_id: on,
+        value: 5,
+        source: "typed",
+        recorded_at: new Date().toISOString(),
+      },
+      null,
+    );
+    assert.ok(input);
+    const saved = await recordMeterReading(tx, site, input);
+    assert.ok(!("error" in saved), JSON.stringify(saved));
+    return reading;
+  };
   const rules = [
     await switchedOn("approval_waiting"),
     await switchedOn("meter_reading_confirmed"),
@@ -358,12 +400,7 @@ test("an import, a quiet change such as a restore, and a rule's own change start
         site,
         input() as Parameters<typeof insertWorkOrder>[3],
       );
-      await emitEvent(tx, {
-        kind: "meter_reading_confirmed",
-        siteId: site,
-        recordId: reading,
-      });
-      return order;
+      return { order, reading: await readNew(tx) };
     });
   const named = (kind: "import" | "automation_rule") => ({
     kind,
@@ -371,11 +408,17 @@ test("an import, a quiet change such as a restore, and a rule's own change start
     name: "Sample source",
     by: { personId: id("Planner"), role: null },
   });
-  const raised = async (order: string) =>
+  const raised = async ({
+    order,
+    reading,
+  }: {
+    order: string;
+    reading: string;
+  }) =>
     (
       await h.pool.query<{ kind: string }>(
         `SELECT kind FROM hum_event WHERE record_id = $1 AND kind = 'approval_waiting'
-           OR record_id = $2 AND kind = 'meter_reading_confirmed' AND caused_by_rule IS NOT NULL
+           OR record_id = $2 AND kind = 'meter_reading_confirmed'
          ORDER BY kind`,
         [order, reading],
       )
@@ -391,19 +434,22 @@ test("an import, a quiet change such as a restore, and a rule's own change start
     { quiet: true },
   ];
   // An import writes work without asking for approval, so these say it outright.
-  const order = await both({});
+  const first = await both({});
   assert.deepEqual(await ran(), [1, 1]);
-  const said = await raised(order);
+  const said = await raised(first);
+  assert.deepEqual(said, ["approval_waiting", "meter_reading_confirmed"]);
   for (const context of none) {
-    await writeAs(h.admin, async (tx) => {
+    const reading = await writeAs(id("Planner"), async (tx) => {
       await setAuditContext(tx, context);
-      for (const [kind, recordId] of [
-        ["approval_waiting", order],
-        ["meter_reading_confirmed", reading],
-      ] as const)
-        await emitEvent(tx, { kind, siteId: site, recordId });
+      await emitEvent(tx, {
+        kind: "approval_waiting",
+        siteId: site,
+        recordId: first.order,
+      });
+      return readNew(tx);
     });
-    assert.deepEqual(await raised(order), said);
+    assert.deepEqual(await raised(first), said);
+    assert.deepEqual(await raised({ order: reading, reading }), []);
     assert.deepEqual(await ran(), [1, 1], JSON.stringify(context));
   }
   const byRule = await both({ source: named("automation_rule") });
