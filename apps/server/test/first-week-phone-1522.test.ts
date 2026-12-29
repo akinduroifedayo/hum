@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { serve } from "@hono/node-server";
 import {
   createRecord,
   removeRecord,
@@ -12,6 +13,8 @@ import {
 import {
   type FirstWeek,
   type FirstWeekSuggestion,
+  type Session,
+  sampleSession,
   siteToday,
 } from "@hum/session";
 import { createAiGateway, createAiService, parseAiConfig } from "../src/ai.ts";
@@ -40,7 +43,8 @@ interface Api {
   ai(site: string): Promise<{ kind: string; value: AiNow }>;
 }
 interface Store {
-  state(): { list: FirstWeek | null };
+  state(): { list: FirstWeek | null; known: string | null; lastCount: unknown };
+  signedInAs(session: Session): void;
   suggestion: {
     current(): Shown | "waiting" | null;
     isOffAt(site: string): boolean;
@@ -131,6 +135,7 @@ describe("the first week on a phone, against Hum (#1522)", () => {
     signedIn: string,
     online = true,
     beforeSuggestion?: () => Promise<void>,
+    loopback?: string,
   ) {
     const lost: string[] = [];
     const shelf = firstWeekShelf((name): Files => {
@@ -152,7 +157,9 @@ describe("the first week on a phone, against Hum (#1522)", () => {
           ...callHeaders({}),
           ...(init.headers as Record<string, string>),
         };
-        const res = await app.request(url, { ...init, headers });
+        const res = loopback
+          ? await fetch(loopback + path, { ...init, headers })
+          : await app.request(url, { ...init, headers });
         if (path.endsWith("/suggestion")) answers++;
         return res;
       },
@@ -521,6 +528,84 @@ describe("the first week on a phone, against Hum (#1522)", () => {
       assert.equal(suggests(), enabled ? 2 : 1);
       assert.equal(asked.length, enabled ? 2 : 1);
       assert.equal(checks, 0);
+    });
+  }
+
+  for (const automatic of [false, true]) {
+    it(`verifies ownership over HTTP after a missing ${automatic ? "automatic" : "initial"} suggestion`, async (t) => {
+      const roles = (role: "Manager" | "Admin") =>
+        withActor(h.pool, "test:roles", async (tx) => {
+          await updateRecord(tx, "person", h.admin, { company_role: role });
+          const { rows } = await tx.client.query(
+            "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+            [site, h.admin],
+          );
+          await updateRecord(tx, "site_member", rows[0].id, { roles: [role] });
+        });
+      const statuses: number[] = [];
+      let demoted = false;
+      const listener = serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        async fetch(request) {
+          if (
+            !demoted &&
+            request.url.endsWith("/suggestion") &&
+            request.headers.has("x-hum-automatic-read") === automatic
+          ) {
+            await roles("Manager");
+            demoted = true;
+          }
+          const result = await app.fetch(request);
+          statuses.push(result.status);
+          return result;
+        },
+      });
+      await new Promise((done) => listener.once("listening", done));
+      t.after(() => listener.close());
+      const { port } = listener.address() as AddressInfo;
+      const signedIn = await token();
+      const phone = open(signedIn, true, undefined, `http://127.0.0.1:${port}`);
+      const admin = {
+        ...sampleSession,
+        companyRole: "Admin" as const,
+        sites: sampleSession.sites.map((each) => ({ ...each, id: site })),
+      };
+      const { store } = phone;
+      store.signedInAs(admin);
+      store.askHumRead(site, true);
+      if (automatic) {
+        await phone.words();
+        phone.sawChange();
+      }
+      await until(
+        "the phone rechecks the list without a session refresh",
+        () => demoted && store.state().list === null,
+      );
+      assert.deepEqual(
+        statuses,
+        automatic ? [200, 200, 200, 404, 404] : [200, 404, 404],
+      );
+      assert.deepEqual(calls.slice(-2), [
+        "POST /api/first-week/suggestion",
+        "GET /api/first-week",
+      ]);
+      assert.equal(store.state().known, null);
+      assert.equal(store.state().lastCount, null);
+      assert.equal(store.askHumAt(site), false);
+      assert.equal(store.suggestion.current(), null);
+      assert.ok(!kept());
+      const cold = open(signedIn, false);
+      assert.equal(cold.store.state().list, null);
+      assert.equal(cold.store.askHumAt(site), false);
+      cold.store.close();
+      await roles("Admin");
+      // Both changes happened between two identical session snapshots.
+      store.signedInAs({ ...admin });
+      await phone.words();
+      assert.equal(store.state().list?.site_id, site);
+      assert.deepEqual(marks, automatic ? [false, true, true] : [false, true]);
+      assert.deepEqual(phone.lost, []);
     });
   }
 

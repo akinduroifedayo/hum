@@ -171,6 +171,11 @@ export function firstWeekStore({
   let missed: Waiting | null = null;
   /** Hum said this person has no list, so there is nothing to ask. */
   let none = false;
+  /** A missing suggestion needs the list itself to confirm ownership. */
+  let verifyOwner = false;
+  let ownerScope = 0;
+  /** Access may be given back before the next session snapshot. */
+  let revoked = false;
   /** Only this read can identify the list for a report seen while it runs. */
   let firstRead: {
     reports: Map<string, string | null>;
@@ -196,6 +201,14 @@ export function firstWeekStore({
     ask: api.suggest,
     now,
     refused: (error) => {
+      if (closed || !saved.signedIn()) return;
+      if (error === "not_found" || error === "forbidden") {
+        // Keep this visit's asked subjects. A valid list must not retry the
+        // same missing suggestion.
+        verifyOwner = true;
+        ask();
+        return;
+      }
       if (!isLost(error)) return;
       loseAi();
       onLost(error);
@@ -252,7 +265,7 @@ export function firstWeekStore({
     });
   };
   const setAskHum = (site: string | null) => {
-    if (site === askHum) return;
+    if (site === askHum || (site !== null && none)) return;
     askHum = site;
     saved.saveAskHum(site);
     show();
@@ -315,6 +328,9 @@ export function firstWeekStore({
 
   /** Reads the list. True once it is Hum's own now. */
   async function readList(): Promise<boolean> {
+    const verifying = verifyOwner;
+    const scope = ownerScope;
+    verifyOwner = false;
     const asked = missed;
     missed = null;
     wanted = false;
@@ -329,6 +345,7 @@ export function firstWeekStore({
     const early = firstRead;
     firstRead = null;
     if (closed || !saved.signedIn()) return false;
+    if (verifying && scope !== ownerScope) return wanted;
     if (answer.kind === "ok") {
       const { done, skipped } = firstWeekProgress(answer.value.steps);
       failed = false;
@@ -367,6 +384,7 @@ export function firstWeekStore({
     if (answer.kind === "refused" && answer.error.error === "not_found") {
       failed = false;
       none = true;
+      revoked = verifying;
       needsSettings = null;
       setKept(null);
       setKnown(null);
@@ -547,7 +565,9 @@ export function firstWeekStore({
     signedInAs(session) {
       const was = access;
       access = accessOf(session);
-      if (access === was) return;
+      if (access === was && !revoked) return;
+      ownerScope++;
+      verifyOwner = false;
       if (was !== null) writing.accessChanged();
       const sites = session.sites.filter(({ code }) =>
         isAdminAt(session, code),
@@ -566,7 +586,8 @@ export function firstWeekStore({
         recheckAgain();
       }
       show();
-      if (was === null || !(none || lost)) return;
+      if ((was === null && !revoked) || !(none || lost)) return;
+      revoked = false;
       none = false;
       tried.clear();
       ask();
@@ -599,6 +620,8 @@ export function firstWeekStore({
     siteOpened(site) {
       if (site !== openSite) {
         openSite = site;
+        ownerScope++;
+        verifyOwner = false;
         outdateSettings();
         recheckAgain();
       }

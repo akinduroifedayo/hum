@@ -113,6 +113,20 @@ function world() {
 }
 
 describe("Ask Hum's sheet and restore strip", () => {
+  it("ends only the first week's conversation when the list disappears", async () => {
+    for (const minimized of [false, true]) {
+      const { asked, session, place } = world();
+      await asked(askWholeSite("first_week"), firstWeekQuestions.pms_off);
+      if (minimized) session.leave();
+      session.endFirstWeek();
+      await settled();
+      assert.equal(place(), null);
+      await asked(askWholeSite("backlog"), "show jobs");
+      session.endFirstWeek();
+      assert.equal(place(), "sheet");
+    }
+  });
+
   it("minimizes to its checked context and restores the thread in one tap", async () => {
     const { asked, session, read, place } = world();
     await asked(askWholeSite("backlog"), "show jobs");

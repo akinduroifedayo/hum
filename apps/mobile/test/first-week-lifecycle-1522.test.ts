@@ -320,7 +320,7 @@ describe("AI settings reads at the same Hum (#1522)", () => {
   });
 });
 
-describe("a suggestion refused because the session is over (#1522)", () => {
+describe("a refused suggestion and the phone’s access (#1522)", () => {
   /** Hum's own HTTP answers, through the phone's own calls. */
   async function refusedWith(status: number, body: unknown) {
     const server = hum(onPms());
@@ -341,12 +341,13 @@ describe("a suggestion refused because the session is over (#1522)", () => {
     app.store.inFront(TODAY);
     await settle();
     assert.deepEqual(calls, ["/api/first-week/suggestion"]);
+    const firstReply = reply;
     return {
       server,
       app,
       calls,
       answer: async () => {
-        reply(new Response(JSON.stringify(body), { status }));
+        firstReply(new Response(JSON.stringify(body), { status }));
         await settle();
       },
     };
@@ -380,6 +381,85 @@ describe("a suggestion refused because the session is over (#1522)", () => {
       assert.equal(calls.length, 1);
     });
   }
+
+  it("checks the list once per missing suggestion, without trying the AI again", async () => {
+    const server = hum(onPms());
+    server.holdAsks = true;
+    const app = open(server);
+    const { store } = app;
+    store.siteOpened(SITE);
+    store.askHumRead(SITE, true);
+    store.inFront(TODAY);
+    await settle();
+    for (const [index, error] of [
+      "not_found",
+      "forbidden",
+      "not_found",
+    ].entries()) {
+      if (index) await app.bring(["asset"]);
+      const reads = server.reads();
+      const request = server.asks[index];
+      assert.ok(request);
+      assert.equal(request.automatic, index > 0);
+      await request.answer({ kind: "refused", error: { error } });
+      mock.timers.tick(60000);
+      await app.sync();
+      assert.equal(server.reads(), reads + 1);
+      assert.equal(server.asks.length, index + 1);
+      assert.ok(store.state().list);
+      assert.ok(store.askHumAt(SITE));
+      assert.deepEqual(app.lost, []);
+    }
+  });
+
+  it("does not publish an ownership check after switching sites", async () => {
+    const { app, server, answer } = await refusedWith(404, {
+      error: "not_found",
+    });
+    const hold = Promise.withResolvers<void>();
+    server.readGate = hold.promise;
+    server.list = null;
+    await answer();
+    assert.equal(server.reads(), 2);
+    app.store.siteOpened(OTHER_SITE);
+    app.store.askHumRead(OTHER_SITE, true);
+    hold.resolve();
+    await settle();
+    assert.ok(app.store.askHumAt(OTHER_SITE));
+    assert.ok(app.store.state().list);
+    assert.deepEqual(app.lost, []);
+  });
+
+  it("ignores a missing suggestion after sign-out or an install change", async () => {
+    for (const restore of [false, true]) {
+      const { app, server, answer } = await refusedWith(404, {
+        error: "not_found",
+      });
+      if (restore) {
+        server.list = onPms({ install: OTHER_INSTALL });
+        app.store.refresh();
+        await settle();
+        app.store.aiRead(ON);
+      } else app.files.shelf.forgetList(SERVER, "p-ana");
+      const reads = server.reads();
+      await answer();
+      assert.equal(server.reads(), reads);
+      assert.deepEqual(app.lost, []);
+    }
+  });
+
+  it("keeps the offline checklist if the ownership check cannot connect", async () => {
+    const { app, server, answer } = await refusedWith(404, {
+      error: "not_found",
+    });
+    server.fail.read = "no-connection";
+    await answer();
+    assert.equal(app.store.state().failed, true);
+    const cold = open(server, { files: app.files, online: false });
+    assert.deepEqual(cold.store.state().list, onPms());
+    assert.equal(cold.store.askHumAt(SITE), true);
+    assert.equal(cold.store.suggestion.current(), null);
+  });
 
   it("says nothing for an ask that was already over", async () => {
     const overs: ((app: ReturnType<typeof open>) => void)[] = [
