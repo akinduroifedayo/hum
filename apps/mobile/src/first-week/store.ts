@@ -13,6 +13,12 @@ import type {
   SavedList,
   Waiting,
 } from "./saved.ts";
+import {
+  type AiNow,
+  type FirstWeekWriting,
+  firstWeekWriting,
+  suggestionSubject,
+} from "./suggestion.ts";
 import { countsIn, type Pulled } from "./sync.ts";
 
 /**
@@ -45,6 +51,8 @@ export interface Front {
 
 export interface FirstWeekStore {
   state(): FirstWeekState;
+  /** Has its own listeners, so its changes redraw nothing else. */
+  suggestion: FirstWeekWriting;
   subscribe(listener: () => void): () => void;
   setOnline(online: boolean): void;
   /** Whose roles and sites these are, now and at each change. */
@@ -56,6 +64,15 @@ export interface FirstWeekStore {
   /** Reads the list again, unless this person has none. */
   refresh(): void;
   inFront(front: Front | null): void;
+  siteOpened(site: string): void;
+  /** The app came back from the background. */
+  returned(): void;
+  /** What AI settings say, read or changed on this phone. */
+  aiRead(now: AiNow): void;
+  /** What Hum said of Ask Hum itself at `site`. */
+  askHumRead(site: string, on: boolean): void;
+  /** Ask Hum was on at `site` when this phone last heard. */
+  askHumAt(site: string): boolean;
   skip(step: FirstWeekStep, skipped: boolean): void;
   setHidden(hidden: boolean): void;
   /** Home opened or was left. A finished list shows there once. */
@@ -143,6 +160,9 @@ export function firstWeekStore({
   let known = saved.known();
   let online = false;
   let failed = false;
+  /** The list was read in this run, since the last time offline. */
+  let fresh = false;
+  let openSite: string | null = null;
   /** Hum is to be read as soon as it can be. */
   let wanted = false;
   /** What was tried and must stay. It lets the others go first. */
@@ -151,12 +171,14 @@ export function firstWeekStore({
   let missed: Waiting | null = null;
   /** Hum said this person has no list, so there is nothing to ask. */
   let none = false;
-  let reading = false;
   /** Only this read can identify the list for a report seen while it runs. */
   let firstRead: {
     reports: Map<string, string | null>;
     synced: Set<string>;
   } | null = null;
+  let reading: ReturnType<FirstWeekApi["read"]> | null = null;
+  /** A restored list needs its own site's AI settings before we can ask. */
+  let needsSettings: string | null = null;
   /** The list went out of view during this read. */
   let left = false;
   /** The sites where what a step counts changed since the last read. */
@@ -170,6 +192,19 @@ export function firstWeekStore({
   let finishing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
+  const writing = firstWeekWriting({
+    ask: api.suggest,
+    now,
+    refused: (error) => {
+      if (!isLost(error)) return;
+      loseAi();
+      onLost(error);
+    },
+    saved,
+  });
+  let askHum = saved.askHum();
+  /** The list is in front of the person, or only the site sheet is over it. */
+  let visiting = false;
 
   const read = (): FirstWeekState => {
     const list =
@@ -184,7 +219,7 @@ export function firstWeekStore({
       onHome:
         list !== null && !list.hidden && (finishing || !list.completion_seen),
       known,
-      retrying: failed && reading,
+      retrying: failed && reading !== null,
     };
   };
   const setKnown = (site: string | null) => {
@@ -193,6 +228,41 @@ export function firstWeekStore({
     saved.saveKnown(site);
   };
   let state = read();
+  const inFrontNow = () =>
+    front?.site === state.list?.site_id &&
+    (front?.place === "page" || (front?.place === "today" && state.onHome));
+  const suggest = () => {
+    const { list } = state;
+    const theirs =
+      list !== null &&
+      !list.hidden &&
+      adminAt(list.site_id) &&
+      (openSite === null || openSite === list.site_id);
+    const old = !online || failed;
+    writing.follow(theirs ? suggestionSubject(list) : null, {
+      old,
+      ready:
+        !old &&
+        inFrontNow() &&
+        fresh &&
+        needsSettings === null &&
+        !running &&
+        !wanted &&
+        queue.length === 0,
+    });
+  };
+  const setAskHum = (site: string | null) => {
+    if (site === askHum) return;
+    askHum = site;
+    saved.saveAskHum(site);
+    show();
+  };
+  /** Nothing the AI says about this list is theirs to read now. */
+  const loseAi = () => {
+    outdateSettings();
+    writing.drop();
+    setAskHum(null);
+  };
   const show = () => {
     if (closed) return;
     state = read();
@@ -202,6 +272,7 @@ export function firstWeekStore({
       setKnown(shows ? site_id : null);
       state = { ...state, known };
     }
+    suggest();
     for (const listener of listeners) listener();
   };
 
@@ -250,16 +321,28 @@ export function firstWeekStore({
     left = false;
     changed.clear();
     if (!kept) firstRead = { reports: new Map(), synced: new Set() };
-    reading = true;
+    writing.readStarts();
+    reading = api.read();
     if (failed) show();
-    const answer = await api.read();
-    reading = false;
+    const answer = await reading;
+    reading = null;
     const early = firstRead;
     firstRead = null;
     if (closed || !saved.signedIn()) return false;
     if (answer.kind === "ok") {
       const { done, skipped } = firstWeekProgress(answer.value.steps);
       failed = false;
+      fresh = true;
+      // Another Hum's AI is not this one's.
+      if (kept && kept.list.install !== answer.value.install) {
+        loseAi();
+        needsSettings = answer.value.site_id;
+        void recheckOff();
+      } else if (needsSettings !== null && rechecks === 0) {
+        // Retry an unanswered settings read with the next fresh list.
+        void recheckOff();
+      }
+      writing.read(suggestionSubject(answer.value));
       setKept({
         list: answer.value,
         readAt: now(),
@@ -284,13 +367,17 @@ export function firstWeekStore({
     if (answer.kind === "refused" && answer.error.error === "not_found") {
       failed = false;
       none = true;
+      needsSettings = null;
       setKept(null);
       setKnown(null);
+      loseAi();
       return false;
     }
     failed = online || kept !== null;
-    if (answer.kind === "refused" && isLost(answer.error.error))
+    if (answer.kind === "refused" && isLost(answer.error.error)) {
+      loseAi();
       onLost(answer.error.error);
+    }
     return false;
   }
 
@@ -327,6 +414,7 @@ export function firstWeekStore({
     }
     if (error !== null && isLost(error)) {
       wanted = false;
+      loseAi();
       onLost(error);
       return false;
     }
@@ -368,6 +456,48 @@ export function firstWeekStore({
     void run();
   };
 
+  /** What was asked of AI settings and what changed what they say, in order. */
+  let settingsAt = 0;
+  /** An answer asked for before this is out of date. */
+  let settingsFrom = 0;
+  const outdateSettings = () => {
+    settingsAt += 1;
+    settingsFrom = settingsAt;
+  };
+  const takeSettings = ({ site, suggestions, askHum }: AiNow) => {
+    if (needsSettings === site) needsSettings = null;
+    writing.setOff(site, !suggestions);
+    setAskHum(askHum ? site : null);
+  };
+  const aiRead = (now: AiNow) => {
+    if (closed || now.site !== openSite) return;
+    outdateSettings();
+    takeSettings(now);
+  };
+  let rechecks = 0;
+  /** Someone may have switched it on elsewhere. Only AI settings can say so. */
+  const recheckOff = async () => {
+    const site = openSite;
+    if (!online || site === null || !adminAt(site)) return;
+    if (needsSettings !== site && !writing.isOffAt(site)) return;
+    settingsAt += 1;
+    const asked = settingsAt;
+    rechecks += 1;
+    const answer = await api.ai(site);
+    // Let the list identify the install before publishing either switch.
+    if (reading) await reading;
+    rechecks -= 1;
+    if (closed || asked < settingsFrom || site !== openSite) return;
+    if (answer.kind !== "ok" || answer.value.site !== site) return;
+    settingsFrom = asked;
+    takeSettings(answer.value);
+    suggest();
+  };
+  /** Replace an outdated read or resume a restore when access returns. */
+  const recheckAgain = () => {
+    if (rechecks > 0 || needsSettings !== null) void recheckOff();
+  };
+
   /** Pins a choice to the list in front of the person, for good. */
   const choose = (choice: Choice) => {
     if (!kept) return;
@@ -394,6 +524,7 @@ export function firstWeekStore({
 
   return {
     state: () => state,
+    suggestion: writing,
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -404,6 +535,7 @@ export function firstWeekStore({
       if (next === online) return;
       online = next;
       if (!online) {
+        fresh = false;
         if (!kept) failed = false;
         clearTimeout(timer);
       }
@@ -416,6 +548,7 @@ export function firstWeekStore({
       const was = access;
       access = accessOf(session);
       if (access === was) return;
+      if (was !== null) writing.accessChanged();
       const sites = session.sites.filter(({ code }) =>
         isAdminAt(session, code),
       );
@@ -425,7 +558,13 @@ export function firstWeekStore({
           if (!adminAt(site)) firstRead.reports.delete(site);
       const listed = kept?.list.site_id ?? known;
       const lost = listed !== null && !adminAt(listed);
-      if (lost) setKnown(null);
+      if (lost) {
+        setKnown(null);
+        loseAi();
+      } else if (was !== null) {
+        outdateSettings();
+        recheckAgain();
+      }
       show();
       if (was === null || !(none || lost)) return;
       none = false;
@@ -433,7 +572,12 @@ export function firstWeekStore({
       ask();
     },
     pulled(pulled) {
-      for (const each of pulled) if (countsIn(each)) changed.add(each.site);
+      for (const each of pulled) {
+        if (!countsIn(each)) continue;
+        changed.add(each.site);
+        if (!kept || kept.list.site_id === each.site)
+          writing.changed(inFrontNow());
+      }
     },
     synced() {
       if (!inView()) return;
@@ -443,11 +587,37 @@ export function firstWeekStore({
     refresh: ask,
     inFront(next) {
       if (next?.place === front?.place && next?.site === front?.site) return;
+      const elsewhere = !visiting || next?.site !== front?.site;
       front = next;
+      if (next?.place !== "sheet")
+        visiting = next?.place === "today" || next?.place === "page";
+      if (visiting && elsewhere) writing.visit("opened");
       if (!next) left = true;
       // A read already on its way answers for someone who stayed.
       else if (inView() && (!reading || left)) ask();
     },
+    siteOpened(site) {
+      if (site !== openSite) {
+        openSite = site;
+        outdateSettings();
+        recheckAgain();
+      }
+      writing.openedAt(site);
+      if (askHum !== site) setAskHum(null);
+      suggest();
+    },
+    returned() {
+      if (visiting) writing.visit("returned");
+      ask();
+      void recheckOff();
+    },
+    aiRead,
+    askHumRead(site, on) {
+      if (site !== openSite) return;
+      if (on) setAskHum(site);
+      else if (askHum === site) setAskHum(null);
+    },
+    askHumAt: (site) => askHum === site,
     skip(step, skipped) {
       choose({ kind: "step", step, skipped });
     },
@@ -471,6 +641,7 @@ export function firstWeekStore({
     },
     close() {
       closed = true;
+      writing.close();
       clearTimeout(timer);
       listeners.clear();
     },

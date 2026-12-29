@@ -7,6 +7,7 @@ import {
   crewHomeView,
   currentSite,
   type FirstWeekStep,
+  firstWeekProgress,
   flagsScope,
   humMarkTiles,
   type LabelRecord,
@@ -90,6 +91,7 @@ import {
   askScopeHere,
   askWholeSite,
   CITED_WAIT_MS,
+  sameAskScope,
 } from "../ask/session.ts";
 import { OptionSheet } from "../asset-types/ui";
 import type { RecordPick } from "../audit/model.ts";
@@ -100,16 +102,19 @@ import type { BacklogChangeStore } from "../backlog/change-store.ts";
 import type { BacklogStore } from "../backlog/store.ts";
 import { FirstWeekCard } from "../first-week/FirstWeekCard";
 import { FirstWeekPage } from "../first-week/FirstWeekPage";
+import type { Suggested } from "../first-week/FirstWeekSuggestion";
 import { WaitingCard } from "../first-week/FirstWeekWaiting";
 import { firstWeekView, waitingFor } from "../first-week/model.ts";
 import {
   afterTab,
   type FirstWeekPlace,
+  openSource,
   openStep,
   type ReadyWork,
 } from "../first-week/place.ts";
 import { reportInFront } from "../first-week/report.ts";
 import { type FirstWeekStore, firstWeekSite } from "../first-week/store.ts";
+import { stillFits } from "../first-week/suggestion.ts";
 import { useFirstWeekState } from "../first-week/useFirstWeek.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
 import { flagCopy } from "../flags/copy.ts";
@@ -1476,6 +1481,12 @@ function Frame({
   const [firstWeekIn, setFirstWeekIn] = useState<FirstWeekPlace | null>(null);
   const firstWeekState = useFirstWeekState(firstWeek?.store ?? null);
   const [readyWork, setReadyWork] = useState<ReadyWork | null>(null);
+  /** The asset a link on another page opened, and that page's name. */
+  const [linkedAsset, setLinkedAsset] = useState<{
+    siteId: string;
+    id: string;
+    back: string;
+  } | null>(null);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1933,6 +1944,7 @@ function Frame({
     }
     setFirstWeekIn((was) => afterTab(was, id));
     setReadyWork(null);
+    setLinkedAsset(null);
     setTab(id);
     setListScrolled(false);
     setLater(null);
@@ -1947,10 +1959,9 @@ function Frame({
   const fromHome = backToHome(homeLeft, site.id, tab);
   const leftPage =
     firstWeekIn?.siteId === site.id && firstWeekIn.away ? firstWeekIn : null;
-  useBack(
-    () => selectTab(leftPage?.from ?? (fromHome ? "home" : "more")),
-    leftPage !== null || fromHome || layout.more.includes(tab),
-  );
+  const leaveTab = () =>
+    selectTab(leftPage?.from ?? (fromHome ? "home" : "more"));
+  useBack(leaveTab, leftPage !== null || fromHome || layout.more.includes(tab));
 
   const approvalPage =
     tab === "inbox" && inboxList === "approvals" && !fetching;
@@ -2458,6 +2469,10 @@ function Frame({
   const shownPm = [...(pmList ?? []), ...(pms?.routes ?? [])].find(
     (node) => node.pm.id === pmShown,
   )?.pm;
+  const weekSite = firstWeekSite(firstWeekState, session);
+  const weekHere = weekSite?.id === site.id;
+  const firstWeekOpen =
+    weekHere && firstWeekIn?.siteId === site.id && !firstWeekIn.away;
   const pageScope = askScopeHere({
     order: openOrderId,
     pmAsset: shownPm?.asset_id,
@@ -2474,9 +2489,11 @@ function Frame({
     asset: tab === "assets" ? (assets.asset?.id ?? null) : null,
   });
   const askHere =
-    insightJobs && pageScope.source === "home"
-      ? askWholeSite("backlog", insightJobs.jobs.dates)
-      : pageScope;
+    firstWeekOpen && openOrderId === null && pmTrail.length === 0 && !reportOpen
+      ? askWholeSite("first_week")
+      : insightJobs && pageScope.source === "home"
+        ? askWholeSite("backlog", insightJobs.jobs.dates)
+        : pageScope;
   useAskPage(
     ask,
     askHere,
@@ -2527,12 +2544,14 @@ function Frame({
           ? complianceCopy.title
           : backlogOpen
             ? backlogCopy.title
-            : insightJobs
-              ? t("mobile.home.m5.insight.title")
-              : visibleMyRequests
-                ? myRequestsTitle
-                : ((tab === "assets" ? assets.asset?.code : null) ??
-                  tabLabels[tab]);
+            : firstWeekOpen
+              ? t("mobile.firstWeek.title")
+              : insightJobs
+                ? t("mobile.home.m5.insight.title")
+                : visibleMyRequests
+                  ? myRequestsTitle
+                  : ((tab === "assets" ? assets.asset?.code : null) ??
+                    tabLabels[tab]);
   // Over another order, Back still goes where that order's Back went.
   const openCited = (id: string) =>
     setWorkOrderOpen(
@@ -2556,12 +2575,18 @@ function Frame({
                 : null
             }
             chartNote={chartNote}
+            step={
+              firstWeekState?.list
+                ? firstWeekProgress(firstWeekState.list.steps).next
+                : null
+            }
             timeZone={site.time_zone}
             hasOrder={(id) =>
               workOrders?.orders.some((order) => order.id === id) ?? false
             }
             onFetchOrder={onRetrySync}
             onOpenOrder={openCited}
+            onOpenSource={(source) => suggested?.onOpen(source)}
             onReviewDraft={(review) =>
               setWorkOrderOpen({
                 kind: "new",
@@ -2613,6 +2638,19 @@ function Frame({
         ask.session.start(askWholeSite("backlog", dates));
       }
     : undefined;
+  /** Back to the conversation about the list, or a new one. */
+  const askFirstWeek = () => {
+    if (!ask) return;
+    const about = askWholeSite("first_week");
+    const { state } = ask;
+    if (
+      state.kind !== "closed" &&
+      (state.kind !== "ready" || sameAskScope(state.scope, about))
+    )
+      return ask.session.restore();
+    ask.setTyped("");
+    ask.session.start(about);
+  };
   // Always a new conversation, so one chart never shows another's answers.
   const askChart = ask
     ? (asked: AskedChart) => {
@@ -3070,42 +3108,45 @@ function Frame({
         ) : null}
       </SheetSection>
     ) : null;
-  const weekSite = firstWeekSite(firstWeekState, session);
-  const weekHere = weekSite?.id === site.id;
   const weekView =
     firstWeek && weekSite && firstWeekState
       ? firstWeekView(firstWeekState, weekSite.time_zone, Date.now())
       : null;
   const weekWaiting =
     weekSite && firstWeekState ? waitingFor(firstWeekState) : null;
-  const firstWeekOpen =
-    weekHere && firstWeekIn?.siteId === site.id && !firstWeekIn.away;
   const openFirstWeek = () => {
     if (!weekSite || (!weekHere && !onSiteChange(weekSite.code))) return;
     setSheetOpen(false);
     setFirstWeekIn({ siteId: weekSite.id, from: tab, away: false, step: null });
   };
+  const weekBack = firstWeekOpen ? t("mobile.firstWeek.title") : tabLabels[tab];
+  /** Opens a tab from the list, whose Back returns to `step`. */
+  const leaveWeek = (
+    step: FirstWeekStep,
+    id: TabId,
+    open = () => selectTab(id),
+  ) => {
+    const offset = { x: 0, y: homeScroll.current };
+    open();
+    if (tab === "home" && reaches(layout, id))
+      setHomeLeft({ siteId: site.id, tab: id, offset, step });
+    if (firstWeekOpen)
+      setFirstWeekIn({ siteId: site.id, from: tab, away: true, step });
+  };
+  const openWeekPm = (pmId: string | null) =>
+    setPmTrailIn({
+      siteId: site.id,
+      pms: [{ pmId, order: null, back: weekBack }],
+    });
   const openWeekStep = (step: FirstWeekStep) => {
-    const openTab = (id: TabId, open = () => selectTab(id)) => {
-      const offset = { x: 0, y: homeScroll.current };
-      open();
-      if (tab === "home" && reaches(layout, id))
-        setHomeLeft({ siteId: site.id, tab: id, offset, step });
-      if (firstWeekOpen)
-        setFirstWeekIn({ siteId: site.id, from: tab, away: true, step });
-    };
-    const back = firstWeekOpen ? t("mobile.firstWeek.title") : tabLabels[tab];
+    const openTab = (id: TabId, open?: () => void) => leaveWeek(step, id, open);
     const state = firstWeekState?.list?.steps.find((at) => at.step === step);
     if (!state) return;
     openStep(state, {
       addAsset: () => openTab("assets", () => runAdd("asset")),
       printLabels: () => locations.labels?.print?.([]),
       people: () => openScreen("people"),
-      pms: () =>
-        setPmTrailIn({
-          siteId: site.id,
-          pms: [{ pmId: null, order: null, back }],
-        }),
+      pms: () => openWeekPm(null),
       tab: (id) => openTab(id),
       ready: () =>
         openTab("work", () => {
@@ -3114,6 +3155,30 @@ function Frame({
         }),
     });
   };
+  const suggested: Suggested | null = firstWeek
+    ? {
+        writing: firstWeek.store.suggestion,
+        timeZone: site.time_zone,
+        fits: (suggestion) => stillFits(suggestion, locations.assets),
+        onOpen: (source) =>
+          openSource(source, {
+            holdsAsset: (id) => assets.assetTree.get(id) !== undefined,
+            holdsPm: (id) =>
+              [...(pmList ?? []), ...(pms?.routes ?? [])].some(
+                (node) => node.pm.id === id,
+              ),
+            asset: (id) =>
+              leaveWeek("labels", "assets", () => {
+                assets.openAsset(id);
+                selectTab("assets");
+                setLinkedAsset({ siteId: site.id, id, back: weekBack });
+              }),
+            pm: openWeekPm,
+            missing: (code) =>
+              showMessage(t("mobile.firstWeek.suggestion.notHere", { code })),
+          }),
+      }
+    : null;
   const hideFirstWeek = (hidden: boolean) => {
     firstWeek?.store.setHidden(hidden);
     if (!hidden) return;
@@ -3144,12 +3209,13 @@ function Frame({
     !firstWeekOpen && homeLeft?.siteId === site.id && homeLeft.step != null;
   /** Filled only where Home has no filled button before it (DESIGN.md, Home). */
   const firstWeekCard = (homeFilled: boolean) =>
-    firstWeek && weekHere && weekView && firstWeekState?.onHome ? (
+    firstWeek && suggested && weekHere && weekView && firstWeekState?.onHome ? (
       <FirstWeekCard
         view={weekView}
         server={firstWeek.server}
         filled={!homeFilled}
         arriving={fromStep}
+        suggested={suggested}
         onSeeAll={openFirstWeek}
         onOpen={openWeekStep}
         onHide={hideFirstWeek}
@@ -3265,6 +3331,23 @@ function Frame({
   useEffect(() => {
     firstWeekStore?.inFront(weekPlace && { place: weekPlace, site: site.id });
   }, [firstWeekStore, weekPlace, site.id]);
+  useEffect(() => {
+    firstWeekStore?.siteOpened(site.id);
+  }, [firstWeekStore, site.id]);
+  // Each read says it anew, and an ended conversation says it sooner.
+  const backlogRead = homeMonitor?.widgets.backlog.value?.data;
+  useEffect(() => {
+    if (backlogRead)
+      firstWeekStore?.askHumRead(
+        backlogRead.after.site_id,
+        backlogRead.insight.ai,
+      );
+  }, [firstWeekStore, backlogRead]);
+  const askHumOff =
+    ask?.state.kind === "closed" && ask.state.ended === "ai_off";
+  useEffect(() => {
+    if (askHumOff) firstWeekStore?.askHumRead(site.id, false);
+  }, [firstWeekStore, askHumOff, site.id]);
   // A finished list stays up through this visit to Home, whatever covers it.
   useEffect(() => {
     if (homeInView) firstWeekStore?.homeShown(true);
@@ -3523,6 +3606,11 @@ function Frame({
         ) : tab === "assets" ? (
           <AssetsTab
             key={presses}
+            linked={
+              linkedAsset?.siteId === site.id
+                ? { ...linkedAsset, onBack: leaveTab }
+                : null
+            }
             assets={assets}
             orders={workOrders?.orders}
             data={locations}
@@ -4237,7 +4325,7 @@ function Frame({
           onClose={() => setInsightIn(null)}
         />
       ) : null}
-      {firstWeek && firstWeekState && firstWeekOpen ? (
+      {firstWeek && suggested && firstWeekState && firstWeekOpen ? (
         <FirstWeekPage
           key={`first-week:${site.id}`}
           view={weekView}
@@ -4253,6 +4341,17 @@ function Frame({
           siteName={site.name}
           backLabel={tabLabels[tab]}
           covered={overPage}
+          suggested={suggested}
+          // Only where Hum last said Ask Hum is on, which this phone keeps.
+          ask={
+            ask && askParts && firstWeek.store.askHumAt(site.id)
+              ? {
+                  asking: ask.place === "sheet",
+                  strip: askParts.strip,
+                  onAsk: askFirstWeek,
+                }
+              : null
+          }
           onClose={() => setFirstWeekIn(null)}
           onOpen={openWeekStep}
           onSkip={firstWeek.store.skip}

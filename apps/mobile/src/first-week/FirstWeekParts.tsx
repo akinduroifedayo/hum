@@ -20,6 +20,7 @@ import { useSheetMotion } from "../shell/sheet-motion";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useDisclosure } from "../shell/useDisclosure";
 import { Panel, PanelRow } from "../work-orders/blocks";
+import { StepSuggestion, type Suggested } from "./FirstWeekSuggestion";
 import type { FirstWeekRow } from "./model.ts";
 
 export interface FirstWeekActions {
@@ -183,6 +184,7 @@ export function StepRow({
   row,
   server,
   arriving,
+  suggested,
   onOpen,
   onSkip,
   onRetry,
@@ -190,6 +192,7 @@ export function StepRow({
   row: FirstWeekRow;
   server: string;
   arriving: boolean;
+  suggested: Suggested;
 } & Omit<FirstWeekActions, "onHide">) {
   const { colors, fontScale, platform } = useShell();
   const opacity = useDisclosure(row.next);
@@ -210,6 +213,9 @@ export function StepRow({
           <Icon name="chevron-right" size={16} color={colors.textMuted} />
         </View>
       </Press>
+      {row.next ? (
+        <StepSuggestion suggested={suggested} style={styles.suggestion} />
+      ) : null}
       {row.next || skipped || row.state === "unknown" ? (
         <View style={[styles.actions, large && styles.stacked]}>
           {row.next ? (
@@ -277,6 +283,10 @@ const styles = StyleSheet.create({
     padding: phoneSizes.panel.padding,
   },
   chevron: { alignSelf: "center" },
+  suggestion: {
+    paddingHorizontal: phoneSizes.panel.padding,
+    paddingBottom: spacing.md,
+  },
   actions: {
     flexDirection: "row",
     alignItems: "center",

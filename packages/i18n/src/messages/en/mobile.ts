@@ -200,6 +200,7 @@ export const mobile = {
   "mobile.ask.aboutPage": "Ask about this page",
   "mobile.ask.starter.jobs": "Which jobs are in the backlog?",
   "mobile.ask.starter.p1": "Show P1 jobs",
+  "mobile.ask.starter.p1p2": "Show P1 and P2 jobs",
   "mobile.ask.starter.priority": "Show jobs by priority",
   "mobile.ask.starter.assetJobs": "Which backlog jobs concern this asset?",
   "mobile.ask.starter.assetP1": "Show P1 jobs for this asset",
@@ -208,6 +209,8 @@ export const mobile = {
   "mobile.ask.welcome": "What do you need to know?",
   "mobile.ask.checking": "Checking Hum’s records",
   "mobile.ask.tryAgain": "Try again",
+  "mobile.ask.needsConnection":
+    "Ask Hum needs a connection. You can ask here once you’re back online.",
   "mobile.ask.startHere": "Start a new conversation",
   "mobile.ask.new": "New conversation",
   "mobile.ask.minimize": "Minimize conversation",
@@ -6913,6 +6916,17 @@ export const mobile = {
   "mobile.firstWeek.said.skipped": "{step} skipped. {progress}.",
   "mobile.firstWeek.said.putBack": "{step} put back. {progress}.",
   "mobile.firstWeek.said.done": "{step} done. {progress}.",
+  "mobile.firstWeek.suggestion.label": "AI suggestion",
+  "mobile.firstWeek.suggestion.from": "From",
+  "mobile.firstWeek.suggestion.more": "and {more} more",
+  "mobile.firstWeek.suggestion.today": "Today, {time}",
+  "mobile.firstWeek.suggestion.on": "{day}, {time}",
+  "mobile.firstWeek.suggestion.todayWithin": "today, {time}",
+  "mobile.firstWeek.suggestion.fetchedThen": "Written and fetched {at}",
+  "mobile.firstWeek.suggestion.fetchedLater":
+    "Written {written}. Fetched {fetched}",
+  "mobile.firstWeek.suggestion.notHere":
+    "{code} isn’t on this phone yet. Try again after Hum syncs.",
   "mobile.firstWeek.finished":
     "That’s the first week done. This list won’t be on Today next time. It stays in More.",
   "mobile.firstWeek.onlySkipped": "Everything you didn’t skip is done.",

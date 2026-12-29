@@ -7,7 +7,9 @@ import {
   type AskScope,
   askCopy,
   type BacklogOrder,
+  type FirstWeekStep,
   filterBacklog,
+  firstWeekQuestions,
   openingBacklogView,
   readAskQuestion,
 } from "@hum/session";
@@ -383,6 +385,36 @@ describe("Ask Hum's words", () => {
           ),
           `${scope.source}: ${question}`,
         );
+  });
+
+  it("fits the first week's next step, with up to four questions (#1522)", () => {
+    const list = askWholeSite("first_week");
+    const words = (step: FirstWeekStep | null, scope: AskScope = list) =>
+      askStarters(scope, true, step).map(({ question }) => question);
+    const jobs = "Which jobs are in the backlog?";
+    const p1 = "Show P1 jobs";
+    const p1p2 = "Show P1 and P2 jobs";
+    const priority = "Show jobs by priority";
+    const steps: [FirstWeekStep | null, string[]][] = [
+      ["data", [jobs, priority]],
+      ["labels", [p1, jobs]],
+      ["people", [priority, p1p2, jobs]],
+      ["pms", Object.values(firstWeekQuestions)],
+      ["close", [jobs, p1, p1p2, priority]],
+      ["report", [priority, jobs]],
+      [null, [jobs, p1, priority]],
+    ];
+    for (const [step, questions] of steps) {
+      assert.deepEqual(words(step), questions);
+      for (const question of questions)
+        assert.ok(readAskQuestion(question, list), question);
+    }
+    for (const scope of [askWholeSite("home"), ASSET, JOB])
+      assert.deepEqual(words("pms", scope), words(null, scope));
+    for (const [kind, question] of Object.entries(firstWeekQuestions)) {
+      assert.deepEqual(readAskQuestion(question, list), { kind });
+      assert.equal(readAskQuestion(question, askWholeSite("home")), null);
+    }
   });
 
   it("offers a draft on a job, and only to someone who may plan work", () => {
