@@ -226,7 +226,7 @@ const toStored = (
           id: sheet.id,
           header_row: table.header_row,
           rows: table.rows.length,
-          ...(schedule && { schedule }),
+          ...(schedule && { schedule, schedule_checked: true as const }),
           kinds:
             sheet.confirmed.length === 0 && sheet.kind?.group === "needs_a_look"
               ? {

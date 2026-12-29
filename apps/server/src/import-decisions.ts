@@ -38,6 +38,7 @@ import { canMean, equipmentWords } from "./import-ai-terms.ts";
 import {
   type ScheduleColumns,
   scheduleColumns,
+  scheduleInputs,
 } from "./import-pm-proposals.ts";
 import type { ChosenSheet, ReadSet } from "./import-sources.ts";
 
@@ -62,6 +63,8 @@ export interface StoredSheet {
   kinds: StoredProposal<ImportAiKind> | null;
   /** Local field positions only, separate from the provider's answer. */
   schedule?: ScheduleColumns;
+  /** Only these schedules can be audited without the file to check again. */
+  schedule_checked?: true;
   /** The kinds a person confirmed before Hum asked. An older answer doesn't say. */
   confirmed?: readonly ImportAiKind[];
   split: StoredSplit | null;
@@ -405,6 +408,7 @@ function withSchedule(
     !schedule ||
     asked.confirmed?.length ||
     asked.split ||
+    (!table && !asked.schedule_checked) ||
     (table && !isDeepStrictEqual(schedule, scheduleColumns(table, asked)))
   )
     return visible;
@@ -471,6 +475,7 @@ export function visibleProposals(
 ): VisibleProposals {
   const found = asked?.split ? kindColumn(table) : null;
   const held = asked ? heldColumns(table) : [];
+  const manualSchedule = asked && scheduleInputs(table) === null;
   const parent = table.headers.findIndex(
     (_, at) => columnId(id, at) === asked?.parents?.column,
   );
@@ -496,6 +501,7 @@ export function visibleProposals(
             ? []
             : (kept?.values ?? []).flatMap((value) => {
                 const { word, field, to } = value;
+                if (manualSchedule && field.startsWith("pm.")) return [];
                 const from = spelled(cells, word).filter((cell) => cell !== to);
                 return from.length && canMean(word, field, to)
                   ? [{ ...value, from }]

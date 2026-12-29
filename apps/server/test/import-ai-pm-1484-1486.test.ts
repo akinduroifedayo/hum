@@ -189,6 +189,246 @@ describe("meters and PMs beside import proposals (#1484, #1486)", () => {
     });
   });
 
+  const calendar = csv(
+    "calendar.csv",
+    "Title,Asset,Interval days,Cadence\r\nService,Quartz,7,Monthly\r\n",
+  );
+  const metered = csv(
+    "meter.csv",
+    "Title,Asset,Meter,Meter interval,Meter unit\r\nService,Quartz,Runtime,60,minutes\r\n",
+  );
+
+  for (const file of [calendar, metered]) {
+    it(`leaves conflicting schedule evidence manual in ${file.file_name}`, async () => {
+      t.reply({ proposals: [] });
+      const files = [await asked(file)];
+      const { body } = await t.ask(site, files);
+      const sheet = body.files[0].sheets[0] as ImportProposalSheet;
+      assert.deepEqual(sheet.kinds, { group: "cant_place" });
+      assert.ok(
+        sheet.columns.every((c) => c.proposal?.group !== "needs_a_look"),
+      );
+      assert.equal(
+        (await stored(body.proposals)).files[0].sheets[0].schedule,
+        undefined,
+      );
+      assert.deepEqual((await t.ask(site, files, body.proposals)).body, body);
+      assert.equal(t.requests.length, 1);
+      // The unchanged disclosure covers this listed unit. Cadence stays local.
+      const packet = JSON.parse(t.requests[0] ?? "").data.columns as string[];
+      assert.deepEqual(
+        packet.map((column) => JSON.parse(column)),
+        [
+          { sheet: "f1s1", id: "f1s1c1", header: "title" },
+          { sheet: "f1s1", id: "f1s1c2", header: "asset" },
+          ...(file === metered
+            ? [
+                { sheet: "f1s1", id: "f1s1c3", header: "meter" },
+                {
+                  sheet: "f1s1",
+                  id: "f1s1c5",
+                  header: "meter unit",
+                  values: ["minutes"],
+                },
+              ]
+            : []),
+        ],
+      );
+    });
+  }
+
+  function hoursMeter() {
+    const machines = csv(
+      "machines.csv",
+      "Asset,Location,Meter,Kind,Unit,Reading\r\nQuartz,Bay 2,Runtime,hours,hr,120\r\n",
+    );
+    return {
+      ...machines,
+      sources: [
+        source([
+          {
+            kind: "asset",
+            columns: ["name", "location", null, null, null, null],
+            identify: null,
+          },
+          {
+            kind: "meter",
+            columns: [
+              "asset",
+              null,
+              "name",
+              "meter_kind",
+              "unit",
+              "latest_reading",
+            ],
+            identify: null,
+          },
+        ]),
+      ],
+    };
+  }
+
+  it("rechecks conflicting meter units on replay and never credits the manual import", async () => {
+    await send([hoursMeter()]);
+    t.reply({ proposals: [] });
+    const files = [await asked(metered)];
+    const { body } = await t.ask(site, files);
+    const id = await legacy(body.proposals, (sheet) => {
+      sheet.schedule = {
+        0: "pm.title",
+        1: "pm.asset",
+        2: "pm.meter",
+        3: "pm.meter_interval",
+      };
+    });
+    const replay = await t.ask(site, files, id);
+    assert.equal(t.requests.length, 1);
+    // A person can still explicitly map the number in the meter's own unit.
+    const report = await send(
+      [
+        {
+          ...metered,
+          sources: [
+            source([
+              {
+                kind: "pm",
+                columns: ["title", "asset", "meter", "meter_interval", null],
+                identify: null,
+              },
+            ]),
+          ],
+        },
+      ],
+      { proposals: id },
+    );
+    assert.equal(report.counts.error, 0);
+    const { rows } = await t.h.pool.query(
+      "SELECT p.meter_interval::float8,m.unit,p.switched_off FROM pm p JOIN meter m ON m.id=p.meter_id WHERE p.site_id=$1",
+      [site],
+    );
+    assert.deepEqual(rows, [
+      { meter_interval: 60, unit: "hr", switched_off: true },
+    ]);
+    assert.deepEqual(await trail(), []);
+    assert.deepEqual(replay.body.files[0].sheets[0].kinds, {
+      group: "cant_place",
+    });
+  });
+
+  it("checks conflicting schedule columns across mixed rows beyond the sample, ignoring empty evidence", async () => {
+    const heads = [
+      "Title",
+      "Asset",
+      "Interval days",
+      "Meter",
+      "Meter interval",
+    ];
+    const day = ["Service", "Quartz", "7", "", ""];
+    const usage = ["Oil", "Quartz", "", "Runtime", "60"];
+    const sheets: [string, string[][]][] = [
+      [
+        "Empty",
+        [
+          [...heads, "Cadence", "Meter unit"],
+          [...day, "", " "],
+          [...usage, " ", ""],
+        ],
+      ],
+      ...[
+        "Cadence",
+        "Repeat",
+        "Schedule",
+        "Period",
+        "Units",
+        "Unit of measure",
+        "UOM",
+        "MeterUnit",
+        "Meter UoM",
+        "Time_unit",
+      ].map((header, i): [string, string[][]] => [
+        `Mixed ${i}`,
+        [
+          [...heads, header],
+          ...Array.from({ length: 21 }, () => [...day, ""]),
+          [...usage, i < 4 ? "Monthly" : "minutes"],
+        ],
+      ]),
+    ];
+    t.reply({ proposals: [] });
+    const { body } = await t.ask(site, [
+      await asked(workbook("mixed.xlsx", sheets)),
+    ]);
+    const seen = body.files[0].sheets as ImportProposalSheet[];
+    assert.deepEqual(
+      seen.map((s) => s.kinds?.group),
+      ["needs_a_look", ...sheets.slice(1).map(() => "cant_place")],
+    );
+    assert.doesNotMatch(t.requests.join(), /Quartz|Runtime|Service/);
+  });
+
+  it("does not suggest a weekly value alongside a conflicting cadence", async () => {
+    const plans = csv(
+      "weekly.csv",
+      "Title,Asset,Frequency,Recurrence Type,Cadence\r\nService,Quartz,Weekly,Calendar,Monthly\r\n",
+    );
+    t.reply({
+      proposals: [
+        proposal("f1s1c3v1", "days:7"),
+        proposal("f1s1c4v1", "schedule:fixed"),
+      ],
+    });
+    const { body } = await t.ask(site, [await asked(plans)]);
+    const sheet = body.files[0].sheets[0] as ImportProposalSheet;
+    assert.deepEqual(
+      sheet.columns.flatMap((c) => c.values),
+      [],
+    );
+    assert.deepEqual(sheet.kinds, { group: "cant_place" });
+  });
+
+  it("does not record a conflicting legacy schedule when its file is omitted", async () => {
+    const places = csv("places.csv", "Name\r\nBay 3\r\n");
+    t.reply({ proposals: [] });
+    const files = [await asked(calendar), await asked(places)];
+    const { body } = await t.ask(site, files);
+    const id = await legacy(body.proposals, (sheet) => {
+      sheet.schedule = { 0: "pm.title", 1: "pm.asset", 2: "pm.interval_days" };
+    });
+    const replay = await t.ask(site, files, id);
+    await send(
+      [
+        {
+          ...places,
+          sources: [
+            source([{ kind: "location", columns: ["name"], identify: null }]),
+          ],
+        },
+      ],
+      { proposals: id, proposal_files: ["f2"] },
+    );
+    assert.deepEqual(await trail(), []);
+    assert.deepEqual(replay.body.files[0].sheets[0].kinds, {
+      group: "cant_place",
+    });
+  });
+
+  it("ignores an empty alternative frequency but never infers agreement from a populated one", async () => {
+    const plans = (value: string) =>
+      csv(
+        "plans.csv",
+        `Title,Asset,Interval days,Frequency\r\nService,Quartz,7,${value}\r\n`,
+      );
+    t.reply({ proposals: [proposal("f1s1c4v1", "days:7")] });
+    const read = async (value: string) =>
+      (await t.ask(site, [await asked(plans(value))])).body.files[0].sheets[0];
+    const duplicate = await read("Weekly");
+    assert.deepEqual(duplicate.kinds, { group: "cant_place" });
+    assert.deepEqual(duplicate.columns[3].values, []);
+    const blank = await read(" ");
+    assert.deepEqual(blank.kinds.values, ["pm"]);
+    assert.deepEqual(blank.columns[2].proposal.values, ["pm.interval_days"]);
+  });
+
   it("offers local PM drafts on calendar and meter rows without sending their details", async () => {
     const plans = csv(
       "plans.csv",
@@ -201,10 +441,7 @@ describe("meters and PMs beside import proposals (#1484, #1486)", () => {
     t.reply({
       proposals: [proposal("f1s1", "pm"), proposal("f1s1c9", "pm.steps")],
     });
-    const machines = csv(
-      "machines.csv",
-      "Asset,Location,Meter,Kind,Unit,Reading\r\nQuartz,Bay 2,Runtime,hours,hr,120\r\n",
-    );
+    const machines = hoursMeter();
     const files = [
       await asked(plans),
       await asked(machines, { skip: "by_hand" }),
@@ -267,30 +504,7 @@ describe("meters and PMs beside import proposals (#1484, #1486)", () => {
     columns[8] = "steps";
     const report = await send(
       [
-        {
-          ...machines,
-          sources: [
-            source([
-              {
-                kind: "asset",
-                columns: ["name", "location", null, null, null, null],
-                identify: null,
-              },
-              {
-                kind: "meter",
-                columns: [
-                  "asset",
-                  null,
-                  "name",
-                  "meter_kind",
-                  "unit",
-                  "latest_reading",
-                ],
-                identify: null,
-              },
-            ]),
-          ],
-        },
+        machines,
         {
           ...plans,
           sources: [source([{ kind: "pm", columns, identify: null }])],

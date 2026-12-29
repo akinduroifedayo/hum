@@ -9,7 +9,7 @@ import {
   heldColumns,
   type ImportAiValue,
 } from "./import-ai-input.ts";
-import { closedValue } from "./import-ai-outputs.ts";
+import { closedValue, plain } from "./import-ai-outputs.ts";
 import { canMean } from "./import-ai-terms.ts";
 
 // Only whole headings. In particular "Interval" alone doesn't specify a unit.
@@ -33,6 +33,46 @@ export type ScheduleColumns = Record<number, PmScheduleWord>;
 
 const decimal = (value: string) => /^\d{1,15}(?:\.\d{1,6})?$/.test(value);
 
+const keyOf = (header: string) =>
+  header
+    .toLowerCase()
+    .replace(/[_ -]+/g, " ")
+    .replace(/\(days\)$/, "days");
+
+// These are reasons to ask a person, never aliases for a field or a unit.
+const cadence =
+  /\b(?:cadences?|frequency|recurrence|recurs?|recurring|intervals?|every|repeat(?:s|ing)?|cycles?|periods?|periodicity|schedules?|scheduling|days? of (?:week|month)|due|readings?|starts? on|last done)\b/;
+const units =
+  /\b(?:units?|u ?o ?m|seconds?|minutes?|hours?|hrs?|mins?|days?|weeks?|months?|years?)\b/;
+
+function unsupported(header: string): boolean {
+  const words = plain(header)
+    .replace(/\p{Ll}(?=\p{Lu})|\p{Lu}(?=\p{Lu}\p{Ll})/gu, "$& ")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  if (/^(?:unit cost|unit price|stock unit|estimated hours)$/.test(words))
+    return false;
+  return cadence.test(words) || units.test(words);
+}
+
+/** Check the original table, including unsent columns and rows outside the
+ * sample. An extra unit can't be checked against a meter at proposal time. */
+export function scheduleInputs(table: ImportTable) {
+  const positions = new Map<PmScheduleWord, number>();
+  let unitless = false;
+  for (const [index, header] of table.headers.entries()) {
+    const key = keyOf(header);
+    const field = headings.find(([pattern]) => pattern.test(key))?.[1];
+    if (!field && !unsupported(header)) continue;
+    if (!table.rows.some(({ cells }) => cells[index]?.trim())) continue;
+    if (!field || positions.has(field)) return null;
+    if (key === "frequency") unitless = true;
+    positions.set(field, index);
+  }
+  return { positions, unitless };
+}
+
 /** A draft mapping only. The normal preview resolves each asset and its meter,
  * checks dates and readings, and reports errors before anyone can import. */
 export function scheduleColumns(
@@ -45,6 +85,11 @@ export function scheduleColumns(
     }[];
   },
 ): ScheduleColumns | undefined {
+  const inputs = scheduleInputs(table);
+  if (!inputs) return;
+  const { positions, unitless } = inputs;
+  const held = heldColumns(table);
+  if ([...positions.values()].some((index) => held[index])) return;
   // A word still needs its own value confirmation. Only use a match the
   // review can actually offer, checked against the same closed vocabulary.
   const listed = (field: "pm.interval_days" | "pm.mode", value: string) => {
@@ -58,38 +103,10 @@ export function scheduleColumns(
           v.field === field && v.word === word && canMean(word, field, v.to),
       )?.to;
   };
-  let unitless = false;
-  const positions = new Map<PmScheduleWord, number>();
-  const held = heldColumns(table);
-  for (const [index, header] of table.headers.entries()) {
-    const key = header
-      .toLowerCase()
-      .replace(/[_ -]+/g, " ")
-      .replace(/\(days\)$/, "days");
-    const field = headings.find(([pattern]) => pattern.test(key))?.[1];
-    if (!field) {
-      // Don't offer half a schedule alongside another recurrence, a date
-      // with an unclear meaning, or a reading in an unspecified role.
-      if (
-        /\b(?:frequency|recurrence|interval|every|due|reading|starts? on|last done)\b/.test(
-          key,
-        ) &&
-        table.rows.some(({ cells }) => cells[index]?.trim())
-      )
-        return;
-      continue;
-    }
-    if (held[index] || positions.has(field)) return;
-    if (key === "frequency") unitless = true;
-    positions.set(field, index);
-  }
-  const filled = new Set<PmScheduleWord>();
   for (const { cells } of table.rows) {
     const get = (field: PmScheduleWord) => {
       const index = positions.get(field);
-      const value = index === undefined ? "" : (cells[index]?.trim() ?? "");
-      if (value) filled.add(field);
-      return value;
+      return index === undefined ? "" : (cells[index]?.trim() ?? "");
     };
     if (!get("pm.title") || !get("pm.asset")) return;
     const rawDays = get("pm.interval_days");
@@ -128,10 +145,8 @@ export function scheduleColumns(
         return;
     }
   }
-  if (!filled.size) return;
+  if (!positions.size) return;
   return Object.fromEntries(
-    [...positions]
-      .filter(([word]) => filled.has(word))
-      .map(([word, index]) => [index, word]),
+    [...positions].map(([word, index]) => [index, word]),
   );
 }
