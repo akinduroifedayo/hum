@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 869 user triggers on 165 public tables through migration 0229. It uses the names from PostgreSQL, grouped by table. The six exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off` and `work_order_approval_told`.
+This list covers all 869 user triggers on 165 public tables through migration 0232. It uses the names from PostgreSQL, grouped by table. The six exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off` and `work_order_approval_told`.
 
 ## Safety boundary
 

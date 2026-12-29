@@ -19,6 +19,8 @@ Preconditions: start the launcher with Hum's own stand-in provider, which needs 
 | `When a breakdown is created on Line 3, tell Crew B and every Planner.` | Clean: every field filled, with its preview |
 | `When a breakdown is created on Line 9, tell Crew Z, and call Line board.` | Incomplete: a location and a crew to choose, and a webhook left out |
 | `When a work order is put on hold on Line 3, tell Crew B.` | Clean, from the event `Put on hold` |
+| `When a work order’s day or shift changes, tell Crew B.` | The event `Day or shift changed`, with only the rule's name to add |
+| `When a work order is overdue, tell Crew B.` | The event is left to choose: a rule can't start from overdue alone |
 | `When a work order is moved to planned, tell Crew B.` | The event is any move of the status, so it can only be rejected |
 | `When a breakdown is created on Line 3, close the work order.` | Declined, and nothing is sent |
 | `When a breakdown is created on Line 3 with no answer, tell Crew B.` | Unavailable: build it below |

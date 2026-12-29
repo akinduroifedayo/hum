@@ -1219,6 +1219,61 @@ describe("what the record shows", () => {
     );
   });
 
+  it("drafts each work and parts event from its own words, off, and shows a key none of it", async () => {
+    const at = await plant();
+    const { person: manager } = await at.member("Trail Manager", "Manager");
+    const key = await keyFor(at);
+    for (const [event, words] of [
+      ["work_assigned", "a work order is assigned to someone or to a crew"],
+      ["work_rescheduled", "a work order’s day or shift changes"],
+      ["work_due", "a work order is due today or overdue"],
+      ["work_parts_moved", "reserved parts are moved to another work order"],
+      ["work_parts_short", "there are not enough parts for a work order"],
+      ["work_parts_issued", "parts are issued to a work order"],
+      ["work_parts_returned", "parts from a work order are returned to stock"],
+      ["work_parts_picked", "parts for a work order are picked"],
+      ["work_parts_kit_ready", "a work order’s parts are ready to collect"],
+    ] as const) {
+      const written = await at.written();
+      reply = () =>
+        Response.json(
+          answered({
+            name: "Line 3 work",
+            event: { value: event, said: words },
+            conditions: [{ kind: "location", said: "Line 3" }],
+          }),
+        );
+      const got = await at.draft(`When ${words} on Line 3, tell Crew B`);
+      assert.equal(got.draft.event, event);
+      assert.deepEqual(got.unsettled, [], event);
+      assert.ok(got.preview, event);
+      assert.equal(await at.written(), written, "a draft writes nothing");
+      const made = decided(
+        await at.decide({
+          proof: got.proof,
+          rule: ruleOf(got),
+          preview_key: keyOf(got),
+        }),
+      );
+      assert.equal(made.decision, "accepted");
+      const saved = made.rules.find((r) => r.id === made.rule_id);
+      assert.deepEqual([saved?.event, saved?.state.kind], [event, "new"]);
+    }
+    assert.deepEqual(await at.entries("automation_rule_run"), []);
+    const trail = async (who: Parameters<Plant["call"]>[0]) =>
+      (await at.call(who, "GET", `/api/sites/${at.site}/audit`)).text;
+    const byPerson = await trail(manager);
+    for (const label of [
+      "Assigned to someone or to a crew",
+      "Day or shift changed",
+      "Due today or overdue",
+      "Parts kit marked ready",
+    ])
+      assert.ok(byPerson.includes(label), label);
+    assert.match(byPerson, /Rule draft confirmed/);
+    assert.doesNotMatch(await trail(key), /Rule draft|Drafted event/);
+  });
+
   it("drafts a rule on an approval for people, off, and shows a key none of it", async () => {
     const at = await plant();
     reply = () =>

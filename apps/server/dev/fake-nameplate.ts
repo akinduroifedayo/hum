@@ -365,6 +365,15 @@ const OWN_EVENTS = [
   ["approval_approved", /\b(?:is|are) approved\b/i],
   ["approval_rejected", /\b(?:is|are) rejected\b/i],
   ["meter_reading_confirmed", /\breadings? (?:is|are) confirmed\b/i],
+  ["work_assigned", /\bassigned to someone or to a crew\b/i],
+  ["work_rescheduled", /\bday or shift changes\b/i],
+  ["work_due", /\bdue today or overdue\b/i],
+  ["work_parts_moved", /\breserved parts are moved to another\b/i],
+  ["work_parts_short", /\bnot enough parts for\b/i],
+  ["work_parts_issued", /\bparts are issued to\b/i],
+  ["work_parts_returned", /\breturned to stock\b/i],
+  ["work_parts_picked", /\b(?:is|are) picked\b/i],
+  ["work_parts_kit_ready", /\bready to collect\b/i],
 ] as const;
 
 /** A rule draft quoting the words it was sent, in the contract README documents; null when "down". */

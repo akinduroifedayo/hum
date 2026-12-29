@@ -702,18 +702,32 @@ describe("the provider's answer", () => {
       priority_one_created: "a priority 1 work order is created",
       work_commented: "someone comments on a work order",
       pm_work_order_created: "a PM work order is created",
+      work_assigned: "a work order is assigned to someone or to a crew",
+      work_rescheduled: "a work order’s day or shift changes",
+      work_due: "a work order is due today or overdue",
+      work_parts_moved: "reserved parts are moved to another work order",
+      work_parts_short: "there are not enough parts for a work order",
+      work_parts_issued: "parts are issued to a work order",
+      work_parts_returned: "parts from a work order are returned to stock",
+      work_parts_picked: "parts for a work order are picked",
+      work_parts_kit_ready: "a work order’s parts are ready to collect",
       pm_cycle_outcome_recorded: "a PM cycle outcome is recorded",
       meter_reading_confirmed: "a meter reading is confirmed",
     };
     const events = Object.keys(ruleEventConditions) as RuleEventKind[];
     const read = (value: string, words: string, more = "") => {
-      const request = `When ${words}${more}, tell Crew B`;
+      // Hum straightens a typographic apostrophe before it reads or sends the words.
+      const request = `When ${words}${more}, tell Crew B`.replace("’", "'");
       const got = settle(request, {
         name: "Crew B",
         event: { value, said: words },
         conditions: [],
       });
-      assert.deepEqual(readRuleRequest(request), { request }, request);
+      assert.deepEqual(
+        readRuleRequest(`When ${words}${more}, tell Crew B`),
+        { request },
+        request,
+      );
       return got ?? assert.fail(request);
     };
 
@@ -737,6 +751,65 @@ describe("the provider's answer", () => {
         }
       });
     }
+
+    it("takes the names the rule editor gives the work events", () => {
+      for (const [event, words] of [
+        ["work_assigned", "a breakdown is assigned to someone or to a crew"],
+        ["work_rescheduled", "the day or shift changed on a work order"],
+        ["work_parts_moved", "a part reservation is moved"],
+        ["work_parts_short", "a work order is short of parts"],
+        ["work_parts_issued", "parts are issued to work orders"],
+        ["work_parts_returned", "parts are returned from a work order"],
+        ["work_parts_picked", "reserved parts are picked to staging"],
+        ["work_parts_kit_ready", "a parts kit is marked ready"],
+      ] as const)
+        assert.equal(read(event, words).draft.event, event, words);
+    });
+
+    it("leaves an assignment, a date or parts said loosely to the person", () => {
+      for (const [event, words] of [
+        ["work_assigned", "a work order is assigned to Crew B"],
+        ["work_assigned", "a work order is assigned to someone"],
+        ["work_assigned", "a request is assigned to someone or to a crew"],
+        ["work_rescheduled", "a work order is rescheduled"],
+        ["work_rescheduled", "the shift of a work order changes"],
+        ["work_rescheduled", "a work order is moved to another day"],
+        ["work_due", "a work order is overdue"],
+        ["work_due", "a work order is due today"],
+        ["work_due", "a PM is due today or overdue"],
+        ["work_parts_moved", "parts are moved to another bin"],
+        ["work_parts_short", "parts run out"],
+        ["work_parts_issued", "parts are issued to Crew B for a work order"],
+        ["work_parts_issued", "parts are issued or returned to a work order"],
+        ["work_parts_returned", "parts are returned to stock"],
+        ["work_parts_picked", "parts are picked"],
+        ["work_parts_kit_ready", "a work order is ready"],
+        ["work_parts_kit_ready", "parts are reserved for a work order"],
+      ] as const) {
+        const { draft, unsettled } = read(event, words);
+        assert.equal(draft.event, null, words);
+        assert.ok(
+          unsettled.some(
+            (u) => u.field === "event" && u.reason === "unconfirmed",
+          ),
+          words,
+        );
+      }
+    });
+
+    it("can't confirm parts moved between work orders as a move of the status", () => {
+      for (const words of [
+        SAID.work_parts_moved,
+        "parts are moved to another work order",
+        "a work order is moved to another shift",
+      ])
+        assert.ok(
+          read("work_order_status_moved", words).unsettled.some(
+            (u) => u.reason === "not_used" || u.field === "event",
+          ),
+          words,
+        );
+    });
 
     it("leaves two events, another record or a move away to the person", () => {
       for (const [event, words] of [
@@ -775,6 +848,7 @@ describe("the provider's answer", () => {
       for (const value of [
         "purchase_plan_changed",
         "work_parts_reserved",
+        "mentioned",
         "meter_reading_flagged",
         "toString",
       ])

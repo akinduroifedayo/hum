@@ -401,11 +401,12 @@ const MOVED_TO = /mov(?:es?|ed)/u.source;
 /** Beside a status, not one itself. */
 const MOVES = /put|set|goes|gets|marked/u.source;
 const SOMEONE = /someone|somebody|anyone|anybody|people|a person/u.source;
-/** A pattern for whole words, with `IS`, `RAISED` and `ORDER` for the words they stand for. */
+/** A pattern for whole words, with `IS`, `RAISED`, `A` and `ORDER` for the words they stand for. */
 const words = (pattern: RegExp) =>
   pattern.source
     .replaceAll(" IS", /(?: (?:is|are|was|were|gets?|got))?/u.source)
     .replaceAll("RAISED", /(?:created|raised|logged)/u.source)
+    .replaceAll("A ORDER", /(?:(?:a|the|any|each|every) )?ORDER/u.source)
     .replaceAll("ORDER", `(?:${WORK_ORDER})`);
 /**
  * More words for an event than its own label, which always counts. `says`
@@ -437,6 +438,35 @@ const EVENT_WORDS: Partial<
     says: words(/comments? IS (?:added|posted|left)|comments|commented/u),
   },
   pm_work_order_created: { whole: words(/pm ORDER IS created/u) },
+  // Assigned and due are known by their label: "assigned to Crew B" or "overdue"
+  // alone is narrower than the event, and no condition says it.
+  work_rescheduled: {
+    whole: words(/ORDER's? day or shift(?: changes| IS changed)/u),
+  },
+  work_parts_moved: {
+    whole: words(
+      /reserved parts IS moved to another ORDER|part reservations? IS moved/u,
+    ),
+  },
+  work_parts_short: {
+    whole: words(/not enough parts for A ORDER|ORDER IS short of parts/u),
+  },
+  work_parts_issued: { whole: words(/parts IS issued to A ORDER/u) },
+  work_parts_returned: {
+    whole: words(
+      /parts from A ORDER IS returned to stock|parts IS returned from A ORDER/u,
+    ),
+  },
+  work_parts_picked: {
+    whole: words(
+      /parts for A ORDER IS picked|reserved parts IS picked to staging/u,
+    ),
+  },
+  work_parts_kit_ready: {
+    whole: words(
+      /ORDER's? parts IS ready to collect|parts kit IS marked ready/u,
+    ),
+  },
   pm_cycle_outcome_recorded: {
     whole: words(/(?:pm )?cycle outcomes? IS recorded/u),
   },

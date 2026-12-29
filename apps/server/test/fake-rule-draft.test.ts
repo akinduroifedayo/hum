@@ -4,6 +4,7 @@ import type { AutomationRuleChoices } from "@hum/session";
 import { createDevNameplateAi } from "../dev/fake-nameplate.ts";
 import {
   readRuleDraftAnswer,
+  readRuleRequest,
   ruleDraftPayload,
   settleRuleDraft,
 } from "../src/automation-draft-answer.ts";
@@ -38,7 +39,10 @@ async function send(request: string) {
     }),
   });
 }
-async function settled(request: string) {
+async function settled(words: string) {
+  const read = readRuleRequest(words);
+  assert.ok(read && "request" in read, "Hum sends these words");
+  const { request } = read;
   const answer = readRuleDraftAnswer(await (await send(request)).json());
   assert.ok(answer?.outcome === "draft", "the fake answers in Hum's contract");
   const got = settleRuleDraft(request, answer, choices);
@@ -107,6 +111,15 @@ describe("the development rule draft fake (#1505)", () => {
       ["a work order is put on hold", "work_on_hold"],
       ["a work order is approved", "approval_approved"],
       ["a meter reading is confirmed", "meter_reading_confirmed"],
+      ["a work order is assigned to someone or to a crew", "work_assigned"],
+      ["a work order’s day or shift changes", "work_rescheduled"],
+      ["a work order is due today or overdue", "work_due"],
+      ["reserved parts are moved to another work order", "work_parts_moved"],
+      ["there are not enough parts for a work order", "work_parts_short"],
+      ["parts are issued to a work order", "work_parts_issued"],
+      ["parts from a work order are returned to stock", "work_parts_returned"],
+      ["parts for a work order are picked", "work_parts_picked"],
+      ["a work order’s parts are ready to collect", "work_parts_kit_ready"],
     ] as const) {
       const got = await settled(`When ${words}, tell Crew B.`);
       assert.equal(got.draft.event, event);
