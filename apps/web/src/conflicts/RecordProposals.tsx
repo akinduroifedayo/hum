@@ -23,6 +23,7 @@ import {
   type ProposalAct,
   type ProposalPick,
   refusalOf,
+  staleCommentConfirm,
   startUndo,
   undoLine,
   withDecided,
@@ -58,6 +59,7 @@ export function RecordProposals({
   options,
   orders,
   notify,
+  notifyStale = notify,
   onChanged,
   onCountsChanged,
   onOpenSource,
@@ -75,6 +77,7 @@ export function RecordProposals({
   options: WorkOrdersView | null;
   /** The site's work orders, when the page has them: a merge target's priority. */
   orders?: readonly Pick<WorkOrder, "id" | "priority">[] | undefined;
+  notifyStale?: ((text: string) => void) | undefined;
   notify: (text: string, done?: boolean, action?: ToastAction) => void;
   /** The record's fields moved: read it again. */
   onChanged: () => void;
@@ -156,12 +159,14 @@ export function RecordProposals({
     },
   });
 
-  const put = (view: AgentProposalView) =>
+  const put = (view: AgentProposalView, expected?: AgentProposalView) =>
     setLoad((was) =>
       was.kind === "loaded"
         ? {
             ...was,
-            proposals: was.proposals.map((p) => (p.id === view.id ? view : p)),
+            proposals: was.proposals.map((p) =>
+              p.id === view.id && (!expected || p === expected) ? view : p,
+            ),
           }
         : was,
     );
@@ -214,7 +219,17 @@ export function RecordProposals({
         : await api.reject(view.id, decision.reason, decision.seen);
     setBusy(false);
     if (!result.ok) {
-      if (!here.current) {
+      const stale =
+        decision.kind === "confirm" && staleCommentConfirm(view, result.error);
+      if (stale) {
+        notifyStale(lateLine(view, result.error));
+        if (here.current) {
+          put(stale, view);
+          reload();
+          changed.current();
+          onCountsChanged?.();
+        }
+      } else if (!here.current) {
         notify(lateLine(view, result.error));
         onCountsChanged?.();
       } else if (result.error.error === "no_connection") say(offlineLine());

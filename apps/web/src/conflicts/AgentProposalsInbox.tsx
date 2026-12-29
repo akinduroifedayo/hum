@@ -50,6 +50,7 @@ import {
   refusalOf,
   roleText,
   rowTitle,
+  staleCommentConfirm,
   startUndo,
   stillHidden,
   trayRows,
@@ -127,6 +128,7 @@ export function AgentProposalsInbox({
   online,
   segments,
   notify,
+  notifyStale = notify,
   onOpenRecord,
   waiting,
   onCountsChanged,
@@ -141,6 +143,7 @@ export function AgentProposalsInbox({
   online: boolean;
   /** The tray's segmented control, shared with the other segments. */
   segments: ReactNode;
+  notifyStale?: ((text: string) => void) | undefined;
   notify: (text: string, done?: boolean, action?: ToastAction) => void;
   onOpenRecord: (table: string, id: string) => void;
   /** The tab's count, polled apart from the queue. */
@@ -338,9 +341,11 @@ export function AgentProposalsInbox({
   });
 
   const view = detail?.kind === "loaded" ? detail.detail.proposal : null;
-  const put = (next: AgentProposalView) =>
+  const put = (next: AgentProposalView, expected?: AgentProposalView) =>
     setDetail((was) =>
-      was?.kind === "loaded" && was.id === next.id
+      was?.kind === "loaded" &&
+      was.id === next.id &&
+      (!expected || was.detail.proposal === expected)
         ? { ...was, detail: { ...was.detail, proposal: next } }
         : was,
     );
@@ -413,7 +418,23 @@ export function AgentProposalsInbox({
         : await api.reject(shown.id, decision.reason, decision.seen);
     setBusy(false);
     if (!result.ok) {
-      if (result.error.error === "no_connection" && openId.current === shown.id)
+      const stale =
+        decision.kind === "confirm" && staleCommentConfirm(shown, result.error);
+      if (stale) {
+        notifyStale(lateLine(shown, result.error));
+        // A newer read may already have overtaken the refusal.
+        if (here.current) {
+          if (openId.current === shown.id) {
+            put(stale, shown);
+            loadDetail(shown.id, true);
+          }
+          reloadQueue();
+          counts.current();
+        }
+      } else if (
+        result.error.error === "no_connection" &&
+        openId.current === shown.id
+      )
         setUnsaved({
           id: shown.id,
           text: copy.offline(siteClock(new Date().toISOString(), timeZone)),

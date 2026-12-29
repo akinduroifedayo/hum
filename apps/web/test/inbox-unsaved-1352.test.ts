@@ -477,6 +477,10 @@ describe("an agent proposal Hum couldn't save", () => {
   ): AgentProposalView => ({
     ...proposal,
     kind,
+    seen: {
+      ...(kind === "comment_edit" ? { comment: 1 } : {}),
+      ...(decision_version ? { decision: decision_version } : {}),
+    },
     rows: [
       {
         field: "comment",
@@ -505,8 +509,9 @@ describe("an agent proposal Hum couldn't save", () => {
     ["the Agent proposals tab", "inbox"],
     ["its record", "record"],
   ] as const)
-    for (const [why, error, kind, version, says] of [
+    for (const [act, why, error, kind, version, says] of [
       [
+        "reject",
         "a comment was confirmed and undone since",
         "proposal_changed",
         "comment",
@@ -514,6 +519,7 @@ describe("an agent proposal Hum couldn't save", () => {
         [STALE],
       ],
       [
+        "reject",
         "an edit was confirmed and undone since",
         "proposal_changed",
         "comment_edit",
@@ -521,6 +527,23 @@ describe("an agent proposal Hum couldn't save", () => {
         [STALE],
       ],
       [
+        "confirm",
+        "a comment was confirmed and undone since",
+        "proposal_changed",
+        "comment",
+        4,
+        [STALE],
+      ],
+      [
+        "confirm",
+        "an edit was confirmed and undone since",
+        "proposal_changed",
+        "comment_edit",
+        4,
+        [STALE],
+      ],
+      [
+        "reject",
         "an older Hum takes no version",
         "bad_request",
         "comment",
@@ -528,7 +551,7 @@ describe("an agent proposal Hum couldn't save", () => {
         [],
       ],
     ] as const)
-      it(`on ${what}, has the person reject again on the card as it is once ${why} (#1525)`, async () => {
+      it(`on ${what}, has the person ${act} again on the card as it is once ${why} (#1525)`, async () => {
         const { proposalsCopy } = await import(
           "../src/agent-proposals-copy.ts"
         );
@@ -536,6 +559,12 @@ describe("an agent proposal Hum couldn't save", () => {
         let now = commentAt(0, kind);
         const asked: unknown[][] = [];
         const toasts: string[] = [];
+        const decide = async (...args: unknown[]) => {
+          asked.push(args);
+          if (asked.length > 1) return { ok: true, value: { proposal: now } };
+          now = act === "confirm" ? commentAt(6, kind) : after;
+          return { ok: false, error: { error, proposal: after } };
+        };
         const api = {
           queue: async () => ({
             ok: true,
@@ -546,12 +575,8 @@ describe("an agent proposal Hum couldn't save", () => {
             value: { proposal: now, activity: [] },
           }),
           onRecord: async () => ({ ok: true, value: { proposals: [now] } }),
-          reject: async (...args: unknown[]) => {
-            asked.push(args);
-            if (asked.length > 1) return { ok: true, value: { proposal: now } };
-            now = after;
-            return { ok: false, error: { error, proposal: after } };
-          },
+          reject: decide,
+          confirm: decide,
           undo: never,
           holdUndo: never,
         };
@@ -591,6 +616,24 @@ describe("an agent proposal Hum couldn't save", () => {
         await drain();
         const props = () => one(mounted.tree(), "ProposalBlock").props;
         const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
+        if (act === "confirm") {
+          const pick = { choices: {} };
+          const first = now;
+          assert.equal(await props().onConfirm(pick), false);
+          await drain();
+          assert.deepEqual(toasts, [STALE]);
+          assert.equal(props().problem, null);
+          assert.equal(asked.length, 1);
+          // A read can already be newer than the refusal.
+          assert.deepEqual(props().view, now);
+          assert.equal(await props().onConfirm(pick), true);
+          assert.deepEqual(asked, [
+            [proposal.id, { seen: first.seen }],
+            [proposal.id, { seen: now.seen }],
+          ]);
+          assert.deepEqual(toasts, [STALE]);
+          return;
+        }
         const form = () => one(block.tree(), "RejectProposalDialog");
         button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
         // The card behind the open form can be newer than what the person read.
@@ -679,7 +722,10 @@ describe("an agent proposal answered late", () => {
   };
 
   /** Two proposals wait; the first is decided, and `land` gives the answer. */
-  const confirmFirst = async (act: "confirm" | "reject" = "confirm") => {
+  const confirmFirst = async (
+    act: "confirm" | "reject" = "confirm",
+    first = proposal,
+  ) => {
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
     const toasts: string[] = [];
     const reads: string[] = [];
@@ -706,7 +752,7 @@ describe("an agent proposal answered late", () => {
           return {
             ok: true,
             value: {
-              proposal: id === other.id ? other : proposal,
+              proposal: id === other.id ? other : first,
               activity: [],
             },
           };
@@ -825,7 +871,27 @@ describe("an agent proposal answered late", () => {
     assert.deepEqual(toasts, [notSaved]);
   });
 
-  it("still changes the card without a word for a stale confirm", async () => {
+  it("names the original comment once without refreshing a different card (#1525)", async () => {
+    const first = { ...proposal, kind: "comment" as const, seen: {} };
+    const { toasts, props, reads, openOther, land } = await confirmFirst(
+      "confirm",
+      first,
+    );
+    await openOther();
+    const before = reads.length;
+    await land({
+      ok: false,
+      error: {
+        error: "proposal_changed",
+        proposal: { ...first, seen: { decision: 4 } },
+      },
+    });
+    assert.deepEqual(toasts, [notSaved]);
+    assert.equal(props().view.id, other.id);
+    assert.equal(reads.length, before);
+  });
+
+  it("still silently refreshes a changed schedule on confirm", async () => {
     const { toasts, land } = await confirmFirst();
     await land(stale);
     assert.deepEqual(toasts, []);

@@ -3153,6 +3153,14 @@ export function Shell({
     />
   );
 
+  // A late refusal names a record. Keep it in the visit that sent the choice,
+  // without displacing another viewer's toast.
+  const currentVisit = useRef(visitKey);
+  currentVisit.current = visitKey;
+  const notifyStaleProposal = (text: string) => {
+    if (currentVisit.current === visitKey)
+      notify(text, false, undefined, visitKey);
+  };
   const proposalsApi = mayReadProposals(session)
     ? workOrders?.proposals
     : undefined;
@@ -3731,6 +3739,7 @@ export function Shell({
               {...(proposalsApi
                 ? {
                     proposals: proposalsApi,
+                    notifyStaleProposal,
                     onProposalCountsChanged: notifications.reloadCounts,
                   }
                 : {})}
@@ -4081,6 +4090,7 @@ export function Shell({
                 ? {
                     proposals: {
                       api: workOrders.proposals,
+                      notifyStale: notifyStaleProposal,
                       count: proposalCount,
                       siteId: site.id,
                       workOrders: workOrders.api,

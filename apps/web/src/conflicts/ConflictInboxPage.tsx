@@ -190,6 +190,7 @@ export function ConflictInboxPage({
     count: number | null;
     siteId: string;
     workOrders?: Pick<WorkOrdersApi, "list">;
+    notifyStale?: (text: string) => void;
     onCountsChanged: () => void;
   };
 }) {
@@ -1006,6 +1007,7 @@ export function ConflictInboxPage({
         segments={segments}
         notify={notify}
         onOpenRecord={onOpenRecord}
+        notifyStale={proposals.notifyStale}
         waiting={proposals.count}
         onCountsChanged={proposals.onCountsChanged}
       />

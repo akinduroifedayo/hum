@@ -759,6 +759,25 @@ export function proposedReading(view: Pick<AgentProposalView, "rows">): {
 const recordName = (view: AgentProposalView) =>
   view.record?.code ?? newRecordWord(view.kind);
 
+/** An Undo advances the decision even when the waiting comment looks identical.
+ * A change to the underlying comment alone still uses the usual replacement. */
+export function staleCommentConfirm(
+  shown: AgentProposalView,
+  failure: ProposalFailure,
+): AgentProposalView | null {
+  if (failure.error !== "proposal_changed" || !isCommentProposal(shown.kind))
+    return null;
+  const next = failure.proposal;
+  return next.id === shown.id &&
+    next.site_id === shown.site_id &&
+    next.kind === shown.kind &&
+    next.state === "waiting" &&
+    !next.decided &&
+    (next.seen.decision ?? 0) > (shown.seen.decision ?? 0)
+    ? next
+    : null;
+}
+
 export function refusalOf(
   failure: ProposalFailure,
   act: ProposalAct = "confirm",

@@ -44,6 +44,7 @@ import {
   requestOn,
   returnedLine,
   rowTitle,
+  staleCommentConfirm,
   staleNote,
   stillHidden,
   tableKind,
@@ -1451,6 +1452,22 @@ describe("a program's comment on a work order (#1473)", () => {
       confirm_until: "2026-12-09T08:35:00.000Z",
     },
   });
+  it("only reports a later decision on the same waiting comment or edit (#1525)", () => {
+    const shown = { ...change, seen: { comment: 1, decision: 3 } };
+    const changed = (over: Partial<AgentProposalView>) =>
+      staleCommentConfirm(shown, {
+        error: "proposal_changed",
+        proposal: { ...shown, seen: { comment: 1, decision: 5 }, ...over },
+      });
+    assert.ok(changed({}));
+    assert.equal(changed({ seen: { comment: 2, decision: 3 } }), null);
+    assert.equal(changed({ seen: { comment: 1, decision: 2 } }), null);
+    assert.equal(changed({ id: "another" }), null);
+    assert.equal(changed({ site_id: "elsewhere" }), null);
+    assert.equal(changed({ state: "closed" }), null);
+    assert.equal(staleCommentConfirm(shown, { error: "no_connection" }), null);
+  });
+
   const typing = (
     comment: string,
     mentions: ProposalPick["mentions"] = [],
