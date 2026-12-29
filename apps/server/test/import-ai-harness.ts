@@ -130,7 +130,12 @@ export const csv = (
 });
 
 /** The same numbered parts file and bin for the report and restore routes. */
-export async function partFileAt(pool: Pool, actor: string, site: string) {
+export async function partFileAt(
+  pool: Pool,
+  actor: string,
+  site: string,
+  description = false,
+) {
   const bin = await withActor(pool, actor, async (tx) => {
     const room = await createRecord(tx, "storeroom", {
       site_id: site,
@@ -146,7 +151,10 @@ export async function partFileAt(pool: Pool, actor: string, site: string) {
     rows: string,
     continues?: string,
   ): [ImportUpload, ImportSelection] => [
-    csv("parts.csv", `ID,Name,Quantity,Cost\n${rows}`),
+    csv(
+      "parts.csv",
+      `ID,Name,Quantity,Cost${description ? ",Description" : ""}\n${rows}`,
+    ),
     {
       sheet: null,
       header_row: 1,
@@ -154,7 +162,9 @@ export async function partFileAt(pool: Pool, actor: string, site: string) {
         {
           kind: "part",
           identify: 0,
-          columns: [null, "name", "quantity", "unit_cost"],
+          columns: description
+            ? [null, "name", "quantity", "unit_cost", "description"]
+            : [null, "name", "quantity", "unit_cost"],
           stock_unit: "each",
         },
       ],

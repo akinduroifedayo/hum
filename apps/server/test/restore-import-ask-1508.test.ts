@@ -28,6 +28,7 @@ import { comparePlant, readersOf } from "./restore-proof/compare.ts";
 import { disconnect, problemsAfter } from "./restore-proof/faults.ts";
 import { seedImports } from "./restore-proof/imports.ts";
 import { seedOldWork } from "./restore-proof/old-work.ts";
+import { seedPartRefresh } from "./restore-proof/part-refresh.ts";
 import { seedUpkeep } from "./restore-proof/upkeep.ts";
 import {
   checkFirstWeek,
@@ -82,6 +83,8 @@ async function plantSource(t: TestContext) {
     bytes: Buffer.from("OW Invented posts photo"),
   };
   const walk = await seedOldWork(h, photo);
+  const store = await h.createSite("OW Spindle Store", []);
+  const parts = await seedPartRefresh(h.appPool, h.admin, store.id);
   const other = await h.person("Lia Mill", "Admin");
   const week = await seedFirstWeek(h.app, (await h.signIn(h.admin)).token);
   const record = await firstWeekRecord(h.pool);
@@ -97,6 +100,7 @@ async function plantSource(t: TestContext) {
     [tannery, 7],
     [shed.site, 5],
     [walk.site, 4],
+    [parts.site, 3],
   ] as const) {
     const api = await importsAt(
       h.appPool,
@@ -122,6 +126,7 @@ async function plantSource(t: TestContext) {
     pool: h.pool,
     site,
     admin: h.admin,
+    seal: parts.seal,
     async check(copy: Pool, password: string) {
       await checkFirstWeek(copy, h.admin, other, password, week);
       assert.deepEqual(await firstWeekRecord(copy), record);
@@ -164,6 +169,7 @@ async function plantSource(t: TestContext) {
             );
           }
         }
+        if (id === parts.site) await parts.check(copy, restored);
         if (id === walk.site) {
           await checkWalk(restored, walk);
           assert.deepEqual(
@@ -411,7 +417,7 @@ async function proveRestore(t: TestContext, plant: boolean) {
   if (source.check) {
     assert.equal(
       (await source.pool.query("SELECT FROM import_batch")).rowCount,
-      13 + 4,
+      17 + 3,
     );
     await comparePlant(source.pool, target.app, readers);
     assert.equal(jobs.length, 2);
@@ -429,6 +435,16 @@ async function proveRestore(t: TestContext, plant: boolean) {
        RETURNING id`,
     );
     assert.deepEqual(problems, [`work_order_import id=${ids.id}: closed_on`]);
+    const balance = await problemsAfter(
+      target,
+      source.pool,
+      readers,
+      `UPDATE part_site_cost SET stock_value=stock_value+0.0001
+       WHERE part_id='${source.seal}' AND stock_value=20 RETURNING id`,
+    );
+    assert.deepEqual(balance.problems, [
+      `part_site_cost id=${balance.ids.id}: stock_value`,
+    ]);
     await source.check(target.app, password);
   }
   const restored = await importsAt(
