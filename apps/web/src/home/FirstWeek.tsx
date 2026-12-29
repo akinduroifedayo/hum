@@ -12,11 +12,13 @@ import {
   type RefObject,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { pageHeading } from "../focus-return.ts";
+import { tabNavigation } from "../shell/activity-history.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { TryAgain } from "../shell/States.tsx";
 import {
@@ -32,6 +34,7 @@ import {
   stepPlace,
   stepTitle,
 } from "./first-week-model.ts";
+import { restoreLabelRow } from "./first-week-return.ts";
 import {
   type FirstWeekState,
   type FirstWeekStore,
@@ -188,15 +191,34 @@ function useSaid(list: FirstWeek | null) {
   return { said, say: setSaid };
 }
 
+function entryKey() {
+  const tab = tabNavigation();
+  return tab?.currentEntry
+    ? (tab.entries()[tab.currentEntry.index]?.key ?? null)
+    : null;
+}
+
 /** Back from a step: the same row, where nothing else has taken focus. */
 function useReturn(
   panel: RefObject<HTMLElement | null>,
   visit: HomeVisit,
   ready: boolean,
 ) {
+  // Back can unmount the label studio in this same commit. Give the row
+  // first claim before the dialog's passive cleanup falls back to Home's h1.
+  useLayoutEffect(() => {
+    if (visit.firstWeek?.step !== "labels") return;
+    const { entry } = visit.firstWeek;
+    visit.firstWeek = null;
+    const row = panel.current?.querySelector<HTMLElement>(
+      '[data-first-week-step="labels"]',
+    );
+    restoreLabelRow(entry, entryKey(), row ?? null, document);
+  }, [panel, visit]);
+
   useEffect(() => {
     if (!ready || visit.firstWeek === null) return;
-    const step = visit.firstWeek;
+    const { step } = visit.firstWeek;
     const row = panel.current?.querySelector<HTMLElement>(
       `[data-first-week-step="${step}"]`,
     );
@@ -362,7 +384,7 @@ export function FirstWeekPanel({
     );
 
   const go = (place: FirstWeekPlace, step: FirstWeekStep) => {
-    visit.firstWeek = step;
+    visit.firstWeek = { step, entry: step === "labels" ? entryKey() : null };
     onGo(place);
   };
   const skip = async (step: FirstWeekStep, skipped: boolean) => {

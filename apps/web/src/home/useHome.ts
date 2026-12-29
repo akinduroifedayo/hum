@@ -59,7 +59,7 @@ export interface HomeVisit {
   /** The dates of the Insight whose work orders were open. */
   insight: BacklogRange | null;
   /** The step of the first week the person left for. */
-  firstWeek: FirstWeekStep | null;
+  firstWeek: { step: FirstWeekStep; entry: string | null } | null;
   /** The last time they asked for that list and got focus on it. */
   firstWeekAsked: number;
   /** Unsaved widget settings, for a role change that restarts Home under them. */
