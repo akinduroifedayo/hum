@@ -135,21 +135,25 @@ function LogPage({
     view !== "refused" &&
     opened === null &&
     (chosen.length > 0 || resend.kind !== "idle");
-  useLayoutEffect(() => {
-    if (docked && page.current && dock.current)
-      return keepFocusAboveDock(page.current, dock.current);
-  }, [docked]);
   const watch = useRef<ReturnType<typeof watchDock> | null>(null);
   useLayoutEffect(() => {
     const watching = watchDock(() => dock.current);
     watch.current = watching;
     return watching.stop;
   }, []);
+  useLayoutEffect(() => {
+    if (docked && page.current && dock.current)
+      return keepFocusAboveDock(
+        page.current,
+        dock.current,
+        () => watch.current?.shown ?? false,
+      );
+  }, [docked]);
   // After each render: a send, or a lost connection, can switch off or take
   // away the button that had focus.
   useLayoutEffect(() => {
     if (opened !== null || !watch.current?.inside()) return;
-    if (dock.current) returnToDock(dock.current);
+    if (dock.current) returnToDock(dock.current, watch.current);
     else if (document.activeElement === document.body)
       heading.current?.focus({ preventScroll: true });
   });
