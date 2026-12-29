@@ -43,6 +43,7 @@ export function ReportSnapshotPage({
   onSignedOut,
   onBack,
   onOpenOrder,
+  onLoaded,
 }: {
   site: string;
   siteName: string;
@@ -53,6 +54,8 @@ export function ReportSnapshotPage({
   onSignedOut: () => void;
   onBack: () => void;
   onOpenOrder?: (orderId: string, place: SnapshotPlace) => void;
+  /** It is on the screen; `report` is the one it was kept from. */
+  onLoaded?: (report: string) => void;
 }) {
   const read = usePmRead(
     `snapshot:${site}:${id}`,
@@ -62,6 +65,13 @@ export function ReportSnapshotPage({
     onSignedOut,
   );
   const snapshot = read.saved?.value;
+  const shown =
+    snapshot?.content && !(read.failed && isRefused(read.failed))
+      ? snapshot.report_id
+      : null;
+  useEffect(() => {
+    if (shown !== null) onLoaded?.(shown);
+  }, [shown, onLoaded]);
   const back = (
     <BackButton label={t("web.report-viewer.overview")} onClick={onBack} />
   );

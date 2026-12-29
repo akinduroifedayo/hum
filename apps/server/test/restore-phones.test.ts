@@ -33,6 +33,7 @@ import { PHOTO_PAGE_LIMIT } from "../src/sync.ts";
 import { sendExport } from "./restore-claimed.ts";
 import { grantAccess, restoreDatabase, restoreUtility } from "./restore-db.ts";
 import {
+  before0181,
   before0182,
   before0200,
   before0217,
@@ -43,6 +44,7 @@ import {
   readArchive,
   replace,
   server,
+  standInFirstWeek,
   standInImportPerson,
   standInRestoreOff,
 } from "./restore-fixture.ts";
@@ -269,8 +271,11 @@ before(async () => {
   source = await restoreDatabase(old);
   await standInRestoreOff(source.owner);
   await standInImportPerson(source.owner);
+  await standInFirstWeek(source.owner);
   await seed(source);
-  await source.owner.query("DROP TABLE restore_off, import_person");
+  await source.owner.query(
+    "DROP TABLE restore_off, import_person, first_week_list",
+  );
   dump(source, join(dir, "early.dump"));
   await mkdir(main);
   for (const name of server.migrations.filter(
@@ -357,6 +362,7 @@ before(async () => {
     await editArchive(archive, dir, (m, files) => {
       omitEmpty(m, files, "sync_era");
       omitEmpty(m, files, "restore_off");
+      before0181(m, files);
       before0182(m, files);
       before0217(m, files);
       m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
@@ -367,6 +373,7 @@ before(async () => {
   earlier = await editArchive(archive, dir, (m, files) => {
     m.hum.migrations = m.hum.migrations.filter((n) => existsSync(join(old, n)));
     delete m.left_out.restore_completion;
+    before0181(m, files);
     for (const table of [
       "import_batch",
       "import_matches",

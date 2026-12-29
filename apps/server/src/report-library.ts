@@ -18,6 +18,7 @@ import type {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { actAs, type HeldRoles, heldAt, mayDo, rolesOf } from "./access.ts";
+import { noteReportOpened } from "./first-week.ts";
 import { pmShared } from "./pms.ts";
 import { openReport } from "./report-access.ts";
 import { brokenConstraint, otherReader } from "./report-builder.ts";
@@ -228,6 +229,7 @@ export function createReportLibraryService({ pool }: { pool: Pool }) {
             ...fields,
           });
       }
+      if (opened) await noteReportOpened(tx, person, site, report);
       const [item] = await itemsOf(client, person, site, report);
       return item ?? NOT_FOUND;
     });

@@ -54,6 +54,13 @@ interface TabNavigation {
 export const tabNavigation = () =>
   (window as { navigation?: TabNavigation }).navigation ?? null;
 
+export function entryKey() {
+  const tab = tabNavigation();
+  return tab?.currentEntry
+    ? (tab.entries()[tab.currentEntry.index]?.key ?? null)
+    : null;
+}
+
 export interface ActivityHistory {
   /** The screen behind a temporary panel, using the same name as its stamp. */
   shows: string;
