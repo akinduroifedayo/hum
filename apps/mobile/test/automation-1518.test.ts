@@ -699,6 +699,45 @@ test("Planners, Managers and Admins of the open site get the row and the screen,
   }
 });
 
+test("Automation rules is the last Manage row, after everything else each role may open", () => {
+  const manage = (session: Session) =>
+    sheetGroups(session)
+      .find((group) => group.id === "manage")
+      ?.rows.flatMap((row) => (row.kind === "screen" ? [row.id] : [])) ?? [];
+  const here = (...held: Session["rolesAt"][string]) =>
+    holding({ D02: held, T01: [] });
+  const company = (role: "Manager" | "Admin") =>
+    holding({ D02: [role], T01: [role] }, { companyRole: role });
+  const cases: [string, Session, string[]][] = [
+    ["Planner", here("Planner"), ["locations"]],
+    ["Manager", here("Manager"), ["locations", "audit", "labour", "ai"]],
+    [
+      "Admin",
+      here("Admin"),
+      ["sites", "people", "agents", "audit", "labour", "ai"],
+    ],
+    [
+      "company Manager",
+      company("Manager"),
+      ["locations", "asset-types", "audit", "labour", "ai"],
+    ],
+    [
+      "company Admin",
+      company("Admin"),
+      ["sites", "asset-types", "people", "agents", "audit", "labour", "ai"],
+    ],
+    [
+      "Planner and Manager",
+      here("Planner", "Manager"),
+      ["locations", "audit", "labour", "ai"],
+    ],
+  ];
+  for (const [who, session, others] of cases)
+    assert.deepEqual(manage(session), [...others, "automation"], who);
+  assert.deepEqual(manage(here("Technician")), []);
+  assert.equal(offersRules(here("Technician")), false);
+});
+
 test("losing the role closes the open screen, whatever role is being previewed", () => {
   const before = holding({ D02: ["Planner"], T01: ["Planner"] });
   assert.equal(screenLost("automation", before), false);

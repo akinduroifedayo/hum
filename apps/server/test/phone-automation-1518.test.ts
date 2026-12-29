@@ -11,7 +11,7 @@ import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 /** Loaded by name, so this package's typecheck doesn't take in the phone's own source. */
 const phonePart = (file: string) => import(file);
-const { mayManageAutomation } = await phonePart(
+const { mayManageAutomation, sheetGroups } = await phonePart(
   "../../mobile/src/shell/sheet.ts",
 );
 const { drawAutomation } = await phonePart(
@@ -231,6 +231,10 @@ test("the session the server gives decides who is offered the screen, company ro
     const session = sessionFromView(parseSessionView(await res.json()));
     assert.ok(session);
     assert.equal(mayManageAutomation(session), may);
+    const manage = sheetGroups(session).find(
+      (group: { id: string }) => group.id === "manage",
+    );
+    assert.equal(manage?.rows.at(-1)?.id, may ? "automation" : undefined);
   }
 });
 

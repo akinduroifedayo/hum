@@ -146,16 +146,9 @@ export function sheetGroups(
     );
     manage.splice(at === -1 ? manage.length : at, 0, types);
   }
-  if (mayManageAutomation(session)) {
-    const ai = manage.findIndex(
-      (row) => row.kind === "screen" && row.id === "ai",
-    );
-    manage.splice(ai < 0 ? manage.length : ai, 0, {
-      kind: "screen",
-      id: "automation",
-      label: sheet.automation,
-    });
-  }
+  // Last in the group for everyone who gets it (#412).
+  if (mayManageAutomation(session))
+    manage.push({ kind: "screen", id: "automation", label: sheet.automation });
   if (manage.length > 0) {
     groups.push({
       id: "manage",

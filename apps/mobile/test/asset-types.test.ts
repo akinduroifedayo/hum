@@ -670,8 +670,8 @@ describe("Asset types in the site & account sheet", () => {
           "Asset types",
           "Audit trail",
           "Labour and cost",
-          "Automation rules",
           "AI settings",
+          "Automation rules",
         ],
         "Company-level Manager and Admin can create and change asset types.",
       ],
@@ -697,8 +697,8 @@ describe("Asset types in the site & account sheet", () => {
       "Agents and integrations",
       "Audit trail",
       "Labour and cost",
-      "Automation rules",
       "AI settings",
+      "Automation rules",
     ]);
   });
 
