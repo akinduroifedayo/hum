@@ -49,9 +49,17 @@ export function lockedWhen(
  * The day imported work was due, once it is finished: null when its file gave
  * none, and undefined where Hum's own finish time still counts.
  */
-export function oldDue(
+export function oldDueDay(
   order: Marked & Pick<WorkOrder, "status">,
 ): string | null | undefined {
   if (!order.imported || !isLocked(order.status)) return undefined;
-  return order.imported.due && dayWithYear(order.imported.due);
+  return order.imported.due;
+}
+
+/** That day in words. */
+export function oldDue(
+  order: Marked & Pick<WorkOrder, "status">,
+): string | null | undefined {
+  const day = oldDueDay(order);
+  return day && dayWithYear(day);
 }

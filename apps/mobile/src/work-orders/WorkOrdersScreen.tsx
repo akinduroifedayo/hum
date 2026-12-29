@@ -443,6 +443,8 @@ export interface PhoneWorkOrders {
     lastSyncedAt: number | null;
   } | null;
   orders: readonly WorkOrderNode[];
+  /** Undoing its import took it out (#1489). */
+  removed: (id: string) => boolean;
   subTypes: readonly WorkSubType[];
   eventsOf: (id: string) => WorkOrderEvent[];
   /** The work order's Cost readout, when this person may read money (#416). */

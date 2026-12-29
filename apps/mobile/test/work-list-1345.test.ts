@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { WorkOrderStatus } from "@hum/session";
+import { importedWorkOf, type WorkOrderStatus } from "@hum/session";
 import {
   activeFilters,
   byFinish,
@@ -495,5 +495,47 @@ describe("the running job", () => {
     assert.equal(clockText(2_538_000), "0:42:18");
     assert.equal(clockText(36_065_999), "10:01:05");
     assert.equal(clockText(-5_000), "0:00:00");
+  });
+});
+
+describe("the finish day of imported work (#1489)", () => {
+  // The day Hum works out by itself, which the file never gave.
+  const FALLBACK = "2027-01-04T15:00:00Z";
+  const row = (over: Record<string, unknown>, large = false) => {
+    const o = order({ finish_by: FALLBACK, ...over });
+    const { day, spoken } = workRowOf(o, site([o]), {
+      now: NOW,
+      plan: false,
+      large,
+    });
+    return [day.text, spoken.match(/(Late, f|F)inish by [^,]+/)?.[0]];
+  };
+  const old = (days: Record<string, unknown>, closed_there = true) =>
+    importedWorkOf({ closed_there, ...days });
+
+  it("shows and says none for finished work whose file gave none", () => {
+    for (const large of [false, true])
+      for (const over of [
+        { status: "closed", imported: old({ completed_on: "2026-09-30" }) },
+        { status: "closed", imported: old({}) },
+        { status: "closed", imported: old({}, false) },
+        { status: "cancelled", imported: old({}, false) },
+      ])
+        assert.deepEqual(row(over, large), ["", undefined]);
+  });
+
+  it("gives the file's own day when it has one", () => {
+    assert.deepEqual(
+      row({ status: "closed", imported: old({ due: "2026-10-02" }) }),
+      ["Fri 2 Oct", "Finish by Fri 2 Oct"],
+    );
+  });
+
+  it("keeps Hum's finish time on imported work still to do, and on work made in Hum", () => {
+    const hums = ["Mon 4 Jan", "Finish by Mon 4 Jan"];
+    for (const status of ["approved", "scheduled", "in_progress"])
+      assert.deepEqual(row({ status, imported: old({}, false) }), hums);
+    for (const status of ["approved", "closed", "cancelled"])
+      assert.deepEqual(row({ status }), hums);
   });
 });

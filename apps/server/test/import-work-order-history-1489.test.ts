@@ -22,6 +22,12 @@ import {
   workOrderLists,
   workOrderOf,
 } from "@hum/session";
+import { assetsOf } from "../../mobile/src/assets/store.ts";
+import { inboxOf } from "../../mobile/src/inbox/model.ts";
+import {
+  workOrderRemoved,
+  workOrdersOf,
+} from "../../mobile/src/work-orders/store.ts";
 import { CSV_COPIES, csvQuery } from "../src/full-export-records.ts";
 import {
   type ValidWorkOrder,
@@ -29,7 +35,11 @@ import {
 } from "../src/import-work-order-store.ts";
 import { undoImportedWorkOrders } from "../src/import-work-order-undo.ts";
 import { createReportRelationshipsService } from "../src/report-relationships.ts";
-import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+import {
+  type Device,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 // How work an import brought in reads afterwards (#1489): written through the
 // real writer and triggers as the app's own role, read over the API.
@@ -562,6 +572,82 @@ describe("imported work orders as history (#1489)", () => {
       [open],
     );
     assert.deepEqual(rows, [{ title: "Fan rattles", undone: true }]);
+  });
+
+  it("leaves a phone's History and open work once undone, at once and reopened offline", async () => {
+    const { batch, ids } = await bring(
+      { source_id: "SHUT-1", order: { title: "Shut one" } },
+      { source_id: "SHUT-2", order: { title: "Shut two" } },
+      { source_id: "SHUT-3", order: { title: "Shut three" } },
+      { source_id: "OPEN", order: { title: "Open", status: "approved" } },
+    );
+    const { ids: others } = await bring(
+      { source_id: "STAYS", order: { title: "Stays shut" } },
+      {
+        source_id: "EDITED",
+        order: { title: "Stays open", status: "approved" },
+      },
+    );
+    const [shut, , , open] = ids as [string, string, string, string];
+    const [stays, edited] = others as [string, string];
+    const phone: Device = await h.device(planner, `undo-${randomUUID()}`);
+    const shown = (tab: "open" | "closed") =>
+      workOrderLists(
+        workOrdersOf(
+          phone.store,
+          site.id,
+          { id: planner, name: "Priya Planner", role: "Planner" },
+          assetsOf(phone.store, site.id),
+        ).orders,
+      )
+        [tab].map((o) => o.title)
+        .sort();
+    await phone.engine.syncUntilDrained();
+    assert.deepEqual(shown("closed"), [
+      "Shut one",
+      "Shut three",
+      "Shut two",
+      "Stays shut",
+    ]);
+    assert.deepEqual(shown("open"), ["Open", "Stays open"]);
+
+    await change(open, { status: "cancelled" }, "Made twice");
+    await phone.engine.syncUntilDrained();
+    assert.equal(shown("closed").length, 5);
+    const undone = await as(h.admin, (tx) => undoImportedWorkOrders(tx, batch));
+    assert.ok(undone.result === "undone");
+    assert.deepEqual([undone.removed.length, undone.kept.length], [3, 1]);
+    // Made with no signal: one on work the undo took, one on work it left.
+    phone.store.update("work_order", open, { title: "Lost edit" });
+    phone.store.update("work_order", edited, { title: "Kept edit" });
+    assert.equal(phone.store.outbox().length, 2);
+
+    await phone.engine.pull();
+    const after = () => {
+      assert.deepEqual(shown("closed"), ["Stays shut"]);
+      assert.deepEqual(shown("open"), ["Kept edit"]);
+      assert.deepEqual(
+        [...ids, stays, edited].map((id) => workOrderRemoved(phone.store, id)),
+        [true, true, true, true, false, false],
+      );
+      // The marked rows stay: only the lists leave them out.
+      assert.ok(phone.store.record("work_order", shut)?.data.deleted_at);
+    };
+    after();
+    phone.restart();
+    after();
+    assert.equal(phone.store.outbox().length, 2);
+
+    // Hum refuses the edit on the undone order, and the Inbox still says so.
+    await phone.engine.syncUntilDrained();
+    after();
+    assert.deepEqual(
+      inboxOf(phone.store, site.id, ["Planner"], new Map(), planner).items.map(
+        (i) => [i.kind, i.record?.id],
+      ),
+      [["not_applied", open]],
+    );
+    assert.equal(phone.store.record("work_order", edited)?.version, 2);
   });
 
   it("is told apart in the export's copy, and in the audit trail after a restore", async () => {
