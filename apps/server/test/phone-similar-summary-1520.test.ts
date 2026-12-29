@@ -670,6 +670,11 @@ function screen(
       record: () => null,
     };
   };
+  /** What VoiceOver was given to say, in order. */
+  const announced: string[] = [];
+  const AccessibilityInfo = {
+    announceForAccessibility: (words: string) => announced.push(words),
+  };
   const start = () =>
     mount(
       {
@@ -680,7 +685,7 @@ function screen(
       },
       similarSources[0],
       "SimilarFixes",
-      similarStandIns,
+      { ...similarStandIns, AccessibilityInfo },
       similarSources,
     );
   let view = start();
@@ -699,6 +704,7 @@ function screen(
     (part.props.onPress as () => void)();
   };
   return {
+    announced,
     calls,
     sync,
     text,
@@ -930,6 +936,7 @@ for (const saveFirst of [true, false])
     );
     never(pending, hidden);
     never(pending, /Couldn’t look/);
+    assert.deepEqual(list.announced, [], "the save's own refusal is silent");
     const answeredAt = performance.now();
     releaseSheet();
     const refused = await list.seen(/Couldn’t look for similar work/);
@@ -938,6 +945,8 @@ for (const saveFirst of [true, false])
       `Try again after sheet response release: ${Math.round(performance.now() - answeredAt)} ms including settle samples`,
     );
     assert.equal(new Set(failures).size, 1, "one header notification");
+    const once = ["Couldn’t look for similar work"];
+    assert.deepEqual(list.announced, once);
     assert.equal(list.calls.lists, 1);
     assert.equal(received.length, 1);
 
@@ -999,6 +1008,7 @@ for (const saveFirst of [true, false])
     assert.ok(pendingPaths.every(Boolean));
     assert.deepEqual(refusedPaths, pendingPaths);
     assert.deepEqual(waitingPaths, pendingPaths);
+    assert.deepEqual(list.announced, once, "never said twice");
   });
 
 it("distinguishes no local history from a held source with a pending correction", async (t) => {
