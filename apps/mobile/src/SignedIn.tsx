@@ -57,6 +57,7 @@ import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
 import { AiFeaturesScreen } from "./ai/AiFeaturesScreen";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { useApprovals } from "./approvals/useApprovals.ts";
+import { trackWholeSites } from "./approvals/whole-sites.ts";
 import { useAskHum } from "./ask/AskHum";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -464,6 +465,7 @@ export function SignedIn({
   const resetApprovals = useRef<
     ((sites: readonly string[]) => void) | undefined
   >(undefined);
+  const [wholeSites, setWholeSites] = useState<readonly string[]>([]);
   /** Bumped after every local write and sync, so screens read the store again. */
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
@@ -506,6 +508,7 @@ export function SignedIn({
       return;
     }
     store.current = opened;
+    const whole = trackWholeSites(opened, setWholeSites);
     const stopHearing = humReplies.subscribe(server, () =>
       opened.heardFromHum(),
     );
@@ -578,6 +581,7 @@ export function SignedIn({
         setRevision((r) => r + 1);
       },
       onSynced: () => {
+        whole.synced();
         similarSync.synced();
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
@@ -1103,6 +1107,9 @@ export function SignedIn({
     recountApprovals.current();
   }, [approvals]);
   const workApprovals = useApprovals({
+    device: ready ? store.current : null,
+    revision,
+    wholeSites,
     notifications,
     refreshOrders,
     server,
