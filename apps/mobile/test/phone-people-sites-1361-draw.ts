@@ -27,7 +27,7 @@ import * as states from "../src/shell/states-model.ts";
 import * as siteCopy from "../src/sites/copy.ts";
 import * as siteForm from "../src/sites/form.ts";
 import * as siteList from "../src/sites/list.ts";
-import { type Look, stage } from "./draw-part.ts";
+import { type Look, mountPart } from "./draw-part.ts";
 import { heard, holds } from "./phone-requests-1358-draw.ts";
 import { type Drawn, h, mount, standInHooks } from "./render-bar.ts";
 
@@ -431,6 +431,7 @@ const looks = (folder: Folder, look: Look) => ({
 });
 
 export type Screen = {
+  unmount: () => void;
   /** Draws it, and again after each answer, until nothing changes any more. */
   show: (props?: Record<string, unknown>) => Promise<Drawn>;
   /** What is on screen now, before any answer that is still on its way. */
@@ -447,6 +448,7 @@ type At = (
 const kept = (
   draw: (props: Record<string, unknown>) => Drawn,
   first: Record<string, unknown>,
+  unmount: () => void,
 ): Screen => {
   let props = first;
   const now = (next: Record<string, unknown> = {}) => {
@@ -455,6 +457,7 @@ const kept = (
   };
   return {
     now,
+    unmount,
     async show(next) {
       let last = now(next);
       for (let i = 0; i < 6; i++) {
@@ -469,14 +472,12 @@ const kept = (
 /** A screen of `src/<file>.tsx`, kept on the phone with its state. */
 export const at: At = (file, name, first, look = {}) => {
   const folder = file.split("/")[0] as Folder;
-  return kept(
-    stage(`${file}.tsx`, name, {
-      ...look,
-      more: [...folders[folder], ...shared],
-      extra: looks(folder, look),
-    }),
-    first,
-  );
+  const { draw, unmount } = mountPart(`${file}.tsx`, name, {
+    ...look,
+    more: [...folders[folder], ...shared],
+    extra: looks(folder, look),
+  });
+  return kept(draw, first, unmount);
 };
 
 /** What the shell hands More: its tabs, and what a person may open. */
@@ -568,5 +569,6 @@ export function more(
         }))
         .at(-1) as Drawn,
     sheet,
+    mounted.unmount,
   );
 }

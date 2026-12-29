@@ -1,6 +1,5 @@
 import type {
   AgentRow,
-  PeopleAndAgentsView,
   PeopleError,
   PersonDetail,
   PersonRow,
@@ -20,7 +19,7 @@ import {
   roles,
 } from "@hum/session";
 import type { BacklogLimitsApi } from "../src/backlog/api.ts";
-import type { PeopleApi } from "../src/people/api.ts";
+import type { PeopleApi, PeopleList } from "../src/people/api.ts";
 import { newPeopleMemory } from "../src/people/model.ts";
 import type { PmsApi } from "../src/pms/api.ts";
 import { previewAs } from "../src/shell/session.ts";
@@ -229,7 +228,8 @@ const agent = (over: Partial<AgentRow>): AgentRow => ({
   may_act: true,
   ...over,
 });
-const listed: PeopleAndAgentsView = {
+export const listed: PeopleList = {
+  not_invited: [],
   people: everyone.map(asRow),
   agents: [agent({}), agent({ id: "a-2", name: "Parts counter" })],
   may_give_company_role: true,
@@ -237,7 +237,7 @@ const listed: PeopleAndAgentsView = {
 };
 
 /** The list an Admin of Dallas alone gets. */
-const listedAtDallas: PeopleAndAgentsView = {
+const listedAtDallas: PeopleList = {
   ...listed,
   people: listed.people.map((one) =>
     one.id === lena.id ? { ...one, company_role: null, roles: ["Admin"] } : one,
@@ -353,7 +353,11 @@ export const list = (
     },
     {
       ...look,
-      extra: { peopleApi: () => peopleApi(sent, api), agentsApi: () => ({}) },
+      extra: {
+        ...look.extra,
+        peopleApi: () => peopleApi(sent, api),
+        agentsApi: () => ({}),
+      },
     },
   );
 
@@ -650,8 +654,8 @@ const offline = { props: { connection: "offline" } };
 /** Someone who opened the list or the page while the phone had a signal. */
 const withSaved = () => {
   const memory = newPeopleMemory();
-  memory.lists.set(dallas, { view: listed, at: Date.now() });
-  memory.people.set(sam.id, sam);
+  memory.site(dallas).save({ view: listed, at: Date.now() });
+  memory.site(dallas).details.people.set(sam.id, sam);
   return memory;
 };
 
@@ -727,7 +731,7 @@ export const shows: Record<string, Scene> = {
     person(look, readOnly(omar)).show(),
   "person: locked out, no signal": async (look) => {
     const memory = newPeopleMemory();
-    memory.people.set(omar.id, omar);
+    memory.site(dallas).details.people.set(omar.id, omar);
     return person(look, omar, { props: { live: false, memory } }).show();
   },
   "person: unlocked": async (look) => after(person(look, omar), "Unlock now"),
@@ -748,7 +752,7 @@ export const shows: Record<string, Scene> = {
   "person: a guest to restore, no signal": async (look) => {
     const memory = newPeopleMemory();
     const who = endedGuest("end_date");
-    memory.people.set(who.id, who);
+    memory.site(dallas).details.people.set(who.id, who);
     return person(look, who, { props: { live: false, memory } }).show();
   },
   "person: with what changed": async (look) =>
