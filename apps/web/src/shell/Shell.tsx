@@ -309,6 +309,7 @@ import {
   type SyncState,
   sheetFor,
 } from "../shell-model.ts";
+import { type FixFocus, similarVisits } from "../similar-fixes-model.ts";
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
 import { managesSites } from "../sites-model.ts";
 import type { TriageApi } from "../triage-api.ts";
@@ -1151,15 +1152,17 @@ export function Shell({
   const [workOrderReplays, setWorkOrderReplays] = useState(0);
   // What the person chose there survives that mount; what it read doesn't.
   const workOrderChoices = useRef<KeptChoices<WorkOrderChoices> | null>(null);
+  const [fixVisits] = useState(similarVisits);
+  const [fixFocus, setFixFocus] = useState<FixFocus | null>(null);
   const replayWorkOrder = (id: string) => {
     setWorkOrderReplays((n) => n + 1);
     if (id) openWorkOrder(id);
     else setPage("work-orders");
   };
-  const clearWorkOrderOpening = useCallback(
-    () => setWorkOrderOpening(null),
-    [],
-  );
+  const clearWorkOrderOpening = useCallback(() => {
+    setWorkOrderOpening(null);
+    setFixFocus(null);
+  }, []);
   const [orderShown, setOrderShown] = useState<string | null>(null);
   const [boardShown, setBoardShown] = useState<Board>("work_orders");
   const mayConfigurePurchase = mayHere(session, "configurePurchaseAuthority");
@@ -1953,6 +1956,7 @@ export function Shell({
         else setPage("conflicts");
       } else if (screen?.kind === "work_order") {
         replayWorkOrder(screen.id);
+        setFixFocus(fixVisits.replay(entryKey(), screen.id));
         if (activePartActivitySource?.orderId === screen.id)
           setPartActivitySource(activePartActivitySource);
       } else if (screen?.kind === "asset") reopenAsset(screen.id);
@@ -3812,7 +3816,9 @@ export function Shell({
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
               onSelected={setOrderShown}
-              onFollow={(source, destination) =>
+              fixFocus={fixFocus}
+              onFollow={(source, destination) => {
+                const key = entryKey();
                 activityHistory.openedScreens(
                   `work_order:${source}`,
                   `work_order:${destination}`,
@@ -3820,8 +3826,9 @@ export function Shell({
                     source: workOrderAddress(site.id, source),
                     destination: workOrderAddress(site.id, destination),
                   },
-                )
-              }
+                );
+                fixVisits.follow(key, entryKey(), source, destination);
+              }}
               onBoard={setBoardShown}
               review={
                 // After the job it follows is on screen, so the form opens once.
