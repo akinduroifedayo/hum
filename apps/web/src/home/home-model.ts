@@ -73,17 +73,19 @@ export function homeSections(session: Session): HomeSectionId[] {
 }
 
 /** Home's one filled button, if the page has it. Every other button is outlined. */
-export type FilledButton = "timer" | "review" | "report";
+export type FilledButton = "timer" | "review" | "report" | "first_week";
 
 /** The first the page can have; while it is customized only `Save` is filled. */
 export function filledButton(
   sections: readonly HomeSectionId[],
   customizing: boolean,
+  firstWeekStep = false,
 ): FilledButton | null {
   if (customizing) return null;
   if (sections.includes("my_shift")) return "timer";
   if (sections.includes("crew")) return "review";
-  return sections[0] === "requests" ? "report" : null;
+  if (sections[0] === "requests") return "report";
+  return firstWeekStep ? "first_week" : null;
 }
 
 export interface AgedOrder {

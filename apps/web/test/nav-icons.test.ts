@@ -92,13 +92,15 @@ describe("web nav icons (#678)", () => {
   it("every nav icon in the dock draws at the nav stroke", () => {
     const icons = [...dockSource.matchAll(/<Icon [^>]*\/>/g)].map(([m]) => m);
     assert.ok(icons.length >= 7);
-    // The account menu's notification settings button is not navigation.
+    // The account menu's first week, notification settings and sign-out rows
+    // are not navigation.
     const nav = icons.filter(
       (m) =>
+        m !== '<Icon id="checklist" size={16} />' &&
         m !== '<Icon id="notifications" size={16} />' &&
         m !== '<Icon id="sign-out" size={16} />',
     );
-    assert.equal(nav.length, icons.length - 2);
+    assert.equal(nav.length, icons.length - 3);
     for (const m of nav) assert.match(m, /stroke=\{NAV_STROKE\}/, m);
   });
 });

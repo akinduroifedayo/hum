@@ -9,7 +9,11 @@ import { freshDatabase } from "../src/testing.ts";
 
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists. The next start applies 0163 by itself.
-const LATE_FILES = ["0163_full_export.sql", "0182_import_person.sql"];
+const LATE_FILES = [
+  "0163_full_export.sql",
+  "0181_first_week.sql",
+  "0182_import_person.sql",
+];
 
 /** Everything migrations make, by name and text, and who may use it. */
 async function shape(pool: pg.Pool) {
