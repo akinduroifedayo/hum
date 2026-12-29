@@ -837,22 +837,81 @@ export function assignColumn(
   );
 }
 
+/** What each file's row says about a work order, by field, so files with other columns compare. */
+function orderLines(drafts: readonly Draft[]) {
+  const files = new Map(
+    drafts.map(({ source, table, matches }) => [
+      source.name,
+      {
+        columns: matches.find((m) => m.kind === "work_order")?.columns ?? [],
+        cells: new Map(table?.rows.map((r) => [r.row, r.cells])),
+      },
+    ]),
+  );
+  return ({ source, row }: ImportOrigin) => {
+    const file = files.get(source);
+    const cells = file?.cells.get(row) ?? [];
+    return JSON.stringify(
+      (file?.columns ?? [])
+        .flatMap((field, i) => {
+          const value = cellOf(cells, i);
+          return fills(field) && value ? [[field, value]] : [];
+        })
+        .sort(),
+    );
+  };
+}
+
+/**
+ * The rows that show for a record. Rows that say the same show once. A work
+ * order's rows can each hold their own work, so every different one shows, and
+ * so does every row of an error.
+ */
+function shownOrigins(
+  { kind, result, origins = [] }: ImportOutcome,
+  lineOf: ReturnType<typeof orderLines>,
+) {
+  if (result === "error" || origins.length < 2) return origins;
+  if (kind !== "work_order") return origins.slice(0, 1);
+  const lines = new Map<string, ImportOrigin>();
+  for (const origin of origins) {
+    const line = lineOf(origin);
+    if (!lines.has(line)) lines.set(line, origin);
+  }
+  return [...lines.values()];
+}
+
+/** How many rows only repeat another row of their record. */
+export function repeatedRows(
+  outcomes: readonly ImportOutcome[],
+  drafts: readonly Draft[],
+) {
+  const lineOf = orderLines(drafts);
+  return outcomes.reduce(
+    (sum, o) =>
+      o.result === "error" || o.kind === "person"
+        ? sum
+        : sum + o.rows.length - Math.max(1, shownOrigins(o, lineOf).length),
+    0,
+  );
+}
+
 export function rowsIn(
   outcomes: ImportOutcome[],
   kind: ImportKind,
   name: string,
+  drafts: readonly Draft[],
 ) {
+  const lineOf = orderLines(drafts);
   return outcomes
     .filter((o) => o.kind === kind)
     .flatMap((o) => {
-      const origins = o.origins ?? [];
-      const rows = origins
+      const rows = shownOrigins(o, lineOf)
         .filter(
-          (origin, i) =>
+          (origin) =>
             origin.source === name &&
             // Someone a work order names isn't a row of the people's own.
-            (kind !== "person" || !origin.field) &&
-            (i === 0 || o.result === "error"),
+            (kind !== "person" || !origin.field),
         )
         .map((origin) => origin.row);
       return rows.length ? [{ ...o, rows }] : [];

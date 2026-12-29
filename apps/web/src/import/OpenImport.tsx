@@ -72,6 +72,7 @@ import {
   questionCount,
   questionStart,
   readAsOf,
+  repeatedRows,
   requestOf,
   rowsIn,
   type SaveOffer,
@@ -702,7 +703,7 @@ export function OpenImport({
   }
   const { kind } = matching;
   const name = draft.source.name;
-  const visible = preview ? rowsIn(preview.outcomes, kind, name) : null;
+  const visible = preview ? rowsIn(preview.outcomes, kind, name, drafts) : null;
   // These are missing from every file of their kind, so no one file holds them.
   const missing = preview?.missing.filter((m) => m.kind === kind) ?? [];
   const selectSource = (d: Draft, k: ImportKind, next: Filter = "all") => {
@@ -730,7 +731,7 @@ export function OpenImport({
         ({ d }) =>
           next !== "all" &&
           preview &&
-          rowsIn(preview.outcomes, k, d.source.name).some(
+          rowsIn(preview.outcomes, k, d.source.name, drafts).some(
             (o) => o.result === next,
           ),
       ) ??
@@ -1431,11 +1432,7 @@ export function OpenImport({
       }))}
     />
   );
-  const together = (preview?.outcomes ?? []).reduce(
-    (sum, { kind, rows, result }) =>
-      sum + (result === "error" || kind === "person" ? 0 : rows.length - 1),
-    0,
-  );
+  const together = repeatedRows(preview?.outcomes ?? [], drafts);
 
   const refusedSource =
     current?.state === "refused"
