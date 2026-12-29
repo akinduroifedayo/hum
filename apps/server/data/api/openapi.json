@@ -44022,6 +44022,7 @@
                 "type": "string",
                 "enum": [
                  "ask_hum",
+                 "first_week_suggestions",
                  "import_matching",
                  "nameplate_reading",
                  "pm_drafts",
@@ -47970,6 +47971,9 @@
        },
        "similar_fixes": {
         "type": "boolean"
+       },
+       "first_week_suggestions": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -47983,7 +47987,8 @@
        "nameplate_reading",
        "import_matching",
        "report_drafts",
-       "similar_fixes"
+       "similar_fixes",
+       "first_week_suggestions"
       ]
      },
      "saved": {

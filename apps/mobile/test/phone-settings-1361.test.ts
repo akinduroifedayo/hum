@@ -11,7 +11,7 @@ import { parts, today } from "./phone-settings-1361-today.ts";
 // The lists ask again after a while and the agent's page waits before it shows
 // its bars; the clock stands still so every screen says the same each time.
 mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: NOW });
-const { agentShows, aiShows, labourShows } = await import(
+const { agentShows, aiSaid, aiShows, labourShows } = await import(
   "./phone-settings-1361-samples.ts"
 );
 const { typeShows } = await import("./phone-settings-1361-types.ts");
@@ -189,4 +189,12 @@ describe("Who is offered which settings", () => {
     assert.equal(mayEditTypes(edits, { mayEdit: false }), false);
     assert.equal(mayEditTypes(reads, { mayEdit: true }), true);
   });
+});
+
+it("reports AI settings as read, then as changed (#1522)", async () => {
+  const said = await aiSaid({ platform: "ios" });
+  assert.deepEqual(
+    said.map(({ features }) => features.ask_hum),
+    [true, false],
+  );
 });

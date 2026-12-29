@@ -576,6 +576,11 @@ export interface AiGateway {
     person?: string,
     /** The settings' disclosure they were shown. Needed wherever `person` is. */
     disclosure?: string,
+    /**
+     * Asked last, while the site's AI settings can't change: false sends
+     * nothing, because what `input` was made from has changed.
+     */
+    still?: (db: PoolClient) => Promise<boolean>,
   ): Promise<AiSendResult>;
 }
 
@@ -611,7 +616,7 @@ export function createAiGateway({
       );
     },
 
-    async send(siteId, feature, input, signal, person, disclosure) {
+    async send(siteId, feature, input, signal, person, disclosure, still) {
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
       const answered = await withActor<
         | { response: Response; receipt: AiReceipt }
@@ -649,6 +654,8 @@ export function createAiGateway({
           if (disclosure !== disclosureId(config, siteId, row, feature))
             return { sent: false, reason: "changed" };
         }
+        if (still && !(await still(client)))
+          return { sent: false, reason: "changed" };
         try {
           const started = fetchImpl(
             endpoint(policy.profile, policy.profile.request_path),
