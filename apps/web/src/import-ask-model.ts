@@ -245,40 +245,58 @@ type Held = Pick<ImportOutcome, "result" | "reason" | "name"> & {
   kind?: ImportKind;
 };
 
-/** The rows behind the reasons an answer names, or behind its totals when it names none. */
+/**
+ * The rows these facts link to, with a line for each file that holds the
+ * record. Each line opens its own file; the counts still have the record once.
+ */
 function recordLines(
   facts: readonly RecordsFact[],
   outcomes: readonly Held[],
   only: ImportKind | null,
 ): AnswerLine[] {
-  const reasons = facts.filter((fact) => fact.reason);
   const linked = new Map<number, ImportRecordLink>();
-  for (const { links } of reasons.length ? reasons : facts.filter(isTotal))
+  for (const { links } of facts)
     for (const link of links) linked.set(link.position, link);
   const inOrder = [...linked.values()].sort((a, b) => a.position - b.position);
   return inOrder.flatMap(({ position, rows }) => {
     const outcome = outcomes[position];
     if (!outcome) return [];
     const kind = outcome.kind ?? only;
-    const source = rows[0]?.source ?? null;
-    return [
-      {
-        key: `row ${position}`,
-        title: outcome.name || t("web.import.blank"),
-        meta: [
-          `${source ? `${source} · ` : ""}${t("web.import.row")} ${rows.map(({ row }) => words.number(row)).join(", ")}`,
-          ...(kind ? [importWhy(outcome, kind)] : []),
-        ],
-        target: {
-          to: "records" as const,
-          kind,
-          result: outcome.result,
-          source,
-        },
+    const inFile = new Map<string | null, number[]>();
+    for (const { source, row } of rows)
+      inFile.set(source, [...(inFile.get(source) ?? []), row]);
+    return [...inFile].map(([source, held]) => ({
+      key: JSON.stringify(["row", position, source]),
+      title: outcome.name || t("web.import.blank"),
+      meta: [
+        `${source ? `${source} · ` : ""}${t("web.import.row")} ${held.map(words.number).join(", ")}`,
+        ...(kind ? [importWhy(outcome, kind)] : []),
+      ],
+      target: {
+        to: "records" as const,
+        kind,
+        result: outcome.result,
+        source,
       },
-    ];
+    }));
   });
 }
+
+/** One count, which opens the records behind it. */
+const countLine = (
+  fact: RecordsFact,
+  outcomes: readonly Held[],
+): AnswerLine => ({
+  key: fact.id,
+  title: factName(fact),
+  meta: [words.recordCount(fact.count)],
+  target: {
+    to: "records",
+    kind: fact.kind ?? outcomes[fact.links[0]?.position ?? -1]?.kind ?? null,
+    result: fact.result,
+    source: null,
+  },
+});
 
 const sentenceOf = (totals: readonly RecordsFact[]): string => {
   const counts = Object.fromEntries(
@@ -352,23 +370,14 @@ export function answerWords(
           !fact.reason &&
           !(single && fact.required && isTotal(fact) && !fact.kind),
       )
-      .map(
-        (fact): AnswerLine => ({
-          key: fact.id,
-          title: factName(fact),
-          meta: [words.recordCount(fact.count)],
-          target: {
-            to: "records",
-            kind:
-              fact.kind ??
-              outcomes[fact.links[0]?.position ?? -1]?.kind ??
-              null,
-            result: fact.result,
-            source: null,
-          },
-        }),
-      );
-    const rows = recordLines(records, outcomes, null);
+      .map((fact) => countLine(fact, outcomes));
+    // About one result, every row it has, whichever reasons the AI named.
+    const reasons = records.filter(({ reason }) => reason);
+    const rows = recordLines(
+      reasons.length && !single ? reasons : records,
+      outcomes,
+      null,
+    );
     lines.push(...(single ? [...rows, ...counted] : [...counted, ...rows]));
   }
   return { text: said.join(" "), lines };
@@ -399,6 +408,7 @@ export function summaryWords(
   const stayed = parts(["no_change", "skipped", "left_out", "error"]);
   const people = countOf("new", "person");
   const pms = countOf("new", "pm");
+  const waiting = facts.filter(({ needs_person }) => needs_person);
   const needs = [
     ...parts(["error", "skipped"]),
     ...(people ? [words.uninvited(people)] : []),
@@ -416,12 +426,18 @@ export function summaryWords(
         ? [t("web.import.summary.needs", { parts: words.andList(needs) })]
         : []),
     ],
-    // Only what the AI picked a reason for: the page has every count already.
-    lines: recordLines(
-      facts.filter(({ reason, needs_person }) => reason && needs_person),
-      outcomes,
-      only,
-    ),
+    // Whatever the AI picked, each error and skipped record has its rows. The
+    // records that came in and still wait are a count, as the page lists them.
+    lines: [
+      ...recordLines(
+        waiting.filter(({ result }) => result !== "new"),
+        outcomes,
+        only,
+      ),
+      ...waiting
+        .filter(({ result, links }) => result === "new" && links.length > 0)
+        .map((fact) => countLine(fact, outcomes)),
+    ],
   };
 }
 

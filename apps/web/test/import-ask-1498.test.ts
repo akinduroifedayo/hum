@@ -11,6 +11,7 @@ import type {
 } from "@hum/session";
 import { createImportApi, type ImportApi } from "../src/import-api.ts";
 import {
+  type AnswerLine,
   type AskedReview,
   answerWords,
   importStarters,
@@ -344,6 +345,78 @@ describe("an answer in Hum's words", () => {
     });
   });
 
+  // One old number in two files, whose rows don't say the same.
+  const TWICE = [
+    outcome("error", "Osier fan", { code: "rows_differ", rows: [2, 3] }),
+  ];
+  const twice = {
+    position: 0,
+    rows: [
+      { source: "zone0.csv", row: 2 },
+      { source: "zone1.csv", row: 3 },
+      { source: "zone0.csv", row: 7 },
+    ],
+    record_id: null,
+  };
+  const FILES = [
+    ["zone0.csv · Row 2, 7", "zone0.csv"],
+    ["zone1.csv · Row 3", "zone1.csv"],
+  ];
+  const placed = (lines: readonly AnswerLine[]) =>
+    lines.flatMap(({ meta, target }) =>
+      target.to === "records" && target.source
+        ? [[meta[0], target.source]]
+        : [],
+    );
+
+  it("gives each file that holds a record its own rows and link, and counts it once", () => {
+    const error = fact("error", 1, { links: [twice] });
+    const by = answerWords(
+      [
+        error,
+        fact("error.rows_differ", 1, {
+          state: undefined,
+          reason: "rows_differ",
+          required: false,
+          links: [twice],
+        }),
+      ],
+      [],
+      { outcomes: TWICE },
+    );
+    assert.equal(by.text, "1 record, with an error.");
+    assert.deepEqual(placed(by.lines), FILES);
+    // Asked about row 3 alone, Hum answers without the AI.
+    const row = saidFor(
+      { about: "now", read: { outcome: "unsupported", show: [error] } },
+      review({ outcomes: TWICE }),
+    );
+    assert.deepEqual(placed(row.lines), FILES);
+    const summary = summaryWords([error], TWICE, null);
+    assert.ok(summary.sentences.includes("Didn’t come in: 1 with an error."));
+    assert.deepEqual(placed(summary.lines), FILES);
+    for (const lines of [by.lines, row.lines, summary.lines])
+      assert.equal(new Set(lines.map(({ key }) => key)).size, lines.length);
+  });
+
+  it("links the records missing something whichever reasons the AI names", () => {
+    const links = [link(1, "assets.csv", 4), link(2, "assets.csv", 5)];
+    const missing = fact("error.missing", 2, { links });
+    const blank = fact("error.missing.blank", 1, {
+      reason: "blank",
+      required: false,
+      links: links.slice(1),
+    });
+    for (const picked of [[missing], [missing, blank]])
+      assert.deepEqual(
+        placed(answerWords(picked, [], { outcomes: OUTCOMES }).lines),
+        [
+          ["assets.csv · Row 4", "assets.csv"],
+          ["assets.csv · Row 5", "assets.csv"],
+        ],
+      );
+  });
+
   it("never takes none of one kind for none at all", () => {
     const say = (id: string, more: object = {}) =>
       answerWords([fact(id, 0, more)], [], { outcomes: OUTCOMES }).text;
@@ -498,6 +571,56 @@ describe("the summary of an import that ran", () => {
     assert.deepEqual(summaryWords([fact("new", 0)], [], "asset").sentences, [
       "Nothing came in.",
     ]);
+  });
+
+  it("links what needs a person when the AI picks only what it must", () => {
+    const outcomes = [
+      ...OUTCOMES,
+      outcome("new", "Thorn Alder", null, "person"),
+      outcome("new", "Coil check", null, "pm"),
+      outcome("skipped", "Osier fan", { code: "edited", differences: [] }),
+    ];
+    const inert = (kind: string, position: number) =>
+      fact(`new.${kind}`, 1, {
+        state: undefined,
+        kind,
+        needs_person: true,
+        links: [link(position, `${kind}.csv`, 2)],
+      });
+    const { sentences, lines } = summaryWords(
+      [
+        fact("new", 3, { links: [link(0, "assets.csv", 2)] }),
+        inert("person", 3),
+        inert("pm", 4),
+        fact("skipped", 1, {
+          needs_person: true,
+          links: [link(5, "assets.csv", 6)],
+        }),
+        fact("error", 2, {
+          links: [link(1, "assets.csv", 4), link(2, "assets.csv", 5)],
+        }),
+      ],
+      outcomes,
+      null,
+    );
+    assert.equal(
+      sentences.at(-1),
+      "Needs a person: 2 with an error, 1 skipped, 1 person not invited and 1 PM switched off.",
+    );
+    assert.deepEqual(
+      lines.map(({ title, meta, target }) => [
+        title,
+        meta[0],
+        target.to === "records" && [target.kind, target.result],
+      ]),
+      [
+        ["Resin tumbler", "assets.csv · Row 4", ["asset", "error"]],
+        ["blank", "assets.csv · Row 5", ["asset", "error"]],
+        ["Osier fan", "assets.csv · Row 6", ["asset", "skipped"]],
+        ["New · People", "1 record", ["person", "new"]],
+        ["New · PMs", "1 record", ["pm", "new"]],
+      ],
+    );
   });
 
   it("asks once by itself, and again only by the person", async () => {
