@@ -35,9 +35,15 @@
 }
 
 /* The event opens the row, so its press area covers the whole of it. The tick
-   box and the record link stay above. */
+   box and the record link stay above it, and the row keeps all three under the
+   sticky column header. */
 .whlog-row {
   position: relative;
+  isolation: isolate;
+}
+/* So does a control that takes focus: it stops below the header, not under it. */
+.whlog-row :is(.whlog-open, input) {
+  scroll-margin-top: calc(var(--space-3xl) + var(--space-sm));
 }
 .whlog-open {
   padding: 0;
