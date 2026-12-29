@@ -45,6 +45,7 @@ interface Asker {
   /** The AI settings' `import_disclosure` this person was shown. */
   disclosure: string;
   signal?: AbortSignal;
+  sessionId?: string;
 }
 
 async function closed(
@@ -90,6 +91,7 @@ async function send(
     asker.person,
     asker.disclosure,
     ["import_matching"],
+    asker.sessionId,
   );
   const stopped = signal?.aborted
     ? "cancelled"
@@ -283,6 +285,7 @@ export interface ImportAskService {
     site: string,
     body: unknown,
     signal?: AbortSignal,
+    sessionId?: string,
   ): Promise<ImportAskAnswer>;
   /** Sums up an import that ran. Saves nothing. */
   summarise(
@@ -291,6 +294,7 @@ export interface ImportAskService {
     id: string,
     body: unknown,
     signal?: AbortSignal,
+    sessionId?: string,
   ): Promise<ImportAskAnswer>;
 }
 
@@ -311,7 +315,7 @@ export function createImportAsk({
   const off = async (person: string, site: string): Promise<ImportAskAnswer> =>
     (await importRefusal(pool, person, site)) ?? { outcome: "ai_off" };
   return {
-    async ask(person, site, body, signal) {
+    async ask(person, site, body, signal, sessionId) {
       if (!gateway) return off(person, site);
       const asked = readAsked(body);
       if (!asked) return { error: "bad_request" };
@@ -345,6 +349,7 @@ export function createImportAsk({
             question,
             read,
             ...(signal && { signal }),
+            ...(sessionId && { sessionId }),
           },
         );
       } catch (error) {
@@ -353,7 +358,7 @@ export function createImportAsk({
       }
     },
 
-    async summarise(person, site, id, body, signal) {
+    async summarise(person, site, id, body, signal, sessionId) {
       if (!gateway) return off(person, site);
       if (
         !UUID.test(id) ||
@@ -371,6 +376,7 @@ export function createImportAsk({
           id,
           disclosure: body.disclosure,
           ...(signal && { signal }),
+          ...(sessionId && { sessionId }),
         },
       );
     },

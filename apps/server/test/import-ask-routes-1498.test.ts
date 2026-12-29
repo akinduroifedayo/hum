@@ -13,6 +13,7 @@ import {
   saidToSend,
 } from "@hum/session";
 import { csv, NO_DISCLOSURE, startImportAi } from "./import-ai-harness.ts";
+import { PASSWORD } from "./sync-harness.ts";
 
 // The two routes the web app's Import calls (#1498), against real PostgreSQL
 // and a scripted loopback provider. Every name and step is invented.
@@ -156,6 +157,167 @@ describe("Ask Hum's import routes (#1498)", () => {
     assert.ok(read.outcome === "answered", JSON.stringify(read));
     return read.facts.map(({ id, count }) => `${id} ${count}`);
   };
+
+  for (const job of ["ask", "summary"]) {
+    it(`keeps the fresh web session when a late ${job} reply arrives`, async () => {
+      const request = await requestOf([places], "What is new?");
+      const summary = job === "summary";
+      const path = summary ? `${(await run([places])).id}/summary` : "ask";
+      // One origin, one root-path session cookie, applied in response order.
+      let cookie = "";
+      async function visit(path: string, body?: unknown) {
+        const res = await t.h.app.request(`https://hum.test${path}`, {
+          method: body === undefined ? "GET" : "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(cookie && { cookie }),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        for (const header of res.headers.getSetCookie()) {
+          if (header.startsWith("hum_session="))
+            cookie = header.includes("Max-Age=0")
+              ? ""
+              : (header.split(";")[0] ?? "");
+        }
+        return res;
+      }
+      const device = randomUUID();
+      const signIn = () =>
+        visit("/api/auth/sign-in", {
+          client: "web",
+          device_id: device,
+          email: "sam.sample@example.test",
+          password: PASSWORD,
+        });
+      const send = () =>
+        visit(
+          `/api/sites/${site}/imports/${path}`,
+          summary ? { disclosure: request.disclosure } : request,
+        );
+      assert.equal((await signIn()).status, 200);
+      const original = cookie;
+      assert.ok(original);
+      const statuses: number[] = [];
+      let cleared = false;
+      let signedIn = "";
+      choosesAll(async () => {
+        statuses.push((await visit("/api/auth/sign-out", {})).status);
+        cleared = !cookie;
+        statuses.push((await signIn()).status);
+        signedIn = cookie;
+        statuses.push((await visit("/api/session")).status);
+      });
+      const late = await send();
+      assert.deepEqual(statuses, [204, 200, 200]);
+      assert.ok(cleared && signedIn && signedIn !== original);
+      assert.equal(late.status, 401);
+      assert.deepEqual(await late.json(), { error: "signed_out" });
+      const after = (await visit("/api/session")).status;
+      assert.deepEqual(
+        { setCookies: late.headers.getSetCookie().length, after },
+        { setCookies: 0, after: 200 },
+      );
+      choosesAll();
+      const fresh = await send();
+      assert.equal(fresh.status, 200);
+      facts(await fresh.json());
+      assert.ok(
+        fresh.headers
+          .getSetCookie()
+          .some(
+            (line) =>
+              line.startsWith(`${signedIn};`) &&
+              line.includes("Max-Age=34560000"),
+          ),
+      );
+      assert.equal(t.requests.length, 2);
+    });
+
+    it(`drops the ${job} reply when its session signs out while the provider waits`, async () => {
+      const request = await requestOf([places], "What is new?");
+      const id = job === "summary" ? (await run([places])).id : null;
+      const send = (who: Record<string, string>) =>
+        job === "ask"
+          ? post(request, who)
+          : t.call(
+              "POST",
+              `/api/sites/${site}/imports/${id}/summary`,
+              { disclosure: request.disclosure },
+              who,
+            );
+      const who = t.h.bearer((await t.h.signIn(t.sam)).token);
+      let signedOut = false;
+      choosesAll(async () => {
+        const out = await t.call("POST", "/api/auth/sign-out", {}, who);
+        signedOut = out.status === 204;
+      });
+      const pending = await send(who);
+      assert.ok(signedOut);
+      const next = await send(who);
+      assert.deepEqual(next, { status: 401, body: { error: "signed_out" } });
+      assert.deepEqual(pending, next);
+      assert.equal(t.requests.length, 1);
+
+      choosesAll();
+      facts((await send(t.h.bearer((await t.h.signIn(t.sam)).token))).body);
+      assert.equal(t.requests.length, 2);
+    });
+  }
+
+  it("distinguishes new locations we have from ones we need", async () => {
+    const request = await requestOf(
+      [places],
+      "How many new locations do we have?",
+    );
+    for (const question of [
+      request.question,
+      "How many new locations are there?",
+    ]) {
+      const answer = await post({ ...request, question });
+      assert.deepEqual(facts(answer.body), ["new.location 1"], question);
+    }
+    for (const question of [
+      "How many new locations does this import need?",
+      "How many new locations do we need?",
+      "How many new locations do I still need?",
+      "This import needs how many new assets?",
+    ]) {
+      const hypothetical = await post({ ...request, question });
+      assert.deepEqual(
+        hypothetical,
+        {
+          status: 200,
+          body: { outcome: "unsupported", show: [] },
+        },
+        question,
+      );
+    }
+    assert.equal(t.requests.length, 2);
+  });
+
+  it("links the missing name row even with only required categories", async () => {
+    t.hold((res) => {
+      const { data } = JSON.parse(t.requests.at(-1) ?? "");
+      const categories = data.sources.map((text: string) => JSON.parse(text));
+      res.end(
+        JSON.stringify({
+          facts: categories
+            .filter((c: { required: boolean }) => c.required)
+            .map((c: { id: string }) => c.id),
+        }),
+      );
+    });
+    const request = await requestOf([places], "Which rows have errors?");
+    const read = parseImportAsk((await post(request)).body);
+    assert.ok(read.outcome === "answered");
+    const missing = read.facts.find(({ id }) => id === "error.missing");
+    assert.ok(missing?.about === "records");
+    assert.deepEqual(
+      missing.links.map(({ position, rows }) => ({ position, rows })),
+      [{ position: 1, rows: [{ source: "places.csv", row: 3 }] }],
+    );
+  });
 
   it("answers about the preview on screen, and sums up the import, over every kind", async () => {
     const files = [places, machines, people, meters, pms];

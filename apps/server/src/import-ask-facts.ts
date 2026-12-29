@@ -161,6 +161,12 @@ export function readImportQuestion(question: string): ImportQuestion | null {
   const [kind = null] = kinds;
   if (!ask) return null;
   if (about.length > 1 || kinds.length > 1) return { ask: "several", about };
+  // A preview counts new records. It cannot tell how many we need.
+  if (
+    ask === "new" &&
+    words.some((word) => word === "need" || word === "needs")
+  )
+    return null;
   if (ask !== "decisions") return { ask, kind };
   return kind === null ? { ask } : { ask: "several", about };
 }
