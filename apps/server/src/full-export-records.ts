@@ -43,6 +43,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "backlog_insight_dismissal",
     "backlog_view",
     "chart_insight_dismissal",
+    "first_week_list",
     "home_default",
     "home_filter",
     "home_layout",
@@ -518,12 +519,16 @@ export function exportFrom(table: string, snapshotAt: Date): string {
   return source;
 }
 
-/** One JSON object per row, every column exact, in primary key order. */
+/**
+ * One JSON object per row, every column exact, in primary key order. `worked`
+ * has SQL for the columns this package works out for itself.
+ */
 export function exportQuery(
   table: string,
   columns: readonly ExportColumn[],
   key: readonly string[],
   snapshotAt: Date,
+  worked: Readonly<Record<string, string>> = {},
 ): string {
   const rule: ExportRecord = EXPORT_RECORDS[table] ?? { group: null };
   const shown = columns.filter(
@@ -536,6 +541,7 @@ export function exportQuery(
     const column = `r.${ident(name)}`;
     // i18n-ignore: SQL
     const value =
+      worked[name] ??
       WRITTEN[table]?.[name] ??
       (type === "bytea"
         ? `translate(encode(${column}, 'base64'), E'\\n', '')`

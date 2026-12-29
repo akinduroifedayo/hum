@@ -2,6 +2,7 @@ import {
   type BacklogOrder,
   type BacklogView,
   type CrewHomeGroup,
+  type CrewHomeView,
   type CrewRow,
   daysBetween,
   duplicateHomeWidget,
@@ -21,8 +22,10 @@ import {
   type Session,
   setHomeWidget,
   siteToday,
+  type TimeCategory,
   type WorkOrder,
 } from "@hum/session";
+import { type HomeJobs, timerShown } from "../home-jobs.ts";
 import { copyName } from "../reports/library/report-library-model.ts";
 import type { PinnedChart } from "../reports/viewer/report-viewer.ts";
 import type { WidgetStart } from "./home-widget-author.ts";
@@ -72,18 +75,55 @@ export function homeSections(session: Session): HomeSectionId[] {
   return duties;
 }
 
-/** Home's one filled button, if the page has it. Every other button is outlined. */
-export type FilledButton = "timer" | "review" | "report";
+/** The buttons Home can fill, one at a time. Every other button is outlined. */
+export type FilledButton = "timer" | "review" | "report" | "first_week";
 
-/** The first the page can have; while it is customized only `Save` is filled. */
+/**
+ * The first button the page has is the filled one. A button is null while the
+ * page can't tell yet whether it has it: then none after it is filled, so no
+ * fill moves once it is known. While Home is customized only `Save` is filled.
+ */
 export function filledButton(
-  sections: readonly HomeSectionId[],
+  has: Readonly<Record<"timer" | "review" | "first_week", boolean | null>>,
   customizing: boolean,
 ): FilledButton | null {
   if (customizing) return null;
-  if (sections.includes("my_shift")) return "timer";
-  if (sections.includes("crew")) return "review";
-  return sections[0] === "requests" ? "report" : null;
+  for (const button of ["timer", "review", "first_week"] as const) {
+    if (has[button]) return button;
+    if (has[button] === null) return null;
+  }
+  return null;
+}
+
+/** Whether each of a workspace's buttons is on the page, from what its cards draw. */
+export function homeButtons({
+  session,
+  sections,
+  jobs,
+  categories,
+  crew,
+  opens,
+  firstWeekStep,
+}: {
+  session: Session;
+  sections: readonly HomeSectionId[];
+  jobs: HomeJobs;
+  /** Null until they are read. */
+  categories: readonly TimeCategory[] | null;
+  crew: CrewHomeView;
+  /** Whether the person can open a work order. Without that a row has no button. */
+  opens: boolean;
+  firstWeekStep: boolean;
+}): Parameters<typeof filledButton>[0] {
+  return {
+    timer: sections.includes("my_shift") && timerShown(jobs, categories),
+    review:
+      sections.includes("crew") &&
+      (crew.state === "loading"
+        ? null
+        : opens && (crewAttention(crew, session)?.reviews.length ?? 0) > 0),
+    first_week: firstWeekStep,
+  };
 }
 
 export interface AgedOrder {
@@ -213,6 +253,15 @@ export function splitAttention(
     reviews: rows.filter(waits),
     attention: rows.filter((row) => !waits(row)),
   };
+}
+
+/** What needs someone in a crew they lead, or null where Home has no such card. */
+export function crewAttention(view: CrewHomeView, session: Session) {
+  if (view.state !== "ready") return null;
+  const waiting = view.groups.find((group) => group.kind === "attention");
+  return waiting
+    ? splitAttention(waiting.rows, mayHere(session, "closeWorkOrders"))
+    : null;
 }
 
 /** Where the person's own job stands, or null for someone without personal work. */
