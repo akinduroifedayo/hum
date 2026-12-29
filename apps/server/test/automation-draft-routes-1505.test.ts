@@ -18,6 +18,7 @@ import {
   ruleDraftProofKey,
 } from "../src/automation-draft.ts";
 import { automationPlant } from "./automation-plant.ts";
+import { webhookSteps } from "./automation-steps.ts";
 import {
   callHeaders,
   count,
@@ -741,6 +742,78 @@ describe("confirming", () => {
     const saved = rules.find((r) => r.id === rule.id);
     assert.deepEqual(saved?.actions, rule.actions);
     assert.equal(saved?.state.kind, "new");
+  });
+
+  it("lets the person add a webhook whose own account has its name, and calls nothing", async () => {
+    const at = await plant();
+    const { person, membership } = await at.member("Webhook Sample", "Planner");
+    const webhook = await webhookSteps(h.appPool, h.admin).add(at.site);
+    const { choices } = await at.list(person);
+    assert.ok(choices?.raised_by.some((c) => c.name === "Line board"));
+    reply = () =>
+      Response.json(
+        answered({
+          actions: [
+            ...answered().actions,
+            { kind: "call_webhook", said: "call Line board" },
+          ],
+        }),
+      );
+    const before = await at.written();
+    const got = await at.draft(`${ASKED}, and call Line board.`, person);
+    assert.deepEqual(got.unsettled, [
+      {
+        field: "actions",
+        kind: "call_webhook",
+        said: "call Line board",
+        reason: "by_hand",
+      },
+    ]);
+    assert.deepEqual(
+      got.draft.actions.map((a) => a.kind),
+      ["notify"],
+    );
+    assert.ok(got.preview);
+    assert.ok(!JSON.stringify(sent[0]?.data.places).includes("board"));
+
+    const rule = ruleOf(got, {
+      actions: [...got.draft.actions, { kind: "webhook", webhook }],
+    });
+    is(
+      await at.decide(
+        { proof: got.proof, rule, preview_key: keyOf(got) },
+        person,
+      ),
+      409,
+      { error: "preview_needed" },
+    );
+    const body = {
+      proof: got.proof,
+      rule,
+      preview_key: await at.preview(rule, person),
+    };
+    assert.equal(await at.written(), before);
+
+    const roles = (...held: Role[]) =>
+      at.edit("site_member", membership, { roles: held });
+    await roles("Technician");
+    is(await at.decide(body, person), 403, { error: "role_refused" });
+    assert.deepEqual(await at.kept(), []);
+    await roles("Planner");
+    for (const _ of ["first", "again"]) {
+      const answer = decided(await at.decide(body, person));
+      assert.equal(answer.decision, "edited");
+      assert.deepEqual(
+        answer.rules.map((r) => [r.id, r.state.kind, r.actions]),
+        [[rule.id, "new", rule.actions]],
+      );
+    }
+    assert.equal((await at.kept()).length, 1);
+    assert.equal(sent.length, 1);
+    assert.equal(
+      await count(h.pool, "SELECT count(*) AS n FROM webhook_delivery"),
+      0,
+    );
   });
 
   it("refuses while something is open, whatever else is edited or claimed", async () => {

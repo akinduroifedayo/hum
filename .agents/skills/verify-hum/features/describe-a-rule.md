@@ -18,6 +18,7 @@ Preconditions: start the launcher with Hum's own stand-in provider, which needs 
 | --- | --- |
 | `When a breakdown is created on Line 3, tell Crew B and every Planner.` | Clean: every field filled, with its preview. Add `Raise a work order` by hand: it needs a new preview before `Confirm draft` |
 | `When a breakdown is created on Line 9, tell Crew Z, and call Line board.` | Incomplete: a location and a crew to choose, and a webhook left out |
+| `When a breakdown is created on Line 3, tell Crew B, and call Line board.` | Only `Add the webhook yourself, under Then.` is left, also when a webhook `Line board` has an account of its own with that name ([Webhooks](webhooks.md)). Add it by hand: a new preview runs, and `Confirm draft` saves the rule off |
 | `When a work order is put on hold on Line 3, tell Crew B.` | Clean, from the event `Put on hold` |
 | `When a work order’s day or shift changes, tell Crew B.` | The event `Day or shift changed`, with only the rule's name to add |
 | `When a work order is overdue, tell Crew B.` | The event is left to choose: a rule can't start from overdue alone |

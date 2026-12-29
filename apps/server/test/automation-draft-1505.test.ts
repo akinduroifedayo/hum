@@ -22,6 +22,7 @@ import {
   type RuleDraftAnswer,
   readRuleDraftAnswer,
   readRuleRequest,
+  ruleDraftPayload,
   settleRuleDraft,
 } from "../src/automation-draft-answer.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
@@ -891,6 +892,201 @@ describe("the provider's answer", () => {
         [null, "missing"],
       ],
     );
+  });
+
+  describe("a webhook named like an account that can raise work", () => {
+    const board = thing("Line board");
+    const dana = thing("Dana Reyes");
+    const at: AutomationRuleChoices = {
+      ...choices,
+      crew: [crew, thing("Crew C")],
+      person: [dana],
+      raised_by: [board, dana, thing("Parts Sync")],
+      webhook: [
+        "Line board",
+        "Dock display",
+        "Crew C",
+        "Dana Reyes",
+        "Gate and Dock No. 2",
+      ].map((name) => thing(name)),
+    };
+    const call = (said: string) => ({ kind: "call_webhook" as const, said });
+    const tellB = {
+      kind: "notify" as const,
+      said: "tell",
+      recipients: [{ kind: "crew", said: "Crew B" }],
+    };
+    const by = (said: string) => ({ kind: "raised_by", said });
+    const drafted = (
+      request: string,
+      calls: string[],
+      raisers: string[] = [],
+      within = at,
+    ) => {
+      const got = settleRuleDraft(
+        request,
+        answer({
+          name: "Breakdown",
+          conditions: [
+            { kind: "work_type", value: "breakdown", said: "breakdown" },
+            ...raisers.map(by),
+          ],
+          actions: [tellB, ...calls.map(call)],
+        }),
+        within,
+      );
+      assert.ok(got);
+      const [notify, ...others] = got.draft.actions;
+      assert.deepEqual(notify, {
+        kind: "notify",
+        people: [],
+        roles: [],
+        crews: [crew.id],
+      });
+      assert.deepEqual(others, []);
+      return {
+        raisedBy: got.draft.conditions.flatMap((c) =>
+          c.kind === "raised_by" ? [c.value] : [],
+        ),
+        held: got.unsettled
+          .filter((u) => u.reason !== "by_hand")
+          .map((u) => [u.kind, u.reason, u.said]),
+        byHand: got.unsettled.filter((u) => u.reason === "by_hand").length,
+      };
+    };
+    const start = "When a breakdown is created, tell Crew B";
+
+    for (const [rest, said] of [
+      [", and call Line board.", "call Line board"],
+      [", and call Dock display.", "call Dock display"],
+      [" and CALL LINE BOARD!", "CALL LINE BOARD"],
+      [
+        ", then call the “Line board” webhook.",
+        "call the “Line board” webhook",
+      ],
+      [", and call the webhook Line board.", "call the webhook Line board"],
+      ["; trigger line board", "trigger line board"],
+    ] as const)
+      it(`leaves only the webhook to add in "${start}${rest}"`, () => {
+        // The words reach the draft as Hum read them.
+        const read = readRuleRequest(start + rest);
+        assert.ok(read && "request" in read);
+        assert.deepEqual(drafted(read.request, [said]), {
+          raisedBy: [],
+          held: [],
+          byHand: 1,
+        });
+      });
+
+    it("takes the whole of an account's name, joining words and points too", () => {
+      const name = "Gate and Dock No. 2";
+      assert.deepEqual(
+        drafted(`${start}, and call ${name}.`, [`call ${name}`], [], {
+          ...at,
+          raised_by: [thing(name)],
+        }).held,
+        [],
+      );
+    });
+
+    it("keeps who raised the work apart from the webhook of the same name", () => {
+      for (const request of [
+        "When a breakdown is created by Line board, tell Crew B, and call Line board.",
+        "Call Line board and tell Crew B when a breakdown is created by Line board.",
+      ]) {
+        const said = request.includes("Call")
+          ? "Call Line board"
+          : "call Line board";
+        for (const raiser of ["Line board", "by Line board"])
+          assert.deepEqual(
+            drafted(request, [said], [raiser]),
+            { raisedBy: [board.id], held: [], byHand: 1 },
+            `${request} ${raiser}`,
+          );
+        // Left out of the answer, who raised it still holds the draft.
+        assert.deepEqual(drafted(request, [said]).held, [
+          [null, "not_used", "by Line board"],
+        ]);
+      }
+    });
+
+    it("never takes the webhook's name as who raised the work", () => {
+      const got = drafted(
+        `${start}, and call Line board.`,
+        ["call Line board"],
+        ["Line board"],
+      );
+      assert.deepEqual(got.raisedBy, []);
+      assert.deepEqual(got.held, [["raised_by", "unconfirmed", "Line board"]]);
+    });
+
+    it("leaves two accounts of one name that raised the work to the person", () => {
+      const two = { ...at, raised_by: [board, thing("Line board")] };
+      const got = drafted(
+        "When a breakdown is created by Line board, tell Crew B, and call Line board.",
+        ["call Line board"],
+        ["by Line board"],
+        two,
+      );
+      assert.deepEqual(got.raisedBy, []);
+      assert.deepEqual(got.held, [["raised_by", "ambiguous", "by Line board"]]);
+    });
+
+    for (const [rest, calls, left] of [
+      // Someone to tell, or a crew, by that name.
+      [", and call Dana Reyes.", ["call Dana Reyes"], "Dana Reyes"],
+      [", and call Crew C.", ["call Crew C"], "Crew C"],
+      // An account no webhook is named after.
+      [", and call Parts Sync.", ["call Parts Sync"], "Parts Sync"],
+      // Only the webhook called, not whatever else names the account.
+      [
+        ", and call Line board for Line board.",
+        ["call Line board for Line board"],
+        "Line board",
+      ],
+      [
+        ", and call Dock display Line board.",
+        ["call Dock display Line board"],
+        "Line board",
+      ],
+      [
+        ", and call Line board and Line board.",
+        ["call Line board and Line board"],
+        "Line board",
+      ],
+      [
+        ", and call Line board and ask Line board.",
+        ["call Line board"],
+        "ask Line board",
+      ],
+      [
+        ", and don't call Line board.",
+        ["don't call Line board"],
+        "don't call Line board",
+      ],
+      [
+        ", and call Line board except on Sunday.",
+        ["call Line board except on Sunday"],
+        "except on Sunday",
+      ],
+      // The answer has no such action, so nothing answers for the words.
+      [", and call Line board.", [], "call Line board"],
+    ] as const)
+      it(`still holds "${left}" in "${start}${rest}"`, () => {
+        assert.deepEqual(drafted(start + rest, [...calls]).held, [
+          [null, "not_used", left],
+        ]);
+      });
+
+    it("sends the provider neither the webhook's name nor the account's", () => {
+      assert.deepEqual(ruleDraftPayload(`${start}, and call Line board.`, at), {
+        request: `${start}, and call Line board.`,
+        work_types: [],
+        crews: ["Crew B"],
+        places: [],
+        assets: [],
+      });
+    });
   });
 
   it("takes no limit past a reading from the provider, and no name of a meter or a part", () => {

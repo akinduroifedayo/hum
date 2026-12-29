@@ -655,6 +655,45 @@ export function settleRuleDraft(
   const events = eventParts();
   const inEvent = (span: Span) => events.some((e) => meets(e, span));
 
+  /** Where the quote asks Hum for an action the draft only reports, by its verb. */
+  const reportedIn = (kind: Exclude<ActionKind, "notify">, said: string) =>
+    spansOf(said, request).flatMap((quote) => {
+      const verb = heardIn(REPORTED[kind].verb.source, [quote])[0];
+      const before = folded.slice(0, verb?.start);
+      const asks =
+        verb &&
+        events.length > 0 &&
+        !inEvent(quote) &&
+        (OPENS.test(before) || before.endsWith(" and ")) &&
+        !SCOPE.test(
+          folded
+            .slice(quote.start, verb.start)
+            .replace(/^(?:(?:and|then) )+/u, ""),
+        );
+      return asks ? [{ quote, verb }] : [];
+    });
+  /**
+   * The webhook in "call Line board" can share its name with the account it
+   * runs as, which can raise work. Right after the verb it is the webhook.
+   * A name that is also someone to tell, or any other record, stays open.
+   */
+  const webhookNames = new Set(choices.webhook.map((w) => fold(plain(w.name))));
+  const called = answer.actions
+    .flatMap(({ kind, said }) =>
+      kind === "call_webhook" ? reportedIn(kind, said) : [],
+    )
+    .flatMap(({ quote, verb }) =>
+      mentions.filter(
+        (m) =>
+          holds(quote, m) &&
+          /^ (?:the )?(?:webhook )?["']?$/u.test(
+            folded.slice(verb.end, m.start),
+          ) &&
+          webhookNames.has(folded.slice(m.start, m.end)) &&
+          m.records.every((r) => r.kind === "raised_by"),
+      ),
+    );
+
   const claims = new Map<string, Span>();
   /** The one place a part answers for. Another place of the same words stays open. */
   const claim = (part: string, places: readonly Span[]): Span | null => {
@@ -741,7 +780,9 @@ export function settleRuleDraft(
         m.records.some((r) => r.kind === kind),
     );
     const own = named.filter((n) =>
-      field === "actions" ? !inEvent(n) : inEvent(n) || !tellable(n),
+      field === "actions"
+        ? !inEvent(n)
+        : inEvent(n) || !(tellable(n) || called.includes(n)),
     );
     if (named.length > 0 && own.length === 0) {
       leave(field, kind, said, "unconfirmed");
@@ -1027,32 +1068,20 @@ export function settleRuleDraft(
   for (const { kind, said, recipients = [] } of answer.actions) {
     const how = ACTIONS[kind];
     if (how !== "draft" && kind !== "notify") {
-      const { verb, names } = REPORTED[kind];
-      for (const quote of spansOf(said, request)) {
-        const found = heardIn(verb.source, [quote])[0];
-        const before = folded.slice(0, found?.start);
-        if (
-          !found ||
-          events.length === 0 ||
-          inEvent(quote) ||
-          !(OPENS.test(before) || before.endsWith(" and ")) ||
-          SCOPE.test(
-            folded
-              .slice(quote.start, found.start)
-              .replace(/^(?:(?:and|then) )+/u, ""),
-          )
-        )
-          continue;
+      const { names } = REPORTED[kind];
+      for (const { quote, verb } of reportedIn(kind, said)) {
         used.push(
-          found,
+          verb,
           ...mentions.filter(
             (m) =>
-              holds(quote, m) && m.records.some((r) => names.includes(r.kind)),
+              holds(quote, m) &&
+              (called.includes(m) ||
+                m.records.some((r) => names.includes(r.kind))),
           ),
         );
         coverUnknown(
           quote,
-          found.end,
+          verb.end,
           kind === "raise_work_order" ? [] : valueWords(),
           names,
         );
