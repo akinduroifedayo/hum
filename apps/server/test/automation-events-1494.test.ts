@@ -731,6 +731,83 @@ test("due work runs its rule once at each of its lead's shifts and once when it 
   assert.deepEqual(await runsAfter(2, "22:01"), said(3), "finished work");
 });
 
+test("due work runs its rule when Hum finds it: at the shift's start, in the middle of it, or after it ended", async () => {
+  const { rows } = await h.pool.query<{ time_zone: string }>(
+    "SELECT time_zone FROM site WHERE id = $1",
+    [site],
+  );
+  const zone = rows[0]?.time_zone ?? "";
+  const day = addDays(siteToday(new Date(), zone), -1);
+  const at = (clock: string) => wallInstant(`${day} ${clock}`, zone);
+  const lead = await member("Ines Sample", "Technician");
+  const early = await writeAs(h.admin, async (tx) => {
+    const shift = await createRecord(tx, "site_shift", {
+      site_id: site,
+      name: "Early shift",
+      start_time: "06:00",
+      end_time: "14:00",
+      rotation_kind: "weekly",
+      days_of_week: [1, 2, 3, 4, 5, 6, 7],
+      effective_on: "2026-01-01",
+    });
+    await createRecord(tx, "site_crew", {
+      site_id: site,
+      name: "Early crew",
+      shift_id: shift.id,
+      member_ids: JSON.stringify([lead]),
+    });
+    return shift.id;
+  });
+  const rule = await switchedOn("work_due", [
+    { kind: "title_words", value: "strainer" },
+  ]);
+  const orders: string[] = [];
+  const ran: string[] = [];
+  for (const [look, dated] of [
+    ["06:01", "06:00"],
+    ["10:01", "10:01"],
+    ["15:01", "15:01"],
+  ] as const) {
+    const order = await make({ title: `Clean the strainer ${look}` });
+    orders.push(order);
+    await writeAs(h.admin, (tx) =>
+      updateRecord(tx, "work_order", order, {
+        lead_id: lead,
+        scheduled_day: day,
+        scheduled_shift_id: early,
+      }),
+    );
+    await sweepDueWork(h.appPool, at(look));
+    await sweepDueWork(h.appPool, at(look));
+    ran.push(`work_order ${order}`);
+    assert.deepEqual(
+      (await done(rule)).map((r) => r.on).sort(),
+      [...ran].sort(),
+      look,
+    );
+    const { rows: events } = await h.pool.query<{
+      created_at: Date;
+      shift_end: string;
+    }>(
+      `SELECT created_at, payload->>'shift_end' AS shift_end FROM hum_event
+       WHERE kind = 'work_due' AND record_id = $1`,
+      [order],
+    );
+    assert.deepEqual(
+      events.map((e) => [e.created_at, new Date(e.shift_end)]),
+      [[at(dated), at("14:00")]],
+      look,
+    );
+  }
+  await writeAs(h.admin, async (tx) => {
+    await tx.client.query(
+      "SELECT set_config('hum.reason', 'Not needed', true)",
+    );
+    for (const id of orders)
+      await updateRecord(tx, "work_order", id, { status: "cancelled" });
+  });
+});
+
 let keeper: Asker = "Admin";
 /** A part with `quantity` on hand, booked in as an Admin does. */
 async function stocked(name: string, quantity: number) {

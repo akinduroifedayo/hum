@@ -80,7 +80,7 @@ export const ruleEventConditions = {
   pm_work_order_created: WORK_ORDER,
   work_assigned: WORK_ORDER,
   work_rescheduled: WORK_ORDER,
-  /** Once at each of its lead's shifts, and again when it turns overdue in one. */
+  /** Once for each of its lead's shifts, when Hum finds it due, and again when it turns overdue in one. */
   work_due: WORK_ORDER,
   /** On both work orders: the one that gave the parts up and the one that got them. */
   work_parts_moved: WORK_ORDER,

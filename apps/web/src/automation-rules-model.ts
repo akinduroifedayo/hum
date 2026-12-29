@@ -290,7 +290,7 @@ const eventPhrases: Record<RuleEventKind, string> = {
   ),
   work_assigned: t("web.automationRules.when.workAssigned"),
   work_rescheduled: t("web.automationRules.when.workRescheduled"),
-  work_due: t("web.automationRules.when.workDue"),
+  work_due: t("web.automationRules.when.workDueOrOverdue"),
   work_parts_moved: t("web.automationRules.when.partsMoved"),
   work_parts_short: t("web.automationRules.when.partsShort"),
   work_parts_issued: t("web.automationRules.when.partsIssued"),

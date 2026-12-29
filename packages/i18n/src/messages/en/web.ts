@@ -11667,8 +11667,8 @@ export const web = {
     "a work order is assigned to someone or to a crew",
   "web.automationRules.when.workRescheduled":
     "a work order’s day or shift changes",
-  "web.automationRules.when.workDue":
-    "a work order is due today or overdue, at the start of its lead’s shift",
+  "web.automationRules.when.workDueOrOverdue":
+    "a work order is due today or overdue",
   "web.automationRules.when.partsMoved":
     "reserved parts are moved to another work order",
   "web.automationRules.when.partsShort":

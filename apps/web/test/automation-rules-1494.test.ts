@@ -220,10 +220,7 @@ describe("a rule in words", () => {
     const said: [RuleEventKind, string][] = [
       ["work_assigned", "a work order is assigned to someone or to a crew"],
       ["work_rescheduled", "a work order’s day or shift changes"],
-      [
-        "work_due",
-        "a work order is due today or overdue, at the start of its lead’s shift",
-      ],
+      ["work_due", "a work order is due today or overdue"],
       ["work_parts_moved", "reserved parts are moved to another work order"],
       ["work_parts_short", "there are not enough parts for a work order"],
       ["work_parts_issued", "parts are issued to a work order"],

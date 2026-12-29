@@ -78797,7 +78797,7 @@
   },
   {
    "name": "work_due",
-   "description": "A work order is due today or overdue, at the start of its lead's shift.",
+   "description": "A work order is due today or overdue.",
    "record": [
     "work_order"
    ]
