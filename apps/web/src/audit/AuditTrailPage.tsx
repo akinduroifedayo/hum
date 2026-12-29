@@ -43,7 +43,6 @@ import {
   isPerson,
   mayOpenTrail,
   NO_FILTERS,
-  type RecordRef,
   recordChoices,
   recordCodeClass,
   recordIcon,
@@ -51,6 +50,7 @@ import {
   searchTerm,
   shownTime,
   showsEmails,
+  type TrailFilters,
   toggleSource,
 } from "../audit-model.ts";
 import type { KeyValueStore } from "../device.ts";
@@ -77,6 +77,7 @@ import {
 } from "./chip-menu.ts";
 import { EntryRail } from "./EntryRail.tsx";
 import { ExportDialog } from "./ExportDialog.tsx";
+import { cyclePanelFocus } from "./panel-focus.ts";
 import type { AuditExports } from "./useAuditExport.ts";
 import { useAuditTrail } from "./useAuditTrail.ts";
 
@@ -376,14 +377,14 @@ export interface AuditTrailPageProps {
   layout: Layout;
   filterRef: RefObject<HTMLInputElement | null>;
   nav: SettingsLinks;
-  /** Set when a record's `Open in audit trail` opened the page. */
-  initialRecord?: RecordRef | null;
-  /** Set when an agent's `Open in audit trail` opened the page (#573). */
-  initialActor?: string;
+  initial?: Partial<TrailFilters>;
   onSignedOut: () => void;
   onRefused: () => void;
   /** How to open an entry's record from here, or undefined when it can't be. */
-  openRecord: (entry: AuditEntryView) => (() => void) | undefined;
+  openRecord: (
+    entry: AuditEntryView,
+    filters: TrailFilters,
+  ) => (() => void) | undefined;
 }
 
 /** `Manage › Audit trail` (56-01): every change at the site, newest first. */
@@ -398,8 +399,7 @@ export function AuditTrailPage({
   layout,
   filterRef,
   nav,
-  initialRecord,
-  initialActor,
+  initial,
   onSignedOut,
   onRefused,
   openRecord,
@@ -413,11 +413,7 @@ export function AuditTrailPage({
     siteId: site.id,
     timeZone: site.time_zone,
     online,
-    initial: initialRecord
-      ? { record: initialRecord }
-      : initialActor
-        ? { actor: initialActor }
-        : undefined,
+    initial,
     onSignedOut,
     onRefused,
   });
@@ -500,6 +496,15 @@ export function AuditTrailPage({
     setFilters((was) => ({ ...was, ...patch }));
   };
 
+  const drawerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (drawerOpen) drawerRef.current?.querySelector("button")?.focus();
+  }, [drawerOpen]);
+  const closeDrawer = () => {
+    setDrawerOpen(false);
+    triggerRef.current?.focus();
+  };
+
   const tray = (
     <SettingsTray
       {...nav}
@@ -507,14 +512,7 @@ export function AuditTrailPage({
       count={null}
       siteName={site.name}
       organisation={organisation}
-      onClose={
-        compact
-          ? () => {
-              setDrawerOpen(false);
-              triggerRef.current?.focus();
-            }
-          : undefined
-      }
+      onClose={compact ? closeDrawer : undefined}
     />
   );
 
@@ -541,18 +539,17 @@ export function AuditTrailPage({
           <div
             className={`tray-scrim${drawerOpen ? " is-open" : ""}`}
             aria-hidden="true"
-            onClick={() => setDrawerOpen(false)}
+            onClick={closeDrawer}
           />
           <aside
+            ref={drawerRef}
             id={drawerId}
             className={`shell-tray settings-tray is-drawer${drawerOpen ? " is-open" : ""}`}
             aria-label={words.manage}
             inert={!drawerOpen}
             onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setDrawerOpen(false);
-                triggerRef.current?.focus();
-              }
+              if (e.key === "Escape") closeDrawer();
+              else cyclePanelFocus(e);
             }}
           >
             {tray}
@@ -1052,9 +1049,15 @@ export function AuditTrailPage({
                             key={entry.id}
                             data-index={offset + i}
                             className={`audit-row${isSelected ? " is-selected" : ""}`}
-                            onClick={() =>
-                              setSelectedId(isSelected ? null : entry.id)
-                            }
+                            onClick={(event) => {
+                              if (compact)
+                                event.currentTarget
+                                  .querySelector<HTMLButtonElement>(
+                                    ".audit-row-select",
+                                  )
+                                  ?.focus();
+                              toggle(entry.id);
+                            }}
                           >
                             <td className="audit-when">
                               {clockText(shownTime(entry), timeZone)}
@@ -1191,7 +1194,7 @@ export function AuditTrailPage({
           timeZone={timeZone}
           showEmail={admin}
           overlay={compact}
-          onOpen={openRecord(selected)}
+          onOpen={openRecord(selected, applied)}
           onClose={() => setSelectedId(null)}
         />
       ) : null}

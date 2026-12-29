@@ -84,7 +84,12 @@ import {
 import { useAuditExport } from "../audit/useAuditExport.ts";
 import type { AuditApi, AuditEntryView } from "../audit-api.ts";
 import { auditCopy } from "../audit-copy.ts";
-import { mayOpenTrail, type RecordRef, trailScope } from "../audit-model.ts";
+import {
+  mayOpenTrail,
+  type RecordRef,
+  type TrailFilters,
+  trailScope,
+} from "../audit-model.ts";
 import { CloseOutSettingsPage } from "../close-out/CloseOutSettingsPage.tsx";
 import {
   type CommandId,
@@ -764,10 +769,10 @@ export function Shell({
   // The trail is for Manager and Admin at the open site; losing it closes the page.
   const mayTrail = audit !== undefined && mayOpenTrail(session);
   const [trailRecord, setTrailRecord] = useState<{
-    record: RecordRef | null;
-    actor?: string;
+    initial: Partial<TrailFilters>;
+    returning?: { scope: string; key: string; filters: TrailFilters };
     visit: number;
-  }>({ record: null, visit: 0 });
+  }>({ initial: {}, visit: 0 });
   const lostTrail = page === "audit" && !mayTrail;
   const trailSiteWas = useRef(site.id);
   useEffect(() => {
@@ -780,14 +785,14 @@ export function Shell({
   }, [lostTrail, notify, session, site.id, site.name, setPage]);
   const openTrail = useCallback(
     (record: RecordRef | null) => {
-      setTrailRecord((was) => ({ record, visit: was.visit + 1 }));
+      setTrailRecord((was) => ({ initial: { record }, visit: was.visit + 1 }));
       setPage("audit");
     },
     [setPage],
   );
   const openAgentTrail = useCallback(
     (actor: string) => {
-      setTrailRecord((was) => ({ record: null, actor, visit: was.visit + 1 }));
+      setTrailRecord((was) => ({ initial: { actor }, visit: was.visit + 1 }));
       setPage("audit");
     },
     [setPage],
@@ -2919,41 +2924,60 @@ export function Shell({
   );
 
   /** An entry's record, opened where it lives; undefined when this person can't. */
-  const openRecord = (entry: AuditEntryView): (() => void) | undefined => {
+  const openRecord = (
+    entry: AuditEntryView,
+    filters: TrailFilters,
+  ): (() => void) | undefined => {
+    // Keep filters in this visit only, never in browser history.
+    const follow = (destination: string, open: () => void) => () => {
+      const key = entryKey();
+      if (key && activityHistory.openedScreens("audit", destination)) {
+        setTrailRecord((was) => ({
+          ...was,
+          returning: { scope: auditScope, key, filters },
+        }));
+      }
+      open();
+    };
+    const record = `${entry.table}:${entry.recordId}`;
     switch (entry.table) {
       case "asset": {
         const row = assets.tree.get(entry.recordId);
         return row
-          ? () => {
+          ? follow(record, () => {
               setPage("assets");
               assets.openAsset(row);
-            }
+            })
           : undefined;
       }
       case "location":
         return load.kind === "loaded" &&
           load.rows.some((r) => r.id === entry.recordId)
-          ? () => {
+          ? follow(record, () => {
               setPage("assets");
               assets.openLocation(entry.recordId);
-            }
+            })
           : undefined;
       case "asset_type":
-        return () => {
+        return follow("asset-types", () => {
           setPage("asset-types");
           setOpenType(entry.recordId);
-        };
+        });
       case "person":
         return mayPeople
-          ? () => {
+          ? follow("people", () => {
               setPage("people");
               setOpenPerson(entry.recordId);
-            }
+            })
           : undefined;
       case "site":
-        return managesSites(session) ? () => setPage("sites") : undefined;
+        return managesSites(session)
+          ? follow("sites", () => setPage("sites"))
+          : undefined;
       case "work_order":
-        return workOrders ? () => openWorkOrder(entry.recordId) : undefined;
+        return workOrders
+          ? follow(record, () => openWorkOrder(entry.recordId))
+          : undefined;
       default:
         return undefined;
     }
@@ -4343,8 +4367,12 @@ export function Shell({
               layout={layout}
               filterRef={filterRef}
               nav={settingsLinks}
-              initialRecord={trailRecord.record}
-              initialActor={trailRecord.actor}
+              initial={
+                trailRecord.returning?.scope === auditScope &&
+                trailRecord.returning.key === entryKey()
+                  ? trailRecord.returning.filters
+                  : trailRecord.initial
+              }
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
               openRecord={openRecord}

@@ -25,6 +25,12 @@
   overflow: auto;
   padding: var(--space-lg) var(--space-2xl) var(--space-2xl);
 }
+.is-compact .audit-sheet .sheet-head {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--sheet-head-height);
+  padding-block: var(--space-unit);
+}
 .is-compact .audit-body {
   overflow: visible;
   padding: var(--space-lg);
@@ -740,7 +746,7 @@ dl.audit-dismissal > div,
   margin: var(--space-md) 0 0;
   color: var(--text-muted);
   font-size: 12px;
-  line-height: 17px;
+  line-height: 1.42;
 }
 
 /* Footer, states. */
@@ -757,6 +763,9 @@ dl.audit-dismissal > div,
 .audit-foot-count {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.is-compact .audit-sheet .audit-foot-count {
+  white-space: normal;
 }
 .audit-foot .hum-btn {
   margin-left: auto;
@@ -780,7 +789,7 @@ dl.audit-dismissal > div,
   font-weight: 500;
   font-size: 13px;
   letter-spacing: 0;
-  line-height: 20px;
+  line-height: 1.54;
 }
 .audit-state-body {
   margin: 0;
@@ -794,8 +803,18 @@ dl.audit-dismissal > div,
 .audit-rail {
   min-width: 0;
 }
+.audit-rail.is-overlay::backdrop {
+  background: transparent;
+}
 .audit-rail.is-overlay {
   position: fixed;
+  box-sizing: border-box;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  height: auto;
+  max-height: none;
   top: 0;
   right: 0;
   bottom: var(--status-height);
@@ -871,6 +890,9 @@ dl.audit-dismissal > div,
   align-items: flex-start;
 }
 .audit-avatar {
+  white-space: nowrap;
+  min-width: 2em;
+  min-height: 2em;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -885,14 +907,14 @@ dl.audit-dismissal > div,
 .audit-rail-strong {
   margin: 0;
   font-size: 14px;
-  line-height: 20px;
+  line-height: 1.43;
   overflow-wrap: anywhere;
 }
 .audit-rail-sub {
   margin: 0;
   color: var(--text-secondary);
   font-size: 12.5px;
-  line-height: 18px;
+  line-height: 1.44;
   overflow-wrap: anywhere;
 }
 .audit-rail .audit-wasnow {
@@ -938,7 +960,7 @@ dl.audit-dismissal > div,
   margin: 0;
   color: var(--text-secondary);
   font-size: 12.5px;
-  line-height: 18px;
+  line-height: 1.44;
 }
 .audit-lock .shell-icon {
   flex-shrink: 0;
@@ -1686,7 +1708,7 @@ button.audit-activity-more {
 }
 /* Audit trail: one line a row. The row opens the whole entry. */
 .audit-sheet .audit-col-when {
-  width: 72px;
+  width: max(72px, 5ch + var(--space-lg) + var(--space-sm));
 }
 /* Plain shares: a fixed table ignores a width that mixes them with pixels. */
 .audit-sheet .audit-col-who {

@@ -462,6 +462,20 @@ describe("counts, footer and empty states", () => {
     );
   });
 
+  it("uses the program, site and period as the single filtered message", () => {
+    for (const source of ["Integration", "Automation rule"] as const) {
+      const empty = emptyState(
+        { ...NO_FILTERS, sources: [source], date: "month" },
+        "Dallas Plant 02",
+        () => null,
+      );
+      assert.equal(
+        empty.title,
+        `No ${source.toLowerCase()} has changed anything at Dallas Plant 02 in the last 30 days.`,
+      );
+    }
+  });
+
   it("explains each empty state", () => {
     const names = (id: string) => (id === "p9" ? "Kofi Asante" : null);
     assert.deepEqual(

@@ -863,7 +863,11 @@ export function emptyState(
     s.when[filters.date],
     ".",
   ].join("");
-  return { kind: "filtered", title: words.noMatchTitle, body };
+  return {
+    kind: "filtered",
+    title: automatic && plain && !filters.actor ? body : words.noMatchTitle,
+    body,
+  };
 }
 
 /** The export dialog's `Filters` line. */

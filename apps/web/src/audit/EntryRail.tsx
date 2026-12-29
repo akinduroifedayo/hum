@@ -6,7 +6,7 @@ import {
   creditedWords,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { markMotion } from "@/menu.tsx";
 import type { AuditEntryView } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
@@ -18,9 +18,36 @@ import {
   roleText,
   shownTime,
 } from "../audit-model.ts";
+import { useModalDialog } from "../modal-dialog.ts";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { AuditFields, Marks, ProposedBy, SourceTile } from "./AuditEntry.tsx";
+import { cyclePanelFocus } from "./panel-focus.ts";
+
+function EntryOverlay({
+  children,
+  onClose,
+}: {
+  children: ReactNode;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useModalDialog(ref);
+  return (
+    <dialog
+      ref={(node) => {
+        ref.current = node;
+        markMotion(node);
+      }}
+      className="shell-rail audit-rail is-overlay"
+      aria-label={words.entry}
+      onKeyDown={cyclePanelFocus}
+      onCancel={onClose}
+    >
+      {children}
+    </dialog>
+  );
+}
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -49,10 +76,6 @@ export function EntryRail({
   onOpen?: () => void;
   onClose: () => void;
 }) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (overlay) closeRef.current?.focus();
-  }, [overlay]);
   const role = roleText(entry);
   const sourceBy = auditSourceBy(entry);
   const underGrant = auditUnderGrant(entry);
@@ -62,22 +85,11 @@ export function EntryRail({
   const target = entry.code
     ? `${openLabel} · ${creditedWords(entry.name, entry.name_by)}`
     : openLabel;
-  return (
-    <aside
-      ref={markMotion}
-      className={`shell-rail audit-rail${overlay ? " is-overlay" : " lift"}`}
-      aria-label={words.entry}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
-    >
+  const content = (
+    <>
       <div className="rail-head audit-rail-head">
         <h2 className="audit-rail-heading">{words.entry}</h2>
         <button
-          ref={closeRef}
           type="button"
           className="hum-btn hum-btn--secondary tray-close"
           aria-label={words.closeEntry}
@@ -179,6 +191,23 @@ export function EntryRail({
           {words.locked}
         </p>
       </div>
+    </>
+  );
+  return overlay ? (
+    <EntryOverlay onClose={onClose}>{content}</EntryOverlay>
+  ) : (
+    <aside
+      ref={markMotion}
+      className="shell-rail audit-rail lift"
+      aria-label={words.entry}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      {content}
     </aside>
   );
 }

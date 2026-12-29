@@ -112,6 +112,21 @@ interface InboxCount {
   alert: boolean;
 }
 
+// Fixed drawers and notices sit above the whole bar, even with enlarged labels.
+function measureBar(bar: HTMLElement | null) {
+  const shell = bar?.closest<HTMLElement>(".shell");
+  if (!bar || !shell) return;
+  const measure = () =>
+    shell.style.setProperty("--bar-height", `${bar.offsetHeight}px`);
+  const resize = new ResizeObserver(measure);
+  resize.observe(bar);
+  measure();
+  return () => {
+    resize.disconnect();
+    shell.style.removeProperty("--bar-height");
+  };
+}
+
 function DockButton({
   tooltip,
   label,
@@ -497,6 +512,7 @@ export function GuestDock({
           </span>
         </header>
         <nav
+          ref={measureBar}
           className="shell-bar"
           aria-label={copy.modulesNav}
           onKeyDown={moveBetween}
@@ -810,6 +826,7 @@ export function Dock({
           )}
         </header>
         <nav
+          ref={measureBar}
           className="shell-bar"
           aria-label={copy.modulesNav}
           onKeyDown={moveBetween}
