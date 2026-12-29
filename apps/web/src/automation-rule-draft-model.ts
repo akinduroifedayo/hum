@@ -616,23 +616,23 @@ export function replyText(
       : t("web.ruleDraft.unavailable");
   switch (reply.reason) {
     case "stock":
-      return t("web.ruleDraft.declined.stock");
+      return t("web.ruleDraft.declined.stockV2");
     case "purchasing":
-      return t("web.ruleDraft.declined.purchasing");
+      return t("web.ruleDraft.declined.purchasingV2");
     case "request_decision":
-      return t("web.ruleDraft.declined.request_decision");
+      return t("web.ruleDraft.declined.request_decisionV2");
     case "status":
-      return t("web.ruleDraft.declined.status");
+      return t("web.ruleDraft.declined.statusV2");
     case "priority":
-      return t("web.ruleDraft.declined.priority");
+      return t("web.ruleDraft.declined.priorityV2");
     case "readiness_met":
-      return t("web.ruleDraft.declined.readiness_met");
+      return t("web.ruleDraft.declined.readiness_metV2");
     case "safety":
       return t("web.ruleDraft.declined.safety");
     case "delete":
-      return t("web.ruleDraft.declined.delete");
+      return t("web.ruleDraft.declined.deleteV2");
     case "overwrite":
-      return t("web.ruleDraft.declined.overwrite");
+      return t("web.ruleDraft.declined.overwriteV2");
     case "secret":
       return t("web.ruleDraft.declined.secret");
     case "not_a_rule":

@@ -456,8 +456,20 @@ describe("what a person reads about it", () => {
     ] as const) {
       const text = replyText({ kind: "declined", reason });
       assert.ok(text.length > 20, reason);
-      assert.doesNotMatch(text, /fill in|raise|purchase request|webhook/i);
+      assert.doesNotMatch(text, /purchase request|webhook/i);
+      const otherWords = ["safety", "secret", "not_a_rule"].includes(reason);
+      assert.equal(
+        /^A rule can’t [^.]+\. It can tell someone, fill in blanks or raise a work order\.$/.test(
+          text,
+        ),
+        !otherWords,
+        reason,
+      );
     }
+    assert.equal(
+      replyText({ kind: "declined", reason: "status" }),
+      "A rule can’t close work orders. It can tell someone, fill in blanks or raise a work order.",
+    );
     assert.equal(
       replyText({ kind: "none", reason: "unavailable" }),
       "Hum couldn’t draft this. Build it below, or try again.",

@@ -11960,24 +11960,24 @@ export const web = {
     "Hum can’t confirm this draft any more. Reject it, then draft it again. Your words stay in the box.",
   "web.ruleDraft.decidedBefore":
     "This draft was decided already, and no rule from it is in the list. Reject it, then draft it again.",
-  "web.ruleDraft.declined.stock":
-    "A rule can’t change stock. It can tell someone.",
-  "web.ruleDraft.declined.purchasing":
-    "A rule can’t order, buy or receive parts. It can tell someone.",
-  "web.ruleDraft.declined.request_decision":
-    "A rule can’t decide a request. It can tell someone.",
-  "web.ruleDraft.declined.status":
-    "A rule can’t close work orders or change their status. It can tell someone.",
-  "web.ruleDraft.declined.priority":
-    "A rule can’t set a priority. It can tell someone.",
-  "web.ruleDraft.declined.readiness_met":
-    "A rule can’t mark a readiness check as met. It can tell someone.",
+  "web.ruleDraft.declined.stockV2":
+    "A rule can’t change stock. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.purchasingV2":
+    "A rule can’t order, buy or receive parts. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.request_decisionV2":
+    "A rule can’t decide a request. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.statusV2":
+    "A rule can’t close work orders. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.priorityV2":
+    "A rule can’t set a priority. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.readiness_metV2":
+    "A rule can’t mark a readiness check as met. It can tell someone, fill in blanks or raise a work order.",
   "web.ruleDraft.declined.safety":
     "Hum doesn’t draft rules about safety. A person decides those.",
-  "web.ruleDraft.declined.delete":
-    "A rule can’t delete, remove or archive anything. It can tell someone.",
-  "web.ruleDraft.declined.overwrite":
-    "A rule can’t replace what a person set. It can tell someone.",
+  "web.ruleDraft.declined.deleteV2":
+    "A rule can’t delete, remove or archive anything. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.overwriteV2":
+    "A rule can’t replace what a person set. It can tell someone, fill in blanks or raise a work order.",
   "web.ruleDraft.declined.secret":
     "Hum didn’t send this. It looks like it holds a link, a password or a key. Take that out, then draft it again.",
   "web.ruleDraft.declined.not_a_rule":
