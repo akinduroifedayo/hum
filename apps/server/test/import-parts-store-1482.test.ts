@@ -1441,6 +1441,87 @@ describe("parts in the guided import (#1482)", () => {
     await undone(report.id);
   });
 
+  it("books every unnumbered part row of a sheet that also holds locations, and undoes all or nothing", async () => {
+    const csv =
+      "Place,Spare,Unit,Quantity,Cost\nKiln Hall,Coil seal,each,8,2.5\nKiln Hall,Coil seal,each,8,2.5\n";
+    const files = [
+      {
+        file_name: "wide.csv",
+        file: Buffer.from(csv).toString("base64"),
+        sources: [
+          {
+            sheet: null,
+            header_row: 1,
+            mappings: [
+              {
+                kind: "location",
+                columns: ["name", null, null, null, null],
+                identify: null,
+              },
+              {
+                kind: "part",
+                columns: [null, "name", "stock_unit", "quantity", "unit_cost"],
+                identify: null,
+              },
+            ],
+            bins: inBin(),
+          },
+        ],
+      },
+    ];
+    const expected = [
+      ["location", "Kiln Hall", [2, 3], "new"],
+      ["part", "Coil seal", [2], "new"],
+      ["part", "Coil seal", [3], "new"],
+    ];
+    const listed = ({ outcomes }: ImportPreview | ImportReport) =>
+      outcomes.map((o) => [o.kind, o.name, o.rows, o.result]);
+    const seen = await preview({ files });
+    assert.deepEqual(listed(seen), expected);
+    assert.equal(seen.counts.new, 3);
+
+    const report = await load({ files });
+    assert.deepEqual(listed(report), expected);
+    assert.equal(report.counts.new, 3);
+    const booked = {
+      name: "Coil seal",
+      stock_unit: "each",
+      on_hand: 8,
+      value: 20,
+      source_ref: null,
+      batch_id: report.id,
+    };
+    assert.deepEqual(await stock(), [booked, booked]);
+    assert.equal((await ledger()).site_summary.total_opening_value, 40);
+    await undone(report.id);
+    assert.deepEqual(await stock(), []);
+
+    // Stock moved on one of the two parts keeps the whole batch.
+    const again = await load({ files });
+    const [, , second] = again.outcomes.map((o) => o.record_id ?? "");
+    const shelf = await h.pool.query<{ id: string }>(
+      "SELECT id FROM part_bin WHERE part_id = $1",
+      [second],
+    );
+    const digest = digestOf(await look(again.id));
+    const moved = await createPartMovementsService(h.appPool).write(
+      importer,
+      site.id,
+      issueFrom(shelf.rows[0]?.id ?? ""),
+    );
+    assert.ok(!("error" in moved));
+    const untouched = await everything();
+    for (const undo of [
+      await look(again.id),
+      refusedUndo(await sendUndo(again.id, digest)),
+    ])
+      assert.deepEqual(blockers(undo), [
+        ["part_movement", [moved.movement.id]],
+      ]);
+    assert.deepEqual(await everything(), untouched);
+    assert.deepEqual((await stock()).map((s) => s.on_hand).sort(), [7, 8]);
+  });
+
   it("reads parts from a workbook's sheet", async () => {
     const book = readFileSync(
       new URL("./import-fixtures/plant-review.xlsx", import.meta.url),
