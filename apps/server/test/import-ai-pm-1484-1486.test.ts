@@ -11,6 +11,8 @@ import {
   parseImportPreview,
   parseImportReport,
 } from "@hum/session";
+import { parseAuditPage } from "../../mobile/src/audit/types.ts";
+import type { StoredFile, StoredSheet } from "../src/import-decisions.ts";
 import { asked, csv, startImportAi } from "./import-ai-harness.ts";
 import { takingSuggestions } from "./import-answers.ts";
 
@@ -104,11 +106,56 @@ describe("meters and PMs beside import proposals (#1484, #1486)", () => {
       ])
     ).rows[0];
 
+  /** Keeps an answer again under a new id, as another Hum might have stored it. */
+  async function legacy(
+    set: string,
+    change: (sheet: StoredSheet) => void,
+  ): Promise<string> {
+    const { files } = (await stored(set)) as { files: StoredFile[] };
+    const [sheet] = files[0]?.sheets ?? [];
+    assert.ok(sheet);
+    change(sheet);
+    const id = randomUUID();
+    await withActor(t.h.appPool, t.sam, ({ client }) =>
+      client.query(
+        `INSERT INTO import_proposal_set (id, site_id, files, request_digest,
+           profile_id, profile_label, sent_digest)
+         SELECT $2, site_id, $3, request_digest, profile_id, profile_label,
+           sent_digest
+         FROM import_proposal_set WHERE id = $1`,
+        [set, id, JSON.stringify(files)],
+      ),
+    );
+    return id;
+  }
+  /** Kinds this Hum's AI may not name, as another Hum's answer has them. */
+  const kindsOf = (...values: string[]) =>
+    ({ values, reason: "It lists jobs." }) as unknown as StoredSheet["kinds"];
+
+  /** The site's audit entries for proposals: what each says, and its first field. */
+  async function trail(): Promise<unknown[]> {
+    const { status, body } = await t.call("GET", `/api/sites/${site}/audit`);
+    assert.equal(status, 200);
+    return parseAuditPage(body)
+      .entries.filter(({ action }) => action.startsWith("Import proposal"))
+      .map(({ action, fields: [first] }) => [
+        action.replace("Import proposal ", ""),
+        first?.before,
+        first?.after,
+      ])
+      .sort();
+  }
+
   /** Imports the whole sheet as a person mapped it. */
-  async function load(mappings: ImportMapping[], extra: object = {}) {
-    const files = [
-      { ...wide, sources: [{ sheet: null, header_row: 1, mappings }] },
-    ];
+  const load = (mappings: ImportMapping[], extra: object = {}) =>
+    send([{ ...wide, sources: [source(mappings)] }], extra);
+  const source = (mappings: ImportMapping[], extra: object = {}) => ({
+    sheet: null,
+    header_row: 1,
+    mappings,
+    ...extra,
+  });
+  async function send(files: object[], extra: object = {}) {
     const answers = takingSuggestions((body) => post("/preview", body));
     const seen = await answers.preview({ files });
     assert.equal(seen.status, 200, JSON.stringify(seen.body));
@@ -294,4 +341,176 @@ describe("meters and PMs beside import proposals (#1484, #1486)", () => {
     assert.doesNotMatch(kept, /isolate|prove dead/i);
     assert.doesNotMatch(t.requests.join(), /isolate|prove dead/i);
   });
+
+  const cost = ["accepted · Column “unit cost”", null, "Parts: Unit cost"];
+  const noCost = [
+    "rejected · Column “unit cost”",
+    "Parts: Unit cost",
+    "Not used",
+  ];
+  const amount = [
+    "accepted · Column “quantity”",
+    null,
+    "Parts: Opening quantity",
+  ];
+  const noAmount = [
+    "rejected · Column “quantity”",
+    "Parts: Opening quantity",
+    "Not used",
+  ];
+  const kept: [string[], string, ImportMapping[], unknown[]][] = [
+    [["pm"], "the same PMs", [jobs], [noAmount, noCost]],
+    [["asset", "pm"], "the same", [machines, jobs], [noAmount, noCost]],
+    [["asset", "pm"], "only assets", [machines], [noAmount, noCost]],
+    [["meter", "part"], "only parts", [stock], [amount, cost]],
+    // What this Hum shows, it still records.
+    [
+      ["part"],
+      "the same parts",
+      [stock],
+      [amount, cost, ["accepted · Kind of record", null, "Parts"]],
+    ],
+    [
+      ["asset", "part"],
+      "assets, parts and PMs",
+      [machines, stock, jobs],
+      [
+        amount,
+        cost,
+        ["edited · Kind of record", "Assets, Parts", "Assets, Parts, PMs"],
+      ],
+    ],
+  ];
+  for (const [kinds, name, mappings, expected] of kept)
+    it(`records a kept answer of ${kinds.join(" and ")} only as it shows it, with ${name} mapped by hand`, async () => {
+      if (!mappings.includes(machines))
+        await withActor(t.h.appPool, t.sam, async (tx) => {
+          const { id: location_id } = await createRecord(tx, "location", {
+            site_id: site,
+            name: "Bay 4",
+          });
+          for (const asset of ["Press", "Lathe"])
+            await createRecord(tx, "asset", {
+              site_id: site,
+              location_id,
+              name: asset,
+            });
+        });
+      t.reply(reply);
+      const files = [await asked(wide)];
+      const { body } = await t.ask(site, files);
+      const sent = [...t.requests];
+      const id = await legacy(body.proposals, (sheet) => {
+        sheet.kinds = kindsOf(...kinds);
+      });
+      const again = await t.ask(site, files, id);
+      const [seen] = again.body.files[0].sheets as ImportProposalSheet[];
+      assert.equal(
+        seen?.kinds?.group,
+        kinds.every((kind) => KINDS.includes(kind))
+          ? "needs_a_look"
+          : "cant_place",
+      );
+      await load(mappings, { proposals: id });
+      assert.deepEqual(await trail(), expected);
+      assert.deepEqual(t.requests, sent);
+      assert.equal(sent.length, 1);
+      const pms = await t.h.pool.query(
+        "SELECT DISTINCT switched_off FROM pm WHERE site_id = $1",
+        [site],
+      );
+      assert.deepEqual(
+        pms.rows,
+        mappings.includes(jobs) ? [{ switched_off: true }] : [],
+      );
+    });
+
+  it("records nothing it never showed of a kept answer whose sheet is left out", async () => {
+    const places = csv("places.csv", "Name,Place\r\nBay 3,\r\n");
+    t.reply({
+      proposals: [...reply.proposals, proposal("f2s1", "location")],
+    });
+    const files = [await asked(wide), await asked(places)];
+    const { body } = await t.ask(site, files);
+    const id = await legacy(body.proposals, (sheet) => {
+      sheet.kinds = kindsOf("asset", "pm");
+      const amounts = sheet.columns.find(({ id }) => id === "f1s1c3");
+      assert.ok(amounts?.fields?.formal);
+      amounts.fields.values = ["pm.interval_days"] as never;
+    });
+    const again = await t.ask(site, files, id);
+    const [seen] = again.body.files[0].sheets as ImportProposalSheet[];
+    assert.deepEqual(
+      [seen?.kinds, seen?.columns[2]?.proposal],
+      [{ group: "cant_place" }, { group: "cant_place" }],
+    );
+    await send(
+      [
+        {
+          ...places,
+          sources: [
+            source([
+              { kind: "location", columns: ["name", null], identify: null },
+            ]),
+          ],
+        },
+      ],
+      { proposals: id },
+    );
+    assert.deepEqual(await trail(), [
+      ["accepted · Kind of record", null, "Locations"],
+      noCost,
+    ]);
+    assert.equal(t.requests.length, 1);
+  });
+
+  for (const by of ["split by hand", "left whole"])
+    it(`records no split it never showed of a kept answer, ${by}`, async () => {
+      const mixed = csv(
+        "mixed.csv",
+        "Type,Name,Machine,Interval,Place\r\nAsset,Press,,,Bay 2\r\nPM,Grease,Press,7,Bay 2\r\n",
+      );
+      const split = {
+        column: 0,
+        choices: [
+          { value: "Asset", kind: "asset" },
+          { value: "PM", kind: "pm" },
+        ],
+      };
+      const asset = {
+        kind: "asset",
+        columns: [null, "name", null, null, "location"],
+      };
+      const pm = {
+        kind: "pm",
+        columns: [null, "title", "asset", "interval_days", null],
+      };
+      const by_hand = [asset, pm].map((m) => ({ ...m, identify: null }));
+      t.reply({ proposals: [proposal("f1s1", "asset")] });
+      const files = [await asked(mixed)];
+      const { body } = await t.ask(site, files);
+      const id = await legacy(body.proposals, (sheet) => {
+        sheet.kinds = kindsOf("asset", "pm");
+        sheet.split = {
+          column: "f1s1c1",
+          choices: [
+            { value: "asset", kind: "asset" },
+            { value: "pm", kind: "pm" },
+          ],
+        };
+      });
+      const again = await t.ask(site, files, id);
+      const [seen] = again.body.files[0].sheets as ImportProposalSheet[];
+      assert.deepEqual(
+        [seen?.kinds, seen?.split],
+        [{ group: "cant_place" }, null],
+      );
+      const how =
+        by === "left whole"
+          ? source(by_hand.slice(0, 1) as ImportMapping[])
+          : source(by_hand as ImportMapping[], { split });
+      await send([{ ...mixed, sources: [how] }], { proposals: id });
+      assert.deepEqual(await trail(), []);
+      assert.equal(t.requests.length, 1);
+    });
 });

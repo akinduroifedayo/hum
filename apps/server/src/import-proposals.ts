@@ -41,6 +41,7 @@ import {
 import {
   type ImportDecision,
   importDecisions,
+  isProposable,
   type StoredFile,
   type StoredProposal,
   type StoredSheet,
@@ -290,7 +291,7 @@ const toFiles = (
             kinds:
               !asked || confirmed.length
                 ? null
-                : asked.kinds?.values.every(isImportAiKind)
+                : asked.kinds && isProposable(asked.kinds.values)
                   ? needsALook(asked.kinds)
                   : { group: "cant_place" },
             split: split && {

@@ -17,12 +17,15 @@ import {
   parseImportReport,
 } from "@hum/session";
 import type { PullResponse, PushResponse } from "@hum/sync";
+import { parseAuditPage } from "../../mobile/src/audit/types.ts";
+import { createAiService, parseAiConfig } from "../src/ai.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { runPmSweep } from "../src/pms.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { objectOf } from "./answers.ts";
+import { asked, disclosureAt } from "./import-ai-harness.ts";
 import { wideSheet } from "./import-runner.ts";
 import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import {
@@ -1125,6 +1128,132 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     }
     await back.call(on, {});
   }
+});
+
+test("a restored answer naming PMs is neither shown nor recorded as a decision, and is not asked for again (#1484, #1486)", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-kept-"));
+  const sent: string[] = [];
+  const ai = {
+    config: parseAiConfig(
+      {
+        local_servers: [
+          {
+            id: "plant-model",
+            label: "Plant model server",
+            base_url: "http://127.0.0.1:9",
+            check_path: "/check",
+            request_path: "/run",
+            no_training: true,
+          },
+        ],
+      },
+      { HUM_AI_SECRET_KEY: Buffer.alloc(32, 7).toString("base64") },
+    ),
+    fetch: (async (_url, init) => {
+      if (init?.method !== "POST") return new Response();
+      sent.push(String(init.body));
+      return Response.json({
+        proposals: ["location", "asset", "asset"].map((kind, at) => ({
+          target: `f${at + 1}s1`,
+          values: [kind],
+          reason: "Its headings fit.",
+        })),
+      });
+    }) as typeof fetch,
+  };
+  const switchOn = async (h: Db, person: string, at: string) => {
+    const settings = createAiService({ pool: h.app, ...ai });
+    const view = await settings.view(person, at);
+    assert.ok("version" in view, JSON.stringify(view));
+    const on = await settings.setProvider(person, at, true, {
+      version: view.version,
+      mode: "local",
+      profile_id: "plant-model",
+    });
+    assert.ok(!("error" in on), JSON.stringify(on));
+    await settings.setFeature(person, at, "import_matching", true);
+  };
+  const source = await database(t);
+  const { site, admin } = await startImports(source.app);
+  await switchOn(source, admin, site);
+  const disclosure = await disclosureAt(source.app, ai.config, admin, site);
+  const files = await Promise.all(
+    planFile.files.map(({ file, file_name }) => asked({ file, file_name })),
+  );
+  const ask = async (api: Awaited<ReturnType<typeof importsAt>>, id: string) =>
+    objectOf(
+      await api.call(`/api/sites/${site}/imports/proposals`, {
+        id,
+        disclosure,
+        files,
+      }),
+    );
+  const from = await importsAt(
+    source.app,
+    site,
+    undefined,
+    undefined,
+    undefined,
+    ai,
+  );
+  const first = await ask(from, randomUUID());
+  assert.equal(first.outcome, "proposals", JSON.stringify(first));
+  assert.equal(sent.length, 1);
+  // As another Hum might have stored the same answer.
+  const kept = randomUUID();
+  await withActor(source.app, admin, ({ client }) =>
+    client.query(
+      `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
+       SELECT $2, site_id, jsonb_set(files, '{2,sheets,0,kinds,values}', '["pm"]'),
+         request_digest, profile_id, profile_label, sent_digest
+       FROM import_proposal_set WHERE id = $1`,
+      [first.id, kept],
+    ),
+  );
+  const zip = await exported(source.app, admin, join(dir, "kept.zip"));
+  const h = await load(t, zip, admin);
+  const row = async (pool: Db["app"]) =>
+    (
+      await pool.query("SELECT * FROM import_proposal_set WHERE id = $1", [
+        kept,
+      ])
+    ).rows;
+  assert.deepEqual(await row(h.app), await row(source.app));
+  await switchOn(h, admin, site);
+  const back = await importsAt(h.app, site, password, undefined, undefined, ai);
+  const again = await ask(back, kept);
+  assert.equal(again.outcome, "proposals", JSON.stringify(again));
+  assert.deepEqual(again, await ask(from, kept));
+  const seen = again.files as { sheets: { kinds: { group: string } }[] }[];
+  assert.deepEqual(
+    seen.map(({ sheets }) => sheets[0]?.kinds.group),
+    ["needs_a_look", "needs_a_look", "cant_place"],
+  );
+  assert.equal(sent.length, 1);
+
+  const made = await back.send(planFile, { proposals: kept });
+  const decisions = async () =>
+    parseAuditPage(await back.call(`/api/sites/${site}/audit`))
+      .entries.filter(({ action }) => action.startsWith("Import proposal"))
+      .map(({ action, fields: [kinds] }) => `${action}: ${kinds?.after}`)
+      .sort();
+  const known = [
+    "Import proposal accepted · Kind of record: Assets",
+    "Import proposal accepted · Kind of record: Locations",
+  ];
+  assert.deepEqual(await decisions(), known);
+  const pm = planIn(made);
+  const { rows } = await h.app.query(
+    `SELECT switched_off, (SELECT array_agg(state) FROM hum_pm_import_procedures(id)) AS texts
+     FROM pm WHERE id = $1`,
+    [pm],
+  );
+  assert.deepEqual(rows, [
+    { switched_off: true, texts: ["unapproved", "unapproved"] },
+  ]);
+  await back.undo(made.id);
+  assert.deepEqual(await decisions(), known);
+  assert.equal(sent.length, 1);
 });
 
 test("unnumbered stock imported beside meters and PMs comes back row by row, with its PMs off (#1484)", async (t) => {
