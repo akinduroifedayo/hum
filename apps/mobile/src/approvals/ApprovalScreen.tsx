@@ -151,6 +151,7 @@ interface Props {
   leave: (move: () => void) => void;
   onOpen: (id: string | null) => void;
   onDone: (message: string) => void;
+  confirmation?: ReactNode;
   onOrder: (id: string, code: string) => void;
   /** The name of an asset's type, if this phone knows it. */
   typeName?: (asset: string) => string | undefined;
@@ -174,6 +175,7 @@ function ConnectedScreen({
   onChanged,
   leave,
   onDone,
+  confirmation,
   onOrder,
   typeName,
   heldSimilar,
@@ -202,6 +204,7 @@ function ConnectedScreen({
         afterDecision={open}
         onOrder={onOrder}
         onDone={onDone}
+        confirmation={confirmation}
         typeName={typeName}
         heldSimilar={heldSimilar}
       />
@@ -467,6 +470,7 @@ function Detail({
   open,
   afterDecision,
   onDone,
+  confirmation,
   onOrder,
   typeName,
   heldSimilar,
@@ -477,6 +481,7 @@ function Detail({
   open: Props["onOpen"];
   afterDecision: Props["onOpen"];
   onDone: Props["onDone"];
+  confirmation?: ReactNode;
   onOrder: Props["onOrder"];
   typeName: Props["typeName"];
   heldSimilar: Props["heldSimilar"];
@@ -683,6 +688,14 @@ function Detail({
           <Loading />
         ) : null}
       </ScrollView>
+      {confirmation ? (
+        <ScrollView
+          style={styles.confirmation}
+          contentContainerStyle={styles.message}
+        >
+          {confirmation}
+        </ScrollView>
+      ) : null}
       {item && !state.checking && !failed && !uncertain ? (
         <View style={styles.foot}>
           <ScrollView>
@@ -951,5 +964,7 @@ const styles = StyleSheet.create({
   stack: { gap: spacing.sm },
   row: { flexDirection: "row", gap: spacing.sm },
   grow: { flexGrow: 1, flexShrink: 1 },
+  confirmation: { flexGrow: 0, maxHeight: "50%" },
+  message: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   foot: { maxHeight: "50%" },
 });
