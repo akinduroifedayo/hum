@@ -468,7 +468,7 @@ describe("what a person reads about it", () => {
     }
     assert.equal(
       replyText({ kind: "declined", reason: "status" }),
-      "A rule can’t close work orders. It can tell someone, fill in blanks or raise a work order.",
+      "A rule can’t close work orders or change their status. It can tell someone, fill in blanks or raise a work order.",
     );
     assert.equal(
       replyText({ kind: "none", reason: "unavailable" }),

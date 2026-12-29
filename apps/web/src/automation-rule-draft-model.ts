@@ -622,7 +622,7 @@ export function replyText(
     case "request_decision":
       return t("web.ruleDraft.declined.request_decisionV2");
     case "status":
-      return t("web.ruleDraft.declined.statusV2");
+      return t("web.ruleDraft.declined.statusV3");
     case "priority":
       return t("web.ruleDraft.declined.priorityV2");
     case "readiness_met":

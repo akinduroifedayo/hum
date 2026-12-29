@@ -11966,8 +11966,8 @@ export const web = {
     "A rule can’t order, buy or receive parts. It can tell someone, fill in blanks or raise a work order.",
   "web.ruleDraft.declined.request_decisionV2":
     "A rule can’t decide a request. It can tell someone, fill in blanks or raise a work order.",
-  "web.ruleDraft.declined.statusV2":
-    "A rule can’t close work orders. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.statusV3":
+    "A rule can’t close work orders or change their status. It can tell someone, fill in blanks or raise a work order.",
   "web.ruleDraft.declined.priorityV2":
     "A rule can’t set a priority. It can tell someone, fill in blanks or raise a work order.",
   "web.ruleDraft.declined.readiness_metV2":
