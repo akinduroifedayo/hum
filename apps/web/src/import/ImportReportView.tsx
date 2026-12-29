@@ -383,7 +383,14 @@ export function ImportReportView({
       {summary && !undone ? (
         <SummaryPanel
           report={report}
-          summary={summary}
+          summary={{
+            ...summary,
+            onAgain: () => {
+              // The button goes while Hum asks, and may not come back.
+              heading.current?.focus();
+              summary.onAgain();
+            },
+          }}
           onFollow={(target) => {
             if (target.to === "records")
               open(target.result, target.kind ?? kind);

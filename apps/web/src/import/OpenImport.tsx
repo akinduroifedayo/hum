@@ -79,6 +79,7 @@ import {
   kindTable,
   leaveOutRest,
   type Matching,
+  MIN_DATA_COLUMN,
   mappingOf,
   matchingLayouts,
   missingField,
@@ -689,6 +690,7 @@ export function OpenImport({
       : panel === "decide"
         ? null
         : (openAsk ?? panel);
+  const placeQuestion = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const sheet = work.current;
     const question = sheet?.querySelector<HTMLElement>(".import-question");
@@ -709,9 +711,13 @@ export function OpenImport({
       question.style.insetInlineStart = start === null ? "" : `${start}px`;
     };
     place();
+    placeQuestion.current = place;
     const watch = new ResizeObserver(place);
     watch.observe(sheet);
-    return () => watch.disconnect();
+    return () => {
+      placeQuestion.current = null;
+      watch.disconnect();
+    };
   }, [questionColumn, sourceName, shownKind, narrow, undone]);
 
   const fileProblem = !online ? (
@@ -1198,7 +1204,10 @@ export function OpenImport({
       selectSource(held.d, held.m.kind, result);
       if (narrow) focusNext.current = "records";
     } else if (k) showKind(k, result);
-    else setTab("whole");
+    else {
+      setTab("whole");
+      if (narrow) focusNext.current = "whole";
+    }
   };
   const answered = (next: Draft[]) => {
     setDrafts(next);
@@ -3011,6 +3020,7 @@ export function OpenImport({
                     columns={sheet.columns}
                     lines={sheet.lines}
                     empty={t(`web.import.none.${filter}`)}
+                    onPins={() => placeQuestion.current?.()}
                   />
                   {question}
                 </div>
@@ -3057,7 +3067,7 @@ function widthOf(table: ImportTable, column: number): number {
       (most, { cells }) => Math.max(most, (cells[column] ?? "").length),
       (table.headers[column] ?? "").length,
     );
-  return Math.min(280, Math.max(200, longest * 7 + 24));
+  return Math.min(280, Math.max(MIN_DATA_COLUMN, longest * 7 + 24));
 }
 
 /** What still needs a choice. A line goes to its column. */

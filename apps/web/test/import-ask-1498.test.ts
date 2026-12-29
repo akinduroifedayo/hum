@@ -39,6 +39,7 @@ const { ImportReportView } = await import("../src/import/ImportReportView.tsx");
 const { SentToAi } = await import("../src/import/ProposalNotes.tsx");
 const { ImportPage } = await import("../src/import/ImportPage.tsx");
 const { ImportStart } = await import("../src/import/ImportStart.tsx");
+const { TryAgain } = await import("../src/shell/States.tsx");
 const { AskHumTrigger } = await import("../src/ask/AskHum.tsx");
 
 afterEach(unmountAll);
@@ -399,6 +400,41 @@ describe("an answer in Hum's words", () => {
       assert.equal(new Set(lines.map(({ key }) => key)).size, lines.length);
   });
 
+  it("opens the whole import for a count over several kinds, and one kind's list for its own", () => {
+    const outcomes = [
+      ...Array.from({ length: 25 }, () => outcome("error", "Osier fan")),
+      outcome("error", "Thorn Alder", null, "person"),
+      outcome("new", "Coil pump"),
+    ];
+    const first = Array.from({ length: 20 }, (_, at) =>
+      link(at, "assets.csv", at + 2),
+    );
+    const of = (kind: string, count: number, links: unknown[]) =>
+      fact(`error.${kind}`, count, { state: undefined, kind, links });
+    const { lines } = answerWords(
+      [
+        // The server links 20 at most, so its links can't say there are people.
+        fact("error", 26, { links: first }),
+        fact("new", 1, { links: [link(26, "assets.csv", 40)] }),
+        of("asset", 25, first),
+        of("person", 1, [link(25, "people.csv", 2)]),
+      ],
+      [],
+      { outcomes },
+    );
+    const counted = lines.flatMap(({ title, meta, target }) =>
+      target.to === "records" && !target.source
+        ? [[title, meta[0], target.kind]]
+        : [],
+    );
+    assert.deepEqual(counted, [
+      ["Errors", "26 records", null],
+      ["New", "1 record", "asset"],
+      ["Errors · Assets", "25 records", "asset"],
+      ["Errors · People", "1 record", "person"],
+    ]);
+  });
+
   it("links the records missing something whichever reasons the AI names", () => {
     const links = [link(1, "assets.csv", 4), link(2, "assets.csv", 5)];
     const missing = fact("error.missing", 2, { links });
@@ -675,6 +711,7 @@ describe("the summary of an import that ran", () => {
       created_by: "Ada",
       created_at: "2026-12-01T00:00:00Z",
     } as unknown as ImportReport;
+    const heading: { current: object | null } = { current: null };
     const shown = (summary: object | null, undone: object | null = null) => {
       const drawn = elements(
         mount(ImportReportView as Drawn["type"], {
@@ -685,7 +722,7 @@ describe("the summary of an import that ran", () => {
           undo: null,
           compact: false,
           narrow: true,
-          heading: { current: null },
+          heading,
           onNext: () => {},
         }).tree(),
       );
@@ -713,6 +750,16 @@ describe("the summary of an import that ran", () => {
       words(tree).filter((text) => text === "Written by Hum").length,
     ];
     assert.deepEqual(by(panel), [1, 1]);
+    // The button goes as Hum asks again, so the heading above takes its focus.
+    const did: string[] = [];
+    heading.current = { focus: () => did.push("heading") };
+    const [failed] = shown({
+      ...summary({ outcome: "try_again", why: "timed_out" }),
+      onAgain: () => did.push("asked"),
+    });
+    const again = elements(failed).find((e) => e.type === TryAgain);
+    again?.props.onClick();
+    assert.deepEqual(did, ["heading", "asked"]);
     // Until there is a summary, nobody wrote one.
     for (const read of [
       null,

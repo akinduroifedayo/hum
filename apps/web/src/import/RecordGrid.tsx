@@ -8,7 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { moveCell, revealShift, tabLineOf, windowOf } from "../import-model.ts";
+import {
+  moveCell,
+  pinsWide,
+  revealShift,
+  tabLineOf,
+  windowOf,
+} from "../import-model.ts";
 
 const ROW = 40;
 const HEAD = 64;
@@ -17,7 +23,10 @@ export interface GridColumn {
   key: string;
   width: number;
   head: ReactNode;
-  /** Stays in place while the rest scrolls sideways. */
+  /**
+   * Stays in place while the rest scrolls sideways. A `wide` one does so only
+   * where the sheet still has room for another column beside it.
+   */
   pinned?: "always" | "wide";
   className?: string;
   cell: (line: number) => ReactNode;
@@ -58,21 +67,33 @@ export function RecordGrid({
   columns,
   lines,
   empty,
+  onPins,
 }: {
   label: string;
   columns: readonly GridColumn[];
   lines: number;
   empty: string;
+  /** A pinned column let go or took its place, so what was clear of it may not be. */
+  onPins?: () => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ top: 0, height: 800 });
+  const [view, setView] = useState({
+    top: 0,
+    height: 800,
+    width: Number.POSITIVE_INFINITY,
+  });
   const [active, setActive] = useState({ line: 0, column: 0 });
   const moving = useRef(false);
   const pressed = useRef<Node | null>(null);
 
   const measure = useCallback(() => {
     const el = scroller.current;
-    if (el) setView({ top: el.scrollTop, height: el.clientHeight });
+    if (el)
+      setView({
+        top: el.scrollTop,
+        height: el.clientHeight,
+        width: el.clientWidth,
+      });
   }, []);
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -141,16 +162,35 @@ export function RecordGrid({
     if (!byPointer && scroller.current) reveal(scroller.current, target);
   };
 
+  const wide = pinsWide(columns, view.width);
+  const pinOf = ({ pinned }: GridColumn) =>
+    pinned === "wide" && !wide ? undefined : pinned;
+  const settled = useRef(wide);
+  useLayoutEffect(() => {
+    if (settled.current === wide) return;
+    settled.current = wide;
+    const el = scroller.current;
+    const { activeElement } = document;
+    if (el?.contains(activeElement)) reveal(el, activeElement as HTMLElement);
+    onPins?.();
+  });
+
   let left = 0;
-  const places = columns.map(({ width, pinned }) => {
-    if (!pinned) return undefined;
+  const places = columns.map((column) => {
+    const { width } = column;
+    if (!pinOf(column)) return undefined;
     const style = { "--import-pin": `${left}px` } as CSSProperties;
     left += width;
     return style;
   });
-  const nameOf = ({ pinned, className }: GridColumn) =>
-    [pinned && `is-pinned-${pinned}`, className].filter(Boolean).join(" ") ||
-    undefined;
+  const nameOf = (column: GridColumn) => {
+    const pinned = pinOf(column);
+    return (
+      [pinned && `is-pinned-${pinned}`, column.className]
+        .filter(Boolean)
+        .join(" ") || undefined
+    );
+  };
 
   return (
     <div

@@ -282,7 +282,22 @@ function recordLines(
   });
 }
 
-/** One count, which opens the records behind it. */
+/** The one kind all of a count's records have, or null where they have several. */
+function kindOf(
+  { kind, result, count, links }: RecordsFact,
+  outcomes: readonly Held[],
+): ImportKind | null {
+  if (kind) return kind;
+  // The links stop at 20, so past them any record of the result may count.
+  const behind =
+    links.length === count
+      ? links.map(({ position }) => outcomes[position])
+      : outcomes.filter((outcome) => outcome.result === result);
+  const [first, ...others] = new Set(behind.map((outcome) => outcome?.kind));
+  return others.length ? null : (first ?? null);
+}
+
+/** One count, which opens the records behind it: a kind's list, or the whole import for several kinds. */
 const countLine = (
   fact: RecordsFact,
   outcomes: readonly Held[],
@@ -292,7 +307,7 @@ const countLine = (
   meta: [words.recordCount(fact.count)],
   target: {
     to: "records",
-    kind: fact.kind ?? outcomes[fact.links[0]?.position ?? -1]?.kind ?? null,
+    kind: kindOf(fact, outcomes),
     result: fact.result,
     source: null,
   },
