@@ -425,7 +425,7 @@ test("a call stopped after the rule ran and before it was sent corrects the run,
   assert.deepEqual((await didAt(at.site)).at(-1), called(hook));
 });
 
-async function pauseAfterLostDispatch(t: TestContext, hook: string) {
+async function loseAutomaticAnswer(t: TestContext, hook: string) {
   const received: string[] = [];
   const receiver = createServer((request, response) => {
     received.push(request.url ?? "");
@@ -462,12 +462,12 @@ async function pauseAfterLostDispatch(t: TestContext, hook: string) {
   assert.deepEqual(received, [`/${delivery.id}`]);
   assert.equal(delivery.attempts, 0);
   ahead += 2 * minute;
-  await stop(hook, "paused");
   return delivery.id;
 }
 
 async function loseDispatch(t: TestContext, hook: string) {
-  await pauseAfterLostDispatch(t, hook);
+  await loseAutomaticAnswer(t, hook);
+  await stop(hook, "paused");
   assert.deepEqual(await drain(), []);
   assert.deepEqual(await drain(), []);
   assert.equal((await log(hook))[0]?.attempts, 0);
@@ -509,31 +509,92 @@ test("a pause after a lost dispatch leaves the call unconfirmed, even with no re
   );
 });
 
-test("a manual resend before correction leaves the original stopped call unconfirmed", async (t) => {
+for (const [status, pauseFirst, joinAfter] of [
+  [503, false, false],
+  [204, false, false],
+  [503, true, false],
+  [204, true, false],
+  [503, false, true],
+  [204, false, true],
+] as const) {
+  test(`lost dispatch, manual ${status} ${pauseFirst ? "after" : "before"} pause, rule joins ${joinAfter ? "after" : "before"} resend`, async (t) => {
+    const at = await plant();
+    const hook = await hooks.add(at.site, "Line board", ["work_order_created"]);
+    await steps.addOn(planner, at.site, calling(hook));
+    const { event } = await raise(at);
+    if (!joinAfter) await steps.deliver([event]);
+    const deliveryId = await loseAutomaticAnswer(t, hook);
+    if (pauseFirst) {
+      await stop(hook, "paused");
+      await stop(hook, null);
+    }
+    const sent: string[] = [];
+    await drainWebhooks(
+      queue({
+        send: async ({ headers }) => {
+          sent.push(headers["webhook-id"]);
+          return status === 204
+            ? { outcome: "accepted", status }
+            : { outcome: "not_accepted", status };
+        },
+      }),
+      { deliveryId, siteId: at.site, personId: h.admin },
+    );
+    assert.deepEqual(sent, [deliveryId]);
+    if (joinAfter) await steps.deliver([event]);
+    const immediate = joinAfter && status === 204;
+    assert.deepEqual(await didAt(at.site), [
+      called(hook, immediate ? "unconfirmed" : null),
+    ]);
+    if (!pauseFirst) await stop(hook, "paused");
+    assert.deepEqual(await Promise.all([drain(), drain()]), [[], []]);
+    if (!pauseFirst) await stop(hook, null);
+    assert.deepEqual(await drain(), []);
+    assert.deepEqual(await didAt(at.site), [called(hook, "unconfirmed")]);
+    const tries = await h.pool.query(
+      "SELECT manual,status FROM webhook_try WHERE delivery_id=$1",
+      [deliveryId],
+    );
+    assert.deepEqual(tries.rows, [{ manual: true, status }]);
+    const trail = await h.pool.query(
+      `SELECT FROM audit_entry a JOIN automation_rule_run r ON r.id=a.record_id
+       WHERE a.table_name='automation_rule_run' AND r.site_id=$1`,
+      [at.site],
+    );
+    assert.equal(
+      trail.rowCount,
+      immediate ? 2 : 3,
+      "made, ran, at most one correction",
+    );
+  });
+}
+
+test("a recorded automatic try between manual answers keeps the queued action", async (t) => {
   const at = await plant();
   const hook = await hooks.add(at.site);
   await steps.addOn(planner, at.site, calling(hook));
   await steps.deliver([(await raise(at)).event]);
-  const deliveryId = await pauseAfterLostDispatch(t, hook);
+  const deliveryId = await loseAutomaticAnswer(t, hook);
+  const resend = { deliveryId, siteId: at.site, personId: h.admin };
+  const failed = queue({
+    send: async () => ({ outcome: "not_accepted", status: 503 }),
+  });
+  await drainWebhooks(failed, resend);
+  await drainWebhooks(failed);
+  await stop(hook, "paused");
   await stop(hook, null);
-  const sent: string[] = [];
-  assert.equal(
-    await drainWebhooks(queue({}, sent), {
-      deliveryId,
-      siteId: at.site,
-      personId: h.admin,
-    }),
-    1,
-  );
-  assert.deepEqual(sent, [deliveryId]);
+  await drainWebhooks(queue(), resend);
   assert.deepEqual(await drain(), []);
-  assert.deepEqual(await drain(), []);
-  assert.deepEqual(await didAt(at.site), [called(hook, "unconfirmed")]);
+  assert.deepEqual(await didAt(at.site), [called(hook)]);
   const tries = await h.pool.query(
-    "SELECT manual,outcome FROM webhook_try WHERE delivery_id=$1",
+    "SELECT manual,status FROM webhook_try WHERE delivery_id=$1 ORDER BY attempt",
     [deliveryId],
   );
-  assert.deepEqual(tries.rows, [{ manual: true, outcome: "accepted" }]);
+  assert.deepEqual(tries.rows, [
+    { manual: true, status: 503 },
+    { manual: false, status: 503 },
+    { manual: true, status: 204 },
+  ]);
 });
 
 test("a rule joining a paused subscription after a lost dispatch sees the same uncertainty", async (t) => {
