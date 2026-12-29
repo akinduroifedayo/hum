@@ -62,6 +62,7 @@ export function createFirstWeekWriting(
   api: Pick<FirstWeekApi, "suggest">,
   /** The same call as a check makes it: Hum may leave a failing AI alone. */
   automatic: Pick<FirstWeekApi, "suggest"> = api,
+  recheckOwnership?: (readAt: Date) => void,
 ) {
   const listeners = new Set<() => void>();
   let shown: FirstWeekSuggestion | "waiting" | null = null;
@@ -107,7 +108,7 @@ export function createFirstWeekWriting(
     };
   }
 
-  async function ask({ site, step }: SuggestionSubject) {
+  async function ask({ site, step }: SuggestionSubject, readAt: Date) {
     request?.abort();
     request = new AbortController();
     const { signal } = request;
@@ -115,6 +116,15 @@ export function createFirstWeekWriting(
     const answer = await (settled ? automatic : api).suggest(signal);
     if (signal.aborted) return;
     finish();
+    if (
+      !answer.ok &&
+      (answer.error.error === "not_found" ||
+        (answer.error.error === "server_error" && answer.error.status === 404))
+    ) {
+      show(null);
+      recheckOwnership?.(readAt);
+      return;
+    }
     const suggestion = answer.ok ? answer.value : null;
     if (suggestion?.site_id !== site || suggestion.step !== step) show(null);
     else if (JSON.stringify(suggestion) !== JSON.stringify(shown))
@@ -143,15 +153,19 @@ export function createFirstWeekWriting(
         readAt,
         reading,
         saving,
-      }: Pick<FirstWeekState, "readAt" | "reading" | "saving">,
+        ownershipOnly,
+      }: Pick<
+        FirstWeekState,
+        "readAt" | "reading" | "saving" | "ownershipOnly"
+      >,
     ) {
       if (oldRead === undefined || !next) oldRead = readAt;
       if (next?.key !== subject?.key) drop();
       subject = next;
       if (!next || reading || saving || readAt === oldRead) return;
-      if (askedAt === readAt) return;
+      if (!readAt || ownershipOnly || askedAt === readAt) return;
       askedAt = readAt;
-      void ask(next);
+      void ask(next, readAt);
     },
     stop: drop,
   };

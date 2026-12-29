@@ -13,6 +13,8 @@ export interface FirstWeekState {
   /** The last count known, for a head whose list now has a step missing. */
   counted: FirstWeekCount | null;
   readAt: Date | null;
+  /** A suggestion refusal prompted this read. Don't ask again from it. */
+  ownershipOnly?: boolean;
   /** The last read didn't come back. */
   failed: boolean;
   reading: boolean;
@@ -137,7 +139,7 @@ export function createFirstWeekStore({
     remember();
   }
 
-  async function read(from: Pick<FirstWeekApi, "read">) {
+  async function read(from: Pick<FirstWeekApi, "read">, ownershipOnly = false) {
     if (state.reading || presses.length > 0) {
       readAgain = true;
       return;
@@ -159,7 +161,7 @@ export function createFirstWeekStore({
     if (answer.ok) {
       none = false;
       known = answer.value;
-      draw({ reading: false, failed: false, readAt: now() });
+      draw({ reading: false, failed: false, readAt: now(), ownershipOnly });
       return;
     }
     const { error } = answer.error;
@@ -227,6 +229,16 @@ export function createFirstWeekStore({
     /** One already on its way answers this too. */
     refresh() {
       if (!state.reading) void read(api);
+    },
+    /** Only the suggestion for the current read can question its ownership. */
+    recheckOwnership(readAt: Date) {
+      if (
+        state.list &&
+        state.readAt === readAt &&
+        !state.reading &&
+        !state.saving
+      )
+        void read(automatic, true);
     },
     /** Home's own minute. */
     tick() {
