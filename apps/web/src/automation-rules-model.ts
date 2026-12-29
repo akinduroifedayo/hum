@@ -20,6 +20,7 @@ import {
   type RulePreview,
   type RuleRefKind,
   readAutomationRuleInput,
+  readRuleActions,
   readRuleTrigger,
   roleName,
   ruleEventConditions,
@@ -38,7 +39,7 @@ import type { Failure } from "./api-call.ts";
 
 export type RuleTrigger = Pick<AutomationRuleInput, "event" | "conditions">;
 type ConditionKind = RuleCondition["kind"];
-type ThingKind = Exclude<RuleRefKind, "person">;
+type ThingKind = Exclude<RuleRefKind, "person" | "part">;
 
 /** Kept with its name, so something that leaves the lists still reads. */
 export interface Named {
@@ -58,7 +59,24 @@ export interface RuleDraft {
   conditions: readonly ConditionDraft[];
   /** Null while the rule tells nobody. */
   notify: { people: Named[]; roles: Role[]; crews: Named[] } | null;
+  /** Null while it suggests no purchase request. `quantity` is as typed. */
+  purchase: { part: Named; quantity: string } | null;
 }
+
+export type ActionRow = "purchase" | "notify";
+const ACTION_ROWS: readonly ActionRow[] = ["purchase", "notify"];
+export const actionLabels: Record<ActionRow, string> = {
+  purchase: t("web.automationRules.purchase"),
+  notify: t("web.automationRules.tell"),
+};
+export const emptyActions = {
+  purchase: { part: { id: "", name: "" }, quantity: "" },
+  notify: { people: [], roles: [], crews: [] },
+} satisfies Pick<RuleDraft, ActionRow>;
+
+/** The actions a rule can still get. */
+export const actionsOffered = (draft: RuleDraft): ActionRow[] =>
+  ACTION_ROWS.filter((row) => !draft[row]);
 
 export function rulesAccess(session: Session): {
   builds: boolean;
@@ -123,12 +141,21 @@ export const thingKind = (kind: ConditionKind | ""): ThingKind | null =>
   ruleRefKinds.find((ref): ref is ThingKind => ref === kind) ?? null;
 
 export function draftOfRule(rule: AutomationRule | null): RuleDraft {
-  if (!rule) return { name: "", event: "", conditions: [], notify: null };
+  if (!rule)
+    return {
+      name: "",
+      event: "",
+      conditions: [],
+      notify: null,
+      purchase: null,
+    };
   const nameOf = (kind: RuleRefKind, id: string) =>
     rule.refs.find((ref) => ref.kind === kind && ref.id === id)?.name ??
     t("web.automationRules.unnamed");
   const named = (kind: RuleRefKind, ids: string[]) =>
     [...new Set(ids)].map((id) => ({ id, name: nameOf(kind, id) }));
+  const told = rule.actions.filter((a) => a.kind === "notify");
+  const suggests = rule.actions.find((a) => a.kind === "suggest_purchase");
   return {
     name: rule.name,
     event: rule.event,
@@ -141,17 +168,25 @@ export function draftOfRule(rule: AutomationRule | null): RuleDraft {
         name: thing ? nameOf(thing, String(value)) : "",
       };
     }),
-    notify: {
-      people: named(
-        "person",
-        rule.actions.flatMap((a) => a.people),
-      ),
-      roles: [...new Set(rule.actions.flatMap((a) => a.roles))],
-      crews: named(
-        "crew",
-        rule.actions.flatMap((a) => a.crews),
-      ),
-    },
+    notify: told.length
+      ? {
+          people: named(
+            "person",
+            told.flatMap((a) => a.people),
+          ),
+          roles: [...new Set(told.flatMap((a) => a.roles))],
+          crews: named(
+            "crew",
+            told.flatMap((a) => a.crews),
+          ),
+        }
+      : null,
+    purchase: suggests
+      ? {
+          part: { id: suggests.part, name: nameOf("part", suggests.part) },
+          quantity: String(suggests.quantity),
+        }
+      : null,
   };
 }
 
@@ -160,21 +195,33 @@ const rawCondition = ({ kind, value }: ConditionDraft) => ({
   value: kind === "priority" ? Number(value) : value,
 });
 
+const rawPurchase = ({
+  part,
+  quantity,
+}: NonNullable<RuleDraft["purchase"]>) => ({
+  kind: "suggest_purchase",
+  part: part.id,
+  quantity: /^\d+$/.test(quantity.trim()) ? Number(quantity) : quantity,
+});
+
 /** What the draft would send, whether or not Hum would take it. */
-const rawRule = ({ name, event, conditions, notify }: RuleDraft) => ({
+const rawRule = ({ name, event, conditions, notify, purchase }: RuleDraft) => ({
   name,
   event,
   conditions: conditions.map(rawCondition),
-  actions: notify
-    ? [
-        {
-          kind: "notify",
-          people: notify.people.map((p) => p.id),
-          roles: notify.roles,
-          crews: notify.crews.map((c) => c.id),
-        },
-      ]
-    : [],
+  actions: [
+    ...(purchase ? [rawPurchase(purchase)] : []),
+    ...(notify
+      ? [
+          {
+            kind: "notify",
+            people: notify.people.map((p) => p.id),
+            roles: notify.roles,
+            crews: notify.crews.map((c) => c.id),
+          },
+        ]
+      : []),
+  ],
 });
 
 export const isDirty = (draft: RuleDraft, saved: RuleDraft): boolean =>
@@ -223,10 +270,10 @@ function conditionProblem(row: ConditionDraft): string | null {
   return "trigger" in readRuleTrigger(alone) ? null : chooseLabels[row.kind];
 }
 
-/** What is wrong, under `name`, `event`, `actions` or a condition's own key. */
+/** What is wrong, under `name`, `event`, `actions`, `part`, `quantity` or a condition's own key. */
 export function ruleProblems(draft: RuleDraft): Record<string, string> {
   const problems: Record<string, string> = {};
-  const { name, event, conditions, notify } = draft;
+  const { name, event, conditions, notify, purchase } = draft;
   if (!name.trim()) problems.name = t("web.automationRules.noName");
   else {
     const read = readAutomationRuleInput(rawRule(draft));
@@ -238,8 +285,20 @@ export function ruleProblems(draft: RuleDraft): Record<string, string> {
     const problem = conditionProblem(row);
     if (problem) problems[row.key] = problem;
   }
-  if (!notify) problems.actions = t("web.automationRules.noAction");
-  else if (
+  if (!notify && !purchase)
+    problems.actions = t("web.automationRules.noAction");
+  if (purchase) {
+    if (!purchase.part.id) problems.part = t("web.automationRules.noPart");
+    // Any part will do here: only the quantity is judged.
+    const alone = rawPurchase({
+      ...purchase,
+      part: { id: "00000000-0000-4000-8000-000000000000", name: "" },
+    });
+    if (!readRuleActions([alone]))
+      problems.quantity = t("web.automationRules.badQuantity");
+  }
+  if (
+    notify &&
     !notify.people.length &&
     !notify.roles.length &&
     !notify.crews.length
@@ -320,10 +379,20 @@ function detailPhrase({ kind, value, name }: ConditionDraft): string {
   }
 }
 
-/** The whole rule in one sentence, or null until it starts and tells someone. */
+/** What a rule asks for: `4 × Shaft seal`. */
+const askedFor = ({ part, quantity }: NonNullable<RuleDraft["purchase"]>) =>
+  t("web.automationRules.does.asked", {
+    quantity: quantity.trim(),
+    part: part.name,
+  });
+
+/** The whole rule in one sentence, or null until it starts and does something. */
 export function ruleSentence(draft: RuleDraft): string | null {
-  const { event, notify } = draft;
-  if (!event || !notify || ruleProblems(draft).actions) return null;
+  const { event, notify, purchase } = draft;
+  const problems = ruleProblems(draft);
+  // One action that isn't finished leaves the sentence out.
+  if (!event || problems.actions || problems.part || problems.quantity)
+    return null;
   const rows = draft.conditions.filter((row) => !conditionProblem(row));
   const named = (...kinds: ConditionKind[]) =>
     rows.filter(({ kind }) => kind && kinds.includes(kind));
@@ -345,20 +414,31 @@ export function ruleSentence(draft: RuleDraft): string | null {
   ]
     .filter(Boolean)
     .join(" ");
-  const who = andList([
-    ...notify.crews.map((c) => c.name),
-    ...notify.roles.map((role) =>
-      t("web.automationRules.every", { role: roleName(role) }),
-    ),
-    ...notify.people.map((p) => p.name),
+  const does = andList([
+    ...(purchase
+      ? [t("web.automationRules.does.purchase", { asked: askedFor(purchase) })]
+      : []),
+    ...(notify
+      ? [
+          t("web.automationRules.does.tell", {
+            who: andList([
+              ...notify.crews.map((c) => c.name),
+              ...notify.roles.map((role) =>
+                t("web.automationRules.every", { role: roleName(role) }),
+              ),
+              ...notify.people.map((p) => p.name),
+            ]),
+          }),
+        ]
+      : []),
   ]);
   return raisers.length
-    ? t("web.automationRules.sentenceRaisedBy", {
+    ? t("web.automationRules.sentenceDoesRaisedBy", {
         start,
         name: andList(raisers.map((p) => p.name)),
-        who,
+        does,
       })
-    : t("web.automationRules.sentence", { start, who });
+    : t("web.automationRules.sentenceDoes", { start, does });
 }
 
 export function goneText(kind: RuleRefKind, name: string): string {
@@ -375,6 +455,8 @@ export function goneText(kind: RuleRefKind, name: string): string {
       return t("web.automationRules.gone.assetType", { name });
     case "location":
       return t("web.automationRules.gone.location", { name });
+    case "part":
+      return t("web.automationRules.gone.part", { name });
     default:
       return t("web.automationRules.gone.person", { name });
   }
@@ -567,8 +649,10 @@ function busiestHour(matches: RuleMatch[]): { count: number; at: string } {
 export function previewTexts(
   { matches, days, unknown }: RulePreview,
   timeZone: string,
+  { purchase }: Pick<RuleDraft, "purchase"> = { purchase: null },
 ): {
   answer: string;
+  suggested: string | null;
   days: string | null;
   tooOften: string | null;
   unknown: string | null;
@@ -580,6 +664,10 @@ export function previewTexts(
       count === 0
         ? t("web.automationRules.preview.none")
         : t("web.automationRules.preview.matched", { count }),
+    suggested:
+      purchase && count > 0
+        ? t("web.automationRules.preview.suggested", { count })
+        : null,
     days:
       days < 30 ? t("web.automationRules.preview.days", { count: days }) : null,
     tooOften:
@@ -598,7 +686,7 @@ export function previewTexts(
 
 export function exampleText(
   { code, title, at }: RuleMatch,
-  { notify }: RuleDraft,
+  { notify, purchase }: RuleDraft,
   timeZone: string,
 ): string {
   const told = notify
@@ -611,6 +699,7 @@ export function exampleText(
   return [
     code ?? title ?? t("web.automationRules.unnamed"),
     siteDayTime(at, timeZone),
+    purchase?.part.id && purchase.quantity.trim() ? askedFor(purchase) : "",
     told,
   ]
     .filter(Boolean)

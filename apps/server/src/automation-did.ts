@@ -9,6 +9,7 @@ import { notAvailable } from "./audit-columns.ts";
  */
 const DID: Record<RuleAction["kind"], (did: { kind: string }) => string> = {
   notify: () => t("server.automationRules.did.notify"),
+  suggest_purchase: () => t("server.automationRules.did.suggestPurchase"),
 };
 
 const isDid = (value: unknown): value is { kind: string } =>

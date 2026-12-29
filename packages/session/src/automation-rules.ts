@@ -1,4 +1,8 @@
 import type { CriticalityLevel } from "./asset-types.ts";
+import {
+  readSuggestPurchase,
+  type SuggestPurchaseAction,
+} from "./automation-purchase.ts";
 import type { NotificationKind } from "./notifications.ts";
 import {
   amount,
@@ -120,7 +124,7 @@ export interface NotifyAction {
   roles: Role[];
   crews: string[];
 }
-export type RuleAction = NotifyAction;
+export type RuleAction = NotifyAction | SuggestPurchaseAction;
 
 export interface AutomationRuleInput {
   name: string;
@@ -130,11 +134,12 @@ export interface AutomationRuleInput {
 }
 export type AutomationRuleField = "id" | keyof AutomationRuleInput;
 
-/** What a rule can name: a condition's kind, or `person` for someone it tells. */
-export type RuleRefKind = IdCondition | "person";
+/** What a rule can name: a condition's kind, `person` for someone it tells, or a `part` it asks for. */
+export type RuleRefKind = IdCondition | "person" | "part";
 export const ruleRefKinds: readonly RuleRefKind[] = [
   ...ID_CONDITIONS,
   "person",
+  "part",
 ];
 
 export interface RuleChoice {
@@ -328,7 +333,18 @@ function readCondition(raw: unknown): RuleCondition | null {
 }
 
 function readAction(raw: unknown): RuleAction | null {
-  if (!isObject(raw) || raw.kind !== "notify") return null;
+  if (!isObject(raw)) return null;
+  switch (raw.kind) {
+    case "notify":
+      return readNotify(raw);
+    case "suggest_purchase":
+      return readSuggestPurchase(raw);
+    default:
+      return null;
+  }
+}
+
+function readNotify(raw: Record<string, unknown>): NotifyAction | null {
   const people = readAll(raw.people, readId);
   const told = readAll(
     raw.roles,
@@ -348,8 +364,12 @@ function readAction(raw: unknown): RuleAction | null {
 /** Conditions or actions as stored or kept in history, or null when they don't read. */
 export const readRuleConditions = (value: unknown): RuleCondition[] | null =>
   readAll(value, readCondition);
-export const readRuleActions = (value: unknown): RuleAction[] | null =>
-  readAll(value, readAction);
+export function readRuleActions(value: unknown): RuleAction[] | null {
+  const actions = readAll(value, readAction);
+  // One run stands for one suggestion, so a rule makes at most one.
+  const suggests = actions?.filter(({ kind }) => kind === "suggest_purchase");
+  return suggests && suggests.length > 1 ? null : actions;
+}
 
 type Trigger = Pick<AutomationRuleInput, "event" | "conditions">;
 
@@ -390,6 +410,18 @@ export function readNewAutomationRule(
   return "field" in read ? read : { id, ...read };
 }
 
+function actionRefs(action: RuleAction): Pick<RuleRef, "kind" | "id">[] {
+  switch (action.kind) {
+    case "notify":
+      return [
+        ...action.people.map((id) => ({ kind: "person" as const, id })),
+        ...action.crews.map((id) => ({ kind: "crew" as const, id })),
+      ];
+    case "suggest_purchase":
+      return [{ kind: "part", id: action.part }];
+  }
+}
+
 /** The ids a rule's conditions, or its actions, name. */
 export function ruleRefs(
   rule: Partial<Pick<AutomationRuleInput, "conditions" | "actions">>,
@@ -399,10 +431,7 @@ export function ruleRefs(
       const named = ID_CONDITIONS.find((k) => k === kind);
       return named ? [{ kind: named, id: String(value) }] : [];
     }),
-    ...(rule.actions ?? []).flatMap(({ people, crews }) => [
-      ...people.map((id) => ({ kind: "person" as const, id })),
-      ...crews.map((id) => ({ kind: "crew" as const, id })),
-    ]),
+    ...(rule.actions ?? []).flatMap(actionRefs),
   ];
 }
 
@@ -513,6 +542,7 @@ export function parseAutomationRules(body: unknown): AutomationRulesView {
       shift: of("shift"),
       raised_by: of("raised_by"),
       person: of("person"),
+      part: of("part"),
     },
   };
 }

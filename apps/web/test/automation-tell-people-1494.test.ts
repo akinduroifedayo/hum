@@ -21,6 +21,7 @@ const choices: AutomationRuleChoices = {
   crew: [],
   raised_by: [],
   shift: [],
+  part: [],
   person: [person("ada", "Ada Sample"), person("ben", "Ben Sample")],
 };
 

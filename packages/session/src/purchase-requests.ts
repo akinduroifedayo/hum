@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/session";
+import { parseSuggestedBy, type SuggestedBy } from "./automation-purchase.ts";
 import { parseStockAlert, type ReplenishmentSuggestion } from "./parts.ts";
 import {
   type PurchaseAction,
@@ -47,6 +48,8 @@ export type PurchaseRequestRecord = RequestVersion<PurchaseRequestStatus> & {
   bin_name?: string;
   destination?: DirectPurchaseDestination;
   part_id?: string;
+  /** The automation rule whose suggestion a Storekeeper submitted. */
+  suggested_by?: SuggestedBy;
   jobs: PurchaseJob[];
   order:
     | (RequestVersion<PurchaseOrderStatus> & {
@@ -144,6 +147,7 @@ export function parsePurchaseRequest(
     (record.order !== null && !isVersion(record.order, orderStates))
   )
     throw new Error("invalid_purchase_request");
+  if (record.suggested_by !== undefined) parseSuggestedBy(record.suggested_by);
   if (!record.order) return record;
   const { dispatch: sent, ...orderRest } = record.order;
   const dispatch = parsePurchaseOrderDispatch(sent);

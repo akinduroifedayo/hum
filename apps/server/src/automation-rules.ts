@@ -205,6 +205,9 @@ async function thingsAt(
          FROM site_crew WHERE site_id = $1
        UNION ALL SELECT 'shift', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL
          FROM site_shift WHERE site_id = $1
+       UNION ALL SELECT 'part', p.id, p.code, p.name, p.deleted_at IS NOT NULL, NULL
+         FROM part p JOIN here ON here.organisation_id = p.organisation_id
+          AND (p.site_id IS NULL OR p.site_id = here.id)
      ) thing
      WHERE $2::uuid[] IS NULL OR id = ANY ($2::uuid[])
      ORDER BY name, code, id`,

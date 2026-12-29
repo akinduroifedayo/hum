@@ -14,6 +14,7 @@ import { ruleEventConditions, ruleEventLabel } from "@hum/session";
 import { observeWrites } from "../src/api-call.ts";
 import { createAutomationRulesApi } from "../src/automation-rules-api.ts";
 import {
+  actionsOffered,
   addedByLostSave,
   afterRemoved,
   conditionKinds,
@@ -88,6 +89,7 @@ const CHOICES: AutomationRuleChoices = {
   shift: [],
   raised_by: [choice(GRACE, "Grace Sample")],
   person: [choice(GRACE, "Grace Sample")],
+  part: [],
 };
 const draft = (over: Partial<RuleDraft> = {}): RuleDraft => ({
   ...draftOfRule(rule()),
@@ -465,6 +467,7 @@ describe("the preview", () => {
       answer:
         "Would not have matched anything. Check the conditions, or switch it on for what comes next.",
       days: "Hum has kept events for 12 days, so this covers 12 days.",
+      suggested: null,
       tooOften: null,
       unknown:
         "3 more events can’t be judged. Hum didn’t record enough about them.",
@@ -722,4 +725,85 @@ it("keeps the restore notice for unreadable rules alone or beside current rules 
   );
   assert.equal(notice([rule()], []), null);
   assert.equal(notice([], []), null);
+});
+
+describe("a rule that suggests a purchase request (#1502)", () => {
+  const PART = id(5);
+  const suggesting = rule({
+    conditions: [],
+    actions: [{ kind: "suggest_purchase", part: PART, quantity: 4 }],
+    refs: [
+      { kind: "part", id: PART, code: "P-7", name: "Shaft seal", gone: false },
+    ],
+  });
+  const purchase = (part: string, quantity: string) =>
+    draft({
+      notify: null,
+      purchase: { part: { id: part, name: "Shaft seal" }, quantity },
+    });
+
+  it("opens and saves as it was, and reads back in one sentence", () => {
+    const opened = draftOfRule(suggesting);
+    assert.equal(opened.notify, null);
+    assert.deepEqual(ruleInput(opened).actions, suggesting.actions);
+    assert.equal(
+      ruleSentence(opened),
+      "When a work order is created, suggest a purchase request for 4 × Shaft seal.",
+    );
+    assert.equal(
+      ruleSentence({ ...opened, notify: draft().notify }),
+      "When a work order is created, suggest a purchase request for 4 × Shaft seal and tell Crew B.",
+    );
+    assert.deepEqual(goneTexts(suggesting), []);
+    const refs = suggesting.refs.map((ref) => ({ ...ref, gone: true }));
+    assert.deepEqual(goneTexts({ ...suggesting, refs }), [
+      "Shaft seal was removed. Choose another part.",
+    ]);
+  });
+
+  it("offers each action once and names what is missing under its field", () => {
+    assert.deepEqual(actionsOffered(draft({ notify: null })), [
+      "purchase",
+      "notify",
+    ]);
+    assert.deepEqual(actionsOffered(draft()), ["purchase"]);
+    assert.deepEqual(ruleProblems(purchase("", "")), {
+      part: "Choose a part.",
+      quantity: "Use a whole number of 1 or more.",
+    });
+    for (const quantity of ["0", "1.5", "-1", "four", "100000000000"])
+      assert.deepEqual(
+        Object.keys(ruleProblems(purchase(PART, quantity))),
+        ["quantity"],
+        quantity,
+      );
+    assert.deepEqual(ruleProblems(purchase(PART, " 12 ")), {});
+    assert.equal(ruleSentence(purchase("", "4")), null);
+  });
+
+  it("counts what it would have suggested, and says nothing was requested", () => {
+    const match: RuleMatch = {
+      event_id: id(20),
+      record_table: "work_order",
+      record_id: id(21),
+      code: "WO-1067",
+      title: "Seal leaks",
+      at: "2026-12-21T14:00:00Z",
+    };
+    const view = { from: "", days: 30, matches: [match, match], unknown: 0 };
+    const asks = purchase(PART, "4");
+    assert.equal(
+      previewTexts(view, ZONE, asks).suggested,
+      "Would have suggested 2 purchase requests. Nothing was requested.",
+    );
+    assert.equal(previewTexts(view, ZONE, draft()).suggested, null);
+    assert.equal(
+      previewTexts({ ...view, matches: [] }, ZONE, asks).suggested,
+      null,
+    );
+    assert.match(
+      exampleText(match, asks, ZONE),
+      /^WO-1067 · .* · 4 × Shaft seal$/,
+    );
+  });
 });

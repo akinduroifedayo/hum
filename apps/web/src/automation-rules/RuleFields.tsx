@@ -17,6 +17,8 @@ import { Checkbox, CheckboxGroup } from "@/checkbox.tsx";
 import { Select } from "@/select.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import {
+  type ActionRow,
+  actionLabels,
   type ConditionDraft,
   chooseLabels,
   conditionLabels,
@@ -30,6 +32,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
 
 type Notify = NonNullable<RuleDraft["notify"]>;
+type Purchase = NonNullable<RuleDraft["purchase"]>;
 
 export function Warning({ id, text }: { id?: string; text: string }) {
   return (
@@ -282,6 +285,112 @@ function optionsOf(
   }
 }
 
+function ActionBox({
+  id,
+  row,
+  help,
+  disabled,
+  onRemove,
+  children,
+}: {
+  id: string;
+  row: ActionRow;
+  help: string;
+  disabled: boolean;
+  onRemove: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="automation-action">
+      <div className="automation-action-head">
+        <h3 id={id} tabIndex={-1}>
+          {actionLabels[row]}
+        </h3>
+        <RemoveButton
+          label={t("web.automationRules.removeAction", {
+            action: actionLabels[row],
+          })}
+          disabled={disabled}
+          onClick={onRemove}
+        />
+      </div>
+      {children}
+      <p className="at-help">{help}</p>
+    </div>
+  );
+}
+
+export function SuggestPurchase({
+  id,
+  purchase,
+  choices,
+  problems,
+  disabled,
+  onChange,
+  onRemove,
+}: {
+  id: string;
+  purchase: Purchase;
+  choices: AutomationRuleChoices;
+  problems: Record<string, string>;
+  disabled: boolean;
+  onChange: (purchase: Purchase) => void;
+  onRemove: () => void;
+}) {
+  const { part, quantity } = purchase;
+  const gone = isGone(choices, "part", part.id);
+  // A part that is gone stays in the list while it is still chosen.
+  const offered = gone
+    ? [{ ...part, code: null, work_type: null }, ...choices.part]
+    : choices.part;
+  return (
+    <ActionBox
+      id={id}
+      row="purchase"
+      help={t("web.automationRules.purchaseHelp")}
+      disabled={disabled}
+      onRemove={onRemove}
+    >
+      <RecordPicker
+        label={t("web.automationRules.part")}
+        placeholder={t("web.automationRules.choosePart")}
+        error={problems.part}
+        options={offered}
+        value={part.id || null}
+        disabled={disabled}
+        onChange={(picked) =>
+          onChange({
+            ...purchase,
+            part: {
+              id: picked ?? "",
+              name: offered.find((o) => o.id === picked)?.name ?? "",
+            },
+          })
+        }
+      />
+      {gone ? <Warning text={goneText("part", part.name)} /> : null}
+      <Row
+        label={t("web.automationRules.quantity")}
+        help={t("web.automationRules.quantityHelp")}
+        error={problems.quantity}
+      >
+        {(control) => (
+          <input
+            {...control}
+            className="hum-input"
+            inputMode="numeric"
+            value={quantity}
+            disabled={disabled}
+            onChange={(event) =>
+              onChange({ ...purchase, quantity: event.target.value })
+            }
+          />
+        )}
+      </Row>
+    </ActionBox>
+  );
+}
+
 export function TellPeople({
   id,
   notify,
@@ -304,17 +413,13 @@ export function TellPeople({
   const gonePeople = people.filter((p) => isGone(choices, "person", p.id));
   const crewsOffered: Named[] = [...goneCrews, ...choices.crew];
   return (
-    <div className="automation-action">
-      <div className="automation-action-head">
-        <h3 id={id} tabIndex={-1}>
-          {t("web.automationRules.tell")}
-        </h3>
-        <RemoveButton
-          label={t("web.automationRules.removeTell")}
-          disabled={disabled}
-          onClick={onRemove}
-        />
-      </div>
+    <ActionBox
+      id={id}
+      row="notify"
+      help={t("web.automationRules.tellHelp")}
+      disabled={disabled}
+      onRemove={onRemove}
+    >
       <div className="automation-tell">
         <CheckboxGroup
           label={t("web.automationRules.roles")}
@@ -410,7 +515,6 @@ export function TellPeople({
       {gonePeople.map(({ id, name }) => (
         <Warning key={id} text={goneText("person", name)} />
       ))}
-      <p className="at-help">{t("web.automationRules.tellHelp")}</p>
-    </div>
+    </ActionBox>
   );
 }

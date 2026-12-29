@@ -108,6 +108,7 @@ export const server = {
   "server.audit.automationRule.changed": "Automation rule “{rule}” changed",
   "server.audit.byRule": "{did} by rule “{rule}”",
   "server.automationRules.did.notify": "Notice raised",
+  "server.automationRules.did.suggestPurchase": "Purchase request suggested",
   "server.automationRules.name": "Rule name",
   "server.automationRules.position": "Place in the list",
   "server.automationRules.event": "Event",
@@ -129,6 +130,8 @@ export const server = {
   "server.automationRules.actions": "Then",
   "server.automationRules.tell": "Tell {who}",
   "server.automationRules.every": "every {role}",
+  "server.automationRules.suggestPurchase":
+    "Suggest a purchase request for {quantity} × {part}",
   "server.automationRules.author": "Author",
   "server.automationRules.why": "Why",
   "server.automationRules.why.too_many_runs":

@@ -410,6 +410,10 @@ export const MCP_READS: readonly ReadTool[] = [
     path: `${site}/purchase-requests/:requestId`,
   },
   {
+    name: "get_purchase_suggestion",
+    path: `${site}/purchase-suggestions/:suggestionId`,
+  },
+  {
     name: "list_receivable_orders",
     path: `${site}/purchase-orders/receivable`,
     query: ["search"],

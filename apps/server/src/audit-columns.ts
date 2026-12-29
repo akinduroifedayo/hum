@@ -372,6 +372,11 @@ function actionText(action: RuleAction, names: ShowContext["names"]): string {
         ].join(", "),
       });
     }
+    case "suggest_purchase":
+      return t("server.automationRules.suggestPurchase", {
+        quantity: action.quantity,
+        part: String(recordName(action.part, names)),
+      });
   }
 }
 

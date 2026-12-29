@@ -47,7 +47,8 @@ export type NotificationEventRecord =
   | "purchase_request"
   | "purchase_order"
   | "report_run"
-  | "automation_rule";
+  | "automation_rule"
+  | "automation_rule_run";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue =
@@ -807,6 +808,18 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "ruleNames" },
     what: "session.notifications.what.automationRulePaused",
   },
+  /**
+   * A rule suggested a purchase request (`payload` names the rule as
+   * `automation_rule_notice` does). Its record is the rule's run, which a
+   * Storekeeper opens in the request form. Nothing is requested before then.
+   */
+  purchase_suggested: {
+    record: "automation_rule_run",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "siteRoles", roles: ["Storekeeper"] },
+    what: "session.notifications.what.purchaseSuggested",
+  },
 } as const satisfies Record<string, NotificationEvent>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_EVENTS;
@@ -874,7 +887,7 @@ export interface NotificationWhatParams {
    * automation_rule_paused: why Hum paused it, `too_many_runs` or `author_gone`.
    */
   reason?: string | null;
-  /** automation_rule_notice, automation_rule_paused: the rule's name. */
+  /** automation_rule_notice, automation_rule_paused, purchase_suggested: the rule's name. */
   rule?: string | null;
   /** automation_rule_notice: the kind of the event that started the rule. */
   started_by?: NotificationKind | null;
@@ -981,6 +994,15 @@ export function notificationWhat(
             rule: params.rule,
           })
         : t("session.notifications.what.automationRule");
+    case "purchase_suggested": {
+      const what = t("session.notifications.what.purchaseSuggested");
+      return params.rule
+        ? t("session.notifications.what.byAutomationRule", {
+            what,
+            rule: params.rule,
+          })
+        : what;
+    }
     case "automation_rule_paused": {
       const { rule, reason, author } = params;
       if (rule && reason === "too_many_runs")

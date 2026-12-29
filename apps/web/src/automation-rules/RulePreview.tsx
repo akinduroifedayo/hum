@@ -82,7 +82,7 @@ export function RulePreviewPanel({
 }) {
   const [all, setAll] = useState(false);
   const texts =
-    view && !failed && !missing ? previewTexts(view, timeZone) : null;
+    view && !failed && !missing ? previewTexts(view, timeZone, draft) : null;
   const matches = texts && view ? view.matches : [];
   const progress =
     missing ??
@@ -107,6 +107,7 @@ export function RulePreviewPanel({
       {failed ? <TryAgain onClick={again} disabled={!online} /> : null}
       {texts ? (
         <>
+          {texts.suggested ? <p>{texts.suggested}</p> : null}
           {texts.days ? <p>{texts.days}</p> : null}
           {texts.tooOften ? <Warning text={texts.tooOften} /> : null}
           {matches.length > 0 ? (

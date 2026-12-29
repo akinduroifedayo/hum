@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { Select } from "@/select.tsx";
 import type { Result } from "../api-call.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
@@ -25,10 +26,14 @@ import type {
   RulesRefused,
 } from "../automation-rules-api.ts";
 import {
+  type ActionRow,
+  actionLabels,
+  actionsOffered,
   addedByLostSave,
   type ConditionDraft,
   conditionKinds,
   draftOfRule,
+  emptyActions,
   eventGroups,
   failureText,
   footAction,
@@ -46,7 +51,7 @@ import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { liftToast } from "../shell/lift-toast.ts";
 import { submitInPlace } from "../submit-in-place.ts";
-import { ConditionRow, TellPeople } from "./RuleFields.tsx";
+import { ConditionRow, SuggestPurchase, TellPeople } from "./RuleFields.tsx";
 import { RulePreviewPanel, useRulePreview } from "./RulePreview.tsx";
 
 export function RuleEditor({
@@ -249,6 +254,21 @@ export function RuleEditor({
       conditions: [...draft.conditions, { key, kind: "", value: "", name: "" }],
     });
   };
+  const addAction = (row: ActionRow) => {
+    focusNext.current = `${id}-${row}`;
+    set({ [row]: emptyActions[row] });
+  };
+  const actionRow = (row: ActionRow) => ({
+    id: `${id}-${row}`,
+    disabled: busy,
+    onRemove: () => {
+      focusNext.current = `${id}-add-action`;
+      set({ [row]: null });
+    },
+  });
+  const offered = actionsOffered(draft);
+  // With `Tell people` there, the problem is who to tell, and stands on it.
+  const noAction = draft.notify ? undefined : problems.actions;
   const authorGone =
     rule?.state.kind === "paused_by_hum" && rule.state.reason === "author_gone";
   const waits = "waits" in action && action.waits;
@@ -397,48 +417,60 @@ export function RuleEditor({
 
               <fieldset className="form-panel" aria-labelledby={`${id}-then`}>
                 <h2 id={`${id}-then`}>{t("web.automationRules.then")}</h2>
+                {draft.purchase ? (
+                  <SuggestPurchase
+                    {...actionRow("purchase")}
+                    purchase={draft.purchase}
+                    choices={choices}
+                    problems={problems}
+                    onChange={(purchase) => set({ purchase })}
+                  />
+                ) : null}
                 {draft.notify ? (
                   <TellPeople
-                    id={`${id}-tell`}
+                    {...actionRow("notify")}
                     notify={draft.notify}
                     choices={choices}
                     problem={problems.actions}
-                    disabled={busy}
                     onChange={(notify) => set({ notify })}
-                    onRemove={() => {
-                      focusNext.current = `${id}-add-action`;
-                      set({ notify: null });
-                    }}
                   />
-                ) : (
-                  <>
+                ) : null}
+                {offered.length ? (
+                  <MenuTrigger>
                     <button
                       id={`${id}-add-action`}
                       type="button"
                       className="hum-btn hum-btn--secondary"
                       aria-describedby={
-                        problems.actions ? `${id}-no-action` : undefined
+                        noAction ? `${id}-no-action` : undefined
                       }
                       disabled={busy}
-                      onClick={() => {
-                        focusNext.current = `${id}-tell`;
-                        set({ notify: { people: [], roles: [], crews: [] } });
-                      }}
                     >
                       <Icon id="plus" size={16} />
                       {t("web.automationRules.addAction")}
                     </button>
-                    {problems.actions ? (
-                      <p
-                        id={`${id}-no-action`}
-                        className="hum-field-error"
-                        role="alert"
-                      >
-                        {problems.actions}
-                      </p>
-                    ) : null}
-                  </>
-                )}
+                    <Menu aria-label={t("web.automationRules.addAction")}>
+                      {offered.map((row) => (
+                        <MenuItem
+                          key={row}
+                          id={row}
+                          onAction={() => addAction(row)}
+                        >
+                          {actionLabels[row]}
+                        </MenuItem>
+                      ))}
+                    </Menu>
+                  </MenuTrigger>
+                ) : null}
+                {noAction ? (
+                  <p
+                    id={`${id}-no-action`}
+                    className="hum-field-error"
+                    role="alert"
+                  >
+                    {noAction}
+                  </p>
+                ) : null}
               </fieldset>
             </form>
             <RulePreviewPanel

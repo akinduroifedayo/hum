@@ -307,6 +307,7 @@ export function kindIcon(
       return "clock";
     case "automation_rule_notice":
     case "automation_rule_paused":
+    case "purchase_suggested":
       return "source-automation";
     default:
       return "inbox";

@@ -164,6 +164,7 @@ export const web = {
   "web.purchases.allStates": "All statuses",
   "web.purchases.shown": "{count} shown",
   "web.purchases.shownLoaded": "{count} in loaded results",
+  "web.purchases.openingSuggestion": "Opening the suggestion…",
   "web.purchases.chooseOrder": "Select a purchase order",
   "web.purchases.noOrders": "No purchase orders yet",
   "web.purchases.noRequests": "No purchase requests yet",
@@ -11599,7 +11600,15 @@ export const web = {
   "web.automationRules.tell": "Tell people",
   "web.automationRules.tellHelp":
     "They are told as they have chosen in Notifications.",
-  "web.automationRules.removeTell": "Remove action: Tell people",
+  "web.automationRules.removeAction": "Remove action: {action}",
+  "web.automationRules.purchase": "Suggest a purchase request",
+  "web.automationRules.purchaseHelp": "A person approves it.",
+  "web.automationRules.part": "Part",
+  "web.automationRules.choosePart": "Choose a part",
+  "web.automationRules.noPart": "Choose a part.",
+  "web.automationRules.quantity": "Quantity",
+  "web.automationRules.quantityHelp": "In stock units",
+  "web.automationRules.badQuantity": "Use a whole number of 1 or more.",
   "web.automationRules.roles": "Roles",
   "web.automationRules.crews": "Crews",
   "web.automationRules.people": "People",
@@ -11676,9 +11685,12 @@ export const web = {
   "web.automationRules.with.shift": "shift {name}",
   "web.automationRules.with.titleWords": "“{words}” in the title",
   "web.automationRules.every": "every {role}",
-  "web.automationRules.sentence": "When {start}, tell {who}.",
-  "web.automationRules.sentenceRaisedBy":
-    "When {start}, raised by {name}, tell {who}.",
+  "web.automationRules.does.asked": "{quantity} × {part}",
+  "web.automationRules.does.purchase": "suggest a purchase request for {asked}",
+  "web.automationRules.does.tell": "tell {who}",
+  "web.automationRules.sentenceDoes": "When {start}, {does}.",
+  "web.automationRules.sentenceDoesRaisedBy":
+    "When {start}, raised by {name}, {does}.",
   "web.automationRules.unnamed": "something without a name",
   "web.automationRules.gone.crew": "{name} was archived. Choose another crew.",
   "web.automationRules.gone.shift":
@@ -11691,6 +11703,7 @@ export const web = {
     "{name} was removed. Choose another asset type.",
   "web.automationRules.gone.location":
     "{name} was removed. Choose another location.",
+  "web.automationRules.gone.part": "{name} was removed. Choose another part.",
   "web.automationRules.gone.person":
     "{name} has no access here any more. Choose someone else.",
   "web.automationRules.noName": "Give the rule a name.",
@@ -11707,6 +11720,11 @@ export const web = {
   "web.automationRules.preview.matched": {
     one: "Would have matched once",
     other: "Would have matched {count} times",
+  },
+  "web.automationRules.preview.suggested": {
+    one: "Would have suggested {count} purchase request. Nothing was requested.",
+    other:
+      "Would have suggested {count} purchase requests. Nothing was requested.",
   },
   "web.automationRules.preview.none":
     "Would not have matched anything. Check the conditions, or switch it on for what comes next.",

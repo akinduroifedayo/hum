@@ -32136,6 +32136,9 @@
                "part_name": {
                 "type": "string"
                },
+               "suggested_by": {
+                "$ref": "#/components/schemas/SuggestedBy"
+               },
                "jobs": {
                 "type": "array",
                 "items": {
@@ -32573,6 +32576,14 @@
               "code": {
                "type": "string"
               },
+              "status": {
+               "type": "string",
+               "enum": [
+                "approved",
+                "pending",
+                "rejected"
+               ]
+              },
               "jobs": {
                "type": "array",
                "items": {
@@ -32584,14 +32595,6 @@
               },
               "site_id": {
                "type": "string"
-              },
-              "status": {
-               "type": "string",
-               "enum": [
-                "approved",
-                "pending",
-                "rejected"
-               ]
               },
               "version": {
                "type": "number"
@@ -32697,6 +32700,9 @@
               },
               "part_name": {
                "type": "string"
+              },
+              "suggested_by": {
+               "$ref": "#/components/schemas/SuggestedBy"
               },
               "requester_id": {
                "type": "string"
@@ -32864,9 +32870,9 @@
              "required": [
               "id",
               "code",
+              "status",
               "jobs",
               "site_id",
-              "status",
               "version",
               "part_id",
               "available_actions",
@@ -33045,6 +33051,199 @@
     },
     "x-hum-mcp-tools": [
      "get_purchase_request"
+    ]
+   }
+  },
+  "/api/sites/{siteId}/purchase-suggestions/{suggestionId}": {
+   "get": {
+    "operationId": "get-api-sites-siteid-purchase-suggestions-suggestionid",
+    "tags": [
+     "Parts, stock and vendors"
+    ],
+    "summary": "The part and quantity an automation rule suggested asking for, with the request already submitted from it.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "suggestionId",
+      "in": "path",
+      "required": true,
+      "description": "The suggestion's id: the `record_id` of a `purchase_suggested` event.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "suggestion": {
+           "$ref": "#/components/schemas/PurchaseSuggestion"
+          }
+         },
+         "required": [
+          "suggestion"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "403": {
+      "description": "`role_refused`: This agent’s role can’t make this change at this site.\n\n`forbidden`: This key may not make this call.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "role_refused"
+       },
+       {
+        "code": "forbidden"
+       }
+      ]
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "409": {
+      "description": "`conflict`: This doesn’t fit what Hum holds now. Read the record again, then decide.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "conflict"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "preparePurchases"
+     ],
+     "roles": [
+      "Storekeeper"
+     ],
+     "words": "“Prepare and amend purchase requests and orders”: Storekeeper."
+    },
+    "x-hum-mcp-tools": [
+     "get_purchase_suggestion"
     ]
    }
   },
@@ -33357,6 +33556,14 @@
               "code": {
                "type": "string"
               },
+              "status": {
+               "type": "string",
+               "enum": [
+                "approved",
+                "pending",
+                "rejected"
+               ]
+              },
               "jobs": {
                "type": "array",
                "items": {
@@ -33368,14 +33575,6 @@
               },
               "site_id": {
                "type": "string"
-              },
-              "status": {
-               "type": "string",
-               "enum": [
-                "approved",
-                "pending",
-                "rejected"
-               ]
               },
               "version": {
                "type": "number"
@@ -33481,6 +33680,9 @@
               },
               "part_name": {
                "type": "string"
+              },
+              "suggested_by": {
+               "$ref": "#/components/schemas/SuggestedBy"
               },
               "requester_id": {
                "type": "string"
@@ -33648,9 +33850,9 @@
              "required": [
               "id",
               "code",
+              "status",
               "jobs",
               "site_id",
-              "status",
               "version",
               "part_id",
               "available_actions",
@@ -47149,15 +47351,15 @@
        "name": {
         "type": "string"
        },
+       "unit": {
+        "type": "string"
+       },
        "kind": {
         "type": "string",
         "enum": [
          "counter",
          "hours"
         ]
-       },
-       "unit": {
-        "type": "string"
        },
        "flag_multiple": {
         "type": "number"
@@ -47173,8 +47375,8 @@
       "required": [
        "id",
        "name",
-       "kind",
        "unit",
+       "kind",
        "flag_multiple",
        "recent_confirmed"
       ]
@@ -50990,7 +51192,7 @@
      "actions": {
       "type": "array",
       "items": {
-       "$ref": "#/components/schemas/NotifyAction"
+       "$ref": "#/components/schemas/RuleAction"
       }
      }
     },
@@ -51025,6 +51227,12 @@
       }
      },
      "crew": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
+     },
+     "part": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RuleChoice"
@@ -51065,6 +51273,7 @@
      "asset",
      "location",
      "crew",
+     "part",
      "shift",
      "person",
      "asset_type",
@@ -54562,6 +54771,7 @@
        "purchase_plan_changed",
        "purchase_request_decided",
        "purchase_request_needs_approval",
+       "purchase_suggested",
        "report_export_failed",
        "report_export_ready",
        "report_failed",
@@ -59966,9 +60176,6 @@
      "name": {
       "type": "string"
      },
-     "email": {
-      "type": "string"
-     },
      "login": {
       "description": "`guest`: a contractor guest, shown with the Guest badge and no roles.",
       "type": "string",
@@ -59976,6 +60183,9 @@
        "guest",
        "staff"
       ]
+     },
+     "email": {
+      "type": "string"
      },
      "access": {
       "type": "string",
@@ -62415,6 +62625,43 @@
      ]
     }
    },
+   "PurchaseSuggestion": {
+    "description": "One suggestion, for a Storekeeper to open in the request form.",
+    "type": "object",
+    "properties": {
+     "id": {
+      "description": "The rule's run. The request sent from it carries this as its `operation_id`.",
+      "type": "string"
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "suggested_by": {
+      "$ref": "#/components/schemas/SuggestedBy"
+     },
+     "request_id": {
+      "description": "The request already submitted from it.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "part_id": {
+      "type": "string"
+     },
+     "units": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "site_id",
+     "suggested_by",
+     "request_id",
+     "part_id",
+     "units"
+    ]
+   },
    "PushDeliveryEntry": {
     "type": "object",
     "properties": {
@@ -62478,6 +62725,7 @@
        "purchase_plan_changed",
        "purchase_request_decided",
        "purchase_request_needs_approval",
+       "purchase_suggested",
        "report_export_failed",
        "report_export_ready",
        "report_failed",
@@ -65111,13 +65359,6 @@
           "number"
          ]
         },
-        "stock_unit": {
-         "description": "On parts quantities only: null when no single unit covers them all.",
-         "type": [
-          "null",
-          "string"
-         ]
-        },
         "value": {
          "type": [
           "null",
@@ -65129,6 +65370,13 @@
          "type": [
           "null",
           "number"
+         ]
+        },
+        "stock_unit": {
+         "description": "On parts quantities only: null when no single unit covers them all.",
+         "type": [
+          "null",
+          "string"
          ]
         },
         "counted": {
@@ -65146,16 +65394,6 @@
        ]
       }
      },
-     "mark": {
-      "type": "string",
-      "enum": [
-       "area",
-       "bar",
-       "gauge",
-       "line",
-       "slice"
-      ]
-     },
      "unit": {
       "type": "string",
       "enum": [
@@ -65166,6 +65404,16 @@
        "share",
        "stock_units",
        "work_orders"
+      ]
+     },
+     "mark": {
+      "type": "string",
+      "enum": [
+       "area",
+       "bar",
+       "gauge",
+       "line",
+       "slice"
       ]
      },
      "of": {
@@ -65198,8 +65446,8 @@
     },
     "required": [
      "marks",
-     "mark",
      "unit",
+     "mark",
      "of",
      "color",
      "trend"
@@ -67119,6 +67367,16 @@
      "required"
     ]
    },
+   "RuleAction": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/NotifyAction"
+     },
+     {
+      "$ref": "#/components/schemas/SuggestPurchaseAction"
+     }
+    ]
+   },
    "RuleChoice": {
     "type": "object",
     "properties": {
@@ -67314,6 +67572,7 @@
        "asset_type",
        "crew",
        "location",
+       "part",
        "person",
        "raised_by",
        "shift",
@@ -68521,6 +68780,7 @@
           "purchase_plan_changed",
           "purchase_request_decided",
           "purchase_request_needs_approval",
+          "purchase_suggested",
           "report_export_failed",
           "report_export_ready",
           "report_failed",
@@ -69391,6 +69651,46 @@
      "name",
      "description",
      "bins"
+    ]
+   },
+   "SuggestPurchaseAction": {
+    "description": "A rule's `Suggest a purchase request`. It names what to ask for and nothing else: a Storekeeper picks the vendor and the bin in the request form, submits it, and a Manager decides it as any other request.",
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "suggest_purchase"
+      ]
+     },
+     "part": {
+      "type": "string"
+     },
+     "quantity": {
+      "description": "Whole stock units.",
+      "type": "number"
+     }
+    },
+    "required": [
+     "kind",
+     "part",
+     "quantity"
+    ]
+   },
+   "SuggestedBy": {
+    "description": "The rule behind a suggestion and who wrote it, as they were named then.",
+    "type": "object",
+    "properties": {
+     "rule": {
+      "type": "string"
+     },
+     "author": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "rule",
+     "author"
     ]
    },
    "SyncedRow": {
@@ -76239,6 +76539,39 @@
    }
   },
   {
+   "name": "get_purchase_suggestion",
+   "title": "Get purchase suggestion",
+   "description": "Get purchase suggestion.",
+   "call": "GET /api/sites/:siteId/purchase-suggestions/:suggestionId",
+   "input": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "suggestion_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "site_id",
+     "suggestion_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "list_receivable_orders",
    "title": "List receivable orders",
    "description": "List receivable orders.",
@@ -79188,6 +79521,13 @@
    "description": "Hum paused an automation rule: it ran more than 100 times in an hour, or its author can no longer build rules at the site.",
    "record": [
     "automation_rule"
+   ]
+  },
+  {
+   "name": "purchase_suggested",
+   "description": "An automation rule suggested a purchase request. Nothing is requested until a Storekeeper submits it.",
+   "record": [
+    "automation_rule_run"
    ]
   }
  ],
