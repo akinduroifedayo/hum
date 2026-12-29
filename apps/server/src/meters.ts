@@ -295,7 +295,8 @@ export async function recordMeterReading(
 
 /**
  * Saves a reading and its events; false when its id is taken. A held one tells
- * nothing until `appendDecision` releases it (Event rule 2).
+ * nothing until `appendDecision` releases it (Event rule 2), and keeps in
+ * `recorded_owed` that it is still to be told of, unless the change is quiet.
  */
 async function insertReading(
   tx: ActorTx,
@@ -306,8 +307,8 @@ async function insertReading(
 ): Promise<boolean> {
   const flag = check?.flag ?? null;
   const result = await tx.client.query(
-    `INSERT INTO meter_reading(id,site_id,meter_id,work_order_id,value,source,recorded_at,flag,held,flag_multiple,flag_rate)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(id) DO NOTHING`,
+    `INSERT INTO meter_reading(id,site_id,meter_id,work_order_id,value,source,recorded_at,flag,held,flag_multiple,flag_rate,recorded_owed)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,CASE WHEN $9 AND NOT hum_is_quiet() THEN true END) ON CONFLICT(id) DO NOTHING`,
     [
       input.id,
       site,
@@ -333,26 +334,29 @@ async function insertReading(
 }
 
 /**
- * Tells that a held reading is recorded, now that it is accepted. A Hum from
- * before this told it while the reading was held, in the transaction that
- * saved it: that one isn't told again. The caller holds the meter's lock.
+ * Tells that a held reading is recorded, now that it is accepted, when its row
+ * says that is owed. One held before 0232 doesn't say, and may have been told
+ * of by an older Hum, so it isn't told of here. The caller holds the meter's
+ * lock and has just written the reading's only release, which settles it.
  */
 async function tellReleased(tx: ActorTx, site: string, readingId: string) {
-  const told = await tx.client.query(
-    `SELECT 1 FROM meter_reading r JOIN hum_event e
-       ON e.created_at BETWEEN r.created_at - interval '1 hour' AND r.created_at
-      AND e.record_id = r.id AND e.kind = 'meter_reading_recorded'
-     WHERE r.id = $1 LIMIT 1`,
-    [readingId],
+  const owed = await tx.client.query(
+    "SELECT 1 FROM meter_reading WHERE site_id = $1 AND id = $2 AND recorded_owed",
+    [site, readingId],
   );
-  if (told.rowCount) return;
+  if (!owed.rowCount) return;
   await emitEvent(tx, {
     kind: "meter_reading_recorded",
     siteId: site,
     recordId: readingId,
     only: true,
     changed: [
-      { table: "meter_reading", id: readingId, whole: true, omit: ["held"] },
+      {
+        table: "meter_reading",
+        id: readingId,
+        whole: true,
+        omit: ["held", "recorded_owed"],
+      },
     ],
   });
 }

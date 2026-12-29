@@ -3,13 +3,18 @@ import { randomUUID } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { createRecord, setAuditContext, withActor } from "@hum/db";
+import {
+  type ActorTx,
+  createRecord,
+  setAuditContext,
+  withActor,
+} from "@hum/db";
 import type { Role } from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
 import { mayDo, rolesAt } from "../src/access.ts";
 import { runAutomationRules } from "../src/automation-engine.ts";
 import { type ReadEvent, readEvents } from "../src/event-readers.ts";
-import { emitEvent } from "../src/events.ts";
+import { settleLateReading } from "../src/meters.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { automationSteps } from "./automation-steps.ts";
 import {
@@ -375,25 +380,66 @@ test("a replacement recorded while a reading waits is what it is judged on when 
   assert.deepEqual(await kinds(reading.id), [RECORDED, CONFIRMED]);
 });
 
-test("a reading an older Hum already told of while it was held isn't told of as recorded again", async () => {
-  const { guest, held } = await heldReadings([110, 111]);
-  const [old, fresh] = held;
-  assert.ok(old && fresh);
-  await withActor(h.pool, guest, async (tx) => {
-    await setAuditContext(tx, {});
-    await emitEvent(tx, { kind: RECORDED, siteId: site, recordId: old.id });
-  });
-  await h.pool.query(
-    `UPDATE hum_event e SET created_at = r.created_at - interval '5 milliseconds'
-     FROM meter_reading r WHERE r.id = e.record_id AND r.id = $1`,
-    [old.id],
+test("what a held reading still owes is Hum's own: nobody sets it, no phone gets it, and a quiet or failed change tells nothing", async () => {
+  const { meter, held } = await heldReadings([110, 111]);
+  const [taken, quiet] = held;
+  assert.ok(taken && quiet);
+  const owed = async (id: string) =>
+    (
+      await h.pool.query(
+        "SELECT recorded_owed FROM meter_reading WHERE id = $1",
+        [id],
+      )
+    ).rows[0].recorded_owed;
+  assert.equal(await owed(taken.id), true);
+  assert.equal(await owed((await online(meter, 105, ago(50))).id), null);
+
+  const { token } = who("Technician");
+  const claimed = readingChange(meter, 106, ago(45));
+  Object.assign(claimed.fields, { recorded_owed: true });
+  assert.equal((await push(token, claimed)).outcome, "refused");
+  await assert.rejects(
+    h.pool.query(
+      "UPDATE meter_reading SET recorded_owed = NULL WHERE id = $1",
+      [taken.id],
+    ),
   );
-  for (const { review } of held) {
-    await accept(review);
-    await pastUndo();
-  }
-  assert.deepEqual(await kinds(old.id), [RECORDED, CONFIRMED]);
-  assert.deepEqual(await kinds(fresh.id), [RECORDED, CONFIRMED]);
+  const pulled = await good(token, "POST", "sync/pull", { cursors: {} });
+  const rows = JSON.stringify(pulled);
+  assert.ok(rows.includes(taken.id));
+  assert.ok(!rows.includes("recorded_owed"));
+
+  // An accept that fails tells nothing and still owes it; the next one tells.
+  const { id } = who("Supervisor");
+  const settleNow = (reading: string, then: (tx: ActorTx) => Promise<void>) =>
+    withActor(h.appPool, id, async (tx) => {
+      await setAuditContext(tx, {});
+      await then(tx);
+      assert.equal(await settleLateReading(tx, site, reading, null), true);
+    });
+  await assert.rejects(
+    withActor(h.appPool, id, async (tx) => {
+      assert.equal(await settleLateReading(tx, site, taken.id, null), true);
+      throw new Error("the server stopped");
+    }),
+    /the server stopped/,
+  );
+  assert.deepEqual(await kinds(taken.id), []);
+  await settleNow(taken.id, async () => {});
+  assert.deepEqual(await kinds(taken.id), [RECORDED, CONFIRMED]);
+
+  await settleNow(quiet.id, (tx) => setAuditContext(tx, { quiet: true }));
+  await settleNow(quiet.id, async () => {});
+  assert.deepEqual(await kinds(quiet.id), []);
+
+  // Another site can't settle it.
+  const [other] = (await heldReadings([110])).held;
+  assert.ok(other);
+  const elsewhere = (await h.createSite("Other Works", [])).id;
+  await withActor(h.appPool, h.admin, async (tx) =>
+    assert.equal(await settleLateReading(tx, elsewhere, other.id, null), false),
+  );
+  assert.deepEqual(await kinds(other.id), []);
 });
 
 test("a webhook hears of a held reading only once it is accepted, and only with a role that may read it", async (t) => {

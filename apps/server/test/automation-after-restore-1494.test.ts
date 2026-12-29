@@ -50,7 +50,7 @@ const was = {
   removed: "",
   ended: "",
   heldTold: "",
-  heldQuiet: "",
+  heldOwed: "",
 };
 
 const rule = (name: string, tells: string): AutomationRuleInput => ({
@@ -138,7 +138,7 @@ before(async () => {
 });
 after(() => rm(dir, { recursive: true, force: true }));
 
-/** Two readings that wait for a review: an older Hum told of one as it was held, this one told of neither. */
+/** Two readings that wait for a review: an older Hum told of one as it was held, and this one still owes the other. */
 const holdReadings = (pool: Pool, by: string, site_id: string) =>
   withActor(pool, by, async (tx) => {
     const location = await createRecord(tx, "location", {
@@ -157,7 +157,7 @@ const holdReadings = (pool: Pool, by: string, site_id: string) =>
       kind: "counter",
       unit: "cycles",
     });
-    const hold = async (value: number) =>
+    const hold = async (value: number, recorded_owed: true | null) =>
       (
         await createRecord(tx, "meter_reading", {
           id: randomUUID(),
@@ -167,15 +167,16 @@ const holdReadings = (pool: Pool, by: string, site_id: string) =>
           source: "typed",
           recorded_at: new Date(Date.now() - 3_600_000 + value),
           held: true,
+          recorded_owed,
         })
       ).id as string;
-    const heldTold = await hold(10);
+    const heldTold = await hold(10, null);
     await emitEvent(tx, {
       kind: "meter_reading_recorded",
       siteId: site_id,
       recordId: heldTold,
     });
-    return { heldTold, heldQuiet: await hold(11) };
+    return { heldTold, heldOwed: await hold(11, true) };
   });
 
 type People = Record<
@@ -426,7 +427,7 @@ it("counts someone who only has to set a new password after a restore, and nobod
 
 it("tells of a reading that was held through a restore once, when it is accepted (#1502, Event rule 2)", async (t) => {
   const { h } = await restoredHum(t);
-  const { admin, mill, heldTold, heldQuiet } = was;
+  const { admin, mill, heldTold, heldOwed } = was;
   const told = async (id: string) =>
     (
       await h.owner.query<{ kind: string; value: unknown }>(
@@ -437,17 +438,17 @@ it("tells of a reading that was held through a restore once, when it is accepted
     ).rows;
   const kinds = async (id: string) => (await told(id)).map((e) => e.kind);
   assert.deepEqual(await kinds(heldTold), ["meter_reading_recorded"]);
-  assert.deepEqual(await kinds(heldQuiet), []);
+  assert.deepEqual(await kinds(heldOwed), []);
 
   // The second time finds each accepted already.
-  for (const id of [heldTold, heldQuiet, heldTold, heldQuiet])
+  for (const id of [heldTold, heldOwed, heldTold, heldOwed])
     await withActor(h.app, admin, (tx) =>
       settleLateReading(tx, mill, id, null),
     );
   const both = ["meter_reading_recorded", "meter_reading_confirmed"];
   assert.deepEqual(await kinds(heldTold), both);
-  assert.deepEqual(await kinds(heldQuiet), both);
-  assert.deepEqual((await told(heldQuiet))[0]?.value, {
+  assert.deepEqual(await kinds(heldOwed), both);
+  assert.deepEqual((await told(heldOwed))[0]?.value, {
     before: null,
     after: 11,
   });
