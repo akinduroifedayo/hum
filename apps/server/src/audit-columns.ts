@@ -2533,10 +2533,13 @@ export const AUDIT_COLUMNS = perLanguage(
         },
         finish_by: {
           name: auditDisplayWords.finishBy,
+          // Imported finished work has only the day its file gave (`audit.ts`).
           show: (v, { timeZone }) =>
-            typeof v === "string" && Number.isFinite(Date.parse(v))
-              ? siteDayTime(v, timeZone)
-              : UNSHOWN,
+            isDay(v)
+              ? dayWithYear(v)
+              : typeof v === "string" && Number.isFinite(Date.parse(v))
+                ? siteDayTime(v, timeZone)
+                : UNSHOWN,
         },
         lead_id: person(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.lead_id"),
