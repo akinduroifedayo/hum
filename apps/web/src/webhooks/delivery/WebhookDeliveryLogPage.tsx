@@ -149,7 +149,7 @@ function LogPage({
   // After each render: a send, or a lost connection, can switch off or take
   // away the button that had focus.
   useLayoutEffect(() => {
-    const answered = watch.current?.answered(resend.kind === "sending");
+    const answered = watch.current?.answered(resend.kind, online);
     if (opened !== null || !watch.current?.inside()) return;
     if (dock.current) {
       const settles = returnToDock(dock.current);

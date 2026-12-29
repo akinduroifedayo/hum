@@ -1,3 +1,5 @@
+import type { ResendState } from "./resend.ts";
+
 /** Room the dock leaves for the list, or it scrolls with the page instead. */
 const LEAST_ROOM = 112;
 /** The focus ring, and a tick box standing past its hidden input. */
@@ -71,14 +73,16 @@ export function showDock(page: HTMLElement, dock: HTMLElement) {
  * used there. A send switches it off or takes it away, and the browser then
  * drops focus without an event. Focus or a press anywhere else ends it.
  *
- * It also holds a send they pressed there until its answer comes, which the page
- * may follow once. A connection that drops or comes back later is no answer.
+ * A lost reply while offline leaves focus parked on the dock. The press still
+ * owns one reveal when recovery first becomes possible. Later connection or
+ * layout changes have no press to follow.
  */
 export function watchDock(dock: () => HTMLElement | null) {
   let inside = false;
   let awaited = false;
   const follow = ({ target }: Event) => {
     inside = dock()?.contains(target as Node) ?? false;
+    if (!inside) awaited = false;
   };
   document.addEventListener("focusin", follow);
   document.addEventListener("pointerdown", follow, true);
@@ -87,11 +91,11 @@ export function watchDock(dock: () => HTMLElement | null) {
     pressed() {
       awaited = true;
     },
-    /** True once for each press, when its send is no longer on its way. */
-    answered(sending: boolean) {
-      const answer = awaited && !sending;
-      if (answer) awaited = false;
-      return answer;
+    answered(kind: ResendState["kind"], online: boolean) {
+      if (!awaited || kind === "sending" || (kind === "unknown" && !online))
+        return false;
+      awaited = false;
+      return true;
     },
     stop() {
       document.removeEventListener("focusin", follow);
