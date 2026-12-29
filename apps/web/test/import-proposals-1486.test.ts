@@ -977,6 +977,109 @@ describe("the open import with the AI", () => {
     assert.equal(at.said.at(-1), "", "leaving ends it");
   });
 
+  it("ends what it shows and says at the next action, and never brings it back", async () => {
+    const sheet = (name: string) =>
+      source(name, null, "ID,Name,Quantity,Unit cost", "P1,Seal,4,2");
+    const parts = {
+      kinds: ["part" as const],
+      columns: {
+        1: ["part.name"],
+        2: ["part.quantity"],
+        3: ["part.unit_cost"],
+      },
+    };
+    const at = openWith({
+      items: [sheet("one.csv"), sheet("two.csv")],
+      proposed: { "one.csv": parts, "two.csv": parts },
+    });
+    await settle();
+    /** What shows and what a screen reader hears, which are the same line. */
+    const line = () => {
+      const heard = at.heard();
+      assert.equal(at.get("LastAnswer").last ?? "", heard);
+      return heard;
+    };
+    const drawn = (name: string, label?: string) => {
+      const found = elements(at.page.tree()).find(
+        (e) =>
+          typeof e.type === "function" &&
+          e.type.name === name &&
+          (!label || e.props["aria-label"] === label),
+      );
+      assert.ok(found, label ?? name);
+      return found.props;
+    };
+    const file = (value: string) =>
+      drawn("Select", "File or sheet").onChange({ target: { value } });
+    const tab = (key: string) => drawn("Tabs").onSelectionChange(key);
+    const ask = (index: number, name = "one.csv") => {
+      for (;;) {
+        const { draft, index: shown, onMove } = at.get("ColumnQuestion");
+        if (shown === index && draft.source.name === name) return;
+        onMove(1);
+      }
+    };
+
+    at.get("HoldsQuestion").onRead(["part"]);
+    assert.equal(line(), "one.csv is read as Parts.", "beside the next file");
+    at.get("HoldsQuestion").onRead(["part"]);
+    assert.equal(line(), "two.csv is read as Parts.");
+    at.identify();
+    ask(2);
+    assert.equal(line(), "");
+    byGroup(at.get("ColumnQuestion"));
+    assert.equal(line(), "Quantity is Opening quantity.");
+    assert.equal(at.get("ColumnQuestion").index, 3, "beside the next question");
+    for (const name of ["two.csv", "one.csv", "two.csv", "one.csv"]) {
+      file(name);
+      assert.equal(line(), "", `on ${name}`);
+    }
+
+    const elsewhere: [string, () => void, () => void][] = [
+      ["another tab", () => tab("whole"), () => tab("part")],
+      [
+        "another filter",
+        () => drawn("SheetFoot").onFilter("error"),
+        () => drawn("SheetFoot").onFilter("all"),
+      ],
+      [
+        "another question",
+        () => at.get("ColumnQuestion").onMove(1),
+        () => at.get("ColumnQuestion").onMove(-1),
+      ],
+    ];
+    for (const [where, go, back] of elsewhere) {
+      at.press("Decide the first one");
+      ask(3);
+      at.get("ColumnQuestion").onReject();
+      assert.equal(line(), "Proposal for Unit cost rejected.");
+      go();
+      assert.equal(line(), "", where);
+      back();
+      assert.equal(line(), "", `back from ${where}`);
+    }
+
+    // The next answer has its own line and its own way back.
+    at.press("Decide the first one");
+    ask(3, "two.csv");
+    at.get("ColumnQuestion").onConfirm([{ kind: "part", field: "unit_cost" }]);
+    assert.equal(line(), "Unit cost is Unit cost.");
+    at.get("LastAnswer").onUndo();
+    assert.equal(at.heard(), "Undone.");
+    assert.equal(at.get("LastAnswer").last, null);
+    assert.equal(at.get("ColumnQuestion").index, 3);
+    assert.equal(at.get("ColumnQuestion").draft.source.name, "two.csv");
+    file("one.csv");
+    assert.equal(line(), "");
+
+    // Going about takes back no answer.
+    at.press("Decide the first one");
+    ask(3);
+    assert.equal(at.get("ColumnQuestion").ask.state, "rejected");
+    const [one] = at.get("ColumnQuestion").draft.matches;
+    assert.equal(one.columns[2], "quantity");
+  });
+
   it("opens a column's question at its top where it replaces the page", async () => {
     const at = openWith();
     await settle();
