@@ -41,9 +41,20 @@
   position: relative;
   isolation: isolate;
 }
-/* So does a control that takes focus: it stops below the header, not under it. */
-.whlog-row :is(.whlog-open, .whlog-record, input) {
-  scroll-margin-top: calc(var(--space-3xl) + var(--space-sm));
+/* A control that takes focus stops below the sticky column header and above the
+   dock, at their live heights (`dock-room.ts`). */
+.whlog-page :is(.dlog-head, .dlog-body) :is(button, input, .whlog-row) {
+  scroll-margin-top: calc(var(--whlog-head-height, 0px) + var(--space-sm));
+}
+.whlog-page :is(.dlog-head, .dlog-body) :is(button, .whlog-row) {
+  scroll-margin-bottom: calc(var(--whlog-dock-height, 0px) + var(--space-sm));
+}
+/* The real input is a sliver of the box that is drawn, so allow for the box. A
+   press gives it focus too, and mustn't move the list under the pointer. */
+.whlog-choose label:not([data-pressed]) input:focus-visible {
+  --whlog-box: calc(var(--checkbox-size) + var(--space-lg));
+  scroll-margin-block: calc(var(--whlog-head-height, 0px) + var(--whlog-box))
+    calc(var(--whlog-dock-height, 0px) + var(--whlog-box));
 }
 .whlog-open {
   padding: 0;
@@ -94,6 +105,14 @@
   padding: var(--space-md) var(--space-2xl);
   border-top: 1px solid var(--border-hairline);
   background: var(--bg-sheet);
+}
+/* Too little of the page would be left to show a row above it. */
+.whlog-dock.is-in-flow {
+  position: static;
+}
+/* Room for the focus ring of a control brought into view. */
+.whlog-dock button {
+  scroll-margin-block: var(--space-sm);
 }
 .whlog-chosen {
   display: flex;

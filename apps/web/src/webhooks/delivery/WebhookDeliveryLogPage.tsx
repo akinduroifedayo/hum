@@ -1,6 +1,6 @@
 import type { WebhookInstall } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { MenuSeparator } from "@/menu.tsx";
 import { Modal, Secondary } from "../../asset-types/TypeDialogs.tsx";
@@ -25,6 +25,13 @@ import {
 } from "./api.ts";
 import { webhookLogCopy as words } from "./copy.ts";
 import { DeliverySheet } from "./DeliverySheet.tsx";
+import {
+  keepFocusAboveDock,
+  returnToDock,
+  shareHeadHeight,
+  showDock,
+  watchDock,
+} from "./dock-room.ts";
 import {
   allSkipped,
   eventText,
@@ -103,6 +110,7 @@ function LogPage({
   const narrow = useMedia("(max-width: 767px)");
   const [opened, setOpened] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const page = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -119,16 +127,47 @@ function LogPage({
     );
     (row ?? heading.current)?.focus();
   }, [state.more]);
-  // Settling a send can take away the button that had focus.
-  useEffect(() => {
-    if (resend.kind !== "sending" && document.activeElement === document.body)
-      (dock.current ?? heading.current)?.focus({ preventScroll: true });
-  }, [resend.kind]);
 
   const view = webhookLogView(state, online);
   const filtered = isFiltered(state.filters);
   const days = deliveryDays(state.rows, timeZone, new Date());
   const chosen = state.rows.filter(({ id }) => state.chosen.has(id));
+  const docked =
+    view !== "refused" &&
+    opened === null &&
+    (chosen.length > 0 || resend.kind !== "idle");
+  useLayoutEffect(() => {
+    if (docked && page.current && dock.current)
+      return keepFocusAboveDock(page.current, dock.current);
+  }, [docked]);
+  const watch = useRef<ReturnType<typeof watchDock> | null>(null);
+  useLayoutEffect(() => {
+    const watching = watchDock(() => dock.current);
+    watch.current = watching;
+    return watching.stop;
+  }, []);
+  // After each render: a send, or a lost connection, can switch off or take
+  // away the button that had focus.
+  useLayoutEffect(() => {
+    const answered = watch.current?.answered(resend.kind === "sending");
+    if (opened !== null || !watch.current?.inside()) return;
+    if (dock.current) {
+      const settles = returnToDock(dock.current);
+      if (answered && settles && page.current)
+        showDock(page.current, dock.current);
+    } else if (document.activeElement === document.body)
+      heading.current?.focus({ preventScroll: true });
+  });
+  const startFromDock = () => {
+    watch.current?.pressed();
+    sender.start(chosen.map(({ id }) => id));
+  };
+  const askAgainFromDock = () => {
+    // Enter works with the button scrolled out of view.
+    if (page.current && dock.current) showDock(page.current, dock.current);
+    watch.current?.pressed();
+    sender.again();
+  };
   const reasonFor = (rows: readonly Row[]) =>
     waitReason({
       rows,
@@ -162,7 +201,7 @@ function LogPage({
   const openRow = state.rows.find(({ id }) => id === opened);
 
   return (
-    <main className="dlog-page whlog-page">
+    <main ref={page} className="dlog-page whlog-page">
       <header className="dlog-head">
         {narrow ? (
           <button type="button" className="dlog-back" onClick={onBack}>
@@ -297,16 +336,14 @@ function LogPage({
         ) : null}
       </div>
 
-      {view !== "refused" &&
-      opened === null &&
-      (chosen.length > 0 || resend.kind !== "idle") ? (
+      {docked ? (
         <div ref={dock} className="whlog-dock" tabIndex={-1}>
           <ResendStatus
             state={resend}
             rows={state.rows}
             timeZone={timeZone}
             online={online}
-            onAgain={sender.again}
+            onAgain={askAgainFromDock}
             onRelease={sender.release}
             onOpen={setOpened}
           />
@@ -316,9 +353,7 @@ function LogPage({
               sending={resend.kind === "sending"}
               waits={reasonFor(chosen)}
               onSend={() =>
-                chosen.length > 1
-                  ? setConfirming(true)
-                  : sender.start(chosen.map(({ id }) => id))
+                chosen.length > 1 ? setConfirming(true) : startFromDock()
               }
             />
           ) : null}
@@ -334,7 +369,7 @@ function LogPage({
           onClose={() => setConfirming(false)}
           onSubmit={() => {
             setConfirming(false);
-            sender.start(chosen.map(({ id }) => id));
+            startFromDock();
           }}
           body={null}
           note={reasonFor(chosen)}
@@ -588,7 +623,7 @@ function LedgerHead() {
   return (
     <thead>
       <tr>
-        <th scope="col" className="whlog-col-choose">
+        <th ref={shareHeadHeight} scope="col" className="whlog-col-choose">
           <span className="sr-only">{words.columns.choose()}</span>
         </th>
         <th scope="col" className="dlog-col-when">
