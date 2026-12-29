@@ -112,10 +112,15 @@ function SummaryPanel({
       : null;
   return (
     <section className="form-panel import-summary" aria-busy={!read}>
-      <h2>
-        {t("web.import.summary.title")}
-        {words ? <AiMark>{t("web.import.ai.mark")}</AiMark> : null}
-      </h2>
+      <div className="form-panel-head">
+        <h2>{t("web.import.summary.title")}</h2>
+        {words ? (
+          <p>
+            <AiMark>{t("web.import.ai.mark")}</AiMark>{" "}
+            {t("web.import.summary.by")}
+          </p>
+        ) : null}
+      </div>
       {words ? (
         <>
           <p>{words.sentences.join(" ")}</p>

@@ -11231,6 +11231,8 @@ export const web = {
   "web.import.ai.mark": "AI",
   "web.import.ai.sentTo":
     "This starts when you choose files. Hum shows what the AI proposes, and nothing counts until you confirm it.",
+  "web.import.ai.askSends":
+    "The import report can ask for a summary automatically. For that summary, and when you use Ask Hum, {provider} gets only the kind of question and Hum’s fixed category names. It doesn’t get your words or anything from your files.",
   "web.import.ai.settings": "AI settings",
   "web.import.ai.again": "Try again",
   "web.import.ai.waiting":
@@ -11409,6 +11411,7 @@ export const web = {
   "web.import.ask.undone": "This import was undone.",
   "web.import.ask.failed": "No answer came back.",
   "web.import.summary.title": "Summary",
+  "web.import.summary.by": "Written by Hum",
   "web.import.summary.in": "Came in: {parts}.",
   "web.import.summary.none": "Nothing came in.",
   "web.import.summary.out": "Didn’t come in: {parts}.",

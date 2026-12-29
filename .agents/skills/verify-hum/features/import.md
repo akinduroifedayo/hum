@@ -139,11 +139,11 @@ Give the fixture a loopback AI destination through `HUM_AI_CONFIG`, with a stand
 
 Make the stand-in answer `ask_hum` with `{ "facts": [...] }`: every id marked `required`, then some with a `reason`. Turn on Ask Hum and import matching. Use an asset file with a good row, a row whose location isn't in Hum and a row with no name, and a people file with one bad email.
 
-1. Choose the files. Open `Ask Hum` in the bar. Verify `This import` under its title, and no request yet. Ask `What is left for me to decide?` before and after saying what each file holds. Verify one request each time, the same decisions as the page's own list, and that a line opens its question.
+1. Before choosing files, verify that the panel under `Data sent to …` also says what the summary and Ask Hum send, and that it doesn't with Ask Hum off. Choose the files. Open `Ask Hum` in the bar. Verify `This import` under its title, and no request yet. Ask `What is left for me to decide?` before and after saying what each file holds. Verify one request each time, the same decisions as the page's own list, and that a line opens its question.
 2. Match the columns. Ask `Which rows have errors, and why?`. Verify the rows and reasons the sheet shows, and that a row opens its kind on `Errors`. Ask about one kind with none blocked. Verify that it doesn't say `No errors.`
 3. Change a choice. Verify that every earlier answer is hidden with `Try again`, and no new request. Ask something else, such as whether a pump is safe. Verify that Hum says it can't answer and sends nothing.
 4. Check every `ask_hum` body: the same bytes for the same question whatever the files hold, with no typed word, count, heading, name, file name or row.
-5. Import. Verify one more request, `Summary` marked AI above the counts, and that its rows open the report's lists. Undo. Verify that the summary is gone. Open an older import. Verify no summary and no request.
+5. Import. Verify one more request, `Summary` marked AI and `Written by Hum` above the counts, and that its rows open the report's lists. Undo. Verify that the summary is gone. Open an older import. Verify no summary and no request.
 6. Answer 500. Verify `No answer came back.` with `Try again` in the window and on the report, one request for each press, and the counts under it. Turn Ask Hum off in another tab, then ask. Verify that nothing is sent. Open Import again. Verify that the button asks about the Backlog, or is gone with AI off, and that an import shows only its counts.
 7. At 1280 px the window covers no column. At 1024 px it covers part of the sheet. At 390 px a line minimizes the window to show what it opened. Escape minimizes it and focus goes to `Ask Hum: This import`.
 

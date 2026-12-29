@@ -30,10 +30,14 @@ import { type Drawn, elements, mount, unmountAll } from "./drive-component.ts";
 const { AnswerLines, saidFor } = await import(
   "../src/import/ImportAskPanel.tsx"
 );
+const { AiMark } = await import("../src/pms/pm-drafts/AiMark.tsx");
 const { useImportAsk, useImportSummary } = await import(
   "../src/import/useImportAsk.ts"
 );
 const { ImportReportView } = await import("../src/import/ImportReportView.tsx");
+const { SentToAi } = await import("../src/import/ProposalNotes.tsx");
+const { ImportPage } = await import("../src/import/ImportPage.tsx");
+const { ImportStart } = await import("../src/import/ImportStart.tsx");
 const { AskHumTrigger } = await import("../src/ask/AskHum.tsx");
 
 afterEach(unmountAll);
@@ -154,6 +158,89 @@ describe("where Ask Hum is offered (#1498)", () => {
     assert.equal(button.props["aria-expanded"], true);
     button.props.onClick();
     assert.deepEqual(pressed, ["import"]);
+  });
+});
+
+const words = (tree: unknown): string[] =>
+  elements(tree).map((e) =>
+    [e.props.children]
+      .flat()
+      .filter((child) => typeof child === "string")
+      .join("")
+      .replace(/[\u2066-\u2069]/g, "")
+      .trim(),
+  );
+
+describe("what the page says before a file is chosen", () => {
+  const SAYS =
+    "The import report can ask for a summary automatically. For that summary, and when you use Ask Hum, Plant model gets only the kind of question and Hum’s fixed category names. It doesn’t get your words or anything from your files.";
+  const start = async (features: object) => {
+    const page = mount(ImportPage as Drawn["type"], {
+      session: {
+        sites: [{ id: "s1", code: "OP1", name: "Osier Plant" }],
+        currentSiteCode: "OP1",
+      },
+      organisation: "Reed Foods",
+      api: {
+        list: async () => ({ ok: true, value: [] }),
+        matches: async () => ({ ok: true, value: [] }),
+        read: async () => assert.fail("no file was chosen"),
+        summary: async () => assert.fail("nothing was imported"),
+      },
+      ai: {
+        settings: async () => ({
+          ok: true,
+          value: {
+            mode: "on",
+            status: {
+              kind: "ready",
+              provider: { id: "p", label: "Plant model" },
+            },
+            features,
+            import_disclosure: "shown",
+          },
+        }),
+      },
+      online: true,
+      layout: "wide",
+      narrow: false,
+      notify: () => {},
+      nav: {},
+      onDirty: () => {},
+      onImported: () => {},
+      onSignedOut: () => {},
+      onRefused: () => {},
+      onAsk: () => {},
+    });
+    page.tree();
+    await settle();
+    const drawn = elements(page.tree());
+    assert.ok(drawn.some((e) => e.type === ImportStart));
+    const panel = drawn.find((e) => e.type === SentToAi);
+    return panel
+      ? words(mount(SentToAi as Drawn["type"], panel.props).tree())
+      : [];
+  };
+
+  it("says what the summary and Ask Hum send, apart from what matching sends", async () => {
+    Object.assign(globalThis, { window: new EventTarget() });
+    try {
+      const both = await start({ ask_hum: true, import_matching: true });
+      const matching = await start({ ask_hum: false, import_matching: true });
+      assert.equal(both.filter((text) => text === SAYS).length, 1);
+      assert.deepEqual(
+        both.filter((text) => text !== SAYS),
+        matching,
+        "matching's own words stay as they were",
+      );
+      assert.deepEqual(
+        await start({ ask_hum: true, import_matching: false }),
+        [],
+      );
+    } finally {
+      unmountAll();
+      Reflect.deleteProperty(globalThis, "window");
+    }
   });
 });
 
@@ -498,5 +585,19 @@ describe("the summary of an import that ran", () => {
     assert.deepEqual(shown(summary(answered(RAN)), { by: "Ada", at: "" }), []);
     const [panel] = shown(summary(answered(RAN)));
     assert.ok(elements(panel).some((e) => e.type === AnswerLines));
+    const by = (tree: unknown) => [
+      elements(tree).filter((e) => e.type === AiMark).length,
+      words(tree).filter((text) => text === "Written by Hum").length,
+    ];
+    assert.deepEqual(by(panel), [1, 1]);
+    // Until there is a summary, nobody wrote one.
+    for (const read of [
+      null,
+      { outcome: "try_again", why: "timed_out" },
+    ] as const)
+      assert.deepEqual(
+        by(shown({ ...summary({ outcome: "ai_off" }), read })[0]),
+        [0, 0],
+      );
   });
 });

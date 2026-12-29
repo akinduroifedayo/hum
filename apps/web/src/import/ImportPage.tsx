@@ -480,7 +480,7 @@ export function ImportPage({
               sends === "loading" ? (
                 <SkeletonLines rows={3} label={t("web.import.ai.settings")} />
               ) : sends && "id" in sends ? (
-                <SentToAi disclosed={sends} onAi={nav.onAi} />
+                <SentToAi disclosed={sends} asks={asks} onAi={nav.onAi} />
               ) : sends ? (
                 <section className="form-panel">
                   <h2>{t("web.import.nothingSent")}</h2>
