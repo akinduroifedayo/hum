@@ -8,7 +8,7 @@ import {
 import { readPriorityWords } from "./backlog-change.ts";
 import type { BacklogFilters } from "./backlog-report.ts";
 import { parseBacklogFilters } from "./backlog-view.ts";
-import { isObject, SessionViewError, str } from "./parse.ts";
+import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import type { ReportResult } from "./report-builder.ts";
 import type { ReportPick } from "./report-connections.ts";
 import { sitePhotoTime } from "./sites.ts";
@@ -53,7 +53,19 @@ export interface AskDraft {
   location_id: string | null;
 }
 
+export const firstWeekQuestions = perLanguage(() => ({
+  pms_off: t("session.ask.whichPms"),
+  no_pm: t("session.ask.whichAssets"),
+}));
+
+export type FirstWeekQuestion = keyof typeof firstWeekQuestions;
+
+export interface AskEvidence extends BacklogPlace {
+  critical: boolean;
+}
+
 export type AskAnswer =
+  | { kind: FirstWeekQuestion; records: AskEvidence[] }
   | {
       kind: "jobs";
       levels: Priority[] | null;
@@ -93,6 +105,7 @@ export type AskSource = () => Promise<
 >;
 
 export type AskQuestion =
+  | { kind: FirstWeekQuestion }
   | {
       kind: "jobs";
       /** `asset` when a work order's conversation asks about its asset. */
@@ -144,6 +157,14 @@ export function readAskQuestion(
 ): AskQuestion | null {
   const asked = question.trim();
   if (asked.length > MAX_ASK_QUESTION_LENGTH) return null;
+  if (scope.source === "first_week") {
+    for (const kind of ["pms_off", "no_pm"] as const)
+      if (
+        asked === kind ||
+        asked.toLowerCase() === firstWeekQuestions[kind].toLowerCase()
+      )
+        return { kind };
+  }
   const drafted = DRAFT.exec(asked)?.[1];
   if (drafted !== undefined) {
     const title = drafted.trim().replace(/\s+/g, " ");
@@ -296,6 +317,20 @@ function parseAnswer(value: unknown): AskAnswer {
   )
     return { kind };
   if (kind === "draft") return { kind, draft: parseDraft(value.draft) };
+  if (kind === "pms_off" || kind === "no_pm") {
+    const records = list(value.records, "records").map((row) => {
+      if (!isObject(row)) throw new SessionViewError("invalid evidence");
+      const id = str(row.id, "id");
+      if (!UUID.test(id)) throw new SessionViewError("invalid evidence id");
+      return {
+        id,
+        code: textOrNull(row.code, "code"),
+        name: str(row.name, "name"),
+        critical: bool(row.critical, "critical"),
+      };
+    });
+    return { kind, records };
+  }
   if (kind !== "jobs") throw new SessionViewError("answer has no kind");
   return {
     kind,
@@ -370,6 +405,20 @@ export function askAnswerText(
   timeZone: string,
 ): string {
   switch (answer.kind) {
+    case "no_pm":
+      return t("session.ask.noPm", { count: answer.records.length });
+    case "pms_off": {
+      const count = answer.records.length;
+      const off = t("session.ask.off", { count });
+      return count
+        ? [
+            off,
+            t("session.ask.onCritical", {
+              count: answer.records.filter((row) => row.critical).length,
+            }),
+          ].join(" ")
+        : off;
+    }
     case "unsupported":
       return t("session.ask.unsupported");
     case "not_allowed":

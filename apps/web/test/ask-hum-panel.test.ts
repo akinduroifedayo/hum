@@ -272,6 +272,34 @@ describe("what an Ask Hum conversation is about", () => {
     assert.equal(sameScope(scope, wholeSiteScope("home")), false);
   });
 
+  it("offers the two first-week questions only at the PM step (#1500)", () => {
+    const week = wholeSiteScope("first_week");
+    const prompts = [
+      "Which PMs should I switch on first?",
+      "Which critical assets have no PM?",
+    ];
+    assert.deepEqual(
+      askStarters(week, false, undefined, "pms").map(({ text }) => text),
+      prompts,
+    );
+    assert.deepEqual(askStarters(week, false, prompts[0], "pms"), [
+      { text: prompts[1] },
+    ]);
+    for (const text of prompts) {
+      assert.ok(readAskQuestion(text, week));
+      assert.equal(readAskQuestion(text, wholeSiteScope("home")), null);
+      assert.ok(
+        !askStarters(week, false, undefined, "labels").some(
+          (s) => s.text === text,
+        ),
+      );
+    }
+    assert.deepEqual(
+      askStarters(wholeSiteScope("home"), false, undefined, "pms"),
+      askStarters(wholeSiteScope("home"), false),
+    );
+  });
+
   it("offers a follow-up only on a job, to someone who may draft one", () => {
     const fills = (scope: AskScope, may: boolean) =>
       askStarters(scope, may).filter(({ fill }) => fill !== undefined).length;
@@ -1084,6 +1112,37 @@ describe("a Discard prompt between a citation and its job", () => {
     answers,
   });
 
+  it("checks the kind and current coverage again before following first-week evidence", async () => {
+    const { talk, open, draw, refuse } = setup();
+    const record = {
+      id: ASSET,
+      code: "AST-7",
+      name: "Chiller",
+      critical: true,
+    };
+    await open(wholeSiteScope("first_week"), {
+      kind: "no_pm",
+      records: [record],
+    });
+    const { panel } = draw({}, line3, { nextStep: "pms" });
+    assert.match(panel, /1 critical asset has no PM/);
+    assert.match(panel, /Chiller/);
+    assert.match(panel, /AST-7/);
+    assert.doesNotMatch(panel, /Review draft/);
+    assert.equal(await talk.followCitation(ASSET, "pms_off"), false);
+    assert.equal(await talk.followCitation(ASSET, "no_pm"), true);
+    const asked: Asked = {
+      talk,
+      orderId: null,
+      review: null,
+      source: { kind: "no_pm", id: ASSET },
+    };
+    const now = () => ({ talk, online: true, mayDraft: false });
+    assert.equal(await askedStillStands(asked, now), true);
+    refuse(found({ kind: "no_pm", records: [] }));
+    assert.equal(await askedStillStands(asked, now), false);
+  });
+
   async function prompted() {
     const made = setup();
     const { talk } = made;
@@ -1369,7 +1428,8 @@ describe("the ways into Ask Hum", () => {
       shell.indexOf("const askRuns = {"),
       shell.indexOf("askRunsRef.current = askRuns;"),
     );
-    assert.equal(runs.match(/openAsked\(\{/g)?.length, 2);
+    assert.equal(runs.match(/openAsked\(\{/g)?.length, 3);
+    assert.match(shell, /askRunsRef\.current\.openSource\(id, kind\)/);
     assert.match(shell, /askRunsRef\.current\.openOrder\(id\)/);
     assert.match(shell, /askRunsRef\.current\.reviewDraft\(/);
     const open = shell.slice(

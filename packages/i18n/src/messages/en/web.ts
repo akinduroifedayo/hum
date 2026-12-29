@@ -311,6 +311,15 @@ export const web = {
   "web.ask.note":
     "Answers come from this site’s Backlog. Open a job to check it.",
   "web.ask.offline": "Connect to Hum to ask a question.",
+  "web.ask.weekPlaceholder": "Ask about this site",
+  "web.ask.weekNote":
+    "Answers come from this site’s records. Open a record to check it.",
+  "web.ask.weekUnsupported":
+    "Hum can’t answer that from this site’s records. Try a suggested question.",
+  "web.ask.sources": "Records in this answer",
+  "web.ask.critical": "Covers a critical asset",
+  "web.ask.sourceGone":
+    "That record is no longer in this answer, so Hum didn’t open it.",
   "web.ask.records": "Work orders in this answer",
   "web.ask.showAll": "Show all {total}",
   "web.ask.showFewer": "Show fewer",

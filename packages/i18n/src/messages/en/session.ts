@@ -774,6 +774,21 @@ export const session = {
   "session.ask.source.reports": "Reports",
   "session.ask.source.backlog": "Backlog",
   "session.ask.source.firstWeek": "Your first week",
+  "session.ask.whichPms": "Which PMs should I switch on first?",
+  "session.ask.whichAssets": "Which critical assets have no PM?",
+  "session.ask.off": {
+    one: "{count} PM is switched off.",
+    other: "{count} PMs are switched off.",
+  },
+  "session.ask.onCritical": {
+    one: "{count} of these covers a critical asset.",
+    other: "{count} of these cover critical assets.",
+  },
+  "session.ask.noPm": {
+    one: "{count} critical asset has no PM. Switched-off PMs and route stops count as coverage.",
+    other:
+      "{count} critical assets have no PM. Switched-off PMs and route stops count as coverage.",
+  },
   "session.ask.jobs": {
     one: "{count} matching work order in Backlog on {at}.",
     other: "{count} matching work orders in Backlog on {at}.",

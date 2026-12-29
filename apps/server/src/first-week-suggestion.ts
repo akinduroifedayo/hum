@@ -53,7 +53,7 @@ interface Found {
 
 /** SQL: asset `a` is at Criticality A, which one answer of 5 sets. */
 // i18n-ignore: SQL syntax
-const CRITICAL = `coalesce(jsonb_path_exists(a.criticality, '$.* ? (@ == 5)'), false)`;
+export const CRITICAL = `coalesce(jsonb_path_exists(a.criticality, '$.* ? (@ == 5)'), false)`;
 
 /** SQL: asset `a` as the suggestion names it. */
 const NAMED = `jsonb_build_object('id', a.id, 'code', a.code, 'name', a.name)`;

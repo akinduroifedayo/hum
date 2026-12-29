@@ -219,7 +219,7 @@ async function keepFirsts(
 }
 
 /** The person's list while they are an Admin at its site; null for anyone else, a program included. */
-async function ownList(db: Db, person: string): Promise<Owned | null> {
+export async function ownList(db: Db, person: string): Promise<Owned | null> {
   const { rows } = await db.query<ListRow & { time_zone: string }>(
     `SELECT l.id, l.organisation_id, l.site_id, l.person_id, l.skipped, l.hidden,
             l.completion_seen, l.done, s.time_zone

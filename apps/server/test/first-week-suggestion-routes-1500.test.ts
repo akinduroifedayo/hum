@@ -11,11 +11,14 @@ import {
 } from "@hum/db";
 import {
   type AiFeature,
+  openingBacklogView,
+  parseAskReply,
   parseFirstWeek,
   parseFirstWeekSuggestion,
 } from "@hum/session";
 import { createAiGateway, createAiService, parseAiConfig } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
+import { createAskService } from "../src/ask.ts";
 import { createFirstWeekSuggestions } from "../src/first-week-suggestion.ts";
 import {
   callHeaders,
@@ -257,6 +260,127 @@ describe("the first week suggestion's route (#1500)", () => {
     provider?.closeAllConnections();
     provider?.close();
     await h?.close();
+  });
+
+  it("rechecks PM membership when an import commits during an Ask snapshot", async () => {
+    let attempts = 0;
+    const service = createAskService({
+      pool: h.appPool,
+      gateway: {
+        async ready() {
+          if (++attempts === 1) await importedPm();
+          return true;
+        },
+        send: async () => assert.fail("Ask must stay local"),
+      },
+    });
+    const answer = parseAskReply(
+      await service.ask(h.admin, home, {
+        access: null,
+        scope: {
+          source: "first_week",
+          filters: openingBacklogView.filters,
+          from: null,
+        },
+        questions: ["pms_off"],
+      }),
+    );
+    assert.equal(answer.state, "ready");
+    const off = answer.answers[0];
+    assert.ok(off?.kind === "pms_off");
+    assert.equal(off.records.length, 2);
+    assert.equal(attempts, 2);
+  });
+
+  it("answers the PM step locally for its first Admin and re-reads coverage", async () => {
+    const scope = {
+      source: "first_week",
+      filters: openingBacklogView.filters,
+      from: null,
+    };
+    const ask = (who = ada, access: string | null = null) =>
+      call(who, "POST", `/sites/${home}/ask`, {
+        scope,
+        access,
+        questions: ["pms_off", "no_pm"],
+      });
+    const read = async () => {
+      const [status, body] = await ask();
+      assert.equal(status, 200, JSON.stringify(body));
+      const reply = parseAskReply(body);
+      assert.equal(reply.state, "ready");
+      const [off, missing] = reply.answers;
+      assert.ok(off?.kind === "pms_off" && missing?.kind === "no_pm");
+      return {
+        off: off.records,
+        missing: missing.records,
+        access: reply.access,
+      };
+    };
+    const before = await read();
+    assert.deepEqual(
+      before.off.map((row) => [row.name, row.critical]),
+      [[PRIVATE, true]],
+    );
+    assert.deepEqual(before.missing, []);
+    const {
+      rows: [own],
+    } = await h.pool.query(
+      "SELECT location_id, criticality FROM asset WHERE id = $1",
+      [boiler],
+    );
+    const second = await withActor(h.pool, h.admin, async (tx) => {
+      const asset = await createRecord(tx, "asset", {
+        site_id: home,
+        location_id: own.location_id,
+        name: "Chiller",
+      });
+      await updateRecord(tx, "asset", asset.id, {
+        criticality: JSON.stringify(own.criticality),
+      });
+      return asset.id;
+    });
+    assert.deepEqual(
+      (await read()).missing.map((row) => row.id),
+      [second],
+    );
+    await withActor(h.pool, h.admin, async (tx) => {
+      await setAuditContext(tx, { source: "import" });
+      await createRecord(tx, "pm", {
+        site_id: home,
+        kind: "route",
+        location_id: own.location_id,
+        checkpoints: JSON.stringify(
+          [second, boiler].map((asset_id) => ({
+            asset_id,
+            checklist: [],
+            readings: [],
+          })),
+        ),
+        title: "Walk the line",
+        interval_days: 30,
+        start_on: "2099-01-05",
+        lead_days: 2,
+      });
+    });
+    const after = await read();
+    assert.equal(after.off.length, 2);
+    assert.ok(after.off.every((row) => row.critical));
+    assert.deepEqual(after.missing, []);
+    assert.deepEqual(
+      await ask(await bearer(await h.person("Second Admin", "Admin"))),
+      NOT_FOUND,
+    );
+    await feature("ask_hum", false);
+    assert.deepEqual(await ask(), [200, { state: "ai_off" }]);
+    await feature("ask_hum", true);
+    assert.deepEqual(await ask(ada, before.access), [
+      200,
+      { state: "changed" },
+    ]);
+    await loseAdmin();
+    assert.deepEqual(await ask(), NOT_FOUND);
+    assert.deepEqual(seen, []);
   });
 
   it("answers the provider's pick from Hum's own records, and sends counts only", async () => {
