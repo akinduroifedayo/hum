@@ -267,7 +267,7 @@ describe("a backup's rows restore through their CHECKs (#1487)", () => {
       await db.query(`
         ${sql("test_leaf", "v")}
         ${sql("test_check", "test_leaf(v)")}
-        ${sql("test_index", "test_leaf (v)")}
+        ${sql("test_index", "v")}
         ${sql("test_generated", "test_leaf(v)")}
         ${sql("test_table", "count(*)::integer FROM site")}
         ${sql("test_deep", "public.test_table(v)")}
@@ -279,6 +279,24 @@ describe("a backup's rows restore through their CHECKs (#1487)", () => {
           g integer GENERATED ALWAYS AS (test_generated(v)) STORED
         );
         CREATE INDEX ON test_reach (test_index(v));`);
+      // PostgreSQL 17 builds an index with a search_path that leaves out public,
+      // so the function gets its bare name only once the index depends on it.
+      const { rows: indexed } = await db.query<{ oid: number }>(
+        `SELECT d.refobjid AS oid FROM pg_depend d JOIN pg_index i ON i.indexrelid = d.objid
+         WHERE d.classid = 'pg_class'::regclass AND d.refclassid = 'pg_proc'::regclass
+           AND i.indrelid = 'test_reach'::regclass`,
+      );
+      await db.query(
+        sql("test_index", "test_leaf (v)").replace(
+          "CREATE",
+          "CREATE OR REPLACE",
+        ),
+      );
+      const { rows: unsafe } = await db.query<{ oid: number }>(
+        "SELECT oid FROM pg_proc WHERE proname = 'test_index' AND prosrc ~ ' test_leaf '",
+      );
+      assert.equal(indexed.length, 1);
+      assert.deepEqual(unsafe, indexed);
       const found = await unsafeFunctions(db);
       assert.deepEqual(
         found.map((line) => line.split("(")[0]),
