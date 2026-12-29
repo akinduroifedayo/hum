@@ -27,6 +27,7 @@ import {
   namesOf,
   needsDayAndShift,
   nextStatus,
+  oldStepDay,
   type PlanChanges,
   type PlanProblem,
   type Priority,
@@ -73,6 +74,7 @@ import {
   type RefusalReasonText,
   workOrderCopy as words,
 } from "./copy.ts";
+import { oldClosing, oldStepText } from "./imported-days.ts";
 import type { WorkOrderNode, WorkOrderRefusal } from "./store.ts";
 
 export interface MoveRow {
@@ -281,9 +283,26 @@ export function metaStacks(
   return large || (joinedLines !== null && joinedLines > 1);
 }
 
+/** The line over a move's sheet: `WO-1042 · Planned since 07:51`. */
+export function moveMetaOf(
+  order: Pick<WorkOrderNode, "code" | "status" | "status_since" | "imported">,
+  timeZone: string,
+): string {
+  const old = oldClosing(order);
+  if (old && "text" in old)
+    return [codeOf(order), workOrderStatusLabels[order.status], old.text].join(
+      " · ",
+    );
+  return words.moveMeta(
+    codeOf(order),
+    order.status,
+    old?.day ?? siteClock(order.status_since, timeZone),
+  );
+}
+
 /** The status card's line under the pill: `since Sat 5 Dec, 07:51`. */
 export function statusLine(
-  order: Pick<WorkOrderNode, "status" | "status_since">,
+  order: Pick<WorkOrderNode, "status" | "status_since" | "imported">,
   events: readonly WorkOrderEvent[],
   timeZone: string,
 ): string {
@@ -293,7 +312,11 @@ export function statusLine(
       siteDayTime(shownAt(last), timeZone),
       [last.actor_name, last.role].filter(Boolean).join(", "),
     );
-  const since = words.since(siteDayTime(order.status_since, timeZone));
+  const old = oldClosing(order);
+  const since =
+    old && "text" in old
+      ? old.text
+      : words.since(old?.day ?? siteDayTime(order.status_since, timeZone));
   return order.status === "closed" ? `${since} · ${words.locked}` : since;
 }
 
@@ -307,15 +330,18 @@ export function cancelReasonOf(
 export function historyLine(
   events: readonly WorkOrderEvent[],
   timeZone: string,
+  imported?: WorkOrderNode["imported"],
 ): string {
   return historyOf(events)
-    .flatMap((e) =>
-      e.to_status
-        ? [
-            `${workOrderStatusLabels[e.to_status]} ${siteStepTime(shownAt(e), timeZone)}`,
-          ]
-        : [],
-    )
+    .flatMap((e) => {
+      if (!e.to_status) return [];
+      // An import's own first event says when Hum got the work.
+      const when =
+        imported && e.kind === "created"
+          ? oldStepText(oldStepDay(e.to_status, imported))
+          : siteStepTime(shownAt(e), timeZone);
+      return [`${workOrderStatusLabels[e.to_status]} ${when}`];
+    })
     .join(" · ");
 }
 
@@ -324,7 +350,7 @@ export interface StepRow {
   state: StepperStep["state"];
   label: string;
   offline: boolean;
-  /** `5 Dec 07:51`, or `–` for a step not reached. */
+  /** `5 Dec 07:51`, `–` for a step not reached, or the old system's day. */
   date: string;
 }
 
@@ -332,15 +358,20 @@ export function stepRows(
   status: WorkOrderStatus,
   events: readonly WorkOrderEvent[],
   timeZone: string,
+  imported?: WorkOrderNode["imported"],
 ): StepRow[] {
-  return stepperOf(status, events).map((s) => ({
+  return stepperOf(status, events, imported).map((s) => ({
     status: s.status,
     state: s.state,
     label: workOrderStatusLabels[s.status],
     offline:
       s.state !== "future" &&
       events.some((e) => e.to_status === s.status && e.made_offline),
-    date: s.at ? siteStepTime(s.at, timeZone) : words.notReached,
+    date: s.at
+      ? siteStepTime(s.at, timeZone)
+      : s.old_day === undefined
+        ? words.notReached
+        : oldStepText(s.old_day),
   }));
 }
 

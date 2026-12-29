@@ -117,7 +117,11 @@ async function assetsOf(db: PoolClient, site: string): Promise<ReportRow[]> {
   }));
 }
 
-/** The work orders raised in the period, by the device's clock when earlier. */
+/**
+ * The work orders raised in the period, by the device's clock when earlier.
+ * Imported work counts on the day the old system gives, or not at all: the day
+ * Hum got it isn't when it was raised.
+ */
 async function ordersOf(
   db: PoolClient,
   site: string,
@@ -131,12 +135,15 @@ async function ordersOf(
                  WHERE c.work_order_id = w.id AND c.deleted_at IS NULL),
                 '[]'::json) AS stop_ids
      FROM work_order w
+     LEFT JOIN work_order_import i ON i.work_order_id = w.id
      CROSS JOIN LATERAL (
        SELECT least(w.created_at, (SELECT min(e.made_at) FROM work_order_event e
          WHERE e.work_order_id = w.id AND e.kind = 'created')) AS at) raised
-     WHERE w.site_id = $1 AND w.deleted_at IS NULL
-       AND raised.at >= ($2::date::timestamp AT TIME ZONE $4)
-       AND raised.at < (($3::date + 1)::timestamp AT TIME ZONE $4)
+     WHERE w.site_id = $1 AND w.undone_at IS NULL
+       AND CASE WHEN i.id IS NULL
+         THEN raised.at >= ($2::date::timestamp AT TIME ZONE $4)
+           AND raised.at < (($3::date + 1)::timestamp AT TIME ZONE $4)
+         ELSE i.created_on BETWEEN $2::date AND $3::date END
      ORDER BY w.code`,
     [site, from, to, zone],
   );

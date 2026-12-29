@@ -3,6 +3,7 @@ import {
   type ImportKind,
   type ImportMapping,
   type ImportSplit,
+  importChoiceFields,
   importKinds,
   readImportMapping,
   readImportSplit,
@@ -130,6 +131,13 @@ function joinMapping(a: ImportMapping, b: ImportMapping): ImportMapping | null {
   const units = answersOf(a.stock_unit, b.stock_unit);
   const kinds = answersOf(a.meter_kind, b.meter_kind);
   if (units.length > 1 || kinds.length > 1) return null;
+  const choices = (m: ImportMapping) =>
+    importChoiceFields.flatMap((field) => {
+      const to = m.blanks?.[field];
+      return to === undefined ? [] : [[field, to] as const];
+    });
+  const blanks = joinPairs(choices(a), choices(b));
+  if (!blanks) return null;
   const columns = new Set(
     [...(a.rules ?? []), ...(b.rules ?? [])].map((rule) => rule.column),
   );
@@ -143,13 +151,14 @@ function joinMapping(a: ImportMapping, b: ImportMapping): ImportMapping | null {
   // Two files' rules for asset types are one list, when they agree.
   const types = joinPairs(typePairs(a), typePairs(b));
   if (!types || a.parents?.column !== b.parents?.column) return null;
-  const { rules: _, types: __, ...mapping } = a;
+  const { rules: _, types: __, blanks: ___, ...mapping } = a;
   const [stock_unit] = units;
   const [meter_kind] = kinds;
   return {
     ...mapping,
     ...(stock_unit === undefined ? {} : { stock_unit }),
     ...(meter_kind === undefined ? {} : { meter_kind }),
+    ...(blanks.size ? { blanks: Object.fromEntries(blanks) } : {}),
     ...(rules.length ? { rules } : {}),
     ...(types.size
       ? {

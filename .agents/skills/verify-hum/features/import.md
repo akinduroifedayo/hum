@@ -184,6 +184,21 @@ PM2,Grease bearings,Quench fan,30,17/12/2026,"   ",
 
 Use an invented procedure with two different-length fields before a tab, plus leading, repeated and trailing tabs, CRLF line breaks, a long unbroken line, mixed-direction text, combining marks, a URL and literal HTML. On both an iPhone and an Android phone, open the waiting revision as a Supervisor, then approve it and open that exact issued revision as its assigned Technician with the phone offline. Check light and dark, default and larger system text, 1×, 1.5× and 4×, and Fit. The two short fields align at the same stop, longer lines wrap, literal HTML stays visible as text, and the URL stays plain. Select and copy across the rows and compare the pasted text (including tabs, with display line endings normalized). Read the same rows with VoiceOver or TalkBack. Verify renderer requests stay at zero in native network inspection and check that ordinary TXT still offers Download only. Keep separate evidence for each phone.
 
+## Work orders (#1489)
+
+Use a site that already has `atlas-location.csv` and `atlas-asset.csv`, then `atlas-work-order.csv`. Nobody is listed in a file of their own: the work orders name them.
+
+1. As Ada, choose the file and answer Work orders. ID is the Old system number. Match Title, Status, Priority, Description, Due Date to Due, Estimated Hours, Category to Work type, Location Name, Assigned To, Asset Name, Completed By and Completed On. Leave out the rest.
+2. Status, Priority and Work type open `Match values` with nothing chosen. Status offers only To plan, Planned, Closed and Leave these records out. Choose Signed off → Closed, Wrenching → To plan, Mystery → Leave these records out, Red → High, Routine → Normal, Break-fix → Corrective and Walkaround → Inspection.
+3. Assigned To asks `Split at` with nothing chosen. Choose Semicolon and check that W2’s cell shows two names. Read both date columns day first.
+4. A People tab appears once Hum has checked, though no file lists people. Verify Vexa and Vexah are two people, and Import stays off until `Confirm for 2 people`.
+5. Import. Open W1 and W2: W1 is Closed on Quench fan. W2 is To plan with nobody assigned, because someone Not invited can’t be given work. Both names are in the history.
+   On the web, check W1’s imported details for `Completed` on 30 Sep 2026 and `Closed` with `Not in the file`. Its asset history labels the day `Completed`. The status has no “since” tooltip for that day.
+   On a phone, a Closed one shows only the days its file gave, with no time: `Completed …` when it has no closing day, `No closing date` when it has neither, and `Not in the file` beside each step it lacks. Neither its page nor its asset’s history shows the day it was imported. With no due day in the file, its row in `History` shows and announces no `Finish by`, as its page does.
+6. Choose the file again: no change, and no import button.
+7. Cancel W2, then undo the import. The dialog names the Cancelled work order that stays and the people it leads to. Undo, and check that W1 is gone and the kept ones are listed with why. On a phone that held them, once synced, both leave `Open` and `History`, and stay out after a relaunch with no signal. A page open on one closes with `This record is no longer available at this site.`
+8. For another import, comment on one of its work orders. Undo is refused and names that order.
+
 ## One file, and undo
 
 Use the invented files in `apps/server/test/import-fixtures/`. Their expected answers are in `cases.ts`. Preconditions: a new fixture database, because a second run of the same file finds its records already in Hum.
@@ -201,11 +216,11 @@ Use the invented files in `apps/server/test/import-fixtures/`. Their expected an
 
 ## Limits and caveats
 
-The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. One sheet can hold up to 2,001 populated rows, titles and column names included, because a title can look just like a record. So 2,000 records fit only with no title above them. Past that Hum refuses the sheet by name and says to take out titles or split it. Up to 2,001 the Admin can choose any of the first ten rows, and the file's line says how many rows above were left alone. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. Work orders have no writer in this slice. A record already in Hum is never refreshed from a file.
+The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. One sheet can hold up to 2,001 populated rows, titles and column names included, because a title can look just like a record. So 2,000 records fit only with no title above them. Past that Hum refuses the sheet by name and says to take out titles or split it. Up to 2,001 the Admin can choose any of the first ten rows, and the file's line says how many rows above were left alone. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. The old system’s primary user and contractors have no field for a work order: leave those columns out. A work order already in Hum isn’t refreshed from a file yet. Supplying files alone never refreshes a record.
 
 ## Gotchas
 
-The column heads sit in a sheet that scrolls sideways, and an open field list closes on scroll: bring the column into view first. The preview runs by itself once every column has a choice. If someone changes the site after the preview, confirming saves nothing and shows new counts. The error file starts a cell with `'` when a spreadsheet would read it as a formula. Undo goes newest first at a site, whatever kind each import held. A cancelled work order still blocks it.
+The column heads sit in a sheet that scrolls sideways, and an open field list closes on scroll: bring the column into view first. The preview runs by itself once every column has a choice. If someone changes the site after the preview, confirming saves nothing and shows new counts. The error file starts a cell with `'` when a spreadsheet would read it as a formula. Undo goes newest first at a site, whatever kind each import held. A Cancelled work order still blocks it, unless the same import brought that order in.
 
 ## Undo a refresh (#1506)
 

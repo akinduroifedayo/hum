@@ -3,6 +3,7 @@ import {
   attachmentNames,
   type ColumnRule,
   type ImportTable,
+  importTokens,
   type Separator,
   separators,
 } from "@hum/session";
@@ -24,7 +25,7 @@ const names = {
   none: () => t("web.import.split.none"),
 } satisfies Record<Separator, () => string>;
 
-/** How a cell with several file names is split, over three real cells. */
+/** How a cell that names several files or people is split, over three real cells. */
 export function SplitQuestion({
   table,
   matching,
@@ -42,6 +43,11 @@ export function SplitQuestion({
   const id = useId();
   useEffect(() => title.current?.focus(), []);
   const rule = matching.rules?.find((r) => r.column === column);
+  const field = matching.columns[column] ?? "";
+  const namesIn = (cell: string, separator: Separator) =>
+    field === "attachments"
+      ? attachmentNames(cell, separator)
+      : (importTokens(cell, { multiple: true, separator }) ?? []);
   const [separator, setSeparator] = useState<Separator | null>(
     rule && "separator" in rule ? rule.separator : null,
   );
@@ -87,12 +93,12 @@ export function SplitQuestion({
           ))}
         </RadioGroup>
         <ul className="import-split">
-          {splitExamples(table, column).map((cell) => (
+          {splitExamples(table, column, field).map((cell) => (
             <li key={cell}>
               <span className="import-file">{cell}</span>
               {separator ? (
                 <ul>
-                  {attachmentNames(cell, separator).map((name) => (
+                  {namesIn(cell, separator).map((name) => (
                     <li key={name}>{name}</li>
                   ))}
                 </ul>

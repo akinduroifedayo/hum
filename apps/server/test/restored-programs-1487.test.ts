@@ -38,6 +38,7 @@ import {
   before0200,
   editArchive,
   exported,
+  exportsBefore0226,
   limits,
   readArchive,
   replace,
@@ -534,6 +535,10 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         omitted.add("0214_import_meters_and_pms.sql");
         omitted.add("0217_import_refresh.sql");
         omitted.add("0224_import_refresh_undo.sql");
+        omitted.add("0226_work_order_import.sql");
+        omitted.add("0227_work_order_import_undo.sql");
+        omitted.add("0228_import_work_orders.sql");
+        omitted.add("0231_reimport_cancelled_work_orders.sql");
       }
       const has = (n: string) => !omitted.has(n);
       const old = join(dir, name);
@@ -609,6 +614,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
           back.push(
             without(EXPORT_RECORDS, "import_batch_refresh"),
             without(EXPORT_RECORDS, "import_batch_missing"),
+            exportsBefore0226(),
           );
         }
         let path = join(dir, `${name}.zip`);

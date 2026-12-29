@@ -22,6 +22,9 @@ it("upgrades a reading installation through comments and status without losing g
       file !== comments
     )
       include(file);
+  // Every read of a work order now looks for one an import's undo kept (#1489).
+  include("0226_work_order_import.sql");
+  include("0227_work_order_import_undo.sql");
 
   const time = { now: Date.now() };
   const h = await startSyncHarness({

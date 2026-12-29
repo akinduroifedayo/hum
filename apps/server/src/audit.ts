@@ -990,6 +990,16 @@ const OUTCOME_OFF_BY_IMPORT_SQL = `(
       WHERE p.table_name = 'pm' AND p.record_id = (e.after_value ->> 'pm_id')::uuid AND p.id < e.id
       ORDER BY p.id DESC LIMIT 1)`;
 
+/**
+ * An entry that made work an import brought in finished (#1489). Its order
+ * keeps a deadline for Hum's own use; only the import's row, which never
+ * changes, says the day its file gave, if any. Work brought in open, and any
+ * later change, has the deadline Hum holds.
+ */
+const IMPORTED_FINISHED_SQL = `FROM work_order_import i
+      WHERE e.table_name = 'work_order' AND e.action = 'create'
+        AND i.work_order_id = e.record_id AND i.site_id = e.site_id AND i.status = 'closed'`;
+
 function auditSnapshot(column: "before_value" | "after_value"): string {
   const snapshot = `e.${column}`;
   const through = column === "before_value" ? "e.id - 1" : "e.id";
@@ -1002,6 +1012,8 @@ function auditSnapshot(column: "before_value" | "after_value"): string {
       hum_historical_name_keys(e.table_name = 'site_hold_reasons', e.site_id, e.created_at, ${through}))
     WHEN e.table_name = 'pm_cycle_outcome' AND ${snapshot} ->> 'outcome' = 'switched_off'
     THEN ${snapshot} || jsonb_build_object('switched_off_by_import', ${OUTCOME_OFF_BY_IMPORT_SQL})
+    WHEN EXISTS (SELECT 1 ${IMPORTED_FINISHED_SQL})
+    THEN ${snapshot} || (SELECT jsonb_build_object('finish_by', i.due) ${IMPORTED_FINISHED_SQL})
     ELSE ${snapshot} END AS ${column}`;
 }
 
@@ -2084,6 +2096,8 @@ function importKindWords(kind: unknown): string {
       return t("server.audit.importProposal.kind.meter");
     case "pm":
       return t("server.audit.importProposal.kind.pm");
+    case "work_order":
+      return t("server.audit.importProposal.kind.work_order");
     case "left_out":
       return t("server.audit.importProposal.kind.left_out");
     default:
@@ -2125,6 +2139,46 @@ function importOwnField(word: string): string | null {
       return t("server.audit.importProposal.field.steps");
     case "pm.checklist":
       return t("server.audit.importProposal.field.checklist");
+    case "work_order.name":
+      return t("server.audit.importProposal.order.name");
+    case "work_order.description":
+      return t("server.audit.importProposal.order.description");
+    case "work_order.asset":
+      return t("server.audit.importProposal.order.asset");
+    case "work_order.location":
+      return t("server.audit.importProposal.order.location");
+    case "work_order.status":
+      return t("server.audit.importProposal.order.status");
+    case "work_order.priority":
+      return t("server.audit.importProposal.order.priority");
+    case "work_order.work_type":
+      return t("server.audit.importProposal.order.work_type");
+    case "work_order.estimated_hours":
+      return t("server.audit.importProposal.order.estimated_hours");
+    case "work_order.created_on":
+      return t("server.audit.importProposal.order.created_on");
+    case "work_order.due":
+      return t("server.audit.importProposal.order.due");
+    case "work_order.started_on":
+      return t("server.audit.importProposal.order.started_on");
+    case "work_order.completed_on":
+      return t("server.audit.importProposal.order.completed_on");
+    case "work_order.closed_on":
+      return t("server.audit.importProposal.order.closed_on");
+    case "work_order.assigned_to":
+      return t("server.audit.importProposal.order.assigned_to");
+    case "work_order.completed_by":
+      return t("server.audit.importProposal.order.completed_by");
+    case "work_order.problem":
+      return t("server.audit.importProposal.order.problem");
+    case "work_order.cause":
+      return t("server.audit.importProposal.order.cause");
+    case "work_order.remedy":
+      return t("server.audit.importProposal.order.remedy");
+    case "work_order.time_taken":
+      return t("server.audit.importProposal.order.time_taken");
+    case "work_order.parts_used":
+      return t("server.audit.importProposal.order.parts_used");
     case "pm.procedure":
       return t("server.audit.importProposal.field.procedure");
     default:
@@ -3508,6 +3562,10 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (changed.has("state")) return t("server.audit.actionOf.102");
       break;
     case "work_order":
+      if (row.action === "remove" && row.source === "Import")
+        return t("server.audit.importUndo.removed");
+      if (row.action === "update" && changed.has("undone_at"))
+        return undoneAction(after.undone_at);
       if (row.action === "update" && changed.has("readiness"))
         return readinessAction(before.readiness, after.readiness);
       if (row.action === "update" && changed.has("parts_kit_marked_ready"))
