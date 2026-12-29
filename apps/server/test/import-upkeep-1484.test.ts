@@ -21,6 +21,7 @@ import {
   idIn,
   importRunner,
   upload,
+  wideSheet,
   xlsx,
 } from "./import-runner.ts";
 import {
@@ -324,6 +325,130 @@ it("a row that holds an asset, its meter and its PM links them without repeating
     const made = await row("pm", ids[pm] ?? "");
     assert.deepEqual([made.meter_id, made.asset_id], [ids[meter], ids[asset]]);
   }
+});
+
+/** The spare parts of the wide sheet, with the stock each opened with. */
+const sealStock = async () =>
+  (
+    await h.pool.query(
+      `SELECT b.on_hand::float AS on_hand, c.stock_value::float AS value
+       FROM part p
+       JOIN part_bin b ON b.part_id = p.id AND b.deleted_at IS NULL
+       JOIN part_site_cost c ON c.part_id = p.id AND c.deleted_at IS NULL
+       WHERE p.site_id = $1 AND p.name = 'Coil seal' AND p.deleted_at IS NULL
+       ORDER BY b.on_hand DESC`,
+      [site],
+    )
+  ).rows.map((r) => [r.on_hand, r.value]);
+const rowsMade = ({ outcomes }: ImportPreview | ImportReport) =>
+  outcomes.map((o) => [o.kind, o.name, o.parent, o.rows, o.result]);
+const MACHINES = [
+  ["location", "Bay 2", null, [2, 3, 4], "new"],
+  ["asset", "Press", null, [2, 3], "new"],
+  ["asset", "Lathe", null, [4], "new"],
+];
+const UPKEEP = [
+  ["meter", "Strokes", "Press", [2, 3], "new"],
+  ["meter", "Strokes", "Lathe", [4], "new"],
+  ["pm", "Grease", "Press", [2, 3], "new"],
+  ["pm", "Grease", "Lathe", [4], "new"],
+];
+
+for (const { what, id, spares, stock } of [
+  {
+    what: "unnumbered parts of one name stay apart",
+    id: null,
+    spares: [[2], [3], [4]],
+    stock: [
+      [8, 20],
+      [8, 20],
+      [3, 12],
+    ],
+  },
+  {
+    what: "part rows of one old number are one part",
+    id: "Old",
+    spares: [[2, 3], [4]],
+    stock: [
+      [8, 20],
+      [3, 12],
+    ],
+  },
+] as const)
+  it(`in a sheet of machines, stock, meters and PMs, ${what}, and one undo takes it all back`, async () => {
+    const storeroom_id = await make("storeroom", { name: "Main store" });
+    await make("storeroom_bin", { storeroom_id, name: "A-01" });
+    const sheet = wideSheet(id);
+    const expected = [
+      ...MACHINES,
+      ...spares.map((rows) => ["part", "Coil seal", null, [...rows], "new"]),
+      ...UPKEEP,
+    ];
+    assert.deepEqual(rowsMade(await imports.preview(sheet)), expected);
+    const report = await imports.load(sheet);
+    assert.deepEqual(rowsMade(report), expected);
+    assert.deepEqual(await sealStock(), stock);
+    const upkeep = await h.pool.query(
+      `SELECT a.name, m.kind, m.unit, p.meter_interval::float AS per,
+              m.asset_id = p.asset_id AS linked, p.switched_off,
+              p.switched_off_reason AS why
+       FROM pm p JOIN meter m ON m.id = p.meter_id JOIN asset a ON a.id = p.asset_id
+       WHERE p.site_id = $1 ORDER BY a.name DESC`,
+      [site],
+    );
+    const made = {
+      kind: "counter",
+      unit: "strokes",
+      linked: true,
+      switched_off: true,
+      why: "import",
+    };
+    assert.deepEqual(upkeep.rows, [
+      { ...made, name: "Press", per: 250 },
+      { ...made, name: "Lathe", per: 500 },
+    ]);
+    const orders = await h.pool.query(
+      "SELECT 1 FROM work_order WHERE site_id = $1",
+      [site],
+    );
+    assert.equal(orders.rowCount, 0);
+
+    const undo = await imports.look(report.id);
+    assert.ok(undo.state === "ready", JSON.stringify(undo));
+    assert.equal(undo.removed, expected.length);
+    await imports.undo(report.id);
+    assert.deepEqual(await sealStock(), []);
+    // The same sheet comes in again as new.
+    assert.deepEqual(rowsMade(await imports.load(sheet)), expected);
+    assert.deepEqual(await sealStock(), stock);
+  });
+
+it("a numbered sheet of every kind refreshes its machine and books no stock twice, and its undo puts only that back", async () => {
+  const storeroom_id = await make("storeroom", { name: "Main store" });
+  await make("storeroom_bin", { storeroom_id, name: "A-01" });
+  const first = await imports.load(wideSheet("Old", true));
+  const stock = [
+    [8, 20],
+    [3, 12],
+  ];
+  assert.deepEqual(await sealStock(), stock);
+  const again = await imports.load(
+    saidFrom(wideSheet("Old", true, "Press 2"), first),
+  );
+  assert.deepEqual(
+    again.outcomes
+      .filter((o) => o.result !== "no_change")
+      .map((o) => [o.kind, o.source_id, o.result]),
+    [["asset", "N1", "refreshed"]],
+  );
+  assert.deepEqual(await sealStock(), stock);
+  const press = idIn(first, "N1", "asset");
+  assert.equal((await row("asset", press)).name, "Press 2");
+  await imports.undo(again.id);
+  assert.equal((await row("asset", press)).name, "Press");
+  assert.deepEqual(await sealStock(), stock);
+  await imports.undo(first.id);
+  assert.deepEqual(await sealStock(), []);
 });
 
 it("a sheet whose rows name their kind brings in assets, meters and PMs together", async () => {

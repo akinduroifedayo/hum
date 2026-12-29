@@ -152,6 +152,70 @@ export function upload(table: Table, ...kinds: Mapped[]) {
 }
 export type Upload = ReturnType<typeof upload>;
 
+/**
+ * A sheet whose every row holds a place, a machine, a stock line, a meter and
+ * a PM. Two machines share a meter name and a PM name. `part` is the column
+ * that numbers the parts, if any.
+ */
+export const wideSheet = (
+  part: "Old" | null,
+  /** Whether every other kind is numbered too, as a refresh needs. */
+  numbered = false,
+  press = "Press",
+) =>
+  upload(
+    csv("wide.csv", [
+      // biome-ignore format: one line a row
+      ["Old", "No", "Machine", "Count", "Cost", "Reads", "Per", "Place", "Spare", "Each", "Room", "Bin", "Dial", "Unit", "Job"],
+      ...[
+        ["P1", "N1", press, "8", "2.5", "90", "250"],
+        ["P1", "N1", press, "8", "2.5", "90", "250"],
+        ["P2", "N2", "Lathe", "3", "4", "10", "500"],
+      ].map((row) => [
+        ...row,
+        // biome-ignore format: one line a row
+        ...["Bay 2", "Coil seal", "each", "Main store", "A-01", "Strokes", "strokes", "Grease"],
+      ]),
+    ]),
+    {
+      kind: "location",
+      heads: { Place: "name" },
+      id: numbered ? "Place" : null,
+    },
+    {
+      kind: "asset",
+      heads: { Machine: "name", Place: "location" },
+      id: numbered ? "No" : null,
+    },
+    {
+      kind: "part",
+      heads: {
+        Spare: "name",
+        Each: "stock_unit",
+        Room: "storeroom",
+        Bin: "bin",
+        Count: "quantity",
+        Cost: "unit_cost",
+      },
+      id: part,
+    },
+    {
+      kind: "meter",
+      heads: { Dial: "name", Unit: "unit", Reads: "latest_reading" },
+      meter_kind: "counter",
+      id: numbered ? "No" : null,
+    },
+    {
+      kind: "pm",
+      heads: {
+        Job: "title",
+        Per: "meter_interval",
+        Reads: "last_done_reading",
+      },
+      id: numbered ? "No" : null,
+    },
+  );
+
 export interface Answered {
   status: number;
   body: unknown;

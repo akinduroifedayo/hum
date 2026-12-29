@@ -22,6 +22,7 @@ import { runPmSweep } from "../src/pms.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { objectOf } from "./answers.ts";
+import { wideSheet } from "./import-runner.ts";
 import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import { exported, server } from "./restore-fixture.ts";
 import { importsAt, startImports } from "./restore-imports.ts";
@@ -1032,4 +1033,58 @@ test("an export from before PM imports restores, and takes one afterwards (#1484
     ).rowCount,
     0,
   );
+});
+
+test("unnumbered stock imported beside meters and PMs comes back row by row, with its PMs off (#1484)", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-wide-"));
+  const source = await database(t);
+  const { site, admin } = await startImports(source.app);
+  await withActor(source.app, admin, async (tx) => {
+    const { id: storeroom_id } = await createRecord(tx, "storeroom", {
+      site_id: site,
+      name: "Main store",
+    });
+    await createRecord(tx, "storeroom_bin", {
+      site_id: site,
+      storeroom_id,
+      name: "A-01",
+    });
+  });
+  const from = await importsAt(source.app, site);
+  const made = await from.send({ files: [wideSheet(null)] });
+  assert.deepEqual(
+    made.outcomes.filter((o) => o.kind === "part").map((o) => o.rows),
+    [[2], [3], [4]],
+  );
+  const stored = async (h: Db) =>
+    (
+      await h.app.query(
+        `SELECT (SELECT jsonb_agg(b.on_hand ORDER BY b.id) FROM part_bin b) AS stock,
+                (SELECT jsonb_agg(o ORDER BY o.id) FROM part_opening_balance o) AS opened,
+                (SELECT jsonb_agg(m ORDER BY m.id) FROM meter m) AS meters,
+                (SELECT jsonb_agg(p ORDER BY p.id) FROM pm p) AS pms`,
+      )
+    ).rows[0];
+  const before = await stored(source);
+  assert.deepEqual(
+    [before.opened, before.meters, before.pms].map((rows) => rows.length),
+    [3, 2, 2],
+  );
+  const back = await load(
+    t,
+    await exported(source.app, admin, join(dir, "wide.zip")),
+    admin,
+  );
+  assert.deepEqual(await stored(back), before);
+  for (const pm of before.pms)
+    assert.deepEqual(
+      [pm.switched_off, pm.switched_off_reason],
+      [true, "import"],
+    );
+  const on = await importsAt(back.app, site, password);
+  assert.deepEqual(await on.report(made.id), {
+    ...(await from.report(made.id)),
+    before_restore: true,
+  });
+  assert.deepEqual(await on.look(made.id), RESTORED);
 });

@@ -313,6 +313,8 @@ function identityOf(
   values: Values,
   rowAsset: string | undefined,
 ): string | null {
+  // A location or an asset repeats down a sheet; a part's row is its own stock.
+  if (kind === "part") return null;
   const name = values[importNameField[kind]];
   if (!name) return null;
   return kind === "meter" || kind === "pm"
