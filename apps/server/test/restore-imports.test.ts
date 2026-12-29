@@ -11,6 +11,7 @@ import {
   migrationsDir,
   withActor,
 } from "@hum/db";
+import { freshDatabase } from "@hum/db/testing";
 import {
   type ImportKind,
   type ImportReport,
@@ -1088,3 +1089,95 @@ test("unnumbered stock imported beside meters and PMs comes back row by row, wit
   });
   assert.deepEqual(await on.look(made.id), RESTORED);
 });
+
+for (const original of [false, true]) {
+  test(`restore a ZIP from ${original ? "part-only 0236" : "before 0236"} and refresh a part (#1506)`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), "hum-part-zip-"));
+    const part = "0236_import_part_refresh.sql";
+    for (const name of migrationFiles()) {
+      if (name !== part)
+        await copyFile(join(migrationsDir, name), join(dir, name));
+      else if (original)
+        await copyFile(
+          join(migrationsDir, "../test/fixtures/0236-part-only.sql"),
+          join(dir, name),
+        );
+    }
+    const source = await freshDatabase(dir);
+    t.after(source.close);
+    const { admin, site } = await startImports(source.appPool);
+    const bin = await withActor(source.appPool, admin, async (tx) => {
+      const room = await createRecord(tx, "storeroom", {
+        site_id: site,
+        name: "Store",
+      });
+      return createRecord(tx, "storeroom_bin", {
+        site_id: site,
+        storeroom_id: room.id,
+        name: "A",
+      });
+    });
+    const parts = (row: string, continues?: string) => ({
+      files: [
+        {
+          file_name: "parts.csv",
+          file: Buffer.from(`ID,Name,Quantity,Cost\n${row}\n`).toString(
+            "base64",
+          ),
+          sources: [
+            {
+              sheet: null,
+              header_row: 1,
+              mappings: [
+                {
+                  kind: "part",
+                  identify: 0,
+                  columns: [null, "name", "quantity", "unit_cost"],
+                  stock_unit: "each",
+                },
+              ],
+              bins: [{ storeroom: "", bin: "", target: { id: bin.id } }],
+              ...(continues && { continues, continues_file: "parts.csv" }),
+            },
+          ],
+        },
+      ],
+    });
+    const api = await importsAt(source.appPool, site);
+    const first = await api.send(parts("P1,Seal,8,2.50"));
+    const id = first.outcomes[0]?.record_id;
+    assert.ok(id);
+    const prior = original
+      ? await api.send(parts("P1,Ring,80,9", first.id))
+      : null;
+    const receipts = async (pool: typeof source.pool) =>
+      (
+        await pool.query(
+          "SELECT to_jsonb(r) - 'sync_txid' AS receipt FROM import_batch_refresh r WHERE record_id=$1",
+          [id],
+        )
+      ).rows;
+    const before = await receipts(source.pool);
+    assert.equal(before.length, original ? 1 : 0);
+    const check = await exported(source.pool, admin, join(dir, "parts.zip"));
+    assert.equal(check.manifest.hum.migrations.includes(part), original);
+    const target = await load(t, check, admin);
+    assert.deepEqual(await receipts(target.app), before);
+    const restored = await importsAt(target.app, site, password);
+    if (prior) assert.deepEqual(await restored.look(prior.id), RESTORED);
+    const later = await restored.send(parts("P1,Gasket,40,7", first.id));
+    assert.equal(later.counts.refreshed, 1);
+    assert.equal(later.outcomes[0]?.record_id, id);
+    assert.equal((await restored.undo(later.id)).refreshes?.restored, 1);
+    assert.deepEqual(
+      (
+        await target.app.query(
+          `SELECT p.name,c.on_hand::float AS qty,c.average_cost::float AS cost,c.stock_value::float AS value
+       FROM part p JOIN part_site_cost c ON c.part_id=p.id WHERE p.id=$1`,
+          [id],
+        )
+      ).rows,
+      [{ name: original ? "Ring" : "Seal", qty: 8, cost: 2.5, value: 20 }],
+    );
+  });
+}
