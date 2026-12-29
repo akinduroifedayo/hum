@@ -386,6 +386,12 @@ describe("why a record stays or changes", () => {
     const grid = renderToStaticMarkup(
       one(page.tree(), "RecordGrid") as unknown as ReactElement,
     );
+    const comparison = one(page.tree(), "RecordGrid").props.columns[1].cell(0);
+    const view = one(comparison, "QuickView");
+    assert.equal(
+      text(view.props.children()).trim(),
+      importReason(EDITED, "asset"),
+    );
     assert.match(grid, /title="Priya Nair edited it in Hum[^"]*in the file\."/);
   });
 
