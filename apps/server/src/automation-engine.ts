@@ -15,7 +15,8 @@ import { emitEvent, type Json } from "./events.ts";
 /**
  * Runs automation rules (#1494, Automation rules 5 to 7, 9 and 10): each
  * committed event runs every rule that was on for it, still is and matches it,
- * once, in list order, as the rule was when the event was written. The runs,
+ * once, in list order, as the rule was when the event was written. One this
+ * Hum can't read is skipped and logged, and never holds up the event. The runs,
  * what their actions write and the event's mark are one transaction, so a
  * failure leaves none of them and the event is tried again.
  */
@@ -114,6 +115,13 @@ async function runRules(
   const tx: ActorTx = { actor: SYSTEM_AUTOMATION, client };
   await client.query("SELECT set_config('hum.actor', $1, true)", [tx.actor]);
   for (const rule of rules) {
+    if (rule.conditions === null) {
+      // Trying again wouldn't make it read, so the event goes on without it.
+      console.error(
+        `${AUTOMATION_READER} skipped rule ${rule.id} for event ${event.id}: ${rule.unreadable} does not read`,
+      );
+      continue;
+    }
     if (matchesRule(rule.conditions, facts) !== true) continue;
     await setAuditContext(tx, {
       source: {

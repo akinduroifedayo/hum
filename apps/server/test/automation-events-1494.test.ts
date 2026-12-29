@@ -501,6 +501,26 @@ test("a program's key isn't shown a rule that starts from an approval, nor its r
   );
 });
 
+test("a program's key isn't told of a rule Hum can't read that starts from an approval", async () => {
+  const hidden = await switchedOn("approval_approved");
+  const named = await switchedOn("meter_reading_confirmed");
+  await writeAs(id("Planner"), async (tx) => {
+    for (const rule of [hidden, named])
+      await updateRecord(tx, "automation_rule", rule, {
+        actions: JSON.stringify([{ kind: "from_a_newer_hum" }]),
+      });
+  });
+  const unavailable = async (who: Parameters<typeof ask>[0]) =>
+    parseAutomationRules(
+      (await good(ask(who, "GET", root()))).body,
+    ).unavailable?.map((rule) => rule.id);
+  assert.deepEqual(await unavailable(byKey()), [named]);
+  assert.deepEqual(
+    (await unavailable("Planner"))?.sort(),
+    [hidden, named].sort(),
+  );
+});
+
 /**
  * The events a rule can't start from yet, each with why. A new event joins
  * `ruleEventConditions` or this list.

@@ -58,3 +58,22 @@ By hand, use the network panel of the browser’s developer tools: block the req
 ## Gotchas
 
 `Switch on` and `Resume` wait for the preview. Step 4 needs 100 breakdowns first; raise them with `POST /api/sites/:siteId/work-orders` from Priya's signed-in page and say so in the verdict. After Hum pauses a rule for this, its count starts again from none. Pausing and resuming it yourself doesn’t reset the count. `Find by code or name` in the audit trail finds no rule by its name; `GET /api/sites/:siteId/audit?record=<rule id>` gives one rule’s history. The notifications badge catches up with a removal at its next refresh.
+
+## Unreadable rule on web (#1504)
+
+Use a fresh local automation fixture. Before opening the list, simulate a rule from a newer Hum in that fixture only. Run this against its receipt’s database with psql.
+
+```sql
+BEGIN;
+SET LOCAL hum.actor = 'system:fixture';
+UPDATE automation_rule SET actions = '[{"kind":"future"}]' WHERE position = 2;
+COMMIT;
+```
+
+As Priya, open Automation rules. At wide and narrow widths in light and dark, check that the long second name wraps above `Hum can’t read this rule`. Its only control is More with just Remove. Compare the list response with the page. Before a restore, the unavailable row carries only id, name, position and version. Check that the adjacent rules still open.
+
+With the keyboard, choose Remove and press Escape. Focus returns to that row’s More. Repeat and confirm Remove rule. The next rule takes its place and its More gets focus. Reload to verify the removal. As Ada Admin, check the Audit trail for Priya’s removal by action and actor. The entry belongs to the site. Priya cannot read the trail (403). Dana still has no Automation rules page.
+
+For the pause link, use the same fixture SQL with `WHERE name = 'Wash Yard changes'`. As Priya, open the pause from Notifications with Enter at 390px and enlarged text. The rule’s More comes into view with focus. Escape from its menu returns there. If someone removed it before the link opened, the list explains that it is gone. Dana cannot open the rule.
+
+After the restore step above, confirm that the unavailable row includes `restored_on` with the same site date as the other restored rules, or null if the date is unavailable. Check that the notice stays above the list even when every remaining restored rule is unreadable. Remove the last one and check that the notice goes away.

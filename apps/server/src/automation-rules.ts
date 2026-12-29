@@ -12,6 +12,7 @@ import { t as sessionText } from "@hum/i18n/session";
 import {
   type AutomationRule,
   type AutomationRuleChoices,
+  type AutomationRuleField,
   type AutomationRuleInput,
   type AutomationRuleRun,
   type AutomationRuleRuns,
@@ -29,6 +30,7 @@ import {
   ruleRefs,
   siteToday,
   siteWeekBounds,
+  type UnavailableRule,
   type WorkType,
   weekStartOf,
 } from "@hum/session";
@@ -60,6 +62,8 @@ const STATE_FIELDS = ["state", "state_seq"] as const;
 
 interface Stored {
   id: string;
+  name: string;
+  event: string;
   site_id: string;
   version: number;
   field_versions: Record<string, number>;
@@ -79,16 +83,8 @@ interface Stored {
 }
 type Row = Stored & AutomationRuleInput;
 
-/** A rule's own fields, from its row or from an audit entry of it. */
-function inputOf(id: string, value: unknown): AutomationRuleInput {
-  const read = readAutomationRuleInput(value);
-  if ("field" in read)
-    throw new Error(`automation_rule ${id} ${read.field} does not read`);
-  return read.rule;
-}
-
-/** The site's rules in the order they run. */
-async function rowsOf(db: Db, site: string): Promise<Row[]> {
+/** The site's rules in the order they run, with what each does still unread. */
+async function storedOf(db: Db, site: string): Promise<Stored[]> {
   const { rows } = await db.query<Stored>(
     `SELECT r.id, r.site_id, r.version, r.field_versions, r.position, r.name, r.event,
             r.conditions, r.actions, r.author_id, author.name AS author_name,
@@ -106,10 +102,10 @@ async function rowsOf(db: Db, site: string): Promise<Row[]> {
      ORDER BY r.position`,
     [site, ruleBuilderRoles],
   );
-  return rows.map((row) => ({ ...row, ...inputOf(row.id, row) }));
+  return rows;
 }
 
-function stateOf(row: Row): AutomationRuleState {
+function stateOf(row: Stored): AutomationRuleState {
   if (!row.set_here) return { kind: "restored", at: null };
   const at = row.state_at?.toISOString() ?? "";
   const by = row.state_by_name ?? "";
@@ -259,27 +255,44 @@ async function restoredOn(db: Db, timeZone: string): Promise<string | null> {
 async function viewOf(
   db: Db,
   site: string,
-): Promise<{ rules: AutomationRule[] }> {
-  const rows = await rowsOf(db, site);
+  shows: (row: Stored) => boolean = () => true,
+): Promise<AutomationRulesView> {
+  const rows: Row[] = [];
+  const unavailable: UnavailableRule[] = [];
+  const storedRows = (await storedOf(db, site)).filter(shows);
   const { rows: zones } = await db.query<{ time_zone: string }>(
     "SELECT time_zone FROM site WHERE id = $1",
     [site],
   );
   const timeZone = zones[0]?.time_zone ?? "UTC";
+  const restored = storedRows.some((row) => !row.set_here)
+    ? await restoredOn(db, timeZone)
+    : null;
+  for (const stored of storedRows) {
+    const read = readAutomationRuleInput(stored);
+    if ("field" in read) {
+      const { id, version, name, position } = stored;
+      unavailable.push({
+        ...(!stored.set_here ? { restored_on: restored } : {}),
+        id,
+        version,
+        position,
+        name: name.replace(/[\p{Cc}\p{Cs}]/gu, "�"),
+      });
+    } else rows.push({ ...stored, ...read.rule });
+  }
   const runs = await runsOf(
     db,
     rows.map((row) => row.id),
     timeZone,
   );
-  const restored = rows.some((row) => !row.set_here)
-    ? await restoredOn(db, timeZone)
-    : null;
   const things = await thingsAt(
     db,
     site,
     rows.flatMap((row) => ruleRefs(row).map((ref) => ref.id)),
   );
   return {
+    ...(unavailable.length ? { unavailable } : {}),
     rules: rows.map((row) => {
       const named = ruleRefs(row);
       const state = stateOf(row);
@@ -402,7 +415,7 @@ async function refusedField(
 /** Who last changed any of `fields`, when that was after `version`. */
 async function changedSince(
   db: Db,
-  row: Row,
+  row: Stored,
   fields: readonly string[],
   version: number,
 ): Promise<AutomationRulesError | null> {
@@ -454,7 +467,7 @@ async function hereAndNow(db: Db): Promise<{ seq: string; at: Date }> {
 }
 
 /** Gives each rule its place in `order`, from 1. */
-async function place(tx: ActorTx, order: readonly Row[]): Promise<void> {
+async function place(tx: ActorTx, order: readonly Stored[]): Promise<void> {
   for (const [index, { id, position }] of order.entries())
     if (position !== index + 1)
       await updateRecord(tx, "automation_rule", id, { position: index + 1 });
@@ -494,49 +507,49 @@ export interface RunnableRule extends AutomationRuleInput {
   switch_id: string;
 }
 
-/**
- * The site's rules that may run now, in list order. Read when an event is
- * processed, so a pause or a new order made since it arrived applies.
- */
-export async function runnableRules(
-  db: Db,
-  site: string,
-): Promise<RunnableRule[]> {
-  return (await rowsOf(db, site)).flatMap((row) =>
-    stateOf(row).kind === "on" && row.switch_id
-      ? [
-          {
-            id: row.id,
-            site_id: row.site_id,
-            version: row.version,
-            name: row.name,
-            event: row.event,
-            conditions: row.conditions,
-            actions: row.actions,
-            author_id: row.author_id,
-            switch_id: row.switch_id,
-          },
-        ]
-      : [],
-  );
+/** A rule that was on for an event and that this Hum can't read, such as one a newer Hum saved. */
+export interface UnreadableRule
+  extends Pick<
+    RunnableRule,
+    "id" | "site_id" | "version" | "author_id" | "switch_id"
+  > {
+  conditions: null;
+  /** The first field that doesn't read. */
+  unreadable: AutomationRuleField;
 }
 
 /**
  * The rules that may run now and were on for an event that holds `on`
  * (`rules_on`), in list order. Each is as it was for that event: one edited
  * since keeps its old event, conditions, actions and version, from the audit
- * trail. `state_seq` is new at each switch-on, so one paused since isn't here,
- * even when it is on again.
+ * trail, and only that decides whether it reads. `state_seq` is new at each
+ * switch-on, so one paused since isn't here, even when it is on again.
  */
 export async function rulesOnFor(
   db: Db,
   site: string,
   on: readonly string[],
-): Promise<RunnableRule[]> {
-  const rules = await runnableRules(db, site);
+): Promise<(RunnableRule | UnreadableRule)[]> {
+  const rules = (await storedOf(db, site)).flatMap((row) =>
+    stateOf(row).kind === "on" && row.switch_id
+      ? [{ ...row, switch_id: row.switch_id }]
+      : [],
+  );
+  const asItWas = (
+    { id, site_id, name, author_id, switch_id }: (typeof rules)[number],
+    was: { version: number },
+  ): RunnableRule | UnreadableRule => {
+    const rule = { id, site_id, version: was.version, author_id, switch_id };
+    const read = readAutomationRuleInput(was);
+    return "field" in read
+      ? { ...rule, conditions: null, unreadable: read.field }
+      : { ...rule, ...read.rule, name };
+  };
   const known = new Set(rules.map((rule) => rule.switch_id));
   if (on.every((id) => known.has(id)))
-    return rules.filter((rule) => on.includes(rule.switch_id));
+    return rules
+      .filter((rule) => on.includes(rule.switch_id))
+      .map((rule) => asItWas(rule, rule));
   const { rows } = await db.query<{ id: string; was: { version: number } }>(
     `SELECT DISTINCT ON (r.id) r.id, e.after_value AS was
      FROM automation_rule r
@@ -549,9 +562,7 @@ export async function rulesOnFor(
   );
   return rules.flatMap((rule) => {
     const was = rows.find((row) => row.id === rule.id)?.was;
-    if (!was) return [];
-    const { event, conditions, actions } = inputOf(rule.id, was);
-    return [{ ...rule, event, conditions, actions, version: was.version }];
+    return was ? [asItWas(rule, was)] : [];
   });
 }
 
@@ -567,7 +578,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
     site: string,
     apply: (
       tx: ActorTx,
-      rules: Row[],
+      rules: Stored[],
       held: HeldRoles,
     ) => Promise<AutomationRulesError | undefined>,
   ): Promise<Answer> =>
@@ -585,7 +596,7 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
       await setAuditContext(tx, { role });
       const refused = await apply(
         tx,
-        await rowsOf(tx.client, site),
+        await storedOf(tx.client, site),
         access.held,
       );
       return refused ?? viewOf(tx.client, site);
@@ -603,18 +614,24 @@ export function createAutomationRulesService({ pool }: { pool: Pool }) {
   ) =>
     change(actor, site, async (tx, rules, held) => {
       const rule = rules.find((r) => r.id === id);
-      return rule ? apply(tx, rule, held) : NOT_FOUND;
+      if (!rule) return NOT_FOUND;
+      const read = readAutomationRuleInput(rule);
+      if ("field" in read) return NOT_FOUND;
+      return apply(tx, { ...rule, ...read.rule }, held);
     });
 
   return {
     async list(actor: string, site: string): Promise<Answer> {
       const access = await ruleAccess(pool, actor, site);
       if ("error" in access) return access;
-      const view = await viewOf(pool, site);
-      return access.builds
-        ? { ...view, choices: await choicesAt(pool, site) }
-        : // No answer to a program's key names an approval's event.
-          { rules: view.rules.filter((rule) => !isApprovalKind(rule.event)) };
+      if (access.builds)
+        return {
+          ...(await viewOf(pool, site)),
+          choices: await choicesAt(pool, site),
+        };
+      // No answer to a program's key names an approval's event, or a rule that
+      // starts from one, whether or not Hum can read it.
+      return viewOf(pool, site, (rule) => !isApprovalKind(rule.event));
     },
 
     /** What an event and conditions would have matched, saved or not (rule 8). */

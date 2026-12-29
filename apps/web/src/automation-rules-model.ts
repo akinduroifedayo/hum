@@ -29,6 +29,7 @@ import {
   siteDay,
   siteDayTime,
   siteStepTime,
+  type UnavailableRule,
   urgencies,
   urgencyLabels,
   workTypeLabels,
@@ -440,14 +441,23 @@ export function stateText(
 }
 
 /** What stands above the list until the last rule a restore switched off is on or removed. */
-export function restoredText(rules: readonly AutomationRule[]): string | null {
-  for (const { state } of rules)
-    if (state.kind === "restored")
-      return state.at
-        ? t("web.automationRules.restoredOn", {
-            day: intervalDay(state.at, { year: false }),
-          })
-        : t("web.automationRules.restored");
+export function restoredText(
+  rules: readonly (AutomationRule | UnavailableRule)[],
+): string | null {
+  for (const rule of rules) {
+    const at =
+      "position" in rule
+        ? rule.restored_on
+        : rule.state.kind === "restored"
+          ? rule.state.at
+          : undefined;
+    if (at === undefined) continue;
+    return at
+      ? t("web.automationRules.restoredOn", {
+          day: intervalDay(at, { year: false }),
+        })
+      : t("web.automationRules.restored");
+  }
   return null;
 }
 
@@ -477,8 +487,8 @@ export function quietText(
 
 /** The rule that takes the removed one's place, or the last; null when none is left. */
 export function afterRemoved(
-  was: readonly AutomationRule[],
-  now: readonly AutomationRule[],
+  was: readonly Pick<AutomationRule, "id">[],
+  now: readonly Pick<AutomationRule, "id">[],
   id: string,
 ): string | null {
   const place = was.findIndex((rule) => rule.id === id);
@@ -633,8 +643,16 @@ export function latestView(
   return { ...now, choices: now.choices ?? was?.choices };
 }
 
+/** Insert unreadable rows at their original places for movement and focus. */
+export function listedRules(view: AutomationRulesView | null) {
+  const rows: (AutomationRule | UnavailableRule)[] = [...(view?.rules ?? [])];
+  for (const row of view?.unavailable ?? [])
+    rows.splice(row.position - 1, 0, row);
+  return rows;
+}
+
 export function movedTo(
-  rules: readonly AutomationRule[],
+  rules: readonly Pick<AutomationRule, "id">[],
   id: string,
   index: number,
 ): { from: string[]; to: string[] } {

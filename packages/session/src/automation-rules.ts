@@ -192,7 +192,19 @@ export interface AutomationRule extends AutomationRuleInput {
   };
 }
 
+export interface UnavailableRule {
+  /** Present only while off since this restore. Null when its date is unknown. */
+  restored_on?: string | null;
+  id: string;
+  version: number;
+  name: string;
+  /** One-based place in the full list. */
+  position: number;
+}
+
 export interface AutomationRulesView {
+  /** In position order, omitted when all rules read. */
+  unavailable?: UnavailableRule[];
   /** In the order they run. */
   rules: AutomationRule[];
   /** With the list, for someone who may build rules. */
@@ -473,11 +485,25 @@ function parseRule(value: unknown): AutomationRule {
 export function parseAutomationRules(body: unknown): AutomationRulesView {
   const view = object(body, "automation_rules");
   const rules = list(view.rules, "rules").map(parseRule);
-  if (view.choices === undefined) return { rules };
+  const result: AutomationRulesView = { rules };
+  if (view.unavailable !== undefined)
+    result.unavailable = list(view.unavailable, "unavailable").map((value) => {
+      const row = object(value, "unavailable");
+      return {
+        id: str(row.id, "id"),
+        name: str(row.name, "name"),
+        version: amount(row.version, "version"),
+        position: amount(row.position, "position"),
+        ...(row.restored_on === undefined
+          ? {}
+          : { restored_on: strOrNull(row.restored_on, "restored_on") }),
+      };
+    });
+  if (view.choices === undefined) return result;
   const choices = object(view.choices, "choices");
   const of = (kind: RuleRefKind) => list(choices[kind], kind).map(parseChoice);
   return {
-    rules,
+    ...result,
     choices: {
       sub_type: of("sub_type"),
       asset: of("asset"),

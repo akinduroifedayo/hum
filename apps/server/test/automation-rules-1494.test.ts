@@ -21,7 +21,7 @@ import {
 } from "@hum/session";
 import {
   createAutomationRulesService,
-  runnableRules,
+  rulesOnFor,
 } from "../src/automation-rules.ts";
 import { asSystem } from "../src/close-out.ts";
 import { emitEvent } from "../src/events.ts";
@@ -66,6 +66,16 @@ const make = (
   values: Record<string, unknown>,
   actor = h.admin,
 ) => as(actor, async (tx) => (await createRecord(tx, table, values)).id);
+
+/** The rules here that would run for an event every one of them was ever on for. */
+async function runnable(site: string) {
+  const { rows } = await h.pool.query<{ on: string[] }>(
+    `SELECT coalesce(array_agg(switch_id) FILTER (WHERE switch_id IS NOT NULL), '{}') AS on
+     FROM automation_rule WHERE site_id = $1`,
+    [site],
+  );
+  return rulesOnFor(h.appPool, site, rows[0]?.on ?? []);
+}
 
 const source = (
   kind: NamedSource["kind"],
@@ -507,7 +517,7 @@ test("switching on needs a preview of the conditions as they are now", async () 
   assert.equal((await ruleAt(at.site, id)).needs_preview, false);
   await view(resume());
   const running = await ruleAt(at.site, id);
-  const point = (await runnableRules(h.appPool, at.site))[0]?.switch_id;
+  const point = (await runnable(at.site))[0]?.switch_id;
   await view(
     rules.edit(manager, at.site, id, {
       ...breakdown({ name: "Renamed" }),
@@ -518,7 +528,7 @@ test("switching on needs a preview of the conditions as they are now", async () 
   assert.equal(edited.state.kind, "on", "an edit keeps it on");
   assert.equal(edited.author.id, planner);
   assert.ok(point);
-  const next = (await runnableRules(h.appPool, at.site))[0]?.switch_id;
+  const next = (await runnable(at.site))[0]?.switch_id;
   assert.ok(next && next !== point, "events from before keep the old rule");
   await pause();
   assert.equal((await ruleAt(at.site, id)).needs_preview, true);
@@ -557,7 +567,7 @@ test("the six states are stored, listed and switched on by their own rules", asy
     [true, true, false, true, true, true],
   );
   assert.deepEqual(
-    (await runnableRules(h.appPool, at.site)).map((r) => r.id),
+    (await runnable(at.site)).map((r) => r.id),
     [ids[1]],
   );
   for (const [index, rule] of listed.entries()) {
@@ -581,7 +591,7 @@ test("the six states are stored, listed and switched on by their own rules", asy
     await view(on(planner, { preview_key }));
   }
   assert.deepEqual(
-    (await runnableRules(h.appPool, at.site)).map((r) => r.id),
+    (await runnable(at.site)).map((r) => r.id),
     ids,
   );
 });
@@ -597,7 +607,7 @@ test("a new install identity turns every rule off, and an Admin switches them on
   try {
     for (const id of [first, second])
       assert.deepEqual(await stateAt(at.site, id), off);
-    assert.deepEqual(await runnableRules(h.appPool, at.site), []);
+    assert.deepEqual(await runnable(at.site), []);
     const shown = await ruleAt(at.site, first);
     await view(
       rules.edit(planner, at.site, first, { ...shown, name: "Renamed" }),
@@ -816,7 +826,7 @@ test("a rule whose author can't build is never on, and whoever resumes it become
     reason: "author_gone",
     at: null,
   });
-  assert.deepEqual(await runnableRules(h.appPool, at.site), []);
+  assert.deepEqual(await runnable(at.site), []);
   const { version } = await ruleAt(at.site, id);
   assert.deepEqual(await rules.switchOn(planner, at.site, id, { version }), {
     error: "preview_needed",
