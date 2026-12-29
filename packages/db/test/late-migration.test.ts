@@ -16,7 +16,7 @@ const AUTOMATION = [
   "0190_automation_rule_runs.sql",
   "0193_automation_rule_state_seq.sql",
   "0205_automation_reader.sql",
-  "0225_automation_rule_events.sql",
+  "0229_automation_rule_events.sql",
 ];
 
 /** Everything migrations make, by name and text, and who may use it. */
@@ -179,7 +179,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
-    "0225_automation_rule_events.sql",
+    "0229_automation_rule_events.sql",
   ],
 };
 

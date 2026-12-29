@@ -63,6 +63,8 @@ const STATE_FIELDS = ["state", "state_seq"] as const;
 interface Stored {
   id: string;
   name: string;
+  /** As stored: maybe one this Hum doesn't know. */
+  event: string;
   site_id: string;
   version: number;
   field_versions: Record<string, number>;
