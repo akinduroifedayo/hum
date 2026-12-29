@@ -247,9 +247,12 @@ function typeDecisions(
       covers(word) === 0
     )
       return [];
-    // A rule for the same words answers it too, however the person got there.
+    // A rule that says the same accepts it, however the person got there.
     const rules = mapping.types?.rules ?? [];
     const rule =
+      rules.find(
+        (r) => ruleWords(r.contains) === word && starters.get(r.type) === type,
+      ) ??
       rules.find((r) => r.proposed === word) ??
       rules.find((r) => !r.proposed && ruleWords(r.contains) === word);
     return {
