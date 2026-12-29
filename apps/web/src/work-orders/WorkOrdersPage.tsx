@@ -164,7 +164,7 @@ import {
   QuietLine,
   TryAgain,
 } from "../shell/States.tsx";
-import type { ToastAction } from "../shell/Toast.tsx";
+import type { NotifyStaleProposal, ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
 import { similarScopeOf } from "../similar-fixes-model.ts";
 import { statesCopy } from "../states-copy.ts";
@@ -393,7 +393,7 @@ export interface WorkOrdersPageProps {
   documents?: DocumentsApi;
   /** Outside agents' waiting proposals, shown on the record (#572). */
   proposals?: AgentProposalsApi;
-  notifyStaleProposal?: (text: string) => void;
+  notifyStaleProposal?: NotifyStaleProposal;
   onProposalCountsChanged?: () => void;
   /** Ask Hum's checked draft, open in the create form until closed or saved (M5). */
   review?: { draft: AskDraft; saved: () => void; onClose: () => void };

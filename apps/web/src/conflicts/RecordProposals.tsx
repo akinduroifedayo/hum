@@ -23,14 +23,14 @@ import {
   type ProposalAct,
   type ProposalPick,
   refusalOf,
-  staleCommentConfirm,
+  staleCommentDecision,
   startUndo,
   undoLine,
   withDecided,
 } from "../agent-proposals-model.ts";
 import { writeSignal } from "../api-call.ts";
 import { LoadFailed } from "../shell/States.tsx";
-import type { ToastAction } from "../shell/Toast.tsx";
+import type { NotifyStaleProposal, ToastAction } from "../shell/Toast.tsx";
 import { type DecideAnswer, ProposalBlock } from "./ProposalBlock.tsx";
 import { UndoToast } from "./UndoToast.tsx";
 import { useProposalUndo } from "./useProposalUndo.ts";
@@ -59,7 +59,9 @@ export function RecordProposals({
   options,
   orders,
   notify,
-  notifyStale = notify,
+  notifyStale = (_id, text) => {
+    if (text) notify(text);
+  },
   onChanged,
   onCountsChanged,
   onOpenSource,
@@ -77,7 +79,7 @@ export function RecordProposals({
   options: WorkOrdersView | null;
   /** The site's work orders, when the page has them: a merge target's priority. */
   orders?: readonly Pick<WorkOrder, "id" | "priority">[] | undefined;
-  notifyStale?: ((text: string) => void) | undefined;
+  notifyStale?: NotifyStaleProposal | undefined;
   notify: (text: string, done?: boolean, action?: ToastAction) => void;
   /** The record's fields moved: read it again. */
   onChanged: () => void;
@@ -219,10 +221,12 @@ export function RecordProposals({
         : await api.reject(view.id, decision.reason, decision.seen);
     setBusy(false);
     if (!result.ok) {
-      const stale =
-        decision.kind === "confirm" && staleCommentConfirm(view, result.error);
+      const stale = staleCommentDecision(view, result.error, decision.kind);
       if (stale) {
-        notifyStale(lateLine(view, result.error));
+        const text = lateLine(view, result.error);
+        if (here.current && shown.current.some((p) => p.id === view.id))
+          setUnsaved({ id: view.id, text });
+        else notifyStale(view.id, text);
         if (here.current) {
           put(stale, view);
           reload();
@@ -241,6 +245,7 @@ export function RecordProposals({
     }
     put(result.value.proposal);
     onCountsChanged?.();
+    notifyStale(view.id, null);
     const made = madeRecord(result.value);
     const text = decisionToast(view, decision, made ?? undefined);
     if (decision.kind === "confirm" && makesRecord(view) && made) {
@@ -267,6 +272,7 @@ export function RecordProposals({
     const result = await api.undo(u.id);
     setBusy(false);
     if (result.ok) {
+      notifyStale(u.id, null);
       put(result.value.proposal);
       onCountsChanged?.();
     } else {

@@ -321,6 +321,7 @@ import { Rail } from "./Rail.tsx";
 import { EmptyView } from "./States.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 import {
+  staleProposalToast,
   Toast,
   type ToastAction,
   type ToastMessage,
@@ -3157,9 +3158,9 @@ export function Shell({
   // without displacing another viewer's toast.
   const currentVisit = useRef(visitKey);
   currentVisit.current = visitKey;
-  const notifyStaleProposal = (text: string) => {
-    if (currentVisit.current === visitKey)
-      notify(text, false, undefined, visitKey);
+  const notifyStaleProposal = (id: string, text: string | null) => {
+    if (currentVisit.current !== visitKey) return;
+    setToast((current) => staleProposalToast(current, visitKey, id, text));
   };
   const proposalsApi = mayReadProposals(session)
     ? workOrders?.proposals

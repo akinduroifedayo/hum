@@ -15,6 +15,8 @@ export interface ToastMessage {
   text: string;
   /** The person, site and roles this message and its action are for (`siteVisitKey`), when they are private. */
   access?: string;
+  /** Only a late refusal for this proposal can be retired by its retry. */
+  staleProposal?: string;
   /** Something finished (first run's set-up toast): shows the check. */
   done?: boolean;
   /** A cobalt action; the dismiss becomes `×`. */
@@ -29,6 +31,23 @@ export function toastFor(
   return message?.access === undefined || message.access === access
     ? message
     : null;
+}
+
+/** A null answer retires only this proposal's late warning, even when two
+ * proposals on the same record have identical words. */
+export type NotifyStaleProposal = (id: string, text: string | null) => void;
+
+export function staleProposalToast(
+  current: ToastMessage | null,
+  access: string,
+  staleProposal: string,
+  text: string | null,
+): ToastMessage | null {
+  if (text !== null)
+    return { id: (current?.id ?? 0) + 1, text, access, staleProposal };
+  return current?.access === access && current.staleProposal === staleProposal
+    ? null
+    : current;
 }
 
 const visibleMs = 4000;

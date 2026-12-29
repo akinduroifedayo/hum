@@ -50,7 +50,7 @@ import {
   refusalOf,
   roleText,
   rowTitle,
-  staleCommentConfirm,
+  staleCommentDecision,
   startUndo,
   stillHidden,
   trayRows,
@@ -67,7 +67,7 @@ import { ProgramBadge } from "../people/ProgramBadge.tsx";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
-import type { ToastAction } from "../shell/Toast.tsx";
+import type { NotifyStaleProposal, ToastAction } from "../shell/Toast.tsx";
 import type { IconId, Layout } from "../shell-model.ts";
 import { age } from "../triage-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
@@ -128,7 +128,9 @@ export function AgentProposalsInbox({
   online,
   segments,
   notify,
-  notifyStale = notify,
+  notifyStale = (_id, text) => {
+    if (text) notify(text);
+  },
   onOpenRecord,
   waiting,
   onCountsChanged,
@@ -143,7 +145,7 @@ export function AgentProposalsInbox({
   online: boolean;
   /** The tray's segmented control, shared with the other segments. */
   segments: ReactNode;
-  notifyStale?: ((text: string) => void) | undefined;
+  notifyStale?: NotifyStaleProposal | undefined;
   notify: (text: string, done?: boolean, action?: ToastAction) => void;
   onOpenRecord: (table: string, id: string) => void;
   /** The tab's count, polled apart from the queue. */
@@ -418,10 +420,11 @@ export function AgentProposalsInbox({
         : await api.reject(shown.id, decision.reason, decision.seen);
     setBusy(false);
     if (!result.ok) {
-      const stale =
-        decision.kind === "confirm" && staleCommentConfirm(shown, result.error);
+      const stale = staleCommentDecision(shown, result.error, decision.kind);
       if (stale) {
-        notifyStale(lateLine(shown, result.error));
+        const text = lateLine(shown, result.error);
+        if (openId.current === shown.id) setUnsaved({ id: shown.id, text });
+        else notifyStale(shown.id, text);
         // A newer read may already have overtaken the refusal.
         if (here.current) {
           if (openId.current === shown.id) {
@@ -445,9 +448,10 @@ export function AgentProposalsInbox({
         !rejectNeedsNewLook(result.error, decision.seen)
       )
         return "unsaved";
-      loadDetail(shown.id, true);
+      if (!stale) loadDetail(shown.id, true);
       return "look";
     }
+    notifyStale(shown.id, null);
     const made = madeRecord(result.value);
     const text = decisionToast(shown, decision, made ?? undefined);
     leave(shown.id);
@@ -470,6 +474,7 @@ export function AgentProposalsInbox({
     const result = await api.undo(u.id);
     setBusy(false);
     if (result.ok) {
+      notifyStale(u.id, null);
       setGone((was) => new Set([...was].filter((id) => id !== u.id)));
       setSelected(u.id);
       if (compact) setPushed(true);

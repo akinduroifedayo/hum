@@ -44,7 +44,7 @@ import {
   requestOn,
   returnedLine,
   rowTitle,
-  staleCommentConfirm,
+  staleCommentDecision,
   staleNote,
   stillHidden,
   tableKind,
@@ -1455,7 +1455,7 @@ describe("a program's comment on a work order (#1473)", () => {
   it("only reports a later decision on the same waiting comment or edit (#1525)", () => {
     const shown = { ...change, seen: { comment: 1, decision: 3 } };
     const changed = (over: Partial<AgentProposalView>) =>
-      staleCommentConfirm(shown, {
+      staleCommentDecision(shown, {
         error: "proposal_changed",
         proposal: { ...shown, seen: { comment: 1, decision: 5 }, ...over },
       });
@@ -1465,7 +1465,7 @@ describe("a program's comment on a work order (#1473)", () => {
     assert.equal(changed({ id: "another" }), null);
     assert.equal(changed({ site_id: "elsewhere" }), null);
     assert.equal(changed({ state: "closed" }), null);
-    assert.equal(staleCommentConfirm(shown, { error: "no_connection" }), null);
+    assert.equal(staleCommentDecision(shown, { error: "no_connection" }), null);
   });
 
   const typing = (

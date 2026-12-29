@@ -241,6 +241,13 @@ export function ProposalBlock({
   // A proposal nobody can reject any more has no reject form: the line under
   // it, which says who decided or who can, takes the form's place and focus.
   const over = mode.kind !== "decide" && mode.kind !== "offline";
+  const commentProblem = view.comment && problem;
+  // The inline warning can push the action (and its focus ring) below the fold.
+  const actions = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (commentProblem && !rejecting)
+      actions.current?.scrollIntoView({ block: "center" });
+  }, [commentProblem, rejecting]);
   const lineRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!rejecting || !over) return;
@@ -698,7 +705,7 @@ export function ProposalBlock({
         text={(rejecting && !over) || mode.kind === "offline" ? null : problem}
       />
       {mode.kind === "decide" ? (
-        <footer className="ap-foot">
+        <footer ref={actions} className="ap-foot">
           {drafts ? (
             <>
               <button

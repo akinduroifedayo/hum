@@ -760,10 +760,11 @@ const recordName = (view: AgentProposalView) =>
   view.record?.code ?? newRecordWord(view.kind);
 
 /** An Undo advances the decision even when the waiting comment looks identical.
- * A change to the underlying comment alone still uses the usual replacement. */
-export function staleCommentConfirm(
+ * Reject can come from a dialog opened before the card itself refreshed. */
+export function staleCommentDecision(
   shown: AgentProposalView,
   failure: ProposalFailure,
+  act: ProposalAct = "confirm",
 ): AgentProposalView | null {
   if (failure.error !== "proposal_changed" || !isCommentProposal(shown.kind))
     return null;
@@ -773,7 +774,7 @@ export function staleCommentConfirm(
     next.kind === shown.kind &&
     next.state === "waiting" &&
     !next.decided &&
-    (next.seen.decision ?? 0) > (shown.seen.decision ?? 0)
+    (act === "reject" || (next.seen.decision ?? 0) > (shown.seen.decision ?? 0))
     ? next
     : null;
 }

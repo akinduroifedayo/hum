@@ -47,6 +47,18 @@ const { RecordProposals } = await import(
 );
 const { TriagePage } = await import("../src/requests/TriagePage.tsx");
 
+const { staleProposalToast } = await import("../src/shell/Toast.tsx");
+
+it("clears only the delayed warning for the saved or undone proposal (#1525)", () => {
+  const other = { id: 1, text: "Same words", access: "here" };
+  const late = staleProposalToast(other, "here", "a", other.text);
+  assert.ok(late);
+  assert.equal(staleProposalToast(late, "here", "b", null), late);
+  assert.equal(staleProposalToast(late, "away", "a", null), late);
+  assert.equal(staleProposalToast(other, "here", "a", null), other);
+  assert.equal(staleProposalToast(late, "here", "a", null), null);
+});
+
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
 const ME = "11111111-2222-4333-8444-555555555555";
 const noop = () => {};
@@ -509,14 +521,13 @@ describe("an agent proposal Hum couldn't save", () => {
     ["the Agent proposals tab", "inbox"],
     ["its record", "record"],
   ] as const)
-    for (const [act, why, error, kind, version, says] of [
+    for (const [act, why, error, kind, version] of [
       [
         "reject",
         "a comment was confirmed and undone since",
         "proposal_changed",
         "comment",
         4,
-        [STALE],
       ],
       [
         "reject",
@@ -524,7 +535,6 @@ describe("an agent proposal Hum couldn't save", () => {
         "proposal_changed",
         "comment_edit",
         4,
-        [STALE],
       ],
       [
         "confirm",
@@ -532,7 +542,6 @@ describe("an agent proposal Hum couldn't save", () => {
         "proposal_changed",
         "comment",
         4,
-        [STALE],
       ],
       [
         "confirm",
@@ -540,7 +549,6 @@ describe("an agent proposal Hum couldn't save", () => {
         "proposal_changed",
         "comment_edit",
         4,
-        [STALE],
       ],
       [
         "reject",
@@ -548,7 +556,6 @@ describe("an agent proposal Hum couldn't save", () => {
         "bad_request",
         "comment",
         undefined,
-        [],
       ],
     ] as const)
       it(`on ${what}, has the person ${act} again on the card as it is once ${why} (#1525)`, async () => {
@@ -615,14 +622,23 @@ describe("an agent proposal Hum couldn't save", () => {
         };
         await drain();
         const props = () => one(mounted.tree(), "ProposalBlock").props;
+        const checkCleared = () => {
+          assert.deepEqual(toasts, []);
+          assert.ok(
+            elements(mounted.tree()).every(
+              (e) => nameOf(e) !== "ProposalBlock" || !e.props.problem,
+            ),
+          );
+        };
         const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
         if (act === "confirm") {
           const pick = { choices: {} };
           const first = now;
           assert.equal(await props().onConfirm(pick), false);
           await drain();
-          assert.deepEqual(toasts, [STALE]);
-          assert.equal(props().problem, null);
+          assert.deepEqual(toasts, []);
+          block.update(props());
+          assert.deepEqual(said(block.tree()), [STALE]);
           assert.equal(asked.length, 1);
           // A read can already be newer than the refusal.
           assert.deepEqual(props().view, now);
@@ -631,7 +647,7 @@ describe("an agent proposal Hum couldn't save", () => {
             [proposal.id, { seen: first.seen }],
             [proposal.id, { seen: now.seen }],
           ]);
-          assert.deepEqual(toasts, [STALE]);
+          checkCleared();
           return;
         }
         const form = () => one(block.tree(), "RejectProposalDialog");
@@ -645,8 +661,10 @@ describe("an agent proposal Hum couldn't save", () => {
         assert.deepEqual(props().view, after);
         assert.equal(asked.length, 1, "nothing is sent again on its own");
         // Said once, as the card can look just as it did.
-        assert.deepEqual(toasts, says);
-        assert.equal(props().problem === null, says.length === 1);
+        assert.deepEqual(toasts, []);
+        if (error === "proposal_changed")
+          assert.deepEqual(said(block.tree()), [STALE]);
+        else assert.ok(props().problem);
 
         button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
         assert.equal(formReason(form()), "Wrong belt");
@@ -657,7 +675,7 @@ describe("an agent proposal Hum couldn't save", () => {
           [proposal.id, "Wrong belt", 0],
           [proposal.id, "Wrong belt", seen(after)],
         ]);
-        assert.deepEqual(toasts, says);
+        checkCleared();
       });
 
   const readAfter: [string, AgentProposalView | null][] = [
@@ -871,25 +889,26 @@ describe("an agent proposal answered late", () => {
     assert.deepEqual(toasts, [notSaved]);
   });
 
-  it("names the original comment once without refreshing a different card (#1525)", async () => {
-    const first = { ...proposal, kind: "comment" as const, seen: {} };
-    const { toasts, props, reads, openOther, land } = await confirmFirst(
-      "confirm",
-      first,
-    );
-    await openOther();
-    const before = reads.length;
-    await land({
-      ok: false,
-      error: {
-        error: "proposal_changed",
-        proposal: { ...first, seen: { decision: 4 } },
-      },
+  for (const act of ["confirm", "reject"] as const)
+    it(`names the original comment once on a late ${act} without refreshing a different card (#1525)`, async () => {
+      const first = { ...proposal, kind: "comment" as const, seen: {} };
+      const { toasts, props, reads, openOther, land } = await confirmFirst(
+        act,
+        first,
+      );
+      await openOther();
+      const before = reads.length;
+      await land({
+        ok: false,
+        error: {
+          error: "proposal_changed",
+          proposal: { ...first, seen: { decision: 4 } },
+        },
+      });
+      assert.deepEqual(toasts, [notSaved]);
+      assert.equal(props().view.id, other.id);
+      assert.equal(reads.length, before);
     });
-    assert.deepEqual(toasts, [notSaved]);
-    assert.equal(props().view.id, other.id);
-    assert.equal(reads.length, before);
-  });
 
   it("still silently refreshes a changed schedule on confirm", async () => {
     const { toasts, land } = await confirmFirst();
