@@ -153,11 +153,15 @@ export function reviewOf({
           },
         );
   }
-  for (const [at, question] of questions.entries())
-    add(decisionOf(sheetOf(question.d), question), {
-      name: nameOf(question),
-      at,
-    });
+  // The request groups rules and type clashes under one count per sheet.
+  // Locally, keep the targets in page order so an old link can't change rules.
+  const typeTargets: [string, number, SourceQuestion["target"]][] = [];
+  for (const [at, question] of questions.entries()) {
+    const decision = decisionOf(sheetOf(question.d), question);
+    if (decision.what === "types")
+      typeTargets.push([decision.sheet, at, question.target]);
+    add(decision, { name: nameOf(question), at });
+  }
 
   const files = uploads.map((upload) => ({
     ...upload,
@@ -180,6 +184,7 @@ export function reviewOf({
     key: JSON.stringify([
       files.map(({ file_name, sources }) => [file_name, sources]),
       decisions,
+      typeTargets,
       plan,
     ]),
     request: { files, open: decisions, plan },

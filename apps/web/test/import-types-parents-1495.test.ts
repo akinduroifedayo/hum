@@ -10,6 +10,7 @@ import {
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createImportApi } from "../src/import-api.ts";
+import { reviewOf } from "../src/import-ask-model.ts";
 import * as assets from "../src/import-assets-model.ts";
 import { importReason } from "../src/import-copy.ts";
 import {
@@ -19,11 +20,13 @@ import {
   mappingOf,
   reuseMapping,
   sameMapping,
+  sourceQuestions,
 } from "../src/import-model.ts";
 import * as model from "../src/import-proposals-model.ts";
 import { noSupply } from "../src/import-supply.ts";
 import { type Drawn, elements, mount, unmountAll } from "./drive-component.ts";
 
+const { saidFor } = await import("../src/import/ImportAskPanel.tsx");
 const { OpenImport } = await import("../src/import/OpenImport.tsx");
 const questions = await import("../src/import/AssetQuestions.tsx");
 const { ValueQuestion } = await import("../src/import/ValueQuestion.tsx");
@@ -184,6 +187,68 @@ describe("what an import still asks about its assets (#1495)", () => {
       model.rejectionFor(draft, "parents"),
       model.rejectionFor(other, "parents"),
     );
+  });
+
+  it("hides an Ask answer when a different type rule is left at the same count", () => {
+    const d = decidedAs(item, { ...ASSETS, identify: undefined });
+    const review = (reject: string, rules = RULES) => {
+      const proposed = setFor(item, d, {}, rules);
+      const rejected = new Set([model.rejectionFor(d, { word: reject })]);
+      const questions = [
+        ...sourceQuestions(d),
+        ...model.furtherQuestions(proposed, d, rejected),
+      ];
+      const read = reviewOf({
+        drafts: [d],
+        sheets: new Map([[item.upload, [null]]]),
+        questions: questions.map((q) => ({ ...q, d })),
+        nameOf: ({ target }) => String(target),
+        set: null,
+        preview: null,
+      });
+      assert.ok(read);
+      return read;
+    };
+    const pump = review("motor");
+    const motor = review("pump");
+    assert.deepEqual(pump.request, motor.request);
+    const links = pump.request.open;
+    assert.deepEqual(
+      links.map((l) => l.what),
+      ["identify", "types"],
+    );
+    const answer = {
+      about: pump.key,
+      read: {
+        outcome: "answered" as const,
+        written_by: "ai" as const,
+        not_chosen: [],
+        facts: [
+          {
+            id: "decisions.all",
+            about: "decisions" as const,
+            what: "all" as const,
+            required: true,
+            count: 2,
+            needs_person: true,
+            links,
+          },
+        ],
+      },
+    };
+    const current = saidFor(answer, review("motor"));
+    assert.equal(current.lines.at(-1)?.title, "type:pump");
+    const stale = saidFor(answer, motor);
+    assert.deepEqual(stale.lines, []);
+    assert.ok(stale.again);
+    assert.equal(
+      saidFor({ ...answer, about: motor.key }, motor).lines.at(-1)?.title,
+      "type:motor",
+    );
+    // Boiler matches no row. Its rejection leaves both questions unchanged.
+    const both = review("boiler");
+    assert.equal(both.key, review("fan").key);
+    assert.notEqual(both.key, review("boiler", [...RULES].reverse()).key);
   });
 
   it("asks about a rule only for a sheet it is for", () => {
