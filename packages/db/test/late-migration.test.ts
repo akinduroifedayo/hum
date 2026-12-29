@@ -9,11 +9,7 @@ import { freshDatabase } from "../src/testing.ts";
 
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists. The next start applies 0163 by itself.
-const LATE_FILES = [
-  "0163_full_export.sql",
-  "0181_first_week.sql",
-  "0182_import_person.sql",
-];
+const LATE_FILES = ["0163_full_export.sql", "0182_import_person.sql"];
 
 /** Everything migrations make, by name and text, and who may use it. */
 async function shape(pool: pg.Pool) {
@@ -100,7 +96,12 @@ const REQUESTS = "0210_requests_from_keys.sql";
 const PEOPLE_BATCH = "0213_import_people.sql";
 // Replaces a function SOURCES makes, so an install without that lacks this too.
 const REFRESH_UNDO = "0224_import_refresh_undo.sql";
+// 0218 changes functions 0181 makes, so it never lands before it (#1493).
+const FIRST_WEEK = "0181_first_week.sql";
+const FIRST_WEEK_CHECKS = "0218_first_week_own_reports.sql";
 const ORDERS = {
+  "main before the first week list": [FIRST_WEEK, FIRST_WEEK_CHECKS],
+  "a Hum with the first week list as first published": [FIRST_WEEK_CHECKS],
   "main before the restore": [COMPLETION, UPLOAD, JOBS, LIST, RUNNER],
   "the restore from before approvals and imported people": [
     APPROVALS,

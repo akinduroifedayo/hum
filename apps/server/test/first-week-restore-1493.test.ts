@@ -139,7 +139,7 @@ describe("the first week list in a restored export (#1493)", () => {
     const older = await editArchive(original, dir, (m, files) => {
       before0181(m, files);
       m.hum.migrations = m.hum.migrations.filter(
-        (name) => name !== "0181_first_week.sql",
+        (name) => !/^0(181|218)_/.test(name),
       );
     });
     const h = await restored(t, older);
