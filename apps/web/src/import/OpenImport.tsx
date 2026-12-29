@@ -145,6 +145,7 @@ import {
   typeAsks,
   typeTarget,
   valueAsk,
+  valueQuestions,
 } from "../import-proposals-model.ts";
 import type { Supply, SupplyState } from "../import-supply.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -510,9 +511,8 @@ export function OpenImport({
     all.flatMap((d) =>
       [
         ...sourceQuestions(d),
-        // What a file's columns hold comes before what follows from it.
         ...(d.matches.some((m) => undecidedColumns(m).length)
-          ? []
+          ? valueQuestions(proposed, d, without)
           : furtherQuestions(proposed, d, without)),
       ].map((q) => ({ d, ...q })),
     );
@@ -2487,7 +2487,7 @@ export function OpenImport({
           </p>
         </section>
       ) : null}
-      <WhatWasSent proposals={proposals} drafts={drafts} />
+      <WhatWasSent proposals={proposals} />
       <div className="import-actions">
         {placeAction}
         {stockActions}

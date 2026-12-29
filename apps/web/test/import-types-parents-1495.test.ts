@@ -425,16 +425,17 @@ describe("the open import with types and hierarchy (#1495)", () => {
     import_disclosure: "shown",
   } as unknown as AiSettingsView;
 
-  function openWith({ asks = true } = {}) {
-    const item = REGISTER();
+  function openWith({
+    asks = true,
+    item = REGISTER(),
+    sheet = { kinds: ["asset"], parents: 0 } as Parameters<typeof answer>[2],
+  } = {}) {
     const previews: { files: { sources: { mappings: Matching[] }[] }[] }[] = [];
     const runs: typeof previews = [];
     const api = createImportApi(async (url, init) => {
       const body = JSON.parse(String(init?.body));
       if (String(url).endsWith("/proposals"))
-        return Response.json(
-          answer(body, item, { kinds: ["asset"], parents: 0 }, RULES),
-        );
+        return Response.json(answer(body, item, sheet, RULES));
       if (String(url).endsWith("/preview")) {
         previews.push(body);
         return Response.json(READY);
@@ -511,6 +512,54 @@ describe("the open import with types and hierarchy (#1495)", () => {
   }
   const mappingIn = (bodies: ReturnType<typeof openWith>["previews"]) =>
     bodies.at(-1)?.files[0]?.sources[0]?.mappings[0];
+
+  it("includes a mapped unit in navigation while other fields are undecided", async () => {
+    const at = openWith({
+      item: file(
+        "supply.csv",
+        "ID,Name,Unit,Private signal",
+        "X-1,Coral bush,PCS,private rune",
+        "X-2,Coral pin,oddcrate,hidden bolt",
+      ),
+      sheet: {
+        kinds: ["part"],
+        values: [
+          [],
+          [],
+          [
+            {
+              group: "needs_a_look",
+              field: "part.stock_unit",
+              from: ["PCS"],
+              to: "each",
+              reason: why,
+            },
+          ],
+        ],
+      },
+    });
+    await settle();
+    at.get("HoldsQuestion").onRead(["part"]);
+    const heads = () =>
+      elements(at.get("RecordGrid").columns.map((c: Drawn["props"]) => c.head));
+    const select = heads().find(
+      (e) => e.props["aria-label"] === "What Unit holds",
+    );
+    assert.ok(select);
+    select.props.onChange({ target: { value: "part.stock_unit" } });
+    const unit = heads().find(
+      (e) =>
+        e.type === "button" && e.props.children?.[0]?.props?.title === "Unit",
+    );
+    assert.ok(unit);
+    unit.props.onClick();
+    const proposal = at.get("ValueQuestion").proposal;
+    assert.deepEqual(proposal.position, { at: 3, total: 4 });
+    proposal.onMove(-1);
+    assert.equal(at.get("ColumnQuestion").position.at, 2);
+    at.get("ColumnQuestion").onMove(1);
+    assert.equal(at.get("ValueQuestion").proposal.position.at, 3);
+  });
 
   it("asks each proposal in turn, holds Import until the last, and sends what was answered", async () => {
     const at = openWith();
