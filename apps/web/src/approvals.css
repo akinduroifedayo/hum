@@ -199,6 +199,10 @@
 .apv-similar {
   --nq-pad: var(--space-lg);
 }
+/* Wrapped part names need taller lines when the browser enlarges text. */
+.nq-similar.apv-similar dl {
+  line-height: 1.4;
+}
 .apv-similar .wo-plan-head {
   margin-bottom: 0;
 }

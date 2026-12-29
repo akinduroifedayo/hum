@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import type {
   ApprovalBrief,
@@ -349,6 +350,27 @@ describe("how it looks", () => {
     });
     assert.match(brief, /work-order=b2&amp;site=.*?>WO-1012/);
     assert.doesNotMatch(brief, /WO-1011|Why it’s needed|in all/);
+  });
+
+  it("lets wrapped part names grow with the browser’s minimum font size", () => {
+    const name =
+      "Reinforced bearing sleeve ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    const from = past({
+      fixes: [fix(1, { parts: [{ name, quantity: 1 }] })],
+    });
+    const list = html(ApprovalSimilar, {
+      pushed: true,
+      past: { load: { kind: "loaded", past: from }, brief: null, retry() {} },
+    });
+    assert.match(list, /class="[^"]*nq-similar apv-similar[^"]*"/);
+    assert.ok(list.includes(`<dt>Parts</dt><dd>1 × ${name}</dd>`));
+    const css = readFileSync(
+      new URL("../src/approvals.css", import.meta.url),
+      "utf8",
+    );
+    const rule =
+      /\.nq-similar\.apv-similar dl\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    assert.match(rule, /line-height:\s*1\.4;/);
   });
 
   it("shows no brief without one, and the list says nothing of AI", () => {
