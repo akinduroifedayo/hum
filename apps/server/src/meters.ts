@@ -293,7 +293,10 @@ export async function recordMeterReading(
   return { id: input.id, created: true, flag };
 }
 
-/** Saves a reading and its events; false when its id is taken. */
+/**
+ * Saves a reading and its events; false when its id is taken. A held one tells
+ * nothing until `appendDecision` releases it (Event rule 2).
+ */
 async function insertReading(
   tx: ActorTx,
   site: string,
@@ -319,20 +322,39 @@ async function insertReading(
     ],
   );
   if (!result.rowCount) return false;
+  if (held) return true;
+  for (const kind of [
+    "meter_reading_recorded",
+    // A reading Hum doesn't flag is confirmed as it is saved.
+    flag ? "meter_reading_flagged" : "meter_reading_confirmed",
+  ] as const)
+    await emitEvent(tx, { kind, siteId: site, recordId: input.id });
+  return true;
+}
+
+/**
+ * Tells that a held reading is recorded, now that it is accepted. A Hum from
+ * before this told it while the reading was held, in the transaction that
+ * saved it: that one isn't told again. The caller holds the meter's lock.
+ */
+async function tellReleased(tx: ActorTx, site: string, readingId: string) {
+  const told = await tx.client.query(
+    `SELECT 1 FROM meter_reading r JOIN hum_event e
+       ON e.created_at BETWEEN r.created_at - interval '1 hour' AND r.created_at
+      AND e.record_id = r.id AND e.kind = 'meter_reading_recorded'
+     WHERE r.id = $1 LIMIT 1`,
+    [readingId],
+  );
+  if (told.rowCount) return;
   await emitEvent(tx, {
     kind: "meter_reading_recorded",
     siteId: site,
-    recordId: input.id,
+    recordId: readingId,
+    only: true,
+    changed: [
+      { table: "meter_reading", id: readingId, whole: true, omit: ["held"] },
+    ],
   });
-  // A reading Hum doesn't flag is confirmed as it is saved, and a held one
-  // when a supervisor accepts it (Event rule 2).
-  if (flag || !held)
-    await emitEvent(tx, {
-      kind: flag ? "meter_reading_flagged" : "meter_reading_confirmed",
-      siteId: site,
-      recordId: input.id,
-    });
-  return true;
 }
 
 /** The agent or integration each API reading came from, and who confirmed it (#1472). */
@@ -391,6 +413,7 @@ async function appendDecision(
       ...flagBasis(meter, check),
     ],
   );
+  if (d.kind === "release") await tellReleased(tx, meter.site_id, d.reading_id);
   if (d.reading_id)
     await emitEvent(tx, {
       siteId: meter.site_id,

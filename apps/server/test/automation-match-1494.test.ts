@@ -21,7 +21,7 @@ import {
   wallInstant,
 } from "@hum/session";
 import {
-  FACTS_SINCE,
+  factsSince,
   matchesRule,
   previewRule,
   type RuleFacts,
@@ -674,9 +674,9 @@ test("with less history it says which days it covers, from the site's start or t
     h.pool.query(
       `UPDATE schema_migration was SET applied_at = $1
        FROM schema_migration old
-       WHERE was.name = $2 AND old.name = was.name
+       WHERE substr(was.name, 6) = $2 AND old.name = was.name
        RETURNING old.applied_at`,
-      [at, FACTS_SINCE],
+      [at, factsSince("work_order_created")],
     );
   const { applied_at } = (await set(upgraded)).rows[0];
   try {

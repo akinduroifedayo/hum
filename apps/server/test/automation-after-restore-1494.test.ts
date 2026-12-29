@@ -13,6 +13,8 @@ import {
   runAutomationRules,
 } from "../src/automation-engine.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
+import { emitEvent } from "../src/events.ts";
+import { settleLateReading } from "../src/meters.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
@@ -47,6 +49,8 @@ const was = {
   demoted: "",
   removed: "",
   ended: "",
+  heldTold: "",
+  heldQuiet: "",
 };
 
 const rule = (name: string, tells: string): AutomationRuleInput => ({
@@ -129,9 +133,50 @@ before(async () => {
     await loseAccess(pool, admin, people);
     Object.assign(was, { admin, planner, mill, yard, gone, on, fresh, paused });
     Object.assign(was, { tells, ...people });
+    Object.assign(was, await holdReadings(pool, admin, mill));
   });
 });
 after(() => rm(dir, { recursive: true, force: true }));
+
+/** Two readings that wait for a review: an older Hum told of one as it was held, this one told of neither. */
+const holdReadings = (pool: Pool, by: string, site_id: string) =>
+  withActor(pool, by, async (tx) => {
+    const location = await createRecord(tx, "location", {
+      site_id,
+      name: "Press hall",
+    });
+    const { id: asset_id } = await createRecord(tx, "asset", {
+      site_id,
+      location_id: location.id,
+      name: "Sample Press",
+    });
+    const meter = await createRecord(tx, "meter", {
+      site_id,
+      asset_id,
+      name: "Cycles",
+      kind: "counter",
+      unit: "cycles",
+    });
+    const hold = async (value: number) =>
+      (
+        await createRecord(tx, "meter_reading", {
+          id: randomUUID(),
+          site_id,
+          meter_id: meter.id,
+          value,
+          source: "typed",
+          recorded_at: new Date(Date.now() - 3_600_000 + value),
+          held: true,
+        })
+      ).id as string;
+    const heldTold = await hold(10);
+    await emitEvent(tx, {
+      kind: "meter_reading_recorded",
+      siteId: site_id,
+      recordId: heldTold,
+    });
+    return { heldTold, heldQuiet: await hold(11) };
+  });
 
 type People = Record<
   "tech" | "invited" | "guest" | "demoted" | "removed" | "ended",
@@ -377,4 +422,33 @@ it("counts someone who only has to set a new password after a restore, and nobod
   const later = await seen();
   assert.deepEqual(later.gone, [...lost, tech].sort());
   assert.ok(!later.offered.has(tech));
+});
+
+it("tells of a reading that was held through a restore once, when it is accepted (#1502, Event rule 2)", async (t) => {
+  const { h } = await restoredHum(t);
+  const { admin, mill, heldTold, heldQuiet } = was;
+  const told = async (id: string) =>
+    (
+      await h.owner.query<{ kind: string; value: unknown }>(
+        `SELECT kind, changes -> 0 -> 'fields' -> 'value' AS value FROM hum_event
+         WHERE record_id = $1 ORDER BY kind DESC`,
+        [id],
+      )
+    ).rows;
+  const kinds = async (id: string) => (await told(id)).map((e) => e.kind);
+  assert.deepEqual(await kinds(heldTold), ["meter_reading_recorded"]);
+  assert.deepEqual(await kinds(heldQuiet), []);
+
+  // The second time finds each accepted already.
+  for (const id of [heldTold, heldQuiet, heldTold, heldQuiet])
+    await withActor(h.app, admin, (tx) =>
+      settleLateReading(tx, mill, id, null),
+    );
+  const both = ["meter_reading_recorded", "meter_reading_confirmed"];
+  assert.deepEqual(await kinds(heldTold), both);
+  assert.deepEqual(await kinds(heldQuiet), both);
+  assert.deepEqual((await told(heldQuiet))[0]?.value, {
+    before: null,
+    after: 11,
+  });
 });

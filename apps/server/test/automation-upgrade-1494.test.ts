@@ -5,30 +5,24 @@ import path from "node:path";
 import { test } from "node:test";
 import { migrate, migrationsDir } from "@hum/db";
 import { runAutomationRules } from "../src/automation-engine.ts";
-import { FACTS_SINCE } from "../src/automation-match.ts";
 import { emitEvent } from "../src/events.ts";
 import { automationPlant } from "./automation-plant.ts";
 import { startSyncHarness } from "./sync-harness.ts";
+
+const MORE_EVENTS = "0229_automation_rule_events.sql";
 
 /** An install whose rules were saved, and on, before migration 0229 (#1494). */
 test("rules from before 0229 stay as they were, finish what waited, and run beside a new event's rule", async (t) => {
   const older = fs.mkdtempSync(path.join(os.tmpdir(), "hum-before-0229-"));
   for (const file of fs.readdirSync(migrationsDir))
-    if (file !== FACTS_SINCE)
+    if (file !== MORE_EVENTS)
       fs.copyFileSync(path.join(migrationsDir, file), path.join(older, file));
   const h = await startSyncHarness({ migrationDirectory: older });
   t.after(() => h.close());
   const at = await automationPlant(h);
   const { planner, site } = at;
 
-  // Today's preview dates its facts from 0229; the Hum before it had its own.
-  await h.pool.query("INSERT INTO schema_migration (name) VALUES ($1)", [
-    FACTS_SINCE,
-  ]);
   const on = await at.addOn(planner, site, at.rule());
-  await h.pool.query("DELETE FROM schema_migration WHERE name = $1", [
-    FACTS_SINCE,
-  ]);
   const unread = await at.add(planner, site, at.rule({ name: "Newer" }));
   await at.edit("automation_rule", unread, {
     actions: JSON.stringify([{ kind: "future" }]),
@@ -42,7 +36,7 @@ test("rules from before 0229 stay as they were, finish what waited, and run besi
     (await h.pool.query("SELECT * FROM hum_event ORDER BY created_at, id"))
       .rows;
   const before = [await rules(), await events()];
-  assert.deepEqual(await migrate(h.pool), [FACTS_SINCE]);
+  assert.deepEqual(await migrate(h.pool), [MORE_EVENTS]);
   assert.deepEqual([await rules(), await events()], before);
   assert.deepEqual(await migrate(h.pool), []);
 
