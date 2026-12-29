@@ -737,6 +737,7 @@ export function RecordDetails({
               noteOf={(entry) => activityNote(entry.action, given)}
               requestSource={codeOf(order)}
               limit={all ? undefined : LATEST}
+              onUnfold={() => setAll(true)}
               onDraftChange={setTyped}
               composing={composing}
               onComposed={() => {

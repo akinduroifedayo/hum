@@ -3,12 +3,17 @@ import {
   type AutomationRuleChoices,
   criticalityLevels,
   priorities,
+  type RuleChoice,
   type RuleCondition,
   type RuleRefKind,
+  readinessCheckLabels,
+  readinessChecks,
   roleName,
   ruleRecipientRoles,
+  type Urgency,
   urgencies,
   urgencyLabels,
+  type WorkType,
   workTypeLabels,
   workTypes,
 } from "@hum/session";
@@ -17,19 +22,40 @@ import { Checkbox, CheckboxGroup } from "@/checkbox.tsx";
 import { Select } from "@/select.tsx";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import {
+  type ActionRow,
+  actionLabels,
   type ConditionDraft,
   chooseLabels,
   conditionLabels,
+  emptyCondition,
+  type FillKind,
+  fillRefs,
+  goneCondition,
   goneText,
   isGone,
+  meterOptions,
   type Named,
+  type RaiseDraft,
+  type ReadingDraft,
   type RuleDraft,
+  subTypesOffered,
   thingKind,
 } from "../automation-rules-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { RecordPicker } from "../shell/RecordPicker.tsx";
+import { UnitInput } from "../shell/UnitInput.tsx";
 
 type Notify = NonNullable<RuleDraft["notify"]>;
+
+/** Something gone stays in its list while it is still chosen. */
+const goneChoice = ({ id, name }: Named): RuleChoice => ({
+  id,
+  code: null,
+  name,
+  work_type: null,
+  parent_id: null,
+  meter: null,
+});
 
 export function Warning({ id, text }: { id?: string; text: string }) {
   return (
@@ -85,13 +111,10 @@ export function ConditionRow({
   onTyping: (typing: boolean) => void;
   onRemove: () => void;
 }) {
-  const { kind, value } = row;
-  const thing = thingKind(kind);
+  const { kind, reading } = row;
   const warning = misfit
     ? t("web.automationRules.misfit")
-    : thing && isGone(choices, thing, value)
-      ? goneText(thing, row.name)
-      : null;
+    : goneCondition(row, choices);
   return (
     <div className="automation-condition">
       <div className="automation-condition-parts">
@@ -113,9 +136,10 @@ export function ConditionRow({
               disabled={disabled}
               onChange={(event) =>
                 onChange({
-                  kind: event.target.value as RuleCondition["kind"],
-                  value: "",
-                  name: "",
+                  reading: undefined,
+                  ...emptyCondition(
+                    event.target.value as RuleCondition["kind"],
+                  ),
                 })
               }
             >
@@ -130,7 +154,17 @@ export function ConditionRow({
             </Select>
           )}
         </Row>
-        {kind ? (
+        {reading ? (
+          <ReadingValue
+            row={row}
+            reading={reading}
+            choices={choices}
+            problem={problem}
+            disabled={disabled}
+            onChange={onChange}
+            onTyping={onTyping}
+          />
+        ) : kind ? (
           <ConditionValue
             row={{ ...row, kind }}
             choices={choices}
@@ -157,6 +191,83 @@ export function ConditionRow({
   );
 }
 
+/** The meter or its kind, over or under, and the limit in its unit. */
+function ReadingValue({
+  row,
+  reading,
+  choices,
+  problem,
+  disabled,
+  onChange,
+  onTyping,
+}: {
+  row: ConditionDraft;
+  reading: ReadingDraft;
+  choices: AutomationRuleChoices;
+  problem: string | undefined;
+  disabled: boolean;
+  onChange: (patch: Partial<ConditionDraft>) => void;
+  onTyping: (typing: boolean) => void;
+}) {
+  const { options, chosen } = meterOptions(choices, row);
+  const set = (patch: Partial<ReadingDraft>, name = row.name) =>
+    onChange({ name, reading: { ...reading, ...patch } });
+  return (
+    <div className="automation-reading">
+      <div className="automation-reading-parts">
+        <RecordPicker
+          label={t("web.automationRules.meter")}
+          placeholder={t("web.automationRules.choose.meter")}
+          error={reading.of ? undefined : problem}
+          options={options}
+          value={chosen}
+          disabled={disabled}
+          onChange={(id) => {
+            const option = options.find((o) => o.id === id);
+            set({ of: option?.of ?? null }, option?.says ?? "");
+          }}
+        />
+        <Row label={t("web.automationRules.is")} hideLabel>
+          {(control) => (
+            <Select
+              {...control}
+              value={reading.is}
+              disabled={disabled}
+              onChange={({ target }) =>
+                set({ is: target.value === "under" ? "under" : "over" })
+              }
+            >
+              <option value="over">{t("web.automationRules.over")}</option>
+              <option value="under">{t("web.automationRules.under")}</option>
+            </Select>
+          )}
+        </Row>
+        <Row
+          label={t("web.automationRules.limit")}
+          hideLabel
+          error={reading.of ? problem : null}
+        >
+          {(control) => (
+            <UnitInput
+              {...control}
+              unit={reading.of?.unit}
+              inputMode="decimal"
+              value={reading.limit}
+              disabled={disabled}
+              onChange={({ target }) => {
+                onTyping(true);
+                set({ limit: target.value });
+              }}
+              onBlur={() => onTyping(false)}
+            />
+          )}
+        </Row>
+      </div>
+      <p className="at-help">{t("web.automationRules.readingHelp")}</p>
+    </div>
+  );
+}
+
 function ConditionValue({
   row,
   choices,
@@ -175,10 +286,9 @@ function ConditionValue({
   const { kind, value, name } = row;
   const label = conditionLabels[kind];
   const thing = thingKind(kind);
-  // Something gone stays in the list while it is still chosen.
   const offered = thing
     ? isGone(choices, thing, value)
-      ? [{ id: value, code: null, name, work_type: null }, ...choices[thing]]
+      ? [goneChoice({ id: value, name }), ...choices[thing]]
       : choices[thing]
     : [];
   const nameOf = (id: string) => offered.find((o) => o.id === id)?.name ?? "";
@@ -282,6 +392,277 @@ function optionsOf(
   }
 }
 
+/** An action under `Then`: its name, what it sets, and the line under it. */
+function ActionBox({
+  id,
+  row,
+  help,
+  misfit = false,
+  disabled,
+  onRemove,
+  children,
+}: {
+  id: string;
+  row: ActionRow;
+  help: string;
+  misfit?: boolean;
+  disabled: boolean;
+  onRemove: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="automation-action">
+      <div className="automation-action-head">
+        <h3 id={id} tabIndex={-1}>
+          {actionLabels[row]}
+        </h3>
+        <RemoveButton
+          label={t("web.automationRules.removeAction", {
+            action: actionLabels[row],
+          })}
+          disabled={disabled}
+          onClick={onRemove}
+        />
+      </div>
+      {misfit ? <Warning text={t("web.automationRules.misfit")} /> : null}
+      {children}
+      <p className="at-help">{help}</p>
+    </div>
+  );
+}
+
+const picked = (offered: readonly RuleChoice[], id: string | null): Named => ({
+  id: id ?? "",
+  name: offered.find((o) => o.id === id)?.name ?? "",
+});
+
+type ActionProps = {
+  id: string;
+  choices: AutomationRuleChoices;
+  misfit: boolean;
+  disabled: boolean;
+  onRemove: () => void;
+};
+
+export function FillBlanks({
+  draft,
+  fill,
+  problems,
+  onChange,
+  ...box
+}: ActionProps & {
+  draft: RuleDraft;
+  fill: NonNullable<RuleDraft["fill"]>;
+  problems: Record<string, string>;
+  onChange: (fill: NonNullable<RuleDraft["fill"]>) => void;
+}) {
+  const { choices, disabled } = box;
+  const lead = fill.fill_lead;
+  const offered = (kind: FillKind, list: RuleChoice[]) =>
+    fill[kind].id && !list.some((o) => o.id === fill[kind].id)
+      ? [goneChoice(fill[kind]), ...list]
+      : list;
+  const leads = offered("fill_lead", choices.lead);
+  const warnings = (Object.keys(fillRefs) as FillKind[]).filter((kind) =>
+    isGone(choices, fillRefs[kind], fill[kind].id),
+  );
+  const select = (kind: FillKind, label: string, list: RuleChoice[]) => {
+    const options = offered(kind, list);
+    return (
+      <Row label={label} error={problems[kind]}>
+        {(control) => (
+          <Select
+            {...control}
+            value={fill[kind].id}
+            disabled={disabled}
+            onChange={({ target }) =>
+              onChange({ ...fill, [kind]: picked(options, target.value) })
+            }
+          >
+            <option value="">{t("web.automationRules.fill.none")}</option>
+            {kind === "fill_sub_type"
+              ? optionsOf("sub_type", options)
+              : optionsOf("crew", options)}
+          </Select>
+        )}
+      </Row>
+    );
+  };
+  return (
+    <ActionBox {...box} row="fill" help={t("web.automationRules.fillHelp")}>
+      <div className="automation-fill">
+        <RecordPicker
+          label={t("web.automationRules.fill.lead")}
+          placeholder={t("web.automationRules.fill.none")}
+          error={problems.fill}
+          options={leads}
+          value={lead.id || null}
+          disabled={disabled}
+          onChange={(id) => onChange({ ...fill, fill_lead: picked(leads, id) })}
+        />
+        {select("fill_crew", t("web.automationRules.fill.crew"), choices.crew)}
+        {select(
+          "fill_sub_type",
+          t("web.automationRules.fill.subType"),
+          subTypesOffered(draft, choices),
+        )}
+      </div>
+      {warnings.map((kind) => (
+        <Warning key={kind} text={goneText(fillRefs[kind], fill[kind].name)} />
+      ))}
+    </ActionBox>
+  );
+}
+
+export function ChooseChecks({
+  checks,
+  problem,
+  onChange,
+  ...box
+}: Omit<ActionProps, "choices"> & {
+  checks: NonNullable<RuleDraft["readiness"]>;
+  problem: string | undefined;
+  onChange: (checks: NonNullable<RuleDraft["readiness"]>) => void;
+}) {
+  return (
+    <ActionBox
+      {...box}
+      row="readiness"
+      help={t("web.automationRules.readinessHelp")}
+    >
+      <div className="automation-tell">
+        <CheckboxGroup
+          label={t("web.automationRules.checks")}
+          value={checks}
+          isDisabled={box.disabled}
+          isInvalid={problem !== undefined}
+          errorMessage={problem}
+          validationBehavior="aria"
+          onChange={(chosen) =>
+            onChange(readinessChecks.filter((c) => chosen.includes(c)))
+          }
+        >
+          {readinessChecks.map((check) => (
+            <Checkbox key={check} value={check}>
+              {readinessCheckLabels[check]}
+            </Checkbox>
+          ))}
+        </CheckboxGroup>
+      </div>
+    </ActionBox>
+  );
+}
+
+export function UseChecklist({
+  checklist,
+  problem,
+  onChange,
+  ...box
+}: ActionProps & {
+  checklist: Named;
+  problem: string | undefined;
+  onChange: (checklist: Named) => void;
+}) {
+  const gone = isGone(box.choices, "checklist_template", checklist.id);
+  const offered = [
+    ...(gone ? [goneChoice(checklist)] : []),
+    ...box.choices.checklist_template,
+  ];
+  return (
+    <ActionBox
+      {...box}
+      row="checklist"
+      help={t("web.automationRules.checklistHelp")}
+    >
+      <RecordPicker
+        label={t("web.automationRules.checklist.template")}
+        placeholder={t("web.automationRules.checklist.hint")}
+        error={problem}
+        options={offered}
+        value={checklist.id || null}
+        disabled={box.disabled}
+        onChange={(id) => onChange(picked(offered, id))}
+      />
+      {gone ? (
+        <Warning text={goneText("checklist_template", checklist.name)} />
+      ) : null}
+    </ActionBox>
+  );
+}
+
+export function RaiseWork({
+  work,
+  problems,
+  onChange,
+  onTyping,
+  ...box
+}: Omit<ActionProps, "choices"> & {
+  work: RaiseDraft;
+  problems: Record<string, string>;
+  onChange: (work: RaiseDraft) => void;
+  onTyping: (typing: boolean) => void;
+}) {
+  const { disabled } = box;
+  return (
+    <ActionBox {...box} row="raise" help={t("web.automationRules.raiseHelp")}>
+      <Row
+        label={t("web.automationRules.raise.title")}
+        error={problems.raise_title}
+      >
+        {(control) => (
+          <input
+            {...control}
+            className="hum-input"
+            value={work.title}
+            disabled={disabled}
+            onChange={({ target }) => {
+              onTyping(true);
+              onChange({ ...work, title: target.value });
+            }}
+            onBlur={() => onTyping(false)}
+          />
+        )}
+      </Row>
+      <div className="automation-fill">
+        <Row label={conditionLabels.work_type} error={problems.raise_work_type}>
+          {(control) => (
+            <Select
+              {...control}
+              value={work.work_type}
+              disabled={disabled}
+              onChange={({ target }) =>
+                onChange({ ...work, work_type: target.value as WorkType })
+              }
+            >
+              <option value="" disabled>
+                {chooseLabels.work_type}
+              </option>
+              {optionsOf("work_type", [])}
+            </Select>
+          )}
+        </Row>
+        <Row label={conditionLabels.urgency} error={problems.raise_urgency}>
+          {(control) => (
+            <Select
+              {...control}
+              value={work.urgency}
+              disabled={disabled}
+              onChange={({ target }) =>
+                onChange({ ...work, urgency: target.value as Urgency })
+              }
+            >
+              <option value="" disabled>
+                {chooseLabels.urgency}
+              </option>
+              {optionsOf("urgency", [])}
+            </Select>
+          )}
+        </Row>
+      </div>
+    </ActionBox>
+  );
+}
+
 export function TellPeople({
   id,
   notify,
@@ -304,17 +685,13 @@ export function TellPeople({
   const gonePeople = people.filter((p) => isGone(choices, "person", p.id));
   const crewsOffered: Named[] = [...goneCrews, ...choices.crew];
   return (
-    <div className="automation-action">
-      <div className="automation-action-head">
-        <h3 id={id} tabIndex={-1}>
-          {t("web.automationRules.tell")}
-        </h3>
-        <RemoveButton
-          label={t("web.automationRules.removeTell")}
-          disabled={disabled}
-          onClick={onRemove}
-        />
-      </div>
+    <ActionBox
+      id={id}
+      row="notify"
+      help={t("web.automationRules.tellHelp")}
+      disabled={disabled}
+      onRemove={onRemove}
+    >
       <div className="automation-tell">
         <CheckboxGroup
           label={t("web.automationRules.roles")}
@@ -403,7 +780,6 @@ export function TellPeople({
       {gonePeople.map(({ id, name }) => (
         <Warning key={id} text={goneText("person", name)} />
       ))}
-      <p className="at-help">{t("web.automationRules.tellHelp")}</p>
-    </div>
+    </ActionBox>
   );
 }

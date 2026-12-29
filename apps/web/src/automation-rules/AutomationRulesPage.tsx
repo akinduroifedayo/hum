@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import type {
   AutomationRule,
+  AutomationRuleChoices,
   AutomationRuleRun,
   AutomationRulesError,
   AutomationRulesView,
@@ -36,12 +37,14 @@ import {
   latestView,
   listedRules,
   movedTo,
+  type OverlapNote,
+  overlapNotes,
   quietText,
   restoredText,
   ruleSentence,
   stateText,
 } from "../automation-rules-model.ts";
-import { pageHeading } from "../focus-return.ts";
+import { pageHeading, restoreFocus } from "../focus-return.ts";
 import { leaveIntro } from "../leave-guard.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -54,6 +57,7 @@ import { useMedia } from "../use-media.ts";
 import { RuleDid } from "./RuleDid.tsx";
 import { RuleEditor } from "./RuleEditor.tsx";
 import { Warning } from "./RuleFields.tsx";
+import { useRuleAccess } from "./rule-access.ts";
 
 const humApi = createAutomationRulesApi();
 
@@ -83,7 +87,8 @@ export function AutomationRulesPage({
   /** The rule a link elsewhere opens, once the list is read. */
   initialRule?: string | null;
   notify: (message: string, done?: boolean) => void;
-  onOpenRecord: (run: AutomationRuleRun) => void;
+  /** Opens what a run of `rule` was on, or raised. */
+  onOpenRecord: (run: AutomationRuleRun, rule: string) => void;
   onDirty: (dirty: boolean) => void;
   onRefused: () => void;
 }) {
@@ -92,7 +97,6 @@ export function AutomationRulesPage({
   const trigger = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState<AutomationRulesView | null>(null);
   const [failed, setFailed] = useState(false);
-  const [refused, setRefused] = useState(false);
   const [sending, setSending] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState("");
@@ -120,19 +124,7 @@ export function AutomationRulesPage({
   /** Counts calls, so a slower, older answer never replaces a newer list. */
   const asked = useRef(0);
   const small = useMedia("(max-width: 767px)");
-  const mayBuild = access.builds && !refused;
-
-  const lostRole = useCallback(
-    (error: RulesRefused) => {
-      if (error.error === "role_refused") setRefused(true);
-      if (
-        error.error === "role_refused" ||
-        (error.error === "server_error" && error.status === 401)
-      )
-        onRefused();
-    },
-    [onRefused],
-  );
+  const { mayBuild, refusal, listed } = useRuleAccess(access.builds, onRefused);
 
   const ask = useCallback(
     async (
@@ -142,7 +134,7 @@ export function AutomationRulesPage({
       const answer = await call;
       if (!live.current) return { refused: { error: "no_connection" } };
       if (!answer.ok) {
-        lostRole(answer.error);
+        refusal(answer.error);
         return { refused: answer.error };
       }
       if (mine === asked.current) {
@@ -151,13 +143,15 @@ export function AutomationRulesPage({
       }
       return { view: answer.value };
     },
-    [lostRole],
+    [refusal],
   );
 
   const reload = useCallback(async () => {
     const answer = await ask(api.list(site.id));
-    return "view" in answer ? answer.view : null;
-  }, [ask, api, site.id]);
+    if (!("view" in answer)) return null;
+    listed(answer.view);
+    return answer.view;
+  }, [ask, api, site.id, listed]);
   const load = useCallback(async () => {
     setFailed(false);
     const read = await reload();
@@ -186,7 +180,7 @@ export function AutomationRulesPage({
     if (access.builds) void load();
   }, [access.builds, load]);
 
-  const unsaved = dirty && editing !== null && mayBuild;
+  const unsaved = dirty && editing !== null;
   useEffect(() => {
     onDirty(unsaved);
     if (!unsaved) return;
@@ -317,6 +311,16 @@ export function AutomationRulesPage({
     )?.focus();
   }, [editing, id]);
 
+  // What had focus may have gone with the role: a field, a button or a dialog.
+  const built = useRef(mayBuild);
+  useEffect(() => {
+    const lost = built.current && !mayBuild;
+    built.current = mayBuild;
+    if (!lost) return;
+    setDialog(null);
+    restoreFocus(null, document, () => pageHeading());
+  }, [mayBuild]);
+
   const closeDrawer = () => {
     setDrawerOpen(false);
     trigger.current?.focus();
@@ -324,7 +328,8 @@ export function AutomationRulesPage({
   const title = t("web.automationRules.title");
   const choices = view?.choices;
   const restored = restoredText(rules);
-  const editor = editing && mayBuild && choices ? editing : null;
+  const overlaps = choices ? overlapNotes(rules, choices) : null;
+  const editor = editing && choices ? editing : null;
   const editorTitle = editor?.rule?.name ?? t("web.automationRules.newTitle");
   const addButton = (label: string) => (
     <button
@@ -388,7 +393,9 @@ export function AutomationRulesPage({
             <ol
               className={`sheet-crumbs is-chevron${editor ? " at-crumbs automation-crumbs" : ""}`}
             >
-              <li>{site.name}</li>
+              <li>
+                <span className="at-crumb">{site.name}</span>
+              </li>
               {editor ? (
                 <>
                   <li>
@@ -411,7 +418,9 @@ export function AutomationRulesPage({
 
         {editor && choices ? (
           <RuleEditor
+            mayBuild={mayBuild}
             rule={editor.rule}
+            rules={rules}
             title={editorTitle}
             choices={choices}
             site={site}
@@ -423,6 +432,7 @@ export function AutomationRulesPage({
             notify={notify}
             onRule={(rule) => setEditing({ rule })}
             onDirty={setDirty}
+            onRefusal={refusal}
             onLeave={leave}
             onDone={() => close(editor.rule?.id ?? null)}
           />
@@ -431,7 +441,7 @@ export function AutomationRulesPage({
             <div className="sites-title">
               <h1 className="hum-type-title-page">{title}</h1>
               <p className="hum-type-body">
-                {t("web.automationRules.intro", { site: site.name })}
+                {t("web.automationRules.introGaps", { site: site.name })}
               </p>
             </div>
             <div className="settings-page">
@@ -496,7 +506,7 @@ export function AutomationRulesPage({
                     className="automation-none"
                     art={{ icon: "source-automation" }}
                     title={t("web.automationRules.none")}
-                    body={t("web.automationRules.noneHelp")}
+                    body={t("web.automationRules.noneExample")}
                     actions={
                       mayBuild
                         ? addButton(t("web.automationRules.addFirst"))
@@ -508,7 +518,7 @@ export function AutomationRulesPage({
                     <div className="form-panel-head automation-head">
                       <div>
                         <h2>{t("web.automationRules.list")}</h2>
-                        <p>{t("web.automationRules.listHelp")}</p>
+                        <p>{t("web.automationRules.listOrder")}</p>
                       </div>
                       {mayBuild
                         ? addButton(t("web.automationRules.add"))
@@ -553,6 +563,8 @@ export function AutomationRulesPage({
                             key={rule.id}
                             id={`${id}-${rule.id}`}
                             rule={rule}
+                            choices={choices}
+                            overlaps={overlaps?.get(rule.id) ?? []}
                             index={index}
                             count={rules.length}
                             timeZone={site.time_zone}
@@ -595,11 +607,11 @@ export function AutomationRulesPage({
           site={site}
           online={online}
           api={api}
-          onOpen={onOpenRecord}
-          onRefused={(refusal) => {
-            lostRole(refusal);
+          onOpen={(run) => onOpenRecord(run, dialog.rule.id)}
+          onRefused={(answer) => {
+            refusal(answer);
             closeDialog(dialog.rule.id);
-            void explain(refusal);
+            void explain(answer);
           }}
           onClose={() => closeDialog(dialog.rule.id)}
         />
@@ -642,6 +654,8 @@ export function AutomationRulesPage({
 function RuleRow({
   id,
   rule,
+  choices,
+  overlaps,
   index,
   count,
   timeZone,
@@ -657,6 +671,9 @@ function RuleRow({
 }: {
   id: string;
   rule: AutomationRule;
+  /** To tell what a rule names that can't be chosen any more. */
+  choices: AutomationRuleChoices | undefined;
+  overlaps: readonly OverlapNote[];
   index: number;
   count: number;
   timeZone: string;
@@ -703,7 +720,10 @@ function RuleRow({
         {state?.reason ? <Warning text={state.reason} /> : null}
         <p>{ruleSentence(draftOfRule(rule))}</p>
         <p className="automation-quiet">{quietText(rule, timeZone, now)}</p>
-        {goneTexts(rule).map((text) => (
+        {overlaps.map(({ key, text }) => (
+          <Warning key={key} text={text} />
+        ))}
+        {goneTexts(rule, choices).map((text) => (
           <Warning key={text} text={text} />
         ))}
       </div>

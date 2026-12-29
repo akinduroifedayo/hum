@@ -1,8 +1,15 @@
 import { type ActorTx, setAuditContext } from "@hum/db";
-import { type RuleAction, ruleBuilderRoles } from "@hum/session";
+import {
+  isPlanningAction,
+  type NotifyAction,
+  type RuleAction,
+  ruleBuilderRoles,
+} from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { rolesAt } from "./access.ts";
 import { actingAs, matchesRule, ruleSubject } from "./automation-match.ts";
+import { takePlanningAction } from "./automation-planning-take.ts";
+import { raiseWorkOrder } from "./automation-raise.ts";
 import { type RunnableRule, rulesOnFor } from "./automation-rules.ts";
 import {
   lockRuleAuthors,
@@ -46,8 +53,19 @@ export type TakeAction = (
   action: RuleAction,
 ) => Promise<Json>;
 
-/** `notify` raises one event, about the same record; the notifications sender finds and tells the people. */
-const takeAction: TakeAction = async (tx, { rule, event, subject }, action) => {
+const takeAction: TakeAction = (tx, run, action) =>
+  isPlanningAction(action)
+    ? takePlanningAction(tx, run, action)
+    : action.kind === "raise_work_order"
+      ? raiseWorkOrder(tx, run, action)
+      : notify(tx, run, action);
+
+/** Raises one event, about the same record; the notifications sender finds and tells the people. */
+async function notify(
+  tx: ActorTx,
+  { rule, event, subject }: RuleRun,
+  action: NotifyAction,
+): Promise<Json> {
   await emitEvent(tx, {
     kind: "automation_rule_notice",
     siteId: rule.site_id,
@@ -71,14 +89,15 @@ const takeAction: TakeAction = async (tx, { rule, event, subject }, action) => {
     },
   });
   return { kind: action.kind };
-};
+}
 
 /**
  * Whether the asset or location a rule would act on is gone: only an import's undo
  * removes one, or keeps it hidden. The undo holds what it takes FOR UPDATE
  * before it plans, so it lands wholly before this or after the run. A
  * location's first, weaker lock lets this pass. The undo never waits for the
- * site or a rule's author, so neither waits for the other in a circle.
+ * site or a rule's author, so neither waits for the other in a circle. It
+ * locks assets before locations, as a run does.
  */
 async function recordGone(
   client: PoolClient,
