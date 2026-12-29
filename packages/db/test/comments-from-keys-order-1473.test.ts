@@ -22,6 +22,7 @@ const LATE_IMPORT_SOURCES = [
   "0215_import_attachments.sql",
   "0217_import_refresh.sql",
   "0224_import_refresh_undo.sql",
+  "0236_import_part_refresh.sql",
 ];
 // 0195 was on main when 0173 landed. Newer grants (0209) depend on 0173.
 const AFTER_COMMENTS = fs
