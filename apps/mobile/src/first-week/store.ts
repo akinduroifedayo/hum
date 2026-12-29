@@ -185,7 +185,16 @@ export function firstWeekStore({
   let finishing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
-  const writing = firstWeekWriting({ ask: api.suggest, now, saved });
+  const writing = firstWeekWriting({
+    ask: api.suggest,
+    now,
+    refused: (error) => {
+      if (!isLost(error)) return;
+      loseAi();
+      onLost(error);
+    },
+    saved,
+  });
   let askHum = saved.askHum();
   /** The list is in front of the person, or only the site sheet is over it. */
   let visiting = false;
@@ -242,6 +251,7 @@ export function firstWeekStore({
   };
   /** Nothing the AI says about this list is theirs to read now. */
   const loseAi = () => {
+    outdateSettings();
     writing.drop();
     setAskHum(null);
   };
@@ -313,7 +323,10 @@ export function firstWeekStore({
       failed = false;
       fresh = true;
       // Another Hum's AI is not this one's.
-      if (kept && kept.list.install !== answer.value.install) loseAi();
+      if (kept && kept.list.install !== answer.value.install) {
+        loseAi();
+        recheckAgain();
+      }
       writing.read(suggestionSubject(answer.value));
       setKept({
         list: answer.value,
@@ -420,24 +433,42 @@ export function firstWeekStore({
     void run();
   };
 
-  /** What this phone heard from AI settings, so a slower answer never undoes it. */
-  let heard = 0;
-  const aiRead = ({ site, suggestions, askHum }: AiNow) => {
-    if (closed || site !== openSite) return;
-    heard += 1;
+  /** What was asked of AI settings and what changed what they say, in order. */
+  let settingsAt = 0;
+  /** An answer asked for before this is out of date. */
+  let settingsFrom = 0;
+  const outdateSettings = () => {
+    settingsAt += 1;
+    settingsFrom = settingsAt;
+  };
+  const takeSettings = ({ site, suggestions, askHum }: AiNow) => {
     writing.setOff(site, !suggestions);
     setAskHum(askHum ? site : null);
   };
+  const aiRead = (now: AiNow) => {
+    if (closed || now.site !== openSite) return;
+    outdateSettings();
+    takeSettings(now);
+  };
+  let rechecks = 0;
   /** Someone may have switched it on elsewhere. Only AI settings can say so. */
   const recheckOff = async () => {
     const site = openSite;
     if (!online || site === null || !writing.isOffAt(site)) return;
-    const since = heard;
+    settingsAt += 1;
+    const asked = settingsAt;
+    rechecks += 1;
     const answer = await api.ai(site);
+    rechecks -= 1;
+    if (closed || asked < settingsFrom || site !== openSite) return;
     if (answer.kind !== "ok" || answer.value.site !== site) return;
-    if (since !== heard) return;
-    aiRead(answer.value);
+    settingsFrom = asked;
+    takeSettings(answer.value);
     suggest();
+  };
+  /** The answer on its way is now out of date, so ask for one that isn't. */
+  const recheckAgain = () => {
+    if (rechecks > 0) void recheckOff();
   };
 
   /** Pins a choice to the list in front of the person, for good. */
@@ -500,6 +531,9 @@ export function firstWeekStore({
       if (lost) {
         setKnown(null);
         loseAi();
+      } else if (was !== null) {
+        outdateSettings();
+        recheckAgain();
       }
       show();
       if (was === null || !(none || lost)) return;
@@ -531,7 +565,11 @@ export function firstWeekStore({
       else if (inView() && (!reading || left)) ask();
     },
     siteOpened(site) {
-      openSite = site;
+      if (site !== openSite) {
+        openSite = site;
+        outdateSettings();
+        recheckAgain();
+      }
       writing.openedAt(site);
       if (askHum !== site) setAskHum(null);
       suggest();

@@ -258,7 +258,6 @@ describe("when the phone asks for a suggestion (#1522)", () => {
     for (const reply of [
       said(null),
       { kind: "refused", error: { error: "not_found" } },
-      { kind: "refused", error: { error: "signed_out" } },
       { kind: "refused", error: { error: "too_many_requests" } },
       { kind: "unreachable" },
     ] as const) {

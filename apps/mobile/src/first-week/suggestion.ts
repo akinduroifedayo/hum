@@ -72,10 +72,13 @@ export interface FirstWeekWriting {
 export function firstWeekWriting({
   ask,
   now,
+  refused,
   saved,
 }: {
   ask: FirstWeekApi["suggest"];
   now: () => number;
+  /** Why Hum refused an ask that wasn't over yet. */
+  refused: (error: string) => void;
   saved: {
     held(): HeldSuggestion | null;
     saveHeld(held: HeldSuggestion | null): void;
@@ -166,6 +169,7 @@ export function firstWeekWriting({
       );
     }
     update();
+    if (answer.kind === "refused") refused(answer.error.error);
   }
 
   return {
