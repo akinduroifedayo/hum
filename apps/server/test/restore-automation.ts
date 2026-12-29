@@ -38,6 +38,53 @@ const CALLS = "Call the board";
 const SEALS = "Seal kits";
 const NO_EPOCH = "00000000-0000-0000-0000-000000000000";
 
+export function sampleDrafts(
+  h: SyncHarness,
+  onRequest: () => void,
+  name = "Line 3 breakdowns",
+  rules = createAutomationRulesService({ pool: h.appPool }),
+) {
+  const config = parseAiConfig(
+    {
+      install: "cloud",
+      managed: {
+        id: "sample",
+        label: "Sample provider",
+        base_url: "https://ai.example.test",
+        check_path: "/check",
+        request_path: "/run",
+        no_training: true,
+      },
+    },
+    { HUM_AI_MANAGED_KEY: "sample-key" },
+  );
+  return createRuleDrafts({
+    gateway: createAiGateway({
+      pool: h.appPool,
+      config,
+      fetch: async () => {
+        onRequest();
+        return Response.json({
+          outcome: "draft",
+          name,
+          event: { value: "work_order_created", said: "is created" },
+          conditions: [
+            { kind: "work_type", value: "breakdown", said: "breakdown" },
+          ],
+          actions: [
+            {
+              kind: "notify",
+              said: "tell",
+              recipients: [{ kind: "role", value: "Planner", said: "Planner" }],
+            },
+          ],
+        });
+      },
+    }),
+    rules,
+  });
+}
+
 export async function seedAutomation(h: SyncHarness) {
   // The clock starts ahead, so what the engine queues by its own is due.
   let ahead = 1_000;
@@ -89,46 +136,8 @@ export async function seedAutomation(h: SyncHarness) {
   let draftRequests = 0;
   /** One draft from a stub AI, which the Planner rejects. */
   async function rejectDraft(planner: string, site: string) {
-    const config = parseAiConfig(
-      {
-        install: "cloud",
-        managed: {
-          id: "sample",
-          label: "Sample provider",
-          base_url: "https://ai.example.test",
-          check_path: "/check",
-          request_path: "/run",
-          no_training: true,
-        },
-      },
-      { HUM_AI_MANAGED_KEY: "sample-key" },
-    );
-    const drafts = createRuleDrafts({
-      gateway: createAiGateway({
-        pool: h.appPool,
-        config,
-        fetch: async () => {
-          draftRequests++;
-          return Response.json({
-            outcome: "draft",
-            name: "Line 3 breakdowns",
-            event: { value: "work_order_created", said: "is created" },
-            conditions: [
-              { kind: "work_type", value: "breakdown", said: "breakdown" },
-            ],
-            actions: [
-              {
-                kind: "notify",
-                said: "tell",
-                recipients: [
-                  { kind: "role", value: "Planner", said: "Planner" },
-                ],
-              },
-            ],
-          });
-        },
-      }),
-      rules: createAutomationRulesService({ pool: h.appPool }),
+    const drafts = sampleDrafts(h, () => {
+      draftRequests++;
     });
     const reply = good(
       await drafts.draft(

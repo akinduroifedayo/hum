@@ -1,5 +1,7 @@
+import { seedAutomation } from "../restore-automation.ts";
 import type { SyncHarness } from "../sync-harness.ts";
 import { seedAccess } from "./access.ts";
+import { seedAutomationHistory } from "./automation.ts";
 import { seedEquipment } from "./equipment.ts";
 import { seedFiles } from "./files.ts";
 import { HAS_OLD_WORK, HAS_UPKEEP } from "./guided.ts";
@@ -22,6 +24,7 @@ import { seedWork } from "./work.ts";
  * Notices tell people what all of them did.
  */
 export async function seedPlant(h: SyncHarness): Promise<void> {
+  await seedAutomation(h);
   const mill = await openMill(h);
   await seedInventory(h);
   await seedReports(h);
@@ -40,5 +43,6 @@ export async function seedPlant(h: SyncHarness): Promise<void> {
   await seedPartRefresh(h.appPool, h.admin, store.id);
   await seedAccess(h);
   await seedPrograms(h);
+  await seedAutomationHistory(h);
   await seedNotices(h, mill);
 }

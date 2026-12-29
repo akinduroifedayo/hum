@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   after,
   afterEach,
@@ -13,6 +15,7 @@ import {
 } from "node:test";
 import {
   createRecord,
+  migrationFiles,
   migrationsDir,
   type NamedSource,
   removeRecord,
@@ -54,6 +57,9 @@ import { createMailDispatcher } from "../src/mail-dispatch.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
 import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { mayEmail } from "../src/notification-mail.ts";
+import { hashPassword } from "../src/passwords.ts";
+import { loadRestore } from "../src/restore-load.ts";
+import { checkRestore } from "../src/restore-reader.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import { createWebhookSetup } from "../src/webhook-setup.ts";
@@ -66,6 +72,8 @@ import {
   type ProgramComments,
   programComments,
 } from "./program-comments.ts";
+import { restoreDatabase } from "./restore-db.ts";
+import { limits, server } from "./restore-fixture.ts";
 import { smtpStub } from "./smtp-stub.ts";
 import {
   callHeaders,
@@ -3204,19 +3212,50 @@ test("an export holds what an import of every kind brought in, safety text to th
       "7",
       steps,
     ),
+    upload(
+      csv("orders.csv", [
+        ["ID", "Title", "Asset", "Status", "Priority", "Type"],
+        ["W1", "Inspect the drive", "A1", "Open", "Routine", "Fix"],
+      ]),
+      {
+        kind: "work_order",
+        heads: {
+          Title: "name",
+          Asset: "asset",
+          Status: "status",
+          Priority: "priority",
+          Type: "work_type",
+        },
+        words: {
+          Status: { Open: "approved" },
+          Priority: { Routine: "normal" },
+          Type: { Fix: "corrective" },
+        },
+      },
+    ),
   );
-  assert.equal(report.counts.new, 6);
+  assert.equal(report.counts.new, 7);
+  const order = onlyId(report, "work_order");
   const exported = async (gone: boolean) => {
     const page = await make(h, token);
     const { bytes } = await downloaded(h, token, page.latest?.id as string);
     const made = unpack(bytes);
     t.after(made.remove);
     for (const kind of importKinds) {
-      const row = (await sameAsStored(h, made, kind)).find(
-        (r) => r.id === onlyId(report, kind),
-      );
+      const id = onlyId(report, kind);
+      const row = (await sameAsStored(h, made, kind)).find((r) => r.id === id);
+      assert.ok(row, kind);
       assert.equal(!!row?.deleted_at, gone, kind);
     }
+    const [origin] = await sameAsStored(h, made, "work_order_import");
+    assert.equal(origin?.work_order_id, order);
+    assert.equal(origin.batch_id, report.id);
+    assert.equal(origin.source_id, "W1");
+    const undo = await sameAsStored(h, made, "work_order_import_undo");
+    assert.deepEqual(
+      undo.map((r) => [r.batch_id, r.removed]),
+      gone ? [[report.id, [order]]] : [],
+    );
     for (const table of [
       "import_batch",
       "import_batch_row",
@@ -3230,10 +3269,55 @@ test("an export holds what an import of every kind brought in, safety text to th
       made.read(`files/documents/${part?.version_id}.txt`),
       Buffer.from(steps),
     );
+    return bytes;
   };
   await exported(false);
   await imports.undo(report.id);
-  await exported(true);
+  const bytes = await exported(true);
+  // Restore the downloaded ZIP itself. Undo keeps the order and its origins as history.
+  const path = join(fs.mkdtempSync(join(tmpdir(), "hum-kinds-")), "after.zip");
+  fs.writeFileSync(path, bytes);
+  const check = await checkRestore(
+    path,
+    { ...server, migrations: migrationFiles() },
+    limits,
+  );
+  assert.ok(check.ok, JSON.stringify(check));
+  const target = await restoreDatabase();
+  t.after(() => target.close());
+  const client = await target.owner.connect();
+  try {
+    const result = await loadRestore({
+      client,
+      check,
+      restoreId: randomUUID(),
+      admin: { personId: h.admin, passwordHash: await hashPassword(PASSWORD) },
+    });
+    assert.ok(result.ok, JSON.stringify(result));
+  } finally {
+    client.release();
+  }
+  assert.deepEqual(
+    (
+      await target.app.query(
+        `SELECT w.id, w.asset_id, w.status, i.source_id, u.removed,
+       w.deleted_at = u.created_at AND w.undone_at = u.created_at AS gone
+     FROM work_order w JOIN work_order_import i ON i.work_order_id=w.id
+     JOIN work_order_import_undo u ON u.batch_id=i.batch_id WHERE i.batch_id=$1`,
+        [report.id],
+      )
+    ).rows,
+    [
+      {
+        id: order,
+        asset_id: onlyId(report, "asset"),
+        status: "approved",
+        source_id: "W1",
+        removed: [order],
+        gone: true,
+      },
+    ],
+  );
 });
 
 test("a full export keeps saved value and kind choices and the retired asset kept by Undo", async (t) => {
