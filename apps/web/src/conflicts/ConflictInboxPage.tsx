@@ -187,6 +187,9 @@ export function ConflictInboxPage({
   /** Outside agents' proposals (#572); a null count hides the segment. */
   proposals?: {
     api: AgentProposalsApi;
+    opening: string | null;
+    onOpened: () => void;
+    onOpenOrder: (orderId: string, proposalId: string) => void;
     count: number | null;
     siteId: string;
     workOrders?: Pick<WorkOrdersApi, "list">;
@@ -213,7 +216,13 @@ export function ConflictInboxPage({
   const item = index >= 0 ? items[index] : items[0];
   const [mode, setMode] = useState<
     "needs_review" | "review_queue" | "approvals" | "agent_proposals"
-  >(approvals?.opening ? "approvals" : "needs_review");
+  >(
+    proposals?.opening
+      ? "agent_proposals"
+      : approvals?.opening
+        ? "approvals"
+        : "needs_review",
+  );
   const approving = mode === "approvals" && approvals !== undefined;
   const proposing =
     mode === "agent_proposals" &&
@@ -997,6 +1006,9 @@ export function ConflictInboxPage({
     return (
       <AgentProposalsInbox
         api={proposals.api}
+        opening={proposals.opening}
+        onOpened={proposals.onOpened}
+        onOpenOrder={proposals.onOpenOrder}
         {...(proposals.workOrders ? { workOrders: proposals.workOrders } : {})}
         siteId={proposals.siteId}
         siteName={siteName}

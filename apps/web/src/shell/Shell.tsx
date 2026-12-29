@@ -45,7 +45,12 @@ import {
   workOrdersKey,
 } from "../activity-return.ts";
 import type { AgentProposalsApi } from "../agent-proposals-api.ts";
-import { inboxBadge, mayReadProposals } from "../agent-proposals-model.ts";
+import {
+  inboxBadge,
+  mayReadProposals,
+  type ProposalSource,
+  proposalForEntry,
+} from "../agent-proposals-model.ts";
 import type { PeopleKind } from "../agents-model.ts";
 import { AiSettingsPage } from "../ai/AiSettingsPage.tsx";
 import type { AiApi } from "../ai-api.ts";
@@ -642,11 +647,15 @@ export function Shell({
     orderId: string;
     stamped: boolean;
   } | null>(null);
+  const proposalSource = useRef<ProposalSource | null>(null);
+  const [proposalOpening, setProposalOpening] = useState<string | null>(null);
+  const clearProposalOpening = useCallback(() => setProposalOpening(null), []);
   const approvalVisit = useApprovalVisit(site.id);
   const { clear: clearApprovalVisit } = approvalVisit;
   const setPage = useCallback(
     (next: ShellPage) => {
       setUpgradeOrigin(null);
+      setProposalOpening(null);
       setAskReview(null);
       askPrompt.cancel();
       setDraftLeaving(null);
@@ -820,6 +829,10 @@ export function Shell({
   const proposalCount = workOrders?.proposals
     ? (notifications.waiting?.agent_proposals?.count ?? null)
     : null;
+  useEffect(() => {
+    if (proposalSource.current?.visit !== visitKey || proposalCount === null)
+      proposalSource.current = null;
+  }, [visitKey, proposalCount]);
   const approvals = useApprovals({
     api: workOrders?.approvals,
     siteId: site.id,
@@ -1926,8 +1939,18 @@ export function Shell({
       if (shows === "part-activity") {
         if (activePartActivitySource) partActivityReturn();
         else setPage("parts");
-      } else if (shows === "conflicts" && approvalVisit.seen()) {
-        openApprovals(approvalVisit.seen());
+      } else if (shows === "conflicts") {
+        const proposal = proposalForEntry(
+          proposalSource.current,
+          entryKey(),
+          visitKey,
+          proposalCount,
+        );
+        if (proposal) {
+          openInbox(null);
+          setProposalOpening(proposal);
+        } else if (approvalVisit.seen()) openApprovals(approvalVisit.seen());
+        else setPage("conflicts");
       } else if (screen?.kind === "work_order") {
         replayWorkOrder(screen.id);
         if (activePartActivitySource?.orderId === screen.id)
@@ -4271,6 +4294,24 @@ export function Shell({
                     proposals: {
                       api: workOrders.proposals,
                       count: proposalCount,
+                      opening: proposalOpening,
+                      onOpened: clearProposalOpening,
+                      onOpenOrder: (orderId, id) => {
+                        const entry = entryKey();
+                        if (
+                          entry &&
+                          activityHistory.openedScreens(
+                            "conflicts",
+                            `work_order:${orderId}`,
+                          )
+                        )
+                          proposalSource.current = {
+                            entry,
+                            visit: visitKey,
+                            id,
+                          };
+                        openWorkOrder(orderId);
+                      },
                       siteId: site.id,
                       workOrders: workOrders.api,
                       onCountsChanged: notifications.reloadCounts,

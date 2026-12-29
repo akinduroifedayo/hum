@@ -419,6 +419,17 @@ describe("a proposal with one field that still differs", () => {
         onOpenSource() {},
       }),
     );
+    assert.match(
+      html,
+      /<p class="inbox-note ap-stale">.*Changed since the proposal/,
+    );
+    const rules = cssRules(
+      readFileSync(new URL("agent-proposals.css", src), "utf8"),
+    );
+    const note = rules.find((rule) => rule.selectors.includes(".ap-stale"));
+    assert.deepEqual(note?.declarations, [
+      ["color", "var(--signal-amber-text)"],
+    ]);
     const [, title, description, estimate] = html.split("ap-tr-group");
     assert.ok(title && description && estimate);
     assert.match(title, /For Title keep/);

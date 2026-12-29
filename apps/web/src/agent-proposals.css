@@ -159,6 +159,12 @@
   gap: var(--space-unit);
   min-width: 0;
 }
+.ap-stale {
+  color: var(--signal-amber-text);
+}
+.ap-stale .shell-icon {
+  flex: none;
+}
 .ap-changed,
 .ap-changed-word {
   color: var(--signal-amber-text);

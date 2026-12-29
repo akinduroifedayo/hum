@@ -243,16 +243,35 @@ describe("two values that clash", () => {
 });
 
 describe("an agent proposal's row", () => {
-  const drawn = async (layout: string) => {
+  const second = {
+    ...proposal,
+    id: "second",
+    created_at: "2026-12-09T08:15:00.000Z",
+  };
+  const drawn = async (layout: string, opening: string | null = null) => {
+    const opened: string[][] = [];
+    const reads: string[] = [];
     const mounted = mount(AgentProposalsInbox as Drawn["type"], {
       api: {
-        queue: async () => ({ ok: true, value: { proposals: [proposal] } }),
-        detail: () => new Promise(noop),
+        queue: async () => ({
+          ok: true,
+          value: { proposals: [proposal, second] },
+        }),
+        detail: async (id: string) => {
+          reads.push(id);
+          return {
+            ok: true,
+            value: { proposal: { ...proposal, id }, earlier: [] },
+          };
+        },
       },
       siteId: SITE,
       siteName: "North plant",
       timeZone: "America/Chicago",
       layout,
+      opening,
+      onOpened: noop,
+      onOpenOrder: (orderId: string, id: string) => opened.push([orderId, id]),
       online: true,
       segments: null,
       notify: noop,
@@ -261,13 +280,35 @@ describe("an agent proposal's row", () => {
     });
     mounted.tree();
     await new Promise((done) => setImmediate(done));
-    const row = elements(mounted.tree()).find(
-      (element) => element.props["data-row-id"] === proposal.id,
-    );
-    return row?.props["aria-current"];
+    mounted.tree();
+    await new Promise((done) => setImmediate(done));
+    const tree = mounted.tree();
+    const selected = elements(tree).find(
+      (element) => element.props["aria-current"] === "true",
+    )?.props["data-row-id"];
+    return { tree, selected, reads, opened };
   };
   it("is selected beside its sheet, and not on a list on its own", async () => {
-    assert.equal(await drawn("wide"), "true");
-    assert.equal(await drawn("compact"), undefined);
+    assert.equal((await drawn("wide")).selected, proposal.id);
+    assert.equal((await drawn("compact")).selected, undefined);
+  });
+
+  for (const layout of ["wide", "compact"]) {
+    it(`opens the work order from the returned proposal on ${layout} web`, async () => {
+      const { tree, reads, opened } = await drawn(layout, second.id);
+      assert.deepEqual(reads, [second.id]);
+      const header = one(tree, "RecordHeader").props;
+      header.onOpen("work_order", "order");
+      assert.deepEqual(opened, [["order", second.id]]);
+    });
+  }
+
+  it("never reads a removed proposal on return", async () => {
+    const wide = await drawn("wide", "gone");
+    assert.deepEqual(wide.reads, [proposal.id]);
+    assert.equal(wide.selected, proposal.id);
+    const compact = await drawn("compact", "gone");
+    assert.deepEqual(compact.reads, []);
+    assert.match(one(compact.tree, "main").props.className, /is-list/);
   });
 });
