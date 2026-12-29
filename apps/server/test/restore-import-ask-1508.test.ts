@@ -26,6 +26,7 @@ import { seedAutomation } from "./restore-automation.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { exported, server } from "./restore-fixture.ts";
 import { importsAt, startImports } from "./restore-imports.ts";
+import { seedLivePrograms } from "./restore-live-programs.ts";
 import { comparePlant, readersOf } from "./restore-proof/compare.ts";
 import { disconnect, problemsAfter } from "./restore-proof/faults.ts";
 import { seedImports } from "./restore-proof/imports.ts";
@@ -83,6 +84,7 @@ async function plantSource(t: TestContext, automation: boolean) {
   );
   t.after(() => h.close());
   const checkAutomation = automation ? await seedAutomation(h) : null;
+  const programs = automation ? await seedLivePrograms(h) : null;
   const { id: site } = await h.createSite("Glint Mill", []);
   const tannery = await seedImports(h);
   const shed = await seedUpkeep(h);
@@ -136,6 +138,7 @@ async function plantSource(t: TestContext, automation: boolean) {
     admin: h.admin,
     seal: parts.seal,
     checkAutomation,
+    programs,
     weekId: record.id,
     closed: walk.closed,
     async checkHistory(copy: Pool) {
@@ -518,8 +521,11 @@ async function proveRestore(
       assert.deepEqual(origin.problems, [
         `work_order_import id=${origin.ids.id}: history`,
       ]);
+      assert.ok(source.programs);
+      await source.programs.checkAuthor(target.app, readers);
       await source.checkHistory(target.app);
       await source.checkAutomation(target, readers);
+      await source.programs.checkOff(target.app);
       assert.equal(jobs.length, 2);
     }
     await source.check(target.app, password);

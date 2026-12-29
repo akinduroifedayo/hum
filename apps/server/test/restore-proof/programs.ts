@@ -26,7 +26,7 @@ function done<T extends object>(answer: T): Exclude<T, { error: unknown }> {
  * services make them all: their clock passes a comment's 15 minutes, and stays
  * under the hour ahead at which `seedAccess` leaves decisions inside Undo.
  */
-export async function seedPrograms(h: SyncHarness): Promise<void> {
+export async function seedPrograms(h: SyncHarness) {
   const { admin } = h;
   const start = Date.now();
   let clock = start;
@@ -78,6 +78,7 @@ export async function seedPrograms(h: SyncHarness): Promise<void> {
     const send = (call: Call) => agentProposals.propose(caller, call);
     return {
       caller,
+      secret: key.key,
       send,
       async propose(call: Call) {
         const made = done(await send(call));
@@ -130,7 +131,8 @@ export async function seedPrograms(h: SyncHarness): Promise<void> {
     sources: [],
   });
   const gauge = await program("PG Kiln Gauge", "Team lead");
-  await gauge.write("recordMeterReading", reading(100));
+  const directReading = await gauge.write("recordMeterReading", reading(100));
+  assert.ok(directReading.reading);
   const settledReading = await gauge.propose(reading(108));
   await confirm(settledReading);
 
@@ -275,7 +277,10 @@ export async function seedPrograms(h: SyncHarness): Promise<void> {
     reason: "Asked at the desk",
     sources: [],
   });
-  await desk.write("sendAppRequest", request("PG The kiln hall is dark"));
+  const directRequest = await desk.write(
+    "sendAppRequest",
+    request("PG The kiln hall is dark"),
+  );
   await confirm(await desk.propose(request("PG The kiln door drags")), planner);
   await desk.propose(request("PG The kiln hall smells of gas"));
 
@@ -286,4 +291,23 @@ export async function seedPrograms(h: SyncHarness): Promise<void> {
     { ...about, kind: "comment" as const, words: words("PG Hello") },
   ])
     assert.deepEqual(await viewer.send(call), { error: "role_refused" });
+
+  return {
+    site,
+    workOrderId,
+    meter: meter.id,
+    asset: kiln,
+    comment: settled.comment,
+    reading: directReading.reading.id,
+    request: directRequest.record_id,
+    pendingEdit: pending.id,
+    pendingReading,
+    secrets: [watch, gauge, scheduler, desk, viewer].map((p) => p.secret),
+    grants: [
+      [watch.caller.agentId, "commentOnWorkOrders"],
+      [gauge.caller.agentId, "recordMeterReading"],
+      [desk.caller.agentId, "sendAppRequest"],
+      [scheduler.caller.agentId, "moveWorkOrderStatus"],
+    ] as const,
+  };
 }

@@ -16,6 +16,7 @@ import { EXPORT_RECORDS } from "../../src/full-export-records.ts";
  */
 
 export type Row = Record<string, string | null>;
+type MemoryFault = (table: string, rows: Map<string, Row>) => void;
 interface Column {
   name: string;
   type: string;
@@ -760,9 +761,10 @@ export async function comparePlant(
   source: pg.Pool,
   restored: pg.Pool,
   readers: Readers,
+  fault?: MemoryFault,
 ): Promise<void> {
   const problems = await snapshot(source, (from) =>
-    snapshot(restored, (to) => differences(from, to, readers)),
+    snapshot(restored, (to) => differences(from, to, readers, fault)),
   );
   const shown = problems.slice(0, 200);
   if (problems.length > shown.length)
@@ -775,6 +777,7 @@ async function differences(
   source: pg.PoolClient,
   restored: pg.PoolClient,
   readers: Readers,
+  fault?: MemoryFault,
 ): Promise<string[]> {
   const tables = await tablesOf(source);
   const others = await tablesOf(restored);
@@ -809,6 +812,7 @@ async function differences(
       ? new Map(readers)
       : await rowsOf(source, name, table, restore);
     const after = await rowsOf(restored, name, table);
+    fault?.(name, after);
     if (name === "sync_era")
       before.set(`last_seq=${boundary}`, { last_seq: boundary });
     if (name === "audit_entry") {
