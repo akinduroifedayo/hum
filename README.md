@@ -439,6 +439,66 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
   - `urgent_work` cites 2 or more joined work orders at priority 1 or 2.
 
   Hum refuses any other shape, an unknown key or id, or a cause the cited jobs don't support, and keeps nothing. Write no words: Hum words each one as possible, not confirmed. The counts, locations and jobs come from Hum's own records and show with AI off.
+- **Ask Hum on an import review** (`"feature": "ask_hum"`) answers a question about an import before it runs, such as "Which records are blocked?". It is sent only when a person who may import at the site asks it in the web app's Import, with both Ask Hum and import matching on in Settings › AI settings, and only to the destination that page showed them before they chose files. Hum checks all of that again as it sends. A change to the site's AI settings waits until your answer starts. One to the person's roles waits only until the request has started. Hum reads the question itself and never sends it. `data.question` names what was asked: `import_review.` and one of `all`, `new`, `refreshed`, `no_change`, `skipped`, `left_out`, `error`, `blocked`, `missing` or `decisions`. `data.sources` lists the categories Hum can count for that question, one JSON text each. The list is the same whatever the files hold: it has no count, row, heading, cell, name or record id, and it doesn't say which categories have records. When the question names one kind of record, each id ends in that kind, as in `error.missing.asset`, and each category has it as `kind`. For "Which records are blocked?" Hum sends exactly:
+
+  ```json
+  {
+    "feature": "ask_hum",
+    "data": {
+      "question": "import_review.blocked",
+      "sources": [
+        "{\"id\":\"error.blocked\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"required\":true}",
+        "{\"id\":\"error.blocked.location\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"kind\":\"location\",\"required\":false}",
+        "{\"id\":\"error.blocked.asset\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"kind\":\"asset\",\"required\":false}",
+        "{\"id\":\"error.blocked.part\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"kind\":\"part\",\"required\":false}",
+        "{\"id\":\"error.blocked.person\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"kind\":\"person\",\"required\":false}",
+        "{\"id\":\"error.blocked.meter\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"kind\":\"meter\",\"required\":false}",
+        "{\"id\":\"error.blocked.pm\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"kind\":\"pm\",\"required\":false}",
+        "{\"id\":\"error.blocked.work_order\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"kind\":\"work_order\",\"required\":false}",
+        "{\"id\":\"error.blocked.parent_error\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"reason\":\"parent_error\",\"required\":false}",
+        "{\"id\":\"error.blocked.link_error\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"reason\":\"link_error\",\"required\":false}",
+        "{\"id\":\"error.blocked.person_error\",\"about\":\"records\",\"result\":\"error\",\"state\":\"blocked\",\"reason\":\"person_error\",\"required\":false}"
+      ]
+    }
+  }
+  ```
+
+  Answer 2xx within 55 seconds with only the ids to show. Give the details most useful first. Hum always shows the required ones before them, in its own order:
+
+  ```json
+  {
+    "facts": [
+      "error.blocked",
+      "error.blocked.parent_error",
+      "error.blocked.asset"
+    ]
+  }
+  ```
+
+  Include every category with `"required": true`, or answer `{ "facts": [] }` when none of them fit the question. Hum refuses an id it didn't send, an id given twice, a missing required one, any other key, and any count, text or value. Hum then adds its own counts and the links to the rows and decisions, leaves out a detail that counts zero, and lists what else is above zero that the answer left out. It drops the answer when the review, the switches or the person's access changed meanwhile, and asks again only when the person does.
+
+  Some questions never reach the AI. For one about a single row, two questions in one, or one about a kind when some of the records have no known kind, Hum says it can't answer and shows its own nearest facts. For one it can't read, it shows none.
+- **Import summary** (`"feature": "ask_hum"`) sums up an import that just ran: what came in, what didn't and what needs a person. It is sent once, when the import finishes on the page, and again only when the person taps Try again. It needs the same role, switches and destination. `data.question` is always `import_summary`, and `data.sources` is the list `import_review.all` has, so every import sends exactly the same request. New people arrive not invited and new PMs arrive switched off, so `new.person` and `new.pm` are required. Answer as for an import review:
+
+  ```json
+  {
+    "facts": [
+      "new",
+      "new.person",
+      "new.pm",
+      "new.asset",
+      "error",
+      "error.blocked",
+      "error.missing",
+      "skipped",
+      "left_out",
+      "refreshed",
+      "no_change"
+    ]
+  }
+  ```
+
+  Hum refuses the same things, and adds the counts and links itself. It drops the answer when the import was undone meanwhile. Hum saves nothing, and the import's report has every count with AI off.
 - **Import matching** (`"feature": "import_matching"`) asks what kind of record each sheet of an import holds and which field each column fills. It is off until a site's Admin turns it on in Settings › AI settings. *Import proposals* below has the call the web app's Import makes. Hum numbers what it sends by position: sheet `f1s2` is the first file's second sheet, and `f1s2c3` its third column. A CSV is one sheet. File and sheet names are never sent. `data.columns` has one JSON text per column: `{ "sheet", "id", "header", "values"?, "samples"? }`. Every text in it comes from a fixed set in `apps/server/src/import-ai-outputs.ts`, whatever the file says:
 
   - `header` is sent only when the whole heading, without case, accents and punctuation, is one of Hum's listed field names. No part of any other heading is sent, and a person maps that column.

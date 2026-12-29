@@ -457,6 +457,21 @@ export function questionStart(
   return null;
 }
 
+/** The narrowest a column of a file is drawn, so what must stay in sight of one. */
+export const MIN_DATA_COLUMN = 200;
+
+/** Whether a sheet this wide can also keep its `wide` columns in place and still show another one. */
+export function pinsWide(
+  columns: readonly { width: number; pinned?: "always" | "wide" }[],
+  sheet: number,
+): boolean {
+  const pinned = columns.reduce(
+    (sum, column) => sum + (column.pinned ? column.width : 0),
+    0,
+  );
+  return sheet - pinned >= MIN_DATA_COLUMN;
+}
+
 /** How far to scroll sideways so a cell shows whole, or at least its control. */
 export function revealShift(cell: Span, control: Span, view: Span): number {
   const fits = cell.right - cell.left <= view.right - view.left;

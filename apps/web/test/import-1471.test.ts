@@ -39,6 +39,7 @@ import {
   mappingOf,
   matchingLayouts,
   moveCell,
+  pinsWide,
   reuseMapping,
   revealShift,
   sheetLines,
@@ -224,6 +225,22 @@ describe("the sheet", () => {
     assert.equal(moveCell(at, "Enter", 3, 3), null);
   });
 
+  it("lets the old number scroll where the pinned columns leave no room to read another", () => {
+    const sheet = (onImport: number) =>
+      [
+        { width: 56, pinned: "always" },
+        { width: onImport, pinned: "always" },
+        { width: 184, pinned: "wide" },
+        { width: 280 },
+      ] as const;
+    // The sheet beside Ask Hum at 1280, 1366 and 1440, then without it at 1280.
+    assert.deepEqual(
+      [792, 878, 952, 1204].map((width) => pinsWide(sheet(492), width)),
+      [false, false, true, true],
+    );
+    // `All` has a narrow second column, so nothing has to give way.
+    assert.ok(pinsWide(sheet(112), 792));
+  });
   it("brings a focused cell clear of the pinned columns, and no further", () => {
     const view = { left: 352, right: 980 };
     const at = (left: number, width = 200) => ({
