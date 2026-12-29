@@ -2,6 +2,7 @@ import { recordText } from "@hum/i18n/session";
 import {
   type AskAnswer,
   type AskDates,
+  type AskEvidence,
   type AskQuestion,
   type AskReply,
   type AskRequest,
@@ -33,6 +34,8 @@ import {
   limitsOf,
   readSnapshot,
 } from "./backlog.ts";
+import { ownList } from "./first-week.ts";
+import { CRITICAL } from "./first-week-suggestion.ts";
 import { pmShared } from "./pms.ts";
 
 const { readablePmSite } = pmShared;
@@ -54,6 +57,7 @@ interface Unchecked {
   shown: string[];
   listed: Listed | null;
   sources: string;
+  checkPms: boolean;
 }
 
 const MAX_ATTEMPTS = 3;
@@ -106,7 +110,8 @@ function additionalMembershipBy(
 /**
  * `access` stands for this person's access to this site and its AI settings,
  * and `sources` for the `shown` records, the Backlog jobs `listed` matches at
- * that moment and the site's crews. Versions only go up, so access taken away
+ * that moment, the site's crews and, for PM questions, the site's PMs and
+ * assets (even a newly covered asset can leave the answer). Versions only go up, so access taken away
  * and given back still reads as a change. One statement reads it all at one
  * moment. Null once the site is gone.
  */
@@ -116,6 +121,7 @@ async function stampOf(
   site: string,
   shown: readonly string[],
   listed: Listed | null,
+  checkPms = false,
 ): Promise<{ access: string; sources: string } | null> {
   const filters = listed?.filters ?? openingBacklogView.filters;
   const { rows } = await db.query<{ access: string; sources: string }>(
@@ -135,6 +141,10 @@ async function stampOf(
          SELECT id, version FROM asset WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND deleted_at IS NULL AND undone_at IS NULL
          UNION ALL
          SELECT id, version FROM location WHERE site_id = $2::uuid AND id = ANY($3::uuid[]) AND deleted_at IS NULL AND undone_at IS NULL
+         UNION ALL
+         SELECT id, version FROM pm WHERE $10 AND site_id = $2 AND deleted_at IS NULL
+         UNION ALL
+         SELECT id, version FROM asset WHERE $10 AND site_id = $2 AND deleted_at IS NULL
          UNION ALL
          SELECT id, version FROM site_crew WHERE site_id = $2::uuid
          UNION ALL
@@ -163,9 +173,47 @@ async function stampOf(
       filters.assignee,
       filters.priority,
       listed?.levels ?? null,
+      checkPms,
     ],
   );
   return rows[0] ?? null;
+}
+
+/** Coverage includes switched-off PMs. A route covers each of its stops,
+ * but appears only once among the PMs on critical assets. */
+async function pmEvidence(client: PoolClient, site: string) {
+  const { rows } = await client.query<
+    AskEvidence & { kind: "pms_off" | "no_pm" }
+  >(
+    `WITH live AS (
+       SELECT p.id, p.code, p.title, p.switched_off, p.asset_id, p.checkpoints
+       FROM pm p LEFT JOIN asset own ON own.id = p.asset_id
+       WHERE p.site_id = $1 AND p.deleted_at IS NULL
+         AND NOT coalesce((p.schedule ->> 'ended')::boolean, false)
+         AND own.state IS DISTINCT FROM 'retired' AND own.undone_at IS NULL AND own.deleted_at IS NULL
+     ), covered AS (
+       SELECT id, asset_id FROM live
+       UNION ALL
+       SELECT id, (stop ->> 'asset_id')::uuid FROM live, jsonb_array_elements(checkpoints) stop
+     ), critical AS (
+       SELECT a.id, a.code, a.name FROM asset a WHERE a.site_id = $1
+         AND a.deleted_at IS NULL AND a.undone_at IS NULL AND a.state <> 'retired' AND ${CRITICAL}
+     )
+     SELECT 'pms_off' AS kind, p.id, p.code, p.title AS name,
+       EXISTS (SELECT FROM covered c JOIN critical a ON a.id = c.asset_id WHERE c.id = p.id) AS critical
+       FROM live p WHERE p.switched_off
+     UNION ALL
+     SELECT 'no_pm', a.id, a.code, a.name, true FROM critical a
+       WHERE NOT EXISTS (SELECT FROM covered c WHERE c.asset_id = a.id)
+     ORDER BY critical DESC, code, id`,
+    [site],
+  );
+  const found: Record<"pms_off" | "no_pm", AskEvidence[]> = {
+    pms_off: [],
+    no_pm: [],
+  };
+  for (const { kind, ...record } of rows) found[kind].push(record);
+  return found;
 }
 
 function shownBy(
@@ -310,6 +358,16 @@ export function createAskService({
       const request = requestOf(body);
       if (!request) return BAD_REQUEST;
       const { scope, questions } = request;
+      if (scope.source === "first_week") {
+        if (
+          scope.from !== null ||
+          scope.to !== undefined ||
+          Object.values(scope.filters).some((value) => value !== null)
+        )
+          return BAD_REQUEST;
+        if ((await ownList(client, person))?.list.site_id !== site)
+          return NOT_FOUND;
+      }
       const asked: AskDates = "filters" in scope ? scope : { from: null };
       const from = asked.from === null ? null : instantOf(asked.from, clock);
       const to = asked.to === undefined ? null : instantOf(asked.to, clock);
@@ -347,12 +405,18 @@ export function createAskService({
       const wanted = questions.map((question) =>
         readAskQuestion(question, scope),
       );
+      const checkPms = wanted.some(
+        (each) => each?.kind === "pms_off" || each?.kind === "no_pm",
+      );
+      const evidence = checkPms ? await pmEvidence(client, site) : null;
       const wantsJobs = wanted.some((each) => each?.kind === "jobs");
       const orders = wantsJobs ? await scoped() : null;
       const earlier = wantsJobs && from ? await ordersAt(from) : null;
 
       const answers = wanted.map((each): AskAnswer => {
         if (!each) return { kind: "unsupported" };
+        if (each.kind !== "jobs" && each.kind !== "draft")
+          return { kind: each.kind, records: evidence?.[each.kind] ?? [] };
         if (each.kind === "draft") {
           if (!job) return { kind: "unsupported" };
           if (!mayDo(held, "planWorkOrders")) return { kind: "not_allowed" };
@@ -400,7 +464,14 @@ export function createAskService({
         ...answers.flatMap((each) => (each.kind === "jobs" ? each.orders : [])),
       ]);
       const listed = additionalMembershipBy(scope, job, wanted);
-      const stamp = await stampOf(client, person, site, shown, listed);
+      const stamp = await stampOf(
+        client,
+        person,
+        site,
+        shown,
+        listed,
+        checkPms,
+      );
       if (!stamp) return NOT_FOUND;
       return {
         reply: {
@@ -413,6 +484,7 @@ export function createAskService({
         shown,
         listed,
         sources: stamp.sources,
+        checkPms,
       };
     });
   }
@@ -436,7 +508,14 @@ export function createAskService({
         const found = await answer(person, site, body);
         if (!("reply" in found)) return found;
         const { reply, shown, listed, sources } = found;
-        const fresh = await stampOf(pool, person, site, shown, listed);
+        const fresh = await stampOf(
+          pool,
+          person,
+          site,
+          shown,
+          listed,
+          found.checkPms,
+        );
         if (fresh?.access === reply.access && fresh.sources === sources)
           return reply;
       }
