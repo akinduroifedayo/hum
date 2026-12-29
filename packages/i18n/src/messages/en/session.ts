@@ -724,10 +724,8 @@ export const session = {
   "session.ai.importMatching.systems":
     "the names of other maintenance systems a file may come from",
   "session.ai.importMatching.types": "the names of Hum’s own asset types",
-  "session.ai.importMatching.words":
-    "Hum’s own list of equipment words",
-  "session.ai.importMatching.answers":
-    "the units and schedules Hum knows",
+  "session.ai.importMatching.words": "Hum’s own list of equipment words",
+  "session.ai.importMatching.answers": "the units and schedules Hum knows",
   "session.ai.reportDrafts.label": "Report drafts",
   "session.ai.reportDrafts.request": "the words typed for the chart",
   "session.ai.reportDrafts.earlier": "what was asked earlier about it",
