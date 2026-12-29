@@ -2069,12 +2069,43 @@ function importPlace(target: unknown): string {
     : t("server.audit.importProposal.sheet", { file, sheet });
 }
 
-const importKindWords = (kind: unknown): string =>
-  kind === "asset"
-    ? t("server.audit.importProposal.kind.asset")
-    : kind === "location"
-      ? t("server.audit.importProposal.kind.location")
-      : t("server.audit.importProposal.kind.left_out");
+function importKindWords(kind: unknown): string {
+  switch (kind) {
+    case "asset":
+      return t("server.audit.importProposal.kind.asset");
+    case "location":
+      return t("server.audit.importProposal.kind.location");
+    case "part":
+      return t("server.audit.importProposal.kind.part");
+    case "person":
+      return t("server.audit.importProposal.kind.person");
+    case "left_out":
+      return t("server.audit.importProposal.kind.left_out");
+    default:
+      return notAvailable();
+  }
+}
+
+/** An import's fields that aren't a column of the record's own table by that name. */
+const IMPORT_FIELD_COLUMNS: Record<string, [table: string, column: string]> = {
+  "asset.parent": ["asset", "parent_id"],
+  "asset.location": ["asset", "location_id"],
+  "location.parent": ["location", "parent_id"],
+  "part.storeroom": ["part_opening_balance", "storeroom_id"],
+  "part.bin": ["part_opening_balance", "bin_id"],
+  "part.quantity": ["part_opening_balance", "quantity"],
+  "part.unit_cost": ["part_opening_balance", "unit_cost"],
+  "person.email": ["login", "email"],
+  "person.rate": ["labour_rate", "rate"],
+};
+
+/** The name of a proposal's `asset.name`. */
+function importFieldWords(word: string): string {
+  const [kind = "", field = ""] = word.split(".");
+  return field === "attachments"
+    ? t("server.audit.importProposal.attachments")
+    : columnName(...(IMPORT_FIELD_COLUMNS[word] ?? [kind, field]));
+}
 
 function importProposalWords(about: unknown, value: unknown): string | null {
   if (value === null || value === undefined) return null;
@@ -2096,15 +2127,12 @@ function importProposalWords(about: unknown, value: unknown): string | null {
   const words = value as string[];
   if (about === "kinds") return words.map(importKindWords).join(", ");
   return words
-    .map((word) => {
-      const [kind = "", field = ""] = word.split(".");
-      const column =
-        field === "parent" || field === "location" ? `${field}_id` : field;
-      return t("server.audit.importProposal.field", {
-        kind: importKindWords(kind),
-        field: columnName(kind, column),
-      });
-    })
+    .map((word) =>
+      t("server.audit.importProposal.field", {
+        kind: importKindWords(word.split(".")[0]),
+        field: importFieldWords(word),
+      }),
+    )
     .join(", ");
 }
 

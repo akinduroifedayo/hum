@@ -124,8 +124,13 @@ export function ColumnQuestion({
     onReject();
   };
 
-  // The sheet scrolls to the column and stands this beside it.
-  useEffect(() => title.current?.focus({ preventScroll: true }), []);
+  // The sheet scrolls to the column and stands this beside it. On narrow
+  // screens this replaces the page, which can still be scrolled down.
+  useEffect(() => {
+    const narrow = title.current?.closest(".import-narrow");
+    if (narrow) narrow.scrollTop = 0;
+    title.current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     if (looking || !toField.current) return;
     toField.current = false;

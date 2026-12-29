@@ -108,6 +108,10 @@
     z-index: 1;
     inset-block-end: 0;
   }
+  /* What takes focus stops above the three buttons. */
+  .sites-body:has(.import-ai-answers) {
+    scroll-padding-block-end: 200px;
+  }
 }
 @media (max-width: 767px) {
   .form-panel .import-ai-answers {

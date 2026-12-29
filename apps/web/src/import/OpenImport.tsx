@@ -161,6 +161,7 @@ import { SaveSets } from "./SaveSets.tsx";
 import { SameIdsQuestion, SourceQuestion } from "./SourceQuestions.tsx";
 import { SplitQuestion } from "./SplitQuestion.tsx";
 import { type ProposalGate, useProposals } from "./useProposals.ts";
+import { useUntilNextAction } from "./useUntilNextAction.ts";
 import { ValueQuestion } from "./ValueQuestion.tsx";
 
 type SourceTrigger = "ask" | "change" | "origin";
@@ -198,11 +199,10 @@ type Panel =
   /** A column with something from Hum to answer. */
   | `ask:${number}`;
 
-/** The last answer to a proposal, and how things stood before and after it. */
+/** The last answer to a proposal, and how things stood before it. */
 interface Answered {
   said: string;
   before: { drafts: Draft[]; rejected: Rejected };
-  after: { drafts: Draft[]; rejected: Rejected };
   at: { source: string; kind: ImportKind; panel: Panel } | null;
 }
 
@@ -255,7 +255,7 @@ export function OpenImport({
 }: {
   /** Null unless this page said what it sends to the AI before the files were chosen. */
   gate?: ProposalGate | null;
-  /** Reaches a screen reader without moving focus. */
+  /** Reaches a screen reader without moving focus. Empty once it no longer holds. */
   onSay?: (words: string) => void;
   sets: readonly SavedMatches[];
   supply: Supply;
@@ -347,7 +347,6 @@ export function OpenImport({
     typeof panel === "string" && panel.startsWith("ask:")
       ? Number(panel.slice(4))
       : null;
-  const [last, setLast] = useState<Answered | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
   /** What Hum last asked of each file, to change an answer without losing it first. */
   const [asked, setAsked] = useState<Record<string, ImportSourceQuestion>>({});
@@ -691,36 +690,54 @@ export function OpenImport({
   useEffect(() => {
     if (sourceName && pending) toHeading();
   }, [sourceName, pending]);
+  // Changing a choice and going anywhere else are both the next action.
+  const now = [
+    drafts,
+    rejected,
+    tab,
+    active,
+    selected,
+    panel,
+    filter,
+    onlyToDecide,
+    peopleFile,
+    showPairs,
+    ticked,
+    merging,
+    asking,
+  ];
+  const [last, setLast] = useUntilNextAction<Answered>(now);
+  // A screen reader hears the same line for as long, unless new proposals come.
+  const [spoken, setSpoken] = useUntilNextAction<string>([...now, proposed]);
+  const tell = useEffectEvent((words: string) => onSay?.(words));
+  useEffect(() => tell(spoken ?? ""), [spoken]);
+  useEffect(() => () => tell(""), []);
+  const hush = useEffectEvent(() => setSpoken(null));
+  useEffect(() => {
+    if (!online) hush();
+  }, [online]);
   const say = useEffectEvent(() => {
     const { sheets, columns } = proposals.open;
-    if (sheets + columns) onSay?.(proposalCopy.arrived(sheets ? 0 : columns));
+    if (sheets + columns) setSpoken(proposalCopy.arrived(sheets ? 0 : columns));
   });
   useEffect(() => {
     if (proposed) say();
   }, [proposed]);
   /** Says what an answer to a proposal did, with the way back. */
-  const answerProposal = (
-    said: string,
-    after: Partial<Answered["after"]>,
-    at: Answered["at"],
-  ) => {
-    const before = { drafts, rejected };
-    setLast({ said, before, after: { ...before, ...after }, at });
-    if (after.rejected) proposals.setRejected(after.rejected);
-    onSay?.(said);
+  const answerProposal = (said: string, at: Answered["at"]) => {
+    setLast({ said, before: { drafts, rejected }, at });
+    setSpoken(said);
   };
-  const undoable =
-    last?.after.drafts === drafts && last.after.rejected === rejected;
   const lastAnswer = (
     <LastAnswer
-      last={undoable ? last.said : null}
+      last={last?.said ?? null}
       onUndo={() => {
         if (!last) return;
         setDrafts(last.before.drafts);
         proposals.setRejected(last.before.rejected);
         setLast(null);
         setUndone(undone + 1);
-        onSay?.(t("web.import.ai.saidUndone"));
+        setSpoken(t("web.import.ai.saidUndone"));
         if (!last.at) return setPanel(null);
         setActive(last.at.source);
         setSelected(last.at.kind);
@@ -729,8 +746,16 @@ export function OpenImport({
       }}
     />
   );
-  const reject = (d: Draft, kind: ImportKind | null, index: number | null) =>
-    new Set(rejected).add(rejectionOf(d, kind, index));
+  const reject = (
+    d: Draft,
+    kind: ImportKind | null,
+    index: number | null,
+    column: string,
+    at: Answered["at"],
+  ) => {
+    proposals.setRejected(new Set(rejected).add(rejectionOf(d, kind, index)));
+    answerProposal(t("web.import.ai.saidRejected", { column }), at);
+  };
   if (!matching || !draft || !table) {
     if (!draft) return null;
     const source = draft.source;
@@ -739,7 +764,8 @@ export function OpenImport({
       changes: Partial<Draft>,
       said: string,
     ) => {
-      answerProposal(said, { drafts: replace(draft, changes) }, null);
+      replace(draft, changes);
+      answerProposal(said, null);
       setActive(source.name);
       setSelected(kinds[0] ?? "location");
       setTab(drafts.length > 1 ? "whole" : "sheet");
@@ -805,13 +831,7 @@ export function OpenImport({
                   proposalCopy.saidHolds(source.name, kinds),
                 );
               }}
-              onReject={() =>
-                answerProposal(
-                  t("web.import.ai.saidRejected", { column: source.name }),
-                  { rejected: reject(draft, null, null) },
-                  null,
-                )
-              }
+              onReject={() => reject(draft, null, null, source.name, null)}
             />
           ) : (
             kindQuestion
@@ -1455,7 +1475,6 @@ export function OpenImport({
         fields,
         !draft.split && draft.matches.length > 1,
       ),
-      { drafts: next },
       { source: name, kind, panel: `ask:${index}` },
     );
     setChanged(false);
@@ -1491,11 +1510,11 @@ export function OpenImport({
         onClose={closeQuestion}
         onConfirm={(fields) => confirmAsk(openAsk, fields)}
         onReject={() =>
-          answerProposal(
-            t("web.import.ai.saidRejected", { column: columnName(openAsk) }),
-            { rejected: reject(draft, kind, openAsk) },
-            { source: name, kind, panel: `ask:${openAsk}` },
-          )
+          reject(draft, kind, openAsk, columnName(openAsk), {
+            source: name,
+            kind,
+            panel: `ask:${openAsk}`,
+          })
         }
       />
     ) : typeof panel === "number" ? (

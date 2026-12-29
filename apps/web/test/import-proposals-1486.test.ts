@@ -736,7 +736,7 @@ describe("the open import with the AI", () => {
       return run();
     });
     const disclosed = model.disclosureOf(view());
-    const page = mount(OpenImport as Drawn["type"], {
+    const props = {
       siteId: "site",
       siteName: "Plant",
       supply: { ask: () => {} },
@@ -759,7 +759,8 @@ describe("the open import with the AI", () => {
             ai: { settings: async () => ({ ok: true, value: settings() }) },
           }
         : null,
-    });
+    };
+    const page = mount(OpenImport as Drawn["type"], props);
     const find = (name: string) =>
       elements(page.tree()).find(
         (e) => typeof e.type === "function" && e.type.name === name,
@@ -818,6 +819,12 @@ describe("the open import with the AI", () => {
       sent,
       runs,
       said,
+      /** What the live region holds now. */
+      heard: () => {
+        page.tree();
+        return said.at(-1);
+      },
+      props,
       lost,
       find,
       get,
@@ -890,14 +897,14 @@ describe("the open import with the AI", () => {
     assert.equal(holds.ask.about, "kinds");
     assert.equal(holds.hint.name, "UpKeep");
     holds.onRead(holds.ask.values);
-    assert.equal(at.said.at(-1), "pumps.csv is read as Assets.");
+    assert.equal(at.heard(), "pumps.csv is read as Assets.");
     assert.ok(button(at.page.tree(), "5 to decide"));
     assert.ok(button(at.page.tree(), "Import").props.disabled);
     at.identify();
     const first = at.get("ColumnQuestion");
     assert.deepEqual([first.index, first.ask.state], [1, "proposed"]);
     first.onConfirm(first.ask.fields);
-    assert.equal(at.said.at(-1), "Name is Name.");
+    assert.equal(at.heard(), "Name is Name.");
     const second = at.get("ColumnQuestion");
     assert.equal(second.index, 2);
     second.onReject();
@@ -947,6 +954,157 @@ describe("the open import with the AI", () => {
       [at.get("ColumnQuestion").index, at.get("ColumnQuestion").ask.state],
       [1, "proposed"],
     );
+  });
+
+  it("keeps the spoken line only while it holds", async () => {
+    const at = openWith();
+    await settle();
+    assert.equal(
+      at.heard(),
+      "The AI’s proposals are in. Say what each file holds first.",
+    );
+    at.get("HoldsQuestion").onReject();
+    assert.equal(at.heard(), "Proposal for pumps.csv rejected.");
+    at.get("LastAnswer").onUndo();
+    assert.equal(at.heard(), "Undone.");
+    at.kind("asset");
+    assert.equal(at.heard(), "", "the next action ends it");
+    at.identify();
+    byGroup(at.get("ColumnQuestion"));
+    assert.equal(at.heard(), "Name is Name.");
+    at.page.update({ ...at.props, online: false });
+    assert.equal(at.heard(), "", "an outage ends it");
+    at.page.update({ ...at.props, online: true });
+    assert.equal(at.heard(), "", "and it isn't said again");
+    byGroup(at.get("ColumnQuestion"));
+    assert.notEqual(at.heard(), "");
+    unmountAll();
+    assert.equal(at.said.at(-1), "", "leaving ends it");
+  });
+
+  it("ends what it shows and says at the next action, and never brings it back", async () => {
+    const sheet = (name: string) =>
+      source(name, null, "ID,Name,Quantity,Unit cost", "P1,Seal,4,2");
+    const parts = {
+      kinds: ["part" as const],
+      columns: {
+        1: ["part.name"],
+        2: ["part.quantity"],
+        3: ["part.unit_cost"],
+      },
+    };
+    const at = openWith({
+      items: [sheet("one.csv"), sheet("two.csv")],
+      proposed: { "one.csv": parts, "two.csv": parts },
+    });
+    await settle();
+    /** What shows and what a screen reader hears, which are the same line. */
+    const line = () => {
+      const heard = at.heard();
+      assert.equal(at.get("LastAnswer").last ?? "", heard);
+      return heard;
+    };
+    const drawn = (name: string, label?: string) => {
+      const found = elements(at.page.tree()).find(
+        (e) =>
+          typeof e.type === "function" &&
+          e.type.name === name &&
+          (!label || e.props["aria-label"] === label),
+      );
+      assert.ok(found, label ?? name);
+      return found.props;
+    };
+    const file = (value: string) =>
+      drawn("Select", "File or sheet").onChange({ target: { value } });
+    const tab = (key: string) => drawn("Tabs").onSelectionChange(key);
+    const ask = (index: number, name = "one.csv") => {
+      for (;;) {
+        const { draft, index: shown, onMove } = at.get("ColumnQuestion");
+        if (shown === index && draft.source.name === name) return;
+        onMove(1);
+      }
+    };
+
+    at.get("HoldsQuestion").onRead(["part"]);
+    assert.equal(line(), "one.csv is read as Parts.", "beside the next file");
+    at.get("HoldsQuestion").onRead(["part"]);
+    assert.equal(line(), "two.csv is read as Parts.");
+    at.identify();
+    ask(2);
+    assert.equal(line(), "");
+    byGroup(at.get("ColumnQuestion"));
+    assert.equal(line(), "Quantity is Opening quantity.");
+    assert.equal(at.get("ColumnQuestion").index, 3, "beside the next question");
+    for (const name of ["two.csv", "one.csv", "two.csv", "one.csv"]) {
+      file(name);
+      assert.equal(line(), "", `on ${name}`);
+    }
+
+    const elsewhere: [string, () => void, () => void][] = [
+      ["another tab", () => tab("whole"), () => tab("part")],
+      [
+        "another filter",
+        () => drawn("SheetFoot").onFilter("error"),
+        () => drawn("SheetFoot").onFilter("all"),
+      ],
+      [
+        "another question",
+        () => at.get("ColumnQuestion").onMove(1),
+        () => at.get("ColumnQuestion").onMove(-1),
+      ],
+    ];
+    for (const [where, go, back] of elsewhere) {
+      at.press("Decide the first one");
+      ask(3);
+      at.get("ColumnQuestion").onReject();
+      assert.equal(line(), "Proposal for Unit cost rejected.");
+      go();
+      assert.equal(line(), "", where);
+      back();
+      assert.equal(line(), "", `back from ${where}`);
+    }
+
+    // The next answer has its own line and its own way back.
+    at.press("Decide the first one");
+    ask(3, "two.csv");
+    at.get("ColumnQuestion").onConfirm([{ kind: "part", field: "unit_cost" }]);
+    assert.equal(line(), "Unit cost is Unit cost.");
+    at.get("LastAnswer").onUndo();
+    assert.equal(at.heard(), "Undone.");
+    assert.equal(at.get("LastAnswer").last, null);
+    assert.equal(at.get("ColumnQuestion").index, 3);
+    assert.equal(at.get("ColumnQuestion").draft.source.name, "two.csv");
+    file("one.csv");
+    assert.equal(line(), "");
+
+    // Going about takes back no answer.
+    at.press("Decide the first one");
+    ask(3);
+    assert.equal(at.get("ColumnQuestion").ask.state, "rejected");
+    const [one] = at.get("ColumnQuestion").draft.matches;
+    assert.equal(one.columns[2], "quantity");
+  });
+
+  it("opens a column's question at its top where it replaces the page", async () => {
+    const at = openWith();
+    await settle();
+    at.get("HoldsQuestion").onRead(["asset"]);
+    at.identify();
+    const { ColumnQuestion } = await import(
+      "../src/import/ProposalQuestion.tsx"
+    );
+    const props = at.get("ColumnQuestion");
+    for (const narrow of [{ scrollTop: 305 }, null]) {
+      const focused: unknown[] = [];
+      mount(ColumnQuestion as Drawn["type"], props, (element) => ({
+        closest: () => narrow,
+        focus: (how: unknown) =>
+          focused.push([element.type, how, narrow?.scrollTop]),
+      })).tree();
+      assert.deepEqual(focused, [
+        ["h2", { preventScroll: true }, narrow ? 0 : undefined],
+      ]);
+    }
   });
 
   it("lets a late answer change nothing the person decided", async () => {
