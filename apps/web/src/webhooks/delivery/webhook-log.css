@@ -42,7 +42,7 @@
   isolation: isolate;
 }
 /* So does a control that takes focus: it stops below the header, not under it. */
-.whlog-row :is(.whlog-open, input) {
+.whlog-row :is(.whlog-open, .whlog-record, input) {
   scroll-margin-top: calc(var(--space-3xl) + var(--space-sm));
 }
 .whlog-open {
