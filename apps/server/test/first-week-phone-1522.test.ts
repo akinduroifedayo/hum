@@ -41,7 +41,10 @@ interface Api {
 }
 interface Store {
   state(): { list: FirstWeek | null };
-  suggestion: { current(): Shown | "waiting" | null };
+  suggestion: {
+    current(): Shown | "waiting" | null;
+    isOffAt(site: string): boolean;
+  };
   setOnline(online: boolean): void;
   pulled(pulled: { site: string; tables: string[] }[]): void;
   synced(): void;
@@ -383,28 +386,83 @@ describe("the first week on a phone, against Hum (#1522)", () => {
     await again.words();
   });
 
-  it("drops another Hum's words and choices after a restore", async () => {
-    const signedIn = await token();
-    const phone = open(signedIn);
-    await phone.words();
-    phone.store.askHumRead(site, true);
-    phone.store.setOnline(false);
-    phone.store.skip("close", true);
-    await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
-    let answer = () => {};
-    hold = new Promise((done) => {
-      answer = done;
+  for (const enabled of [true, false]) {
+    it(`drops another Hum's words and choices after a restore with AI ${enabled ? "on" : "off"}`, async () => {
+      const signedIn = await token();
+      const phone = open(signedIn);
+      await phone.words();
+      const { store, api } = phone;
+      const previous = store.state().list?.install;
+      assert.ok(previous);
+      store.askHumRead(site, true);
+      store.setOnline(false);
+      store.skip("close", true);
+      await h.pool.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+      if (!enabled) {
+        const res = await app.request(
+          `${PHONE}/api/sites/${site}/ai/provider`,
+          {
+            method: "POST",
+            headers: callHeaders(h.bearer(signedIn)),
+            body: JSON.stringify({ version: 1, mode: "off" }),
+          },
+        );
+        assert.equal(res.status, 200, await res.text());
+      }
+
+      // Observe the real answer just before the store can apply it.
+      const read = api.ai;
+      const pending: unknown[] = [];
+      api.ai = async (at) => {
+        const answer = await read(at);
+        pending.push({
+          answer,
+          askHum: store.askHumAt(site),
+          suggestion: store.suggestion.current(),
+          requests: suggests(),
+          kept: kept(),
+        });
+        return answer;
+      };
+      let release = () => {};
+      hold = new Promise((done) => {
+        release = done;
+      });
+      store.setOnline(true);
+      try {
+        await until("the restored settings take effect", () =>
+          enabled ? asked.length === 2 : store.suggestion.isOffAt(site),
+        );
+        assert.deepEqual(pending, [
+          {
+            answer: {
+              kind: "ok",
+              value: { site, suggestions: enabled, askHum: enabled },
+            },
+            askHum: false,
+            suggestion: null,
+            requests: 1,
+            kept: false,
+          },
+        ]);
+        assert.equal(phone.shown(), null);
+        assert.equal(store.askHumAt(site), enabled);
+        const { list } = store.state();
+        assert.ok(list && list.install !== previous);
+        const close = list.steps.find(({ step }) => step === "close");
+        assert.ok(close?.known);
+        assert.equal(close.skipped, false);
+      } finally {
+        release();
+        await until("all suggestions answered", () => answers === suggests());
+      }
+      if (enabled) await phone.words();
+      else assert.equal(store.suggestion.current(), null);
+      assert.equal(suggests(), enabled ? 2 : 1);
+      assert.equal(asked.length, enabled ? 2 : 1);
+      assert.equal(checks, 0);
     });
-    phone.store.setOnline(true);
-    await until("the restored Hum is asked", () => asked.length === 2);
-    assert.equal(phone.shown(), null);
-    assert.equal(phone.store.askHumAt(site), false);
-    const { list } = phone.store.state();
-    const close = list?.steps.find(({ step }) => step === "close");
-    assert.equal(close?.known && close.skipped, false);
-    answer();
-    await phone.words();
-  });
+  }
 
   it("has nothing for someone who is no longer an Admin", async () => {
     const phone = open(await token());
