@@ -392,14 +392,19 @@ export function questionAfter<T extends SourceQuestion & { d: Draft }>(
   return questions[here === -1 ? 0 : here];
 }
 
-/** The headings that went to the AI, for each sheet it was asked about. */
-export const sentHeadings = (
-  set: ProposalSet | null,
-  drafts: readonly Draft[],
-) =>
-  drafts.flatMap((d) => {
-    const columns = sheetFor(set, d)?.columns.filter((c) => c.proposal) ?? [];
-    return columns.length
-      ? [{ file: d.source.name, headings: columns.map((c) => c.heading) }]
-      : [];
+/**
+ * Follow the answer's upload order, even for sheets since left out. A
+ * cant_place proposal counts. A null proposal has no such evidence.
+ */
+export function sentHeadings(set: ProposalSet | null) {
+  if (!set) return [];
+  return set.read.files.flatMap((answer, index) => {
+    const name = set.asked.files[index]?.file_name;
+    if (!name) return [];
+    return answer.sheets.flatMap(({ id, sheet, columns }) => {
+      const headings = columns.filter((c) => c.proposal).map((c) => c.heading);
+      const file = sheet === null ? name : `${name} › ${sheet}`;
+      return headings.length ? [{ id, file, headings }] : [];
+    });
   });
+}

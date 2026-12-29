@@ -2117,7 +2117,7 @@ export function OpenImport({
           </p>
         </section>
       ) : null}
-      <WhatWasSent proposals={proposals} drafts={drafts} />
+      <WhatWasSent proposals={proposals} />
       <div className="import-actions">
         {placeAction}
         {stockActions}

@@ -200,6 +200,32 @@ describe("what the page says it sends (#1486)", () => {
 });
 
 describe("what is asked", () => {
+  it("keeps sent headings after omission, including unmatched but not manual columns", () => {
+    const history = source("history.csv", null, "ID,Remedy", "R7,Align");
+    const { set, drafts } = setOf([history, PUMPS()], {
+      "history.csv": { columns: { 0: "cant_place" } },
+      ...NAMED,
+    });
+    assert.ok(model.covers(set.asked, drafts.slice(1)));
+    assert.deepEqual(model.sentHeadings(set), [
+      { id: "f1s1", file: "history.csv", headings: ["ID"] },
+      { id: "f2s1", file: "pumps.csv", headings: ["Name", "Area"] },
+    ]);
+  });
+
+  it("pairs each answer with its own upload when workbook names repeat", () => {
+    const a = source("data.xlsx › Parts", "Parts", "ID", "P1");
+    const b = source("data.xlsx › Assets", "Assets", "Name", "Pump");
+    const { set } = setOf([a, b], {
+      [a.source.name]: { columns: { 0: "cant_place" } },
+      [b.source.name]: { columns: { 0: ["asset.name"] } },
+    });
+    assert.deepEqual(model.sentHeadings(set), [
+      { id: "f1s1", file: a.source.name, headings: ["ID"] },
+      { id: "f2s1", file: b.source.name, headings: ["Name"] },
+    ]);
+  });
+
   it("waits for every header row, and names each sheet Hum read once", () => {
     const pumps = source("a.xlsx › Pumps", "Pumps", "ID,Name", "1,Fan");
     const beds = {
