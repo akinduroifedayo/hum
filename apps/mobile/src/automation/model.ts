@@ -129,6 +129,24 @@ function eventWords(event: RuleEventKind): string {
       return t("mobile.automation.event.pm_work_order_created");
     case "pm_cycle_outcome_recorded":
       return t("mobile.automation.event.pm_cycle_outcome_recorded");
+    case "work_assigned":
+      return t("mobile.automation.event.work_assigned");
+    case "work_rescheduled":
+      return t("mobile.automation.event.work_rescheduled");
+    case "work_due":
+      return t("mobile.automation.event.work_due");
+    case "work_parts_moved":
+      return t("mobile.automation.event.work_parts_moved");
+    case "work_parts_short":
+      return t("mobile.automation.event.work_parts_short");
+    case "work_parts_issued":
+      return t("mobile.automation.event.work_parts_issued");
+    case "work_parts_returned":
+      return t("mobile.automation.event.work_parts_returned");
+    case "work_parts_picked":
+      return t("mobile.automation.event.work_parts_picked");
+    case "work_parts_kit_ready":
+      return t("mobile.automation.event.work_parts_kit_ready");
     case "meter_reading_confirmed":
       return t("mobile.automation.event.meter_reading_confirmed");
   }

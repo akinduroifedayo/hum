@@ -237,6 +237,23 @@ export const mobile = {
   "mobile.automation.event.pm_work_order_created": "a PM work order is created",
   "mobile.automation.event.pm_cycle_outcome_recorded":
     "a PM cycle outcome is recorded",
+  "mobile.automation.event.work_assigned":
+    "a work order is assigned to someone or to a crew",
+  "mobile.automation.event.work_rescheduled":
+    "a work order’s day or shift changes",
+  "mobile.automation.event.work_due": "a work order is due today or overdue",
+  "mobile.automation.event.work_parts_moved":
+    "reserved parts are moved to another work order",
+  "mobile.automation.event.work_parts_short":
+    "there are not enough parts for a work order",
+  "mobile.automation.event.work_parts_issued":
+    "parts are issued to a work order",
+  "mobile.automation.event.work_parts_returned":
+    "parts from a work order are returned to stock",
+  "mobile.automation.event.work_parts_picked":
+    "parts for a work order are picked",
+  "mobile.automation.event.work_parts_kit_ready":
+    "a work order’s parts are ready to collect",
   "mobile.automation.event.meter_reading_confirmed":
     "a meter reading is confirmed",
   "mobile.automation.if.workType": "the work type is {value}",

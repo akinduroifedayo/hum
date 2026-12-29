@@ -395,6 +395,15 @@ test("the sentence names each event and only says if for conditions", () => {
     work_commented: "someone comments on a work order",
     pm_work_order_created: "a PM work order is created",
     pm_cycle_outcome_recorded: "a PM cycle outcome is recorded",
+    work_assigned: "a work order is assigned to someone or to a crew",
+    work_rescheduled: "a work order’s day or shift changes",
+    work_due: "a work order is due today or overdue",
+    work_parts_moved: "reserved parts are moved to another work order",
+    work_parts_short: "there are not enough parts for a work order",
+    work_parts_issued: "parts are issued to a work order",
+    work_parts_returned: "parts from a work order are returned to stock",
+    work_parts_picked: "parts for a work order are picked",
+    work_parts_kit_ready: "a work order’s parts are ready to collect",
     meter_reading_confirmed: "a meter reading is confirmed",
   } satisfies Record<AutomationRule["event"], string>;
   for (const event of Object.keys(events) as AutomationRule["event"][])
@@ -403,6 +412,54 @@ test("the sentence names each event and only says if for conditions", () => {
       `When ${events[event]}, tell Planner.`,
     );
 });
+
+for (const platform of platforms)
+  test(`${platform}: each of the nine work events reads whole at large text, with every condition it can have`, async () => {
+    const refs = (
+      ["sub_type", "asset", "asset_type", "location", "crew", "shift"] as const
+    ).map((kind) => ({ kind, id: kind, code: null, name: kind, gone: false }));
+    const conditions: AutomationRule["conditions"] = [
+      { kind: "work_type", value: "breakdown" },
+      { kind: "priority", value: 1 },
+      ...refs.map(({ kind, id }) => ({ kind, value: id })),
+    ];
+    for (const [event, words] of Object.entries({
+      work_assigned: "a work order is assigned to someone or to a crew",
+      work_rescheduled: "a work order’s day or shift changes",
+      work_due: "a work order is due today or overdue",
+      work_parts_moved: "reserved parts are moved to another work order",
+      work_parts_short: "there are not enough parts for a work order",
+      work_parts_issued: "parts are issued to a work order",
+      work_parts_returned: "parts from a work order are returned to stock",
+      work_parts_picked: "parts for a work order are picked",
+      work_parts_kit_ready: "a work order’s parts are ready to collect",
+    })) {
+      // Not through the parser, which takes only real ids.
+      const drawn = model.ruleSentence({
+        ...on,
+        event: event as AutomationRule["event"],
+        conditions,
+        refs,
+      });
+      const sentence = `When ${words}, if the work type is Breakdown, the priority is P1, the sub-type is sub_type, the asset is asset, the asset type is asset_type, the location is at or under location, the crew is crew, the shift is shift, tell Planner.`;
+      assert.equal(drawn, sentence);
+      const app = phone(platform, {
+        rules: [{ ...on, event, conditions: conditions.slice(0, 2) }],
+      });
+      tap(await app.settle(), "Mill breakdowns, On");
+      const page = await app.settle();
+      const part = texts(page).find((p) => said(p).startsWith("When "));
+      assert.ok(part, event);
+      assert.equal(
+        said(part),
+        `When ${words}, if the work type is Breakdown, the priority is P1, tell Planner.`,
+      );
+      assert.equal(part.props.lines, undefined, event);
+      const { x, width } = frame(part.node);
+      assert.ok(x >= -0.5 && x + width <= 390.5, event);
+      assert.ok(heard(page).includes("[Pause]"), event);
+    }
+  });
 
 for (const error of ["not_found", "admin_only"]) {
   test(`${error} during a change returns to the refreshed list`, async () => {

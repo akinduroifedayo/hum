@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
+import type { ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { serve } from "@hono/node-server";
-import { withActor } from "@hum/db";
-import { parseSessionView, sessionFromView } from "@hum/session";
+import { updateRecord, withActor } from "@hum/db";
+import {
+  type AutomationRule,
+  currentSite,
+  parseSessionView,
+  sessionFromView,
+} from "@hum/session";
 import { automationPlant } from "./automation-plant.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -11,7 +17,7 @@ import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 /** Loaded by name, so this package's typecheck doesn't take in the phone's own source. */
 const phonePart = (file: string) => import(file);
-const { mayManageAutomation, sheetGroups } = await phonePart(
+const { mayManageAutomation, screenLost, sheetGroups } = await phonePart(
   "../../mobile/src/shell/sheet.ts",
 );
 const { drawAutomation } = await phonePart(
@@ -97,6 +103,20 @@ const history = async (id: string) =>
       [id],
     )
   ).rows;
+
+/** As a restore ends: its entry, then a new identity for the install. */
+const restore = () =>
+  withActor(h.pool, "system:restore", async ({ client }) => {
+    await client.query(
+      `INSERT INTO audit_entry (organisation_id, table_name, record_id, action,
+         after_value, sync_seq, created_at, created_by)
+       SELECT id, 'restore_completion', gen_random_uuid(), 'restore',
+         '{"version": "0.0.0"}', nextval('hum_sync_seq'), '2026-12-24T12:00:00Z',
+         'system:restore'
+       FROM organisation`,
+    );
+    await client.query("UPDATE sync_epoch SET id = gen_random_uuid()");
+  });
 
 test("a Planner reads, pauses and resumes over HTTP, others are refused, and a restored rule has no button", async () => {
   const id = await at.addOn(at.planner, at.site, at.rule());
@@ -192,18 +212,7 @@ test("a Planner reads, pauses and resumes over HTTP, others are refused, and a r
   }
   assert.equal((await history(id)).length, earlier + made.length);
 
-  // As a restore ends: its entry, then a new identity for the install.
-  await withActor(h.pool, "system:restore", async ({ client }) => {
-    await client.query(
-      `INSERT INTO audit_entry (organisation_id, table_name, record_id, action,
-         after_value, sync_seq, created_at, created_by)
-       SELECT id, 'restore_completion', gen_random_uuid(), 'restore',
-         '{"version": "0.0.0"}', nextval('hum_sync_seq'), '2026-12-24T12:00:00Z',
-         'system:restore'
-       FROM organisation`,
-    );
-    await client.query("UPDATE sync_epoch SET id = gen_random_uuid()");
-  });
+  await restore();
   const admin = (await at.member("Ada Sample", "Admin")).person;
   const label = `${NAME}, Off since the restore on 24 Dec`;
   for (const [person, words] of [
@@ -362,4 +371,327 @@ test("a session ended while the screen is open writes nothing and is reported on
   assert.equal(app.lost.length, 1);
   assert.equal(app.calls.length, 2);
   assert.deepEqual(await history(id), before);
+});
+
+type Plant = Awaited<ReturnType<typeof automationPlant>>;
+let made = 0;
+
+/** A plant with a rule's author, and a Planner, a company Manager and a company Admin who may open its rules. */
+async function plantWithReaders() {
+  const n = ++made;
+  const mill = await automationPlant(h, `Example Works ${n}`);
+  const author = (await mill.member(`Lee Works ${n}`, "Planner")).person;
+  const planner = await mill.member(`Pat Works ${n}`, "Planner");
+  const readers = [
+    {
+      role: "Planner",
+      person: planner.person,
+      demote: ["site_member", planner.membership, { roles: ["Technician"] }],
+      refused: ["role_refused", 403],
+    },
+    ...(await Promise.all(
+      (["Manager", "Admin"] as const).map(async (role) => {
+        const person = await h.person(`${role} Works ${n}`, role);
+        return {
+          role: `company ${role}`,
+          person,
+          demote: ["person", person, { company_role: null }] as const,
+          refused: ["not_found", 404] as const,
+        };
+      }),
+    )),
+  ] as {
+    role: string;
+    person: string;
+    demote: ["site_member" | "person", string, Record<string, unknown>];
+    refused: [string, number];
+  }[];
+  return { mill, author, readers };
+}
+
+/** What `GET /api/session` gives for a token kept on the phone, at this plant. */
+async function sessionOf(token: string, mill: Plant) {
+  const res = await fetch(`${origin}/api/session`, {
+    headers: h.bearer(token),
+  });
+  const view = parseSessionView(await res.json());
+  const code = view.sites.find(({ id }) => id === mill.site)?.code;
+  return code ? sessionFromView(view, code) : null;
+}
+
+/** The screen as the restored session opens it, from the row the sheet offers. */
+async function reopened(person: string, mill: Plant) {
+  const token = await tokenOf(person);
+  const session = await sessionOf(token, mill);
+  assert.ok(session);
+  assert.equal(screenLost("automation", session), false);
+  const admin = (session.rolesAt[session.currentSiteCode] ?? []).includes(
+    "Admin",
+  );
+  const app = phone(token, admin);
+  app.props.site = currentSite(session);
+  return { ...app, token, admin };
+}
+
+const NEW_TRIGGERS = {
+  work_assigned: "a work order is assigned to someone or to a crew",
+  work_rescheduled: "a work order’s day or shift changes",
+  work_due: "a work order is due today or overdue",
+  work_parts_moved: "reserved parts are moved to another work order",
+  work_parts_short: "there are not enough parts for a work order",
+  work_parts_issued: "parts are issued to a work order",
+  work_parts_returned: "parts from a work order are returned to stock",
+  work_parts_picked: "parts for a work order are picked",
+  work_parts_kit_ready: "a work order’s parts are ready to collect",
+} satisfies Partial<Record<AutomationRule["event"], string>>;
+
+test("a Planner and both company roles read, pause and resume rules on the nine work events", async () => {
+  const { mill, author, readers } = await plantWithReaders();
+  const events = Object.keys(NEW_TRIGGERS) as (keyof typeof NEW_TRIGGERS)[];
+  const ids = new Map<string, string>();
+  for (const event of events)
+    ids.set(
+      event,
+      await mill.addOn(
+        author,
+        mill.site,
+        mill.rule({
+          name: event,
+          event,
+          conditions: [{ kind: "location", value: mill.line }],
+        }),
+      ),
+    );
+  for (const { role, person } of readers) {
+    const app = await reopened(person, mill);
+    for (const event of events) {
+      tap((await app.until(`[${event}, On]`)).drawn, `${event}, On`);
+      const page = await app.until("[Pause]");
+      assert.ok(
+        page.read.includes(
+          `When ${NEW_TRIGGERS[event]}, if the location is at or under LOC-0001 · Line 3, tell Terry Sample.`,
+        ),
+        `${role}: ${page.read}`,
+      );
+      tap(page.drawn, "Pause");
+      const paused = await app.until(`${event} is paused.`);
+      tap(paused.drawn, "Resume");
+      const on = await app.until(`${event} is on from now.`);
+      tap(on.drawn, "Back to Automation rules");
+    }
+    assert.deepEqual(
+      app.calls.map(([call, , status]) => [call.split("/").at(-1), status]),
+      [
+        ["automation-rules", 200],
+        ...events.flatMap(() => [
+          ["pause", 200],
+          ["switch-on", 200],
+        ]),
+      ],
+      role,
+    );
+    for (const id of ids.values())
+      assert.deepEqual(
+        (await history(id)).slice(-2).map(({ by, state }) => [by, state]),
+        [
+          [person, "paused"],
+          [person, "on"],
+        ],
+        role,
+      );
+  }
+});
+
+test("a role taken away while a pause is on its way stops it, for a Planner and both company roles", async () => {
+  const { mill, author, readers } = await plantWithReaders();
+  const id = await mill.addOn(author, mill.site, mill.rule());
+  for (const { role, person, demote, refused } of readers) {
+    const app = await reopened(person, mill);
+    tap((await app.until(`[${NAME}, On]`)).drawn, `${NAME}, On`);
+    const page = await app.until("[Pause]");
+    const before = await history(id);
+    await withActor(h.appPool, h.admin, async (tx) => {
+      await tx.client.query("SELECT 1 FROM site WHERE id = $1 FOR UPDATE", [
+        mill.site,
+      ]);
+      const { rows } = await tx.client.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid",
+      );
+      tap(page.drawn, "Pause");
+      // Hum has let the request in and it waits for the site.
+      for (let i = 0; ; i++) {
+        const waiting = await h.pool.query(
+          "SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))",
+          [rows[0]?.pid],
+        );
+        if (waiting.rowCount) break;
+        assert.ok(i < 500, `${role}: the pause never reached Hum`);
+        await new Promise((done) => setTimeout(done, 10));
+      }
+      await updateRecord(tx, ...demote);
+    });
+    const { read } = await app.until("You can’t open automation rules");
+    assert.ok(!read.includes(NAME), role);
+    assert.deepEqual(app.calls[1]?.[2], refused[1], role);
+    const answer = await mill.call(
+      h.bearer(app.token),
+      "GET",
+      `/api/sites/${mill.site}/automation-rules`,
+    );
+    assert.deepEqual(answer.json(), { error: refused[0] }, role);
+    assert.deepEqual(await history(id), before, role);
+    // The session as the phone reads it next no longer offers the screen.
+    assert.equal(
+      screenLost("automation", await sessionOf(app.token, mill)),
+      true,
+      role,
+    );
+  }
+});
+
+test("a rule changed by someone else and a session signed out write nothing, for a Planner and both company roles", async () => {
+  const { mill, author, readers } = await plantWithReaders();
+  const id = await mill.addOn(author, mill.site, mill.rule());
+  const root = `/api/sites/${mill.site}/automation-rules/${id}`;
+  const change = async (path: string) => {
+    const version = await versionOf(id);
+    const answer = await mill.call(author, "POST", `${root}/${path}`, {
+      version,
+    });
+    assert.equal(answer.status, 200, answer.text);
+  };
+  for (const { role, person } of readers) {
+    const app = await reopened(person, mill);
+    tap((await app.until(`[${NAME}, On]`)).drawn, `${NAME}, On`);
+    const page = await app.until("[Pause]");
+    await change("pause");
+    await change("switch-on");
+    const before = await history(id);
+    tap(page.drawn, "Pause");
+    await app.until("The rules changed. Check them again.");
+    const again = await app.until(`[${NAME}, On]`);
+    assert.deepEqual(
+      app.calls.map(([call, , status]) => [call.split(" ")[0], status]),
+      [
+        ["GET", 200],
+        ["POST", 409],
+        ["GET", 200],
+      ],
+      role,
+    );
+    assert.deepEqual(await history(id), before, role);
+
+    tap(again.drawn, `${NAME}, On`);
+    const open = await app.until("[Pause]");
+    const out = await fetch(`${origin}/api/auth/sign-out`, {
+      method: "POST",
+      headers: { ...h.bearer(app.token), "content-type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(out.status, 204);
+    tap(open.drawn, "Pause");
+    const closed = await app.until("You can’t open automation rules");
+    assert.ok(!closed.read.includes(NAME), role);
+    assert.equal(app.lost.length, 1, role);
+    assert.deepEqual(app.calls[3]?.[2], 401, role);
+    assert.equal(app.calls.length, 4, role);
+    assert.deepEqual(await history(id), before, role);
+  }
+});
+
+test("a lost answer isn’t called a pause, and nothing is sent again when the connection returns", async () => {
+  const { mill, author, readers } = await plantWithReaders();
+  const id = await mill.addOn(author, mill.site, mill.rule());
+  for (const { role, person } of readers) {
+    const app = await reopened(person, mill);
+    tap((await app.until(`[${NAME}, On]`)).drawn, `${NAME}, On`);
+    const page = await app.until("[Pause]");
+    // Hum does the work, and the connection drops before its answer.
+    server.prependOnceListener("request", (_, res: ServerResponse) => {
+      res.writeHead = () => {
+        res.destroy();
+        return res;
+      };
+    });
+    tap(page.drawn, "Pause");
+    const failed = await app.until("Not paused. Try again.");
+    assert.match(failed.read, /\| On \|/, role);
+    assert.equal(app.calls.length, 1, `${role}: the pause got no answer`);
+    const after = await history(id);
+    assert.deepEqual(
+      [after.at(-1)?.by, after.at(-1)?.state],
+      [person, "paused"],
+    );
+
+    app.props.online = false;
+    const offline = await app.until("[Pause] dimmed");
+    assert.match(offline.read, /As it was at .*Needs a connection\./, role);
+    tap(page.drawn, "Pause");
+    app.props.online = true;
+    const back = await app.until(/Paused by .* Works \d+, \d\d:\d\d/);
+    assert.deepEqual(
+      app.calls.map(([call, , status]) => [call.split(" ")[0], status]),
+      [
+        ["GET", 200],
+        ["GET", 200],
+      ],
+      role,
+    );
+    assert.deepEqual(await history(id), after, role);
+    tap(back.drawn, "Resume");
+    await app.until(`${NAME} is on from now.`);
+  }
+});
+
+test("a phone never switches on a rule that is off or restored, whoever holds it", async () => {
+  const { mill, author, readers } = await plantWithReaders();
+  const off = await mill.add(author, mill.site, mill.rule({ name: "Fresh" }));
+  const id = await mill.addOn(author, mill.site, mill.rule());
+  const root = `/api/sites/${mill.site}/automation-rules/${id}`;
+  const paused = await mill.call(author, "POST", `${root}/pause`, {
+    version: await versionOf(id),
+  });
+  assert.equal(paused.status, 200, paused.text);
+  const pausedNow = /\[Line 3 breakdowns, (Paused by Lee Works \d+, [^\]]+)\]/;
+  const open = [];
+  for (const reader of readers) {
+    const app = await reopened(reader.person, mill);
+    const fresh = await app.until("[Fresh, Off]");
+    tap(fresh.drawn, "Fresh, Off");
+    const page = await app.until("Switch it on from a computer");
+    assert.doesNotMatch(page.read, /\[(Pause|Resume)\]/);
+    tap(page.drawn, "Back to Automation rules");
+    const list = await app.until(pausedNow);
+    tap(list.drawn, `${NAME}, ${pausedNow.exec(list.read)?.[1]}`);
+    open.push({ ...reader, app, page: await app.until("[Resume]") });
+  }
+  const was = [await history(off), await history(id)];
+
+  // The restore lands while each page still offers Resume.
+  await restore();
+  const label = `${NAME}, Off since the restore on 24 Dec`;
+  for (const { role, app, page } of open) {
+    tap(page.drawn, "Resume");
+    const list = await app.until("The rules changed. Check them again.");
+    assert.doesNotMatch(list.read, /is on from now/, role);
+    const back = await app.until(`[${label}]`);
+    assert.deepEqual(
+      app.calls.map(([call, , status]) => [call.split("/").at(-1), status]),
+      [
+        ["automation-rules", 200],
+        ["switch-on", app.admin ? 409 : 403],
+        ["automation-rules", 200],
+      ],
+      role,
+    );
+    tap(back.drawn, label);
+    const { read } = await app.until(
+      app.admin
+        ? "Switch it on from a computer"
+        : "An Admin can switch it on, from a computer.",
+    );
+    assert.doesNotMatch(read, /\[(Pause|Resume)\]/, role);
+    assert.equal(app.calls.length, 3, role);
+  }
+  assert.deepEqual([await history(off), await history(id)], was);
 });
