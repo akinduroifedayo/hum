@@ -1,0 +1,887 @@
+import { createHash, randomUUID } from "node:crypto";
+import {
+  type ActorTx,
+  createRecord,
+  type RecordFields,
+  removeRecord,
+  setAuditContext,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import { t as sessionText } from "@hum/i18n/session";
+import {
+  type AutomationRule,
+  type AutomationRuleChoices,
+  type AutomationRuleField,
+  type AutomationRuleInput,
+  type AutomationRuleRun,
+  type AutomationRuleRuns,
+  type AutomationRuleState,
+  type AutomationRulesError,
+  type AutomationRulesView,
+  type RulePreviewView,
+  type RuleRef,
+  readAutomationRuleInput,
+  readNewAutomationRule,
+  readRuleTrigger,
+  ruleBuilderRoles,
+  ruleRecipientRoles,
+  ruleRefKinds,
+  ruleRefs,
+  siteToday,
+  siteWeekBounds,
+  type UnavailableRule,
+  type WorkType,
+  weekStartOf,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import { type HeldRoles, workOrderVisibleTo } from "./access.ts";
+import { isApprovalKind, KEY_RUN_EVENTS } from "./approval-notices.ts";
+import { didText } from "./automation-did.ts";
+import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
+import { lockRuleAuthors } from "./automation-safety.ts";
+
+type Db = Pool | PoolClient;
+type Answer = AutomationRulesView | AutomationRulesError;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const NOT_FOUND = { error: "not_found" } as const;
+const ROLE_REFUSED = { error: "role_refused" } as const;
+const BAD_REQUEST = { error: "bad_request" } as const;
+const ID_REFUSED = { error: "invalid", field: "id" } as const;
+
+const FIELDS = [
+  "name",
+  "event",
+  "conditions",
+  "actions",
+] as const satisfies readonly (keyof AutomationRuleInput)[];
+/** What a switch-on, a resume or a pause changes, and an edit doesn't. */
+const STATE_FIELDS = ["state", "state_seq"] as const;
+
+interface Stored {
+  id: string;
+  name: string;
+  /** As stored: maybe one this Hum doesn't know. */
+  event: string;
+  site_id: string;
+  version: number;
+  field_versions: Record<string, number>;
+  position: number;
+  author_id: string;
+  author_name: string;
+  /** The author may still build rules at the site. */
+  author_builds: boolean;
+  state: "new" | "on" | "paused" | "paused_by_hum";
+  hum_reason: "too_many_runs" | "author_gone" | null;
+  state_at: Date | null;
+  state_by_name: string | null;
+  switch_id: string | null;
+  /** Its state was set on this install, not on the one a restore came from. */
+  set_here: boolean;
+  previewed: string | null;
+}
+type Row = Stored & AutomationRuleInput;
+
+/** The site's rules in the order they run, with what each does still unread. */
+async function storedOf(db: Db, site: string): Promise<Stored[]> {
+  const { rows } = await db.query<Stored>(
+    `SELECT r.id, r.site_id, r.version, r.field_versions, r.position, r.name, r.event,
+            r.conditions, r.actions, r.author_id, author.name AS author_name,
+            author.deleted_at IS NULL AND author.access_ended_at IS NULL
+              AND (coalesce(author.company_role = ANY ($2::text[]), false)
+                   OR EXISTS (SELECT 1 FROM site_member m
+                              WHERE m.site_id = r.site_id AND m.person_id = author.id::text
+                                AND m.deleted_at IS NULL AND m.roles && $2::text[])) AS author_builds,
+            r.state, r.hum_reason, r.state_at, by.name AS state_by_name, r.switch_id,
+            r.state_seq > (SELECT base_seq FROM sync_epoch) AS set_here, r.previewed
+     FROM automation_rule r
+     JOIN person author ON author.id = r.author_id
+     LEFT JOIN person by ON by.id = r.state_by
+     WHERE r.site_id = $1 AND r.deleted_at IS NULL
+     ORDER BY r.position`,
+    [site, ruleBuilderRoles],
+  );
+  return rows;
+}
+
+function stateOf(row: Stored): AutomationRuleState {
+  if (!row.set_here) return { kind: "restored", at: null };
+  const at = row.state_at?.toISOString() ?? "";
+  const by = row.state_by_name ?? "";
+  switch (row.state) {
+    case "new":
+      return { kind: "new" };
+    case "paused":
+      return { kind: "paused", by, at };
+    case "on":
+      return row.author_builds
+        ? { kind: "on", by, at }
+        : { kind: "paused_by_hum", reason: "author_gone", at: null };
+    case "paused_by_hum":
+      return {
+        kind: "paused_by_hum",
+        reason: row.hum_reason ?? "too_many_runs",
+        at,
+      };
+  }
+}
+
+const digest = (parts: unknown) =>
+  createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+
+/** Stands for exactly what decides a match: site, event and conditions, in any order. */
+function previewKey(
+  site: string,
+  { event, conditions }: Pick<AutomationRuleInput, "event" | "conditions">,
+): string {
+  const parts = conditions.map((c) => JSON.stringify([c.kind, c.value])).sort();
+  return digest([site, event, parts]);
+}
+
+/** Stands for a rule as its preview shows it: what it matches, and what its actions do. The order inside a list says nothing. */
+const previewedKey = (site: string, rule: AutomationRuleInput): string =>
+  digest([
+    previewKey(site, rule),
+    rule.actions.map((action) =>
+      Object.entries(action)
+        .map(([key, value]) => [
+          key,
+          Array.isArray(value) ? [...value].sort() : value,
+        ])
+        .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+    ),
+  ]);
+
+const needsPreview = (row: Row) =>
+  stateOf(row).kind !== "paused" ||
+  row.previewed !== previewedKey(row.site_id, row);
+
+interface Thing extends RuleRef {
+  work_type: WorkType | null;
+}
+
+/**
+ * What a rule at the site can name, with whether it is gone: all of it, or
+ * only `ids`. Someone to tell needs a staff sign-in and a role with an inbox.
+ * A password only a restore took away (`restore_off`) doesn't make them gone:
+ * they kept their access, and notices reach them.
+ */
+async function thingsAt(
+  db: Db,
+  site: string,
+  ids: readonly string[] | null,
+): Promise<Thing[]> {
+  const { rows } = await db.query<Thing>(
+    `WITH here AS (SELECT id, organisation_id FROM site WHERE id = $1),
+     people AS (
+       SELECT p.id, p.name,
+              p.deleted_at IS NOT NULL OR p.access_ended_at IS NOT NULL
+                OR NOT coalesce(p.company_role = ANY ($3::text[]), false)
+                   AND NOT coalesce(m.roles && $3::text[], false) AS gone,
+              EXISTS (SELECT 1 FROM login l WHERE l.person_id = p.id AND l.kind = 'staff'
+                        AND l.deleted_at IS NULL
+                        AND (l.password_hash IS NOT NULL
+                             OR EXISTS (SELECT 1 FROM restore_off o
+                                        WHERE o.kind = 'password' AND o.record_id = p.id
+                                          AND o.settled_at IS NULL))) AS signs_in
+       FROM here JOIN person p ON p.organisation_id = here.organisation_id
+       LEFT JOIN site_member m
+         ON m.site_id = here.id AND m.person_id = p.id::text AND m.deleted_at IS NULL)
+     SELECT * FROM (
+       SELECT 'person' AS kind, id, NULL AS code, name, gone OR NOT signs_in AS gone,
+              NULL AS work_type FROM people
+       UNION ALL SELECT 'raised_by', id, NULL, name, gone, NULL FROM people
+       UNION ALL SELECT 'sub_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, t.work_type
+         FROM work_sub_type t JOIN here USING (organisation_id)
+       UNION ALL SELECT 'asset_type', t.id, NULL, t.name, t.deleted_at IS NOT NULL, NULL
+         FROM asset_type t JOIN here USING (organisation_id)
+       UNION ALL SELECT 'asset', id, code, name, deleted_at IS NOT NULL OR undone_at IS NOT NULL OR state = 'retired', NULL
+         FROM asset WHERE site_id = $1
+       UNION ALL SELECT 'location', l.id, l.code, hum_location_name(l, $4), l.deleted_at IS NOT NULL OR l.undone_at IS NOT NULL, NULL
+         FROM location l WHERE l.site_id = $1
+       UNION ALL SELECT 'crew', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL
+         FROM site_crew WHERE site_id = $1
+       UNION ALL SELECT 'shift', id, NULL, name, deleted_at IS NOT NULL OR archived_at IS NOT NULL, NULL
+         FROM site_shift WHERE site_id = $1
+     ) thing
+     WHERE $2::uuid[] IS NULL OR id = ANY ($2::uuid[])
+     ORDER BY name, code, id`,
+    [
+      site,
+      ids,
+      ruleRecipientRoles,
+      sessionText("session.records.unplacedAssets"),
+    ],
+  );
+  return rows;
+}
+
+/** The events whose runs a reader sees: null, every one, for a person. */
+const runEventsFor = (key: boolean) => (key ? KEY_RUN_EVENTS : null);
+
+/** Each rule's runs since the site's week began, and its last one, of those a `key` or a person may read. */
+async function runsOf(
+  db: Db,
+  rules: readonly string[],
+  timeZone: string,
+  key: boolean,
+): Promise<Map<string, AutomationRule["runs"]>> {
+  const week = weekStartOf(siteToday(new Date(), timeZone));
+  const { rows } = await db.query<{
+    id: string;
+    week: number;
+    last: Date | null;
+  }>(
+    `SELECT rule.id,
+            (SELECT count(*)::int FROM automation_rule_run
+             WHERE rule_id = rule.id AND created_at >= $2
+               AND ($3::text[] IS NULL OR event = ANY ($3))) AS week,
+            (SELECT max(created_at) FROM automation_rule_run
+             WHERE rule_id = rule.id
+               AND ($3::text[] IS NULL OR event = ANY ($3))) AS last
+     FROM unnest($1::uuid[]) AS rule (id)`,
+    [rules, siteWeekBounds(week, timeZone).start, runEventsFor(key)],
+  );
+  return new Map(
+    rows.map(({ id, week, last }) => [
+      id,
+      { week, last: last?.toISOString() ?? null },
+    ]),
+  );
+}
+
+/** The site's day of the restore this install began with, or null when none was recorded. An entry from an earlier restore dates no later one. */
+async function restoredOn(db: Db, timeZone: string): Promise<string | null> {
+  const { rows } = await db.query<{ at: Date }>(
+    `SELECT a.created_at AS at FROM sync_epoch e JOIN audit_entry a
+       ON a.table_name = 'restore_completion' AND a.action = 'restore'
+      AND a.sync_seq <= e.base_seq
+     WHERE NOT EXISTS (SELECT 1 FROM sync_era x
+                       WHERE x.last_seq >= a.sync_seq AND x.last_seq < e.base_seq)
+     ORDER BY a.id DESC LIMIT 1`,
+  );
+  return rows[0] ? siteToday(rows[0].at, timeZone) : null;
+}
+
+/** The site's rules. No answer to a program's `key` names an approval's event, so it isn't told of a rule on one, read or not. */
+async function viewOf(
+  db: Db,
+  site: string,
+  { key = false } = {},
+): Promise<AutomationRulesView> {
+  const rows: Row[] = [];
+  const unavailable: UnavailableRule[] = [];
+  const storedRows = (await storedOf(db, site)).filter(
+    ({ event }) => !key || !isApprovalKind(event),
+  );
+  const { rows: zones } = await db.query<{ time_zone: string }>(
+    "SELECT time_zone FROM site WHERE id = $1",
+    [site],
+  );
+  const timeZone = zones[0]?.time_zone ?? "UTC";
+  const restored = storedRows.some((row) => !row.set_here)
+    ? await restoredOn(db, timeZone)
+    : null;
+  for (const stored of storedRows) {
+    const read = readAutomationRuleInput(stored);
+    if ("field" in read) {
+      const { id, version, name, position } = stored;
+      unavailable.push({
+        ...(!stored.set_here ? { restored_on: restored } : {}),
+        id,
+        version,
+        position,
+        name: name.replace(/[\p{Cc}\p{Cs}]/gu, "�"),
+      });
+    } else rows.push({ ...stored, ...read.rule });
+  }
+  const runs = await runsOf(
+    db,
+    rows.map((row) => row.id),
+    timeZone,
+    key,
+  );
+  const things = await thingsAt(
+    db,
+    site,
+    rows.flatMap((row) => ruleRefs(row).map((ref) => ref.id)),
+  );
+  return {
+    ...(unavailable.length ? { unavailable } : {}),
+    rules: rows.map((row) => {
+      const named = ruleRefs(row);
+      const state = stateOf(row);
+      return {
+        id: row.id,
+        version: row.version,
+        name: row.name,
+        event: row.event,
+        conditions: row.conditions,
+        actions: row.actions,
+        author: { id: row.author_id, name: row.author_name },
+        state: state.kind === "restored" ? { ...state, at: restored } : state,
+        needs_preview: needsPreview(row),
+        refs: things
+          .filter((x) => named.some((n) => n.kind === x.kind && n.id === x.id))
+          .map(({ kind, id, code, name, gone }) => ({
+            kind,
+            id,
+            code,
+            name,
+            gone,
+          })),
+        runs: runs.get(row.id) ?? { week: 0, last: null },
+      };
+    }),
+  };
+}
+
+const RUNS_PAGE = 50;
+
+/**
+ * A page of the runs of a rule that did something, newest first, after the run
+ * `before`: only those on a record `actor` may open now, as `canRead` in
+ * `notifications.ts` decides it for someone who builds the site's rules. A
+ * `key` gets none that an approval started, whatever the rule starts from now,
+ * and can't page from one.
+ */
+async function runsPage(
+  db: Db,
+  actor: string,
+  { id, site }: { id: string; site: string },
+  before: string | null,
+  limit: number,
+  key: boolean,
+): Promise<AutomationRuleRuns> {
+  const { rows } = await db.query<
+    Omit<AutomationRuleRun, "at" | "did"> & { at: Date; did: unknown }
+  >(
+    `SELECT run.id, run.created_at AS at, run.record_table, run.record_id,
+            record.code, record.name, run.did
+     FROM automation_rule_run run
+     JOIN LATERAL (
+       SELECT w.code, w.title AS name FROM work_order w JOIN site s ON s.id = w.site_id
+       WHERE run.record_table = 'work_order' AND w.id = run.record_id
+         AND w.deleted_at IS NULL AND ${workOrderVisibleTo("$1")}
+       UNION ALL SELECT code, name FROM asset
+       WHERE run.record_table = 'asset' AND id = run.record_id AND deleted_at IS NULL AND undone_at IS NULL
+       UNION ALL SELECT l.code, hum_location_name(l, $6) FROM location l
+       WHERE run.record_table = 'location' AND l.id = run.record_id AND l.deleted_at IS NULL AND l.undone_at IS NULL
+       UNION ALL SELECT code, title FROM pm
+       WHERE run.record_table = 'pm' AND id = run.record_id AND deleted_at IS NULL
+     ) record ON true
+     WHERE run.rule_id = $2 AND run.site_id = $3 AND run.did <> '[]'
+       AND ($7::text[] IS NULL OR run.event = ANY ($7))
+       AND ($4::uuid IS NULL OR (run.created_at, run.id) <
+            (SELECT created_at, id FROM automation_rule_run WHERE id = $4 AND rule_id = $2
+               AND ($7::text[] IS NULL OR event = ANY ($7))))
+     ORDER BY run.created_at DESC, run.id DESC
+     LIMIT $5`,
+    [
+      actor,
+      id,
+      site,
+      before,
+      limit + 1,
+      sessionText("session.records.unplacedAssets"),
+      runEventsFor(key),
+    ],
+  );
+  const runs = rows.slice(0, limit).map((run) => ({
+    ...run,
+    at: run.at.toISOString(),
+    did: didText(run.did),
+  }));
+  return { runs, next: rows.length > limit ? (runs.at(-1)?.id ?? null) : null };
+}
+
+async function choicesAt(db: Db, site: string): Promise<AutomationRuleChoices> {
+  const usable = (await thingsAt(db, site, null)).filter((x) => !x.gone);
+  return Object.fromEntries(
+    ruleRefKinds.map((kind) => [
+      kind,
+      usable
+        .filter((x) => x.kind === kind)
+        .map(({ id, code, name, work_type }) => ({
+          id,
+          code,
+          name,
+          work_type,
+        })),
+    ]),
+  ) as AutomationRuleChoices;
+}
+
+/** The first part of `rule` that names something the site can't use now. */
+async function refusedField(
+  db: Db,
+  site: string,
+  rule: Partial<AutomationRuleInput>,
+): Promise<AutomationRulesError | null> {
+  for (const field of ["conditions", "actions"] as const) {
+    const named = ruleRefs({ [field]: rule[field] });
+    if (named.length === 0) continue;
+    const things = await thingsAt(
+      db,
+      site,
+      named.map((ref) => ref.id),
+    );
+    const usable = ({ kind, id }: (typeof named)[number]) =>
+      things.some((x) => x.kind === kind && x.id === id && !x.gone);
+    if (!named.every(usable)) return { error: "invalid", field };
+  }
+  return null;
+}
+
+/** Who last changed any of `fields`, when that was after `version`. */
+async function changedSince(
+  db: Db,
+  row: Stored,
+  fields: readonly string[],
+  version: number,
+): Promise<AutomationRulesError | null> {
+  const latest = Math.max(...fields.map((f) => row.field_versions[f] ?? 1));
+  if (latest <= version) return null;
+  const { rows } = await db.query<{ by: string | null; at: Date }>(
+    `SELECT p.name AS by, e.created_at AS at
+     FROM audit_entry e LEFT JOIN person p ON p.id::text = e.created_by
+     WHERE e.table_name = 'automation_rule' AND e.record_id = $1
+       AND (e.after_value ->> 'version')::int = $2`,
+    [row.id, latest],
+  );
+  const change = rows[0];
+  if (!change) throw new Error(`no audit entry for automation rule ${row.id}`);
+  return {
+    error: "automation_rule_changed",
+    by: change.by,
+    at: change.at.toISOString(),
+  };
+}
+
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** Whether `actor` added the rule with exactly this content, whatever it says now. */
+async function addedAs(
+  db: Db,
+  id: string,
+  actor: string,
+  rule: AutomationRuleInput,
+): Promise<boolean> {
+  const { rows } = await db.query<{ after_value: unknown }>(
+    `SELECT after_value FROM audit_entry
+     WHERE table_name = 'automation_rule' AND record_id = $1
+       AND action = 'create' AND created_by = $2`,
+    [id, actor],
+  );
+  return rows.some((row) =>
+    same(readAutomationRuleInput(row.after_value), { rule }),
+  );
+}
+
+/** A new number for `state_seq`, above this install's `base_seq`, and the database's time. */
+async function hereAndNow(db: Db): Promise<{ seq: string; at: Date }> {
+  const { rows } = await db.query<{ seq: string; at: Date }>(
+    "SELECT nextval('hum_sync_seq') AS seq, clock_timestamp() AS at",
+  );
+  return rows[0] as { seq: string; at: Date };
+}
+
+/** Gives each rule its place in `order`, from 1. */
+async function place(tx: ActorTx, order: readonly Stored[]): Promise<void> {
+  for (const [index, { id, position }] of order.entries())
+    if (position !== index + 1)
+      await updateRecord(tx, "automation_rule", id, { position: index + 1 });
+}
+
+/** The site had the rule and somebody removed it. */
+async function wasRemoved(db: Db, site: string, id: string): Promise<boolean> {
+  if (!UUID.test(id)) return false;
+  const { rows } = await db.query(
+    "SELECT 1 FROM automation_rule WHERE id = $1 AND site_id = $2 AND deleted_at IS NOT NULL",
+    [id, site],
+  );
+  return rows.length > 0;
+}
+
+const jsonColumns = (values: Partial<AutomationRuleInput>) =>
+  Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [
+      key,
+      typeof value === "string" ? value : JSON.stringify(value),
+    ]),
+  );
+
+const versionIn = (body: unknown): number | null => {
+  const version = (body as { version?: unknown } | null)?.version;
+  return typeof version === "number" && Number.isInteger(version)
+    ? version
+    : null;
+};
+
+export interface RunnableRule extends AutomationRuleInput {
+  id: string;
+  site_id: string;
+  version: number;
+  author_id: string;
+  /** New at each switch-on, and at each edit of what it does while on. */
+  switch_id: string;
+}
+
+/** A rule that was on for an event and that this Hum can't read, such as one a newer Hum saved. */
+export interface UnreadableRule
+  extends Pick<
+    RunnableRule,
+    "id" | "site_id" | "version" | "author_id" | "switch_id"
+  > {
+  conditions: null;
+  /** The first field that doesn't read. */
+  unreadable: AutomationRuleField;
+}
+
+/**
+ * The rules that may run now and were on for an event that holds `on`
+ * (`rules_on`), in list order. Each is as it was for that event: one edited
+ * since keeps its old event, conditions, actions and version, from the audit
+ * trail, and only that decides whether it reads. `state_seq` is new at each
+ * switch-on, so one paused since isn't here, even when it is on again.
+ */
+export async function rulesOnFor(
+  db: Db,
+  site: string,
+  on: readonly string[],
+): Promise<(RunnableRule | UnreadableRule)[]> {
+  const rules = (await storedOf(db, site)).flatMap((row) =>
+    stateOf(row).kind === "on" && row.switch_id
+      ? [{ ...row, switch_id: row.switch_id }]
+      : [],
+  );
+  const asItWas = (
+    { id, site_id, name, author_id, switch_id }: (typeof rules)[number],
+    was: { version: number },
+  ): RunnableRule | UnreadableRule => {
+    const rule = { id, site_id, version: was.version, author_id, switch_id };
+    const read = readAutomationRuleInput(was);
+    return "field" in read
+      ? { ...rule, conditions: null, unreadable: read.field }
+      : { ...rule, ...read.rule, name };
+  };
+  const known = new Set(rules.map((rule) => rule.switch_id));
+  if (on.every((id) => known.has(id)))
+    return rules
+      .filter((rule) => on.includes(rule.switch_id))
+      .map((rule) => asItWas(rule, rule));
+  const { rows } = await db.query<{ id: string; was: { version: number } }>(
+    `SELECT DISTINCT ON (r.id) r.id, e.after_value AS was
+     FROM automation_rule r
+     JOIN audit_entry e ON e.table_name = 'automation_rule' AND e.record_id = r.id
+     WHERE r.id = ANY ($1::uuid[])
+       AND (e.after_value ->> 'switch_id')::uuid = ANY ($2::uuid[])
+       AND (e.after_value ->> 'state_seq')::bigint = r.state_seq
+     ORDER BY r.id, e.id DESC`,
+    [rules.map((rule) => rule.id), on],
+  );
+  return rules.flatMap((rule) => {
+    const was = rows.find((row) => row.id === rule.id)?.was;
+    return was ? [asItWas(rule, was)] : [];
+  });
+}
+
+/**
+ * A site's automation rules (#1494): listed and changed by its Planners,
+ * Managers and Admins. It runs no rule and tells nobody. Every change may be
+ * sent again after a lost answer and lands once.
+ */
+export function createAutomationRulesService({ pool }: { pool: Pool }) {
+  /** One change at a time per site: the site's row is held until it commits. */
+  const change = (
+    actor: string,
+    site: string,
+    apply: (
+      tx: ActorTx,
+      rules: Stored[],
+      held: HeldRoles,
+    ) => Promise<AutomationRulesError | undefined>,
+  ): Promise<Answer> =>
+    withActor(pool, actor, async (tx): Promise<Answer> => {
+      const locked = await tx.client.query(
+        "SELECT 1 FROM site WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE",
+        [site],
+      );
+      if (locked.rows.length === 0) return NOT_FOUND;
+      await lockRuleAuthors(tx.client, site, actor);
+      const access = await ruleAccess(tx.client, actor, site);
+      if ("error" in access) return access;
+      const role = actingAs(access.held, ruleBuilderRoles);
+      if (!access.builds || !role) return ROLE_REFUSED;
+      await setAuditContext(tx, { role });
+      const refused = await apply(
+        tx,
+        await storedOf(tx.client, site),
+        access.held,
+      );
+      return refused ?? viewOf(tx.client, site);
+    });
+
+  const changeRule = (
+    actor: string,
+    site: string,
+    id: string,
+    apply: (
+      tx: ActorTx,
+      rule: Row,
+      held: HeldRoles,
+    ) => Promise<AutomationRulesError | undefined>,
+  ) =>
+    change(actor, site, async (tx, rules, held) => {
+      const rule = rules.find((r) => r.id === id);
+      if (!rule) return NOT_FOUND;
+      const read = readAutomationRuleInput(rule);
+      if ("field" in read) return NOT_FOUND;
+      return apply(tx, { ...rule, ...read.rule }, held);
+    });
+
+  return {
+    async list(actor: string, site: string): Promise<Answer> {
+      const access = await ruleAccess(pool, actor, site);
+      if ("error" in access) return access;
+      const view = await viewOf(pool, site, { key: !access.builds });
+      return access.builds
+        ? { ...view, choices: await choicesAt(pool, site) }
+        : view;
+    },
+
+    /** What an event and conditions would have matched, saved or not (rule 8). */
+    async preview(
+      actor: string,
+      site: string,
+      body: unknown,
+    ): Promise<RulePreviewView | AutomationRulesError> {
+      const read = readRuleTrigger(body);
+      if ("field" in read) return { error: "invalid", field: read.field };
+      const { trigger } = read;
+      const preview = await previewRule(pool, actor, site, trigger, new Date());
+      return "error" in preview
+        ? preview
+        : { ...preview, key: previewKey(site, trigger) };
+    },
+
+    /** Adds a rule last in the list, off, under the id the caller chose. */
+    async add(actor: string, site: string, body: unknown): Promise<Answer> {
+      const read = readNewAutomationRule(body);
+      if ("field" in read) return { error: "invalid", field: read.field };
+      const { id } = read;
+      try {
+        return await change(actor, site, async (tx, rules) => {
+          if (rules.some((r) => r.id === id))
+            return (await addedAs(tx.client, id, actor, read.rule))
+              ? undefined
+              : ID_REFUSED;
+          const refused = await refusedField(tx.client, site, read.rule);
+          if (refused) return refused;
+          const { seq } = await hereAndNow(tx.client);
+          await createRecord<RecordFields>(tx, "automation_rule", {
+            ...jsonColumns(read.rule),
+            id,
+            site_id: site,
+            position: rules.length + 1,
+            author_id: actor,
+            state_seq: seq,
+          });
+          return undefined;
+        });
+      } catch (err) {
+        if (
+          (err as { constraint?: string }).constraint === "automation_rule_pkey"
+        )
+          return ID_REFUSED;
+        throw err;
+      }
+    },
+
+    /**
+     * Saves the whole rule over the `version` the person was shown. It stays on
+     * or off as it is. While it is on, a new `switch_id` marks what it does from
+     * now, so an event already written still runs it as it was (`rulesOnFor`).
+     */
+    async edit(
+      actor: string,
+      site: string,
+      id: string,
+      body: unknown,
+    ): Promise<Answer> {
+      const version = versionIn(body);
+      if (version === null) return BAD_REQUEST;
+      const read = readAutomationRuleInput(body);
+      if ("field" in read) return { error: "invalid", field: read.field };
+      return changeRule(actor, site, id, async (tx, rule) => {
+        const changes: Partial<AutomationRuleInput> = Object.fromEntries(
+          FIELDS.filter((field) => !same(read.rule[field], rule[field])).map(
+            (field) => [field, read.rule[field]],
+          ),
+        );
+        if (Object.keys(changes).length === 0) return undefined;
+        const refused =
+          (await changedSince(tx.client, rule, FIELDS, version)) ??
+          (await refusedField(tx.client, site, changes));
+        if (refused) return refused;
+        const redefined = Object.keys(changes).some(
+          (field) => field !== "name",
+        );
+        await updateRecord(tx, "automation_rule", id, {
+          ...jsonColumns(changes),
+          ...(rule.state === "on" && redefined && { switch_id: randomUUID() }),
+        });
+        return undefined;
+      });
+    },
+
+    /**
+     * Switches on a rule as it was at `version`, or resumes a paused one, from
+     * now: it runs for nothing that reached Hum before. `preview_key` is needed
+     * unless a person paused the rule and it still matches and does what it did
+     * when it was last switched on.
+     */
+    async switchOn(
+      actor: string,
+      site: string,
+      id: string,
+      body: unknown,
+    ): Promise<Answer> {
+      const version = versionIn(body);
+      if (version === null) return BAD_REQUEST;
+      const sent = (body as { preview_key?: unknown }).preview_key;
+      return changeRule(actor, site, id, async (tx, rule, held) => {
+        const state = stateOf(rule);
+        if (state.kind === "on") return undefined;
+        const clash = await changedSince(
+          tx.client,
+          rule,
+          [...FIELDS, ...STATE_FIELDS],
+          version,
+        );
+        if (clash) return clash;
+        if (state.kind === "restored") {
+          // i18n-ignore: a role code
+          const role = actingAs(held, ["Admin"]);
+          if (!role) return { error: "admin_only" };
+          await setAuditContext(tx, { role });
+        }
+        const key = previewKey(rule.site_id, rule);
+        if (needsPreview(rule) && sent !== key)
+          return { error: "preview_needed" };
+        const { seq, at } = await hereAndNow(tx.client);
+        await updateRecord(tx, "automation_rule", id, {
+          state: "on",
+          hum_reason: null,
+          state_at: at,
+          state_by: actor,
+          switch_id: randomUUID(),
+          state_seq: seq,
+          previewed: previewedKey(rule.site_id, rule),
+          // Rule 5, also when that author may build again since.
+          ...(rule.author_builds && rule.hum_reason !== "author_gone"
+            ? {}
+            : { author_id: actor }),
+        });
+        return undefined;
+      });
+    },
+
+    /** Pauses a rule that is on. One that isn't stays as it is. */
+    async pause(
+      actor: string,
+      site: string,
+      id: string,
+      body: unknown,
+    ): Promise<Answer> {
+      const version = versionIn(body);
+      if (version === null) return BAD_REQUEST;
+      return changeRule(actor, site, id, async (tx, rule) => {
+        if (stateOf(rule).kind !== "on") return undefined;
+        const clash = await changedSince(
+          tx.client,
+          rule,
+          STATE_FIELDS,
+          version,
+        );
+        if (clash) return clash;
+        const { at } = await hereAndNow(tx.client);
+        await updateRecord(tx, "automation_rule", id, {
+          state: "paused",
+          state_at: at,
+          state_by: actor,
+        });
+        return undefined;
+      });
+    },
+
+    /** Puts the list in the order `to`, if it is still in the order `from`. */
+    async reorder(actor: string, site: string, body: unknown): Promise<Answer> {
+      const { from, to } = (body ?? {}) as { from?: unknown; to?: unknown };
+      const ids = (value: unknown): value is string[] =>
+        Array.isArray(value) && value.every((id) => typeof id === "string");
+      if (!ids(from) || !ids(to) || !same([...from].sort(), [...to].sort()))
+        return BAD_REQUEST;
+      return change(actor, site, async (tx, rules) => {
+        const now = rules.map((r) => r.id);
+        if (same(now, to)) return undefined;
+        if (!same(now, from)) return { error: "automation_order_changed" };
+        await place(
+          tx,
+          to.flatMap((id) => rules.filter((r) => r.id === id)),
+        );
+        return undefined;
+      });
+    },
+
+    /** Takes a rule in any state off the list, as the person saw it at `version`. What it did stays. */
+    async remove(
+      actor: string,
+      site: string,
+      id: string,
+      body: unknown,
+    ): Promise<Answer> {
+      const version = versionIn(body);
+      if (version === null) return BAD_REQUEST;
+      return change(actor, site, async (tx, rules) => {
+        const rule = rules.find((r) => r.id === id);
+        if (!rule)
+          return (await wasRemoved(tx.client, site, id))
+            ? undefined
+            : NOT_FOUND;
+        const clash = await changedSince(tx.client, rule, FIELDS, version);
+        if (clash) return clash;
+        await removeRecord(tx, "automation_rule", id);
+        await place(
+          tx,
+          rules.filter((r) => r !== rule),
+        );
+        return undefined;
+      });
+    },
+
+    /** What a rule on the list did, a page at a time. */
+    async runs(
+      actor: string,
+      site: string,
+      id: string,
+      before: string | null,
+      limit = RUNS_PAGE,
+    ): Promise<AutomationRuleRuns | AutomationRulesError> {
+      const access = await ruleAccess(pool, actor, site);
+      if ("error" in access) return access;
+      if (before !== null && !UUID.test(before)) return BAD_REQUEST;
+      if (!UUID.test(id)) return NOT_FOUND;
+      const { rows } = await pool.query<{ event: string }>(
+        "SELECT event FROM automation_rule WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+        [id, site],
+      );
+      if (!rows[0] || (!access.builds && isApprovalKind(rows[0].event)))
+        return NOT_FOUND;
+      return runsPage(pool, actor, { id, site }, before, limit, !access.builds);
+    },
+  };
+}

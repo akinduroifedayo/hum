@@ -20,6 +20,8 @@ import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
 import { createAuthService, sweepGuests } from "./auth.ts";
+import { runAutomationRules } from "./automation-engine.ts";
+import { createAutomationRulesService } from "./automation-rules.ts";
 import { createBacklogService } from "./backlog.ts";
 import { createBacklogViewsService } from "./backlog-views.ts";
 import { createChartInsights } from "./chart-insights.ts";
@@ -35,6 +37,7 @@ import { createDeliveryLogService } from "./delivery-log.ts";
 import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
+import { withoutContents } from "./event-readers.ts";
 import { createFlagsService } from "./flags.ts";
 import { createFullExports } from "./full-exports.ts";
 import { createHomeDefaultsService } from "./home-defaults.ts";
@@ -458,6 +461,7 @@ const services = databaseUrl
       homeWidgets: createHomeWidgetsService({ pool }),
       homeLayouts: createHomeLayoutsService({ pool }),
       homeDefaults: createHomeDefaultsService({ pool }),
+      automationRules: createAutomationRulesService({ pool }),
       ask: createAskService({
         pool,
         gateway: createAiGateway({
@@ -856,6 +860,23 @@ const notificationDispatch = services
   ? setInterval(dispatchNotifications, 1000).unref()
   : undefined;
 
+// Automation rules (#1504): each event runs the rules that were on for it,
+// once, however many servers share the database. One that fails waits and is
+// tried again.
+let runningRules = false;
+const runRules = async () => {
+  if (!services || runningRules) return;
+  runningRules = true;
+  try {
+    await runAutomationRules(pool);
+  } catch (err) {
+    console.error("could not run automation rules:", withoutContents(err));
+  } finally {
+    runningRules = false;
+  }
+};
+const ruleRunner = services ? setInterval(runRules, 1000).unref() : undefined;
+
 let sendingPush = false;
 const dispatchPush = async () => {
   if (!services || !push || sendingPush) return;
@@ -971,6 +992,7 @@ function shutdown() {
   clearInterval(upgradeSummary);
   clearInterval(intervalProposalSweep);
   clearInterval(notificationDispatch);
+  clearInterval(ruleRunner);
   clearInterval(pushDispatch);
   clearInterval(notificationPrune);
   clearInterval(mailDispatch);

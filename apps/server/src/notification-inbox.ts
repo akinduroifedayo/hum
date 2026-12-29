@@ -230,6 +230,7 @@ interface ListRow {
 interface ItemRow {
   notification_id: string;
   kind: string;
+  record_id: string;
   payload: Record<string, unknown>;
   actor_name: string | null;
   actor_role: string | null;
@@ -248,16 +249,20 @@ async function inboxOwner(
 async function whatOf(
   personId: string,
   item: ItemRow,
-  names: {
-    crews: Map<string, string>;
-    shifts: Map<string, string>;
-    approval: Awaited<ReturnType<typeof approvalWords>>;
-  },
+  names: Record<
+    "crews" | "shifts" | "rules" | "authors",
+    Map<string, string>
+  > & { approval: Awaited<ReturnType<typeof approvalWords>> },
 ): Promise<NotificationWhat | null> {
   if (!isNotificationKind(item.kind)) return null;
   const kind = item.kind;
   const params: NotificationWhatParams = names.approval(kind, item);
   const p = item.payload;
+  // A rule's name when the event was raised; one from before that was kept has today's.
+  const ruleNamed = (id: unknown) =>
+    typeof p.rule_name === "string"
+      ? p.rule_name
+      : (names.rules.get(String(id)) ?? null);
   if (kind === "work_assigned") {
     const named = textList(p.person_ids).includes(personId);
     if (!named && typeof p.crew_id === "string")
@@ -273,6 +278,13 @@ async function whatOf(
   } else if (kind === "work_due") {
     params.due = p.due === "overdue" ? "overdue" : "today";
     if (typeof p.more === "number" && p.more > 0) params.more = p.more;
+  } else if (kind === "automation_rule_notice") {
+    params.rule = ruleNamed(p.rule_id);
+    params.started_by = isNotificationKind(p.started_by) ? p.started_by : null;
+  } else if (kind === "automation_rule_paused") {
+    params.rule = ruleNamed(item.record_id);
+    params.author = names.authors.get(String(p.author_id)) ?? null;
+    params.reason = p.reason === "author_gone" ? p.reason : "too_many_runs";
   }
   return { kind, key: NOTIFICATION_EVENTS[kind].what, params };
 }
@@ -348,6 +360,8 @@ async function load(
             CASE n.record_table
               WHEN 'work_order' THEN w.code
               WHEN 'asset' THEN ast.code
+              WHEN 'location' THEN loc.code
+              WHEN 'pm' THEN pm.code
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_code'
               WHEN 'part_stock_alert' THEN stock_part.code
               WHEN 'purchase_order' THEN po.code
@@ -363,8 +377,11 @@ async function load(
               WHEN 'request' THEN coalesce(ra.name, rl.name)
               WHEN 'document' THEN d.title
               WHEN 'asset' THEN ast.name
+              WHEN 'location' THEN hum_location_name(loc, $10)
+              WHEN 'pm' THEN pm.title
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_name'
               WHEN 'home_default' THEN hd.name
+              WHEN 'automation_rule' THEN automation_rule.name
               WHEN 'part_stock_alert' THEN stock_part.name
               WHEN 'report_run' THEN report_run.name
               WHEN 'purchase_order' THEN po_vendor.name
@@ -410,6 +427,9 @@ async function load(
      LEFT JOIN asset ra ON ra.id = r.asset_id
      LEFT JOIN location rl ON rl.id = r.location_id
      LEFT JOIN asset ast ON n.record_table = 'asset' AND ast.id = n.record_id
+     LEFT JOIN location loc ON n.record_table = 'location' AND loc.id = n.record_id
+     LEFT JOIN pm ON n.record_table = 'pm' AND pm.id = n.record_id
+     LEFT JOIN automation_rule ON n.record_table = 'automation_rule' AND automation_rule.id = n.record_id
      LEFT JOIN report_run ON n.record_table = 'report_run' AND report_run.id = n.record_id
      WHERE n.person_id = $1
        AND ($2::boolean IS FALSE OR n.read_at IS NULL)
@@ -441,6 +461,7 @@ async function load(
       legacyCursor,
       only,
       site,
+      t("session.records.unplacedAssets"),
     ],
   );
   const page = res.rows.slice(0, NOTIFICATION_PAGE_SIZE);
@@ -521,7 +542,7 @@ async function load(
           await db.query<ItemRow>(
             `SELECT i.notification_id, CASE WHEN e.kind = 'approval_upgrade_summary' THEN '{}'::jsonb ELSE e.payload END AS payload, p.name AS actor_name,
                     ag.kind AS actor_program,
-                    CASE WHEN n.kind = 'approval_waiting' THEN n.kind ELSE e.kind END AS kind,
+                    CASE WHEN n.kind = 'approval_waiting' THEN n.kind ELSE e.kind END AS kind, e.record_id,
                     e.actor_role, e.created_at
              FROM notification_item i
              JOIN notification n ON n.id = i.notification_id
@@ -536,11 +557,23 @@ async function load(
         ).rows;
   const crewIds = new Set<string>();
   const shiftIds = new Set<string>();
+  const ruleIds = new Set<string>();
+  const authorIds = new Set<string>();
   for (const item of items) {
     if (typeof item.payload.crew_id === "string")
       crewIds.add(item.payload.crew_id);
     if (typeof item.payload.shift_id === "string")
       shiftIds.add(item.payload.shift_id);
+    if (
+      typeof item.payload.rule_id === "string" &&
+      typeof item.payload.rule_name !== "string"
+    )
+      ruleIds.add(item.payload.rule_id);
+    if (item.kind === "automation_rule_paused") {
+      ruleIds.add(item.record_id);
+      if (typeof item.payload.author_id === "string")
+        authorIds.add(item.payload.author_id);
+    }
   }
   const names = {
     crews: new Map(
@@ -556,6 +589,22 @@ async function load(
         await db.query<{ id: string; name: string }>(
           "SELECT id, name FROM site_shift WHERE id = ANY($1::uuid[])",
           [[...shiftIds]],
+        )
+      ).rows.map((r) => [r.id, r.name]),
+    ),
+    rules: new Map(
+      (
+        await db.query<{ id: string; name: string }>(
+          "SELECT id, name FROM automation_rule WHERE id = ANY($1::uuid[])",
+          [[...ruleIds]],
+        )
+      ).rows.map((r) => [r.id, r.name]),
+    ),
+    authors: new Map(
+      (
+        await db.query<{ id: string; name: string }>(
+          "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
+          [[...authorIds]],
         )
       ).rows.map((r) => [r.id, r.name]),
     ),

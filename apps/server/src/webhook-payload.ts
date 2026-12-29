@@ -86,13 +86,15 @@ type SentBy =
    * Nothing: Hum makes it once, for work from before approvals, at the upgrade
    * that also brought webhooks. It names who could decide each approval.
    */
-  | "upgrade_only";
+  | "upgrade_only"
+  /** Nothing: an automation rule's word to the people it names, by their ids and roles. */
+  | "named_people_only";
 
 /**
  * Every kind on the one event list, and what decides whether a webhook has
  * something to send for it. A webhook may ask for any of them: choosing and
  * sending are separate, and a kind an account may hear nothing of now can
- * yield once its role changes. The picker leaves out what is `upgrade_only`. A new kind doesn't compile until it is placed
+ * yield once its role changes. The picker leaves out what is `upgrade_only` or `named_people_only`. A new kind doesn't compile until it is placed
  * here.
  */
 export const WEBHOOK_EVENTS = {
@@ -178,12 +180,15 @@ export const WEBHOOK_EVENTS = {
   location_changed: "record",
   pm_created: "record",
   pm_changed: "record",
+  automation_rule_notice: "named_people_only",
+  automation_rule_paused: "named_people_only",
 } as const satisfies Record<NotificationKind, SentBy>;
 
 type SentKind = {
   [K in NotificationKind]: (typeof WEBHOOK_EVENTS)[K] extends
     | "asker_only"
     | "upgrade_only"
+    | "named_people_only"
     ? never
     : K;
 }[NotificationKind];
@@ -658,7 +663,12 @@ const isSentTable = (table: string): table is SentTable =>
 
 function sends(event: ReadEvent, kind: NotificationKind): boolean {
   const by: SentBy = WEBHOOK_EVENTS[kind];
-  if (by === "asker_only" || by === "upgrade_only") return false;
+  if (
+    by === "asker_only" ||
+    by === "upgrade_only" ||
+    by === "named_people_only"
+  )
+    return false;
   const { record }: NotificationEvent = NOTIFICATION_EVENTS[kind];
   return typeof record === "string"
     ? record === event.record_table

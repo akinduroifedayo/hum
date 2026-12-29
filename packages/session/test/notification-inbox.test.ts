@@ -7,6 +7,8 @@ import {
   type InboxTransport,
   NOTIFICATION_READ_BATCH,
   type NotificationFilter,
+  type NotificationKind,
+  notificationWhat,
   parseNotification,
   parseNotificationPage,
   parseSavedNotifications,
@@ -263,6 +265,74 @@ describe("reading Hum's answers", () => {
       }),
     );
     assert.deepEqual(summary.what.params, { count: 4 });
+  });
+
+  it("reads what started an automation rule, and its name (#1494)", () => {
+    const notice = wire({
+      id: "n2",
+      kind: "automation_rule_notice",
+      what: {
+        kind: "automation_rule_notice",
+        key: "session.notifications.what.byAutomationRule",
+        params: { rule: "Breakdowns", started_by: "pm_changed", rule_id: "x" },
+      },
+    });
+    const { params } = parseNotification(notice).what;
+    assert.deepEqual(params, { rule: "Breakdowns", started_by: "pm_changed" });
+    assert.equal(
+      notificationWhat("automation_rule_notice", params),
+      "PM changed · rule “Breakdowns”",
+    );
+    assert.equal(
+      notificationWhat("automation_rule_notice", { ...params, rule: null }),
+      "Automation rule",
+    );
+    // The one it tells isn't the approver, so it never says "your approval".
+    const says = (started_by: NotificationKind) =>
+      notificationWhat("automation_rule_notice", { ...params, started_by });
+    assert.equal(
+      says("approval_waiting"),
+      "Waiting for approval · rule “Breakdowns”",
+    );
+    assert.equal(says("approval_approved"), "Approved · rule “Breakdowns”");
+    assert.equal(
+      says("meter_reading_confirmed"),
+      "Meter reading confirmed · rule “Breakdowns”",
+    );
+  });
+
+  it("reads why Hum paused an automation rule (#1504)", () => {
+    const pause = (params: object) =>
+      parseNotification(
+        wire({
+          id: "n3",
+          kind: "automation_rule_paused",
+          record_table: "automation_rule",
+          what: {
+            kind: "automation_rule_paused",
+            key: "session.notifications.what.automationRulePaused",
+            params,
+          },
+        }),
+      ).what;
+    const rule = "Hot bearing";
+    const author = "Sample Planner";
+    for (const [params, words] of [
+      [
+        { rule, author, reason: "too_many_runs" },
+        "Hum paused “Hot bearing”. It ran more than 100 times in an hour.",
+      ],
+      [
+        { rule, author, reason: "author_gone" },
+        "Hum paused “Hot bearing”. Sample Planner can’t build rules here any more.",
+      ],
+      [{ rule, author }, "Automation rule paused by Hum"],
+    ] as const) {
+      const what = pause({ ...params, author_id: "x" });
+      assert.deepEqual(what.params, params);
+      assert.equal(notificationWhat(what.kind, what.params), words);
+    }
+    assert.deepEqual(pause({ rule, reason: "newer" }).params, { rule });
   });
 
   it("reads Waiting for you, null hiding a row", () => {

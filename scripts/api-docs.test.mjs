@@ -199,9 +199,15 @@ describe("the API reference (#1468)", () => {
     const files = await buildFiles();
     const reference = JSON.parse(files["openapi.json"]);
     const events = reference["x-hum-events"];
-    // No webhook is offered the upgrade's summary (#1490).
+    // No webhook is offered the upgrade's summary (#1490), or what an
+    // automation rule tells the people it names (#1503).
     const registeredNames = Object.keys(NOTIFICATION_EVENTS).filter(
-      (name) => name !== "approval_upgrade_summary",
+      (name) =>
+        ![
+          "approval_upgrade_summary",
+          "automation_rule_notice",
+          "automation_rule_paused",
+        ].includes(name),
     );
     assert.doesNotMatch(
       files["openapi.json"] + files["reference.html"],

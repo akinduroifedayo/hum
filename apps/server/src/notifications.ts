@@ -170,6 +170,24 @@ async function agentsAmong(
   return new Set(res.rows.map((r) => r.id));
 }
 
+/** The people holding one of `wanted` at the site, or company-wide: never an outside agent. */
+async function peopleInRoles(
+  db: Db,
+  organisationId: string,
+  siteId: string,
+  wanted: readonly string[],
+): Promise<string[]> {
+  const candidates = await scopeCandidates(db, organisationId, siteId);
+  const roles = await rolesOf(db, candidates);
+  return candidates.filter((id) => {
+    const person = roles.get(id);
+    return (
+      !!person &&
+      heldList(heldAt(person, siteId)).some((r) => wanted.includes(r))
+    );
+  });
+}
+
 async function recipientsOf(
   db: Db,
   rule: RecipientRule,
@@ -212,23 +230,25 @@ async function recipientsOf(
       ];
     case "mayDo":
       return peopleWhoMay(db, event.organisation_id, siteId, rule.action);
-    case "siteRoles": {
+    case "siteRoles":
+      return siteId
+        ? peopleInRoles(db, event.organisation_id, siteId, rule.roles)
+        : [];
+    case "ruleNames": {
       if (!siteId) return [];
-      const candidates = await scopeCandidates(
-        db,
-        event.organisation_id,
-        siteId,
-      );
-      const roles = await rolesOf(db, candidates);
-      return candidates.filter((id) => {
-        const person = roles.get(id);
-        if (!person) return false;
-        const held = heldAt(person, siteId);
-        const holds: readonly Role[] = held.company
-          ? [...held.site, held.company]
-          : held.site;
-        return holds.some((r) => rule.roles.includes(r));
-      });
+      const { person_ids, roles, crew_ids, skip_person_id } = event.payload;
+      return [
+        ...textList(person_ids),
+        ...(await peopleInRoles(
+          db,
+          event.organisation_id,
+          siteId,
+          textList(roles),
+        )),
+        ...(await crewMembers(db, siteId, textList(crew_ids), {
+          archived: false,
+        })),
+      ].filter((p) => p !== skip_person_id);
     }
     case "raiser": {
       const res = await db.query<{ created_by: string }>(
@@ -285,6 +305,7 @@ const RECORD_TABLES: Record<NotificationEventRecord, string> = {
   purchase_order: "purchase_order",
   home_default: "home_default",
   report_run: "report_run",
+  automation_rule: "automation_rule",
 };
 
 function tableOf(table: string): string {
@@ -363,14 +384,29 @@ export async function canRead(
         !!request && mayDo(heldAt(person, request.site_id), "readSiteRecords")
       );
     }
-    case "asset": {
+    case "asset":
+    case "location":
+    case "pm": {
       const res = await db.query<{ site_id: string }>(
-        `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
-         WHERE a.id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL AND s.deleted_at IS NULL`,
+        `SELECT r.site_id FROM ${recordTable} r JOIN site s ON s.id = r.site_id
+         WHERE r.id = $1 AND r.deleted_at IS NULL AND s.deleted_at IS NULL
+           ${recordTable === "pm" ? "" : "AND r.undone_at IS NULL"}`,
         [recordId],
       );
-      const asset = res.rows[0];
-      return !!asset && mayDo(heldAt(person, asset.site_id), "readSiteRecords");
+      const row = res.rows[0];
+      return !!row && mayDo(heldAt(person, row.site_id), "readSiteRecords");
+    }
+    case "automation_rule": {
+      // Whoever may build the site's rules (Automation rule 1).
+      const res = await db.query<{ site_id: string }>(
+        `SELECT r.site_id FROM automation_rule r JOIN site s ON s.id = r.site_id
+         WHERE r.id = $1 AND r.deleted_at IS NULL AND s.deleted_at IS NULL`,
+        [recordId],
+      );
+      const rule = res.rows[0];
+      return (
+        !!rule && mayDo(heldAt(person, rule.site_id), "buildAutomationRules")
+      );
     }
     case "home_default": {
       // A withdrawn one still reads to the people it was for: they are told.

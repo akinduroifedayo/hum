@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, type TestContext } from "node:test";
 import type pg from "pg";
 import { migrate, migrationsDir } from "../src/migrate.ts";
 import { freshDatabase } from "../src/testing.ts";
@@ -10,6 +10,14 @@ import { freshDatabase } from "../src/testing.ts";
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists. The next start applies 0163 by itself.
 const LATE_FILES = ["0163_full_export.sql", "0182_import_person.sql"];
+/** Automation rules (#1494) and their reader (#1504), which landed after 0224. */
+const AUTOMATION = [
+  "0189_automation_rules.sql",
+  "0190_automation_rule_runs.sql",
+  "0193_automation_rule_state_seq.sql",
+  "0205_automation_reader.sql",
+  "0229_automation_rule_events.sql",
+];
 
 // The webhooks landed after every file above them on main (#1490, #1499), and
 // replace functions 0182 makes, so an install without that lacks these too.
@@ -65,31 +73,39 @@ async function shape(pool: pg.Pool) {
   return rows.map(({ what }) => what);
 }
 
+/** An install without `late` applies just those next, and ends as a new one. */
+async function landsLate(t: TestContext, late: readonly string[]) {
+  const before = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
+  t.after(() => fs.rmSync(before, { recursive: true, force: true }));
+  for (const file of fs.readdirSync(migrationsDir))
+    if (!late.includes(file))
+      fs.copyFileSync(path.join(migrationsDir, file), path.join(before, file));
+  const [older, fresh] = await Promise.all([
+    freshDatabase(before),
+    freshDatabase(),
+  ]);
+  t.after(() => Promise.all([older.close(), fresh.close()]));
+  const applied = await older.pool.query<{ last: string }>(
+    "SELECT max(name) AS last FROM schema_migration",
+  );
+  assert.ok((applied.rows[0]?.last ?? "") > (late[0] ?? ""));
+
+  assert.deepEqual(await migrate(older.pool), late);
+  assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
+  assert.deepEqual(await migrate(older.pool), []);
+  return older.pool;
+}
+
 for (const LATE of LATE_FILES)
   it(`applies ${LATE} after a higher number, and ends the same`, async (t) => {
-    const missing = [LATE, ...(ALSO_LATE[LATE] ?? [])];
-    const before = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
-    t.after(() => fs.rmSync(before, { recursive: true, force: true }));
-    for (const file of fs.readdirSync(migrationsDir))
-      if (!missing.includes(file))
-        fs.copyFileSync(
-          path.join(migrationsDir, file),
-          path.join(before, file),
-        );
-    const [older, fresh] = await Promise.all([
-      freshDatabase(before),
-      freshDatabase(),
-    ]);
-    t.after(() => Promise.all([older.close(), fresh.close()]));
-    const applied = await older.pool.query<{ last: string }>(
-      "SELECT max(name) AS last FROM schema_migration",
-    );
-    assert.ok((applied.rows[0]?.last ?? "") > LATE);
-
-    assert.deepEqual(await migrate(older.pool), missing);
-    assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
-    assert.deepEqual(await migrate(older.pool), []);
+    await landsLate(t, [LATE, ...(ALSO_LATE[LATE] ?? [])]);
   });
+
+it("applies the automation migrations to an install that has 0224, and the engine's reader with them", async (t) => {
+  const pool = await landsLate(t, AUTOMATION);
+  const { rows } = await pool.query("SELECT name FROM hum_event_reader");
+  assert.deepEqual(rows, [{ name: "automation_rules" }]);
+});
 
 // The restore's files were written on branches of their own, so an install can
 // have any of these orders behind it (#1487). `missing` is what it still lacks.
@@ -181,12 +197,17 @@ const ORDERS = {
     WEBHOOKS,
     "0185_sync_era.sql",
     DECISIONS,
+    // 0185 makes a function that 0189 replaces, so these come after it.
+    "0189_automation_rules.sql",
+    "0190_automation_rule_runs.sql",
+    "0193_automation_rule_state_seq.sql",
     WEBHOOK_DELIVERY,
     "0195_checks_survive_restore.sql",
     WEBHOOK_ADMIN,
     ANSWERS,
     JOBS,
     LIST,
+    "0205_automation_reader.sql",
     WEBHOOK_RESTORE,
     STATUS,
     REQUESTS,
@@ -195,6 +216,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    "0229_automation_rule_events.sql",
   ],
 };
 

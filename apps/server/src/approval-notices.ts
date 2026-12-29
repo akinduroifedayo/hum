@@ -5,6 +5,7 @@ import {
   can,
   type NotificationKind,
   type NotificationWhatParams,
+  ruleEventConditions,
   UPGRADE_PAGE_SIZE,
   type UpgradeOrdersPage,
 } from "@hum/session";
@@ -180,6 +181,15 @@ export const APPROVAL_KINDS: readonly string[] = [
 
 export const isApprovalKind = (kind: string): boolean =>
   APPROVAL_KINDS.includes(kind);
+
+/**
+ * The events whose automation rule runs a key may read. A run keeps the event
+ * that started it, so this holds whatever its rule starts from now; a run of an
+ * event this Hum doesn't know stays people's to read.
+ */
+export const KEY_RUN_EVENTS: readonly string[] = Object.keys(
+  ruleEventConditions,
+).filter((kind) => !isApprovalKind(kind));
 
 /**
  * Expand the original grants once inside Postgres. Intersect with live

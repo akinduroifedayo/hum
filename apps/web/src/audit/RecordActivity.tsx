@@ -89,6 +89,8 @@ export interface AuditContextValue {
    * (#764), with where its link sat for Going back (#768).
    */
   onOpenRequest?: (way: RequestWayIn, place?: ActivityPlace) => void;
+  /** Opens an automation rule (#1494); only for who may build them. */
+  onOpenRule?: (ruleId: string) => void;
   /** The Activity a browser Back or the crumb is putting back (#768). */
   returning?: ActivityReturn | null;
   onReturned?: (id: number) => void;
@@ -120,6 +122,7 @@ export interface RecordActivityState {
     source: string,
     place?: ActivityPlace,
   ) => void;
+  onOpenRule?: (ruleId: string) => void;
   /** Where to put this Activity back to, after Back from a request (#768). */
   returning: ActivityReturn | null;
   onReturned: (id: number) => void;
@@ -304,6 +307,7 @@ export function useRecordActivity(
               place,
             )
         : undefined,
+    onOpenRule: context.onOpenRule,
     returning,
     onReturned: (id) => onReturned?.(id),
   };
@@ -854,6 +858,7 @@ export function RecordActivity({
                       ? { name, onOpen: openRequest(line) }
                       : null
                   }
+                  onOpenRule={activity.onOpenRule}
                   brief={short}
                 />
               );

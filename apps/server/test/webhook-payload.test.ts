@@ -513,7 +513,9 @@ test("every kind on the event list is placed, and one not sent, unknown or about
     Object.keys(NOTIFICATION_EVENTS).sort(),
   );
   const held = Object.entries(WEBHOOK_EVENTS)
-    .filter(([, placed]) => ["asker_only", "upgrade_only"].includes(placed))
+    .filter(([, placed]) =>
+      ["asker_only", "upgrade_only", "named_people_only"].includes(placed),
+    )
     .map(([kind]) => kind);
   for (const kind of [...held, "work_order_painted", "toString"])
     for (const record_table of [

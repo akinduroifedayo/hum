@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 874 user triggers on 166 public tables through migration 0224. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 884 user triggers on 168 public tables through migration 0229. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -62,6 +62,8 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `audit_entry` | Append, `hum_audit_context`, `hum_audit_organisation`, `hum_record_event` | Keep the original actor, source and source ID. Replay disables the deferred event trigger from 0164. Its function turns selected live changes into events. The migration step sets transaction-local quiet mode, so `hum_is_quiet()` also suppresses events during forward migration and settlement. The restore entry is outside the trigger’s record kinds. Set fresh Admin and person context for it after migrations, with no named source or device. |
 | `audit_export` | Record | Only the common rules apply. |
 | `auth_session` | Record | Sessions are excluded. No original token or session is installed. |
+| `automation_rule` | Record, `hum_a_automation_rule_site` | Keep the rule as it was left. The single organisation covers its author. The fixed-site update guard has no previous row to compare. Its `state_seq` is at or below the new `base_seq`, so it reads as off until an Admin switches it on. |
+| `automation_rule_run` | Record | Only the common rules apply. |
 | `backlog_insight_dismissal` | Record | Only the common rules apply. |
 | `backlog_view` | Record, `hum_a_backlog_view_rules` | Personal views and dismissals keep their owner. No interactive actor edits them or gains underlying report access here. |
 | `chart_insight_dismissal` | Record, `hum_a_report_rules` | Personal views and dismissals keep their owner. No interactive actor edits them or gains underlying report access here. |
@@ -87,7 +89,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `home_pin` | Record, `hum_a_home_pin_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_start_choice` | Record, `hum_a_home_start_choice_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_starting_layout` | Record, `hum_a_home_starting_layout_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
-| `hum_event` | `hum_event_to_readers`, `hum_webhook_subscribers` | The package’s readers aren’t restored, and this install’s own come back only after settlement, so no loaded event waits for one. Mark old events dispatched without queuing deliveries. |
+| `hum_event` | `hum_event_seen`, `hum_event_to_readers`, `hum_webhook_subscribers` | Keep `rules_on` and `facts` as stored: working them out again would judge an old event by today's records. The package’s readers aren’t restored, and this install’s own come back only after settlement, so no loaded event waits for one. Mark old events dispatched without queuing deliveries. |
 | `import_matches` | Record | Keep each saved mapping and its version without applying it to a file. |
 | `import_batch_missing` | Append | Preserve the source ID and visibility recorded when a refresh found a record absent. |
 | `import_batch_refresh` | Append | Keep the earlier values and editing history alongside the batch and its `continues` links. Restore does not undo a refresh. |

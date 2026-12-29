@@ -21,7 +21,8 @@ export function webhookEventGroup(kind: NotificationKind): WebhookEventGroupId {
 
 /**
  * What a role needs before `webhookPayload` on the server sends it a record.
- * Null: only the person who asked for it reads it, so no webhook does.
+ * Null: only the person who asked for it, or whom it names, reads it, so no
+ * webhook does.
  * `apps/server/test/webhook-roles.test.ts` compares each with what is sent.
  */
 const needed: Record<WebhookEventGroupId, Action | null> = {
@@ -49,6 +50,8 @@ const needed: Record<WebhookEventGroupId, Action | null> = {
   // One about a record goes to who reads that record. One to make a record
   // needs more, so a role that sees some may not see all.
   agent_proposal: "readSiteRecords",
+  // Hum tells the people it names that it paused a rule.
+  automation_rule: null,
 };
 
 /** What a role needs to read the ones it made itself, where it can't read the rest. */
@@ -58,11 +61,15 @@ const ownNeeded: Partial<Record<WebhookEventGroupId, Action>> = {
 };
 
 /**
- * Made once, at the upgrade that also brought webhooks, so none can be sent it
- * and the picker doesn't offer it.
+ * None is sent these, so the picker doesn't offer them. The first is made once,
+ * at the upgrade that also brought webhooks. The others are how an automation
+ * rule tells the people it names: a rule calls a webhook with the event that
+ * started it instead.
  */
 export const notOffered: ReadonlySet<NotificationKind> = new Set([
   "approval_upgrade_summary",
+  "automation_rule_notice",
+  "automation_rule_paused",
 ]);
 
 /** No role is sent these. */

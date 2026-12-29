@@ -208,6 +208,9 @@ const eventOf = (
   made_offline: false,
   made_at: null,
   created_at: new Date(),
+  caused_by_rule: null,
+  rules_on: [],
+  facts: null,
   changes,
   payload: {
     approval_id: APPROVAL,

@@ -6184,6 +6184,7 @@ A row has the same parts in the same order as an approval rule’s: number, name
 | Paused by Hum, safety valve | `Paused by Hum at 13:42`, amber: `It ran more than 100 times in an hour.` | `Review and resume`. It opens the rule |
 | Paused by Hum, author gone | `Paused by Hum on 23 Dec`, amber: `Lena Okafor can’t build rules here any more.` | `Review and resume`: `You become its author when it resumes.` |
 | After a restore | `Off since the restore on 24 Dec`, quiet | For an Admin, `Review and switch on`. Others read `An Admin can switch it on.` |
+| Hum can’t read the rule (Ife, #1504) | Keep its number and name. Under the name show the amber warning `Hum can’t read this rule` | Only people who can remove it see `More`, with only `Remove` and the usual confirmation |
 | Its webhook can’t send | Under the sentence, amber: `Line board is paused, so this rule’s call sends nothing.` | The rest of the rule still runs |
 
 A resumed rule starts with the next event. What happened while it was paused isn’t gone through again, and the toast says so: `Line 3 breakdowns is on from now.`

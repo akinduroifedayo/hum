@@ -293,6 +293,30 @@ export function before0217(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "import_batch_refresh");
 }
 
+/** An archive from before 0189 and 0190 has no automation rules, and no event or change says a rule's part in it. */
+export function before0189(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, "automation_rule");
+  omitEmpty(m, files, "automation_rule_run");
+  for (const [table, columns] of [
+    ["hum_event", ["caused_by_rule", "rules_on", "facts"]],
+    ["audit_entry", ["caused_by_rule"]],
+  ] as const) {
+    const path = m.records[table]?.path;
+    assert.ok(path);
+    const rows = new TextDecoder().decode(files.get(path)).split("\n");
+    const without = rows.map((line) => {
+      if (!line) return line;
+      const row = JSON.parse(line);
+      for (const column of columns) {
+        assert.ok(column in row, column);
+        delete row[column];
+      }
+      return JSON.stringify(row);
+    });
+    replace(m, files, path, without.join("\n"));
+  }
+}
+
 /** An archive from before 0182 holds no approval decided and no person waiting from an import. */
 export function before0182(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "import_person");

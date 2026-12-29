@@ -545,7 +545,11 @@ describe("after a restore (#1487)", () => {
       invitations: new Set<string>(),
       passwords: new Set<string>(),
     };
-    const sites = { mail: [] as string[], ai: [] as string[] };
+    const sites = {
+      mail: [] as string[],
+      ai: [] as string[],
+      automations: [] as string[],
+    };
     for (const { id } of live) {
       const off = await r.off(id);
       const page = await r.call<{
@@ -609,6 +613,7 @@ describe("after a restore (#1487)", () => {
         remaining: REMAINING,
         sites: {
           mail: [from.site],
+          automations: [],
           ai: await byCode(r.pool, [from.site, from.shed]),
           webhooks: [],
         },
@@ -1046,7 +1051,12 @@ describe("after a restore (#1487)", () => {
       const { alder, birch } = at;
       const expect = async (mail: string[], ai: string[]) => {
         const list = await r.list();
-        assert.deepEqual(list?.sites, { mail, ai, webhooks: [] });
+        assert.deepEqual(list?.sites, {
+          mail,
+          ai,
+          webhooks: [],
+          automations: [],
+        });
         assert.equal(list.remaining.mail, mail.length);
         assert.equal(list.remaining.ai, ai.length);
       };
