@@ -110,6 +110,34 @@ export function movedTo(
   return { from, to };
 }
 
+type RuleBox = { getBoundingClientRect(): { top: number; bottom: number } };
+
+/** Capture the keyboard move before sending it. Measure only after the
+ * list reorders, and leave a new focus or scroll position alone. */
+export function followRuleMove(
+  more: RuleBox & { matches(selector: string): boolean },
+  pane: RuleBox & Pick<Element, "scrollTop">,
+) {
+  const keyboard = more.matches(":focus-visible");
+  const start = pane.scrollTop;
+  return () => {
+    if (
+      !keyboard ||
+      !more.matches(":focus-visible") ||
+      pane.scrollTop !== start
+    )
+      return;
+    const button = more.getBoundingClientRect();
+    const view = pane.getBoundingClientRect();
+    // The button's 2px outline has a 2px offset. Round fractional edges out.
+    const ring = 4;
+    if (button.top - ring < view.top)
+      pane.scrollTop += Math.floor(button.top - ring - view.top);
+    else if (button.bottom + ring > view.bottom)
+      pane.scrollTop += Math.ceil(button.bottom + ring - view.bottom);
+  };
+}
+
 export interface RuleDraft {
   name: string;
   work_type: WorkType | "";
