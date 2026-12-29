@@ -360,7 +360,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0229_automation_rule_events.sql");
   include("0232_meter_reading_recorded_owed.sql");
   include("0233_automation_rule_webhook.sql");
-  include("0234_webhook_dispatch.sql");
+  include("0235_webhook_dispatch.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({

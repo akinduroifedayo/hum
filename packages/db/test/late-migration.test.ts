@@ -38,7 +38,7 @@ const WEBHOOKS = "0183_webhooks.sql";
 const WEBHOOK_DELIVERY = "0194_webhook_delivery.sql";
 const WEBHOOK_ADMIN = "0196_webhook_admin.sql";
 const WEBHOOK_RESTORE = "0206_webhook_restore.sql";
-const WEBHOOK_DISPATCH = "0234_webhook_dispatch.sql";
+const WEBHOOK_DISPATCH = "0235_webhook_dispatch.sql";
 const ALSO_LATE: Record<string, string[]> = {
   "0182_import_person.sql": [
     WEBHOOKS,
