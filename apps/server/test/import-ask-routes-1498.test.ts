@@ -157,6 +157,78 @@ describe("Ask Hum's import routes (#1498)", () => {
     return read.facts.map(({ id, count }) => `${id} ${count}`);
   };
 
+  for (const job of ["ask", "summary"]) {
+    it(`drops the ${job} reply when its session signs out while the provider waits`, async () => {
+      const request = await requestOf([places], "What is new?");
+      const id = job === "summary" ? (await run([places])).id : null;
+      const send = (who: Record<string, string>) =>
+        job === "ask"
+          ? post(request, who)
+          : t.call(
+              "POST",
+              `/api/sites/${site}/imports/${id}/summary`,
+              { disclosure: request.disclosure },
+              who,
+            );
+      const who = t.h.bearer((await t.h.signIn(t.sam)).token);
+      let signedOut = false;
+      choosesAll(async () => {
+        const out = await t.call("POST", "/api/auth/sign-out", {}, who);
+        signedOut = out.status === 204;
+      });
+      const pending = await send(who);
+      assert.ok(signedOut);
+      const next = await send(who);
+      assert.deepEqual(next, { status: 401, body: { error: "signed_out" } });
+      assert.deepEqual(pending, next);
+      assert.equal(t.requests.length, 1);
+
+      choosesAll();
+      facts((await send(t.h.bearer((await t.h.signIn(t.sam)).token))).body);
+      assert.equal(t.requests.length, 2);
+    });
+  }
+
+  it("distinguishes new locations we have from ones we need", async () => {
+    const request = await requestOf(
+      [places],
+      "How many new locations do we have?",
+    );
+    assert.deepEqual(facts((await post(request)).body), ["new.location 1"]);
+    const hypothetical = await post({
+      ...request,
+      question: "How many new locations do we need?",
+    });
+    assert.deepEqual(hypothetical, {
+      status: 200,
+      body: { outcome: "unsupported", show: [] },
+    });
+    assert.equal(t.requests.length, 1);
+  });
+
+  it("links the missing name row even with only required categories", async () => {
+    t.hold((res) => {
+      const { data } = JSON.parse(t.requests.at(-1) ?? "");
+      const categories = data.sources.map((text: string) => JSON.parse(text));
+      res.end(
+        JSON.stringify({
+          facts: categories
+            .filter((c: { required: boolean }) => c.required)
+            .map((c: { id: string }) => c.id),
+        }),
+      );
+    });
+    const request = await requestOf([places], "Which rows have errors?");
+    const read = parseImportAsk((await post(request)).body);
+    assert.ok(read.outcome === "answered");
+    const missing = read.facts.find(({ id }) => id === "error.missing");
+    assert.ok(missing?.about === "records");
+    assert.deepEqual(
+      missing.links.map(({ position, rows }) => ({ position, rows })),
+      [{ position: 1, rows: [{ source: "places.csv", row: 3 }] }],
+    );
+  });
+
   it("answers about the preview on screen, and sums up the import, over every kind", async () => {
     const files = [places, machines, people, meters, pms];
     const asked = await post(await requestOf(files, "What will come in?"));

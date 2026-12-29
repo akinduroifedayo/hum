@@ -4368,7 +4368,17 @@ export function createApp({
   }
 
   if (imports) mountAttachmentRoutes(gate.routes.forbidAgents(), access);
-  if (imports) mountImportRoutes(gate.routes.forbidAgents(), imports);
+  if (imports)
+    mountImportRoutes(gate.routes.forbidAgents(), imports, async (c) => {
+      // The gate's cached permit predates the provider reply.
+      const who = await authenticate(c, "passive");
+      if (!who.ok) return deny(c, who.error, 401);
+      const { identity } = c.get("permit");
+      return who.identity.session_id === identity.session_id &&
+        who.identity.person_id === identity.person_id
+        ? null
+        : deny(c, { error: "signed_out" }, 401);
+    });
   if (reportBuilder) mountReportBuilderRoutes(gate.routes, reportBuilder);
   if (reportDraftAsks) mountReportDraftAskRoutes(gate.routes, reportDraftAsks);
   if (reportFormulas) mountReportFormulaRoutes(gate.routes, reportFormulas);

@@ -609,6 +609,49 @@ describe("Ask Hum on an import waits for an Admin to turn import matching on (#1
     assert.fail(`${n} statements never waited`);
   }
 
+  for (const job of ["ask", "summary"])
+    it(`sends no ${job} request after sign-out while waiting for AI settings`, async () => {
+      const site = await importInto(await t.newSite());
+      const disclosure = await t.told(site);
+      const who = t.h.bearer((await t.h.signIn(t.sam)).token);
+      const path = job === "ask" ? "ask" : `${reportOf(site).id}/summary`;
+      const request =
+        job === "ask"
+          ? {
+              disclosure,
+              question: "What is left to decide?",
+              files: [{ ...places, sources: [{ sheet: null, header_row: 1 }] }],
+              plan: null,
+              open: [],
+            }
+          : { disclosure };
+      const settings = await t.h.pool.connect();
+      try {
+        await settings.query("BEGIN");
+        await settings.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended('ai_setting:' || $1, 0))",
+          [site],
+        );
+        const pending = t.call(
+          "POST",
+          `/api/sites/${site}/imports/${path}`,
+          request,
+          who,
+        );
+        await waiting(1);
+        const out = await t.call("POST", "/api/auth/sign-out", {}, who);
+        assert.equal(out.status, 204);
+        await settings.query("COMMIT");
+        assert.deepEqual(await pending, {
+          status: 401,
+          body: { error: "signed_out" },
+        });
+        assert.equal(t.requests.length, 0);
+      } finally {
+        settings.release(true);
+      }
+    });
+
   for (const path of everyPath)
     it(`holds a person's role until the request has started, not for its answer, for ${path}`, async () => {
       const site = await connectedSite();

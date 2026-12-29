@@ -578,6 +578,8 @@ export interface AiGateway {
      * disclosed to `person`, as `feature` is.
      */
     also?: readonly AiFeature[],
+    /** Recheck the requesting session after waiting for settings and roles. */
+    sessionId?: string,
   ): Promise<AiSendResult>;
 }
 
@@ -613,7 +615,16 @@ export function createAiGateway({
       );
     },
 
-    async send(siteId, feature, input, signal, person, disclosure, also = []) {
+    async send(
+      siteId,
+      feature,
+      input,
+      signal,
+      person,
+      disclosure,
+      also = [],
+      sessionId,
+    ) {
       const features = [feature, ...also];
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
       const answered = await withActor<
@@ -657,6 +668,13 @@ export function createAiGateway({
           for (const { each } of guarded)
             if (disclosure !== disclosureId(config, siteId, row, each))
               return { sent: false, reason: "changed" };
+        }
+        if (sessionId) {
+          const active = await client.query(
+            "SELECT 1 FROM auth_session WHERE id = $1 AND person_id = $2 AND deleted_at IS NULL",
+            [sessionId, person],
+          );
+          if (!active.rowCount) return { sent: false, reason: "not_allowed" };
         }
         try {
           const started = fetchImpl(
