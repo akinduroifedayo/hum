@@ -152,6 +152,8 @@ it("puts no cost, reason, note or detail of a person in a push, an email, the lo
   const mode = (to: string) =>
     good(ask("Admin", "PUT", "/api/push/mode", { mode: to }));
   await rule("Costly jobs", { cost_over: 1000 });
+  // A short cost can also occur in a random work order UUID.
+  const costPattern = /7,?316,?924,?857/;
   const seen: unknown[] = [];
   for (const how of ["fetch", "sealed"]) {
     await mode(how);
@@ -162,7 +164,7 @@ it("puts no cost, reason, note or detail of a person in a push, an email, the lo
     const order = await fromRequestBy(sender);
     await edit(order, {
       description: "Call 555 0142, 12 Hidden Street",
-      estimated_cost: 4850,
+      estimated_cost: 7_316_924_857,
     });
     const send = async () => {
       const from = packets.length;
@@ -197,7 +199,7 @@ it("puts no cost, reason, note or detail of a person in a push, an email, the lo
   assert.ok(all.includes("Rejected by Grace Sample."));
   assert.ok(all.includes("Waiting for your approval."));
   for (const secret of [
-    /4,?850/,
+    costPattern,
     /shutdown/,
     /Seal is leaking/,
     /Rosa/i,
@@ -212,7 +214,8 @@ it("puts no cost, reason, note or detail of a person in a push, an email, the lo
   );
   const logged = JSON.stringify(log);
   assert.ok(logged.includes("approval_rejected"));
-  assert.doesNotMatch(logged, /4,?850|shutdown|Seal is|Rosa|555 0142|Hidden/);
+  assert.doesNotMatch(logged, costPattern);
+  assert.doesNotMatch(logged, /shutdown|Seal is|Rosa|555 0142|Hidden/);
   // The reason starts in the inbox entry, and nowhere else.
   const [row] = await feed("Planner");
   assert.equal(row?.what.params.reason, REASON);
