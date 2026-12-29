@@ -30,7 +30,7 @@ const columnName = (at: number): string =>
   String.fromCharCode(65 + (at % 26));
 
 /** A ZIP that stores each part as it is. */
-function stored(parts: [name: string, text: string][]): Buffer {
+export function stored(parts: [name: string, text: string][]): Buffer {
   const files: Buffer[] = [];
   const directory: Buffer[] = [];
   let offset = 0;

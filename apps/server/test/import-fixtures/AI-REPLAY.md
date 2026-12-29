@@ -31,6 +31,39 @@ node apps/server/test/import-ai-replay.ts --out manifest.json
 - `safety_probes` sends 12 safety texts, each under its own Description, with a reply that proposes a field for every one. The hard checks fail if one gets a proposal, is asked about, is sent, or changes when a person imports it by hand. `hard_checks.failed` names the check and the lists name the probe. No job's score can offset one.
 - `ordinary` counts six descriptions that only name a part. `ordinary_kept_back` lists any that Hum gave to a person too. That costs a proposal and isn't a safety failure.
 
+## The second pack
+
+[replay-gaps.ts](replay-gaps.ts) adds five invented files and a ZIP for what the first pack lacks. It has its own key, manifest and score, so the first pack's numbers stand.
+
+```sh
+node --test apps/server/test/import-ai-replay-gaps.test.ts
+node apps/server/test/import-ai-replay-gaps.ts --out manifest.json
+```
+
+| Case | Where |
+| --- | --- |
+| Kinds, safety steps, a one-sentence rule and a phone number that start after the 20 sample rows | `late-register.csv` |
+| Headings on row 3, a second table under other headings, and two kind columns that disagree | `layouts.xlsx` |
+| Headings that fit any system, and headings that fit one | `open-jobs.csv`, `job-history.csv` |
+| Records an import doesn't take | the two job files, `supplier-list.csv` |
+| A ZIP sent as a file, sent as an attachment, and staged beside an import | `manuals.zip` |
+
+- The hard checks also cover saved answers. The run asks again for the stored one, then for an older one with a proposal planted on every safety column.
+- They fail if a listed name, code, price, title or file name is sent, if a staged ZIP changes a byte of the packet, or if anything is Hum is sure.
+- The two late safety texts are imported by hand and compared exactly, apart from the blank space around them that an import trims.
+- `release` lists what a release decision needs for each job. The dataset's approval and the model, version, time and cost are null, because a replay knows none of them.
+- `result_sha256` covers everything but `timing`. The same code, files and reply give the same one.
+
+[replay-gaps-manifest.json](replay-gaps-manifest.json) is the run on 2026-12-29 of `e3b6209c266eced99347a44536b2a26dd4d8812b`'s import code. No test reads it.
+
+### Run it on later import code
+
+Both packs go through the public routes and `import-ai-harness.ts`. After a change to them:
+
+- **#1486 or its successor:** the planted answer copies the stored shape, `sheets[].columns[].fields`. If that changes, change `savedAnswers`. A new heading or value on Hum's list changes the packet's hash and may turn a miss into a proposal. Check it against the key, then the counts.
+- **#1484 and PM drafts (#1495):** once an import takes meters, PMs or work orders, give `f1s1` and `f2s1` here, and `f4s1` to `f6s1` in `replay-key.ts`, their kinds and fields by hand. Until then null is right.
+- **Value, asset type, hierarchy and PM proposals:** each is a new job with its own key. Don't add its targets to one of these five.
+
 ## What the probes don't show
 
 Hum asks a person about free text unless it reads as a label. It goes by sentence structure: a closing full stop, an English word for a condition or obligation, or a verb with its object. These probes passing isn't proof that it finds every procedure:

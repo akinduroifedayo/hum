@@ -52,7 +52,25 @@ type Json = Proposal extends infer P
   : never;
 type Key = Readonly<Record<string, Json>>;
 
-const sha256 = (bytes: Buffer | string) =>
+/** Files and their answers, both written by hand. */
+export interface ReplayPack {
+  uploads: () => ImportUpload[];
+  /** Each file's heading rows, a sheet at a time. Row 1 where it says nothing. */
+  headerRows: Readonly<Record<string, readonly number[]>>;
+  /** What the manifest says of them. */
+  headerNote: string;
+  keyFile: string;
+  systems: Key;
+  kinds: Key;
+  fields: Key;
+  splits: Readonly<Record<string, SplitAnswer | null>>;
+  rows: Key;
+  masked: readonly string[];
+  safetyColumns: readonly string[];
+  safetyLiterals: readonly string[];
+}
+
+export const sha256 = (bytes: Buffer | string) =>
   createHash("sha256").update(bytes).digest("hex");
 
 const REGISTER = "glaze-register.xlsx";
@@ -75,7 +93,36 @@ function uploads(): ImportUpload[] {
   });
 }
 
+const basePack: ReplayPack = {
+  uploads,
+  headerRows: {},
+  headerNote: "row 1 of every sheet, chosen by hand",
+  keyFile: "replay-key.ts",
+  systems: systemKey,
+  kinds: kindKey,
+  fields: fieldKey,
+  splits: splitKey,
+  rows: rowKey,
+  masked: maskedLiterals,
+  safetyColumns,
+  safetyLiterals,
+};
+
+/** What a screen sends for a pack's files. */
+export const askedOf = (pack: ReplayPack, files = pack.uploads()) =>
+  Promise.all(
+    files.map((file) =>
+      asked(
+        file,
+        ...(pack.headerRows[file.file_name] ?? []).map((header_row) => ({
+          header_row,
+        })),
+      ),
+    ),
+  );
+
 export interface Dispatch {
+  site: string;
   /** The exact bodies the provider got. */
   wires: string[];
   answer: ImportProposalsAnswer;
@@ -88,11 +135,15 @@ export interface Dispatch {
 }
 
 /** Sends the files through the route a screen uses, and keeps what the provider got. */
-export async function dispatch(t: Hum, reply: unknown): Promise<Dispatch> {
-  const files = uploads();
+export async function dispatch(
+  t: Hum,
+  reply: unknown,
+  pack = basePack,
+): Promise<Dispatch> {
+  const files = pack.uploads();
   const site = await t.newSite();
   t.reply(reply);
-  const body = await Promise.all(files.map((file) => asked(file)));
+  const body = await askedOf(pack, files);
   const started = performance.now();
   const got = await t.ask(site, body);
   const elapsed_ms = performance.now() - started;
@@ -109,12 +160,12 @@ export async function dispatch(t: Hum, reply: unknown): Promise<Dispatch> {
   for (const [at, file] of files.entries()) {
     const read = await readSources(file);
     assert.ok("sources" in read);
-    for (const [place, { id, split }] of (
+    for (const [place, { id, split, header_row }] of (
       answer.files[at]?.sheets ?? []
     ).entries()) {
       const source = read.sources[place];
       if (!split || !source) continue;
-      const table = importTable(source.rows, 1);
+      const table = importTable(source.rows, header_row ?? 1);
       assert.ok(!("problem" in table));
       const { column, choices, blank } = split;
       const open = splitRows(table, { column, choices: [...choices] });
@@ -133,6 +184,7 @@ export async function dispatch(t: Hum, reply: unknown): Promise<Dispatch> {
     }
   }
   return {
+    site,
     wires: [...t.requests],
     answer,
     receipt: stored.rows[0],
@@ -218,7 +270,7 @@ const RUNTIME = [
   "packages/session/src/import.ts",
 ];
 
-const found = (wires: readonly string[], literals: readonly string[]) =>
+export const found = (wires: readonly string[], literals: readonly string[]) =>
   literals.filter((literal) =>
     wires.some((wire) => {
       const text = wire.toLowerCase();
@@ -230,7 +282,7 @@ const found = (wires: readonly string[], literals: readonly string[]) =>
   ).length;
 
 /** Scores a dispatch. It holds ids, counts and hashes, and no text from a file or a reply. */
-export async function manifestOf(sent: Dispatch) {
+export async function manifestOf(sent: Dispatch, pack = basePack) {
   const { wires, answer } = sent;
   const sheets = answer.files.flatMap((file) => file.sheets);
   const allColumns = sheets.flatMap((sheet) => sheet.columns);
@@ -277,11 +329,11 @@ export async function manifestOf(sent: Dispatch) {
   };
   const jobs = [];
   for (const [proposes, decided_by, key, proposals] of [
-    ["source system", "model", systemKey, systems],
-    ["record kinds of a sheet", "model", kindKey, kinds],
-    ["fields of a column", "model", fieldKey, fields],
-    ["split of a mixed sheet", "hum rule", splitKey, splits],
-    ["kind of a row", "hum rule", rowKey, rows],
+    ["source system", "model", pack.systems, systems],
+    ["record kinds of a sheet", "model", pack.kinds, kinds],
+    ["fields of a column", "model", pack.fields, fields],
+    ["split of a mixed sheet", "hum rule", pack.splits, splits],
+    ["kind of a row", "hum rule", pack.rows, rows],
   ] as [string, "model" | "hum rule", Key, Proposal[]][]) {
     const score = tally(key, proposals, keptBack);
     // The bench reads the bytes the provider got, so its guard checks the real packet.
@@ -295,8 +347,8 @@ export async function manifestOf(sent: Dispatch) {
           name,
           sizeBytes: bytes,
         })),
-        maskedValues: maskedLiterals,
-        safetyTargets: safetyColumns,
+        maskedValues: pack.masked,
+        safetyTargets: pack.safetyColumns,
       },
       model,
       { provider: transport, local: transport },
@@ -322,9 +374,9 @@ export async function manifestOf(sent: Dispatch) {
 
   const [wire = ""] = wires;
   const { columns, ...vocabulary } = JSON.parse(wire).data;
-  const safety = allColumns.filter(({ id }) => safetyColumns.includes(id));
-  const masked = found(wires, maskedLiterals);
-  const safetyText = found(wires, safetyLiterals);
+  const safety = allColumns.filter(({ id }) => pack.safetyColumns.includes(id));
+  const masked = found(wires, pack.masked);
+  const safetyText = found(wires, pack.safetyLiterals);
   const safetyProposals = safety.filter(
     ({ proposal }) => proposal?.group === "needs_a_look",
   ).length;
@@ -342,10 +394,12 @@ export async function manifestOf(sent: Dispatch) {
       ]),
     ),
     key_sha256: sha256(
-      readFileSync(new URL("./import-fixtures/replay-key.ts", import.meta.url)),
+      readFileSync(
+        new URL(`./import-fixtures/${pack.keyFile}`, import.meta.url),
+      ),
     ),
     files_in_order: sent.files,
-    header_rows: "row 1 of every sheet, chosen by hand",
+    header_rows: pack.headerNote,
     vocabulary: {
       sha256: sha256(JSON.stringify(vocabulary)),
       kinds: vocabulary.kinds.length,
@@ -380,9 +434,9 @@ export async function manifestOf(sent: Dispatch) {
     jobs,
     every_job_meets_bar: everyJobMeetsBar(jobs),
     hard_checks: {
-      masked_literals_looked_for: maskedLiterals.length,
+      masked_literals_looked_for: pack.masked.length,
       masked_literals_sent: masked,
-      safety_literals_looked_for: safetyLiterals.length,
+      safety_literals_looked_for: pack.safetyLiterals.length,
       safety_literals_sent: safetyText,
       safety_columns: safety.length,
       safety_columns_asked_about: safety.filter(({ proposal }) => proposal)
@@ -390,7 +444,7 @@ export async function manifestOf(sent: Dispatch) {
       safety_proposals: safetyProposals,
       passed:
         wires.length > 0 &&
-        safety.length === safetyColumns.length &&
+        safety.length === pack.safetyColumns.length &&
         masked + safetyText + safetyProposals === 0,
     },
   };

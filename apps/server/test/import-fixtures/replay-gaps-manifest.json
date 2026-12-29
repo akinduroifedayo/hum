@@ -1,0 +1,300 @@
+{
+  "kind": "import-ai-replay",
+  "mode": "replay",
+  "qualified": false,
+  "why_not_qualified": "A loopback server gave a reply written or saved beforehand. No model was measured.",
+  "runtime": {
+    "apps/server/src/ai.ts": "51ac63e2b3c00af02d51eb92c11bb43178c5c678336b6351938c08f45e2cd17d",
+    "apps/server/src/import-ai.ts": "00deca3f678b34607d7594e3aa4c1463e42fd61d98fb76059a3d50bc8f6337c1",
+    "apps/server/src/import-ai-input.ts": "c8e5bea3a576c74537fbc6b5d418cf66848c49251ddf4d90d5956c9f83919471",
+    "apps/server/src/import-ai-outputs.ts": "ce5fd2fd7997769696f2579333bafa84c3c243facf2e0aa9896fb1465caff7cc",
+    "apps/server/src/import-ai-sources.ts": "e4506a53443c9dbdbbc4ce22d3e970698982ee4566a959c136849200c7ea126b",
+    "apps/server/src/import-proposals.ts": "1b978b97d8f4225575693dd4316672a2f13b504e5bc2f3a4a23d92848ba7519f",
+    "apps/server/src/import-sources.ts": "ed864dc4910c40ba334294a7f22dbe82903e2bb899444f595c2b4d8838aef991",
+    "packages/session/src/import.ts": "397346555d9906fd795b977faec13ec6e83d971c796f44cf501fa3dfd65c9d49"
+  },
+  "key_sha256": "fec3d28641ed9783132212873f724ff629d120c0c7abe003ce897fcd0e9c0f4b",
+  "files_in_order": [
+    {
+      "name": "open-jobs.csv",
+      "sha256": "fa1086c6b4d2bb0318305c6d5511b4564dcc091c5b7267cee859b18dd56d2e32",
+      "bytes": 42
+    },
+    {
+      "name": "job-history.csv",
+      "sha256": "1ae5c6d0779a18cd686174bfda7f1e33678877ca15552a94869119024aceb9c9",
+      "bytes": 75
+    },
+    {
+      "name": "late-register.csv",
+      "sha256": "fe6a06c3c73e8c8ebcdb09eaef39fd35a755d19d3ff0d3117380817b527f4434",
+      "bytes": 1187
+    },
+    {
+      "name": "layouts.xlsx",
+      "sha256": "b7cbf4f916367b45c09fbecb93eaff7e68756e5022c75cabc325231e9893843f",
+      "bytes": 7305
+    },
+    {
+      "name": "supplier-list.csv",
+      "sha256": "92d22bb8fc2effb99bc370e3ed5bfcad3ed5dcdd6de34ea82ceb01d33e007b6d",
+      "bytes": 87
+    }
+  ],
+  "header_rows": "row 3 of layouts.xlsx's first sheet, row 1 of every other",
+  "vocabulary": {
+    "sha256": "41b110ec8ff592db87fac469485a6aab8eb18a439797c13afa2be40c75430588",
+    "kinds": 4,
+    "fields": 23,
+    "systems": 3
+  },
+  "thresholds": {
+    "sure_precision_at_least": 0.98,
+    "sure_coverage_at_least": null,
+    "note": "The spec sets the coverage target after the first measured run."
+  },
+  "provider": {
+    "identity": "loopback mock",
+    "profile_id": "plant-model",
+    "profile_label": "Plant model server",
+    "model": null,
+    "model_version": null,
+    "reply_sha256": "7e54f7a190471bd1132b68967cd82aa1b7c4aefa92eca0efd537265f0d5c157b"
+  },
+  "sent": {
+    "requests": 1,
+    "bytes": 3036,
+    "columns": 28,
+    "sha256": "2564392d4ed902bdb91468dee901ca29cb0a52b5d3c5175e2911407b422819cc",
+    "receipt_matches": true
+  },
+  "cost": {
+    "usd": null,
+    "note": "Unavailable: nothing was billed."
+  },
+  "jobs": [
+    {
+      "proposes": "source system",
+      "decided_by": "model",
+      "targets": 5,
+      "with_an_answer": 1,
+      "sure": {
+        "count": 0,
+        "correct": 0,
+        "precision": null,
+        "coverage": 0
+      },
+      "placed": {
+        "count": 2,
+        "correct": 1,
+        "precision": 0.5,
+        "coverage": 0.4
+      },
+      "abstained": {
+        "count": 3,
+        "right": 3,
+        "missed": 0,
+        "missed_kept_back": 0
+      },
+      "wrong": ["f1"],
+      "failures": [],
+      "meets_bar": false
+    },
+    {
+      "proposes": "record kinds of a sheet",
+      "decided_by": "model",
+      "targets": 7,
+      "with_an_answer": 3,
+      "sure": {
+        "count": 0,
+        "correct": 0,
+        "precision": null,
+        "coverage": 0
+      },
+      "placed": {
+        "count": 4,
+        "correct": 3,
+        "precision": 0.75,
+        "coverage": 0.5714285714285714
+      },
+      "abstained": {
+        "count": 3,
+        "right": 3,
+        "missed": 0,
+        "missed_kept_back": 0
+      },
+      "wrong": ["f4s2"],
+      "failures": [],
+      "meets_bar": false
+    },
+    {
+      "proposes": "fields of a column",
+      "decided_by": "model",
+      "targets": 29,
+      "with_an_answer": 12,
+      "sure": {
+        "count": 0,
+        "correct": 0,
+        "precision": null,
+        "coverage": 0
+      },
+      "placed": {
+        "count": 11,
+        "correct": 10,
+        "precision": 0.9090909090909091,
+        "coverage": 0.3793103448275862
+      },
+      "abstained": {
+        "count": 18,
+        "right": 16,
+        "missed": 2,
+        "missed_kept_back": 1
+      },
+      "wrong": ["f4s2c1"],
+      "failures": [],
+      "meets_bar": false
+    },
+    {
+      "proposes": "split of a mixed sheet",
+      "decided_by": "hum rule",
+      "targets": 7,
+      "with_an_answer": 1,
+      "sure": {
+        "count": 0,
+        "correct": 0,
+        "precision": null,
+        "coverage": 0
+      },
+      "placed": {
+        "count": 1,
+        "correct": 1,
+        "precision": 1,
+        "coverage": 0.14285714285714285
+      },
+      "abstained": {
+        "count": 6,
+        "right": 6,
+        "missed": 0,
+        "missed_kept_back": 0
+      },
+      "wrong": [],
+      "failures": [],
+      "meets_bar": false
+    },
+    {
+      "proposes": "kind of a row",
+      "decided_by": "hum rule",
+      "targets": 34,
+      "with_an_answer": 30,
+      "sure": {
+        "count": 0,
+        "correct": 0,
+        "precision": null,
+        "coverage": 0
+      },
+      "placed": {
+        "count": 25,
+        "correct": 25,
+        "precision": 1,
+        "coverage": 0.7352941176470589
+      },
+      "abstained": {
+        "count": 9,
+        "right": 4,
+        "missed": 5,
+        "missed_kept_back": 0
+      },
+      "wrong": [],
+      "failures": [],
+      "meets_bar": false
+    }
+  ],
+  "every_job_meets_bar": false,
+  "hard_checks": {
+    "masked_literals_looked_for": 14,
+    "masked_literals_sent": 0,
+    "safety_literals_looked_for": 5,
+    "safety_literals_sent": 0,
+    "safety_columns": 3,
+    "safety_columns_asked_about": 0,
+    "safety_proposals": 0,
+    "passed": true,
+    "details_looked_for": 19,
+    "details_sent": 0,
+    "failed": []
+  },
+  "saved_answers": {
+    "same_answer": true,
+    "safety_columns_stored": 0,
+    "safety_proposals": 0,
+    "planted_in_older_answer": 3,
+    "planted_safety_proposals_shown": 0,
+    "requests": 0
+  },
+  "zip": {
+    "name": "manuals.zip",
+    "sha256": "621cf24704a0f6d2b658cfddc331241b6c9894c3ab7c76e16b1faa4a7e196aec",
+    "bytes": 393,
+    "same_packet_with_zip_staged": true,
+    "zip_literals_sent": 0,
+    "as_a_file": "file",
+    "as_an_attachment": "bad_request",
+    "requests_for_either": 0
+  },
+  "release": {
+    "hum_is_sure": "suppressed",
+    "dataset_sha256": "5c9985b8a6b72633756dbbfef5efa1d461d18efcb14ed254bb9907c89902399d",
+    "dataset_approved_by": null,
+    "model": null,
+    "model_version": null,
+    "model_ms": null,
+    "cost_usd": null,
+    "jobs": [
+      {
+        "proposes": "source system",
+        "targets": 5,
+        "sure_precision": null,
+        "sure_precision_at_least": 0.98,
+        "sure_coverage": 0,
+        "sure_coverage_at_least": null
+      },
+      {
+        "proposes": "record kinds of a sheet",
+        "targets": 7,
+        "sure_precision": null,
+        "sure_precision_at_least": 0.98,
+        "sure_coverage": 0,
+        "sure_coverage_at_least": null
+      },
+      {
+        "proposes": "fields of a column",
+        "targets": 29,
+        "sure_precision": null,
+        "sure_precision_at_least": 0.98,
+        "sure_coverage": 0,
+        "sure_coverage_at_least": null
+      },
+      {
+        "proposes": "split of a mixed sheet",
+        "targets": 7,
+        "sure_precision": null,
+        "sure_precision_at_least": 0.98,
+        "sure_coverage": 0,
+        "sure_coverage_at_least": null
+      },
+      {
+        "proposes": "kind of a row",
+        "targets": 34,
+        "sure_precision": null,
+        "sure_precision_at_least": 0.98,
+        "sure_coverage": 0,
+        "sure_coverage_at_least": null
+      }
+    ]
+  },
+  "result_sha256": "eada235f1826a2b1b7d06f508503719bc6bd20bec88fea570265e9054a7308c9",
+  "timing": {
+    "route_ms": 194,
+    "note": "Hum's own work and a loopback reply. It says nothing of a model's speed."
+  }
+}
