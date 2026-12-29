@@ -22,13 +22,32 @@ import { type HeldRoles, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
  * keeps the rules and `automation-engine.ts` runs them.
  */
 
-/** What keeps an event's facts, so a preview reaches no further back. */
-export const FACTS_SINCE = "0225_automation_rule_events.sql";
+/** The events whose facts Hum kept from the start of automation rules. */
+const FIRST_EVENTS: ReadonlySet<RuleEventKind> = new Set<RuleEventKind>([
+  "work_order_created",
+  "work_order_status_moved",
+  "asset_created",
+  "asset_changed",
+  "location_created",
+  "location_changed",
+  "pm_created",
+  "pm_changed",
+]);
+
+/**
+ * The migration that began to keep all of an event's facts, so its preview
+ * reaches no further back. Without its number, which can change before it
+ * lands.
+ */
+export const factsSince = (event: RuleEventKind) =>
+  FIRST_EVENTS.has(event)
+    ? "automation_rules.sql"
+    : "automation_rule_events.sql";
 
 type Values = Record<string, unknown>;
 
 /**
- * What an event's record was when it happened, as migration 0225's
+ * What an event's record was when it happened, as the database's
  * `hum_event_seen` keeps it in `hum_event.facts`. A column missing from
  * `Values` is unknown; null is none.
  */
@@ -209,13 +228,15 @@ export async function previewRule(
     facts_since: Date | null;
   }>(
     `SELECT s.time_zone, s.created_at,
-            (SELECT applied_at FROM ${MIGRATIONS_TABLE} WHERE name = $2) AS facts_since
+            (SELECT min(applied_at) FROM ${MIGRATIONS_TABLE}
+             WHERE substr(name, 6) = $2) AS facts_since
      FROM site s WHERE s.id = $1`,
-    [siteId, FACTS_SINCE],
+    [siteId, factsSince(rule.event)],
   );
   const site = found.rows[0];
   if (!site) return { error: "not_found" };
-  if (!site.facts_since) throw new Error(`${FACTS_SINCE} is not applied`);
+  if (!site.facts_since)
+    throw new Error(`${factsSince(rule.event)} is not applied`);
 
   const today = siteToday(now, site.time_zone);
   const first = addDays(today, 1 - PREVIEW_DAYS);

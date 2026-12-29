@@ -20,7 +20,6 @@ import {
   parseRulePreview,
   type Role,
 } from "@hum/session";
-import { FACTS_SINCE } from "../src/automation-match.ts";
 import { createAutomationRulesService } from "../src/automation-rules.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
 import {
@@ -711,9 +710,8 @@ test("a server told to stop finishes the event it is on, then exits", async (t) 
 
 test("an event from before migration 0205 runs no rule, though the rule was on for it", async (t) => {
   const older = fs.mkdtempSync(path.join(os.tmpdir(), "hum-before-0205-"));
-  // Today's preview needs 0225, which no event reader depends on.
   for (const file of fs.readdirSync(migrationsDir))
-    if (file < "0205" || file === FACTS_SINCE)
+    if (file < "0205")
       fs.copyFileSync(path.join(migrationsDir, file), path.join(older, file));
   const install = await startSyncHarness({ migrationDirectory: older });
   t.after(() => install.close());
