@@ -309,7 +309,7 @@ async function viewOf(
         id,
         version,
         position,
-        name: name.replace(/[\p{Cc}\p{Cs}]/gu, "�"),
+        name: shownName(name),
       });
     } else rows.push({ ...stored, ...read.rule });
   }
@@ -358,6 +358,41 @@ async function viewOf(
       };
     }),
   };
+}
+
+/** A rule's name as a page can show it: one this Hum can't read may hold anything. */
+const shownName = (name: string) => name.replace(/[\p{Cc}\p{Cs}]/gu, "�");
+
+/**
+ * The site's rules that call each of `webhooks`, by its id, in the order they
+ * run: also those that are off, and those this Hum can't read. Only for someone
+ * who may build the site's rules, as each Admin may.
+ */
+export async function rulesCalling(
+  db: Db,
+  site: string,
+  webhooks: readonly string[],
+): Promise<Map<string, { id: string; name: string }[]>> {
+  const { rows } = await db.query<{
+    webhook: string;
+    id: string;
+    name: string;
+  }>(
+    `SELECT called.webhook, r.id, r.name
+     FROM unnest($2::text[]) AS called (webhook)
+     JOIN automation_rule r ON r.site_id = $1 AND r.deleted_at IS NULL
+       AND EXISTS (SELECT FROM jsonb_array_elements(r.actions) action
+                   WHERE action ->> 'kind' = 'webhook' AND lower(action ->> 'webhook') = called.webhook)
+     ORDER BY r.position, r.id`,
+    [site, webhooks],
+  );
+  const rules = new Map<string, { id: string; name: string }[]>();
+  for (const { webhook, id, name } of rows)
+    rules.set(webhook, [
+      ...(rules.get(webhook) ?? []),
+      { id, name: shownName(name) },
+    ]);
+  return rules;
 }
 
 const RUNS_PAGE = 50;

@@ -53,6 +53,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import type { InstallStatement } from "./ai.ts";
+import { rulesCalling } from "./automation-rules.ts";
 import { refreshSitePartReadiness } from "./part-reservation-store.ts";
 import {
   changeSiteRoles,
@@ -419,6 +420,11 @@ export function createWebhookSetup({
       db,
       rows.map((row) => row.account_id),
     );
+    const callers = await rulesCalling(
+      db,
+      siteId,
+      rows.map((row) => row.id),
+    );
     return rows.map((row) => {
       const account = roles.get(row.account_id);
       return {
@@ -446,6 +452,7 @@ export function createWebhookSetup({
         ...(row.off_reason || row.skipped_count
           ? { skipped_count: row.skipped_count }
           : {}),
+        called_by: callers.get(row.id) ?? [],
         resendable_count: row.resendable_count,
         off: offOf(row),
         secret_issued_at: row.secret_issued_at?.toISOString() ?? null,

@@ -194,17 +194,24 @@ export async function callWebhook(
   return { kind: "webhook", webhook, skipped };
 }
 
+const CORRECTED_AT_ONCE = 100;
+
 /** Corrects the runs that say they called a webhook when the call was stopped before its first try. */
 async function correctRuleRuns(pool: Pool) {
-  await withActor(pool, SYSTEM_AUTOMATION, async (tx) => {
+  // All of them: a restore can bring more than one batch, too old to outlast the pruning.
+  while ((await correctSomeRuns(pool)) === CORRECTED_AT_ONCE);
+}
+
+function correctSomeRuns(pool: Pool): Promise<number> {
+  return withActor(pool, SYSTEM_AUTOMATION, async (tx) => {
     const { rows: stopped } = await tx.client.query<
       Stopped & { id: string; webhook_id: string; rule_runs: string[] }
     >(
       `SELECT id,webhook_id,state,skipped,stopped_by,attempts,rule_runs FROM webhook_delivery
        WHERE rule_runs <> '{}' AND attempts=0 AND due_at IS NULL AND claim IS NULL
-       ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`,
+       ORDER BY id LIMIT ${CORRECTED_AT_ONCE} FOR UPDATE SKIP LOCKED`,
     );
-    if (stopped.length === 0) return;
+    if (stopped.length === 0) return 0;
     for (const delivery of stopped) {
       const skipped = notCalled(delivery);
       const { rows: runs } = await tx.client.query<{
@@ -250,6 +257,7 @@ async function correctRuleRuns(pool: Pool) {
       "UPDATE webhook_delivery SET rule_runs='{}' WHERE id = ANY($1::uuid[])",
       [stopped.map((delivery) => delivery.id)],
     );
+    return stopped.length;
   });
 }
 

@@ -68,6 +68,7 @@ const webhook = (patch: Partial<SiteWebhook> = {}): SiteWebhook => ({
   events: ["work_due", "asset_created"],
   account: { ...planner, dedicated: false },
   off: null,
+  called_by: [],
   resendable_count: 0,
   secret_issued_at: "2026-12-20T15:00:00.000Z",
   old_secret_works_until: null,
@@ -783,6 +784,77 @@ describe("changing one", () => {
     assert.deepEqual(desk.get().webhooks, []);
     assert.equal(desk.get().ask, null);
     assert.deepEqual(desk.get().land, { row: null });
+  });
+
+  const calls = (...names: string[]) =>
+    names.map((name, i) => ({ id: `rule-${i}`, name }));
+  const asked = () => {
+    const { ask } = desk.get();
+    return ask?.kind === "remove"
+      ? ask.webhook.called_by.map(({ name }) => name)
+      : null;
+  };
+
+  it("asks again which rules call it, and names those there are now", async () => {
+    await openDesk([webhook({ called_by: calls("Line 3 breakdowns") })]);
+    hum.webhooks.set(
+      id,
+      webhook({ called_by: calls("Line 3 breakdowns", "Hot bearings") }),
+    );
+    const before = hum.sent.length;
+    desk.askTo("remove", id);
+    assert.deepEqual(asked(), ["Line 3 breakdowns"], "at once, as last read");
+    await settle();
+    assert.deepEqual(asked(), ["Line 3 breakdowns", "Hot bearings"]);
+    assert.equal(hum.sent.length, before + 1);
+    desk.dismiss();
+    hum.webhooks.set(id, webhook());
+    desk.askTo("remove", id);
+    await settle();
+    assert.deepEqual(asked(), [], "a rule removed since isn't named");
+    await Promise.all([desk.confirm(), desk.confirm()]);
+    assert.deepEqual(
+      hum.writes().map(({ method }) => method),
+      ["DELETE"],
+    );
+  });
+
+  it("drops an answer about its rules that comes once it is closed or removed", async () => {
+    for (const end of ["dismiss", "confirm"] as const) {
+      await openDesk([webhook()]);
+      let arrive = () => {};
+      hum.next.set(`GET /${id}`, {
+        wait: new Promise<void>((done) => {
+          arrive = done;
+        }),
+      });
+      desk.askTo("remove", id);
+      await desk[end]();
+      const after = desk.get();
+      assert.equal(after.webhooks.length, end === "dismiss" ? 1 : 0);
+      arrive();
+      await settle();
+      assert.equal(desk.get(), after, end);
+    }
+  });
+
+  it("closes the question when the role is taken away, and keeps it when nothing answers", async () => {
+    await openDesk([webhook({ called_by: calls("Line 3 breakdowns") })]);
+    hum.next.set(`GET /${id}`, { lose: true });
+    desk.askTo("remove", id);
+    await settle();
+    assert.deepEqual(asked(), ["Line 3 breakdowns"]);
+    desk.dismiss();
+    hum.next.set(`GET /${id}`, {
+      instead: { status: 403, body: { error: "role_refused" } },
+    });
+    desk.askTo("remove", id);
+    await settle();
+    assert.equal(desk.get().load, "refused");
+    assert.equal(desk.get().ask, null);
+    assert.doesNotMatch(everything(), /breakdowns/);
+    assert.equal(refusals, 1);
+    assert.deepEqual(hum.writes(), []);
   });
 
   it("names what will fail, and turns private addresses off only for those", async () => {

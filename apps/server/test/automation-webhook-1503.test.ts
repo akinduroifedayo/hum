@@ -8,10 +8,12 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import type {
-  AuditFilter,
-  AutomationRuleInput,
-  RuleCallSkip,
+import {
+  type AuditFilter,
+  type AutomationRuleInput,
+  can,
+  type RuleCallSkip,
+  roles,
 } from "@hum/session";
 import { createAuditService } from "../src/audit.ts";
 import {
@@ -872,4 +874,128 @@ test("the rule's own list of runs, and its entry in the audit trail, name its we
     JSON.stringify(trail.entries),
     /Call Line board · Call Stores board/,
   );
+});
+
+test("an Admin is told which of the site's rules call a webhook, and nobody else is", async () => {
+  const at = await plant();
+  const far = await plant();
+  const hook = await hooks.add(at.site);
+  const other = await hooks.add(at.site, "Stores board");
+  const elsewhere = await hooks.add(far.site, "Line board");
+  const callers = async (site: string, webhook: string) => {
+    const answer = await hooks.setup.detail(h.admin, site, webhook);
+    assert.ok("webhook" in answer, JSON.stringify(answer));
+    const listed = await hooks.setup.list(h.admin, site);
+    assert.ok(!("error" in listed));
+    assert.deepEqual(
+      listed.webhooks.find(({ id }) => id === webhook)?.called_by,
+      answer.webhook.called_by,
+    );
+    return answer.webhook.called_by.map(({ name }) => name);
+  };
+  assert.deepEqual(await callers(at.site, hook), []);
+
+  const on = await steps.addOn(planner, at.site, calling(hook));
+  await steps.add(
+    planner,
+    at.site,
+    calling(hook, {
+      name: "Never on",
+      actions: [
+        { kind: "webhook", webhook: other },
+        { kind: "webhook", webhook: hook },
+      ],
+    }),
+  );
+  const gone = await steps.add(
+    planner,
+    at.site,
+    calling(hook, { name: "Removed" }),
+  );
+  const newer = await steps.add(
+    planner,
+    at.site,
+    calling(hook, { name: "From a newer Hum" }),
+  );
+  const broken = await steps.add(
+    planner,
+    at.site,
+    calling(hook, { name: "Broken" }),
+  );
+  await steps.addOn(
+    planner,
+    far.site,
+    calling(elsewhere, { name: "Far away" }),
+  );
+  const set = (id: string, values: Record<string, unknown>) =>
+    as(h.admin, (tx) => updateRecord(tx, "automation_rule", id, values));
+  await as(h.admin, (tx) => removeRecord(tx, "automation_rule", gone));
+  await set(newer, { event: "a_later_event", name: "From a\u0007 newer Hum" });
+  await set(broken, { actions: JSON.stringify(["one", { kind: "webhook" }]) });
+
+  assert.deepEqual(await callers(at.site, hook), [
+    "Line 3 breakdowns",
+    "Never on",
+    "From a\ufffd newer Hum",
+  ]);
+  assert.deepEqual(await callers(at.site, other), ["Never on"]);
+  assert.deepEqual(await callers(far.site, elsewhere), ["Far away"]);
+
+  // Whoever may ask about webhooks may read the rules, and no one else asks.
+  for (const role of roles)
+    assert.ok(
+      !can(role, "setUpWebhooks") || can(role, "buildAutomationRules"),
+      role,
+    );
+  const farAdmin = await h.person("Sample Far Admin");
+  await as(h.admin, (tx) =>
+    createRecord(tx, "site_member", {
+      site_id: far.site,
+      person_id: farAdmin,
+      roles: ["Admin"],
+    }),
+  );
+  for (const [reader, site, error] of [
+    [planner, at.site, "role_refused"],
+    [farAdmin, at.site, "not_found"],
+    [farAdmin, far.site, "not_found"],
+  ] as const)
+    assert.deepEqual(await hooks.setup.detail(reader, site, hook), { error });
+
+  // Removing it leaves the rule, which then calls nothing.
+  const { event } = await raise(at);
+  await remove(at.site, hook);
+  await steps.deliver([event]);
+  await drain();
+  assert.deepEqual(await log(hook), []);
+  assert.deepEqual(await didAt(at.site), [called(hook, "removed")]);
+  const kept = (await steps.rules(planner, at.site)).find(
+    ({ id }) => id === on,
+  );
+  assert.equal(kept?.refs[0]?.gone, true);
+});
+
+test("every stopped call corrects its run before the log forgets it, however many a restore brought", async () => {
+  const at = await plant();
+  const pair = [
+    await hooks.add(at.site),
+    await hooks.add(at.site, "Stores board"),
+  ];
+  for (const hook of pair) await steps.addOn(planner, at.site, calling(hook));
+  const events: string[] = [];
+  for (let i = 0; i < 51; i++) events.push((await raise(at)).event);
+  await steps.deliver(events);
+  for (const hook of pair) await stop(hook, "paused");
+  const { rows: old } = await h.pool.query<{ id: string }>(
+    `UPDATE webhook_delivery SET created_at = created_at - interval '31 days'
+     WHERE webhook_id = ANY ($1) RETURNING id`,
+    [pair],
+  );
+  assert.equal(old.length, 102);
+  const sent = await drain();
+  assert.ok(old.every(({ id }) => !sent.includes(id)));
+  assert.deepEqual(await log(pair[0] ?? ""), []);
+  const did = await didAt(at.site);
+  assert.equal(did.length, 102);
+  assert.ok(did.every((one) => JSON.stringify(one).includes("paused")));
 });

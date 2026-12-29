@@ -11,6 +11,7 @@ import { type FullExportPage, parseAgentWithKey } from "@hum/session";
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from "@zip.js/zip.js";
 import type pg from "pg";
 import { runAutomationRules } from "../src/automation-engine.ts";
+import { createAutomationRulesService } from "../src/automation-rules.ts";
 import { emitEvent } from "../src/events.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
@@ -24,7 +25,9 @@ import {
 } from "../src/webhook-send.ts";
 import { createWebhookSetup } from "../src/webhook-setup.ts";
 import { startWebhookWorker } from "../src/webhook-worker.ts";
+import { insertWorkOrder } from "../src/work-orders.ts";
 import { automationPlant } from "./automation-plant.ts";
+import { automationSteps } from "./automation-steps.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { limits, server } from "./restore-fixture.ts";
 import {
@@ -603,77 +606,244 @@ test("a program's words that a webhook sent are in a package as its comment, and
     }
 });
 
-test("a rule's calls to a webhook stay in its runs through a restore, which sends none and rewrites none", async (t) => {
-  const at = await automationPlant(h, `Elm ${randomUUID()}`);
-  const setup = setupOn(h.appPool, { ms: Date.now() });
-  const id = randomUUID();
-  await setup.changePrivateAddresses(h.admin, at.site, {
-    intent: randomUUID(),
-    private_addresses: "http",
-    version: 0,
+test("after a restore a run says its queued call wasn't made, with the queued entry kept, and what was already sent, tried or paused stays true", async (t) => {
+  const clock = { ms: Date.now() };
+  const source = setupOn(h.appPool, clock);
+  const board = async (site: string, name: string, events: string[] = []) => {
+    const id = randomUUID();
+    const made = await source.create(h.admin, site, {
+      intent: id,
+      ...settings(name, "http://board.example.test/in"),
+      events,
+    });
+    assert.ok("webhook" in made, JSON.stringify(made));
+    return id;
+  };
+  const plant = async (name: string) => {
+    const at = await automationPlant(h, `${name} ${randomUUID()}`);
+    await source.changePrivateAddresses(h.admin, at.site, {
+      intent: randomUUID(),
+      private_addresses: "http",
+      version: 0,
+    });
+    return at;
+  };
+  const calls = (webhook: string, name: string) => ({
+    name,
+    actions: [{ kind: "webhook" as const, webhook }],
   });
-  const made = await setup.create(h.admin, at.site, {
-    intent: id,
-    ...settings("Line board", "http://board.example.test/in"),
-    events: [],
-  });
-  assert.ok("webhook" in made, JSON.stringify(made));
-  const calls = { actions: [{ kind: "webhook" as const, webhook: id }] };
-  const rule = await at.addOn(at.planner, at.site, at.rule(calls));
-  await at.raise("Seal leaks");
-  while ((await runAutomationRules(h.appPool)) > 0);
-  await at.raise("Belt slips"); // Exported before a rule read it.
-
-  const made2 = await exported();
-  const lines = (table: string) =>
-    (made2.files.get(`records/${table}.jsonl`)?.toString() ?? "")
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-  const [queued, ...others] = lines("webhook_delivery").filter(
-    (row) => row.webhook_id === id,
+  const here = await plant("Elm");
+  const there = await plant("Fir");
+  // The webhook asks for the event too, so one delivery has three causes.
+  const line = await board(here.site, "Line board", ["work_order_created"]);
+  const stores = await board(here.site, "Stores board");
+  const other = await board(there.site, "Gate board");
+  const on = async (at: typeof here, webhook: string, name: string) =>
+    at.addOn(at.planner, at.site, at.rule(calls(webhook, name)));
+  const first = await on(here, line, "First");
+  const second = await on(here, line, "Second");
+  const third = await on(here, stores, "Third");
+  const gate = await on(there, other, "Gate");
+  const ruled = async (pool: pg.Pool) => {
+    while ((await runAutomationRules(pool)) > 0);
+  };
+  const raised = async (name: string) => {
+    await here.raise(name);
+    await ruled(h.appPool);
+    clock.ms = Date.now();
+  };
+  // Nothing old of this file's other webhooks is due while these are sent.
+  await h.pool.query(
+    "UPDATE webhook_delivery SET state='failed',due_at=NULL WHERE due_at IS NOT NULL",
   );
-  assert.deepEqual(others, []);
-  assert.equal(queued.state, "waiting");
-  for (const own of ["by_rule", "rule_runs"]) assert.ok(!(own in queued), own);
-  const did = [{ kind: "webhook", webhook: id, skipped: null }];
-  assert.deepEqual(
-    lines("automation_rule_run")
-      .filter((row) => row.rule_id === rule)
-      .map((row) => row.did),
-    [did],
+  status = 200;
+  await raised("Sent");
+  while ((await source.drain()) > 0);
+  status = 503;
+  await raised("Tried");
+  while ((await source.drain()) > 0);
+  await raised("Queued");
+  await there.raise("Belt slips");
+  await ruled(h.appPool);
+  // Stopped just before the export, so no pass has corrected its runs yet.
+  const paused = await source.detail(h.admin, here.site, stores);
+  assert.ok("webhook" in paused);
+  await source.changeState(
+    h.admin,
+    here.site,
+    stores,
+    { intent: randomUUID(), version: paused.webhook.version },
+    "pause",
   );
+  await here.raise("Unread"); // Exported before a rule read it.
 
-  const db = await restored(t, made2);
+  const db = await restored(t, await exported());
   received.length = 0;
   status = 200;
-  const list = await restoredList(db.appPool);
-  assert.ok(list);
-  assert.ok(list.sites.webhooks.includes(at.site));
-  assert.ok(list.sites.automations.includes(at.site));
-  assert.ok(list.remaining.webhooks >= 1);
-  const audited = async () =>
-    (await db.pool.query("SELECT count(*)::int AS n FROM audit_entry")).rows[0]
-      .n;
-  const before = await audited();
-  const after = setupOn(db.appPool, { ms: Date.now() });
-  while ((await runAutomationRules(db.appPool)) > 0);
-  await after.drain();
-  await Promise.all(await after.startDue());
-  assert.equal(received.length, 0);
-  assert.equal(await audited(), before);
-  const { rows } = await db.pool.query(
-    `SELECT r.did,d.state,d.stopped_by,d.by_rule,d.rule_runs FROM automation_rule_run r
-     JOIN webhook_delivery d ON d.event_id=r.event_id WHERE r.rule_id=$1`,
-    [rule],
+  const all = async (sql: string, values: unknown[] = []) =>
+    (await db.pool.query(sql, values)).rows;
+  const shown = async (site: string, rule: string) => {
+    const page = await createAutomationRulesService({ pool: db.appPool }).runs(
+      h.admin,
+      site,
+      rule,
+      null,
+    );
+    assert.ok("runs" in page, JSON.stringify(page));
+    return Object.fromEntries(page.runs.map((run) => [run.name, run.did]));
+  };
+  const history = () =>
+    all(
+      `SELECT id,webhook_id,event_id,created_at,state,skipped,stopped_by,attempts,by_rule,
+              (SELECT count(*)::int FROM webhook_try t WHERE t.delivery_id=d.id) AS tries
+       FROM webhook_delivery d ORDER BY id`,
+    );
+  const told = () =>
+    all(
+      `SELECT (SELECT count(*) FROM notification) AS notices,
+              (SELECT count(*) FROM mail_delivery) AS mail,
+              (SELECT count(*) FROM hum_event) AS events,
+              (SELECT count(*) FROM hum_event_read) AS waiting`,
+    );
+  const trail = () =>
+    all(
+      `SELECT a.id,a.record_id,a.action,a.after_value->'did' AS did,a.source,a.source_id
+       FROM audit_entry a WHERE a.table_name='automation_rule_run' ORDER BY a.id`,
+    );
+  const [log, quiet, audited] = [await history(), await told(), await trail()];
+
+  assert.deepEqual(
+    log
+      .filter((d) => d.webhook_id === line)
+      .sort((a, b) => a.created_at - b.created_at)
+      .map((d) => [d.state, d.stopped_by, d.attempts, d.tries]),
+    [
+      ["accepted", null, 1, 1],
+      ["skipped", "restore", 1, 1],
+      ["skipped", "restore", 0, 0],
+    ],
   );
-  assert.deepEqual(rows, [
-    {
-      did,
-      state: "skipped",
-      stopped_by: "restore",
-      by_rule: false,
-      rule_runs: [],
-    },
-  ]);
+
+  const after = setupOn(db.appPool, clock);
+  const worker = async () => {
+    await ruled(db.appPool);
+    clock.ms = Date.now();
+    await Promise.all(await after.startDue());
+    await after.drain();
+  };
+  await worker();
+  assert.equal(received.length, 0);
+  const queued = "Call to Line board queued";
+  const off = "Line board wasn’t called: it is switched off.";
+  for (const rule of [first, second])
+    assert.deepEqual(await shown(here.site, rule), {
+      Sent: queued,
+      Tried: queued,
+      Queued: off,
+    });
+  const notPaused = "Stores board wasn’t called: it is paused.";
+  const stays = "Call to Stores board queued";
+  assert.deepEqual(await shown(here.site, third), {
+    Sent: stays,
+    Tried: stays,
+    Queued: notPaused,
+  });
+  assert.deepEqual(await shown(there.site, gate), {
+    "Belt slips": "Gate board wasn’t called: it is switched off.",
+  });
+
+  // The log and its tries are the package's, and nobody was told of anything.
+  assert.deepEqual(await history(), log);
+  assert.deepEqual(await told(), quiet);
+  // Each correction is an entry of its own. What the runs said before stays.
+  const added = (await trail()).slice(audited.length);
+  assert.deepEqual((await trail()).slice(0, audited.length), audited);
+  assert.deepEqual(
+    added.map((entry) => [entry.source, entry.source_id]).sort(),
+    [first, second, third, gate].map((id) => ["automation_rule", id]).sort(),
+  );
+  for (const { record_id } of added)
+    assert.ok(
+      audited.some(
+        (entry) =>
+          entry.record_id === record_id && entry.did?.[0]?.skipped === null,
+      ),
+      "the queued entry is kept",
+    );
+  await worker();
+  assert.equal((await trail()).length, audited.length + added.length);
+
+  // A call after the restore, while the webhook is still off, then by hand.
+  const steps = automationSteps(db.appPool, db.pool);
+  await steps.switchOn(h.admin, here.site, first);
+  const raiseAfter = () =>
+    withActor(db.appPool, h.admin, (tx) =>
+      insertWorkOrder(tx, h.admin, here.site, {
+        asset_id: here.pump,
+        location_id: here.line,
+        title: "Since",
+        work_type: "breakdown",
+        sub_type_id: null,
+        description: null,
+        estimated_hours: null,
+        urgency: "normal",
+      }),
+    );
+  await raiseAfter();
+  await worker();
+  assert.equal((await shown(here.site, first)).Since, off);
+  assert.equal(received.length, 0);
+  const missed = await after.deliveries(h.admin, here.site, {
+    webhook_id: line,
+  });
+  assert.ok("deliveries" in missed);
+  assert.equal(missed.deliveries.length, 1, "none from before the restore");
+  const found = await after.detail(h.admin, here.site, line);
+  assert.ok("webhook" in found);
+  const saved = await after.edit(h.admin, here.site, line, {
+    ...settings("Line board", "http://board.example.test/again"),
+    events: [],
+    intent: randomUUID(),
+    version: found.webhook.version,
+  });
+  assert.ok("webhook" in saved, JSON.stringify(saved));
+  const back = await after.switchOn(h.admin, here.site, line, {
+    intent: randomUUID(),
+  });
+  assert.ok("secret" in back, JSON.stringify(back));
+  await worker();
+  assert.equal(received.length, 0, "switching it on sends nothing old");
+  const [row] = missed.deliveries;
+  assert.ok(row);
+  const old = log.find((d) => d.webhook_id === line && d.state === "skipped");
+  assert.deepEqual(
+    await after.resend(h.admin, here.site, {
+      intent: randomUUID(),
+      ids: [old?.id],
+    }),
+    { error: "not_found" },
+  );
+  assert.deepEqual(
+    await after.resend(h.admin, here.site, {
+      intent: randomUUID(),
+      ids: [row.id],
+    }),
+    { sent: [row.id], skipped: [], replayed: false },
+  );
+  await worker();
+  assert.deepEqual(
+    received.map(({ headers }) => headers["webhook-id"]),
+    [row.id],
+  );
+  assert.deepEqual(await shown(here.site, first), {
+    Sent: queued,
+    Tried: queued,
+    Queued: off,
+    Since: off,
+  });
+  const ids = new Set(log.map(({ id }) => id));
+  assert.deepEqual(
+    (await history()).filter(({ id }) => ids.has(id)),
+    log,
+  );
 });

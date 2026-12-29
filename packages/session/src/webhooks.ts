@@ -69,6 +69,8 @@ export interface WebhookView {
   retrying?: { count: number; last: WebhookAnswer };
   /** Skipped since it went off, as the log lists for `skipped_since_off`. */
   skipped_count?: number;
+  /** The site's automation rules that call it, in the order they run, on or not. */
+  called_by: { id: string; name: string }[];
   /** The log's `failed` and `skipped`, which can be sent by hand while it is on. */
   resendable_count: number;
   secret_issued_at: string | null;

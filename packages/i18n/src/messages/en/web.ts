@@ -12165,6 +12165,7 @@ export const web = {
   "web.webhooks.removeTitle": "Remove {name}?",
   "web.webhooks.removeBody":
     "Hum stops sending to it now. Its deliveries stay in the log until they are 30 days old.",
+  "web.webhooks.removeCalledBy": "“{rule}” calls it and will send nothing.",
   "web.webhooks.removeKeep": "Keep it",
   "web.webhooks.removeConfirm": "Remove webhook",
   "web.webhooks.group.workOrders": "Work orders",

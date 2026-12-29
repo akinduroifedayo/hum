@@ -100,7 +100,7 @@ After restore, reconnect mail, issue new keys and send new invitations as needed
   - **PMs:** a PM already due gets its work order, with no event for making it. So its crew gets no "Assigned to you" or "Parts short", and no daily summary names it. No summary names an order made before the restore either.
   - **Stock:** a part already below its minimum, or taken below it by one of those PM work orders, gets its alert record, with no notification until it recovers and falls again.
 - Approvals come back as they were: waiting, decided or ended. An export from before Hum could ask for approvals gets the same check as an upgrade, in the restore itself. Open work a rule applied to, and still matches, waits for approval before anyone can start it, and work already started carries on. The log of the process that restored says how many wait and names any whose history doesn't show enough. Unlike an upgrade, no summary is sent. Approvers find the work under Approvals.
-- Webhook deliveries from before the restore stay as history. The log shows only what this install made, so nobody can send an old one again. Hum starts collecting events for webhooks at the first new one that a webhook wants.
+- Webhook deliveries from before the restore stay as history. The log shows only what this install made, so nobody can send an old one again. A call from an automation rule that was still queued isn’t made: the webhook worker’s first pass corrects the rule’s run to say so, as an audit entry of its own, and the entry that said it was queued stays. A call that had been tried keeps its run as it was. Hum starts collecting events for webhooks at the first new one that a webhook wants.
 - Resume report schedules that were due at restore. Future and already-paused schedules keep their dates or pause reason.
 - Review pending late entries and agent proposals again. Hum cancels decisions still awaiting finalization, including those inside Undo time. A program's edit of its own comment can then be confirmed only within 15 minutes of the comment.
 - Hum skips the PM interval AI check or retry due at restore. No switch is needed. Future retries and later completed cycles follow the usual schedule.
@@ -133,6 +133,7 @@ Every other value in the restored database is the package's own, stamps and sync
 | Loaded | `webhook_delivery.stopped_by` | the same | `restore` |
 | Loaded | `webhook_delivery.test_epoch` | `event_id` is null; not in the package | an all-zero UUID |
 | Loaded | `webhook_delivery.by_rule`, `webhook_delivery.rule_runs` | always; not in the package | `false` and an empty list |
+| Settled | `webhook_delivery.rule_runs` | `state` is `skipped` or `failed`, `attempts` is 0, and a run of its event still says in `did` that it called this webhook | those runs, until the webhook worker corrects them |
 | Settled | `login.password_hash` | the chosen Admin's live login | the new password's hash |
 | Settled | `login.failures_cleared_at` | the chosen Admin's live login is locked | now |
 | Settled | `login.failures_cleared_reason` | the same | `new_password` |
