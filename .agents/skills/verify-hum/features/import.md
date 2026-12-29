@@ -134,6 +134,18 @@ Give the fixture a loopback AI destination through `HUM_AI_CONFIG`, with a stand
 8. Choose a file, wait for its proposals, reload and choose it again. Verify no second data request. Leave the page before importing. Verify no decision, entry or record.
 9. Answer with a reason of 500 characters that holds markup and direction characters. Verify that it shows as plain text, marked AI, at 1280, 390 and 320 px.
 
+### Values, asset types and hierarchy (#1495)
+
+Use an asset file of more than 20 rows with an `ID` and a `Name` column. Past row 20 put `PMP-204` Coolant pump, `PMP-204-MTR` Drive motor and `PMP-205` Pump motor. Make the stand-in answer `word:pump` with `asset_type:02`, `word:motor` with `asset_type:01` and `f1s1:parents` with `f1s1c1`.
+
+1. Choose the file, confirm Assets, then answer the columns. Verify that no asset name or number is in the request body. Verify that the questions then go on to `Name contains “pump” means Pump`, the motor rule and the hierarchy, with Import off until each has an answer.
+2. Confirm pump. For motor choose Edit, change the words or the type, and confirm. Choose Undo and verify that the question is back. Verify that `PMP-205` then asks for one type, and that Import stays off until it has one.
+3. On the hierarchy, verify each asset under its parent. Choose Edit, give one asset No parent, and confirm.
+4. Import. Verify the types on rows past the 20th, the hierarchy, and that each default PM is Switched off. In the Audit trail verify `Asset type rule` and `Hierarchy` entries that name no asset.
+5. Undo the import. Verify that the assets and their untouched default PMs are gone and the proposal entries stay. Import again, edit one default PM, and verify that it blocks Undo.
+6. Use a parts file whose Unit column holds `PCS` and `EA`, with the stand-in answering `f1s1c2` and each value `unit:each`. Verify that the unit is asked with `Each` filled in and marked AI, and that Reject leaves the choice to you. In a PM file match a `Frequency` column that holds `Weekly` and `Monthly` to Interval (days) yourself. Verify that 7 may be proposed for Weekly, and that Monthly has nothing.
+7. Turn import matching off. In the panel on Whole import set a type rule and the hierarchy by hand. Verify that neither is needed to import, and that no proposal entry is saved.
+
 ### By HTTP
 
 Sign in as Ada and send the calls from her browser session. Each proposals request carries as `disclosure` the `import_disclosure` of `GET /api/sites/:siteId/ai`, read while matching is on. While matching is off that is `null`, so send any 64 hex digits.

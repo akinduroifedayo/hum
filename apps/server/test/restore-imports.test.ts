@@ -34,10 +34,12 @@ import {
   exported,
   limits,
   readArchive,
+  replace,
   server,
 } from "./restore-fixture.ts";
 import { importsAt, startImports } from "./restore-imports.ts";
 
+type Row = Record<string, unknown>;
 const password = "New test phrase 987!";
 const passwordHash = await hashPassword(password);
 server.migrations = migrationFiles();
@@ -681,8 +683,9 @@ test("a mixed import keeps what it recorded and what its undo hid across two res
   // What the AI proposed for the first import, and what became of it (#1486).
   await withActor(source.app, admin, async ({ client }) => {
     const { rows } = await client.query(
-      `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
-       VALUES (gen_random_uuid(), $1, '[]', repeat('a', 64), 'plant-model', 'Plant model server', repeat('b', 64)) RETURNING id`,
+      `INSERT INTO import_proposal_set (id, site_id, files, types, request_digest, profile_id, profile_label, sent_digest)
+       VALUES (gen_random_uuid(), $1, '[]', '[{"contains":"pump","starter":"02","reason":"It fits."}]',
+         repeat('a', 64), 'plant-model', 'Plant model server', repeat('b', 64)) RETURNING id`,
       [site],
     );
     await client.query(
@@ -1095,8 +1098,8 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
 
   await withActor(source.app, admin, async ({ client }) => {
     const { rows } = await client.query(
-      `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
-       VALUES (gen_random_uuid(), $1, '[]', repeat('a', 64), 'plant-model', 'Plant model server', repeat('b', 64)) RETURNING id`,
+      `INSERT INTO import_proposal_set (id, site_id, files, types, request_digest, profile_id, profile_label, sent_digest)
+       VALUES (gen_random_uuid(), $1, '[]', '[{"contains":"pump","starter":"02","reason":"It fits."}]', repeat('a', 64), 'plant-model', 'Plant model server', repeat('b', 64)) RETURNING id`,
       [site],
     );
     await client.query(
@@ -1104,16 +1107,67 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
        VALUES ($1, $2, $3, 'f3s1', 'kinds', '["asset"]', '["pm"]', 'edited', 1)`,
       [site, rows[0].id, made.id],
     );
+    await client.query(
+      `INSERT INTO import_proposal_decision (site_id, set_id, batch_id, target, about, heading, proposed, used, decision, row_count)
+       VALUES ($1, $2, $3, 'f3s1c4v1', 'value', 'Every', '{"value":"weekly","means":["pm.interval_days:7"]}', NULL, 'rejected', 1),
+         ($1, $2, $3, 'f2s1:pump', 'type', NULL, '{"contains":"pump","type":"02"}', '{"contains":"other","type":"02"}', 'edited', 1),
+         ($1, $2, $3, 'f2s1', 'parents', 'ID', '{"column":"f2s1c1"}', '{"column":"f2s1c1"}', 'accepted', 1)`,
+      [site, rows[0].id, made.id],
+    );
   });
-  const decided = async (h: Db) =>
-    (await h.app.query("SELECT * FROM import_proposal_decision")).rows;
+  const decided = async (h: Db) => [
+    ...(await h.app.query("SELECT * FROM import_proposal_set")).rows,
+    ...(await h.app.query("SELECT * FROM import_proposal_decision ORDER BY id"))
+      .rows,
+  ];
   const kept = await decided(source);
-  assert.equal(kept.length, 1);
-  const newer = await exported(source.app, admin, join(dir, "both.zip"));
+  assert.equal(kept.length, 5);
+  const both = join(dir, "both.zip");
+  const newer = await exported(source.app, admin, both);
+  // As a Hum from before 0231 packed it: a set with no asset types.
+  const path0230 = await editArchive(
+    await readArchive(both),
+    await mkdtemp(join(tmpdir(), "hum-before-types-")),
+    (m, files) => {
+      // Neither the types nor any decision about one were there yet.
+      const rewrite = (table: string, keep: (row: Row) => Row | null) => {
+        const record = m.records[table] ?? assert.fail();
+        const lines = new TextDecoder()
+          .decode(files.get(record.path))
+          .split("\n")
+          .filter(Boolean)
+          .flatMap((line) => keep(JSON.parse(line)) ?? []);
+        record.count = lines.length;
+        replace(
+          m,
+          files,
+          record.path,
+          lines.map((row) => `${JSON.stringify(row)}\n`).join(""),
+        );
+      };
+      rewrite("import_proposal_set", ({ types: _, ...row }) => row);
+      rewrite("import_proposal_decision", (row) =>
+        row.about === "kinds" ? row : null,
+      );
+      m.hum.migrations = m.hum.migrations.filter((name) => name < "0231_");
+    },
+  );
+  const without = await checkRestore(path0230, server, limits);
+  assert.ok(without.ok);
 
   for (const [zip, decisions] of [
     [older, []],
     [newer, kept],
+    [
+      without,
+      kept.flatMap((row) =>
+        "types" in row
+          ? { ...row, types: [] }
+          : row.about === "kinds"
+            ? row
+            : [],
+      ),
+    ],
   ] as const) {
     const h = await load(t, zip, admin);
     assert.deepEqual(await decided(h), decisions);
