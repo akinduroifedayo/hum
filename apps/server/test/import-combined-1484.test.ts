@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, it } from "node:test";
 import { inspect } from "node:util";
 import { createRecord, withActor } from "@hum/db";
-import { type ImportReport, importKinds } from "@hum/session";
+import { importKinds as allKinds, type ImportReport } from "@hum/session";
 import { refusalOf } from "./answers.ts";
 import {
   type Answered,
@@ -25,6 +25,7 @@ import {
 // in it, its undo, and the locks it shares with changes made meanwhile.
 // All names, steps and amounts are invented.
 
+const importKinds = allKinds.filter((kind) => kind !== "work_order");
 const SECRET = "Isolate at panel Q7.";
 const WAGE = "61.75";
 const NOW = "2026-10-05T12:00:00Z";
@@ -307,6 +308,7 @@ it("one import brings in every kind and one undo takes it all back", async () =>
     person: 1,
     meter: 1,
     pm: 1,
+    work_order: 0,
     kept_locations: 0,
   });
   await imports.undo(report.id);

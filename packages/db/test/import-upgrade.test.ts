@@ -7,6 +7,8 @@ import { migrate, migrationsDir } from "../src/migrate.ts";
 import { createRecord, removeRecord, withActor } from "../src/records.ts";
 import { freshDatabase } from "../src/testing.ts";
 
+const BACK = "0231_reimport_cancelled_work_orders.sql";
+
 test("0171 preserves live, undone and kept batches and allows an unlinked left-out row", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -189,7 +191,7 @@ test("0212 lets parts in and changes no batch, row, kept record or saved match",
   );
   const { id } = await part();
   await addRow(id, "part");
-  await assert.rejects(addRow(id, "work_order"), { code: "23514" });
+  await assert.rejects(addRow(id, "other"), { code: "23514" });
 });
 
 test("0213 lets people in and changes no batch, row, kept record or pending person", async (t) => {
@@ -301,8 +303,214 @@ test("0213 lets people in and changes no batch, row, kept record or pending pers
   const { id } = await batch("person");
   await addRow(id, "person");
   await keep(id, "invited");
-  await assert.rejects(addRow(id, "work_order"), { code: "23514" });
+  await assert.rejects(addRow(id, "other"), { code: "23514" });
   await assert.rejects(keep(id, "other"), { code: "23514" });
+});
+
+for (const held of [false, true])
+  test(`0228 adds work orders and keeps the kinds another import added first, ${held ? "with their rows" : "with no rows"}`, async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    for (const name of fs.readdirSync(migrationsDir))
+      if (name < "0226_")
+        fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
+    const { pool, close } = await freshDatabase(dir);
+    t.after(close);
+    const old = ["asset", "location", "meter", "part", "person", "pm"];
+    // What the meter and PM import (#1484) leaves when it lands first.
+    for (const table of ["import_batch", "import_batch_row"])
+      await pool.query(
+        `ALTER TABLE ${table} DROP CONSTRAINT ${table}_kind_check,
+           ADD CONSTRAINT ${table}_kind_check
+             CHECK (kind IN (${old.map((kind) => `'${kind}'`).join(", ")}))`,
+      );
+    const as = <T>(fn: Parameters<typeof withActor<T>>[2]) =>
+      withActor(pool, "system:test-setup", fn);
+    const site = await as(async (tx) => {
+      const org = await createRecord(tx, "organisation", { name: "Quay" });
+      return createRecord(tx, "site", {
+        organisation_id: org.id,
+        name: "Yard",
+        code: "Q1",
+        time_zone: "UTC",
+        currency: "EUR",
+      });
+    });
+    let number = 0;
+    const batch = (kind: string) =>
+      as((tx) =>
+        createRecord(tx, "import_batch", {
+          site_id: site.id,
+          number: ++number,
+          kind,
+          file_name: "dock.csv",
+          headers: '["Name"]',
+          columns: '["name"]',
+          digest: "0".repeat(64),
+        }),
+      );
+    const addRow = (id: string, kind: string) =>
+      as((tx) =>
+        tx.client.query(
+          `INSERT INTO import_batch_row (site_id, batch_id, position, kind, rows, name, result, record_id)
+           VALUES ($1, $2, 0, $3, '[2]', 'Dock', 'new', gen_random_uuid())`,
+          [site.id, id, kind],
+        ),
+      );
+    const keep = (id: string, reason: string) =>
+      as((tx) =>
+        tx.client.query(
+          `INSERT INTO import_batch_kept (site_id, batch_id, record_id, reason)
+           VALUES ($1, $2, gen_random_uuid(), $3)`,
+          [site.id, id, reason],
+        ),
+      );
+    const bringIn = async (kind: string) => {
+      const { id } = await batch(kind);
+      await addRow(id, kind);
+      return id;
+    };
+    const reasons = ["retired", "linked", "invited"];
+    if (held)
+      for (const [index, kind] of old.entries()) {
+        const id = await bringIn(kind);
+        const reason = reasons[index];
+        if (reason) await keep(id, reason);
+      }
+    const rows = async () =>
+      (
+        await pool.query(
+          ["import_batch", "import_batch_row", "import_batch_kept"]
+            .map(
+              (name) =>
+                `SELECT '${name}' AS name, to_jsonb(x) AS row FROM ${name} x`,
+            )
+            .join(" UNION ALL ") + " ORDER BY 1, 2",
+        )
+      ).rows;
+    const before = await rows();
+    assert.equal(before.length, held ? 6 + 6 + 3 : 0);
+
+    await migrate(pool);
+    assert.deepEqual(await rows(), before);
+    for (const kind of [...old, "work_order"]) await bringIn(kind);
+    const { id } = await batch("work_order");
+    for (const reason of [...reasons, "cancelled"]) await keep(id, reason);
+    await assert.rejects(batch("other"), { code: "23514" });
+    await assert.rejects(addRow(id, "other"), { code: "23514" });
+    await assert.rejects(keep(id, "other"), { code: "23514" });
+  });
+
+test("0228 stops at a kind check it doesn't know, and changes nothing", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of fs.readdirSync(migrationsDir))
+    if (name < "0228_")
+      fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
+  const { pool, close } = await freshDatabase(dir);
+  t.after(close);
+  const checks = async () =>
+    (
+      await pool.query<{ name: string; check: string }>(
+        `SELECT conname AS name, pg_get_constraintdef(oid) AS check FROM pg_constraint
+         WHERE conname IN ('import_batch_kind_check', 'import_batch_row_kind_check', 'import_batch_kept_reason_check')
+         ORDER BY 1`,
+      )
+    ).rows;
+  const known =
+    "kind IN ('asset', 'location', 'meter', 'part', 'person', 'pm')";
+  const set = async (table: string, check: string | null) => {
+    await pool.query(
+      `ALTER TABLE ${table} DROP CONSTRAINT IF EXISTS ${table}_kind_check`,
+    );
+    if (check)
+      await pool.query(
+        `ALTER TABLE ${table} ADD CONSTRAINT ${table}_kind_check CHECK ${check}`,
+      );
+  };
+  const start = await checks();
+  for (const table of ["import_batch", "import_batch_row"])
+    for (const check of [
+      "(length(kind) > 0)",
+      `(${known} AND length(kind) > 4)`,
+      "(kind <> 'asset')",
+      `(${known}) NOT VALID`,
+      null,
+    ])
+      await t.test(`${table}: ${check ?? "no check"}`, async () => {
+        await set(table, check);
+        try {
+          const before = await checks();
+          await assert.rejects(
+            migrate(pool),
+            new RegExp(
+              `0228_import_work_orders.sql failed: ${table}_kind_check `,
+            ),
+          );
+          assert.deepEqual(await checks(), before);
+          const { rowCount } = await pool.query(
+            "SELECT 1 FROM schema_migration WHERE name = '0228_import_work_orders.sql'",
+          );
+          assert.equal(rowCount, 0);
+        } finally {
+          // So a case that wrongly applies doesn't hide the next one.
+          await pool.query(
+            "DELETE FROM schema_migration WHERE name = '0228_import_work_orders.sql'",
+          );
+          await set(table, `(${known})`);
+        }
+      });
+  assert.deepEqual(await checks(), start);
+  assert.deepEqual(await migrate(pool), [
+    "0228_import_work_orders.sql",
+    BACK,
+    "0236_import_part_refresh.sql",
+    "0238_import_equipment_refresh.sql",
+    "0239_import_work_order_refresh.sql",
+  ]);
+});
+
+test("0231 adds work orders to what an import can bring back, keeps the kinds there, and stops at a check it doesn't know", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of fs.readdirSync(migrationsDir))
+    if (name < "0231_")
+      fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
+  const { pool, close } = await freshDatabase(dir);
+  t.after(close);
+  const check = async () =>
+    (
+      await pool.query<{ check: string }>(
+        `SELECT pg_get_constraintdef(oid) AS check FROM pg_constraint
+         WHERE conname = 'import_batch_refresh_kind_check'`,
+      )
+    ).rows[0]?.check;
+  const set = (to: string) =>
+    pool.query(
+      `ALTER TABLE import_batch_refresh DROP CONSTRAINT import_batch_refresh_kind_check,
+         ADD CONSTRAINT import_batch_refresh_kind_check CHECK ${to}`,
+    );
+  for (const other of [
+    "(kind <> 'person')",
+    "(kind IN ('location', 'asset') AND length(kind) > 4)",
+    "(kind IN ('location', 'asset')) NOT VALID",
+  ]) {
+    await set(other);
+    const before = await check();
+    await assert.rejects(
+      migrate(pool),
+      /import_batch_refresh_kind_check is not/,
+    );
+    assert.equal(await check(), before);
+  }
+  // As another kind of import could leave it.
+  await set("(kind IN ('location', 'asset', 'meter'))");
+  fs.copyFileSync(path.join(migrationsDir, BACK), path.join(dir, BACK));
+  assert.deepEqual(await migrate(pool, dir), [BACK]);
+  assert.equal(
+    await check(),
+    "CHECK ((kind = ANY (ARRAY['location'::text, 'asset'::text, 'meter'::text, 'work_order'::text])))",
+  );
 });
 
 test("0214 lets meters and PMs in on an upgrade, and keeps any kind another import added first", async (t) => {
@@ -380,7 +588,12 @@ test("0214 lets meters and PMs in on an upgrade, and keeps any kind another impo
   await keepInvited(older.pool, old.id);
   await assert.rejects(bringIn(older.pool, old.id, 4, "pm"), { code: "23514" });
   const before = await rows();
-  await migrate(older.pool);
+  const equipment = "0214_import_meters_and_pms.sql";
+  fs.copyFileSync(
+    path.join(migrationsDir, equipment),
+    path.join(dir, equipment),
+  );
+  assert.deepEqual(await migrate(older.pool, dir), [equipment]);
   assert.deepEqual(await rows(), before);
   for (const [index, kind] of [
     "location",

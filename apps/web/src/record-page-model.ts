@@ -1,6 +1,8 @@
 import {
   type ChecklistState,
   checkList,
+  type ImportedWork,
+  knownSince,
   type Readiness,
   readinessCheckLabels,
   type StartReadiness,
@@ -453,6 +455,7 @@ export function lastOrderOn<
     asset_id: string | null;
     status: WorkOrderStatus;
     status_since: string;
+    imported?: ImportedWork;
   },
 >(orders: readonly T[], order: Pick<T, "id" | "asset_id">): T | null {
   if (order.asset_id === null) return null;
@@ -464,10 +467,7 @@ export function lastOrderOn<
       (other.status !== "complete" && other.status !== "closed")
     )
       continue;
-    if (
-      last === null ||
-      Date.parse(other.status_since) > Date.parse(last.status_since)
-    )
+    if (last === null || knownSince(other).localeCompare(knownSince(last)) > 0)
       last = other;
   }
   return last;

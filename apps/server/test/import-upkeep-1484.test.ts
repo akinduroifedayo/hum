@@ -993,6 +993,7 @@ it("undo takes back an import's own assets, meters and PMs, and the same files c
         person: 0,
         meter: 1,
         pm: 1,
+        work_order: 0,
         kept_locations: 0,
       },
     ],

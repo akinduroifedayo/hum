@@ -298,6 +298,7 @@ it("one undo puts refreshed assets back, keeps a later edit and takes out the im
     person: 0,
     meter: 1,
     pm: 1,
+    work_order: 0,
     kept_locations: 0,
   });
   assert.equal(plan.refreshes?.restored, 1);

@@ -353,8 +353,14 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0224_import_refresh_undo.sql");
   // Builds on 0191, which is below LAST.
   include("0225_imported_pm_replacements.sql");
+  // Every read of a work order now looks for one an import's undo kept (#1489).
+  include("0226_work_order_import.sql");
+  include("0227_work_order_import_undo.sql");
+  include("0228_import_work_orders.sql");
+  include("0231_reimport_cancelled_work_orders.sql");
   include("0236_import_part_refresh.sql");
   include("0238_import_equipment_refresh.sql");
+  include("0239_import_work_order_refresh.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({

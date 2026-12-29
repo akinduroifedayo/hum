@@ -163,6 +163,8 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "work_order_closeout",
     "work_order_event",
     "work_order_hold",
+    "work_order_import",
+    "work_order_import_undo",
     "work_order_other_cost",
     "work_order_part_pick",
     "work_order_part_reservation",
@@ -654,6 +656,7 @@ export const CSV_COPIES: readonly CsvCopy[] = [
       LEFT JOIN person lead ON lead.id = r.lead_id
       LEFT JOIN site_crew c ON c.id = r.crew_id
       LEFT JOIN pm ON pm.id = r.pm_id
+      LEFT JOIN work_order_import old ON old.work_order_id = r.id
       LEFT JOIN work_order_closeout done ON done.id = r.id AND done.deleted_at IS NULL`,
     columns: {
       id: "r.id",
@@ -686,7 +689,16 @@ export const CSV_COPIES: readonly CsvCopy[] = [
       cause: hidden("done.cause"),
       remedy: hidden("done.remedy"),
       note: "done.note",
+      imported_number: "old.source_id",
+      imported_created_on: "old.created_on",
+      imported_due: "old.due",
+      imported_started_on: "old.started_on",
+      imported_completed_on: "old.completed_on",
+      imported_closed_on: "old.closed_on",
+      imported_people: hidden("old.people"),
+      imported_history: hidden("old.history"),
       removed_at: "r.deleted_at",
+      undone_at: "r.undone_at",
     },
   },
 ];

@@ -119,8 +119,14 @@ export async function peopleAt(
     mentions.map((m) => m.name),
   );
   const seen = new Set(people.map((p) => p.id));
+  const workers = await db.query<{ id: string }>(
+    `SELECT id FROM unnest($2::text[]) AS p (id) WHERE hum_site_worker($1, id)
+     ORDER BY id`,
+    [site, [...seen]],
+  );
   return {
     people,
+    workers: workers.rows.map(({ id }) => id),
     reserved: owners.rows
       .filter((o) => !seen.has(o.person_id))
       .map((o) => o.email),
@@ -472,7 +478,15 @@ export interface PersonUndo {
   batchId: string;
   remove: { id: string; version: number; personVersion: number }[];
   keep: { id: string; name: string }[];
+  /** Still Not invited, but a Cancelled work order that stays names them. */
+  named?: { id: string; name: string }[];
   blocked: { id: string; name: string }[];
+}
+
+/** The batch's Cancelled work orders, and the people the database keeps for them. */
+export interface StayingWork {
+  orders: readonly string[];
+  people: readonly string[];
 }
 
 /** Inspect only identities created here. An exact match never transfers ownership.
@@ -482,6 +496,7 @@ export async function inspectPeople(
   site: string,
   batchId: string,
   removingWorkOrders: readonly string[] = [],
+  staying: StayingWork = { orders: [], people: [] },
 ): Promise<PersonUndo> {
   const { rows } = await db.query<{
     id: string;
@@ -504,7 +519,9 @@ export async function inspectPeople(
           WHERE (w.lead_id=i.id OR w.assignee_ids ? i.id::text) AND w.deleted_at IS NULL
             AND NOT EXISTS (
               SELECT 1 FROM audit_entry e
-              WHERE w.site_id=$1 AND w.id=ANY($3::uuid[]) AND w.status <> 'cancelled'
+              WHERE w.site_id=$1
+                AND ((w.id=ANY($3::uuid[]) AND w.status <> 'cancelled')
+                  OR (w.id=ANY($4::uuid[]) AND i.id=ANY($5::uuid[])))
                 AND e.table_name='work_order' AND e.record_id=w.id AND e.action='create'
                 AND e.source='import' AND e.source_id=$2 AND e.site_id=$1))
         OR EXISTS(SELECT 1 FROM site_crew WHERE (member_ids ? i.id::text OR lead_ids ? i.id::text) AND deleted_at IS NULL)
@@ -512,12 +529,14 @@ export async function inspectPeople(
      FROM import_person i JOIN person p ON p.id=i.id AND p.organisation_id=i.organisation_id
      WHERE i.site_id=$1 AND i.batch_id=$2 AND i.deleted_at IS NULL AND p.deleted_at IS NULL
      ORDER BY i.id`,
-    [site, batchId, removingWorkOrders],
+    [site, batchId, removingWorkOrders, staying.orders, staying.people],
   );
   const plan: PersonUndo = { site, batchId, remove: [], keep: [], blocked: [] };
   for (const { id, name, version, person_version, invited, linked } of rows) {
     if (invited) plan.keep.push({ id, name });
     else if (linked) plan.blocked.push({ id, name });
+    else if (staying.people.includes(id))
+      plan.named = [...(plan.named ?? []), { id, name }];
     else plan.remove.push({ id, version, personVersion: person_version });
   }
   return plan;
@@ -560,10 +579,11 @@ export async function writePeopleUndo(
   site: string,
   batchId: string,
   expected: PersonUndo,
+  staying?: StayingWork,
 ) {
   const batch = await lockBatch(tx, site, batchId);
   await lockImportedPeople(tx, site, batchId);
-  const current = await inspectPeople(tx.client, site, batchId);
+  const current = await inspectPeople(tx.client, site, batchId, [], staying);
   if (!isDeepStrictEqual(current, expected))
     throw new PeopleRefusedError("people not removed, preview_changed");
   if (current.blocked.length)

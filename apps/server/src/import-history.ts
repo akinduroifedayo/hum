@@ -1111,6 +1111,7 @@ export async function lockImported(
        ORDER BY id FOR NO KEY UPDATE`,
       [siteId, kind],
     );
+  if (kinds.has("work_order")) await rows("work_order");
   if (kinds.has("asset")) {
     await tree("asset");
     // Archive clears a main photo in document-before-asset order. Take
