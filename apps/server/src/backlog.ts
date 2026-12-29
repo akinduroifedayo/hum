@@ -144,7 +144,7 @@ async function ordersAt(
        asset_id, location_id, lead_id, crew_id,
        coalesce(assignee_ids, '[]'::jsonb) AS assignee_ids, readings
      FROM ${rowsAt("work_order", instants, until)} w
-     WHERE status NOT IN ('closed', 'cancelled')`,
+     WHERE undone_at IS NULL AND status NOT IN ('closed', 'cancelled')`,
     [site, at],
   );
   const members = await withTitleBy(
