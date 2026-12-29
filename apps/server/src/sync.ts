@@ -12,6 +12,7 @@ import {
 import {
   type AcceptEffect,
   acceptEffect,
+  assetPlaceFields,
   CHECKLIST_TABLES,
   type ConflictCommand,
   checkWorkOrderStart,
@@ -23,6 +24,7 @@ import {
   LATE_ENTRY_REOPEN_REASON,
   type LateReason,
   newAssetDowntimeOf,
+  parseAssetCommand,
   parseChecklistResultInput,
   parseChecklistSignoffInput,
   parseCheckpointResultInput,
@@ -176,6 +178,8 @@ import {
   type WorkOrderCommandError,
   refusal as workOrderRefusal,
 } from "./work-orders.ts";
+
+export class PhoneUpdateRequired extends Error {}
 
 /**
  * The person's access ended while their push was on its way: a session
@@ -392,13 +396,14 @@ function epochOf(view: string): string {
 }
 
 function changedSinceSeenAndDiffers(
-  seenVersion: number,
+  seenVersion: number | undefined,
   serverVersion: number,
   serverValue: Json | undefined,
   clientValue: Json,
 ): boolean {
   return (
-    serverVersion > seenVersion && !isDeepStrictEqual(serverValue, clientValue)
+    (seenVersion === undefined || serverVersion > seenVersion) &&
+    !isDeepStrictEqual(serverValue, clientValue)
   );
 }
 
@@ -566,6 +571,22 @@ function needsOf(entry: WritableTable, change: Change) {
   return (
     adapterFor(change.table).push.needs(change) ?? needsFor(entry, change.op)
   );
+}
+
+function replayPayload({
+  before_restore: _history,
+  queued_install: _install,
+  ...payload
+}: Change) {
+  return payload;
+}
+
+/**
+ * A late change over the record version its reviewer saw: nothing clashes and
+ * every field is written, also from before a restore.
+ */
+function asReviewed(sent: Change, record: JsonRow | undefined): Change {
+  return { ...replayPayload(sent), base: record?.field_versions ?? {} };
 }
 
 /** Whether a replay must be the very change Hum stored. */
@@ -774,9 +795,12 @@ export function createSyncService({
       const server = row.field_versions[field] ?? 0;
       const base = change.base[field] ?? 0;
       if (
-        gone
-          ? !isDeepStrictEqual(row[field], value)
-          : changedSinceSeenAndDiffers(base, server, row[field], value)
+        changedSinceSeenAndDiffers(
+          gone || change.before_restore ? undefined : base,
+          server,
+          row[field],
+          value,
+        )
       )
         clashes.push({ field, base, server });
       else if (!gone) write[field] = value;
@@ -1438,6 +1462,9 @@ export function createSyncService({
     personId: string,
   ): SeenOnDevice {
     const seen: SeenOnDevice = { deviceId, versions: change.base };
+    // Restored moves check their origin under the row lock.
+    // A current cursor can never establish that an older move was safe.
+    if (change.before_restore) return seen;
     const origin = change.move_origin;
     const location = change.base.location_id ?? 0;
     const parent = change.base.parent_id ?? 0;
@@ -1495,6 +1522,82 @@ export function createSyncService({
   }
 
   /**
+   * Only compare field versions within the history the phone actually saw.
+   * The export's last audit id excludes migrations and later edits, even if
+   * their version numbers repeat ones from the lost branch. Earlier markers
+   * survive a second export while restore_completion itself is local.
+   */
+  async function restoredMoveRefusal(
+    tx: ActorTx,
+    change: Change,
+  ): Promise<Receipt | undefined> {
+    const asset = change.table === "asset";
+    // Match the asset command's lock order and keep absence stable until it
+    // checks the record. Import Undo takes this same site lock.
+    if (asset) await lockAssets(tx, change.site_id);
+    const move = asset ? parseAssetCommand(change.fields) : null;
+    const { rows } = await tx.client.query<JsonRow>(
+      asset
+        ? `SELECT field_versions, location_id, parent_id FROM asset
+           WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL AND undone_at IS NULL
+           FOR NO KEY UPDATE`
+        : `SELECT field_versions, status FROM work_order
+           WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL FOR NO KEY UPDATE`,
+      [change.record_id, change.site_id],
+    );
+    const row = rows[0];
+    // Let the normal asset command report missing, hidden or wrong-site rows.
+    if (asset && !row) return;
+    const unverified = () =>
+      refuse(
+        change,
+        "invalid",
+        asset ? undefined : "work_order_status_changed",
+      );
+    const origin = change.move_origin;
+    if (!row || !origin || !UUID_TEXT.test(origin)) return unverified();
+    const source = await tx.client.query<{ snapshot: JsonRow }>(
+      `SELECT a.after_value AS snapshot FROM audit_entry a
+       WHERE a.table_name=$1 AND a.record_id=$2
+         AND a.id <= (
+           SELECT CASE WHEN marker.record_id=r.restore_id THEN r.restored_audit_id
+                  WHEN marker.after_value->>'source_audit_id' ~ '^[0-9]{1,19}$'
+                  THEN least((marker.after_value->>'source_audit_id')::numeric, marker.id-1) END
+           FROM audit_entry marker CROSS JOIN restore_completion r
+           WHERE marker.table_name='restore_completion' AND marker.action='restore'
+             AND (marker.record_id=r.restore_id OR marker.id<=r.restored_audit_id)
+             AND marker.after_value->>'source_install'=$3
+           ORDER BY marker.id LIMIT 1
+         ) ORDER BY a.id DESC LIMIT 1`,
+      [
+        change.table,
+        change.record_id,
+        createHash("sha256").update(origin).digest("hex"),
+      ],
+    );
+    const snapshot = source.rows[0]?.snapshot;
+    if (!snapshot?.field_versions) return unverified();
+    // Zero denotes original placement. A missing phone base is never zero.
+    const matches = (copy: JsonRow) =>
+      asset
+        ? move?.kind === "move" &&
+          assetPlaceFields.every(
+            (field) =>
+              copy[field] === move.from[field] &&
+              change.base[field] === (copy.field_versions[field] ?? 0),
+          )
+        : copy.status === change.fields.from &&
+          change.seen_status === (copy.field_versions.status ?? 1);
+    if (!matches(snapshot)) return unverified();
+    if (!matches(row))
+      return refuse(
+        change,
+        "invalid",
+        asset ? "asset_moved" : "work_order_status_changed",
+      );
+  }
+
+  /**
    * A command change: one asset or flag command, applied whole or refused
    * whole. Its receipt carries the record's version after it, so the phone
    * drops it once a pull shows that version.
@@ -1530,6 +1633,10 @@ export function createSyncService({
         madeAt: deviceTime(change.made_at),
       });
       return routeToReview(tx, who, entry, change, late);
+    }
+    if (change.before_restore) {
+      const refusal = await restoredMoveRefusal(tx, change);
+      if (refusal) return refusal;
     }
     await tx.client.query("SAVEPOINT apply_change");
     try {
@@ -1648,9 +1755,10 @@ export function createSyncService({
       return refuse(change, "invalid", "bad_request");
     if (!(await waitingRefusal(tx, who, change, target, formerSite)))
       return refuse(change, "invalid", "not_discardable");
-    const now = formerSite
-      ? { version: 0, field_versions: {} }
-      : await versionOf(tx, change.table, change.record_id);
+    const now =
+      formerSite || change.before_restore
+        ? { version: 0, field_versions: {} }
+        : await versionOf(tx, change.table, change.record_id);
     return {
       change_id: change.change_id,
       outcome: "applied",
@@ -1669,6 +1777,18 @@ export function createSyncService({
     target: string,
     formerSite = false,
   ): Promise<boolean> {
+    if (change.before_restore) {
+      // A phone may be the only remaining holder of a refusal. Only a
+      // person's explicit decision is sent, never the refused edit itself.
+      if (!UUID_TEXT.test(target) || target === change.change_id) return false;
+      const prior = await storedChange(tx, target);
+      if (!prior) return !formerSite;
+      if (
+        prior.device_id !== who.device_id ||
+        prior.person_id !== who.person_id
+      )
+        return false;
+    }
     const original = await tx.client.query<{ op: string }>(
       `SELECT refused.payload ->> 'op' AS op FROM sync_change refused
        WHERE refused.change_id = $1 AND refused.person_id = $2 AND refused.site_id = $3
@@ -2204,8 +2324,9 @@ export function createSyncService({
       // saw someone else's Complete is late (WO rule 18).
       if (
         locked?.status === "complete" &&
-        change.seen_status !== undefined &&
-        change.seen_status < locked.status_version
+        (change.before_restore ||
+          (change.seen_status !== undefined &&
+            change.seen_status !== locked.status_version))
       ) {
         const completed = await tx.client.query<{
           created_by: string;
@@ -2419,8 +2540,7 @@ export function createSyncService({
         // Undo time is over (`finalize`): an undone accept changed nothing.
         await tx.client.query("SAVEPOINT review_check");
         const refusal = await applyAsAuthor(tx, who, held, entry, conflict, {
-          // Over the version the reviewer saw: nothing clashes, every field is written.
-          sent: { ...sent, base: record?.field_versions ?? {} },
+          sent: asReviewed(sent, record),
           decision: change,
           effect,
         });
@@ -2687,7 +2807,7 @@ export function createSyncService({
         (record?.version ?? 0) === command.seen &&
         !isNoteEffect(effect) &&
         (await applyAsAuthor(tx, who, held, entry, conflict, {
-          sent: { ...sent, base: record?.field_versions ?? {} },
+          sent: asReviewed(sent, record),
           decision,
           effect,
         })) === null;
@@ -2982,7 +3102,9 @@ export function createSyncService({
         ? adapterFor(entry.table).push.command(sent.fields, {
             drafting,
             changeId: sent.change_id,
-            seen: seenOnDevice(sent, conflict.client_device_id, author),
+            // `sent` has the versions its reviewer saw here, whatever install
+            // the phone made it on.
+            seen: { deviceId: conflict.client_device_id, versions: sent.base },
           })
         : null;
     const needs =
@@ -3234,6 +3356,15 @@ export function createSyncService({
     const entry = tables.get(change.table);
     if (!entry) return refuse(change, "unknown_table");
     if (!("needs" in entry) || !entry.ops.includes(change.op))
+      return refuse(change, "op_not_allowed");
+    // Only these commands carry both the starting values and their versions
+    // and are checked against the export before their normal authority runs.
+    if (
+      change.before_restore &&
+      change.op === "command" &&
+      !(entry.table === "asset" && change.fields.kind === "move") &&
+      !(entry.table === "work_order" && change.fields.kind === "start")
+    )
       return refuse(change, "op_not_allowed");
     if (change.op === "command")
       return entry.table === "sync_conflict"
@@ -3561,6 +3692,7 @@ export function createSyncService({
         deviceId: who.device_id,
         madeAt: deviceTime(change.made_at),
         seenStatus: change.seen_status,
+        beforeRestore: change.before_restore,
         ...(restored && { accessEndedAt: await accessEndedAt(tx, who, now) }),
       });
       if ("error" in applied) {
@@ -3610,6 +3742,56 @@ export function createSyncService({
     }
   }
 
+  /** Check the whole batch before committing even its first item. An older
+   * phone keeps HTTP failures queued but settles individual refusals. */
+  async function admitPhone(
+    who: Identity,
+    changes: Change[],
+  ): Promise<Change[]> {
+    const {
+      rows: [epoch],
+    } = await pool.query<{ id: string; restored: boolean }>(
+      "SELECT id, base_seq > 0 AS restored FROM sync_epoch",
+    );
+    if (!epoch) throw new Error("sync_epoch is empty");
+    if (epoch.restored) {
+      const legacy = changes.filter(
+        (c) => !c.before_restore && c.queued_install === undefined,
+      );
+      if (legacy.length) {
+        const missing = await pool.query(
+          `SELECT FROM unnest($1::text[]) AS incoming(id)
+           WHERE NOT EXISTS (SELECT FROM sync_change
+             WHERE change_id=incoming.id AND person_id=$2 AND device_id=$3)
+           LIMIT 1`,
+          [legacy.map((c) => c.change_id), who.person_id, who.device_id],
+        );
+        if (missing.rowCount) throw new PhoneUpdateRequired();
+      }
+    }
+    // Keep transport metadata out of exact receipt comparisons. Unknown
+    // history takes the same value checks as a known pre-restore change.
+    return changes.map(({ queued_install, ...change }) => {
+      if (
+        !epoch.restored ||
+        queued_install === epoch.id ||
+        change.before_restore
+      )
+        return change;
+      // An untagged move has no verified export snapshot. #1506 can
+      // still recognise a no-op or the original placement on both sides.
+      // Force a different history for every other placement, even if the
+      // old app already replaced its cursor or both versions coincide.
+      if (
+        change.table === "asset" &&
+        change.op === "command" &&
+        change.fields.kind === "move"
+      )
+        return { ...change, move_origin: "unknown" };
+      return { ...change, before_restore: true };
+    });
+  }
+
   async function pushOne(who: Identity, change: Change): Promise<Receipt> {
     return withActor(pool, who.person_id, async (tx) => {
       await lockChange(tx, change.change_id);
@@ -3636,7 +3818,10 @@ export function createSyncService({
         return stored.person_id === who.person_id &&
           stored.device_id === who.device_id &&
           (!(exactReplay(change) || exactReplay(stored.payload)) ||
-            isDeepStrictEqual(change, stored.payload))
+            isDeepStrictEqual(
+              replayPayload(change),
+              replayPayload(stored.payload),
+            ))
           ? { ...stored.response, replayed: true }
           : refuse(change, "change_id_taken");
 
@@ -3899,7 +4084,10 @@ export function createSyncService({
           stored.device_id === who.device_id &&
           kept.outcome === "late" &&
           (change.table !== "part_bin_count" ||
-            isDeepStrictEqual(change, stored.payload))
+            isDeepStrictEqual(
+              replayPayload(change),
+              replayPayload(stored.payload),
+            ))
           ? { ...bareLate(kept.change_id, kept.review_id), replayed: true }
           : null;
       }
@@ -4281,6 +4469,7 @@ export function createSyncService({
       }),
 
     async push(who, changes) {
+      if (who.client === "phone") changes = await admitPhone(who, changes);
       await finalizeDue();
       const receipts: Receipt[] = [];
       for (const change of changes) receipts.push(await pushOne(who, change));

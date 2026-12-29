@@ -105,7 +105,7 @@ function opened(
     token.server === profile.server
   )
     return { kind: "signed-in", profile, token: token.token, via: "boot" };
-  if (profile?.ended === "session_ended")
+  if (profile?.ended === "restored" || profile?.ended === "session_ended")
     return { kind: "session-ended", profile };
   if (profile)
     return signIn(
@@ -187,10 +187,10 @@ export function reduce(state: AppState, event: AppEvent): AppState {
               ? event.error.guest_access_ended
               : "unsaid",
         };
-      return event.error === "session_ended"
+      return event.error === "restored" || event.error === "session_ended"
         ? {
             kind: "session-ended",
-            profile: { ...state.profile, ended: "session_ended" },
+            profile: { ...state.profile, ended: event.error },
           }
         : signIn({ ...state.profile, ended: null }, null);
     case "signed-out":

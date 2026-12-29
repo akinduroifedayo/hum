@@ -84,7 +84,13 @@ function changeOf(change: Sent): Change {
 
 async function push(token: string, change: Sent): Promise<Receipt> {
   const r = await call(token, "POST", "/api/sync/push", {
-    changes: [changeOf(change)],
+    changes: [
+      {
+        queued_install: (await h.pool.query("SELECT id FROM sync_epoch"))
+          .rows[0].id,
+        ...changeOf(change),
+      },
+    ],
   });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body.receipts[0] as Receipt;
@@ -497,6 +503,93 @@ describe("an entry on a work order whose asset is Retired (#177, #153)", () => {
 });
 
 describe("an entry made before the device saw someone else's Complete (#177)", () => {
+  it("replays held details, registers missing details and refuses a missing parent after restore (#1487)", async () => {
+    const site = await plant("East Assembly");
+    const wo = await workOrder(site);
+    await started(wo);
+    const file = fileOf(randomBytes(PART + 10));
+    const photo = changeOf(photoOf(site, wo, file));
+    assert.equal((await push(as("Dana"), photo)).outcome, "applied");
+    const first = file.parts[0];
+    assert.ok(first);
+    assert.equal(
+      (
+        await call(
+          as("Dana"),
+          "PUT",
+          `/api/media/${photo.record_id}/parts/0`,
+          first,
+          {
+            "x-hum-part-sha256": createHash("sha256")
+              .update(first)
+              .digest("hex"),
+          },
+        )
+      ).status,
+      200,
+    );
+    await h.pool.query("UPDATE sync_epoch SET id=gen_random_uuid()");
+    const replay = await push(as("Dana"), { ...photo, before_restore: true });
+    assert.equal(replay.replayed, true);
+    assert.ok(
+      (await upload(as("Dana"), photo.record_id, file))?.body.verified_at,
+    );
+    const newPhoto = await push(as("Dana"), {
+      ...photoOf(site, wo, file),
+      before_restore: true,
+    });
+    assert.equal(newPhoto.outcome, "applied");
+    const orphan = await push(as("Dana"), {
+      ...photoOf(site, randomUUID(), file),
+      before_restore: true,
+    });
+    assert.equal(orphan.outcome, "refused");
+    const complete = await push(as("Supervisor"), {
+      table: "work_order",
+      record_id: wo,
+      site_id: site.id,
+      op: "command",
+      fields: { kind: "complete", from: "in_progress" },
+      before_restore: true,
+    });
+    assert.equal(complete.outcome, "refused");
+    assert.equal((await order(wo)).status, "in_progress");
+  });
+
+  it("holds entries with a future access generation or status version for review (#1487)", async () => {
+    const site = await plant("Return Plant");
+    const wo = await workOrder(site);
+    await started(wo);
+    const {
+      rows: [author],
+    } = await h.pool.query<{ access_generation: number }>(
+      "SELECT access_generation FROM person WHERE id=$1",
+      [id("Dana")],
+    );
+    assert.ok(author);
+    const access = await push(as("Dana"), {
+      ...manualTime(site, wo, id("Dana")),
+      access: author.access_generation + 1,
+    });
+    assert.equal((await review(lateId(access)))?.late_reason, "access_ended");
+    await move("Supervisor", wo, "complete", { from: "in_progress" });
+    const coincident = await push(as("Dana"), {
+      ...manualTime(site, wo, id("Dana")),
+      before_restore: true,
+      seen_status: (await order(wo)).status_version,
+    });
+    assert.equal((await review(lateId(coincident)))?.late_reason, "completed");
+    const status = await push(as("Dana"), {
+      ...manualTime(site, wo, id("Dana")),
+      seen_status: (await order(wo)).status_version + 1,
+    });
+    assert.equal((await review(lateId(status)))?.late_reason, "completed");
+    assert.equal(
+      await rows("SELECT 1 FROM work_order_time WHERE work_order_id=$1", [wo]),
+      0,
+    );
+  });
+
   it("is late only when the author's device hadn't seen Complete", async () => {
     const site = await plant("Complete Plant");
     const wo = await workOrder(site);

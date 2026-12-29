@@ -208,6 +208,7 @@ export function offlineDocumentNotes(
   shelf: NoteShelf,
   personId: string,
   readAccess?: () => { access?: number },
+  restorePending?: () => boolean,
 ) {
   const stamp = (): DocumentNoteStamp => ({
     ...readAccess?.(),
@@ -361,7 +362,7 @@ export function offlineDocumentNotes(
       send: SendDocumentNote,
       onSyncedDocument?: (detail: DocumentDetail) => void,
     ): Promise<void> {
-      if (stopped) return;
+      if (stopped || restorePending?.()) return;
       if (running) {
         replayAgain = true;
         return;

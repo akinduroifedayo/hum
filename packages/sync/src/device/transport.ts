@@ -1,3 +1,4 @@
+import { SYNC_IDENTITY_HEADER } from "@hum/session";
 import type {
   PullRequest,
   PullResponse,
@@ -60,6 +61,8 @@ async function failureOf(
     return {};
   const { error } = body;
   if (typeof error !== "string") return {};
+  if (error === "session_ended" && "restored" in body && body.restored === true)
+    return { error: "restored" };
   const sites = "sites" in body ? body.sites : undefined;
   return res.status === 400 && error === "cursor_refused" && isSiteList(sites)
     ? { error, refusedCursors: sites }
@@ -74,6 +77,7 @@ export function httpTransport(options: {
   baseUrl: string;
   token: () => string | null;
   fetch?: Fetch;
+  syncIdentity?: string;
 }): Transport &
   MediaTransport & {
     /** An ended guest's queued work, to the review queue only (#177). */
@@ -107,6 +111,9 @@ export function httpTransport(options: {
                   : "application/json",
               }),
           ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(token && options.syncIdentity
+            ? { [SYNC_IDENTITY_HEADER]: options.syncIdentity }
+            : {}),
           ...headers,
         },
         ...(body === undefined

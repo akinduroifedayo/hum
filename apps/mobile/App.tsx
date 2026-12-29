@@ -6,13 +6,21 @@ import {
   checkSessionStatus,
   observeSession,
   SESSION_STATUS_PATH,
-  type SessionLoss,
+  SYNC_IDENTITY_HEADER,
 } from "@hum/session";
 import { httpTransport, keepForReview } from "@hum/sync/device";
 import { nativeFontFamilies } from "@hum/tokens";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Alert, AppState, Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -27,20 +35,28 @@ import { newProfile, type Profile } from "./src/auth/profile.ts";
 import { SignInScreen } from "./src/auth/SignInScreen";
 import { credentialFetch, devBuild } from "./src/auth/server.ts";
 import {
+  betterReason,
+  explained,
+  type LossReason,
+  settledLoss,
+} from "./src/auth/session-loss.ts";
+import {
   deviceId,
   forgetToken,
   holdSignOut,
   loadSaved,
+  phonePeople,
   saveProfile,
   saveSignIn,
   sendPendingSignOut,
 } from "./src/auth/storage";
+import { CheckingSignIn } from "./src/auth/ui";
 import { phoneCompliance } from "./src/pm-compliance/storage.ts";
 import { clearPushAccess, endPush } from "./src/push/phone";
 import { SignedIn } from "./src/SignedIn";
 import { ShellProvider } from "./src/shell/ui";
 import { openPhoneStore } from "./src/sync";
-import { REQUEST_MS } from "./src/sync/lane.ts";
+import { pendingOf, REQUEST_MS } from "./src/sync/lane.ts";
 import { TokensSample } from "./src/TokensSample";
 import {
   phoneApprovals,
@@ -66,7 +82,7 @@ function queuedFor(profile: Profile): number {
   try {
     const store = openPhoneStore(profile.server, profile.view.person.id);
     try {
-      return store.pendingCount();
+      return pendingOf(store);
     } finally {
       store.close();
     }
@@ -74,6 +90,17 @@ function queuedFor(profile: Profile): number {
     return 0;
   }
 }
+
+type SessionOwner = {
+  token: string;
+  server: string;
+  personId: string;
+  retirement: "active" | "leaving" | "settled";
+  /** The best reason heard so far. A sign-out underway can still fail and need it. */
+  loss?: LossReason;
+  /** Hum is being asked once more why the session ended. */
+  asking?: boolean;
+};
 
 export function App() {
   const [fontsLoaded, fontError] = useFonts(fontFamilies);
@@ -103,34 +130,93 @@ export function App() {
 
   const token = "token" in state ? state.token : null;
   const server = profile?.server;
-  const signedInAs = useRef(profile);
-  signedInAs.current = profile;
+  const personId = profile?.view.person.id;
+  // Session identity stays stable through site, profile and network changes.
+  // Callbacks keep this identity even after their screen has gone away.
+  const owner = useMemo<SessionOwner | null>(
+    () =>
+      token && server && personId
+        ? { token, server, personId, retirement: "active" }
+        : null,
+    [token, server, personId],
+  );
+  const currentOwner = useRef<typeof owner>(null);
+  useLayoutEffect(() => {
+    currentOwner.current = owner;
+    return () => {
+      currentOwner.current = null;
+    };
+  }, [owner]);
+  // A lost session's screens stay closed while Hum is asked why it ended.
+  // A sign-out underway asks nothing unless it fails.
+  const [fenced, setFenced] = useState<{
+    owner: SessionOwner;
+    asking: boolean;
+  } | null>(null);
+  const closed = fenced && fenced.owner === owner ? fenced : null;
+  const forgettingToken = useRef<Promise<void> | null>(null);
+  const syncIdentity = profile?.view.sync_identity;
+  const latestProfile = useRef(profile);
+  latestProfile.current = profile;
   const endedReview = useRef<{
     server: string;
     personId: string;
     token: string;
   } | null>(null);
   const loseSession = useCallback(
-    (error: SessionLoss) => {
-      const lost = signedInAs.current;
-      if (!lost || !token) return;
-      signedInAs.current = null;
-      if (typeof error === "object") {
+    async (error: LossReason) => {
+      const lost = owner;
+      const lostProfile = latestProfile.current;
+      if (
+        !lost ||
+        !lostProfile ||
+        currentOwner.current !== lost ||
+        lost.retirement === "settled"
+      )
+        return;
+      lost.loss = betterReason(lost.loss, error);
+      // Only the reason waits, for Hum or for a sign-out underway. What this
+      // person had open closes now, and what they saved can't open again.
+      setFenced({ owner: lost, asking: lost.retirement === "active" });
+      phonePeople.clear(lost.server, lost.personId);
+      phoneCompliance.clear(lost.server, lost.personId);
+      phoneWeekPms.clear(lost.server, lost.personId);
+      phoneApprovals.clear(lost.server, lost.personId);
+      const waiting = () =>
+        currentOwner.current === lost && lost.retirement === "active";
+      if (!waiting()) return;
+      // One check answers for every call that lost the session. Once Hum has
+      // said why, the session settles on that without waiting for it.
+      if (lost.asking && !explained(lost.loss)) return;
+      lost.asking = true;
+      const answer = await settledLoss(
+        lost.loss,
+        lostProfile,
+        lost.token,
+        authApi(lost.server),
+      );
+      lost.asking = false;
+      // Another call may have told the owner more during the check.
+      const reason = betterReason(lost.loss, answer);
+      lost.loss = reason;
+      if (!waiting()) return;
+      // What arrives from here on is too late to change the reason.
+      lost.retirement = "settled";
+      if (typeof reason === "object") {
         endedReview.current = {
           server: lost.server,
-          personId: lost.view.person.id,
-          token,
+          personId: lost.personId,
+          token: lost.token,
         };
       }
-      dispatch({ type: "session-lost", error });
-      void forgetToken();
-      phoneCompliance.clear(lost.server, lost.view.person.id);
-      phoneWeekPms.clear(lost.server, lost.view.person.id);
-      phoneApprovals.clear(lost.server, lost.view.person.id);
+      dispatch({ type: "session-lost", error: reason });
+      forgettingToken.current = forgetToken().catch((err: unknown) =>
+        console.error("could not forget retired session:", err),
+      );
       // Hum ended the push device with the session; the extension lets it go.
       void clearPushAccess();
     },
-    [token],
+    [owner],
   );
 
   useEffect(() => {
@@ -171,7 +257,10 @@ export function App() {
       check: (signal) =>
         checkSessionStatus(() =>
           send(server + SESSION_STATUS_PATH, {
-            headers: { authorization: `Bearer ${token}` },
+            headers: {
+              authorization: `Bearer ${token}`,
+              ...(syncIdentity ? { [SYNC_IDENTITY_HEADER]: syncIdentity } : {}),
+            },
             signal,
           }),
         ),
@@ -185,7 +274,7 @@ export function App() {
       observer.stop();
       subscription.remove();
     };
-  }, [server, token, loseSession]);
+  }, [server, token, syncIdentity, loseSession]);
 
   const checking = state.kind === "checking" ? state.server : null;
   useEffect(() => {
@@ -215,12 +304,43 @@ export function App() {
       siteCode: string | null,
     ) => {
       const profile = { ...newProfile(server, session), siteCode };
+      await forgettingToken.current;
+      phonePeople.clear(server, session.person.id);
       await saveSignIn(profile, token);
       dispatch({ type: "signed-in", profile, token, via });
       sendPendingSignOut(authApi);
     },
     [],
   );
+
+  const leaveSession = async (profile: Profile) => {
+    const leaving = owner;
+    if (
+      !leaving ||
+      currentOwner.current !== leaving ||
+      leaving.retirement !== "active"
+    )
+      return;
+    leaving.retirement = "leaving";
+    const { server, personId, token } = leaving;
+    try {
+      await endPush(platform, server, token);
+      if (currentOwner.current !== leaving) return;
+      phonePeople.clear(server, personId);
+      phoneCompliance.clear(server, personId);
+      await holdSignOut(profile, token);
+    } catch (error) {
+      leaving.retirement = "active";
+      if (leaving.loss) void loseSession(leaving.loss);
+      throw error;
+    }
+    leaving.retirement = "settled";
+    if (currentOwner.current !== leaving) return;
+    phoneWeekPms.clear(server, personId);
+    phoneApprovals.clear(server, personId);
+    dispatch({ type: "signed-out" });
+    sendPendingSignOut(authApi);
+  };
 
   const lastSiteFor = (server: string, personId: string) =>
     profile?.server === server && profile.view.person.id === personId
@@ -232,6 +352,7 @@ export function App() {
   );
   const screen = (() => {
     if (!fontsLoaded && !fontError) return bootScreen;
+    if (closed) return closed.asking ? <CheckingSignIn /> : bootScreen;
     switch (state.kind) {
       case "booting":
       case "checking":
@@ -273,24 +394,7 @@ export function App() {
             profile={state.profile}
             onChoose={(siteCode) => dispatch({ type: "site-chosen", siteCode })}
             onSignOut={() => {
-              const leave = async () => {
-                await endPush(platform, state.profile.server, state.token);
-                phoneCompliance.clear(
-                  state.profile.server,
-                  state.profile.view.person.id,
-                );
-                await holdSignOut(state.profile, state.token);
-                phoneWeekPms.clear(
-                  state.profile.server,
-                  state.profile.view.person.id,
-                );
-                phoneApprovals.clear(
-                  state.profile.server,
-                  state.profile.view.person.id,
-                );
-                dispatch({ type: "signed-out" });
-                sendPendingSignOut(authApi);
-              };
+              const leave = () => leaveSession(state.profile);
               const pending = queuedFor(state.profile);
               if (pending === 0) return leave();
               Alert.alert(signOut.title(pending), signOut.body, [
@@ -313,24 +417,7 @@ export function App() {
               dispatch({ type: "profile-changed", change })
             }
             onLost={loseSession}
-            onSignOut={async () => {
-              await endPush(platform, state.profile.server, state.token);
-              phoneCompliance.clear(
-                state.profile.server,
-                state.profile.view.person.id,
-              );
-              await holdSignOut(state.profile, state.token);
-              phoneWeekPms.clear(
-                state.profile.server,
-                state.profile.view.person.id,
-              );
-              phoneApprovals.clear(
-                state.profile.server,
-                state.profile.view.person.id,
-              );
-              dispatch({ type: "signed-out" });
-              sendPendingSignOut(authApi);
-            }}
+            onSignOut={() => leaveSession(state.profile)}
             onDesignTokens={() => setShowTokens(true)}
           />
         );
@@ -343,7 +430,7 @@ export function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-        {state.kind === "signed-in" ? (
+        {state.kind === "signed-in" && !closed ? (
           screen
         ) : (
           <ShellProvider platform={platform}>{screen}</ShellProvider>

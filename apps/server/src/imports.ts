@@ -110,6 +110,7 @@ import {
   needsAssets,
   newestBatch,
   planUndo,
+  RESTORED_BATCH,
   removeUpkeep,
   UndoRefused,
   upkeepOf,
@@ -803,7 +804,7 @@ async function readReport(
     DbBatch & { before_restore: boolean; attachments: ImportAttachments | null }
   >(
     `SELECT ${BATCH_COLUMNS}, b.attachments->'report' AS attachments,
-            b.sync_seq <= (SELECT base_seq FROM sync_epoch) AS before_restore
+            ${RESTORED_BATCH} AS before_restore
      FROM ${BATCHES} WHERE b.id = $1 AND b.site_id = $2`,
     [id, siteId],
   );

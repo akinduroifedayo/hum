@@ -59,6 +59,7 @@ A record type is a table of Hum's database. `packages/db/migrations` defines eac
 - A `comment` an agent or integration wrote is that program's: `created_by`, and `author_name` in `comment_version`, are the program's, even when a person confirmed it or changed its words. A version with the `id` of an `agent_proposal` was confirmed: the proposal says who decided, and `edited` in `decision.outcomes` that they changed the words. One without has the grant it was written under in `audit_entry.grant_actions`; a withdrawal needs neither. In `agent_proposal`, `comment_id` is the comment an edit changes, empty for a new comment, and `confirm_reached_at` is when a person's confirm of an edit reached Hum, which must be within 15 minutes of the comment. It is empty for every other proposal. Nobody decided an edit that is `closed`: its `decided_by` is the program, and `closed_as` says why.
 - A `request` an agent or integration raised has that program as `created_by`, even when a person confirmed it. A confirmed one has the `id` of its `agent_proposal`, whose `kind` is `request_create`, whose `request_id` is the request, and whose `decided_by` is the person. One sent under a grant has no proposal: its `audit_entry` has `sendAppRequest` in `grant_actions`.
 - `sync_era` is where each earlier restore happened: `last_seq` is the last `sync_seq` Hum had given out by then. Two rows with the same `sync_txid` come from one transaction only when the same number of `last_seq` are below the `sync_seq` of each. The file is empty for an install that was never restored.
+- `restore_off` is what an earlier restore brought back switched off: an agent, an invitation, a password, a site's mail or a site's AI. `settled_at` says when someone switched it on again. `kept` is the settings to fill in, without the password or key, or when the restore made the agent read-only.
 
 The CSV copies are for people. Their headings are field names. A cell that Excel could run as a formula has a `'` in front, and a cell is cut at 32,000 characters. In `work-orders.csv`, a `title` or `description` that is still the words of a program's request ends with its name, such as `Bearing hot at the outfeed · by Integration Line gateway`; the cut never takes the name. The exact values are in `records/`, with nothing added.
 
@@ -66,29 +67,113 @@ The CSV copies are for people. Their headings are field names. A cell that Excel
 
 Passwords, keys, secrets and sign-in sessions, in a record or in a copy of one.
 
-- **Kinds left out:** `auth_session`, `sync_epoch`, `push_device`, `push_wake`, `mail_queue`, `hum_event_reader`, `hum_event_read`, `api_request`, `api_page`, `full_export`, `full_export_part` and `schema_migration`. `about.json` says why for each. `sync_epoch` is the install's identity, and the key behind its requesters' links. Its `base_seq` is the last change a phone downloads only once. A restored install gets its own; this one's is kept in `sync_era`, unless it is 0. `api_request` is receipts for calls made with a key, deleted after 24 hours. They hold saved answers, so the whole table stays out; what each call changed is in the records and the audit trail. `api_page` is the order of a list a key is paging through, deleted after an hour. Their `content_hash` and `list_hash` are checksums of a request and of a list, not credentials.
+- **Kinds left out:** `auth_session`, `sync_epoch`, `push_device`, `push_wake`, `mail_queue`, `hum_event_reader`, `hum_event_read`, `api_request`, `api_page`, `full_export`, `full_export_part`, `restore_completion` and `schema_migration`. `about.json` says why for each. `sync_epoch` is the install's identity, and the key behind its requesters' links. Its `base_seq` is the last change a phone downloads only once. A restored install gets its own; this one's is kept in `sync_era`, unless it is 0. `api_request` is receipts for calls made with a key, deleted after 24 hours. They hold saved answers, so the whole table stays out; what each call changed is in the records and the audit trail. `api_page` is the order of a list a key is paging through, deleted after an hour. Their `content_hash` and `list_hash` are checksums of a request and of a list, not credentials.
 - **Columns withheld:** listed under `records.<type>.withheld`. The settings around them stay: a mail service's host, port, username and sender; a site's AI mode and provider; each agent, its grants, and its keys without their hash.
 - **Copies.** `audit_entry`, `sync_change`, `sync_conflict`, `hum_event` and every other JSON value are written through the same list. A withheld column reads `[redacted]` at any depth, even in an entry written before Hum knew it was secret. The rest of the value is exact.
 - **Events.** `hum_event` is whole, with `made_at` and with `changes`, each record's values before and after. Only who has read each event is left out.
-- **Sign-in sessions in the audit trail.** Their entries stay, with who, when, from what and what happened. `before_value` and `after_value` are emptied. The same goes for the other kinds left out, except `full_export`.
+- **Sign-in sessions in the audit trail.** Their entries stay, with who, when, from what and what happened. `before_value` and `after_value` are emptied. The same goes for the other kinds left out, except `full_export` and `restore_completion`.
 - **A failed sign-in** keeps the email only when it is a person's. Someone may have typed their password there.
 
 A new table or column stops the tests, and the export itself, until `full-export-records.ts` says which side it is on. The pull request that adds a kind adds it here and to restore.
 
 ## For restore (#1487)
 
-What the restore can rely on, and what it has to settle:
+1. `checkRestore` checks the format, release, migration names, inventory, counts, sizes and checksums. It refuses unknown migrations. Checksums detect damage. They cannot prove who made the ZIP.
+2. Give `loadRestore` that successful check, an idle dedicated database owner connection, a new restore UUID, and a company Admin from the preview with a new password hash. The owner must be separate from the app. The install must be empty and fully migrated. Its registered event readers (`hum_event_reader`) are the one exception: Hum keeps them, and gives them no restored event.
+3. One transaction sets the original schema aside as `hum_before_restore`, inaccessible to the app. It runs the server's migration files named in the package, replays verified rows and files, validates relationships and applies the remaining migrations. It compares grants and a fresh full schema before replay, even for older packages, and checks again before commit. See the [trigger review](restore-trigger-review.md). A later import finds a record by its old number in `import_batch_row`, so load the imports too. Keep `import_batch_kept`, the only record of what Undo kept and why. Ordinary triggers stay off during replay so add-only rows keep their authors and a removed asset can still name a removed location. Load every `sync_era` boundary to distinguish repeated transaction IDs. Rebuild file parts using each part’s size and checksum. Whose words a work order holds is worked out from other records each time it is read, so the requests, programs, proposals and audit entries they come from are kept as they are. A program that comes back switched off keeps its name and kind.
+4. Only the chosen Admin has a password. Invitations, reset links, sessions, mail that had a password, agents with a live key and their keys come back off. An agent with no live key stays as it was, and so does mail that needs no password. A site using its own AI key or agent comes back off, and remembers which of the two it used. A site on Hum’s AI, a local model or Off stays that way, but Hum sends nothing to a local model that had a token until an Admin sets it up again. Hum removes unused saved keys and agent credentials too. Each feature keeps its saved switch. A site without AI settings gets none, so it follows the Hum it goes into: on for Hum Cloud, off for self-hosted. Request links use the new identity. Preparing and ready audit downloads expire. Failed ones stay failed. Old events stay dispatched and interrupted jobs stop. An email that was still queued reads Not sent. One that was being sent (`outcome` `sent`) becomes `failed` with `failure_reason` `interrupted` and `may_have_left` true, because it may have arrived. No other email changes, and Hum sends none of them again.
+   `restore_off` gets a row for each thing left off that someone can switch on again, and for a local model in use that had a token. That site stays on its local model, with AI unavailable. The saved setting decides that, not this row. It is filled after the remaining migrations, from what the loader read, so a package made before 0200 gets the same rows. A row still unsettled in the package stays unsettled.
+5. Hum records the restoring Admin as the person who ran the restore. Hum adds one audit entry and an owner-written `restore_completion` receipt. The receipt’s `records` and `files` are what came in, and `closed_at` is when an Admin closed the list of what is left. It also records the package maxima before later migrations. `restored_audit_id` is the highest audit ID. `restored_sync_seq` is the greater of every row’s `sync_seq` and every `sync_era.last_seq`. Neither includes the new audit entry or boundary. Hum resets sequences, `work_order_approval_asked_order` included, before those migrations can write and again after settlement. Undo stays unavailable if the import was made at or before `undo_cutoff` or its sequence is at or below `restored_sync_seq` or `sync_epoch.base_seq`. The sequence covers a source clock that ran ahead. A database backup restored with a new sync identity has no receipt, and its `base_seq` makes earlier imports unavailable too. After the final schema check Hum rotates `sync_epoch` once. The last sequence issued becomes both the phone baseline and one new era boundary. Hum keeps earlier boundaries even across unused numbers. The restore audit entry uses reserved transaction ID zero, alone in its era, so it cannot join another write.
 
-1. Check `format`, then `hum.migrations`: refuse a package that names a migration the server doesn't have. Check every `sha256`, and that no file is missing, before writing anything.
-2. Bring an older package forward: build a database with exactly the migrations it names, load it, then apply the rest.
-3. Load rows as they are, ids, versions and audit entries included. A later import finds a record by its old number in `import_batch_row`, so load the imports too, `import_batch_kept`, `import_batch_refresh` and `import_batch_missing` with them: they are the only record of what an undo kept and why, what a refresh replaced, and what a file didn't hold. Keep ordinary triggers off while rows load. With them on, `created_by` of an add-only row such as `import_batch_kept` is overwritten, and a removed asset in a removed location is refused. Load `sync_era` too: it is what tells apart restored rows that share a `sync_txid`. Set `hum_sync_seq` past the highest `sync_seq` and the highest `last_seq` in `sync_era`, the identity of `audit_entry` past its highest `id`, and `work_order_approval_asked_order` past the highest `asked_order`. Whose words a work order holds is worked out from other records each time it is read. So keep each `request` with its `id`, `description`, `state`, `work_order_id`, `created_by` and `created_at`, the `person` and `agent` rows of the program, its `agent_proposal` rows and the `audit_entry` rows with their `grant_actions`. A program that comes back switched off keeps its name and kind.
-4. Then, with Hum stopped, give the install a new identity: `UPDATE sync_epoch SET id = gen_random_uuid()`. Do it once the rows, `hum_sync_seq` and every migration are in place, because it also records `hum_sync_seq` as `base_seq`, and adds it to `sync_era` after the ones from the package: a phone downloads the rows up to there once, and a row written later is never taken for part of a restored transaction. The identity the new database began with is not enough. Its `base_seq` doesn't cover the loaded rows, and phones could download them again on every sync.
-5. Rebuild bytes from `files/`: `media_part` and `document_part` have the size and checksum of each piece.
-6. Fill what was withheld with something nobody can use. A login has no password or link. A request's link hash is made from its id and the install's identity, so make it again after step 4, with ordinary triggers off, because `request` refuses a changed hash; its device and address hashes can't be.
-7. Bring back switched off: agents and keys, invitations, mail, and AI with an own key (rule 31).
-8. An `audit_export` comes back expired. Its file is made again from the audit trail.
-9. Send nothing. `hum_event` and `notification` are history, not work to do: load events with no reader registered, so none is handed to one.
-10. Start with no `api_request` and no `api_page` rows. A new install's keys have made no calls yet.
+A company-level Admin reads what is left at `GET /api/full-exports/restored` and closes that list at `POST /api/full-exports/restored/close`. Closing it switches nothing on. The list’s `sites.mail` and `sites.ai` hold the ids of the sites that `remaining.mail` and `remaining.ai` count, by site code. A person or agent counts once, and only while the People page of a live site lists them for a company-level Admin. Anyone else left off is omitted, and counts again if they are given a role or their site comes back. `GET /api/sites/:siteId/off-since-restore` tells a site's Admin which agents, people and settings on its screens are off because of the restore. No agent's key can use any of the three. Hum settles each one where it is switched on again: a new key for an agent, a new link for an invitation, a password the person sets, saved mail settings, or AI switched to a provider that passes its check or to Hum’s AI. Switching one AI feature, or switching AI off, settles nothing. A new key also ends the read-only the restore set, unless an Admin chose read-only.
+
+After restore, reconnect mail, issue new keys and send new invitations as needed. Set up your own AI provider or agent again before switching it on. A local model needs a matching server on this install. One that had a token stays unavailable until provider setup passes its check, with a new token or, if the server no longer requires one, without. Nothing the restore brings back is sent or decided for you:
+
+- A restore tells nobody about what was already so when it ran, on mail that stayed on as well. The restore stops what was waiting to go out. The sweeps leave the rest alone (`apps/server/src/since-restore.ts`): they compare each record with its audit entries after the restore's own.
+  - **Due work:** an order already due stays quiet for the shift the restore fell in, or the one that ended last. A new lead, day or shift, or reopening it, tells people at once. The next shift tells them as usual.
+  - **PMs:** a PM already due gets its work order, with no event for making it. So its crew gets no "Assigned to you" or "Parts short", and no daily summary names it. No summary names an order made before the restore either.
+  - **Stock:** a part already below its minimum, or taken below it by one of those PM work orders, gets its alert record, with no notification until it recovers and falls again.
+- Approvals come back as they were: waiting, decided or ended. An export from before Hum could ask for approvals gets the same check as an upgrade, in the restore itself. Open work a rule applied to, and still matches, waits for approval before anyone can start it, and work already started carries on. The log of the process that restored says how many wait and names any whose history doesn't show enough. Unlike an upgrade, no summary is sent. Approvers find the work under Approvals.
+- Resume report schedules that were due at restore. Future and already-paused schedules keep their dates or pause reason.
+- Review pending late entries and agent proposals again. Hum cancels decisions still awaiting finalization, including those inside Undo time. A program's edit of its own comment can then be confirmed only within 15 minutes of the comment.
+- Hum skips the PM interval AI check or retry due at restore. No switch is needed. Future retries and later completed cycles follow the usual schedule.
+
+### What a restore changes
+
+Every other value in the restored database is the package's own, stamps and sync versions included. `now` is a time during the restore. A column under *Loaded* never reaches the database as the package had it. *Settled* runs after the remaining migrations, and *Added* writes whole rows. An older package also gets what those migrations add or fill in. `apps/server/test/restore-states.test.ts` and `restore-load.test.ts` fail when this table and the code differ.
+
+<!-- restore-changes -->
+| Step | Column | When | Becomes |
+| --- | --- | --- | --- |
+| Loaded | `login.password_hash`, `login.link_hash` | always; not in the package | null |
+| Loaded | `login.link_kind`, `login.link_expires_at`, `login.link_emailed_at` | always | null |
+| Loaded | `request.token_hash` | always; not in the package | the hash of the request's link under the new `sync_epoch.id` |
+| Loaded | `request.device_hash`, `request.ip_hash` | always; not in the package | random, each row its own |
+| Loaded | `agent_key.key_hash` | always; not in the package | random, each row its own |
+| Loaded | `site_mail_setting.password_ciphertext` | always; not in the package | null |
+| Loaded | `site_mail_setting.host`, `site_mail_setting.port`, `site_mail_setting.security`, `site_mail_setting.username`, `site_mail_setting.password_generation`, `site_mail_setting.from_name`, `site_mail_setting.from_address` | `username` is set | null |
+| Loaded | `site_mail_setting.deleted_at` | `username` is set and `deleted_at` is null | now |
+| Loaded | `site_ai_setting.secret`, `site_ai_setting.secret_last4` | always; not in the package | null |
+| Loaded | `site_ai_setting.mode` | `own_key` or `own_agent` | `off` |
+| Loaded | `site_ai_setting.resume_mode` | `mode` is `own_key` or `own_agent` | the package's `mode` |
+| Loaded | `site_ai_setting.slot_mode`, `site_ai_setting.profile_id`, `site_ai_setting.profile_label`, `site_ai_setting.secret_replaced_at` | `slot_mode` is `own_key` or `own_agent` | null |
+| Loaded | `audit_export.content` | always; not in the package | null |
+| Settled | `login.password_hash` | the chosen Admin's live login | the new password's hash |
+| Settled | `login.failures_cleared_at` | the chosen Admin's live login is locked | now |
+| Settled | `login.failures_cleared_reason` | the same | `new_password` |
+| Settled | `agent.read_only_at` | null, and the agent has a key that is neither revoked nor deleted | now |
+| Settled | `agent.read_only_by` | the same | the chosen Admin |
+| Settled | `agent_key.revoked_at` | null | now |
+| Settled | `agent_key.revoked_by` | `revoked_at` is null | the chosen Admin |
+| Settled | `hum_event.dispatched_at` | null | now |
+| Settled | `mail_delivery.outcome` | null, or `sent` | `not_sent`, or `failed` if it was `sent` |
+| Settled | `mail_delivery.failure_reason` | `outcome` is `sent` | `interrupted` |
+| Settled | `mail_delivery.may_have_left` | the same | true |
+| Settled | `audit_export.state` | `preparing` | `ready` |
+| Settled | `audit_export.finished_at` | `preparing`, and null | now |
+| Settled | `audit_export.expires_at` | `preparing`, or `ready` and still to expire | now, or the package's value if earlier |
+| Settled | `report_export.state` | `preparing` | `cancelled` |
+| Settled | `report_export.finished_at` | `state` is `preparing` | now |
+| Settled | `time_sheet_export.state` | `preparing` or `counting` | `failed` |
+| Settled | `time_sheet_export.finished_at` | the same | now |
+| Settled | `report_run.state` | `running` | `cancelled` |
+| Settled | `report_run.finished_at` | `state` is `running` | now |
+| Settled | `report_schedule.paused` | not deleted, and `next_run_at` is not after now | `person` |
+| Settled | `report_schedule.next_run_at` | the same | null |
+| Settled | `closeout_draft.state` | `drafting` | `failed` |
+| Settled | `closeout_draft.failed_reason` | `state` is `drafting` | `unreachable` |
+| Settled | `agent_proposal.pending`, `agent_proposal.decided_by`, `agent_proposal.decided_at`, `agent_proposal.decision`, `agent_proposal.decision_reason`, `agent_proposal.undo_until`, `agent_proposal.undo_held_until`, `agent_proposal.confirm_reached_at` | `pending` is set | null |
+| Settled | `sync_conflict.status` | `route` is `review_queue` and `undo_until` is set | `open` |
+| Settled | `sync_conflict.resolution`, `sync_conflict.resolved_value`, `sync_conflict.resolved_by`, `sync_conflict.resolved_at`, `sync_conflict.resolved_change_id`, `sync_conflict.reject_reason`, `sync_conflict.undo_until`, `sync_conflict.undo_held_until` | the same | null |
+| Settled | `pm_interval_look.cycle_index` | the PM's interval check is due | the PM's last completed cycle |
+| Settled | `pm_interval_look.retry_at` | the same | null |
+| Settled | `pm_interval_look.tries` | the same, and `cycle_index` was another cycle | 1 |
+| Settled | `pm_interval_look.looked_at` | the same, and `cycle_index` was another cycle | now |
+| Settled | `restore_off.kept` | an unsettled `agent`, `mail` or `ai` row for something this restore adds a row for | what this restore keeps for it |
+| Added | `pm_interval_look` | one for each PM whose check is due and that has no row | `tries` 1, `retry_at` null, `looked_at` now |
+| Added | `restore_off` | one for each agent with a key that is neither revoked nor deleted, open invitation, other person with a live login, no invitation and access that has not ended, mail setting with a username, and AI setting in use that had a key or token (`mode` = `slot_mode`, and `slot_mode` is `own_key` or `own_agent`, or `secret_replaced_at` is set). The package's rows go first when they are settled, `password`, or the chosen Admin's | `settled_at` null |
+| Added | `work_order_approval` | one for each open work order an approval rule applied to that nobody was ever asked about, and that hasn't started; only for work from before Hum could ask | `waiting`, asked by `system:approval-upgrade`, each with its own audit entry |
+| Added | `audit_entry` | one | `action` `restore`, `table_name` `restore_completion`, `sync_txid` 0 |
+| Added | `sync_era` | one | the last `sync_seq` given out |
+| Added | `restore_completion` | one; the package never holds this table | the receipt in step 5 |
+| Added | `sync_epoch` | one; the package never holds this table | a new `id`; `base_seq` as in step 5 |
+<!-- /restore-changes -->
+
+The other kinds left out of a package (above) come back empty, except `schema_migration`, which lists this server's migrations.
+
+This is a server library. The upload store is available. The isolated process, first-run screens and phone recovery are separate work.
+
+### For the owner process
+
+Claim the upload and record the job in one READ COMMITTED transaction. Give `checkRestore` a `claimedUploadSource(ownerPool, claimId)` with a separate connection available to read parts.
+
+In `beforeCommit(client)`, await `finishClaimedUpload(client, claimId)` and update the job outside `public`. Use that same owner connection and transaction. Replay, migration, validation, settlement, sequence repair, the password, audit entry and receipt are complete but uncommitted. Deleting the claimed upload, expiring other browsers’ uploads and updating the job commit or roll back with them. An ended claim must fail the restore. A throw rolls everything back. Do not change public records or structure, rotate the identity, end the transaction, send anything or wait on this transaction from another connection.
+
+- On success, show the record and file counts. On `busy`, clear competing writes and retry. On `not_clean`, stop. Fix migration, owner or grant refusals before retrying.
+- For `admin_not_eligible`, choose an eligible Admin again. For a reader refusal or `invalid_data`, check the package and inputs. Show safe reasons only.
+- Treat an abort as cancelled. For other throws, discard the connection and handle the infrastructure failure without exposing error details.
+- On `RestoreCommitUnknown` or restart, use `restoreCompleted` on a fresh idle owner connection with the same restore UUID. True means finished. Retry only after false. If the lookup fails, repeat the lookup.
+- After rollback, call `releaseClaimedUpload(ownerPool, claimId)` outside the transaction. It waits for the restore. On `released`, the browser can reclaim the same file for 24 hours. On `gone`, check the receipt. A newer claim can also make an older claim disappear.
 
 ## Limits and room
 

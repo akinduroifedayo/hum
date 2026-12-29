@@ -62,7 +62,10 @@ export function UndoImport({
     else if (undo.state === "unavailable") {
       setAsking(null);
       setNote(undo.before_restore ? "restored" : "unavailable");
-    } else onOpen(report);
+    } else {
+      setAsking(null);
+      onOpen(report);
+    }
   };
   const failed = (error: string, note: "lost" | "checkFailed") => {
     setNote(note);

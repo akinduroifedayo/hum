@@ -1,7 +1,7 @@
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
-@@ -100,6 +100,19 @@ NSString *const CUSTOM_SELECTOR = @"_CUSTOM_SELECTOR_";
+@@ -100,6 +100,26 @@ NSString *const CUSTOM_SELECTOR = @"_CUSTOM_SELECTOR_";
        }
      }
      [super buildMenuWithBuilder:builder];
@@ -16,6 +16,13 @@ diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
 +      }
 +      if ([self.suppressMenuItems containsObject:@"share"]) {
 +        [builder removeMenuForIdentifier:UIMenuShare];
++      }
++      // Learn has no name in suppressMenuItems, so it goes only when all three
++      // actions that take the selected words elsewhere are suppressed.
++      if ([self.suppressMenuItems containsObject:@"lookup"] &&
++          [self.suppressMenuItems containsObject:@"translate"] &&
++          [self.suppressMenuItems containsObject:@"share"]) {
++        [builder removeMenuForIdentifier:UIMenuLearn];
 +      }
 +    }
  }

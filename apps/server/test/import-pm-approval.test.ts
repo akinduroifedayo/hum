@@ -98,6 +98,9 @@ const member = (person: string, role: Role) =>
         })
       ).id,
   );
+/** The install an updated phone names on each change: Hum takes no other after a restore (#1487). */
+const installId = async (): Promise<string> =>
+  (await h.pool.query("SELECT id FROM sync_epoch")).rows[0].id;
 const personOf = (role: Role) => people.get(role)?.id ?? "";
 
 async function call(
@@ -548,6 +551,7 @@ for (const [how, arrive] of Object.entries(arrivals))
         changes: [
           {
             change_id: randomUUID(),
+            queued_install: await installId(),
             site_id: site,
             table,
             record_id,
@@ -1476,6 +1480,7 @@ it("nobody approves a replacement by a sync push, and one refused changes nothin
         changes: [
           {
             change_id: randomUUID(),
+            queued_install: await installId(),
             site_id: site,
             table: "document_version",
             record_id: next.id,
@@ -1708,11 +1713,12 @@ const rivals: Record<
   },
   "a sweep": { run: () => runPmSweep(h.appPool, clock), makes: true },
   "a reading from a phone": {
-    run: ({ meter }) =>
+    run: async ({ meter }) =>
       as("Technician", "POST", "/api/sync/push", {
         changes: [
           {
             change_id: randomUUID(),
+            queued_install: await installId(),
             site_id: site,
             table: "meter_reading",
             record_id: randomUUID(),

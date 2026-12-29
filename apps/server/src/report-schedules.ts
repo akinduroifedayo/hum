@@ -34,6 +34,7 @@ import {
   enqueueMail,
   lockSiteMail,
   type MailMessage,
+  REQUEUEABLE_MAIL,
   requeueFailedMail,
 } from "./mail-delivery.ts";
 import type { DueMail } from "./mail-dispatch.ts";
@@ -447,7 +448,8 @@ export function createReportSchedules({
       }
     >(
       `SELECT d.id, d.person_id, p.name, d.run_at, m.last_attempt_at, d.skipped,
-         coalesce(m.outcome = 'failed' AND ${MAY_STILL_SEND}, false) AS retryable,
+         $2 AND EXISTS (SELECT FROM (${REQUEUEABLE_MAIL}) f WHERE f.id = m.id)
+           AND ${MAY_STILL_SEND} AS retryable,
          CASE WHEN m.outcome = 'delivered' THEN 'delivered'
               WHEN m.outcome IN ('failed', 'not_sent') THEN 'failed'
               WHEN m.outcome = 'sent' OR q.next_attempt_at IS NOT NULL THEN 'waiting'
@@ -460,7 +462,7 @@ export function createReportSchedules({
        LEFT JOIN mail_queue q ON q.delivery_id = d.id
        WHERE d.schedule_id = $1 AND d.created_at >= now() - interval '90 days'
        ORDER BY d.run_at DESC, lower(p.name), d.id LIMIT 500`,
-      [schedule],
+      [schedule, mail !== null],
     );
     const found: ReportDeliveries = {
       delivered: [],

@@ -297,7 +297,6 @@ export function RequestLinksPage({
       onAssetTypes={guarded(nav.onAssetTypes) ?? nav.onAssetTypes}
       onPeople={guarded(nav.onPeople)}
       onAudit={guarded(nav.onAudit)}
-      onFullExport={guarded(nav.onFullExport)}
       onAi={guarded(nav.onAi)}
       onPriority={guarded(nav.onPriority)}
       onHoldReasons={guarded(nav.onHoldReasons)}

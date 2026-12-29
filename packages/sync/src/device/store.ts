@@ -804,6 +804,10 @@ export class DeviceStore {
         change.site_id,
         { change_id: changeId },
         {},
+        {
+          before_restore: change.before_restore,
+          queued_install: change.queued_install ?? null,
+        },
       );
     });
   }
@@ -828,6 +832,8 @@ export class DeviceStore {
           resent,
           {},
           {
+            before_restore: change.before_restore,
+            queued_install: change.queued_install ?? null,
             resends: changeId,
             on_the_spot: change.on_the_spot,
             nameplate:
@@ -856,7 +862,12 @@ export class DeviceStore {
             ] ?? 0,
           ]),
         ),
-        { resends: changeId, reason: change.reason },
+        {
+          before_restore: change.before_restore,
+          queued_install: change.queued_install ?? null,
+          resends: changeId,
+          reason: change.reason,
+        },
       );
     });
   }
@@ -942,7 +953,7 @@ export class DeviceStore {
     );
   }
 
-  /** Install of the visible site copy, also used to scope offline moves. */
+  /** Install of the visible site copy, also used to scope offline moves and starts. */
   siteOrigin(siteId: string): string | undefined {
     return this.db.get<{ value: string }>(
       "SELECT value FROM sync_meta WHERE key = ?",
@@ -1562,6 +1573,10 @@ export class DeviceStore {
     return this.db.all<MediaFileRow>(
       `SELECT f.* FROM media_file f
          WHERE f.state = 'sending'
+           AND NOT EXISTS (SELECT 1 FROM server_record r
+                           WHERE r.table_name = 'media' AND r.id = f.media_id
+                             AND (json_extract(r.row, '$.deleted_at') IS NOT NULL
+                                  OR json_extract(r.row, '$.purged_at') IS NOT NULL))
            AND (EXISTS (SELECT 1 FROM server_record r
                         WHERE r.table_name = 'media' AND r.id = f.media_id)
                 OR EXISTS (SELECT 1 FROM outbox o
@@ -1607,6 +1622,30 @@ export class DeviceStore {
       [answer.received, answer.verified ? 1 : 0, mediaId],
     );
     if (answer.verified) this.pruneReceivedRequestCopies();
+  }
+
+  /**
+   * Saves where each local file is now. `locate` gives a file's new path once
+   * it has found the file there, or null to leave it. A file an upload couldn't
+   * find at its old path waits to upload again.
+   */
+  relocateMedia(locate: (path: string) => string | null): void {
+    this.db.transaction(() => {
+      for (const { media_id, path } of this.db.all<{
+        media_id: string;
+        path: string;
+      }>("SELECT media_id, path FROM media_file WHERE path <> ''")) {
+        const found = locate(path);
+        if (found === null) continue;
+        this.db.run(
+          `UPDATE media_file SET path = ?,
+             state = CASE WHEN failure = 'file_missing' THEN 'sending' ELSE state END,
+             failure = NULLIF(failure, 'file_missing')
+           WHERE media_id = ?`,
+          [found, media_id],
+        );
+      }
+    });
   }
 
   /** Files Hum verified whose copy is still on this device (#282). */
@@ -1967,6 +2006,65 @@ export class DeviceStore {
     });
   }
 
+  /** A new server copy invalidates even company-wide rows and higher versions.
+   * Keep the queue and files, including their original ids and access stamps. */
+  beginSession(identity: string): void {
+    this.db.transaction(() => {
+      const prior = this.db.get<{ value: string }>(
+        "SELECT value FROM sync_meta WHERE key = 'identity'",
+      );
+      if (prior?.value === identity) return;
+      this.db.run(
+        "INSERT OR REPLACE INTO sync_meta (key,value) VALUES ('identity',?)",
+        [identity],
+      );
+      if (!prior) {
+        // Upgrade from a phone without an identity. A still-valid cursor
+        // proves continuity without turning ordinary edits into conflicts.
+        if (this.db.get("SELECT 1 FROM sync_cursor LIMIT 1")) {
+          this.db.run(
+            "INSERT OR IGNORE INTO sync_meta (key,value) VALUES ('restore_pending','check')",
+          );
+          return;
+        }
+        if (
+          !this.db.get(
+            "SELECT 1 FROM server_record UNION ALL SELECT 1 FROM outbox LIMIT 1",
+          )
+        )
+          return;
+      }
+      this.resetForRestore();
+    });
+  }
+
+  private resetForRestore(): void {
+    this.db.exec(`DELETE FROM sync_cursor;
+        DELETE FROM sync_meta WHERE key LIKE 'move:%' OR key LIKE 'install:%' OR key LIKE 'pm-page:%';
+        DELETE FROM redownload_record;
+        DELETE FROM sync_redownload;
+        DELETE FROM server_record;
+        DELETE FROM stock_count_copy;
+        DELETE FROM assigned_bin_count_copy;
+        UPDATE outbox SET state = 'queued', receipt = NULL
+          WHERE table_name = 'media' AND state = 'sent'
+            AND json_extract(change, '$.op') = 'create'
+            AND json_extract(receipt, '$.outcome') IN ('applied','merged','late')
+            AND record_id IN (SELECT media_id FROM media_file WHERE state = 'sending');
+        DELETE FROM sync_meta WHERE key = 'close_out_drafting';
+        DELETE FROM outbox WHERE state = 'sent' AND json_extract(receipt, '$.outcome') <> 'refused';
+        UPDATE outbox SET change = json_set(change, '$.before_restore', json('true'));
+        UPDATE media_file SET acked = 0 WHERE state = 'sending';
+        DELETE FROM media_file WHERE state = 'verified' AND path = '';
+        INSERT OR REPLACE INTO sync_meta (key,value) VALUES ('restore_pending','download');`);
+  }
+
+  restorePending(): boolean {
+    return !!this.db.get(
+      "SELECT 1 FROM sync_meta WHERE key = 'restore_pending'",
+    );
+  }
+
   cursors(): Record<string, string> {
     return Object.fromEntries(
       this.db
@@ -1985,6 +2083,14 @@ export class DeviceStore {
    */
   startRedownload(siteId: string): void {
     this.db.transaction(() => {
+      if (
+        this.db.get(
+          "SELECT 1 FROM sync_meta WHERE key = 'restore_pending' AND value = 'check'",
+        )
+      ) {
+        this.resetForRestore();
+        return;
+      }
       this.db.run("DELETE FROM sync_meta WHERE key=?", [`pm-page:${siteId}`]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [siteId]);
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [siteId]);
@@ -2129,11 +2235,18 @@ export class DeviceStore {
           [page.site_id, page.cursor],
         );
         // A partial redownload still shows the old copy, including its origin.
-        if (into === "server_record" || !page.more)
+        if (into === "server_record" || !page.more) {
           this.db.run(
             "INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)",
             [`move:${page.site_id}`, response.install_id ?? page.cursor],
           );
+          // Keep this separate from the legacy move cursor. Only an actual
+          // install ID can identify the copy displayed at enqueue time.
+          this.db.run(
+            "INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)",
+            [`install:${page.site_id}`, response.install_id ?? ""],
+          );
+        }
         if (into === "redownload_record" && !page.more)
           this.finishRedownload(page.site_id);
       }
@@ -2151,17 +2264,22 @@ export class DeviceStore {
              )
          )`,
       );
+      if (this.restorePending() && !response.pages.some((page) => page.more))
+        this.db.run("DELETE FROM sync_meta WHERE key = 'restore_pending'");
       this.reconcilePulledRequestCopies();
       this.db.run(
         `UPDATE request_copy SET refusal = 'no_access' WHERE awaiting_receipt = 1
          AND refusal IS NULL AND site_id NOT IN (SELECT value FROM json_each(?))`,
         [JSON.stringify(response.sites)],
       );
+      // A fresh download can bring the PM's row on a later page.
       this.db.run(
         `DELETE FROM pm_status_pending AS s WHERE NOT EXISTS (
           SELECT 1 FROM sync_meta WHERE key = 'move:' || s.site_id AND value = s.install_id
-        ) OR NOT EXISTS (
-          SELECT 1 FROM server_record r WHERE r.table_name = 'pm' AND r.site_id = s.site_id AND r.id = s.id
+        ) OR (
+          NOT EXISTS (SELECT 1 FROM sync_meta WHERE key = 'restore_pending') AND NOT EXISTS (
+            SELECT 1 FROM server_record r WHERE r.table_name = 'pm' AND r.site_id = s.site_id AND r.id = s.id
+          )
         )`,
       );
       // A completed restore changes the visible site's origin. Partial
@@ -2244,6 +2362,16 @@ export class DeviceStore {
       )
     )
       return true;
+    // Until the bytes verify a restore may still need the original create.
+    if (
+      change.table === "media" &&
+      change.op === "create" &&
+      this.db.get(
+        "SELECT 1 FROM media_file WHERE media_id = ? AND state = 'sending'",
+        [change.record_id],
+      )
+    )
+      return false;
     if (change.table === "media" && receipt?.outcome === "late") {
       const review = this.serverRecord("sync_conflict", receipt.review_id);
       const resolution = review?.row.resolution;
@@ -2361,8 +2489,9 @@ export class DeviceStore {
       ]);
       this.saveStockCountCopy(site_id, null);
       this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
-      this.db.run("DELETE FROM sync_meta WHERE key IN (?,?)", [
+      this.db.run("DELETE FROM sync_meta WHERE key IN (?, ?, ?)", [
         `move:${site_id}`,
+        `install:${site_id}`,
         `pm-page:${site_id}`,
       ]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
@@ -2401,6 +2530,8 @@ export class DeviceStore {
     fields: Record<string, Json>,
     base: Record<string, number>,
     {
+      before_restore,
+      queued_install,
       resends,
       nameplate,
       on_the_spot,
@@ -2410,17 +2541,32 @@ export class DeviceStore {
       made_offline = this.isOffline?.(),
     }: Pick<
       Change,
-      "resends" | "nameplate" | "on_the_spot" | "reason" | "made_offline"
+      | "before_restore"
+      | "queued_install"
+      | "resends"
+      | "nameplate"
+      | "on_the_spot"
+      | "reason"
+      | "made_offline"
     > & {
       linkedWorkOrderId?: string | undefined;
       made_at?: string;
     } = {},
   ): string {
+    const install = this.db.get<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = ?",
+      [`install:${siteId}`],
+    )?.value;
     const origin =
-      table === "asset" && op === "command" && fields.kind === "move"
+      op === "command" &&
+      ((table === "asset" && fields.kind === "move") ||
+        (table === "work_order" && fields.kind === "start"))
         ? this.siteOrigin(siteId)
         : undefined;
     const change: Change = {
+      // Corrections can carry untouched fields with their original bases.
+      queued_install:
+        queued_install === undefined ? install || null : queued_install,
       ...(origin && { move_origin: origin }),
       change_id: this.newId(),
       table,
@@ -2431,6 +2577,7 @@ export class DeviceStore {
       base,
       made_at,
       ...(made_offline === undefined ? {} : { made_offline }),
+      ...(before_restore ? { before_restore } : {}),
       ...(resends ? { resends } : {}),
       ...(nameplate ? { nameplate } : {}),
       ...(on_the_spot ? { on_the_spot } : {}),

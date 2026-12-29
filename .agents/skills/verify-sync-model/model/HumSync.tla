@@ -20,6 +20,7 @@ CONSTANTS
 
 \* e1 and k1 are on phone d1, e2 and k2 on phone d2. An e is a record edit; a k is a choice on one clash.
 Changes == CASE Instance = "phones" -> {"e1", "e2"}  \* two phones through faults and restarts
+             [] Instance = "restore" -> {"e1"}      \* one phone returning to an export
              [] Instance = "document_note" -> {"e1"}  \* a queued Needs update note on one phone
              [] Instance = "access" -> {"e1", "k1"}  \* access ends and is restored, roles change
              [] Instance = "clash"  -> {"k1", "k2"}  \* two phones choose on one clash
@@ -39,6 +40,8 @@ Drawn == Instance = "chart"
 Range(s) == {s[i] : i \in 1..Len(s)}
 
 VARIABLES
+  legacy,     \* a phone without an enqueue install, after a restore
+  downloading, \* the restored copy still needs a complete initial pull
   gen,        \* person.access_generation
   ended,      \* person.access_ended_at is set
   session,    \* each phone's auth_session: "live" or "ended"
@@ -54,7 +57,7 @@ VARIABLES
   signedIn,   \* the phone holds a session and its store is open
   meta,       \* sync_meta access: the generation the phone last pulled
   outbox,     \* the phone's outbox, in save order
-  st,         \* outbox state per change: "none", "saved", "queued", "uploading", "sent"
+  st,         \* outbox state per change: "none", "saved", "queued", "uploading", "sent", "local_refusal"
   rcpt,       \* the receipt the phone holds per change
   stamp,      \* Change.access, stamped when the change was saved
   sending,    \* DeviceStore.sending: changes out in an unanswered try
@@ -75,9 +78,11 @@ hum == <<gen, ended, session, role, resolvedBy, queuedAtEnd, gi>>
 rec == <<stored, storedBy, applied, appliedAs, review, storedWhileEnded, discarded>>
 net == <<reqs, pushes>>
 phone == <<signedIn, meta, outbox, st, rcpt, stamp, sending, answering, heard, phase, waitReq, pulled>>
-vars == <<hum, rec, net, phone>>
+vars == <<legacy, downloading, hum, rec, net, phone>>
 
 Init ==
+  /\ downloading = (Instance = "restore")
+  /\ legacy \in IF downloading THEN BOOLEAN ELSE {FALSE}
   /\ gen = 0 /\ ended = FALSE /\ session = [d \in Devices |-> "live"]
   /\ role = "edit" /\ resolvedBy = "none" /\ queuedAtEnd = {}
   /\ stored = [c \in Changes |-> "none"] /\ storedBy = [c \in Changes |-> "none"]
@@ -85,9 +90,12 @@ Init ==
   /\ review = [c \in Changes |-> "none"] /\ storedWhileEnded = FALSE
   /\ discarded = [c \in Changes |-> FALSE]
   /\ reqs = <<>> /\ pushes = 0
-  /\ signedIn = [d \in Devices |-> TRUE] /\ meta = [d \in Devices |-> 0]
-  /\ outbox = [d \in Devices |-> <<>>] /\ st = [c \in Changes |-> "none"]
-  /\ rcpt = [c \in Changes |-> "none"] /\ stamp = [c \in Changes |-> 0]
+  /\ signedIn = [d \in Devices |-> Instance # "restore"] /\ meta = [d \in Devices |-> 0]
+  /\ outbox = [d \in Devices |-> IF downloading THEN <<"e1">> ELSE <<>>]
+  \* A refusal made after the export survives only on the phone.
+  /\ st \in [Changes -> IF downloading THEN {"queued", "local_refusal"} ELSE {"none"}]
+  /\ rcpt = [c \in Changes |-> IF st[c] = "local_refusal" THEN "refused" ELSE "none"]
+  /\ stamp = [c \in Changes |-> 0]
   /\ sending = [d \in Devices |-> {}] /\ answering = [d \in Devices |-> TRUE]
   /\ heard = [d \in Devices |-> FALSE] /\ phase = [d \in Devices |-> "idle"]
   /\ waitReq = [d \in Devices |-> 0] /\ pulled = [c \in Changes |-> FALSE]
@@ -187,6 +195,7 @@ HumDiscardsRefusal(c) ==
   LET d == Owner(c) IN
   /\ c \in Edits /\ rcpt[c] = "refused" /\ ~discarded[c]
   /\ signedIn[d] /\ ~AccessGone(d) /\ MayDiscard
+  /\ (stored[c] = "refused" \/ (st[c] = "local_refusal" /\ Mutant # "requires_server_refusal"))
   /\ discarded' = [discarded EXCEPT ![c] = TRUE]
   /\ storedWhileEnded' = (storedWhileEnded \/ ended \/ session[d] # "live")
   /\ IF Mutant = "discard_applies_edit" THEN Write(c) ELSE UNCHANGED <<applied, appliedAs>>
@@ -299,7 +308,7 @@ AdminChangesRole ==
 (* --- The phone: DeviceStore, SyncEngine and the sync lane --- *)
 
 Unsent(d) ==
-  LET Test(c) == st[c] # "sent" /\ c \notin sending[d] IN SelectSeq(outbox[d], Test)
+  LET Test(c) == st[c] \notin {"sent", "local_refusal"} /\ c \notin sending[d] IN SelectSeq(outbox[d], Test)
 
 \* DeviceStore.open: requeueInterruptedUploads; `sending` lives in memory.
 Reopen(d) ==
@@ -329,7 +338,7 @@ LaneStarts == \E d \in Devices :
   /\ Drawn => \/ Len(Unsent(d)) > 0 /\ pushes < MaxPushes
               \/ meta[d] # gen
               \/ \E c \in Changes : rcpt[c] = "applied" /\ ~pulled[c]
-  /\ phase' = [phase EXCEPT ![d] = "push"]
+  /\ phase' = [phase EXCEPT ![d] = IF downloading /\ Mutant # "push_first" THEN "pull" ELSE "push"]
   /\ heard' = [heard EXCEPT ![d] = FALSE]
   /\ UNCHANGED <<hum, rec, net, signedIn, meta, outbox, st, rcpt, stamp, sending, answering, waitReq, pulled>>
 
@@ -342,7 +351,8 @@ LaneSendsBatch == \E d \in Devices :
   /\ phase[d] = "push" /\ Len(b) > 0 /\ pushes < MaxPushes
   /\ st' = [c \in Changes |-> IF c \in Range(b) /\ st[c] \in shown THEN "uploading" ELSE st[c]]
   /\ sending' = [sending EXCEPT ![d] = @ \cup Range(b)]
-  /\ reqs' = Append(reqs, [dev |-> d, batch |-> b, i |-> 1, st |-> "working",
+  /\ reqs' = Append(reqs, [dev |-> d, batch |-> b, i |-> 1, old |-> legacy,
+                           st |-> IF legacy /\ Mutant # "admit_legacy" THEN "upgrade" ELSE "working",
                            fromSaved |-> {c \in Range(b) : st[c] = "saved"}])
   /\ pushes' = pushes + 1
   /\ waitReq' = [waitReq EXCEPT ![d] = Len(reqs) + 1]
@@ -415,7 +425,7 @@ PullGetsNoAnswer == \E d \in Devices :
 AppRestarts == \E d \in Devices :
   /\ ~Drawn
   /\ signedIn[d]
-  /\ phase[d] = "wait" \/ \E c \in Changes : Owner(c) = d /\ st[c] = "uploading"
+  /\ phase[d] = "wait" \/ (downloading /\ phase[d] = "pull") \/ \E c \in Changes : Owner(c) = d /\ st[c] = "uploading"
   /\ Reopen(d)
   /\ UNCHANGED <<hum, rec, net, signedIn, meta, outbox, rcpt, stamp, answering, pulled>>
 
@@ -428,10 +438,10 @@ YouSignIn == \E d \in Devices :
   /\ stamp' = IF Mutant = "restamp_note" THEN [c \in Changes |-> gen] ELSE stamp
   /\ UNCHANGED <<gen, ended, role, resolvedBy, queuedAtEnd, gi, rec, net, meta, outbox, rcpt, answering, pulled>>
 
-Next ==
+NormalStep ==
   \/ YouSave \/ SavedTimerFires \/ LaneStarts \/ LaneSendsBatch \/ LaneEndsPush
   \/ PushAnswered \/ PushSignedOut \/ PushGetsNoAnswer
-  \/ LanePulls \/ PullSignedOut \/ PullGetsNoAnswer \/ AppRestarts \/ YouSignIn
+  \/ PullSignedOut \/ PullGetsNoAnswer \/ AppRestarts \/ YouSignIn
   \/ HumSignsOutPush \/ HumReplaysReceipt \/ HumRollsBackDuplicate \/ HumAppliesEdit \/ HumRefusesEdit
   \/ HumQueuesLateEntry \/ HumSettlesClash \/ HumRefusesSettledFirst \/ HumAnswersPush
   \/ \E c \in Changes : HumDiscardsRefusal(c)
@@ -439,6 +449,26 @@ Next ==
   \/ HumFinalizesAccept \/ HumReopensEntry \/ HumFinalizesReject
   \/ AdminEndsAccess \/ AdminRestoresAccess \/ AdminChangesRole
   \/ HumKeepsForReview \/ PhoneKeepsReviewReceipt
+
+\* The complete download commits before the next push. A timeout or
+\* restart leaves the durable marker alone. Collapse page boundaries.
+Next ==
+  \/ NormalStep /\ UNCHANGED <<legacy, downloading>>
+  \/ LanePulls /\ downloading' = FALSE /\ UNCHANGED legacy
+  \* App update preserves the store, including an unanswered batch.
+  \/ legacy /\ phase["d1"] = "idle" /\ legacy' = FALSE
+     /\ UNCHANGED <<downloading, hum, rec, net, phone>>
+
+\* A legacy request never reaches pushOne, even after a full redownload.
+LegacyCannotWrite == \A r \in 1..Len(reqs) : reqs[r].old => reqs[r].i = 1
+NeverUpdatedAndRetried ==
+  ~(Instance = "restore" /\ Len(reqs) = 2 /\ reqs[1].st = "upgrade"
+    /\ ~reqs[2].old /\ rcpt["e1"] = "applied")
+
+DownloadBeforePush == downloading => pushes = 0
+NeverDiscardedLocalRefusal ==
+  ~(Instance = "restore" /\ ~downloading /\ stored["e1"] = "none" /\ discarded["e1"])
+NeverResentAfterDownload == ~(Instance = "restore" /\ ~downloading /\ rcpt["e1"] = "applied")
 
 Spec == Init /\ [][Next]_vars
 

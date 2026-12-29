@@ -1,9 +1,11 @@
 import {
   type AddPersonRequest,
+  type NotInvitedPerson,
   type PeopleAndAgentsView,
   type PeopleError,
   type PersonDetail,
   type PersonWithLink,
+  parseImportedPeople,
   parsePeopleAndAgentsView,
   parsePeopleError,
   parsePersonDetail,
@@ -16,9 +18,24 @@ import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 
 export type PeopleAnswer<T> = Answer<T, PeopleError>;
 
+export type PeopleList = PeopleAndAgentsView & {
+  not_invited: NotInvitedPerson[];
+};
+
+export function parsePeopleList(body: unknown): PeopleList {
+  const view = parsePeopleAndAgentsView(body);
+  const accounts = new Set(view.people.map((person) => person.id));
+  return {
+    ...view,
+    not_invited: parseImportedPeople(body).filter(
+      (row) => !accounts.has(row.id),
+    ),
+  };
+}
+
 export interface PeopleApi {
   /** The people at the site, and the agents beside them (#552). */
-  list(siteId: string): Promise<PeopleAnswer<PeopleAndAgentsView>>;
+  list(siteId: string): Promise<PeopleAnswer<PeopleList>>;
   detail(id: string): Promise<PeopleAnswer<PersonDetail>>;
   /**
    * Adding, a new link and a restore name the site the Admin is acting in,
@@ -73,9 +90,9 @@ export function peopleApi(
   return {
     list: (siteId) =>
       call(
-        `/api/people?site=${encodeURIComponent(siteId)}`,
+        `/api/people${at(siteId)}&include=not_invited`,
         { method: "GET", secret: true, token },
-        parsePeopleAndAgentsView,
+        parsePeopleList,
       ),
     detail: (id) =>
       call(person(id), { method: "GET", secret: true, token }, (body) =>

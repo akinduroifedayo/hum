@@ -1327,6 +1327,64 @@ describe("approval receipts on SQLite", () => {
     store.close();
   });
 
+  it("drops another install's holds and receipts when a session finds a restore (#1487)", () => {
+    const server = hum();
+    const store = DeviceStore.open(nodeSqliteDriver(":memory:"));
+    store.beginSession("first");
+    pullPm(store, server.pm);
+    const finish = store.beginPmApproval(SITE, PM, "epoch", 1, {
+      document: "d-1",
+      id: "v-2",
+    });
+    assert.ok(finish);
+    store.beginSession("second");
+    pullPm(store, server.pm, "restored");
+    assert.equal(store.pendingPmStatuses().length, 0);
+    assert.equal(
+      finish({
+        site_id: SITE,
+        id: PM,
+        install_id: "epoch",
+        version: 99,
+        switched_off: true,
+      }),
+      false,
+    );
+    assert.equal(store.pmStatuses(SITE).size, 0);
+    assert.equal(store.restorePending(), false);
+    store.close();
+  });
+
+  it("keeps an unanswered approval's hold while the same install downloads again page by page (#1487)", () => {
+    const server = hum();
+    const store = DeviceStore.open(nodeSqliteDriver(":memory:"));
+    pullPm(store, server.pm);
+    const finish = store.beginPmApproval(SITE, PM, "epoch", 1, {
+      document: "d-1",
+      id: "v-2",
+    });
+    assert.ok(finish);
+    finish("ambiguous");
+    // The first session after an app update keeps no earlier identity, then a cursor Hum refuses.
+    store.beginSession("first");
+    assert.equal(store.restorePending(), true);
+    store.startRedownload(SITE);
+    store.applyPull(
+      {
+        sites: [SITE],
+        install_id: "epoch",
+        pages: [{ site_id: SITE, cursor: "1", more: true, rows: [] }],
+      },
+      store.readablePmStatuses(),
+    );
+    assert.equal(store.restorePending(), true);
+    assert.equal(store.pendingPmStatuses()[0]?.file, "v-2");
+    pullPm(store, server.pm, "epoch", store.readablePmStatuses());
+    assert.equal(store.restorePending(), false);
+    assert.equal(pmNodesOf(store, SITE)[0]?.retryApproval, "v-2");
+    store.close();
+  });
+
   it("uses the current On receipt when a retry follows a manual enable", async () => {
     const server = hum();
     const device = phone(server);

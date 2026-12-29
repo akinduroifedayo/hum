@@ -1,5 +1,6 @@
 import type { PersonDetail } from "@hum/session";
 import * as session from "@hum/session";
+import { newPeopleMemory } from "../src/people/model.ts";
 import { discard } from "../src/sites/copy.ts";
 import { editSiteForm, newSiteForm } from "../src/sites/form.ts";
 import type { FormCase, Screen } from "./form-exits-1363.ts";
@@ -502,7 +503,7 @@ export const forms: Record<string, FormCase> = {
       organisation: "Northfield Foods",
       api: { ...people, changeRoles: never },
       live: true,
-      memory: { people: new Map(), mail: null },
+      memory: newPeopleMemory(),
       ...told,
     }),
     start: tap("Dallas Plant 02, Planner"),
