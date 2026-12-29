@@ -46,14 +46,26 @@ const units =
   /\b(?:units?|u ?o ?m|seconds?|minutes?|hours?|hrs?|mins?|days?|weeks?|months?|years?)\b/;
 
 function unsupported(header: string): boolean {
-  const words = plain(header)
-    .replace(/\p{Ll}(?=\p{Lu})|\p{Lu}(?=\p{Lu}\p{Ll})/gu, "$& ")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-  if (/^(?:unit cost|unit price|stock unit|estimated hours)$/.test(words))
+  // Keep both spellings as in import-ai-outputs. Here every sign separates
+  // words, and a case boundary can split a complete word like "CAdence".
+  const source = plain(header);
+  const apart = source.replace(
+    /\p{Ll}(?=\p{Lu})|\p{Lu}(?=\p{Lu}\p{Ll})/gu,
+    "$& ",
+  );
+  const spellings = [source, apart].map((text) =>
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim(),
+  );
+  if (
+    spellings.some((words) =>
+      /^(?:unit cost|unit price|stock unit|estimated hours)$/.test(words),
+    )
+  )
     return false;
-  return cadence.test(words) || units.test(words);
+  return spellings.some((words) => cadence.test(words) || units.test(words));
 }
 
 /** Check the original table, including unsent columns and rows outside the
