@@ -140,11 +140,12 @@ Use an asset file of more than 20 rows with an `ID` and a `Name` column. Past ro
 
 1. Choose the file, confirm Assets, then answer the columns. Verify that no asset name or number is in the request body. Verify that the questions then go on to `Name contains “pump” means Pump`, the motor rule and the hierarchy, with Import off until each has an answer.
 2. Confirm pump. For motor choose Edit, change the words or the type, and confirm. Choose Undo and verify that the question is back. Verify that `PMP-205` then asks for one type, and that Import stays off until it has one.
-3. On the hierarchy, verify each asset under its parent. Choose Edit, give one asset No parent, and confirm.
+3. On the hierarchy, verify each asset under its parent. Choose Edit, give one asset No parent, and confirm. With every asset given No parent, the Audit trail says the hierarchy was rejected, with the number of assets it was proposed for.
 4. Import. Verify the types on rows past the 20th, the hierarchy, and that each default PM is Switched off. In the Audit trail verify `Asset type rule` and `Hierarchy` entries that name no asset.
 5. Undo the import. Verify that the assets and their untouched default PMs are gone and the proposal entries stay. Import again, edit one default PM, and verify that it blocks Undo.
 6. Use a parts file whose Unit column holds `PCS` and `EA`, with the stand-in answering `f1s1c2` and each value `unit:each`. Verify that the unit is asked with `Each` filled in and marked AI, and that Reject leaves the choice to you. In a PM file match a `Frequency` column that holds `Weekly` and `Monthly` to Interval (days) yourself. Verify that 7 may be proposed for Weekly, and that Monthly has nothing.
-7. Turn import matching off. In the panel on Whole import set a type rule and the hierarchy by hand. Verify that neither is needed to import, and that no proposal entry is saved.
+7. Add a last row whose Name is `Remove power` and choose the file again. Verify that Hum asks no type rule and no hierarchy, that both can still be set by hand on Whole import, that the asset comes in as `Remove power`, and that the Audit trail has no `Asset type rule` or `Hierarchy` entry for the import.
+8. Turn import matching off. In the panel on Whole import set a type rule and the hierarchy by hand. Verify that neither is needed to import, and that no proposal entry is saved.
 
 ### By HTTP
 

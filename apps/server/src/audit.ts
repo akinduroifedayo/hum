@@ -2185,7 +2185,7 @@ function importProposalWords(about: unknown, value: unknown): string | null {
     return [
       importPlace(column),
       ...(changed
-        ? [t("server.audit.importProposal.changed", { count: changed })]
+        ? [t("server.audit.importProposal.answered", { count: changed })]
         : []),
     ].join(" · ");
   }

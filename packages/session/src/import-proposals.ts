@@ -135,6 +135,8 @@ export interface ImportProposalColumn {
   values: ImportProposedValue[];
   /** Why Hum kept it from the AI. A person maps it. */
   manual: "procedure" | "unreadable" | null;
+  /** One of its cells holds an instruction, so nothing proposed uses it (Import rule 25). */
+  held?: true;
 }
 
 export interface ImportProposalSheet {
@@ -362,6 +364,7 @@ function sheetOf(value: unknown): ImportProposedSheet {
                 column.manual,
                 "column.manual",
               ),
+        ...(column.held === true && { held: true as const }),
       };
     }),
   };

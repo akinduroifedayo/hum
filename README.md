@@ -530,11 +530,13 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
 
   | Target | Value | What Hum does with it |
   |---|---|---|
-  | `word:pump`, a word in `data.words` | `asset_type:02`, a number in `data.types` | Proposes the rule `Name contains "pump" means Pump`, when an asset's name in the files holds the word. Hum checks every row itself |
+  | `word:pump`, a word in `data.words` | `asset_type:02`, a number in `data.types` | Proposes the rule `Name contains "pump" means Pump`, when a name in the files holds the word. No name is sent, so the answer can't rest on one: Hum looks for the word itself and drops a rule no cell bears out |
   | `f1s1c3v2`, the second of the `values` sent for that column | One of `data.answers` | Proposes what that word means, once a person has given the column a field the answer is about |
-  | `f1s1:parents` | The id of a column of that sheet, such as `f1s1c1` | Proposes the hierarchy those names or numbers show, such as `PMP-204-MTR` under `PMP-204`. Hum finds every parent itself |
+  | `f1s1:parents` | The id of a column of that sheet, such as `f1s1c1` | Proposes the hierarchy those names or numbers show, such as `PMP-204-MTR` under `PMP-204`. Hum finds every parent itself, and drops the proposal when the column shows none |
 
   Hum holds its own list of what each word can mean and refuses any other answer. `pcs` can be `unit:each`, `weekly` can be `days:7`, and `monthly` has no answer, because Hum counts whole days. A value that was sent as `[masked]` has no answer either. A person confirms, edits or rejects each rule, each column's values and each sheet's hierarchy.
+
+  None of the three may use a column that holds an instruction in any of its rows, past the sample too. That covers a column of names with one cell such as `Remove power` or `Shut the valve`, though its heading may still be sent. For values it is the column itself, for a type rule the assets' names, and for the hierarchy its column and those of the assets' names, numbers, parents and locations. Hum checks a fresh answer, a stored one and what the audit trail records the same way. A person still maps such a column, and sets types and the hierarchy by hand. Every cell comes in word for word. An order that could be a name, such as `Stop pump`, isn't recognised.
 
   Hum shows a proposal for a column's field only when it can check every filled cell of that column, in every row and not only the sample, as the import itself would read it:
 
@@ -869,7 +871,7 @@ A sheet takes one of `kinds`, `skip` and `matches`. Any other key is refused: th
 }
 ```
 
-`files` always has every sheet sent, so a person can go on by hand without another call. `kinds` and each `proposal` are `needs_a_look` with `values` and `reason`, or `cant_place`, or `null` when Hum didn't ask. `split` is `{ "group": "needs_a_look", "column", "choices", "blank", "reason": "kind_words" }`. `system` is `{ "name", "reason" }`, or `null`. A column's `values` says what its listed words mean, each `{ "group": "needs_a_look", "field", "from", "to", "reason" }` with `from` the cells as the file writes them; each holds only once the person gives the column that `field`. A sheet's `parents` is `{ "group": "needs_a_look", "column", "reason" }` or `null`. `types` has the rules for asset types, each `{ "group": "needs_a_look", "contains", "type": { "id", "name" }, "reason" }`, and only for a starter type that still has Hum's name, isn't archived and needs no detail. Nothing is ever chosen for the person, and nothing says Hum is sure.
+`files` always has every sheet sent, so a person can go on by hand without another call. `kinds` and each `proposal` are `needs_a_look` with `values` and `reason`, or `cant_place`, or `null` when Hum didn't ask. `split` is `{ "group": "needs_a_look", "column", "choices", "blank", "reason": "kind_words" }`. `system` is `{ "name", "reason" }`, or `null`. A column's `values` says what its listed words mean, each `{ "group": "needs_a_look", "field", "from", "to", "reason" }` with `from` the cells as the file writes them; each holds only once the person gives the column that `field`. A column has `"held": true` when one of its cells holds an instruction, so nothing proposed uses it. A sheet's `parents` is `{ "group": "needs_a_look", "column", "reason" }` or `null`. `types` has the rules for asset types, each `{ "group": "needs_a_look", "contains", "type": { "id", "name" }, "reason" }`, and only for a starter type that still has Hum's name, isn't archived and needs no detail. Nothing is ever chosen for the person, and nothing says Hum is sure.
 
 Each `reason` except a split's is the AI's own words, at most 500 characters on one line. A screen shows it as plain text, never as markup or a link, and marks it as AI. `kind_words` is Hum's own: the split comes from a column whose every filled cell is a word for a kind of record, and the screen words that itself.
 

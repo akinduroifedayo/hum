@@ -230,9 +230,9 @@ export const server = {
   "server.audit.importProposal.typeRule": "Name contains {contains}: {type}",
   "server.audit.importProposal.ownType": "another type",
   "server.audit.importProposal.ownWords": "other words",
-  "server.audit.importProposal.changed": {
-    one: "{count} asset placed by hand",
-    other: "{count} assets placed by hand",
+  "server.audit.importProposal.answered": {
+    one: "{count} asset changed by hand",
+    other: "{count} assets changed by hand",
   },
   "server.audit.importProposal.place": "In the files",
   "server.audit.importProposal.rows": "Rows",

@@ -12,14 +12,17 @@ import {
   isImportAiKind,
   type KindChoice,
   nameContains,
+  parentInputs,
   parentsShown,
   wordsOf,
 } from "@hum/session";
 import { formalFields, isFormal } from "./import-ai-formal.ts";
 import {
   columnId,
+  heldColumns,
   isProcedureColumn,
   isShownColumn,
+  offersHierarchy,
   sheetId,
 } from "./import-ai-input.ts";
 import { closedValue, kindValue, MASK } from "./import-ai-outputs.ts";
@@ -239,6 +242,7 @@ function typeDecisions(
   starters: ReadonlyMap<string, string>,
 ): ImportDecision[] {
   const name = mapping.columns.indexOf("name");
+  if (heldColumns(chosen)[name]) return [];
   const names = rowsFor(chosen, "asset").map((row) => row.cells[name] ?? "");
   const covers = (contains: string) =>
     names.filter((text) => nameContains(text, contains)).length;
@@ -250,7 +254,11 @@ function typeDecisions(
       covers(word) === 0
     )
       return [];
-    const rule = mapping.types?.rules.find((r) => r.proposed === word);
+    // A rule for the same words answers it too, however the person got there.
+    const rules = mapping.types?.rules ?? [];
+    const rule =
+      rules.find((r) => r.proposed === word) ??
+      rules.find((r) => !r.proposed && ruleWords(r.contains) === word);
     return {
       target: `${sheet.id}:${word}`,
       about: "type" as const,
@@ -281,20 +289,28 @@ function parentsDecision(
   if (index !== mapping.identify && mapping.columns[index] !== "name")
     return [];
   const rows = rowsFor(chosen, "asset");
-  // The screen goes by the whole sheet, so a row of another kind can hide the column.
-  const cells = chosen.rows.map((row) => row.cells[index] ?? "");
-  if (!isShownColumn(column.heading, cells)) return [];
+  // The screen goes by the whole sheet, so a row of another kind can hide it.
+  const held = heldColumns(chosen);
+  if (
+    !offersHierarchy(chosen, index) ||
+    parentInputs(mapping).some((at) => held[at])
+  )
+    return [];
   const found = parentsShown(
     { rows },
     { ...mapping, parents: { column: index } },
   );
   if (found.size === 0) return [];
-  const { parents } = mapping;
+  const placed = parentsShown({ rows }, mapping);
+  // With every parent cleared nothing of it was used, as after `Reject`.
+  const parents = placed.size > 0 ? mapping.parents : undefined;
   // Only an answer other than what the names show is a change.
   const changed =
     parents?.rows?.filter(({ row, parent }) => {
       const shown = found.get(row)?.rows ?? [];
-      return shown.length !== 1 || shown[0] !== parent;
+      return parent === null
+        ? shown.length > 0
+        : shown.length !== 1 || shown[0] !== parent;
     }).length ?? 0;
   return [
     {
@@ -310,7 +326,8 @@ function parentsDecision(
             }
           : null,
       ),
-      row_count: parents ? parentsShown({ rows }, mapping).size : found.size,
+      // The rows it was about, one whose parent was cleared too.
+      row_count: new Set([...found.keys(), ...placed.keys()]).size,
     },
   ];
 }
@@ -383,7 +400,7 @@ function sheetDecisions(
     // Hum no longer shows an older answer's proposal here, so nobody decided on it.
     const cells = table?.rows.map((row) => row.cells[index] ?? "") ?? [];
     if (isProcedureColumn(heading, cells)) continue;
-    if (chosen && isShownColumn(heading, cells))
+    if (chosen && isShownColumn(heading, cells) && !heldColumns(chosen)[index])
       decisions.push(...valueDecisions(column, index, chosen));
     if (!fields) continue;
     // With the file left out there are no cells to check, only what Hum noted.

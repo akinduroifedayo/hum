@@ -182,8 +182,7 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
       [
         ["pump", { id: typeId("Pump"), name: "Pump" }],
         ["motor", { id: typeId("Motor"), name: "Motor" }],
-        // No name here holds this one, so the page shows it to nobody.
-        ["boiler", { id: typeId("Boiler"), name: "Boiler" }],
+        // No name here holds "boiler", so Hum leaves that one out.
       ],
     );
     assert.deepEqual(body.files[0]?.sheets[0]?.parents, {
@@ -222,7 +221,7 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
 
   it("never proposes a type the company renamed or archived, fresh or stored", async () => {
     const id = randomUUID();
-    assert.equal((await propose(reply, register, id)).types.length, 3);
+    assert.equal((await propose(reply, register, id)).types.length, 2);
     const change = (name: string) =>
       withActor(t.h.appPool, t.sam, (tx) =>
         updateRecord(tx, "asset_type", typeId("Pump"), { name }),
@@ -232,7 +231,7 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
       for (const again of [id, randomUUID()])
         assert.deepEqual(
           (await propose(reply, register, again)).types.map((r) => r.contains),
-          ["motor", "boiler"],
+          ["motor"],
         );
     } finally {
       await change("Pump");
@@ -307,11 +306,13 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
       { proposals },
     );
     assert.equal((await assets()).get("Brindow drive motor")?.parent, null);
-    assert.deepEqual((await decided(none)).at(-1)?.slice(0, 4), [
+    // Clearing the only parent leaves nothing of the proposal, as Reject does.
+    assert.deepEqual((await decided(none)).at(-1), [
       "f1s1",
       "parents",
-      "edited",
-      { column: "f1s1c1", changed: 1 },
+      "rejected",
+      null,
+      1,
     ]);
   });
 
@@ -555,6 +556,185 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
     }
     assert.ok(importFields.asset.includes("name"));
   });
+
+  /** `count` clean assets with one parent and child, then `late` as the last row. */
+  const plantOf = (count: number, late: string) =>
+    csv(
+      "Zorbel plant.csv",
+      [
+        "ID,Asset Name,Area",
+        "PMP-204,Brindow pump,Coil Bay",
+        "PMP-204-MTR,Brindow drive,Coil Bay",
+        ...Array.from(
+          { length: count },
+          (_, i) => `Q-${i + 1},Vexa line ${i},Coil Bay`,
+        ),
+        `Q-99,${late},Coil Bay`,
+      ].join("\n"),
+    );
+  const about = async (batch: string) =>
+    (await decided(batch)).filter(
+      ([, what]) => what === "type" || what === "parents" || what === "value",
+    );
+  const pumpRule = () => ({
+    contains: "pump",
+    type: typeId("Pump"),
+    proposed: "pump",
+  });
+
+  it("proposes no type or hierarchy when a late asset name is an instruction, fresh, kept or in the audit trail, and still imports it word for word by hand", async () => {
+    for (const [count, late] of [
+      [20, "Wear gloves"],
+      [50, "Remove power"],
+      [50, "Stop the unit and drain the line"],
+    ] as const) {
+      await newPlant();
+      const file = plantOf(count, late);
+      for (const column of ["f1s1c1", "f1s1c2"]) {
+        const id = randomUUID();
+        const said = [
+          says("f1s1", "asset"),
+          says("word:pump", "asset_type:02"),
+          says("f1s1:parents", column),
+        ];
+        const fresh = await propose(said, file, id);
+        assert.deepEqual(fresh.types, [], late);
+        assert.equal(fresh.files[0]?.sheets[0]?.parents, null, late);
+        assert.equal(fresh.files[0]?.sheets[0]?.columns[1]?.held, true);
+        const asks = t.requests.length;
+        assert.deepEqual(await propose(said, file, id), fresh);
+        assert.equal(t.requests.length, asks);
+        assert.doesNotMatch(t.requests.join(), /gloves|power|drain/i);
+        if (column === "f1s1c2") continue;
+        const batch = await made(
+          mapped(
+            file,
+            mapping("asset", 0, [null, "name", "location"], {
+              types: { rules: [pumpRule()] },
+              parents: { column: 0 },
+            }),
+          ),
+          { proposals: fresh.proposals },
+        );
+        const now = await assets();
+        assert.ok(now.has(late));
+        assert.equal(now.get("Brindow pump")?.type, "Pump");
+        assert.equal(now.get("Brindow drive")?.parent, "Brindow pump");
+        assert.deepEqual(await about(batch), []);
+      }
+    }
+  });
+
+  it("keeps the proposals beside an instruction in a column they don't use, and for names that only look like one", async () => {
+    const said = [
+      says("f1s1", "asset"),
+      says("word:pump", "asset_type:02"),
+      says("f1s1:parents", "f1s1c1"),
+    ];
+    const notes = csv(
+      "notes.csv",
+      "ID,Asset Name,Notes\nPMP-204,Brindow pump,\nPMP-204-MTR,After cooler,\nQ-1,Check valve,Wear gloves",
+    );
+    const body = await propose(said, notes);
+    assert.deepEqual(
+      body.types.map(({ contains }) => contains),
+      ["pump"],
+    );
+    assert.equal(body.files[0]?.sheets[0]?.parents?.column, 0);
+    assert.deepEqual(
+      body.files[0]?.sheets[0]?.columns.map(({ held }) => held ?? false),
+      [false, false, true],
+    );
+  });
+
+  it("proposes no value for a column with a late instruction", async () => {
+    const rows = Array.from({ length: 55 }, (_, i) => `Coil seal ${i},pcs`);
+    const said = [says("f1s1", "part"), says("f1s1c2v1", "unit:each")];
+    const valuesOf = async (...late: string[]) =>
+      (
+        await propose(
+          said,
+          csv("parts.csv", ["Name,Unit", ...rows, ...late].join("\n")),
+        )
+      ).files[0]?.sheets[0]?.columns[1]?.values.length;
+    assert.equal(await valuesOf(), 1);
+    assert.equal(await valuesOf("Fan belt,Remove power"), 0);
+  });
+
+  it("offers only the rules the file's own names bear out, though the AI is sent the same for any names", async () => {
+    const named = async (name: string) => {
+      const { types } = await propose(
+        reply,
+        csv(`${name}.csv`, `ID,Asset Name\nQ-1,Vexa ${name}`),
+      );
+      return [t.requests.at(-1), types.map(({ contains }) => contains)];
+    };
+    const [pumpSent, pump] = await named("pump");
+    const [motorSent, motor] = await named("motor");
+    assert.equal(pumpSent, motorSent);
+    assert.deepEqual([pump, motor], [["pump"], ["motor"]]);
+  });
+
+  it("offers no hierarchy a column doesn't show", async () => {
+    const body = await propose(
+      [says("f1s1", "asset"), says("f1s1:parents", "f1s1c2")],
+      csv("flat.csv", "ID,Asset Name\nQ-1,Vexa press\nQ-2,Zorbel fan"),
+    );
+    assert.equal(body.files[0]?.sheets[0]?.parents, null);
+  });
+
+  it("counts every asset an answer about the hierarchy was about, a cleared one too", async () => {
+    const file = csv(
+      "tree.csv",
+      "ID,Asset Name,Area\nPMP-1,Brindow pump,Coil Bay\nPMP-1-MTR,Brindow drive,Coil Bay\nPMP-1-FAN,Brindow fan,Coil Bay\nPMP-2,Zorbel pump,Coil Bay",
+    );
+    const answers: [NonNullable<Extra["parents"]>["rows"], unknown[]][] = [
+      [undefined, ["accepted", { column: "f1s1c1" }, 2]],
+      // Nothing was offered for the last row, so clearing it changes nothing.
+      [[{ row: 5, parent: null }], ["accepted", { column: "f1s1c1" }, 2]],
+      [
+        [{ row: 3, parent: null }],
+        ["edited", { column: "f1s1c1", changed: 1 }, 2],
+      ],
+      [
+        [
+          { row: 3, parent: null },
+          { row: 4, parent: null },
+        ],
+        ["rejected", null, 2],
+      ],
+    ];
+    for (const [rows, expected] of answers) {
+      await newPlant();
+      const { proposals } = await propose(
+        [says("f1s1", "asset"), says("f1s1:parents", "f1s1c1")],
+        file,
+      );
+      const batch = await made(
+        mapped(
+          file,
+          mapping("asset", 0, [null, "name", "location"], {
+            parents: { column: 0, ...(rows && { rows }) },
+          }),
+        ),
+        { proposals },
+      );
+      assert.deepEqual(await about(batch), [["f1s1", "parents", ...expected]]);
+    }
+  });
+
+  it("records a rule for the proposed words as used when the request doesn't say it was proposed", async () => {
+    const { proposals } = await propose(reply, register);
+    const { proposed: _, ...rule } = pumpRule();
+    const batch = await made(assetsAs({ types: { rules: [rule] } }), {
+      proposals,
+    });
+    assert.deepEqual((await about(batch))[0]?.slice(0, 3), [
+      "f1s1:pump",
+      "type",
+      "accepted",
+    ]);
+  });
 });
 
 it("records no hierarchy from a kept answer once another kind's row hides its column (#1495)", () => {
@@ -609,4 +789,5 @@ it("records no hierarchy from a kept answer once another kind's row hides its co
   };
   assert.deepEqual(decidedWith("LOC-1"), [["parents", "accepted"]]);
   assert.deepEqual(decidedWith("Remove power and lock out"), []);
+  assert.deepEqual(decidedWith("Remove power"), []);
 });

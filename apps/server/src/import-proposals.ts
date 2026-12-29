@@ -14,11 +14,13 @@ import {
   type ImportProposedType,
   type ImportSource,
   type ImportSystemHint,
+  type ImportTable,
   importAiKinds,
   importTable,
   isImportAiKind,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
+  wordsOf,
 } from "@hum/session";
 import type { Pool } from "pg";
 import { holdRoles } from "./access.ts";
@@ -27,8 +29,10 @@ import { importRefusal } from "./import-ai.ts";
 import { isFormal } from "./import-ai-formal.ts";
 import {
   fileId,
+  heldColumns,
   type ImportAiInput,
   importAiInput,
+  offersHierarchy,
   projectHeading,
 } from "./import-ai-input.ts";
 import { closedValue } from "./import-ai-outputs.ts";
@@ -310,9 +314,13 @@ const toFiles = (
         }): ImportProposalSheet => {
           const asked = stored[file]?.sheets.find((s) => s.id === id);
           const table = files[file]?.sources[rest.position];
+          const held = asked && table ? heldColumns(table) : [];
           const split = asked && table ? proposedSplit(asked, table) : null;
           const tree = rest.columns.find(
-            (c) => c.id === asked?.parents?.column && !manual.has(c.id),
+            (c) =>
+              c.id === asked?.parents?.column &&
+              table &&
+              offersHierarchy(table, c.index),
           );
           return {
             id,
@@ -358,21 +366,23 @@ const toFiles = (
                         isFormal(column.fields.values, input?.formal[id])
                       ? needsALook(column.fields)
                       : { group: "cant_place" },
-                values: manual.has(id)
-                  ? []
-                  : (column?.values ?? []).flatMap(
-                      ({ word, field, to, reason }) => {
-                        const from = table
-                          ? spelled(table.rows, index, word).filter(
-                              (cell) => cell !== to,
-                            )
-                          : [];
-                        return from.length && canMean(word, field, to)
-                          ? { group: "needs_a_look", field, from, to, reason }
-                          : [];
-                      },
-                    ),
+                values:
+                  manual.has(id) || held[index]
+                    ? []
+                    : (column?.values ?? []).flatMap(
+                        ({ word, field, to, reason }) => {
+                          const from = table
+                            ? spelled(table.rows, index, word).filter(
+                                (cell) => cell !== to,
+                              )
+                            : [];
+                          return from.length && canMean(word, field, to)
+                            ? { group: "needs_a_look", field, from, to, reason }
+                            : [];
+                        },
+                      ),
                 manual: manual.get(id) ?? null,
+                ...(held[index] && { held: true as const }),
               };
             }),
           };
@@ -575,7 +585,7 @@ export function createImportProposals({
           proposals: id,
           offer: { try_again: false, by_hand: true },
           files: toFiles(opened, files, importAiInput(opened.files, {})),
-          types: await toTypes(pool, site, types),
+          types: await toTypes(pool, site, types.filter(named(opened, files))),
         };
       };
       const tryAgain = (
@@ -689,6 +699,34 @@ export function createImportProposals({
       }
     },
   };
+}
+
+/**
+ * Whether a cell of the sheets asked about holds a rule's word, in a column a
+ * proposal may use. The AI never sees a name, so its rule alone is no evidence.
+ */
+function named(
+  { files, uploads }: OpenedImport,
+  stored: readonly StoredFile[],
+): (rule: StoredType) => boolean {
+  const tables = uploads.flatMap(({ sheets }, file): ImportTable[] =>
+    sheets.flatMap(({ id, position }) => {
+      const table = files[file]?.sources[position];
+      return table && stored[file]?.sheets.some((s) => s.id === id)
+        ? [table]
+        : [];
+    }),
+  );
+  const cells = tables.flatMap((table) => {
+    const held = heldColumns(table);
+    return table.rows.flatMap((row) => row.cells.filter((_, at) => !held[at]));
+  });
+  // As `nameContains` reads them: whole words, the last maybe a plural.
+  const text = [...new Set(cells)]
+    .map((cell) => ` ${wordsOf(cell).join(" ")} `)
+    .join("\n");
+  return ({ word }) =>
+    text.includes(` ${word} `) || text.includes(` ${word}s `);
 }
 
 /** The rules a site can still use: one for a type the company archived or renamed is no longer Hum's to offer. */

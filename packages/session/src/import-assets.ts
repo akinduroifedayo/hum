@@ -92,6 +92,19 @@ export interface FoundParent {
   picked?: true;
 }
 
+/** The columns `parentsShown` reads beside the one that shows the parents. */
+export const parentInputs = ({
+  columns,
+  identify,
+}: {
+  columns: readonly (string | null)[];
+  identify?: number | null | undefined;
+}): number[] =>
+  [
+    identify ?? -1,
+    ...["name", "parent", "location"].map((field) => columns.indexOf(field)),
+  ].filter((at) => at !== -1);
+
 /**
  * The parent each row's name or number shows, by row: the longest run of
  * whole words it starts with that is all of another record's. A parent the

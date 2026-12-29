@@ -14,6 +14,7 @@ import {
   type ImportSystemHint,
   type ImportUpload,
   importKinds,
+  parentInputs,
 } from "@hum/session";
 import type { ImportApi } from "./import-api.ts";
 import {
@@ -353,6 +354,16 @@ export function valueAsk(
   };
 }
 
+/** Whether one of these columns holds an instruction, so nothing proposed may use it. */
+const holds = (
+  set: ProposalSet | null,
+  draft: Draft,
+  columns: readonly number[],
+) =>
+  sheetFor(set, draft)?.columns.some(
+    ({ index, held }) => held && columns.includes(index),
+  ) ?? false;
+
 /** The type rules nobody has answered that some asset of this file fits. */
 export function typeAsks(
   set: ProposalSet | null,
@@ -360,7 +371,13 @@ export function typeAsks(
   rejected: Rejected,
 ): ImportProposedType[] {
   const matching = assetMatch(draft);
-  if (!set || !matching || !sheetFor(set, draft)) return [];
+  if (
+    !set ||
+    !matching ||
+    !sheetFor(set, draft) ||
+    holds(set, draft, [matching.columns.indexOf("name")])
+  )
+    return [];
   const assets = assetsOf(draft);
   return set.read.types.filter(
     (type) =>
@@ -382,6 +399,7 @@ export function parentsAsk(
     !matching ||
     !said ||
     matching.parents ||
+    holds(set, draft, [said.column, ...parentInputs(matching)]) ||
     rejected.has(rejectionFor(draft, "parents")) ||
     !parentsHold({ ...matching, parents: { column: said.column } })
   )

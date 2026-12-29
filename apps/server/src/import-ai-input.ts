@@ -3,6 +3,7 @@ import {
   type ImportTable,
   type ImportValueField,
   importSystems,
+  parentsShown,
 } from "@hum/session";
 import type { AiPayload } from "./ai.ts";
 import { formalFields, isFormal } from "./import-ai-formal.ts";
@@ -66,6 +67,14 @@ const BEFORE_ARTICLE =
 /** Words an article follows inside a name: `seal for the mixer`. After any other it is a verb's object. */
 const JOINS_NAME =
   /^(?:about|above|across|against|along|and|around|as|at|behind|below|beneath|beside|between|by|for|from|in|inside|into|near|of|on|onto|or|outside|over|per|plus|than|through|to|under|via|with|within|without)$/i;
+
+/** Orders no asset is named for, unlike `Check valve` or `Stop button`. */
+const ORDER =
+  /^\W*(?:attach|confirm|disconnect|ensure|inspect|install|loosen|lubricate|notify|remove|replace|restart|tighten|verify)\s+\p{L}/u;
+const DANGER = /^\W*danger(?!\p{L})/u;
+/** Headings, in Hum's words, of a column that names assets. */
+const NAMES_ASSETS =
+  /^(?:name|(?:asset|equipment|item|machine)(?:s| name| title)?)$/;
 
 /**
  * One file: a workbook's sheets in order, or a CSV's one table. A sheet that
@@ -256,6 +265,14 @@ function givesCondition(cell: string): boolean {
  * few words, such as `Remove power`, still reads as a label.
  */
 function readsAsSentence(cell: string): boolean {
+  return (
+    CONDITION.test(plain(cell).replaceAll("_", " ").toLowerCase()) ||
+    hasSentence(cell)
+  );
+}
+
+/** The same without a lone condition word, which a name may hold: `After cooler`. */
+function hasSentence(cell: string): boolean {
   const source = plain(cell).replaceAll("_", " ");
   const text = source.toLowerCase();
   const ended = source
@@ -267,13 +284,21 @@ function readsAsSentence(cell: string): boolean {
     );
   return (
     ended ||
-    CONDITION.test(text) ||
     STATEMENT.test(text) ||
     text.split(CLAUSE).some((clause) => NONE_OF.test(clause)) ||
     text.split(/[,\r\n]/).filter((clause) => ACTION.test(clause)).length > 1 ||
     [...source.matchAll(BEFORE_ARTICLE)].some(
       ([, word = ""]) => !JOINS_NAME.test(word),
     )
+  );
+}
+
+function givesInstruction(cell: string): boolean {
+  const text = plain(cell).toLowerCase();
+  return (
+    DANGER.test(text) ||
+    text.split(CLAUSE).some((clause) => ORDER.test(clause)) ||
+    hasSentence(cell)
   );
 }
 
@@ -318,6 +343,49 @@ export const isShownColumn = (
   cells: readonly string[],
 ): boolean =>
   sendsOf(heading) !== undefined && !isProcedureColumn(heading, cells);
+
+/** Worked out once for a sheet as it was read. */
+const held = new WeakMap<ImportTable, readonly boolean[]>();
+
+/**
+ * Whether each column of a sheet holds an instruction in any of its rows, by
+ * its place. Hum proposes no value, asset type or hierarchy that uses such a
+ * column (Import rule 25). It is stricter than `isProcedureColumn`: there a
+ * column of names is still asked about, as a PM may be called `Replace filter`.
+ */
+export function heldColumns(table: ImportTable): readonly boolean[] {
+  const known = held.get(table);
+  if (known) return known;
+  const found = table.headers.map((heading, at) => {
+    const cells = table.rows.map((row) => row.cells[at] ?? "");
+    return isProcedureColumn(heading, cells) || cells.some(givesInstruction);
+  });
+  held.set(table, found);
+  return found;
+}
+
+/**
+ * Whether a proposal that this column shows the hierarchy may be offered, by
+ * the sheet alone. The screen and the audit also check the columns the person
+ * gave to the assets' names, numbers, parents and locations.
+ */
+export function offersHierarchy(table: ImportTable, column: number): boolean {
+  const heading = (at: number) =>
+    projectHeading(table.headers[at] ?? "").header;
+  return (
+    sendsOf(heading(column)) !== undefined &&
+    !heldColumns(table).some(
+      (holds, at) => holds && (at === column || NAMES_ASSETS.test(heading(at))),
+    ) &&
+    // Before any column has a field, this finds every parent a mapping could.
+    parentsShown(table, {
+      kind: "asset",
+      identify: null,
+      columns: [],
+      parents: { column },
+    }).size > 0
+  );
+}
 
 function choiceValues(cells: readonly string[]): string[] {
   const values = new Set<string>();

@@ -56,7 +56,12 @@ type Item = ReturnType<typeof file>;
 const answer = (
   { id, files }: Pick<ImportProposalsRequest, "id" | "files">,
   item: Item,
-  sheet: { kinds?: string[]; parents?: number; values?: object[][] } = {},
+  sheet: {
+    kinds?: string[];
+    parents?: number;
+    values?: object[][];
+    held?: number;
+  } = {},
   types: [string, string, string][] = [],
 ) => ({
   id,
@@ -91,6 +96,7 @@ const answer = (
           proposal: { group: "cant_place" },
           values: sheet.values?.[index] ?? [],
           manual: null,
+          ...(sheet.held === index && { held: true }),
         })),
       },
     ],
@@ -176,6 +182,15 @@ describe("what an import still asks about its assets (#1495)", () => {
       model.rejectionFor(draft, "parents"),
       model.rejectionFor(other, "parents"),
     );
+  });
+
+  it("asks nothing that uses a column holding an instruction, and leaves it to the person", () => {
+    const heldIn = (held: number, d = draft) =>
+      targets(setFor(item, d, { parents: 0, held }, RULES), d);
+    assert.deepEqual(heldIn(1), []);
+    // The numbers show the hierarchy, and the names alone the types.
+    assert.deepEqual(heldIn(0), ["type:pump", "type:motor"]);
+    assert.deepEqual(assets.parentsByHand(draft), { column: 0 });
   });
 
   it("asks nothing before the names have a column, for another kind, or without a proposal", () => {
