@@ -1,6 +1,7 @@
 import {
   type AgentProposalDecision,
   type AgentProposalView,
+  laterWrites,
   type Priority,
   type ProposalTarget,
   UNDO_MS,
@@ -22,10 +23,12 @@ import {
   type DecisionOutcome,
   decisionOutcome,
   type EditLists,
+  finishing,
   lateLine,
   mergeNote,
   type ProposalPick,
   refreshAfterUndo,
+  returnedLine,
   undoLine,
   withDecision,
 } from "./model.ts";
@@ -40,6 +43,10 @@ export interface RecordProposalsState {
   failed: boolean;
   reload: () => void;
 }
+
+/** How often a decision is asked after while Hum is still finishing it, as on the web. */
+const OUTCOME_TRIES = 4;
+const OUTCOME_WAIT_MS = 1_500;
 
 type WithSetViews = RecordProposalsState & {
   setViews: (
@@ -162,6 +169,8 @@ export function RecordProposals({
 }) {
   const { views, failed, reload, setViews } = state;
   const [busy, setBusy] = useState<string | null>(null);
+  /** Decisions on their way: a second press, before `busy` shows, sends nothing. */
+  const deciding = useRef(new Set<string>());
   const [failedDecision, setFailedDecision] = useState(false);
   const [refused, setRefused] = useState<{ id: string; line: string } | null>(
     null,
@@ -269,10 +278,14 @@ export function RecordProposals({
           reload();
           proposals.sync();
         });
+        if (after !== null && view.kind in laterWrites)
+          sayIfReturned(view.id, after);
         return;
       }
       case "decided":
-        replace(withDecision(view, outcome.state, outcome.decided));
+        replace(
+          withDecision(view, outcome.state, outcome.decided, outcome.closed_as),
+        );
         reload();
         return;
       case "changed":
@@ -287,12 +300,41 @@ export function RecordProposals({
         reload();
         return;
       case "refused":
+        if (outcome.reload) reload();
         return;
       case "failed":
         // A sync finds out whether Hum is out of reach, so the offline line replaces the buttons.
         proposals.sync();
         return;
     }
+  };
+
+  /** The one check still to come for each decision, whose Undo or next confirm ends it. */
+  const checks = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const stopChecking = (id: string) => {
+    clearTimeout(checks.current.get(id));
+    checks.current.delete(id);
+  };
+  /** Hum saves the later kinds only once their Undo closes, so a confirm can come back, even after the person has left this page. */
+  const sayIfReturned = (id: string, ms: number, tries = OUTCOME_TRIES) => {
+    stopChecking(id);
+    const check = setTimeout(async () => {
+      const answer = await proposals.api.detail(id);
+      if (checks.current.get(id) !== check) return;
+      checks.current.delete(id);
+      if (answer.kind !== "ok") return;
+      const { proposal } = answer.value;
+      if (finishing(proposal) && tries > 1) {
+        sayIfReturned(id, OUTCOME_WAIT_MS, tries - 1);
+        return;
+      }
+      const line = returnedLine(proposal);
+      if (!line) return;
+      say(line);
+      reload();
+      proposals.sync();
+    }, ms);
+    checks.current.set(id, check);
   };
 
   const showMade = (text: string, made: CreatedRecord) =>
@@ -307,12 +349,15 @@ export function RecordProposals({
       },
     });
   const confirm = async (view: AgentProposalView, pick: ProposalPick) => {
+    if (deciding.current.has(view.id)) return;
+    deciding.current.add(view.id);
     setBusy(view.id);
     setMissed(null);
     const answer = await proposals.api.confirm(
       view.id,
       confirmBody(view, pick),
     );
+    deciding.current.delete(view.id);
     setBusy(null);
     if (cameLate(view, answer)) return;
     const outcome = decisionOutcome(answer, timeZone);
@@ -325,9 +370,12 @@ export function RecordProposals({
     );
   };
   const reject = async (view: AgentProposalView, reason: string) => {
+    if (deciding.current.has(view.id)) return;
+    deciding.current.add(view.id);
     setBusy(view.id);
     setMissed(null);
     const answer = await proposals.api.reject(view.id, reason);
+    deciding.current.delete(view.id);
     setBusy(null);
     if (cameLate(view, answer)) return;
     settle(
@@ -341,6 +389,7 @@ export function RecordProposals({
     const answer = await proposals.api.undo(view.id);
     proposals.undone(view.id);
     if (answer.kind === "ok") {
+      stopChecking(view.id);
       replace(answer.value.proposal);
     } else {
       say(undoLine(view, answer));

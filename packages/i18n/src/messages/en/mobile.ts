@@ -5536,6 +5536,95 @@ export const mobile = {
   "mobile.agent-proposals.copy.triage.waiting": "Proposal waiting",
   "mobile.agent-proposals.copy.triage.approved":
     "Approved. {code} made from the {request} request, Priority {p}.",
+  "mobile.agent-proposals.copy.queue.newRequest": "New request on {place}",
+  "mobile.agent-proposals.copy.block.on": "On",
+  "mobile.agent-proposals.copy.block.meter": "Meter",
+  "mobile.agent-proposals.copy.block.lastReading": "Last reading",
+  "mobile.agent-proposals.copy.block.newReading": "New reading",
+  "mobile.agent-proposals.copy.block.requestWordsProblem":
+    "Say what’s wrong, in up to {max} characters.",
+  "mobile.agent-proposals.copy.block.ifFlagged":
+    "{flag}. If you confirm it, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "mobile.agent-proposals.copy.block.ifFlaggedReader":
+    "{flag}. If it’s confirmed, it’s saved as flagged and doesn’t count towards due points until someone checks it.",
+  "mobile.agent-proposals.copy.block.returned.role":
+    "This was confirmed but not saved: whoever confirmed it can’t make this change here any more. It’s waiting again.",
+  "mobile.agent-proposals.copy.block.returned.flag":
+    "This was confirmed but not saved: something else changed on the meter first, and Hum now checks this reading differently. It’s waiting again.",
+  "mobile.agent-proposals.copy.block.returned.notSaved":
+    "This was confirmed but Hum couldn’t save it. It’s waiting again.",
+  "mobile.agent-proposals.copy.decision.confirmedReading":
+    "Confirmed the reading for {meter} on {code}",
+  "mobile.agent-proposals.copy.decision.requestSent": "Request sent to triage",
+  "mobile.agent-proposals.copy.decision.openRequest": "Open request",
+  "mobile.agent-proposals.copy.decision.requestPaused":
+    "Requests are paused for this asset or location, so nothing was sent. Confirm this once they are back on, or reject it.",
+  "mobile.agent-proposals.copy.decision.requestPlaceGone":
+    "This asset or location was removed or retired, so nothing was sent. You can reject this proposal.",
+  "mobile.agent-proposals.copy.decision.returned.role":
+    "{name}: {agent}’s proposal wasn’t saved. Your role can’t make this change here any more, so it’s waiting again.",
+  "mobile.agent-proposals.copy.decision.returned.flag":
+    "{name}: {agent}’s reading wasn’t saved. Something else changed on the meter first, so it’s waiting again. Check it once more.",
+  "mobile.agent-proposals.copy.decision.returned.notSaved":
+    "{name}: Hum couldn’t save {agent}’s proposal, so it’s waiting again.",
+  "mobile.agent-proposals.copy.decision.newRequest": "New request",
+  "mobile.agent-proposals.copy.move.plan": "Plan it",
+  "mobile.agent-proposals.copy.move.schedule": "Schedule it",
+  "mobile.agent-proposals.copy.move.start": "Start it",
+  "mobile.agent-proposals.copy.move.hold": "Put it on hold",
+  "mobile.agent-proposals.copy.move.resume": "Resume it",
+  "mobile.agent-proposals.copy.move.complete": "Complete it",
+  "mobile.agent-proposals.copy.move.close": "Close it",
+  "mobile.agent-proposals.copy.move.reopen": "Reopen it",
+  "mobile.agent-proposals.copy.move.back": "Move it back",
+  "mobile.agent-proposals.copy.move.cancel": "Cancel it",
+  "mobile.agent-proposals.copy.wait.permit":
+    "Waits for the permit or lockout check",
+  "mobile.agent-proposals.copy.wait.approval": "Waits for approval",
+  "mobile.agent-proposals.copy.wait.signoff": "Waits for checklist sign-off",
+  "mobile.agent-proposals.copy.wait.closeout": "Waits for close-out",
+  "mobile.agent-proposals.copy.wait.schedule": "Needs a day and shift",
+  "mobile.agent-proposals.copy.wait.media": "Waits for uploads",
+  "mobile.agent-proposals.copy.wait.assignment": "Needs an assignment",
+  "mobile.agent-proposals.copy.wait.checkpoints":
+    "Waits for checkpoint decisions",
+  "mobile.agent-proposals.copy.wait.access": "Needs permission",
+  "mobile.agent-proposals.copy.wait.changed": "Review the changed status",
+  "mobile.agent-proposals.copy.wait.hold": "Check the hold",
+  "mobile.agent-proposals.copy.wait.reason": "Needs a reason",
+  "mobile.agent-proposals.copy.wait.review": "Review the work order",
+  "mobile.agent-proposals.copy.block.chooseStatus": "Choose a status",
+  "mobile.agent-proposals.copy.block.chooseHold": "Choose a hold reason",
+  "mobile.agent-proposals.copy.block.spokenMove":
+    "{field}, from {now} to {proposed}",
+  "mobile.agent-proposals.copy.block.canConfirm": "You can confirm now",
+  "mobile.agent-proposals.copy.block.tells": "Tells",
+  "mobile.agent-proposals.copy.block.tellsYou": "{names}, when you confirm",
+  "mobile.agent-proposals.copy.block.tellsOnce": "{names}, once it’s confirmed",
+  "mobile.agent-proposals.copy.block.confirmUntil":
+    "Can be confirmed until {time}",
+  "mobile.agent-proposals.copy.block.editedComment":
+    "Edited before it was confirmed",
+  "mobile.agent-proposals.copy.block.commentBlank":
+    "Enter a value Hum can keep.",
+  "mobile.agent-proposals.copy.block.commentTooLong":
+    "Use 4,000 characters or fewer.",
+  "mobile.agent-proposals.copy.block.returned.mention":
+    "This was confirmed but not posted: someone it mentions can’t read the work order any more. It’s waiting again.",
+  "mobile.agent-proposals.copy.decision.confirmedComment":
+    "Confirmed {agent}’s comment on {code}",
+  "mobile.agent-proposals.copy.decision.confirmedCommentEdit":
+    "Confirmed {agent}’s edit to its comment on {code}",
+  "mobile.agent-proposals.copy.decision.returned.mention":
+    "{name}: {agent}’s comment wasn’t posted. Someone it mentions can’t read the work order any more, so it’s waiting again.",
+  "mobile.agent-proposals.copy.decision.mentionRefused":
+    "Someone this mentions can’t read the work order, so it can’t be posted.",
+  "mobile.agent-proposals.copy.decision.notSigned":
+    "The checklist isn’t signed off yet.",
+  "mobile.agent-proposals.copy.decision.waitingApproval":
+    "This work order is waiting for approval.",
+  "mobile.agent-proposals.copy.decision.approvalRejected":
+    "This work order was rejected. It can’t start until it is approved.",
   "mobile.pms.copy.contents": "PM contents",
   "mobile.pms.copy.checklist": "Checklist",
   "mobile.pms.copy.instructions": "Work instructions",

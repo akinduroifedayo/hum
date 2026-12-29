@@ -198,11 +198,16 @@ export const files = [
   "work-orders/step-blocks.tsx",
   "work-orders/WorkOrdersScreen.tsx",
   "work-orders/HoldSection.tsx",
+  "work-orders/blocks.tsx",
+  "work-orders/StatusChip.tsx",
+  "comments/Thread.tsx",
   "agent-proposals/RejectSheet.tsx",
   "agent-proposals/ProposalsList.tsx",
   "agent-proposals/WorkOrderProposals.tsx",
   "agent-proposals/CreatePreview.tsx",
   "agent-proposals/ProposalBlock.tsx",
+  "agent-proposals/CommentEdit.tsx",
+  "agent-proposals/MoveEdit.tsx",
 ];
 
 /**

@@ -1,4 +1,5 @@
 import {
+  type AgentProposalClosedAs,
   type AgentProposalConfirm,
   type AgentProposalDecided,
   type AgentProposalDecision,
@@ -6,6 +7,7 @@ import {
   type AgentProposalField,
   type AgentProposalKind,
   type AgentProposalQueueRow,
+  type AgentProposalReading,
   type AgentProposalRow,
   type AgentProposalSource,
   type AgentProposalState,
@@ -13,7 +15,11 @@ import {
   type AgentProposalView,
   type AssetState,
   addDays,
+  allowedMoves,
+  andList,
   assetStateLabels,
+  COMMENT_BODY_MAX,
+  type CommentMention,
   closedLine,
   creditedWords,
   dayLabel,
@@ -22,19 +28,29 @@ import {
   decidedLine,
   estimateProblem,
   estimateValue,
+  flagPreview,
+  forecastAt,
   formatHours,
+  holdNoteProblem,
   isClock,
+  isCommentProposal,
   isDay,
+  isWorkOrderStatus,
   keyOffLine,
   keyRevokedLine,
   liveCrews,
   liveShifts,
+  MAX_REQUEST_TEXT,
+  mayConfirm,
+  moveReasonProblem,
+  numberInput,
   type Priority,
   type WordsBy as Program,
   type ProposalFieldValue,
   type ProposalTarget,
   type ProposalValue,
   pausedLine,
+  previewPoint,
   priorities,
   priorityChangedLine,
   proposalFieldLabel,
@@ -42,6 +58,7 @@ import {
   proposalTarget,
   proposedLine,
   requestDecidedLine,
+  requestDescriptionProblem,
   type SiteCrew,
   type SitePerson,
   type SiteShift,
@@ -53,14 +70,17 @@ import {
   staleLine,
   triageDecisionLine,
   triageDecisionOf,
+  trimCommentDraft,
   type Urgency,
   urgencyLabels,
   type WorkOrderAgentField,
   type WorkOrderGrantField,
+  type WorkOrderStatus,
   type WorkSubType,
   type WorkType,
   waitsForLine,
   whatChanges,
+  workOrderStatusLabels,
   workTypeLabels,
   workTypes,
   writtenUnderGrantLine,
@@ -69,15 +89,24 @@ import { agentRow } from "../agents/copy.ts";
 import { whenText } from "../agents/model.ts";
 import type { Answer } from "../auth/api.ts";
 import { ageText } from "../inbox/notifications.ts";
+import {
+  flagText,
+  meterDate,
+  numberText,
+  readingText,
+} from "../meters/copy.ts";
 import { requestsCopy } from "../requests/copy.ts";
+import { workOrderCopy } from "../work-orders/copy.ts";
 import { planRefusalText } from "../work-orders/model.ts";
 import {
   blockCopy,
   createCopy,
   decisionCopy,
+  moveCopy,
   provenanceCopy,
   queueCopy,
   triageCopy,
+  waitCopy,
 } from "./copy.ts";
 
 export { withDecided as withDecision } from "@hum/session";
@@ -168,8 +197,10 @@ export type QueueTarget =
 
 export interface QueueRowView {
   id: string;
-  /** The tag ID chip; null shows the neutral `New` chip. */
+  /** The tag ID chip; null for a create, which has no record yet. */
   code: string | null;
+  /** The neutral `New` chip; a request's title says it already. */
+  newChip: boolean;
   title: string;
   title_by?: Program | undefined;
   what: string;
@@ -187,19 +218,23 @@ export function queueRowView(
   const title = row.record
     ? row.record.title
     : newRecordTitle(row.kind, row.place_name ?? "");
-  const what = whatChanges(row.fields, row.kind);
+  const move =
+    row.move && Object.hasOwn(moveCopy, row.move) ? moveCopy[row.move] : null;
+  const what = move ?? whatChanges(row.fields, row.kind, row.meter_name);
   const meta = queueCopy.meta(row.agent.name, ageText(row.created_at, now));
   const code = row.record?.code ?? null;
+  const newChip = code === null && row.kind !== "request_create";
   return {
     id: row.id,
     code,
+    newChip,
     title,
     title_by: row.record?.title_by,
     what,
     meta,
     kind: row.agent.kind,
     label: [
-      code ?? queueCopy.newChip,
+      code ?? (newChip ? queueCopy.newChip : null),
       creditedWords(title, row.record?.title_by),
       what,
       row.agent.kind === "integration"
@@ -231,13 +266,15 @@ function queueTarget(row: AgentProposalQueueRow): QueueTarget {
       };
 }
 
-/** `New work order · Line 3`, `New asset · Line 3`, `New location · Building 2`. */
+/** `New work order · Line 3`, `New asset · Line 3`, `New location · Building 2`, `New request on M-304`. */
 export function newRecordTitle(kind: AgentProposalKind, place: string): string {
   switch (kind) {
     case "asset_create":
       return queueCopy.newAsset(place);
     case "location_create":
       return queueCopy.newLocation(place);
+    case "request_create":
+      return queueCopy.newRequest(place);
     default:
       return queueCopy.newWorkOrder(place);
   }
@@ -269,6 +306,8 @@ export function valueText(
       return blockCopy.priority(Number(v));
     case "work_type":
       return workTypeLabels[v as WorkType] ?? String(v);
+    case "status":
+      return isWorkOrderStatus(v) ? workOrderStatusLabels[v] : String(v);
     case "state":
       return assetStateLabels[v as AssetState] ?? String(v);
     case "installed_on":
@@ -383,12 +422,17 @@ export function blockHeader(
 }
 
 export interface RowView {
-  field: AgentProposalField;
+  /** `on`, `last_reading` and `tells` aren't proposed: they say what the change is about. */
+  field: AgentProposalField | "on" | "last_reading" | "tells";
   label: string;
   /** Null for a create: `Field` / `Proposed` only. */
   now: string | null;
   /** The agent's value, or what a person kept once they decided. */
   proposed: string;
+  /** The date a reading was taken. */
+  when: string | null;
+  /** What the meter holds now, in quiet text beside the new reading. */
+  quiet: boolean;
   /** Stale blocks only: what the record held when the agent proposed. */
   base: string | null;
   /** The record changed this field after the proposal. */
@@ -401,12 +445,288 @@ export interface RowView {
   edited: string | null;
   /** A triage approve's title: `Plant Copilot’s words`. */
   words: string | null;
+  /** A status move, drawn as `Scheduled → In progress`. */
+  move: {
+    /** What it was when the program proposed, once it has changed since. */
+    base: WorkOrderStatus | null;
+    from: WorkOrderStatus;
+    to: WorkOrderStatus;
+  } | null;
+  /** A comment's words, read in full with whom they mention. */
+  comment: {
+    now: readonly CommentMention[];
+    proposed: readonly CommentMention[];
+  } | null;
   spoken: string;
 }
 
-export function rowViews(view: AgentProposalView): RowView[] {
+export function rowViews(view: AgentProposalView, timeZone = "UTC"): RowView[] {
+  if (view.reading) return readingRows(view, view.reading, timeZone);
   const stale = staleFields(view).length > 0;
-  return shownRows(view).map((row) => rowView(view, row, stale));
+  const rows = shownRows(view).map((row) => rowView(view, row, stale));
+  const on = requestOn(view);
+  if (view.move) return rows.map(withoutEmptyNow);
+  return on ? [factRow("on", blockCopy.on, on), ...rows] : rows;
+}
+
+/** What a move carries replaces nothing, so only its status says what it is now. */
+const withoutEmptyNow = (row: RowView): RowView =>
+  row.field === "status" || row.changed
+    ? row
+    : {
+        ...row,
+        now: null,
+        base: null,
+        spoken: `${row.label}, ${row.proposed}`,
+      };
+
+/** What a proposed request is about: `M-304 · Drive Motor`, or its location. */
+function requestOn(view: AgentProposalView): string | null {
+  if (view.kind !== "request_create" || !view.place) return null;
+  const { asset, location } = view.place;
+  return asset ? `${asset.code} · ${asset.name}` : location.name;
+}
+
+/** A row with one value and nothing it replaces. */
+function factRow(
+  field: RowView["field"],
+  label: string,
+  value: string,
+  more: Partial<Pick<RowView, "when" | "quiet" | "changed" | "edited">> = {},
+): RowView {
+  return {
+    field,
+    label,
+    now: null,
+    proposed: value,
+    when: null,
+    quiet: false,
+    base: null,
+    changed: false,
+    settled: null,
+    choice: null,
+    edited: null,
+    words: null,
+    move: null,
+    comment: null,
+    ...more,
+    spoken: [label, value, more.when, more.changed ? blockCopy.changed : null]
+      .filter(Boolean)
+      .join(", "),
+  };
+}
+
+/** A meter reading (#1472): the meter, its newest reading, then the one proposed. */
+function readingRows(
+  view: AgentProposalView,
+  { meter, last, changed }: AgentProposalReading,
+  timeZone: string,
+): RowView[] {
+  const value = view.rows.find((r) => r.field === "value");
+  const at = readAt(view);
+  return [
+    factRow("meter_id", blockCopy.meter, meter.name),
+    factRow(
+      "last_reading",
+      blockCopy.lastReading,
+      last ? readingText(last.value, meter.unit) : blockCopy.noConfirmedReading,
+      {
+        when: last ? meterDate(last.at, timeZone) : null,
+        quiet: true,
+        changed,
+      },
+    ),
+    ...(value
+      ? [
+          factRow(
+            "value",
+            blockCopy.newReading,
+            rowText(view, "value", value.saved ?? value.proposed),
+            {
+              when: at ? meterDate(at, timeZone) : null,
+              edited:
+                value.outcome === "edited"
+                  ? blockCopy.edited(
+                      view.agent.name,
+                      rowText(view, "value", value.proposed),
+                    )
+                  : null,
+            },
+          ),
+        ]
+      : []),
+  ];
+}
+
+/** When a program took its reading. */
+function readAt(view: AgentProposalView): string | null {
+  const at = view.rows.find((r) => r.field === "recorded_at")?.proposed.value;
+  return typeof at === "string" ? at : null;
+}
+
+/**
+ * The flag a waiting reading would be saved with, in words: as proposed, or
+ * as `typed` while editing. Null when it would count at once.
+ */
+export function readingFlagNote(
+  view: AgentProposalView,
+  typed: string | undefined,
+): string | null {
+  const at = readAt(view);
+  if (!view.reading || !at || view.state !== "waiting") return null;
+  const { meter } = view.reading;
+  const value =
+    typed === undefined
+      ? view.rows.find((r) => r.field === "value")?.proposed.value
+      : numberInput(typed);
+  if (typeof value !== "number") return null;
+  const flag = flagPreview(meter, value, at);
+  if (!flag) return null;
+  return blockCopy.ifFlagged(
+    flagText(
+      flag,
+      meter,
+      previewPoint(meter, at),
+      forecastAt(meter.recent_confirmed, at).average,
+      value,
+      at,
+    ),
+    view.may_decide,
+  );
+}
+
+/** Why a confirmed proposal waits again, for a person who can decide it. */
+export function returnedNote(view: AgentProposalView): string | null {
+  if (view.state !== "waiting" || !view.may_decide) return null;
+  const why = view.move?.returned;
+  if (why)
+    // What holds it now shows above, and may no longer be what sent it back.
+    return view.move?.blocked
+      ? blockCopy.returned.not_saved
+      : `${blockCopy.returned.not_saved} ${why}`;
+  return view.returned_as ? blockCopy.returned[view.returned_as] : null;
+}
+
+/** The same for the person whose confirm came back, once its Undo closed; null when it was saved. */
+export function returnedLine(view: AgentProposalView): string | null {
+  if (isCommentProposal(view.kind) && view.state === "closed" && view.closed_as)
+    return closedLine(view.record?.code ?? "", view.closed_as);
+  if (view.state !== "waiting" || view.decided) return null;
+  const why = view.move?.returned;
+  const returned = why ? "not_saved" : view.returned_as;
+  if (!returned) return null;
+  const line = decisionCopy.returned(
+    returned,
+    recordName(view),
+    view.agent.name,
+  );
+  return why ? `${line} ${why}` : line;
+}
+
+/** Hum is still finishing a decision whose Undo closed, so whether it was saved isn't known yet. */
+export const finishing = (view: AgentProposalView): boolean =>
+  view.decided !== null && !view.final;
+
+/** Why a proposed move can't be confirmed now, and what it waits for; null when it can. */
+export function moveBlock(
+  view: AgentProposalView,
+): { reason: string | null; wait: string } | null {
+  if (!view.move || view.state !== "waiting" || !view.may_decide) return null;
+  if (view.move.blocked)
+    return {
+      reason: view.move.blocked,
+      wait: moveWait(view.move.blocked_code ?? "") ?? waitCopy.review,
+    };
+  // The status moved on: the note above says who moved it.
+  return staleFields(view).length > 0
+    ? { reason: null, wait: waitCopy.changed }
+    : null;
+}
+
+function moveWait(code: string): string | null {
+  switch (code) {
+    case "work_order_permit_not_met":
+      return waitCopy.permit;
+    case "work_order_waiting_approval":
+    case "work_order_approval_rejected":
+      return waitCopy.approval;
+    case "checklist_not_signed":
+      return waitCopy.signoff;
+    case "work_order_closeout_no_checklist":
+    case "work_order_closeout_incomplete":
+    case "work_order_closeout_unconfirmed":
+      return waitCopy.closeout;
+    case "work_order_needs_schedule":
+    case "work_order_schedule_incomplete":
+      return waitCopy.schedule;
+    case "work_order_media_uploading":
+      return waitCopy.media;
+    case "work_order_not_assigned":
+      return waitCopy.assignment;
+    case "work_order_checkpoints_undecided":
+      return waitCopy.checkpoints;
+    case "role_refused":
+      return waitCopy.access;
+    case "work_order_move_invalid":
+    case "work_order_status_changed":
+    case "work_order_locked":
+      return waitCopy.changed;
+    case "work_order_hold_changed":
+    case "work_order_hold_reason_invalid":
+      return waitCopy.hold;
+    case "work_order_reason_required":
+      return waitCopy.reason;
+    default:
+      return null;
+  }
+}
+
+/** Until when an edit of a program's comment can be confirmed, while it waits. */
+export function confirmUntil(
+  view: AgentProposalView,
+  timeZone: string,
+): string | null {
+  const until = view.comment?.confirm_until;
+  return until && view.state === "waiting"
+    ? blockCopy.confirmUntil(siteClock(until, timeZone))
+    : null;
+}
+
+/** Whom a waiting comment tells: `Dana Reyes, when you confirm`. While editing, those the typed words mention. */
+export function tellsRow(
+  view: AgentProposalView,
+  pick: ProposalPick,
+): RowView | null {
+  if (!view.comment || view.state !== "waiting") return null;
+  const typed = commentEdit(view, pick);
+  const names = typed
+    ? [...new Map(typed.mentions.map((m) => [m.id, m.label])).values()]
+    : view.comment.tells;
+  if (names.length === 0) return null;
+  return factRow(
+    "tells",
+    blockCopy.tells,
+    (view.may_decide ? blockCopy.tellsYou : blockCopy.tellsOnce)(
+      andList(names),
+    ),
+  );
+}
+
+/** A comment's words as typed, trimmed; null while they are still the program's own. */
+function commentEdit(
+  view: AgentProposalView,
+  pick: ProposalPick,
+): ReturnType<typeof trimCommentDraft> | null {
+  const typed = pick.edits.comment;
+  if (!view.comment || typeof typed !== "string") return null;
+  const words = trimCommentDraft(typed, pick.mentions ?? []);
+  const was = view.rows.find((r) => r.field === "comment")?.proposed.value;
+  const named = (list: readonly CommentMention[]) =>
+    list.map((m) => `${m.kind}:${m.id}:${m.at}`).join();
+  return words.body === was &&
+    named(words.mentions) === named(view.comment.mentions)
+    ? null
+    : words;
 }
 
 /** The rows the block shows: a merge's target reads in its decision, `Merge into WO-1042`. */
@@ -427,12 +747,18 @@ function mergeTarget(
     : null;
 }
 
-/** A row's value; a triage decision in words: `Merge into WO-1042`. */
+/** A row's value; a triage decision in words, `Merge into WO-1042`, and a reading with its unit. */
 function rowText(
   view: AgentProposalView,
   field: AgentProposalField,
   value: ProposalValue | null,
 ): string {
+  if (view.reading && field === "value" && typeof value?.value === "number")
+    return readingText(value.value, view.reading.meter.unit);
+  if (field === "reason_key" && typeof value?.value === "string")
+    return (
+      view.move?.reasons.find((r) => r.key === value.value)?.name ?? value.value
+    );
   const decision = triageDecisionOf(view);
   if (field === "decision" && decision)
     return triageDecisionLine(decision, mergeTarget(view)?.code ?? null);
@@ -451,16 +777,25 @@ function rowView(
   const changed = row.changed_since !== null;
   const settled = stale && !changed ? settledNote(row) : null;
   const status = changed ? blockCopy.changed : settled;
+  const from = row.now?.value;
+  const was = row.base?.value;
+  const to = (row.saved ?? row.proposed).value;
+  const move =
+    row.field === "status" && isWorkOrderStatus(from) && isWorkOrderStatus(to)
+      ? { base: stale && isWorkOrderStatus(was) ? was : null, from, to }
+      : null;
   return {
     field: row.field,
     label,
     now,
     proposed: shown,
-    base: stale && row.base ? valueText(row.field, row.base) : null,
+    when: null,
+    quiet: false,
+    base: stale && row.base ? rowText(view, row.field, row.base) : null,
     changed,
     settled,
     choice:
-      changed && now !== null
+      changed && now !== null && !view.move
         ? {
             title: blockCopy.keepFor(label),
             now: blockCopy.keepNow(now),
@@ -468,9 +803,18 @@ function rowView(
           }
         : null,
     edited:
-      row.outcome === "edited"
-        ? blockCopy.edited(view.agent.name, proposed)
-        : null,
+      row.outcome !== "edited"
+        ? null
+        : view.comment
+          ? blockCopy.editedComment
+          : blockCopy.edited(view.agent.name, proposed),
+    move,
+    comment: view.comment
+      ? {
+          now: view.comment.now_mentions ?? [],
+          proposed: view.comment.mentions,
+        }
+      : null,
     words:
       view.kind === "triage" && row.field === "title"
         ? triageCopy.words(view.agent.name)
@@ -480,7 +824,9 @@ function rowView(
         ? `${label}, ${shown}`
         : status
           ? blockCopy.spokenStale(label, now, shown, status)
-          : blockCopy.spokenRow(label, now, shown),
+          : move
+            ? blockCopy.spokenMove(label, now, shown)
+            : blockCopy.spokenRow(label, now, shown),
   };
 }
 
@@ -528,7 +874,9 @@ export const noSources = (view: AgentProposalView): boolean =>
 export type EditControl =
   | "text"
   | "multiline"
+  | "comment"
   | "hours"
+  | "reading"
   | "clock"
   | "day"
   | "work_type"
@@ -540,6 +888,10 @@ export type EditControl =
   | "priority";
 
 const NOT_EDITED_HERE: readonly AgentProposalField[] = [
+  "status",
+  "move_reason",
+  "reason_key",
+  "note",
   "decision",
   "merge_into",
   "asset_type_id",
@@ -548,6 +900,8 @@ const NOT_EDITED_HERE: readonly AgentProposalField[] = [
   "parent_id",
   "installed_on",
   "field_values",
+  "meter_id",
+  "recorded_at",
 ];
 
 /** The field's own control in Edit; null for one the phone shows but doesn't edit. */
@@ -561,6 +915,10 @@ export function editControl(field: AgentProposalField): EditControl | null {
       return "multiline";
     case "estimated_hours":
       return "hours";
+    case "value":
+      return "reading";
+    case "comment":
+      return "comment";
     case "scheduled_start_time":
       return "clock";
     case "scheduled_day":
@@ -601,10 +959,15 @@ export function editValue(
     case "text":
     case "multiline":
       return trimmed === "" ? null : trimmed;
+    case "comment":
+      // As typed: a mention's place counts from the first character.
+      return trimmed === "" ? undefined : text;
     case "hours":
       return estimateProblem(trimmed) === null
         ? estimateValue(trimmed)
         : undefined;
+    case "reading":
+      return numberInput(trimmed) ?? undefined;
     case "clock":
       return trimmed === "" ? null : isClock(trimmed) ? trimmed : undefined;
     case "day":
@@ -648,7 +1011,9 @@ export interface EditOption {
 export const typedControl = (control: EditControl): boolean =>
   control === "text" ||
   control === "multiline" ||
+  control === "comment" ||
   control === "hours" ||
+  control === "reading" ||
   control === "clock";
 
 /** A picked control's choices; the agent's value stays one, named as Hum named it, even when the list drops it. */
@@ -751,21 +1116,139 @@ const REQUIRED: readonly AgentProposalField[] = [
   "requester_reason",
 ];
 
+/** What blocks a typed reading or request, in words. */
+export function editProblem(
+  view: AgentProposalView,
+  field: AgentProposalField,
+  raw: EditRaw,
+): string | null {
+  if (Array.isArray(raw)) return null;
+  const text = raw ?? "";
+  if (field === "value" && numberInput(text) === null)
+    return blockCopy.numberProblem;
+  if (field === "comment") {
+    const body = text.trim();
+    if (body === "") return blockCopy.commentBlank;
+    return [...body].length > COMMENT_BODY_MAX
+      ? blockCopy.commentTooLong
+      : null;
+  }
+  if (field === "note")
+    return holdNoteProblem(text) ? blockCopy.noteTooLong : null;
+  if (field === "move_reason") {
+    const problem = moveReasonProblem(text);
+    return problem
+      ? (workOrderCopy.problems[`reason_${problem}`] ?? null)
+      : null;
+  }
+  if (
+    view.kind === "request_create" &&
+    field === "description" &&
+    requestDescriptionProblem(text)
+  )
+    return blockCopy.requestWordsProblem(numberText(MAX_REQUEST_TEXT));
+  return null;
+}
+
 /** Every raw value as Hum stores it, or null while any can't be saved. */
 export function editsOf(
   view: AgentProposalView,
   raw: Partial<Record<AgentProposalField, EditRaw>>,
 ): Partial<Record<AgentProposalField, ProposalFieldValue>> | null {
+  if (view.move) return moveEditsOf(view, raw);
   const out: Partial<Record<AgentProposalField, ProposalFieldValue>> = {};
   for (const row of view.rows) {
     const control = editControl(row.field);
     if (!control || !(row.field in raw)) continue;
+    if (editProblem(view, row.field, raw[row.field] ?? null)) return null;
     const value = editedValue(control, raw[row.field] ?? null);
     if (value === undefined) return null;
     if (value === null && REQUIRED.includes(row.field)) return null;
     out[row.field] = value;
   }
   return out;
+}
+
+/** An edit of a program's own comment is confirmed or rejected as it stands (#1473). */
+export const mayEdit = (view: AgentProposalView): boolean =>
+  view.kind !== "comment_edit";
+
+/** What Edit starts with: the agent's values, and no status this person can't pick. */
+export function rawOf(
+  view: AgentProposalView,
+): Partial<Record<AgentProposalField, EditRaw>> {
+  if (view.move) {
+    const { targets } = view.move;
+    return Object.fromEntries(
+      view.rows.map((row) => {
+        const value = row.proposed.value;
+        return [
+          row.field,
+          typeof value !== "string" ||
+          (row.field === "status" && !targets.some((to) => to === value))
+            ? null
+            : value,
+        ];
+      }),
+    );
+  }
+  return Object.fromEntries(
+    view.rows.flatMap((r) => {
+      const control = editControl(r.field);
+      return control ? [[r.field, editStart(control, r)]] : [];
+    }),
+  );
+}
+
+/** What the status picked needs beside it: a hold's reason and note, or a reason. */
+export function moveNeeds(
+  view: AgentProposalView,
+  to: EditRaw | undefined,
+): "hold" | "reason" | null {
+  if (to === "on_hold") return "hold";
+  const from = view.record?.status;
+  return isWorkOrderStatus(from) &&
+    allowedMoves(from, () => true).some((m) => m.to === to && m.reason)
+    ? "reason"
+    : null;
+}
+
+/** The whole move a person picked, as Hum checks it; null while it can't be sent. */
+function moveEditsOf(
+  view: AgentProposalView,
+  raw: Partial<Record<AgentProposalField, EditRaw>>,
+): Partial<Record<AgentProposalField, ProposalFieldValue>> | null {
+  const { status, reason_key, note, move_reason } = raw;
+  const { move } = view;
+  if (typeof status !== "string" || !move?.targets.some((to) => to === status))
+    return null;
+  switch (moveNeeds(view, status)) {
+    case "hold": {
+      const reason = move.reasons.find((r) => r.active && r.key === reason_key);
+      if (!reason || editProblem(view, "note", note ?? null)) return null;
+      const words = typeof note === "string" ? note.trim() : "";
+      return { status, reason_key: reason.key, note: words || null };
+    }
+    case "reason":
+      return editProblem(view, "move_reason", move_reason ?? null)
+        ? null
+        : { status, move_reason: String(move_reason).trim() };
+    default: {
+      const asked = view.rows.find((r) => r.field === "status")?.proposed.value;
+      return move.blocked && asked === status ? null : { status };
+    }
+  }
+}
+
+/** Whether Confirm may be sent now, or Save and confirm while `edits` are typed. */
+export function mayConfirmPick(
+  view: AgentProposalView,
+  pick: ProposalPick,
+): boolean {
+  if (!view.move)
+    return mayConfirm(view, { ...pick, urgency: pick.urgency ?? undefined });
+  if (!view.may_decide || view.state !== "waiting") return false;
+  return Object.keys(pick.edits).length > 0 || moveBlock(view) === null;
 }
 
 /** Only the values the person changed from the agent's go back as edits. */
@@ -790,13 +1273,19 @@ export function editingLine(
 ): string | null {
   if (value === undefined || sameProposalValue(value, row.proposed.value))
     return null;
-  return blockCopy.edited(view.agent.name, valueText(row.field, row.proposed));
+  if (view.comment) return blockCopy.editedComment;
+  return blockCopy.edited(
+    view.agent.name,
+    rowText(view, row.field, row.proposed),
+  );
 }
 
 export interface ProposalPick {
   choices: Partial<Record<AgentProposalField, "now" | "proposed">>;
   edits: Partial<Record<AgentProposalField, ProposalFieldValue>>;
   urgency: Urgency | null;
+  /** Whom a comment's typed words mention (#1473). */
+  mentions?: readonly CommentMention[];
 }
 
 export const noPick: ProposalPick = { choices: {}, edits: {}, urgency: null };
@@ -807,7 +1296,18 @@ export function confirmBody(
   pick: ProposalPick,
 ): AgentProposalConfirm {
   const body: AgentProposalConfirm = { seen: view.seen };
+  // Hum reads an edited move whole, and takes no field's choice for one.
+  if (view.move) {
+    if (Object.keys(pick.edits).length > 0) body.edits = pick.edits;
+    return body;
+  }
   const edits = changedEdits(view, pick.edits);
+  delete edits.comment;
+  const words = commentEdit(view, pick);
+  if (words) {
+    edits.comment = words.body;
+    body.mentions = words.mentions;
+  }
   if (Object.keys(edits).length > 0) body.edits = edits;
   const stale = staleFields(view);
   const choices = Object.fromEntries(
@@ -830,7 +1330,7 @@ export const needsUrgency = (view: AgentProposalView): boolean =>
 
 /** `Confirm with my choices` whenever the person must pick first: a stale field or urgency. */
 export function confirmLabel(view: AgentProposalView): string {
-  return needsUrgency(view) || staleFields(view).length > 0
+  return needsUrgency(view) || (!view.move && staleFields(view).length > 0)
     ? blockCopy.confirmChoices
     : blockCopy.confirm;
 }
@@ -849,10 +1349,33 @@ export function confirmedToast(
   view: AgentProposalView,
   pick: ProposalPick,
 ): string {
+  if (view.reading)
+    return decisionCopy.confirmedReading(
+      view.reading.meter.name,
+      view.record?.code ?? "",
+    );
+  if (isCommentProposal(view.kind))
+    return (
+      view.kind === "comment"
+        ? decisionCopy.confirmedComment
+        : decisionCopy.confirmedCommentEdit
+    )(view.agent.name, view.record?.code ?? "");
   return decisionCopy.confirmed(
     view.kind === "triage" ? 1 : changeCount(view, pick),
     view.record?.code ?? "",
   );
+}
+
+/** What confirming a create or triage approve made: `Created WO-1063 from …`, or `Request sent to triage`. */
+export function createdToast(
+  view: AgentProposalView,
+  pick: ProposalPick,
+  code: string,
+): string {
+  if (view.kind === "triage") return approvedToast(view, pick, code);
+  return view.kind === "request_create"
+    ? decisionCopy.requestSent
+    : decisionCopy.created(code, view.agent.name);
 }
 
 /** `Approved. WO-1064 made from the M-304 request, Priority 1.` */
@@ -956,7 +1479,11 @@ export function createTitle(view: AgentProposalView): string {
     ? named
     : newRecordTitle(
         view.kind,
-        view.place?.asset?.name ?? view.place?.location.name ?? "",
+        (view.kind === "request_create"
+          ? view.place?.asset?.code
+          : view.place?.asset?.name) ??
+          view.place?.location.name ??
+          "",
       );
 }
 
@@ -978,13 +1505,14 @@ export type DecisionOutcome =
       kind: "decided";
       state: AgentProposalState;
       decided: AgentProposalDecided;
+      closed_as?: AgentProposalClosedAs;
     }
   /** The record or the table moved: show the view Hum sent, for the person to choose again. */
   | { kind: "changed"; view: AgentProposalView }
   /** The work order is Closed or Cancelled, the asset Retired, or the request decided: the line, and the proposal closes. */
   | { kind: "closed"; view: AgentProposalView; line: string }
-  /** The work order's own rules refused the values: why, beside the buttons. */
-  | { kind: "refused"; line: string }
+  /** The work order's own rules refused the values: why, beside the buttons. `reload` when the record moved too. */
+  | { kind: "refused"; line: string; reload?: true }
   /** Any other refusal: read the proposal again. */
   | { kind: "reload" }
   /** No answer: nothing was decided. */
@@ -1004,7 +1532,12 @@ export function decisionOutcome(
   const error = answer.error;
   switch (error.error) {
     case "already_decided":
-      return { kind: "decided", state: error.state, decided: error.decided };
+      return {
+        kind: "decided",
+        state: error.state,
+        decided: error.decided,
+        ...(error.closed_as ? { closed_as: error.closed_as } : {}),
+      };
     case "proposal_changed":
     case "priority_changed":
       return { kind: "changed", view: error.proposal };
@@ -1027,9 +1560,43 @@ export function decisionOutcome(
         view: error.proposal,
         line: closedProposalLine(error.proposal, timeZone),
       };
+    case "comment_edit_window":
+    case "comment_withdrawn":
+      if (!("proposal" in error)) return { kind: "reload" };
+      return {
+        kind: "closed",
+        view: error.proposal,
+        line: closedLine(error.proposal.record?.code ?? "", error.error),
+      };
+    case "mention_refused":
+      return { kind: "refused", line: decisionCopy.mentionRefused };
+    case "checklist_not_signed":
+      return { kind: "refused", line: decisionCopy.notSigned, reload: true };
+    case "work_order_waiting_approval":
+      return {
+        kind: "refused",
+        line: decisionCopy.waitingApproval,
+        reload: true,
+      };
+    case "work_order_approval_rejected":
+      return {
+        kind: "refused",
+        line: decisionCopy.approvalRejected,
+        reload: true,
+      };
+    case "role_refused":
+      return { kind: "reload" };
+    case "request_paused":
+      return { kind: "refused", line: decisionCopy.requestPaused };
+    case "request_place_missing":
+      return { kind: "refused", line: decisionCopy.requestPlaceGone };
     default: {
       const line = planRefusalText(error.error);
-      return line ? { kind: "refused", line } : { kind: "reload" };
+      if (line) return { kind: "refused", line };
+      const wait = moveWait(error.error);
+      return wait
+        ? { kind: "refused", line: wait, reload: true }
+        : { kind: "reload" };
     }
   }
 }
@@ -1047,6 +1614,8 @@ function recordName(view: AgentProposalView): string {
       return decisionCopy.newAsset;
     case "location_create":
       return decisionCopy.newLocation;
+    case "request_create":
+      return decisionCopy.newRequest;
     default:
       return decisionCopy.newWorkOrder;
   }
@@ -1063,6 +1632,11 @@ export function lateLine(view: AgentProposalView, answer: NoDecision): string {
       return decisionCopy.roleRefused;
     case "not_found":
       return decisionCopy.lateGone(...named);
+    case "comment_edit_window":
+    case "comment_withdrawn":
+      if ("proposal" in error)
+        return closedLine(error.proposal.record?.code ?? "", error.error);
+      break;
     case "work_order_locked":
     case "asset_retired":
       if ("proposal" in error && error.proposal.record)
