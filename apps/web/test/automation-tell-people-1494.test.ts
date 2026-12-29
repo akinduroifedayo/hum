@@ -31,6 +31,8 @@ function editor() {
     notify: { people, roles: [], crews: [] },
     choices,
     problem: undefined,
+    drafted: { people: false, roles: false, crews: false },
+    notes: { people: [], roles: [], crews: [] },
     disabled: false,
     onChange: (next: { people: typeof people }) => {
       people = next.people;

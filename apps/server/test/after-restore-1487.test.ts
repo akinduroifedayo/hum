@@ -26,6 +26,7 @@ import { restoreDatabase } from "./restore-db.ts";
 import {
   before0200,
   before0217,
+  before0221,
   editArchive,
   exported,
   fixture,
@@ -590,6 +591,7 @@ describe("after a restore (#1487)", () => {
       m.hum.migrations = m.hum.migrations.filter((n) => n < "0200");
       before0200(m, files);
       before0217(m, files);
+      before0221(m, files);
     });
 
   for (const version of ["this Hum", "a Hum before 0200"])

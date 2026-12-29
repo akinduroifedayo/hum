@@ -329,6 +329,7 @@ export function Row({
   help,
   error,
   hideLabel = false,
+  mark,
   children,
 }: {
   /** Set when an error summary links to this control. */
@@ -337,6 +338,8 @@ export function Row({
   help?: string | null;
   error?: string | null;
   hideLabel?: boolean;
+  /** After the label, and read with it: who filled the field in. */
+  mark?: ReactNode;
   children: (control: {
     id: string;
     "aria-invalid": true | undefined;
@@ -350,8 +353,14 @@ export function Row({
     .join(" ");
   return (
     <div className="at-row-field">
-      <label className={hideLabel ? "sr-only" : "hum-label"} htmlFor={id}>
-        {label}
+      <label
+        className={
+          hideLabel ? "sr-only" : `hum-label${mark ? " plate-label" : ""}`
+        }
+        htmlFor={id}
+      >
+        {mark ? <span>{label}</span> : label}
+        {mark}
       </label>
       {children({
         id,

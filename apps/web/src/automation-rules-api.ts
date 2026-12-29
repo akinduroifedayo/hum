@@ -6,7 +6,14 @@ import {
   type AutomationRulesView,
   parseAutomationRuleRuns,
   parseAutomationRules,
+  parseRuleDraftDecided,
+  parseRuleDraftError,
+  parseRuleDraftReply,
   parseRulePreview,
+  type RuleDraftDecided,
+  type RuleDraftDecisionRequest,
+  type RuleDraftError,
+  type RuleDraftReply,
   type RulePreviewView,
 } from "@hum/session";
 import {
@@ -24,6 +31,7 @@ import {
 
 export type RulesRefused = Failure<AutomationRulesError>;
 type Answer<T> = Promise<Result<T, AutomationRulesError>>;
+export type DraftRefused = Failure<RuleDraftError>;
 type Saved = Pick<AutomationRule, "id" | "version">;
 
 /** A site's automation rules (#1494). Every change answers with the whole list. */
@@ -62,12 +70,47 @@ export interface AutomationRulesApi {
     id: string,
     before: string | null,
   ) => Answer<AutomationRuleRuns>;
+  /** Sends the words to the site's AI provider, once. It saves nothing. */
+  draft: (
+    site: string,
+    request: string,
+    signal?: AbortSignal,
+  ) => Promise<Result<RuleDraftReply, RuleDraftError>>;
+  /** Confirms or rejects a draft. The same decision may be sent again. */
+  decide: (
+    site: string,
+    decision: RuleDraftDecisionRequest,
+  ) => Promise<Result<RuleDraftDecided, RuleDraftError>>;
 }
 
 export function createAutomationRulesApi(
   fetchImpl: Fetch = humFetch,
 ): AutomationRulesApi {
-  const call = createCaller(fetchImpl, parseAutomationRulesError);
+  const rulesError = (body: unknown, status: number) => {
+    // A gateway failure must never count as a decision or lost access.
+    const failure = parseAutomationRulesError(body);
+    if (!failure) return null;
+    switch (failure.error) {
+      case "not_found":
+        return status === 404 ? failure : null;
+      case "role_refused":
+      case "admin_only":
+        return status === 403 ? failure : null;
+      case "invalid":
+      case "bad_request":
+        return status === 400 ? failure : null;
+      default:
+        return status === 409 ? failure : null;
+    }
+  };
+  const call = createCaller(fetchImpl, rulesError);
+  const callDraft = createCaller<RuleDraftError>(fetchImpl, (body, status) => {
+    const failure = parseRuleDraftError(body);
+    if (!failure) return rulesError(body, status);
+    return status === (failure.error === "invalid" ? 400 : 409)
+      ? failure
+      : null;
+  });
   const at = (site: string, ...rest: string[]) =>
     ["/api/sites", encodeURIComponent(site), "automation-rules", ...rest].join(
       "/",
@@ -105,6 +148,23 @@ export function createAutomationRulesApi(
         `${at(site, id, "runs")}${before ? `?before=${encodeURIComponent(before)}` : ""}`,
         { method: "GET" },
         parseAutomationRuleRuns,
+      ),
+    draft: (site, request, signal) =>
+      callDraft(
+        at(site, "draft"),
+        { method: "POST", body: { request }, signal },
+        parseRuleDraftReply,
+      ),
+    decide: (site, decision) =>
+      callDraft(
+        at(site, "draft", "decision"),
+        { method: "POST", body: decision },
+        (body) => {
+          const answer = parseRuleDraftDecided(body);
+          if (answer.rule_id !== (decision.rule?.id ?? null))
+            throw new Error("Unexpected draft decision");
+          return answer;
+        },
       ),
   };
 }
