@@ -26,7 +26,7 @@ import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { objectOf } from "./answers.ts";
-import { asked, csv, disclosureAt } from "./import-ai-harness.ts";
+import { asked, csv, disclosureAt, partFileAt } from "./import-ai-harness.ts";
 import { wideSheet } from "./import-runner.ts";
 import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import {
@@ -768,7 +768,6 @@ test("a mixed import keeps what it recorded and what its undo hid across two res
       location: 1,
       part: 0,
       person: 0,
-      work_order: 0,
       kept_locations: 0,
     });
     assert.ok((await on.undo(next.id)).undone);
@@ -816,6 +815,45 @@ test("a restored refresh keeps its earlier values, missing rows and source", asy
     before_restore: true,
   });
   assert.deepEqual(await on.look(batch.id), RESTORED);
+});
+
+test("a part refresh survives restore and only a later refresh can be undone", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-part-refresh-"));
+  const source = await database(t);
+  const { site, admin } = await startImports(source.app);
+  const file = await partFileAt(source.app, admin, site);
+  const parts = (row: string, continues?: string) => {
+    const [upload, selection] = file(row, continues);
+    return { files: [{ ...upload, sources: [selection] }] };
+  };
+  const from = await importsAt(source.app, site);
+  const first = await from.send(parts("P1,Seal,8,2.50"));
+  const batch = await from.send(parts("P1,Ring,80,9", first.id));
+  assert.equal(batch.counts.refreshed, 1);
+  const back = await load(
+    t,
+    await exported(source.app, admin, join(dir, "parts.zip")),
+    admin,
+  );
+  const on = await importsAt(back.app, site, password);
+  assert.deepEqual(await on.report(batch.id), {
+    ...(await from.report(batch.id)),
+    before_restore: true,
+  });
+  assert.deepEqual(await on.look(batch.id), RESTORED);
+  const next = await on.send(parts("P1,Gasket,10,7", batch.id));
+  assert.equal(next.counts.refreshed, 1);
+  assert.equal(next.outcomes[0]?.record_id, first.outcomes[0]?.record_id);
+  assert.equal((await on.undo(next.id)).refreshes?.restored, 1);
+  const stock = await back.app.query(
+    `SELECT p.id,p.name,b.on_hand::float AS qty,c.stock_value::float AS value
+     FROM part p JOIN part_bin b ON b.part_id=p.id JOIN part_site_cost c ON c.part_id=p.id
+     WHERE p.site_id=$1`,
+    [site],
+  );
+  assert.deepEqual(stock.rows, [
+    { id: first.outcomes[0]?.record_id, name: "Ring", qty: 8, value: 20 },
+  ]);
 });
 
 test("an ordinary full restore keeps import documents and only allows Undo on the new refresh", async (t) => {

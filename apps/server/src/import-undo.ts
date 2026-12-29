@@ -761,7 +761,7 @@ async function refreshedBy(db: Db, batchId: string): Promise<RefreshBefore[]> {
   return rows.map((r) => ({ ...r, edited: edited.has(r.id) }));
 }
 
-/** The site's assets and locations, and the orders the batch brought back. */
+/** The site's tree and just the parts and orders this batch refreshed. */
 async function sitePlaced(
   db: Db,
   siteId: string,
@@ -779,7 +779,11 @@ async function sitePlaced(
      SELECT 'work_order', w.id, NULL, NULL, false, w.undone_at IS NOT NULL, w.version,
             w.code, w.title, NULL
      FROM work_order w JOIN import_batch_refresh f ON f.record_id = w.id
-     WHERE f.batch_id = $2 AND w.site_id = $1 AND w.deleted_at IS NULL`,
+     WHERE f.batch_id = $2 AND f.kind = 'work_order' AND w.site_id = $1 AND w.deleted_at IS NULL
+     UNION ALL
+     SELECT 'part', p.id, NULL, NULL, false, false, p.version, p.code, p.name, NULL
+     FROM part p JOIN import_batch_refresh f ON f.record_id = p.id
+     WHERE f.batch_id = $2 AND f.kind = 'part' AND p.site_id = $1 AND p.deleted_at IS NULL`,
     [siteId, batchId],
   );
   return rows;
@@ -925,7 +929,9 @@ export async function planUndo(
     refresh = planned;
     inTheWay = planned.inTheWay.flatMap(({ id, link }) => {
       const record = live.get(id);
-      return record ? [{ ...record, kept: null, link }] : [];
+      return record && record.kind !== "part"
+        ? [{ ...record, kind: record.kind, kept: null, link }]
+        : [];
     });
   }
   const { restore, edited, placed } = refresh;

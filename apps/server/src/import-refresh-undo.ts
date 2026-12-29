@@ -2,8 +2,8 @@ import type { RefreshRecord } from "./import-refresh.ts";
 
 /** A record in Hum as the undo finds it, one an undo hid too. */
 export interface PlacedRecord {
-  /** A work order stands nowhere in the tree: what it is on never changes. */
-  kind: "asset" | "location" | "work_order";
+  /** Neither part details nor a revived order move in the tree. */
+  kind: "asset" | "location" | "part" | "work_order";
   id: string;
   parent_id: string | null;
   location_id: string | null;
@@ -57,7 +57,7 @@ export function planRefreshUndo(
       edited.push(was.id);
       continue;
     }
-    if (was.kind === "work_order") {
+    if (was.kind === "work_order" || was.kind === "part") {
       restore.push(was);
       continue;
     }

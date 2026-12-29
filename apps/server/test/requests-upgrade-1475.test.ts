@@ -350,6 +350,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0214_import_meters_and_pms.sql");
   include("0215_import_attachments.sql");
   include("0217_import_refresh.sql");
+  include("0218_first_week_own_reports.sql");
   include("0224_import_refresh_undo.sql");
   // Builds on 0191, which is below LAST.
   include("0225_imported_pm_replacements.sql");
@@ -360,6 +361,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0227_work_order_import_undo.sql");
   include("0228_import_work_orders.sql");
   include("0231_reimport_cancelled_work_orders.sql");
+  include("0236_import_part_refresh.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({

@@ -939,35 +939,93 @@ describe("parts in the guided import (#1482)", () => {
     assert.equal(second.outcomes[0]?.source_id, "P1");
     for (const batch of [first, second]) {
       const seen = await preview(parts("Shim ring", batch.id));
-      assert.deepEqual(why(seen), [batch === first ? "no_change" : "differs"]);
+      assert.deepEqual(why(seen), [
+        batch === first ? "no_change" : "refreshed",
+      ]);
     }
   });
 
-  it("knows its parts by old number, keeps Hum's values, and never touches their stock or cost", async () => {
-    const { first, batch } = await imported();
+  it("refreshes the same part by old number without touching stock or cost", async () => {
+    const { first, batch, shelf } = await imported();
+    const moved = await createPartMovementsService(h.appPool).write(
+      importer,
+      site.id,
+      issueFrom(shelf),
+    );
+    assert.ok(!("error" in moved));
     const held = await stock();
+    const events = async () =>
+      (await h.pool.query("SELECT count(*) FROM hum_event")).rows[0];
+    const quiet = await events();
     const csv = ATLAS.replace("Coil seal,2.50,,,,,8", "Coil ring,9,,,,,80");
     const later = await load(
       answered(`${csv}P4,Sample gasket,1,,,,,2\n`, { continues: batch }),
     );
     assert.deepEqual(why(later), [
-      "differs",
+      "refreshed",
       "no_change",
       "missing_cost",
       "new",
     ]);
     assert.equal(later.outcomes[0]?.record_id, first);
     assert.deepEqual(later.outcomes[0]?.reason, {
-      code: "differs",
+      code: "refreshed",
+      revived: false,
       differences: [{ field: "name", hum: "Coil seal", file: "Coil ring" }],
     });
     assert.deepEqual(
       (await stock()).filter(({ batch_id }) => batch_id !== later.id),
-      held,
+      held.map((row) =>
+        row.name === "Coil seal" ? { ...row, name: "Coil ring" } : row,
+      ),
     );
-    // Only what the later import made goes with it.
-    await undone(later.id);
+    assert.deepEqual(await events(), quiet);
+    assert.equal((await undone(later.id)).refreshes?.restored, 1);
     assert.deepEqual(await stock(), held);
+    assert.deepEqual(await events(), quiet);
+    const audit = await h.pool.query(
+      `SELECT after_value ->> 'name' AS name FROM audit_entry
+       WHERE table_name = 'part' AND record_id = $1 AND source = 'import'
+         AND source_id = $2 AND created_by = $3 ORDER BY id`,
+      [first, later.id, importer],
+    );
+    assert.deepEqual(audit.rows, [
+      { name: "Coil ring" },
+      { name: "Coil seal" },
+    ]);
+  });
+
+  it("lists missing parts and protects a later edit from stale Undo and the next refresh", async () => {
+    const { batch, first, second } = await imported();
+    const send = answered(
+      ATLAS.replace(/P2,.*\n/, "").replace("Coil seal", "Seal II"),
+      { continues: batch },
+    );
+    const next = await load(send);
+    assert.equal(next.outcomes[0]?.record_id, first);
+    assert.deepEqual(
+      next.missing.map((r) => r.id),
+      [second],
+    );
+    const digest = digestOf(await look(next.id));
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "part", first, { description: "Hand edit" }),
+    );
+    const stale = refusedUndo(await sendUndo(next.id, digest));
+    assert.equal(stale.state, "ready");
+    const result = await undone(next.id);
+    assert.deepEqual(
+      result.refreshes?.edited.map((r) => r.id),
+      [first],
+    );
+    const previewed = await preview(answered(ATLAS, { continues: batch }));
+    const row = previewed.outcomes[0];
+    assert.equal(row?.result, "skipped");
+    assert.equal(row?.reason?.code, "edited");
+    assert.deepEqual(row.reason.differences, [
+      { field: "name", hum: "Seal II", file: "Coil seal" },
+      { field: "description", hum: "Hand edit", file: null },
+    ]);
   });
 
   it("leaves nothing when it fails after booking: no parts, stock, batch, matches or audit", async () => {
@@ -1282,7 +1340,6 @@ describe("parts in the guided import (#1482)", () => {
       location: 1,
       part: 3,
       person: 0,
-      work_order: 0,
       kept_locations: 0,
     });
     // Something on the asset holds the parts and their stock too.

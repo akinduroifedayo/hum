@@ -4,6 +4,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type ImportAskRequest,
+  type ImportFact,
   type ImportMapping,
   type ImportPreview,
   type ImportReport,
@@ -12,7 +13,12 @@ import {
   parseImportAsk,
   saidToSend,
 } from "@hum/session";
-import { csv, NO_DISCLOSURE, startImportAi } from "./import-ai-harness.ts";
+import {
+  csv,
+  NO_DISCLOSURE,
+  partFileAt,
+  startImportAi,
+} from "./import-ai-harness.ts";
 import { PASSWORD } from "./sync-harness.ts";
 
 // The two routes the web app's Import calls (#1498), against real PostgreSQL
@@ -530,6 +536,66 @@ describe("Ask Hum's import routes (#1498)", () => {
     const kept = await t.call("GET", `/api/sites/${site}/imports/${report.id}`);
     assert.deepEqual(kept.body.counts, report.counts);
     assert.equal(t.requests.length, 0);
+  });
+
+  it("links refreshed and new parts to their report rows and stops summarising after Undo", async () => {
+    const parts = await partFileAt(t.h.appPool, t.sam, site);
+    const first = await run([parts("P1,Coil seal,8,2.50\n")]);
+    const stock = async () =>
+      (
+        await t.h.pool.query(
+          `SELECT p.id,p.name,b.on_hand::float AS qty,c.stock_value::float AS value
+       FROM part p JOIN part_bin b ON b.part_id=p.id
+       JOIN part_site_cost c ON c.part_id=p.id
+       WHERE p.site_id=$1 AND p.deleted_at IS NULL ORDER BY p.name`,
+          [site],
+        )
+      ).rows;
+    const before = await stock();
+    const batch = await run([
+      parts("P1,Coil ring,80,9\nP2,Shim,3,4\n", first.id),
+    ]);
+    const old = first.outcomes[0]?.record_id;
+    const added = batch.outcomes[1]?.record_id;
+    assert.ok(old && added && old !== added);
+    assert.deepEqual(await stock(), [
+      { id: old, name: "Coil ring", qty: 8, value: 20 },
+      { id: added, name: "Shim", qty: 3, value: 12 },
+    ]);
+    const path = `/api/sites/${site}/imports/${batch.id}`;
+    const checkReport = async () => {
+      const { body } = await t.call("GET", path);
+      assert.equal(body.counts.refreshed, 1);
+      assert.equal(body.counts.new, 1);
+      assert.deepEqual(body.outcomes, batch.outcomes);
+    };
+    await checkReport();
+    assert.equal(t.requests.length, 0);
+    const answer = parseImportAsk((await summarise(batch.id)).body);
+    assert.ok(answer.outcome === "answered");
+    for (const [position, record_id] of [old, added].entries()) {
+      const id = position === 0 ? "refreshed.part" : "new.part";
+      const fact: ImportFact | undefined = answer.facts.find(
+        (f) => f.id === id,
+      );
+      assert.ok(fact?.about === "records");
+      assert.equal(fact.count, 1);
+      assert.deepEqual(fact.links, [
+        {
+          position,
+          record_id,
+          rows: [{ source: "parts.csv", row: position + 2 }],
+        },
+      ]);
+    }
+    const undo = `${path}/undo`;
+    const { body: plan } = await t.call("GET", undo);
+    const result = await t.call("POST", undo, { digest: plan.digest });
+    assert.equal(result.body.refreshes.restored, 1);
+    await checkReport();
+    assert.deepEqual(await stock(), before);
+    assert.deepEqual((await summarise(batch.id)).body, { outcome: "undone" });
+    assert.equal(t.requests.length, 1);
   });
 
   it("says an undone import is undone, after a refresh is put back too", async () => {

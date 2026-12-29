@@ -837,6 +837,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0230_import_proposals.sql",
     BACK,
     "0234_import_ai_values_types_parents.sql",
+    "0236_import_part_refresh.sql",
   ]);
 });
 
@@ -878,9 +879,10 @@ test("0231 adds work orders to what an import can bring back, keeps the kinds th
   assert.deepEqual(await migrate(pool), [
     BACK,
     "0234_import_ai_values_types_parents.sql",
+    "0236_import_part_refresh.sql",
   ]);
   assert.equal(
     await check(),
-    "CHECK ((kind = ANY (ARRAY['location'::text, 'asset'::text, 'meter'::text, 'work_order'::text])))",
+    "CHECK ((kind = ANY (ARRAY['location'::text, 'asset'::text, 'meter'::text, 'part'::text, 'work_order'::text])))",
   );
 });
