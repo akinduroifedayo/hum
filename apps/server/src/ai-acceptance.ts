@@ -31,6 +31,7 @@ export type AiAcceptance = ReturnType<typeof createAiAcceptance>;
  * its draft is approved, by the last decision on it. Interval proposals count
  * as approved or dismissed (#526). Ask Hum's are handover lines (#1298), by
  * the last decision on each, once there is one: numbers only, never whose.
+ * A rule draft (#1505) counts whole, by its one decision.
  */
 export function createAiAcceptance(pool: Pool, gateway: AiGateway) {
   return async (
@@ -89,10 +90,23 @@ export function createAiAcceptance(pool: Pool, gateway: AiGateway) {
       [site, DAYS],
     );
     const lines = handovers.rows[0];
+    const ruled = await pool.query<Omit<AiKept, "days">>(
+      `SELECT count(*)::int AS drafted,
+          count(*) FILTER (WHERE decision = 'accepted')::int AS confirmed,
+          count(*) FILTER (WHERE decision = 'edited')::int AS edited,
+          count(*) FILTER (WHERE decision = 'rejected')::int AS cleared
+        FROM automation_rule_draft_decision
+        WHERE site_id = $1
+          AND created_at > now() - make_interval(days => $2)`,
+      [site, DAYS],
+    );
+    const ruleDrafts = ruled.rows[0];
     const keptOf = (feature: AiFeature): AiKept | null => {
       if (feature === "pm_drafts" && drafts) return { days: DAYS, ...drafts };
       if (feature === "ask_hum" && lines && lines.drafted > 0)
         return { days: DAYS, ...lines };
+      if (feature === "rule_drafts" && ruleDrafts && ruleDrafts.drafted > 0)
+        return { days: DAYS, ...ruleDrafts };
       return null;
     };
     return {

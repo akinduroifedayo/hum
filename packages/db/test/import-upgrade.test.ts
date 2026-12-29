@@ -834,10 +834,15 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
   assert.deepEqual(await checks(), start);
   assert.deepEqual(await migrate(pool), [
     "0228_import_work_orders.sql",
+    "0229_automation_rule_events.sql",
     "0230_import_proposals.sql",
     BACK,
+    "0232_meter_reading_recorded_owed.sql",
+    "0233_automation_rule_webhook.sql",
     "0234_import_ai_values_types_parents.sql",
+    "0235_webhook_dispatch.sql",
     "0236_import_part_refresh.sql",
+    "0237_webhook_claims.sql",
   ]);
 });
 
@@ -878,8 +883,12 @@ test("0231 adds work orders to what an import can bring back, keeps the kinds th
   await set("(kind IN ('location', 'asset', 'meter'))");
   assert.deepEqual(await migrate(pool), [
     BACK,
+    "0232_meter_reading_recorded_owed.sql",
+    "0233_automation_rule_webhook.sql",
     "0234_import_ai_values_types_parents.sql",
+    "0235_webhook_dispatch.sql",
     "0236_import_part_refresh.sql",
+    "0237_webhook_claims.sql",
   ]);
   assert.equal(
     await check(),

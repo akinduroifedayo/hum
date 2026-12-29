@@ -58,6 +58,10 @@ export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "restore_completion",
   "restore_off",
   "work_order_approval_told",
+  "webhook_command",
+  "webhook_delivery",
+  "webhook_event",
+  "webhook_try",
 ];
 
 type Column = { type: string; nullable: boolean };

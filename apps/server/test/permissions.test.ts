@@ -62,6 +62,8 @@ const everyService: Record<keyof Services, never> = {
   homeWidgets: unused,
   homeLayouts: unused,
   homeDefaults: unused,
+  automationRules: unused,
+  ruleDrafts: unused,
   ask: unused,
   reportBuilder: unused,
   reportDraftAsks: unused,
@@ -94,6 +96,7 @@ const everyService: Record<keyof Services, never> = {
   notificationSettings: unused,
   deliveryLog: unused,
   mailSetup: unused,
+  webhookSetup: unused,
   push: unused,
   agents: unused,
   firstWeek: unused,
@@ -171,6 +174,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
   [
     /^\/api\/sites\/:siteId\/import(?:s|-matches)(?:\/|$)/,
     "imports and saved matches contain the Admin's file values",
+  ],
+  [
+    /^\/api\/sites\/:siteId\/webhooks(?:\/|$)/,
+    "an Admin's own setup, and an address can hold a token; an agent never chooses where Hum sends",
   ],
   [
     /^\/api\/full-exports(?:\/|$)/,

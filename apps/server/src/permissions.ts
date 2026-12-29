@@ -67,6 +67,7 @@ const people = { kind: "action", action: "managePeople" } as const;
 // Given by the same rows as managePeople (#571): an agent's roles follow the people rules.
 const agents = { kind: "action", action: "connectAgents" } as const;
 const imports = { kind: "action", action: "importRecords" } as const;
+const webhooks = { kind: "action", action: "setUpWebhooks" } as const;
 const heldAmendment = {
   kind: "anyOf",
   actions: ["resolvePurchaseDelivery", "decidePurchases"],
@@ -154,6 +155,10 @@ const approvalRules = { kind: "action", action: "setUpApprovalRules" } as const;
 const decideApproval = {
   kind: "action",
   action: "decideWorkOrderApproval",
+} as const;
+const automationRules = {
+  kind: "action",
+  action: "buildAutomationRules",
 } as const;
 const siteSettings = { kind: "action", action: "editSites" } as const;
 /** A key's comment on a work order, within its role (#1473). */
@@ -274,6 +279,17 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "planWorkOrders",
   },
+  "GET /api/sites/:siteId/automation-rules": automationRules,
+  "POST /api/sites/:siteId/automation-rules": automationRules,
+  "POST /api/sites/:siteId/automation-rules/preview": automationRules,
+  "POST /api/sites/:siteId/automation-rules/draft": automationRules,
+  "POST /api/sites/:siteId/automation-rules/draft/decision": automationRules,
+  "PUT /api/sites/:siteId/automation-rules/order": automationRules,
+  "PUT /api/sites/:siteId/automation-rules/:ruleId": automationRules,
+  "DELETE /api/sites/:siteId/automation-rules/:ruleId": automationRules,
+  "GET /api/sites/:siteId/automation-rules/:ruleId/runs": automationRules,
+  "POST /api/sites/:siteId/automation-rules/:ruleId/pause": automationRules,
+  "POST /api/sites/:siteId/automation-rules/:ruleId/switch-on": automationRules,
   "GET /api/sites/:siteId/backlog/change": read,
   "PUT /api/sites/:siteId/backlog/dismissal": read,
   "PUT /api/sites/:siteId/backlog/insights": read,
@@ -885,6 +901,23 @@ export const ROUTE_RULES = {
   "PUT /api/sites/:siteId/mail-service": siteSettings,
   "POST /api/sites/:siteId/mail-service/test": siteSettings,
   "DELETE /api/sites/:siteId/mail-service": siteSettings,
+  // The reads too: a webhook's address can hold a token.
+  "GET /api/sites/:siteId/webhooks/deliveries": webhooks,
+  "GET /api/sites/:siteId/webhooks/deliveries/:deliveryId": webhooks,
+  "POST /api/sites/:siteId/webhooks/deliveries/resend": webhooks,
+  "POST /api/sites/:siteId/webhooks/:id/test": webhooks,
+  "POST /api/sites/:siteId/webhooks/:id/pause": webhooks,
+  "POST /api/sites/:siteId/webhooks/:id/resume": webhooks,
+  "GET /api/sites/:siteId/webhooks": webhooks,
+  "POST /api/sites/:siteId/webhooks": webhooks,
+  "GET /api/sites/:siteId/webhooks/accounts": webhooks,
+  "GET /api/sites/:siteId/webhooks/private-addresses": webhooks,
+  "PUT /api/sites/:siteId/webhooks/private-addresses": webhooks,
+  "GET /api/sites/:siteId/webhooks/:id": webhooks,
+  "PUT /api/sites/:siteId/webhooks/:id": webhooks,
+  "POST /api/sites/:siteId/webhooks/:id/new-secret": webhooks,
+  "POST /api/sites/:siteId/webhooks/:id/switch-on": webhooks,
+  "DELETE /api/sites/:siteId/webhooks/:id": webhooks,
   "GET /api/notifications": ownInbox,
   "GET /api/notifications/waiting": ownWaiting,
   "GET /api/notifications/:id": ownInbox,
@@ -1119,6 +1152,8 @@ export const ROUTE_RULES = {
   "POST /api/sites/:siteId/purchase-requests/direct-preview":
     purchase("submit"),
   "GET /api/sites/:siteId/purchase-requests/:requestId": purchase("read"),
+  "GET /api/sites/:siteId/purchase-suggestions/:suggestionId":
+    purchase("submit"),
   "GET /api/sites/:siteId/purchase-orders/receivable": purchase("receive"),
   "GET /api/sites/:siteId/purchase-orders/:orderId": purchase("read"),
   "PUT /api/sites/:siteId/purchase-orders/:orderId/service-date": purchase(

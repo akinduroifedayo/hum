@@ -2,9 +2,9 @@ import { t } from "@hum/i18n/mobile";
 import {
   can,
   creditedWords,
+  type InboxKind,
   isRole,
   type NotificationEntry,
-  type NotificationKind,
   type NotificationView,
   notificationWhat,
   type WordsBy as Program,
@@ -49,7 +49,8 @@ export type NotificationIcon =
   | "status-closed"
   | "clock"
   | "inbox"
-  | "source-agent";
+  | "source-agent"
+  | "source-automation";
 
 // ---------------------------------------------------------------------------
 // Waiting for you
@@ -267,7 +268,7 @@ const statusIcons: Partial<Record<WorkOrderStatus, NotificationIcon>> = {
 
 /** The kind icon in the row's 20pt lane (DESIGN.md "Notification row"). */
 export function kindIcon(
-  kind: NotificationKind,
+  kind: InboxKind,
   status?: WorkOrderStatus | null,
 ): NotificationIcon {
   switch (kind) {
@@ -287,6 +288,7 @@ export function kindIcon(
     case "safety_on_the_spot":
       return "downtime";
     case "priority_one_created":
+    case "webhook_switched_off":
       return "alert";
     case "approval_upgrade_summary":
     case "safety_procedure_waiting":
@@ -304,6 +306,10 @@ export function kindIcon(
       return "today";
     case "pm_work_orders_summary":
       return "clock";
+    case "automation_rule_notice":
+    case "automation_rule_paused":
+    case "purchase_suggested":
+      return "source-automation";
     default:
       return "inbox";
   }
@@ -477,17 +483,26 @@ export function showEmpty(input: {
 // ---------------------------------------------------------------------------
 // The copy kept on the phone
 
-/** Cached purchase notices follow the current site's effective read access. */
+/**
+ * Cached purchase and webhook notices follow what the person may do now at
+ * the site they were saved for, as Hum's own list does: a rule's suggestion is
+ * for whoever prepares purchases.
+ */
 export function visibleNotifications(
   saved: SavedNotifications | null,
   mayReadPurchases: boolean,
+  mayPreparePurchases: boolean,
+  maySetUpWebhooks: boolean,
 ): SavedNotifications | null {
-  if (!saved || mayReadPurchases) return saved;
-  const rows = saved.rows.filter(
-    (row) =>
-      row.record_table !== "purchase_order" &&
-      row.record_table !== "purchase_request",
-  );
+  if (!saved) return saved;
+  const rows = saved.rows.filter(({ kind, record_table: table }) => {
+    if (kind === "webhook_switched_off") return maySetUpWebhooks;
+    if (table === "automation_rule_run") return mayPreparePurchases;
+    return (
+      mayReadPurchases ||
+      (table !== "purchase_order" && table !== "purchase_request")
+    );
+  });
   return rows.length === saved.rows.length ? saved : { ...saved, rows };
 }
 
@@ -552,11 +567,13 @@ export type RowTarget =
   /** The phone has no page for it by itself (a document). */
   | { kind: "none" };
 
-/** The records a phone opens by id: work orders, equipment flags and assets. */
+/** The records a phone opens by id. */
 export const OPENS_BY_ID: readonly string[] = [
   "work_order",
   "equipment_flag",
   "asset",
+  "location",
+  "pm",
 ];
 
 export function rowTarget(
@@ -575,6 +592,7 @@ export function rowTarget(
   if (
     row.record_table === "part_transfer_site" ||
     row.record_table === "part_stock_alert" ||
+    row.record_table === "automation_rule_run" ||
     row.record_table === "purchase_order" ||
     row.record_table === "purchase_request"
   )

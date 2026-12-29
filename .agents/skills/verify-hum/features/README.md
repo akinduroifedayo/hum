@@ -25,6 +25,7 @@ Start the launcher with `HUM_FIXTURE` set to add records to the full fixture. On
 | --- | --- |
 | `pms` | Calendar PMs in many states, and Hana Kowalczyk (Viewer). See [PMs](pms.md). |
 | `meter-pms` | Meters, readings and meter PMs. See [Meters](meters.md). |
+| `automation` | Automation rules in every state, the work they planned and raised, and their notices. See [Automation rules](automation-rules.md#every-state-ready-to-look-at). |
 | `batch`, `empty-audit` | [Batch seeds](batch-seeds.md) |
 | `demo` | The [Milestone 2 journey](m2-journey.md) company |
 
@@ -47,12 +48,15 @@ Start each journey on the named site and check the role before acting. On a phon
 | [Review queue](review-queue.md) | Decide an edit that reached Hum after retirement |
 | [Audit trail](audit-trail.md) | Trace an edit from record Activity to the ledger and CSV |
 | [AI settings](ai-settings.md) | Inspect site controls and the persisted provider mode |
+| [Describe a rule](describe-a-rule.md) | Draft an automation rule from words with the stand-in provider, then confirm or reject it |
+| [Webhooks](webhooks.md) | Add a webhook, see its signing secret once, and read the row back |
 | [Full export](full-export.md) | Make one, download it and check its files against Hum |
 | [Work orders](work-orders.md) | Create work on the motor and advance its status |
 | [PMs](pms.md) | Create a PM, check its due dates, skip a cycle and switch it off |
 | [Meters](meters.md) | Record a reading and decide one that needs checking |
 | [Parts](parts.md) | Add a part and bin, count it, issue it and read the balance back |
 | [Purchasing](purchasing.md) | Take a request through approval to a purchase order |
+| [Automation rules](automation-rules.md) | Switch a rule on, let Hum pause it, open the notice and resume it |
 | [Notifications](notifications.md) | Read a notification and change one push setting |
 | [Batch seeds](batch-seeds.md) | Extra records for device check batches: a checklist that arrives late, an empty Audit trail, a locked person, all four asset states, long names, locked and draft weeks |
 | [Milestone 5 checks](m5-reports-and-home.md) | Build, publish and drill into a report, then check drafts, snapshots, delivery, Home by role, Ask Hum and the phone’s Reports |

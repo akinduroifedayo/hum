@@ -12,7 +12,7 @@ import {
   type RequestState,
   siteClock,
 } from "@hum/session";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import type { AuditEntryView, AuditSource } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
@@ -23,6 +23,7 @@ import {
   isPerson,
   shortWhen,
   shownTime,
+  splitAtName,
   valueText,
   whoLine,
 } from "../audit-model.ts";
@@ -512,6 +513,60 @@ export function ChangeEntry({
   );
 }
 
+/** An automation rule's name, which opens the rule (#1494). */
+export function RuleLink({
+  name,
+  entryId,
+  ref,
+  onOpen,
+}: {
+  name: string;
+  ref?: Ref<HTMLButtonElement>;
+  /** The Activity entry it sits in, which Going back (#768) finds it by. */
+  entryId?: string;
+  onOpen: (link: HTMLElement) => void;
+}) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: the rule opens in the app and has no URL; DESIGN.md names it a link.
+    <button
+      ref={ref}
+      type="button"
+      role="link"
+      className="rule-way-in"
+      data-entry={entryId}
+      onClick={(event) => onOpen(event.currentTarget)}
+    >
+      <span>{name}</span>
+    </button>
+  );
+}
+
+function ActivityTitle({
+  entry,
+  title,
+  onOpenRule,
+}: {
+  entry: AuditEntryView;
+  title: string;
+  onOpenRule: ((ruleId: string, link: HTMLElement) => void) | undefined;
+}) {
+  const { ruleId, actorName } = entry;
+  const split = ruleId && onOpenRule ? splitAtName(title, actorName) : null;
+  if (!ruleId || !onOpenRule || !split) return <Codes text={title} />;
+  const [before, quoted, after] = split;
+  return (
+    <>
+      <Codes text={before} />
+      <RuleLink
+        name={quoted}
+        entryId={entry.id}
+        onOpen={(link) => onOpenRule(ruleId, link)}
+      />
+      <Codes text={after} />
+    </>
+  );
+}
+
 export function ActivityEntry({
   entry,
   timeZone,
@@ -519,6 +574,7 @@ export function ActivityEntry({
   related,
   note = null,
   link = null,
+  onOpenRule,
   brief = false,
 }: {
   entry: AuditEntryView;
@@ -528,6 +584,8 @@ export function ActivityEntry({
   note?: string | null;
   /** A decided request on its asset (#764): the title opens the request. */
   link?: { name: string; onOpen: () => void } | null;
+  /** Opens the rule in the title, for who may build them; `link` is its name there. */
+  onOpenRule?: ((ruleId: string, link: HTMLElement) => void) | undefined;
   /** Names what changed in one line, in place of what each field was and is. */
   brief?: boolean;
 }) {
@@ -565,7 +623,11 @@ export function ActivityEntry({
               </span>
             </button>
           ) : (
-            <Codes text={title} />
+            <ActivityTitle
+              entry={entry}
+              title={title}
+              onOpenRule={onOpenRule}
+            />
           )}
         </p>
         {related && entry.code && !title.includes(entry.code) ? (

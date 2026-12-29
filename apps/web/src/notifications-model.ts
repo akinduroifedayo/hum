@@ -1,11 +1,11 @@
 import { t } from "@hum/i18n/web";
 import {
   type CommentProgram,
+  type InboxKind,
   isRole,
   type NotificationActor,
   type NotificationEntry,
   type NotificationEventRecord,
-  type NotificationKind,
   type NotificationView,
   type NotificationWhatParams,
   notificationWhat,
@@ -61,7 +61,7 @@ export function badgeText(unread: {
 
 /** What happened, in the reader's words, from the server's `what`. */
 export function whatText(what: {
-  kind: NotificationKind;
+  kind: InboxKind;
   params: NotificationWhatParams;
 }): string {
   return notificationWhat(what.kind, what.params);
@@ -158,10 +158,10 @@ export function groupByDay(
 /**
  * The kind icon (DESIGN.md row: `person` assigned, `downtime` on-the-spot
  * Breakdown or Safety, `alert` Priority 1, `hold` and the other status and
- * reason icons, `approval`, `requested` flags).
+ * reason icons, `approval`, `requested` flags, `rule` automation).
  */
 export function kindIcon(
-  kind: NotificationKind,
+  kind: InboxKind,
   params: NotificationWhatParams = {},
 ): IconId {
   switch (kind) {
@@ -181,6 +181,7 @@ export function kindIcon(
     case "safety_on_the_spot":
       return "downtime";
     case "priority_one_created":
+    case "webhook_switched_off":
       return "alert";
     case "safety_procedure_waiting":
     case "approval_waiting":
@@ -202,6 +203,10 @@ export function kindIcon(
       return "today";
     case "pm_work_orders_summary":
       return "pm-schedule";
+    case "automation_rule_notice":
+    case "automation_rule_paused":
+    case "purchase_suggested":
+      return "source-automation";
     default:
       // Queue kinds never reach the feed (rule 4).
       return "info";
@@ -238,13 +243,17 @@ export function rowText(
     what: grouped ? words.updates(row.update_count) : whatText(row.what),
     mention,
     grouped,
-    // Due work and the summaries come from Hum: `Hum · 06:00`.
+    // Due work, the summaries, a switched-off webhook, a rule's notice and its pause come from Hum: `Hum · 06:00`.
     who: mention
       ? null
       : (metaWho(row) ??
         (row.what.kind === "work_due" ||
         row.what.kind === "pm_work_orders_summary" ||
-        row.what.kind === "approval_upgrade_summary"
+        row.what.kind === "approval_upgrade_summary" ||
+        row.what.kind === "webhook_switched_off" ||
+        row.what.kind === "automation_rule_notice" ||
+        row.what.kind === "automation_rule_paused" ||
+        row.what.kind === "purchase_suggested"
           ? words.hum
           : null)),
     when: whenText(row.at, now, timeZone),
@@ -335,12 +344,16 @@ export type RecordTarget =
   | { kind: "approvals" }
   | { kind: "document"; id: string }
   | { kind: "asset"; id: string }
+  | { kind: "location"; id: string }
+  | { kind: "pm"; id: string }
   /** The flag itself; its list when the flag can't be found. */
   | { kind: "equipment_flag"; id: string; list: "handle" | "yours" }
   /** A mention's row lands on its comment (#706); `commentId` is absent otherwise. */
   | { kind: "request"; id: string; commentId?: string }
   | { kind: "part_transfer_site"; id: string; siteId: string }
   | { kind: "part_stock_alert"; id: string; siteId: string | null }
+  /** What an automation rule suggested, in the request form. */
+  | { kind: "purchase_suggestion"; id: string; siteId: string | null }
   | {
       kind: "purchase_request";
       id: string;
@@ -358,6 +371,10 @@ export type RecordTarget =
   | { kind: "report_export"; run: string; siteId: string }
   /** This run itself: its figures, or why there are none and a way to retry. */
   | { kind: "report_run"; run: string; siteId: string }
+  /** Settings › Webhooks, at this one's row. */
+  | { kind: "webhook"; id: string }
+  /** The rule itself, on its site's rules. */
+  | { kind: "automation_rule"; id: string; siteId: string }
   | { kind: "conflicts" }
   /** No web screen opens this record yet: the full notifications list. */
   | { kind: "notifications" };
@@ -377,7 +394,7 @@ const RECORD_TARGETS: {
       : { kind: "work_order", id: row.record_id },
   document: (row) => ({ kind: "document", id: row.record_id }),
   asset: (row) => ({ kind: "asset", id: row.record_id }),
-  location: () => ({ kind: "notifications" }),
+  location: (row) => ({ kind: "location", id: row.record_id }),
   // A flag raised waits in Flags to handle; my handled flag is in Your flags.
   equipment_flag: (row) => ({
     kind: "equipment_flag",
@@ -406,7 +423,7 @@ const RECORD_TARGETS: {
     commentId: row.comment_id ?? null,
   }),
   sync_conflict: () => ({ kind: "conflicts" }),
-  pm: () => ({ kind: "notifications" }),
+  pm: (row) => ({ kind: "pm", id: row.record_id }),
   meter_reading: () => ({ kind: "notifications" }),
   agent: () => ({ kind: "notifications" }),
   site: (row) => ({
@@ -414,6 +431,15 @@ const RECORD_TARGETS: {
       row.kind === "approval_upgrade_summary" ? "approvals" : "notifications",
   }),
   home_default: () => ({ kind: "notifications" }),
+  automation_rule: (row) =>
+    row.site_id
+      ? { kind: "automation_rule", id: row.record_id, siteId: row.site_id }
+      : { kind: "notifications" },
+  automation_rule_run: (row) => ({
+    kind: "purchase_suggestion",
+    id: row.record_id,
+    siteId: row.site_id,
+  }),
   // Proposal events tell nobody (#572), so no row reaches a person.
   agent_proposal: () => ({ kind: "notifications" }),
   agent_grant: () => ({ kind: "notifications" }),
@@ -471,6 +497,8 @@ function isNotificationEventRecord(
 }
 
 export function recordTarget(row: NotificationView): RecordTarget {
+  if (row.record_table === "webhook")
+    return { kind: "webhook", id: row.record_id };
   return isNotificationEventRecord(row.record_table)
     ? RECORD_TARGETS[row.record_table](row)
     : { kind: "notifications" };

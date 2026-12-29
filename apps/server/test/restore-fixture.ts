@@ -10,7 +10,11 @@ import {
   ZipWriter,
 } from "@zip.js/zip.js";
 import { writePackage } from "../src/full-export-build.ts";
-import { CSV_COPIES, EXPORT_RECORDS } from "../src/full-export-records.ts";
+import {
+  CSV_COPIES,
+  EXPORT_RECORDS,
+  LEFT_OUT,
+} from "../src/full-export-records.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { type About, sha256 } from "./full-export-package.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -250,7 +254,58 @@ export function before0230(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "import_proposal_set");
 }
 
-/** An archive from before 0217 cannot contain refresh history either. */
+/** An archive from before 0221 has no decisions about rules AI drafted. */
+export function before0221(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, "automation_rule_draft_decision");
+}
+
+/** What webhooks added (#1490), which no release had before 0224. */
+export const WEBHOOK_TABLES = [
+  "site_webhook_setting",
+  "webhook",
+  "webhook_delivery",
+  "webhook_try",
+];
+const WEBHOOKS_LEFT_OUT = [
+  "webhook_command",
+  "webhook_event",
+  "webhook_secret",
+];
+export const WEBHOOK_MIGRATIONS = [
+  "0183_webhooks.sql",
+  "0194_webhook_delivery.sql",
+  "0196_webhook_admin.sql",
+  "0206_webhook_restore.sql",
+  "0233_automation_rule_webhook.sql",
+  "0235_webhook_dispatch.sql",
+  "0237_webhook_claims.sql",
+];
+/** An archive from before webhooks, so from every release before 0224. */
+export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {
+  for (const table of WEBHOOK_TABLES)
+    if (m.records[table]) omitEmpty(m, files, table);
+  for (const table of WEBHOOKS_LEFT_OUT) delete m.left_out[table];
+  m.hum.migrations = m.hum.migrations.filter(
+    (name) => !WEBHOOK_MIGRATIONS.includes(name),
+  );
+}
+/** Lets today's writer export a database from before webhooks. Call the result to put them back. */
+export function withoutWebhooks(): () => void {
+  const back = [
+    ...WEBHOOK_TABLES.map((table) => [EXPORT_RECORDS, table] as const),
+    ...WEBHOOKS_LEFT_OUT.map((table) => [LEFT_OUT, table] as const),
+  ].map(([registry, table]) => {
+    const entry = Object.getOwnPropertyDescriptor(registry, table);
+    assert.ok(entry, table);
+    Reflect.deleteProperty(registry, table);
+    return () => Object.defineProperty(registry, table, entry);
+  });
+  return () => {
+    for (const put of back) put();
+  };
+}
+
+/** An archive from before 0217 cannot contain refresh history. */
 export function before0217(m: About, files: Map<string, Uint8Array>) {
   before0230(m, files);
   omitEmpty(m, files, "import_batch_missing");
@@ -293,6 +348,30 @@ export function exportsBefore0226() {
   };
 }
 
+/** An archive from before 0189 and 0190 has no automation rules, and no event or change says a rule's part in it. */
+export function before0189(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, "automation_rule");
+  omitEmpty(m, files, "automation_rule_run");
+  for (const [table, columns] of [
+    ["hum_event", ["caused_by_rule", "rules_on", "facts"]],
+    ["audit_entry", ["caused_by_rule"]],
+  ] as const) {
+    const path = m.records[table]?.path;
+    assert.ok(path);
+    const rows = new TextDecoder().decode(files.get(path)).split("\n");
+    const without = rows.map((line) => {
+      if (!line) return line;
+      const row = JSON.parse(line);
+      for (const column of columns) {
+        assert.ok(column in row, column);
+        delete row[column];
+      }
+      return JSON.stringify(row);
+    });
+    replace(m, files, path, without.join("\n"));
+  }
+}
+
 /** An archive from before 0182 holds no approval decided and no person waiting from an import. */
 export function before0182(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "import_person");
@@ -300,8 +379,9 @@ export function before0182(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "work_order_approval_told");
 }
 
-/** Takes out the table migration 0200 added, as a Hum before it packed one. */
+/** Takes out the table migration 0200 added, and webhooks, as a Hum before it packed one. */
 export function before0200(m: About, files: Map<string, Uint8Array>) {
+  beforeWebhooks(m, files);
   const file = m.records.restore_off;
   assert.ok(file);
   delete m.records.restore_off;

@@ -221,7 +221,7 @@ interface AgentRecord extends RoleHolder {
   read_only_by_name: string | null;
 }
 
-/** The agent in the actor's organisation, or undefined. */
+/** The agent in the actor's organisation, or undefined. An account made for a webhook isn't one (#1490). */
 async function readAgent(
   db: Db,
   actorId: string,
@@ -237,7 +237,7 @@ async function readAgent(
      LEFT JOIN person f ON f.id = a.acts_for_id
      LEFT JOIN person adder ON adder.id::text = a.created_by
      LEFT JOIN person ro ON ro.id = a.read_only_by
-     WHERE a.id = $2::uuid
+     WHERE a.id = $2::uuid AND a.kind <> 'webhook'
        AND a.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)`,
     [actorId, agentId],
   );
@@ -586,7 +586,8 @@ export function createAgentsService({
          LEFT JOIN person f ON f.id = a.acts_for_id
          LEFT JOIN site_member m
            ON m.site_id = $2::uuid AND m.person_id = p.id::text AND m.deleted_at IS NULL
-         WHERE a.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)
+         WHERE a.kind <> 'webhook'
+           AND a.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)
            AND (cardinality(m.roles) > 0 OR p.company_role IS NOT NULL
                 OR NOT EXISTS (SELECT 1 FROM site_member r
                                WHERE r.person_id = p.id::text AND r.deleted_at IS NULL
@@ -671,6 +672,13 @@ export function createAgentsService({
           const organisationId = org.rows[0]?.organisation_id;
           if (!organisationId)
             throw new Error(`person ${actorId} has no organisation`);
+          // Before the person's lock, the order of every role change.
+          const refused = await requesterSitesProblem(
+            tx,
+            request.sites
+              .filter((s) => s.roles.includes("Requester"))
+              .map((s) => s.site_id),
+          );
           if (request.acts_for_id !== null) {
             // A staff person with access whom the Admin can see, locked
             // so their sign-in can't turn into a guest's meanwhile.
@@ -696,12 +704,6 @@ export function createAgentsService({
               return ACTS_FOR_INVALID;
           }
           await actOnPeople(tx, actor, request.company_role ? null : siteIds);
-          const refused = await requesterSitesProblem(
-            tx,
-            request.sites
-              .filter((s) => s.roles.includes("Requester"))
-              .map((s) => s.site_id),
-          );
           if (refused) return agentError(refused);
           await createRecord(tx, "person", {
             id: agentId,

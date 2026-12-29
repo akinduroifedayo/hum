@@ -306,6 +306,23 @@ const hosts: Record<string, Host[]> = {
     recordPage("Record activity in the record page's right column"),
     assetRecordPage("Record activity on the asset's record page"),
   ],
+  "automation-rules/AutomationRulesPage.tsx": [
+    settingsPanel(
+      "Automation rules",
+      "automation-rules/AutomationRulesPage.tsx",
+    ),
+  ],
+  "automation-rules/RuleDid.tsx": [
+    own(
+      "What a rule did",
+      [
+        cssPaint("asset-types.css", ".at-dialog", "bg-sheet"),
+        ["asset-types/TypeDialogs.tsx", /`at-dialog is-/],
+        ["automation-rules/RuleDid.tsx", /<Modal\s+width=\{560\}/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "close-out/CloseOutSettingsPage.tsx": [
     settingsPanel("Close-out settings", "close-out/CloseOutSettingsPage.tsx"),
   ],
@@ -1200,6 +1217,16 @@ const hosts: Record<string, Host[]> = {
       ["bg-sheet"],
     ),
   ],
+  "webhooks/delivery/WebhookDeliveryLogPage.tsx": [
+    own(
+      "Webhook delivery log",
+      [
+        pageGround("delivery-log.css", ".dlog-page"),
+        ["webhooks/delivery/WebhookDeliveryLogPage.tsx", /dlog-page/],
+      ],
+      ["bg-ground", "bg-sheet"],
+    ),
+  ],
   "work-orders/AssetWork.tsx": [
     sheet("Asset work", ["work-orders/AssetWork.tsx", /wo-skel-row/]),
     assetRecordPage("Asset work on the asset's record page"),
@@ -1224,6 +1251,9 @@ const hosts: Record<string, Host[]> = {
       /co-skeleton/,
     ]),
     recordPanel("Close-out section on the record page"),
+  ],
+  "webhooks/WebhooksPage.tsx": [
+    settingsPanel("Webhooks", "webhooks/WebhooksPage.tsx"),
   ],
   "work-orders/HoldPanel.tsx": [
     own(

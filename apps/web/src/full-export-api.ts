@@ -156,6 +156,8 @@ export const RESTORED_KINDS = [
   "ai",
 ] as const;
 export type RestoredKind = (typeof RESTORED_KINDS)[number];
+/** What is settled on one site's own page. */
+export type LeftAtSite = "mail" | "ai" | "webhooks" | "automations";
 
 /** The restore whose list is still open (#1487, Import rules 8 and 31). */
 export interface Restored {
@@ -167,8 +169,8 @@ export interface Restored {
   records: number;
   files: number;
   remaining: Record<RestoredKind, number>;
-  /** The sites `remaining` counts for these two, by site code. */
-  sites: { mail: string[]; ai: string[] };
+  /** The sites these are left at, by site code. */
+  sites: Record<LeftAtSite, string[]>;
 }
 
 export function instant(v: unknown): string {
@@ -182,10 +184,22 @@ export function whole(v: unknown): number {
   return v as number;
 }
 
-/** As many different sites as the count beside them says. */
+/** Different sites, one for each thing counted. */
 function siteIds(v: unknown, count: unknown): string[] {
-  if (!Array.isArray(v) || v.length !== count || new Set(v).size !== count)
-    throw new Error("expected the counted sites");
+  const ids = differentSites(v);
+  if (ids.length !== count) throw new Error("expected the counted sites");
+  return ids;
+}
+/** Where the counted ones are: a site can have several, but never none. */
+function sitesHolding(v: unknown, count: unknown): string[] {
+  const ids = differentSites(v);
+  if (ids.length > whole(count) || (ids.length === 0) !== (count === 0))
+    throw new Error("expected the sites of what is counted");
+  return ids;
+}
+function differentSites(v: unknown): string[] {
+  if (!Array.isArray(v) || new Set(v).size !== v.length)
+    throw new Error("expected different sites");
   return v.map((id) => {
     if (text(id) === "") throw new Error("expected a site");
     return id;
@@ -215,6 +229,8 @@ function parseRestored(v: unknown): Restored | null {
       sites: {
         mail: siteIds(sites.mail, remaining.mail),
         ai: siteIds(sites.ai, remaining.ai),
+        webhooks: sitesHolding(sites.webhooks, remaining.webhooks),
+        automations: sitesHolding(sites.automations, remaining.automations),
       },
     };
   });

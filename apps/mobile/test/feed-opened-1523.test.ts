@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import type { NotificationView, SavedNotifications } from "@hum/session";
+import {
+  can,
+  countUnread,
+  type NotificationView,
+  type Role,
+  type SavedNotifications,
+} from "@hum/session";
 import * as feedModel from "../src/inbox/notification-feed.ts";
 import * as notifications from "../src/inbox/notifications.ts";
 import { notificationsTransport } from "../src/inbox/notifications-api.ts";
@@ -50,14 +56,19 @@ const first = {
   siteId: "s1" as string | null,
   enabled: true,
   mayReadPurchases: true,
+  mayPreparePurchases: true,
+  maySetUpWebhooks: true,
   online: true,
   syncedAt: 1 as number | null,
   /** The feed is what the person sees. */
   inView: true,
 };
 
-/** One phone: what it asked of Hum, and what Hum answers. */
-function phone(start: Partial<typeof first> = {}) {
+/** One phone: what it asked of Hum, and what Hum answers. The files outlast a restart. */
+function phone(
+  start: Partial<typeof first> = {},
+  shelves = new Map<string, SavedNotifications>(),
+) {
   const now = { ...first, ...start };
   const asked: { path: string; token: string | null }[] = [];
   const hum = {
@@ -68,7 +79,6 @@ function phone(start: Partial<typeof first> = {}) {
     hold: null as string | null,
   };
   const held: (() => void)[] = [];
-  const shelves = new Map<string, SavedNotifications>();
   const fetch = async (input: string, init: RequestInit) => {
     const url = new URL(input);
     const path = `${url.pathname}${url.search}`;
@@ -90,6 +100,8 @@ function phone(start: Partial<typeof first> = {}) {
         : { notifications: rows, next: null },
     );
   };
+  /** The rows of every draw, the one before the inbox changes site included. */
+  const drawn: string[] = [];
   const got: {
     feed?: ReturnType<typeof useNotifications>;
     opened?: ReturnType<typeof useFeedOpening>;
@@ -130,6 +142,7 @@ function phone(start: Partial<typeof first> = {}) {
             now,
           );
           got.feed = feed;
+          drawn.push(...(feed.state.saved?.rows.map((r) => r.id) ?? []));
           got.opened = (named("useFeedOpening") as typeof useFeedOpening)(
             feed,
             now.inView,
@@ -183,6 +196,13 @@ function phone(start: Partial<typeof first> = {}) {
         approvals: feed().approvals?.count,
       })?.count,
     shown: () => feed().state.saved?.rows.map((r) => r.id),
+    drawn: () => drawn.splice(0),
+    unread: () =>
+      notifications.inboxBadge({
+        needsReview: 0,
+        unread: countUnread(feed().state.saved?.rows ?? []),
+        requestsWaiting: 0,
+      })?.count ?? 0,
     unmount: mounted.unmount,
   };
 }
@@ -220,6 +240,7 @@ it("tells Hum nothing by any read the person didn't ask for, the Inbox in view o
     const passive: [string, () => Promise<unknown>][] = [
       ["a sync", () => p.show({ syncedAt: 2 })],
       ["a role change", () => p.show({ mayReadPurchases: false })],
+      ["the Admin role lost", () => p.show({ maySetUpWebhooks: false })],
       ["signal lost", () => p.show({ online: false })],
       ["a reconnect", () => p.show({ online: true })],
       ["a new token", () => p.show({ token: "key-2" })],
@@ -391,4 +412,129 @@ it("is told of an opening by the shell's own ways to the feed, and by nothing el
     shell,
     /const feedVisible = tab === "inbox" && !inboxPushed && !rootCovered && !screen && !accessibilityHidden; const feedOpened = useFeedOpening\(feed, feedVisible\);/,
   );
+});
+
+/** What SignedIn hands the hook for the roles held at the open site. */
+const holding = (...held: Role[]) => ({
+  mayReadPurchases: held.some((role) => can(role, "readPurchases")),
+  maySetUpWebhooks: held.some((role) => can(role, "setUpWebhooks")),
+});
+const switchedOff = (id: string, over: Partial<NotificationView> = {}) =>
+  row(id, {
+    kind: "webhook_switched_off",
+    record_table: "webhook",
+    record_id: `hook-${id}`,
+    code: null,
+    title: "Line board",
+    what: {
+      kind: "webhook_switched_off",
+      key: "webhookSwitchedOff",
+      params: {},
+    },
+    actor: null,
+    ...over,
+  });
+const feedOfAdmin = () => [switchedOff("w1"), row("n1"), switchedOff("w2")];
+
+it("drops a webhook's notice from the open feed and badge with the Admin role, before Hum answers (#1499)", async () => {
+  const p = phone(holding("Admin"));
+  p.hum.rows = feedOfAdmin();
+  await p.show();
+  assert.deepEqual(p.shown(), ["w1", "n1", "w2"]);
+  assert.equal(p.unread(), 3);
+  p.asked();
+  p.drawn();
+
+  p.hum.down = true;
+  await p.show(holding("Technician"));
+  assert.deepEqual(p.shown(), ["n1"]);
+  assert.equal(p.unread(), 1);
+  assert.ok(!p.drawn().some((id) => id.startsWith("w")), "not for one draw");
+  assert.deepEqual(p.asked(), [LIST, COUNT], "and it asks Hum again");
+
+  // The role back, still no signal: nothing on the phone was thrown away.
+  await p.show(holding("Technician", "Admin"));
+  assert.deepEqual(p.shown(), ["w1", "n1", "w2"]);
+  // Nor does another role stand in for it.
+  await p.show(holding("Manager", "Storekeeper"));
+  assert.deepEqual(p.shown(), ["n1"]);
+
+  // Hum's own answer has none, and the role back brings them from Hum.
+  p.hum.down = false;
+  p.hum.rows = [row("n1")];
+  await p.show({ syncedAt: 2 });
+  p.hum.rows = feedOfAdmin();
+  await p.show(holding("Admin"));
+  assert.deepEqual(p.shown(), ["w1", "n1", "w2"]);
+});
+
+it("keeps an answer Hum gave the Admin out of sight once the role is gone (#1499)", async () => {
+  const p = phone(holding("Admin"));
+  await p.show();
+  p.hum.rows = feedOfAdmin();
+  p.hum.hold = LIST;
+  await p.show({ syncedAt: 2 });
+  p.drawn();
+  // Both the earlier ask and the one the role change makes answer as before.
+  await p.show(holding("Technician"));
+  await p.release();
+  assert.deepEqual(p.shown(), ["n1"]);
+  assert.equal(p.unread(), 1);
+  assert.ok(!p.drawn().some((id) => id.startsWith("w")));
+});
+
+it("reads the saved feed by the role held when the app starts again (#1499)", async () => {
+  const files = new Map<string, SavedNotifications>();
+  const p = phone(holding("Admin"), files);
+  p.hum.rows = feedOfAdmin();
+  await p.show();
+  p.unmount();
+  for (const [held, shown] of [
+    ["Admin", ["w1", "n1", "w2"]],
+    ["Technician", ["n1"]],
+    ["Admin", ["w1", "n1", "w2"]],
+  ] as const) {
+    const again = phone({ ...holding(held), online: false }, files);
+    await again.show();
+    assert.deepEqual(again.shown(), shown, held);
+    assert.equal(again.unread(), shown.length, held);
+    assert.deepEqual(again.asked(), [], "offline");
+    again.unmount();
+  }
+});
+
+it("goes by the role at the open site when the site changes (#1499)", async () => {
+  const p = phone(holding("Admin"));
+  p.hum.rows = feedOfAdmin();
+  await p.show();
+  await p.show({ online: false, ...holding("Technician") });
+  p.drawn();
+  // An Admin at the other site sees none of the first site's, even for one draw.
+  await p.show({ siteId: "s2", ...holding("Admin") });
+  assert.ok(!p.drawn().some((id) => id.startsWith("w")));
+  p.hum.rows = [switchedOff("w3", { site_id: "s2" })];
+  await p.show({ online: true });
+  assert.deepEqual(p.shown(), ["w3"]);
+  await p.show({ online: false });
+  await p.show({ siteId: "s1", ...holding("Technician") });
+  assert.deepEqual(p.shown(), ["n1"]);
+  await p.show({ siteId: "s2", ...holding("Admin") });
+  assert.deepEqual(p.shown(), ["w3"]);
+});
+
+it("is handed the roles held at the open site by SignedIn (#1499)", () => {
+  const signedIn = readFileSync(
+    new URL("../src/SignedIn.tsx", import.meta.url),
+    "utf8",
+  ).replace(/\s+/g, " ");
+  for (const [option, action] of [
+    ["mayReadPurchases", "readPurchases"],
+    ["maySetUpWebhooks", "setUpWebhooks"],
+  ])
+    assert.ok(
+      signedIn.includes(
+        `${option}: !guest && held.some((role) => can(role, "${action}")),`,
+      ),
+      option,
+    );
 });

@@ -46,7 +46,9 @@ export type NotificationEventRecord =
   | "part_transfer_site"
   | "purchase_request"
   | "purchase_order"
-  | "report_run";
+  | "report_run"
+  | "automation_rule"
+  | "automation_rule_run";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue =
@@ -78,6 +80,12 @@ export type RecipientRule =
   | { kind: "author" }
   /** The people a comment mentions: `payload.person_ids` and the members of `payload.crew_ids` at the site. */
   | { kind: "mentioned" }
+  /**
+   * Whoever an automation rule, or Hum pausing one, names: `payload.person_ids`, people holding one
+   * of `payload.roles` at the site and the members of its crews in
+   * `payload.crew_ids`, but never `payload.skip_person_id`.
+   */
+  | { kind: "ruleNames" }
   /**
    * The work's lead, `payload.lead_id`, while they still lead it and it is
    * not done (complete, closed or cancelled).
@@ -776,12 +784,54 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "none" },
     what: "session.notifications.what.pmChanged",
   },
+  /**
+   * Rule 3: an automation rule's notify action (`payload.rule_id`, with its
+   * name then as `payload.rule_name`), about the record of the event that
+   * started the rule (`payload.started_by`).
+   */
+  automation_rule_notice: {
+    record: ["work_order", "asset", "location", "pm"],
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "ruleNames" },
+    what: "session.notifications.what.automationRule",
+  },
+  /**
+   * Hum paused a rule by itself (`payload.reason`, its name then as
+   * `payload.rule_name`; Automation rules 5 and 9).
+   * `payload.person_ids` has its author when it ran too often, `payload.roles` the Admins.
+   */
+  automation_rule_paused: {
+    record: "automation_rule",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "ruleNames" },
+    what: "session.notifications.what.automationRulePaused",
+  },
+  /**
+   * A rule suggested a purchase request (`payload` names the rule as
+   * `automation_rule_notice` does). Its record is the rule's run, which a
+   * Storekeeper opens in the request form. Nothing is requested before then.
+   */
+  purchase_suggested: {
+    record: "automation_rule_run",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "siteRoles", roles: ["Storekeeper"] },
+    what: "session.notifications.what.purchaseSuggested",
+  },
 } as const satisfies Record<string, NotificationEvent>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_EVENTS;
+/** A webhook failure goes directly to Admins, without raising another webhook. */
+export type InboxKind = NotificationKind | "webhook_switched_off";
 
 export function isNotificationKind(value: unknown): value is NotificationKind {
   return typeof value === "string" && Object.hasOwn(NOTIFICATION_EVENTS, value);
+}
+
+export function isInboxKind(value: unknown): value is InboxKind {
+  return value === "webhook_switched_off" || isNotificationKind(value);
 }
 
 export function notificationEvent(kind: NotificationKind): NotificationEvent {
@@ -801,7 +851,7 @@ export function tellsPeople(kind: NotificationKind): boolean {
 }
 
 /** Kinds the Mentions filter shows: a comment that mentions the reader (Comments rule 3). */
-export const MENTION_KINDS: readonly NotificationKind[] = (
+export const MENTION_KINDS: readonly InboxKind[] = (
   Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]
 ).filter((kind) => {
   const event: NotificationEvent = NOTIFICATION_EVENTS[kind];
@@ -838,16 +888,46 @@ export interface NotificationWhatParams {
   started_first?: boolean;
   /** approval_approved: the work hasn't started, and nothing else holds its approval back. */
   can_start?: boolean;
-  /** approval_rejected: the start of the reason, in the inbox only. */
+  /**
+   * approval_rejected: the start of the reason, in the inbox only;
+   * automation_rule_paused: why Hum paused it, `too_many_runs` or `author_gone`.
+   */
   reason?: string | null;
+  /** automation_rule_notice, automation_rule_paused, purchase_suggested: the rule's name. */
+  rule?: string | null;
+  /** automation_rule_notice: the kind of the event that started the rule. */
+  started_by?: NotificationKind | null;
+  /** automation_rule_paused: who had written the rule. */
+  author?: string | null;
+}
+
+/**
+ * What happened, for someone it isn't about: a rule's event in the editor, the
+ * history and the notice the rule sends.
+ */
+export function ruleEventLabel(kind: NotificationKind): string {
+  switch (kind) {
+    case "approval_waiting":
+      return t("session.work-order-approval.waiting");
+    case "work_assigned":
+      return t("session.notifications.event.assigned");
+    case "work_rescheduled":
+      return t("session.notifications.event.rescheduled");
+    case "work_due":
+      return t("session.notifications.event.due");
+    default:
+      return notificationWhat(kind);
+  }
 }
 
 /** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
 export function notificationWhat(
-  kind: NotificationKind,
+  kind: InboxKind,
   params: NotificationWhatParams = {},
 ): string {
   switch (kind) {
+    case "webhook_switched_off":
+      return t("session.notifications.what.webhookSwitchedOff");
     case "work_assigned":
       return params.crew
         ? t("session.notifications.what.assignedToCrew", { crew: params.crew })
@@ -925,6 +1005,33 @@ export function notificationWhat(
             who: params.by,
           })
         : t("session.notifications.what.approvalReassigned");
+    case "automation_rule_notice":
+      return params.rule && params.started_by && params.started_by !== kind
+        ? t("session.notifications.what.byAutomationRule", {
+            what: ruleEventLabel(params.started_by),
+            rule: params.rule,
+          })
+        : t("session.notifications.what.automationRule");
+    case "purchase_suggested": {
+      const what = t("session.notifications.what.purchaseSuggested");
+      return params.rule
+        ? t("session.notifications.what.byAutomationRule", {
+            what,
+            rule: params.rule,
+          })
+        : what;
+    }
+    case "automation_rule_paused": {
+      const { rule, reason, author } = params;
+      if (rule && reason === "too_many_runs")
+        return t("session.notifications.what.rulePausedTooManyRuns", { rule });
+      if (rule && author && reason === "author_gone")
+        return t("session.notifications.what.rulePausedAuthorGone", {
+          rule,
+          author,
+        });
+      return t("session.notifications.what.automationRulePaused");
+    }
     default:
       return t(NOTIFICATION_EVENTS[kind].what);
   }
@@ -938,14 +1045,17 @@ export function notificationWhat(
  * there are none). Its staff email says the same.
  */
 export function notificationPushBody(
-  kind: NotificationKind,
+  kind: InboxKind,
   params: NotificationWhatParams = {},
 ): string {
   if (kind === "work_due" && params.more && params.more > 0)
     return params.due === "overdue"
       ? t("session.notifications.push.overdueMore", { count: params.more })
       : t("session.notifications.push.dueTodayMore", { count: params.more });
-  return notificationWhat(kind, { ...params, reason: null });
+  return notificationWhat(
+    kind,
+    kind === "approval_rejected" ? { ...params, reason: null } : params,
+  );
 }
 
 /** Inbox filters (`GET /api/notifications?filter=`). */

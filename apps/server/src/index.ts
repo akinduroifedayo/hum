@@ -8,6 +8,7 @@ import {
   AiConfigError,
   createAiGateway,
   createAiService,
+  installNotice,
   loadAiConfig,
 } from "./ai.ts";
 import { createAiAcceptance } from "./ai-acceptance.ts";
@@ -19,6 +20,13 @@ import { createAssetTypesService } from "./asset-types.ts";
 import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
 import { createAuthService, sweepGuests } from "./auth.ts";
+import {
+  createRuleDraftProofs,
+  createRuleDrafts,
+  ruleDraftProofKey,
+} from "./automation-draft.ts";
+import { runAutomationRules } from "./automation-engine.ts";
+import { createAutomationRulesService } from "./automation-rules.ts";
 import { createBacklogService } from "./backlog.ts";
 import { createBacklogViewsService } from "./backlog-views.ts";
 import { createChartInsights } from "./chart-insights.ts";
@@ -34,6 +42,7 @@ import { createDeliveryLogService } from "./delivery-log.ts";
 import { createDocumentPages } from "./document-pages.ts";
 import { createDocumentsService } from "./documents.ts";
 import { sweepDueWork } from "./due-work.ts";
+import { withoutContents } from "./event-readers.ts";
 import { createFirstWeekService } from "./first-week.ts";
 import { createFlagsService } from "./flags.ts";
 import { createFullExports } from "./full-exports.ts";
@@ -122,6 +131,11 @@ import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
 import { createVendorsService } from "./vendors.ts";
 import { loadWebApp, WebAppConfigError } from "./web-app.ts";
+import { webhookPayload } from "./webhook-payload.ts";
+import { workspaceMaySend } from "./webhook-seams.ts";
+import { createWebhookPoster, createWebhookSaveCheck } from "./webhook-send.ts";
+import { createWebhookSetup } from "./webhook-setup.ts";
+import { startWebhookWorker } from "./webhook-worker.ts";
 import { createWeekDrafts } from "./week-draft.ts";
 import { createWeekPmsService } from "./week-pms.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
@@ -174,6 +188,9 @@ try {
   process.exit(1);
 }
 
+const notice = installNotice(aiConfig.statement);
+if (notice) console.warn(notice);
+
 // `HUM_DEV_FAKE_AI=1 pnpm dev` reads nameplates, drafts close-outs and weeks with
 // an in-process fake. It loads only from source: a build (dist/) never has it.
 const devAi =
@@ -206,6 +223,16 @@ try {
 } catch (err) {
   if (!(err instanceof RestoreConfigError)) throw err;
   console.error(err.message);
+  await pool.end();
+  process.exit(1);
+}
+
+async function secretKeyIn(name: string): Promise<Buffer | null> {
+  const value = process.env[name];
+  if (!value) return null;
+  const key = Buffer.from(value, "base64");
+  if (key.length === 32) return key;
+  console.error(`${name} must be 32 bytes in base64`);
   await pool.end();
   process.exit(1);
 }
@@ -253,6 +280,12 @@ const media = createMediaService({
 const nameplateProofs = aiConfig.secretKey
   ? createNameplateProofs(aiConfig.secretKey)
   : processNameplateProofs;
+const automationRules = createAutomationRulesService({ pool });
+const ruleDrafts = createRuleDrafts({
+  gateway: createAiGateway({ pool, ...(devAi ?? { config: aiConfig }) }),
+  rules: automationRules,
+  proofs: createRuleDraftProofs(ruleDraftProofKey(aiConfig.secretKey)),
+});
 // Push from a self-hosted Hum goes through the relay Hum Cloud runs (#414,
 // Notifications rule 10): its address and this install's key. Without both,
 // this server sends no pushes; the inbox still has everything.
@@ -278,15 +311,10 @@ const notifications = createNotificationsService({
 // queued or sent. Without `HUM_PUBLIC_URL` no notification email is queued
 // either: its one job is the Open in Hum button, and Hum has no address to
 // give it.
-let mailSecretKey: Buffer | null = null;
-if (process.env.HUM_MAIL_SECRET_KEY) {
-  mailSecretKey = Buffer.from(process.env.HUM_MAIL_SECRET_KEY, "base64");
-  if (mailSecretKey.length !== 32) {
-    console.error("HUM_MAIL_SECRET_KEY must be 32 bytes in base64");
-    await pool.end();
-    process.exit(1);
-  }
-}
+const mailSecretKey = await secretKeyIn("HUM_MAIL_SECRET_KEY");
+// Seals each webhook's signing secret (#1490). Without it webhooks can still
+// be read and removed, but no secret is made or opened.
+const webhookSecretKey = await secretKeyIn("HUM_WEBHOOK_SECRET_KEY");
 const mailLinkBase = webAddress(publicUrl);
 // How many calls one outside agent's key may make in a minute (#571).
 const agentCallsSetting = process.env.HUM_AGENT_CALLS_PER_MINUTE;
@@ -449,6 +477,8 @@ const services = databaseUrl
       homeWidgets: createHomeWidgetsService({ pool }),
       homeLayouts: createHomeLayoutsService({ pool }),
       homeDefaults: createHomeDefaultsService({ pool }),
+      automationRules,
+      ruleDrafts,
       ask: createAskService({
         pool,
         gateway: createAiGateway({
@@ -549,6 +579,18 @@ const services = databaseUrl
         pool,
         secretKey: mailSecretKey,
         sendTest: createSmtpTestSender(mailTarget),
+      }),
+      webhookSetup: createWebhookSetup({
+        mailer: notificationMailer,
+        pool,
+        statement: aiConfig.statement,
+        secretKey: webhookSecretKey,
+        check: createWebhookSaveCheck(),
+        delivery: {
+          maySend: workspaceMaySend,
+          send: createWebhookPoster(),
+          webhookPayload,
+        },
       }),
       push,
       agents: createAgentsService({
@@ -835,6 +877,23 @@ const notificationDispatch = services
   ? setInterval(dispatchNotifications, 1000).unref()
   : undefined;
 
+// Automation rules (#1504): each event runs the rules that were on for it,
+// once, however many servers share the database. One that fails waits and is
+// tried again.
+let runningRules = false;
+const runRules = async () => {
+  if (!services || runningRules) return;
+  runningRules = true;
+  try {
+    await runAutomationRules(pool);
+  } catch (err) {
+    console.error("could not run automation rules:", withoutContents(err));
+  } finally {
+    runningRules = false;
+  }
+};
+const ruleRunner = services ? setInterval(runRules, 1000).unref() : undefined;
+
 let sendingPush = false;
 const dispatchPush = async () => {
   if (!services || !push || sendingPush) return;
@@ -893,6 +952,8 @@ const sendMail = async () => {
 };
 const mailDispatch = mail ? setInterval(sendMail, 5000).unref() : undefined;
 
+const webhookWorker = services && startWebhookWorker(services.webhookSetup);
+
 let webApp: ReturnType<typeof loadWebApp>["webApp"];
 try {
   webApp = loadWebApp().webApp;
@@ -948,10 +1009,13 @@ function shutdown() {
   clearInterval(upgradeSummary);
   clearInterval(intervalProposalSweep);
   clearInterval(notificationDispatch);
+  clearInterval(ruleRunner);
   clearInterval(pushDispatch);
   clearInterval(notificationPrune);
   clearInterval(mailDispatch);
-  server.close(() => {
+  const webhooksStopped = webhookWorker?.stop();
+  server.close(async () => {
+    await webhooksStopped;
     Promise.all([pool.end(), restore?.close()]).finally(() => process.exit(0));
   });
 }

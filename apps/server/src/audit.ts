@@ -9,6 +9,7 @@ import {
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
 import { recordKeyAt, recordText, t as sessionText } from "@hum/i18n/session";
+import { t as webText } from "@hum/i18n/web";
 import {
   type AgentKind,
   type AgentProposalField,
@@ -39,6 +40,7 @@ import {
   auditSourceName,
   auditSources,
   type CloseOutRule,
+  checkList,
   closedLine,
   closeOutFieldLabels,
   commandFields,
@@ -115,6 +117,7 @@ import {
 } from "./access.ts";
 import { raisedByOf, wordsOfOrders } from "./agent-fields.ts";
 import { AGENT_PROPOSALS_ACTOR } from "./agent-proposals.ts";
+import { KEY_RULE_EVENTS, ruleKeptFromKey } from "./approval-notices.ts";
 import {
   type AuditName,
   auditColumn,
@@ -129,6 +132,7 @@ import {
   defaultPmAction,
   defaultPmFields,
 } from "./audit-default-pms.ts";
+import { type DidNames, RUN_SAYS_SQL, runText } from "./automation-did.ts";
 import { AUTO_CLOSE_ACTOR } from "./close-out.ts";
 import { csvCell } from "./csv.ts";
 import { answerOnce, type KeyRequest, savedJson } from "./key-requests.ts";
@@ -227,10 +231,15 @@ const PM_DRAFT_TABLES_SQL = "('pm_ai_draft', 'pm_ai_field')";
 const PM_DRAFT_SUBJECT_SQL = `hum_pm_ai_draft_subject(CASE WHEN e.table_name = 'pm_ai_draft' THEN e.record_id
   ELSE (e.after_value ->> 'draft_id')::uuid END)`;
 
+/** Webhook rule 6. The delivery log stays separate. */
+// i18n-ignore: SQL syntax and audit codes
+const WEBHOOK_SETTINGS_SQL =
+  "('webhook', 'webhook_secret', 'site_webhook_setting')";
+
 /** A site's settings and locked weeks (#175): their entries are about the site. */
 // i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
-  "('site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule')";
+  "('webhook', 'webhook_secret', 'site_webhook_setting', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -244,6 +253,9 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "pm_ai_field",
   "pm_procedure",
   "pm_interval_proposal",
+  "webhook",
+  "webhook_secret",
+  "site_webhook_setting",
   "site_ai_setting",
   "site_mail_setting",
   "site_priority_setting",
@@ -260,6 +272,10 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "approval_rule",
   "work_order_approval",
   "work_order_approval_decision",
+  "automation_rule",
+  "automation_rule_draft_decision",
+  // What a rule did belongs to its record's Activity (#1494).
+  "automation_rule_run",
   "work_order_other_cost",
   "work_order_part_reservation",
   "work_order_part_pick",
@@ -340,6 +356,8 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
   WHEN 'full_export' THEN 'Settings' WHEN 'restore_completion' THEN 'Settings'
   WHEN 'import_proposal_decision' THEN 'Settings'
+  WHEN 'webhook' THEN 'Settings' WHEN 'webhook_secret' THEN 'Settings'
+  WHEN 'site_webhook_setting' THEN 'Settings'
   WHEN 'site_ai_setting' THEN 'Settings' WHEN 'site_mail_setting' THEN 'Settings'
   WHEN 'site_priority_setting' THEN 'Settings' WHEN 'site_hold_reasons' THEN 'Settings'
   WHEN 'site_closeout_setting' THEN 'Settings'
@@ -348,6 +366,12 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'work_order_time_cost' THEN 'Work orders'
   WHEN 'approval_rule' THEN 'Settings' WHEN 'work_order_approval' THEN 'Work orders'
   WHEN 'work_order_approval_decision' THEN 'Work orders'
+  WHEN 'automation_rule' THEN 'Settings'
+  WHEN 'automation_rule_draft_decision' THEN 'Settings'
+  WHEN 'automation_rule_run' THEN CASE
+    WHEN e.after_value ->> 'event' = 'meter_reading_confirmed' THEN 'Readings' ELSE
+    CASE e.subject_table WHEN 'asset' THEN 'Assets'
+      WHEN 'location' THEN 'Locations' ELSE 'Work orders' END END
   WHEN 'site_other_cost_setting' THEN 'Settings' WHEN 'work_order_other_cost' THEN 'Work orders'
   WHEN 'work_order_part_reservation' THEN 'Work orders'
   WHEN 'work_order_part_pick' THEN 'Work orders'
@@ -401,7 +425,8 @@ const PROPOSAL_LINK_SQL = `CASE e.table_name WHEN 'work_order' THEN p.work_order
 // i18n-ignore: SQL syntax and audit codes
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('meter','meter_reading','meter_decision')
-       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' = 'meter_reading' THEN 'Readings'
+       OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' = 'meter_reading'
+       OR e.table_name = 'automation_rule_run' AND e.after_value ->> 'event' = 'meter_reading_confirmed' THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version')
        OR e.table_name = 'agent_proposal' AND e.after_value ->> 'kind' IN ('comment', 'comment_edit') THEN 'Comments'
@@ -413,6 +438,8 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'agent_proposal'
        AND e.after_value ->> 'kind' NOT IN ('asset_create', 'asset_change',
                                             'location_create', 'location_change') THEN 'Work'
+  -- What a rule did on an asset or a location is a field edit there, as a proposal is.
+  WHEN e.table_name = 'automation_rule_run' AND e.subject_table IN ('work_order', 'pm') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -521,6 +548,8 @@ interface Row {
   /** A document entry's issued version's number (#173). */
   issued_number: number | null;
   meter_decision: string | null;
+  /** The site's webhooks by id, for a rule's run and a reader who may know them (#1503). */
+  webhook_names: DidNames;
   actor_email: string | null;
   company_wide: boolean;
   while_on_hold: boolean | null;
@@ -535,6 +564,14 @@ interface Row {
   program_kind: AgentKind | null;
   /** The site's list of hold reasons at a proposed move (#1474); null for other entries, or while the site used Hum's own. */
   hold_reasons: Record<string, unknown> | null;
+  /** The rule on the site's list that made it; null for a viewer who may not build rules. */
+  rule_id: string | null;
+  /** An automation rule made it, and the viewer is a key that isn't told which. */
+  rule_kept: boolean;
+  /** A rule set running for the first time, or the first since a restore; else it was resumed. */
+  first_switch_on: boolean | null;
+  /** A rule's author until this entry, by the name they had then. */
+  author_before: string | null;
   /** The automation rule or import that made it, as kept then (#1464). */
   source_name: string | null;
   source_by_name: string | null;
@@ -571,15 +608,17 @@ function decodeCursor(cursor: string): { at: string; id: string } | null {
 /**
  * Every entry `viewer` may see at their site, with what the trail needs
  * to filter: the record it is about (`subject_*`), its changed columns, kind,
- * Activity kind, source and the time it sorts by.
+ * Activity kind, source and the time it sorts by. With `only`, that entry
+ * alone, if they may see it.
  */
-function visibleEntries(sql: Sql, viewer: Viewer): string {
+function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
   const site = sql.add(viewer.siteId);
   const org = sql.add(viewer.organisationId);
   const people = sql.add(viewer.people);
   const internal = sql.add(INTERNAL);
   const uuid = sql.add(UUID_RE);
   const me = sql.add(viewer.personId);
+  const keyRuleEvents = sql.add(KEY_RULE_EVENTS);
   const seesAll = sql.add(mayDo(viewer.held, "settleAnyConflict"));
   const comments = sql.add(
     seesCommentHistory({ roles: heldList(viewer.held) }),
@@ -644,6 +683,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('part_bin_count', 'part_bin_count_reversal',
                                  'part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part') THEN 'part'
            WHEN e.table_name IN ('full_export', 'restore_completion') THEN 'organisation'
+           WHEN e.table_name = 'automation_rule_run' THEN e.after_value ->> 'record_table'
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
              THEN e.after_value ->> 'person_id'
@@ -686,6 +726,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ('part_vendor', 'part_transfer_site', 'part_stock_target', 'part_bin', 'part_site_cost', 'part_opening_balance', 'asset_part', 'asset_type_part')
              THEN e.after_value ->> 'part_id'
            WHEN e.table_name IN ('full_export', 'restore_completion') THEN e.organisation_id::text
+           WHEN e.table_name = 'automation_rule_run' THEN e.after_value ->> 'record_id'
            ELSE e.record_id::text END AS subject_id,
       (SELECT coalesce(array_agg(k.key ORDER BY k.key), '{}')
        FROM jsonb_each(e.after_value) k
@@ -727,20 +768,37 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       -- Keys don't read approvals: not who one waits for, nor who decided and why.
       AND (e.table_name NOT IN ('work_order_approval', 'work_order_approval_decision')
         OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))
+      -- Nor an automation rule on one, or a run that one started: by the event each
+      -- entry keeps, before and after its change, whatever the rule starts from now.
+      AND (e.table_name NOT IN ('automation_rule', 'automation_rule_run')
+        OR (coalesce(e.after_value ->> 'event' = ANY (${keyRuleEvents}::text[]), false)
+            AND (e.before_value IS NULL
+                 OR coalesce(e.before_value ->> 'event' = ANY (${keyRuleEvents}::text[]), false)))
+        OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))
+      -- Nor what someone decided about a drafted rule, which can start from one (issue 1505).
+      AND (e.table_name <> 'automation_rule_draft_decision'
+        OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))
       -- The decision is its own entry, so the approval it moves on isn't one.
       AND NOT (e.table_name = 'work_order_approval' AND e.action = 'update'
                AND e.before_value ->> 'state' = 'waiting'
                AND e.after_value ->> 'state' IN ('approved', 'rejected'))
+      ${only === undefined ? "" : `AND e.id = ${sql.add(only)}::bigint`}
       AND (e.table_name <> 'document_note'
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
+      -- An account made for a webhook isn't an outside agent (issue 1490).
+      AND (e.table_name <> 'agent' OR e.after_value ->> 'kind' IS DISTINCT FROM 'webhook')
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
                                  'checkpoint_result', 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'pm_ai_field', 'pm_procedure', 'import_proposal_decision',
-                                 'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule',
+                                 'site_labour_setting', 'labour_rate', 'work_order_time_cost', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision',
                                  'work_order_approval', 'work_order_approval_decision', 'work_order_other_cost', 'work_order_part_reservation', 'work_order_part_pick', 'part', 'storeroom', 'storeroom_bin', 'part_bin', 'asset_part', 'vendor', 'part_vendor', 'part_site_cost', 'part_opening_balance', 'part_movement', 'part_transfer_site', 'part_bin_count', 'part_bin_count_reversal', 'part_stock_target', 'serial_spare_action', 'serial_spare_repair_cycle')
+            OR (e.site_id = ${site}::uuid AND e.table_name IN ${WEBHOOK_SETTINGS_SQL}
+                AND ${sql.add(mayDo(viewer.held, "setUpWebhooks"))}::boolean
+                AND EXISTS (SELECT 1 FROM login l WHERE l.person_id = ${me}::text::uuid
+                            AND l.kind = 'staff' AND l.deleted_at IS NULL))
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- A request an agent or integration raised (issue 1475).
@@ -768,6 +826,12 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                 AND e.after_value ->> 'state' = 'dismissed'
                 AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_ai_draft' AND e.action = 'update')
+            -- An automation rule's run shows when it has done something (issue 1494)
+            -- that no entry of the record's own says, and again if a call it
+            -- queued was stopped before it was sent (issue 1503).
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'automation_rule_run'
+                AND ${RUN_SAYS_SQL}
+                AND e.after_value -> 'did' IS DISTINCT FROM coalesce(e.before_value -> 'did', '[]'))
             -- An interval proposal shows when a person decides it (issue 526).
             OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_interval_proposal' AND e.action = 'update'))
         OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
@@ -846,6 +910,10 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
        OR (e.site_id IS NULL AND e.table_name IN ('part', 'vendor', 'document', 'document_version', 'document_note'))) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code, pm.code, prt.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
+        WHEN e.table_name = 'webhook' THEN e.after_value ->> 'name'
+        WHEN e.table_name = 'webhook_secret' THEN
+          (SELECT wh.name FROM webhook wh WHERE wh.site_id = e.site_id
+           AND wh.id = (e.after_value ->> 'webhook_id')::uuid)
         ELSE coalesce(a.name, hum_location_name(l,${sql.add(sessionText("session.records.unplacedAssets"))}), s.name, t.name, o.name, p.name, f.name, w.title, pm.title, prt.name, sr.name, sb.name, v.name,
                       left(e.after_value ->> 'description', 80),
                       e.after_value -> 'proposed' ->> 'title',
@@ -1004,6 +1072,8 @@ function auditSnapshot(column: "before_value" | "after_value"): string {
   const snapshot = `e.${column}`;
   const through = column === "before_value" ? "e.id - 1" : "e.id";
   return `CASE
+    WHEN e.table_name = 'webhook' THEN ${snapshot} - 'address' - 'address_host'
+    WHEN e.table_name = 'webhook_secret' THEN ${snapshot} - 'secret_ciphertext'
     WHEN e.table_name = 'location' AND NOT (${snapshot} ? 'name_message_key')
     THEN ${snapshot} || jsonb_build_object('name_message_key', hum_legacy_unplaced_key(${snapshot}))
     WHEN e.table_name IN ('site_hold_reasons', 'site_closeout_setting')
@@ -1074,7 +1144,14 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
           WHERE d.site_id = e.site_id AND d.meter_id = (e.after_value ->> 'meter_id')::uuid
             AND d.sync_txid = (e.after_value ->> 'sync_txid')::xid8
             AND hum_sync_era(d.sync_seq) = hum_sync_era((e.after_value ->> 'sync_seq')::bigint)
-          ORDER BY d.kind IN ('rollover', 'replacement') DESC, d.sync_seq DESC LIMIT 1) END AS meter_decision`;
+          ORDER BY d.kind IN ('rollover', 'replacement') DESC, d.sync_seq DESC LIMIT 1) END AS meter_decision,
+  CASE WHEN e.table_name = 'automation_rule' THEN e.before_value ->> 'state' = 'new'
+    OR hum_sync_era((e.before_value ->> 'state_seq')::bigint)
+       <> hum_sync_era((e.after_value ->> 'state_seq')::bigint) END AS first_switch_on,
+  CASE WHEN e.table_name = 'automation_rule' AND e.before_value ->> 'author_id' <> e.after_value ->> 'author_id'
+    THEN (SELECT pb.after_value ->> 'name' FROM audit_entry pb
+          WHERE pb.table_name = 'person' AND pb.record_id = (e.before_value ->> 'author_id')::uuid AND pb.id < e.id
+          ORDER BY pb.id DESC LIMIT 1) END AS author_before`;
 
 const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.reason_message_key, x.role, x.company_role, x.actor_name FROM work_order_event x
@@ -1097,9 +1174,10 @@ async function readRows(
   filter: AuditFilter,
   limit: number | null,
   rejectedBy?: Date,
+  only?: string,
 ): Promise<Row[]> {
   const sql = new Sql();
-  const base = visibleEntries(sql, viewer);
+  const base = visibleEntries(sql, viewer, only);
   const c = conditions(sql, viewer, filter);
   let after = "TRUE";
   if (filter.cursor) {
@@ -1112,11 +1190,26 @@ async function readRows(
     after += ` AND e.table_name = 'work_order_approval_decision'
       AND e.after_value ->> 'decision' = 'rejected' AND e.created_at <= ${sql.add(rejectedBy)}`;
   const people = sql.add(viewer.people);
+  const buildsRules = sql.add(mayDo(viewer.held, "buildAutomationRules"));
+  const namesWebhooks = sql.add(await mayNameWebhooks(db, viewer));
   const site = sql.add(viewer.siteId);
+  const me = sql.add(viewer.personId);
+  const keyRuleEvents = sql.add(KEY_RULE_EVENTS);
   // i18n-ignore: SQL and its LIMIT clause
   const res = await db.query<Row>(
     `WITH ${base}
      SELECT ${PAGE_COLUMNS},
+       CASE WHEN e.source = 'automation_rule' AND ${buildsRules}::boolean THEN (
+         SELECT r.id FROM automation_rule r
+         WHERE r.id = e.source_id AND r.site_id = ${site}::uuid AND r.deleted_at IS NULL
+           -- A key's list holds no rule on an approval, so it gets no id for one.
+           AND (r.event = ANY (${keyRuleEvents}::text[])
+             OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))) END AS rule_id,
+       e.source IS NOT DISTINCT FROM 'automation_rule'
+         AND ${ruleKeptFromKey(me, "e.source_id", "e", keyRuleEvents)} AS rule_kept,
+       CASE WHEN e.table_name = 'automation_rule_run' AND ${namesWebhooks}::boolean THEN (
+         SELECT jsonb_object_agg(w.id, w.name) FROM webhook w
+         WHERE w.site_id = ${site}::uuid) END AS webhook_names,
        CASE WHEN ${people}::boolean THEN lg.email END AS actor_email,
        self.site_roles AS self_site_roles, self.company_role AS self_company_role
      FROM entries e
@@ -1151,7 +1244,11 @@ async function readRows(
      ${limit === null ? "" : `LIMIT ${sql.add(limit)}`}`,
     sql.params,
   );
-  return res.rows;
+  return res.rows.map((row) =>
+    row.rule_kept
+      ? { ...row, rule_id: null, source_name: null, source_by_name: null }
+      : row,
+  );
 }
 
 class BadCursor extends Error {}
@@ -1210,6 +1307,20 @@ async function readPeople(db: Db, viewer: Viewer) {
   return res.rows;
 }
 
+/** Whether `viewer` may know the site's webhooks by name: a person who builds rules or sets webhooks up, never an outside program (#1503). */
+async function mayNameWebhooks(db: Db, viewer: Viewer): Promise<boolean> {
+  if (
+    !mayDo(viewer.held, "buildAutomationRules") &&
+    !mayDo(viewer.held, "setUpWebhooks")
+  )
+    return false;
+  const { rows } = await db.query<{ agent: boolean }>(
+    "SELECT hum_is_agent($1) AS agent",
+    [viewer.personId],
+  );
+  return rows[0]?.agent === false;
+}
+
 /** Names for the ids in each value whose column reads names (`readsNames`). */
 async function readNames(
   db: Db,
@@ -1253,6 +1364,9 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, number::text, NULL, NULL FROM import_batch WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_shift WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_crew WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM automation_rule WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM webhook
+       WHERE id = ANY ($1::uuid[]) AND site_id = $2 AND $6::boolean
      UNION ALL SELECT id::text, code, title, NULL, NULL FROM pm WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, code, title, NULL, NULL FROM work_order WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, code, name, NULL, NULL FROM part
@@ -1294,6 +1408,8 @@ async function readNames(
       viewer.organisationId,
       sessionText("session.records.unplacedAssets"),
       sessionText("session.records.nameplatePhoto"),
+      rows.some((row) => row.table_name === "automation_rule") &&
+        (await mayNameWebhooks(db, viewer)),
     ],
   );
   const photos = await db.query<{ id: string; n: number }>(
@@ -1856,6 +1972,8 @@ function fieldsOf(
   if (row.table_name === "agent_key" || row.table_name === "agent_grant")
     return [];
   if (row.table_name === "agent_proposal") return proposalFields(row, context);
+  // Its action says all of it.
+  if (row.table_name === "automation_rule_run") return [];
   if (
     row.table_name === "person" &&
     row.action === "update" &&
@@ -1880,6 +1998,29 @@ function fieldsOf(
     row.changed.includes("default_pms")
   )
     return defaultPmFields(row);
+  if (row.table_name === "webhook" && row.action !== "update") {
+    const name = show("name", row.after_value.name);
+    return [
+      {
+        name: columnName("webhook", "name"),
+        before: row.action === "remove" ? name : null,
+        after: row.action === "remove" ? null : name,
+      },
+    ];
+  }
+  if (row.table_name === "webhook_secret") {
+    const until = show("works_until", row.after_value.works_until);
+    return [
+      {
+        name: columnName("webhook_secret", "works_until"),
+        before: null,
+        after:
+          row.action === "remove"
+            ? t("server.audit.actionOf.remove")
+            : (until ?? t("server.audit.actionOf.create")),
+      },
+    ];
+  }
   if (row.table_name === "site_ai_setting") return aiFields(row, show);
   if (row.table_name === "site_mail_setting") return mailFields(row, show);
   if (row.table_name === "site_priority_setting") return priorityFields(row);
@@ -1911,6 +2052,17 @@ function fieldsOf(
       name: columnName(row.table_name, "rule_name"),
       before: null,
       after: show("rule_name", row.after_value.rule_name),
+    });
+  // Both snapshots redact the address. Only its version tells us it changed.
+  if (
+    row.table_name === "webhook" &&
+    objectOf(row.before_value?.field_versions).address !==
+      objectOf(row.after_value.field_versions).address
+  )
+    fields.push({
+      name: webText("web.webhooks.field.address"),
+      before: null,
+      after: t("server.audit.flagFields.after.2"),
     });
   if (
     row.action === "remove" ||
@@ -1953,6 +2105,13 @@ function fieldsOf(
         );
       continue;
     }
+    // Its author is who the entry names, and a resume needs no reason.
+    if (
+      row.table_name === "automation_rule" &&
+      ((key === "author_id" && row.action === "create") ||
+        (key === "hum_reason" && row.after_value.hum_reason === null))
+    )
+      continue;
     if (!emails && /email/i.test(key)) continue;
     if (
       row.table_name === "pm" &&
@@ -1982,6 +2141,12 @@ function fieldsOf(
       continue;
     }
     const render = (snapshot: Record<string, unknown> | null) => {
+      if (
+        row.table_name === "webhook" &&
+        key === "off_reason" &&
+        snapshot?.off_reason === null
+      )
+        return t("server.audit.onOff.2");
       const words = showValue(
         row.table_name,
         key,
@@ -1996,8 +2161,11 @@ function fieldsOf(
         ? recordText(recordKeyAt(snapshot?.pick_message_keys, key), words)
         : words;
     };
-    const before = render(row.before_value);
-    const after = render(row.after_value);
+    // Whoever resumed a rule became its author: both by the names they had then.
+    const takenOver =
+      row.table_name === "automation_rule" && key === "author_id";
+    const before = (takenOver && row.author_before) || render(row.before_value);
+    const after = takenOver ? actorName(row) : render(row.after_value);
     if (row.action === "create" && after === null) continue;
     const name =
       row.table_name === "work_order" &&
@@ -2420,6 +2588,50 @@ function readinessAction(was: unknown, now: unknown): string {
   return marked.met
     ? t("server.audit.readinessAction.2")
     : t("server.audit.readinessAction.3");
+}
+
+/**
+ * What an automation rule did to a work order, with its value and the rule's
+ * name as it was then (Automation rule 10); null for any other entry.
+ */
+function ruleAction(
+  row: Row,
+  names: ReadonlyMap<string, AuditName>,
+): string | null {
+  const rule = row.source_name;
+  if (row.source !== "Automation rule" || rule === null) return null;
+  const after = row.after_value;
+  const nameIn = (column: string) => {
+    const id = after[column];
+    return typeof id === "string" ? names.get(id)?.name : undefined;
+  };
+  if (row.table_name === "checklist_step" && row.action === "create") {
+    const name = nameIn("from_template_id");
+    return name
+      ? t("server.audit.ruleAction.checklist", { name, rule })
+      : t("server.audit.ruleAction.step", { rule });
+  }
+  if (row.table_name !== "work_order" || row.action !== "update") return null;
+  if (row.changed.includes("readiness")) {
+    const before = readinessOf(row.before_value?.readiness);
+    const checks = readinessOf(after.readiness)
+      .map(({ check }) => check)
+      .filter((check) => !before.some((c) => c.check === check));
+    return checks.length > 0
+      ? t("server.audit.ruleAction.readiness", {
+          rule,
+          checks: checkList(checks),
+        })
+      : null;
+  }
+  const lead = row.changed.includes("lead_id") && nameIn("lead_id");
+  if (lead) return t("server.audit.ruleAction.lead", { name: lead, rule });
+  const crew = row.changed.includes("crew_id") && nameIn("crew_id");
+  if (crew) return t("server.audit.ruleAction.crew", { name: crew, rule });
+  const subType = row.changed.includes("sub_type_id") && nameIn("sub_type_id");
+  if (subType)
+    return t("server.audit.ruleAction.subType", { name: subType, rule });
+  return null;
 }
 
 /** A flag's entry: what was sent, and how it was handled. A photo shows as words, never bytes. */
@@ -3511,6 +3723,37 @@ function actionOf(row: Row, viewer: Viewer): string {
         ? t("server.workOrderApproval.approvedOwn", { name })
         : t("server.workOrderApproval.approvedThis", { name });
     }
+    case "automation_rule": {
+      const rule = String(after.name);
+      if (row.action === "create")
+        return t("server.audit.automationRule.added", { rule });
+      if (row.action === "remove")
+        return t("server.audit.automationRule.removed", { rule });
+      if (changed.has("state_seq"))
+        return row.first_switch_on
+          ? t("server.audit.automationRule.on", { rule })
+          : t("server.audit.automationRule.resumed", { rule });
+      if (changed.has("state"))
+        return after.state === "paused_by_hum"
+          ? t("server.audit.automationRule.pausedByHum", { rule })
+          : t("server.audit.automationRule.paused", { rule });
+      if (changed.has("position"))
+        return t("server.audit.automationRule.moved", { rule });
+      return t("server.audit.automationRule.changed", { rule });
+    }
+    case "automation_rule_draft_decision":
+      return after.decision === "accepted"
+        ? t("server.audit.ruleDraft.accepted")
+        : after.decision === "edited"
+          ? t("server.audit.ruleDraft.edited")
+          : t("server.audit.ruleDraft.rejected");
+    case "automation_rule_run":
+      return runText(
+        before.did,
+        after.did,
+        row.source_name ?? "",
+        row.webhook_names,
+      );
     case "sync_conflict":
       if (after.route === "review_queue") {
         const held = heldForApproval(after);
@@ -3773,7 +4016,7 @@ function toView(
       ? t("server.audit.toView.action")
       : created && row.table_name === "asset" && location
         ? t("server.audit.toView.action.2", { location })
-        : actionOf(row, viewer);
+        : (ruleAction(row, names) ?? actionOf(row, viewer));
   return {
     id: row.id,
     table: subjectTable,
@@ -3833,6 +4076,7 @@ function toView(
           },
         }
       : {}),
+    ...(row.rule_id ? { ruleId: row.rule_id } : {}),
     reason:
       row.table_name === "work_order_approval_decision" &&
       typeof row.after_value.reason === "string"
@@ -4206,6 +4450,47 @@ function siteFilter(filter: AuditFilter): AuditFilter | null {
   return filter;
 }
 
+/** The viewer, if they may open the trail this filter asks for: a record's, or the site's whole one. */
+async function trailReader(
+  db: Db,
+  personId: string,
+  siteId: string,
+  { table, record }: AuditFilter,
+): Promise<Viewer | AuditError> {
+  const viewer = await readViewer(db, personId, siteId);
+  if ("error" in viewer) return viewer;
+  if (table === undefined)
+    return mayDo(viewer.held, "exportAuditTrail") ? viewer : NOT_ALLOWED;
+  if (!mayDo(viewer.held, "seeAuditTrail")) return NOT_ALLOWED;
+  return (await recordProblem(db, viewer, table, record ?? "")) ?? viewer;
+}
+
+/**
+ * One entry as `page` shows it in the trail `on` asks for, or null when that
+ * trail doesn't show it to them. The ID limits the scan itself: a page reads,
+ * counts and lists the people of the whole trail, and once the trail is long
+ * PostgreSQL spends seconds compiling each of those queries. It only reads.
+ */
+export async function readAuditEntry(
+  db: Db,
+  personId: string,
+  siteId: string,
+  entryId: string,
+  on: Pick<AuditFilter, "table" | "record">,
+): Promise<AuditEntryView | AuditError | null> {
+  const viewer = await trailReader(db, personId, siteId, on);
+  if ("error" in viewer) return viewer;
+  const [row] = await readRows(db, viewer, on, 1, undefined, entryId);
+  if (!row) return null;
+  return toView(
+    row,
+    viewer,
+    await readNames(db, viewer, [row]),
+    true,
+    on.table,
+  );
+}
+
 export function createAuditService({
   pool,
   backgroundAbove = BACKGROUND_EXPORT_ABOVE,
@@ -4354,20 +4639,10 @@ export function createAuditService({
 
   return {
     async page(personId, siteId, filter, size = PAGE_SIZE, automatic = false) {
-      const viewer = await readViewer(pool, personId, siteId);
+      const viewer = await trailReader(pool, personId, siteId, filter);
       if ("error" in viewer) return viewer;
       const { table } = filter;
       const activityTab = table !== undefined;
-      if (table !== undefined) {
-        if (!mayDo(viewer.held, "seeAuditTrail")) return NOT_ALLOWED;
-        const problem = await recordProblem(
-          pool,
-          viewer,
-          table,
-          filter.record ?? "",
-        );
-        if (problem) return problem;
-      } else if (!mayDo(viewer.held, "exportAuditTrail")) return NOT_ALLOWED;
 
       let rows: Row[];
       try {

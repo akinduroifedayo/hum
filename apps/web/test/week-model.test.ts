@@ -362,6 +362,29 @@ describe("schedule changes", () => {
     assert.match(row?.move ?? "", /^Backlog → Thu 10/);
   });
 
+  it("names the automation rule that made a change", () => {
+    const [row] =
+      scheduleChangesOf(
+        view({
+          week: lockedWeek(),
+          baseline: baseline([uuid(101)]),
+          changes: [
+            change({
+              actor_name: "Line 3 breakdowns",
+              created_by: "system:automation",
+            }),
+          ],
+          report: report(0, 1),
+        }),
+        ctx,
+        ZONE,
+      ).baselines[0]?.rows ?? [];
+    assert.equal(
+      row?.by,
+      "Automation rule · Line 3 breakdowns · Sat 5 Dec 11:40",
+    );
+  });
+
   it("groups moves and lock events under the baseline they belong to", () => {
     const first = baseline([uuid(101)]);
     const second = {

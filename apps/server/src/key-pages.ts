@@ -41,6 +41,11 @@ const OWN_PAGES: Readonly<Record<string, { list: string; next: string }>> = {
   // i18n-ignore: a route
   "/api/sites/:siteId/audit": { list: "entries", next: "nextCursor" },
   // i18n-ignore: a route
+  "/api/sites/:siteId/automation-rules/:ruleId/runs": {
+    list: "runs",
+    next: "next",
+  },
+  // i18n-ignore: a route
   "/api/sites/:siteId/delivery-log": { list: "entries", next: "next" },
   // i18n-ignore: a route
   "/api/sites/:siteId/parts/:partId/usage": {

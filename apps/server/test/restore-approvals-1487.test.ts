@@ -29,6 +29,7 @@ import {
 import { restoreDatabase } from "./restore-db.ts";
 import {
   before0226,
+  beforeWebhooks,
   editArchive,
   exported,
   fixture,
@@ -140,6 +141,7 @@ before(async () => {
     ])
       omitEmpty(m, files, table);
     before0226(m, files);
+    beforeWebhooks(m, files);
     m.hum.migrations = m.hum.migrations.filter((n) => !SINCE.test(n));
   });
 });

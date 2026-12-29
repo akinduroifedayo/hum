@@ -48,6 +48,7 @@ import {
   siteSubtitle,
   siteTag,
 } from "../sites-model.ts";
+import { WebhooksTrayRow } from "../webhooks/WebhooksTray.tsx";
 import { SiteBacklogLimits } from "./SiteBacklogLimits.tsx";
 import { SiteForm, type SiteFormOutcome } from "./SiteForm.tsx";
 
@@ -74,6 +75,8 @@ export interface SitesPageProps {
   onPurchasing?: () => void;
   /** Opens Settings › Approval rules (#1476); absent when the person may not. */
   onApprovalRules?: () => void;
+  /** Opens Settings › Automation rules (#1494); absent when the person may not. */
+  onAutomationRules?: () => void;
   /** Opens Settings › Priority for the open site; absent when the person may not. */
   onPriority?: () => void;
   /** Opens Settings › Hold reasons (#158 / #151); absent when the person may not. */
@@ -107,6 +110,7 @@ export function SettingsTray({
   onAi,
   onPurchasing,
   onApprovalRules,
+  onAutomationRules,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -121,6 +125,7 @@ export function SettingsTray({
     | "audit"
     | "purchase-approval-settings"
     | "approval-rules"
+    | "automation-rules"
     | "ai"
     | "priority"
     | "hold-reasons"
@@ -128,6 +133,7 @@ export function SettingsTray({
     | "request-links"
     | "crews"
     | "mail-service"
+    | "webhooks"
     | "import"
     | "full-export";
   organisation: string;
@@ -142,6 +148,8 @@ export function SettingsTray({
   onPurchasing?: () => void;
   /** Opens Settings › Approval rules (#1476); absent when the person may not. */
   onApprovalRules?: () => void;
+  /** Opens Settings › Automation rules (#1494); absent when the person may not. */
+  onAutomationRules?: () => void;
   onPriority?: () => void;
   onHoldReasons?: () => void;
   /** Opens Settings › Close-out (#162); absent when the person may not. */
@@ -176,6 +184,7 @@ export function SettingsTray({
       | "audit"
       | "purchase-approval-settings"
       | "approval-rules"
+      | "automation-rules"
       | "ai"
       | "priority"
       | "hold-reasons"
@@ -331,6 +340,7 @@ export function SettingsTray({
         {onAi ||
         onPurchasing ||
         onApprovalRules ||
+        onAutomationRules ||
         onPriority ||
         onHoldReasons ||
         onCloseOut ||
@@ -392,6 +402,16 @@ export function SettingsTray({
               </>,
             )
           : null}
+        {onAutomationRules || current === "automation-rules"
+          ? item(
+              "automation-rules",
+              onAutomationRules,
+              <>
+                <Icon id="source-automation" size={iconSize.small} />
+                {t("web.automationRules.title")}
+              </>,
+            )
+          : null}
         {onRequestLinks || current === "request-links"
           ? item(
               "request-links",
@@ -445,6 +465,7 @@ export function SettingsTray({
           : null}
         <ImportTrayRow current={current === "import"} />
         <MailServiceTrayRow current={current === "mail-service"} />
+        <WebhooksTrayRow current={current === "webhooks"} />
         {openProfile && (
           <>
             <p className="settings-group">{sitesCopy.you}</p>
@@ -618,6 +639,7 @@ export function SitesPage({
   onAi,
   onPurchasing,
   onApprovalRules,
+  onAutomationRules,
   onPriority,
   onHoldReasons,
   onCloseOut,
@@ -718,6 +740,7 @@ export function SitesPage({
       onAi={onAi}
       onPurchasing={onPurchasing}
       onApprovalRules={onApprovalRules}
+      onAutomationRules={onAutomationRules}
       onPriority={onPriority}
       onHoldReasons={onHoldReasons}
       onCloseOut={onCloseOut}

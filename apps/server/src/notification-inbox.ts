@@ -1,6 +1,7 @@
 import { recordText, t } from "@hum/i18n/session";
 import {
   type AgentKind,
+  type InboxKind,
   isNotificationKind,
   type LaterWrite,
   MENTION_KINDS,
@@ -27,6 +28,7 @@ import {
   upgradeOrders,
 } from "./approval-notices.ts";
 import { approvalsFor } from "./approvals-waiting.ts";
+import { SUGGESTED_PART } from "./automation-purchase.ts";
 import { readSnapshot } from "./backlog.ts";
 import {
   canRead,
@@ -48,7 +50,7 @@ import { toldOf } from "./work-order-approval-reads.ts";
  */
 
 export interface NotificationWhat {
-  kind: NotificationKind;
+  kind: InboxKind;
   /** The catalog key for the plain case; `notificationWhat` picks the variant. */
   key: string;
   params: NotificationWhatParams;
@@ -68,7 +70,7 @@ export interface NotificationView extends TitleBy {
   approval_id?: string;
   id: string;
   site_id: string | null;
-  kind: NotificationKind;
+  kind: InboxKind;
   record_table: string;
   record_id: string;
   /** The tag chip: a work order's or asset's code; null for records with none. */
@@ -229,6 +231,7 @@ interface ListRow {
 interface ItemRow {
   notification_id: string;
   kind: string;
+  record_id: string;
   payload: Record<string, unknown>;
   actor_name: string | null;
   actor_role: string | null;
@@ -247,16 +250,20 @@ async function inboxOwner(
 async function whatOf(
   personId: string,
   item: ItemRow,
-  names: {
-    crews: Map<string, string>;
-    shifts: Map<string, string>;
-    approval: Awaited<ReturnType<typeof approvalWords>>;
-  },
+  names: Record<
+    "crews" | "shifts" | "rules" | "authors",
+    Map<string, string>
+  > & { approval: Awaited<ReturnType<typeof approvalWords>> },
 ): Promise<NotificationWhat | null> {
   if (!isNotificationKind(item.kind)) return null;
   const kind = item.kind;
   const params: NotificationWhatParams = names.approval(kind, item);
   const p = item.payload;
+  // A rule's name when the event was raised; one from before that was kept has today's.
+  const ruleNamed = (id: unknown) =>
+    typeof p.rule_name === "string"
+      ? p.rule_name
+      : (names.rules.get(String(id)) ?? null);
   if (kind === "work_assigned") {
     const named = textList(p.person_ids).includes(personId);
     if (!named && typeof p.crew_id === "string")
@@ -272,6 +279,15 @@ async function whatOf(
   } else if (kind === "work_due") {
     params.due = p.due === "overdue" ? "overdue" : "today";
     if (typeof p.more === "number" && p.more > 0) params.more = p.more;
+  } else if (kind === "automation_rule_notice") {
+    params.rule = ruleNamed(p.rule_id);
+    params.started_by = isNotificationKind(p.started_by) ? p.started_by : null;
+  } else if (kind === "purchase_suggested") {
+    params.rule = ruleNamed(p.rule_id);
+  } else if (kind === "automation_rule_paused") {
+    params.rule = ruleNamed(item.record_id);
+    params.author = names.authors.get(String(p.author_id)) ?? null;
+    params.reason = p.reason === "author_gone" ? p.reason : "too_many_runs";
   }
   return { kind, key: NOTIFICATION_EVENTS[kind].what, params };
 }
@@ -347,8 +363,11 @@ async function load(
             CASE n.record_table
               WHEN 'work_order' THEN w.code
               WHEN 'asset' THEN ast.code
+              WHEN 'location' THEN loc.code
+              WHEN 'pm' THEN pm.code
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_code'
               WHEN 'part_stock_alert' THEN stock_part.code
+              WHEN 'automation_rule_run' THEN suggested_part.code
               WHEN 'purchase_order' THEN po.code
               WHEN 'purchase_request' THEN CASE
                 WHEN approval.payload ? 'held_amendment_id' THEN NULL
@@ -356,14 +375,19 @@ async function load(
               END
             END AS code,
             CASE n.record_table
+              WHEN 'webhook' THEN hook.name
               WHEN 'work_order' THEN w.title
               WHEN 'equipment_flag' THEN f.name
               WHEN 'request' THEN coalesce(ra.name, rl.name)
               WHEN 'document' THEN d.title
               WHEN 'asset' THEN ast.name
+              WHEN 'location' THEN hum_location_name(loc, $10)
+              WHEN 'pm' THEN pm.title
               WHEN 'part_transfer_site' THEN transfer.snapshot ->> 'part_name'
               WHEN 'home_default' THEN hd.name
+              WHEN 'automation_rule' THEN automation_rule.name
               WHEN 'part_stock_alert' THEN stock_part.name
+              WHEN 'automation_rule_run' THEN suggested_part.name
               WHEN 'report_run' THEN report_run.name
               WHEN 'purchase_order' THEN po_vendor.name
               WHEN 'purchase_request' THEN CASE
@@ -373,6 +397,7 @@ async function load(
             END AS title,
             d.title_message_key AS document_title_message_key
      FROM notification n
+     LEFT JOIN webhook hook ON n.record_table='webhook' AND hook.id=n.record_id AND hook.site_id=n.site_id
      LEFT JOIN LATERAL (
        SELECT e.payload FROM notification_item i JOIN hum_event e ON e.id = i.event_id
        WHERE i.notification_id = n.id
@@ -400,6 +425,7 @@ async function load(
      LEFT JOIN part_stock_alert stock_alert ON n.record_table = 'part_stock_alert' AND stock_alert.id = n.record_id
      LEFT JOIN part_stock_target stock_target ON stock_target.id = stock_alert.target_id AND stock_target.site_id = n.site_id
      LEFT JOIN part stock_part ON stock_part.id = stock_target.part_id
+     LEFT JOIN LATERAL (${SUGGESTED_PART}) suggested_part ON n.record_table = 'automation_rule_run'
      LEFT JOIN work_order w ON n.record_table = 'work_order' AND w.id = n.record_id
      LEFT JOIN equipment_flag f ON n.record_table = 'equipment_flag' AND f.id = n.record_id
      LEFT JOIN document d ON n.record_table = 'document' AND d.id = n.record_id
@@ -407,6 +433,9 @@ async function load(
      LEFT JOIN asset ra ON ra.id = r.asset_id
      LEFT JOIN location rl ON rl.id = r.location_id
      LEFT JOIN asset ast ON n.record_table = 'asset' AND ast.id = n.record_id
+     LEFT JOIN location loc ON n.record_table = 'location' AND loc.id = n.record_id
+     LEFT JOIN pm ON n.record_table = 'pm' AND pm.id = n.record_id
+     LEFT JOIN automation_rule ON n.record_table = 'automation_rule' AND automation_rule.id = n.record_id
      LEFT JOIN report_run ON n.record_table = 'report_run' AND report_run.id = n.record_id
      WHERE n.person_id = $1
        AND ($2::boolean IS FALSE OR n.read_at IS NULL)
@@ -438,6 +467,7 @@ async function load(
       legacyCursor,
       only,
       site,
+      t("session.records.unplacedAssets"),
     ],
   );
   const page = res.rows.slice(0, NOTIFICATION_PAGE_SIZE);
@@ -454,6 +484,15 @@ async function load(
   // upgrade's summary the approvals that still wait for them (#1481).
   const summaryCounts = new Map<string, number>();
   for (const row of page) {
+    if (row.kind === "webhook_switched_off") {
+      if (
+        row.site_id &&
+        row.title &&
+        mayDo(heldAt(person, row.site_id), "setUpWebhooks")
+      )
+        shown.push(row);
+      continue;
+    }
     if (
       row.kind === "pm_work_orders_summary" ||
       row.kind === APPROVAL_UPGRADE_SUMMARY
@@ -509,7 +548,7 @@ async function load(
           await db.query<ItemRow>(
             `SELECT i.notification_id, CASE WHEN e.kind = 'approval_upgrade_summary' THEN '{}'::jsonb ELSE e.payload END AS payload, p.name AS actor_name,
                     ag.kind AS actor_program,
-                    CASE WHEN n.kind = 'approval_waiting' THEN n.kind ELSE e.kind END AS kind,
+                    CASE WHEN n.kind = 'approval_waiting' THEN n.kind ELSE e.kind END AS kind, e.record_id,
                     e.actor_role, e.created_at
              FROM notification_item i
              JOIN notification n ON n.id = i.notification_id
@@ -524,11 +563,23 @@ async function load(
         ).rows;
   const crewIds = new Set<string>();
   const shiftIds = new Set<string>();
+  const ruleIds = new Set<string>();
+  const authorIds = new Set<string>();
   for (const item of items) {
     if (typeof item.payload.crew_id === "string")
       crewIds.add(item.payload.crew_id);
     if (typeof item.payload.shift_id === "string")
       shiftIds.add(item.payload.shift_id);
+    if (
+      typeof item.payload.rule_id === "string" &&
+      typeof item.payload.rule_name !== "string"
+    )
+      ruleIds.add(item.payload.rule_id);
+    if (item.kind === "automation_rule_paused") {
+      ruleIds.add(item.record_id);
+      if (typeof item.payload.author_id === "string")
+        authorIds.add(item.payload.author_id);
+    }
   }
   const names = {
     crews: new Map(
@@ -544,6 +595,22 @@ async function load(
         await db.query<{ id: string; name: string }>(
           "SELECT id, name FROM site_shift WHERE id = ANY($1::uuid[])",
           [[...shiftIds]],
+        )
+      ).rows.map((r) => [r.id, r.name]),
+    ),
+    rules: new Map(
+      (
+        await db.query<{ id: string; name: string }>(
+          "SELECT id, name FROM automation_rule WHERE id = ANY($1::uuid[])",
+          [[...ruleIds]],
+        )
+      ).rows.map((r) => [r.id, r.name]),
+    ),
+    authors: new Map(
+      (
+        await db.query<{ id: string; name: string }>(
+          "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
+          [[...authorIds]],
         )
       ).rows.map((r) => [r.id, r.name]),
     ),
@@ -591,7 +658,7 @@ async function load(
     if (count !== undefined)
       for (const entry of entries) entry.what.params.count = count;
     const latest = entries[0];
-    const kind = about ?? (row.kind as NotificationKind);
+    const kind = about ?? (row.kind as InboxKind);
     const approval = approvals.get(row.id);
     notifications.push({
       id: row.id,
@@ -616,7 +683,10 @@ async function load(
       ...(title_by && { title_by }),
       what: latest?.what ?? {
         kind,
-        key: NOTIFICATION_EVENTS[kind].what,
+        key:
+          kind === "webhook_switched_off"
+            ? "session.notifications.what.webhookSwitchedOff"
+            : NOTIFICATION_EVENTS[kind].what,
         params: count !== undefined ? { count } : {},
       },
       actor: latest?.actor ?? null,

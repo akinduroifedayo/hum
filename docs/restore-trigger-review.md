@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 870 user triggers on 165 public tables through migration 0234. It uses the names from PostgreSQL, grouped by table. The six exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off` and `work_order_approval_told`.
+This list covers all 948 user triggers on 174 public tables through migration 0237. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -42,13 +42,17 @@ After the last migration the loader holds open work from before approvals as an 
 
 There are no new triggers. The loader fills `restore_off` as the owner. The app can read it and settle an open row, and row security stops anything else. `hum_close_restored_list` runs with a fixed search path and only sets `closed_at` on the receipt it is given the ID of.
 
+## Webhooks (0183, 0194, 0196, 0206 and 0233)
+
+`webhook_secret`, `webhook_event` and `webhook_command` aren't exported. A webhook comes back off, with no address or secret, and a delivery that was still to go reads as skipped by the restore. The loader checks what the triggers would have: a webhook's account is in the same organisation, acts for nobody, belongs to that webhook alone when it was made for it, and has no key or grant. An event that has a delivery gets a `webhook_event` row with no subscribers, so nothing offers it to a webhook again. No event loaded from a package registers the `webhooks` reader. The first new event does. Whether an automation rule asked for a delivery, and which runs did (`by_rule`, `rule_runs`), isn’t exported either. For one with no try written down, the settling step finds those runs again: the ones of its event whose `did` still says they called that webhook. It may have been sent just before the export, whatever its state says. So the webhook worker, which knows it by its event’s epoch, corrects them to `restore`, never to a reason that says it wasn’t called. That tells nobody and sends nothing.
+
 ## By table
 
 | Table | Trigger names or common rules | Replay decision |
 | --- | --- | --- |
 | `agent` | Record, `hum_a_agent_read_only_rules`, `hum_a_agent_rules` | Person, staff principal and login separation are checked. The original switch actor cannot be reconstructed. Restore makes an agent with a live key read-only. |
-| `agent_grant` | Record, `hum_a_agent_grant_rules` | One organisation and the agent and site foreign keys bind scope. The original grantor is historical. Keys are revoked and writes disabled. |
-| `agent_key` | Record, `hum_a_agent_key_rules` | The agent and organisation must match. Old revocations must survive, so the start-active rule cannot run. All keys are unusable. |
+| `agent_grant` | Record, `hum_a_agent_grant_rules`, `hum_a_not_webhook_account` | One organisation and the agent and site foreign keys bind scope. The original grantor is historical. Keys are revoked and writes disabled. |
+| `agent_key` | Record, `hum_a_agent_key_rules`, `hum_a_not_webhook_account` | The agent and organisation must match. Old revocations must survive, so the start-active rule cannot run. All keys are unusable. |
 | `agent_proposal` | Record, `hum_a_agent_proposal_rules`, `hum_agent_proposal_comment` | Key, agent, work-order site, meter and comment must agree. Past choices need no new author or initial state, and keep `confirm_reached_at`. Pending choices reopen for human review with no decision or confirm time. |
 | `approval_rule` | Record, `hum_a_approval_rule_site` | Keep the rule, its position and `site.approval_rules_on`. Recheck location and asset site and the single organisation for all people. The fixed-site update guard has no previous row to compare. |
 | `asset` | Record, `hum_a_asset_rules`, `hum_asset_nameplate_ai`, `hum_asset_tree_check`, `hum_b_asset_main_photo`, `hum_b_asset_place`, `hum_c_asset_code`, `hum_c_asset_criticality` | Check site, location, parent and acyclicity. Keep codes, nameplate results, photos and scores. An asset may since have retired or its fields changed. No new scoring or AI call runs. |
@@ -60,6 +64,9 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `audit_entry` | Append, `hum_audit_context`, `hum_audit_organisation`, `hum_record_event` | Keep the original actor, source and source ID. Replay disables the deferred event trigger from 0164. Its function turns selected live changes into events. The migration step sets transaction-local quiet mode, so `hum_is_quiet()` also suppresses events during forward migration and settlement. The restore entry is outside the trigger’s record kinds. Set fresh Admin and person context for it after migrations, with no named source or device. |
 | `audit_export` | Record | Only the common rules apply. |
 | `auth_session` | Record | Sessions are excluded. No original token or session is installed. |
+| `automation_rule` | Record, `hum_a_automation_rule_site` | Keep the rule as it was left. The single organisation covers its author. The fixed-site update guard has no previous row to compare. Its `state_seq` is at or below the new `base_seq`, so it reads as off until an Admin switches it on. |
+| `automation_rule_draft_decision` | Record | Only the common rules apply. |
+| `automation_rule_run` | Record | Only the common rules apply. |
 | `backlog_insight_dismissal` | Record | Only the common rules apply. |
 | `backlog_view` | Record, `hum_a_backlog_view_rules` | Personal views and dismissals keep their owner. No interactive actor edits them or gains underlying report access here. |
 | `chart_insight_dismissal` | Record, `hum_a_report_rules` | Personal views and dismissals keep their owner. No interactive actor edits them or gains underlying report access here. |
@@ -86,7 +93,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `home_pin` | Record, `hum_a_home_pin_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_start_choice` | Record, `hum_a_home_start_choice_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_starting_layout` | Record, `hum_a_home_starting_layout_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
-| `hum_event` | `hum_event_to_readers` | The package’s readers aren’t restored, and this install’s own come back only after settlement, so no loaded event waits for one. Mark old events dispatched without queuing deliveries. |
+| `hum_event` | `hum_event_seen`, `hum_event_to_readers`, `hum_webhook_subscribers` | Keep `rules_on` and `facts` as stored: working them out again would judge an old event by today's records. The package’s readers aren’t restored, and this install’s own come back only after settlement, so no loaded event waits for one. Mark old events dispatched without queuing deliveries. |
 | `import_matches` | Record | Keep each saved mapping and its version without applying it to a file. |
 | `import_batch_missing` | Append | Preserve the source ID and visibility recorded when a refresh found a record absent. |
 | `import_batch_refresh` | Append | Keep the earlier values and editing history alongside the batch and its `continues` links. Restore does not undo a refresh. |
@@ -188,6 +195,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `site_other_cost_setting` | Record, `hum_a_site_other_cost_setting_rules`, `hum_b_starter_keys` | Keep stored options, names, historical multipliers and keys. Reapplying starter names or category changes would overwrite labels or duplicate multiplier history. |
 | `site_priority_setting` | Record | Only the common rules apply. |
 | `site_shift` | Record, `hum_a_site_shift_rules` | Keep the insert guard for weekly days and cycle shape. The site and archive state are replayed without an edit. |
+| `site_webhook_setting` | Record | Keep whether private addresses are allowed. Nothing is sent. |
 | `storeroom` | Record, `hum_a_storeroom_rules` | Keep stored placement and count flags. Reapplying live bin choices could reject a closed storeroom. No stock movement is requested here. |
 | `storeroom_bin` | Record, `hum_a_storeroom_bin_rules` | Keep stored placement and count flags. Reapplying live bin choices could reject a closed storeroom. No stock movement is requested here. |
 | `sync_change` | Append, `hum_sync_change_audit` | Keep original change IDs, results and audit together. Do not apply the change a second time. |
@@ -197,6 +205,9 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `time_category_multiplier` | Append | Only the common rules apply. |
 | `time_sheet_export` | Record | Only the common rules apply. |
 | `vendor` | Record, `hum_a_vendor_rules` | Codes, scope and vendor links are historical and may predate deactivation. No live sourcing or code assignment occurs. |
+| `webhook` | Record, `hum_a_webhook_rules`, `hum_webhook_stop` | The restore switches each one off itself, with its deliveries. Its rules compare successive edits. Its address and secrets are never in a package. |
+| `webhook_event` | `hum_webhook_paused` | Not exported. The loader adds a row with no subscribers for each event with a delivery, so there is nobody to skip. |
+| `webhook_secret` | Record, `hum_a_webhook_secret_rules` | Not exported. Switching the webhook on issues a new one. |
 | `work_order` | Record, `hum_a_a_work_order_route_follow_up`, `hum_a_work_order_pm_stamp`, `hum_a_work_order_readiness`, `hum_a_work_order_rules`, `hum_b_work_order_hold_gate`, `hum_b_work_order_media_gate`, `hum_b_work_order_plan_rules`, `hum_b_work_order_readiness_gate`, `hum_c_work_order_closeout_gate`, `hum_c_work_order_follow_up_rules`, `hum_planner_week_change`, `hum_work_order_estimated_cost_lock`, `hum_work_order_event`, `hum_work_order_pm_procedures`, `hum_z_work_order_closes_guests` | Check asset and location site. Preserve the current status, PM origin, follow-ups, readiness, permits, holds, plan, close-out, costs and old events. No scheduling or status transition occurs, so do not enforce starting status, reissue events or close guest access again. |
 | `work_order_approval` | Record, `hum_a_work_order_approval_order_rules`, `hum_a_work_order_approval_rules` | Keep who was asked, in which order, for what match, and how it ended. Check sites, decisions, starts and earlier rejections. Nobody is asked or told again. |
 | `work_order_approval_decision` | Append, `hum_a_work_order_approval_decision_rules`, `hum_b_work_order_approval_decided_on`, `hum_work_order_approval_decided` | Keep who decided, when, why and on what. The live guards need a waiting approval and the decider as actor, and would copy today’s work and decide again. |

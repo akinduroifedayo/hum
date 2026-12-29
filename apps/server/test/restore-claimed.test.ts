@@ -48,7 +48,7 @@ test("one upload survives late stops and commits once with a lost reply", async 
   const restoreId = randomUUID();
   const tables = (
     await h.owner.query<{ tablename: string }>(
-      "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('sync_epoch','schema_migration')",
+      "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('sync_epoch','schema_migration','hum_event_reader')",
     )
   ).rows;
   async function pristine() {
