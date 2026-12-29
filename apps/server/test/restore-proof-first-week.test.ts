@@ -6,19 +6,16 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import { updateRecord, withActor } from "@hum/db";
-import { firstWeekProgress, parseFirstWeek } from "@hum/session";
-import { createApp } from "../src/app.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { fixture, limits, server } from "./restore-fixture.ts";
 import {
-  firstWeekCalls,
+  checkFirstWeek,
   firstWeekRecord,
   seedFirstWeek,
 } from "./restore-proof-first-week.ts";
-import { services } from "./sync-harness.ts";
 
 it("restores the first Admin's part-done list before sign-in and resumes it only for them (#1508)", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "hum-week-"));
@@ -63,38 +60,7 @@ it("restores the first Admin's part-done list before sign-in and resumes it only
   };
   await compare();
 
-  const api = services(target.app);
-  const app = createApp({
-    checkDatabase: async () => ({ version: "test" }),
-    services: api,
-  });
-  const signed = await api.auth.signIn({
-    email: "ada@example.test",
-    password,
-    client: "phone",
-    device_id: randomUUID(),
-  });
-  assert.ok(signed.ok);
-  const call = firstWeekCalls(app, signed.token);
-  const list = parseFirstWeek(await call("GET", "/first-week"));
-  assert.notEqual(list.install, source.list.install);
-  assert.deepEqual(list, { ...source.list, install: list.install });
-  assert.equal(firstWeekProgress(list.steps).next, "labels");
-
-  const reset = await api.people.issueLink(admin, other);
-  assert.ok("link" in reset);
-  const second = await api.people.useLink(
-    reset.link.token,
-    password,
-    "phone",
-    randomUUID(),
-  );
-  assert.ok(second.ok);
-  assert.equal(second.view.person.id, other);
-  const denied = firstWeekCalls(app, second.token);
-  assert.deepEqual(await denied("GET", "/first-week", undefined, 404), {
-    error: "not_found",
-  });
+  await checkFirstWeek(target.app, admin, other, password, source);
   await compare();
 
   // Change just the visibility choice in the disposable copy.

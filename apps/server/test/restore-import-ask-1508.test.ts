@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { migrationFiles } from "@hum/db";
+import { migrationFiles, updateRecord, withActor } from "@hum/db";
 import {
   type ImportFact,
   type ImportReport,
@@ -24,6 +24,11 @@ import { importsAt, startImports } from "./restore-imports.ts";
 import { comparePlant, readersOf } from "./restore-proof/compare.ts";
 import { seedImports } from "./restore-proof/imports.ts";
 import { seedUpkeep } from "./restore-proof/upkeep.ts";
+import {
+  checkFirstWeek,
+  firstWeekRecord,
+  seedFirstWeek,
+} from "./restore-proof-first-week.ts";
 import { PASSWORD, startSyncHarness } from "./sync-harness.ts";
 
 // Keep row identity, provenance, rejected cells and the actual record behind the link.
@@ -67,6 +72,12 @@ async function plantSource(t: TestContext) {
   const { id: site } = await h.createSite("Glint Mill", []);
   const tannery = await seedImports(h);
   const shed = await seedUpkeep(h);
+  const other = await h.person("Lia Mill", "Admin");
+  const week = await seedFirstWeek(h.app, (await h.signIn(h.admin)).token);
+  const record = await firstWeekRecord(h.pool);
+  assert.equal(record.owner, h.admin);
+  assert.equal(record.site, week.list.site_id);
+  assert.equal(record.report, week.report);
   // Rebuild the facts from every finished report, including undone imports.
   const sites: {
     id: string;
@@ -101,6 +112,8 @@ async function plantSource(t: TestContext) {
     site,
     admin: h.admin,
     async check(copy: Pool, password: string) {
+      await checkFirstWeek(copy, h.admin, other, password, week);
+      assert.deepEqual(await firstWeekRecord(copy), record);
       for (const { id, reports } of sites) {
         const restored = await importsAt(
           copy,
@@ -293,6 +306,10 @@ async function proveRestore(t: TestContext, plant: boolean) {
   }
 
   if (source.check) {
+    assert.equal(
+      (await source.pool.query("SELECT FROM import_batch")).rowCount,
+      13,
+    );
     await comparePlant(source.pool, target.app, readers);
     assert.equal(jobs.length, 2);
     await source.check(target.app, password);
@@ -342,4 +359,16 @@ async function proveRestore(t: TestContext, plant: boolean) {
   );
   assert.deepEqual(jobs.slice(2), ["import_summary"]);
   assert.deepEqual(await evidence(target.app, scope), saved);
+
+  if (source.check) {
+    // Sign-ins have added sessions. Require the specific visibility difference.
+    const { id } = await firstWeekRecord(target.app);
+    await withActor(target.app, admin, (tx) =>
+      updateRecord(tx, "first_week_list", id, { hidden: false }),
+    );
+    await assert.rejects(
+      comparePlant(source.pool, target.app, readers),
+      new RegExp(`first_week_list id=${id}: [^\n]*\\bhidden\\b`),
+    );
+  }
 }

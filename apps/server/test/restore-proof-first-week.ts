@@ -6,7 +6,8 @@ import {
   parseFirstWeek,
 } from "@hum/session";
 import type pg from "pg";
-import { callHeaders, type SyncHarness } from "./sync-harness.ts";
+import { createApp } from "../src/app.ts";
+import { callHeaders, type SyncHarness, services } from "./sync-harness.ts";
 
 export function firstWeekCalls(app: SyncHarness["app"], token: string) {
   return async (method: string, path: string, body?: object, status = 200) => {
@@ -48,7 +49,7 @@ export async function seedFirstWeek(app: SyncHarness["app"], token: string) {
   return { list, report };
 }
 
-// #1507's whole-plant comparator isn't on this branch. Keep every column,
+// Keep every column for the scoped proof,
 // including timestamp precision, and resolve the references on both installs.
 export async function firstWeekRecord(pool: pg.Pool) {
   const { rows } = await pool.query<{
@@ -66,4 +67,45 @@ export async function firstWeekRecord(pool: pg.Pool) {
   const row = rows[0];
   assert.ok(row);
   return row;
+}
+
+export async function checkFirstWeek(
+  pool: pg.Pool,
+  admin: string,
+  other: string,
+  password: string,
+  source: Awaited<ReturnType<typeof seedFirstWeek>>,
+) {
+  const api = services(pool);
+  const app = createApp({
+    checkDatabase: async () => ({ version: "test" }),
+    services: api,
+  });
+  const signed = await api.auth.signIn({
+    email: "ada@example.test",
+    password,
+    client: "phone",
+    device_id: randomUUID(),
+  });
+  assert.ok(signed.ok);
+  const call = firstWeekCalls(app, signed.token);
+  const list = parseFirstWeek(await call("GET", "/first-week"));
+  assert.notEqual(list.install, source.list.install);
+  assert.deepEqual(list, { ...source.list, install: list.install });
+  assert.equal(firstWeekProgress(list.steps).next, "labels");
+
+  const reset = await api.people.issueLink(admin, other);
+  assert.ok("link" in reset);
+  const second = await api.people.useLink(
+    reset.link.token,
+    password,
+    "phone",
+    randomUUID(),
+  );
+  assert.ok(second.ok);
+  assert.equal(second.view.person.id, other);
+  const denied = firstWeekCalls(app, second.token);
+  assert.deepEqual(await denied("GET", "/first-week", undefined, 404), {
+    error: "not_found",
+  });
 }
