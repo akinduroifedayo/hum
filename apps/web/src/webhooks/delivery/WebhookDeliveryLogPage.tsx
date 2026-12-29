@@ -29,6 +29,7 @@ import {
   keepFocusAboveDock,
   returnToDock,
   shareHeadHeight,
+  showDock,
   watchDock,
 } from "./dock-room.ts";
 import {
@@ -135,28 +136,38 @@ function LogPage({
     view !== "refused" &&
     opened === null &&
     (chosen.length > 0 || resend.kind !== "idle");
+  useLayoutEffect(() => {
+    if (docked && page.current && dock.current)
+      return keepFocusAboveDock(page.current, dock.current);
+  }, [docked]);
   const watch = useRef<ReturnType<typeof watchDock> | null>(null);
   useLayoutEffect(() => {
     const watching = watchDock(() => dock.current);
     watch.current = watching;
     return watching.stop;
   }, []);
-  useLayoutEffect(() => {
-    if (docked && page.current && dock.current)
-      return keepFocusAboveDock(
-        page.current,
-        dock.current,
-        () => watch.current?.shown ?? false,
-      );
-  }, [docked]);
   // After each render: a send, or a lost connection, can switch off or take
   // away the button that had focus.
   useLayoutEffect(() => {
+    const answered = watch.current?.answered(resend.kind === "sending");
     if (opened !== null || !watch.current?.inside()) return;
-    if (dock.current) returnToDock(dock.current, watch.current);
-    else if (document.activeElement === document.body)
+    if (dock.current) {
+      const settles = returnToDock(dock.current);
+      if (answered && settles && page.current)
+        showDock(page.current, dock.current);
+    } else if (document.activeElement === document.body)
       heading.current?.focus({ preventScroll: true });
   });
+  const startFromDock = () => {
+    watch.current?.pressed();
+    sender.start(chosen.map(({ id }) => id));
+  };
+  const askAgainFromDock = () => {
+    // Enter works with the button scrolled out of view.
+    if (page.current && dock.current) showDock(page.current, dock.current);
+    watch.current?.pressed();
+    sender.again();
+  };
   const reasonFor = (rows: readonly Row[]) =>
     waitReason({
       rows,
@@ -332,7 +343,7 @@ function LogPage({
             rows={state.rows}
             timeZone={timeZone}
             online={online}
-            onAgain={sender.again}
+            onAgain={askAgainFromDock}
             onRelease={sender.release}
             onOpen={setOpened}
           />
@@ -342,9 +353,7 @@ function LogPage({
               sending={resend.kind === "sending"}
               waits={reasonFor(chosen)}
               onSend={() =>
-                chosen.length > 1
-                  ? setConfirming(true)
-                  : sender.start(chosen.map(({ id }) => id))
+                chosen.length > 1 ? setConfirming(true) : startFromDock()
               }
             />
           ) : null}
@@ -360,7 +369,7 @@ function LogPage({
           onClose={() => setConfirming(false)}
           onSubmit={() => {
             setConfirming(false);
-            sender.start(chosen.map(({ id }) => id));
+            startFromDock();
           }}
           body={null}
           note={reasonFor(chosen)}

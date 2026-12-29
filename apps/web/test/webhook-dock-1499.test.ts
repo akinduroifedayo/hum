@@ -5,6 +5,7 @@ import {
   keepFocusAboveDock,
   returnToDock,
   shareHeadHeight,
+  showDock,
   underDock,
   watchDock,
 } from "../src/webhooks/delivery/dock-room.ts";
@@ -78,7 +79,6 @@ describe("keyboard focus and the webhook log dock", () => {
     const stop = keepFocusAboveDock(
       page as unknown as HTMLElement,
       dock as unknown as HTMLElement,
-      () => true,
     );
     return {
       scrolls,
@@ -160,11 +160,8 @@ describe("a send from the webhook log dock that loses its button", () => {
     const moves: string[] = [];
     const heard = new Map<string, (event: { target: unknown }) => void>();
     const page = { body: {}, activeElement: null as unknown };
-    const view = { top: 0, bottom: 280 };
-    const place = { top: 200, bottom: 232 };
     const control = (name: string) => ({
       disabled: false,
-      getBoundingClientRect: () => place,
       matches(what: string) {
         return what === ":disabled" && this.disabled;
       },
@@ -192,7 +189,7 @@ describe("a send from the webhook log dock that loses its button", () => {
           now.inFlow = on;
         },
       },
-      closest: () => ({ getBoundingClientRect: () => view }),
+      getBoundingClientRect: () => ({ top: 0, bottom: 0 }),
     };
     let resized = () => {};
     Object.assign(globalThis, {
@@ -214,7 +211,6 @@ describe("a send from the webhook log dock that loses its button", () => {
     const element = dock as unknown as HTMLElement;
     return {
       ...{ page, send, again, elsewhere, dock, element, now, moves, heard },
-      place,
       grow(to: number) {
         now.height = to;
         resized();
@@ -228,7 +224,7 @@ describe("a send from the webhook log dock that loses its button", () => {
     page.activeElement = send;
     send.disabled = true;
     now.settle = again;
-    returnToDock(element, { shown: true });
+    returnToDock(element);
     assert.equal(page.activeElement, again);
     assert.deepEqual(moves, ["focus again"], "a dock in view scrolls nothing");
   });
@@ -236,10 +232,10 @@ describe("a send from the webhook log dock that loses its button", () => {
   it("waits on the dock while the retry is on its way, never on Send again", () => {
     const { page, dock, again, element, now } = scene();
     page.activeElement = page.body;
-    returnToDock(element, { shown: true });
+    returnToDock(element);
     assert.equal(page.activeElement, dock);
     now.settle = again;
-    returnToDock(element, { shown: true });
+    returnToDock(element);
     assert.equal(page.activeElement, again, "lost once more");
   });
 
@@ -248,37 +244,70 @@ describe("a send from the webhook log dock that loses its button", () => {
     now.settle = again;
     for (const at of [send, elsewhere]) {
       page.activeElement = at;
-      returnToDock(element, { shown: true });
+      returnToDock(element);
       assert.equal(page.activeElement, at);
     }
     assert.deepEqual(moves, []);
   });
 
-  it("takes the page along when a dock with focus stops sticking", () => {
-    const { page, again, elsewhere, element, moves, grow } = scene();
+  it("leaves the page alone when a dock with focus stops or starts sticking", () => {
+    const { page, dock, again, element, now, moves, grow } = scene();
     const list = {
       clientHeight: 280,
       contains: () => true,
       style: { setProperty() {}, removeProperty() {} },
     };
     page.activeElement = again;
-    let shown = true;
-    const stop = keepFocusAboveDock(
-      list as unknown as HTMLElement,
-      element,
-      () => shown,
-    );
-    assert.deepEqual(moves, []);
+    now.settle = again;
+    const sheet = list as unknown as HTMLElement;
+    const stop = keepFocusAboveDock(sheet, element);
+    // The connection drops: the dock grows and its button is switched off.
+    now.settle = null;
+    again.disabled = true;
+    assert.equal(returnToDock(element), false);
     grow(211);
+    assert.ok(now.inFlow);
+    assert.equal(page.activeElement, dock);
+    // It comes back.
+    now.settle = again;
+    again.disabled = false;
+    assert.equal(returnToDock(element), true);
+    grow(57);
+    assert.ok(!now.inFlow);
+    assert.equal(page.activeElement, again);
+    assert.deepEqual(moves, ["focus dock", "focus again"]);
+    stop();
+  });
+
+  it("brings a dock at the list's end into view only when asked", () => {
+    const { page, again, elsewhere, element, now, moves } = scene();
+    const list = {
+      clientHeight: 280,
+      style: { setProperty() {} },
+    } as unknown as HTMLElement;
+    page.activeElement = again;
+    showDock(list, element);
+    assert.deepEqual(moves, [], "one that sticks is in view already");
+    // Not measured yet since it grew.
+    now.height = 211;
+    showDock(list, element);
     assert.deepEqual(moves, ["show dock", "show again"]);
     page.activeElement = elsewhere;
-    grow(230);
+    showDock(list, element);
     assert.equal(moves.length, 2, "someone elsewhere isn't moved");
-    page.activeElement = again;
-    shown = false;
-    grow(240);
-    assert.equal(moves.length, 2, "nor someone who scrolled away from it");
-    stop();
+  });
+
+  it("takes one answer for each send pressed in the dock", () => {
+    const { element } = scene();
+    const watch = watchDock(() => element);
+    assert.equal(watch.answered(false), false, "nothing was pressed");
+    for (const _ of ["Send again", "Try again"]) {
+      watch.pressed();
+      assert.equal(watch.answered(true), false, "still on its way");
+      assert.equal(watch.answered(false), true);
+      assert.equal(watch.answered(false), false, "the connection came back");
+    }
+    watch.stop();
   });
 
   it("counts a person as in the dock until focus or a press goes elsewhere", () => {
@@ -293,36 +322,5 @@ describe("a send from the webhook log dock that loses its button", () => {
     }
     watch.stop();
     assert.equal(heard.size, 0);
-  });
-
-  it("hands focus on without moving a page scrolled away from the dock", () => {
-    const { page, again, dock, element, now, moves, heard, place } = scene({
-      inFlow: true,
-    });
-    const watch = watchDock(() => element);
-    now.settle = again;
-    page.activeElement = again;
-    heard.get("focusin")?.({ target: again });
-    assert.equal(watch.shown, true);
-    Object.assign(place, { top: 9000, bottom: 9032 });
-    heard.get("scroll")?.({ target: page });
-    assert.equal(watch.shown, false);
-    // The connection drops, then comes back.
-    now.settle = null;
-    again.disabled = true;
-    returnToDock(element, watch);
-    assert.equal(page.activeElement, dock);
-    now.settle = again;
-    again.disabled = false;
-    returnToDock(element, watch);
-    assert.equal(page.activeElement, again);
-    assert.deepEqual(moves, ["focus dock", "focus again"]);
-    // Pressing it from there is asking for the answer.
-    heard.get("click")?.({ target: again });
-    now.settle = null;
-    again.disabled = true;
-    returnToDock(element, watch);
-    assert.deepEqual(moves.slice(2), ["focus dock", "show dock", "show dock"]);
-    watch.stop();
   });
 });
