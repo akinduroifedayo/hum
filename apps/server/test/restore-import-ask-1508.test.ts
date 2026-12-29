@@ -1,0 +1,235 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { migrationFiles } from "@hum/db";
+import { parseImportAsk, parseImportReport } from "@hum/session";
+import type { Pool } from "pg";
+import { createAiService, parseAiConfig } from "../src/ai.ts";
+import { summaryFacts } from "../src/import-ask-facts.ts";
+import { hashPassword } from "../src/passwords.ts";
+import { loadRestore } from "../src/restore-load.ts";
+import { csv, disclosureAt } from "./import-ai-harness.ts";
+import { restoreDatabase } from "./restore-db.ts";
+import { exported, server } from "./restore-fixture.ts";
+import { importsAt, startImports } from "./restore-imports.ts";
+import { PASSWORD } from "./sync-harness.ts";
+
+// Keep row identity, provenance, rejected cells and the actual record behind the link.
+// Transaction ids belong to the cluster that loaded the rows.
+async function evidence(db: Pool) {
+  const records = (
+    await db.query(`
+    SELECT to_jsonb(b) - 'sync_txid' AS batch, to_jsonb(r) - 'sync_txid' AS outcome,
+           to_jsonb(l) - 'sync_txid' AS location
+    FROM import_batch b JOIN import_batch_row r ON r.batch_id=b.id
+    LEFT JOIN location l ON l.id=r.record_id ORDER BY b.number,r.position`)
+  ).rows;
+  const audit = (
+    await db.query(
+      `SELECT id,table_name,record_id,source_id,source_name,source_by_id FROM audit_entry WHERE source='import' ORDER BY id`,
+    )
+  ).rows;
+  return { records, audit };
+}
+
+function answered(body: unknown) {
+  const answer = parseImportAsk(body);
+  assert.ok(answer.outcome === "answered", JSON.stringify(answer));
+  return answer.facts;
+}
+
+test("restore keeps import evidence without rerunning Ask Hum or Summary (#1508)", async (t) => {
+  const jobs: string[] = [];
+  const provider = createServer(async (req, res) => {
+    if (req.url === "/check") return void res.end();
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const { data } = JSON.parse(body);
+    jobs.push(data.question);
+    res.end(
+      JSON.stringify({
+        facts: data.sources.map((s: string) => JSON.parse(s).id),
+      }),
+    );
+  });
+  await new Promise<void>((done) => provider.listen(0, "127.0.0.1", done));
+  t.after(() => {
+    provider.closeAllConnections();
+    provider.close();
+  });
+  const address = provider.address();
+  assert.ok(address && typeof address !== "string");
+  const config = parseAiConfig(
+    {
+      local_servers: [
+        {
+          id: "mill",
+          label: "Mill model",
+          base_url: `http://127.0.0.1:${address.port}`,
+          check_path: "/check",
+          request_path: "/run",
+          no_training: true,
+        },
+      ],
+    },
+    { HUM_AI_SECRET_KEY: randomBytes(32).toString("base64") },
+  );
+  const source = await restoreDatabase();
+  t.after(() => source.close());
+  const { site, admin } = await startImports(source.app);
+  const ai = createAiService({ pool: source.app, config });
+  const on = await ai.setProvider(admin, site, true, {
+    version: 0,
+    mode: "local",
+    profile_id: "mill",
+  });
+  assert.ok(!("error" in on), JSON.stringify(on));
+  await ai.setFeature(admin, site, "import_matching", true);
+  const api = await importsAt(
+    source.app,
+    site,
+    PASSWORD,
+    randomUUID(),
+    undefined,
+    { config, fetch },
+  );
+  const root = `/api/sites/${site}/imports`;
+  const file = csv("bays.csv", "ID,Name\nB1,Glint Bay\nB2,\n");
+  const sheet = { sheet: null, header_row: 1 };
+  const selection = {
+    ...sheet,
+    mappings: [{ kind: "location", columns: [null, "name"], identify: 0 }],
+  };
+  const input = { files: [{ ...file, sources: [selection] }] };
+  const { digest } = await api.preview(input);
+  const disclosure = await disclosureAt(source.app, config, admin, site);
+  const review = answered(
+    await api.call(`${root}/ask`, {
+      question: "Which rows have errors?",
+      disclosure,
+      open: [],
+      files: [{ ...file, sources: [sheet] }],
+      plan: { digest, sources: [[selection]] },
+    }),
+  );
+  const missing = review.find((f) => f.id === "error.missing");
+  assert.ok(missing?.about === "records");
+  assert.deepEqual(
+    missing.links.map((l) => l.rows),
+    [[{ source: "bays.csv", row: 3 }]],
+  );
+  const request = { ...input, id: randomUUID(), digest };
+  const report = parseImportReport(await api.call(root, request, 201));
+  assert.deepEqual(
+    report.outcomes.map((r) => [r.source_id, r.result]),
+    [
+      ["B1", "new"],
+      ["B2", "error"],
+    ],
+  );
+  const path = `${root}/${report.id}/summary`;
+  const summary = answered(await api.call(path, { disclosure }));
+  const facts = summaryFacts(report);
+  assert.ok(facts);
+  const failed = summary.find((f) => f.id === "error.missing");
+  assert.ok(failed?.about === "records");
+  assert.equal(failed.count, 1);
+  assert.deepEqual(failed.links, missing.links);
+  const created = summary.find((f) => f.id === "new.location");
+  assert.ok(created?.about === "records");
+  assert.equal(created.count, 1);
+  assert.deepEqual(created.links, [
+    {
+      position: 0,
+      record_id: report.outcomes[0]?.record_id,
+      rows: [{ source: "bays.csv", row: 2 }],
+    },
+  ]);
+  assert.equal(jobs.length, 2);
+  assert.match(jobs[0] ?? "", /^import_review\./);
+  assert.equal(jobs[1], "import_summary");
+  const saved = await evidence(source.app);
+  assert.equal(saved.records.length, 2);
+  assert.equal(saved.records[0].location.name, "Glint Bay");
+  assert.deepEqual(
+    saved.audit.map((row) => [
+      row.table_name,
+      row.record_id,
+      row.source_id,
+      row.source_by_id,
+    ]),
+    [
+      ["import_batch", report.id, report.id, admin],
+      ["location", report.outcomes[0]?.record_id, report.id, admin],
+    ],
+  );
+
+  server.migrations = migrationFiles();
+  const dir = await mkdtemp(join(tmpdir(), "hum-ask-"));
+  const check = await exported(source.app, admin, join(dir, "mill.zip"));
+  const target = await restoreDatabase();
+  t.after(() => target.close());
+  const client = await target.owner.connect();
+  const password = "Fresh mill phrase 87!";
+  try {
+    const result = await loadRestore({
+      client,
+      check,
+      restoreId: randomUUID(),
+      admin: { personId: admin, passwordHash: await hashPassword(password) },
+    });
+    assert.ok(result.ok, JSON.stringify(result));
+  } finally {
+    client.release();
+  }
+
+  const restored = await importsAt(
+    target.app,
+    site,
+    password,
+    randomUUID(),
+    undefined,
+    { config, fetch },
+  );
+  assert.deepEqual(
+    (await restored.list()).map((batch) => batch.id),
+    [report.id],
+  );
+  const read = await restored.report(report.id);
+  assert.deepEqual(read, { ...report, before_restore: true, undo_first: null });
+  assert.deepEqual(await restored.look(report.id), {
+    state: "unavailable",
+    before_restore: true,
+  });
+  assert.deepEqual(
+    parseImportReport(await restored.call(root, request, 201)),
+    read,
+  );
+  assert.deepEqual(
+    await restored.call(root, { ...request, digest: "0".repeat(64) }, 409),
+    { error: "id_taken" },
+  );
+  assert.deepEqual(await evidence(target.app), saved);
+
+  // #1498 answers are transient. Rebuild counts and links locally from the report.
+  assert.deepEqual(summaryFacts(read), facts);
+  // Negative control: lose the rejected row but keep the totals.
+  assert.equal(
+    summaryFacts({ ...read, outcomes: read.outcomes.slice(0, 1) }),
+    null,
+  );
+  assert.equal(jobs.length, 2);
+
+  // Only a fresh, explicit request should contact the configured provider.
+  const fresh = await disclosureAt(target.app, config, admin, site);
+  assert.deepEqual(
+    answered(await restored.call(path, { disclosure: fresh })),
+    summary,
+  );
+  assert.deepEqual(jobs.slice(2), ["import_summary"]);
+  assert.deepEqual(await evidence(target.app), saved);
+});
