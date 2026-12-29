@@ -213,7 +213,7 @@ async function siteRecords(
     ),
     assets: await withEdits("asset", assets.rows),
     ...(files.some((f) => f.mapping.kind === "part")
-      ? { stock: await partSite(db, siteId, numbers) }
+      ? { stock: await partSite(db, siteId, withEdits) }
       : {}),
   };
 }
@@ -221,7 +221,10 @@ async function siteRecords(
 async function partSite(
   db: Db,
   siteId: string,
-  numbers: Awaited<ReturnType<typeof numbersAt>>,
+  withEdits: (
+    kind: ImportKind,
+    rows: Unnumbered<SitePart>[],
+  ) => Promise<SitePart[]>,
 ): Promise<PartSite> {
   const parts = await db.query<Unnumbered<SitePart>>(
     `SELECT t.id, t.code, t.name, t.description, t.manufacturer,
@@ -246,12 +249,14 @@ async function partSite(
      ORDER BY o.source_ref, p.code`,
     [siteId],
   );
+  const found = await withEdits("part", parts.rows);
+  const batches = new Map(found.map((p) => [p.id, p.batch?.id]));
   return {
-    parts: parts.rows.map((row) => ({ ...row, ...numbers(row.id) })),
+    parts: found,
     bins: bins.rows,
     booked: booked.rows.map(({ batch_id, ...row }) => ({
       ...row,
-      imported: numbers(row.id).batch?.id === batch_id,
+      imported: batches.get(row.id) === batch_id,
     })),
   };
 }
@@ -649,16 +654,17 @@ async function refreshesUndone(
   const { rows } = await db.query<
     ImportRefreshesUndone["edited"][number] & { restored: boolean }
   >(
-    `SELECT f.kind, f.record_id AS id, coalesce(a.code, l.code) AS code,
-            coalesce(a.name, l.name) AS name,
+    `SELECT f.kind, f.record_id AS id, coalesce(a.code, l.code, p.code) AS code,
+            coalesce(a.name, l.name, p.name) AS name,
             (SELECT count(*) > 1 FROM audit_entry e
              WHERE e.table_name = f.kind AND e.record_id = f.record_id
                AND e.source = 'import' AND e.source_id = f.batch_id) AS restored
      FROM import_batch_refresh f
      LEFT JOIN asset a ON a.id = f.record_id
      LEFT JOIN location l ON l.id = f.record_id
+     LEFT JOIN part p ON p.id = f.record_id
      WHERE f.batch_id = $1
-     ORDER BY f.kind DESC, length(coalesce(a.code, l.code)), code`,
+     ORDER BY f.kind DESC, length(coalesce(a.code, l.code, p.code)), code`,
     [batchId],
   );
   if (rows.length === 0) return null;
@@ -707,12 +713,13 @@ async function readReport(
     [id],
   );
   const missing = await db.query<ImportMissing>(
-    `SELECT m.kind, m.record_id AS id, coalesce(a.code, l.code) AS code, m.name,
+    `SELECT m.kind, m.record_id AS id, coalesce(a.code, l.code, p.code) AS code, m.name,
             m.source_id, m.hidden
      FROM import_batch_missing m
      LEFT JOIN asset a ON a.id = m.record_id
      LEFT JOIN location l ON l.id = m.record_id
-     WHERE m.batch_id = $1 ORDER BY m.kind DESC, length(coalesce(a.code, l.code)), code`,
+     LEFT JOIN part p ON p.id = m.record_id
+     WHERE m.batch_id = $1 ORDER BY m.kind DESC, length(coalesce(a.code, l.code, p.code)), code`,
     [id],
   );
   const refreshes = batch.undone_at ? await refreshesUndone(db, id) : null;
@@ -903,12 +910,26 @@ async function refreshRecord(
   return id;
 }
 
+/** Part details only. Opening balances belong exclusively to new parts. */
+function partRefreshes({ outcomes, existing }: ImportPlan) {
+  return outcomes.flatMap(({ kind, reason }, outcome) => {
+    const id = existing[outcome];
+    if (kind !== "part" || reason?.code !== "refreshed" || !id) return [];
+    const values = (side: "hum" | "file") =>
+      Object.fromEntries(reason.differences.map((d) => [d.field, d[side]]));
+    return [
+      { outcome, id, kind, before: values("hum"), changes: values("file") },
+    ];
+  });
+}
+
 /** What each refreshed record was, for undoing the refresh, and what the files didn't hold. */
 async function writeRefreshed(
   tx: ActorTx,
   siteId: string,
   batchId: string,
   { records, outcomes, missing }: ImportPlan,
+  parts: ReturnType<typeof partRefreshes>,
   kind: ImportKind,
 ): Promise<void> {
   await tx.client.query(
@@ -923,8 +944,9 @@ async function writeRefreshed(
     [
       siteId,
       batchId,
-      JSON.stringify(
-        records.flatMap(({ refresh, outcome }) =>
+      JSON.stringify([
+        ...parts,
+        ...records.flatMap(({ refresh, outcome }) =>
           refresh
             ? {
                 id: refresh.id,
@@ -935,7 +957,7 @@ async function writeRefreshed(
               }
             : [],
         ),
-      ),
+      ]),
     ],
   );
   await tx.client.query(
@@ -1018,7 +1040,8 @@ async function writeImport(
     ),
     digest: preview.digest,
   });
-  await writeRefreshed(tx, site.id, id, plan, kind);
+  const refreshedParts = partRefreshes(plan);
+  await writeRefreshed(tx, site.id, id, plan, refreshedParts, kind);
   const ids = [...plan.existing];
   // First, so a record that names someone finds them.
   if (plan.people.people.length > 0) {
@@ -1085,6 +1108,10 @@ async function writeImport(
           { ...record, location_id: location },
           parentId,
         );
+  }
+  for (const part of refreshedParts) {
+    await writeAs(sourceOf(part.outcome));
+    await updateRecord(tx, "part", part.id, part.changes);
   }
   for (const source of new Set(plan.parts.map((p) => sourceOf(p.outcome)))) {
     await writeAs(source);
@@ -1299,7 +1326,11 @@ export function createImportsService({
                 const arriving = people.people.some(
                   (p) => p.importable && p.match.action === "new",
                 );
-                if (records.length + parts.length === 0 && !arriving)
+                if (
+                  records.length + parts.length === 0 &&
+                  !planned.preview.counts.refreshed &&
+                  !arriving
+                )
                   return { error: "nothing_new" };
                 if (arriving && !peopleChoice(file)?.confirmed)
                   return { error: "bad_request" };

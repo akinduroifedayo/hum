@@ -617,7 +617,11 @@ async function refreshedBy(db: Db, batchId: string): Promise<RefreshBefore[]> {
   return rows.map((r) => ({ ...r, edited: edited.has(r.id) }));
 }
 
-async function sitePlaced(db: Db, siteId: string): Promise<SitePlaced[]> {
+async function sitePlaced(
+  db: Db,
+  siteId: string,
+  before: RefreshBefore[],
+): Promise<SitePlaced[]> {
   const { rows } = await db.query<SitePlaced>(
     `SELECT 'asset' AS kind, id, parent_id, location_id, state = 'retired' AS retired,
             undone_at IS NOT NULL AS undone, version, code, name, NULL AS key
@@ -625,8 +629,11 @@ async function sitePlaced(db: Db, siteId: string): Promise<SitePlaced[]> {
      UNION ALL
      SELECT 'location', id, parent_id, NULL, false, undone_at IS NOT NULL, version,
             code, name, name_message_key
-     FROM location WHERE site_id = $1 AND deleted_at IS NULL`,
-    [siteId],
+     FROM location WHERE site_id = $1 AND deleted_at IS NULL
+     UNION ALL
+     SELECT 'part', id, NULL, NULL, false, false, version, code, name, NULL
+     FROM part WHERE site_id = $1 AND deleted_at IS NULL AND id = ANY ($2::uuid[])`,
+    [siteId, before.filter((r) => r.kind === "part").map((r) => r.id)],
   );
   return rows;
 }
@@ -713,7 +720,7 @@ export async function planUndo(
   let refresh = none;
   let inTheWay: DependentRow[] = [];
   if (before.length > 0) {
-    for (const record of await sitePlaced(db, siteId))
+    for (const record of await sitePlaced(db, siteId, before))
       live.set(record.id, record);
     const planned = planRefreshUndo(
       before,
@@ -724,7 +731,9 @@ export async function planUndo(
     refresh = planned;
     inTheWay = planned.inTheWay.flatMap(({ id, link }) => {
       const record = live.get(id);
-      return record ? [{ ...record, kept: null, link }] : [];
+      return record && record.kind !== "part"
+        ? [{ ...record, kind: record.kind, kept: null, link }]
+        : [];
     });
   }
   const { restore, edited, placed } = refresh;

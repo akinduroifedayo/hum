@@ -2,7 +2,7 @@ import type { RefreshRecord } from "./import-refresh.ts";
 
 /** A record in Hum as the undo finds it, one an undo hid too. */
 export interface PlacedRecord {
-  kind: "asset" | "location";
+  kind: "asset" | "location" | "part";
   id: string;
   parent_id: string | null;
   location_id: string | null;
@@ -14,7 +14,7 @@ type Place = Pick<PlacedRecord, "parent_id" | "location_id">;
 
 /** One record the batch refreshed, as it was just before. */
 export interface RefreshBefore {
-  kind: "asset" | "location";
+  kind: "asset" | "location" | "part";
   id: string;
   /** Only what the refresh changed: a link by its id, a blank as null. */
   values: RefreshRecord<string>["values"];
@@ -54,6 +54,10 @@ export function planRefreshUndo(
     if (!now || now.kind !== was.kind || now.undone) return null;
     if (was.edited) {
       edited.push(was.id);
+      continue;
+    }
+    if (was.kind === "part") {
+      restore.push(was);
       continue;
     }
     const { parent = now.parent_id, location = now.location_id } = was.values;
