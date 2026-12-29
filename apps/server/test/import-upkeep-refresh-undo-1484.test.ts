@@ -4,7 +4,9 @@ import { after, before, beforeEach, it } from "node:test";
 import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import type { ImportPreview, ImportReport, ImportUndo } from "@hum/session";
 import { commandAsset } from "../../mobile/src/assets/store.ts";
+import { runPmSweep } from "../src/pms.ts";
 import { refusalOf } from "./answers.ts";
+import { ImportModel, type Row } from "./import-model.ts";
 import {
   csv,
   type ImportRunner,
@@ -264,7 +266,7 @@ const LATER = [
   ["meter", "M1", "new"],
   ["pm", "P1", "new"],
   ["pm", "P2", "unknown"],
-  ["pm", "P0", "differs"],
+  ["pm", "P0", "edited"],
 ];
 
 it("one undo puts refreshed assets back, keeps a later edit and takes out the import's own meter and PM, but not refused rows or earlier PMs", async () => {
@@ -459,4 +461,256 @@ it("a phone's offline move across the refresh and its undo waits for a person, a
       .map((r) => r.id);
   assert.deepEqual(live("pm"), [had.pm]);
   assert.deepEqual(live("meter"), [had.meter]);
+});
+
+it("refreshes equipment by ID, lists missing rows and keeps phone and later edits", async () => {
+  const first = await imports.load(
+    assets(["A1", "Fan", "Dock"]),
+    meters(
+      ["M1", "Fan run time", "A1", "hours", "h", "40"],
+      ["M3", "Other", "A1", "hours", "h", "7"],
+    ),
+    pms(
+      ["PM1", "Inspect fan", "A1", "7", "", "", "", ""],
+      ["PM3", "Other", "A1", "7", "", "", "", ""],
+    ),
+  );
+  const meter = idIn(first, "M1"),
+    pm = idIn(first, "PM1"),
+    fan = idIn(first, "A1");
+  const phone = await h.device(h.admin, randomUUID());
+  await phone.engine.syncUntilDrained();
+  phone.store.update("asset", fan, { name: "Phone fan" });
+  const readings = async () =>
+    (
+      await h.pool.query("SELECT * FROM meter_reading WHERE meter_id=$1", [
+        meter,
+      ])
+    ).rows;
+  const before = await readings();
+  const files = newer(
+    first,
+    assets(["A1", "West fan", "Dock"]),
+    meters(["M1", "Fan run time revised", "A1", "hours", "h", "99"]),
+    pms(["PM1", "Inspect fan", "A1", "14", "", "", "", ""]),
+  );
+  const preview = await imports.preview(...files);
+  assert.equal(preview.counts.refreshed, 3);
+  assert.deepEqual(preview.missing.map((r) => r.source_id).sort(), [
+    "M3",
+    "PM3",
+  ]);
+  assert.equal((await row("pm", pm)).interval_days, 7);
+  const quiet = await noise();
+  const report = await imports.load(...files);
+  assert.equal(idIn(report, "M1"), meter);
+  assert.equal(idIn(report, "PM1"), pm);
+  assert.deepEqual(
+    report.missing.map((r) => r.id).sort(),
+    [idIn(first, "M3"), idIn(first, "PM3")].sort(),
+  );
+  assert.equal((await row("meter", meter)).name, "Fan run time revised");
+  assert.equal((await row("pm", pm)).interval_days, 14);
+  assert.equal((await row("pm", pm)).switched_off, true);
+  assert.deepEqual(await readings(), before);
+  assert.deepEqual(await noise(), quiet);
+  assert.notEqual((await imports.look(first.id)).state, "ready");
+  await phone.engine.syncUntilDrained();
+  assert.deepEqual(
+    (
+      await h.pool.query(
+        "SELECT client_value,status FROM sync_conflict WHERE record_id=$1 AND field='name'",
+        [fan],
+      )
+    ).rows,
+    [{ client_value: "Phone fan", status: "open" }],
+  );
+  assert.equal((await row("asset", fan)).name, "West fan");
+  await change("meter", meter, { name: "Manual" });
+  const undo = await imports.undo(report.id);
+  assert.equal(undo.refreshes?.restored, 2);
+  assert.deepEqual(
+    undo.refreshes?.edited.map((r) => r.id),
+    [meter],
+  );
+  assert.equal((await row("pm", pm)).interval_days, 7);
+  assert.equal((await row("meter", meter)).name, "Manual");
+  assert.deepEqual(await readings(), before);
+  assert.deepEqual(
+    (
+      await h.pool.query(
+        "SELECT table_name,count(*)::int AS n FROM audit_entry WHERE source='import' AND source_id=$1 AND actor_name='Example Importer' AND table_name IN ('meter','pm') GROUP BY 1 ORDER BY 1",
+        [report.id],
+      )
+    ).rows,
+    [
+      { table_name: "meter", n: 1 },
+      { table_name: "pm", n: 2 },
+    ],
+  );
+});
+
+it("a manual edit put back still protects the whole record even with equal cells", async () => {
+  const { first, meter, pm } = await earlier();
+  await change("pm", pm, { title: "Reviewed" });
+  await change("pm", pm, { title: OLD_PM[1] });
+  await change("meter", meter, { name: "Dial" });
+  await change("meter", meter, { name: "Hours" });
+  const preview = await imports.preview(
+    ...newer(
+      first,
+      meters(["M0", "Hours", "A1", "hours", "h", "40"]),
+      pms(OLD_PM),
+    ),
+  );
+  assert.deepEqual(seen(preview), [
+    ["meter", "M0", "edited"],
+    ["pm", "P0", "edited"],
+  ]);
+});
+
+it("a sweep is not a manual edit, and Undo recalculates the off schedule without replacing approvals", async () => {
+  const { first, pm, meter } = await earlier();
+  await approve(pm);
+  const safety = await procedures(pm);
+  await runPmSweep(h.appPool, clock);
+  const before = await row("pm", pm);
+  assert.equal(before.schedule.plan.time.interval_days, 30);
+  const files = newer(
+    first,
+    meters(["M0", "Hours revised", "A1", "hours", "h", "75"]),
+    pms(["P0", "Check seals", "A1", "14", "2026-10-01", "", "", "Lock it."]),
+  );
+  const quiet = await noise();
+  const next = await imports.load(...files);
+  assert.equal(next.counts.refreshed, 2);
+  assert.deepEqual(await imports.look(first.id), {
+    state: "later",
+    first: { id: next.id, number: next.number },
+  });
+  const revised = await row("pm", pm);
+  assert.equal(revised.schedule.plan.time.interval_days, 14);
+  assert.equal(revised.title, "Check seals");
+  assert.equal(revised.switched_off, true);
+  assert.deepEqual(revised.start_on, before.start_on);
+  assert.equal((await imports.preview(...files)).counts.no_change, 2);
+  assert.equal((await imports.undo(next.id)).refreshes?.restored, 2);
+  assert.equal((await row("pm", pm)).schedule.plan.time.interval_days, 30);
+  assert.equal((await row("meter", meter)).name, "Hours");
+  assert.deepEqual(await procedures(pm), safety);
+  assert.deepEqual(await gate(pm), ["approved"]);
+  assert.deepEqual(await noise(), quiet);
+});
+
+it("leaves a changed dial, service date or safety cell for manual review and protects a subsequent PM amendment", async () => {
+  const { first, pm, meter } = await earlier();
+  const preview = await imports.preview(
+    ...newer(
+      first,
+      meters(["M0", "Renamed", "A1", "counter", "cycles", "80"]),
+      pms(["P0", "Review", "A1", "7", "2026-10-02", "", "", "Changed"]),
+    ),
+  );
+  assert.deepEqual(seen(preview), [
+    ["meter", "M0", "differs"],
+    ["pm", "P0", "differs"],
+  ]);
+  assert.equal((await row("meter", meter)).name, "Hours");
+  const files = newer(
+    first,
+    pms(["P0", "Review", "A1", "7", "2026-10-01", "", "", "Lock it."]),
+  );
+  const report = await imports.load(...files);
+  const amended = await imports.call("PATCH", `/api/sites/${site}/pms/${pm}`, {
+    version: (await row("pm", pm)).version,
+    interval_days: 21,
+  });
+  assert.equal(amended.status, 200, JSON.stringify(amended.body));
+  assert.deepEqual(seen(await imports.preview(...files)), [
+    ["pm", "P0", "edited"],
+  ]);
+  const undone = await imports.undo(report.id);
+  assert.deepEqual(
+    undone.refreshes?.edited.map((r) => r.id),
+    [pm],
+  );
+  assert.equal((await row("pm", pm)).interval_days, 21);
+  assert.equal((await row("pm", pm)).title, "Review");
+});
+
+it("PM refresh, missing and newest-first Undo follow the import model", async () => {
+  const oracle = new ImportModel();
+  const batch = async (rows: string[][], source?: ImportReport) => {
+    // Project the calendar interval onto the model's second detail.
+    const inputs = rows.map(
+      ([sourceId = "", title = "", days = ""]): Row => ({
+        sourceId,
+        details: { title, note: days },
+        attributes: { kind: "PM", switchedOn: false },
+      }),
+    );
+    const expected = oracle.load("Plans", true, inputs, "Admin");
+    assert.equal(expected.kind, "imported");
+    const file = pms(
+      ...inputs.map(({ sourceId, details }) => [
+        sourceId,
+        details.title,
+        "Fan",
+        details.note,
+        "",
+        "",
+        "",
+        "",
+      ]),
+    );
+    const actual = await imports.load(
+      ...(source ? newer(source, file) : [file]),
+    );
+    assert.deepEqual(
+      actual.outcomes.map((r) => r.result),
+      expected.outcomes.map((r) => r.kind),
+    );
+    assert.deepEqual(
+      actual.missing.map((r) => r.source_id),
+      expected.missing.map((id) => oracle.get(id).sourceId),
+    );
+    return { actual, batch: expected.batch };
+  };
+  await withActor(h.pool, h.admin, (tx) =>
+    createRecord(tx, "asset", {
+      site_id: site,
+      name: "Fan",
+      location_id: dock,
+    }),
+  );
+  const first = await batch([
+    ["P1", "Oil", "7"],
+    ["P2", "Oil", "7"],
+    ["P3", "Clean", "7"],
+  ]);
+  const id = idIn(first.actual, "P2");
+  await change("pm", id, { title: "Clean by hand" });
+  oracle.edit(2, "person", { title: "Clean by hand" });
+  const second = await batch(
+    [
+      ["P1", "Oil", "14"],
+      ["P2", "Oil", "14"],
+      ["P4", "Oil", "14"],
+    ],
+    first.actual,
+  );
+  assert.equal(oracle.undo(first.batch, "Admin").kind, "out of order");
+  assert.equal((await imports.look(first.actual.id)).state, "later");
+  const expected = oracle.undo(second.batch, "Admin");
+  assert.equal(expected.kind, "undone");
+  const undone = await imports.undo(second.actual.id);
+  assert.equal(undone.refreshes?.restored, expected.restored.length);
+  assert.ok((await row("pm", idIn(second.actual, "P4"))).deleted_at);
+  for (const entry of oracle.all()) {
+    const saved = await row("pm", idIn(first.actual, entry.sourceId));
+    assert.deepEqual(
+      [saved.title, String(saved.interval_days), saved.switched_off],
+      [entry.details.title, entry.details.note, true],
+    );
+  }
 });

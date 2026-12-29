@@ -1095,6 +1095,7 @@ for (const original of [false, true]) {
     const dir = await mkdtemp(join(tmpdir(), "hum-part-zip-"));
     const part = "0236_import_part_refresh.sql";
     for (const name of migrationFiles()) {
+      if (name === "0238_import_equipment_refresh.sql") continue;
       if (name !== part)
         await copyFile(join(migrationsDir, name), join(dir, name));
       else if (original)
@@ -1181,3 +1182,42 @@ for (const original of [false, true]) {
     );
   });
 }
+
+test("an equipment import from a pre-0238 ZIP can refresh and undo on the restored site", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-equipment-"));
+  const migration = "0238_import_equipment_refresh.sql";
+  for (const name of migrationFiles())
+    if (name !== migration)
+      await copyFile(join(migrationsDir, name), join(dir, name));
+  const source = await freshDatabase(dir);
+  t.after(source.close);
+  const { admin, site } = await startImports(source.appPool);
+  const api = await importsAt(source.appPool, site);
+  const first = await api.send(planFile);
+  const id = planIn(first);
+  const check = await exported(source.pool, admin, join(dir, "older.zip"));
+  assert.equal(check.manifest.hum.migrations.includes(migration), false);
+  const target = await load(t, check, admin);
+  const back = await importsAt(target.app, site, password);
+  assert.deepEqual(await back.look(first.id), RESTORED);
+  const files = planFile.files.map((f) => ({
+    ...f,
+    file: Buffer.from(
+      Buffer.from(f.file, "base64").toString().replace("A1,7,", "A1,14,"),
+    ).toString("base64"),
+    sources: f.sources.map((s) => ({ ...s, continues: first.id })),
+  }));
+  const later = await back.send({ files });
+  assert.equal(planIn(later), id);
+  assert.equal(later.counts.refreshed, 1);
+  assert.equal((await back.undo(later.id)).refreshes?.restored, 1);
+  assert.deepEqual(
+    (
+      await target.app.query(
+        "SELECT interval_days,switched_off FROM pm WHERE id=$1",
+        [id],
+      )
+    ).rows,
+    [{ interval_days: 7, switched_off: true }],
+  );
+});

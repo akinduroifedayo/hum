@@ -2554,36 +2554,13 @@ export function createPmsService(pool: Pool, now = Date.now) {
         }
         const pm = await readPm(tx.client, site, stored.id);
         if (!pm) throw new Error("pm_missing_after_save");
-        const old = pm.schedule;
-        const facts = meter ? await meterFacts(tx.client, meter, clock) : null;
-        const sameMeter = old !== null && current?.meter_id === pm.meter_id;
-        const rollover = facts?.history.rollover_adjustment ?? 0;
-        const plan = planFor(pm);
-        if (
-          (old || !pm.switched_off) &&
-          !old?.open &&
-          (!old || !sameMeter || !samePmTriggers(old.plan, plan))
-        ) {
-          const start = startFacts(pm, day, facts?.last ?? null);
-          const last = await tx.client.query<{ due: string | null }>(
-            "SELECT max(due_on)::text AS due FROM pm_cycle_outcome WHERE pm_id=$1",
-            [pm.id],
-          );
-          const due = last.rows[0]?.due;
-          const step = old
-            ? editPmSchedule(old, plan, {
-                ...start,
-                last_due_day: due ? pmDay(due) : null,
-                same_meter: sameMeter,
-                meter_shift: rollover - pm.meter_adjustment,
-              })
-            : startPmSchedule(plan, start);
-          await persist(tx, pm, step, null, {
-            ...(facts && { meter_adjustment: rollover }),
-          });
-        } else if (facts && current?.meter_id !== pm.meter_id) {
-          await updateRecord(tx, "pm", pm.id, { meter_adjustment: rollover });
-        }
+        await scheduleAfterSave(
+          tx,
+          pm,
+          current?.meter_id,
+          day,
+          meter ? await meterFacts(tx.client, meter, clock) : null,
+        );
         return show(tx.client, (await readPm(tx.client, site, pm.id)) ?? pm);
       };
       return within ? work(within.tx) : withActor(pool, person, work);
@@ -2860,3 +2837,64 @@ export const pmShared = {
   view,
   localDay,
 };
+
+async function scheduleAfterSave(
+  tx: ActorTx,
+  pm: PmRow,
+  previousMeter: string | null | undefined,
+  day: number,
+  facts: MeterFacts | null,
+) {
+  const old = pm.schedule;
+  const sameMeter = old !== null && previousMeter === pm.meter_id;
+  const rollover = facts?.history.rollover_adjustment ?? 0;
+  const plan = planFor(pm);
+  if (
+    (old || !pm.switched_off) &&
+    !old?.open &&
+    (!old || !sameMeter || !samePmTriggers(old.plan, plan))
+  ) {
+    const start = startFacts(pm, day, facts?.last ?? null);
+    const last = await tx.client.query<{ due: string | null }>(
+      "SELECT max(due_on)::text AS due FROM pm_cycle_outcome WHERE pm_id=$1",
+      [pm.id],
+    );
+    const due = last.rows[0]?.due;
+    const step = old
+      ? editPmSchedule(old, plan, {
+          ...start,
+          last_due_day: due ? pmDay(due) : null,
+          same_meter: sameMeter,
+          meter_shift: rollover - pm.meter_adjustment,
+        })
+      : startPmSchedule(plan, start);
+    await persist(tx, pm, step, null, {
+      ...(facts && { meter_adjustment: rollover }),
+    });
+  } else if (facts && previousMeter !== pm.meter_id) {
+    await updateRecord(tx, "pm", pm.id, { meter_adjustment: rollover });
+  }
+}
+
+/** Import and Undo use the normal edit calculation if a sweep already
+ * started this switched-off PM. An unstarted schedule stays unstarted. */
+export async function refreshImportedPm(
+  tx: ActorTx,
+  site: string,
+  id: string,
+  changes: Record<string, unknown>,
+  now: Date,
+) {
+  await updateRecord(tx, "pm", id, changes);
+  const pm = await readPm(tx.client, site, id);
+  if (!pm?.switched_off_by_import || !pm.switched_off || pm.schedule?.open)
+    throw new Error("pm_import_state_changed");
+  if (pm.schedule)
+    await scheduleAfterSave(
+      tx,
+      pm,
+      pm.meter_id,
+      Math.max(pm.schedule.day, localDay(now, pm)),
+      await meterFactsOf(tx.client, pm, now),
+    );
+}

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdtemp, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -8,6 +8,7 @@ import { migrate, migrationFiles, migrationsDir } from "../src/migrate.ts";
 import { createRecord, withActor } from "../src/records.ts";
 import { freshDatabase } from "../src/testing.ts";
 
+const equipment = "0238_import_equipment_refresh.sql";
 const work = "0231_reimport_cancelled_work_orders.sql";
 const part = "0236_import_part_refresh.sql";
 // Standalone lacks the work-order tables. Exercise the exact constraint
@@ -42,10 +43,16 @@ async function copyMigration(dir: string, file: string) {
 // The part-only candidate 9dd394dc already recorded this filename.
 const original = join(migrationsDir, "../test/fixtures/0236-part-only.sql");
 
-async function start(t: TestContext, missing: string[], old = false) {
+async function start(
+  t: TestContext,
+  missing: string[],
+  old = false,
+  withEquipment = false,
+) {
   const dir = await mkdtemp(join(tmpdir(), "hum-kinds-"));
   for (const file of new Set([...migrationFiles(), work])) {
-    if (missing.includes(file)) continue;
+    if (missing.includes(file) || (!withEquipment && file === equipment))
+      continue;
     if (old && file === part) await copyFile(original, join(dir, file));
     else await copyMigration(dir, file);
   }
@@ -80,7 +87,7 @@ async function kinds(pool: Pool, extra = false) {
   ]);
 }
 
-async function receipt(pool: Pool, kind: string) {
+async function receipt(pool: Pool, kind: string, missing = false) {
   await withActor(pool, "system:test-setup", async (tx) => {
     const org = await createRecord(tx, "organisation", { name: "Reed Mill" });
     const site = await createRecord(tx, "site", {
@@ -105,6 +112,12 @@ async function receipt(pool: Pool, kind: string) {
                CASE WHEN $3='work_order' THEN now() END)`,
       [site.id, batch.id, kind],
     );
+    if (missing)
+      await tx.client.query(
+        `INSERT INTO import_batch_missing(site_id,batch_id,record_id,kind,source_id,name,hidden)
+       VALUES ($1,$2,gen_random_uuid(),$3,'R1','Reed',false)`,
+        [site.id, batch.id, kind],
+      );
   });
 }
 
@@ -184,4 +197,80 @@ test("0236 refuses an unfamiliar check without recording the migration", async (
       .rowCount,
     0,
   );
+});
+
+// The sibling's 0239 isn't in this checkout. Exercise its registry contract
+// with the same additive operation, admitting work_order instead of equipment.
+for (const first of ["equipment", "work_order"]) {
+  test(`both receipt checks converge with ${first} first and an unknown kind`, async (t) => {
+    const pool = await start(t, [work, equipment]);
+    const tables = ["import_batch_refresh", "import_batch_missing"];
+    for (const table of tables)
+      await pool.query(
+        `ALTER TABLE ${table} DROP CONSTRAINT ${table}_kind_check,
+       ADD CONSTRAINT ${table}_kind_check CHECK(kind IN ('custom','asset','part','location'))`,
+      );
+    await receipt(pool, "custom", true);
+    await receipt(pool, "part", true);
+    const equipmentSql = await readFile(join(migrationsDir, equipment), "utf8");
+    const addWork = async () => {
+      await apply(pool, work);
+      await pool.query(
+        equipmentSql.replace(
+          "UNION VALUES ('meter'), ('pm')",
+          "UNION VALUES ('work_order')",
+        ),
+      );
+      await receipt(pool, "work_order", true);
+    };
+    const addEquipment = async () => {
+      assert.deepEqual(await apply(pool, equipment), [equipment]);
+      await receipt(pool, "meter", true);
+      await receipt(pool, "pm", true);
+    };
+    const receipts = async () =>
+      (
+        await pool.query(
+          tables
+            .map((table) => `SELECT to_jsonb(r) AS receipt FROM ${table} r`)
+            .join(" UNION ALL "),
+        )
+      ).rows;
+    await (first === "equipment" ? addEquipment() : addWork());
+    const before = await receipts();
+    assert.equal(before.length, first === "equipment" ? 8 : 6);
+    await (first === "equipment" ? addWork() : addEquipment());
+    const after = await receipts();
+    assert.equal(after.length, 10);
+    for (const row of before)
+      assert.ok(
+        after.some(
+          (r) =>
+            r.receipt.record_id === row.receipt.record_id &&
+            JSON.stringify(r) === JSON.stringify(row),
+        ),
+      );
+    for (const table of tables) {
+      const { rows } = await pool.query(
+        "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname=$1",
+        [`${table}_kind_check`],
+      );
+      assert.deepEqual(
+        [...rows[0].def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]),
+        ["location", "asset", "part", "work_order", "meter", "pm", "custom"],
+      );
+    }
+    await assert.rejects(receipt(pool, "unknown"), { code: "23514" });
+  });
+}
+
+test("a fresh equipment install leaves missing work orders to their own migration", async (t) => {
+  const pool = await start(t, [], false, true);
+  await receipt(pool, "work_order");
+  await receipt(pool, "meter", true);
+  await receipt(pool, "pm", true);
+  await assert.rejects(receipt(pool, "work_order", true), {
+    code: "23514",
+    constraint: "import_batch_missing_kind_check",
+  });
 });

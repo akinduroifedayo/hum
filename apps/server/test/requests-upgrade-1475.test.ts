@@ -354,6 +354,7 @@ async function upgrades(t: TestContext, had: string[]) {
   // Builds on 0191, which is below LAST.
   include("0225_imported_pm_replacements.sql");
   include("0236_import_part_refresh.sql");
+  include("0238_import_equipment_refresh.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({

@@ -24,7 +24,7 @@ import {
 /** Which file gave the record its old number. */
 type Sourced = Pick<
   SiteRecord,
-  "source_ids" | "systems" | "lists" | "matched" | "batch"
+  "source_ids" | "systems" | "lists" | "matched" | "batch" | "edited"
 >;
 
 /** What the site's meter says that an import can compare or build on. */
@@ -38,6 +38,7 @@ export interface SiteMeter
 }
 
 export interface SitePm extends Sourced {
+  switched_off_by_import: boolean;
   id: string;
   code: string;
   title: string;
@@ -177,9 +178,11 @@ const resultOf = (
       : "new"
     : reason.code === "left_out"
       ? "left_out"
-      : reason.code === "differs"
-        ? "skipped"
-        : "error";
+      : reason.code === "refreshed"
+        ? "refreshed"
+        : reason.code === "edited" || reason.code === "differs"
+          ? "skipped"
+          : "error";
 
 const outcomeOf = (
   kind: ImportKind,
@@ -308,7 +311,8 @@ const compare = (
 
 /** The matched columns that don't say what Hum has. */
 function differing(
-  { mapping, rowAsset }: FileRecord,
+  { mapping, rowAsset, values }: FileRecord,
+  current: SiteMeter | SitePm,
   compared: readonly Compared[],
 ): ImportReason | null {
   const differences = compared.flatMap(({ same, ...difference }) =>
@@ -318,7 +322,27 @@ function differing(
       ? [difference]
       : [],
   );
-  return differences.length > 0 ? { code: "differs", differences } : null;
+  if (current.edited) return { code: "edited", ...current.edited, differences };
+  if (!differences.length) return null;
+  // A changed procedure needs review. Relinking equipment, changing a dial's
+  // meaning or rewriting service history also requires the manual workflow.
+  const safe =
+    "title" in current
+      ? current.switched_off_by_import &&
+        differences.every(({ field, hum, file }) => {
+          if (field === "title" || field === "mode") return true;
+          // Keep both the trigger and its starting point. A first-due date
+          // implies a different start when the interval changes.
+          if (hum === null || file === null) return false;
+          return (
+            field === "meter_interval" ||
+            (field === "interval_days" && !values.first_due)
+          );
+        })
+      : differences.every(({ field }) => field === "name");
+  return safe
+    ? { code: "refreshed", revived: false, differences }
+    : { code: "differs", differences };
 }
 
 const compareLink = (
@@ -410,7 +434,7 @@ export function planMeters(
       const { fields, starting_reading } = mapped;
       if (meter)
         // Its readings are Hum's own by now, so the file's is never compared.
-        return differing(record, [
+        return differing(record, meter, [
           compare("name", meter.name, fields.name),
           compareLink("asset", at.assets, meter.asset_id, asset.id),
           compare("meter_kind", meter.kind, fields.kind),
@@ -528,7 +552,7 @@ export function planPms(
       if (mapped.kind === "error") return reasonOf(mapped, given);
       if (mapped.kind !== "pm") throw new Error("import PM unmapped");
       const { draft, safety } = mapped;
-      if (pm) return differing(record, differences(record, pm, mapped, at));
+      if (pm) return differing(record, pm, differences(record, pm, mapped, at));
       if (
         meter &&
         startConflicts(Number(draft.start_reading), meter.reading, meter.reset)

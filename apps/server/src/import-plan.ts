@@ -771,6 +771,7 @@ export function planImportSet(
           { ...at, search: searchFor(kind, upkeep.meters) },
           offset,
         );
+        plan.missing.push(...missingFrom(kind, upkeep.meters, records, group));
         meters = part.links;
         linkRows(
           kind,
@@ -788,6 +789,14 @@ export function planImportSet(
         const part = planPms(records, matched, { ...at, meters }, offset);
         plan.outcomes.push(...part.outcomes);
         plan.existing.push(...matched.map((m) => m?.id ?? null));
+        plan.missing.push(
+          ...missingFrom(
+            kind,
+            upkeep.pms.map((p) => ({ ...p, name: p.title })),
+            records,
+            group,
+          ),
+        );
         plan.upkeep.pms = part.pms;
       }
       return;

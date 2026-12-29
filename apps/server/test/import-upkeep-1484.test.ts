@@ -905,7 +905,7 @@ it("the same import sent twice, even at once, runs once", async () => {
   assert.equal(refusalOf(twice.body), "nothing_new");
 });
 
-it("a later file that says something else changes nothing, and safety text is never quoted in part", async () => {
+it("a later file refreshes a name but leaves changed safety text for review, and safety text is never quoted in part", async () => {
   await newAsset("Kiln");
   await imports.load(
     meterFile([["M1", "Burner", "Kiln", "hours", "h", "40"]]),
@@ -917,7 +917,8 @@ it("a later file that says something else changes nothing, and safety text is ne
   );
   assert.deepEqual(reasons(preview), [
     {
-      code: "differs",
+      code: "refreshed",
+      revived: false,
       differences: [{ field: "name", hum: "Burner", file: "Burner two" }],
     },
     {
@@ -1163,7 +1164,7 @@ it("a PM with another system's old number is a new PM, and the same system's is 
       first,
     ),
   );
-  assert.deepEqual(seen(changed), [["pm", "P1", "differs"]]);
+  assert.deepEqual(seen(changed), [["pm", "P1", "refreshed"]]);
   const again = await imports.load(saidFrom(pmFile([plan]), null));
   assert.notEqual(idIn(again, "P1"), idIn(first, "P1"));
   assert.equal(await count("pm"), 2);
@@ -1270,4 +1271,56 @@ it("a PM goes on an asset an undo hid only when the same import brings it back",
   assert.equal((await row("asset", kiln)).undone_at, null);
   assert.equal((await row("meter", idIn(report, "M1"))).asset_id, kiln);
   assert.ok(code);
+});
+
+it("refreshing a meter interval counts from the same service and never replaces readings", async () => {
+  await newAsset("Fan");
+  const plan = (every: string, last: string) =>
+    pmFile(
+      [["P1", "Oil", "Fan", "M1", every, last]],
+      ["ID", "Title", "Asset", "Meter", "Meter every", "Last at"],
+    );
+  const first = await imports.load(
+    meterFile([["M1", "Hours", "Fan", "hours", "h", "40"]]),
+    plan("100", "25"),
+  );
+  const pm = idIn(first, "P1"),
+    meter = idIn(first, "M1");
+  clock = new Date(clock.getTime() + 60000);
+  await addReading(meter, 60);
+  const changed = await imports.preview(saidFrom(plan("110", "30"), first));
+  assert.deepEqual(seen(changed), [["pm", "P1", "differs"]]);
+  const next = await imports.load(saidFrom(plan("110", "25"), first));
+  assert.equal(next.counts.refreshed, 1);
+  assert.equal((await row("pm", pm)).meter_interval, 110);
+  assert.equal((await row("pm", pm)).start_reading, 25);
+  assert.equal((await imports.undo(next.id)).refreshes?.restored, 1);
+  assert.equal((await row("pm", pm)).meter_interval, 100);
+  assert.deepEqual(
+    (
+      await h.pool.query(
+        "SELECT value FROM meter_reading WHERE meter_id=$1 ORDER BY recorded_at",
+        [meter],
+      )
+    ).rows,
+    [{ value: 40 }, { value: 60 }],
+  );
+});
+
+it("a meter name gives no identity and another system's numbers are never missing", async () => {
+  await newAsset("Fan");
+  const file = (...ids: string[]) =>
+    meterFile(ids.map((id) => [id, "Runtime", "Fan", "hours", "h", "10"]));
+  const own = await imports.load(file("M1", "M2"));
+  const other = await imports.load(saidFrom(file("M1", "M3"), null));
+  const preview = await imports.preview(saidFrom(file("M1", "M4"), own));
+  assert.deepEqual(seen(preview), [
+    ["meter", "M1", "no_change"],
+    ["meter", "M4", "new"],
+  ]);
+  assert.deepEqual(
+    preview.missing.map((r) => r.id),
+    [idIn(own, "M2")],
+  );
+  assert.notEqual(idIn(own, "M1"), idIn(other, "M1"));
 });

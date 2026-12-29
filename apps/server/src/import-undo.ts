@@ -27,6 +27,7 @@ import {
   type RefreshBefore,
   type RefreshUndoPlan,
 } from "./import-refresh-undo.ts";
+import { refreshImportedPm } from "./pms.ts";
 import { stockLedger } from "./stock-ledger.ts";
 import { lockAssets } from "./sync/shared.ts";
 
@@ -696,8 +697,12 @@ async function sitePlaced(
      FROM location WHERE site_id = $1 AND deleted_at IS NULL
      UNION ALL
      SELECT 'part', id, NULL, NULL, false, false, version, code, name, NULL
-     FROM part WHERE site_id = $1 AND deleted_at IS NULL AND id = ANY ($2::uuid[])`,
-    [siteId, before.filter((r) => r.kind === "part").map((r) => r.id)],
+     FROM part WHERE site_id = $1 AND deleted_at IS NULL AND id = ANY ($2::uuid[])
+     UNION ALL SELECT 'meter',id,NULL,NULL,false,false,version,name,name,NULL
+     FROM meter WHERE site_id=$1 AND deleted_at IS NULL AND id=ANY($2::uuid[])
+     UNION ALL SELECT 'pm',id,NULL,NULL,false,false,version,code,title,NULL
+     FROM pm WHERE site_id=$1 AND deleted_at IS NULL AND id=ANY($2::uuid[])`,
+    [siteId, before.map((r) => r.id)],
   );
   return rows;
 }
@@ -802,7 +807,7 @@ export async function planUndo(
     refresh = planned;
     inTheWay = planned.inTheWay.flatMap(({ id, link }) => {
       const record = live.get(id);
-      return record && record.kind !== "part"
+      return record && (record.kind === "asset" || record.kind === "location")
         ? [{ ...record, kind: record.kind, kept: null, link }]
         : [];
     });
@@ -950,8 +955,18 @@ export async function lockUndo(
   for (const table of ["work_order", "meter", "pm"] as const)
     await tx.client.query(
       `SELECT 1 FROM ${table}
-       WHERE id = ANY ($1::uuid[]) AND site_id = $2 ORDER BY id FOR UPDATE`,
-      [removing.filter((r) => r.table === table).map((r) => r.id), siteId],
+       WHERE site_id = $2 AND (id = ANY ($1::uuid[])
+         OR id IN (SELECT record_id FROM import_batch_refresh WHERE batch_id=$3 AND kind=$4)
+         OR ($4='meter' AND id IN (
+           SELECT p.meter_id FROM pm p JOIN import_batch_refresh f ON f.record_id=p.id
+           WHERE f.batch_id=$3 AND f.kind='pm')))
+       ORDER BY id FOR UPDATE`,
+      [
+        removing.filter((r) => r.table === table).map((r) => r.id),
+        siteId,
+        batchId,
+        table,
+      ],
     );
   await tx.client.query(
     `SELECT 1 FROM document WHERE (pm_id = ANY ($2::uuid[]) AND site_id = $3) OR id IN (
@@ -1084,6 +1099,7 @@ export async function writeUndo(
   }: UndoPlan,
   acting: { role: string; company: boolean },
   removeOthers?: () => Promise<void>,
+  now = new Date(),
 ): Promise<void> {
   if (removeOthers) {
     await removeOthers();
@@ -1121,6 +1137,10 @@ export async function writeUndo(
     });
   // Before anything goes: some of these are still at a place the batch made.
   for (const { kind, id, values, undone_at } of refresh.restore) {
+    if (kind === "pm") {
+      await refreshImportedPm(tx, siteId, id, values, now);
+      continue;
+    }
     const { parent, location } = values;
     if (kind === "asset" && !undone_at)
       await writeMove(

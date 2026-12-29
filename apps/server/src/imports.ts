@@ -124,6 +124,7 @@ import {
   bookOpeningRows,
   type OpeningBalanceRowInput,
 } from "./opening-balances.ts";
+import { refreshImportedPm } from "./pms.ts";
 
 type Db = Pool | PoolClient;
 
@@ -237,7 +238,7 @@ async function siteRecords(
       ? { stock: await partSite(db, siteId, withEdits) }
       : {}),
     ...(kinds.has("meter")
-      ? { upkeep: await pmSite(db, siteId, files, numbers, now) }
+      ? { upkeep: await pmSite(db, siteId, files, now, withEdits) }
       : {}),
   };
 }
@@ -250,8 +251,11 @@ async function pmSite(
   db: Db,
   siteId: string,
   files: readonly PlanSource[],
-  numbers: Awaited<ReturnType<typeof numbersAt>>,
   now: Date,
+  withEdits: <T extends { id: string }>(
+    kind: ImportKind,
+    rows: readonly T[],
+  ) => Promise<(T & Pick<SiteRecord, "edited" | "source_ids">)[]>,
 ): Promise<PmSite> {
   const { rows } = await db.query<{ time_zone: string; share: number }>(
     "SELECT time_zone, pm_tolerance_share::float8 AS share FROM site WHERE id = $1",
@@ -276,19 +280,14 @@ async function pmSite(
     ),
   );
   const meters: SiteMeter[] = [];
-  for (const meter of found.rows) {
-    const { id, name, asset_id, kind, unit } = meter;
-    const from = numbers(id);
-    const history = [name, ...from.source_ids].some((n) => named.has(n))
+  for (const meter of await withEdits("meter", found.rows)) {
+    const { name, site_id, flag_multiple, created_at, ...details } = meter;
+    const history = [name, ...details.source_ids].some((n) => named.has(n))
       ? await readMeterHistory(db, meter, now)
       : null;
     meters.push({
-      ...from,
-      id,
+      ...details,
       name,
-      asset_id,
-      kind,
-      unit,
       code: name,
       history: history && {
         last: history.last_confirmed?.value ?? null,
@@ -298,7 +297,7 @@ async function pmSite(
     });
   }
   const pms = await db.query<Unnumbered<SitePm>>(
-    `SELECT t.id, t.code, t.title, t.asset_id, t.mode, t.interval_days,
+    `SELECT t.id, t.code, t.title, t.switched_off_by_import, t.asset_id, t.mode, t.interval_days,
             t.start_on::text AS start_on, t.meter_id, t.meter_interval::float8 AS meter_interval,
             t.start_reading::float8 AS start_reading,
             coalesce((
@@ -318,7 +317,7 @@ async function pmSite(
     ...site,
     today: siteToday(now, site.time_zone),
     meters,
-    pms: pms.rows.map((row) => ({ ...row, ...numbers(row.id) })),
+    pms: await withEdits("pm", pms.rows),
   };
 }
 
@@ -779,17 +778,19 @@ async function refreshesUndone(
   const { rows } = await db.query<
     ImportRefreshesUndone["edited"][number] & { restored: boolean }
   >(
-    `SELECT f.kind, f.record_id AS id, coalesce(a.code, l.code, p.code) AS code,
-            coalesce(a.name, l.name, p.name) AS name,
-            (SELECT count(*) > 1 FROM audit_entry e
+    `SELECT f.kind, f.record_id AS id, coalesce(a.code, l.code, p.code, pm.code, mt.name) AS code,
+            coalesce(a.name, l.name, p.name, pm.title, mt.name) AS name,
+            (SELECT count(DISTINCT (hum_sync_era(e.sync_seq),e.sync_txid)) > 1 FROM audit_entry e
              WHERE e.table_name = f.kind AND e.record_id = f.record_id
                AND e.source = 'import' AND e.source_id = f.batch_id) AS restored
      FROM import_batch_refresh f
      LEFT JOIN asset a ON a.id = f.record_id
      LEFT JOIN location l ON l.id = f.record_id
      LEFT JOIN part p ON p.id = f.record_id
+     LEFT JOIN meter mt ON mt.id = f.record_id
+     LEFT JOIN pm ON pm.id = f.record_id
      WHERE f.batch_id = $1
-     ORDER BY f.kind DESC, length(coalesce(a.code, l.code, p.code)), code`,
+     ORDER BY f.kind DESC, length(coalesce(a.code, l.code, p.code, pm.code, mt.name)), code`,
     [batchId],
   );
   if (rows.length === 0) return null;
@@ -839,13 +840,15 @@ async function readReport(
     [id],
   );
   const missing = await db.query<ImportMissing>(
-    `SELECT m.kind, m.record_id AS id, coalesce(a.code, l.code, p.code) AS code, m.name,
+    `SELECT m.kind, m.record_id AS id, coalesce(a.code, l.code, p.code, pm.code, mt.name) AS code, m.name,
             m.source_id, m.hidden
      FROM import_batch_missing m
      LEFT JOIN asset a ON a.id = m.record_id
      LEFT JOIN location l ON l.id = m.record_id
      LEFT JOIN part p ON p.id = m.record_id
-     WHERE m.batch_id = $1 ORDER BY m.kind DESC, length(coalesce(a.code, l.code, p.code)), code`,
+     LEFT JOIN meter mt ON mt.id = m.record_id
+     LEFT JOIN pm ON pm.id = m.record_id
+     WHERE m.batch_id = $1 ORDER BY m.kind DESC, length(coalesce(a.code, l.code, p.code, pm.code, mt.name)), code`,
     [id],
   );
   const refreshes = batch.undone_at ? await refreshesUndone(db, id) : null;
@@ -1060,11 +1063,16 @@ async function refreshRecord(
   return id;
 }
 
-/** Part details only. Opening balances belong exclusively to new parts. */
-function partRefreshes({ outcomes, existing }: ImportPlan) {
+/** Only mapped detail columns approved by the planner. Opening balances belong exclusively to new parts. */
+function detailRefreshes({ outcomes, existing }: ImportPlan) {
   return outcomes.flatMap(({ kind, reason }, outcome) => {
     const id = existing[outcome];
-    if (kind !== "part" || reason?.code !== "refreshed" || !id) return [];
+    if (
+      (kind !== "part" && kind !== "meter" && kind !== "pm") ||
+      reason?.code !== "refreshed" ||
+      !id
+    )
+      return [];
     const values = (side: "hum" | "file") =>
       Object.fromEntries(reason.differences.map((d) => [d.field, d[side]]));
     return [
@@ -1079,7 +1087,7 @@ async function writeRefreshed(
   siteId: string,
   batchId: string,
   { records, outcomes, missing }: ImportPlan,
-  parts: ReturnType<typeof partRefreshes>,
+  details: ReturnType<typeof detailRefreshes>,
   kind: ImportKind,
 ): Promise<void> {
   await tx.client.query(
@@ -1095,7 +1103,7 @@ async function writeRefreshed(
       siteId,
       batchId,
       JSON.stringify([
-        ...parts,
+        ...details,
         ...records.flatMap(({ refresh, outcome }) =>
           refresh
             ? {
@@ -1191,8 +1199,8 @@ async function writeImport(
     ),
     digest: preview.digest,
   });
-  const refreshedParts = partRefreshes(plan);
-  await writeRefreshed(tx, site.id, id, plan, refreshedParts, kind);
+  const details = detailRefreshes(plan);
+  await writeRefreshed(tx, site.id, id, plan, details, kind);
   const ids = [...plan.existing];
   // First, so a record that names someone finds them.
   if (plan.people.people.length > 0) {
@@ -1260,9 +1268,11 @@ async function writeImport(
           parentId,
         );
   }
-  for (const part of refreshedParts) {
-    await writeAs(sourceOf(part.outcome));
-    await updateRecord(tx, "part", part.id, part.changes);
+  for (const detail of details) {
+    await writeAs(sourceOf(detail.outcome));
+    if (detail.kind === "pm")
+      await refreshImportedPm(tx, site.id, detail.id, detail.changes, now);
+    else await updateRecord(tx, detail.kind, detail.id, detail.changes);
   }
   for (const source of new Set(plan.parts.map((p) => sourceOf(p.outcome)))) {
     await writeAs(source);
@@ -1474,9 +1484,14 @@ export function createImportsService({
                     f.mapping.columns.includes("attachments"),
                 ),
             );
+            if (kinds.includes("meter"))
+              await tx.client.query(
+                "SELECT 1 FROM meter WHERE site_id = $1 AND deleted_at IS NULL ORDER BY id FOR NO KEY UPDATE",
+                [siteId],
+              );
             if (kinds.includes("pm"))
               await tx.client.query(
-                "SELECT 1 FROM meter WHERE site_id = $1 AND deleted_at IS NULL ORDER BY id FOR SHARE",
+                "SELECT 1 FROM pm WHERE site_id=$1 AND deleted_at IS NULL ORDER BY id FOR NO KEY UPDATE",
                 [siteId],
               );
             const instant = new Date(now());
@@ -1672,6 +1687,7 @@ export function createImportsService({
             removing.length > 0
               ? () => removeUpkeep(tx, siteId, batchId)
               : undefined,
+            new Date(now()),
           );
           const report = await readReport(tx.client, siteId, batchId);
           if (!report) throw new Error(`import ${batchId} is gone`);

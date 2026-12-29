@@ -134,6 +134,7 @@ const ORDERS = {
     "0217_import_refresh.sql",
     REFRESH_UNDO,
     "0236_import_part_refresh.sql",
+    "0238_import_equipment_refresh.sql",
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -151,6 +152,7 @@ const ORDERS = {
     "0217_import_refresh.sql",
     REFRESH_UNDO,
     "0236_import_part_refresh.sql",
+    "0238_import_equipment_refresh.sql",
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -175,6 +177,7 @@ const ORDERS = {
     "0217_import_refresh.sql",
     REFRESH_UNDO,
     "0236_import_part_refresh.sql",
+    "0238_import_equipment_refresh.sql",
   ],
 };
 
