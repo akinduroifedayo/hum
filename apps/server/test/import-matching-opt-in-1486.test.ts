@@ -392,8 +392,15 @@ describe("import matching goes out only while its switch and the person's right 
   });
 
   it("is refused by the gateway itself, whoever calls it", async () => {
-    const send = (at: string, person?: string) =>
-      t.gateway.send(at, MATCHING, matchingInput, undefined, person);
+    const send = async (at: string, person?: string, told?: string) =>
+      t.gateway.send(
+        at,
+        MATCHING,
+        matchingInput,
+        undefined,
+        person,
+        told ?? (await t.told(at)),
+      );
     const planner = await t.h.person(`Pia ${randomUUID().slice(0, 8)}`);
     await asAdmin((tx) =>
       tx.client.query(
@@ -415,6 +422,14 @@ describe("import matching goes out only while its switch and the person's right 
       sent: false,
       reason: "site_off",
     });
+    // Nor does what was shown for another site, or nothing at all.
+    const other = await t.told(await t.newSite());
+    const changed = { sent: false, reason: "changed" };
+    assert.deepEqual(await send(site, t.sam, other), changed);
+    assert.deepEqual(
+      await t.gateway.send(site, MATCHING, matchingInput, undefined, t.sam),
+      changed,
+    );
     assert.equal(t.requests.length, 0);
     assert.equal((await send(site, t.sam)).sent, true);
     assert.equal(t.requests.length, 1);

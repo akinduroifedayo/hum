@@ -475,18 +475,24 @@ describe("asking for import proposals over HTTP (#1486)", () => {
       { ...good, sources: [{ ...source, ...extra }] },
     ];
     const id = randomUUID();
+    const disclosure = await t.told(site);
     const wrong: unknown[] = [
       null,
       [],
       { id },
-      { id, files: [] },
-      { id: "1", files: [good] },
-      { files: [good] },
+      { id, disclosure, files: [] },
+      { id: "1", disclosure, files: [good] },
+      { disclosure, files: [good] },
+      { id, files: [good] },
+      ...[null, 1, "", disclosure.slice(1), disclosure.toUpperCase()].map(
+        (other) => ({ id, disclosure: other, files: [good] }),
+      ),
       ...["headings", "samples", "vocabulary", "payload", "data", "digest"].map(
-        (key) => ({ id, files: [good], [key]: [] }),
+        (key) => ({ id, disclosure, files: [good], [key]: [] }),
       ),
       ...["headers", "rows", "system", "mapping"].map((key) => ({
         id,
+        disclosure,
         files: [{ ...good, [key]: [] }],
       })),
       ...[
@@ -509,9 +515,9 @@ describe("asking for import proposals over HTTP (#1486)", () => {
         { skip: "by_hand", kinds: ["asset"] },
         { matches: "saved" },
         { matches: randomUUID(), skip: "left_out" },
-      ].map((extra) => ({ id, files: change(extra) })),
-      { id, files: [{ ...good, sources: [] }] },
-      { id, files: [{ ...good, sources: [source, source] }] },
+      ].map((extra) => ({ id, disclosure, files: change(extra) })),
+      { id, disclosure, files: [{ ...good, sources: [] }] },
+      { id, disclosure, files: [{ ...good, sources: [source, source] }] },
     ];
     for (const body of wrong) {
       const res = await t.call("POST", `${imports()}/proposals`, body);
@@ -1118,7 +1124,13 @@ describe("asking for import proposals over HTTP (#1486)", () => {
         headers: { "content-type": "application/json", ...t.headers },
       });
       req.on("error", () => {});
-      req.end(JSON.stringify({ id, files: [await asked(pumps)] }));
+      req.end(
+        JSON.stringify({
+          id,
+          disclosure: await t.told(site),
+          files: [await asked(pumps)],
+        }),
+      );
       await started;
       req.destroy();
       await gone;

@@ -320,6 +320,7 @@ export const ai = (over: Partial<AiSettingsView> = {}): AiSettingsView => ({
     agents: [],
     local_servers: [],
   },
+  import_disclosure: null,
   ...over,
 });
 const aiOff = ai({

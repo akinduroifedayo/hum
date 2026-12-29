@@ -129,14 +129,14 @@ Give the fixture a loopback AI destination through `HUM_AI_CONFIG`, with a stand
 3. Confirm what each file holds. Verify the focus on the next question's title, then on `… decisions left`. Under the kind column say what the blank rows are.
 4. Choose `Decide the first one`. Answer one column with `C`, one with `E` and another field, and one with `R` and `Leave out`. Verify that `R` leaves the column undecided, that `Undo` brings the question back, and that Escape goes to the column's head. Verify that a heading Hum doesn't know, and a column of steps, say that you match them.
 5. Import, pressing the button twice. Verify one batch, and one row in `import_proposal_decision` and one Audit trail entry for each proposal, under Ada.
-6. Open Import while matching is off, turn it on in another tab, then choose a file. Verify no data request. Do it the other way round. Verify `Import matching is off`, no data request, and that the import works by hand.
+6. Open Import while matching is off, turn it on in another tab, then choose a file. Verify no data request. Do it the other way round. Verify `Import matching is off`, no data request, and that the import works by hand. With two destinations set up, hold the page's `POST .../imports/proposals`, pick the other one, then let it go. Verify `Nothing was sent` and no data request at either. Open Import again and choose the file. Verify the new name in `Data sent to …` and one data request, there only.
 7. Make the stand-in slow. Turn matching off while it waits. Verify that no proposal shows. Make it answer 500. Verify `No proposals came back`, `Try again`, and the hand question.
 8. Choose a file, wait for its proposals, reload and choose it again. Verify no second data request. Leave the page before importing. Verify no decision, entry or record.
 9. Answer with a reason of 500 characters that holds markup and direction characters. Verify that it shows as plain text, marked AI, at 1280, 390 and 320 px.
 
 ### By HTTP
 
-Sign in as Ada and send the calls from her browser session.
+Sign in as Ada and send the calls from her browser session. Each proposals request carries as `disclosure` the `import_disclosure` of `GET /api/sites/:siteId/ai`, read while matching is on. While matching is off that is `null`, so send any 64 hex digits.
 
 1. Import matching is off until a site Admin switches it on, also after an upgrade and with site AI on. With it off, `POST /api/sites/:siteId/imports/proposals` with a CSV. Verify `by_hand`, `ai_off` and no request at the stand-in. Turn it on in AI settings.
 2. Answer 500 once. Verify `try_again` with both offers. Send the same `id` again with a good answer, then once more. Verify the same answer and one more request, with no cell, file name or unlisted heading in its body, and that each proposal has the stand-in's `reason`. Switch import matching off and send that `id` again. Verify `by_hand`, `ai_off` and no request. Switch it on and send it once more. Verify the stored answer, still with no request.

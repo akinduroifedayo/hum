@@ -710,6 +710,7 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
 | Key | Value |
 |---|---|
 | `id` | A UUID the client makes. Sent again, at the same time or later, it asks the AI once and gives the same answer. An outage keeps nothing, so the same `id` can try again |
+| `disclosure` | The `import_disclosure` of `GET /api/sites/:siteId/ai` that the person was shown before they chose the files. It names the site, where the request goes and what is sent, without showing the address. A new key for the same destination keeps it. The server compares it with the settings it sends by, and sends nothing if they differ |
 | `files[].file_name`, `files[].file` | As for `POST .../imports/read` |
 | `files[].sources[].sheet` | The sheet's name, or `null` for a CSV |
 | `files[].sources[].header_row` | The row with the headings, 1 to 10, or `null` when nobody has picked it |
@@ -810,11 +811,11 @@ Each `reason` except a split's is the AI's own words, at most 500 characters on 
 | Status and answer | `why` or cause | `offer.try_again` | `offer.by_hand` |
 |---|---|---|---|
 | 200 `"outcome": "proposals"` | `null`. `proposals` is the id to send with the import | no | yes |
-| 200 `"outcome": "by_hand"` | `ai_off`, `nothing_to_send`, `too_large` or `malformed`. Nothing was sent, or AI or import matching went off before the answer came or since it was stored | no | yes |
+| 200 `"outcome": "by_hand"` | `ai_off`, `changed`, `nothing_to_send`, `too_large` or `malformed`. `changed`: `disclosure` no longer holds. Nothing was sent, or AI or import matching went off before the answer came or since it was stored | no | yes |
 | 200 `"outcome": "try_again"` | `unavailable`, `unreachable`, `timed_out`, `cancelled`, `bad_status`, `unreadable_reply`, or `not_answered` when another copy of the request got no answer | yes | yes |
 | 400 `"error": "bad_request"` | Another key or shape, or a sheet missing or listed twice. `files` is empty | no | yes |
 | 409 `"error": "matches_taken"` | The saved matches are gone or have other headings. That sheet comes back as `by_hand` | no | yes |
-| 409 `"error": "id_taken"` | The `id` was used for other files, choices, a site or a person. Try again with a new one | yes | yes |
+| 409 `"error": "id_taken"` | The `id` was used for other files, choices, a `disclosure`, a site or a person. Try again with a new one | yes | yes |
 | 422 `"error": "file"` | As for a preview, with `problem`. The person needs another file | no | no |
 | 403 `role_refused`, 404 `not_found` | Access was lost while the AI was asked | no | no |
 
@@ -822,7 +823,7 @@ Like any route, it answers 401, 403 or 404 with `{ "error" }` alone, without `of
 
 Hum keeps each set of proposals in `import_proposal_set`, with each reason, and without a cell, a file or sheet name or a heading that wasn't sent. A reason is kept nowhere else: not with a decision, in the audit trail or in a log. While AI or import matching is off, or its destination is gone, a repeated `id` answers `ai_off` and the set stays as it is. Once it is on again, the same `id` gives the stored answer without a second send. An import may name a set whether it is on or off. `POST .../imports` takes its id as an optional `proposals`. Hum checks that the set is this site's and is about these files and heading rows, then works out from the mappings what the person did with each proposal: `accepted`, `edited` or `rejected`, with the number of rows it applies to after any split. It saves them in `import_proposal_decision` in the same transaction as the import, and each shows in the audit trail. An id that doesn't fit is refused with 409 `proposals_mismatch`, and one that isn't a UUID with 400 `bad_request`; nothing is imported.
 
-Import on the web asks once every heading row is known, and only if the page showed what AI settings says is sent before the files were chosen. It reads the settings again just before it asks, and sends nothing if they changed. It names no kinds a person chose. The browser tab keeps the `id` with a hash of what it asked about, so the same files chosen again after a reload get the stored answer. The import names the set only if a proposal was on the screen.
+Import on the web asks once every heading row is known, and only if the page showed what AI settings says is sent before the files were chosen. It reads the settings again just before it asks, and sends nothing if they changed. The request carries the `disclosure` it showed, so the server sends nothing if they change after that. It names no kinds a person chose. The browser tab keeps the `id` with a hash of what it asked about, so the same files chosen again after a reload get the stored answer. The import names the set only if a proposal was on the screen.
 
 ### Connect an outside agent or integration
 

@@ -48066,6 +48066,13 @@
        "agents",
        "local_servers"
       ]
+     },
+     "import_disclosure": {
+      "description": "Names where import matching sends now and what it sends. A request for proposals carries the one the person saw, and Hum sends nothing if it no longer holds. Null while nothing would be sent.",
+      "type": [
+       "null",
+       "string"
+      ]
      }
     },
     "required": [
@@ -48077,7 +48084,8 @@
      "status",
      "features",
      "saved",
-     "catalog"
+     "catalog",
+     "import_disclosure"
     ]
    },
    "AiStatus": {

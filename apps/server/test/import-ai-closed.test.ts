@@ -326,12 +326,13 @@ describe("only reviewed words and shapes leave Hum for an import (#1486)", () =>
 
   it("lets no kind or field through that Hum doesn't have, whoever names it", async () => {
     const { gateway } = t;
-    const ask = (vocabulary: Record<string, string[]>) =>
+    const ask = async (vocabulary: Record<string, string[]>) =>
       proposeImportMatches(
         { pool: t.h.appPool, gateway },
         {
           person: t.sam,
           site,
+          disclosure: await t.told(site),
           files: [
             {
               sources: [

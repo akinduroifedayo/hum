@@ -25,6 +25,7 @@ import {
 
 /** What the page said it sends, and to whom. */
 export interface Disclosure {
+  /** Hum's name for the destination and the data, sent with the request. */
   id: string;
   provider: string;
   /** The words AI settings shows for import matching. */
@@ -36,12 +37,16 @@ export function disclosureOf(view: AiSettingsView): Disclosure | null {
   const row = aiFeatureRows(view).find((r) => r.feature === "import_matching");
   if (
     view.status.kind !== "ready" ||
+    !view.import_disclosure ||
     !row?.on ||
     !aiFeatureSends(view, "import_matching").length
   )
     return null;
-  const { id, label } = view.status.provider;
-  return { id, provider: label, sends: row.detail };
+  return {
+    id: view.import_disclosure,
+    provider: view.status.provider.label,
+    sends: row.detail,
+  };
 }
 
 /** Why nothing is sent although matching is on: its provider can't be used now. */

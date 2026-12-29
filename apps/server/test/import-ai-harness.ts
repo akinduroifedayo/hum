@@ -7,6 +7,7 @@ import type {
   ImportProposalsRequest,
   ImportUpload,
 } from "@hum/session";
+import type { Pool } from "pg";
 import {
   type AiConfig,
   createAiGateway,
@@ -152,6 +153,26 @@ export async function asked(
   };
 }
 
+/** No site's: what a request carries when its page was shown nothing. */
+export const NO_DISCLOSURE = "0".repeat(64);
+
+/** The disclosure an Admin's page is shown for the site now. */
+export async function disclosureAt(
+  pool: Pool,
+  config: AiConfig,
+  person: string,
+  site: string,
+): Promise<string> {
+  const view = await createAiService({
+    pool,
+    config,
+    fetch: async () => new Response(),
+  }).view(person, site);
+  return (
+    ("import_disclosure" in view && view.import_disclosure) || NO_DISCLOSURE
+  );
+}
+
 /** Hum with a loopback provider switched on, and a new site for each test. */
 export async function startImportAi() {
   const requests: string[] = [];
@@ -194,6 +215,16 @@ export async function startImportAi() {
   const ai = createAiService({ pool: h.appPool, config });
   const gateway = createAiGateway({ pool: h.appPool, config });
 
+  /** What each site's page was first shown, as it keeps it while a person works. */
+  const shown = new Map<string, string>();
+  async function told(site: string): Promise<string> {
+    const known = shown.get(site);
+    if (known) return known;
+    const now = await disclosureAt(h.appPool, config, sam, site);
+    if (now !== NO_DISCLOSURE) shown.set(site, now);
+    return now;
+  }
+
   /** One call to the real routes, as Sam unless `who` says otherwise. */
   async function call(
     method: string,
@@ -218,8 +249,9 @@ export async function startImportAi() {
     headers,
     config,
     call,
+    told,
     /** Asks the route for proposals about these files. */
-    ask: (
+    ask: async (
       site: string,
       files: ImportProposalsRequest["files"],
       id: string = randomUUID(),
@@ -228,7 +260,7 @@ export async function startImportAi() {
       call(
         "POST",
         `/api/sites/${site}/imports/proposals`,
-        { id, files },
+        { id, disclosure: await told(site), files },
         ...who,
       ),
     ai,
@@ -262,12 +294,13 @@ export async function startImportAi() {
       });
       assert.ok(!("error" in on), JSON.stringify(on));
       if (matching) await ai.setFeature(sam, site.id, "import_matching", true);
+      await told(site.id);
       return site.id;
     },
-    match: (site: string, uploads: ImportAiUpload[]) =>
+    match: async (site: string, uploads: ImportAiUpload[]) =>
       matchImportSources(
         { pool: h.appPool, gateway },
-        { person: sam, site, uploads },
+        { person: sam, site, disclosure: await told(site), uploads },
       ),
     async close() {
       server.closeAllConnections();

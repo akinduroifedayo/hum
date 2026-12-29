@@ -38,11 +38,13 @@ const OFF = {
   mode: "on",
   status: { kind: "ready", provider: { id: "p", label: "Plant model" } },
   features: { import_matching: false },
+  import_disclosure: null,
 } as unknown as AiSettingsView;
 const view = (changes: object = {}) =>
   ({
     ...OFF,
     features: { import_matching: true },
+    import_disclosure: "shown",
     ...changes,
   }) as AiSettingsView;
 
@@ -66,7 +68,7 @@ interface Proposed {
 }
 /** The server's answer about these files, as the route words it. */
 function answerTo(
-  { id, files }: ImportProposalsRequest,
+  { id, files }: Pick<ImportProposalsRequest, "id" | "files">,
   items: readonly Item[],
   proposed: Record<string, Proposed>,
 ) {
@@ -513,7 +515,7 @@ describe("reading the answer", () => {
     );
     const result = await api.propose(
       "s",
-      { id: "i", files: [] },
+      { id: "i", disclosure: "shown", files: [] },
       new AbortController().signal,
     );
     assert.deepEqual(!result.ok && result.error, {
@@ -856,6 +858,8 @@ describe("the open import with the AI", () => {
         }),
         "changed",
       ],
+      // The same provider by name, at another address.
+      [view({ import_disclosure: "moved" }), "changed"],
       [
         view({
           status: {
@@ -881,6 +885,7 @@ describe("the open import with the AI", () => {
     assert.equal(at.state(), "waiting");
     await settle();
     assert.equal(at.sent.length, 1);
+    assert.equal(at.sent[0]?.body.disclosure, "shown");
     const holds = at.get("HoldsQuestion");
     assert.equal(holds.ask.about, "kinds");
     assert.equal(holds.hint.name, "UpKeep");
@@ -1073,6 +1078,18 @@ describe("the open import with the AI", () => {
             proposals: null,
           }),
         "nothing",
+        null,
+      ],
+      // The settings changed after the page's last look at them.
+      [
+        (r: ImportProposalsRequest) =>
+          Response.json({
+            ...answerTo(r, [], {}),
+            outcome: "by_hand",
+            why: "changed",
+            proposals: null,
+          }),
+        "changed",
         null,
       ],
       [

@@ -14,7 +14,7 @@ import {
   draftImportMappings,
   matchImportSources,
 } from "../src/import-ai-sources.ts";
-import { csv, opened } from "./import-ai-harness.ts";
+import { csv, disclosureAt, opened } from "./import-ai-harness.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 const profile = (id: string, base_url = `https://${id}.example.test`) => ({
@@ -118,6 +118,7 @@ describe("import matching is off until an Admin turns it on (#1486)", () => {
       {
         person: sam,
         site,
+        disclosure: await disclosureAt(h.appPool, config, sam, site),
         uploads: [
           await opened(csv("a.csv", "Name\nZorbel"), { header_row: 1 }),
         ],
