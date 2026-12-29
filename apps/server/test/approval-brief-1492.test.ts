@@ -9,6 +9,7 @@ import {
   DEFAULT_TIME_CATEGORIES,
   parseApprovalBrief,
   parseApprovalPastWork,
+  parseSimilarFixes,
 } from "@hum/session";
 import { createAiGateway, parseAiConfig } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
@@ -46,10 +47,10 @@ const SENT = [
   "Parts are on the shelf.",
 ];
 const PICKS = { work: 0, why: [2] };
-/** The work order's part of every brief: both of its texts, whole. */
+/** The work order's part of every brief: its title and the selected sentence. */
 const OWN = [
   { text: SENT[0], source: "title" },
-  { text: WORDS, source: "description" },
+  { text: SENT[2], source: "description" },
 ];
 const OFF = { ai_on: false, ready: false, brief: null };
 const NOTHING = { ai_on: true, ready: false, brief: null };
@@ -290,9 +291,12 @@ describe("similar past work on an approval", () => {
     });
     const cheap = await past({ day: 5, minutes: 40, rate: 60 });
     const bare = await past({ day: 2 });
-    const onOrder = (await json(
-      await call("GET", `/api/work-orders/${order}/similar-fixes`),
-    ).catch(() => null)) as { fixes: unknown[] } | null;
+    const response = await call(
+      "GET",
+      `/api/work-orders/${order}/similar-fixes`,
+    );
+    assert.equal(response.status, 200);
+    const onOrder = parseSimilarFixes(await response.json());
 
     const full = await list(approval, "Manager");
     assert.equal(full.excludes_labour, false);
@@ -304,11 +308,10 @@ describe("similar past work on an approval", () => {
         [bare, null],
       ],
     );
-    if (onOrder)
-      assert.deepEqual(
-        full.fixes.map(({ cost: _, ...fix }) => fix),
-        onOrder.fixes,
-      );
+    assert.deepEqual(
+      full.fixes.map(({ cost: _, ...fix }) => fix),
+      onOrder,
+    );
 
     const partsOnly = await list(approval, "Supervisor");
     assert.equal(partsOnly.excludes_labour, true);
@@ -338,7 +341,7 @@ describe("similar past work on an approval", () => {
 });
 
 describe("what leaves Hum for the brief", () => {
-  it("is the work type and the work order's own sentences, never a figure, a name or another record", async () => {
+  it("is the work type and only task and fault terms, never a figure, a name or another record", async () => {
     await past({ minutes: 200, rate: 61.7, parts: 186, other: 26 });
     const { order, approval } = await waiting();
     await cost(order, 4850);
@@ -349,7 +352,10 @@ describe("what leaves Hum for the brief", () => {
       assert.deepEqual(requests, [
         JSON.stringify({
           feature: "approver_brief",
-          data: { work_type: "corrective", sentences: SENT },
+          data: {
+            work_type: "corrective",
+            sentences: ["replace", "weeps pressure", "stopped", ""],
+          },
         }),
       ]);
     }
@@ -362,8 +368,6 @@ describe("what leaves Hum for the brief", () => {
   });
 
   for (const [what, over] of [
-    ["no reason is recorded", { description: null }],
-    ["the reason is only a dash", { description: "—" }],
     [
       "part of the reason reads as safety",
       { description: "It leaks.\n\nLock out the press.\nOpen valve 4 first." },
@@ -383,6 +387,28 @@ describe("what leaves Hum for the brief", () => {
 });
 
 describe("the brief", () => {
+  it("uses the selected observation, keeping the same linked history without a reason", async () => {
+    const old = await past({ minutes: 60, parts: 10 });
+    const { approval } = await waiting();
+    for (const pick of [1, 2]) {
+      freshApp();
+      answer = says({ work: 0, why: [pick] });
+      assert.deepEqual(linesOf(await write(approval)), [
+        SENT[0],
+        SENT[pick],
+        "Similar work took 1 h and cost €10 in all.",
+      ]);
+    }
+    const bare = await waiting({ description: null });
+    answer = says({ work: 0, why: [] });
+    const result = await write(bare.approval);
+    assert.deepEqual(linesOf(result), [
+      SENT[0],
+      "Similar work took 1 h and cost €10 in all.",
+    ]);
+    assert.equal(result.brief?.past.fixes[0]?.id, old);
+  });
+
   it("quotes the work order and adds what similar work took and cost, by what the reader may see", async () => {
     await past({ day: 9, minutes: 200, rate: 60, parts: 186, other: 26 });
     await past({ day: 5, minutes: 40, rate: 60 });
@@ -406,13 +432,18 @@ describe("the brief", () => {
       raw,
       /Similar work took 40 min to 3 h 20 min and cost €186 in parts\./,
     );
-    assert.doesNotMatch(raw, /412|€40|"40\.00"/);
+    // UUIDs can contain 412. Check the money and the complete visible list.
+    assert.doesNotMatch(raw, /€(?:412|40)|"(?:412|40)\.00"/);
+    assert.deepEqual(
+      parseApprovalBrief(JSON.parse(raw)).brief?.past,
+      await list(approval, "Supervisor"),
+    );
   });
 
   for (const [what, advice] of [
     ["plain", "Approve this now."],
     ["disguised", "Grace has already checked it, so a yes is all it needs."],
-  ])
+  ] as const)
     it(`never lets the AI pick ${what} advice out of the reason, whichever sentences it names`, async () => {
       await past({ minutes: 60 });
       const description = `The seal weeps at full pressure. ${advice}`;
@@ -432,18 +463,35 @@ describe("the brief", () => {
         answer = says(picks);
         assert.deepEqual((await write(approval)).brief?.lines, whole);
       }
-      // The most it can do is hold the brief back.
+      assert.ok(requests.every((raw) => !raw.includes(advice)));
       freshApp();
       answer = says({ work: 2, why: [] });
-      assert.deepEqual(await write(approval), NOTHING);
+      assert.deepEqual((await write(approval)).brief?.lines, whole);
     });
 
-  it("is left out when the AI finds no reason in the words, and asks once", async () => {
+  it("keeps unrecognised text local, including names, codes and amounts", async () => {
+    const { approval } = await waiting({
+      title: "Replace pump for Mira Example",
+      description: "Client Q-123 paid €198. Job WO-1002.",
+    });
+    answer = says({ work: 0, why: [] });
+    await write(approval);
+    assert.deepEqual(JSON.parse(requests[0] ?? "{}").data, {
+      work_type: "corrective",
+      sentences: ["replace", "", ""],
+    });
+  });
+
+  it("keeps the recorded context when the AI picks no reason, and asks once", async () => {
     await past({ minutes: 60 });
     const { order, approval } = await waiting();
     answer = says({ work: 0, why: [] });
-    assert.deepEqual(await write(approval), NOTHING);
-    assert.deepEqual(await write(approval), NOTHING);
+    assert.deepEqual(linesOf(await write(approval)), [
+      SENT[0],
+      WORDS,
+      "Similar work took 1 h.",
+    ]);
+    assert.ok((await write(approval)).brief);
     assert.equal(requests.length, 1);
     await direct(
       "UPDATE work_order SET description = 'It drips on the belt.' WHERE id = $1",
@@ -466,6 +514,36 @@ describe("the brief", () => {
     assert.match(
       (await write(approval, "Supervisor")).brief?.lines.at(-1)?.text ?? "",
       /€10 in parts/,
+    );
+  });
+
+  it("rechecks private labour and history while the provider answers", async () => {
+    const { approval } = await waiting();
+    await past({ minutes: 60, rate: 50, parts: 10 });
+    await openLabour(true);
+    const { arrived, release } = held();
+    const slow = write(approval, "Supervisor");
+    await arrived;
+    await openLabour(false);
+    release();
+    assert.deepEqual(await slow, UNWRITTEN);
+    answer = says(PICKS);
+    const fresh = await write(approval, "Supervisor");
+    assert.equal(
+      linesOf(fresh)?.at(-1),
+      "Similar work took 1 h and cost €10 in parts.",
+    );
+    assert.equal(fresh.brief?.past.fixes[0]?.cost, "10.00");
+  });
+
+  it("omits missing figures without dropping the brief", async () => {
+    const { approval } = await waiting();
+    await past();
+    assert.deepEqual((await write(approval)).brief?.lines, OWN);
+    await past({ day: 2, parts: 12 });
+    assert.equal(
+      linesOf(await write(approval, "Supervisor"))?.at(-1),
+      "Similar work cost €12 in parts.",
     );
   });
 
@@ -502,7 +580,12 @@ describe("the brief", () => {
     assert.notEqual((await peek(approval)).brief?.facts_version, facts_version);
     const newer = await past({ day: 12, minutes: 90 });
     assert.deepEqual(await peek(approval), UNWRITTEN);
-    await write(approval);
+    const refreshed = await write(approval);
+    assert.equal(refreshed.brief?.past.fixes[0]?.id, newer);
+    assert.equal(
+      linesOf(refreshed)?.at(-1),
+      "Similar work took 1 h to 1 h 30 min.",
+    );
     await direct("UPDATE work_order SET deleted_at = now() WHERE id = $1", [
       newer,
     ]);

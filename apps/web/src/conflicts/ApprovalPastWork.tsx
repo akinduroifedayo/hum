@@ -89,7 +89,10 @@ export function useApprovalPast(
       const stays = result.ok
         ? briefFor(result.value, item.facts_version, load.past)
         : !accessGone(result.error);
-      if (live && !stays) setWritten(null);
+      // A fresh list may already have its own brief by the time this
+      // check of the previous list returns.
+      if (live && !stays)
+        setWritten((was) => (was?.from === load ? null : was));
     });
     return () => {
       live = false;
@@ -129,7 +132,9 @@ export function ApprovalBriefPanel({
   const headingId = `apv-brief-${item.approval_id}`;
   const sources = [
     { id: item.work_order.id, code: codeOf(item.work_order) },
-    ...brief.past.fixes,
+    ...brief.past.fixes.filter(
+      (fix) => fix.worked_ms >= 60_000 || fix.cost !== null,
+    ),
   ];
   return (
     <section className="apv-panel apv-brief" aria-labelledby={headingId}>
@@ -139,9 +144,9 @@ export function ApprovalBriefPanel({
         </Section>
         <AiMark>{t("web.similarFixes.ai")}</AiMark>
       </div>
-      {brief.lines.map((line) => (
-        <div key={line.source ?? "past"}>
-          {line.source && (
+      {brief.lines.map((line, index) => (
+        <div key={`${line.source}/${index}`}>
+          {line.source && line.source !== brief.lines[index - 1]?.source && (
             <p className="apv-quiet">
               {line.source === "title"
                 ? t("web.work-orders-copy.workOrdersCopy.title")

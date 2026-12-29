@@ -186,6 +186,7 @@ function using(first: ApprovalItem) {
   };
   return {
     says,
+    api,
     settled,
     read: (next: ApprovalItem) => {
       drawn.update({ item: next });
@@ -220,6 +221,46 @@ describe("the brief on screen", () => {
     const { brief, load } = await at.read(item("a1"));
     assert.equal(brief, null, "the old one is from the old list");
     assert.deepEqual(load, { kind: "loaded", past: parts });
+  });
+
+  it("retains loaded facts offline and replaces them after history changes", async () => {
+    const at = using(item("a1"));
+    await at.settled();
+    at.says.past = DOWN;
+    at.says.brief = DOWN;
+    const offline = await at.read(item("a1"));
+    assert.deepEqual(offline.load, { kind: "loaded", past: past() });
+    assert.deepEqual(offline.brief, written().brief);
+    const changed = past({ fixes: [fix(3)] });
+    at.says.past = good(changed);
+    at.says.brief = good(written(changed));
+    const fresh = await at.read(item("a1"));
+    assert.deepEqual(fresh.load, { kind: "loaded", past: changed });
+    assert.deepEqual(fresh.brief, written(changed).brief);
+  });
+
+  it("a late check of the old total cannot erase a fresh parts-only brief", async () => {
+    const at = using(item("a1"));
+    await at.settled();
+    const parts = past({
+      excludes_labour: true,
+      fixes: [fix(1, { cost: "10.00" })],
+    });
+    at.says.past = good(parts);
+    const fresh = written(parts);
+    let finish = () => {};
+    const late = new Promise<never>((resolve) => {
+      finish = () => resolve(good(UNWRITTEN));
+    });
+    const read = at.api.brief;
+    at.api.brief = () => {
+      at.api.brief = read;
+      return late;
+    };
+    at.says.brief = good(fresh);
+    assert.deepEqual((await at.read(item("a1"))).brief, fresh.brief);
+    finish();
+    assert.deepEqual((await at.settled()).brief, fresh.brief);
   });
 
   it("goes with the access, and with the facts it was written from", async () => {
@@ -280,6 +321,34 @@ describe("how it looks", () => {
       ["WO-a1", "WO-1011", "WO-1012"],
     );
     assert.doesNotMatch(brief, /<button/, "it has nothing to decide with");
+  });
+
+  it("links only contributing fixes and labels a parts-only cost without time", () => {
+    const from = past({
+      excludes_labour: true,
+      fixes: [
+        fix(1, { worked_ms: 0, cost: null }),
+        fix(2, { worked_ms: 0, cost: "12.00" }),
+      ],
+    });
+    const list = html(ApprovalSimilar, {
+      online: false,
+      past: { load: { kind: "loaded", past: from }, brief: null, retry() {} },
+    });
+    assert.match(list, /<dt>Cost<\/dt><dd>\$12 in parts/);
+    assert.doesNotMatch(list, /<dt>Time|in all/);
+    assert.match(list, /WO-1011/);
+    const brief = html(ApprovalBriefPanel, {
+      brief: {
+        ...written(from).brief,
+        lines: [
+          { text: "Replace the seal", source: "title" },
+          { text: "Similar work cost $12 in parts.", source: null },
+        ],
+      },
+    });
+    assert.match(brief, /work-order=b2&amp;site=.*?>WO-1012/);
+    assert.doesNotMatch(brief, /WO-1011|Why it’s needed|in all/);
   });
 
   it("shows no brief without one, and the list says nothing of AI", () => {

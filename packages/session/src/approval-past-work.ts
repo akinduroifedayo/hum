@@ -34,7 +34,7 @@ const briefSources = ["title", "description"] as const;
 /** One line of the brief. */
 export interface ApprovalBriefLine {
   text: string;
-  /** Which of the work order's own texts this is, whole. Null for Hum's words. */
+  /** Source of the whole quote or selected sentence. Null for Hum's words. */
   source: (typeof briefSources)[number] | null;
   /** The program that wrote the quoted words (#1475); absent for a person's. */
   by?: WordsBy;

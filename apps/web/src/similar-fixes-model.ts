@@ -59,7 +59,8 @@ export function similarFixRows(
     { label: t("web.similarFixes.remedy"), value: fix.remedy },
     { label: t("web.similarFixes.parts"), value: parts },
     {
-      label: t("web.similarFixes.time"),
+      label:
+        fix.worked_ms > 0 ? t("web.similarFixes.time") : t("web.cost.title"),
       value: took,
     },
     { label: t("web.similarFixes.where"), value: whereOf(fix, scope) },

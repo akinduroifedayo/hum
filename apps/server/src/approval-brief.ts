@@ -42,18 +42,29 @@ const sentencesOf = (text: string) =>
     .map(({ segment }) => segment.trim())
     .filter((sentence) => /[\p{L}\p{N}]/u.test(sentence));
 
-/**
- * What the work is and why, in the work order's own words: its title and its
- * description, whole. Null when either is missing, isn't brief or reads as
- * safety (AI rule 5), since a brief that left part of it out could mislead.
- */
+// Only disclose a task verb and fault terms, never the subject, an
+// identifier, a quantity or arbitrary prose. Empty strings preserve indices.
+// Keep free-form descriptions indivisible: a pick must not pull advice or
+// an instruction out of context.
+const faultTerm =
+  /^(?:broken|cracked|damaged|leaking|loose|noisy|worn|low|high|hot|stuck|blocked|slow|drips|fails|failed|jams|jammed|leaks|leaked|overheats|overheated|slips|stalls|stopped|stops|trips|vibrates|weeps|pressure|load|startup|operation|production|noise|vibration|temperature)$/;
+const contextWord =
+  /^(?:a|an|the|it|is|was|has|been|at|on|under|during|in|from|of|to|when|and|with|belt|bearing|chain|conveyor|fan|filter|gearbox|line|machine|motor|pipe|press|pump|seal|shaft|valve|shift|full|oil|water|repeatedly|twice|today|yesterday|last|week|parts|are|shelf)$/;
+
+function observation(sentence: string): string | null {
+  if (!/^[a-zA-Z][a-z ]*[.]?$/.test(sentence)) return null;
+  const words = sentence.toLowerCase().replace(/[.]$/, "").split(/ +/);
+  if (!words.every((word) => faultTerm.test(word) || contextWord.test(word)))
+    return null;
+  return words.filter((word) => faultTerm.test(word)).join(" ");
+}
+
 function ownWords({ work_order, facts }: ApprovalItem) {
   const { title, title_by } = work_order;
   const why = facts.description?.trim() ?? "";
   const reasons = sentencesOf(why);
   const sentences = [title, ...reasons];
   if (
-    reasons.length === 0 ||
     why.length > MAX_REASON ||
     sentences.length > MAX_SENTENCES ||
     sentences.some((sentence) => sentence.length > MAX_SENTENCE) ||
@@ -64,9 +75,22 @@ function ownWords({ work_order, facts }: ApprovalItem) {
   const by = facts.description_by;
   const lines: ApprovalBriefLine[] = [
     { text: title, source: "title", ...(title_by && { by: title_by }) },
-    { text: why, source: "description", ...(by && { by }) },
   ];
-  return { lines, sentences };
+  if (reasons.length)
+    lines.push({ text: why, source: "description", ...(by && { by }) });
+  const terms = reasons.map(observation);
+  const selectable = !terms.includes(null);
+  const action = /^(check|inspect|repair|replace|service|test) /i.exec(title);
+  return {
+    lines,
+    observations: reasons.map((reason, i) =>
+      selectable && terms[i] ? reason : null,
+    ),
+    sentences: [
+      action?.[1]?.toLowerCase() ?? "",
+      ...terms.map((term) => (selectable ? (term ?? "") : "")),
+    ],
+  };
 }
 
 /** `40 min to 3 h 20 min`, or the one value when they are the same. */
@@ -104,11 +128,8 @@ function pastLine({
   return cost && t("server.approvalBrief.cost", { cost });
 }
 
-/**
- * Whether the AI found a reason among the sentences it was sent, or null when
- * its answer isn't one Hum can use. Which ones it names changes nothing.
- */
-function foundReason(body: unknown, count: number): boolean | null {
+/** Only indices into the current request. Never accept provider prose. */
+function picksFrom(body: unknown, count: number): number[] | null {
   if (typeof body !== "object" || body === null) return null;
   if (Object.keys(body).length !== 2 || !("work" in body && "why" in body))
     return null;
@@ -120,21 +141,29 @@ function foundReason(body: unknown, count: number): boolean | null {
     why.length <= MAX_WHY &&
     why.every(isSent) &&
     new Set([work, ...why]).size === why.length + 1
-    ? why.length > 0
+    ? [work, ...why]
     : null;
 }
 
 /**
- * The approver's brief (AI rule 13, #1492). Hum composes all of it: the work
- * order's title and recorded reason, whole and named as such, then what similar
- * work took and cost. The AI only says whether those words give a reason, and
- * without one there is no brief. So it can hold a brief back, but never choose,
- * change or leave out a word in it, and no figure or other record leaves Hum.
- *
- * Only that answer is kept, in memory, under exactly what the reader may see
- * now. Every read takes that again, so nobody gets a brief written from
- * records or costs they can't open. A restart forgets them.
+ * Keep the title and quote selected observations separately, in source
+ * order. Never splice a quote, or isolate a sentence from unrestricted
+ * prose. The full reason remains on the item even with AI off.
  */
+function selectedLines(
+  lines: ApprovalBriefLine[],
+  observations: (string | null)[],
+  picks: number[],
+) {
+  const [title, description] = lines;
+  if (!title || !description) return lines;
+  const selected = observations.flatMap((text, i) =>
+    text && picks.includes(i + 1) ? [{ ...description, text }] : [],
+  );
+  return selected.length ? [title, ...selected] : lines;
+}
+
+/** Keep only validated picks. Recheck access and all sources on every read. */
 export function createApprovalBriefs({
   pool,
   gateway,
@@ -146,8 +175,7 @@ export function createApprovalBriefs({
   now?: () => number;
   waitMs?: number;
 }) {
-  /** When each was written, or null when the AI found no reason in the words. */
-  const kept = new Map<string, string | null>();
+  const kept = new Map<string, { picks: number[]; written_at: string }>();
   const writing = new Map<string, Promise<void>>();
 
   /** What this person's brief is made from now, or the answer when Hum would write none. */
@@ -158,25 +186,34 @@ export function createApprovalBriefs({
     if (!(await gateway.ready(site, FEATURE))) return OFF;
     const own = ownWords(item);
     if (!own) return NOTHING;
-    const { lines, sentences } = own;
+    const { lines } = own;
     const key = createHash("sha256")
       .update(JSON.stringify([id, site, item.facts.work_type, lines, past]))
       .digest("hex");
     if (item.state !== "waiting" && !kept.has(key)) return NOTHING;
-    return { site, item, past, lines, sentences, key };
+    return { site, item, past, ...own, key };
   }
   type Found = Extract<Awaited<ReturnType<typeof look>>, { key: string }>;
 
-  function answerFrom({ item, past, lines, key }: Found): ApprovalBrief {
-    const written_at = kept.get(key);
-    if (written_at === undefined) return UNWRITTEN;
-    if (written_at === null) return NOTHING;
+  function answerFrom({
+    item,
+    past,
+    lines,
+    observations,
+    key,
+  }: Found): ApprovalBrief {
+    const written = kept.get(key);
+    if (!written) return UNWRITTEN;
+    const { picks, written_at } = written;
     const took = pastLine(past);
     return {
       ai_on: true,
       ready: true,
       brief: {
-        lines: [...lines, ...(took ? [{ text: took, source: null }] : [])],
+        lines: [
+          ...selectedLines(lines, observations, picks),
+          ...(took ? [{ text: took, source: null }] : []),
+        ],
         written_at,
         facts_version: item.facts_version,
         past,
@@ -193,12 +230,12 @@ export function createApprovalBriefs({
     );
     const found =
       sent.sent && sent.status >= 200 && sent.status < 300
-        ? foundReason(sent.body, sentences.length)
+        ? picksFrom(sent.body, sentences.length)
         : null;
     if (found === null) return;
     const oldest = kept.size >= MAX_KEPT && kept.keys().next().value;
     if (oldest) kept.delete(oldest);
-    kept.set(key, found ? new Date(now()).toISOString() : null);
+    kept.set(key, { picks: found, written_at: new Date(now()).toISOString() });
   }
 
   /** What is written for this approval now. Asks the AI nothing. */
