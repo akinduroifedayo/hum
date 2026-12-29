@@ -182,6 +182,44 @@
   font-weight: 500;
 }
 
+/* `Brief` and `Similar past fixes` (#1492), the list as on a work order. */
+.apv-brief-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit) var(--space-sm);
+}
+.apv-brief > .hum-skeleton {
+  height: 12px;
+  margin-block: 4px;
+}
+.apv-brief > .hum-skeleton + .hum-skeleton {
+  width: 60%;
+}
+.apv-similar {
+  --nq-pad: var(--space-lg);
+}
+.apv-similar .wo-plan-head {
+  margin-bottom: 0;
+}
+.apv-similar .wo-plan-head :is(h2, h3) {
+  font-size: var(--type-title-section-size);
+  font-weight: var(--type-title-section-weight);
+  letter-spacing: var(--type-title-section-tracking);
+  line-height: var(--type-title-section-line-height);
+}
+
+.apv-similar .nq-similar-head > :is(h3, h4) {
+  min-width: 0;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
 .apv-lost {
   display: grid;
   gap: var(--space-sm);
@@ -194,6 +232,12 @@
   line-height: var(--type-title-section-line-height);
 }
 
+/* Keyboard focus stops clear of what lies over the item, with room for its
+   ring. useClearFocus.ts measures both. */
+.apv-item :focus-visible {
+  scroll-margin-block: calc(var(--apv-head, 0px) + var(--space-sm))
+    calc(var(--apv-foot, 0px) + var(--space-sm));
+}
 /* The answer stays in view, over a solid ground. */
 .apv-foot {
   position: sticky;

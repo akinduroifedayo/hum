@@ -732,6 +732,10 @@ export const session = {
   "session.ai.similarFixes.samePart": "how many share a part",
   "session.ai.similarFixes.sameAsset": "how many are on the same asset",
   "session.ai.similarFixes.usualMinutes": "their usual time",
+  "session.ai.approverBrief.label": "Approver’s brief",
+  "session.ai.approverBrief.workType": "the work type",
+  "session.ai.approverBrief.sentences":
+    "the work order’s title and description",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",

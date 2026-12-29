@@ -12,6 +12,7 @@ import {
 } from "./ai.ts";
 import { createAiAcceptance } from "./ai-acceptance.ts";
 import { createApp, createDatabaseCheck } from "./app.ts";
+import { createApprovalBriefs } from "./approval-brief.ts";
 import { sumUpUpgrade } from "./approval-summary.ts";
 import { holdWorkFromBefore, logHolds } from "./approval-upgrade.ts";
 import { createAskService } from "./ask.ts";
@@ -396,6 +397,10 @@ const services = databaseUrl
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),
         similarFixes: workOrders.similarFixes,
+      }),
+      approvalBriefs: createApprovalBriefs({
+        pool,
+        gateway: createAiGateway({ pool, config: aiConfig }),
       }),
       media,
       documents: createDocumentsService({ pool }),

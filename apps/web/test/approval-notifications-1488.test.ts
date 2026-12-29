@@ -216,6 +216,10 @@ describe("the count of approvals that wait", () => {
     const inbox = mount(ApprovalsInbox as never, {
       api: {
         item: async (id: string) => ({ ok: true, value: item(id) }),
+        pastWork: async () => ({
+          ok: false,
+          error: { error: "no_connection" },
+        }),
         decide: async (id: string) => {
           said.push("sent");
           return refuse
