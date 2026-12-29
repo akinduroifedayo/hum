@@ -4,6 +4,7 @@ import {
   laterWrites,
   type Priority,
   type ProposalTarget,
+  rejectNeedsNewLook,
   UNDO_MS,
   type WorkOrderAgentField,
   type WorkOrderGrantField,
@@ -632,8 +633,12 @@ export function RecordProposals({
       stay,
     );
   };
-  const reject = async (view: AgentProposalView, reason: string) => {
-    if (deciding.current.has(view.id)) return;
+  const reject = async (
+    view: AgentProposalView,
+    reason: string,
+    seenDecision?: number,
+  ): Promise<boolean> => {
+    if (deciding.current.has(view.id)) return false;
     deciding.current.add(view.id);
     setBusy(view.id);
     setMissed(null);
@@ -641,15 +646,19 @@ export function RecordProposals({
     mark(view.id, "waiting");
     reopen(view.id);
     start(view.id);
-    const answer = await stay.api.reject(view.id, reason);
+    const answer = await stay.api.reject(view.id, reason, seenDecision);
     deciding.current.delete(view.id);
     setBusy((was) => (was === view.id ? null : was));
-    if (cameLate(view, answer, stay, unsettled)) return;
+    if (cameLate(view, answer, stay, unsettled)) return false;
     settle(
       view,
       decisionOutcome(answer, timeZone),
       decisionCopy.rejected(view.agent.name),
       stay,
+    );
+    return (
+      answer.kind === "refused" &&
+      rejectNeedsNewLook(answer.error, seenDecision)
     );
   };
   const undoNow = async (view: AgentProposalView) => {
@@ -752,7 +761,7 @@ export function RecordProposals({
             note={priorityOf ? mergeNote(view, priorityOf) : null}
             onDeadline={() => void readAgain(view)}
             onConfirm={(pick) => void confirm(view, pick)}
-            onReject={(reason) => void reject(view, reason)}
+            onReject={(reason, seen) => reject(view, reason, seen)}
             onOpenWorkOrder={onOpenWorkOrder}
           />
         </View>

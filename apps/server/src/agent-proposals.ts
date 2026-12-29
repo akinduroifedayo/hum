@@ -19,6 +19,7 @@ import {
   type AgentProposalPlace,
   type AgentProposalQueue,
   type AgentProposalRecord,
+  type AgentProposalReject,
   type AgentProposalReturnedAs,
   type AgentProposalRow,
   type AgentProposalSource,
@@ -1357,6 +1358,7 @@ async function commentView(
         now_mentions: null,
         tells: [],
         confirm_until: until,
+        decision_version: decisionVersion(row),
       },
       seen,
     };
@@ -1389,10 +1391,15 @@ async function commentView(
       now_mentions: before?.mentions ?? null,
       tells: shownState ? tells(words, confirmed ? base : before) : [],
       confirm_until: until,
+      decision_version: decisionVersion(row),
     },
     seen,
   };
 }
+
+/** The proposal's version when a decision was last made, taken back or returned; 0 before any. */
+const decisionVersion = (row: Pick<ProposalRow, "field_versions">): number =>
+  row.field_versions.pending ?? 0;
 
 const commentVersions = (edited: CommentNow | null): Record<string, number> =>
   edited ? { comment: edited.version } : {};
@@ -1635,7 +1642,7 @@ export interface AgentProposalsService {
   reject(
     personId: string,
     id: string,
-    reason: string,
+    body: AgentProposalReject,
     reads?: readonly LaterWrite[],
   ): Promise<AgentProposalDecision | AgentProposalError>;
   undo(
@@ -4765,11 +4772,21 @@ export function createAgentProposalsService({
       });
     },
 
-    reject(personId, id, reason, reads) {
+    reject(personId, id, { reason, seen_decision: seen }, reads) {
       return write(personId, async (tx) => {
         const { row, access } = await lockFor(tx, personId, id, reads);
         if (row.status !== "waiting" || row.pending) throw alreadyDecided(row);
         if (!access.mayDecide) throw new Refused({ error: "role_refused" });
+        if (seen !== undefined) {
+          // Ignored, it would look like a check that was made.
+          if (!isCommentProposal(row.kind))
+            throw new Refused({ error: "bad_request" });
+          if (seen !== decisionVersion(row))
+            throw new Refused({
+              error: "proposal_changed",
+              proposal: await viewOf(tx.client, personId, row, access),
+            });
+        }
         if (row.kind === "triage" && (await lockRequest(tx, row)) !== "sent")
           return requestDecided(tx, personId, row, access);
         await actAs(tx, access.held, actionsOf(row));

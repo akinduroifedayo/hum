@@ -7,6 +7,7 @@ import {
   isCreateProposal,
   type ProposalTarget,
   proposalTarget,
+  rejectNeedsNewLook,
   siteClock,
   type WorkOrdersView,
   whatChanges,
@@ -69,7 +70,11 @@ import type { ToastAction } from "../shell/Toast.tsx";
 import type { IconId, Layout } from "../shell-model.ts";
 import { age } from "../triage-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
-import { type BlockKeys, ProposalBlock } from "./ProposalBlock.tsx";
+import {
+  type BlockKeys,
+  type DecideAnswer,
+  ProposalBlock,
+} from "./ProposalBlock.tsx";
 import { RowSecond, SheetHead, SheetTitle } from "./SheetParts.tsx";
 import { UndoToast } from "./UndoToast.tsx";
 import { useProposalUndo } from "./useProposalUndo.ts";
@@ -397,15 +402,15 @@ export function AgentProposalsInbox({
     shown: AgentProposalView,
     decision:
       | { kind: "confirm"; pick: ProposalPick }
-      | { kind: "reject"; reason: string },
-  ): Promise<boolean> => {
-    if (busy || !online) return false;
+      | { kind: "reject"; reason: string; seen: number | undefined },
+  ): Promise<DecideAnswer> => {
+    if (busy || !online) return "unsaved";
     setBusy(true);
     setUnsaved(null);
     const result =
       decision.kind === "confirm"
         ? await api.confirm(shown.id, confirmBody(shown, decision.pick))
-        : await api.reject(shown.id, decision.reason);
+        : await api.reject(shown.id, decision.reason, decision.seen);
     setBusy(false);
     if (!result.ok) {
       if (result.error.error === "no_connection" && openId.current === shown.id)
@@ -414,7 +419,13 @@ export function AgentProposalsInbox({
           text: copy.offline(siteClock(new Date().toISOString(), timeZone)),
         });
       else refused(shown, result.error, decision.kind);
-      return false;
+      if (
+        decision.kind !== "reject" ||
+        !rejectNeedsNewLook(result.error, decision.seen)
+      )
+        return "unsaved";
+      loadDetail(shown.id, true);
+      return "look";
     }
     const made = madeRecord(result.value);
     const text = decisionToast(shown, decision, made ?? undefined);
@@ -428,7 +439,7 @@ export function AgentProposalsInbox({
     } else if (here.current) undoing.start(startUndo(shown, text, Date.now()));
     else notify(text, true);
     counts.current();
-    return true;
+    return "done";
   };
 
   const undo = async () => {
@@ -667,8 +678,12 @@ export function AgentProposalsInbox({
           options={options}
           keys={blockKeys}
           onNeedOptions={needOptions}
-          onConfirm={(pick) => decide(view, { kind: "confirm", pick })}
-          onReject={(reason) => decide(view, { kind: "reject", reason })}
+          onConfirm={async (pick) =>
+            (await decide(view, { kind: "confirm", pick })) === "done"
+          }
+          onReject={(reason, seen) =>
+            decide(view, { kind: "reject", reason, seen })
+          }
           onOpenSource={openSource}
           canOpen={(s) => OPENS.has(s.kind)}
         />

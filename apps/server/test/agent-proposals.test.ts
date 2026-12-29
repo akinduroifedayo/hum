@@ -1491,6 +1491,17 @@ describe("outside agents' proposals (#572)", () => {
     );
     assert.equal(blank.status, 400);
     assert.equal(blank.body.field, "reason");
+    // Only a comment's reject checks this (#1525), so it is refused, not ignored.
+    const unchecked = await call(
+      as("Priya"),
+      "POST",
+      `/api/agent-proposals/${proposal}/reject`,
+      { reason: "Weights were checked on Monday", seen_decision: 0 },
+    );
+    assert.deepEqual(unchecked, {
+      status: 400,
+      body: { error: "bad_request" },
+    });
     const rejected = await call(
       as("Priya"),
       "POST",

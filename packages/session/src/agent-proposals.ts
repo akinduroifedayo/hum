@@ -524,6 +524,12 @@ export interface AgentProposalComment {
   tells: string[];
   /** Until when an edit can be confirmed; null for a new comment. */
   confirm_until: string | null;
+  /**
+   * The proposal's version when a decision was last made, taken back or
+   * returned; 0 before any. A reject may send it as `seen_decision`. A server
+   * that doesn't send it refuses that field (#1525).
+   */
+  decision_version?: number;
 }
 
 /**
@@ -1552,19 +1558,54 @@ export function parseConfirmRequest(
   return out;
 }
 
+/** A reject's body. */
+export interface AgentProposalReject {
+  reason: string;
+  /** Only for a comment or an edit of one: the `decision_version` on the card the person is rejecting. */
+  seen_decision?: number;
+}
+
+/**
+ * Whether a reject was refused because of the card it was sent from: the
+ * proposal was decided and taken back since, or the server no longer takes
+ * `seen_decision`. The person then decides again on the card as it is now;
+ * nothing is sent again for them (#1525).
+ */
+export function rejectNeedsNewLook(
+  error: { error: string },
+  seenDecision: number | undefined,
+): boolean {
+  return (
+    error.error === "proposal_changed" ||
+    (error.error === "bad_request" && seenDecision !== undefined)
+  );
+}
+
 /** Reads a reject's body at the server boundary: a reason is required, up to 500 characters. */
 export function parseRejectRequest(
   body: unknown,
 ):
-  | { reason: string }
+  | AgentProposalReject
   | { error: "bad_request" }
   | { error: "invalid"; field: "reason"; problem: ReasonProblem } {
-  if (!isObject(body) || Object.keys(body).some((k) => k !== "reason"))
+  if (
+    !isObject(body) ||
+    Object.keys(body).some((k) => k !== "reason" && k !== "seen_decision")
+  )
     return { error: "bad_request" };
   if (typeof body.reason !== "string") return { error: "bad_request" };
+  const seen = body.seen_decision;
+  if (
+    seen !== undefined &&
+    (typeof seen !== "number" || !Number.isSafeInteger(seen) || seen < 0)
+  )
+    return { error: "bad_request" };
   const problem = rejectReasonProblem(body.reason);
   if (problem) return { error: "invalid", field: "reason", problem };
-  return { reason: body.reason.trim() };
+  return {
+    reason: body.reason.trim(),
+    ...(seen === undefined ? {} : { seen_decision: seen }),
+  };
 }
 
 function object(value: unknown, path: string): Record<string, unknown> {
@@ -1952,6 +1993,14 @@ function proposedComment(value: unknown, path: string): AgentProposalComment {
     confirm_until: nullable(body.confirm_until, (v) =>
       str(v, `${path}.confirm_until`),
     ),
+    ...(body.decision_version === undefined
+      ? {}
+      : {
+          decision_version: count(
+            body.decision_version,
+            `${path}.decision_version`,
+          ),
+        }),
   };
 }
 

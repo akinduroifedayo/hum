@@ -160,7 +160,8 @@ export function ProposalBlock({
   /** By this phone's clock the time to confirm is up: ask Hum. */
   onDeadline?: () => void;
   onConfirm: (pick: ProposalPick) => void;
-  onReject: (reason: string) => void;
+  /** True when the person has to look at the card again and reject from there. */
+  onReject: (reason: string, seenDecision?: number) => Promise<boolean>;
   onOpenWorkOrder?: (id: string) => void;
 }) {
   const { colors, platform, type } = useShell();
@@ -176,7 +177,9 @@ export function ProposalBlock({
   const [raw, setRaw] = useState<Raw | null>(null);
   /** Whom a comment's typed words mention. */
   const [mentions, setMentions] = useState<readonly CommentMention[]>([]);
-  const [rejecting, setRejecting] = useState(false);
+  /** The reject form, for the card as it was when the form opened. */
+  const [rejecting, setRejecting] = useState<{ seen?: number } | null>(null);
+  const [reasonKept, setReasonKept] = useState("");
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const now = Date.now();
   const footer = blockFooter(view, { online, offlineSince, timeZone, now });
@@ -481,7 +484,9 @@ export function ProposalBlock({
                 label={triage ? rejectCopy.reject : blockCopy.reject}
                 tone="danger"
                 disabled={busy}
-                onPress={() => setRejecting(true)}
+                onPress={() =>
+                  setRejecting({ seen: view.comment?.decision_version })
+                }
               />
             </>
           )}
@@ -514,11 +519,18 @@ export function ProposalBlock({
         view.closed_as === "comment_edit_window") ? (
         <RejectSheet
           agent={view.agent.name}
+          initial={reasonKept}
           busy={busy}
-          onClose={() => setRejecting(false)}
+          onClose={() => {
+            setRejecting(null);
+            setReasonKept("");
+          }}
           onReject={(reason) => {
-            setRejecting(false);
-            onReject(reason);
+            setRejecting(null);
+            setReasonKept("");
+            void onReject(reason, rejecting.seen).then((again) => {
+              if (again) setReasonKept(reason);
+            });
           }}
         />
       ) : null}

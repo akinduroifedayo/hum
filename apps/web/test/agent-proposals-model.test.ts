@@ -1294,7 +1294,7 @@ it("labels each status pill when the proposal headings disappear (#1474)", async
         busy: false,
         options: null,
         onConfirm: async () => true,
-        onReject: async () => true,
+        onReject: async () => "done" as const,
         onOpenSource() {},
       }),
     );

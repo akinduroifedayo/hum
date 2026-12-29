@@ -97,6 +97,9 @@ import {
 } from "../work-orders-model.ts";
 import { SaveProblem } from "./SheetParts.tsx";
 
+/** How a decision went. `look`: the person decides again on the card as it is now. */
+export type DecideAnswer = "done" | "unsaved" | "look";
+
 /** What the C and E keys reach on the block that shows. */
 export interface BlockKeys {
   confirm: () => void;
@@ -147,7 +150,7 @@ export function ProposalBlock({
   keys?: Ref<BlockKeys>;
   onNeedOptions?: () => void;
   onConfirm: (pick: ProposalPick) => Promise<boolean>;
-  onReject: (reason: string) => Promise<boolean>;
+  onReject: (reason: string, seenDecision?: number) => Promise<DecideAnswer>;
   onOpenSource: (source: AgentProposalSource) => void;
   /** Sources this screen has no page for show as plain rows. */
   canOpen?: (source: AgentProposalSource) => boolean;
@@ -158,7 +161,11 @@ export function ProposalBlock({
   const [urgency, setUrgency] = useState<Urgency | null>(null);
   /** The proposal as it was when the person picked the urgency. */
   const [pickedOn, setPickedOn] = useState(view);
-  const [rejecting, setRejecting] = useState(false);
+  /** The reject form, for the card as it was when the form opened. */
+  const [rejecting, setRejecting] = useState<{
+    seen: number | undefined;
+  } | null>(null);
+  const [reasonKept, setReasonKept] = useState("");
   const { sending, sends } = useSender(busy);
   const mode = blockMode(view, online, timeZone);
   const pick: ProposalPick = {
@@ -237,7 +244,7 @@ export function ProposalBlock({
   const lineRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!rejecting || !over) return;
-    setRejecting(false);
+    setRejecting(null);
     // After the dialog has closed and tried to hand focus back.
     requestAnimationFrame(() => lineRef.current?.focus());
   }, [rejecting, over]);
@@ -743,7 +750,9 @@ export function ProposalBlock({
                 type="button"
                 className="hum-btn hum-btn--secondary"
                 disabled={busy}
-                onClick={() => setRejecting(true)}
+                onClick={() =>
+                  setRejecting({ seen: view.comment?.decision_version })
+                }
               >
                 {view.kind === "triage" ? copy.rejectProposal : copy.reject}
               </button>
@@ -768,11 +777,22 @@ export function ProposalBlock({
       {rejecting && !over ? (
         <RejectProposalDialog
           agent={view.agent.name}
+          initial={reasonKept}
           unsaved={
             mode.kind === "offline" ? copy.offline(offlineSince) : problem
           }
-          onClose={() => setRejecting(false)}
-          onReject={onReject}
+          onClose={() => {
+            setRejecting(null);
+            setReasonKept("");
+          }}
+          onReject={async (reason) => {
+            const answer = await onReject(reason, rejecting.seen);
+            if (answer === "look") {
+              setReasonKept(reason);
+              setRejecting(null);
+            }
+            return answer === "done";
+          }}
         />
       ) : null}
     </section>
@@ -1154,16 +1174,19 @@ function FieldControl({
 /** `Reject Plant Copilot’s proposal?`: a reason is required; the agent gets it back. */
 function RejectProposalDialog({
   agent,
+  initial,
   unsaved,
   onClose,
   onReject,
 }: {
   agent: string;
+  /** The reason typed before, when Hum asked for another look at the card. */
+  initial: string;
   unsaved: string | null | undefined;
   onClose: () => void;
   onReject: (reason: string) => Promise<boolean>;
 }) {
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const count = [...reason.trim()].length;

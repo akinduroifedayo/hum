@@ -8,7 +8,14 @@ import {
   agentProposalsApi,
 } from "../src/agent-proposals/api.ts";
 import type { Fetch } from "../src/auth/api.ts";
-import { button, fieldNamed, screen, tap, write } from "./inbox-screen.ts";
+import {
+  button,
+  fieldNamed,
+  pressable,
+  screen,
+  tap,
+  write,
+} from "./inbox-screen.ts";
 import { files, lists, stands, withLost } from "./proposals-1352.ts";
 import { type Drawn, mount } from "./render-bar.ts";
 
@@ -183,8 +190,8 @@ describe("the time to confirm an edit, on Hum's clock", () => {
     }
   }
 
-  /** A work order whose program asks to edit its own comment. */
-  async function edit(left: number) {
+  /** A work order whose program asks to edit its own comment, or to post one. */
+  async function edit(left: number, kind = "comment_edit") {
     const { work_order } = await call(
       bearer("Priya"),
       "POST",
@@ -207,11 +214,17 @@ describe("the time to confirm an edit, on Hum's clock", () => {
     });
     const at = `/api/work-orders/${work_order.id}/comments`;
     const first = await call(programKey, "POST", at, said("Seal weeps"));
-    await api("Tess").confirm(first.proposal.id, { seen: {} });
+    const comment = first.proposal.id as string;
+    const order = {
+      comment,
+      order: work_order.id as string,
+      code: work_order.code as string,
+    };
+    if (kind === "comment") return { id: comment, ...order };
+    await api("Tess").confirm(comment, { seen: {} });
     humSkew += 5 * MINUTE;
     await finalizeDue();
     humSkew -= 5 * MINUTE;
-    const comment = first.proposal.id;
     const made = await call(
       programKey,
       "PATCH",
@@ -219,12 +232,7 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       said("Seal weeps again"),
     );
     await leaves(comment, left);
-    return {
-      id: made.proposal.id as string,
-      comment,
-      order: work_order.id as string,
-      code: work_order.code as string,
-    };
+    return { id: made.proposal.id as string, ...order };
   }
   type Made = Awaited<ReturnType<typeof edit>>;
 
@@ -257,6 +265,17 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       headers: res.headers,
     });
   };
+  /** As a Hum from before a reject could name its card: it sends no version, and refuses one. */
+  const olderHum: Fetch = async (url, init) => {
+    if (
+      url.endsWith("/reject") &&
+      Object.keys(JSON.parse(String(init?.body))).some((k) => k !== "reason")
+    )
+      return Response.json({ error: "bad_request" }, { status: 400 });
+    const res = await send(url, init);
+    const text = await res.text();
+    return new Response(text.replace(/,"decision_version":\d+/g, ""), res);
+  };
   const api = (name: string, fetch: Fetch = send): AgentProposalsApi =>
     agentProposalsApi("https://hum.test", token(name), { fetch });
 
@@ -271,8 +290,12 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       hold: null as null | Promise<void>,
       /** Keeps a decision on the wire: the phone gives up on it, and Hum gets it later. */
       delay: null as null | Promise<void>,
+      /** A Hum from before a reject could name its card answers this phone. */
+      older: false,
     };
     const paths: string[] = [];
+    /** Each reject's body, as sent. */
+    const bodies: Record<string, unknown>[] = [];
     /** Hum's answers to delayed decisions, which the phone never sees. */
     const late: Promise<Response>[] = [];
     let gone = false;
@@ -286,6 +309,7 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       paths.push(
         `${init?.method} ${new URL(url).pathname.replace(made.id, "ID").replace(made.order, "WO")}`,
       );
+      if (url.endsWith("/reject")) bodies.push(JSON.parse(String(init?.body)));
       const reply = (async () => {
         // A check left for later finds the test's Hum gone.
         if (drop === "before" || gone)
@@ -294,7 +318,7 @@ describe("the time to confirm an edit, on Hum's clock", () => {
           late.push(delay.then(() => send(url, init)));
           throw new TypeError("Network request failed");
         }
-        const sent = send(url, init);
+        const sent = line.older ? olderHum(url, init) : send(url, init);
         track(sent);
         const res = await sent;
         if (hold) await hold;
@@ -362,6 +386,7 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       record,
       line,
       paths,
+      bodies,
       late,
       spoken,
       told,
@@ -398,6 +423,10 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       },
       press: (label: string) => onPhone(() => tap(button(page.drawn, label))),
       wake: () => onPhone(() => front("active")),
+      /** Someone signs in: another session, whose calls take the same line. */
+      signIn: (person: string) => {
+        proposals.api = api(person, fetch);
+      },
       online: (on: boolean) => {
         proposals.online = on;
       },
@@ -405,7 +434,10 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       synced: async () => {
         proposals.offlineSince = (proposals.offlineSince ?? 0) + 1;
         if (shipped) return;
-        const read = await api(name).onRecord("work_order", made.order);
+        const read = await api(name, line.older ? olderHum : send).onRecord(
+          "work_order",
+          made.order,
+        );
         assert.ok(read.kind === "ok");
         state.views = read.value.proposals;
       },
@@ -828,6 +860,170 @@ describe("the time to confirm an edit, on Hum's clock", () => {
     has(await page.show(), RAN_OUT);
     const row = await stored(made.id);
     assert.deepEqual([row.status, row.decided_by !== null], ["closed", true]);
+  });
+
+  const REASON = "Reason, required, Plant Copilot gets this back";
+  /** Marco confirms it on another phone, then takes that back. */
+  const confirmedAndUndone = async (id: string) => {
+    const marco = api("Marco");
+    const read = await marco.detail(id);
+    assert.ok(read.kind === "ok");
+    const { seen } = read.value.proposal;
+    assert.equal((await marco.confirm(id, { seen })).kind, "ok");
+    assert.equal((await marco.undo(id)).kind, "ok");
+  };
+  const waits = async (id: string) => {
+    const { status, pending } = await stored(id);
+    assert.deepEqual([status, pending], ["waiting", null]);
+  };
+  /** The form's own Reject, above the card's. */
+  const sendReject = (page: { drawn: Drawn }) => {
+    const both = pressable(page.drawn).filter(
+      (p) => p.props.label === "Reject",
+    );
+    assert.equal(both.length, 2);
+    onPhone(() => tap(both[1] as (typeof both)[number]));
+  };
+  const rejects = (page: { paths: string[] }) =>
+    page.paths.filter((p) => p.endsWith("/reject")).length;
+
+  for (const kind of ["comment", "comment_edit"])
+    for (const synced of [false, true])
+      it(`keeps an Undo of a ${kind} made while Reject was open${synced ? ", though the card behind it is fresh" : ""}`, async () => {
+        const made = await edit(5 * MINUTE, kind);
+        const page = await phone(made);
+        await page.show();
+        page.press("Reject");
+        await page.show();
+        // Twice over: the reason stays, and each new form is a new choice.
+        for (const words of ["Wrong words", "Still wrong"]) {
+          write(fieldNamed(page.drawn, REASON), words);
+          await confirmedAndUndone(made.id);
+          if (synced) await page.synced();
+          await page.show();
+          const before = rejects(page);
+          sendReject(page);
+          has(await page.show(), "[Confirm]");
+          await waits(made.id);
+          assert.equal(rejects(page), before + 1, "nothing was sent again");
+          assert.deepEqual(page.told, []);
+          page.press("Reject");
+          await page.show();
+          assert.equal(fieldNamed(page.drawn, REASON).props.value, words);
+        }
+        sendReject(page);
+        await page.show();
+        assert.equal((await stored(made.id)).pending, "reject");
+        humSkew = 6 * MINUTE;
+        await finalizeDue();
+        assert.equal((await stored(made.id)).status, "rejected");
+      });
+
+  it("starts Reject empty after its own Undo, and takes the next one", async () => {
+    const made = await edit(5 * MINUTE);
+    const page = await phone(made);
+    for (const round of [0, 1]) {
+      await page.show();
+      page.press("Reject");
+      await page.show();
+      assert.equal(fieldNamed(page.drawn, REASON).props.value, "");
+      write(fieldNamed(page.drawn, REASON), "Wrong words");
+      await page.show();
+      sendReject(page);
+      await page.show();
+      assert.equal((await stored(made.id)).pending, "reject");
+      onPhone(() => page.told[round]?.action?.onPress());
+      has(await page.show(), "[Confirm]");
+      await waits(made.id);
+    }
+  });
+
+  it("sends a Hum from before the check only the reason", async () => {
+    const made = await edit(5 * MINUTE);
+    const page = await phone(made);
+    page.line.older = true;
+    await page.synced();
+    await page.show();
+    page.press("Reject");
+    await page.show();
+    write(fieldNamed(page.drawn, REASON), "Wrong words");
+    await page.show();
+    sendReject(page);
+    await page.show();
+    assert.deepEqual(page.bodies, [{ reason: "Wrong words" }]);
+    assert.equal((await stored(made.id)).pending, "reject");
+  });
+
+  it("rejects nothing on a card a newer Hum sent, once an older one answers", async () => {
+    const made = await edit(5 * MINUTE);
+    const page = await phone(made);
+    await page.show();
+    page.press("Reject");
+    await page.show();
+    write(fieldNamed(page.drawn, REASON), "Wrong words");
+    await page.show();
+    page.line.older = true;
+    sendReject(page);
+    await page.show();
+    await waits(made.id);
+    assert.deepEqual(page.bodies, [
+      { reason: "Wrong words", seen_decision: 0 },
+    ]);
+    // Its own card carries no version, so a new choice there sends none.
+    await page.synced();
+    await page.show();
+    page.press("Reject");
+    await page.show();
+    assert.equal(fieldNamed(page.drawn, REASON).props.value, "Wrong words");
+    sendReject(page);
+    await page.show();
+    assert.deepEqual(page.bodies.at(-1), { reason: "Wrong words" });
+    assert.equal((await stored(made.id)).pending, "reject");
+  });
+
+  it("ties a reject to the card it was opened on, though the connection dropped since", async () => {
+    const made = await edit(5 * MINUTE);
+    const page = await phone(made, "Tess", true);
+    await page.show();
+    page.press("Reject");
+    await page.show();
+    page.online(false);
+    await page.show();
+    await confirmedAndUndone(made.id);
+    page.online(true);
+    await page.synced();
+    await page.show();
+    write(fieldNamed(page.drawn, REASON), "Wrong words");
+    await page.show();
+    sendReject(page);
+    has(await page.show(), "[Confirm]");
+    assert.deepEqual(page.bodies, [
+      { reason: "Wrong words", seen_decision: 0 },
+    ]);
+    await waits(made.id);
+  });
+
+  it("carries no form, reason or version into another session", async () => {
+    const made = await edit(5 * MINUTE);
+    const page = await phone(made, "Tess", true);
+    await page.show();
+    page.press("Reject");
+    await page.show();
+    write(fieldNamed(page.drawn, REASON), "Wrong words");
+    page.line.older = true;
+    page.signIn("Marco");
+    await page.show();
+    has(await page.show(), "[Confirm]");
+    assert.throws(() => fieldNamed(page.drawn, REASON));
+    page.press("Reject");
+    await page.show();
+    assert.equal(fieldNamed(page.drawn, REASON).props.value, "");
+    write(fieldNamed(page.drawn, REASON), "Not this belt");
+    await page.show();
+    sendReject(page);
+    await page.show();
+    assert.deepEqual(page.bodies, [{ reason: "Not this belt" }]);
+    assert.equal((await stored(made.id)).decided_by, people.get("Marco")?.id);
   });
 
   it("asks no more, and keeps no Confirm, once the person can't read it", async () => {

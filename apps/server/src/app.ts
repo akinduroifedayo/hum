@@ -2911,7 +2911,7 @@ export function createApp({
       const result = await agentProposals.reject(
         req.personId,
         req.id,
-        body.reason,
+        body,
         agentReads(c),
       );
       return "error" in result ? proposalError(c, result) : c.json(result);

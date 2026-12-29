@@ -2,6 +2,7 @@ import {
   type AgentProposalView,
   isCreateProposal,
   type Priority,
+  rejectNeedsNewLook,
   UNDO_MS,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
@@ -240,15 +241,28 @@ export function CreatePreview({
     });
   };
 
-  const reject = (shown: AgentProposalView, reason: string) =>
-    void decide(
+  const reject = async (
+    shown: AgentProposalView,
+    reason: string,
+    seenDecision?: number,
+  ): Promise<boolean> => {
+    let again = false;
+    await decide(
       shown,
-      () => api.reject(shown.id, reason),
+      async () => {
+        const answer = await api.reject(shown.id, reason, seenDecision);
+        again =
+          answer.kind === "refused" &&
+          rejectNeedsNewLook(answer.error, seenDecision);
+        return answer;
+      },
       (decided) => {
         undoToast(shown, decided, decisionCopy.rejected(shown.agent.name));
         leave();
       },
     );
+    return again;
+  };
 
   if (!view)
     return failed ? (
@@ -290,7 +304,7 @@ export function CreatePreview({
         problem={problem}
         note={mergeNote(view, priorityOf)}
         onConfirm={(pick) => confirm(view, pick)}
-        onReject={(reason) => reject(view, reason)}
+        onReject={(reason, seen) => reject(view, reason, seen)}
       />
     </View>
   );

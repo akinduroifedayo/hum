@@ -69,9 +69,11 @@ export interface AgentProposalsApi {
     id: string,
     body: AgentProposalConfirm,
   ): Promise<ProposalsAnswer<AgentProposalDecision>>;
+  /** `seenDecision`: the `decision_version` on the card the form opened on, where Hum sent one. */
   reject(
     id: string,
     reason: string,
+    seenDecision?: number,
   ): Promise<ProposalsAnswer<AgentProposalDecision>>;
   undo(id: string): Promise<ProposalsAnswer<AgentProposalDecision>>;
   /** Holds the Undo open while the person touches it; Hum keeps it at most a while. */
@@ -177,10 +179,10 @@ export function agentProposalsApi(
       ),
     confirm: (id, body) =>
       call(proposal(id, "/confirm"), post(body), parseAgentProposalDecision),
-    reject: (id, reason) =>
+    reject: (id, reason, seen_decision) =>
       call(
         proposal(id, "/reject"),
-        post({ reason }),
+        post({ reason, seen_decision }),
         parseAgentProposalDecision,
       ),
     undo: (id) =>

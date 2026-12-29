@@ -455,7 +455,12 @@ describe("rejecting", () => {
       const sent: string[] = [];
       const show = open(
         { platform },
-        { onReject: (text: string) => sent.push(text) },
+        {
+          onReject: async (text: string) => {
+            sent.push(text);
+            return false;
+          },
+        },
       );
       const yes = platform === "ios" ? "Reject" : "Reject proposal";
       const no = platform === "ios" ? "Cancel" : "Keep proposal";

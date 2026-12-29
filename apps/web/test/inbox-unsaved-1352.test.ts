@@ -471,6 +471,122 @@ describe("an agent proposal Hum couldn't save", () => {
     assert.deepEqual(said(block.tree()), [null]);
   });
 
+  const commentAt = (decision_version?: number): AgentProposalView => ({
+    ...proposal,
+    kind: "comment",
+    rows: [
+      {
+        field: "comment",
+        base: null,
+        now: null,
+        proposed: { value: "Belt worn", names: [] },
+        changed_since: null,
+        saved: null,
+        outcome: null,
+      },
+    ],
+    comment: {
+      mentions: [],
+      now_mentions: null,
+      tells: [],
+      confirm_until: null,
+      ...(decision_version === undefined ? {} : { decision_version }),
+    },
+  });
+  const formReason = (dialog: Drawn) =>
+    reasonField(mount(dialog.type, dialog.props).tree()).props.value;
+
+  for (const [what, page] of [
+    ["the Agent proposals tab", "inbox"],
+    ["its record", "record"],
+  ] as const)
+    for (const [why, error, after] of [
+      ["it was confirmed and undone since", "proposal_changed", commentAt(4)],
+      ["an older Hum takes no version", "bad_request", commentAt()],
+    ] as const)
+      it(`on ${what}, has the person reject again on the card as it is once ${why} (#1525)`, async () => {
+        const { proposalsCopy } = await import(
+          "../src/agent-proposals-copy.ts"
+        );
+        let now = commentAt(0);
+        const asked: unknown[][] = [];
+        const api = {
+          queue: async () => ({
+            ok: true,
+            value: { proposals: [{ ...now, fields: ["comment"] }] },
+          }),
+          detail: async () => ({
+            ok: true,
+            value: { proposal: now, activity: [] },
+          }),
+          onRecord: async () => ({ ok: true, value: { proposals: [now] } }),
+          reject: async (...args: unknown[]) => {
+            asked.push(args);
+            if (asked.length > 1) return { ok: true, value: { proposal: now } };
+            now = after;
+            return { ok: false, error: { error, proposal: after } };
+          },
+          undo: never,
+          holdUndo: never,
+        };
+        const shared = {
+          api,
+          timeZone: "America/Chicago",
+          online: true,
+          notify: noop,
+          onCountsChanged: noop,
+        };
+        const mounted =
+          page === "inbox"
+            ? mount(AgentProposalsInbox as Drawn["type"], {
+                ...shared,
+                siteId: SITE,
+                siteName: "North plant",
+                layout: "wide",
+                segments: null,
+                onOpenRecord: noop,
+              })
+            : mount(RecordProposals as Drawn["type"], {
+                ...shared,
+                target: "work_order",
+                recordId: proposal.record?.id,
+                record: null,
+                code: "WO-1042",
+                options: null,
+                onChanged: noop,
+                onOpenSource: noop,
+              });
+        const drain = async () => {
+          for (let k = 0; k < 3; k += 1) {
+            mounted.tree();
+            await settle();
+          }
+        };
+        await drain();
+        const props = () => one(mounted.tree(), "ProposalBlock").props;
+        const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
+        const form = () => one(block.tree(), "RejectProposalDialog");
+        button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
+        // The card behind the open form can be newer than what the person read.
+        block.update({ ...props(), view: after });
+        assert.equal(await form().props.onReject("Wrong belt"), false);
+        await drain();
+        block.update(props());
+        assert.equal(formOpen(block.tree()), false);
+        assert.deepEqual(props().view, after);
+        assert.equal(asked.length, 1, "nothing is sent again on its own");
+
+        button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
+        assert.equal(formReason(form()), "Wrong belt");
+        assert.equal(await form().props.onReject("Wrong belt"), true);
+        const seen = (view: AgentProposalView) =>
+          view.comment?.decision_version;
+        assert.deepEqual(asked, [
+          [proposal.id, "Wrong belt", 0],
+          [proposal.id, "Wrong belt", seen(after)],
+        ]);
+      });
+
   const readAfter: [string, AgentProposalView | null][] = [
     [
       "and a new read says so",

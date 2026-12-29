@@ -46572,6 +46572,10 @@
        "null",
        "string"
       ]
+     },
+     "decision_version": {
+      "description": "The proposal's version when a decision was last made, taken back or returned; 0 before any. A reject may send it as `seen_decision`. A server that doesn't send it refuses that field.",
+      "type": "number"
      }
     },
     "required": [

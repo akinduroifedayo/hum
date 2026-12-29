@@ -567,6 +567,113 @@ describe("comments on work orders from a key (#1473)", () => {
     assert.equal((await versions(order.id)).length, 1);
   });
 
+  for (const kind of ["comment", "comment_edit"] as const) {
+    const waiting = async () => {
+      const order = await makeOrder("Belt slips");
+      const comment = await posted("Plant Copilot", order.id, "Belt slips");
+      const id = proposed(
+        kind === "comment"
+          ? await send("Plant Copilot", order.id, "Belt worn")
+          : await edit("Plant Copilot", order.id, comment, "Belt 2 slips"),
+      );
+      return { id, order, comment };
+    };
+    const versionOn = async (id: string) =>
+      (await view(id)).comment?.decision_version;
+    const reason = "Wrong belt";
+
+    it(`keeps an Undo when a reject of a ${kind} from before it arrives late (#1525)`, async () => {
+      const { id } = await waiting();
+      const stale: unknown[] = [await versionOn(id)];
+      assert.equal(stale[0], 0);
+      // Each choice taken back, a reject's too, leaves another card.
+      for (const what of ["confirm", "reject", "confirm"]) {
+        const { seen, comment } = await view(id);
+        const done = await decideAs(
+          id,
+          what,
+          what === "confirm"
+            ? { seen }
+            : { reason, seen_decision: comment?.decision_version },
+        );
+        assert.equal(done.status, 200, JSON.stringify(done.body));
+        await undone(id);
+        stale.push(await versionOn(id));
+      }
+      assert.equal(new Set(stale).size, 4);
+      const newest = stale.pop();
+      const back = await view(id);
+      for (const seen_decision of stale) {
+        const late = await decideAs(id, "reject", { reason, seen_decision });
+        assert.deepEqual(
+          [late.status, errorOf(late)],
+          [409, "proposal_changed"],
+        );
+        assert.deepEqual(objectOf(late.body).proposal, back);
+      }
+      assert.equal(await pastUndo(), 0);
+      assert.equal((await view(id)).state, "waiting");
+
+      const chosen = await decideAs(id, "reject", {
+        reason,
+        seen_decision: newest,
+      });
+      assert.equal(chosen.status, 200, JSON.stringify(chosen.body));
+      const during = await decideAs(id, "reject", { reason, seen_decision: 0 });
+      assert.equal(errorOf(during), "already_decided");
+      assert.equal(await pastUndo(), 1);
+      const { state, final, reject_reason } = await view(id);
+      assert.deepEqual(
+        [state, final, reject_reason],
+        ["rejected", true, reason],
+      );
+    });
+
+    it(`still takes a ${kind}'s reject with a reason alone, as sent before #1525`, async () => {
+      const { id } = await waiting();
+      await confirm(id);
+      await undone(id);
+      assert.equal((await decideAs(id, "reject", { reason })).status, 200);
+      assert.equal(await pastUndo(), 1);
+      assert.equal((await view(id)).state, "rejected");
+    });
+
+    it(`lets one of two people decide a ${kind} from the same card (#1525)`, async () => {
+      const { id } = await waiting();
+      const { seen } = await view(id);
+      const both = await Promise.all([
+        decideAs(id, "reject", { reason, seen_decision: 0 }),
+        decideAs(id, "confirm", { seen }, "Marco"),
+      ]);
+      assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+      const lost = both.find((r) => r.status === 409) as Answer;
+      assert.equal(errorOf(lost), "already_decided");
+      assert.equal(await pastUndo(), 1);
+    });
+  }
+
+  it("refuses a reject from before a confirm Hum sent back (#1525)", async () => {
+    const order = await makeOrder("Belt slips");
+    const id = proposed(await send("Plant Copilot", order.id, "Belt worn"));
+    await confirm(id);
+    const member = members.get("Tess") as string;
+    const roles = (list: Role[]) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site_member", member, { roles: list }),
+      );
+    await roles(["Viewer"]);
+    try {
+      await pastUndo();
+    } finally {
+      await roles(["Technician"]);
+    }
+    assert.equal((await view(id)).state, "waiting");
+    const reason = "Wrong belt";
+    const late = await decideAs(id, "reject", { reason, seen_decision: 0 });
+    assert.equal(errorOf(late), "proposal_changed");
+    assert.equal((await view(id)).state, "waiting");
+  });
+
   it("stays the program's when a person edits its words before confirming", async () => {
     const order = await makeOrder("Pump runs hot");
     const id = proposed(
