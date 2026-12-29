@@ -204,7 +204,7 @@ export type RuleAction =
 /** Whether a webhook sends now. `off` is after failures or since a restore. */
 export type RuleWebhookState = "on" | "paused" | "off";
 
-/** Why a rule's call to a webhook sends nothing. All but `restore` say it never did. */
+/** Why a rule's webhook call stopped, including calls with an unknown outcome. */
 export const ruleCallSkips = [
   "paused",
   "off",
@@ -217,6 +217,8 @@ export const ruleCallSkips = [
   "secret_unavailable",
   /** Its account or role changed while the call was being made. */
   "changed",
+  /** Automatic dispatch started here, but no answer was recorded before it stopped. */
+  "unconfirmed",
   /** It came from a package that doesn't say whether it had been sent, and this install won't send it. */
   "restore",
 ] as const;

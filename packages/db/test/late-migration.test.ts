@@ -38,6 +38,7 @@ const WEBHOOKS = "0183_webhooks.sql";
 const WEBHOOK_DELIVERY = "0194_webhook_delivery.sql";
 const WEBHOOK_ADMIN = "0196_webhook_admin.sql";
 const WEBHOOK_RESTORE = "0206_webhook_restore.sql";
+const WEBHOOK_DISPATCH = "0234_webhook_dispatch.sql";
 const ALSO_LATE: Record<string, string[]> = {
   "0182_import_person.sql": [
     WEBHOOKS,
@@ -45,6 +46,7 @@ const ALSO_LATE: Record<string, string[]> = {
     WEBHOOK_ADMIN,
     WEBHOOK_RESTORE,
     RULE_CALLS,
+    WEBHOOK_DISPATCH,
   ],
 };
 
@@ -149,6 +151,7 @@ const ORDERS = {
     WEBHOOK_ADMIN,
     WEBHOOK_RESTORE,
     RULE_CALLS,
+    WEBHOOK_DISPATCH,
   ],
   "main before the restore": [COMPLETION, UPLOAD, JOBS, LIST, RUNNER],
   "the restore from before approvals and imported people": [
@@ -163,6 +166,7 @@ const ORDERS = {
     REQUESTS,
     PEOPLE_BATCH,
     RULE_CALLS,
+    WEBHOOK_DISPATCH,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -181,6 +185,7 @@ const ORDERS = {
     "0217_import_refresh.sql",
     REFRESH_UNDO,
     RULE_CALLS,
+    WEBHOOK_DISPATCH,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -202,6 +207,7 @@ const ORDERS = {
     "0217_import_refresh.sql",
     REFRESH_UNDO,
     RULE_CALLS,
+    WEBHOOK_DISPATCH,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -240,6 +246,7 @@ const ORDERS = {
     REFRESH_UNDO,
     "0229_automation_rule_events.sql",
     RULE_CALLS,
+    WEBHOOK_DISPATCH,
   ],
 };
 

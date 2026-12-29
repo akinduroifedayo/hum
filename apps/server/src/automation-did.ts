@@ -44,7 +44,7 @@ const DID: Record<Kind, (did: Did, names: DidNames) => string> = {
   },
 };
 
-/** A call that wasn't made, or that a restore ended, as a sentence of its own. */
+/** A call that wasn't made, or whose outcome is unknown, as a sentence of its own. */
 const NOT_CALLED = {
   paused: "server.automationRules.notCalled.paused",
   off: "server.automationRules.notCalled.off",
@@ -54,6 +54,7 @@ const NOT_CALLED = {
   no_secret: "server.automationRules.notCalled.noSecret",
   secret_unavailable: "server.automationRules.notCalled.secretUnavailable",
   changed: "server.automationRules.notCalled.changed",
+  unconfirmed: "server.automationRules.callNotRetried",
   restore: "server.automationRules.callNotRetried",
 } as const satisfies Record<RuleCallSkip, string>;
 
@@ -67,7 +68,7 @@ function notCalledText({ webhook, skipped }: Did, names: DidNames): string {
   const name = names?.[String(webhook)];
   const why = ruleCallSkips.find((reason) => reason === skipped);
   if (name && why) return t(NOT_CALLED[why], { name });
-  return why === "restore"
+  return why === "restore" || why === "unconfirmed"
     ? t("server.automationRules.callNotRetried.unnamed")
     : t("server.automationRules.notCalled.unnamed");
 }
@@ -80,7 +81,7 @@ export function newlyDid(before: unknown, after: unknown): Did[] {
   );
 }
 
-/** A run's `did`, each thing said once, in the order the actions ran: what was done, and a sentence for each call that wasn't made or that a restore ended. It leaves out what came to nothing. */
+/** A run's `did`, each thing said once, in the order the actions ran: what was done, and a sentence for each call that wasn't made or whose outcome is unknown. It leaves out what came to nothing. */
 export function didParts(
   did: unknown,
   names: DidNames,

@@ -124,7 +124,7 @@ async function queueDeliveries(
           ) AS v(again,state,skipped,stopped_by,due_at)
           WHERE v.again = (NOT d.by_rule AND coalesce(d.skipped IN ('unsubscribed','changed'),false)))
         WHERE EXCLUDED.by_rule
-      RETURNING d.id,d.state,d.skipped,d.stopped_by,d.attempts`,
+      RETURNING d.id,d.state,d.skipped,d.stopped_by,d.attempts,d.dispatch_started_at`,
     [event, at, calledByRule],
   );
   return rows;
@@ -141,13 +141,15 @@ type Stopped = {
   state: string;
   skipped: string | null;
   stopped_by: string | null;
+  dispatch_started_at: Date | null;
   attempts: number;
 };
 
-/** Why a delivery was stopped before its first try, or null when it wasn't. */
+/** What a stopped delivery with no recorded try can tell its rule. */
 function notCalled(delivery: Stopped): RuleCallSkip | null {
   const { state, skipped, stopped_by, attempts } = delivery;
   if (attempts > 0 || (state !== "skipped" && state !== "failed")) return null;
+  if (delivery.dispatch_started_at) return "unconfirmed";
   if (state === "failed" || skipped === "off")
     return stopped_by === "paused" ? "paused" : "off";
   return ruleCallSkips.find((reason) => reason === skipped) ?? "changed";
@@ -217,7 +219,7 @@ function correctSomeRuns(pool: Pool): Promise<number> {
         here: boolean;
       }
     >(
-      `SELECT id,webhook_id,state,skipped,stopped_by,attempts,rule_runs,
+      `SELECT id,webhook_id,state,skipped,stopped_by,attempts,dispatch_started_at,rule_runs,
               EXISTS (SELECT FROM webhook_event s WHERE s.event_id=d.event_id
                         AND s.epoch=(SELECT id FROM sync_epoch)) AS here
        FROM webhook_delivery d
@@ -405,8 +407,11 @@ async function attempt(q: WebhookQueue, job: Job, resend?: Resend) {
   // Claimed afresh, or a slow projection leaves too little of the lease to send in.
   const now = q.now();
   const until = new Date(now.getTime() + LEASE_MS);
+  // A crash after this point can leave no try even if the receiver accepted.
+  // Mark subscriptions too: a rule can join the same delivery later.
   const current = await q.pool.query(
-    `UPDATE webhook_delivery d SET claimed_until=$5
+    `UPDATE webhook_delivery d SET claimed_until=$5,
+       dispatch_started_at=CASE WHEN $4 THEN dispatch_started_at ELSE $3 END
      WHERE d.id=$1 AND d.claim=$2 AND d.claimed_until > $3
        AND coalesce((SELECT s.epoch FROM webhook_event s WHERE s.event_id=d.event_id),d.test_epoch)=(SELECT id FROM sync_epoch)
        AND EXISTS(SELECT FROM webhook w WHERE w.id=d.webhook_id AND w.off_reason IS NULL AND w.deleted_at IS NULL)

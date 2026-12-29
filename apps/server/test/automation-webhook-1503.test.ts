@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, test } from "node:test";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { after, before, test, type TestContext } from "node:test";
 import {
   type ActorTx,
   createRecord,
@@ -15,6 +17,7 @@ import {
   type RuleCallSkip,
   roles,
 } from "@hum/session";
+import pg from "pg";
 import { createAuditService } from "../src/audit.ts";
 import {
   runAutomationRules,
@@ -420,6 +423,97 @@ test("a call stopped after the rule ran and before it was sent corrects the run,
   await stop(hook, "paused");
   await drain();
   assert.deepEqual((await didAt(at.site)).at(-1), called(hook));
+});
+
+async function loseDispatch(t: TestContext, hook: string) {
+  const received: string[] = [];
+  const receiver = createServer((request, response) => {
+    received.push(request.url ?? "");
+    response.writeHead(204).end();
+  });
+  receiver.listen(0, "127.0.0.1");
+  t.after(() => {
+    receiver.close();
+  });
+  await once(receiver, "listening");
+  const address = receiver.address();
+  assert.ok(address && typeof address !== "string");
+  const pool = new pg.Pool({ ...h.appPool.options });
+  t.after(async () => {
+    if (!pool.ending) await pool.end();
+  });
+  const jobs = await startWebhooks(
+    queue({
+      pool,
+      send: async ({ headers }) => {
+        const response = await fetch(
+          `http://127.0.0.1:${address.port}/${headers["webhook-id"]}`,
+          { method: "POST" },
+        );
+        // Lose the worker before it can persist the receiver's answer.
+        await pool.end();
+        return { outcome: "accepted", status: response.status };
+      },
+    }),
+  );
+  await assert.rejects(Promise.all(jobs), /pool.*end/i);
+  const [delivery] = await log(hook);
+  assert.ok(delivery);
+  assert.deepEqual(received, [`/${delivery.id}`]);
+  assert.equal(delivery.attempts, 0);
+  ahead += 2 * minute;
+  await stop(hook, "paused");
+  assert.deepEqual(await drain(), []);
+  assert.deepEqual(await drain(), []);
+  assert.equal((await log(hook))[0]?.attempts, 0);
+}
+
+test("a pause after a lost dispatch leaves the call unconfirmed, even with no recorded try", async (t) => {
+  const at = await plant();
+  const hook = await hooks.add(at.site, "Line board");
+  await as(h.admin, (tx) =>
+    createRecord(tx, "site_member", {
+      site_id: at.site,
+      person_id: technician,
+      roles: ["Technician"],
+    }),
+  );
+  await steps.addOn(planner, at.site, calling(hook));
+  const { event, order } = await raise(at);
+  await steps.deliver([event]);
+  await loseDispatch(t, hook);
+  assert.deepEqual(await didAt(at.site), [called(hook, "unconfirmed")]);
+
+  const audit = createAuditService({ pool: h.appPool });
+  const action = async (reader: string) => {
+    const page = await audit.page(reader, at.site, {
+      table: "work_order",
+      record: order,
+      source: "Automation rule",
+    });
+    if ("error" in page) assert.fail(page.error);
+    return page.entries[0]?.action;
+  };
+  assert.equal(
+    await action(planner),
+    "Hum couldn’t confirm the call to Line board. Hum won’t retry it automatically.",
+  );
+  assert.equal(
+    await action(technician),
+    "Hum couldn’t confirm a webhook call. Hum won’t retry it automatically.",
+  );
+});
+
+test("a rule joining a paused subscription after a lost dispatch sees the same uncertainty", async (t) => {
+  const at = await plant();
+  const hook = await hooks.add(at.site, "Line board", ["work_order_created"]);
+  await steps.addOn(planner, at.site, calling(hook));
+  const { event } = await raise(at);
+  await loseDispatch(t, hook);
+  await steps.deliver([event]);
+  assert.deepEqual(await didAt(at.site), [called(hook, "unconfirmed")]);
+  assert.deepEqual(await drain(), []);
+  assert.equal((await log(hook)).length, 1);
 });
 
 test("nothing is sent before a run commits, and a run that fails leaves no delivery", async (t) => {
