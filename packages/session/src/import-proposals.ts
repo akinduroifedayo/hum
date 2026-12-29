@@ -113,7 +113,10 @@ export interface ImportProposalOffer {
   by_hand: boolean;
 }
 
-/** Nothing was sent, and trying again won't change that. */
+/**
+ * Trying again won't help. Except `ai_off`, each says this request sent nothing,
+ * and nothing about an earlier one with the same id: that may have been sent.
+ */
 export const importByHandReasons = [
   "ai_off",
   /** Where it goes or what is sent is no longer what the person was shown. */

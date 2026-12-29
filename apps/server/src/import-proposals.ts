@@ -565,7 +565,11 @@ export function createImportProposals({
             return tryAgain("not_answered");
           await sleep(LOOK_MS);
         } else if (waited) return tryAgain("not_answered");
-        else holder = await claim(pool, id, digest);
+        else {
+          holder = await claim(pool, id, digest);
+          // Another copy got it first. Should that one fail, this doesn't send.
+          waited = !holder;
+        }
       }
 
       let ended = false;

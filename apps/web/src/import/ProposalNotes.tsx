@@ -53,7 +53,7 @@ export function SystemHint({ hint }: { hint: ImportSystemHint | null }) {
 
 /** One line about asking the AI, with `Try again` where asking again can help. */
 export function ProposalStatus({ proposals }: { proposals: Proposals }) {
-  const { state, provider, again } = proposals;
+  const { state, provider, again, mayHaveGone } = proposals;
   if (!state || state.is === "answered") return null;
   if (state.is === "waiting")
     return (
@@ -61,13 +61,16 @@ export function ProposalStatus({ proposals }: { proposals: Proposals }) {
         {t("web.import.ai.waiting", { provider })}
       </p>
     );
+  const stopped = mayHaveGone
+    ? t("web.import.ai.downTitle")
+    : t("web.import.ai.changedTitle");
   const [title, body] =
     state.is === "file"
-      ? [t("web.import.ai.changedTitle"), importFileProblem(state.problem)]
+      ? [stopped, importFileProblem(state.problem)]
       : state.is === "off"
         ? [t("web.import.ai.offTitle"), t("web.import.ai.offBody")]
         : state.is === "changed"
-          ? [t("web.import.ai.changedTitle"), t("web.import.ai.changedBody")]
+          ? [stopped, t("web.import.ai.changedBody")]
           : state.is === "misfit"
             ? [
                 t("web.import.ai.misfitTitle"),
@@ -79,12 +82,15 @@ export function ProposalStatus({ proposals }: { proposals: Proposals }) {
                   t("web.import.ai.downBody", { provider }),
                 ]
               : [
-                  t("web.import.ai.changedTitle"),
-                  state.is === "nothing"
-                    ? t("web.import.ai.nothingBody", { provider })
-                    : state.is === "saved"
-                      ? t("web.import.ai.savedBody", { provider })
-                      : t("web.import.ai.preparedBody", { provider }),
+                  stopped,
+                  // The others say Hum didn't ask.
+                  mayHaveGone
+                    ? t("web.import.ai.offBody")
+                    : state.is === "nothing"
+                      ? t("web.import.ai.nothingBody", { provider })
+                      : state.is === "saved"
+                        ? t("web.import.ai.savedBody", { provider })
+                        : t("web.import.ai.preparedBody", { provider }),
                 ];
   return (
     <ImportNote

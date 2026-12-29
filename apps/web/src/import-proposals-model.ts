@@ -13,6 +13,7 @@ import {
   type ImportUpload,
   importKinds,
 } from "@hum/session";
+import type { ImportApi } from "./import-api.ts";
 import {
   type ColumnChoice,
   chooseColumn,
@@ -57,6 +58,24 @@ export function matchingDown(view: AiSettingsView): string | null {
 
 export const sameDisclosure = (a: Disclosure, b: Disclosure | null) =>
   a.id === b?.id && a.provider === b.provider && a.sends === b.sends;
+
+/** Whether Hum's answer says this request stopped before it was sent to the AI. */
+export const stoppedInHum = (
+  result: Awaited<ReturnType<ImportApi["propose"]>>,
+) =>
+  result.ok
+    ? STOPPED_IN_HUM.has(result.value.why)
+    : ["file", "matches_taken", "bad_request", "id_taken"].includes(
+        result.error.error,
+      );
+// Not `ai_off`: matching can go off after the send too.
+const STOPPED_IN_HUM: ReadonlySet<ImportProposalsRead["why"]> = new Set([
+  "changed",
+  "nothing_to_send",
+  "too_large",
+  "malformed",
+  "unavailable",
+]);
 
 /** Every sheet Hum read of each file, those that can't be imported too. */
 export type Sheets = ReadonlyMap<ImportUpload, readonly (string | null)[]>;
