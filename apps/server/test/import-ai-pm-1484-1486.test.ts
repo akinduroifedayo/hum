@@ -13,6 +13,7 @@ import {
 } from "@hum/session";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import type { StoredFile, StoredSheet } from "../src/import-decisions.ts";
+import { scheduleInputs } from "../src/import-pm-proposals.ts";
 import { asked, csv, startImportAi, workbook } from "./import-ai-harness.ts";
 import { takingSuggestions } from "./import-answers.ts";
 
@@ -92,6 +93,59 @@ const reply = {
     proposal("f1s1c7", "part.unit_cost"),
   ],
 };
+
+const manual = (header: string) =>
+  scheduleInputs({
+    header_row: 1,
+    headers: [header],
+    rows: [{ row: 2, cells: ["filled"] }],
+  }) === null;
+
+for (const [heading, conflict] of [
+  ["Cadence", true],
+  ["Meter Unit", true],
+  ["Interval", true],
+  ["Frequency", false],
+  ["UOM", true],
+  ["Unit Cost", false],
+  ["Unit Price", false],
+  ["Stock Unit", false],
+  ["Estimated Hours", false],
+] as const) {
+  it(`keeps every ASCII case of ${heading} consistent`, () => {
+    const count = 2 ** heading.replaceAll(" ", "").length;
+    for (let mask = 0; mask < count; mask++) {
+      let bit = 0;
+      const variant = heading.replace(/[a-z]/gi, (letter) =>
+        mask & (1 << bit++) ? letter.toUpperCase() : letter.toLowerCase(),
+      );
+      assert.equal(manual(variant), conflict, variant);
+    }
+  });
+}
+
+it("keeps camel boundaries and local punctuation without matching inside ordinary words", () => {
+  for (const header of [
+    "MeterUnit",
+    "PMCadence",
+    "repeatEvery",
+    "Meter+UNit",
+    "CAdence#2",
+    "Meter/UoM",
+  ])
+    assert.ok(manual(header), header);
+  for (const header of [
+    "UnitCost",
+    "unitPrice",
+    "StockUnit",
+    "EstimatedHours",
+    "UNit+Cost",
+    "Community",
+    "Opportunity",
+    "Holiday",
+  ])
+    assert.ok(!manual(header), header);
+});
 
 describe("meters and PMs beside import proposals (#1484, #1486)", () => {
   let t: Awaited<ReturnType<typeof startImportAi>>;
@@ -268,6 +322,63 @@ describe("meters and PMs beside import proposals (#1484, #1486)", () => {
     };
   }
 
+  for (const heading of ["CAdence", "Meter UNit"]) {
+    it(`withholds late ${heading} conflicts from fresh replies, saved replies and audit`, async () => {
+      await send([hoursMeter()]);
+      const plans = csv(
+        "mixed.csv",
+        [
+          `Title,Asset,Interval days,Meter,Meter interval,${heading}`,
+          ...Array.from({ length: 20 }, (_, i) => `Service ${i},Quartz,7,,,`),
+          `Service 20,Quartz,7,Runtime,60,${heading === "CAdence" ? "Monthly" : "minutes"}`,
+        ].join("\r\n"),
+      );
+      t.reply({ proposals: [] });
+      const files = [await asked(plans)];
+      const { body } = await t.ask(site, files);
+      assert.equal(
+        (await stored(body.proposals)).files[0].sheets[0].schedule,
+        undefined,
+      );
+      const id = await legacy(body.proposals, (sheet) => {
+        sheet.schedule_checked = true;
+        sheet.schedule = {
+          0: "pm.title",
+          1: "pm.asset",
+          2: "pm.interval_days",
+          3: "pm.meter",
+          4: "pm.meter_interval",
+        };
+      });
+      const replay = await t.ask(site, files, id);
+      const mapping: ImportMapping = {
+        kind: "pm",
+        columns: [
+          "title",
+          "asset",
+          "interval_days",
+          "meter",
+          "meter_interval",
+          null,
+        ],
+        identify: null,
+      };
+      const report = await send([{ ...plans, sources: [source([mapping])] }], {
+        proposals: id,
+      });
+      assert.equal(report.counts.new, 21, JSON.stringify(report.outcomes));
+      assert.equal(t.requests.length, 1);
+      for (const answer of [body, replay.body]) {
+        const sheet = answer.files[0].sheets[0] as ImportProposalSheet;
+        assert.deepEqual(sheet.kinds, { group: "cant_place" });
+        assert.ok(
+          sheet.columns.every((c) => c.proposal?.group !== "needs_a_look"),
+        );
+      }
+      assert.deepEqual(await trail(), []);
+    });
+  }
+
   it("rechecks conflicting meter units on replay and never credits the manual import", async () => {
     await send([hoursMeter()]);
     t.reply({ proposals: [] });
@@ -389,9 +500,14 @@ describe("meters and PMs beside import proposals (#1484, #1486)", () => {
   it("does not record a conflicting legacy schedule when its file is omitted", async () => {
     const places = csv("places.csv", "Name\r\nBay 3\r\n");
     t.reply({ proposals: [] });
-    const files = [await asked(calendar), await asked(places)];
+    const mixed = csv(
+      "mixed.csv",
+      "Title,Asset,Interval days,CAdence\r\nService,Quartz,7,Monthly\r\n",
+    );
+    const files = [await asked(mixed), await asked(places)];
     const { body } = await t.ask(site, files);
     const id = await legacy(body.proposals, (sheet) => {
+      sheet.schedule_checked = true;
       sheet.schedule = { 0: "pm.title", 1: "pm.asset", 2: "pm.interval_days" };
     });
     const replay = await t.ask(site, files, id);

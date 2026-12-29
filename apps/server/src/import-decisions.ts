@@ -63,8 +63,8 @@ export interface StoredSheet {
   kinds: StoredProposal<ImportAiKind> | null;
   /** Local field positions only, separate from the provider's answer. */
   schedule?: ScheduleColumns;
-  /** Only these schedules can be audited without the file to check again. */
-  schedule_checked?: true;
+  /** Older sets checked only the split spelling. Without the file we need both. */
+  schedule_checked?: true | "both_spellings";
   /** The kinds a person confirmed before Hum asked. An older answer doesn't say. */
   confirmed?: readonly ImportAiKind[];
   split: StoredSplit | null;
@@ -408,7 +408,7 @@ function withSchedule(
     !schedule ||
     asked.confirmed?.length ||
     asked.split ||
-    (!table && !asked.schedule_checked) ||
+    (!table && asked.schedule_checked !== "both_spellings") ||
     (table && !isDeepStrictEqual(schedule, scheduleColumns(table, asked)))
   )
     return visible;
