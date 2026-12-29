@@ -114,6 +114,7 @@ async function load(
 }
 type Db = Awaited<ReturnType<typeof database>>;
 /** What an import from before the last restore says of its undo. */
+const TYPES = "0234_import_ai_values_types_parents.sql";
 const RESTORED = { state: "unavailable", before_restore: true } as const;
 async function copy(t: TestContext, h: Db, path: string) {
   const app = await copyDatabase(t, h, path);
@@ -1124,7 +1125,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   assert.equal(kept.length, 5);
   const both = join(dir, "both.zip");
   const newer = await exported(source.app, admin, both);
-  // As a Hum from before 0231 packed it: a set with no asset types.
+  // As a Hum from before 0234 packed it: a set with no asset types.
   const path0230 = await editArchive(
     await readArchive(both),
     await mkdtemp(join(tmpdir(), "hum-before-types-")),
@@ -1149,7 +1150,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
       rewrite("import_proposal_decision", (row) =>
         row.about === "kinds" ? row : null,
       );
-      m.hum.migrations = m.hum.migrations.filter((name) => name < "0231_");
+      m.hum.migrations = m.hum.migrations.filter((name) => name !== TYPES);
     },
   );
   const without = await checkRestore(path0230, server, limits);

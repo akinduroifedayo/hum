@@ -497,7 +497,7 @@ for (const [name, late] of [
   ],
   [
     "AI proposals land after PM imports (#1486, #1484)",
-    ["0230_import_proposals.sql", "0231_import_ai_values_types_parents.sql"],
+    ["0230_import_proposals.sql", "0234_import_ai_values_types_parents.sql"],
   ],
 ] as const)
   test(`${name}, and both end as a fresh install`, async (t) => {
@@ -588,11 +588,11 @@ for (const [name, late] of [
     assert.deepEqual(await migrate(pool), []);
   });
 
-test("0231 keeps the decisions there are, and takes a value, a type rule and a hierarchy, each in its own shape (#1495)", async (t) => {
+test("0234 keeps the decisions there are, and takes a value, a type rule and a hierarchy, each in its own shape (#1495)", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const file of fs.readdirSync(migrationsDir))
-    if (file < "0231_")
+    if (file !== "0234_import_ai_values_types_parents.sql")
       fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
   const { pool, close } = await freshDatabase(dir);
   t.after(close);
