@@ -48,7 +48,7 @@ import {
   releaseAttachments,
   withAttachments,
 } from "./import-attachment-stage.ts";
-import type { ImportDecision } from "./import-decisions.ts";
+import { type ImportDecision, readProposalFiles } from "./import-decisions.ts";
 import {
   editsSince,
   historyAt,
@@ -1209,7 +1209,10 @@ export function createImportsService({
     async run(personId, siteId, body) {
       const file = await readRequest(body, true);
       if ("error" in file) return file;
-      const { id, digest, save, proposals } = body as Record<string, unknown>;
+      const { id, digest, save, proposals, proposal_files } = body as Record<
+        string,
+        unknown
+      >;
       if (
         typeof id !== "string" ||
         !UUID.test(id) ||
@@ -1217,6 +1220,12 @@ export function createImportsService({
         (proposals !== undefined &&
           (typeof proposals !== "string" || !UUID.test(proposals)))
       )
+        return { error: "bad_request" };
+      const places =
+        proposal_files === undefined
+          ? undefined
+          : readProposalFiles(proposal_files, file.hashes.length);
+      if (places === null || (places && proposals === undefined))
         return { error: "bad_request" };
       const saves = readSaves(save, file.sources ?? []);
       if (!saves) return { error: "bad_request" };
@@ -1249,7 +1258,13 @@ export function createImportsService({
 
             let decisions: ImportDecision[] | null = null;
             if (proposals !== undefined) {
-              decisions = await decisionsFor(tx, siteId, proposals, file);
+              decisions = await decisionsFor(
+                tx,
+                siteId,
+                proposals,
+                file,
+                places,
+              );
               if (!decisions) return { error: "proposals_mismatch" };
             }
             const { mentions } = readPeople(file.files);

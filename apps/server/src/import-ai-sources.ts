@@ -129,7 +129,8 @@ const fitsMapping = (
   mappings.every((mapping) => readImportMapping(mapping, width)) &&
   (!split || readImportSplit(split, width) !== null);
 
-function tableOf(
+/** A sheet as the screen and the audit read it, under one heading row. */
+export function tableOf(
   source: ImportSource,
   headerRow: number | null,
 ): ImportTable | ImportFileProblem {

@@ -10,11 +10,12 @@ import {
   covers,
   type Disclosure,
   disclosureOf,
-  fitsImport,
   matchingDown,
   openProposals,
   type ProposalSet,
+  type RecordAs,
   type Rejected,
+  recordOf,
   type Sheets,
   sameAsk,
   sameDisclosure,
@@ -59,8 +60,7 @@ export interface Proposals {
   mayHaveGone: boolean;
   rejected: Rejected;
   setRejected: (rejected: Rejected) => void;
-  /** What the import sends, so the audit trail can say what became of each proposal. */
-  recordAs: string | null;
+  recordAs: RecordAs | null;
   /** Proposals were shown, and no set fits these files to record them by. */
   unrecorded: boolean;
   /** Null when asking again isn't offered. */
@@ -248,8 +248,7 @@ export function useProposals({
           },
     );
   };
-  const recordAs =
-    shown && set && fitsImport(set.asked, drafts) ? set.asked.id : null;
+  const recordAs = shown && set ? recordOf(set, drafts) : null;
   return {
     provider: gate?.disclosed.provider ?? "",
     sends: gate?.disclosed.sends ?? "",

@@ -151,6 +151,27 @@ export interface ProposalSet {
   read: ImportProposalsRead;
 }
 
+/** What an import sends, so the audit trail can say what became of each proposal. */
+export interface RecordAs {
+  proposals: string;
+  /** The answer's own id for each file the import sends, in the order `requestOf` does. */
+  proposal_files: string[];
+}
+
+/** Null when the server wouldn't take the set with these files. */
+export function recordOf(
+  { asked, read }: ProposalSet,
+  drafts: readonly Draft[],
+): RecordAs | null {
+  if (!fitsImport(asked, drafts)) return null;
+  const ids = [...new Set(drafts.map((d) => d.upload))].map(
+    (upload) => read.files[asked.uploads.indexOf(upload)]?.id,
+  );
+  return ids.every((id) => id !== undefined)
+    ? { proposals: asked.id, proposal_files: ids }
+    : null;
+}
+
 function answerFor(set: ProposalSet | null, draft: Draft) {
   const source = set && sourceIn(set.asked, draft);
   if (!source || source.header_row !== draft.table?.header_row) return null;
