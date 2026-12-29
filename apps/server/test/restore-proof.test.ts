@@ -413,6 +413,8 @@ describe("an invented plant, exported and restored", () => {
     ]);
 
     for (const lost of [
+      "import_batch_refresh.kind=part",
+      "import_batch_missing.kind=part",
       "mail_delivery.failure_reason=interrupted",
       "agent_proposal.closed_as=not_saved",
     ])
@@ -482,17 +484,41 @@ describe("an invented plant, exported and restored", () => {
       const list = async (sql: string) =>
         (await pool.query({ text: sql, values: [FOUNDRY], rowMode: "array" }))
           .rows;
-      // Two parts of one name, each with its own stock and cost.
+      // The two pins of one name and both identified spares keep their opening stock.
       assert.deepEqual(
         await list(
-          `SELECT p.name, b.on_hand::float, c.average_cost::float, c.stock_value::float
+          `SELECT p.name, b.on_hand::float, c.average_cost::float, c.stock_value::float,
+             o.quantity = b.on_hand AND o.unit_cost = c.average_cost AND o.total_value = c.stock_value
            FROM part p JOIN part_bin b ON b.part_id = p.id JOIN site s ON s.id = b.site_id
            JOIN part_site_cost c ON c.part_id = p.id AND c.site_id = s.id
+           LEFT JOIN part_opening_balance o ON o.part_id = p.id AND o.part_bin_id = b.id
            WHERE s.name = $1 ORDER BY 2 DESC`,
         ),
         [
-          ["SN Clapper pin", 8, 2.5, 20],
-          ["SN Clapper pin", 3, 4, 12],
+          ["SN Clapper pin", 8, 2.5, 20, true],
+          ["SN Long guide pin", 6, 3, 18, true],
+          ["SN Clapper pin", 3, 4, 12, true],
+          ["SN Guide bush", 2, 7, 14, true],
+        ],
+      );
+      // Both receipts belong to the same refresh and point to the original parts.
+      assert.deepEqual(
+        await list(
+          `SELECT p.name, r.before, m.source_id, m.name, m.hidden, omitted.name
+           FROM import_batch_refresh r JOIN import_batch_missing m USING (batch_id)
+           JOIN site s ON s.id = r.site_id JOIN part p ON p.id = r.record_id
+           JOIN part omitted ON omitted.id = m.record_id
+           WHERE s.name = $1 AND r.kind = 'part' AND m.kind = 'part'`,
+        ),
+        [
+          [
+            "SN Long guide pin",
+            { name: "SN Guide pin" },
+            "S2",
+            "SN Guide bush",
+            false,
+            "SN Guide bush",
+          ],
         ],
       );
       // Everyone imported, their rate, and whether an undo took them away.
@@ -693,7 +719,7 @@ describe("an invented plant, exported and restored", () => {
     // Only the newest one still in Hum can be undone. In order: two single
     // files, one of them undone, a file and its refresh, then a set that was
     // undone, a set and its refresh. Then the foundry's: stock, parts, two of
-    // people, places and their refresh, and one more that was undone.
+    // people, places and their refresh, one undone, then spares and their refresh.
     const states = before.map((plan) => plan?.state);
     assert.deepEqual(states, [
       "later",
@@ -708,8 +734,10 @@ describe("an invented plant, exported and restored", () => {
       "later",
       "undone",
       "later",
-      "ready",
+      "later",
       "undone",
+      "later",
+      "ready",
     ]);
     assert.deepEqual(
       restored.map((plan) => [

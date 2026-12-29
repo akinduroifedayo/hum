@@ -306,6 +306,50 @@ export async function seedSince(h: SyncHarness): Promise<void> {
       },
     );
     await undo(spare.id);
+
+    // Only the name changes. The later file omits the bush and quotes
+    // different stock and cost for the pin, both already on the shelf.
+    const spares = (rows: string, continues: string | null) =>
+      load(
+        file(
+          "sn-spares.csv",
+          `No,Spare,Unit,Quantity,Cost\n${rows}`,
+          [
+            {
+              kind: "part",
+              columns: [null, "name", "stock_unit", "quantity", "unit_cost"],
+              identify: 0,
+            },
+          ],
+          {
+            continues,
+            ...(continues && { continues_file: "sn-spares.csv" }),
+            bins: [{ storeroom: "", bin: "", target: { id: bin } }],
+          },
+        ),
+      );
+    const opening = await spares(
+      "S1,SN Guide pin,each,6,3\nS2,SN Guide bush,each,2,7\n",
+      null,
+    );
+    assert.deepEqual(
+      opening.outcomes.map((row) => row.result),
+      ["new", "new"],
+    );
+    const [pin, bush] = opening.outcomes.map((row) => row.record_id);
+    assert.ok(pin && bush && pin !== bush);
+    const refreshed = await spares(
+      "S1,SN Long guide pin,each,60,9\n",
+      opening.id,
+    );
+    assert.deepEqual(
+      refreshed.outcomes.map(({ result, record_id }) => [result, record_id]),
+      [["refreshed", pin]],
+    );
+    assert.deepEqual(
+      refreshed.missing.map(({ id }) => id),
+      [bush],
+    );
   }
 
   /** Work orders whose approval is in each state, for each reason one ends. */
