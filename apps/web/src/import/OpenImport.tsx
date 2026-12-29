@@ -35,6 +35,11 @@ import { Modal, Primary } from "../asset-types/TypeDialogs.tsx";
 import type { AssetTypesApi } from "../asset-types-api.ts";
 import type { ImportApi, ImportResultOf } from "../import-api.ts";
 import {
+  type AnswerTarget,
+  type AskedReview,
+  reviewOf,
+} from "../import-ask-model.ts";
+import {
   assetMatch,
   parentsByHand,
   parentsHold,
@@ -133,6 +138,7 @@ import {
   readSplit,
   rejectionFor,
   rejectionOf,
+  type Sheets,
   sheetFor,
   systemFor,
   typeAsks,
@@ -291,6 +297,7 @@ export function OpenImport({
   onAnother,
   onLost,
   onSetChanged,
+  onReview,
 }: {
   /** Null unless this page said what it sends to the AI before the files were chosen. */
   gate?: ProposalGate | null;
@@ -318,6 +325,12 @@ export function OpenImport({
   onLost: (error: string) => void;
   /** Someone else changed a saved set, or deleted it. */
   onSetChanged: (id: string, set: SavedMatches | null) => void;
+  /** Where Ask Hum is offered: what it is asked about, and the way back from its links. */
+  onReview?: {
+    sheets: Sheets;
+    show: (review: AskedReview | null) => void;
+    follow: RefObject<((target: AnswerTarget) => void) | null>;
+  };
 }) {
   const [drafts, setDrafts] = useState(() =>
     open.items.map((item) => draftOf(item, undefined, sets)),
@@ -835,6 +848,64 @@ export function OpenImport({
     proposals.setRejected(new Set(rejected).add(rejectionOf(d, kind, index)));
     answerProposal(t("web.import.ai.saidRejected", { column }), at);
   };
+  /** A question about a file's assets, as the list of what is left names it. */
+  const furtherName = (d: Draft, target: string) => {
+    if (target === "parents") return t("web.import.assets.title");
+    const rule = typeAsks(proposed, d, rejected).find(
+      ({ contains }) => typeTarget(contains) === target,
+    );
+    return rule
+      ? proposalCopy.rule(rule.contains, rule.type.name)
+      : t("web.import.assets.types");
+  };
+  const needed =
+    current?.state === "needed" ? sourceAsk(drafts, current.files) : null;
+  const ids =
+    current?.state === "refused" ? idsAsk(drafts, current.refusal) : null;
+  /** One question as the list of what is left names it. */
+  const questionName = ({
+    d,
+    kind,
+    target,
+    values,
+  }: (typeof questions)[number]) => [
+    d.source.name,
+    t(`web.import.kind.${kind}`),
+    target === "identify"
+      ? t(`web.import.identify.${kind as NumberedKind}`)
+      : target === "bin"
+        ? t("web.import.binQuestion")
+        : target === "unit"
+          ? t("web.import.unitQuestion")
+          : target === "people"
+            ? words.confirmValues("person", newPeople(preview?.outcomes ?? []))
+            : target === "meter_kind"
+              ? t("web.import.meterKindQuestion")
+              : typeof target === "number"
+                ? words.columnName(d.table?.headers ?? [], target)
+                : furtherName(d, target),
+    ...(values ? [words.valueCount(values)] : []),
+  ];
+  const followed = useRef((_target: AnswerTarget) => {});
+  if (onReview) onReview.follow.current = (target) => followed.current(target);
+  const reviewed = onReview
+    ? reviewOf({
+        drafts,
+        sheets: onReview.sheets,
+        questions,
+        nameOf: (question) => questionName(question).join(" · "),
+        sources: {
+          source: needed?.draft.source.name,
+          same_ids: ids?.draft.source.name,
+        },
+        set: mapping && { ...mapping, ...(attachments && { attachments }) },
+        preview,
+      })
+    : null;
+  const toReview = useEffectEvent(() => onReview?.show(reviewed));
+  useEffect(() => toReview(), [reviewed?.key]);
+  // A question about files waits for the choice in front of it.
+  followed.current = () => heading.current?.focus();
   if (!matching || !draft || !table) {
     if (!draft) return null;
     const source = draft.source;
@@ -1053,16 +1124,6 @@ export function OpenImport({
     typeof target === "number"
       ? valueAsk(proposed, d, kind, target, rejected) !== null
       : target === "parents" || target.toString().startsWith("type:");
-  /** A question about a file's assets, as the list of what is left names it. */
-  const furtherName = (d: Draft, target: string) => {
-    if (target === "parents") return t("web.import.assets.title");
-    const rule = typeAsks(proposed, d, rejected).find(
-      ({ contains }) => typeTarget(contains) === target,
-    );
-    return rule
-      ? proposalCopy.rule(rule.contains, rule.type.name)
-      : t("web.import.assets.types");
-  };
   const proposalAsks = questions.filter((q) => askAt(q) || proposesMore(q));
   const groupAt = (question: (typeof questions)[number]): ProposalGroup => {
     const ask = askAt(question);
@@ -1075,10 +1136,6 @@ export function OpenImport({
   const decideFirst = () => {
     if (questions[0]) decide(questions[0]);
   };
-  const needed =
-    current?.state === "needed" ? sourceAsk(drafts, current.files) : null;
-  const ids =
-    current?.state === "refused" ? idsAsk(drafts, current.refusal) : null;
   const wrong =
     current?.state === "refused" ? wrongSource(drafts, current.refusal) : null;
   /** What a file could be changed to, once Hum has said or been told where it is from. */
@@ -1125,6 +1182,24 @@ export function OpenImport({
                 },
               }
             : null;
+  followed.current = (target) => {
+    if (target.to === "decision") {
+      const question = target.at === null ? null : questions[target.at];
+      if (question) decide(question);
+      else if (sourceButton) sourceButton.onClick();
+      else heading.current?.focus();
+      return;
+    }
+    const { kind: k, result, source } = target;
+    const held = choices.find(
+      (c) => c.m.kind === k && c.d.source.name === source,
+    );
+    if (held) {
+      selectSource(held.d, held.m.kind, result);
+      if (narrow) focusNext.current = "records";
+    } else if (k) showKind(k, result);
+    else setTab("whole");
+  };
   const answered = (next: Draft[]) => {
     setDrafts(next);
     setPanel(null);
@@ -2858,25 +2933,7 @@ export function OpenImport({
                   group: groupAt({ d, kind, target, values }),
                 }),
                 name: [
-                  d.source.name,
-                  t(`web.import.kind.${kind}`),
-                  target === "identify"
-                    ? t(`web.import.identify.${kind as NumberedKind}`)
-                    : target === "bin"
-                      ? t("web.import.binQuestion")
-                      : target === "unit"
-                        ? t("web.import.unitQuestion")
-                        : target === "people"
-                          ? words.confirmValues(
-                              "person",
-                              newPeople(preview?.outcomes ?? []),
-                            )
-                          : target === "meter_kind"
-                            ? t("web.import.meterKindQuestion")
-                            : typeof target === "number"
-                              ? words.columnName(d.table?.headers ?? [], target)
-                              : furtherName(d, target),
-                  ...(values ? [words.valueCount(values)] : []),
+                  ...questionName({ d, kind, target, values }),
                   ...(proposalAsks.length > 0
                     ? [
                         proposalCopy.records(

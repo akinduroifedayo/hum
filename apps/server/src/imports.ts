@@ -41,6 +41,7 @@ import {
 } from "./access.ts";
 import type { AiReceiptGateway } from "./ai.ts";
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
+import { createImportAsk, type ImportAskService } from "./import-ask.ts";
 import { importAssetTypes } from "./import-asset-types.ts";
 import { bindAttachments } from "./import-attachment-bind.ts";
 import {
@@ -143,6 +144,10 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 export interface ImportsService {
   read: typeof readSources;
   propose: ImportProposalsService["ask"];
+  /** Ask Hum on files not imported yet. */
+  ask: ImportAskService["ask"];
+  /** Ask Hum's summary of an import that ran. */
+  summarise: ImportAskService["summarise"];
   matches(site: string): ReturnType<typeof savedMatches>;
   editMatches(
     actor: string,
@@ -1388,7 +1393,18 @@ export function createImportsService({
   limitMs?: number;
   now?: () => number;
 }): ImportsService {
-  return {
+  const asks = createImportAsk({
+    pool,
+    gateway,
+    imports: {
+      preview: (...of) => service.preview(...of),
+      report: (...of) => service.report(...of),
+    },
+    ...(limitMs && { limitMs }),
+  });
+  const service: ImportsService = {
+    ask: asks.ask,
+    summarise: asks.summarise,
     read: readSources,
     propose: createImportProposals({
       pool,
@@ -1712,4 +1728,5 @@ export function createImportsService({
       }
     },
   };
+  return service;
 }

@@ -1,0 +1,502 @@
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import type {
+  AiSettingsView,
+  ImportAskRead,
+  ImportFact,
+  ImportOutcome,
+  ImportPreview,
+  ImportReport,
+  ImportResult,
+} from "@hum/session";
+import { createImportApi, type ImportApi } from "../src/import-api.ts";
+import {
+  type AskedReview,
+  answerWords,
+  importStarters,
+  noAnswer,
+  reviewOf,
+  summaryWords,
+} from "../src/import-ask-model.ts";
+import {
+  type Draft,
+  draftOf,
+  requestOf,
+  sourceQuestions,
+} from "../src/import-model.ts";
+import { asksAboutImports, readAs } from "../src/import-proposals-model.ts";
+import { type Drawn, elements, mount, unmountAll } from "./drive-component.ts";
+
+const { AnswerLines, saidFor } = await import(
+  "../src/import/ImportAskPanel.tsx"
+);
+const { useImportAsk, useImportSummary } = await import(
+  "../src/import/useImportAsk.ts"
+);
+const { ImportReportView } = await import("../src/import/ImportReportView.tsx");
+const { AskHumTrigger } = await import("../src/ask/AskHum.tsx");
+
+afterEach(unmountAll);
+const settle = () => new Promise((done) => setTimeout(done, 5));
+
+const file = (name: string, sheet: string | null, ...rows: string[]) => ({
+  source: {
+    name,
+    sheet,
+    rows: rows.map((cells, i) => ({ row: i + 1, cells: cells.split(",") })),
+  },
+  upload: { file_name: name.split(" › ")[0] ?? name, file: "U0VDUkVU" },
+});
+const outcome = (
+  result: ImportResult,
+  name: string,
+  reason: unknown = null,
+  kind = "asset",
+) => ({ result, name, reason, kind }) as unknown as ImportOutcome;
+const link = (position: number, source: string, ...rows: number[]) => ({
+  position,
+  rows: rows.map((row) => ({ source, row })),
+  record_id: null,
+});
+const fact = (id: string, count: number, more: object = {}) => {
+  const [result, state] = id.split(".");
+  return {
+    id,
+    about: "records",
+    result,
+    kind: null,
+    ...(state && { state }),
+    required: true,
+    count,
+    needs_person: result === "error",
+    links: [],
+    ...more,
+  } as unknown as ImportFact;
+};
+const review = (changes: Partial<AskedReview> = {}): AskedReview => ({
+  key: "now",
+  request: { files: [], open: [], plan: { digest: "d", sources: [] } },
+  outcomes: [],
+  questions: new Map(),
+  ...changes,
+});
+const answered = (facts: ImportFact[]): ImportAskRead => ({
+  outcome: "answered",
+  written_by: "ai",
+  facts,
+  not_chosen: [],
+});
+
+const OUTCOMES = [
+  outcome("new", "Coil pump"),
+  outcome("error", "Resin tumbler", {
+    code: "unknown",
+    field: "location",
+    value: "Lost Annex",
+  }),
+  outcome("error", "", { code: "blank", field: "name" }),
+];
+const errorRows = [
+  fact("error", 2),
+  fact("error.missing", 1),
+  fact("error.unknown", 1, {
+    state: undefined,
+    reason: "unknown",
+    required: false,
+    links: [link(1, "assets.csv", 4)],
+  }),
+  fact("error.blank", 1, {
+    state: undefined,
+    reason: "blank",
+    required: false,
+    links: [link(2, "assets.csv", 5)],
+  }),
+];
+
+describe("where Ask Hum is offered (#1498)", () => {
+  const view = (features: object, changes: object = {}) =>
+    ({
+      mode: "on",
+      status: { kind: "ready", provider: { id: "p", label: "Plant model" } },
+      features,
+      import_disclosure: "shown",
+      ...changes,
+    }) as unknown as AiSettingsView;
+  it("needs both switches and a destination that was shown", () => {
+    assert.ok(asksAboutImports(view({ ask_hum: true, import_matching: true })));
+    for (const off of [
+      view({ ask_hum: false, import_matching: true }),
+      view({ ask_hum: true, import_matching: false }),
+      view(
+        { ask_hum: true, import_matching: true },
+        { import_disclosure: null },
+      ),
+      view(
+        { ask_hum: true, import_matching: true },
+        { mode: "off", status: { kind: "off" } },
+      ),
+    ])
+      assert.equal(asksAboutImports(off), false);
+  });
+  it("takes the bar's button while files are open, and gives it back", () => {
+    const pressed: string[] = [];
+    const ask = {
+      enabled: false,
+      state: { kind: "closed" },
+      triggerRef: { current: null },
+      press: () => pressed.push("backlog"),
+    } as never;
+    assert.equal(AskHumTrigger({ ask }), null);
+    const button = AskHumTrigger({
+      ask,
+      instead: { open: true, press: () => pressed.push("import") },
+    }) as unknown as Drawn;
+    assert.equal(button.props["aria-expanded"], true);
+    button.props.onClick();
+    assert.deepEqual(pressed, ["import"]);
+  });
+});
+
+describe("what a question goes out with", () => {
+  const pumps = file("a.xlsx › Pumps", "Pumps", "ID,Name,Place", "1,Fan,Bay");
+  const beds = {
+    ...file("a.xlsx › Beds", "Beds", "Title,", "ID,Name", "2,Bed"),
+    upload: pumps.upload,
+  };
+  const sheets = new Map([[pumps.upload, ["Cover", "Pumps", "Beds"]]]);
+  const of = (drafts: Draft[], preview: ImportPreview | null = null) => {
+    const got = reviewOf({
+      drafts,
+      sheets,
+      questions: drafts.flatMap((d) =>
+        sourceQuestions(d).map((q) => ({ d, ...q })),
+      ),
+      nameOf: ({ target }) => `asks ${target}`,
+      set: requestOf(drafts),
+      preview,
+    });
+    assert.ok(got);
+    return got;
+  };
+
+  it("names each sheet by its place among all that Hum read, and what it still asks", () => {
+    const first = draftOf(pumps, 1);
+    const { request, questions } = of([first, draftOf(beds, null)]);
+    assert.deepEqual(
+      request.open.map(({ sheet, what }) => [sheet, what]),
+      [
+        ["f1s2", "kind"],
+        ["f1s3", "header_row"],
+      ],
+    );
+    assert.equal(request.plan, null);
+    assert.equal(questions.size, 2);
+    assert.deepEqual(request.files[0]?.sources, [
+      { sheet: "Pumps", header_row: 1 },
+      { sheet: "Beds", header_row: null },
+    ]);
+  });
+
+  it("asks once for each decision the page counts, and changes with each", () => {
+    const first = draftOf(pumps, 1);
+    const read = { ...first, ...readAs(first, ["asset"]) };
+    const before = of([read]);
+    assert.deepEqual(
+      before.request.open.map(({ what, column }) => [what, column]),
+      sourceQuestions(read).map(({ target }) =>
+        typeof target === "number" ? ["column", target] : [target, null],
+      ),
+    );
+    assert.notEqual(before.key, of([first]).key);
+    assert.equal(before.key, of([read]).key);
+    assert.ok(!before.key.includes("U0VDUkVU"), "the key holds no file");
+  });
+
+  it("goes to its own routes, and only when it is told to", async () => {
+    const calls: [string, unknown][] = [];
+    const api = createImportApi((async (url: string, init: RequestInit) => {
+      calls.push([String(url), JSON.parse(String(init.body))]);
+      return new Response(JSON.stringify({ outcome: "ai_off" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as never);
+    const { signal } = new AbortController();
+    const request = { files: [], open: [], plan: null };
+    const body = { ...request, question: "What is new?", disclosure: "shown" };
+    assert.ok((await api.ask("s 1", body, signal)).ok);
+    assert.ok((await api.summary("s 1", "i1", "shown", signal)).ok);
+    assert.deepEqual(calls, [
+      ["/api/sites/s%201/imports/ask", body],
+      ["/api/sites/s%201/imports/i1/summary", { disclosure: "shown" }],
+    ]);
+  });
+});
+
+describe("an answer in Hum's words", () => {
+  it("puts the rows and their reasons first, read from the page and not the AI", () => {
+    const { text, lines } = answerWords(errorRows, [], { outcomes: OUTCOMES });
+    assert.equal(text, "2 records, all with an error.");
+    assert.deepEqual(
+      lines.map(({ title, meta }) => [title, ...meta]),
+      [
+        [
+          "Resin tumbler",
+          "assets.csv · Row 4",
+          "Location “Lost Annex” isn’t in Hum. Import locations first.",
+        ],
+        ["blank", "assets.csv · Row 5", "Name is blank."],
+        ["Missing something", "1 record"],
+      ],
+    );
+    assert.deepEqual(lines[0]?.target, {
+      to: "records",
+      kind: "asset",
+      result: "error",
+      source: "assets.csv",
+    });
+  });
+
+  it("never takes none of one kind for none at all", () => {
+    const say = (id: string, more: object = {}) =>
+      answerWords([fact(id, 0, more)], [], { outcomes: OUTCOMES }).text;
+    assert.equal(say("error"), "No errors.");
+    assert.equal(
+      say("error.blocked", { kind: "asset" }),
+      "Waiting for another record · Assets: none.",
+    );
+    assert.equal(say("skipped", { kind: "part" }), "Skipped · Parts: none.");
+  });
+
+  it("shows nothing of an answer about files that changed since", () => {
+    const read = answered(errorRows);
+    const now = review({ outcomes: OUTCOMES });
+    assert.equal(saidFor({ about: "now", read }, now).lines.length, 3);
+    const old = saidFor({ about: "before", read }, now);
+    assert.deepEqual(old, {
+      text: "This import changed since you asked, so Hum hid the answer.",
+      again: true,
+      lines: [],
+      ai: false,
+    });
+  });
+
+  it("marks only the AI's answer, and offers to ask again only where that helps", () => {
+    const now = review({ outcomes: OUTCOMES });
+    const by = (read: ImportAskRead) => saidFor({ about: "now", read }, now);
+    assert.ok(by(answered(errorRows)).ai);
+    const cannot = by({
+      outcome: "unsupported",
+      show: [
+        fact("error", 2, {
+          links: [link(1, "assets.csv", 4)],
+        }),
+      ],
+    });
+    assert.ok(!cannot.ai && !cannot.again && cannot.lines.length);
+    assert.deepEqual(
+      (["ai_off", "not_disclosed", "changed", "undone"] as const).map(
+        (outcome) => noAnswer({ outcome }).again,
+      ),
+      [false, false, true, false],
+    );
+    assert.ok(noAnswer({ outcome: "try_again", why: "timed_out" }).again);
+  });
+
+  it("suggests only what these files can answer", () => {
+    assert.deepEqual(importStarters(review({ outcomes: OUTCOMES })), [
+      "What will come in?",
+      "Which rows have errors, and why?",
+    ]);
+    const undecided = review();
+    undecided.request.plan = null;
+    assert.deepEqual(importStarters(undecided), [
+      "What is left for me to decide?",
+    ]);
+  });
+});
+
+describe("one question at a time", () => {
+  type Ask = ReturnType<typeof useImportAsk>;
+  const drive = (ask: ImportApi["ask"]) => {
+    const lost: string[] = [];
+    const page = mount(
+      (() =>
+        useImportAsk({
+          api: { ask } as ImportApi,
+          siteId: "s1",
+          onLost: (error) => lost.push(error),
+        })) as never,
+      {},
+    );
+    return { now: () => page.tree() as Ask, lost };
+  };
+
+  it("sends once however often it is pressed, and again only when asked to", async () => {
+    let sent = 0;
+    const { now } = drive(async () => {
+      sent++;
+      return { ok: true, value: { outcome: "try_again", why: "timed_out" } };
+    });
+    assert.ok(now().ask("What is new?", review(), "shown"));
+    assert.equal(now().ask("What is new?", review(), "shown"), false);
+    assert.equal(now().waiting, true);
+    await settle();
+    assert.equal(sent, 1);
+    const [turn] = now().turns;
+    assert.equal(turn?.read?.outcome, "try_again");
+    now().ask("What is new?", review(), "shown", turn?.id);
+    await settle();
+    assert.equal(sent, 2);
+    assert.equal(now().turns.length, 1, "it takes the failed one's place");
+  });
+
+  it("stops the request when the conversation ends, and drops a late answer", async () => {
+    let stopped: AbortSignal | undefined;
+    let answer: (read: ImportAskRead) => void = () => {};
+    const { now } = drive(async (_, __, signal) => {
+      stopped = signal;
+      const value = await new Promise<ImportAskRead>((done) => {
+        answer = done;
+      });
+      return { ok: true, value };
+    });
+    now().ask("What is new?", review(), "shown");
+    now().end();
+    assert.ok(stopped?.aborted);
+    answer(answered([fact("new", 1)]));
+    await settle();
+    assert.deepEqual(now().turns, []);
+  });
+
+  it("clears the question and hands over when the person may not import any more", async () => {
+    const { now, lost } = drive(
+      async () =>
+        ({
+          ok: false,
+          error: { error: "role_refused" },
+        }) as never,
+    );
+    now().ask("What is new?", review(), "shown");
+    await settle();
+    assert.deepEqual([lost, now().turns], [["role_refused"], []]);
+  });
+});
+
+describe("the summary of an import that ran", () => {
+  const RAN = [
+    fact("new", 3),
+    fact("new.person", 1, {
+      state: undefined,
+      kind: "person",
+      needs_person: true,
+    }),
+    fact("new.pm", 0, { state: undefined, kind: "pm" }),
+    ...(["refreshed", "no_change", "skipped", "left_out"] as const).map((r) =>
+      fact(r, 0),
+    ),
+    ...errorRows,
+  ];
+  it("says what came in, what didn't and what needs a person", () => {
+    const { sentences, lines } = summaryWords(RAN, OUTCOMES, null);
+    assert.deepEqual(sentences, [
+      "Came in: 3 new.",
+      "Didn’t come in: 2 with an error.",
+      "Needs a person: 2 with an error and 1 person not invited.",
+    ]);
+    assert.deepEqual(
+      lines.map(({ title }) => title),
+      ["Resin tumbler", "blank"],
+    );
+    assert.deepEqual(summaryWords([fact("new", 0)], [], "asset").sentences, [
+      "Nothing came in.",
+    ]);
+  });
+
+  it("asks once by itself, and again only by the person", async () => {
+    let sent = 0;
+    const page = mount(
+      (() =>
+        useImportSummary({
+          api: {
+            summary: async () => {
+              sent++;
+              return { ok: false, error: { error: "unreachable" } };
+            },
+          } as never,
+          siteId: "s1",
+          onLost: () => assert.fail("nobody lost access"),
+        })) as never,
+      {},
+    );
+    const now = () => page.tree() as ReturnType<typeof useImportSummary>;
+    now().ask({ id: "i1" }, { id: "shown", provider: "Plant model" });
+    now().ask({ id: "i1" }, { id: "shown", provider: "Plant model" });
+    await settle();
+    assert.equal(now().summary?.read?.outcome, "try_again");
+    assert.equal(sent, 1);
+    now().again();
+    await settle();
+    assert.equal(sent, 2);
+    now().clear();
+    assert.equal(now().summary, null);
+  });
+
+  it("leaves the report's own counts alone with the AI off, and after Undo", () => {
+    const counts = {
+      new: 1,
+      refreshed: 0,
+      no_change: 0,
+      skipped: 0,
+      left_out: 0,
+      error: 2,
+    };
+    const report = {
+      id: "i1",
+      number: 1,
+      kind: "asset",
+      file_name: "assets.csv",
+      headers: [],
+      counts,
+      outcomes: OUTCOMES.map((o) => ({ ...o, rows: [1] })),
+      missing: [],
+      kept: [],
+      undone: null,
+      created_by: "Ada",
+      created_at: "2026-12-01T00:00:00Z",
+    } as unknown as ImportReport;
+    const shown = (summary: object | null, undone: object | null = null) => {
+      const drawn = elements(
+        mount(ImportReportView as Drawn["type"], {
+          report: { ...report, undone },
+          summary,
+          siteName: "Osier Plant",
+          when: () => "Today",
+          undo: null,
+          compact: false,
+          narrow: true,
+          heading: { current: null },
+          onNext: () => {},
+        }).tree(),
+      );
+      const text = drawn.flatMap((e) => e.props.children);
+      assert.ok(text.includes("1 new and 2 with an error make 3 records."));
+      return drawn.flatMap((e) =>
+        typeof e.type === "function" && e.type.name === "SummaryPanel"
+          ? [mount(e.type, e.props).tree()]
+          : [],
+      );
+    };
+    const summary = (read: ImportAskRead) => ({
+      read,
+      provider: "Plant model",
+      online: true,
+      onAgain: () => {},
+    });
+    assert.deepEqual(shown(null), []);
+    assert.deepEqual(shown(summary({ outcome: "ai_off" })), [null]);
+    assert.deepEqual(shown(summary(answered(RAN)), { by: "Ada", at: "" }), []);
+    const [panel] = shown(summary(answered(RAN)));
+    assert.ok(elements(panel).some((e) => e.type === AnswerLines));
+  });
+});
