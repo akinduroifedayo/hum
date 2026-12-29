@@ -325,6 +325,54 @@ describe("a request for proposals goes only where the person was shown (#1486)",
     assert.deepEqual(sent(), [1, 0]);
   });
 
+  it("shows no safety text from a lost answer stored under older rules, and sends it to neither provider", async () => {
+    const plain = files;
+    const rule = "Power must be off before anyone reaches in.";
+    files = [
+      await asked(
+        csv("p.csv", `Name,Description,Cost\nMixer seal,${rule},2.50`),
+      ),
+    ];
+    try {
+      const before = await shown();
+      const id = randomUUID();
+      assert.equal((await ask(before, id)).body.outcome, "proposals");
+      // The same request, as Hum stored it before it kept such text back.
+      const older = randomUUID();
+      await withActor(h.appPool, sam, ({ client }) =>
+        client.query(
+          `INSERT INTO import_proposal_set (id, site_id, files, request_digest,
+             profile_id, profile_label, sent_digest)
+           SELECT $2, site_id,
+             jsonb_insert(files, '{0,sheets,0,columns,-1}', $3::jsonb, true),
+             request_digest, profile_id, profile_label, sent_digest
+           FROM import_proposal_set WHERE id = $1`,
+          [
+            id,
+            older,
+            JSON.stringify({
+              id: "f1s1c2",
+              heading: "description",
+              fields: { values: ["part.description"], reason: "It fits." },
+            }),
+          ],
+        ),
+      );
+      await pick("two");
+      const { body } = await ask(before, older);
+      assert.equal(body.outcome, "proposals", JSON.stringify(body));
+      const [, description] = body.files[0].sheets[0].columns;
+      assert.deepEqual(
+        [description.proposal, description.manual],
+        [null, "procedure"],
+      );
+      assert.deepEqual(sent(), [1, 0]);
+      assert.ok(!got.a[0]?.includes("anyone reaches in"));
+    } finally {
+      files = plain;
+    }
+  });
+
   it("sends a request the first provider got and dropped nowhere else, and once for each retry the person makes", async () => {
     const before = await shown();
     const id = randomUUID();

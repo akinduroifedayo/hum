@@ -16,6 +16,7 @@ import {
   requestOf,
   sourceQuestions,
 } from "../src/import-model.ts";
+import { proposalCopy } from "../src/import-proposals-copy.ts";
 import { askedId } from "../src/import-proposals-id.ts";
 import * as model from "../src/import-proposals-model.ts";
 import { noSupply } from "../src/import-supply.ts";
@@ -1484,6 +1485,29 @@ describe("the open import with the AI", () => {
     const { provider } = at.get("ProposalStatus").proposals;
     assert.equal(provider, "Plant model", "it names who answered");
     assert.ok(at.get("HoldsQuestion").ask);
+  });
+
+  it("says a lost answer's proposals came only once they show, and until the next action", async () => {
+    let turn = 0;
+    const at = openWith({
+      reply: (r) =>
+        ++turn === 1
+          ? lostReply()
+          : Response.json(answerTo(r, [PUMPS()], NAMED)),
+    });
+    await settle();
+    assert.equal(at.state(), "down");
+    assert.equal(at.heard() ?? "", "");
+    await tryAgain(at);
+    assert.equal(at.heard(), proposalCopy.arrived(0));
+    at.get("HoldsQuestion").onRead(["asset"]);
+    assert.match(at.heard() ?? "", /is read as Assets\.$/);
+    at.page.update({ ...at.props, online: false });
+    assert.equal(at.heard(), "");
+    at.page.update({ ...at.props, online: true });
+    await settle();
+    assert.equal(at.heard(), "", "it isn't said again");
+    assert.equal(at.sent.length, 2, "nor asked again");
   });
 
   it("never says nothing was sent once a request may have gone", async () => {
