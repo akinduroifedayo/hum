@@ -1041,10 +1041,14 @@ export async function editsSince(
     Omit<ImportEdit, "at"> & { id: string; at: Date }
   >(
     `SELECT t.id, e.created_at AS at, coalesce(e.source_name, e.actor_name) AS name,
-       CASE WHEN EXISTS (
+       CASE WHEN ${
+         kind === "part"
+           ? "false"
+           : `EXISTS (
          SELECT 1 FROM agent_proposal p, jsonb_each_text(p.saved_versions) v
          WHERE p.${kind}_id = t.id AND p.status = 'confirmed'
-           AND v.value = e.after_value ->> 'version')
+           AND v.value = e.after_value ->> 'version')`
+       }
        THEN 'proposal' ELSE coalesce(e.source, 'person') END AS by
      FROM unnest($1::uuid[]) AS t (id)
      CROSS JOIN LATERAL (
@@ -1052,7 +1056,7 @@ export async function editsSince(
        WHERE i.table_name = $2 AND i.record_id = t.id AND i.source = 'import'
          -- Hiding a record on undo writes none of its details.
          AND (i.before_value IS NULL OR i.before_value -> 'undone_at' <> 'null'
-           OR i.after_value -> 'undone_at' = 'null')
+           OR i.after_value -> 'undone_at' = 'null' OR $2 = 'part')
          -- A refresh and its undo leave the record, and its last edit, as before.
          AND NOT EXISTS (
            SELECT 1 FROM import_batch_refresh f JOIN import_batch b ON b.id = f.batch_id
@@ -1124,4 +1128,5 @@ export async function lockImported(
     await rows("location");
     await tree("location");
   }
+  if (kinds.has("part")) await rows("part");
 }

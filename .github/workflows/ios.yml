@@ -1,0 +1,124 @@
+name: iOS
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/ios.yml
+      - .github/actions/setup/**
+      - apps/mobile/**
+      - apps/server/src/health.ts
+      - apps/server/src/push-sealed.ts
+      - brand/app-icon/**
+      - packages/**
+      - "!packages/db/**"
+      - patches/**
+      - scripts/ios-sign-in.swift
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    name: iPhone build and sign-in screen
+    # Standard macOS runners are free only while the repository is public.
+    if: github.event.repository.visibility == 'public'
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Keep temporary files in the runner's temporary folder
+        run: |
+          mkdir -p "$RUNNER_TEMP/tmp" "$RUNNER_TEMP/devices" "$RUNNER_TEMP/screenshot"
+          {
+            echo "TMPDIR=$RUNNER_TEMP/tmp/"
+            echo "CP_HOME_DIR=$RUNNER_TEMP/cocoapods"
+            echo "APP=$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/Hum.app"
+          } >> "$GITHUB_ENV"
+      - name: Check build tools and fail if native push tests would skip
+        run: |
+          xcodebuild -version
+          swiftc --version
+          javac -version
+          java -version
+          pod --version
+      - name: Push tests that need a Mac
+        timeout-minutes: 5
+        run: >-
+          node --test
+          apps/mobile/test/push-placeholders.test.ts
+          apps/mobile/test/push-sealed-box.test.ts
+      - name: Generate the Xcode project
+        timeout-minutes: 15
+        working-directory: apps/mobile
+        run: |
+          CI=1 pnpm exec expo prebuild --platform ios --no-install
+          cd ios
+          pod install
+      - name: Build the Release app for the Simulator
+        timeout-minutes: 45
+        working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_API_URL: http://127.0.0.1:4000
+        run: |
+          log="$RUNNER_TEMP/ios-build.log"
+          if ! xcodebuild -workspace ios/Hum.xcworkspace -scheme Hum \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            ARCHS="$(uname -m)" build > "$log" 2>&1; then
+            grep -E 'error:|BUILD FAILED' "$log" | head -n 40 || true
+            tail -n 100 "$log"
+            exit 1
+          fi
+      - name: Check the app's JavaScript and push extension
+        run: |
+          test -s "$APP/main.jsbundle"
+          extension="$APP/PlugIns/HumPushExtension.appex"
+          test -x "$extension/HumPushExtension"
+          point=$(/usr/libexec/PlistBuddy \
+            -c 'Print :NSExtension:NSExtensionPointIdentifier' "$extension/Info.plist")
+          test "$point" = com.apple.usernotifications.service
+      - name: Open Hum on an iPhone 17 and wait for sign-in
+        timeout-minutes: 15
+        run: |
+          swiftc scripts/ios-sign-in.swift -o "$RUNNER_TEMP/ios-sign-in"
+          expected=$(node --input-type=module -e '
+            import { signIn } from "./apps/mobile/src/auth/copy.ts";
+            console.log(JSON.stringify([signIn.title(null), signIn.help, signIn.forgot]));
+          ')
+          sim() { xcrun simctl --set "$RUNNER_TEMP/devices" "$@"; }
+          phone=$(sim create hum-ci-iphone-17 "iPhone 17")
+          sim boot "$phone"
+          sim bootstatus "$phone" -b
+          sim install "$phone" "$APP"
+          sim launch "$phone" com.hum.app
+          screenshot="$RUNNER_TEMP/screenshot/sign-in.png"
+          deadline=$((SECONDS + 120))
+          until sim io "$phone" screenshot "$screenshot" &&
+            "$RUNNER_TEMP/ios-sign-in" "$screenshot" "$expected"; do
+            if ((SECONDS >= deadline)); then
+              echo "::error::Hum didn't show its sign-in screen within 2 minutes."
+              exit 1
+            fi
+            sleep 3
+          done
+      - name: Keep the screenshot
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-sign-in
+          path: ${{ runner.temp }}/screenshot/sign-in.png
+          if-no-files-found: ignore
+          retention-days: 3
