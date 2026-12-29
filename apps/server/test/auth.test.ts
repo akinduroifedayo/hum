@@ -198,6 +198,7 @@ describe("first run (Sites rule 10, Foundation rule 7)", () => {
         // The 34 starter asset types, made in the same transaction.
         "asset_type",
         "auth_session",
+        "first_week_list",
         "login",
         "organisation",
         "person",

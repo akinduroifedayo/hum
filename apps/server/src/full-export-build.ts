@@ -5,6 +5,7 @@ import { ZipWriter } from "@zip.js/zip.js";
 import type { PoolClient } from "pg";
 import { wordsOfOrders } from "./agent-fields.ts";
 import { csvCell } from "./csv.ts";
+import { doneByNow } from "./first-week.ts";
 import {
   CSV_COPIES,
   csvQuery,
@@ -205,6 +206,13 @@ export async function writePackage(
   out: WritableStream<Uint8Array>,
 ): Promise<void> {
   const tables = await storedTables(db);
+  // The sessions that tell a phone's close from the web's are here to read
+  // and aren't in the package, so the steps they decide are worked out now.
+  const worked: Readonly<Record<string, Record<string, string>>> = {
+    first_week_list: {
+      done: `${db.escapeLiteral(JSON.stringify(await doneByNow(db)))}::jsonb -> r.id::text`,
+    },
+  };
   const stored: ((typeof FILES)[number] & { files: StoredFile[] })[] = [];
   for (const kind of FILES)
     stored.push({
@@ -270,7 +278,12 @@ export async function writePackage(
   }
 
   async function* lines(table: Table): AsyncGenerator<Uint8Array> {
-    const sql = exportQuery(table.name, table.columns, table.key);
+    const sql = exportQuery(
+      table.name,
+      table.columns,
+      table.key,
+      worked[table.name],
+    );
     let written = 0;
     for await (const rows of fetched<{ line: string }>(
       db,
