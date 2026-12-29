@@ -246,7 +246,9 @@ export const AI_FEATURES: Record<
     label: t("session.ai.approverBrief.label"),
     sends: [
       { field: "work_type", label: t("session.ai.approverBrief.workType") },
-      { field: "sentences", label: t("session.ai.approverBrief.sentences") },
+      // The first slot carries the action and later slots carry fault words.
+      { field: "sentences", label: t("session.ai.approverBrief.titleAction") },
+      { field: "sentences", label: t("session.ai.approverBrief.faultWords") },
     ],
   },
 }));

@@ -504,6 +504,23 @@ describe("the brief", () => {
       assert.deepEqual((await write(approval)).brief?.lines, whole);
     });
 
+  it("withholds a later action word and keeps only recognised fault terms", async () => {
+    const { approval } = await waiting({
+      title: "Please replace the seal",
+      description: "The seal weeps. Parts are on the shelf.",
+    });
+    await write(approval);
+    assert.deepEqual(
+      requests.map((raw) => JSON.parse(raw)),
+      [
+        {
+          feature: "approver_brief",
+          data: { work_type: "corrective", sentences: ["", "weeps", ""] },
+        },
+      ],
+    );
+  });
+
   it("keeps unrecognised text local, including names, codes and amounts", async () => {
     const { approval } = await waiting({
       title: "Replace pump for Mira Example",
