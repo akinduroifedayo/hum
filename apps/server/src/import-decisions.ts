@@ -2,18 +2,23 @@ import { isDeepStrictEqual } from "node:util";
 import {
   type ImportAiKind,
   type ImportFieldWord,
+  type ImportProposalColumn,
+  type ImportProposalOf,
   type ImportSplit,
   type ImportSystemHint,
   type ImportTable,
   importKinds,
-  importTable,
   isImportAiKind,
   type KindChoice,
 } from "@hum/session";
-import { formalFields, isFormal } from "./import-ai-formal.ts";
-import { columnId, isProcedureColumn, sheetId } from "./import-ai-input.ts";
+import { isFormal } from "./import-ai-formal.ts";
+import { columnId, columnRule, sheetId } from "./import-ai-input.ts";
 import { kindValue } from "./import-ai-outputs.ts";
-import { type ImportKindColumn, kindColumn } from "./import-ai-sources.ts";
+import {
+  type ImportKindColumn,
+  kindColumn,
+  tableOf,
+} from "./import-ai-sources.ts";
 import type { ChosenSheet, ReadSet } from "./import-sources.ts";
 
 /** What a kind column's values mean, by Hum's own words for them. */
@@ -61,18 +66,8 @@ export interface StoredFile {
  * Whether the AI may name every one of these kinds here. An answer another Hum
  * stored may name more. A proposal that does is never shown, so nobody decided on it.
  */
-export const isProposable = (kinds: readonly string[]): boolean =>
+const isProposable = (kinds: readonly string[]): boolean =>
   kinds.every(isImportAiKind);
-
-/**
- * The split a kept answer proposes: the kind column as the sheet's own rows
- * have it now, never the one stored, which other rules may have found. The
- * screen and the audit both take it from here.
- */
-export const proposedSplit = (
-  { split }: Pick<StoredSheet, "split">,
-  table: ImportTable,
-): ImportKindColumn | null => split && kindColumn(table);
 
 type Decided = "accepted" | "edited" | "rejected";
 
@@ -127,27 +122,109 @@ function rowsOf(chosen: ChosenSheet, kinds: readonly string[]): number {
     .reduce((sum, [, rows]) => sum + rows.length, 0);
 }
 
-/** The split a person was shown. Without the sheet's rows, only what Hum noted can tell. */
-function shownSplit(
-  sheet: StoredSheet,
-  table: ImportTable | null,
-): StoredSplit | null {
-  if (table) {
-    const found = proposedSplit(sheet, table);
-    return found && splitWords(sheet.id, found);
-  }
-  return sheet.split_found &&
-    sheet.split &&
-    isProposable(sheet.split.choices.map(({ kind }) => kind))
-    ? sheet.split
-    : null;
+/** What a person is shown of a kept answer about one sheet. */
+export interface VisibleProposals {
+  /** Null when Hum didn't ask about the sheet. */
+  kinds: ImportProposalOf<ImportAiKind> | null;
+  /** `found` is the column in the sheet. Null when its file is left out. */
+  split: { words: StoredSplit; found: ImportKindColumn | null } | null;
+  columns: (Pick<
+    ImportProposalColumn,
+    "id" | "index" | "proposal" | "manual"
+  > & {
+    /** Hum's own word for the heading. */
+    heading: string;
+  })[];
 }
 
-/** `table` is the sheet as the files have it, chosen or not. Null when its file is left out. */
+/** In one order of keys: `jsonb` keeps its own. */
+const shownIf = <T>(
+  proposal: StoredProposal<T> | null | undefined,
+  shows: (values: T[]) => boolean,
+): ImportProposalOf<T> =>
+  proposal && shows(proposal.values)
+    ? {
+        group: "needs_a_look",
+        values: proposal.values,
+        reason: proposal.reason,
+      }
+    : { group: "cant_place" };
+
+const kindsShown = ({ kinds }: StoredSheet) => shownIf(kinds, isProposable);
+
+/**
+ * The one reading of a kept answer beside its sheet, for the screen and the
+ * audit alike. All of it goes by the sheet's own rows and headings under
+ * today's rules, never by what was stored of them.
+ */
+export function visibleProposals(
+  id: string,
+  asked: StoredSheet | undefined,
+  table: ImportTable,
+): VisibleProposals {
+  const found = asked?.split ? kindColumn(table) : null;
+  return {
+    kinds: asked ? kindsShown(asked) : null,
+    split: found && { words: splitWords(id, found), found },
+    columns: table.headers.map((source, index) => {
+      const column = columnId(id, index);
+      const kept = asked?.columns.find((c) => c.id === column);
+      const { header, manual, formal } = columnRule(
+        source,
+        table.rows.map((row) => row.cells[index] ?? ""),
+      );
+      return {
+        id: column,
+        index,
+        heading: header,
+        manual,
+        proposal:
+          kept && !manual
+            ? shownIf(kept.fields, (fields) => isFormal(fields, formal))
+            : null,
+      };
+    }),
+  };
+}
+
+/**
+ * The same for a sheet whose file the import leaves out. There are no rows to
+ * read it by, so only what Hum noted when it checked them can tell.
+ */
+function visibleWithoutFile(asked: StoredSheet): VisibleProposals {
+  const { split } = asked;
+  return {
+    kinds: kindsShown(asked),
+    split:
+      split &&
+      asked.split_found &&
+      isProposable(split.choices.map(({ kind }) => kind))
+        ? { words: split, found: null }
+        : null,
+    columns: asked.columns.map(({ id, heading, fields }) => {
+      const { header, manual } = columnRule(heading, []);
+      return {
+        id,
+        index: Number(/c(\d+)$/.exec(id)?.[1]) - 1,
+        heading: header,
+        manual,
+        proposal: manual
+          ? null
+          : shownIf(
+              fields,
+              (words) =>
+                fields?.formal === true &&
+                isProposable(words.map((word) => word.replace(/\..*/, ""))),
+            ),
+      };
+    }),
+  };
+}
+
 function sheetDecisions(
   sheet: StoredSheet,
   chosen: ChosenSheet | undefined,
-  table: ImportTable | null,
+  visible: VisibleProposals,
 ): ImportDecision[] {
   const rows = chosen ? chosen.rows.length : sheet.rows;
   const kinds = chosen?.mappings.map(({ kind }) => kind) ?? [];
@@ -164,42 +241,32 @@ function sheetDecisions(
       ...outcome,
       row_count,
     });
-  if (sheet.kinds && isProposable(sheet.kinds.values))
+  if (visible.kinds?.group === "needs_a_look")
     add(
       "kinds",
-      decide(sorted(sheet.kinds.values), kinds.length ? sorted(kinds) : null),
+      decide(sorted(visible.kinds.values), kinds.length ? sorted(kinds) : null),
       chosen && kinds.length ? rowsOf(chosen, kinds) : rows,
     );
-  const split = shownSplit(sheet, table);
-  if (split)
+  if (visible.split)
     add(
       "split",
-      decide(split, chosen?.split ? splitWords(sheet.id, chosen.split) : null),
+      decide(
+        visible.split.words,
+        chosen?.split ? splitWords(sheet.id, chosen.split) : null,
+      ),
       rows,
     );
-  for (const { id, heading, fields } of sheet.columns) {
-    if (!fields) continue;
-    const index = Number(/c(\d+)$/.exec(id)?.[1]) - 1;
-    // Hum no longer shows an older answer's proposal here, so nobody decided on it.
-    const cells = table?.rows.map((row) => row.cells[index] ?? "") ?? [];
-    if (isProcedureColumn(heading, cells)) continue;
-    // With the file left out there are no cells to check, only what Hum noted.
-    if (
-      table
-        ? !isFormal(fields.values, formalFields(cells))
-        : fields.formal !== true ||
-          !isProposable(fields.values.map((word) => word.replace(/\..*/, "")))
-    )
-      continue;
+  for (const { id, index, heading, proposal } of visible.columns) {
+    if (proposal?.group !== "needs_a_look") continue;
     const used = sorted(
       chosen?.mappings.flatMap(({ kind, columns }) =>
         columns[index] ? [`${kind}.${columns[index]}`] : [],
       ) ?? [],
     );
-    const outcome = decide(sorted(fields.values), used.length ? used : null);
+    const outcome = decide(sorted(proposal.values), used.length ? used : null);
     // The rows it filled, or for a rejected one those it would have filled.
     const held = importKinds.filter((kind) =>
-      (used.length ? used : fields.values).some((word) =>
+      (used.length ? used : proposal.values).some((word) =>
         word.startsWith(`${kind}.`),
       ),
     );
@@ -215,44 +282,83 @@ function sheetDecisions(
   return decisions;
 }
 
+/** Which of an import's files a kept answer's file is. */
+type Owner =
+  | { is: "imported"; upload: number }
+  | { is: "left_out" }
+  /**
+   * Files with the same bytes were asked about, and the import has one or more
+   * of them. A set keeps no file name, and an import may leave some out or
+   * send them in another order, so nothing proves which is which.
+   */
+  | { is: "unknown" };
+
+function ownerOf(
+  { sha256 }: StoredFile,
+  files: readonly StoredFile[],
+  hashes: readonly string[],
+): Owner {
+  const upload = hashes.indexOf(sha256);
+  if (upload === -1) return { is: "left_out" };
+  return files.filter((file) => file.sha256 === sha256).length > 1
+    ? { is: "unknown" }
+    : { is: "imported", upload };
+}
+
+/** Whether every file is one the set is about, with its heading rows. */
+function isAbout(
+  files: readonly StoredFile[],
+  { hashes, chosen }: Pick<ReadSet, "hashes" | "chosen">,
+): boolean {
+  const copies = (all: readonly string[], hash: string) =>
+    all.filter((one) => one === hash).length;
+  const asked = files.map(({ sha256 }) => sha256);
+  return hashes.every(
+    (hash, upload) =>
+      copies(hashes, hash) <= copies(asked, hash) &&
+      files.some(
+        ({ sha256, sheets }, file) =>
+          sha256 === hash &&
+          chosen.every((sheet) => {
+            if (sheet.upload !== upload) return true;
+            const id = sheetId(file, sheet.position);
+            const about = sheets.find((s) => s.id === id);
+            return !about || about.header_row === sheet.header_row;
+          }),
+      ),
+  );
+}
+
 /**
- * What an import did with each proposal of a set, worked out from what it
- * mapped. Null when the set isn't about these files, sheets and heading rows.
- * A file or sheet the import leaves out rejects its proposals.
+ * What an import did with each proposal of a set that the screen shows, worked
+ * out from what it mapped. Null when the set isn't about these files, sheets
+ * and heading rows. A file or sheet the import leaves out rejects its
+ * proposals. A file whose owner is unknown has no decisions at all.
  */
 export function importDecisions(
   files: readonly StoredFile[],
-  { hashes, chosen, unchosen }: Pick<ReadSet, "hashes" | "chosen" | "unchosen">,
+  read: Pick<ReadSet, "hashes" | "chosen" | "unchosen">,
 ): ImportDecision[] | null {
-  const taken = new Map<number, number>();
-  for (const [upload, hash] of hashes.entries()) {
-    const file = files.findIndex(
-      ({ sha256 }, at) => sha256 === hash && ![...taken.values()].includes(at),
-    );
-    if (file === -1) return null;
-    taken.set(upload, file);
-  }
-  const idOf = ({ upload, position }: { upload: number; position: number }) =>
-    sheetId(taken.get(upload) ?? -1, position);
-  const bySheet = new Map(chosen.map((sheet) => [idOf(sheet), sheet]));
-  const leftOut = new Map(unchosen.map((sheet) => [idOf(sheet), sheet.source]));
-  const asked = files.flatMap(({ sheets }) => sheets);
-  if (
-    asked.some(({ id, header_row }) => {
-      const sheet = bySheet.get(id);
-      return sheet && sheet.header_row !== header_row;
-    })
-  )
-    return null;
-  return asked.flatMap((sheet) => {
-    const picked = bySheet.get(sheet.id);
-    const source = leftOut.get(sheet.id);
-    const read =
-      picked ?? (source && importTable(source.rows, sheet.header_row));
-    return sheetDecisions(
-      sheet,
-      picked,
-      read && !("problem" in read) ? read : null,
-    );
+  if (!isAbout(files, read)) return null;
+  return files.flatMap((file, at) => {
+    const owner = ownerOf(file, files, read.hashes);
+    if (owner.is === "unknown") return [];
+    return file.sheets.flatMap((sheet) => {
+      if (owner.is === "left_out")
+        return sheetDecisions(sheet, undefined, visibleWithoutFile(sheet));
+      const here = (s: { upload: number; position: number }) =>
+        s.upload === owner.upload && sheetId(at, s.position) === sheet.id;
+      const chosen = read.chosen.find(here);
+      const source = read.unchosen.find(here)?.source;
+      const table = chosen ?? (source && tableOf(source, sheet.header_row));
+      // The screen shows no proposal on a sheet it can't read.
+      return table && !("problem" in table)
+        ? sheetDecisions(
+            sheet,
+            chosen,
+            visibleProposals(sheet.id, sheet, table),
+          )
+        : [];
+    });
   });
 }

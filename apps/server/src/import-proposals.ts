@@ -23,13 +23,7 @@ import type { Pool } from "pg";
 import { holdRoles } from "./access.ts";
 import { type AiReceipt, type AiReceiptGateway, holdAiSettings } from "./ai.ts";
 import { importRefusal } from "./import-ai.ts";
-import { isFormal } from "./import-ai-formal.ts";
-import {
-  fileId,
-  type ImportAiInput,
-  importAiInput,
-  projectHeading,
-} from "./import-ai-input.ts";
+import { fileId, projectHeading } from "./import-ai-input.ts";
 import {
   type ImportAiUpload,
   type ImportUploadMatch,
@@ -40,12 +34,10 @@ import {
 import {
   type ImportDecision,
   importDecisions,
-  isProposable,
-  proposedSplit,
   type StoredFile,
-  type StoredProposal,
   type StoredSheet,
   splitWords,
+  visibleProposals,
 } from "./import-decisions.ts";
 import { savedMatches } from "./import-matches.ts";
 import { type ReadSet, readUpload } from "./import-sources.ts";
@@ -245,30 +237,22 @@ const toStored = (
     }),
   }));
 
-/** In one order of keys: `jsonb` keeps its own. */
-const needsALook = <T>({ values, reason }: StoredProposal<T>) => ({
-  group: "needs_a_look" as const,
-  values,
-  reason,
-});
 const hintOf = (hint: ImportSystemHint | null = null) =>
   hint && { name: hint.name, reason: hint.reason };
 
 /**
  * The answer a screen gets: the person's own files beside what Hum stored
- * about them, if anything. `input` is what today's rules make of the same
- * files, so an answer stored under older rules shows no more than a new one.
+ * about them, if anything. An answer stored under older rules shows no more
+ * than a new one.
  */
 const toFiles = (
   { files, uploads }: OpenedImport,
-  stored: readonly StoredFile[] = [],
-  input: ImportAiInput | null = null,
-): ImportProposalFile[] => {
-  const manual = new Map(input?.manual.map(({ id, why }) => [id, why]));
-  return uploads.map(({ sheets }, file): ImportProposalFile => {
-    return {
+  stored?: readonly StoredFile[],
+): ImportProposalFile[] =>
+  uploads.map(
+    ({ sheets }, file): ImportProposalFile => ({
       id: fileId(file),
-      system: hintOf(stored[file]?.system),
+      system: hintOf(stored?.[file]?.system),
       sheets: sheets.map(
         ({
           id,
@@ -279,9 +263,15 @@ const toFiles = (
           confirmed,
           ...rest
         }): ImportProposalSheet => {
-          const asked = stored[file]?.sheets.find((s) => s.id === id);
           const table = files[file]?.sources[rest.position];
-          const split = asked && table ? proposedSplit(asked, table) : null;
+          const seen =
+            stored && table
+              ? visibleProposals(
+                  id,
+                  stored[file]?.sheets.find((s) => s.id === id),
+                  table,
+                )
+              : null;
           return {
             id,
             sheet,
@@ -289,44 +279,32 @@ const toFiles = (
             state,
             problem,
             confirmed,
-            kinds:
-              !asked || confirmed.length
-                ? null
-                : asked.kinds && isProposable(asked.kinds.values)
-                  ? needsALook(asked.kinds)
-                  : { group: "cant_place" },
-            split: split && {
-              group: "needs_a_look",
-              ...split,
-              reason: "kind_words",
-            },
+            kinds: confirmed.length ? null : (seen?.kinds ?? null),
+            split: seen?.split?.found
+              ? {
+                  group: "needs_a_look",
+                  ...seen.split.found,
+                  reason: "kind_words",
+                }
+              : null,
             mapped: rest.mapped && {
               mappings: rest.mapped.mappings,
               ...(rest.mapped.split && { split: rest.mapped.split }),
             },
-            columns: rest.columns.map((matched): ImportProposalColumn => {
-              const { index, id, heading } = matched;
-              const column = asked?.columns.find((c) => c.id === id);
-              return {
+            columns: rest.columns.map(
+              ({ index, id, heading }): ImportProposalColumn => ({
                 index,
                 id,
                 heading,
-                proposal:
-                  !column || manual.has(id)
-                    ? null
-                    : column.fields &&
-                        isFormal(column.fields.values, input?.formal[id])
-                      ? needsALook(column.fields)
-                      : { group: "cant_place" },
-                manual: manual.get(id) ?? null,
-              };
-            }),
+                proposal: seen?.columns[index]?.proposal ?? null,
+                manual: seen?.columns[index]?.manual ?? null,
+              }),
+            ),
           };
         },
       ),
-    };
-  });
-};
+    }),
+  );
 
 interface Look {
   /** Null while nothing is stored under the id. */
@@ -506,7 +484,7 @@ export function createImportProposals({
           why: null,
           proposals: id,
           offer: { try_again: false, by_hand: true },
-          files: toFiles(opened, files, importAiInput(opened.files, {})),
+          files: toFiles(opened, files),
         };
       };
       const tryAgain = (

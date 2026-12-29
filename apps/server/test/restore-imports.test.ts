@@ -1243,8 +1243,43 @@ test("a restored answer naming PMs is neither shown nor recorded as a decision, 
       ],
     ),
   );
+  // Two copies of one file, and a sheet with a proposal under a heading this Hum masks.
+  const mill = csv(
+    "mill.csv",
+    "Name,Zorbal tally,Unit\r\nBay 8,4,\r\nBay 9,6,\r\n",
+  );
+  const copies = [
+    { ...mixed, file_name: "north.csv" },
+    { ...mixed, file_name: "south.csv" },
+    mill,
+  ];
+  const copyFiles = await Promise.all(copies.map((copy) => asked(copy)));
+  const twice = await ask(from, randomUUID(), copyFiles);
+  assert.equal(twice.outcome, "proposals", JSON.stringify(twice));
+  const masked = randomUUID();
+  await withActor(source.app, admin, ({ client }) =>
+    client.query(
+      `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
+       SELECT $2, site_id, jsonb_set(files, '{2,sheets,0,columns,0}', $3::jsonb),
+         request_digest, profile_id, profile_label, sent_digest
+       FROM import_proposal_set WHERE id = $1`,
+      [
+        twice.id,
+        masked,
+        JSON.stringify({
+          id: "f3s1c2",
+          heading: "zorbal tally",
+          fields: {
+            values: ["part.quantity"],
+            reason: "It counts.",
+            formal: true,
+          },
+        }),
+      ],
+    ),
+  );
   const asks = sent.length;
-  assert.equal(asks, 2);
+  assert.equal(asks, 3);
   const zip = await exported(source.app, admin, join(dir, "kept.zip"));
   const h = await load(t, zip, admin);
   const row = async (pool: Db["app"]) =>
@@ -1338,6 +1373,58 @@ test("a restored answer naming PMs is neither shown nor recorded as a decision, 
     ...known,
     "Import proposal accepted · Row split: File 1, sheet 1, column 2 · location: Locations · part: Parts",
   ]);
+
+  const copied = await ask(back, masked, copyFiles);
+  assert.deepEqual(copied, await ask(from, masked, copyFiles));
+  const [, , shownMill] = copied.files as {
+    sheets: { columns: { proposal: unknown; manual: unknown }[] }[];
+  }[];
+  assert.deepEqual(
+    [
+      shownMill?.sheets[0]?.columns[1]?.proposal,
+      shownMill?.sheets[0]?.columns[1]?.manual,
+    ],
+    [null, "unreadable"],
+  );
+  const before = await decisions();
+  const recorded = async (files: object[]) => {
+    const { id } = await back.send({ files }, { proposals: masked });
+    const { rows } = await h.app.query(
+      `SELECT target, about, decision FROM import_proposal_decision
+       WHERE batch_id = $1 ORDER BY sync_seq`,
+      [id],
+    );
+    return rows.map((row) => [row.target, row.about, row.decision]);
+  };
+  const places = (upload: object, name: number) => ({
+    ...upload,
+    sources: [
+      {
+        sheet: null,
+        header_row: 1,
+        continues: null,
+        mappings: [
+          {
+            kind: "location",
+            columns: Array.from({ length: name ? 4 : 3 }, (_, at) =>
+              at === name ? "name" : null,
+            ),
+            identify: name,
+          },
+        ],
+      },
+    ],
+  });
+  // Nothing says which copy came in, so only the third file has an outcome.
+  assert.deepEqual(await recorded([places(copies[1] ?? {}, 2)]), [
+    ["f3s1", "kinds", "rejected"],
+  ]);
+  assert.deepEqual(await recorded([places(mill, 0)]), [
+    ["f1s1", "kinds", "rejected"],
+    ["f2s1", "kinds", "rejected"],
+    ["f3s1", "kinds", "edited"],
+  ]);
+  assert.equal((await decisions()).length, before.length + 4);
   assert.equal(sent.length, asks);
 });
 
