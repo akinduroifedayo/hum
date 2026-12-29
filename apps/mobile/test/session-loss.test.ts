@@ -50,6 +50,20 @@ describe("why a phone lost its session", () => {
     }
   });
 
+  it("says a guest's access ended when Hum explains a plain 401", async () => {
+    for (const first of ["signed_out", "session_ended"] as const) {
+      const { loss, state } = await settle(
+        first,
+        refused({ error: "guest_access_ended", reason: "last_work_closed" }),
+      );
+      assert.deepEqual(loss, { guest_access_ended: "last_work_closed" });
+      assert.equal(
+        state.kind === "session-ended" && state.guest,
+        "last_work_closed",
+      );
+    }
+  });
+
   it("asks for a sign-in while Hum is still empty", async () => {
     for (const answer of [
       refused({ error: "signed_out" }),
