@@ -243,6 +243,11 @@ export function replace(
   f.sha256 = sha256(data);
 }
 
+/** An archive from before 0221 has no decisions about rules AI drafted. */
+export function before0221(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, "automation_rule_draft_decision");
+}
+
 /** An archive from before 0217 cannot contain refresh history. */
 export function before0217(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "import_batch_missing");
