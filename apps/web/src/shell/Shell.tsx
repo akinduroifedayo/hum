@@ -1074,7 +1074,12 @@ export function Shell({
     enabled: mayFullExport,
     online: sites.online,
     notify,
-    onOpen: openFullExport,
+    // The toast disappears on Open. Only its action needs a focus landing.
+    onOpen: () =>
+      guard(() => {
+        setPage("full-export");
+        setLanding(document.body);
+      }),
     onSignedOut: sites.onSitesChanged,
     onRefused: sites.onSitesChanged,
   });
