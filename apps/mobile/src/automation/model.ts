@@ -3,9 +3,12 @@ import {
   type AutomationRule,
   type AutomationRulesView,
   intervalDay,
+  type ReadinessCheckName,
   type RuleEventKind,
   type RulePreviewView,
   type RuleRefKind,
+  readinessCheckLabels,
+  readinessChecks,
   roleName,
   siteClock,
   siteDay,
@@ -14,6 +17,8 @@ import {
   urgencyLabels,
   workTypeLabels,
 } from "@hum/session";
+import { andList } from "../agents/model.ts";
+import { readingText } from "../meters/copy.ts";
 
 /** Whether a rule runs, and why not, in the web's words. Days are the site's. */
 export function ruleState(
@@ -156,7 +161,10 @@ export function ruleSentence(rule: AutomationRule) {
   function named(kind: RuleRefKind, id: string) {
     const ref = rule.refs.find((r) => r.kind === kind && r.id === id);
     if (!ref?.name) return t("mobile.automation.unavailable");
-    const name = [ref.code, ref.name].filter(Boolean).join(" · ");
+    const name =
+      kind === "meter" && ref.code
+        ? t("mobile.automation.meterOn", { meter: ref.name, asset: ref.code })
+        : [ref.code, ref.name].filter(Boolean).join(" · ");
     return ref.gone ? t("mobile.automation.missing", { name }) : name;
   }
   function condition(c: AutomationRule["conditions"][number]): string {
@@ -203,23 +211,106 @@ export function ruleSentence(rule: AutomationRule) {
         return t("mobile.automation.if.shift", {
           value: named(c.kind, c.value),
         });
+      case "reading": {
+        const name =
+          "meter_id" in c.value
+            ? named("meter", c.value.meter_id)
+            : c.value.meter_kind === "hours"
+              ? t("mobile.automation.anyHours")
+              : t("mobile.automation.anyCounter");
+        const past = { name, limit: readingText(c.value.limit, c.value.unit) };
+        return c.value.is === "over"
+          ? t("mobile.automation.if.over", past)
+          : t("mobile.automation.if.under", past);
+      }
     }
   }
+  /** One phrase for each kind of action, in the web's order. */
+  function doesPhrases(): string[] {
+    const fills: Partial<Record<"lead" | "crew" | "subType", string>> = {};
+    const checks = new Set<ReadinessCheckName>();
+    const told: string[] = [];
+    let checklist: string | undefined;
+    let raise: string | undefined;
+    let purchase: string | undefined;
+    for (const action of rule.actions)
+      switch (action.kind) {
+        case "fill_lead":
+          fills.lead = t("mobile.automation.does.lead", {
+            name: named("lead", action.value),
+          });
+          break;
+        case "fill_crew":
+          fills.crew = named("crew", action.value);
+          break;
+        case "fill_sub_type":
+          fills.subType = t("mobile.automation.does.subType", {
+            name: named("sub_type", action.value),
+          });
+          break;
+        case "apply_readiness":
+          for (const check of action.checks) checks.add(check);
+          break;
+        case "apply_checklist":
+          checklist = t("mobile.automation.does.checklist", {
+            name: named("checklist_template", action.value),
+          });
+          break;
+        case "raise_work_order":
+          raise = t("mobile.automation.does.raise", {
+            title: action.title,
+            type: workTypeLabels[action.work_type],
+            urgency: urgencyLabels[action.urgency],
+          });
+          break;
+        case "suggest_purchase":
+          purchase = t("mobile.automation.does.purchase", {
+            quantity: String(action.quantity),
+            part: named("part", action.part),
+          });
+          break;
+        case "notify":
+          told.push(
+            ...action.people.map((id) => named("person", id)),
+            ...action.roles.map(roleName),
+            ...action.crews.map((id) => named("crew", id)),
+          );
+          break;
+        default:
+          // A new kind of action needs its words here.
+          action satisfies never;
+      }
+    const some = (phrase: string | undefined) => phrase !== undefined;
+    const blanks = [fills.lead, fills.crew, fills.subType].filter(some);
+    const chosen = readinessChecks.filter((check) => checks.has(check));
+    return [
+      blanks.length
+        ? t("mobile.automation.does.fill", { names: andList(blanks) })
+        : undefined,
+      chosen.length
+        ? t("mobile.automation.does.readiness", {
+            count: chosen.length,
+            checks: andList(chosen.map((check) => readinessCheckLabels[check])),
+          })
+        : undefined,
+      checklist,
+      raise,
+      purchase,
+      told.length
+        ? t("mobile.automation.does.tell", { people: told.join(", ") })
+        : undefined,
+    ].filter(some);
+  }
   const conditions = rule.conditions.map(condition);
-  const recipients = rule.actions.flatMap((action) => [
-    ...action.people.map((id) => named("person", id)),
-    ...action.roles.map(roleName),
-    ...action.crews.map((id) => named("crew", id)),
-  ]);
   const event = eventWords(rule.event);
-  const people = recipients.join(", ");
+  const does = andList(doesPhrases());
   return conditions.length
-    ? t("mobile.automation.whenIfTell", {
+    ? t("mobile.automation.whenIfDoes", {
         event,
         conditions: conditions.join(", "),
-        people,
+        does,
       })
-    : t("mobile.automation.whenTell", { event, people });
+    : t("mobile.automation.whenDoes", { event, does });
 }
 
 export function resumeReview(

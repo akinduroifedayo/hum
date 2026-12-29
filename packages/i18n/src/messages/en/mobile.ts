@@ -268,9 +268,26 @@ export const mobile = {
   "mobile.automation.if.subType": "the sub-type is {value}",
   "mobile.automation.if.crew": "the crew is {value}",
   "mobile.automation.if.shift": "the shift is {value}",
-  "mobile.automation.whenIfTell":
-    "When {event}, if {conditions}, tell {people}.",
-  "mobile.automation.whenTell": "When {event}, tell {people}.",
+  "mobile.automation.if.over": "{name} is over {limit}",
+  "mobile.automation.if.under": "{name} is under {limit}",
+  "mobile.automation.meterOn": "{meter} on {asset}",
+  "mobile.automation.anyHours": "any hours meter",
+  "mobile.automation.anyCounter": "any counter",
+  "mobile.automation.does.lead": "{name} as lead",
+  "mobile.automation.does.subType": "sub-type {name}",
+  "mobile.automation.does.fill": "fill in {names}",
+  "mobile.automation.does.readiness": {
+    one: "choose the readiness check {checks}",
+    other: "choose the readiness checks {checks}",
+  },
+  "mobile.automation.does.checklist": "use the checklist {name}",
+  "mobile.automation.does.raise":
+    "raise the work order “{title}” with work type {type} and urgency {urgency}",
+  "mobile.automation.does.purchase":
+    "suggest a purchase request for {quantity} × {part}",
+  "mobile.automation.does.tell": "tell {people}",
+  "mobile.automation.whenIfDoes": "When {event}, if {conditions}, {does}.",
+  "mobile.automation.whenDoes": "When {event}, {does}.",
   "mobile.automation.empty": "No automation rules at this site.",
   "mobile.automation.computer": "Build and change rules on a computer.",
   "mobile.automation.switch":
