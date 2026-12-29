@@ -536,7 +536,15 @@ test("only this site's webhooks can be picked, by name and state alone, by someo
   const list = await rules.list(planner, at.site);
   assert.ok("rules" in list);
   assert.deepEqual(list.choices?.webhook, [
-    { id: hook, code: null, name: "Line board", work_type: null, state: "on" },
+    {
+      id: hook,
+      code: null,
+      name: "Line board",
+      work_type: null,
+      parent_id: null,
+      meter: null,
+      state: "on",
+    },
     {
       id: paused,
       code: null,
@@ -737,7 +745,43 @@ test("one rule raises work, tells people and calls a webhook once however often 
   const first = await read(91, 9);
   await steps.deliver([first]);
   await steps.deliver([first]);
-  // The words that would really go, not this file's stand-in for them.
+  assert.deepEqual(await parts(), [["raise_work_order", "webhook", "notify"]]);
+  const [ran] = (await didAt(at.site)) as { kind: string }[][];
+  await stop(hook, "paused");
+  assert.deepEqual(await drain(), []);
+  assert.deepEqual(
+    (await didAt(at.site))[0],
+    ran?.map((one) =>
+      one.kind === "webhook" ? { ...one, skipped: "paused" } : one,
+    ),
+  );
+
+  // The correction came later, and a key still reads which rule raised the work.
+  const { rows: made } = await h.pool.query<{
+    id: string;
+    title: string;
+    account: string;
+  }>(
+    `SELECT o.id, o.title, w.account_id AS account FROM work_order o, webhook w
+     WHERE o.site_id = $1 AND w.id = $2`,
+    [at.site, hook],
+  );
+  assert.equal(made.length, 1);
+  const work = made[0] ?? assert.fail();
+  assert.equal(work.title, "Check the hot bearing");
+  const page = await createAuditService({ pool: h.appPool }).page(
+    work.account,
+    at.site,
+    { table: "work_order", record: work.id, source: "Automation rule" },
+  );
+  assert.ok("entries" in page, JSON.stringify(page));
+  assert.ok(page.entries.length > 0);
+  for (const entry of page.entries)
+    assert.equal(entry.actorName, "Line 3 breakdowns", entry.action);
+
+  // The next reading's call goes with the words a webhook really gets.
+  await stop(hook, null);
+  await steps.deliver([await read(92, 5)]);
   const bodies: unknown[] = [];
   const real: Partial<Queue> = {
     webhookPayload: async (pool, input) => {
@@ -749,24 +793,6 @@ test("one rule raises work, tells people and calls a webhook once however often 
   assert.equal((await drain(real)).length, 1);
   assert.deepEqual(await drain(real), []);
   assert.deepEqual(bodies, ["meter_reading_confirmed"]);
-  assert.deepEqual(await parts(), [["raise_work_order", "webhook", "notify"]]);
-  const { rows: raised } = await h.pool.query(
-    "SELECT title FROM work_order WHERE site_id = $1",
-    [at.site],
-  );
-  assert.deepEqual(raised, [{ title: "Check the hot bearing" }]);
-
-  await steps.deliver([await read(92, 5)]);
-  const before = (await didAt(at.site))[1] as { kind: string }[];
-  await stop(hook, "paused");
-  assert.deepEqual(await drain(real), []);
-  const after = (await didAt(at.site))[1] as { kind: string }[];
-  assert.deepEqual(
-    after,
-    before.map((one) =>
-      one.kind === "webhook" ? { ...one, skipped: "paused" } : one,
-    ),
-  );
 });
 
 test("the preview counts the calls and says why there are none, and writes and sends nothing", async () => {

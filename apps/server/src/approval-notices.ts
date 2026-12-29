@@ -196,7 +196,8 @@ export const KEY_RULE_EVENTS: readonly string[] = Object.keys(
  * SQL for whether `reader` is a key that isn't told which rule made a change,
  * since no event a key may read started the run it was made in. `rule` is the
  * rule's id, `change` the row its transaction wrote, and `events` the
- * parameter that holds `KEY_RULE_EVENTS`.
+ * parameter that holds `KEY_RULE_EVENTS`. A stopped webhook call corrects its
+ * run later (#1503), so such a run is also known by the entries it wrote.
  */
 export const ruleKeptFromKey = (
   reader: string,
@@ -205,9 +206,14 @@ export const ruleKeptFromKey = (
   events: string,
 ) => `(hum_is_agent(${reader}) AND NOT EXISTS (
     SELECT 1 FROM automation_rule_run run
-    WHERE run.rule_id = ${rule} AND run.sync_txid = ${change}.sync_txid
-      AND hum_sync_era(run.sync_seq) = hum_sync_era(${change}.sync_seq)
-      AND run.event = ANY (${events}::text[])))`;
+    WHERE run.rule_id = ${rule} AND run.event = ANY (${events}::text[])
+      AND ((run.sync_txid = ${change}.sync_txid
+          AND hum_sync_era(run.sync_seq) = hum_sync_era(${change}.sync_seq))
+        OR (run.did @> '[{"kind":"webhook"}]' AND EXISTS (
+          SELECT 1 FROM audit_entry wrote
+          WHERE wrote.table_name = 'automation_rule_run' AND wrote.record_id = run.id
+            AND wrote.sync_txid = ${change}.sync_txid
+            AND hum_sync_era(wrote.sync_seq) = hum_sync_era(${change}.sync_seq))))))`;
 
 /**
  * Expand the original grants once inside Postgres. Intersect with live
