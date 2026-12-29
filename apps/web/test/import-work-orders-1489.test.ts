@@ -142,6 +142,28 @@ describe("work orders on the import screen (#1489)", () => {
       assert.equal(cellText(line, matching(), column).noMatch, true);
   });
 
+  it("never shows a file's words as saved on a Cancelled order that comes back", () => {
+    const reason: ImportReason = {
+      code: "refreshed",
+      revived: true,
+      differences: [],
+    };
+    const line = {
+      row: 2,
+      cells: table.rows[0]?.cells ?? [],
+      outcome: outcome({ result: "refreshed", reason }),
+      first: true,
+    };
+    assert.deepEqual(
+      [2, 3, 5].map((c) => cellText(line, answered, c).hum),
+      [null, null, null],
+    );
+    assert.equal(
+      importReason(reason, "work_order"),
+      "It comes back into everyday lists. An undone import had kept it.",
+    );
+  });
+
   it("asks to confirm people whom only work orders name, and sends it with that file", () => {
     const drafts = [draft(answered)];
     const preview = {

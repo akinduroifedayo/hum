@@ -3287,7 +3287,7 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (row.action === "remove" && row.source === "Import")
         return t("server.audit.importUndo.removed");
       if (row.action === "update" && changed.has("undone_at"))
-        return t("server.audit.importUndo.kept");
+        return undoneAction(after.undone_at);
       if (row.action === "update" && changed.has("readiness"))
         return readinessAction(before.readiness, after.readiness);
       if (row.action === "update" && changed.has("parts_kit_marked_ready"))

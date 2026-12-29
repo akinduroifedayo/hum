@@ -263,7 +263,10 @@ export function cellText(
           : null;
   if (file && (mapped === undefined || (answer === "order" && !mapped)))
     return { file, hum: null, noMatch: true };
-  const saved = outcome?.result === "new" || outcome?.result === "refreshed";
+  // A Cancelled order that comes back stays as Hum has it, whatever its row says.
+  const saved =
+    outcome?.result === "new" ||
+    (outcome?.result === "refreshed" && outcome.kind !== "work_order");
   const place =
     field === "asset"
       ? "parent"

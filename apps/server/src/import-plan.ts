@@ -49,6 +49,7 @@ import {
   type PlaceTarget,
   type PlannedOrder,
   planWorkOrders,
+  type RevivedOrder,
 } from "./import-work-order-plan.ts";
 
 export interface SiteRecord {
@@ -129,6 +130,7 @@ export interface ImportPlan {
   numbered: Map<ImportKind, Set<string>>;
   people: PeoplePlan;
   orders: PlannedOrder[];
+  revived: RevivedOrder[];
   /** The files the rows name, by outcome. Only a new or refreshed record gets them. */
   files: NamedFiles[];
 }
@@ -577,6 +579,7 @@ export function planImportSet(
     numbered: new Map([["location", new Set()]]),
     people: { people: [], merges: [] },
     orders: [],
+    revived: [],
   };
   const places = new Links(site.locations);
   const locations = new Map(site.locations.map((l) => [l.id, l]));
@@ -838,6 +841,16 @@ export function planImportSet(
         },
         nameOf: (id) =>
           placeOf.get(id)?.name ?? locations.get(id)?.name ?? null,
+        hidden(field, id) {
+          const record =
+            field === "asset"
+              ? site.assets.find((a) => a.id === id)
+              : site.locations.find((l) => l.id === id);
+          const at = plan.existing.indexOf(id);
+          return record?.undone && plan.outcomes[at]?.result !== "refreshed"
+            ? { code: "unknown", field, value: record.code }
+            : null;
+        },
         beside(origin) {
           const asset = machineAt.get(originKey(origin));
           const location = mixed.get(origin.source)?.get(origin.row);
@@ -854,6 +867,10 @@ export function planImportSet(
     plan.outcomes.push(...planned.outcomes);
     plan.existing.push(...planned.existing);
     plan.orders = planned.orders.map((order) => ({
+      ...order,
+      outcome: order.outcome + offset,
+    }));
+    plan.revived = planned.revived.map((order) => ({
       ...order,
       outcome: order.outcome + offset,
     }));
