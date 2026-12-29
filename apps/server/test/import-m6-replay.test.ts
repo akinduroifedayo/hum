@@ -116,6 +116,7 @@ function replay(
     );
     assert.deepEqual(bench.failures, []);
     assert.equal(bench.passed, false);
+    assert.equal(bench.qualified, false);
     return bench;
   };
 }
@@ -242,7 +243,7 @@ it("replays #1495 through matching and applies the proposed rules locally", asyn
         files: bench.files,
         elapsedMs,
         cost: bench.cost,
-        meetsBar: bench.passed,
+        meetsBar: bench.qualified,
       }),
     );
     assert.deepEqual(wrong, []);

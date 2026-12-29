@@ -222,6 +222,7 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
       assert.equal(passed.missing, 0);
       assert.equal(passed.scores.sureAccuracy, 1);
       assert.equal(passed.passed, true);
+      assert.equal(passed.qualified, false);
       // A stand-in's pass never makes a real model sure.
       assert.equal(
         certifiedGroup(
@@ -282,6 +283,7 @@ describe("Ask Hum on the review and the summary on the test bench (#1498)", () =
     assert.deepEqual(passed.failures, []);
     assert.equal(passed.missing, 0);
     assert.equal(passed.passed, true);
+    assert.equal(passed.qualified, false);
     const wire = JSON.stringify(job.request(model));
     assert.ok(!wire.includes(JSON.stringify(steps).slice(1, -1)));
     assert.ok(!/steps/i.test(wire));

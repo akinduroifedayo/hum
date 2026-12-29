@@ -86,7 +86,7 @@ Hum is sure had 0 right and 0 wrong in every job, coverage 0 and precision null.
 
 The first 20 ID shapes were numeric. Six later rows had different shapes. Hum can still extract listed equipment words across the file. After confirmation, local records show a late pump guard with its parent and a plural pumps match. A pump motor and a child of two identically named presses errored as ambiguous. There was no further request.
 
-**PM scope is partial.** Calendar and floating map to modes. Daily and weekly map to whole days. Monthly and biweekly remain unplaced. Full schedule inference, draft creation and switched-off arrival are outside this score.
+**PM value scope.** Calendar and floating map to modes. Daily and weekly map to whole days. Monthly and biweekly remain unplaced. The [separate schedule replay](#local-pm-schedules) follows drafts through import.
 
 ### Category selection
 
@@ -103,3 +103,23 @@ Two new locations link to rows 2 and 4. The missing name links to row 3. Three o
 Both hard checks were clean across the captured requests and accepted outputs. The bench scans for masked literals, including contact details, names, rates and procedure text. The replay also checks the matching packet against the closed vocabulary, the withheld Steps target and the category-only packets. A link to a manual decision is allowed. A proposal on that column is forbidden.
 
 Times vary. Cost, tokens, real model speed, quality and confidence coverage remain unmeasured. No provider was called. These small scripted cases exercise the scorer and do not establish a coverage target.
+
+### Local PM schedules
+
+```sh
+env -u DATABASE_URL node scripts/with-test-postgres.mjs node --test apps/server/test/import-pm-replay.test.ts
+```
+
+[Hand keys](pm-replay-key.ts) score the exact sheet kinds, column fields and whole ordered PM mapping separately. The [replay](../import-pm-replay.test.ts) uses deterministic local PM matching. The loopback script offers an asset alongside one PM and attempts forbidden PM and safety answers. It never supplies a valid PM mapping.
+
+| Job | Correct Needs a look | Correct abstentions | Wrong or missed |
+| --- | ---: | ---: | ---: |
+| Sheets | 2 | 4 | 0 |
+| Columns | 12 | 15 | 0 |
+| Whole schedules | 2 | 4 | 0 |
+
+A unitless interval, an instruction after the first 20 rows and two files kept by hand give no placements. The two protected columns are hard checks outside the column denominator. Controls change, drop and add placements, inject a masked literal and target each safety column.
+
+The person keeps both calendar rows and only the PM kind on the meter sheet, declines the meter mode and maps Steps manually. The audit has 12 accepted, one edited and one rejected decision. Preview writes no PM. All three arrive switched off, with the procedure unapproved and unchanged including whitespace. Ask and Summary select required categories by script. Hum supplies the five new records and three PM links requiring attention. Replaying the saved answer preserves the disclosed headings without another dispatch.
+
+On Node 24.22.3 and PostgreSQL 17.12, one offline run took 111 ms for matching, 68 ms for preview and its no-write check, and 227 ms for import. The matching request was 2,111 bytes. Calendar, cycles, unclear, held, manual and source CSVs were 231, 103, 42, 466, 47 and 75 bytes respectively. Timing varies. Paid calls and spend were zero. Real model cost, latency, tokens and quality are unknown. Each PM job had zero sure placements, zero sure coverage and null precision. No replay qualifies at 98%.
