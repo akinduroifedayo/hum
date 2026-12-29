@@ -7,6 +7,8 @@ import { migrate, migrationsDir } from "../src/migrate.ts";
 import { createRecord, removeRecord, withActor } from "../src/records.ts";
 import { freshDatabase } from "../src/testing.ts";
 
+const BACK = "0231_reimport_cancelled_work_orders.sql";
+
 test("0171 preserves live, undone and kept batches and allows an unlinked left-out row", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -458,5 +460,47 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
         }
       });
   assert.deepEqual(await checks(), start);
-  assert.deepEqual(await migrate(pool), ["0228_import_work_orders.sql"]);
+  assert.deepEqual(await migrate(pool), ["0228_import_work_orders.sql", BACK]);
+});
+
+test("0231 adds work orders to what an import can bring back, keeps the kinds there, and stops at a check it doesn't know", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of fs.readdirSync(migrationsDir))
+    if (name < "0231_")
+      fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
+  const { pool, close } = await freshDatabase(dir);
+  t.after(close);
+  const check = async () =>
+    (
+      await pool.query<{ check: string }>(
+        `SELECT pg_get_constraintdef(oid) AS check FROM pg_constraint
+         WHERE conname = 'import_batch_refresh_kind_check'`,
+      )
+    ).rows[0]?.check;
+  const set = (to: string) =>
+    pool.query(
+      `ALTER TABLE import_batch_refresh DROP CONSTRAINT import_batch_refresh_kind_check,
+         ADD CONSTRAINT import_batch_refresh_kind_check CHECK ${to}`,
+    );
+  for (const other of [
+    "(kind <> 'person')",
+    "(kind IN ('location', 'asset') AND length(kind) > 4)",
+    "(kind IN ('location', 'asset')) NOT VALID",
+  ]) {
+    await set(other);
+    const before = await check();
+    await assert.rejects(
+      migrate(pool),
+      /import_batch_refresh_kind_check is not/,
+    );
+    assert.equal(await check(), before);
+  }
+  // As another kind of import could leave it.
+  await set("(kind IN ('location', 'asset', 'meter'))");
+  assert.deepEqual(await migrate(pool), [BACK]);
+  assert.equal(
+    await check(),
+    "CHECK ((kind = ANY (ARRAY['location'::text, 'asset'::text, 'meter'::text, 'work_order'::text])))",
+  );
 });

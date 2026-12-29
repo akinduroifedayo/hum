@@ -1,4 +1,4 @@
-import { type ActorTx, setAuditContext } from "@hum/db";
+import { type ActorTx, setAuditContext, updateRecord } from "@hum/db";
 import pg, { type Pool, type PoolClient } from "pg";
 import { actingRole, mayDo, rolesAt } from "./access.ts";
 
@@ -134,6 +134,61 @@ export async function previewWorkOrderUndo(
   return plannedOrderUndo(tx.client, batch.id);
 }
 
+/** The phone edits that wait for a person on these orders, which stop hiding one again. */
+export async function waitingEdits(
+  db: Db,
+  orders: readonly string[],
+): Promise<WorkOrderDependents[]> {
+  if (orders.length === 0) return [];
+  const { rows } = await db.query<WorkOrderDependents>(
+    `SELECT work_order_id, 'sync_conflict' AS kind, array_agg(conflict_id) AS record_ids
+     FROM hum_work_order_waiting_edits($1::uuid[]) GROUP BY work_order_id`,
+    [orders],
+  );
+  return rows;
+}
+
+/** Names the batch by its own file, as the database wants of an undo. */
+const nameUndo = (
+  tx: ActorTx,
+  batch: Batch,
+  role: { role: string; company: boolean },
+  name: string,
+) =>
+  setAuditContext(tx, {
+    role,
+    source: {
+      kind: "import",
+      id: batch.id,
+      name,
+      by: { personId: tx.actor, role },
+    },
+  });
+
+/**
+ * Hides each Cancelled order the batch brought back, with the time it had. The
+ * caller has marked the batch undone in this transaction; the database checks
+ * that, the person and that nothing else of the order changes.
+ */
+export async function hideOrdersAgain(
+  tx: ActorTx,
+  batch: Batch,
+  orders: readonly { id: string; undone_at: string | null }[],
+): Promise<void> {
+  if (orders.length === 0) return;
+  const held = await rolesAt(tx.client, tx.actor, batch.site_id);
+  const role = actingRole(held, "importRecords");
+  if (!role) throw new WorkOrderUndoRefused("role_refused");
+  const { rows } = await tx.client.query<{ file_name: string }>(
+    "SELECT file_name FROM import_batch WHERE id = $1 AND site_id = $2",
+    [batch.id, batch.site_id],
+  );
+  if (!rows[0]) throw new WorkOrderUndoRefused("not_found");
+  await nameUndo(tx, batch, role, rows[0].file_name);
+  for (const { id, undone_at } of orders)
+    await updateRecord(tx, "work_order", id, { undone_at });
+}
+
 /**
  * Takes out every work order one import batch made, in the caller's
  * transaction, or changes nothing and says what was made on them since.
@@ -149,15 +204,7 @@ export async function undoImportedWorkOrders(
   batch: Batch,
 ): Promise<WorkOrderUndo> {
   const { role, file_name } = await undoing(tx, batch);
-  await setAuditContext(tx, {
-    role,
-    source: {
-      kind: "import",
-      id: batch.id,
-      name: file_name,
-      by: { personId: tx.actor, role },
-    },
-  });
+  await nameUndo(tx, batch, role, file_name);
   await tx.client.query("SAVEPOINT undo_work_orders");
   try {
     const { rows } = await tx.client.query<{

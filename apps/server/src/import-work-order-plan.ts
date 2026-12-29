@@ -4,6 +4,7 @@ import {
   emailProblem,
   holdsEmail,
   type ImportDifference,
+  type ImportEdit,
   type ImportField,
   type ImportMapping,
   type ImportOrigin,
@@ -60,6 +61,8 @@ export type SiteOrder = Pick<
   Numbered & {
     /** Kept by an undo, out of everyday lists. */
     undone: boolean;
+    /** Its last edit in Hum, for one an undo kept. */
+    edited: ImportEdit | null;
   };
 
 export interface OrderSite {
@@ -104,6 +107,8 @@ export interface OrderPlaces {
   ): void;
   /** The name of a record in Hum or, by `@` and its outcome, in the files. */
   nameOf(id: string): string | null;
+  /** Why a record in Hum by this id can't be used after the import: an undo hid it, and it isn't coming back. */
+  hidden(field: "asset" | "location", id: string): ImportReason | null;
   /** What another kind on the same row of a mixed sheet says it is on. */
   beside(origin: ImportOrigin): { asset?: PlaceTarget; location?: PlaceTarget };
 }
@@ -114,10 +119,18 @@ export interface PlannedOrder {
   reviewed: ValidWorkOrder;
 }
 
+/** A Cancelled order an undo kept. The import only shows it again, as Hum has it. */
+export interface RevivedOrder {
+  outcome: number;
+  id: string;
+  edited: ImportEdit | null;
+}
+
 export interface OrdersPlan {
   outcomes: ImportOutcome[];
   existing: (string | null)[];
   orders: PlannedOrder[];
+  revived: RevivedOrder[];
 }
 
 interface Line {
@@ -441,7 +454,12 @@ export function planWorkOrders(
   workers: ReadonlySet<string>,
 ): OrdersPlan {
   const numbers = new Numbers(site.orders);
-  const plan: OrdersPlan = { outcomes: [], existing: [], orders: [] };
+  const plan: OrdersPlan = {
+    outcomes: [],
+    existing: [],
+    orders: [],
+    revived: [],
+  };
   const planned = new Map(
     people.people.flatMap((person) =>
       person.match.mentions.map((m) => [personKey(refOf(m)), person] as const),
@@ -584,21 +602,32 @@ export function planWorkOrders(
         code: "source_id_ambiguous",
         matches: matches.map(({ code }) => ({ by: "code", value: code })),
       };
-    // Never a second copy of a kept one, nor one taken for it by number alone.
-    const kept = here ?? near;
-    if (!reason && kept?.undone)
-      reason = { code: "kept_undone", value: kept.code };
+    // Never a second copy of a kept one, nor one brought back by number alone.
+    if (!reason && near?.undone)
+      reason = { code: "kept_undone", value: near.code };
     if (!reason && near?.batch)
       reason = {
         code: "source_unconfirmed",
         value: near.code,
         batch: near.batch,
       };
+    const back = here?.undone ? here : null;
     if (!reason && reviewed?.result === "error") {
-      const [problem] = reviewed.errors;
-      if (!problem) throw new Error("a work order was refused for no reason");
-      reason = reasonOf(problem, order, origins, lists);
+      // One coming back is no new work: its own asset can be Retired or moved.
+      const problem = reviewed.errors.find(
+        ({ code }) => !back || (code !== "retired" && code !== "elsewhere"),
+      );
+      if (problem) reason = reasonOf(problem, order, origins, lists);
+      else if (!back) throw new Error("a work order was refused for no reason");
     }
+    if (!reason && back)
+      reason = (back.asset_id && places.hidden("asset", back.asset_id)) ||
+        places.hidden("location", back.location_id) || {
+          code: "refreshed",
+          revived: true,
+          // Cancelled work is locked, so none of the file's values are written.
+          differences: [],
+        };
     const valid = !reason && reviewed?.result === "valid" ? reviewed : null;
     const nameOf = (id: string | null) =>
       id === null ? null : places.nameOf(id);
@@ -617,11 +646,14 @@ export function planWorkOrders(
         ? "left_out"
         : reason?.code === "differs"
           ? "skipped"
-          : reason
-            ? "error"
-            : here
-              ? "no_change"
-              : "new";
+          : reason?.code === "refreshed"
+            ? "refreshed"
+            : reason
+              ? "error"
+              : here
+                ? "no_change"
+                : "new";
+    const on = result === "refreshed" ? back : valid?.order;
     plan.outcomes.push({
       kind: "work_order",
       origins,
@@ -631,10 +663,14 @@ export function planWorkOrders(
       result,
       reason,
       // What it is on, where the other kinds have what they go under.
-      parent: valid && nameOf(valid.order.asset_id),
-      location: valid && nameOf(valid.order.location_id),
+      parent: on ? nameOf(on.asset_id) : null,
+      location: on ? nameOf(on.location_id) : null,
     });
-    plan.existing.push(here && !here.undone ? here.id : null);
+    plan.existing.push(
+      here && (!back || result === "refreshed") ? here.id : null,
+    );
+    if (back && result === "refreshed")
+      plan.revived.push({ outcome, id: back.id, edited: back.edited });
     if (result === "new" && valid)
       plan.orders.push({ outcome, reviewed: valid });
   }

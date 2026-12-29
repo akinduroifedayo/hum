@@ -268,7 +268,7 @@ describe("whose work order an old number is (#1489)", () => {
     assert.deepEqual(rows, [{ name: "Bay" }]);
   });
 
-  it("never puts work on what an undo hid, nor brings a kept order back twice", async () => {
+  it("never puts work on what an undo hid, and brings a kept order back with its asset, never twice", async () => {
     const kept = [
       file("places.csv", "location", north, "ID,Name", "L1,Bay"),
       file("assets.csv", "asset", north, "ID,Name,At", "A1,Mill,L1"),
@@ -297,7 +297,7 @@ describe("whose work order an old number is (#1489)", () => {
       ),
     );
     assert.deepEqual(told(asked), [
-      ["Oil", "kept_undone"],
+      ["Oil", "unknown"],
       ["Paint", "unknown"],
     ]);
     // The asset's own file brings it back, and new work goes on it.
@@ -320,10 +320,14 @@ describe("whose work order an old number is (#1489)", () => {
       ),
     );
     assert.deepEqual(told(back), [
-      ["Oil", "kept_undone"],
+      ["Oil", "refreshed"],
       ["Paint", "new"],
     ]);
-    assert.deepEqual(await work(), [["Paint", "Mill", "Bay"]]);
+    assert.equal(idOf(back, "Oil"), idOf(report, "Oil"));
+    assert.deepEqual(await work(), [
+      ["Oil", "Mill", "Bay"],
+      ["Paint", "Mill", "Bay"],
+    ]);
   });
 
   it("asks nobody for approval, tells nobody, and moves no stock, time or cost", async () => {

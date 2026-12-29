@@ -250,12 +250,18 @@ async function orderSite(
     [siteId],
   );
   const { priority_table } = await readSetting(db, siteId);
+  const edits = await editsSince(
+    db,
+    "work_order",
+    rows.flatMap((row) => (row.undone ? [row.id] : [])),
+  );
   return {
     site_id: siteId,
     priority_table,
     orders: rows.map((row) => ({
       ...row,
       ...numbers(row.id),
+      edited: edits.get(row.id) ?? null,
       estimated_hours:
         row.estimated_hours === null ? null : Number(row.estimated_hours),
     })),
@@ -695,16 +701,17 @@ async function refreshesUndone(
   const { rows } = await db.query<
     ImportRefreshesUndone["edited"][number] & { restored: boolean }
   >(
-    `SELECT f.kind, f.record_id AS id, coalesce(a.code, l.code) AS code,
-            coalesce(a.name, l.name) AS name,
+    `SELECT f.kind, f.record_id AS id, coalesce(a.code, l.code, w.code) AS code,
+            coalesce(a.name, l.name, w.title) AS name,
             (SELECT count(*) > 1 FROM audit_entry e
              WHERE e.table_name = f.kind AND e.record_id = f.record_id
                AND e.source = 'import' AND e.source_id = f.batch_id) AS restored
      FROM import_batch_refresh f
      LEFT JOIN asset a ON a.id = f.record_id
      LEFT JOIN location l ON l.id = f.record_id
+     LEFT JOIN work_order w ON w.id = f.record_id
      WHERE f.batch_id = $1
-     ORDER BY f.kind DESC, length(coalesce(a.code, l.code)), code`,
+     ORDER BY f.kind DESC, length(coalesce(a.code, l.code, w.code)), code`,
     [batchId],
   );
   if (rows.length === 0) return null;
@@ -960,23 +967,24 @@ async function writeRefreshed(
   tx: ActorTx,
   siteId: string,
   batchId: string,
-  { records, outcomes, missing }: ImportPlan,
+  { records, revived, outcomes, missing }: ImportPlan,
   kind: ImportKind,
 ): Promise<void> {
   await tx.client.query(
     `INSERT INTO import_batch_refresh (site_id, batch_id, record_id, kind,
        before, undone_at, edited_by, edited_at)
-     SELECT $1, $2, r.id, r.kind, r.before, coalesce(a.undone_at, l.undone_at),
+     SELECT $1, $2, r.id, r.kind, r.before, coalesce(a.undone_at, l.undone_at, w.undone_at),
             r.edited_by, r.edited_at
      FROM jsonb_to_recordset($3::jsonb) AS r (id uuid, kind text, before jsonb,
        edited_by text, edited_at timestamptz)
      LEFT JOIN asset a ON r.kind = 'asset' AND a.id = r.id
-     LEFT JOIN location l ON r.kind = 'location' AND l.id = r.id`,
+     LEFT JOIN location l ON r.kind = 'location' AND l.id = r.id
+     LEFT JOIN work_order w ON r.kind = 'work_order' AND w.id = r.id`,
     [
       siteId,
       batchId,
-      JSON.stringify(
-        records.flatMap(({ refresh, outcome }) =>
+      JSON.stringify([
+        ...records.flatMap(({ refresh, outcome }) =>
           refresh
             ? {
                 id: refresh.id,
@@ -987,7 +995,14 @@ async function writeRefreshed(
               }
             : [],
         ),
-      ),
+        ...revived.map(({ id, edited }) => ({
+          id,
+          kind: "work_order",
+          before: {},
+          edited_by: edited?.by,
+          edited_at: edited?.at,
+        })),
+      ]),
     ],
   );
   await tx.client.query(
@@ -1225,6 +1240,11 @@ async function writeImport(
       personId,
     );
   }
+  // After what each is on, which the same import may have brought back.
+  for (const { id, outcome } of plan.revived) {
+    await writeAs(sourceOf(outcome));
+    await updateRecord(tx, "work_order", id, { undone_at: null });
+  }
   // A refused tree puts everything back here, not at commit.
   await tx.client.query("SET CONSTRAINTS ALL IMMEDIATE");
   const cellsOf = new Map(
@@ -1396,12 +1416,17 @@ export function createImportsService({ pool }: { pool: Pool }): ImportsService {
               async (planned, files) => {
                 if (planned.preview.digest !== digest)
                   return { error: "preview_changed", preview: planned.preview };
-                const { records, parts, people, orders } = planned.plan;
+                const { records, parts, people, orders, revived } =
+                  planned.plan;
                 const arriving = people.people.some(
                   (p) => p.importable && p.match.action === "new",
                 );
                 if (
-                  records.length + parts.length + orders.length === 0 &&
+                  records.length +
+                    parts.length +
+                    orders.length +
+                    revived.length ===
+                    0 &&
                   !arriving
                 )
                   return { error: "nothing_new" };

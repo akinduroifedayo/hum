@@ -100,6 +100,8 @@ const REFRESH_UNDO = "0224_import_refresh_undo.sql";
 const ORDERS_UNDO = "0227_work_order_import_undo.sql";
 // Widens the kinds PEOPLE_BATCH sets.
 const ORDERS_BATCH = "0228_import_work_orders.sql";
+// Replaces a function of ORDERS_UNDO's.
+const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 const ORDERS = {
   "main before the restore": [COMPLETION, UPLOAD, JOBS, LIST, RUNNER],
   "the restore from before approvals and imported people": [
@@ -111,6 +113,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     ORDERS_UNDO,
     ORDERS_BATCH,
+    ORDERS_BACK,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -126,6 +129,7 @@ const ORDERS = {
     REFRESH_UNDO,
     ORDERS_UNDO,
     ORDERS_BATCH,
+    ORDERS_BACK,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -144,6 +148,7 @@ const ORDERS = {
     REFRESH_UNDO,
     ORDERS_UNDO,
     ORDERS_BATCH,
+    ORDERS_BACK,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -169,6 +174,7 @@ const ORDERS = {
     REFRESH_UNDO,
     ORDERS_UNDO,
     ORDERS_BATCH,
+    ORDERS_BACK,
   ],
 };
 

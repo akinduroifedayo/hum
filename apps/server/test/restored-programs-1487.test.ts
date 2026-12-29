@@ -525,7 +525,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
       const omitted = new Set<string>(missing);
       // 0209 checks 0172/0173 links and 0210 follows it. 0212, 0213, 0217
       // and 0228 extend 0171's row format, and 0224 replaces its link guard. No
-      // release from before 0171 has 0226 or 0227.
+      // release from before 0171 has 0226, 0227 or 0231.
       if (omitted.has(COMMENTS)) {
         omitted.add("0209_work_order_status_from_keys.sql");
         omitted.add("0210_requests_from_keys.sql");
@@ -538,6 +538,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         omitted.add("0226_work_order_import.sql");
         omitted.add("0227_work_order_import_undo.sql");
         omitted.add("0228_import_work_orders.sql");
+        omitted.add("0231_reimport_cancelled_work_orders.sql");
       }
       const has = (n: string) => !omitted.has(n);
       const old = join(dir, name);
