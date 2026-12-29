@@ -3,7 +3,11 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import { NOTIFICATION_EVENTS, parseAgentWithKey } from "@hum/session";
+import {
+  NOTIFICATION_EVENTS,
+  notOffered,
+  parseAgentWithKey,
+} from "@hum/session";
 import { agentCall } from "../src/agent-policy.ts";
 import { createAgentsService } from "../src/agents.ts";
 import { createApp } from "../src/app.ts";
@@ -77,10 +81,9 @@ const documented = new Map(
   ),
 );
 
-/** The events a webhook can pick: all but the upgrade's summary (#1490). */
-const WEBHOOK_EVENTS = Object.keys(NOTIFICATION_EVENTS).filter(
-  (name) => name !== "approval_upgrade_summary",
-);
+/** The events a webhook can pick (#1490). */
+const offers = (name: string) => !(notOffered as ReadonlySet<string>).has(name);
+const WEBHOOK_EVENTS = Object.keys(NOTIFICATION_EVENTS).filter(offers);
 
 describe("the API docs every Hum serves (#1468)", () => {
   it("are readable with no sign-in and load nothing", async () => {

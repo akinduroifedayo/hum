@@ -449,7 +449,11 @@ test("the 101st run pauses a rule once, a later failure takes the pause back, an
 
   const log = server.output().stderr;
   assert.match(log, /could not read event \S+: error P0001\n +at /);
-  assert.doesNotMatch(log, /Confidential|refused|about /);
+  // The server says this of webhooks at every start.
+  assert.doesNotMatch(
+    log.replace(/^Webhooks: private addresses are refused .*$/m, ""),
+    /Confidential|refused|about /,
+  );
   assert.ok(!log.includes(order));
 
   const runs = await ranAt(at);
