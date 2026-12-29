@@ -28,6 +28,7 @@ import {
   decidesText,
   type Ending,
   failureText,
+  followRuleMove,
   goneText,
   matchesText,
   movedTo,
@@ -84,7 +85,11 @@ export function ApprovalRulesPage({
   );
   const [removing, setRemoving] = useState<ApprovalRule | null>(null);
   const [ending, setEnding] = useState<Ending | null>(null);
-  const moved = useRef<{ id: string; way: "up" | "down" } | null>(null);
+  const moved = useRef<
+    | { id: string; way: "up" | "down" }
+    | { id: string; to: number; reveal: () => void }
+    | null
+  >(null);
   const live = useRef(true);
   /** Counts answers, so a slower, older one never replaces a newer list. */
   const asked = useRef(0);
@@ -152,11 +157,21 @@ export function ApprovalRulesPage({
     way: "up" | "down",
   ) => {
     const to = way === "up" ? index - 1 : index + 1;
+    // MenuItem returns focus before invoking the action. This keyed button
+    // can stay focused even as its row moves outside the settings pane.
+    const more = document.activeElement;
+    const area = more?.closest(".sites-body");
+    const target =
+      more instanceof HTMLButtonElement &&
+      more.dataset.ruleMore === rule.id &&
+      area
+        ? { id: rule.id, to, reveal: followRuleMove(more, area) }
+        : { id: rule.id, way };
     const done = await send(rule.id, "/order", {
       method: "PUT",
       body: movedTo(rules, rule.id, to),
     });
-    moved.current = { id: rule.id, way };
+    if (done || "way" in target) moved.current = target;
     if (done)
       setSaid(
         t("web.approvalRules.moved", { name: rule.name, number: to + 1 }),
@@ -164,8 +179,13 @@ export function ApprovalRulesPage({
   };
   useLayoutEffect(() => {
     if (sending || !moved.current) return;
-    const { id: rule, way } = moved.current;
+    const target = moved.current;
     moved.current = null;
+    if ("reveal" in target) {
+      if (rules[target.to]?.id === target.id) target.reveal();
+      return;
+    }
+    const { id: rule, way } = target;
     for (const button of [way, way === "up" ? "down" : "up"]) {
       const found = document.getElementById(`${id}-${rule}-${button}`);
       if (found instanceof HTMLButtonElement && !found.disabled) {
@@ -604,7 +624,10 @@ function RuleRow({
             </button>
           </>
         )}
-        <RowMore label={t("web.approvalRules.more", { name })}>
+        <RowMore
+          data-rule-more={rule.id}
+          label={t("web.approvalRules.more", { name })}
+        >
           <MenuItem isDisabled={locked} onAction={onEdit}>
             {t("web.approvalRules.edit")}
           </MenuItem>

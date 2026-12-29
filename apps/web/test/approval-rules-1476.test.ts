@@ -11,6 +11,7 @@ import {
   draftOfRule,
   endingWords,
   failureText,
+  followRuleMove,
   goneText,
   matchesText,
   movedTo,
@@ -126,6 +127,57 @@ it("moves one rule and sends the order it moved from", () => {
     to: ["c", "a", "b"],
   });
   assert.deepEqual(movedTo(rules, "a", 1).to, ["b", "a", "c"]);
+});
+
+describe("More after a rule moves", () => {
+  function start(keyboard = true) {
+    const pane = {
+      scrollTop: 0,
+      getBoundingClientRect: () => ({ top: 104, bottom: 791 }),
+    };
+    const more = {
+      focused: keyboard,
+      top: 659.5,
+      matches(selector: string) {
+        return selector === ":focus-visible" && this.focused;
+      },
+      getBoundingClientRect() {
+        return { top: this.top, bottom: this.top + 32 };
+      },
+    };
+    return { more, pane, reveal: followRuleMove(more, pane) };
+  }
+
+  it("clears the dock by the ring and leaves the visible move back alone", () => {
+    const { more, pane, reveal } = start();
+    more.top = 842.5;
+    reveal();
+    assert.equal(pane.scrollTop, 88);
+    const back = followRuleMove(more, pane);
+    more.top = 571.5;
+    back();
+    assert.equal(pane.scrollTop, 88);
+  });
+
+  it("clears the header even when only the ring is clipped", () => {
+    const { more, pane } = start();
+    pane.scrollTop = 200;
+    const reveal = followRuleMove(more, pane);
+    more.top = 106.5;
+    reveal();
+    assert.equal(pane.scrollTop, 198);
+  });
+
+  it("leaves pointer moves and later scroll or focus choices alone", () => {
+    for (const change of ["pointer", "scroll", "focus"]) {
+      const { more, pane, reveal } = start(change !== "pointer");
+      more.top = 842.5;
+      more.focused = change !== "focus";
+      if (change === "scroll") pane.scrollTop = 45;
+      reveal();
+      assert.equal(pane.scrollTop, change === "scroll" ? 45 : 0, change);
+    }
+  });
 });
 
 it("blocks a save until the rule has a name, an approver and another backup", () => {
