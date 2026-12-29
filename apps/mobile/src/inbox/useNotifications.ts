@@ -54,6 +54,7 @@ export function useNotifications(options: {
   siteId: string | null;
   enabled: boolean;
   mayReadPurchases: boolean;
+  mayPreparePurchases: boolean;
   online: boolean;
   /** Bumps after each sync. */
   syncedAt: string | number | null;
@@ -65,6 +66,7 @@ export function useNotifications(options: {
     siteId,
     enabled,
     mayReadPurchases,
+    mayPreparePurchases,
     online,
     syncedAt,
   } = options;
@@ -101,7 +103,7 @@ export function useNotifications(options: {
   // `syncedAt` is the trigger: each sync, and each reconnect, asks again.
   useEffect(() => {
     if (online) inbox?.refresh();
-  }, [inbox, siteId, online, mayReadPurchases, syncedAt]);
+  }, [inbox, siteId, online, mayReadPurchases, mayPreparePurchases, syncedAt]);
 
   const [waitedPastDelay, setWaited] = useState(false);
   useEffect(() => {
@@ -118,7 +120,11 @@ export function useNotifications(options: {
     (ids: readonly string[]) => inbox?.markRead(ids),
     [inbox],
   );
-  const saved = visibleNotifications(state.saved, mayReadPurchases);
+  const saved = visibleNotifications(
+    state.saved,
+    mayReadPurchases,
+    mayPreparePurchases,
+  );
   return {
     accessLost: view?.siteId === siteId && view.access !== "open",
     state: saved === state.saved ? state : { ...state, saved },
