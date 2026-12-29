@@ -35,7 +35,7 @@ export type ImportMatches =
   /** Nothing was sent, and trying again won't change that. */
   | {
       outcome: "by_hand";
-      why: "ai_off" | "nothing_to_send" | "too_large" | "malformed";
+      why: "ai_off" | "changed" | "nothing_to_send" | "too_large" | "malformed";
     }
   /** No usable answer. The person tries again or goes on by hand. */
   | {
@@ -80,6 +80,7 @@ export async function proposeImportMatches(
   {
     person,
     site,
+    disclosure,
     files,
     vocabulary,
     confirmed = {},
@@ -87,6 +88,8 @@ export async function proposeImportMatches(
   }: {
     person: string;
     site: string;
+    /** The AI settings' `import_disclosure` this person was shown. */
+    disclosure: string;
     files: readonly ImportAiFile[];
     vocabulary: ImportAiVocabulary;
     confirmed?: ConfirmedKinds;
@@ -114,6 +117,7 @@ export async function proposeImportMatches(
     input.data,
     signal ? AbortSignal.any([signal, limit]) : limit,
     person,
+    disclosure,
   );
   const stopped = signal?.aborted
     ? "cancelled"
@@ -132,6 +136,8 @@ export async function proposeImportMatches(
       case "site_off":
       case "feature_off":
         return { outcome: "by_hand", why: "ai_off" };
+      case "changed":
+        return { outcome: "by_hand", why: "changed" };
       case "refused_field":
         return { outcome: "by_hand", why: "malformed" };
       case "unavailable":

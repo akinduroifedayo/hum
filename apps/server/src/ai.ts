@@ -2,6 +2,7 @@ import {
   createCipheriv,
   createDecipheriv,
   createHash,
+  createHmac,
   randomBytes,
 } from "node:crypto";
 import fs from "node:fs";
@@ -12,6 +13,7 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
+import { inLocale } from "@hum/i18n";
 import {
   type Action,
   AI_FEATURES,
@@ -390,6 +392,40 @@ function featuresOf(row: AiRow | null): Record<AiFeature, boolean> {
   ) as Record<AiFeature, boolean>;
 }
 
+/**
+ * Names one destination and what `feature` sends there, for one site. Null
+ * while it sends nothing. It is keyed, as a plain hash of a local address could
+ * be guessed back, and Hum shows nobody that address. A new key or token for
+ * the same destination leaves it as it is, and so does any other setting.
+ */
+function disclosureId(
+  config: AiConfig,
+  siteId: string,
+  row: AiRow | null,
+  feature: AiFeature,
+): string | null {
+  const policy = policyFor(config, siteId, row);
+  if (policy.kind !== "ready" || !featuresOf(row)[feature]) return null;
+  const { profile } = policy;
+  return createHmac("sha256", config.secretKey ?? "")
+    .update(
+      JSON.stringify([
+        "ai-disclosure",
+        siteId.toLowerCase(),
+        feature,
+        modeOf(config, row),
+        profile.id,
+        profile.label,
+        endpoint(profile, profile.request_path),
+        // In one language, whichever the person reads.
+        inLocale("en", () =>
+          AI_FEATURES[feature].sends.map((s) => [s.field, s.label]),
+        ),
+      ]),
+    )
+    .digest("hex");
+}
+
 function settingsView(
   config: AiConfig,
   siteId: string,
@@ -423,6 +459,7 @@ function settingsView(
       agents: config.agents.map(view),
       local_servers: config.localServers.map(view),
     },
+    import_disclosure: disclosureId(config, siteId, row, "import_matching"),
   };
 }
 
@@ -497,12 +534,17 @@ export type AiSendResult =
         | "unavailable"
         | "refused_field"
         /** Who asked may not use the feature at the site now. */
-        | "not_allowed";
+        | "not_allowed"
+        /** Not the destination or the data the person was shown. */
+        | "changed";
       field?: string;
     }
   | { sent: false; reason: "unreachable" };
 
-/** What a person needs at the site for a feature that goes out only in their name. */
+/**
+ * What a person needs at the site for a feature that goes out only in their
+ * name, and only where they were shown it goes.
+ */
 const SENDER_NEEDS: Partial<Record<AiFeature, Action>> = {
   import_matching: "importRecords",
 };
@@ -532,6 +574,8 @@ export interface AiGateway {
     signal?: AbortSignal,
     /** Who asks. A feature in `SENDER_NEEDS` goes nowhere without them. */
     person?: string,
+    /** The settings' disclosure they were shown. Needed wherever `person` is. */
+    disclosure?: string,
   ): Promise<AiSendResult>;
 }
 
@@ -567,7 +611,7 @@ export function createAiGateway({
       );
     },
 
-    async send(siteId, feature, input, signal, person) {
+    async send(siteId, feature, input, signal, person, disclosure) {
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
       const answered = await withActor<
         | { response: Response; receipt: AiReceipt }
@@ -601,6 +645,9 @@ export function createAiGateway({
           await holdRoles(client, person);
           if (!(await mayStill(client, person, siteId, needs)))
             return { sent: false, reason: "not_allowed" };
+          // Of the same row and policy the request below uses.
+          if (disclosure !== disclosureId(config, siteId, row, feature))
+            return { sent: false, reason: "changed" };
         }
         try {
           const started = fetchImpl(

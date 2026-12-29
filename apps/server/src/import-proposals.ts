@@ -55,6 +55,7 @@ const WAIT_MS = 70_000;
 const LOOK_MS = 200;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DISCLOSURE = /^[0-9a-f]{64}$/;
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const isUuid = (v: unknown): v is string =>
@@ -133,8 +134,14 @@ function readChoices(value: unknown): [string | null, Choices] | null {
   ];
 }
 
-function readAsked(body: unknown): { id: string; uploads: Upload[] } | null {
-  if (!isObject(body) || !hasOnly(body, ["id", "files"])) return null;
+function readAsked(
+  body: unknown,
+): { id: string; disclosure: string; uploads: Upload[] } | null {
+  if (!isObject(body) || !hasOnly(body, ["id", "disclosure", "files"]))
+    return null;
+  const { disclosure } = body;
+  if (typeof disclosure !== "string" || !DISCLOSURE.test(disclosure))
+    return null;
   if (!isUuid(body.id) || !Array.isArray(body.files) || !body.files.length)
     return null;
   const uploads: Upload[] = [];
@@ -150,7 +157,7 @@ function readAsked(body: unknown): { id: string; uploads: Upload[] } | null {
     if (choices.size !== read.length) return null;
     uploads.push({ body: file, choices });
   }
-  return { id: body.id.toLowerCase(), uploads };
+  return { id: body.id.toLowerCase(), disclosure, uploads };
 }
 
 interface ReadFiles {
@@ -444,7 +451,7 @@ export function createImportProposals({
     async ask(person, site, body, signal) {
       const asked = readAsked(body);
       if (!asked) return refuseProposals({ error: "bad_request" });
-      const { id, uploads } = asked;
+      const { id, disclosure, uploads } = asked;
       const read = await readFiles(uploads);
       if ("error" in read) return refuseProposals(read);
 
@@ -526,6 +533,7 @@ export function createImportProposals({
       const digest = digestOf([
         site,
         person,
+        disclosure,
         read.hashes,
         uploads.map(({ choices }, file) =>
           read.sources[file]?.map(({ sheet }) => {
@@ -571,7 +579,13 @@ export function createImportProposals({
         if (!gateway) return byHand("ai_off");
         const matches = await matchImportSources(
           { pool, gateway, ...(limitMs && { limitMs }) },
-          { person, site, uploads: chosen, ...(signal && { signal }) },
+          {
+            person,
+            site,
+            disclosure,
+            uploads: chosen,
+            ...(signal && { signal }),
+          },
         );
         if ("error" in matches)
           return refuseProposals({ error: matches.error });

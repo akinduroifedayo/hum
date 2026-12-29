@@ -51,6 +51,8 @@ export interface ImportProposalSource {
 export interface ImportProposalsRequest {
   /** Made on the client, so a request sent twice asks the AI once. */
   id: string;
+  /** The `import_disclosure` of the AI settings the person was shown. */
+  disclosure: string;
   files: (ImportUpload & { sources: ImportProposalSource[] })[];
 }
 
@@ -114,6 +116,8 @@ export interface ImportProposalOffer {
 /** Nothing was sent, and trying again won't change that. */
 export const importByHandReasons = [
   "ai_off",
+  /** Where it goes or what is sent is no longer what the person was shown. */
+  "changed",
   "nothing_to_send",
   "too_large",
   "malformed",

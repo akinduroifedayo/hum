@@ -274,11 +274,13 @@ export async function matchImportSources(
   {
     person,
     site,
+    disclosure,
     uploads,
     signal,
   }: {
     person: string;
     site: string;
+    disclosure: string;
     uploads: readonly ImportAiUpload[];
     signal?: AbortSignal;
   },
@@ -289,6 +291,7 @@ export async function matchImportSources(
   const answer = await proposeImportMatches(on, {
     person,
     site,
+    disclosure,
     files,
     vocabulary: importFields,
     confirmed,

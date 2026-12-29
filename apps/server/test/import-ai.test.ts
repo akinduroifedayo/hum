@@ -23,6 +23,7 @@ import type {
   ImportAiVocabulary,
 } from "../src/import-ai-input.ts";
 import { planImport } from "../src/import-plan.ts";
+import { disclosureAt } from "./import-ai-harness.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 function table(headers: string[], ...cells: string[][]): ImportTable {
@@ -91,7 +92,7 @@ describe("asking the site's AI to match an import (#1486)", () => {
       res.end(typeof body === "string" ? body : JSON.stringify(body));
     };
 
-  const propose = (
+  const propose = async (
     over: {
       person?: string;
       files?: readonly ImportAiFile[];
@@ -111,7 +112,19 @@ describe("asking the site's AI to match an import (#1486)", () => {
         }),
         ...(on.limitMs && { limitMs: on.limitMs }),
       },
-      { person: sam, site, files, vocabulary, ...over },
+      {
+        person: sam,
+        site,
+        disclosure: await disclosureAt(
+          h.appPool,
+          on.config ?? config,
+          h.admin,
+          site,
+        ),
+        files,
+        vocabulary,
+        ...over,
+      },
     );
 
   /** What a reply's proposals became: the targets placed, and why others weren't. */

@@ -53,6 +53,7 @@ function view(overrides: Partial<AiSettingsView> = {}): AiSettingsView {
       agents: [],
       local_servers: [{ id: "plant-model", label: "Plant model server" }],
     },
+    import_disclosure: null,
     ...overrides,
   };
 }

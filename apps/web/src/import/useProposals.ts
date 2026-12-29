@@ -74,9 +74,11 @@ const settled = (
       ? { is: "answered" }
       : why === "ai_off"
         ? { is: "off" }
-        : why === "nothing_to_send"
-          ? { is: "nothing" }
-          : { is: "unprepared" };
+        : why === "changed"
+          ? { is: "changed" }
+          : why === "nothing_to_send"
+            ? { is: "nothing" }
+            : { is: "unprepared" };
   }
   const { error } = outcome;
   if (error.error === "no_connection" || error.error === "server_error")
@@ -163,16 +165,25 @@ export function useProposals({
       if (!sameDisclosure(gate.disclosed, words))
         return settle({ is: words ? "changed" : "off" });
       const { files } = asked;
-      const { provider, sends } = gate.disclosed;
+      const { id: disclosure, provider, sends } = gate.disclosed;
+      const told = disclosure + provider + sends;
       const store = askedStore();
-      let id = await askedId(store, siteId, provider + sends, asked, fresh);
+      let id = await askedId(store, siteId, told, asked, fresh);
       if (stop.signal.aborted) return;
-      let result = await api.propose(siteId, { id, files }, stop.signal);
+      let result = await api.propose(
+        siteId,
+        { id, disclosure, files },
+        stop.signal,
+      );
       // Someone else asked with the id this tab remembers.
       if (!result.ok && result.error.error === "id_taken" && id !== asked.id) {
-        id = await askedId(store, siteId, provider + sends, asked, true);
+        id = await askedId(store, siteId, told, asked, true);
         if (stop.signal.aborted) return;
-        result = await api.propose(siteId, { id, files }, stop.signal);
+        result = await api.propose(
+          siteId,
+          { id, disclosure, files },
+          stop.signal,
+        );
       }
       if (stop.signal.aborted) return;
       const state = settled(result);

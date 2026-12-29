@@ -6,7 +6,7 @@ import {
   MAX_DRAFT_RECORDING_BYTES,
 } from "./close-out-draft.ts";
 import { MAX_NAMEPLATE_PHOTO_CHARS } from "./nameplate.ts";
-import { bool, isObject, SessionViewError, str } from "./parse.ts";
+import { bool, isObject, SessionViewError, str, strOrNull } from "./parse.ts";
 
 export const aiFeatures = [
   "structured_close_out",
@@ -337,6 +337,12 @@ export interface AiSettingsView {
     agents: AiProfileView[];
     local_servers: AiProfileView[];
   };
+  /**
+   * Names where import matching sends now and what it sends. A request for
+   * proposals carries the one the person saw, and Hum sends nothing if it no
+   * longer holds. Null while nothing would be sent.
+   */
+  import_disclosure: string | null;
 }
 
 export type AiField = "mode" | "profile_id" | "secret";
@@ -480,6 +486,11 @@ export function parseAiSettingsView(body: unknown): AiSettingsView {
       agents: profiles(catalog.agents, "agents"),
       local_servers: profiles(catalog.local_servers, "local_servers"),
     },
+    // A phone can meet a Hum from before it, and asks for no proposals.
+    import_disclosure: strOrNull(
+      body.import_disclosure ?? null,
+      "import_disclosure",
+    ),
   };
 }
 
