@@ -3,9 +3,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import {
   type ImportMapping,
+  type ImportPeopleChoice,
   type ImportProposalSheet,
   type ImportSplit,
   type ImportUpload,
+  importFields,
   parseImportPreview,
   parseImportReport,
 } from "@hum/session";
@@ -20,6 +22,7 @@ interface Source {
   header_row: number;
   mappings: ImportMapping[];
   split?: ImportSplit;
+  people?: ImportPeopleChoice;
 }
 type Mapped = ImportUpload & { sources: Source[] };
 
@@ -388,6 +391,120 @@ describe("what an import made of its proposals (#1486)", () => {
       ],
       ...tail("File 1, sheet 1", "5"),
     ]);
+  });
+
+  it("names every kind and field an import can take, as the person accepted it", async () => {
+    const kinds: Record<
+      string,
+      [
+        upload: ImportUpload,
+        kind: ImportMapping["kind"],
+        fields: string[],
+        words: string[],
+      ]
+    > = {
+      Parts: [
+        csv(
+          "parts.csv",
+          "Part name,Description,Manufacturer,Part number,Unit,Storeroom,Location,Quantity,Unit cost\nCoil seal,Ring,Glintkiln,GK-1,each,,,,",
+        ),
+        "part",
+        [...importFields.part],
+        [
+          "Name",
+          "Description",
+          "Manufacturer",
+          "Manufacturer part number",
+          "Stock unit",
+          "Storeroom",
+          "Bin",
+          "Opening quantity",
+          "Unit cost",
+        ],
+      ],
+      People: [
+        csv(
+          "people.csv",
+          "Full name,Email,Hourly rate\nWren Sample,wren.sample@example.test,31.50",
+        ),
+        "person",
+        [...importFields.person],
+        ["Name", "Email", "Hourly rate"],
+      ],
+      Locations: [
+        csv("places.csv", "Location name,Notes\nCoil Bay,bay.jpg"),
+        "location",
+        ["name", "attachments"],
+        ["Name", "Photos and documents"],
+      ],
+    };
+    for (const [name, [upload, kind, fields, words]] of Object.entries(kinds)) {
+      const { proposals } = await propose(
+        {
+          proposals: [
+            proposal("f1s1", kind),
+            ...fields.map((f, i) => proposal(`f1s1c${i + 1}`, `${kind}.${f}`)),
+          ],
+        },
+        upload,
+      );
+      const batch = await made(
+        [
+          mapped(
+            upload,
+            [mapping(kind, null, ...(fields as Column[]))],
+            kind === "person"
+              ? { people: { confirmed: true, merges: [] } }
+              : {},
+          ),
+        ],
+        proposals,
+      );
+      const stored = await decided(batch);
+      assert.deepEqual(
+        stored.map(([, , , decision, used]) => [decision, used]),
+        [
+          ["accepted", [kind]],
+          ...fields.map((f) => ["accepted", [`${kind}.${f}`]]),
+        ],
+      );
+      const trail = await t.call("GET", `/api/sites/${site}/audit`);
+      const shown = parseAuditPage(trail.body)
+        .entries.filter(({ action }) => action.startsWith("Import proposal"))
+        .slice(0, stored.length)
+        .map(({ fields: [first] }) => [first?.before, first?.after]);
+      assert.deepEqual(
+        shown.sort(),
+        [[null, name], ...words.map((w) => [null, `${name}: ${w}`])].sort(),
+      );
+    }
+  });
+
+  it("says Left out only for what was left out", async () => {
+    const { proposals } = await propose(mixedReply, mixed);
+    const choices = split.choices.map((c) =>
+      c.value === "Equipment" ? { ...c, kind: "left_out" as const } : c,
+    );
+    await made(
+      [
+        mapped(mixed, [places, machines("location", "make", null, null)], {
+          split: { ...split, choices },
+        }),
+      ],
+      proposals,
+    );
+    const trail = await t.call("GET", `/api/sites/${site}/audit`);
+    const at = "File 1, sheet 1, column 1 · asset: Assets · equipment: ";
+    const row = parseAuditPage(trail.body).entries.find(
+      ({ action }) => action === "Import proposal edited · Row split",
+    );
+    assert.deepEqual(
+      [row?.fields[0]?.before, row?.fields[0]?.after],
+      [
+        `${at}Assets · location: Locations`,
+        `${at}Left out · location: Locations`,
+      ],
+    );
   });
 
   it("writes no decision when the import is sent again, at once or later", async () => {

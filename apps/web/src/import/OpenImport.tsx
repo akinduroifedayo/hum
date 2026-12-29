@@ -255,7 +255,7 @@ export function OpenImport({
 }: {
   /** Null unless this page said what it sends to the AI before the files were chosen. */
   gate?: ProposalGate | null;
-  /** Reaches a screen reader without moving focus. */
+  /** Reaches a screen reader without moving focus. Empty once it no longer holds. */
   onSay?: (words: string) => void;
   sets: readonly SavedMatches[];
   supply: Supply;
@@ -691,9 +691,31 @@ export function OpenImport({
   useEffect(() => {
     if (sourceName && pending) toHeading();
   }, [sourceName, pending]);
+  // What a screen reader hears holds until the next action, as `LastAnswer` does.
+  const [spoken, setSpoken] = useState<
+    (Answered["after"] & { words: string; set: typeof proposed }) | null
+  >(null);
+  const heard =
+    spoken?.drafts === drafts &&
+    spoken.rejected === rejected &&
+    spoken.set === proposed
+      ? spoken.words
+      : "";
+  const tell = useEffectEvent((words: string) => onSay?.(words));
+  useEffect(() => tell(heard), [heard]);
+  useEffect(() => () => tell(""), []);
+  useEffect(() => {
+    if (!online) setSpoken(null);
+  }, [online]);
   const say = useEffectEvent(() => {
     const { sheets, columns } = proposals.open;
-    if (sheets + columns) onSay?.(proposalCopy.arrived(sheets ? 0 : columns));
+    if (sheets + columns)
+      setSpoken({
+        words: proposalCopy.arrived(sheets ? 0 : columns),
+        drafts,
+        rejected,
+        set: proposed,
+      });
   });
   useEffect(() => {
     if (proposed) say();
@@ -705,9 +727,10 @@ export function OpenImport({
     at: Answered["at"],
   ) => {
     const before = { drafts, rejected };
-    setLast({ said, before, after: { ...before, ...after }, at });
+    const now = { ...before, ...after };
+    setLast({ said, before, after: now, at });
     if (after.rejected) proposals.setRejected(after.rejected);
-    onSay?.(said);
+    setSpoken({ ...now, words: said, set: proposed });
   };
   const undoable =
     last?.after.drafts === drafts && last.after.rejected === rejected;
@@ -720,7 +743,11 @@ export function OpenImport({
         proposals.setRejected(last.before.rejected);
         setLast(null);
         setUndone(undone + 1);
-        onSay?.(t("web.import.ai.saidUndone"));
+        setSpoken({
+          ...last.before,
+          words: t("web.import.ai.saidUndone"),
+          set: proposed,
+        });
         if (!last.at) return setPanel(null);
         setActive(last.at.source);
         setSelected(last.at.kind);
