@@ -14,6 +14,8 @@ import {
 import {
   agentProposalKinds,
   can,
+  type FirstWeek,
+  firstWeekProgress,
   holdableStatuses,
   holdRule,
   proposalActions,
@@ -125,6 +127,11 @@ const MID_SEND = `(SELECT id FROM mail_delivery
 
 // `$id` is the record a fault changed; every line the comparison may say is listed.
 const FAULTS: [name: string, sql: string, problems: string[]][] = [
+  [
+    "a hidden first week list made visible",
+    "UPDATE first_week_list SET hidden = false WHERE hidden RETURNING id",
+    ["first_week_list id=$id: hidden"],
+  ],
   [
     "a changed value",
     "UPDATE asset SET name = name || ' 2' WHERE id = (SELECT id FROM asset ORDER BY id LIMIT 1) RETURNING id",
@@ -270,6 +277,7 @@ const FAULTS: [name: string, sql: string, problems: string[]][] = [
 
 describe("an invented plant, exported and restored", () => {
   let dir = "";
+  let week: FirstWeek;
   let h: Awaited<ReturnType<typeof startSyncHarness>>;
   let target: Awaited<ReturnType<typeof restoreDatabase>>;
   /** The receiving install's event readers, as they were before the restore. */
@@ -294,6 +302,22 @@ describe("an invented plant, exported and restored", () => {
     await register(target.app, OWN_READER);
     readers = await readersOf(target.app);
     await seedPlant(h);
+    // Export finds earned steps while the original sessions still exist.
+    // Read them first so even the stored done field must match exactly.
+    const { firstWeek } = services(h.appPool);
+    const list = await firstWeek.read(h.admin);
+    assert.ok(list);
+    assert.deepEqual(await firstWeek.skip(h.admin, list.install, "data"), {
+      saved: true,
+    });
+    assert.deepEqual(await firstWeek.hide(h.admin, list.install), {
+      saved: true,
+    });
+    const hidden = await firstWeek.read(h.admin);
+    assert.ok(hidden?.hidden);
+    const { done, skipped, next } = firstWeekProgress(hidden.steps);
+    assert.deepEqual([done, skipped, next], [1, 1, "labels"]);
+    week = hidden;
     assert.equal(
       await readEvents(h.appPool, SOURCE_READER, async () => {}, { limit: 5 }),
       5,
@@ -343,6 +367,43 @@ describe("an invented plant, exported and restored", () => {
     });
 
   it("still matches after the faults", matches);
+
+  it("keeps the first Admin's hidden progress and next step after sign-in", async () => {
+    await inCopy(target, async (_, connectionString) => {
+      const pool = new pg.Pool({ connectionString });
+      try {
+        const { auth, firstWeek } = services(pool);
+        const signed = await auth.signIn({
+          email: "ada@example.test",
+          password: PASSWORD,
+          client: "web",
+          device_id: randomUUID(),
+        });
+        assert.ok(signed.ok);
+        const owner = signed.view.person.id;
+        assert.equal(owner, h.admin);
+        const list = await firstWeek.read(owner);
+        assert.ok(list?.hidden);
+        assert.equal(list.site_id, week.site_id);
+        assert.notEqual(list.install, week.install);
+        assert.deepEqual(
+          firstWeekProgress(list.steps),
+          firstWeekProgress(week.steps),
+        );
+        assert.deepEqual(await firstWeek.show(owner, week.install), {
+          error: "install_changed",
+        });
+        assert.deepEqual(await firstWeek.show(owner, list.install), {
+          saved: true,
+        });
+        const opened = await firstWeek.read(owner);
+        assert.ok(opened && !opened.hidden);
+        assert.equal(firstWeekProgress(opened.steps).next, "labels");
+      } finally {
+        await pool.end();
+      }
+    });
+  });
 
   it("has a record of every exported type but the ones still to come", async () => {
     const types = Object.keys(EXPORT_RECORDS);

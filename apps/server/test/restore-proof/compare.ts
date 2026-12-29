@@ -390,7 +390,8 @@ async function rowsOf(
       );
       if (restore)
         for (const { name: column, type } of columns)
-          if (type === "jsonb") row[column] = exportedJson(name, column, row);
+          if (type === "jsonb" && name !== "first_week_list")
+            row[column] = exportedJson(name, column, row);
       return [key.map((k) => `${k}=${row[k]}`).join(" "), row];
     }),
   );
@@ -525,6 +526,15 @@ async function ownProblems(
     `SELECT FROM restore_completion
      WHERE NOT ($1::timestamptz <= restored_at AND restored_at <= undo_cutoff)`,
     [restore.at],
+  );
+  await check(
+    "first Admin, site or invited person does not resolve",
+    `SELECT 'first_week_list id=' || l.id AS id FROM first_week_list l
+     LEFT JOIN person p ON p.id = l.person_id AND p.organisation_id = l.organisation_id
+     LEFT JOIN site s ON s.id = l.site_id AND s.organisation_id = l.organisation_id
+     LEFT JOIN person invited ON invited.id = (l.done #>> '{people,record_id}')::uuid
+       AND invited.organisation_id = l.organisation_id
+     WHERE p.id IS NULL OR s.id IS NULL OR (l.done ? 'people' AND invited.id IS NULL)`,
   );
   // Undo needs a batch made after the restore by both its clock and its number:
   // the original's clock may have run ahead.
