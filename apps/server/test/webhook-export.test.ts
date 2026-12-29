@@ -302,17 +302,24 @@ test("after a restore nothing old is sent, and a webhook sends again once it has
   const site = (await h.createSite(`Oak ${randomUUID()}`, [])).id;
   const clock = { ms: Date.now() };
   const before = setupOn(h.appPool, clock);
-  await before.changePrivateAddresses(h.admin, site, {
-    intent: randomUUID(),
-    private_addresses: "http",
-    version: 0,
-  });
   const id = randomUUID();
-  const made = await before.create(h.admin, site, {
-    intent: id,
-    ...settings("Line board", "http://board.example.test/in"),
-  });
-  assert.ok("webhook" in made, JSON.stringify(made));
+  // The second one stays off, so the Admin's list still has something on it.
+  const elsewhere = (await h.createSite(`Ash ${randomUUID()}`, [])).id;
+  for (const [at, intent] of [
+    [site, id],
+    [elsewhere, randomUUID()],
+  ] as const) {
+    await before.changePrivateAddresses(h.admin, at, {
+      intent: randomUUID(),
+      private_addresses: "http",
+      version: 0,
+    });
+    const made = await before.create(h.admin, at, {
+      intent,
+      ...settings("Line board", "http://board.example.test/in"),
+    });
+    assert.ok("webhook" in made, JSON.stringify(made));
+  }
   status = 503;
   await raise(h.appPool, h.admin, site);
   await before.drain();
@@ -361,13 +368,23 @@ test("after a restore nothing old is sent, and a webhook sends again once it has
   // The Admin's list of what is left has it, and says where.
   const left = async () => {
     const list = await restoredList(db.appPool);
+    assert.ok(list, "the list is there while a webhook is still off");
+    const { webhooks, ...rest } = list.remaining;
+    assert.deepEqual([...new Set(Object.values(rest))], [0]);
     return {
-      n: list?.remaining.webhooks,
-      here: list?.sites.webhooks.includes(site),
+      n: webhooks,
+      here: list.sites.webhooks.includes(site),
+      elsewhere: list.sites.webhooks.includes(elsewhere),
     };
   };
-  const others = ((await left()).n ?? 0) - 1;
-  assert.deepEqual(await left(), { n: others + 1, here: true });
+  // Every webhook in the package, those of other tests in this file included.
+  const all: number = (
+    await db.pool.query(
+      "SELECT count(*)::int AS n FROM webhook WHERE deleted_at IS NULL",
+    )
+  ).rows[0].n;
+  assert.ok(all >= 2);
+  assert.deepEqual(await left(), { n: all, here: true, elsewhere: true });
 
   // Off, and without an address there is nothing to do with it but edit it.
   const off = await webhook();
@@ -426,7 +443,22 @@ test("after a restore nothing old is sent, and a webhook sends again once it has
   assert.ok("secret" in on && on.secret, JSON.stringify(on));
   assert.equal(on.webhook.off, null);
   assert.equal(on.webhook.resendable_count, 1);
-  assert.deepEqual(await left(), { n: others, here: false });
+  assert.deepEqual(await left(), { n: all - 1, here: false, elsewhere: true });
+
+  // Once the rest are removed nothing is left anywhere, and the list is gone.
+  const rest = await restoredList(db.appPool);
+  for (const at of rest?.sites.webhooks ?? []) {
+    const listed = await setup.list(h.admin, at);
+    assert.ok("webhooks" in listed, JSON.stringify(listed));
+    for (const { id: other } of listed.webhooks) {
+      assert.ok(await restoredList(db.appPool));
+      assert.deepEqual(
+        await setup.remove(h.admin, at, other, { intent: randomUUID() }),
+        { replayed: false },
+      );
+    }
+  }
+  assert.equal(await restoredList(db.appPool), null);
 
   clock.ms = Date.now();
   await raise(db.appPool, h.admin, site);
