@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { type AutomationRuleInput, isPlanningAction } from "@hum/session";
+import {
+  type AutomationRuleInput,
+  isPlanningAction,
+  parseAgentWithKey,
+} from "@hum/session";
 import {
   runAutomationRules,
   type TakeAction,
@@ -8,6 +12,7 @@ import {
 import { takePlanningAction } from "../src/automation-planning-take.ts";
 import { suggestPurchase } from "../src/automation-purchase.ts";
 import { raiseWorkOrder } from "../src/automation-raise.ts";
+import { emitEvent } from "../src/events.ts";
 import { createMetersService } from "../src/meters.ts";
 import { signedInPurchasing } from "../src/purchasing.ts";
 import { automationPlant } from "./automation-plant.ts";
@@ -367,5 +372,74 @@ test("a confirmed reading raises work and suggests, apart from another rule's wo
       (await at.call(at.store, "GET", `/api/sites/${other.site}/${to}`)).status,
       404,
     );
+  }
+});
+
+test("a key reads a suggestion that plain work started, and none that an approval did", async () => {
+  const at = await plant();
+  const made = await at.call(h.admin, "POST", "/api/agents", {
+    kind: "agent",
+    name: "Sample reader",
+    acts_for_id: null,
+    sites: [{ site_id: at.site, roles: ["Storekeeper"] }],
+    company_role: null,
+  });
+  const key = h.bearer(parseAgentWithKey(made.json()).key.key);
+  const actions = [
+    { kind: "suggest_purchase" as const, part: at.part, quantity: 2 },
+  ];
+  const read = (who: string | Record<string, string>, run: string) =>
+    at.call(who, "GET", `/api/sites/${at.site}/purchase-suggestions/${run}`);
+  const requestOf = async (
+    who: string | Record<string, string>,
+    request: string,
+  ) => {
+    const answer = await at.call(
+      who,
+      "GET",
+      `/api/sites/${at.site}/purchase-requests/${request}`,
+    );
+    assert.equal(answer.status, 200, answer.text);
+    return answer.json().request.suggested_by?.rule;
+  };
+
+  await at.addOn(
+    at.planner,
+    at.site,
+    at.rule({ name: "Approval watch", event: "approval_waiting", actions }),
+  );
+  const waiting = await at.raise("Guard is loose");
+  await at.as(at.planner, (tx) =>
+    emitEvent(tx, {
+      kind: "approval_waiting",
+      siteId: at.site,
+      recordId: waiting,
+    }),
+  );
+  await at.run([waiting], "approval_waiting");
+  await at.addOn(
+    at.planner,
+    at.site,
+    at.rule({ name: "Breakdown watch", actions }),
+  );
+  await at.run([await at.raise("Belt slips")]);
+
+  const [hidden, plain] = await at.runs();
+  assert.ok(hidden && plain);
+  assert.deepEqual(
+    [hidden.event, plain.event],
+    ["approval_waiting", "work_order_created"],
+  );
+  for (const [run, rule, forKey] of [
+    [hidden.id, "Approval watch", 404],
+    [plain.id, "Breakdown watch", 200],
+  ] as const) {
+    assert.equal((await read(at.store, run)).status, 200);
+    assert.equal((await read(key, run)).status, forKey);
+    const sent = await at.submit(at.store, run);
+    assert.equal(sent.status, 201, sent.text);
+    const { id } = sent.json().request;
+    assert.equal(await requestOf(at.store, id), rule);
+    assert.equal(await requestOf(key, id), forKey === 200 ? rule : undefined);
   }
 });

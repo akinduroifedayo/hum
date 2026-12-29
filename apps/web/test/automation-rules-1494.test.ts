@@ -813,6 +813,11 @@ describe("a rule that suggests a purchase request (#1502)", () => {
       "Would have suggested 2 purchase requests. Nothing was requested.",
     );
     assert.equal(previewTexts(view, ZONE, draft()).suggested, null);
+    // One that isn't finished yet isn't counted or shown.
+    for (const unfinished of [purchase("", "4"), purchase(PART, "four")]) {
+      assert.equal(previewTexts(view, ZONE, unfinished).suggested, null);
+      assert.doesNotMatch(exampleText(match, unfinished, ZONE), /×/);
+    }
     assert.equal(
       previewTexts({ ...view, matches: [] }, ZONE, asks).suggested,
       null,

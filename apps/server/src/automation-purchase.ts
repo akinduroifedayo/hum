@@ -4,6 +4,7 @@ import {
   suggestedPurchase,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import { KEY_RUN_EVENTS } from "./approval-notices.ts";
 import type { TakeAction } from "./automation-engine.ts";
 import { emitEvent } from "./events.ts";
 
@@ -60,11 +61,13 @@ export async function suggestPurchase(
 /**
  * The suggestion a run made, with its rule and author as the audit trail kept
  * them. Null when the run made none, or when its part is gone and nobody had
- * submitted it. It checks nobody's access.
+ * submitted it. A program's key gets nothing of a run that an approval started.
+ * It checks no other access.
  */
 export async function readSuggestion(
   db: Db,
   run: string,
+  reader: string,
 ): Promise<PurchaseSuggestion | null> {
   const { rows } = await db.query<{
     site_id: string;
@@ -81,8 +84,9 @@ export async function readSuggestion(
        AND made.record_id = run.id AND made.action = 'create'
      LEFT JOIN purchase_request request
        ON request.site_id = run.site_id AND request.operation_id = run.id
-     WHERE run.id = $1`,
-    [run],
+     WHERE run.id = $1
+       AND (run.event = ANY ($2::text[]) OR NOT hum_is_agent($3))`,
+    [run, KEY_RUN_EVENTS, reader],
   );
   const row = rows[0];
   const suggested = suggestedPurchase(row?.did);

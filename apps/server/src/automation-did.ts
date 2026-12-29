@@ -49,7 +49,10 @@ export function didText(did: unknown): string {
  * their only entry in its Activity and the audit trail, read before
  * `by rule “…”`. What any other action changed is an entry of its own there.
  */
-const SAID_BY_RUN: readonly string[] = ["notify"] satisfies Kind[];
+const SAID_BY_RUN: readonly string[] = [
+  "notify",
+  "suggest_purchase",
+] satisfies Kind[];
 
 /** Whether the run in audit entry `e` did one of them, or had no asset to raise work on. */
 export const RUN_SAYS_SQL = `EXISTS (

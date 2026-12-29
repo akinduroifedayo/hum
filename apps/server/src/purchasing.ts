@@ -1219,7 +1219,8 @@ export function createPurchasingService({
       }
     }
     const suggestion =
-      request.operation_id && (await readSuggestion(db, request.operation_id));
+      request.operation_id &&
+      (await readSuggestion(db, request.operation_id, actor.personId));
     return {
       ...view,
       ...(suggestion && { suggested_by: suggestion.suggested_by }),
@@ -2868,7 +2869,7 @@ export function createPurchasingService({
     suggestion(person: string, site: string, id: string) {
       return transact(person, site, false, async (tx, actor) => {
         authority(actor, "submit", null);
-        const suggestion = await readSuggestion(tx.client, id);
+        const suggestion = await readSuggestion(tx.client, id, person);
         requirePurchase(suggestion?.site_id === site, "not_found");
         return { suggestion: requirePurchase(suggestion, "not_found") };
       });
@@ -2908,7 +2909,7 @@ export function createPurchasingService({
           "bad_request",
         );
         if (operation && (await isRuleRun(tx.client, operation))) {
-          const suggestion = await readSuggestion(tx.client, operation);
+          const suggestion = await readSuggestion(tx.client, operation, person);
           requirePurchase(
             suggestion?.site_id === site && suggestion.part_id === part,
             "not_found",

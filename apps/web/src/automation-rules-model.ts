@@ -777,6 +777,12 @@ const askedFor = ({ part, quantity }: NonNullable<RuleDraft["purchase"]>) =>
     part: part.name,
   });
 
+/** Whether it can be asked for. One that isn't finished yet isn't in the preview. */
+const canAsk = (
+  purchase: RuleDraft["purchase"],
+): purchase is NonNullable<RuleDraft["purchase"]> =>
+  !!purchase && readRuleActions(rawActions.purchase(purchase)) !== null;
+
 /** What the rule does, one phrase for each action. */
 function doesPhrases({
   fill,
@@ -1193,7 +1199,7 @@ export function previewTexts(
         ? t("web.automationRules.preview.raised", { count: raises.at_least })
         : t("web.automationRules.preview.raisedNone"),
     suggested:
-      purchase && count > 0
+      canAsk(purchase) && count > 0
         ? t("web.automationRules.preview.suggested", { count })
         : null,
     days:
@@ -1248,8 +1254,7 @@ export function exampleText(
   const plans = draft.fill || draft.readiness || draft.checklist;
   const filled = planning.map((a) => filledText(a, draft)).filter(Boolean);
   const { purchase } = draft;
-  const asks =
-    purchase?.part.id && purchase.quantity.trim() ? askedFor(purchase) : null;
+  const asks = canAsk(purchase) ? askedFor(purchase) : null;
   const told = draft.notify ? toldNames(draft.notify, roleName).join(", ") : "";
   return [
     code ?? title ?? t("web.automationRules.unnamed"),

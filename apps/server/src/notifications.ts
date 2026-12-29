@@ -411,7 +411,7 @@ export async function canRead(
     }
     case "automation_rule_run": {
       // A run opens only as the purchase it suggested, for whoever prepares one.
-      const suggestion = await readSuggestion(db, recordId);
+      const suggestion = await readSuggestion(db, recordId, personId);
       if (!suggestion) return false;
       const held = heldAt(person, suggestion.site_id);
       return mayDo(held, "readSiteRecords") && mayDo(held, "preparePurchases");
