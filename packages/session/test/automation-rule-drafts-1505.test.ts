@@ -132,6 +132,7 @@ describe("the shared contract for drafting a rule", () => {
         "checklist_template",
         "meter",
         "part",
+        "webhook",
       ].map((kind) => [kind, []]),
     );
     const view = (more: object) => parseAutomationRules({ rules: [], ...more });

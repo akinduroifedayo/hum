@@ -22,8 +22,10 @@ import {
   isPlanningAction,
   type RuleChoice,
   type RuleCondition,
+  type RulePreviewCall,
   type RulePreviewView,
   type RuleRef,
+  type RuleWebhookState,
   readAutomationRuleInput,
   readNewAutomationRule,
   readRulePreview,
@@ -35,10 +37,16 @@ import {
   siteWeekBounds,
   type UnavailableRule,
   type WorkType,
+  webhooksCalled,
   weekStartOf,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { type HeldRoles, workOrderVisibleTo } from "./access.ts";
+import {
+  type HeldRoles,
+  heldList,
+  rolesAt,
+  workOrderVisibleTo,
+} from "./access.ts";
 import { isApprovalKind, KEY_RULE_EVENTS } from "./approval-notices.ts";
 import { didText } from "./automation-did.ts";
 import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
@@ -169,11 +177,15 @@ const needsPreview = (row: Row) =>
   stateOf(row).kind !== "paused" ||
   row.previewed !== previewKey(row.site_id, row);
 
-interface Thing extends RuleRef {
+interface Thing extends Omit<RuleRef, "state"> {
   work_type: WorkType | null;
   parent_id: string | null;
   meter: RuleChoice["meter"];
+  state: RuleWebhookState | null;
 }
+
+/** `state` as the page gets it: on a webhook only. */
+const stateIn = ({ state }: Thing) => (state ? { state } : {});
 
 /**
  * What a rule at the site can name, with whether it is gone: all of it, or
@@ -203,7 +215,9 @@ async function thingsAt(
        FROM here JOIN person p ON p.organisation_id = here.organisation_id
        LEFT JOIN site_member m
          ON m.site_id = here.id AND m.person_id = p.id::text AND m.deleted_at IS NULL)
-     SELECT * FROM (
+     SELECT thing.*, CASE WHEN hook.off_reason IN ('restore', 'failures') THEN 'off'
+              WHEN hook.id IS NOT NULL THEN coalesce(hook.off_reason, 'on') END AS state
+     FROM (
        SELECT 'person' AS kind, id, NULL AS code, name, gone OR NOT signs_in AS gone,
               NULL AS work_type, NULL::uuid AS parent_id, NULL::jsonb AS meter FROM people
        UNION ALL SELECT 'raised_by', id, NULL, name, gone, NULL, NULL, NULL FROM people
@@ -234,9 +248,12 @@ async function thingsAt(
        UNION ALL SELECT 'part', p.id, p.code, p.name, p.deleted_at IS NOT NULL, NULL, NULL, NULL
          FROM part p JOIN here ON here.organisation_id = p.organisation_id
           AND (p.site_id IS NULL OR p.site_id = here.id)
+       UNION ALL SELECT 'webhook', id, NULL, name, deleted_at IS NOT NULL, NULL, NULL, NULL
+         FROM webhook WHERE site_id = $1
      ) thing
-     WHERE $2::uuid[] IS NULL OR id = ANY ($2::uuid[])
-     ORDER BY name, code, id`,
+     LEFT JOIN webhook hook ON thing.kind = 'webhook' AND hook.id = thing.id
+     WHERE $2::uuid[] IS NULL OR thing.id = ANY ($2::uuid[])
+     ORDER BY thing.name, thing.code, thing.id`,
     [
       site,
       ids,
@@ -294,7 +311,7 @@ async function restoredOn(db: Db, timeZone: string): Promise<string | null> {
   return rows[0] ? siteToday(rows[0].at, timeZone) : null;
 }
 
-/** The site's rules. No answer to a program's `key` names an approval's event, so it isn't told of a rule on one, read or not. */
+/** The site's rules. No answer to a program's `key` names an approval's event, so it isn't told of a rule on one, read or not, nor of the webhooks a rule calls. */
 async function viewOf(
   db: Db,
   site: string,
@@ -322,7 +339,7 @@ async function viewOf(
         id,
         version,
         position,
-        name: name.replace(/[\p{Cc}\p{Cs}]/gu, "�"),
+        name: shownName(name),
       });
     } else rows.push({ ...stored, ...read.rule });
   }
@@ -348,18 +365,24 @@ async function viewOf(
         name: row.name,
         event: row.event,
         conditions: row.conditions,
-        actions: row.actions,
+        actions: row.actions.map((action) =>
+          action.kind === "webhook" && key
+            ? { ...action, webhook: null }
+            : action,
+        ),
         author: { id: row.author_id, name: row.author_name },
         state: state.kind === "restored" ? { ...state, at: restored } : state,
         needs_preview: needsPreview(row),
         refs: things
+          .filter((x) => !key || x.kind !== "webhook")
           .filter((x) => named.some((n) => n.kind === x.kind && n.id === x.id))
-          .map(({ kind, id, code, name, gone }) => ({
-            kind,
-            id,
-            code,
-            name,
-            gone,
+          .map((x) => ({
+            kind: x.kind,
+            id: x.id,
+            code: x.code,
+            name: x.name,
+            gone: x.gone,
+            ...stateIn(x),
           })),
         runs: runs.get(row.id) ?? { week: 0, last: null },
       };
@@ -367,7 +390,54 @@ async function viewOf(
   };
 }
 
+/** A rule's name as a page can show it: one this Hum can't read may hold anything. */
+const shownName = (name: string) => name.replace(/[\p{Cc}\p{Cs}]/gu, "�");
+
+/**
+ * The site's rules that call each of `webhooks`, by its id, in the order they
+ * run: also those that are off, and those this Hum can't read. Only for someone
+ * who may build the site's rules, as each Admin may.
+ */
+export async function rulesCalling(
+  db: Db,
+  site: string,
+  webhooks: readonly string[],
+): Promise<Map<string, { id: string; name: string }[]>> {
+  const { rows } = await db.query<{
+    webhook: string;
+    id: string;
+    name: string;
+  }>(
+    `SELECT called.webhook, r.id, r.name
+     FROM unnest($2::text[]) AS called (webhook)
+     JOIN automation_rule r ON r.site_id = $1 AND r.deleted_at IS NULL
+       AND EXISTS (SELECT FROM jsonb_array_elements(r.actions) action
+                   WHERE action ->> 'kind' = 'webhook' AND lower(action ->> 'webhook') = called.webhook)
+     ORDER BY r.position, r.id`,
+    [site, webhooks],
+  );
+  const rules = new Map<string, { id: string; name: string }[]>();
+  for (const { webhook, id, name } of rows)
+    rules.set(webhook, [
+      ...(rules.get(webhook) ?? []),
+      { id, name: shownName(name) },
+    ]);
+  return rules;
+}
+
 const RUNS_PAGE = 50;
+
+/** The names of the site's webhooks, removed ones too, by id. */
+async function webhookNames(
+  db: Db,
+  site: string,
+): Promise<Record<string, string>> {
+  const { rows } = await db.query<{ id: string; name: string }>(
+    "SELECT id, name FROM webhook WHERE site_id = $1",
+    [site],
+  );
+  return Object.fromEntries(rows.map(({ id, name }) => [id, name]));
+}
 
 /**
  * A page of the runs of a rule that did something, newest first, after the run
@@ -429,10 +499,11 @@ async function runsPage(
       runEventsFor(key),
     ],
   );
+  const webhooks = key ? null : await webhookNames(db, site);
   const runs = rows.slice(0, limit).map((run) => ({
     ...run,
     at: run.at.toISOString(),
-    did: didText(run.did),
+    did: didText(run.did, webhooks),
   }));
   return { runs, next: rows.length > limit ? (runs.at(-1)?.id ?? null) : null };
 }
@@ -444,16 +515,51 @@ async function choicesAt(db: Db, site: string): Promise<AutomationRuleChoices> {
       kind,
       usable
         .filter((x) => x.kind === kind)
-        .map(({ id, code, name, work_type, parent_id, meter }) => ({
-          id,
-          code,
-          name,
-          work_type,
-          parent_id,
-          meter,
+        .map((x) => ({
+          id: x.id,
+          code: x.code,
+          name: x.name,
+          work_type: x.work_type,
+          parent_id: x.parent_id,
+          meter: x.meter,
+          ...stateIn(x),
         })),
     ]),
   ) as AutomationRuleChoices;
+}
+
+/**
+ * What `matches` calls to each of `ids` would have come to with the webhook as
+ * it is now, or null when one isn't the site's. It only reads.
+ */
+async function previewCalls(
+  db: Db,
+  site: string,
+  ids: readonly string[],
+  matches: number,
+): Promise<RulePreviewCall[] | null> {
+  const { rows } = await db.query<{
+    id: string;
+    name: string;
+    account_id: string;
+    skipped: "removed" | "paused" | "off" | null;
+  }>(
+    `SELECT id, name, account_id,
+            CASE WHEN deleted_at IS NOT NULL THEN 'removed' WHEN off_reason = 'paused' THEN 'paused'
+                 WHEN off_reason IS NOT NULL THEN 'off' END AS skipped
+     FROM webhook WHERE site_id = $1 AND id = ANY ($2::uuid[])
+     ORDER BY array_position($2::uuid[], id)`,
+    [site, ids],
+  );
+  if (rows.length < ids.length) return null;
+  const calls: RulePreviewCall[] = [];
+  for (const { id, name, account_id, skipped: stopped } of rows) {
+    const held = await rolesAt(db, account_id, site);
+    const skipped =
+      stopped ?? (heldList(held).length === 0 ? "no_access" : null);
+    calls.push({ webhook: id, name, calls: skipped ? 0 : matches, skipped });
+  }
+  return calls;
 }
 
 /** Whether each reading among `conditions` is of a meter the site has now, in the unit it has. */
@@ -826,9 +932,10 @@ export function createAutomationRulesService({
 
     /**
      * What a rule would have matched, saved or not (rule 8): what its planning
-     * actions would have filled after those of the rules on above it, and what
-     * it would have raised. `id` names a saved rule, whose own open work
-     * counts; any other is judged last in the list.
+     * actions would have filled after those of the rules on above it, what it
+     * would have raised, and the calls to webhooks it would have made. `id`
+     * names a saved rule, whose own open work counts; any other is judged last
+     * in the list.
      */
     async preview(
       actor: string,
@@ -854,9 +961,13 @@ export function createAutomationRulesService({
       if ("error" in preview) return preview;
       const raises = rule.actions.some((a) => a.kind === "raise_work_order");
       const view = raises ? await withRaises(pool, site, id, preview) : preview;
+      const called = webhooksCalled(rule.actions);
+      const count = preview.matches.length;
+      const calls = await previewCalls(pool, site, called, count);
+      if (!calls) return { error: "invalid", field: "actions" };
       const key = previewKey(site, rule);
       remember(runOf(actor, key));
-      return { ...view, key };
+      return { ...view, ...(called.length ? { calls } : {}), key };
     },
 
     /** Adds a rule last in the list, off, under the id the caller chose. */

@@ -127,6 +127,29 @@ export const server = {
   "server.automationRules.did.raised": "Work order raised",
   "server.automationRules.did.matchedAgain": "Matched again",
   "server.automationRules.did.suggestPurchase": "Purchase request suggested",
+  "server.automationRules.did.call": "Call to {name} queued",
+  "server.automationRules.did.callUnnamed": "Webhook call queued",
+  "server.automationRules.notCalled.unnamed": "A webhook wasn’t called.",
+  "server.automationRules.notCalled.paused":
+    "{name} wasn’t called: it is paused.",
+  "server.automationRules.notCalled.off":
+    "{name} wasn’t called: it is switched off.",
+  "server.automationRules.notCalled.removed":
+    "{name} wasn’t called: it was removed.",
+  "server.automationRules.notCalled.noAccess":
+    "{name} wasn’t called: its account can’t see this record.",
+  "server.automationRules.notCalled.workspace":
+    "{name} wasn’t called: this workspace can’t send anything now.",
+  "server.automationRules.notCalled.noSecret":
+    "{name} wasn’t called: it has no signing secret.",
+  "server.automationRules.notCalled.secretUnavailable":
+    "{name} wasn’t called: Hum couldn’t read its signing secret.",
+  "server.automationRules.notCalled.changed":
+    "{name} wasn’t called: its account or role was changing.",
+  "server.automationRules.callUnconfirmed":
+    "Hum couldn’t confirm the call to {name}. It won’t make this call after restore.",
+  "server.automationRules.callUnconfirmed.unnamed":
+    "Hum couldn’t confirm a webhook call. It won’t make this call after restore.",
   "server.automationRules.name": "Rule name",
   "server.automationRules.position": "Place in the list",
   "server.automationRules.event": "Event",
@@ -162,6 +185,8 @@ export const server = {
   "server.automationRules.every": "every {role}",
   "server.automationRules.suggestPurchase":
     "Suggest a purchase request for {quantity} × {part}",
+  "server.automationRules.call": "Call {name}",
+  "server.automationRules.callUnnamed": "Call a webhook",
   "server.automationRules.author": "Author",
   "server.automationRules.why": "Why",
   "server.automationRules.why.too_many_runs":

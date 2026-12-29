@@ -96,7 +96,7 @@ docker run --rm -p 4000:4000 \
   hum:local
 ```
 
-Open `http://127.0.0.1:4000` for the web app and `http://127.0.0.1:4000/health` for the server health check. If PostgreSQL runs in another container on a shared Docker network, pass that network with `--network` and use its service name instead of `host.docker.internal`. Pass `DATABASE_URL` and any optional keys (`HUM_AI_SECRET_KEY`, `HUM_MAIL_SECRET_KEY`, `HUM_PUBLIC_URL`, `HUM_TRUSTED_PROXY`) at runtime; the image contains no credentials or local `.env` files.
+Open `http://127.0.0.1:4000` for the web app and `http://127.0.0.1:4000/health` for the server health check. If PostgreSQL runs in another container on a shared Docker network, pass that network with `--network` and use its service name instead of `host.docker.internal`. Pass `DATABASE_URL` and any optional keys (`HUM_AI_SECRET_KEY`, `HUM_MAIL_SECRET_KEY`, `HUM_WEBHOOK_SECRET_KEY`, `HUM_PUBLIC_URL`, `HUM_TRUSTED_PROXY`) at runtime; the image contains no credentials or local `.env` files.
 
 ### Build a versioned OCI release image (local dry-run and CI-only private publish)
 
@@ -384,6 +384,18 @@ services:
       postgres:
         condition: service_healthy
 ```
+
+### Send webhooks to private addresses (optional)
+
+A webhook can reach public addresses with no more setup. To let a site's Admins allow addresses inside your own network, tell Hum that this install is self-hosted. Write a JSON file:
+
+```json
+{ "install": "self_host" }
+```
+
+Start the server with `HUM_AI_CONFIG` set to that file's path, such as `HUM_AI_CONFIG=/etc/hum/ai.json`. AI stays off, because the file lists no destinations. If you already have a file for AI, state `"install": "self_host"` in it. With Compose, set `HUM_AI_CONFIG` in `deploy/self-host/.env` to the file's absolute path on the host. The container runs as the user `node`, so that user must be able to read it.
+
+Settings › Webhooks then shows `Private addresses`, off until a site Admin turns it on. While the file is missing or doesn't state `install`, Hum refuses private addresses, whatever a site allowed before, and prints a line that says so when it starts.
 
 ### Connect AI (optional)
 

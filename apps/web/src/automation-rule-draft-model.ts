@@ -45,18 +45,6 @@ export interface Drafted {
   refused: { rule: RuleDraft; open: RuleDraftUnsettled[] } | null;
 }
 
-/** Every action a rule can take now, so words about another change with it. */
-const TAKES = {
-  notify: true,
-  fill_lead: true,
-  fill_crew: true,
-  fill_sub_type: true,
-  apply_readiness: true,
-  apply_checklist: true,
-  raise_work_order: true,
-  suggest_purchase: true,
-} satisfies Record<RuleAction["kind"], true>;
-
 /** Everyone the actions tell. A draft's only ever tell people. */
 const toldBy = (actions: readonly RuleAction[]) => {
   const told = actions.filter((a) => a.kind === "notify");
@@ -260,7 +248,8 @@ const actionsBeside = (draft: RuleDraft): boolean =>
     draft.readiness ||
     draft.checklist ||
     draft.raise ||
-    draft.purchase
+    draft.purchase ||
+    draft.webhooks.some(({ id }) => id)
   );
 
 /** Whether something here could still take the place of what `item` asks for. */
@@ -350,11 +339,9 @@ export interface DraftNotes {
 }
 
 const leftText = ({ kind, said }: RuleDraftUnsettled): string =>
-  kind !== "call_webhook"
-    ? t("web.ruleDraft.why.notUsed", { said: said ?? "" })
-    : "call_webhook" in TAKES
-      ? t("web.ruleDraft.left.webhook")
-      : t("web.ruleDraft.left.webhookNotYet", { said: said ?? "" });
+  kind === "call_webhook"
+    ? t("web.ruleDraft.left.webhook")
+    : t("web.ruleDraft.why.notUsed", { said: said ?? "" });
 
 /** Each open item in words, under the field or the group it belongs to. */
 export function draftNotes(

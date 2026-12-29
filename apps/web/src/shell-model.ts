@@ -388,6 +388,8 @@ export type ShellPage =
   | "request-links"
   | "crews"
   | "mail-service"
+  | "webhooks"
+  | "webhook-log"
   | "import"
   | "full-export"
   | "conflicts"
@@ -444,6 +446,8 @@ export const pageSection: Record<ShellPage, NavSection | null> = {
   "request-links": "manage",
   crews: "manage",
   "mail-service": "manage",
+  webhooks: "manage",
+  "webhook-log": "manage",
   import: "manage",
   "full-export": "manage",
   "notification-defaults": "manage",
@@ -458,6 +462,7 @@ export const ownTitlePages = [
   "notifications",
   "notification-settings",
   "delivery-log",
+  "webhook-log",
   "request",
 ] as const satisfies readonly ShellPage[];
 export type OwnTitlePage = (typeof ownTitlePages)[number];

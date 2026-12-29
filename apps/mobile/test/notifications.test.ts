@@ -307,6 +307,51 @@ describe("the feed", () => {
     assert.equal(grouped.who, "Integration Line Watch");
   });
 
+  it("tells a program's mention and comment, a person's comment and a switched-off webhook apart in one inbox", () => {
+    const program = { name: "Line Watch", kind: "integration" as const };
+    const line = {
+      name: "Integration Line Watch",
+      role: "Technician",
+      program,
+    };
+    const tess = { name: "Tess Sample", role: "Technician" };
+    const inbox = (
+      [
+        ["mentioned", line, "09:41"],
+        ["work_commented", line, "09:42"],
+        ["work_commented", tess, "09:43"],
+        ["webhook_switched_off", null, "09:44"],
+      ] as const
+    ).map(([kind, actor, clock]) =>
+      row({
+        kind,
+        what: { kind, key: kind, params: {} },
+        actor,
+        at: `2026-12-08T${clock}:00Z`,
+        ...(kind === "webhook_switched_off" && {
+          record_table: "webhook",
+          code: null,
+          title: "Line board",
+        }),
+      }),
+    );
+    const shown = inbox.map((one) => {
+      const text = rowText(one, new Date(NOW), UTC);
+      return [text.icon, text.what, text.who, text.when];
+    });
+    assert.deepEqual(shown, [
+      ["at", "Mentioned you", "Integration Line Watch, Technician", "09:41"],
+      ["comment", "Commented", "Integration Line Watch, Technician", "09:42"],
+      ["comment", "Commented", "Tess Sample, Technician", "09:43"],
+      [
+        "alert",
+        "Webhook switched off after 3 days of failed deliveries",
+        "Hum",
+        "09:44",
+      ],
+    ]);
+  });
+
   it("names each kind's icon", () => {
     assert.equal(kindIcon("work_on_hold"), "hold");
     assert.equal(
@@ -373,6 +418,32 @@ describe("the feed", () => {
     assert.equal(text.who, "Hum");
     assert.deepEqual(
       rowTarget(summary, () => true),
+      { kind: "none" },
+    );
+  });
+
+  it("shows that a webhook was switched off, and opens nothing: phones have no webhooks page", () => {
+    const kind = "webhook_switched_off" as const;
+    const off = row({
+      kind,
+      what: { kind, key: "webhookSwitchedOff", params: {} },
+      record_table: "webhook",
+      code: null,
+      title: "Line board",
+      actor: null,
+    });
+    const text = rowText(off, new Date(NOW), UTC);
+    assert.deepEqual(
+      [text.icon, text.title, text.what, text.who],
+      [
+        "alert",
+        "Line board",
+        "Webhook switched off after 3 days of failed deliveries",
+        "Hum",
+      ],
+    );
+    assert.deepEqual(
+      rowTarget(off, () => true),
       { kind: "none" },
     );
   });
@@ -774,16 +845,46 @@ it("hides cached purchase alerts immediately when the current site loses purchas
     rows: [work, order, request, suggested],
     pendingRead: ["po"],
   };
-  assert.equal(visibleNotifications(saved, true, true), saved);
-  assert.deepEqual(visibleNotifications(saved, false, false), {
+  assert.equal(visibleNotifications(saved, true, true, false), saved);
+  assert.deepEqual(visibleNotifications(saved, false, false, true), {
     ...saved,
     rows: [work],
   });
   // A Storekeeper who is now only a Manager: the badge counts what is left.
-  const manager = visibleNotifications(saved, true, false)?.rows ?? [];
+  const manager = visibleNotifications(saved, true, false, true)?.rows ?? [];
   assert.deepEqual(manager, [work, order, request]);
   assert.equal(countUnread(saved.rows) - countUnread(manager), 1);
   assert.deepEqual(saved.rows, [work, order, request, suggested]);
+});
+
+it("hides a cached webhook notice from whoever can't set webhooks up, and nothing else (#1499)", () => {
+  const kind = "webhook_switched_off" as const;
+  const work = row();
+  const order = row({ id: "po", record_table: "purchase_order" });
+  const off = row({
+    id: "off",
+    kind,
+    what: { kind, key: "webhookSwitchedOff", params: {} },
+    record_table: "webhook",
+  });
+  const saved = {
+    siteId: "s1",
+    savedAt: NOW,
+    rows: [off, work, order],
+    pendingRead: ["off"],
+  };
+  for (const [purchases, webhooks, rows] of [
+    [true, true, [off, work, order]],
+    [true, false, [work, order]],
+    [false, true, [off, work]],
+    [false, false, [work]],
+  ] as const)
+    assert.deepEqual(visibleNotifications(saved, purchases, true, webhooks), {
+      ...saved,
+      rows,
+    });
+  assert.equal(visibleNotifications(null, false, false, false), null);
+  assert.deepEqual(saved.rows, [off, work, order]);
 });
 
 it("keeps the target comment on an order mention, and drops one that isn't a comment id", () => {

@@ -230,6 +230,7 @@ export function ruleSentence(rule: AutomationRule) {
     const fills: Partial<Record<"lead" | "crew" | "subType", string>> = {};
     const checks = new Set<ReadinessCheckName>();
     const told: string[] = [];
+    const called: string[] = [];
     let checklist: string | undefined;
     let raise: string | undefined;
     let purchase: string | undefined;
@@ -276,6 +277,13 @@ export function ruleSentence(rule: AutomationRule) {
             ...action.crews.map((id) => named("crew", id)),
           );
           break;
+        case "webhook":
+          called.push(
+            action.webhook
+              ? named("webhook", action.webhook)
+              : t("mobile.automation.unavailable"),
+          );
+          break;
         default:
           // A new kind of action needs its words here.
           action satisfies never;
@@ -298,6 +306,9 @@ export function ruleSentence(rule: AutomationRule) {
       purchase,
       told.length
         ? t("mobile.automation.does.tell", { people: told.join(", ") })
+        : undefined,
+      called.length
+        ? t("mobile.automation.does.call", { webhooks: andList(called) })
         : undefined,
     ].filter(some);
   }

@@ -29,7 +29,6 @@ import {
   eventName,
   exampleText,
   goneCondition,
-  goneTexts,
   isDirty,
   meterOptions,
   misfitNote,
@@ -38,6 +37,7 @@ import {
   previewMissing,
   previewTexts,
   type RuleDraft,
+  refWarnings,
   ruleInput,
   ruleProblems,
   ruleSentence,
@@ -121,6 +121,7 @@ const choices = (...meters: RuleChoice[]): AutomationRuleChoices => ({
   checklist_template: [],
   meter: meters,
   part: [],
+  webhook: [],
 });
 const SITE = choices(
   meter(OVEN, "AST-0001", "Bearing temperature"),
@@ -275,11 +276,14 @@ describe("a rule about readings", () => {
     assert.equal(options[0]?.id, chosen);
     assert.equal(options[0]?.name, "Bearing temperature on AST-0001");
     assert.deepEqual(options.at(-1)?.of, { meter_id: OVEN, unit: "°F" });
-    assert.deepEqual(goneTexts(rule(), SITE), []);
-    assert.equal(goneTexts(rule(), other).length, 1);
+    assert.deepEqual(refWarnings(rule(), SITE), []);
+    assert.equal(refWarnings(rule(), other).length, 1);
     const [ref] = rule().refs;
     assert.ok(ref);
-    assert.equal(goneTexts(rule({ refs: [{ ...ref, gone: true }] })).length, 1);
+    assert.equal(
+      refWarnings(rule({ refs: [{ ...ref, gone: true }] })).length,
+      1,
+    );
   });
 
   it("stays, marked, when the event changes", () => {

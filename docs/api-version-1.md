@@ -91,7 +91,15 @@ Checked on a running Hum on 2026-12-26, against the 141 reads a key can call wit
 
 ## Events and webhooks
 
-Hum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. **This version of Hum sends no webhooks**, so there is nothing to subscribe to and no delivery format yet. Both will be described here in the version that adds them.
+Hum keeps one list of events: the things that happen in it that someone may need to know about. The names are listed here because they are under the promise above. A site’s Admins can set up a webhook in Hum on the web, and Hum sends it the events they choose. **The format of a delivery isn’t described yet**, so don’t build on it. No agent’s key can set up a webhook.
+
+Four events tell a webhook about a work order’s approval: `approval_waiting`, `approval_approved`, `approval_rejected` and `approval_reassigned`. No call with a key names them.
+
+- **Who is sent them.** A webhook that picked the event, at the work order’s site, whose account can read that work order. Every role that reads the site’s records can, a Viewer included. A Requester, a contractor guest, an account with no role at the site and another site’s webhook are sent nothing. Hum checks this on every try: the role the account had when the delivery began and the one it has now must both allow it.
+- **Being sent one is not being asked to decide.** The site’s approval rule says who may decide, and Hum notifies people separately. A webhook’s account needs to be neither the approver nor someone Hum notifies, and gets no say in the approval.
+- **What it says of the approval.** What the event changed among `work_order_id`, `rule_id`, `rule_name`, `state`, `end_cause`, `approver_person_id`, `approver_role` and `backup_person_id`. An approval or a rejection also has the decision’s `approval_id`, `work_order_id` and `decision`.
+- **What it says of the work order.** The work order as a key with the account’s role reads it now, without its approval. Its current `estimated_cost` is there when it has one.
+- **What stays out.** The decision’s reason, the estimate it was decided on, and what the rule matched.
 
 ## Audit trail sources
 

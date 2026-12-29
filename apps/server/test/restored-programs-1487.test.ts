@@ -43,6 +43,8 @@ import {
   replace,
   server,
   standInRestoreOff,
+  WEBHOOK_MIGRATIONS,
+  withoutWebhooks,
 } from "./restore-fixture.ts";
 import {
   callHeaders,
@@ -522,6 +524,8 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
   ] as const)
     it(`restores one from ${name}`, async () => {
       const omitted = new Set<string>(missing);
+      // Every release before the current one is from before webhooks.
+      if (omitted.size > 0) for (const n of WEBHOOK_MIGRATIONS) omitted.add(n);
       // 0209 checks 0172/0173 links and 0210 follows it. 0212, 0213 and 0217
       // extend 0171's row format, and 0224 replaces its link guard.
       if (omitted.has(COMMENTS)) {
@@ -540,7 +544,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
       for (const n of files.filter(has))
         await copyFile(join(migrationsDir, n), join(old, n));
       const from = await restoreDatabase(old);
-      const back: (() => object)[] = [];
+      const back: (() => unknown)[] = [];
       let into: Awaited<ReturnType<typeof restoreInto>> | undefined;
       try {
         const setup = await services(from.app).auth.setup({
@@ -594,6 +598,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
           assert.ok(csv);
           back.push(without(csv, "undone_at"));
         };
+        if (!has("0183_webhooks.sql")) back.push(withoutWebhooks());
         const restores = has("0179_restore_completion.sql");
         if (!restores) {
           back.push(without(LEFT_OUT, "restore_completion"));

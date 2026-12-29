@@ -32,6 +32,7 @@ const CHOICES: AutomationRuleChoices = {
   raised_by: [],
   lead: [],
   part: [],
+  webhook: [],
   meter: [],
   checklist_template: [],
   person: [],
@@ -360,6 +361,8 @@ describe("a missing choice is not a problem (#1505)", () => {
       '<Warning text={goneText("part", part.name)}',
       '<Warning key={id} text={goneText("crew", name)}',
       '<Warning key={id} text={goneText("person", name)}',
+      // A webhook that is off, paused or removed. No draft adds one (#1503).
+      "<Warning id={`${id}-warning`} text={warning}",
     ]);
   });
 });

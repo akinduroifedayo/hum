@@ -35,6 +35,7 @@ import {
   grantNeeds,
   holdRule,
   NOTIFICATION_EVENTS,
+  notOffered,
   permissions,
   proposalActions,
   roles,
@@ -465,9 +466,9 @@ export async function buildReference({
   events: every = NOTIFICATION_EVENTS,
   eventWords = authored.EVENTS,
 } = {}) {
-  // A key hears of no approval, so the reference names none of their events.
+  // The names a webhook can pick. No answer to a key names an approval's.
   const events = Object.fromEntries(
-    Object.entries(every).filter(([name]) => !isApprovalKind(name)),
+    Object.entries(every).filter(([name]) => !notOffered.has(name)),
   );
   const analyzer = createAnalyzer(program(), root);
   const { shared, schemaOf } = createSchemas(analyzer.checker, root);
@@ -1104,6 +1105,7 @@ export async function buildReference({
       name,
       description: eventWords[name],
       record: [record].flat(),
+      ...(isApprovalKind(name) && { webhook_only: true }),
     })),
     "x-hum-changelog": [...changes].map(([title, text]) => ({ title, text })),
   };

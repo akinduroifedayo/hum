@@ -20,7 +20,7 @@ import { Warning } from "./RuleFields.tsx";
 const PREVIEW_LIFE_MS = 60 * 60 * 1000;
 
 /**
- * What the rule on screen would have matched. `key` is null unless the answer
+ * What the rule on screen would have matched and called. `key` is null unless the answer
  * shown is for exactly this event, these conditions and these actions.
  */
 export function useRulePreview({
@@ -192,12 +192,15 @@ export function RulePreviewPanel({
         <>
           {texts.raised ? <p>{texts.raised}</p> : null}
           {texts.suggested ? <p>{texts.suggested}</p> : null}
+          {texts.calls.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
           {texts.days ? <p>{texts.days}</p> : null}
           {matches.length > 0 ? (
             <ul>
               {(all ? matches : matches.slice(0, EXAMPLES)).map((match) => (
                 <li key={match.event_id}>
-                  {exampleText(match, draft, timeZone)}
+                  {exampleText(match, draft, timeZone, view?.calls)}
                 </li>
               ))}
             </ul>

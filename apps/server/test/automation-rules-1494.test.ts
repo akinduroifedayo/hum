@@ -26,6 +26,7 @@ import {
 import { asSystem } from "../src/close-out.ts";
 import { emitEvent } from "../src/events.ts";
 import { insertWorkOrder } from "../src/work-orders.ts";
+import { webhookSteps } from "./automation-steps.ts";
 import {
   callHeaders,
   type SyncHarness,
@@ -1035,6 +1036,7 @@ test("every id must be usable here, and a refusal names only the field", async (
       stock_unit: "each",
     });
   };
+  const hook = webhookSteps(h.appPool, h.admin);
   const good: Record<RuleRefKind, string> = {
     sub_type: leak,
     asset: at.pump,
@@ -1048,6 +1050,7 @@ test("every id must be usable here, and a refusal names only the field", async (
     checklist_template: list,
     meter: await meterOf(at.site, at.pump),
     part: await partOf(at.site),
+    webhook: await hook.add(at.site),
   };
   const bad: Record<RuleRefKind, string[]> = {
     sub_type: [pumpType],
@@ -1062,48 +1065,54 @@ test("every id must be usable here, and a refusal names only the field", async (
     checklist_template: [retired],
     meter: [await meterOf(other.site, other.pump)],
     part: [await partOf(other.site)],
+    webhook: [await hook.add(other.site)],
+  };
+  const actionNaming = (
+    kind: RuleRefKind,
+    value: string,
+  ): AutomationRuleInput["actions"] | null => {
+    switch (kind) {
+      case "person":
+        return tell(value);
+      case "part":
+        return [{ kind: "suggest_purchase", part: value, quantity: 1 }];
+      case "lead":
+        return [{ kind: "fill_lead", value }];
+      case "checklist_template":
+        return [{ kind: "apply_checklist", value }];
+      case "webhook":
+        return [{ kind, webhook: value }];
+      default:
+        return null;
+    }
+  };
+  const naming = (
+    kind: RuleRefKind,
+    value: string,
+  ): Partial<AutomationRuleInput> => {
+    const actions = actionNaming(kind, value);
+    if (actions) return { actions };
+    if (kind !== "meter")
+      return { conditions: [{ kind, value } as RuleCondition] };
+    const reading = {
+      meter_id: value,
+      is: "over",
+      limit: 90,
+      unit: "°C",
+    } as const;
+    return {
+      event: "meter_reading_confirmed",
+      conditions: [{ kind: "reading", value: reading }],
+    };
   };
   const save = (kind: RuleRefKind, value: string) =>
     rules.add(planner, at.site, {
       id: randomUUID(),
-      ...breakdown(
-        kind === "person"
-          ? { actions: tell(value) }
-          : kind === "part"
-            ? {
-                actions: [
-                  { kind: "suggest_purchase", part: value, quantity: 1 },
-                ],
-              }
-            : kind === "lead"
-              ? { actions: [{ kind: "fill_lead", value }] }
-              : kind === "checklist_template"
-                ? { actions: [{ kind: "apply_checklist", value }] }
-                : kind === "meter"
-                  ? {
-                      event: "meter_reading_confirmed",
-                      conditions: [
-                        {
-                          kind: "reading",
-                          value: {
-                            meter_id: value,
-                            is: "over",
-                            limit: 90,
-                            unit: "°C",
-                          },
-                        },
-                      ],
-                    }
-                  : { conditions: [{ kind, value }] },
-      ),
+      ...breakdown(naming(kind, value)),
     });
   for (const kind of Object.keys(good) as RuleRefKind[]) {
     await view(save(kind, good[kind]));
-    const field = ["person", "lead", "checklist_template", "part"].includes(
-      kind,
-    )
-      ? "actions"
-      : "conditions";
+    const field = actionNaming(kind, "") ? "actions" : "conditions";
     for (const value of [...bad[kind], randomUUID(), "P-3"])
       assert.deepEqual(
         await save(kind, value),

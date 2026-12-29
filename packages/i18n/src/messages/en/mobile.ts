@@ -286,6 +286,7 @@ export const mobile = {
   "mobile.automation.does.purchase":
     "suggest a purchase request for {quantity} × {part}",
   "mobile.automation.does.tell": "tell {people}",
+  "mobile.automation.does.call": "call {webhooks}",
   "mobile.automation.whenIfDoes": "When {event}, if {conditions}, {does}.",
   "mobile.automation.whenDoes": "When {event}, {does}.",
   "mobile.automation.empty": "No automation rules at this site.",

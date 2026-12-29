@@ -44,6 +44,7 @@ import {
 import type pg from "pg";
 import sharp from "sharp";
 import { createApp } from "../src/app.ts";
+import { emitEvent } from "../src/events.ts";
 import { EXPORT_RECORDS, SECRET_KEYS } from "../src/full-export-records.ts";
 import { createFullExports } from "../src/full-exports.ts";
 import { createMailDispatcher } from "../src/mail-dispatch.ts";
@@ -52,6 +53,7 @@ import { MCP_TOOL_NAMES } from "../src/mcp.ts";
 import { mayEmail } from "../src/notification-mail.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
+import { createWebhookSetup } from "../src/webhook-setup.ts";
 import { automationSteps } from "./automation-steps.ts";
 import { sha256, unpack } from "./full-export-package.ts";
 import { takingSuggestions } from "./import-answers.ts";
@@ -752,7 +754,9 @@ describe("a full export's package", () => {
          VALUES ($1, $2, $3, gen_random_uuid(), 'update', $4, $5, 1, now(), $6, 'Ada Admin')`,
         [
           organisation,
-          siteA,
+          // The trail shows an Admin webhook changes column by column, and in a
+          // test refuses one no Hum wrote. Site A's trail is read below.
+          table === "webhook" ? siteB : siteA,
           table,
           JSON.stringify(before),
           JSON.stringify(value),
@@ -3775,4 +3779,150 @@ test("the Admin who started it gets an email with a link to the page, unless the
   smtp.messages.length = 0;
   await dispatcher.dispatch();
   assert.equal(smtp.messages.length, 0);
+});
+
+test("webhook history exports results without queue authority and cannot replay across installs", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("River Mill", [])).id;
+  const pool = h.appPool;
+  let sends = 0;
+  let clock = Date.now();
+  const setup = createWebhookSetup({
+    pool,
+    statement: { stated: "self_host" },
+    secretKey: randomBytes(32),
+    now: () => new Date(clock),
+    check: async () => ({ outcome: "ok", needs: "nothing" }),
+    delivery: {
+      maySend: async () => true,
+      webhookPayload: async () => ({ private: "canary-body" }),
+      send: async () => {
+        sends++;
+        return { outcome: "not_accepted", status: 503 };
+      },
+    },
+  });
+  const created = await setup.create(h.admin, site, {
+    intent: randomUUID(),
+    name: "Kiln",
+    address: "https://example.test/canary-address",
+    events: ["work_reopened"],
+    account: { role: "Planner" },
+  });
+  assert.ok("webhook" in created && created.secret);
+  const id = created.webhook.id;
+  await withActor(pool, h.admin, (tx) =>
+    emitEvent(tx, {
+      siteId: site,
+      kind: "work_reopened",
+      recordId: randomUUID(),
+    }),
+  );
+  await setup.drain();
+  await setup.test(h.admin, site, id, { intent: randomUUID(), version: 1 });
+  assert.equal(sends, 2);
+  const claim = randomUUID();
+  await pool.query(
+    "UPDATE webhook_delivery SET claim=$1,claimed_until=now()+interval '1 minute' WHERE webhook_id=$2 AND state='retry'",
+    [claim, id],
+  );
+  // Pruning hasn't run. Even a recent try belongs to its expired delivery.
+  const expired = randomUUID();
+  await pool.query(
+    `WITH old AS (
+       INSERT INTO webhook_delivery (id, webhook_id, created_at, test_epoch, attempts, state)
+       SELECT $1, $2, now() - interval '721 hours', id, 1, 'failed' FROM sync_epoch
+       RETURNING id
+     )
+     INSERT INTO webhook_try (delivery_id, attempt, tried_at, manual, outcome, status)
+     SELECT id, 1, now(), true, 'not_accepted', 503 FROM old`,
+    [expired, id],
+  );
+  const epoch = (await pool.query("SELECT id FROM sync_epoch")).rows[0].id;
+  const page = await make(h, token);
+  assert.ok(page.latest?.state === "ready");
+  const made = unpack((await downloaded(h, token, page.latest.id)).bytes);
+  t.after(() => made.remove());
+  for (const table of [
+    "webhook_event",
+    "webhook_command",
+    "webhook_secret",
+    "mail_queue",
+  ])
+    assert.ok(table in made.about.left_out);
+  for (const path of made.paths) {
+    const content = made.read(path).toString();
+    for (const value of [
+      epoch,
+      claim,
+      created.secret,
+      "canary-body",
+      "canary-address",
+    ])
+      assert.ok(!content.includes(value), path);
+  }
+  const deliveries = made.records("webhook_delivery");
+  const tries = made.records("webhook_try");
+  assert.deepEqual(
+    [
+      deliveries.length,
+      tries.length,
+      made.about.records.webhook_delivery?.count,
+      made.about.records.webhook_try?.count,
+    ],
+    [2, 2, 2, 2],
+  );
+  assert.ok(deliveries.every((d) => d.id !== expired));
+  assert.ok(
+    tries.every((attempt) =>
+      deliveries.some((d) => d.id === attempt.delivery_id),
+    ),
+  );
+  const stored = await pool.query(
+    `SELECT FROM webhook_delivery d JOIN webhook_try t ON t.delivery_id=d.id
+     WHERE d.id=$1 AND d.created_at <= now()-interval '720 hours' AND t.tried_at > now()-interval '1 hour'`,
+    [expired],
+  );
+  assert.equal(stored.rowCount, 1);
+  assert.deepEqual(deliveries.map((d) => d.state).sort(), ["failed", "retry"]);
+  for (const d of deliveries) {
+    assert.equal(d.webhook_id, id);
+    assert.deepEqual(Object.keys(d).sort(), [
+      "attempts",
+      "created_at",
+      "event_id",
+      "id",
+      "skipped",
+      "state",
+      "stopped_by",
+      "webhook_id",
+    ]);
+  }
+
+  for (const attempt of tries) {
+    assert.equal(attempt.outcome, "not_accepted");
+    assert.equal(attempt.status, 503);
+    assert.deepEqual(Object.keys(attempt).sort(), [
+      "attempt",
+      "delivery_id",
+      "manual",
+      "outcome",
+      "person_id",
+      "refusal",
+      "status",
+      "tried_at",
+    ]);
+  }
+  // Even with the old queue intact and the receiver enabled, a new identity fences both paths.
+  await h.pool.query("UPDATE sync_epoch SET id=gen_random_uuid()");
+  clock += 3600000;
+  await setup.drain();
+  for (const d of deliveries)
+    assert.deepEqual(
+      await setup.resend(h.admin, site, { intent: randomUUID(), ids: [d.id] }),
+      { error: "not_found" },
+    );
+  assert.equal(sends, 2);
 });

@@ -35,13 +35,13 @@ import {
   controlOf,
   draftOfRule,
   failureText,
-  goneTexts,
   latestView,
   listedRules,
   movedTo,
   type OverlapNote,
   overlapNotes,
   quietText,
+  refWarnings,
   restoredText,
   ruleSentence,
   stateText,
@@ -781,7 +781,7 @@ function RuleRow({
         {overlaps.map(({ key, text }) => (
           <Warning key={key} text={text} />
         ))}
-        {goneTexts(rule, choices).map((text) => (
+        {refWarnings(rule, choices).map((text) => (
           <Warning key={text} text={text} />
         ))}
       </div>

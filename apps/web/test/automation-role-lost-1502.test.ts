@@ -51,6 +51,7 @@ const CHOICES: AutomationRuleChoices = {
   checklist_template: [],
   meter: [],
   part: [],
+  webhook: [],
 };
 const RULE: AutomationRule = {
   id: id(9),

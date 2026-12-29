@@ -94,10 +94,15 @@ export interface RestoredList {
     automations: number;
   };
   /**
-   * The sites `remaining.mail` and `remaining.ai` count, and those with the
-   * rules `remaining.automations` counts, by site code.
+   * The sites `remaining.mail` and `remaining.ai` count, and those with a
+   * webhook or an automation rule left, by site code.
    */
-  sites: { mail: string[]; ai: string[]; automations: string[] };
+  sites: {
+    mail: string[];
+    ai: string[];
+    webhooks: string[];
+    automations: string[];
+  };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { withActor } from "@hum/db";
-import type { NotificationKind } from "@hum/session";
+import type { InboxKind } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import type { MailAttemptFailure } from "./mail-setup.ts";
 import type { MailSettings } from "./mail-setup-input.ts";
@@ -25,7 +25,7 @@ type NewMail = {
       linkHash?: string;
     }
   | {
-      event: NotificationKind | "report_schedule" | "full_export";
+      event: InboxKind | "report_schedule" | "full_export";
       record: MailRecord;
       linkHash?: never;
     }

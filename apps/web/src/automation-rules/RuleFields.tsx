@@ -6,6 +6,7 @@ import {
   type RuleChoice,
   type RuleCondition,
   type RuleRefKind,
+  type RuleWebhookState,
   readinessCheckLabels,
   readinessChecks,
   roleName,
@@ -45,6 +46,8 @@ import {
   type RuleDraft,
   subTypesOffered,
   thingKind,
+  type WebhookDraft,
+  webhookOffText,
 } from "../automation-rules-model.ts";
 import { AiMark } from "../pms/pm-drafts/AiMark.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -924,5 +927,101 @@ export function TellPeople({
         <Warning key={id} text={goneText("person", name)} />
       ))}
     </ActionBox>
+  );
+}
+
+const webhookOption = (name: string, state: RuleWebhookState | undefined) => {
+  switch (state) {
+    case "paused":
+      return t("web.automationRules.webhookState.paused", { name });
+    case "off":
+      return t("web.automationRules.webhookState.off", { name });
+    default:
+      return t("web.automationRules.webhookState.on", { name });
+  }
+};
+
+export function CallWebhook({
+  id,
+  webhook,
+  taken,
+  choices,
+  problem,
+  disabled,
+  onChange,
+  onRemove,
+}: {
+  id: string;
+  webhook: WebhookDraft;
+  /** The webhooks the rule's other actions call. */
+  taken: readonly string[];
+  choices: AutomationRuleChoices;
+  problem: string | undefined;
+  disabled: boolean;
+  onChange: (webhook: Named) => void;
+  onRemove: () => void;
+}) {
+  const { id: value, name } = webhook;
+  const gone = isGone(choices, "webhook", value);
+  const now = choices.webhook.find((w) => w.id === value);
+  const warning = gone
+    ? goneText("webhook", name)
+    : now && webhookOffText(now.state, now.name);
+  const none = !choices.webhook.length;
+  return (
+    <div className="automation-action">
+      <div className="automation-action-head">
+        <h3>{t("web.automationRules.webhook")}</h3>
+        <RemoveButton
+          label={
+            value
+              ? t("web.automationRules.removeNamedWebhook", { name })
+              : t("web.automationRules.removeWebhook")
+          }
+          disabled={disabled}
+          onClick={onRemove}
+        />
+      </div>
+      <Row
+        id={id}
+        label={t("web.automationRules.webhookLabel")}
+        error={problem}
+        help={
+          none
+            ? t("web.automationRules.noWebhooks")
+            : t("web.automationRules.webhookHelp")
+        }
+      >
+        {(control) => (
+          <Select
+            {...control}
+            aria-describedby={
+              [control["aria-describedby"], warning && `${id}-warning`]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
+            value={value}
+            disabled={disabled}
+            onChange={({ target }) => {
+              const picked = choices.webhook.find((w) => w.id === target.value);
+              if (picked) onChange({ id: picked.id, name: picked.name });
+            }}
+          >
+            <option value="" disabled>
+              {t("web.automationRules.chooseWebhook")}
+            </option>
+            {gone ? <option value={value}>{name}</option> : null}
+            {choices.webhook
+              .filter((w) => !taken.includes(w.id))
+              .map((w) => (
+                <option key={w.id} value={w.id}>
+                  {webhookOption(w.name, w.state)}
+                </option>
+              ))}
+          </Select>
+        )}
+      </Row>
+      {warning ? <Warning id={`${id}-warning`} text={warning} /> : null}
+    </div>
   );
 }

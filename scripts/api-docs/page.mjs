@@ -334,13 +334,13 @@ ${reference["x-hum-mcp-tools"]
   )
   .join("\n")}
 <h2 id="events">Event names</h2>
-<p>Every event on Hum's list. This version sends no webhooks.</p>
+<p>Every event a webhook can pick. It is sent the ones its Admin picks, as far as its account’s role may see them.</p>
 <div class="scroll" tabindex="0"><table><thead><tr><th scope="col">Name</th><th scope="col">What happened</th><th scope="col">Record</th></tr></thead><tbody>${reference[
     "x-hum-events"
   ]
     .map(
       (e) =>
-        `<tr id="event-${e.name}"><th scope="row"><a href="#event-${e.name}"><code>${e.name}</code></a></th><td>${esc(e.description)}</td><td>${e.record.map((r) => `<code>${r}</code>`).join(" or ")}</td></tr>`,
+        `<tr id="event-${e.name}"><th scope="row"><a href="#event-${e.name}"><code>${e.name}</code></a></th><td>${esc(e.description)}${e.webhook_only ? " For webhooks only: no call with a key names it." : ""}</td><td>${e.record.map((r) => `<code>${r}</code>`).join(" or ")}</td></tr>`,
     )
     .join("")}</tbody></table></div>
 <h2 id="error-codes">Error codes</h2>

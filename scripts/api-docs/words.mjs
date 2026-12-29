@@ -1083,7 +1083,7 @@ export const AREAS = {
   },
 };
 
-/** What each event on Hum's one event list means. @type {Record<string, string>} */
+/** What each event a webhook can pick from Hum's one event list means. @type {Record<string, string>} */
 export const EVENTS = {
   work_assigned: "A work order was assigned to someone or to a crew.",
   work_on_hold: "A work order was put on hold.",
@@ -1094,6 +1094,11 @@ export const EVENTS = {
   breakdown_on_the_spot: "Someone raised a Breakdown work order on the spot.",
   safety_on_the_spot: "Someone raised a Safety work order on the spot.",
   priority_one_created: "A Priority 1 work order was created.",
+  approval_waiting: "A work order is waiting for approval.",
+  approval_approved: "A work order's approval was given.",
+  approval_rejected: "A work order's approval was rejected.",
+  approval_reassigned:
+    "A work order's waiting approval was given to another approver.",
   safety_procedure_waiting:
     "A safety procedure on a work order is waiting for approval.",
   document_needs_update: "A document was marked “Needs update”.",
@@ -1173,9 +1178,4 @@ export const EVENTS = {
   location_changed: "A location's details changed.",
   pm_created: "A preventive maintenance plan was created.",
   pm_changed: "A preventive maintenance plan's details changed.",
-  automation_rule_notice: "An automation rule told people about a record.",
-  automation_rule_paused:
-    "Hum paused an automation rule: it ran more than 100 times in an hour, or its author can no longer build rules at the site.",
-  purchase_suggested:
-    "An automation rule suggested a purchase request. Nothing is requested until a Storekeeper submits it.",
 };

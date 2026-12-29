@@ -10,6 +10,7 @@ import {
   ZipWriter,
 } from "@zip.js/zip.js";
 import { writePackage } from "../src/full-export-build.ts";
+import { EXPORT_RECORDS, LEFT_OUT } from "../src/full-export-records.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { type About, sha256 } from "./full-export-package.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -248,6 +249,50 @@ export function before0221(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "automation_rule_draft_decision");
 }
 
+/** What webhooks added (#1490), which no release had before 0224. */
+export const WEBHOOK_TABLES = [
+  "site_webhook_setting",
+  "webhook",
+  "webhook_delivery",
+  "webhook_try",
+];
+const WEBHOOKS_LEFT_OUT = [
+  "webhook_command",
+  "webhook_event",
+  "webhook_secret",
+];
+export const WEBHOOK_MIGRATIONS = [
+  "0183_webhooks.sql",
+  "0194_webhook_delivery.sql",
+  "0196_webhook_admin.sql",
+  "0206_webhook_restore.sql",
+  "0233_automation_rule_webhook.sql",
+];
+/** An archive from before webhooks, so from every release before 0224. */
+export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {
+  for (const table of WEBHOOK_TABLES)
+    if (m.records[table]) omitEmpty(m, files, table);
+  for (const table of WEBHOOKS_LEFT_OUT) delete m.left_out[table];
+  m.hum.migrations = m.hum.migrations.filter(
+    (name) => !WEBHOOK_MIGRATIONS.includes(name),
+  );
+}
+/** Lets today's writer export a database from before webhooks. Call the result to put them back. */
+export function withoutWebhooks(): () => void {
+  const back = [
+    ...WEBHOOK_TABLES.map((table) => [EXPORT_RECORDS, table] as const),
+    ...WEBHOOKS_LEFT_OUT.map((table) => [LEFT_OUT, table] as const),
+  ].map(([registry, table]) => {
+    const entry = Object.getOwnPropertyDescriptor(registry, table);
+    assert.ok(entry, table);
+    Reflect.deleteProperty(registry, table);
+    return () => Object.defineProperty(registry, table, entry);
+  });
+  return () => {
+    for (const put of back) put();
+  };
+}
+
 /** An archive from before 0217 cannot contain refresh history. */
 export function before0217(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "import_batch_missing");
@@ -285,8 +330,9 @@ export function before0182(m: About, files: Map<string, Uint8Array>) {
   omitEmpty(m, files, "work_order_approval_told");
 }
 
-/** Takes out the table migration 0200 added, as a Hum before it packed one. */
+/** Takes out the table migration 0200 added, and webhooks, as a Hum before it packed one. */
 export function before0200(m: About, files: Map<string, Uint8Array>) {
+  beforeWebhooks(m, files);
   const file = m.records.restore_off;
   assert.ok(file);
   delete m.records.restore_off;

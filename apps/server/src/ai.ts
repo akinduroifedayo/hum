@@ -53,6 +53,19 @@ export interface AiConfig {
   secretKey: Buffer | null;
 }
 
+/**
+ * What the operator's file says this install is: null when it doesn't say.
+ * An object, so `install`, which may be only a default, can't stand in for it.
+ */
+export interface InstallStatement {
+  readonly stated: AiInstall | null;
+}
+
+/** The operator's file as read. AI and push go by `install`; what must not rest on a default goes by `statement`. */
+export interface OperatorConfig extends AiConfig {
+  statement: InstallStatement;
+}
+
 export class AiConfigError extends Error {
   override name = "AiConfigError";
 }
@@ -160,7 +173,7 @@ function parseList(raw: unknown, where: string, local: boolean): AiProfile[] {
 export function parseAiConfig(
   raw: unknown,
   env: { HUM_AI_MANAGED_KEY?: string; HUM_AI_SECRET_KEY?: string },
-): AiConfig {
+): OperatorConfig {
   if (!isObject(raw)) throw new AiConfigError("AI config is not an object");
   const unknown = Object.keys(raw).filter((k) => !CONFIG_KEYS.includes(k));
   if (unknown.length > 0) throw new AiConfigError("AI config has unknown keys");
@@ -190,11 +203,20 @@ export function parseAiConfig(
     throw new AiConfigError(
       "HUM_AI_SECRET_KEY must be set to store site keys and tokens",
     );
-  return { install, managed, providers, agents, localServers, secretKey };
+  return {
+    install,
+    statement: { stated: (raw.install ?? null) && install },
+    managed,
+    providers,
+    agents,
+    localServers,
+    secretKey,
+  };
 }
 
-export const NO_AI: AiConfig = {
+export const NO_AI: OperatorConfig = {
   install: "self_host",
+  statement: { stated: null },
   managed: null,
   providers: [],
   agents: [],
@@ -203,7 +225,9 @@ export const NO_AI: AiConfig = {
 };
 
 /** Reads `HUM_AI_CONFIG`; with none set, a self-host install with AI off. */
-export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
+export function loadAiConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): OperatorConfig {
   const file = env.HUM_AI_CONFIG;
   if (!file) return NO_AI;
   let raw: unknown;
@@ -213,6 +237,14 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     throw new AiConfigError("HUM_AI_CONFIG must name a readable JSON file");
   }
   return parseAiConfig(raw, env);
+}
+
+/** Printed at start when the file doesn't state the install. Names no path or address. */
+export function installNotice({ stated }: InstallStatement): string | null {
+  return stated === null
+    ? // i18n-ignore: a line for the operator, printed before any reader's language is known
+      'Webhooks: private addresses are refused until the HUM_AI_CONFIG file states "install": "self_host" or "cloud".'
+    : null;
 }
 
 function sealAad(siteId: string, mode: AiSetupMode, profileId: string) {

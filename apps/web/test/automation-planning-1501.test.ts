@@ -13,12 +13,12 @@ import {
   draftOfRule,
   emptyActions,
   exampleText,
-  goneTexts,
   isDirty,
   misfitNote,
   overlapNotes,
   previewAsk,
   type RuleDraft,
+  refWarnings,
   ruleInput,
   ruleProblems,
   ruleSentence,
@@ -111,6 +111,7 @@ const CHOICES: AutomationRuleChoices = {
   checklist_template: [choice(LIST, "Belt check")],
   meter: [],
   part: [],
+  webhook: [],
 };
 const draft = (over: Partial<RuleDraft> = {}): RuleDraft => ({
   ...draftOfRule(rule(20)),
@@ -191,7 +192,7 @@ describe("building a rule that fills gaps", () => {
   });
   it("says what has gone", () => {
     assert.deepEqual(
-      goneTexts(
+      refWarnings(
         rule(20, {
           refs: [
             ref("lead", LEAD, "Sam Sample", true),

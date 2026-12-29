@@ -28,6 +28,7 @@ import {
 } from "../src/work-order-approvals.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import {
+  beforeWebhooks,
   editArchive,
   exported,
   fixture,
@@ -138,6 +139,7 @@ before(async () => {
       "work_order_approval_told",
     ])
       omitEmpty(m, files, table);
+    beforeWebhooks(m, files);
     m.hum.migrations = m.hum.migrations.filter((n) => !SINCE.test(n));
   });
 });

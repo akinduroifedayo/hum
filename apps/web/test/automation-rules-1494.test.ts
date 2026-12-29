@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type {
-  AutomationRule,
-  AutomationRuleChoices,
-  AutomationRuleState,
-  RuleChoice,
-  RuleEventKind,
-  RuleMatch,
-  RulePreviewView,
-  UnavailableRule,
+import {
+  type AutomationRule,
+  type AutomationRuleChoices,
+  type AutomationRuleState,
+  type RuleChoice,
+  type RuleEventKind,
+  type RuleMatch,
+  type RulePreviewCall,
+  type RulePreviewView,
+  type RuleRef,
+  ruleEventConditions,
+  ruleEventLabel,
+  rulePreviewSkips,
+  type UnavailableRule,
 } from "@hum/session";
-import { ruleEventConditions, ruleEventLabel } from "@hum/session";
 import { observeWrites } from "../src/api-call.ts";
 import { createAutomationRulesApi } from "../src/automation-rules-api.ts";
 import {
@@ -24,7 +28,6 @@ import {
   exampleText,
   failureText,
   footAction,
-  goneTexts,
   isDirty,
   latestView,
   listedRules,
@@ -37,6 +40,7 @@ import {
   previewTexts,
   quietText,
   type RuleDraft,
+  refWarnings,
   restoredText,
   ruleInput,
   ruleProblems,
@@ -52,6 +56,8 @@ const LINE = id(1);
 const CREW = id(2);
 const GRACE = id(3);
 const RULE = id(9);
+const BOARD = id(10);
+const STORES = id(11);
 const ZONE = "America/Chicago";
 const NOW = new Date("2026-12-24T18:00:00Z");
 
@@ -96,6 +102,10 @@ const CHOICES: AutomationRuleChoices = {
   checklist_template: [],
   meter: [],
   part: [],
+  webhook: [
+    { ...choice(BOARD, "Line board"), state: "on" },
+    { ...choice(STORES, "Stores board"), state: "paused" },
+  ],
 };
 const draft = (over: Partial<RuleDraft> = {}): RuleDraft => ({
   ...draftOfRule(rule()),
@@ -250,11 +260,11 @@ describe("a rule in words", () => {
   });
   it("names what is gone and asks for another", () => {
     const refs = rule().refs.map((ref) => ({ ...ref, gone: true }));
-    assert.deepEqual(goneTexts(rule({ refs })), [
+    assert.deepEqual(refWarnings(rule({ refs })), [
       "Line 1 was removed. Choose another location.",
       "Crew B was archived. Choose another crew.",
     ]);
-    assert.deepEqual(goneTexts(rule()), []);
+    assert.deepEqual(refWarnings(rule()), []);
   });
 });
 
@@ -462,6 +472,7 @@ describe("the preview", () => {
     days: 30,
     matches: [],
     unknown: 0,
+    calls: [],
     ...over,
   });
   const match = {
@@ -501,6 +512,7 @@ describe("the preview", () => {
       "Would have matched 2 times",
     );
     assert.deepEqual(previewTexts(view({ days: 12, unknown: 3 }), ZONE), {
+      calls: [],
       answer:
         "Would not have matched anything. Check the conditions, or switch it on for what comes next.",
       raised: null,
@@ -596,6 +608,126 @@ describe("focus after a rule is removed", () => {
   });
 });
 
+describe("a rule that calls a webhook", () => {
+  const calls = (...webhooks: string[]) =>
+    webhooks.map((webhook) => ({ kind: "webhook" as const, webhook }));
+  const board: RuleRef = {
+    kind: "webhook",
+    id: BOARD,
+    code: null,
+    name: "Line board",
+    gone: false,
+    state: "on",
+  };
+  const row = (at: string, name: string) => ({
+    key: `row-${at}`,
+    id: at,
+    name,
+  });
+  const refs = [...rule().refs, board];
+  it("reads back what it calls, alone or with who it tells", () => {
+    const both = rule({ actions: [...rule().actions, ...calls(BOARD)], refs });
+    assert.equal(
+      ruleSentence(draftOfRule(both)),
+      "When a work order is created on Line 1 with work type Breakdown, tell Crew B and call Line board.",
+    );
+    const alone = draftOfRule(
+      rule({ conditions: [], actions: calls(BOARD), refs }),
+    );
+    assert.equal(alone.notify, null);
+    assert.equal(
+      ruleSentence(alone),
+      "When a work order is created, call Line board.",
+    );
+    assert.deepEqual(ruleInput(alone).actions, calls(BOARD));
+    assert.deepEqual(ruleInput(draftOfRule(both)).actions, both.actions);
+  });
+  it("needs a webhook chosen, and nobody told", () => {
+    const empty = { key: "new", id: "", name: "" };
+    const start = draft({ notify: null, webhooks: [empty] });
+    assert.deepEqual(ruleProblems(start), { new: "Choose a webhook." });
+    assert.equal(ruleSentence(start), null);
+    assert.deepEqual(previewAsk(start)?.actions, []);
+    const chosen = draft({
+      notify: null,
+      webhooks: [row(BOARD, "Line board")],
+    });
+    assert.deepEqual(ruleProblems(chosen), {});
+    assert.deepEqual(previewAsk(chosen)?.actions, calls(BOARD));
+    assert.ok(isDirty(chosen, start));
+    assert.deepEqual(ruleProblems(draft({ notify: null })), {
+      actions: "Add at least one action.",
+    });
+  });
+  it("warns when the webhook can’t send or was removed", () => {
+    const says = (over: Partial<RuleRef>) =>
+      refWarnings(rule({ refs: [{ ...board, ...over }] }));
+    assert.deepEqual(says({}), []);
+    assert.deepEqual(says({ state: "paused" }), [
+      "Line board is paused, so this rule’s call sends nothing.",
+    ]);
+    assert.deepEqual(says({ state: "off" }), [
+      "Line board is switched off, so this rule’s call sends nothing.",
+    ]);
+    assert.deepEqual(says({ state: "off", gone: true }), [
+      "Line board was removed. Choose another webhook.",
+    ]);
+  });
+  it("counts the calls it would have made, or says why there are none", () => {
+    const call = {
+      webhook: BOARD,
+      name: "Line board",
+      calls: 6,
+      skipped: null,
+    };
+    const texts = (...each: RulePreviewCall[]) =>
+      previewTexts(
+        {
+          from: "2026-11-25T06:00:00Z",
+          days: 30,
+          matches: [],
+          unknown: 0,
+          calls: each,
+        },
+        ZONE,
+      ).calls;
+    assert.deepEqual(
+      texts(call, { ...call, calls: 1 }, { ...call, calls: 0 }),
+      [
+        "Would have called Line board 6 times. Nothing was sent.",
+        "Would have called Line board once. Nothing was sent.",
+      ],
+    );
+    assert.deepEqual(
+      rulePreviewSkips.flatMap((skipped) => texts({ ...call, skipped })),
+      [
+        "Wouldn’t have called Line board: it is paused.",
+        "Wouldn’t have called Line board: it is switched off.",
+        "Wouldn’t have called Line board: it was removed.",
+        "Wouldn’t have called Line board: its account has no role here.",
+      ],
+    );
+    const match = {
+      event_id: id(20),
+      record_table: "work_order",
+      record_id: id(21),
+      code: "WO-1067",
+      title: null,
+      at: "2026-12-21T15:00:00Z",
+      planning: [],
+    };
+    const stores = {
+      ...call,
+      name: "Stores board",
+      skipped: "paused" as const,
+    };
+    assert.equal(
+      exampleText(match, draft(), ZONE, [call, stores]),
+      "WO-1067 · Mon 21 Dec, 09:00 · Crew B, Line board",
+    );
+  });
+});
+
 describe("answers that refuse", () => {
   it("reads only the answers these calls give", () => {
     const changed = { error: "automation_rule_changed", by: null, at: "x" };
@@ -677,7 +809,7 @@ describe("the calls", () => {
   const sent: [string, string, unknown][] = [];
   const answer = (path: string) =>
     path.endsWith("/preview")
-      ? { key: "k", from: "x", days: 1, matches: [], unknown: 0 }
+      ? { key: "k", from: "x", days: 1, matches: [], unknown: 0, calls: [] }
       : path.includes("/runs")
         ? { runs: [], next: null }
         : { rules: [rule()], choices: CHOICES };
@@ -792,9 +924,9 @@ describe("a rule that suggests a purchase request (#1502)", () => {
       ruleSentence({ ...opened, notify: draft().notify }),
       "When a work order is created, suggest a purchase request for 4 × Shaft seal and tell Crew B.",
     );
-    assert.deepEqual(goneTexts(suggesting), []);
+    assert.deepEqual(refWarnings(suggesting), []);
     const refs = suggesting.refs.map((ref) => ({ ...ref, gone: true }));
-    assert.deepEqual(goneTexts({ ...suggesting, refs }), [
+    assert.deepEqual(refWarnings({ ...suggesting, refs }), [
       "Shaft seal was removed. Choose another part.",
     ]);
   });

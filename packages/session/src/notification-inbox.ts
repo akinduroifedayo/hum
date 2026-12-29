@@ -1,9 +1,10 @@
 import { type CommentProgram, commentProgramOf } from "./comments.ts";
 import {
+  type InboxKind,
+  isInboxKind,
   isNotificationKind,
   MENTION_KINDS,
   type NotificationFilter,
-  type NotificationKind,
   type NotificationWhatParams,
 } from "./notifications.ts";
 import { type TitleBy, titleByOf } from "./words-by.ts";
@@ -27,7 +28,7 @@ import { isWorkOrderStatus } from "./work-order-lifecycle.ts";
 // What Hum sends
 
 export interface NotificationWhat {
-  kind: NotificationKind;
+  kind: InboxKind;
   key: string;
   params: NotificationWhatParams;
 }
@@ -50,7 +51,7 @@ export interface NotificationEntry {
 export interface NotificationView extends TitleBy {
   id: string;
   site_id: string | null;
-  kind: NotificationKind;
+  kind: InboxKind;
   record_table: string;
   record_id: string;
   allocated_order_id?: string;
@@ -184,7 +185,7 @@ function uuidOf(v: unknown): string | null {
   return typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null;
 }
 
-function params(kind: NotificationKind, v: unknown): NotificationWhatParams {
+function params(kind: InboxKind, v: unknown): NotificationWhatParams {
   if (!isObject(v)) return {};
   const out: NotificationWhatParams = {};
   if (typeof v.crew === "string") out.crew = v.crew;
@@ -216,7 +217,7 @@ function params(kind: NotificationKind, v: unknown): NotificationWhatParams {
 /** What happened, or null for a kind this build doesn't know yet (a newer Hum). */
 function whatOf(v: unknown): NotificationWhat | null {
   const w = object(v);
-  if (!isNotificationKind(w.kind)) return null;
+  if (!isInboxKind(w.kind)) return null;
   return { kind: w.kind, key: text(w.key), params: params(w.kind, w.params) };
 }
 
@@ -246,7 +247,7 @@ function entryOf(v: unknown): NotificationEntry | null {
 /** One row; null for a kind this build doesn't know; throws on anything that isn't a row. */
 function rowOf(v: unknown): NotificationView | null {
   const r = object(v);
-  if (!isNotificationKind(r.kind)) return null;
+  if (!isInboxKind(r.kind)) return null;
   if (typeof r.unread !== "boolean") throw new BadAnswer();
   const count = r.update_count;
   if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1)

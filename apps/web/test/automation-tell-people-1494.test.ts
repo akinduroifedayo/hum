@@ -27,6 +27,7 @@ const choices: AutomationRuleChoices = {
   raised_by: [],
   shift: [],
   part: [],
+  webhook: [],
   person: [person("ada", "Ada Sample"), person("ben", "Ben Sample")],
 };
 

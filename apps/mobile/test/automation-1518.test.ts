@@ -378,6 +378,8 @@ const refs = [
   { kind: "checklist_template", id: `${ID}4`, code: null, name: "Seal check" },
   { kind: "part", id: `${ID}5`, code: "PRT-0007", name: "Shaft seal" },
   { kind: "meter", id: `${ID}6`, code: "AST-0304", name: "Bearing heat" },
+  { kind: "webhook", id: `${ID}7`, code: null, name: "Line board" },
+  { kind: "webhook", id: `${ID}8`, code: null, name: "Stores board" },
 ].map((ref) => ({ ...ref, gone: false })) as AutomationRule["refs"];
 const does = {
   lead: { kind: "fill_lead", value: `${ID}1` },
@@ -397,6 +399,8 @@ const does = {
   },
   purchase: { kind: "suggest_purchase", part: `${ID}5`, quantity: 1200 },
   tell: { kind: "notify", people: [], roles: ["Planner"], crews: [`${ID}2`] },
+  call: { kind: "webhook", webhook: `${ID}7` },
+  callStores: { kind: "webhook", webhook: `${ID}8` },
 } satisfies Record<string, AutomationRule["actions"][number]>;
 const RAISES =
   "raise the work order “Change the seal” with work type Corrective and urgency High";
@@ -421,6 +425,11 @@ for (const platform of platforms)
       [[does.raise], RAISES],
       [[does.purchase], SUGGESTS],
       [[does.tell, does.crew], "fill in Crew B and tell Planner, Crew B"],
+      [[does.call], "call Line board"],
+      [
+        [does.call, does.tell, does.callStores, does.crew],
+        "fill in Crew B, tell Planner, Crew B and call Line board and Stores board",
+      ],
       [
         [does.tell, does.purchase, does.raise],
         `${RAISES}, ${SUGGESTS} and tell Planner, Crew B`,

@@ -63,6 +63,7 @@ const CHOICES: AutomationRuleChoices = {
   raised_by: [],
   lead: [],
   part: [],
+  webhook: [],
   meter: [],
   checklist_template: [],
   person: [choice(MEMBER, "Morgan Sample")],
@@ -422,9 +423,8 @@ describe("what a person reads about it", () => {
     ]);
     assert.equal(waits, null);
     assert.deepEqual(said.actions, []);
-    // DESIGN's own line waits for a rule that can call one.
     assert.deepEqual(said.left, [
-      "“call Line board” is left out. Hum never drafts a webhook, and rules can’t call one yet.",
+      "Add the webhook yourself, under Then.",
       "The draft leaves out “raise a job”.",
     ]);
   });

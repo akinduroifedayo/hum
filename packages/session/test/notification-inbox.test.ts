@@ -227,6 +227,23 @@ describe("reading Hum's answers", () => {
     assert.throws(() => parseNotification(wire({ kind: "from_the_future" })));
   });
 
+  it("reads the notice that a webhook was switched off (#1490)", () => {
+    const kind = "webhook_switched_off";
+    const row = wire({
+      kind,
+      record_table: "webhook",
+      code: null,
+      title: "Line board",
+      what: { kind, key: "webhookSwitchedOff", params: {} },
+      actor: null,
+    });
+    assert.equal(parseNotification(row).what.kind, kind);
+    assert.deepEqual(
+      parseNotificationPage(page([row])).notifications.map((r) => r.kind),
+      [kind],
+    );
+  });
+
   it("refuses what isn't a row or a page", () => {
     assert.throws(() => parseNotification(wire({ update_count: 0 })));
     assert.throws(() => parseNotification(wire({ unread: "yes" })));

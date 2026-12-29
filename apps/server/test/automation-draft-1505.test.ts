@@ -138,6 +138,7 @@ describe("the provider's answer", () => {
     raised_by: [],
     lead: [],
     part: [],
+    webhook: [],
     meter: [],
     checklist_template: [],
     person: [],

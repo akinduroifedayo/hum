@@ -1,6 +1,7 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
 import { t as sessionText } from "@hum/i18n/session";
+import { t as webText } from "@hum/i18n/web";
 import {
   AI_MODE_LABELS,
   approvalRoles,
@@ -22,9 +23,11 @@ import {
   hoursText,
   isDay,
   isFieldKind,
+  isNotificationKind,
   isPriority,
   isWeekStart,
   mainPhotoOf,
+  notificationEventLabel,
   type RuleAction,
   type RuleCondition,
   type RuleEventKind,
@@ -389,6 +392,12 @@ const ruleConditions = (name: string): Shown => ({
 
 function actionText(action: RuleAction, names: ShowContext["names"]): string {
   switch (action.kind) {
+    case "webhook": {
+      const name = names.get(action.webhook)?.name;
+      return name
+        ? t("server.automationRules.call", { name })
+        : t("server.automationRules.callUnnamed");
+    }
     case "notify": {
       const named = (id: string) => String(recordName(id, names));
       return t("server.automationRules.tell", {
@@ -1185,6 +1194,57 @@ export const AUDIT_COLUMNS = perLanguage(
         features: composed(
           t("server.audit-columns.AUDIT_COLUMNS.site_ai_setting.features"),
         ),
+      },
+      webhook: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "last_intent",
+          "address",
+          "address_host",
+          "address_needs",
+          "paused_by",
+          "off_since",
+        ),
+        name: literal(webText("web.webhookLog.column.webhook")),
+        account_id: person(webText("web.webhooks.field.runsAs")),
+        events: {
+          name: webText("web.webhooks.field.events"),
+          show: (value: unknown) =>
+            Array.isArray(value) && value.every(isNotificationKind)
+              ? lines(value.map((kind) => notificationEventLabel(kind)))
+              : notAvailable(),
+        },
+        off_reason: oneOf(sessionText("session.review.COMMAND_LABELS.state"), {
+          paused: t("server.pm.paused"),
+          failures: webText("web.webhooks.state.switchedOff"),
+          restore: t("server.audit.onOff"),
+        }),
+      },
+      webhook_secret: {
+        ...RECORD,
+        ...hidden("site_id", "webhook_id", "secret_ciphertext"),
+        works_until: {
+          name: webText("web.webhooks.secret.title"),
+          show: (v, { timeZone }) =>
+            typeof v === "string" && Number.isFinite(Date.parse(v))
+              ? webText("web.webhooks.oldSecret", {
+                  time: siteDayTime(v, timeZone),
+                })
+              : UNSHOWN,
+        },
+      },
+      site_webhook_setting: {
+        ...RECORD,
+        ...hidden("site_id", "last_intent"),
+        private_addresses: oneOf(webText("web.webhooks.private.title"), {
+          refused: t("server.audit.onOff"),
+          https: webText("web.webhooks.private.allow"),
+          http: [
+            webText("web.webhooks.private.allow"),
+            webText("web.webhooks.private.http"),
+          ].join("\n"),
+        }),
       },
       site_mail_setting: {
         ...RECORD,

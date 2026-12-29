@@ -4,7 +4,7 @@ A site's own rules, which the server follows by itself. It pauses one that runs 
 
 ## Sub-features
 
-Add a rule and switch it on, fill gaps on a work order, raise work from a meter reading, see which of two rules wins, pause and resume it, read why Hum paused one, open the rules from Hum's notice, show what a rule did, suggest a purchase request, and remove one.
+Add a rule and switch it on, fill gaps on a work order, raise work from a meter reading, see which of two rules wins, pause and resume it, read why Hum paused one, open the rules from Hum's notice, show what a rule did, suggest a purchase request, call a webhook, and remove one.
 
 ## How to get to it (user POV)
 
@@ -27,6 +27,8 @@ Preconditions: Ada, Priya and Mei online. Mei holds only Manager at D02.
 11. For a purchase suggestion, first set up a part with two vendors and a bin ([Purchasing](purchasing.md)). As Priya, add a rule from `Work order created`, choose `Add action` → `Suggest a purchase request`, the part and a quantity of 7. The preview says `Nothing was requested.` Switch it on and raise a work order. Luis has one notification, `Purchase request suggested · rule “…”`, and `Purchases` has no new request.
 12. As Luis, open it. `New request` has the part locked, 7 units, and no bin or vendor chosen, under `Suggested by rule “…”, by Priya Nair`. Choose both and `Submit request`. Open the notification again: it leads to the saved request. As Mei, approve it. Luis is its requester, stock is unchanged and no order exists yet.
 13. For the phone, raise another work order that the rule matches and open its notification as Luis in `Inbox`. The same form opens with the part locked and 7 units. With no signal it says to reconnect and submits nothing. After `Submit request` it shows the saved request, as does opening the notification again.
+
+10. As Ada, add a webhook `Line board` at D02 with no events ([Webhooks](webhooks.md)). As Priya, add a rule from `Work order created`, then `Add action` → `Call a webhook` and `Line board, on`. The preview says `Would have called Line board … Nothing was sent.` Switch it on and raise a breakdown. Its Activity reads `Call to Line board queued by rule “…”`, and Dana reads `Webhook call queued by rule “…”`. As Ada, pause `Line board` and raise another: `Line board wasn’t called: it is paused.` It stays so after `Line board` is on again.
 
 ## Every state, ready to look at
 

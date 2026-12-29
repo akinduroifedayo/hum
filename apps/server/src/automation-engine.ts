@@ -19,6 +19,7 @@ import {
 } from "./automation-safety.ts";
 import { type ReadEvent, readEvents } from "./event-readers.ts";
 import { emitEvent, type Json } from "./events.ts";
+import { callWebhook } from "./webhook-delivery.ts";
 
 /**
  * Runs automation rules (#1494, Automation rules 5 to 7, 9 and 10): each
@@ -64,6 +65,14 @@ const takeAction: TakeAction = (tx, run, action) => {
       return suggestPurchase(tx, run, action);
     case "notify":
       return notify(tx, run, action);
+    case "webhook":
+      // Queued for the webhook worker, which sends it once this run is committed.
+      return callWebhook(tx.client, {
+        site: run.rule.site_id,
+        event: run.event.id,
+        run: run.id,
+        webhook: action.webhook,
+      });
   }
 };
 

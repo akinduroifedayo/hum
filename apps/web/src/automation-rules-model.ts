@@ -29,8 +29,10 @@ import {
   type RuleCondition,
   type RuleEventKind,
   type RuleMatch,
-  type RulePreview,
+  type RulePreviewCall,
+  type RulePreviewView,
   type RuleRefKind,
+  type RuleWebhookState,
   readAutomationRuleInput,
   readinessCheckLabels,
   readinessChecks,
@@ -57,7 +59,7 @@ import { readingText } from "./meters-copy.ts";
 
 /** What a preview is of. `id` is the rule whose place in the list it takes; without one it is last. */
 export type RulePreviewAsk = Pick<
-  AutomationRuleInput,
+  AutomationRule,
   "event" | "conditions" | "actions"
 > & { id?: string };
 type ConditionKind = RuleCondition["kind"];
@@ -103,6 +105,10 @@ export interface RaiseDraft {
   work_type: WorkType | "";
   urgency: Urgency | "";
 }
+/** An action that calls a webhook. Its id and name are empty until one is chosen. */
+export interface WebhookDraft extends Named {
+  key: string;
+}
 export interface RuleDraft {
   name: string;
   event: RuleEventKind | "";
@@ -116,6 +122,8 @@ export interface RuleDraft {
   raise: RaiseDraft | null;
   /** `quantity` is as typed. */
   purchase: { part: Named; quantity: string } | null;
+  /** The webhooks it calls. An empty id isn't chosen yet. */
+  webhooks: readonly WebhookDraft[];
 }
 export type ActionRow =
   | "fill"
@@ -359,6 +367,7 @@ export function draftOfRule(rule: AutomationRule | null): RuleDraft {
       checklist: null,
       raise: null,
       purchase: null,
+      webhooks: [],
     };
   const nameOf = (kind: RuleRefKind, id: string) =>
     rule.refs.find((ref) => ref.kind === kind && ref.id === id)?.name ??
@@ -374,6 +383,9 @@ export function draftOfRule(rule: AutomationRule | null): RuleDraft {
     return id ? { id, name: nameOf(fillRefs[kind], id) } : NOTHING;
   };
   const template = values.get("apply_checklist");
+  const called = rule.actions.flatMap((a) =>
+    a.kind === "webhook" && a.webhook ? [a.webhook] : [],
+  );
   const checks = rule.actions.flatMap((a) =>
     a.kind === "apply_readiness" ? a.checks : [],
   );
@@ -444,6 +456,10 @@ export function draftOfRule(rule: AutomationRule | null): RuleDraft {
           quantity: String(suggests.quantity),
         }
       : null,
+    webhooks: named("webhook", called).map((webhook) => ({
+      key: `saved-${webhook.id}`,
+      ...webhook,
+    })),
   };
 }
 
@@ -497,16 +513,23 @@ const rawRow = <K extends ActionRow>(draft: RuleDraft, row: K): unknown[] => {
     : rawActions[row](chosen as NonNullable<RuleDraft[K]>);
 };
 
+const rawCall = ({ id }: WebhookDraft) => ({ kind: "webhook", webhook: id });
+
 /** What the draft would send, whether or not Hum would take it. */
 const rawRule = (draft: RuleDraft) => ({
   name: draft.name,
   event: draft.event,
   conditions: draft.conditions.map(rawCondition),
-  actions: ACTION_ROWS.flatMap((row) => rawRow(draft, row)),
+  actions: [
+    ...ACTION_ROWS.flatMap((row) => rawRow(draft, row)),
+    ...draft.webhooks.map(rawCall),
+  ],
 });
 
 export const isDirty = (draft: RuleDraft, saved: RuleDraft): boolean =>
   JSON.stringify(rawRule(draft)) !== JSON.stringify(rawRule(saved));
+
+const chosen = ({ webhooks }: RuleDraft) => webhooks.filter(({ id }) => id);
 
 /** What the preview would be of, or null while the event or a condition is missing or something doesn't fit. */
 export function previewAsk(draft: RuleDraft): RulePreviewAsk | null {
@@ -514,9 +537,10 @@ export function previewAsk(draft: RuleDraft): RulePreviewAsk | null {
   if ("field" in read || actionMisfits(draft).length) return null;
   const { trigger } = read;
   // An action that isn't finished yet isn't in the preview.
-  const actions = ACTION_ROWS.flatMap(
-    (row) => readRuleActions(rawRow(draft, row), trigger.event) ?? [],
-  );
+  const actions = [
+    ...ACTION_ROWS.map((row) => rawRow(draft, row)),
+    chosen(draft).map(rawCall),
+  ].flatMap((raw) => readRuleActions(raw, trigger.event) ?? []);
   return { ...trigger, actions };
 }
 
@@ -591,7 +615,7 @@ function conditionProblem(row: ConditionDraft): string | null {
     : chooseLabels[row.kind];
 }
 
-/** What is wrong, under `name`, `event`, `actions`, an action's row or part of it, or a condition's own key. */
+/** What is wrong, under `name`, `event`, `actions`, an action's row or part of it, or a condition's or webhook's own key. */
 export function ruleProblems(
   draft: RuleDraft,
   choices?: AutomationRuleChoices,
@@ -607,6 +631,7 @@ export function ruleProblems(
     checklist,
     raise,
     purchase,
+    webhooks,
   } = draft;
   if (!name.trim()) problems.name = t("web.automationRules.noName");
   else {
@@ -619,7 +644,9 @@ export function ruleProblems(
     const problem = conditionProblem(row);
     if (problem) problems[row.key] = problem;
   }
-  if (!ACTION_ROWS.some((row) => draft[row]))
+  for (const { key, id } of webhooks)
+    if (!id) problems[key] = t("web.automationRules.chooseWebhook");
+  if (!ACTION_ROWS.some((row) => draft[row]) && !webhooks.length)
     problems.actions = t("web.automationRules.noAction");
   if (
     notify &&
@@ -800,6 +827,7 @@ function doesPhrases({
   raise,
   purchase,
   notify,
+  webhooks,
 }: RuleDraft) {
   const lead = fill?.fill_lead.name;
   const subType = fill?.fill_sub_type.name;
@@ -835,6 +863,10 @@ function doesPhrases({
           ),
         ),
       }),
+    webhooks.length &&
+      t("web.automationRules.does.call", {
+        webhooks: andList(webhooks.map((w) => w.name)),
+      }),
   ].filter((phrase) => !!phrase) as string[];
 }
 
@@ -849,6 +881,7 @@ export function ruleSentence(draft: RuleDraft): string | null {
     "raise_urgency",
     "part",
     "quantity",
+    ...draft.webhooks.map((w) => w.key),
   ];
   if (
     !event ||
@@ -942,6 +975,9 @@ export function plainRule(
   const actions = actionValues(draft).map(([row, values]) =>
     line(actionLabels[row], values.filter(Boolean).join(", ")),
   );
+  const calls = draft.webhooks.map(({ name }) =>
+    line(t("web.automationRules.webhook"), name),
+  );
   return [
     { label: t("web.automationRules.name"), values: [draft.name || "—"] },
     {
@@ -956,7 +992,7 @@ export function plainRule(
     },
     {
       label: t("web.automationRules.then"),
-      values: actions.length ? actions : ["—"],
+      values: actions.length + calls.length ? [...actions, ...calls] : ["—"],
     },
   ];
 }
@@ -983,19 +1019,33 @@ export function goneText(kind: RuleRefKind, name: string): string {
       return t("web.automationRules.gone.meter", { name });
     case "part":
       return t("web.automationRules.gone.part", { name });
+    case "webhook":
+      return t("web.automationRules.gone.webhook", { name });
     default:
       return t("web.automationRules.gone.person", { name });
   }
 }
 
-export const goneTexts = (
+/** Why a call to the webhook sends nothing now, or null when it sends. */
+export function webhookOffText(
+  state: RuleWebhookState | undefined,
+  name: string,
+): string | null {
+  if (state === "paused")
+    return t("web.automationRules.webhookPaused", { name });
+  return state === "off" ? t("web.automationRules.webhookOff", { name }) : null;
+}
+
+/** What the rule names that does nothing now, and why. */
+export const refWarnings = (
   rule: AutomationRule,
   choices?: AutomationRuleChoices | undefined,
 ): string[] => [
   ...new Set([
-    ...rule.refs
-      .filter((ref) => ref.gone && (ref.kind !== "meter" || !choices))
-      .map((ref) => goneText(ref.kind, ref.name)),
+    ...rule.refs.flatMap(({ kind, name, gone, state }) => {
+      if (!gone) return webhookOffText(state, name) ?? [];
+      return kind === "meter" && choices ? [] : goneText(kind, name);
+    }),
     // A meter can still be there and count in another unit.
     ...draftOfRule(rule).conditions.flatMap(
       (row) => (choices && row.reading && goneCondition(row, choices)) || [],
@@ -1181,8 +1231,25 @@ function busiestHour(matches: RuleMatch[]): { count: number; at: string } {
   return busiest;
 }
 
+function callText({ name, calls, skipped }: RulePreviewCall): string | null {
+  switch (skipped) {
+    case "paused":
+      return t("web.automationRules.preview.skipped.paused", { name });
+    case "off":
+      return t("web.automationRules.preview.skipped.off", { name });
+    case "removed":
+      return t("web.automationRules.preview.skipped.removed", { name });
+    case "no_access":
+      return t("web.automationRules.preview.skipped.noAccess", { name });
+    case null:
+      return calls
+        ? t("web.automationRules.preview.called", { name, count: calls })
+        : null;
+  }
+}
+
 export function previewTexts(
-  { matches, days, unknown, raises }: RulePreview,
+  { matches, days, unknown, raises, calls = [] }: Omit<RulePreviewView, "key">,
   timeZone: string,
   { purchase }: Pick<RuleDraft, "purchase"> = { purchase: null },
 ): {
@@ -1191,6 +1258,7 @@ export function previewTexts(
   raised: string | null;
   /** How many purchase requests it would have suggested. */
   suggested: string | null;
+  calls: string[];
   days: string | null;
   tooOften: string | null;
   unknown: string | null;
@@ -1211,6 +1279,7 @@ export function previewTexts(
       canAsk(purchase) && count > 0
         ? t("web.automationRules.preview.suggested", { count })
         : null,
+    calls: calls.flatMap((call) => callText(call) ?? []),
     days:
       days < 30 ? t("web.automationRules.preview.days", { count: days }) : null,
     tooOften:
@@ -1259,12 +1328,17 @@ export function exampleText(
   { code, title, at, planning, reading, raise, voided_since }: RuleMatch,
   draft: RuleDraft,
   timeZone: string,
+  calls: readonly RulePreviewCall[] = [],
 ): string {
   const plans = draft.fill || draft.readiness || draft.checklist;
   const filled = planning.map((a) => filledText(a, draft)).filter(Boolean);
   const { purchase } = draft;
   const asks = canAsk(purchase) ? askedFor(purchase) : null;
   const told = draft.notify ? toldNames(draft.notify, roleName).join(", ") : "";
+  const called = calls
+    .filter((call) => !call.skipped)
+    .map((call) => call.name)
+    .join(", ");
   return [
     code ?? title ?? t("web.automationRules.unnamed"),
     reading && code ? title : null,
@@ -1276,9 +1350,9 @@ export function exampleText(
       : filled),
     raise ? raiseText(raise) : null,
     asks,
-    told && (plans || raise)
-      ? t("web.automationRules.preview.tells", { who: told })
-      : told,
+    ...(told && (plans || raise)
+      ? [t("web.automationRules.preview.tells", { who: told }), called]
+      : [[told, called].filter(Boolean).join(", ")]),
   ]
     .filter(Boolean)
     .join(" · ");

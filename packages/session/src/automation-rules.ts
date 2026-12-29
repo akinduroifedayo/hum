@@ -184,11 +184,43 @@ export interface RaiseWorkOrderAction {
   work_type: WorkType;
   urgency: Urgency;
 }
+
+/**
+ * Calls one of the site's webhooks (#1503, Automation rule 3), whatever events
+ * the webhook itself asks for. Only a person picks it: an AI draft never does
+ * (DESIGN.md, *Describing a rule*).
+ */
+export interface WebhookAction {
+  kind: "webhook";
+  webhook: string;
+}
 export type RuleAction =
   | NotifyAction
   | PlanningAction
   | RaiseWorkOrderAction
-  | SuggestPurchaseAction;
+  | SuggestPurchaseAction
+  | WebhookAction;
+
+/** Whether a webhook sends now. `off` is after failures or since a restore. */
+export type RuleWebhookState = "on" | "paused" | "off";
+
+/** Why a rule's call to a webhook sends nothing. All but `restore` say it never did. */
+export const ruleCallSkips = [
+  "paused",
+  "off",
+  "removed",
+  /** The account it runs as has no role here, or may not see the record. */
+  "no_access",
+  /** The workspace may not send. */
+  "workspace",
+  "no_secret",
+  "secret_unavailable",
+  /** Its account or role changed while the call was being made. */
+  "changed",
+  /** It came from a package that doesn't say whether it had been sent, and this install won't send it. */
+  "restore",
+] as const;
+export type RuleCallSkip = (typeof ruleCallSkips)[number];
 
 export interface AutomationRuleInput {
   name: string;
@@ -198,13 +230,14 @@ export interface AutomationRuleInput {
 }
 export type AutomationRuleField = "id" | keyof AutomationRuleInput;
 
-/** What a rule can name: a condition's kind, `person` for someone it tells, what an action fills in, a meter, or a `part` it asks for. */
+/** What a rule can name: a condition's kind, `person` for someone it tells, what an action fills in, a meter, a `part` it asks for, or a `webhook` it calls. */
 const OTHER_REFS = [
   "person",
   "lead",
   "checklist_template",
   "meter",
   "part",
+  "webhook",
 ] as const;
 export type RuleRefKind = IdCondition | (typeof OTHER_REFS)[number];
 export const ruleRefKinds: readonly RuleRefKind[] = [
@@ -222,6 +255,8 @@ export interface RuleChoice {
   parent_id: string | null;
   /** Of a meter, whose `code` is its asset's; null for anything else. */
   meter: Pick<Meter, "kind" | "unit"> | null;
+  /** Of a webhook only. */
+  state?: RuleWebhookState;
 }
 /** What someone who may build rules picks from. */
 export type AutomationRuleChoices = Record<RuleRefKind, RuleChoice[]>;
@@ -234,6 +269,8 @@ export interface RuleRef {
   name: string;
   /** Archived, removed or without access here: that part does nothing until it is changed. */
   gone: boolean;
+  /** Of a webhook only. */
+  state?: RuleWebhookState;
 }
 
 export type AutomationRuleState =
@@ -254,7 +291,12 @@ export type AutomationRuleState =
    */
   | { kind: "restored"; at: string | null };
 
-export interface AutomationRule extends AutomationRuleInput {
+export interface AutomationRule extends Omit<AutomationRuleInput, "actions"> {
+  /** `webhook` is null for a reader who may not build rules, such as an outside program. */
+  actions: (
+    | Exclude<RuleAction, WebhookAction>
+    | { kind: "webhook"; webhook: string | null }
+  )[];
   id: string;
   version: number;
   author: { id: string; name: string };
@@ -364,7 +406,27 @@ export interface RulePreview {
   };
 }
 
+/** The reasons the preview can see: it asks what is so now, and sends nothing to learn the rest. */
+export const rulePreviewSkips = [
+  "paused",
+  "off",
+  "removed",
+  "no_access",
+] as const satisfies readonly RuleCallSkip[];
+
+/** What a rule's calls to one webhook would have come to. */
+export interface RulePreviewCall {
+  webhook: string;
+  name: string;
+  /** How many it would have sent, with the webhook as it is now. */
+  calls: number;
+  /** Why it would have sent none; null when it sends. */
+  skipped: (typeof rulePreviewSkips)[number] | null;
+}
+
 export interface RulePreviewView extends RulePreview {
+  /** For a rule that calls webhooks, one for each in that order; absent for any other. Nothing is sent. */
+  calls?: RulePreviewCall[];
   /**
    * Stands for the site, event, conditions and actions previewed. Switching on sends it
    * back, so a rule changed since is previewed again. It is no secret and
@@ -476,6 +538,10 @@ function readAction(raw: unknown): RuleAction | null {
       return readRaise(raw);
     case "suggest_purchase":
       return readSuggestPurchase(raw);
+    case "webhook": {
+      const webhook = readId(raw.webhook);
+      return webhook ? { kind: "webhook", webhook } : null;
+    }
     default:
       return readPlanningAction(raw);
   }
@@ -518,12 +584,17 @@ export function readRuleTrigger(
     : { field: "conditions" };
 }
 
+/** The webhooks some actions call, in their order. */
+export const webhooksCalled = (actions: readonly RuleAction[]): string[] =>
+  actions.flatMap((a) => (a.kind === "webhook" ? [a.webhook] : []));
+
 /**
  * Reads a rule's actions, or null when one can't be used, another fills the
  * same gap, or raises a second work order: a rule has one open work order on
  * an asset, so a second could only match the first again. Nor does it suggest
- * a second purchase: one run stands for one suggestion. With the rule's
- * `event`, also when one doesn't fit it; history keeps the actions without it.
+ * a second purchase: one run stands for one suggestion. It calls a webhook
+ * once for an event, so it names each once. With the rule's `event`, also when
+ * one doesn't fit it; history keeps the actions without it.
  */
 export function readRuleActions(
   value: unknown,
@@ -533,6 +604,8 @@ export function readRuleActions(
   if (!actions) return null;
   for (const once of ["raise_work_order", "suggest_purchase"])
     if (actions.filter(({ kind }) => kind === once).length > 1) return null;
+  const called = webhooksCalled(actions);
+  if (new Set(called).size < called.length) return null;
   const planning = actions.filter(isPlanningAction);
   if (planning.length > 0 && event && !isWorkOrderEvent(event)) return null;
   const targets = planning.flatMap(planningTargets);
@@ -611,6 +684,8 @@ function refsOfAction(action: RuleAction): NamedRef[] {
       return [{ kind: "checklist_template", id: action.value }];
     case "suggest_purchase":
       return [{ kind: "part", id: action.part }];
+    case "webhook":
+      return [{ kind: "webhook", id: action.webhook }];
     case "apply_readiness":
     case "raise_work_order":
       return [];
@@ -657,6 +732,13 @@ function parseMeter(value: unknown): RuleChoice["meter"] {
   return { kind, unit: str(unit, "choice.meter.unit") };
 }
 
+function parseWebhookState(value: unknown): { state?: RuleWebhookState } {
+  if (value === undefined) return {};
+  if (value === "on" || value === "paused" || value === "off")
+    return { state: value };
+  throw new SessionViewError("webhook.state");
+}
+
 function parseChoice(value: unknown): RuleChoice {
   const choice = object(value, "choice");
   const { work_type, meter } = choice;
@@ -669,6 +751,7 @@ function parseChoice(value: unknown): RuleChoice {
     work_type,
     parent_id: strOrNull(choice.parent_id, "choice.parent_id"),
     meter: meter === null ? null : parseMeter(meter),
+    ...parseWebhookState(choice.state),
   };
 }
 
@@ -682,6 +765,7 @@ function parseRef(value: unknown): RuleRef {
     code: strOrNull(ref.code, "ref.code"),
     name: str(ref.name, "ref.name"),
     gone: bool(ref.gone, "ref.gone"),
+    ...parseWebhookState(ref.state),
   };
 }
 
@@ -747,6 +831,7 @@ export function parseAutomationRules(body: unknown): AutomationRulesView {
       checklist_template: of("checklist_template"),
       meter: of("meter"),
       part: of("part"),
+      webhook: of("webhook"),
     },
   };
 }
@@ -791,6 +876,18 @@ function parseRaise(value: unknown): RaiseOutcome {
   throw new SessionViewError("match.raise");
 }
 
+function parseCall(value: unknown): RulePreviewCall {
+  const call = object(value, "call");
+  const skipped = rulePreviewSkips.find((s) => s === call.skipped) ?? null;
+  if (skipped !== call.skipped) throw new SessionViewError("call.skipped");
+  return {
+    webhook: str(call.webhook, "call.webhook"),
+    name: str(call.name, "call.name"),
+    calls: amount(call.calls, "call.calls"),
+    skipped,
+  };
+}
+
 export function parseRulePreview(body: unknown): RulePreviewView {
   const view = object(body, "rule_preview");
   return {
@@ -808,6 +905,9 @@ export function parseRulePreview(body: unknown): RulePreviewView {
             ),
           },
         }),
+    ...(view.calls === undefined
+      ? {}
+      : { calls: list(view.calls, "calls").map(parseCall) }),
     matches: list(view.matches, "matches").map((raw) => {
       const match = object(raw, "match");
       return {

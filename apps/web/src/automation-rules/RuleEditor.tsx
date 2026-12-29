@@ -82,6 +82,7 @@ import { liftToast } from "../shell/lift-toast.ts";
 import { submitInPlace } from "../submit-in-place.ts";
 import { ReplaceDialog, RuleDescribe } from "./RuleDescribe.tsx";
 import {
+  CallWebhook,
   ChooseChecks,
   ConditionRow,
   DraftedMark,
@@ -709,6 +710,11 @@ export function RuleEditor({
     },
   });
   const offered = actionsOffered(draft);
+  const addWebhook = () => {
+    const key = crypto.randomUUID();
+    focusNext.current = `${id}-${key}`;
+    set({ webhooks: [...draft.webhooks, { key, id: "", name: "" }] });
+  };
   const authorGone =
     rule?.state.kind === "paused_by_hum" && rule.state.reason === "author_gone";
   const waits = "waits" in action && action.waits;
@@ -1040,6 +1046,34 @@ export function RuleEditor({
                     onChange={(notify) => set({ notify })}
                   />
                 ) : null}
+                {draft.webhooks.map((webhook) => (
+                  <CallWebhook
+                    key={webhook.key}
+                    id={`${id}-${webhook.key}`}
+                    webhook={webhook}
+                    taken={draft.webhooks
+                      .filter((other) => other !== webhook)
+                      .map((other) => other.id)}
+                    choices={choices}
+                    problem={problems[webhook.key]}
+                    disabled={locked}
+                    onChange={(picked) =>
+                      set({
+                        webhooks: draft.webhooks.map((other) =>
+                          other === webhook ? { ...webhook, ...picked } : other,
+                        ),
+                      })
+                    }
+                    onRemove={() => {
+                      focusNext.current = `${id}-add-action`;
+                      set({
+                        webhooks: draft.webhooks.filter(
+                          (other) => other !== webhook,
+                        ),
+                      });
+                    }}
+                  />
+                ))}
                 {overlaps.map(({ key, above: higher, text }) => (
                   <div key={key} className="automation-overlap">
                     <Warning text={text} />
@@ -1059,33 +1093,34 @@ export function RuleEditor({
                     )}
                   </div>
                 ))}
-                {offered.length ? (
-                  <MenuTrigger>
-                    <button
-                      id={`${id}-add-action`}
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      aria-describedby={
-                        problems.actions ? `${id}-no-action` : undefined
-                      }
-                      disabled={locked}
-                    >
-                      <Icon id="plus" size={16} />
-                      {t("web.automationRules.addAction")}
-                    </button>
-                    <Menu aria-label={t("web.automationRules.addAction")}>
-                      {offered.map((row) => (
-                        <MenuItem
-                          key={row}
-                          id={row}
-                          onAction={() => addAction(row)}
-                        >
-                          {actionLabels[row]}
-                        </MenuItem>
-                      ))}
-                    </Menu>
-                  </MenuTrigger>
-                ) : null}
+                <MenuTrigger>
+                  <button
+                    id={`${id}-add-action`}
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    aria-describedby={
+                      problems.actions ? `${id}-no-action` : undefined
+                    }
+                    disabled={locked}
+                  >
+                    <Icon id="plus" size={16} />
+                    {t("web.automationRules.addAction")}
+                  </button>
+                  <Menu aria-label={t("web.automationRules.addAction")}>
+                    {offered.map((row) => (
+                      <MenuItem
+                        key={row}
+                        id={row}
+                        onAction={() => addAction(row)}
+                      >
+                        {actionLabels[row]}
+                      </MenuItem>
+                    ))}
+                    <MenuItem onAction={addWebhook}>
+                      {t("web.automationRules.webhook")}
+                    </MenuItem>
+                  </Menu>
+                </MenuTrigger>
                 {problems.actions ? (
                   <p
                     id={`${id}-no-action`}

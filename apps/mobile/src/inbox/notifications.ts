@@ -2,9 +2,9 @@ import { t } from "@hum/i18n/mobile";
 import {
   can,
   creditedWords,
+  type InboxKind,
   isRole,
   type NotificationEntry,
-  type NotificationKind,
   type NotificationView,
   notificationWhat,
   type WordsBy as Program,
@@ -268,7 +268,7 @@ const statusIcons: Partial<Record<WorkOrderStatus, NotificationIcon>> = {
 
 /** The kind icon in the row's 20pt lane (DESIGN.md "Notification row"). */
 export function kindIcon(
-  kind: NotificationKind,
+  kind: InboxKind,
   status?: WorkOrderStatus | null,
 ): NotificationIcon {
   switch (kind) {
@@ -288,6 +288,7 @@ export function kindIcon(
     case "safety_on_the_spot":
       return "downtime";
     case "priority_one_created":
+    case "webhook_switched_off":
       return "alert";
     case "approval_upgrade_summary":
     case "safety_procedure_waiting":
@@ -482,19 +483,26 @@ export function showEmpty(input: {
 // ---------------------------------------------------------------------------
 // The copy kept on the phone
 
-/** Cached purchase notices follow the current site's effective access: a rule's suggestion is for whoever prepares purchases. */
+/**
+ * Cached purchase and webhook notices follow what the person may do now at
+ * the site they were saved for, as Hum's own list does: a rule's suggestion is
+ * for whoever prepares purchases.
+ */
 export function visibleNotifications(
   saved: SavedNotifications | null,
   mayReadPurchases: boolean,
   mayPreparePurchases: boolean,
+  maySetUpWebhooks: boolean,
 ): SavedNotifications | null {
   if (!saved) return saved;
-  const rows = saved.rows.filter(({ record_table: table }) =>
-    table === "automation_rule_run"
-      ? mayPreparePurchases
-      : mayReadPurchases ||
-        (table !== "purchase_order" && table !== "purchase_request"),
-  );
+  const rows = saved.rows.filter(({ kind, record_table: table }) => {
+    if (kind === "webhook_switched_off") return maySetUpWebhooks;
+    if (table === "automation_rule_run") return mayPreparePurchases;
+    return (
+      mayReadPurchases ||
+      (table !== "purchase_order" && table !== "purchase_request")
+    );
+  });
   return rows.length === saved.rows.length ? saved : { ...saved, rows };
 }
 

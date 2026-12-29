@@ -15,6 +15,8 @@ const LATE_FILES = [
   // Reached an automation install that already had 0229 and 0232 (#1505).
   "0221_automation_rule_draft_decisions.sql",
 ];
+/** A rule calls a webhook (#1503): it needs the rules and the webhooks both. */
+const RULE_CALLS = "0233_automation_rule_webhook.sql";
 /** Automation rules (#1494), readings that start one (#1502), their reader (#1504) and decisions on drafted ones (#1505), which landed after 0224. */
 const AUTOMATION = [
   "0189_automation_rules.sql",
@@ -24,10 +26,27 @@ const AUTOMATION = [
   "0205_automation_reader.sql",
   "0221_automation_rule_draft_decisions.sql",
   "0229_automation_rule_events.sql",
+  RULE_CALLS,
 ];
 
 /** A rule's planning actions (#1501), whose first file has a lower number than 0205. */
 const PLANNING = ["0203_rule_readiness.sql", "0216_rule_planning.sql"];
+
+// The webhooks landed after every file above them on main (#1490, #1499), and
+// replace functions 0182 makes, so an install without that lacks these too.
+const WEBHOOKS = "0183_webhooks.sql";
+const WEBHOOK_DELIVERY = "0194_webhook_delivery.sql";
+const WEBHOOK_ADMIN = "0196_webhook_admin.sql";
+const WEBHOOK_RESTORE = "0206_webhook_restore.sql";
+const ALSO_LATE: Record<string, string[]> = {
+  "0182_import_person.sql": [
+    WEBHOOKS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
+    WEBHOOK_RESTORE,
+    RULE_CALLS,
+  ],
+};
 
 /** Everything migrations make, by name and text, and who may use it. */
 async function shape(pool: pg.Pool) {
@@ -93,7 +112,7 @@ async function landsLate(t: TestContext, late: readonly string[]) {
 
 for (const LATE of LATE_FILES)
   it(`applies ${LATE} after a higher number, and ends the same`, async (t) => {
-    await landsLate(t, [LATE]);
+    await landsLate(t, [LATE, ...(ALSO_LATE[LATE] ?? [])]);
   });
 
 it("applies the automation migrations to an install that has 0224, and the engine's reader with them", async (t) => {
@@ -124,36 +143,57 @@ const PEOPLE_BATCH = "0213_import_people.sql";
 // Replaces a function SOURCES makes, so an install without that lacks this too.
 const REFRESH_UNDO = "0224_import_refresh_undo.sql";
 const ORDERS = {
+  "main before webhooks": [
+    WEBHOOKS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
+    WEBHOOK_RESTORE,
+    RULE_CALLS,
+  ],
   "main before the restore": [COMPLETION, UPLOAD, JOBS, LIST, RUNNER],
   "the restore from before approvals and imported people": [
     APPROVALS,
     PEOPLE,
+    WEBHOOKS,
     DECISIONS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
     ANSWERS,
+    WEBHOOK_RESTORE,
     REQUESTS,
     PEOPLE_BATCH,
+    RULE_CALLS,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
     APPROVALS,
     PEOPLE,
+    WEBHOOKS,
     DECISIONS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
     ANSWERS,
     LIST,
+    WEBHOOK_RESTORE,
     REQUESTS,
     "0212_import_parts.sql",
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    RULE_CALLS,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
     ...FROM_KEYS,
     APPROVALS,
     PEOPLE,
+    WEBHOOKS,
     DECISIONS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
     ANSWERS,
     JOBS,
+    WEBHOOK_RESTORE,
     STATUS,
     REQUESTS,
     RUNNER,
@@ -161,6 +201,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    RULE_CALLS,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -171,19 +212,23 @@ const ORDERS = {
     COMPLETION,
     UPLOAD,
     PEOPLE,
+    WEBHOOKS,
     "0185_sync_era.sql",
     DECISIONS,
     // 0185 makes a function that 0189 replaces, so these come after it.
     "0189_automation_rules.sql",
     "0190_automation_rule_runs.sql",
     "0193_automation_rule_state_seq.sql",
+    WEBHOOK_DELIVERY,
     "0195_checks_survive_restore.sql",
+    WEBHOOK_ADMIN,
     ANSWERS,
     JOBS,
     LIST,
     ...PLANNING.slice(0, 1),
     "0204_reading_confirmed.sql",
     "0205_automation_reader.sql",
+    WEBHOOK_RESTORE,
     STATUS,
     REQUESTS,
     RUNNER,
@@ -194,6 +239,7 @@ const ORDERS = {
     "0221_automation_rule_draft_decisions.sql",
     REFRESH_UNDO,
     "0229_automation_rule_events.sql",
+    RULE_CALLS,
   ],
 };
 
