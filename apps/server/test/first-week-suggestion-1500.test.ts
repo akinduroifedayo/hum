@@ -73,7 +73,7 @@ describe("the first week's AI suggestion (#1500)", () => {
         },
       },
       now: () => Date.parse(NOW),
-    }).suggest(person);
+    }).suggest({ person });
   const suggest = async (person?: string) => {
     const reply = await answered(person);
     assert.ok("suggestion" in reply, JSON.stringify(reply));

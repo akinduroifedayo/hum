@@ -48,16 +48,21 @@ export function suggestionSubject(
 }
 
 /**
- * The suggestion while Home is open. It asks once about each subject, after
- * the list was read, and drops an answer whose subject has changed. One that
- * comes after three seconds isn't shown: Hum keeps it for the next visit, so
- * the page doesn't move under someone reading.
+ * The suggestion while Home is open. It asks about each subject once the list
+ * was read, and checks with Hum each time the list is read again, whatever is
+ * showing: AI may be on or off by now, or other records may make up the same
+ * counts. Hum asks the AI again only when something it was asked about has
+ * changed, so a check costs nothing while nothing has.
  *
- * One on the screen is checked with Hum each time the list is read again: the
- * AI may be off by now, or other records may make up the same counts. Hum
- * answers the same words without asking the AI while nothing has changed.
+ * An answer that takes over three seconds isn't shown. Hum keeps it for the
+ * next check. Only the first question about a subject shows bars, so a check
+ * never moves the page under someone reading.
  */
-export function createFirstWeekWriting(api: Pick<FirstWeekApi, "suggest">) {
+export function createFirstWeekWriting(
+  api: Pick<FirstWeekApi, "suggest">,
+  /** The same call as a check makes it: Hum may leave a failing AI alone. */
+  automatic: Pick<FirstWeekApi, "suggest"> = api,
+) {
   const listeners = new Set<() => void>();
   let shown: FirstWeekSuggestion | "waiting" | null = null;
   let subject: SuggestionSubject | null = null;
@@ -65,7 +70,11 @@ export function createFirstWeekWriting(api: Pick<FirstWeekApi, "suggest">) {
   let askedAt: Date | null = null;
   /** The read a list is from that can't be asked about: from before Home opened, or before it was out of date. */
   let oldRead: Date | null | undefined;
-  let cancel = () => {};
+  /** The subject's first question is over, answered or not. */
+  let settled = false;
+  let request: AbortController | null = null;
+  /** The clock of the wait under way. A newer question takes the wait over and doesn't restart it. */
+  let wait: { stop: () => void } | null = null;
 
   function show(next: typeof shown) {
     if (next === shown) return;
@@ -73,34 +82,48 @@ export function createFirstWeekWriting(api: Pick<FirstWeekApi, "suggest">) {
     for (const listener of listeners) listener();
   }
 
-  async function ask({ site, step }: SuggestionSubject) {
-    cancel();
-    const request = new AbortController();
-    const before = shown;
-    const bars = setTimeout(() => {
-      if (!before) show("waiting");
-    }, BARS_AFTER_MS);
+  /** Ends the wait. An answer still on its way no longer counts. */
+  function finish() {
+    wait?.stop();
+    wait = null;
+    request?.abort();
+    request = null;
+    settled = true;
+  }
+
+  function startWait() {
+    const bars = settled
+      ? undefined
+      : setTimeout(() => show("waiting"), BARS_AFTER_MS);
     const limit = setTimeout(() => {
-      cancel();
+      finish();
       show(null);
     }, GIVE_UP_MS);
-    cancel = () => {
-      clearTimeout(bars);
-      clearTimeout(limit);
-      request.abort();
+    return {
+      stop() {
+        clearTimeout(bars);
+        clearTimeout(limit);
+      },
     };
-    const answer = await api.suggest(request.signal);
-    if (request.signal.aborted) return;
-    clearTimeout(bars);
-    clearTimeout(limit);
+  }
+
+  async function ask({ site, step }: SuggestionSubject) {
+    request?.abort();
+    request = new AbortController();
+    const { signal } = request;
+    wait ??= startWait();
+    const answer = await (settled ? automatic : api).suggest(signal);
+    if (signal.aborted) return;
+    finish();
     const suggestion = answer.ok ? answer.value : null;
     if (suggestion?.site_id !== site || suggestion.step !== step) show(null);
-    else if (JSON.stringify(suggestion) !== JSON.stringify(before))
+    else if (JSON.stringify(suggestion) !== JSON.stringify(shown))
       show(suggestion);
   }
 
   function drop() {
-    cancel();
+    finish();
+    settled = false;
     subject = null;
     askedAt = null;
     show(null);
@@ -126,9 +149,7 @@ export function createFirstWeekWriting(api: Pick<FirstWeekApi, "suggest">) {
       if (next?.key !== subject?.key) drop();
       subject = next;
       if (!next || reading || saving || readAt === oldRead) return;
-      const checks =
-        askedAt !== readAt && shown !== null && shown !== "waiting";
-      if (askedAt !== null && !checks) return;
+      if (askedAt === readAt) return;
       askedAt = readAt;
       void ask(next);
     },

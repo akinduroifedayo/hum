@@ -20,8 +20,11 @@ const NOT_FOUND: FirstWeekRefusal = { error: "not_found" };
 
 const FEATURE = "first_week_suggestions";
 
-/** Long enough for a slow model, which the next visit then shows at once: Hum's pages wait three seconds. */
+/** Long enough for a slow model, whose answer a page's next check then shows: Hum's pages wait three seconds. */
 const TIMEOUT_MS = 10_000;
+
+/** How long a page's own checks leave a provider alone that failed on the same question. */
+const RETRY_MS = 5 * 60_000;
 
 type KnownStep = Extract<FirstWeekStepState, { known: true }>;
 
@@ -30,10 +33,18 @@ type Fact = Omit<FirstWeekSuggestion, "site_id" | "step" | "written_at"> & {
   digest: string | null;
 };
 
+/** Who asks, and from which session. A program inside Hum has none. */
+interface Caller {
+  person: string;
+  session?: string | undefined;
+}
+
 interface Found {
   /** A restored Hum can reach the same ids and versions with other settings and records behind them. */
   install: string;
   site_id: string;
+  /** Changes with the person's access here, so a role lost and given back is another one. */
+  access: string;
   /** The AI settings' version, so off and on again still reads as a change. */
   settings: string;
   ask: FirstWeekAsk;
@@ -123,6 +134,29 @@ async function readFact(
   return { fact, ...rows[0] };
 }
 
+/**
+ * The versions of everything the caller's access to the site rests on, or null
+ * once their session has ended. Versions only go up, and a membership given
+ * back is a new row, so no two spells of access look the same.
+ */
+async function accessNow(
+  db: PoolClient,
+  { person, session }: Caller,
+  site: string,
+): Promise<string | null> {
+  const { rows } = await db.query<{ access: string }>(
+    `SELECT jsonb_build_array(p.version, s.version,
+         (SELECT jsonb_agg(jsonb_build_array(m.id, m.version) ORDER BY m.id)
+          FROM site_member m WHERE m.site_id = s.id AND m.person_id = p.id::text))::text AS access
+     FROM person p, site s
+     WHERE p.id = $1 AND s.id = $2 AND ($3::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM auth_session a
+       WHERE a.id = $3 AND a.person_id = p.id AND a.deleted_at IS NULL))`,
+    [person, site, session ?? null],
+  );
+  return rows[0]?.access ?? null;
+}
+
 /** The site's AI settings as they stand, or null when this feature isn't sent anywhere. */
 async function settingsNow(db: PoolClient, gateway: AiGateway, site: string) {
   if (!(await gateway.ready(site, FEATURE, db))) return null;
@@ -166,6 +200,8 @@ export function createFirstWeekSuggestions({
     string,
     { asked: Found; suggestion: FirstWeekSuggestion | null }
   >();
+  /** The last question about each site's step that got no usable answer, and when. */
+  const failed = new Map<string, { asked: Found; at: number }>();
   /** What the AI is being asked now, so two open pages ask once. */
   const asking = new Set<{ asked: Found; done: Promise<void> }>();
 
@@ -177,10 +213,12 @@ export function createFirstWeekSuggestions({
    */
   async function find(
     client: PoolClient,
-    person: string,
+    caller: Caller,
   ): Promise<Found | FirstWeekRefusal | null> {
-    const list = await firstWeek.look(client, person);
+    const list = await firstWeek.look(client, caller.person);
     if (!list) return NOT_FOUND;
+    const access = await accessNow(client, caller, list.site_id);
+    if (access === null) return NOT_FOUND;
     if (list.hidden) return null;
     const { next } = firstWeekProgress(list.steps);
     const step = list.steps.find((each) => each.step === next);
@@ -201,6 +239,7 @@ export function createFirstWeekSuggestions({
     return {
       install: list.install,
       site_id: list.site_id,
+      access,
       settings,
       ask: {
         step: step.step,
@@ -214,23 +253,33 @@ export function createFirstWeekSuggestions({
       facts,
     };
   }
-  const findNow = (person: string) =>
-    readSnapshot(pool, (client) => find(client, person));
+  const findNow = (caller: Caller) =>
+    readSnapshot(pool, (client) => find(client, caller));
 
-  /** Has the AI pick, and keeps an answer it could give. A failure is asked again next time. */
-  async function choose(person: string, asked: Found): Promise<void> {
+  /**
+   * Has the AI pick, and keeps an answer it could give. An answer from before
+   * anything changed is about a question nobody has now, so it isn't kept.
+   */
+  async function choose(caller: Caller, asked: Found): Promise<void> {
     const { site_id, ask, facts } = asked;
     const sent = await gateway.send(
       site_id,
       FEATURE,
       payloadOf(ask),
       AbortSignal.timeout(timeoutMs),
-      async (client) => isDeepStrictEqual(await find(client, person), asked),
+      async (client) => isDeepStrictEqual(await find(client, caller), asked),
     );
-    if (!sent.sent || sent.status < 200 || sent.status >= 300) return;
-    const choice = firstWeekChoice(sent.body, ask);
+    // Never sent, so the AI failed at nothing.
+    if (!sent.sent && sent.reason !== "unreachable") return;
+    if (!isDeepStrictEqual(await findNow(caller), asked)) return;
+    const body =
+      sent.sent && sent.status >= 200 && sent.status < 300 ? sent.body : null;
+    const choice = firstWeekChoice(body, ask);
     const chosen = facts.find(({ fact }) => fact === choice);
-    if (!chosen && !isDeepStrictEqual(sent.body, { fact: null })) return;
+    if (!chosen && !isDeepStrictEqual(body, { fact: null })) {
+      failed.set(questionOf(asked), { asked, at: now() });
+      return;
+    }
     let suggestion: FirstWeekSuggestion | null = null;
     if (chosen) {
       const { digest: _, ...fact } = chosen;
@@ -244,27 +293,37 @@ export function createFirstWeekSuggestions({
     answered.set(questionOf(asked), { asked, suggestion });
   }
 
-  /** The kept answer, only where everything it was asked about is the same. */
-  const keptFor = (asked: Found) => {
-    const last = answered.get(questionOf(asked));
+  /** What was kept, only where everything it was asked about is the same. */
+  const keptFor = <T extends { asked: Found }>(
+    kept: Map<string, T>,
+    asked: Found,
+  ): T | null => {
+    const last = kept.get(questionOf(asked));
     return last && isDeepStrictEqual(last.asked, asked) ? last : null;
   };
 
   return {
+    /**
+     * `automatic`: a page checks by itself. It asks the AI about anything new,
+     * but doesn't keep asking what the AI has just failed to answer.
+     */
     async suggest(
-      person: string,
+      caller: Caller,
+      { automatic = false } = {},
     ): Promise<{ suggestion: FirstWeekSuggestion | null } | FirstWeekRefusal> {
-      const asked = await findNow(person);
+      const asked = await findNow(caller);
       if (!asked) return { suggestion: null };
       if ("error" in asked) return asked;
-      const kept = keptFor(asked);
+      const kept = keptFor(answered, asked);
       if (kept) return { suggestion: kept.suggestion };
+      const failure = automatic ? keptFor(failed, asked) : null;
+      if (failure && now() - failure.at < RETRY_MS) return { suggestion: null };
 
       let job = [...asking].find((each) =>
         isDeepStrictEqual(each.asked, asked),
       );
       if (!job) {
-        job = { asked, done: choose(person, asked) };
+        job = { asked, done: choose(caller, asked) };
         asking.add(job);
       }
       try {
@@ -273,10 +332,10 @@ export function createFirstWeekSuggestions({
         asking.delete(job);
       }
       // The answer is about what was sent, so it goes if anything changed since.
-      const current = await findNow(person);
+      const current = await findNow(caller);
       if (current && "error" in current) return current;
       if (!isDeepStrictEqual(current, asked)) return { suggestion: null };
-      return { suggestion: keptFor(asked)?.suggestion ?? null };
+      return { suggestion: keptFor(answered, asked)?.suggestion ?? null };
     },
   };
 }
