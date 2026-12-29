@@ -131,3 +131,27 @@
     width: 42%;
   }
 }
+
+/* An asset type's rule: its words, its type, then the way to remove it (#1495). */
+.import-rules {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-rule {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.import-rule > :not(.site-form-close) {
+  flex: 1;
+  min-width: 0;
+}
+.import-table.import-names th:nth-child(2) {
+  width: 44%;
+}
+.import-parents .is-child {
+  padding-inline-start: var(--space-lg);
+}

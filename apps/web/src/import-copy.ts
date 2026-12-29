@@ -277,6 +277,14 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
       return reason.storeroom || reason.bin
         ? t("web.import.reason.bin_unplaced", binWords(reason))
         : t("web.import.reason.bin_missing");
+    case "type_unclear":
+      return t("web.import.reason.typeUnclear", {
+        types: reason.types.join(", "),
+      });
+    case "type_unusable":
+      return reason.value
+        ? t("web.import.reason.typeUnusable", { value: reason.value })
+        : t("web.import.reason.typeUnknown");
     case "unplaced":
     case "bad_date":
     case "invalid_quantity":

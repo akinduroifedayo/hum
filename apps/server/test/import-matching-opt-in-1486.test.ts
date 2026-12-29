@@ -482,10 +482,13 @@ describe("import matching goes out only while its switch and the person's right 
       '{"sheet":"f1s1","id":"f1s1c2","header":"name"}',
     ]);
     assert.deepEqual(Object.keys(data).sort(), [
+      "answers",
       "columns",
       "fields",
       "kinds",
       "systems",
+      "types",
+      "words",
     ]);
     assert.equal(await matching(other), false);
     assert.equal((await t.ask(other, files)).body.why, "ai_off");

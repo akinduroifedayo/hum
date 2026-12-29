@@ -40,15 +40,14 @@ const RECORD_FIELDS: Partial<Record<FieldSends, string[]>> = {
 const FIELDS: Record<FieldSends, string[]> = {
   values: phrases(
     // i18n-ignore: headings matched in a customer's file, never shown
-    `days of week, job type, non stock, record kind, record type, recurrence
+    `days of week, frequency, job type, non stock, record kind, record type, recurrence
     type, severity, status code, unit of measure, units, uom, urgency, work
     type`,
   ),
   samples: phrases(
     // i18n-ignore: headings matched in a customer's file, never shown
     `completion date, creation date, date completed, date created, date due,
-    due date, due date delay, end date, estimated hours, frequency, maximum
-    quantity, meter reading, minimum quantity, next due date, qty, quantity,
+    due date, due date delay, end date, estimated hours, maximum quantity, meter reading, minimum quantity, next due date, qty, quantity,
     reading, start date, warranty date, warranty end date, warranty expiration,
     warranty expiration date, warranty expiry date`,
   ),

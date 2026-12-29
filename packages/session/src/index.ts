@@ -60,6 +60,7 @@ export * from "./home-view.ts";
 export * from "./home-widget.ts";
 export * from "./hum-mark.ts";
 export * from "./import.ts";
+export * from "./import-assets.ts";
 export * from "./import-csv.ts";
 export * from "./import-matches.ts";
 export * from "./import-proposals.ts";

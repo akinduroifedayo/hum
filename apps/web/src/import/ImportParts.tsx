@@ -718,7 +718,7 @@ const TYPED = "typed:";
 const answered = (value: string | undefined) =>
   !!value && (!value.startsWith(TYPED) || !!value.slice(TYPED.length).trim());
 
-function ValueQuestion({
+export function ValueQuestion({
   title,
   body,
   target,

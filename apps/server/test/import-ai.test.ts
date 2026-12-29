@@ -23,6 +23,7 @@ import type {
   ImportAiVocabulary,
 } from "../src/import-ai-input.ts";
 import { planImport } from "../src/import-plan.ts";
+import { ANSWERS, TYPES, WORDS } from "./import-ai-closed-set.ts";
 import { disclosureAt } from "./import-ai-harness.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
@@ -226,7 +227,19 @@ describe("asking the site's AI to match an import (#1486)", () => {
     assert.equal(requests.length, 1);
     const sent = JSON.parse(requests[0] ?? "");
     assert.equal(requests[0], JSON.stringify(sent));
-    assert.equal(JSON.stringify(sent, null, 2), documentedRequest);
+    // README shows the start of the three lists that never change.
+    const documented = JSON.parse(documentedRequest);
+    for (const [list, whole] of [
+      ["types", TYPES],
+      ["words", WORDS],
+      ["answers", ANSWERS],
+    ] as const) {
+      assert.deepEqual(sent.data[list], whole);
+      const shown: string[] = documented.data[list];
+      assert.ok(shown.length && shown.every((text) => whole.includes(text)));
+      documented.data[list] = whole;
+    }
+    assert.equal(requests[0], JSON.stringify(documented));
     const given = JSON.parse(documentedReply).proposals;
     assert.deepEqual(result, {
       outcome: "proposals",
@@ -240,6 +253,9 @@ describe("asking the site's AI to match an import (#1486)", () => {
         { group: "cant_place", target: "f1s2c1" },
       ],
       systems: {},
+      values: [],
+      types: [],
+      parents: [],
       manual: [{ id: "f1s1c4", why: "procedure" }],
       refused: [],
       receipt: {
@@ -373,7 +389,7 @@ describe("asking the site's AI to match an import (#1486)", () => {
       "null",
       { proposals: "none" },
       { proposals: [], certified: true },
-      { proposals: Array(9).fill(proposal("f1s1", "asset")) },
+      { proposals: Array(300).fill(proposal("f1s1", "asset")) },
     ]) {
       answer = reply(body);
       assert.equal(await why(), "unreadable_reply", JSON.stringify(body));

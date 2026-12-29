@@ -95,6 +95,8 @@ export interface UndoPlan {
   /** All batch links stay exempt on recheck, even files already archived. */
   linkedDocuments: string[];
   documents: string[];
+  /** The default PMs its new assets got with their type, which nobody has touched. */
+  defaultPms: string[];
   /** What becomes of the records the batch refreshed. */
   refresh: Refresh;
 }
@@ -199,6 +201,35 @@ export async function upkeepOf(
   return (await createdBy(db, batchId)).flatMap(({ kind, id }) =>
     kind === "pm" || kind === "meter" ? [{ table: kind, id }] : [],
   );
+}
+
+/**
+ * The default PMs the batch's new assets got from their type as they came in
+ * and nobody has changed, switched on or added to since. Hum made them for the
+ * import, so they go with it. Any other PM on those assets stops the undo.
+ */
+async function defaultPmsOf(
+  db: Db,
+  batchId: string,
+  lock = false,
+): Promise<string[]> {
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT x.id FROM pm x
+     JOIN import_batch_row r ON r.record_id = x.asset_id AND r.batch_id = $1
+       AND r.result = 'new'
+     JOIN audit_entry e ON e.table_name = 'pm' AND e.record_id = x.id
+       AND e.action = 'create' AND e.sync_txid = (SELECT a.sync_txid FROM audit_entry a
+         WHERE a.table_name = 'asset' AND a.record_id = x.asset_id
+           AND a.action = 'create' AND a.source = 'import')
+     WHERE x.deleted_at IS NULL AND x.copied_from_type_id IS NOT NULL
+       AND x.not_switched_on_yet AND x.version = 1
+       AND NOT EXISTS (SELECT 1 FROM document d WHERE d.pm_id = x.id)
+       AND NOT EXISTS (SELECT 1 FROM pm_procedure p WHERE p.pm_id = x.id)
+       AND NOT EXISTS (SELECT 1 FROM work_order w WHERE w.pm_id = x.id)
+     ORDER BY x.id ${lock ? "FOR UPDATE OF x" : ""}`,
+    [batchId],
+  );
+  return rows.map(({ id }) => id);
 }
 
 /** The Retired assets, and what of the same batch each one sits under. */
@@ -770,6 +801,7 @@ export async function planUndo(
     refresh: noRefresh(),
     documents: [],
     linkedDocuments: [],
+    defaultPms: [],
   };
   if (batch.undone) return { undo: { state: "undone" }, ...nothing };
   if (batch.restored)
@@ -807,6 +839,7 @@ export async function planUndo(
   const attached = await documentsOf(db, batchId);
   const linkedDocuments = attached.map((d) => d.id);
   const documents = attached.filter((d) => !d.archived).map((d) => d.id);
+  const defaultPms = await defaultPmsOf(db, batchId);
   const dependents = byKind([
     ...(await dependentsOn(
       db,
@@ -814,7 +847,7 @@ export async function planUndo(
       batchId,
       [...created.keys()],
       people.blocked,
-      removing,
+      [...removing, ...defaultPms.map((id) => ({ table: "pm" as const, id }))],
       refresh,
       linkedDocuments,
     )),
@@ -844,6 +877,7 @@ export async function planUndo(
     created,
     linkedDocuments,
     documents,
+    defaultPms,
     people,
     refresh,
     undo: {
@@ -869,6 +903,7 @@ export async function planUndo(
             restore.map((r) => [r, live.get(r.id)?.version]),
             leftAlone,
             ...(documents.length ? [documents] : []),
+            ...(defaultPms.length ? [{ defaultPms }] : []),
           ]),
         )
         .digest("hex"),
@@ -944,6 +979,7 @@ export async function lockUndo(
        WHERE id = ANY ($1::uuid[]) AND site_id = $2 ORDER BY id FOR UPDATE`,
       [removing.filter((r) => r.table === table).map((r) => r.id), siteId],
     );
+  await defaultPmsOf(tx.client, batchId, true);
   await tx.client.query(
     `SELECT 1 FROM document WHERE (pm_id = ANY ($2::uuid[]) AND site_id = $3) OR id IN (
        SELECT (link ->> 'document')::uuid FROM import_batch b
@@ -1072,10 +1108,16 @@ export async function writeUndo(
     refresh,
     documents,
     linkedDocuments,
+    defaultPms,
   }: UndoPlan,
   acting: { role: string; company: boolean },
   removeOthers?: () => Promise<void>,
 ): Promise<void> {
+  if (defaultPms.length > 0) {
+    // An undo raises no events (Event rules 5), for the rest of the transaction.
+    await tx.client.query("SELECT set_config('hum.quiet', 'true', true)");
+    for (const id of defaultPms) await removeRecord(tx, "pm", id);
+  }
   if (removeOthers) {
     await removeOthers();
     const ids = [...created.keys()];

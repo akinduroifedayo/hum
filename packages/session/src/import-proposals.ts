@@ -49,6 +49,43 @@ export type ImportFieldWord = {
   [K in ImportAiKind]: `${K}.${(typeof importFields)[K][number]}`;
 }[ImportAiKind];
 
+/**
+ * The fields whose words the AI may match to Hum's own, for a column a person
+ * mapped to one. Each is a field `takesMatches` allows.
+ */
+export const importValueFields = [
+  "part.stock_unit",
+  "meter.meter_kind",
+  "pm.mode",
+  "pm.interval_days",
+] as const;
+export type ImportValueField = (typeof importValueFields)[number];
+
+/** One word of a column, and what it means if the column fills `field`. */
+export interface ImportProposedValue {
+  group: "needs_a_look";
+  field: ImportValueField;
+  /** The cells that say it, each spelling once. */
+  from: string[];
+  to: string;
+  reason: string;
+}
+
+/** A name with these words in it is of this type. Hum checks every row itself. */
+export interface ImportProposedType {
+  group: "needs_a_look";
+  contains: string;
+  type: { id: string; name: string };
+  reason: string;
+}
+
+/** The column whose names or numbers show what each asset is part of. Hum finds the parents. */
+export interface ImportProposedParents {
+  group: "needs_a_look";
+  column: number;
+  reason: string;
+}
+
 /** One sheet of a file, with what the person has chosen for it so far. */
 export interface ImportProposalSource {
   sheet: string | null;
@@ -94,6 +131,8 @@ export interface ImportProposalColumn {
   heading: string;
   /** Null when Hum didn't ask about it. */
   proposal: ImportProposalOf<ImportFieldWord> | null;
+  /** What its words mean, for each field a person may map it to. */
+  values: ImportProposedValue[];
   /** Why Hum kept it from the AI. A person maps it. */
   manual: "procedure" | "unreadable" | null;
 }
@@ -109,6 +148,8 @@ export interface ImportProposalSheet {
   /** Null when Hum didn't ask, or the person had confirmed the kinds. */
   kinds: ImportProposalOf<ImportAiKind> | null;
   split: ImportProposedSplit | null;
+  /** For the assets of the sheet. */
+  parents: ImportProposedParents | null;
   /** The saved matches, when `mapped`. */
   mapped: { mappings: ImportMapping[]; split?: ImportSplit } | null;
   /** Every column once, or none when Hum couldn't read the headings. */
@@ -158,6 +199,8 @@ export type ImportProposalsAnswer = {
   offer: ImportProposalOffer;
   /** Every file and sheet sent to Hum, whatever the outcome, so a person can go on by hand. */
   files: ImportProposalFile[];
+  /** Rules for the asset types of every sheet asked about. None unless `outcome` is `proposals`. */
+  types: ImportProposedType[];
 } & (
   | {
       outcome: "proposals";
@@ -237,6 +280,49 @@ function splitOf(value: unknown): ImportProposedSplit | null {
   };
 }
 
+const proposed = (value: unknown, path: string) => {
+  const found = object(value, path);
+  return found.group === "needs_a_look"
+    ? {
+        found,
+        said: {
+          group: "needs_a_look" as const,
+          reason: str(found.reason, path),
+        },
+      }
+    : unreadable(path);
+};
+
+/** An answer from before Hum proposed values and parents has none. */
+const valuesOf = (value: unknown): ImportProposedValue[] =>
+  list(value ?? [], "column.values").map((v) => {
+    const { found, said } = proposed(v, "column.values");
+    const { field, from, to } = found;
+    return {
+      ...said,
+      field: oneOf(importValueFields, field, "values.field"),
+      from: list(from, "values.from").map((cell) => str(cell, "values.from")),
+      to: str(to, "values.to"),
+    };
+  });
+
+function parentsOf(value: unknown): ImportProposedParents | null {
+  if (value === null || value === undefined) return null;
+  const { found, said } = proposed(value, "sheet.parents");
+  return { ...said, column: amount(found.column, "parents.column") };
+}
+
+const typesOf = (value: unknown): ImportProposedType[] =>
+  list(value ?? [], "types").map((v) => {
+    const { found, said } = proposed(v, "types");
+    const { id, name } = object(found.type, "types.type");
+    return {
+      ...said,
+      contains: str(found.contains, "types.contains"),
+      type: { id: str(id, "type.id"), name: str(name, "type.name") },
+    };
+  });
+
 /** What a screen reads of a sheet. `mapped` stays out: the screen sent those matches itself. */
 export type ImportProposedSheet = Omit<
   ImportProposalSheet,
@@ -259,6 +345,7 @@ function sheetOf(value: unknown): ImportProposedSheet {
     ),
     kinds: proposalOf(sheet.kinds, importAiKinds, "sheet.kinds"),
     split: splitOf(sheet.split),
+    parents: parentsOf(sheet.parents),
     columns: list(sheet.columns, "sheet.columns").map((v) => {
       const column = object(v, "column");
       return {
@@ -266,6 +353,7 @@ function sheetOf(value: unknown): ImportProposedSheet {
         id: str(column.id, "column.id"),
         heading: str(column.heading, "column.heading"),
         proposal: proposalOf(column.proposal, fieldWords, "column.proposal"),
+        values: valuesOf(column.values),
         manual:
           column.manual === null
             ? null
@@ -304,6 +392,7 @@ export interface ImportProposalsRead {
   /** Sent with the import. Null unless `outcome` is `proposals`. */
   proposals: string | null;
   files: { system: ImportSystemHint | null; sheets: ImportProposedSheet[] }[];
+  types: ImportProposedType[];
 }
 
 export function parseImportProposals(body: unknown): ImportProposalsRead {
@@ -336,5 +425,6 @@ export function parseImportProposals(body: unknown): ImportProposalsRead {
         sheets: list(file.sheets, "sheets").map(sheetOf),
       };
     }),
+    types: typesOf(answer.types),
   };
 }

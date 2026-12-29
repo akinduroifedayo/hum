@@ -140,6 +140,38 @@ const FIELDS = [
 
 const SYSTEMS = ["Atlas CMMS", "MaintainX", "UpKeep"];
 
+/** The three lists #1495 added. They are the same bytes whatever a file holds. */
+export const TYPES = phrases(
+  `01 Motor, 02 Pump, 03 Gearbox, 04 Conveyor, 05 Compressor, 06 Fan or blower,
+  07 Valve, 08 Actuator, 09 Heat exchanger, 10 Boiler, 11 Chiller,
+  12 Cooling tower, 13 Air handling unit, 14 Tank or vessel, 15 Piping section,
+  16 Filter, 17 Mixer or agitator, 18 Electrical panel, 19 Transformer,
+  20 Variable speed drive, 21 Generator, 22 UPS or battery system,
+  23 Sensor or instrument, 24 Control system (PLC), 25 Robot, 26 Machine tool,
+  27 Press, 28 Packaging machine, 29 Crane or hoist, 30 Forklift, 31 Vehicle,
+  32 Dock door or leveller, 33 Fire protection system, 34 Building or roof`,
+);
+export const WORDS = phrases(
+  `motor, pump, gearbox, conveyor, compressor, fan, blower, valve, actuator,
+  heat exchanger, boiler, chiller, cooling tower, air handling unit, tank,
+  vessel, piping section, filter, mixer, agitator, electrical panel,
+  transformer, variable speed drive, generator, ups, battery system, sensor,
+  instrument, control system, plc, robot, machine tool, press,
+  packaging machine, crane, hoist, forklift, vehicle, dock door, leveller,
+  fire protection system, building, roof, gear reducer, belt conveyor,
+  air compressor, exhaust fan, solenoid valve, cylinder, ahu, silo, hopper,
+  pipe, strainer, switchboard, distribution board, mcc, vfd, vsd, inverter,
+  genset, battery, transmitter, thermocouple, hmi, cobot, lathe,
+  milling machine, palletiser, palletizer, case packer, labeller, labeler,
+  lift truck, pallet truck, truck, van, roller door, sprinkler, fire pump`,
+);
+export const ANSWERS = phrases(
+  `unit:each, unit:box, unit:pair, unit:kit, unit:hour, unit:metre, unit:km,
+  unit:mm, unit:cm, unit:inch, unit:ft, unit:kg, unit:lb, unit:gallon,
+  unit:litre, unit:ton, unit:tonne, count:hours, count:counter,
+  schedule:fixed, schedule:floating, days:1, days:7`,
+);
+
 export interface SentColumn {
   sheet: string;
   id: string;
@@ -154,15 +186,30 @@ export interface SentColumn {
  */
 export function readClosedBody(body: string): SentColumn[] {
   const { feature, data, ...rest } = JSON.parse(body);
-  const { columns, kinds, fields, systems, ...others } = data;
+  const { columns, kinds, fields, systems, types, words, answers, ...others } =
+    data;
   assert.deepEqual([rest, others], [{}, {}]);
   assert.equal(feature, "import_matching");
   assert.deepEqual(kinds, KINDS);
   assert.deepEqual(fields, FIELDS);
   assert.deepEqual(systems, SYSTEMS);
+  assert.deepEqual(types, TYPES);
+  assert.deepEqual(words, WORDS);
+  assert.deepEqual(answers, ANSWERS);
   assert.equal(
     body,
-    JSON.stringify({ feature, data: { columns, kinds, fields, systems } }),
+    JSON.stringify({
+      feature,
+      data: {
+        columns,
+        kinds,
+        fields,
+        systems,
+        types,
+        words,
+        answers,
+      },
+    }),
   );
   const ids = new Set<string>();
   return columns.map((text: string) => {

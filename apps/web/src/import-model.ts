@@ -11,6 +11,7 @@ import {
   type ImportMeterKind,
   type ImportOrigin,
   type ImportOutcome,
+  type ImportParents,
   type ImportPeopleChoice,
   type ImportPlacement,
   type ImportPreview,
@@ -23,6 +24,8 @@ import {
   type ImportSourceQuestion,
   type ImportSplit,
   type ImportTable,
+  type ImportTypeRule,
+  type ImportTypes,
   type ImportUpload,
   importChoices,
   importColumnFacts,
@@ -67,6 +70,10 @@ export interface Matching {
   stock_unit?: string | null;
   /** What meters whose row doesn't say count, null to leave them out. */
   meter_kind?: ImportMeterKind | null;
+  /** The types new assets get, once the Admin confirmed a rule or said so for one. */
+  types?: ImportTypes;
+  /** Where the assets' own names or numbers show what each is under. */
+  parents?: ImportParents;
 }
 
 export const startMatching = (
@@ -196,6 +203,15 @@ export function mappingOf(matching: Matching): ImportMapping | null {
     ...(matching.meter_kind !== undefined && {
       meter_kind: matching.meter_kind,
     }),
+    ...((matching.types?.rules.length || matching.types?.rows?.length) && {
+      types: matching.types,
+    }),
+    // A column that no longer names or numbers the assets shows no parents.
+    ...(matching.parents &&
+      (matching.parents.column === identify ||
+        matching.columns[matching.parents.column] === "name") && {
+        parents: matching.parents,
+      }),
     columns: matching.columns.map((choice) =>
       choice === "" || choice === "left_out" ? null : choice,
     ),
@@ -918,7 +934,18 @@ export const columnsLeftOut = (
 /** Something still to decide in a file. `values` counts a column's own answers left. */
 export interface SourceQuestion {
   kind: ImportKind;
-  target: number | "identify" | "bin" | "unit" | "people" | "meter_kind";
+  target:
+    | number
+    | "identify"
+    | "bin"
+    | "unit"
+    | "people"
+    | "meter_kind"
+    /** Assets that two type rules fit. */
+    | "type_clash"
+    /** A type rule Hum proposes, by its words. */
+    | `type:${string}`
+    | "parents";
   values?: number;
 }
 
@@ -1378,12 +1405,25 @@ export function saveOffers(
   });
 }
 
+function sameTypes(
+  a: readonly ImportTypeRule[] = [],
+  b: readonly ImportTypeRule[] = [],
+) {
+  const types = new Map(b.map(({ contains, type }) => [contains, type]));
+  return (
+    a.length === types.size &&
+    a.every(({ contains, type }) => types.get(contains) === type)
+  );
+}
+
 export function sameMapping(a: ImportMapping, b: ImportMapping) {
   if (
     a.kind !== b.kind ||
     a.identify !== b.identify ||
     a.stock_unit !== b.stock_unit ||
     a.meter_kind !== b.meter_kind ||
+    a.parents?.column !== b.parents?.column ||
+    !sameTypes(a.types?.rules, b.types?.rules) ||
     a.columns.length !== b.columns.length ||
     a.columns.some((field, i) => field !== b.columns[i])
   )

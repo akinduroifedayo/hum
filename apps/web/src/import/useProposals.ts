@@ -53,7 +53,7 @@ export interface Proposals {
   provider: string;
   /** What the page said it sends. */
   sends: string;
-  open: { sheets: number; columns: number };
+  open: { sheets: number; columns: number; further: number };
   set: ProposalSet | null;
   state: AskState | null;
   mayHaveGone: boolean;
@@ -140,7 +140,7 @@ export function useProposals({
   }, [wanted, known, waiting, about]);
 
   const open = openProposals(set, drafts, rejected);
-  const showing = open.sheets + open.columns > 0;
+  const showing = open.sheets + open.columns + open.further > 0;
   useEffect(() => {
     if (showing) setShown(true);
   }, [showing]);

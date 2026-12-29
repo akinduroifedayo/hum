@@ -1,6 +1,7 @@
 import {
   type ImportSystemHint,
   type ImportTable,
+  type ImportValueField,
   importSystems,
 } from "@hum/session";
 import type { AiPayload } from "./ai.ts";
@@ -14,6 +15,18 @@ import {
   plain,
   sendsOf,
 } from "./import-ai-outputs.ts";
+import {
+  canMean,
+  equipmentWords,
+  parentsTarget,
+  readAnswer,
+  readTypeAnswer,
+  starterTypes,
+  targetWord,
+  valueAnswers,
+  valueTarget,
+  wordTarget,
+} from "./import-ai-terms.ts";
 
 const SAMPLE_ROWS = 20;
 const CHOICE_VALUES = 50;
@@ -88,12 +101,17 @@ export interface ImportAiInput {
   /**
    * Flat, as the AI gateway takes it: one JSON string per column, the kinds of
    * record, their fields as `kind.field`, and the systems a file may come from.
+   * Then Hum's own asset types, the words a rule for one may look for, and
+   * what a listed value may mean, which are the same for every file.
    */
   data: {
     columns: string[];
     kinds: string[];
     fields: string[];
     systems: string[];
+    types: string[];
+    words: string[];
+    answers: string[];
   } & AiPayload;
   /**
    * What a reply may name, by position: the first file's second sheet is
@@ -106,7 +124,32 @@ export interface ImportAiInput {
   masked: readonly string[];
   /** The fields each column sent may be proposed for, by its id. Never sent. */
   formal: Readonly<Record<string, readonly string[]>>;
+  /** The values sent for each column, by its id. */
+  values: Readonly<Record<string, readonly string[]>>;
   manual: readonly ManualColumn[];
+}
+
+/** What a listed word of a column means, if the column fills that field. */
+export interface ImportAiValue {
+  /** Its place in what was sent, as `f1s1c3v2`. */
+  id: string;
+  column: string;
+  word: string;
+  field: ImportValueField;
+  to: string;
+  reason: string;
+}
+/** An asset whose name has this word in it is of that starter type. */
+export interface ImportAiType {
+  word: string;
+  type: string;
+  reason: string;
+}
+/** The column of a sheet that shows what each asset is part of. */
+export interface ImportAiParents {
+  sheet: string;
+  column: string;
+  reason: string;
 }
 
 interface ImportAiProposal {
@@ -266,6 +309,16 @@ export function isProcedureColumn(
   );
 }
 
+/**
+ * Whether today's rules still let a proposal about this column be shown, by
+ * Hum's own word for its heading. What nobody was shown, nobody decided.
+ */
+export const isShownColumn = (
+  heading: string,
+  cells: readonly string[],
+): boolean =>
+  sendsOf(heading) !== undefined && !isProcedureColumn(heading, cells);
+
 function choiceValues(cells: readonly string[]): string[] {
   const values = new Set<string>();
   for (const cell of cells) {
@@ -340,6 +393,7 @@ export function importAiInput(
   const columns: string[] = [];
   const masked: string[] = [];
   const formal: Record<string, string[]> = {};
+  const values: Record<string, string[]> = {};
   const manual: ManualColumn[] = [];
   const packet: string[] = [];
   for (const [fileAt, { sources }] of files.entries()) {
@@ -366,12 +420,13 @@ export function importAiInput(
         }
         columns.push(id);
         formal[id] = formalFields(cells);
+        if (sends === "values") values[id] = choiceValues(cells);
         packet.push(
           JSON.stringify({
             sheet,
             id,
             header,
-            ...(sends === "values" && { values: choiceValues(cells) }),
+            ...(sends === "values" && { values: values[id] }),
             ...(sends === "samples" && {
               samples: samples[sheetAt]?.map((row) =>
                 closedSample(row.cells[at] ?? ""),
@@ -389,12 +444,16 @@ export function importAiInput(
       columns: packet,
       ...closedVocabulary(vocabulary),
       systems: [...importSystems],
+      types: [...starterTypes],
+      words: [...equipmentWords],
+      answers: [...valueAnswers],
     },
     files: named,
     sheets,
     columns,
     masked,
     formal,
+    values,
     manual,
   };
 }
@@ -446,7 +505,8 @@ function readProposal(value: unknown): ImportAiProposal | null {
  * word Hum didn't send, a field of another kind than its sheet's, one its
  * column's cells don't bear out, or its own certainty. A kind in `confirmed`
  * wins over the reply's. `systems` holds the system of each file it could tell,
- * and why. Null when the reply isn't a list of at most one proposal per target.
+ * and why. `values`, `types` and `parents` hold only answers Hum's own tables
+ * allow; Hum applies them to the rows itself, which the AI never sees. Null when the reply isn't a list of at most one proposal per target.
  */
 export function readImportAiReply(
   input: ImportAiInput,
@@ -455,10 +515,33 @@ export function readImportAiReply(
 ): {
   decisions: ImportAiDecision[];
   systems: Record<string, ImportSystemHint>;
+  values: ImportAiValue[];
+  types: ImportAiType[];
+  parents: ImportAiParents[];
   refused: RefusedImportAiProposal[];
 } | null {
   const matched = [...input.sheets, ...input.columns];
-  const targets = [...input.files, ...matched];
+  const cells = new Map(
+    Object.entries(input.values).flatMap(([column, words]) =>
+      words.flatMap((word, at) =>
+        word === MASK
+          ? []
+          : [valueTarget(column, at)].map(
+              (id) => [id, { id, column, word }] as const,
+            ),
+      ),
+    ),
+  );
+  const trees = new Map(
+    input.sheets.map((sheet) => [parentsTarget(sheet), sheet] as const),
+  );
+  const targets = [
+    ...input.files,
+    ...matched,
+    ...cells.keys(),
+    ...trees.keys(),
+    ...input.data.words.map(wordTarget),
+  ];
   if (
     !isObject(reply) ||
     Object.keys(reply).join() !== "proposals" ||
@@ -495,6 +578,32 @@ export function readImportAiReply(
       return values.length === 1 && systemOf(values[0])
         ? null
         : "unknown_value";
+    const cell = cells.get(target);
+    if (cell) {
+      const answers = values.map(readAnswer);
+      if (!answers.every((a) => a && canMean(cell.word, a.field, a.to)))
+        return "unknown_value";
+      return new Set(answers.map((a) => a?.field)).size === answers.length
+        ? null
+        : "several_fields";
+    }
+    if (targetWord(target) !== null)
+      return values.length === 1 && readTypeAnswer(values[0] ?? "")
+        ? null
+        : "unknown_value";
+    const tree = trees.get(target);
+    if (tree) {
+      const [column = ""] = values;
+      if (input.manual.some(({ id }) => id === column)) return "manual_only";
+      if (
+        values.length !== 1 ||
+        !input.columns.includes(column) ||
+        sheetOf(column) !== tree
+      )
+        return "unknown_value";
+      const kinds = confirmed[tree] ?? accepted.get(tree)?.values ?? [];
+      return kinds.includes("asset") ? null : "out_of_kind";
+    }
     const known = isSheet(target) ? input.data.kinds : input.data.fields;
     if (!values.every((value) => known.includes(value))) return "unknown_value";
     if (isSheet(target)) {
@@ -534,6 +643,24 @@ export function readImportAiReply(
     accepted.delete(file);
   }
 
+  const values: ImportAiValue[] = [];
+  const types: ImportAiType[] = [];
+  const parents: ImportAiParents[] = [];
+  for (const { target, values: said, reason } of [...accepted.values()]) {
+    const cell = cells.get(target);
+    const word = targetWord(target);
+    const sheet = trees.get(target);
+    if (!cell && word === null && !sheet) continue;
+    accepted.delete(target);
+    for (const value of said) {
+      const answer = cell && readAnswer(value);
+      if (answer) values.push({ ...cell, ...answer, reason });
+      const type = word === null ? null : readTypeAnswer(value);
+      if (word !== null && type) types.push({ word, type, reason });
+      if (sheet) parents.push({ sheet, column: value, reason });
+    }
+  }
+
   const claims = new Map<string, string[]>();
   for (const { target, values } of accepted.values())
     for (const value of isSheet(target) ? [] : values) {
@@ -551,6 +678,9 @@ export function readImportAiReply(
 
   return {
     systems,
+    values,
+    types,
+    parents,
     decisions: matched.map((target) => {
       const proposal = accepted.get(target);
       return proposal

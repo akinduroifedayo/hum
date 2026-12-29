@@ -188,6 +188,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
       why: null,
       proposals: id,
       offer: BY_HAND,
+      types: [],
     });
     assert.deepEqual(files[0], {
       id: "f1",
@@ -202,6 +203,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
           confirmed: [],
           kinds: look("f1s1", "asset"),
           split: null,
+          parents: null,
           mapped: null,
           columns: [
             ["ID", cantPlace, null],
@@ -213,6 +215,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
             id: `f1s1c${index + 1}`,
             heading,
             proposal,
+            values: [],
             manual,
           })),
         },

@@ -21,6 +21,9 @@ import {
   fileId,
   type ImportAiDecision,
   type ImportAiInput,
+  type ImportAiParents,
+  type ImportAiType,
+  type ImportAiValue,
   projectHeading,
   type RefusedImportAiProposal,
   sheetId,
@@ -62,6 +65,8 @@ export interface ImportColumnMatch {
   /** The heading isn't on Hum's list, so none of it is sent. Such a column is never sure. */
   heading_masked: boolean;
   decision: ImportAiDecision | null;
+  /** What its listed words mean, for the fields a person may map it to. */
+  values: ImportAiValue[];
   /** Why Hum kept it from the AI. */
   manual: ImportAiInput["manual"][number]["why"] | null;
 }
@@ -87,6 +92,8 @@ export interface ImportSheetMatch {
   kind: ImportAiDecision | null;
   /** How the sheet's several kinds divide its rows, when one column says so. */
   split: ImportKindColumn | null;
+  /** The column that shows each asset's parent, when it names one. */
+  parents: ImportAiParents | null;
   identify: Record<ImportAiKind, number | null>;
   /** Set when `mapped`, unchanged. */
   mapped: ImportSheetMapping | null;
@@ -98,6 +105,7 @@ export interface ImportSheetMatch {
 export type ImportSourceMatches = (
   | {
       outcome: "proposals";
+      types: ImportAiType[];
       refused: RefusedImportAiProposal[];
       receipt: AiReceipt;
     }
@@ -212,6 +220,7 @@ function openSheet(
       confirmed: kinds,
       kind: null,
       split: null,
+      parents: null,
       identify,
       mapped:
         state === "mapped" && mapped
@@ -226,6 +235,7 @@ function openSheet(
         heading,
         heading_masked: projectHeading(heading).masked,
         decision: null,
+        values: [],
         manual: null,
       })),
     },
@@ -303,6 +313,7 @@ export async function matchImportSources(
   const manual = new Map(answer.manual.map(({ id, why }) => [id, why]));
   return {
     outcome: "proposals",
+    types: answer.types,
     refused: answer.refused,
     receipt: answer.receipt,
     uploads: opened.uploads.map(({ sheets }, file) => ({
@@ -321,6 +332,7 @@ export async function matchImportSources(
           ...sheet,
           kind,
           split,
+          parents: answer.parents.find((p) => p.sheet === sheet.id) ?? null,
           columns: sheet.columns.map((column) => {
             const decision = decisions.get(column.id) ?? null;
             return {
@@ -330,6 +342,7 @@ export async function matchImportSources(
                 decision && column.index === split?.column
                   ? { group: "cant_place" as const, target: column.id }
                   : decision,
+              values: answer.values.filter((v) => v.column === column.id),
               manual: manual.get(column.id) ?? null,
             };
           }),

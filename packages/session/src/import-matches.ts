@@ -140,7 +140,10 @@ function joinMapping(a: ImportMapping, b: ImportMapping): ImportMapping | null {
     if (!rule) return null;
     rules.push(rule);
   }
-  const { rules: _, ...mapping } = a;
+  // Two files' rules for asset types are one list, when they agree.
+  const types = joinPairs(typePairs(a), typePairs(b));
+  if (!types || a.parents?.column !== b.parents?.column) return null;
+  const { rules: _, types: __, ...mapping } = a;
   const [stock_unit] = units;
   const [meter_kind] = kinds;
   return {
@@ -148,8 +151,21 @@ function joinMapping(a: ImportMapping, b: ImportMapping): ImportMapping | null {
     ...(stock_unit === undefined ? {} : { stock_unit }),
     ...(meter_kind === undefined ? {} : { meter_kind }),
     ...(rules.length ? { rules } : {}),
+    ...(types.size
+      ? {
+          types: {
+            rules: Array.from(types, ([contains, type]) => ({
+              contains,
+              type,
+            })),
+          },
+        }
+      : {}),
   };
 }
+
+const typePairs = ({ types }: ImportMapping) =>
+  (types?.rules ?? []).map(({ contains, type }) => [contains, type] as const);
 
 /** Two files of one layout as one set, or null when their choices disagree. */
 export function joinChoices(

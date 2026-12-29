@@ -4216,6 +4216,7 @@ export function Shell({
               organisation={sites.organisation}
               api={importApi}
               ai={ai?.api}
+              assetTypes={assetTypes.api}
               online={sites.online}
               layout={layout}
               narrow={nav === "bar"}

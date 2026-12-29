@@ -1,0 +1,557 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { after, before, beforeEach, describe, it } from "node:test";
+import { createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  type ImportMapping,
+  type ImportOutcome,
+  type ImportProposalsAnswer,
+  type ImportUpload,
+  importFields,
+  parseImportPreview,
+  parseImportReport,
+  parseImportUndo,
+} from "@hum/session";
+import { parseAuditPage } from "../../mobile/src/audit/types.ts";
+import { readClosedBody } from "./import-ai-closed-set.ts";
+import { asked, csv, startImportAi } from "./import-ai-harness.ts";
+import { takingSuggestions } from "./import-answers.ts";
+
+type Column = ImportMapping["columns"][number];
+type Extra = Partial<ImportMapping>;
+
+const says = (target: string, ...values: string[]) => ({
+  target,
+  values,
+  reason: "Marrowquill says so.",
+});
+const mapping = (
+  kind: ImportMapping["kind"],
+  identify: number | null,
+  columns: Column[],
+  extra: Extra = {},
+): ImportMapping => ({ kind, columns, identify, ...extra });
+const mapped = (upload: ImportUpload, ...mappings: ImportMapping[]) => ({
+  ...upload,
+  sources: [{ sheet: null, header_row: 1, mappings }],
+});
+type Mapped = ReturnType<typeof mapped>;
+
+/** Thirty assets, so that the last ones are past any 20 rows an AI could see. */
+const register = csv(
+  "Quillbeam register.csv",
+  [
+    "ID,Name,Area",
+    ...Array.from(
+      { length: 26 },
+      (_, i) => `Q-${i + 1},Brindow line ${i},Coil Bay`,
+    ),
+    "PMP-204,Brindow coolant pump,Coil Bay",
+    "PMP-204-MTR,Brindow drive motor,Coil Bay",
+    "PMP-205,Brindow pumps skid,Coil Bay",
+    "PMP-206,Brindow pump motor,Coil Bay",
+  ].join("\n"),
+);
+
+describe("asset types, hierarchy and values in an import (#1495)", () => {
+  let t: Awaited<ReturnType<typeof startImportAi>>;
+  let site: string;
+  let ada: Record<string, string>;
+  let types: Map<string, string>;
+
+  const imports = () => `/api/sites/${site}/imports`;
+  const { preview: ask, sent } = takingSuggestions((body) => {
+    const { at: _, ...send } = body;
+    return t.call("POST", `${imports()}/preview`, send, ada);
+  });
+
+  async function propose(reply: object[], upload: ImportUpload, id?: string) {
+    t.reply({ proposals: reply });
+    const { status, body } = await t.ask(site, [await asked(upload)], id);
+    assert.equal(status, 200, JSON.stringify(body));
+    return body as ImportProposalsAnswer & { proposals: string };
+  }
+  async function preview(file: Mapped) {
+    const res = await ask({ at: site, files: [file] });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return parseImportPreview(res.body);
+  }
+  /** The digest of the last import, to send it again just as it was. */
+  let digest = "";
+  async function made(file: Mapped, extra: object = {}, id = randomUUID()) {
+    ({ digest } = await preview(file));
+    const res = await t.call(
+      "POST",
+      imports(),
+      { files: sent({ files: [file] }).files, id, digest, ...extra },
+      ada,
+    );
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return parseImportReport(res.body).id;
+  }
+  const row = (outcomes: ImportOutcome[], name: string) => {
+    const found = outcomes.find((o) => o.name === name);
+    assert.ok(found, name);
+    return found;
+  };
+  const decided = async (batch: string) =>
+    (
+      await t.h.pool.query(
+        `SELECT target, about, decision, used, row_count
+         FROM import_proposal_decision WHERE batch_id = $1 ORDER BY sync_seq`,
+        [batch],
+      )
+    ).rows.map((d) => [d.target, d.about, d.decision, d.used, d.row_count]);
+  const assets = async () =>
+    new Map<string, { type: string | null; parent: string | null; id: string }>(
+      (
+        await t.h.pool.query(
+          `SELECT a.id, a.name, ty.name AS type, p.name AS parent
+           FROM asset a LEFT JOIN asset_type ty ON ty.id = a.asset_type_id
+           LEFT JOIN asset p ON p.id = a.parent_id
+           WHERE a.site_id = $1 AND a.deleted_at IS NULL`,
+          [site],
+        )
+      ).rows.map(({ name, ...rest }) => [name, rest]),
+    );
+  const pms = async () =>
+    (
+      await t.h.pool.query(
+        `SELECT x.id, x.switched_off FROM pm x JOIN asset a ON a.id = x.asset_id
+         WHERE a.site_id = $1 AND x.deleted_at IS NULL`,
+        [site],
+      )
+    ).rows;
+  const typeId = (name: string) => {
+    const id = types.get(name);
+    assert.ok(id, name);
+    return id;
+  };
+  const assetsAs = (extra: Extra = {}) =>
+    mapped(register, mapping("asset", 0, [null, "name", "location"], extra));
+  const undo = async (batch: string) => {
+    const path = `${imports()}/${batch}/undo`;
+    const look = await t.call("GET", path, undefined, ada);
+    assert.equal(look.status, 200, JSON.stringify(look.body));
+    const now = parseImportUndo(look.body);
+    assert.equal(now.state, "ready", JSON.stringify(now));
+    return t.call(
+      "POST",
+      path,
+      { digest: now.state === "ready" ? now.digest : "" },
+      ada,
+    );
+  };
+
+  before(async () => {
+    t = await startImportAi();
+    ada = t.h.bearer((await t.h.signIn(t.h.admin)).token);
+  });
+  after(() => t.close());
+  const newPlant = async () => {
+    site = await t.newSite();
+    const { rows } = await t.h.pool.query(
+      `SELECT ty.id, ty.name FROM asset_type ty
+       JOIN site s ON s.organisation_id = ty.organisation_id WHERE s.id = $1`,
+      [site],
+    );
+    await withActor(t.h.appPool, t.sam, (tx) =>
+      createRecord(tx, "location", { site_id: site, name: "Coil Bay" }),
+    );
+    types = new Map(rows.map(({ id, name }) => [name, id]));
+  };
+  beforeEach(newPlant);
+
+  const reply = [
+    says("f1s1", "asset"),
+    says("word:pump", "asset_type:02"),
+    says("word:motor", "asset_type:01"),
+    says("word:boiler", "asset_type:10"),
+    says("f1s1:parents", "f1s1c1"),
+  ];
+
+  it("sends no asset name and keeps none", async () => {
+    const id = randomUUID();
+    const body = await propose(reply, register, id);
+    assert.equal(t.requests.length, 1);
+    readClosedBody(t.requests[0] ?? "");
+    assert.doesNotMatch(t.requests.join(), /brindow|quillbeam|coolant|204/i);
+    assert.deepEqual(
+      body.types.map(({ contains, type }) => [contains, type]),
+      [
+        ["pump", { id: typeId("Pump"), name: "Pump" }],
+        ["motor", { id: typeId("Motor"), name: "Motor" }],
+        // No name here holds this one, so the page shows it to nobody.
+        ["boiler", { id: typeId("Boiler"), name: "Boiler" }],
+      ],
+    );
+    assert.deepEqual(body.files[0]?.sheets[0]?.parents, {
+      group: "needs_a_look",
+      column: 0,
+      reason: "Marrowquill says so.",
+    });
+    // Asked again it is the stored answer, and nothing goes out.
+    assert.deepEqual(await propose(reply, register, id), body);
+    assert.equal(t.requests.length, 1);
+    const { rows } = await t.h.pool.query(
+      "SELECT files, types, sent_digest FROM import_proposal_set WHERE id = $1",
+      [body.proposals],
+    );
+    assert.doesNotMatch(JSON.stringify(rows), /brindow|quillbeam|coolant/i);
+    assert.equal(
+      rows[0].sent_digest,
+      createHash("sha256")
+        .update(t.requests[0] ?? "")
+        .digest("hex"),
+    );
+  });
+
+  it("takes from a reply only a listed word, a starter type, a sent value and a column of the sheet", async () => {
+    const bad = [
+      says("word:pump", "asset_type:99"),
+      says("word:brindow", "asset_type:02"),
+      says("word:motor", "02 Motor"),
+      says("f1s1:parents", "f1s1c9"),
+      says("f1s1c1v1", "unit:each"),
+    ];
+    const body = await propose([says("f1s1", "asset"), ...bad], register);
+    assert.deepEqual(body.types, []);
+    assert.equal(body.files[0]?.sheets[0]?.parents, null);
+  });
+
+  it("never proposes a type the company renamed or archived, fresh or stored", async () => {
+    const id = randomUUID();
+    assert.equal((await propose(reply, register, id)).types.length, 3);
+    const change = (name: string) =>
+      withActor(t.h.appPool, t.sam, (tx) =>
+        updateRecord(tx, "asset_type", typeId("Pump"), { name }),
+      );
+    await change("Vexa pumps");
+    try {
+      for (const again of [id, randomUUID()])
+        assert.deepEqual(
+          (await propose(reply, register, again)).types.map((r) => r.contains),
+          ["motor", "boiler"],
+        );
+    } finally {
+      await change("Pump");
+    }
+  });
+
+  it("applies a confirmed rule to every row, unsampled ones too, and stops at two types", async () => {
+    const pump = { contains: "pump", type: typeId("Pump"), proposed: "pump" };
+    const motor = {
+      contains: "motor",
+      type: typeId("Motor"),
+      proposed: "motor",
+    };
+    const { outcomes } = await preview(
+      assetsAs({ types: { rules: [pump, motor] } }),
+    );
+    assert.deepEqual(row(outcomes, "Brindow pump motor").reason, {
+      code: "type_unclear",
+      types: ["Pump", "Motor"],
+    });
+    assert.equal(outcomes.filter((o) => o.result === "error").length, 1);
+
+    const { proposals } = await propose(reply, register);
+    const batch = await made(
+      assetsAs({
+        types: {
+          rules: [pump, { ...motor, contains: "drive motor" }],
+          rows: [{ row: 2, type: "left_out" }],
+        },
+      }),
+      { proposals },
+    );
+    const now = await assets();
+    assert.equal(now.get("Brindow coolant pump")?.type, "Pump");
+    assert.equal(now.get("Brindow pumps skid")?.type, "Pump");
+    assert.equal(now.get("Brindow drive motor")?.type, "Motor");
+    assert.equal(now.get("Brindow line 5")?.type, null);
+    assert.equal(now.has("Brindow line 0"), false);
+    assert.deepEqual(await decided(batch), [
+      ["f1s1", "kinds", "accepted", ["asset"], 30],
+      ["f1s1:pump", "type", "accepted", { contains: "pump", type: "02" }, 3],
+      ["f1s1:motor", "type", "edited", { contains: "other", type: "01" }, 1],
+      ["f1s1", "parents", "rejected", null, 1],
+    ]);
+  });
+
+  it("refuses a type that is unknown or can't be used, without stopping the rest", async () => {
+    const { outcomes } = await preview(
+      assetsAs({
+        types: { rules: [{ contains: "pump", type: randomUUID() }] },
+      }),
+    );
+    assert.deepEqual(row(outcomes, "Brindow coolant pump").reason, {
+      code: "type_unusable",
+      value: "",
+    });
+    assert.equal(row(outcomes, "Brindow line 5").result, "new");
+  });
+
+  it("puts an asset under the one its number starts with, and takes a person's own answer over it", async () => {
+    const batch = await made(assetsAs({ parents: { column: 0 } }));
+    assert.equal(
+      (await assets()).get("Brindow drive motor")?.parent,
+      "Brindow coolant pump",
+    );
+    assert.deepEqual(await decided(batch), []);
+
+    await newPlant();
+    const { proposals } = await propose(reply, register);
+    const none = await made(
+      assetsAs({ parents: { column: 0, rows: [{ row: 29, parent: null }] } }),
+      { proposals },
+    );
+    assert.equal((await assets()).get("Brindow drive motor")?.parent, null);
+    assert.deepEqual((await decided(none)).at(-1)?.slice(0, 4), [
+      "f1s1",
+      "parents",
+      "edited",
+      { column: "f1s1c1", changed: 1 },
+    ]);
+  });
+
+  it("makes no choice between two assets of one name, and keeps a parent the file gives", async () => {
+    const two = csv(
+      "two.csv",
+      "ID,Name,Parent,Area\n1,Vexa press,,Coil Bay\n2,Vexa press,,Coil Bay\n3,Vexa press guard,,Coil Bay\n4,Zorbel bay,,Coil Bay\n5,Zorbel bay fan,1,Coil Bay",
+    );
+    const { outcomes } = await preview(
+      mapped(
+        two,
+        mapping("asset", 0, [null, "name", "parent", "location"], {
+          parents: { column: 1 },
+        }),
+      ),
+    );
+    const unclear = row(outcomes, "Vexa press guard");
+    assert.equal(unclear.result, "error");
+    assert.equal(unclear.reason?.code, "ambiguous");
+    assert.equal(row(outcomes, "Zorbel bay fan").result, "new");
+    await made(
+      mapped(
+        two,
+        mapping("asset", 0, [null, "name", "parent", "location"], {
+          parents: { column: 1, rows: [{ row: 4, parent: 3 }] },
+        }),
+      ),
+    );
+    const now = await assets();
+    assert.equal(now.get("Vexa press guard")?.parent, "Vexa press");
+    assert.equal(now.get("Zorbel bay fan")?.parent, "Vexa press");
+  });
+
+  it("proposes what a unit, a meter and a period mean only for the field a person gave, and leaves PMs switched off", async () => {
+    const parts = csv("parts.csv", "Name,Unit\nCoil seal,PCS\nFan belt,pcs");
+    const given = await propose(
+      [
+        says("f1s1", "part"),
+        says("f1s1c2", "part.stock_unit"),
+        says("f1s1c2v1", "unit:each"),
+      ],
+      parts,
+    );
+    assert.deepEqual(given.files[0]?.sheets[0]?.columns[1]?.values, [
+      {
+        group: "needs_a_look",
+        field: "part.stock_unit",
+        from: ["PCS", "pcs"],
+        to: "each",
+        reason: "Marrowquill says so.",
+      },
+    ]);
+    const units = (...to: string[]) =>
+      mapped(
+        parts,
+        mapping("part", 0, ["name", "stock_unit"], {
+          rules: [
+            {
+              column: 1,
+              matches: ["PCS", "pcs"].map((from, i) => ({
+                from,
+                to: to[i] ?? null,
+              })),
+            },
+          ],
+        }),
+      );
+    const values = async (batch: string) =>
+      (await decided(batch)).filter(([, about]) => about === "value");
+    assert.deepEqual(
+      await values(
+        await made(units("each", "each"), { proposals: given.proposals }),
+      ),
+      [
+        [
+          "f1s1c2v1",
+          "value",
+          "accepted",
+          { value: "pcs", means: ["part.stock_unit:each"] },
+          2,
+        ],
+      ],
+    );
+
+    // A word Hum can't turn into whole days has no answer, whatever the AI says.
+    const plans = csv(
+      "plans.csv",
+      "Title,Frequency\nGrease line,Weekly\nCheck belt,Monthly",
+    );
+    const { files, proposals } = await propose(
+      [says("f1s1c2v1", "days:7"), says("f1s1c2v2", "days:7")],
+      plans,
+    );
+    assert.doesNotMatch(t.requests.at(-1) ?? "", /"pm|meter/i);
+    const [, frequency] = files[0]?.sheets[0]?.columns ?? [];
+    assert.equal(frequency?.proposal?.group ?? "cant_place", "cant_place");
+    assert.deepEqual(
+      frequency?.values.map(({ field, from, to }) => [field, from, to]),
+      [["pm.interval_days", ["Weekly"], "7"]],
+    );
+    // Used for anything else, the value was never shown, so nobody decided on it.
+    const rooms = await made(
+      mapped(plans, mapping("location", 0, ["name", null])),
+      {
+        proposals,
+      },
+    );
+    assert.deepEqual(await values(rooms), []);
+  });
+
+  it("keeps the decisions when matching goes off, a lost reply is sent again, and the import is undone", async () => {
+    const { proposals } = await propose(reply, register);
+    const pump = { contains: "pump", type: typeId("Pump"), proposed: "pump" };
+    const file = assetsAs({
+      types: { rules: [pump] },
+      parents: { column: 0 },
+    });
+    await t.ai.setFeature(t.sam, site, "import_matching", false);
+    const id = randomUUID();
+    const batch = await made(file, { proposals }, id);
+    const before = await decided(batch);
+    assert.deepEqual(
+      before.map(([target, about, decision]) => [target, about, decision]),
+      [
+        ["f1s1", "kinds", "accepted"],
+        ["f1s1:pump", "type", "accepted"],
+        ["f1s1:motor", "type", "rejected"],
+        ["f1s1", "parents", "accepted"],
+      ],
+    );
+    // The same import again, as after a lost reply: one batch, the same decisions.
+    const again = await t.call(
+      "POST",
+      imports(),
+      {
+        files: sent({ files: [file] }).files,
+        id,
+        digest,
+        proposals,
+      },
+      ada,
+    );
+    assert.ok(again.status < 300, JSON.stringify(again.body));
+    assert.deepEqual(await decided(batch), before);
+
+    const trail = parseAuditPage(
+      (await t.call("GET", `/api/sites/${site}/audit`, undefined, ada)).body,
+    ).entries.filter(({ action }) => action.startsWith("Import proposal"));
+    assert.equal(trail.length, 4);
+    const words = JSON.stringify(trail);
+    assert.match(words, /Asset type rule/);
+    assert.match(words, /Hierarchy/);
+    assert.match(words, /Name contains pump: Pump/);
+    assert.doesNotMatch(words, /Brindow|Marrowquill/);
+
+    // Its type's default PMs came with each new pump, all off, and go with it.
+    const defaults = await pms();
+    assert.ok(defaults.length > 0);
+    assert.ok(defaults.every(({ switched_off }) => switched_off));
+    const undone = await undo(batch);
+    assert.equal(undone.status, 200, JSON.stringify(undone.body));
+    assert.equal((await assets()).size, 0);
+    assert.deepEqual(await pms(), []);
+    assert.deepEqual(await decided(batch), before);
+  });
+
+  it("does not undo an asset whose default PM someone changed", async () => {
+    const batch = await made(
+      assetsAs({
+        types: { rules: [{ contains: "coolant pump", type: typeId("Pump") }] },
+      }),
+    );
+    const [first] = await pms();
+    assert.ok(first);
+    await withActor(t.h.appPool, t.sam, (tx) =>
+      updateRecord(tx, "pm", first.id, { title: "Zorbel grease" }),
+    );
+    const look = await t.call(
+      "GET",
+      `${imports()}/${batch}/undo`,
+      undefined,
+      ada,
+    );
+    assert.equal(parseImportUndo(look.body).state, "blocked");
+    const left = await assets();
+    assert.ok(left.has("Brindow coolant pump"));
+    assert.ok((await pms()).some(({ id }) => id === first.id));
+  });
+
+  it("does it all by hand with AI off, and records no proposal", async () => {
+    await t.ai.setFeature(t.sam, site, "import_matching", false);
+    const batch = await made(
+      assetsAs({
+        types: { rules: [{ contains: "pump", type: typeId("Pump") }] },
+        parents: { column: 0 },
+      }),
+    );
+    const now = await assets();
+    assert.equal(now.get("Brindow coolant pump")?.type, "Pump");
+    assert.equal(
+      now.get("Brindow drive motor")?.parent,
+      "Brindow coolant pump",
+    );
+    assert.deepEqual(await decided(batch), []);
+    assert.deepEqual(t.requests, []);
+  });
+
+  it("changes neither the type nor the parent of an asset Hum already has", async () => {
+    await made(assetsAs());
+    await made(
+      assetsAs({
+        types: { rules: [{ contains: "pump", type: typeId("Pump") }] },
+        parents: { column: 0 },
+      }),
+    ).catch(() => {});
+    const now = await assets();
+    assert.equal(now.get("Brindow coolant pump")?.type, null);
+    assert.equal(now.get("Brindow drive motor")?.parent, null);
+  });
+
+  it("takes types and parents for assets alone, in the shape it asked for", async () => {
+    const good = { rules: [{ contains: "pump", type: typeId("Pump") }] };
+    const refused: ImportMapping[] = [
+      mapping("part", 0, [null, "name", null], { types: good }),
+      mapping("location", 0, [null, "name", null], { parents: { column: 0 } }),
+      mapping("asset", 0, [null, "name", "location"], {
+        parents: { column: 2 },
+      }),
+      mapping("asset", 0, [null, "name", "location"], {
+        types: { rules: [good.rules[0], good.rules[0]] } as never,
+      }),
+    ];
+    for (const m of refused) {
+      const res = await t.call(
+        "POST",
+        `${imports()}/preview`,
+        { files: [mapped(register, m)] },
+        ada,
+      );
+      assert.equal(res.status, 400, JSON.stringify(m));
+    }
+    assert.ok(importFields.asset.includes("name"));
+  });
+});

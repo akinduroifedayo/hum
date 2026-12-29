@@ -930,10 +930,11 @@ describe("what an import made of its proposals (#1486)", () => {
               rows: 2,
               kinds: { values: ["part"], reason },
               split: null,
+              parents: null,
               columns: [
-                { id: "f1s1c1", heading: "name", fields: null },
-                { id: "f1s1c3", heading: "status", fields: null },
-                { id: "f1s1c4", heading: "id", fields: null },
+                { id: "f1s1c1", heading: "name", fields: null, values: [] },
+                { id: "f1s1c3", heading: "status", fields: null, values: [] },
+                { id: "f1s1c4", heading: "id", fields: null, values: [] },
                 {
                   id: "f1s1c6",
                   heading: "unit",
@@ -942,6 +943,7 @@ describe("what an import made of its proposals (#1486)", () => {
                     reason,
                     formal: true,
                   },
+                  values: [],
                 },
               ],
             },

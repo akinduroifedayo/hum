@@ -2,14 +2,25 @@ import { isDeepStrictEqual } from "node:util";
 import {
   type ImportAiKind,
   type ImportFieldWord,
+  type ImportMapping,
   type ImportSplit,
   type ImportSystemHint,
+  type ImportValueField,
   importKinds,
   type KindChoice,
+  nameContains,
+  parentsShown,
+  wordsOf,
 } from "@hum/session";
 import { formalFields, isFormal } from "./import-ai-formal.ts";
-import { columnId, isProcedureColumn, sheetId } from "./import-ai-input.ts";
-import { kindValue } from "./import-ai-outputs.ts";
+import {
+  columnId,
+  isProcedureColumn,
+  isShownColumn,
+  sheetId,
+} from "./import-ai-input.ts";
+import { closedValue, kindValue, MASK } from "./import-ai-outputs.ts";
+import { canMean, equipmentWords } from "./import-ai-terms.ts";
 import type { ChosenSheet, ReadSet } from "./import-sources.ts";
 
 /** What a kind column's values mean, by Hum's own words for them. */
@@ -42,7 +53,27 @@ export interface StoredSheet {
           formal?: true;
         })
       | null;
+    /** What its listed words mean. An older answer has none. */
+    values?: StoredValue[];
   }[];
+  /** The column that shows each asset's parent, by its id. An older answer has none. */
+  parents?: { column: string; reason: string } | null;
+}
+
+/** One listed word of a column, by its place in what was sent. */
+export interface StoredValue {
+  id: string;
+  word: string;
+  field: ImportValueField;
+  to: string;
+  reason: string;
+}
+
+/** An equipment word of Hum's, and the starter type it was proposed for. */
+export interface StoredType {
+  word: string;
+  type: string;
+  reason: string;
 }
 
 export interface StoredFile {
@@ -55,7 +86,7 @@ type Decided = "accepted" | "edited" | "rejected";
 
 export interface ImportDecision {
   target: string;
-  about: "kinds" | "split" | "field";
+  about: "kinds" | "split" | "field" | "value" | "type" | "parents";
   heading: string | null;
   proposed: unknown;
   used: unknown;
@@ -96,6 +127,172 @@ function decide(
   return { proposed, used, decision };
 }
 
+const rowsFor = (chosen: ChosenSheet, kind: string) =>
+  chosen.groups
+    ? ([...chosen.groups].find(([held]) => held === kind)?.[1] ?? [])
+    : chosen.rows;
+
+/** Hum's own word for this, or `other`: nothing a person typed or a file holds is kept. */
+const wordOr = (text: string) => {
+  const word = closedValue(text);
+  return word === MASK || word === "" ? "other" : word;
+};
+
+/** What became of what a column's words were said to mean, for the fields it fills. */
+function valueDecisions(
+  { id, heading, values = [] }: StoredSheet["columns"][number],
+  index: number,
+  chosen: ChosenSheet,
+): ImportDecision[] {
+  const filled = chosen.mappings.flatMap((mapping) => {
+    const field = mapping.columns[index];
+    return field ? [{ mapping, field: `${mapping.kind}.${field}` }] : [];
+  });
+  return [...new Set(values.map((v) => v.id))].flatMap((target) => {
+    const about = values.filter((v) => v.id === target);
+    const proposed: string[] = [];
+    const used: string[] = [];
+    let word = "";
+    let rows = 0;
+    let decided = true;
+    for (const { mapping, field } of filled) {
+      const said = about.find((v) => v.field === field);
+      if (!said || !canMean(said.word, said.field, said.to)) continue;
+      const cells = rowsFor(chosen, mapping.kind)
+        .map((row) => (row.cells[index] ?? "").trim())
+        // A cell that is Hum's own word already was never asked about.
+        .filter((cell) => closedValue(cell) === said.word && cell !== said.to);
+      if (cells.length === 0) continue;
+      word = said.word;
+      rows = Math.max(rows, cells.length);
+      proposed.push(`${field}:${said.to}`);
+      const rule = mapping.rules?.find((r) => r.column === index);
+      if (!rule || !("matches" in rule)) {
+        decided = false;
+        continue;
+      }
+      for (const cell of new Set(cells)) {
+        const match = rule.matches.find(({ from }) => from === cell);
+        // One with no match stays an error, so nobody used the proposal.
+        if (match)
+          used.push(
+            `${field}:${
+              match.to === null
+                ? "left_out"
+                : match.to === said.to
+                  ? said.to
+                  : wordOr(match.to)
+            }`,
+          );
+      }
+    }
+    if (proposed.length === 0) return [];
+    const means = (all: string[]) => ({
+      value: word,
+      means: sorted(new Set(all)),
+    });
+    return {
+      target,
+      about: "value" as const,
+      heading,
+      ...decide(means(proposed), decided && used.length ? means(used) : null),
+      row_count: rows,
+    };
+  });
+}
+
+/** The words of a rule as Hum knows them, or `other` for what a person typed. */
+const ruleWords = (contains: string) => {
+  const words = wordsOf(contains).join(" ");
+  return equipmentWords.includes(words) ? words : "other";
+};
+
+/** What became of each rule for asset types whose word is in an asset's name here. */
+function typeDecisions(
+  sheet: StoredSheet,
+  chosen: ChosenSheet,
+  mapping: ImportMapping,
+  types: readonly StoredType[],
+  starters: ReadonlyMap<string, string>,
+): ImportDecision[] {
+  const name = mapping.columns.indexOf("name");
+  const names = rowsFor(chosen, "asset").map((row) => row.cells[name] ?? "");
+  const covers = (contains: string) =>
+    names.filter((text) => nameContains(text, contains)).length;
+  return types.flatMap(({ word, type }) => {
+    // A type the company archived or renamed was never offered.
+    if (
+      !equipmentWords.includes(word) ||
+      ![...starters.values()].includes(type) ||
+      covers(word) === 0
+    )
+      return [];
+    const rule = mapping.types?.rules.find((r) => r.proposed === word);
+    return {
+      target: `${sheet.id}:${word}`,
+      about: "type" as const,
+      heading: null,
+      ...decide(
+        { contains: word, type },
+        rule
+          ? {
+              contains: ruleWords(rule.contains),
+              type: starters.get(rule.type) ?? "other",
+            }
+          : null,
+      ),
+      row_count: covers(rule?.contains ?? word),
+    };
+  });
+}
+
+/** What became of the column said to show each asset's parent, when it does show one. */
+function parentsDecision(
+  sheet: StoredSheet,
+  chosen: ChosenSheet,
+  mapping: ImportMapping,
+): ImportDecision[] {
+  const column = sheet.columns.find((c) => c.id === sheet.parents?.column);
+  if (!column) return [];
+  const index = indexIn(column.id);
+  if (index !== mapping.identify && mapping.columns[index] !== "name")
+    return [];
+  const rows = rowsFor(chosen, "asset");
+  const cells = rows.map((row) => row.cells[index] ?? "");
+  if (!isShownColumn(column.heading, cells)) return [];
+  const found = parentsShown(
+    { rows },
+    { ...mapping, parents: { column: index } },
+  );
+  if (found.size === 0) return [];
+  const { parents } = mapping;
+  // Only an answer other than what the names show is a change.
+  const changed =
+    parents?.rows?.filter(({ row, parent }) => {
+      const shown = found.get(row)?.rows ?? [];
+      return shown.length !== 1 || shown[0] !== parent;
+    }).length ?? 0;
+  return [
+    {
+      target: sheet.id,
+      about: "parents",
+      heading: column.heading,
+      ...decide(
+        { column: column.id },
+        parents
+          ? {
+              column: columnId(sheet.id, parents.column),
+              ...(changed > 0 && { changed }),
+            }
+          : null,
+      ),
+      row_count: parents ? parentsShown({ rows }, mapping).size : found.size,
+    },
+  ];
+}
+
+const indexIn = (column: string) => Number(/c(\d+)$/.exec(column)?.[1]) - 1;
+
 /** How many rows these kinds of record are read from. */
 function rowsOf(chosen: ChosenSheet, kinds: readonly string[]): number {
   if (!chosen.groups) return chosen.rows.length;
@@ -107,6 +304,8 @@ function rowsOf(chosen: ChosenSheet, kinds: readonly string[]): number {
 function sheetDecisions(
   sheet: StoredSheet,
   chosen: ChosenSheet | undefined,
+  types: readonly StoredType[],
+  starters: ReadonlyMap<string, string>,
 ): ImportDecision[] {
   const rows = chosen ? chosen.rows.length : sheet.rows;
   const kinds = chosen?.mappings.map(({ kind }) => kind) ?? [];
@@ -138,12 +337,15 @@ function sheetDecisions(
       ),
       rows,
     );
-  for (const { id, heading, fields } of sheet.columns) {
-    if (!fields) continue;
-    const index = Number(/c(\d+)$/.exec(id)?.[1]) - 1;
+  for (const column of sheet.columns) {
+    const { id, heading, fields } = column;
+    const index = indexIn(id);
     // Hum no longer shows an older answer's proposal here, so nobody decided on it.
     const cells = chosen?.rows.map((row) => row.cells[index] ?? "") ?? [];
     if (isProcedureColumn(heading, cells)) continue;
+    if (chosen && isShownColumn(heading, cells))
+      decisions.push(...valueDecisions(column, index, chosen));
+    if (!fields) continue;
     // With the sheet left out there are no cells to check, only what Hum noted.
     if (
       chosen
@@ -172,6 +374,13 @@ function sheetDecisions(
       row_count: chosen && applied.length ? rowsOf(chosen, applied) : rows,
     });
   }
+  // With no asset read from the sheet, nobody was asked about types or parents.
+  const assets = chosen?.mappings.find(({ kind }) => kind === "asset");
+  if (chosen && assets)
+    decisions.push(
+      ...typeDecisions(sheet, chosen, assets, types, starters),
+      ...parentsDecision(sheet, chosen, assets),
+    );
   return decisions;
 }
 
@@ -183,6 +392,9 @@ function sheetDecisions(
 export function importDecisions(
   files: readonly StoredFile[],
   { hashes, chosen }: Pick<ReadSet, "hashes" | "chosen">,
+  types: readonly StoredType[] = [],
+  /** The number of each asset type Hum still ships as it is, by its id. */
+  starters: ReadonlyMap<string, string> = new Map(),
 ): ImportDecision[] | null {
   const taken = new Map<number, number>();
   for (const [upload, hash] of hashes.entries()) {
@@ -206,5 +418,7 @@ export function importDecisions(
     })
   )
     return null;
-  return asked.flatMap((sheet) => sheetDecisions(sheet, bySheet.get(sheet.id)));
+  return asked.flatMap((sheet) =>
+    sheetDecisions(sheet, bySheet.get(sheet.id), types, starters),
+  );
 }

@@ -8,6 +8,9 @@ import {
   type ImportAiDecision,
   type ImportAiFile,
   type ImportAiInput,
+  type ImportAiParents,
+  type ImportAiType,
+  type ImportAiValue,
   type ImportAiVocabulary,
   importAiInput,
   type RefusedImportAiProposal,
@@ -29,6 +32,10 @@ export type ImportMatches =
       manual: ImportAiInput["manual"];
       /** The system each file looks like it came from and why, by its id, where the AI could tell. */
       systems: Record<string, ImportSystemHint>;
+      /** What listed values mean, which names are of which asset type, and what shows parents. */
+      values: ImportAiValue[];
+      types: ImportAiType[];
+      parents: ImportAiParents[];
       refused: RefusedImportAiProposal[];
       receipt: AiReceipt;
     }

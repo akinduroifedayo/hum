@@ -1,3 +1,10 @@
+import {
+  type ImportParents,
+  type ImportTypes,
+  readImportParents,
+  readImportTypes,
+  reusableTypes,
+} from "./import-assets.ts";
 import type { ImportFileProblem, ImportTable } from "./import-csv.ts";
 import type { SavedMatches } from "./import-matches.ts";
 import { type ColumnRule, separators } from "./import-values.ts";
@@ -279,6 +286,10 @@ export interface ImportMapping {
   stock_unit?: string | null;
   /** What meters whose row doesn't say count, or null to leave them out. */
   meter_kind?: ImportMeterKind | null;
+  /** The types of new assets. Without it they come in with none. */
+  types?: ImportTypes;
+  /** How new assets with no parent in the file get one. Without it they have none. */
+  parents?: ImportParents;
 }
 
 export const MAX_STOCK_UNIT_LENGTH = 60;
@@ -305,12 +316,19 @@ export const takesMatches = (kind: ImportKind, field: ImportField): boolean =>
 /** The mapping as saved for the whole company, without what names one site's records. */
 export function companyMapping({
   rules,
+  types,
+  parents,
   ...mapping
 }: ImportMapping): ImportMapping {
   const kept = rules?.filter(
     ({ column }) => !siteFields.includes(mapping.columns[column]),
   );
-  return { ...mapping, ...(kept?.length ? { rules: kept } : {}) };
+  return {
+    ...mapping,
+    ...(kept?.length ? { rules: kept } : {}),
+    ...(types?.rules.length ? { types: reusableTypes(types) } : {}),
+    ...(parents ? { parents: { column: parents.column } } : {}),
+  };
 }
 
 /** A record as a reason names it: its old number, its Hum code, or its row when it has neither. */
@@ -402,6 +420,10 @@ export type ImportReason =
       problems: PmDraftCheck["problems"];
       meter_problems: PmDraftCheck["meterProblems"];
     }
+  /** Its name fits rules for several asset types. The Admin says which. */
+  | { code: "type_unclear"; types: string[] }
+  /** Its type is archived, or needs details an import can't give. A blank name is a type Hum doesn't have. */
+  | { code: "type_unusable"; value: string }
   /** Its asset or meter is in the files and isn't coming in. */
   | {
       code: "link_error";
@@ -918,6 +940,17 @@ export function readImportMapping(
       return null;
     mapping.meter_kind = meter_kind;
   }
+  if (value.types !== undefined) {
+    const types = kind === "asset" ? readImportTypes(value.types) : null;
+    if (!types) return null;
+    mapping.types = types;
+  }
+  if (value.parents !== undefined) {
+    const parents =
+      kind === "asset" ? readImportParents(value.parents, mapping) : null;
+    if (!parents) return null;
+    mapping.parents = parents;
+  }
   if (value.rules === undefined) return mapping;
   if (!Array.isArray(value.rules)) return null;
   const rules: ColumnRule[] = [];
@@ -1182,6 +1215,8 @@ function parseReason(value: unknown, path: string): ImportReason | null {
           `${path}.meter_problems`,
         ),
       };
+    case "type_unclear":
+      return { code: reason.code, types: texts(reason.types, `${path}.types`) };
     case "link_error":
       return {
         code: reason.code,
@@ -1201,6 +1236,7 @@ function parseReason(value: unknown, path: string): ImportReason | null {
     case "asset_retired":
     case "kept_undone":
     case "child_elsewhere":
+    case "type_unusable":
       return { code: reason.code, value: text() };
     case "source_unconfirmed":
       return {
