@@ -23,6 +23,14 @@ const failed = (
 ): Answer => ({ ok: false, error: { error } });
 const lost = failed("no_connection");
 
+function delayedAnswer() {
+  let finish!: (result: Answer) => void;
+  const reply = new Promise<Answer>((resolve) => {
+    finish = resolve;
+  });
+  return { reply, finish };
+}
+
 function storage() {
   const kept = new Map<string, string>();
   return {
@@ -37,16 +45,16 @@ type Webhooks = Awaited<ReturnType<WebhookLogApi["webhooks"]>>;
 const readable: Webhooks = { ok: true, value: [] };
 
 function setup(
-  answers: Answer[],
+  answers: (Answer | Promise<Answer>)[],
   journal = storage(),
   webhooks: Webhooks[] = [],
 ) {
   const asked: WebhookResend[] = [];
   const refusals: { error: string; atSite: boolean }[] = [];
   let made = 0;
-  const open = (personId = "ada") =>
+  const open = (personId = "ada", siteId = "site") =>
     createWebhookResend({
-      siteId: "site",
+      siteId,
       personId,
       journal,
       newId: () => `intent-${++made}`,
@@ -115,6 +123,74 @@ describe("sending webhook deliveries again (#1499)", () => {
     session.start(["b"]);
     await settled();
     assert.equal(asked[2]?.intent, "intent-2");
+  });
+
+  for (const [outcome, answer] of [
+    ["success", sent(["a"])],
+    ["refusal", failed("webhook_off")],
+    ["service refusal", failed("delivery_unavailable")],
+    ["lost reply", lost],
+    ["unfinished response", failed("intent_conflict")],
+  ] as const) {
+    it(`a late ${outcome} cannot clear a newer send after reopening the log`, async () => {
+      const { reply, finish } = delayedAnswer();
+      const { session, open, asked, journal } = setup([
+        reply,
+        sent(["a"], true),
+        lost,
+        sent(["b", "a"], true),
+      ]);
+      session.start(["a"]);
+      const reopened = open();
+      reopened.again();
+      await settled();
+      assert.deepEqual(asked[1], asked[0]);
+      reopened.start(["b", "a"]);
+      await settled();
+      assert.equal(reopened.current().kind, "unknown");
+      assert.notEqual(asked[2]?.intent, asked[0]?.intent);
+
+      finish(answer);
+      await settled();
+      if (outcome === "unfinished response") session.release();
+
+      assert.equal(open("ada", "other").current().kind, "idle");
+      assert.equal(open("priya").current().kind, "idle");
+      const reload = open();
+      assert.equal(reload.current().kind, "unknown");
+      reload.start(["c"]);
+      assert.equal(asked.length, 3);
+      reload.again();
+      await settled();
+      assert.deepEqual(asked[3], asked[2]);
+      assert.equal(reload.current().kind, "done");
+      assert.equal(journal.kept.size, 0);
+    });
+  }
+
+  it("keeps a new intent for the same selection while its reply is pending", async () => {
+    const { reply, finish } = delayedAnswer();
+    const second = delayedAnswer();
+    const { session, open, asked } = setup([
+      reply,
+      sent(["a"], true),
+      second.reply,
+      sent(["a"], true),
+    ]);
+    session.start(["a"]);
+    const reopened = open();
+    reopened.again();
+    await settled();
+    reopened.start(["a"]);
+    assert.notEqual(asked[2]?.intent, asked[0]?.intent);
+    finish(sent(["a"]));
+    await settled();
+    assert.equal(reopened.current().kind, "sending");
+    second.finish(lost);
+    await settled();
+    open().again();
+    await settled();
+    assert.deepEqual(asked[3], asked[2]);
   });
 
   it("a reload keeps the intent, for the same person only", async () => {
