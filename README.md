@@ -771,6 +771,7 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
 |---|---|
 | `id` | A UUID the client makes. Sent again, at the same time or later, it asks the AI once and gives the same answer. An outage keeps nothing, so the same `id` can try again |
 | `disclosure` | The `import_disclosure` of `GET /api/sites/:siteId/ai` that the person was shown before they chose the files. It names the site, where the request goes and what is sent, without showing the address. A new key for the same destination keeps it. The server compares it with the settings it sends by, and sends nothing if they differ |
+| `sends` | What the page itself says is sent, in English whichever language it shows: `[field, label]` for each of its own `AI_FEATURES.import_matching.sends`, in order (`saidToSend` in `@hum/session`). A page left open over an upgrade reads the server's new `import_disclosure` but still shows its old words. So without `sends`, or with other words than the server's, nothing is sent and the answer is `by_hand` with `changed`, until the page is reloaded. An answer Hum already has under the `id` still comes back |
 | `files[].file_name`, `files[].file` | As for `POST .../imports/read` |
 | `files[].sources[].sheet` | The sheet's name, or `null` for a CSV |
 | `files[].sources[].header_row` | The row with the headings, 1 to 10, or `null` when nobody has picked it |
@@ -887,7 +888,7 @@ Each `reason` except a split's is the AI's own words, at most 500 characters on 
 | Status and answer | `why` or cause | `offer.try_again` | `offer.by_hand` |
 |---|---|---|---|
 | 200 `"outcome": "proposals"` | `null`. `proposals` is the id to send with the import | no | yes |
-| 200 `"outcome": "by_hand"` | `ai_off`, `changed`, `nothing_to_send`, `too_large` or `malformed`. Each but `ai_off` says this request sent nothing. An earlier one with the same `id` may have been sent, so a screen that lost its reply can't say nothing was. `changed`: `disclosure` no longer holds. `ai_off`: AI or import matching is off, or went off before the answer came or since it was stored | no | yes |
+| 200 `"outcome": "by_hand"` | `ai_off`, `changed`, `nothing_to_send`, `too_large` or `malformed`. Each but `ai_off` says this request sent nothing. An earlier one with the same `id` may have been sent, so a screen that lost its reply can't say nothing was. `changed`: `sends` isn't what this Hum sends, or `disclosure` no longer holds. `ai_off`: AI or import matching is off, or went off before the answer came or since it was stored | no | yes |
 | 200 `"outcome": "try_again"` | `unavailable`, `unreachable`, `timed_out`, `cancelled`, `bad_status`, `unreadable_reply`, or `not_answered` when another copy of the request got no answer | yes | yes |
 | 400 `"error": "bad_request"` | Another key or shape, or a sheet missing or listed twice. `files` is empty | no | yes |
 | 409 `"error": "matches_taken"` | The saved matches are gone or have other headings. That sheet comes back as `by_hand` | no | yes |

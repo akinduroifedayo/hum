@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { type ActorTx, withActor } from "@hum/db";
 import {
   type ImportAiKind,
@@ -19,6 +20,7 @@ import {
   isImportAiKind,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
+  saidToSend,
 } from "@hum/session";
 import type { Pool } from "pg";
 import { holdRoles } from "./access.ts";
@@ -131,10 +133,14 @@ function readChoices(value: unknown): [string | null, Choices] | null {
   ];
 }
 
-function readAsked(
-  body: unknown,
-): { id: string; disclosure: string; uploads: Upload[] } | null {
-  if (!isObject(body) || !hasOnly(body, ["id", "disclosure", "files"]))
+function readAsked(body: unknown): {
+  id: string;
+  disclosure: string;
+  /** Whether the page says of itself what this server sends. One left open over an upgrade may not. */
+  current: boolean;
+  uploads: Upload[];
+} | null {
+  if (!isObject(body) || !hasOnly(body, ["id", "disclosure", "sends", "files"]))
     return null;
   const { disclosure } = body;
   if (typeof disclosure !== "string" || !DISCLOSURE.test(disclosure))
@@ -154,7 +160,8 @@ function readAsked(
     if (choices.size !== read.length) return null;
     uploads.push({ body: file, choices });
   }
-  return { id: body.id.toLowerCase(), disclosure, uploads };
+  const current = isDeepStrictEqual(body.sends, saidToSend("import_matching"));
+  return { id: body.id.toLowerCase(), disclosure, current, uploads };
 }
 
 interface ReadFiles {
@@ -471,7 +478,7 @@ export function createImportProposals({
     async ask(person, site, body, signal) {
       const asked = readAsked(body);
       if (!asked) return refuseProposals({ error: "bad_request" });
-      const { id, disclosure, uploads } = asked;
+      const { id, disclosure, current, uploads } = asked;
       const read = await readFiles(uploads);
       if ("error" in read) return refuseProposals(read);
 
@@ -612,7 +619,9 @@ export function createImportProposals({
           {
             person,
             site,
-            disclosure,
+            // The gateway sends only by the disclosure it would show now. A page
+            // with other words hasn't shown it, whatever id it was handed.
+            disclosure: current ? disclosure : "",
             uploads: chosen,
             ...(signal && { signal }),
           },

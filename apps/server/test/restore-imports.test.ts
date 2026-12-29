@@ -15,6 +15,7 @@ import {
   type ImportKind,
   type ImportReport,
   parseImportReport,
+  saidToSend,
 } from "@hum/session";
 import type { PullResponse, PushResponse } from "@hum/sync";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
@@ -1244,6 +1245,7 @@ test("a restored answer naming PMs is neither shown nor recorded as a decision, 
       await api.call(`/api/sites/${site}/imports/proposals`, {
         id,
         disclosure,
+        sends: saidToSend("import_matching"),
         files: about,
       }),
     );

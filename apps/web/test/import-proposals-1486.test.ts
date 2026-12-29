@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 import {
+  AI_FEATURES,
   type AiSettingsView,
   aiFeatureRows,
   type ImportKind,
@@ -517,7 +518,7 @@ describe("reading the answer", () => {
     );
     const result = await api.propose(
       "s",
-      { id: "i", disclosure: "shown", files: [] },
+      { id: "i", disclosure: "shown", sends: [], files: [] },
       new AbortController().signal,
     );
     assert.deepEqual(!result.ok && result.error, {
@@ -895,6 +896,11 @@ describe("the open import with the AI", () => {
     await settle();
     assert.equal(at.sent.length, 1);
     assert.equal(at.sent[0]?.body.disclosure, "shown");
+    // The words of this very page, which the server compares with its own.
+    assert.deepEqual(
+      at.sent[0]?.body.sends.map(([, label]: string[]) => label).join(),
+      AI_FEATURES.import_matching.sends.map(({ label }) => label).join(),
+    );
     const holds = at.get("HoldsQuestion");
     assert.equal(holds.ask.about, "kinds");
     assert.equal(holds.hint.name, "UpKeep");

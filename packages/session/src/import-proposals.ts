@@ -107,6 +107,8 @@ export interface ImportProposalsRequest {
   id: string;
   /** The `import_disclosure` of the AI settings the person was shown. */
   disclosure: string;
+  /** What the page that showed it says is sent: its own `saidToSend("import_matching")`. */
+  sends: [field: string, label: string][];
   files: (ImportUpload & { sources: ImportProposalSource[] })[];
 }
 

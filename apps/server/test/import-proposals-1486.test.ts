@@ -19,6 +19,7 @@ import {
   parseImportReport,
   parseSavedMatches,
   roles,
+  saidToSend,
 } from "@hum/session";
 import { createApp } from "../src/app.ts";
 import { MCP_TOOL_NAMES } from "../src/mcp.ts";
@@ -1139,6 +1140,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
         JSON.stringify({
           id,
           disclosure: await t.told(site),
+          sends: saidToSend("import_matching"),
           files: [await asked(pumps)],
         }),
       );

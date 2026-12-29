@@ -7,6 +7,7 @@ import {
   type ImportProposalsAnswer,
   type ImportUpload,
   parseImportPreview,
+  saidToSend,
 } from "@hum/session";
 import { readClosedBody } from "./import-ai-closed-set.ts";
 import { asked, csv, opened, startImportAi } from "./import-ai-harness.ts";
@@ -218,6 +219,7 @@ describe("the equipment words an import sends (#1495)", () => {
     const stale = await t.call("POST", `/api/sites/${site}/imports/proposals`, {
       id: randomUUID(),
       disclosure: "a".repeat(64),
+      sends: saidToSend("import_matching"),
       files,
     });
     assert.deepEqual([stale.status, stale.body.why], [200, "changed"]);

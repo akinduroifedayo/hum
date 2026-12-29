@@ -1,4 +1,4 @@
-import type { ImportFileProblem } from "@hum/session";
+import { type ImportFileProblem, saidToSend } from "@hum/session";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { AiApi } from "../ai-api.ts";
 import type { ImportApi } from "../import-api.ts";
@@ -193,7 +193,11 @@ export function useProposals({
         return settle(down ? { is: "down", fresh: false } : { is: "changed" });
       const propose = (id: string) => {
         gone.current.set(asked.id, turn);
-        return api.propose(siteId, { id, disclosure, files }, stop.signal);
+        return api.propose(
+          siteId,
+          { id, disclosure, sends: saidToSend("import_matching"), files },
+          stop.signal,
+        );
       };
       // An earlier try may have an answer in Hum, whatever the settings say
       // now. It keeps the disclosure the person was shown, so the server
