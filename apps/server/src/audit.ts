@@ -112,7 +112,7 @@ import {
 } from "./access.ts";
 import { raisedByOf, wordsOfOrders } from "./agent-fields.ts";
 import { AGENT_PROPOSALS_ACTOR } from "./agent-proposals.ts";
-import { KEY_RUN_EVENTS } from "./approval-notices.ts";
+import { KEY_RULE_EVENTS } from "./approval-notices.ts";
 import {
   type AuditName,
   auditColumn,
@@ -590,7 +590,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const internal = sql.add(INTERNAL);
   const uuid = sql.add(UUID_RE);
   const me = sql.add(viewer.personId);
-  const keyRunEvents = sql.add(KEY_RUN_EVENTS);
+  const keyRuleEvents = sql.add(KEY_RULE_EVENTS);
   const seesAll = sql.add(mayDo(viewer.held, "settleAnyConflict"));
   const comments = sql.add(
     seesCommentHistory({ roles: heldList(viewer.held) }),
@@ -739,9 +739,12 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       -- Keys don't read approvals: not who one waits for, nor who decided and why.
       AND (e.table_name NOT IN ('work_order_approval', 'work_order_approval_decision')
         OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))
-      -- Nor an automation rule's run that one started, by the event the run keeps.
-      AND (e.table_name <> 'automation_rule_run'
-        OR coalesce(e.after_value ->> 'event' = ANY (${keyRunEvents}::text[]), false)
+      -- Nor an automation rule on one, or a run that one started: by the event each
+      -- entry keeps, before and after its change, whatever the rule starts from now.
+      AND (e.table_name NOT IN ('automation_rule', 'automation_rule_run')
+        OR (coalesce(e.after_value ->> 'event' = ANY (${keyRuleEvents}::text[]), false)
+            AND (e.before_value IS NULL
+                 OR coalesce(e.before_value ->> 'event' = ANY (${keyRuleEvents}::text[]), false)))
         OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))
       -- The decision is its own entry, so the approval it moves on isn't one.
       AND NOT (e.table_name = 'work_order_approval' AND e.action = 'update'
@@ -1135,7 +1138,10 @@ async function readRows(
      SELECT ${PAGE_COLUMNS},
        CASE WHEN e.source = 'automation_rule' AND ${buildsRules}::boolean THEN (
          SELECT r.id FROM automation_rule r
-         WHERE r.id = e.source_id AND r.site_id = ${site}::uuid AND r.deleted_at IS NULL) END AS rule_id,
+         WHERE r.id = e.source_id AND r.site_id = ${site}::uuid AND r.deleted_at IS NULL
+           -- A key's list holds no rule on an approval, so it gets no id for one.
+           AND (r.event = ANY (${sql.add(KEY_RULE_EVENTS)}::text[])
+             OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${sql.add(viewer.personId)}))) END AS rule_id,
        CASE WHEN ${people}::boolean THEN lg.email END AS actor_email,
        self.site_roles AS self_site_roles, self.company_role AS self_company_role
      FROM entries e

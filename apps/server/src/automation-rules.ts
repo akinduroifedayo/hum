@@ -36,7 +36,7 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { type HeldRoles, workOrderVisibleTo } from "./access.ts";
-import { isApprovalKind, KEY_RUN_EVENTS } from "./approval-notices.ts";
+import { isApprovalKind, KEY_RULE_EVENTS } from "./approval-notices.ts";
 import { didText } from "./automation-did.ts";
 import { actingAs, previewRule, ruleAccess } from "./automation-match.ts";
 import { lockRuleAuthors } from "./automation-safety.ts";
@@ -219,7 +219,7 @@ async function thingsAt(
 }
 
 /** The events whose runs a reader sees: null, every one, for a person. */
-const runEventsFor = (key: boolean) => (key ? KEY_RUN_EVENTS : null);
+const runEventsFor = (key: boolean) => (key ? KEY_RULE_EVENTS : null);
 
 /** Each rule's runs since the site's week began, and its last one, of those a `key` or a person may read. */
 async function runsOf(
