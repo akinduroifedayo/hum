@@ -158,12 +158,12 @@ test("a Planner reads, pauses and resumes over HTTP, others are refused, and a r
   assert.match(asked.read, /Would have matched: 1\./);
   tap(asked.drawn, "Resume");
   await planner.until(`${NAME} is on from now.`);
-  const { event, conditions } = at.rule();
+  const { event, conditions, actions } = at.rule();
   const body = planner.calls[2]?.[1] as { preview_key?: unknown } | undefined;
   assert.equal(typeof body?.preview_key, "string");
   assert.deepEqual(planner.calls, [
     [`GET ${root}`, null, 200],
-    [`POST ${root}/preview`, { event, conditions }, 200],
+    [`POST ${root}/preview`, { id, event, conditions, actions }, 200],
     [
       `POST ${root}/${id}/switch-on`,
       { version: stopped, preview_key: body?.preview_key },
@@ -472,6 +472,194 @@ test("a role taken away while a pause is on its way stops it, for a Planner and 
       true,
       role,
     );
+  }
+});
+
+/** Rules that take each kind of action, and what each one's page says it does. */
+async function actionRules(mill: Plant, author: string, tag: string) {
+  const { site } = mill;
+  const { rows } = await h.pool.query("SELECT id FROM organisation");
+  const organisation_id = rows[0].id;
+  const crew = await mill.make("site_crew", { site_id: site, name: "Crew B" });
+  const sub = await mill.make("work_sub_type", {
+    organisation_id,
+    work_type: "breakdown",
+    name: `Leak ${tag}`,
+  });
+  const checklist = await mill.make("checklist_template", {
+    site_id: site,
+    name: "Seal check",
+    steps: JSON.stringify([
+      {
+        section: "",
+        kind: "pass_fail",
+        title: "Seal is dry",
+        required: true,
+        reading_min: null,
+        reading_max: null,
+        reading_unit: null,
+      },
+    ]),
+  });
+  const part = await mill.make("part", {
+    organisation_id,
+    site_id: site,
+    name: "Shaft seal",
+    stock_unit: "each",
+  });
+  const meter = await mill.make("meter", {
+    site_id: site,
+    asset_id: mill.pump,
+    name: "Bearing heat",
+    kind: "counter",
+    unit: "°C",
+  });
+  const breakdown = "a work order is created, if the work type is Breakdown";
+  const raise = {
+    kind: "raise_work_order",
+    title: "Change the seal",
+    work_type: "corrective",
+    urgency: "high",
+  } as const;
+  const RAISES =
+    "raise the work order “Change the seal” with work type Corrective and urgency High";
+  const rules: [
+    NonNullable<Parameters<Plant["rule"]>[0]> & { name: string },
+    RegExp,
+  ][] = [
+    [
+      {
+        name: "Fills",
+        actions: [
+          { kind: "fill_lead", value: author },
+          { kind: "fill_crew", value: crew },
+          { kind: "fill_sub_type", value: sub },
+          {
+            kind: "apply_readiness",
+            checks: ["parts_kitted", "permit_or_lockout"],
+          },
+          { kind: "apply_checklist", value: checklist },
+        ],
+      },
+      new RegExp(
+        `When ${breakdown}, fill in Lee Works \\d+ as lead, Crew B and sub-type Leak ${tag}, choose the readiness checks Parts kitted and Permit or lockout and use the checklist Seal check\\.`,
+      ),
+    ],
+    [
+      {
+        name: "Raises",
+        event: "meter_reading_confirmed",
+        conditions: [
+          {
+            kind: "reading",
+            value: { meter_id: meter, is: "over", limit: 90, unit: "°C" },
+          },
+        ],
+        actions: [raise],
+      },
+      new RegExp(
+        `When a meter reading is confirmed, if Bearing heat on [^ ]+ is over 90 °C, ${RAISES}\\.`,
+      ),
+    ],
+    [
+      {
+        name: "Suggests",
+        actions: [{ kind: "suggest_purchase", part, quantity: 4 }],
+      },
+      new RegExp(
+        `When ${breakdown}, suggest a purchase request for 4 × PRT-\\d+ · Shaft seal\\.`,
+      ),
+    ],
+    [
+      {
+        name: "Mixes",
+        actions: [
+          { kind: "fill_crew", value: crew },
+          raise,
+          { kind: "suggest_purchase", part, quantity: 4 },
+          { kind: "notify", people: [mill.tech], roles: [], crews: [] },
+        ],
+      },
+      new RegExp(
+        `When ${breakdown}, fill in Crew B, ${RAISES}, suggest a purchase request for 4 × PRT-\\d+ · Shaft seal and tell Terry Sample\\.`,
+      ),
+    ],
+  ];
+  const listed = [];
+  for (const [over, says] of rules) {
+    const rule = mill.rule(over);
+    const id = await mill.addOn(author, site, rule);
+    listed.push({ id, rule, says });
+  }
+  return listed;
+}
+
+test("a Planner and both company roles read, pause and resume rules that fill, raise, suggest and mix", async () => {
+  const { mill, author, readers } = await plantWithReaders();
+  const rules = await actionRules(mill, author, "A");
+  for (const { role, person } of readers) {
+    const app = await reopened(person, mill);
+    for (const { id, rule, says } of rules) {
+      const { name, event, conditions, actions } = rule;
+      tap((await app.until(`[${name}, On]`)).drawn, `${name}, On`);
+      const page = await app.until("[Pause]");
+      assert.match(page.read, says, role);
+      assert.doesNotMatch(page.read, /Unavailable|no longer available/);
+      tap(page.drawn, "Pause");
+      const paused = await app.until(`${name} is paused.`);
+      tap(paused.drawn, "Resume");
+      await app.until(`${name} is on from now.`);
+
+      // Hum pauses it: the preview's key has to stand for what the rule does.
+      await withActor(h.appPool, "system:automation", (tx) =>
+        tx.client.query(
+          `UPDATE automation_rule SET state = 'paused_by_hum', state_by = NULL,
+             hum_reason = 'too_many_runs', state_at = now() WHERE id = $1`,
+          [id],
+        ),
+      );
+      app.props.online = false;
+      await app.until("[Pause] dimmed");
+      app.props.online = true;
+      const byHum = await app.until(/Paused by Hum at \d\d:\d\d/);
+      tap(byHum.drawn, "Resume");
+      const asked = await app.until(`Resume “${name}”?`);
+      assert.match(asked.read, /Would have matched: 0\./, role);
+      tap(asked.drawn, "Resume");
+      const on = await app.until(`${name} is on from now.`);
+      assert.match(on.read, says, role);
+      assert.deepEqual(app.calls.at(-2), [
+        "POST /automation-rules/preview",
+        { id, event, conditions, actions },
+        200,
+      ]);
+      assert.deepEqual(
+        (await history(id)).slice(-4).map(({ by, state }) => [by, state]),
+        [
+          [person, "paused"],
+          [person, "on"],
+          ["system:automation", "paused_by_hum"],
+          [person, "on"],
+        ],
+        role,
+      );
+      tap(on.drawn, "Back to Automation rules");
+    }
+  }
+});
+
+test("a Technician and a stranger are refused rules that raise and suggest, with none of their words", async () => {
+  const { mill, author } = await plantWithReaders();
+  await actionRules(mill, author, "B");
+  for (const [person, status] of [
+    [mill.tech, 403],
+    [await h.person("Noor Sample"), 404],
+  ] as const) {
+    const app = phone(await tokenOf(person));
+    app.props.site = { ...app.props.site, id: mill.site };
+    const { read } = await app.until("You can’t open automation rules");
+    assert.doesNotMatch(read, /Fills|Raises|Suggests|Mixes|Shaft seal/);
+    assert.deepEqual(app.calls, [["GET /automation-rules", null, status]]);
   }
 });
 

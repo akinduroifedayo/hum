@@ -197,6 +197,7 @@ test("Hum pause shows the reason, author change and preview before resuming", as
         at: when,
         code: "WO-53",
         title: "New belt",
+        planning: [],
       },
     ],
   };
@@ -210,8 +211,10 @@ test("Hum pause shows the reason, author change and preview before resuming", as
   assert.match(heard(dialog).join(" "), /You become its author.*12.*WO-53/s);
   assert.equal(app.sent.length, 2);
   assert.deepEqual(app.sent[1]?.body, {
+    id: on.id,
     event: on.event,
     conditions: on.conditions,
+    actions: on.actions,
   });
   assert.equal(app.sent[1]?.url, `${path}/preview`);
   tap(dialog, "Resume");
@@ -365,6 +368,128 @@ test("a rule switched off by a restore while pausing is never reported as paused
   const page = heard(await app.settle()).join(" ");
   assert.match(page, /Off since the restore/);
   assert.doesNotMatch(page, /is paused|\[Resume\]/);
+});
+
+const ID = "00000000-0000-4000-8000-00000000000";
+const refs = [
+  { kind: "lead", id: `${ID}1`, code: null, name: "Moss Lark" },
+  { kind: "crew", id: `${ID}2`, code: null, name: "Crew B" },
+  { kind: "sub_type", id: `${ID}3`, code: null, name: "Leak" },
+  { kind: "checklist_template", id: `${ID}4`, code: null, name: "Seal check" },
+  { kind: "part", id: `${ID}5`, code: "PRT-0007", name: "Shaft seal" },
+  { kind: "meter", id: `${ID}6`, code: "AST-0304", name: "Bearing heat" },
+].map((ref) => ({ ...ref, gone: false })) as AutomationRule["refs"];
+const does = {
+  lead: { kind: "fill_lead", value: `${ID}1` },
+  crew: { kind: "fill_crew", value: `${ID}2` },
+  subType: { kind: "fill_sub_type", value: `${ID}3` },
+  check: { kind: "apply_readiness", checks: ["parts_kitted"] },
+  checks: {
+    kind: "apply_readiness",
+    checks: ["parts_kitted", "machine_available", "permit_or_lockout"],
+  },
+  checklist: { kind: "apply_checklist", value: `${ID}4` },
+  raise: {
+    kind: "raise_work_order",
+    title: "Change the seal",
+    work_type: "corrective",
+    urgency: "high",
+  },
+  purchase: { kind: "suggest_purchase", part: `${ID}5`, quantity: 1200 },
+  tell: { kind: "notify", people: [], roles: ["Planner"], crews: [`${ID}2`] },
+} satisfies Record<string, AutomationRule["actions"][number]>;
+const RAISES =
+  "raise the work order “Change the seal” with work type Corrective and urgency High";
+const SUGGESTS = "suggest a purchase request for 1200 × PRT-0007 · Shaft seal";
+
+for (const platform of platforms)
+  test(`${platform}: a rule's page says each thing it does, whole at large text`, async () => {
+    for (const [actions, words] of [
+      [[does.lead], "fill in Moss Lark as lead"],
+      [[does.crew], "fill in Crew B"],
+      [[does.subType], "fill in sub-type Leak"],
+      [
+        [does.subType, does.crew, does.lead],
+        "fill in Moss Lark as lead, Crew B and sub-type Leak",
+      ],
+      [[does.check], "choose the readiness check Parts kitted"],
+      [
+        [does.checks],
+        "choose the readiness checks Parts kitted, Machine available and Permit or lockout",
+      ],
+      [[does.checklist], "use the checklist Seal check"],
+      [[does.raise], RAISES],
+      [[does.purchase], SUGGESTS],
+      [[does.tell, does.crew], "fill in Crew B and tell Planner, Crew B"],
+      [
+        [does.tell, does.purchase, does.raise],
+        `${RAISES}, ${SUGGESTS} and tell Planner, Crew B`,
+      ],
+      [
+        [
+          does.lead,
+          does.check,
+          does.checklist,
+          does.raise,
+          does.purchase,
+          does.tell,
+        ],
+        `fill in Moss Lark as lead, choose the readiness check Parts kitted, use the checklist Seal check, ${RAISES}, ${SUGGESTS} and tell Planner, Crew B`,
+      ],
+    ] as const) {
+      // Through the parser, as the phone reads it.
+      const app = phone(platform, { rules: [{ ...on, refs, actions }] });
+      tap(await app.settle(), "Mill breakdowns, On");
+      const page = await app.settle();
+      const part = texts(page).find((p) => said(p).startsWith("When "));
+      assert.ok(part, words);
+      assert.equal(
+        said(part),
+        `When a work order is created, if the work type is Breakdown, ${words}.`,
+      );
+      assert.equal(part.props.lines, undefined, words);
+      const { x, width } = frame(part.node);
+      assert.ok(x >= -0.5 && x + width <= 390.5, words);
+      assert.ok(heard(page).includes("[Pause]"), words);
+    }
+  });
+
+test("what an action names says when it is gone, and never disappears", () => {
+  const rule = { ...on, conditions: [], actions: [does.crew, does.purchase] };
+  assert.equal(
+    model.ruleSentence({
+      ...rule,
+      refs: refs.map((ref) => ({ ...ref, gone: true })),
+    }),
+    "When a work order is created, fill in Crew B (no longer available) and suggest a purchase request for 1200 × PRT-0007 · Shaft seal (no longer available).",
+  );
+  assert.equal(
+    model.ruleSentence({ ...rule, refs: [] }),
+    "When a work order is created, fill in Unavailable and suggest a purchase request for 1200 × Unavailable.",
+  );
+});
+
+test("a reading condition names its meter or kind, and the limit with its unit", () => {
+  const past = { is: "over", limit: 1250.5, unit: "°C" } as const;
+  for (const [value, words] of [
+    [{ meter_id: `${ID}6`, ...past }, "Bearing heat on AST-0304 is over"],
+    [
+      { meter_id: `${ID}6`, ...past, is: "under" },
+      "Bearing heat on AST-0304 is under",
+    ],
+    [{ meter_kind: "hours", ...past }, "any hours meter is over"],
+    [{ meter_kind: "counter", ...past }, "any counter is over"],
+  ] as const)
+    assert.equal(
+      model.ruleSentence({
+        ...on,
+        event: "meter_reading_confirmed",
+        conditions: [{ kind: "reading", value }],
+        actions: [does.raise],
+        refs,
+      }),
+      `When a meter reading is confirmed, if ${words} 1,250.5 °C, ${RAISES}.`,
+    );
 });
 
 test("the sentence names each event and only says if for conditions", () => {

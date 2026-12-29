@@ -219,7 +219,16 @@ export function AutomationScreen({
     const answer = preview
       ? await call(
           `${path}/preview`,
-          { ...init, body: { event: rule.event, conditions: rule.conditions } },
+          {
+            ...init,
+            // Its key stands for what the rule does too, not only its matches.
+            body: {
+              id: rule.id,
+              event: rule.event,
+              conditions: rule.conditions,
+              actions: rule.actions,
+            },
+          },
           parseRulePreview,
         )
       : await call(
