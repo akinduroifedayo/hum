@@ -112,6 +112,7 @@ import {
 } from "./access.ts";
 import { raisedByOf, wordsOfOrders } from "./agent-fields.ts";
 import { AGENT_PROPOSALS_ACTOR } from "./agent-proposals.ts";
+import { KEY_RUN_EVENTS } from "./approval-notices.ts";
 import {
   type AuditName,
   auditColumn,
@@ -589,6 +590,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const internal = sql.add(INTERNAL);
   const uuid = sql.add(UUID_RE);
   const me = sql.add(viewer.personId);
+  const keyRunEvents = sql.add(KEY_RUN_EVENTS);
   const seesAll = sql.add(mayDo(viewer.held, "settleAnyConflict"));
   const comments = sql.add(
     seesCommentHistory({ roles: heldList(viewer.held) }),
@@ -736,6 +738,10 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     WHERE e.organisation_id = ${org}::uuid
       -- Keys don't read approvals: not who one waits for, nor who decided and why.
       AND (e.table_name NOT IN ('work_order_approval', 'work_order_approval_decision')
+        OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))
+      -- Nor an automation rule's run that one started, by the event the run keeps.
+      AND (e.table_name <> 'automation_rule_run'
+        OR coalesce(e.after_value ->> 'event' = ANY (${keyRunEvents}::text[]), false)
         OR NOT EXISTS (SELECT 1 FROM agent a WHERE a.id::text = ${me}))
       -- The decision is its own entry, so the approval it moves on isn't one.
       AND NOT (e.table_name = 'work_order_approval' AND e.action = 'update'
