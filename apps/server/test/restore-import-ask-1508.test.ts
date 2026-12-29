@@ -19,8 +19,10 @@ import type { Pool } from "pg";
 import { createAiService, parseAiConfig } from "../src/ai.ts";
 import { summaryFacts } from "../src/import-ask-facts.ts";
 import { hashPassword } from "../src/passwords.ts";
+import { signedInPurchasing } from "../src/purchasing.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { csv, disclosureAt } from "./import-ai-harness.ts";
+import { seedAutomation } from "./restore-automation.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { exported, server } from "./restore-fixture.ts";
 import { importsAt, startImports } from "./restore-imports.ts";
@@ -29,7 +31,7 @@ import { disconnect, problemsAfter } from "./restore-proof/faults.ts";
 import { seedImports } from "./restore-proof/imports.ts";
 import { seedOldWork } from "./restore-proof/old-work.ts";
 import { seedPartRefresh } from "./restore-proof/part-refresh.ts";
-import { seedUpkeep } from "./restore-proof/upkeep.ts";
+import { DECISIONS, ISSUED_TEXT, seedUpkeep } from "./restore-proof/upkeep.ts";
 import {
   checkFirstWeek,
   firstWeekRecord,
@@ -72,9 +74,15 @@ test("restore keeps import evidence without rerunning Ask Hum or Summary (#1508)
 test("the invented plant keeps import rows, proposal decisions and Ask Hum evidence (#1507, #1508)", (t) =>
   proveRestore(t, true));
 
-async function plantSource(t: TestContext) {
-  const h = await startSyncHarness();
+test("one export restores 20 imports, first-week progress and automation history without replay (#1508)", (t) =>
+  proveRestore(t, true, true));
+
+async function plantSource(t: TestContext, automation: boolean) {
+  const h = await startSyncHarness(
+    automation ? { purchasing: { policy: signedInPurchasing } } : {},
+  );
   t.after(() => h.close());
+  const checkAutomation = automation ? await seedAutomation(h) : null;
   const { id: site } = await h.createSite("Glint Mill", []);
   const tannery = await seedImports(h);
   const shed = await seedUpkeep(h);
@@ -127,6 +135,47 @@ async function plantSource(t: TestContext) {
     site,
     admin: h.admin,
     seal: parts.seal,
+    checkAutomation,
+    weekId: record.id,
+    closed: walk.closed,
+    async checkHistory(copy: Pool) {
+      // The order must still open the issued copy even though the PM now uses
+      // a replacement procedure. Keep the original spaces and line endings.
+      const issued = await copy.query(
+        `SELECT p.switched_off, p.switched_off_reason, o.number,
+            (SELECT array_agg(state) FROM hum_pm_import_procedures(p.id)) AS approvals,
+            string_agg(x.data, ''::bytea ORDER BY x.part_index) AS bytes
+         FROM pm p JOIN work_order w ON w.pm_id=p.id
+         JOIN document d ON d.work_order_id=w.id
+         JOIN document_version c ON c.id=d.issued_version_id
+         JOIN document_version o ON o.id=c.copied_from_id
+         JOIN document_part x ON x.version_id=o.id
+         WHERE p.id=$1 AND w.site_id=$2 GROUP BY p.id,w.id,o.id`,
+        [shed.issued, shed.site],
+      );
+      assert.deepEqual(issued.rows, [
+        {
+          switched_off: true,
+          switched_off_reason:
+            "A replacement for an imported safety procedure was approved",
+          number: 1,
+          approvals: ["approved"],
+          bytes: Buffer.from(ISSUED_TEXT),
+        },
+      ]);
+      for (const sql of [
+        "SELECT to_jsonb(d) AS made FROM import_proposal_decision d WHERE site_id=$1",
+        "SELECT after_value AS made FROM audit_entry WHERE site_id=$1 AND table_name='import_proposal_decision' AND action='create'",
+      ]) {
+        const decisions = await copy.query({
+          text: `SELECT made->>'target',made->>'about',made->>'decision',made->'used'
+          FROM (${sql}) history ORDER BY (made->>'target') COLLATE "C", (made->>'about') COLLATE "C"`,
+          values: [shed.site],
+          rowMode: "array",
+        });
+        assert.deepEqual(decisions.rows, DECISIONS);
+      }
+    },
     async check(copy: Pool, password: string) {
       await checkFirstWeek(copy, h.admin, other, password, week);
       assert.deepEqual(await firstWeekRecord(copy), record);
@@ -268,7 +317,11 @@ async function millSource(t: TestContext) {
   };
 }
 
-async function proveRestore(t: TestContext, plant: boolean) {
+async function proveRestore(
+  t: TestContext,
+  plant: boolean,
+  automation = false,
+) {
   const jobs: string[] = [];
   const provider = createServer(async (req, res) => {
     if (req.url === "/check") return void res.end();
@@ -304,7 +357,7 @@ async function proveRestore(t: TestContext, plant: boolean) {
     },
     { HUM_AI_SECRET_KEY: randomBytes(32).toString("base64") },
   );
-  const source = await (plant ? plantSource(t) : millSource(t));
+  const source = await (plant ? plantSource(t, automation) : millSource(t));
   const { site, admin } = source;
   const scope = plant ? site : null;
   const ai = createAiService({ pool: source.app, config });
@@ -445,6 +498,30 @@ async function proveRestore(t: TestContext, plant: boolean) {
     assert.deepEqual(balance.problems, [
       `part_site_cost id=${balance.ids.id}: stock_value`,
     ]);
+    if (source.checkAutomation) {
+      const visibility = await problemsAfter(
+        target,
+        source.pool,
+        readers,
+        `UPDATE first_week_list SET hidden=false WHERE id='${source.weekId}' AND hidden RETURNING id`,
+      );
+      assert.deepEqual(visibility.problems, [
+        `first_week_list id=${source.weekId}: hidden`,
+      ]);
+      const origin = await problemsAfter(
+        target,
+        source.pool,
+        readers,
+        `UPDATE work_order_import SET history=replace(history::text,'about 1','about 2')::jsonb
+         WHERE work_order_id='${source.closed}' AND source_id='W-3' AND history::text LIKE '%about 1%' RETURNING id`,
+      );
+      assert.deepEqual(origin.problems, [
+        `work_order_import id=${origin.ids.id}: history`,
+      ]);
+      await source.checkHistory(target.app);
+      await source.checkAutomation(target, readers);
+      assert.equal(jobs.length, 2);
+    }
     await source.check(target.app, password);
   }
   const restored = await importsAt(
@@ -493,7 +570,7 @@ async function proveRestore(t: TestContext, plant: boolean) {
   assert.deepEqual(jobs.slice(2), ["import_summary"]);
   assert.deepEqual(await evidence(target.app, scope), saved);
 
-  if (source.check) {
+  if (source.check && !source.checkAutomation) {
     // Sign-ins have added sessions. Require the specific visibility difference.
     const { id } = await firstWeekRecord(target.app);
     await withActor(target.app, admin, (tx) =>

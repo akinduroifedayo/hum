@@ -711,15 +711,15 @@ for (const kind of [
         "restore_off",
         "import_batch_kept",
         ...LATER_TABLES,
-        ...ORDER_TABLES,
         ...WEBHOOK_TABLES,
+        ...ORDER_TABLES,
       ]);
     if (kind === "undo")
       assert.deepEqual(check.missingTables, [
         "restore_off",
         ...LATER_TABLES,
-        ...ORDER_TABLES,
         ...WEBHOOK_TABLES,
+        ...ORDER_TABLES,
       ]);
     const client = await h.owner.connect();
     try {

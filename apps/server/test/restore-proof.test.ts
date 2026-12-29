@@ -260,7 +260,7 @@ const FAULTS: [name: string, sql: string, problems: string[]][] = [
   [
     "an event reader registered at another time",
     `UPDATE hum_event_reader SET created_at = created_at - interval '1 microsecond'
-     RETURNING name`,
+     WHERE name = '${OWN_READER}' RETURNING name`,
     ["hum_event_reader name=$name: created_at"],
   ],
   [
@@ -555,7 +555,7 @@ describe("an invented plant, exported and restored", () => {
     await disconnect(target.app);
   });
 
-  it("keeps only this install's event reader, and gives it only new events", async () => {
+  it("keeps only this install's event readers, and gives them only new events", async () => {
     // Nothing in the package names the plant's reader.
     for (const [path, bytes] of await readArchive(join(dir, "plant.zip"))) {
       assert.doesNotMatch(path, /event_read/);
@@ -570,7 +570,10 @@ describe("an invented plant, exported and restored", () => {
     );
     // Hum marks the approvals summary read for every reader but its own sender.
     assert.deepEqual(kept, [{ read: 5, never_its: 1, more: true }]);
-    assert.deepEqual([...readers.keys()], [`name=${OWN_READER}`]);
+    assert.deepEqual([...readers.keys()].sort(), [
+      "name=automation_rules",
+      `name=${OWN_READER}`,
+    ]);
     await inCopy(target, async (_owner, connectionString) => {
       const copy = new pg.Pool({ connectionString });
       try {
