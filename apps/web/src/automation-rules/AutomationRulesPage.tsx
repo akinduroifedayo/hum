@@ -41,7 +41,7 @@ import {
   ruleSentence,
   stateText,
 } from "../automation-rules-model.ts";
-import { pageHeading } from "../focus-return.ts";
+import { pageHeading, restoreFocus } from "../focus-return.ts";
 import { leaveIntro } from "../leave-guard.ts";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -121,6 +121,14 @@ export function AutomationRulesPage({
   const asked = useRef(0);
   const small = useMedia("(max-width: 767px)");
   const mayBuild = access.builds && !refused;
+
+  // Losing access can remove the focused field, row control or dialog.
+  const couldBuild = useRef(mayBuild);
+  useEffect(() => {
+    if (couldBuild.current && !mayBuild)
+      restoreFocus(null, document, () => pageHeading());
+    couldBuild.current = mayBuild;
+  }, [mayBuild]);
 
   const lostRole = useCallback(
     (error: RulesRefused) => {

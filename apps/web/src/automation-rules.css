@@ -250,22 +250,25 @@
   line-height: 20px;
   overflow-wrap: anywhere;
 }
-@container (width >= 480px) {
-  .automation-condition-parts:has(> :nth-child(3)) {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+/* Below 768px the condition's parts stack and the preview follows Then. */
+@media (width >= 768px) {
+  @container (width >= 480px) {
+    .automation-condition-parts:has(> :nth-child(3)) {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+    }
+    .automation-condition-parts > :not(:first-child, template, .hum-btn) {
+      grid-area: auto;
+    }
   }
-  .automation-condition-parts > :not(:first-child, template, .hum-btn) {
-    grid-area: auto;
-  }
-}
-@container (width >= 672px) {
-  .automation-editor {
-    grid-template-columns: minmax(0, 1fr) 272px;
-  }
-  .automation-preview {
-    position: sticky;
-    inset-block-start: 0;
-    align-self: start;
+  @container (width >= 672px) {
+    .automation-editor {
+      grid-template-columns: minmax(0, 1fr) 272px;
+    }
+    .automation-preview {
+      position: sticky;
+      inset-block-start: 0;
+      align-self: start;
+    }
   }
 }
 @media (max-width: 767px) {
