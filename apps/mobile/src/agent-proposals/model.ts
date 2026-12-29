@@ -360,6 +360,18 @@ export function blockFooter(
   return { kind: "buttons" };
 }
 
+/** A record's listed proposals with those its page saw end, oldest first. A listed one is newer. */
+export function withKept(
+  listed: AgentProposalView[],
+  kept: AgentProposalView[],
+): AgentProposalView[] {
+  const gone = kept.filter((k) => !listed.some((v) => v.id === k.id));
+  if (gone.length === 0) return listed;
+  return [...listed, ...gone].sort(
+    (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at),
+  );
+}
+
 /** This person's Undo is still open. */
 export function undoOpen(view: AgentProposalView, now: number): boolean {
   return view.undo_until !== null && Date.parse(view.undo_until) > now;

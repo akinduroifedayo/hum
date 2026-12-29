@@ -210,6 +210,17 @@ export const files = [
   "agent-proposals/MoveEdit.tsx",
 ];
 
+/** The lost choices a record's page keeps, on a list a test holds itself. */
+export function withLost<T extends object>(state: T) {
+  const held = Object.assign(state, {
+    lost: [] as unknown[],
+    setLost: (update: (lost: unknown[]) => unknown[]) => {
+      held.lost = update(held.lost);
+    },
+  });
+  return held;
+}
+
 /**
  * A page of proposals that a person can leave, on a phone whose Hum answers
  * as `api` does. `said` is what the phone told them, in order.

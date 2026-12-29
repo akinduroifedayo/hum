@@ -36,6 +36,7 @@ import {
   proposalPage,
   queueRow,
   stands,
+  withLost,
 } from "./proposals-1352.ts";
 import { frame } from "./yoga-style.ts";
 
@@ -589,7 +590,7 @@ describe("deciding on the work order", () => {
     reads.count = 0;
   });
   const onOrder = (view: AgentProposalView, api: Record<string, unknown>) => {
-    const state = {
+    const state = withLost({
       views: [view],
       failed: false,
       reload: () => {
@@ -600,7 +601,7 @@ describe("deciding on the work order", () => {
       ) => {
         state.views = update(state.views);
       },
-    };
+    });
     page = proposalPage(
       "agent-proposals/WorkOrderProposals.tsx",
       "RecordProposals",
@@ -859,7 +860,8 @@ describe("an edit left open past its 15 minutes", () => {
         give = done;
       });
     };
-    const state = {
+    const state = withLost({
+      record: "work_order:wo-1",
       views: [view],
       failed: false,
       reload: () => calls.push("reload"),
@@ -868,7 +870,7 @@ describe("an edit left open past its 15 minutes", () => {
       ) => {
         state.views = update(state.views);
       },
-    };
+    });
     const api = {
       confirm: later("confirm"),
       reject: later("reject"),
@@ -1037,9 +1039,9 @@ describe("an edit left open past its 15 minutes", () => {
   });
 
   it("puts back an edit a sync dropped first, but never on another record", async () => {
-    for (const [code, line] of [
-      ["WO-1042", true],
-      ["WO-2000", false],
+    for (const [record, line] of [
+      ["work_order:wo-1", true],
+      ["work_order:wo-2", false],
     ] as const) {
       mock.timers.reset();
       mock.timers.enable({ apis: ["Date", "setTimeout"], now: new Date(NOW) });
@@ -1054,7 +1056,7 @@ describe("an edit left open past its 15 minutes", () => {
       page.show();
       mock.timers.tick(ENDS + 1 - NOW);
       page.state.views = [];
-      page.props.code = code;
+      page.state.record = record;
       page.show();
       give(ok(closed()));
       await page.settle();
@@ -1133,10 +1135,10 @@ describe("an edit left open past its 15 minutes", () => {
     const page = onOrder();
     page.press("Confirm");
     await page.answer({ kind: "unreachable" });
-    page.props.code = "WO-2000";
+    page.state.record = "work_order:wo-2";
     assert.ok(!screen(page.show()).includes(UNSURE));
     assert.deepEqual(page.calls.slice(1), []);
-    page.props.code = "WO-1042";
+    page.state.record = "work_order:wo-1";
     assert.ok(screen(page.show()).includes(UNSURE));
     page.press("Confirm");
     assert.ok(!screen(page.show()).includes(UNSURE));

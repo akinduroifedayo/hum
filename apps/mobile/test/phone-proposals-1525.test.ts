@@ -36,6 +36,7 @@ import {
   queue,
   queueRow,
   stands,
+  withLost,
 } from "./proposals-1352.ts";
 
 // A program's meter reading (#1472) and new request (#1475) in the phone's
@@ -588,7 +589,7 @@ describe("a proposed request", () => {
 
 describe("deciding a reading on its asset", () => {
   const onAsset = (api: Record<string, unknown>) => {
-    const state = {
+    const state = withLost({
       views: [reading()],
       failed: false,
       reload: press,
@@ -597,7 +598,7 @@ describe("deciding a reading on its asset", () => {
       ) => {
         state.views = update(state.views);
       },
-    };
+    });
     const page = proposalPage(
       "agent-proposals/WorkOrderProposals.tsx",
       "RecordProposals",

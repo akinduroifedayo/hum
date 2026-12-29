@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import type { AddressInfo } from "node:net";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { type AgentProposalView, COMMENT_EDIT_MS } from "@hum/session";
 import {
@@ -8,16 +9,19 @@ import {
 } from "../src/agent-proposals/api.ts";
 import type { Fetch } from "../src/auth/api.ts";
 import { button, fieldNamed, screen, tap, write } from "./inbox-screen.ts";
-import { files, lists, stands } from "./proposals-1352.ts";
+import { files, lists, stands, withLost } from "./proposals-1352.ts";
 import { type Drawn, mount } from "./render-bar.ts";
 
 // The 15 minutes to confirm a program's edit (#1525), between the phone's
-// shipped page and a running Hum on PostgreSQL. The two clocks disagree, and
-// only Hum's decides.
+// shipped page and a running Hum on PostgreSQL, over loopback HTTP. The two
+// clocks disagree, and only Hum's decides.
 
 // Keep the server's TypeScript project out of the phone's.
 const { startSyncHarness, services } = await import(
   "../../server/test/sync-harness.ts" as string
+);
+const { serve } = await import(
+  "../../server/node_modules/@hono/node-server/dist/index.mjs" as string
 );
 const { createApp } = await import("../../server/src/app.ts" as string);
 const { createAgentsService } = await import(
@@ -59,6 +63,8 @@ describe("the time to confirm an edit, on Hum's clock", () => {
   let h: any;
   // biome-ignore lint/suspicious/noExplicitAny: the server's app, untyped here
   let app: any;
+  // biome-ignore lint/suspicious/noExplicitAny: the server's listener, untyped here
+  let listener: any;
   let finalizeDue: () => Promise<number>;
   /** Hum's clock against the real one. */
   let humSkew = 0;
@@ -112,6 +118,9 @@ describe("the time to confirm an edit, on Hum's clock", () => {
         }),
       },
     });
+    listener = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
+    if (!listener.listening)
+      await new Promise((done) => listener.once("listening", done));
     site = (await h.createSite("North Works", [])).id;
     for (const [name, role] of [
       ["Tess", "Technician"],
@@ -152,7 +161,11 @@ describe("the time to confirm an edit, on Hum's clock", () => {
   afterEach(() => {
     for (const page of open.splice(0)) page.leave();
   });
-  after(() => h?.close());
+  after(async () => {
+    listener?.closeAllConnections();
+    await new Promise((done) => listener?.close(done) ?? done(null));
+    await h?.close();
+  });
 
   /** Makes the comment old enough that an edit of it has `left` ms to go. */
   async function leaves(comment: string, left: number) {
@@ -231,12 +244,27 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       )
     ).rows.map((r: { body: string }) => r.body);
 
-  const send: Fetch = (url, init) => app.request(url, init);
+  const send: Fetch = async (url, init) => {
+    const { port } = listener.address() as AddressInfo;
+    const { pathname, search } = new URL(url);
+    const res = await fetch(`http://127.0.0.1:${port}${pathname}${search}`, {
+      ...init,
+      // The phone's own time limit runs on its clock, not on this wire.
+      signal: null,
+    });
+    return new Response(await res.text(), {
+      status: res.status,
+      headers: res.headers,
+    });
+  };
   const api = (name: string, fetch: Fetch = send): AgentProposalsApi =>
     agentProposalsApi("https://hum.test", token(name), { fetch });
 
-  /** The work order's proposals on one person's phone. */
-  async function phone(made: Made, name = "Tess") {
+  /**
+   * The work order's proposals on one person's phone. `shipped` also reads its
+   * list with the page's own hook; otherwise the test holds the list.
+   */
+  async function phone(made: Made, name = "Tess", shipped = false) {
     /** What happens to each call the phone makes. */
     const line = {
       drop: null as null | "before" | "after",
@@ -245,6 +273,10 @@ describe("the time to confirm an edit, on Hum's clock", () => {
     const paths: string[] = [];
     let gone = false;
     const running = new Set<Promise<unknown>>();
+    const track = (call: Promise<unknown>) => {
+      const seen = call.catch(() => {}).finally(() => running.delete(seen));
+      running.add(seen);
+    };
     const fetch: Fetch = (url, init) => {
       const { drop, hold } = line;
       paths.push(
@@ -254,13 +286,16 @@ describe("the time to confirm an edit, on Hum's clock", () => {
         // A check left for later finds the test's Hum gone.
         if (drop === "before" || gone)
           throw new TypeError("Network request failed");
-        const res = await send(url, init);
+        const sent = send(url, init);
+        track(sent);
+        const res = await sent;
         if (hold) await hold;
         if (drop === "after") throw new TypeError("Network request failed");
         return res;
       })();
-      const seen = reply.catch(() => {}).finally(() => running.delete(seen));
-      running.add(seen);
+      // A held answer is on its way only once it is let go.
+      if (hold) void hold.then(() => track(reply));
+      else track(reply);
       return reply;
     };
     const calls = api(name, fetch);
@@ -275,8 +310,10 @@ describe("the time to confirm an edit, on Hum's clock", () => {
         sync: { kind: "synced", ago: "just-now" },
         mayBeEmpty: true,
       },
-      "agent-proposals/WorkOrderProposals.tsx",
-      "RecordProposals",
+      shipped
+        ? "../test/record-proposals-page.tsx"
+        : "agent-proposals/WorkOrderProposals.tsx",
+      shipped ? "RecordProposalsPage" : "RecordProposals",
       {
         ...stands,
         AccessibilityInfo: {
@@ -295,14 +332,14 @@ describe("the time to confirm an edit, on Hum's clock", () => {
     );
     const first = await calls.onRecord("work_order", made.order);
     assert.ok(first.kind === "ok");
-    const state = {
+    const state = withLost({
       views: first.value.proposals as AgentProposalView[],
       failed: false,
       reload: () => {},
       setViews: (update: (was: AgentProposalView[]) => AgentProposalView[]) => {
         state.views = update(state.views);
       },
-    };
+    });
     const proposals = {
       api: calls,
       online: true,
@@ -312,7 +349,9 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       undone: () => {},
     };
     paths.length = 0;
+    const record = { target: "work_order", id: made.order, version: 1 };
     const page = {
+      record,
       line,
       paths,
       spoken,
@@ -325,7 +364,7 @@ describe("the time to confirm an edit, on Hum's clock", () => {
             mounted
               .show(() => ({
                 proposals: { ...proposals },
-                state: { ...state },
+                ...(shipped ? record : { state: { ...state } }),
                 code: made.code,
                 timeZone: "UTC",
                 lists,
@@ -343,7 +382,7 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       drawn: null as unknown as Drawn,
       settle: async () => {
         await new Promise((done) => setImmediate(done));
-        while (!line.hold && running.size) {
+        while (running.size) {
           await Promise.all(running);
           await new Promise((done) => setImmediate(done));
         }
@@ -356,6 +395,7 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       /** A sync finished: the page's list is read again. */
       synced: async () => {
         proposals.offlineSince = (proposals.offlineSince ?? 0) + 1;
+        if (shipped) return;
         const read = await api(name).onRecord("work_order", made.order);
         assert.ok(read.kind === "ok");
         state.views = read.value.proposals;
@@ -530,6 +570,84 @@ describe("the time to confirm an edit, on Hum's clock", () => {
     has(shown, RAN_OUT);
     never(shown, /can’t tell/);
     assert.deepEqual(page.spoken, [RAN_OUT]);
+  });
+
+  it("asks once when a lost confirm and the deadline both want to know", async () => {
+    const made = await edit(5 * MINUTE);
+    const page = await phone(made, "Tess", true);
+    has(await page.show(), "[Confirm]");
+    page.line.drop = "before";
+    page.press("Confirm");
+    has(await page.show(), UNSURE(made.code));
+    page.online(false);
+    await page.show();
+    skew = 6 * MINUTE;
+    page.line.drop = null;
+    page.online(true);
+    await page.synced();
+    const shown = await page.show();
+    assert.equal(page.asked().length, 1, page.paths.join(" | "));
+    has(shown, "[Confirm]");
+    never(shown, /can’t tell/);
+    never(shown, NOTHING);
+    page.wake();
+    has(await page.show(), "[Confirm]");
+    assert.equal(page.asked().length, 1);
+    assert.equal(page.paths.filter((p) => p.endsWith("/confirm")).length, 1);
+  });
+
+  it("finds out who confirmed when a sync took the block before the answer was lost", async () => {
+    // A phone on Hum's time, a fast one, and a slow one.
+    for (const ahead of [0, 10, -20]) {
+      const made = await edit(5 * MINUTE);
+      skew = ahead * MINUTE;
+      humSkew = 0;
+      const page = await phone(made, "Tess", true);
+      await page.show();
+      page.paths.length = 0;
+      let arrive = () => {};
+      page.line.hold = new Promise((done) => {
+        arrive = done;
+      });
+      page.line.drop = "after";
+      page.press("Confirm");
+      await page.settle();
+      page.line.hold = null;
+      page.line.drop = null;
+      humSkew = 6 * MINUTE;
+      await finalizeDue();
+      assert.equal((await stored(made.id)).status, "confirmed");
+      await page.synced();
+      never(await page.show(), /^\[Confirm/);
+      arrive();
+      await page.show();
+      page.online(false);
+      has(await page.show(), UNSURE(made.code));
+      page.online(true);
+      await page.synced();
+      let shown = await page.show();
+      assert.equal(page.asked().length, 1, page.paths.join(" | "));
+      const by = (lines: string[]) =>
+        assert.ok(
+          lines.some((line) => line.startsWith("Tess Sample confirmed")),
+          lines.join(" | "),
+        );
+      by(shown);
+      never(shown, /can’t tell/);
+      never(shown, /^\[(Undo|Confirm|Reject)/);
+      // The next syncs' lists leave it out, and Hum is asked nothing more.
+      page.record.version += 1;
+      by(await page.show());
+      await page.synced();
+      shown = await page.show();
+      by(shown);
+      assert.equal(page.asked().length, 1);
+      assert.equal(page.paths.filter((p) => p.endsWith("/confirm")).length, 1);
+      assert.deepEqual(await bodies(made.comment), [
+        "Seal weeps",
+        "Seal weeps again",
+      ]);
+    }
   });
 
   it("claims nothing offline, and asks once back online", async () => {
