@@ -25,7 +25,12 @@ import {
 } from "./api.ts";
 import { webhookLogCopy as words } from "./copy.ts";
 import { DeliverySheet } from "./DeliverySheet.tsx";
-import { keepFocusAboveDock, shareHeadHeight } from "./dock-room.ts";
+import {
+  keepFocusAboveDock,
+  returnToDock,
+  shareHeadHeight,
+  watchDock,
+} from "./dock-room.ts";
 import {
   allSkipped,
   eventText,
@@ -121,11 +126,6 @@ function LogPage({
     );
     (row ?? heading.current)?.focus();
   }, [state.more]);
-  // Settling a send can take away the button that had focus.
-  useEffect(() => {
-    if (resend.kind !== "sending" && document.activeElement === document.body)
-      (dock.current ?? heading.current)?.focus({ preventScroll: true });
-  }, [resend.kind]);
 
   const view = webhookLogView(state, online);
   const filtered = isFiltered(state.filters);
@@ -139,6 +139,20 @@ function LogPage({
     if (docked && page.current && dock.current)
       return keepFocusAboveDock(page.current, dock.current);
   }, [docked]);
+  const watch = useRef<ReturnType<typeof watchDock> | null>(null);
+  useLayoutEffect(() => {
+    const watching = watchDock(() => dock.current);
+    watch.current = watching;
+    return watching.stop;
+  }, []);
+  // After each render: a send, or a lost connection, can switch off or take
+  // away the button that had focus.
+  useLayoutEffect(() => {
+    if (opened !== null || !watch.current?.inside()) return;
+    if (dock.current) returnToDock(dock.current);
+    else if (document.activeElement === document.body)
+      heading.current?.focus({ preventScroll: true });
+  });
   const reasonFor = (rows: readonly Row[]) =>
     waitReason({
       rows,

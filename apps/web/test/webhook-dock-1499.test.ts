@@ -3,8 +3,10 @@ import { afterEach, describe, it } from "node:test";
 import {
   dockStays,
   keepFocusAboveDock,
+  returnToDock,
   shareHeadHeight,
   underDock,
+  watchDock,
 } from "../src/webhooks/delivery/dock-room.ts";
 
 describe("webhook log dock", () => {
@@ -142,5 +144,140 @@ describe("keyboard focus and the webhook log dock", () => {
     assert.equal(room.get("--whlog-head-height"), "48px");
     stop?.();
     assert.equal(room.size, 0);
+  });
+});
+
+describe("a send from the webhook log dock that loses its button", () => {
+  const real = {
+    document: globalThis.document,
+    ResizeObserver: globalThis.ResizeObserver,
+  };
+  afterEach(() => void Object.assign(globalThis, real));
+
+  /** A dock with `Send again` and, once a reply is lost, `Try again`. */
+  function scene({ inFlow = false, height = 57 } = {}) {
+    const moves: string[] = [];
+    const heard = new Map<string, (event: { target: unknown }) => void>();
+    const page = { body: {}, activeElement: null as unknown };
+    const control = (name: string) => ({
+      disabled: false,
+      matches(what: string) {
+        return what === ":disabled" && this.disabled;
+      },
+      focus() {
+        page.activeElement = this;
+        moves.push(`focus ${name}`);
+      },
+      scrollIntoView: () => void moves.push(`show ${name}`),
+    });
+    const send = control("send");
+    const again = control("again");
+    const elsewhere = control("elsewhere");
+    const now = { settle: null as unknown, height, inFlow };
+    const dock = {
+      ...control("dock"),
+      get offsetHeight() {
+        return now.height;
+      },
+      contains: (what: unknown) =>
+        what === dock || what === send || what === again,
+      querySelector: () => now.settle,
+      classList: {
+        contains: () => now.inFlow,
+        toggle: (_: string, on: boolean) => {
+          now.inFlow = on;
+        },
+      },
+      getBoundingClientRect: () => ({ top: 0, bottom: 0 }),
+    };
+    let resized = () => {};
+    Object.assign(globalThis, {
+      document: Object.assign(page, {
+        addEventListener: (
+          kind: string,
+          run: (event: { target: unknown }) => void,
+        ) => heard.set(kind, run),
+        removeEventListener: (kind: string) => heard.delete(kind),
+      }),
+      ResizeObserver: class {
+        constructor(run: () => void) {
+          resized = run;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    });
+    const element = dock as unknown as HTMLElement;
+    return {
+      ...{ page, send, again, elsewhere, dock, element, now, moves, heard },
+      grow(to: number) {
+        now.height = to;
+        resized();
+      },
+    };
+  }
+
+  it("moves from the button the lost reply switched off to Try again", () => {
+    const { page, send, again, element, now, moves } = scene();
+    // Before the browser drops it, focus is still on the switched-off button.
+    page.activeElement = send;
+    send.disabled = true;
+    now.settle = again;
+    returnToDock(element);
+    assert.equal(page.activeElement, again);
+    assert.deepEqual(moves, ["focus again"], "a dock in view scrolls nothing");
+  });
+
+  it("waits on the dock while the retry is on its way, never on Send again", () => {
+    const { page, dock, again, element, now } = scene();
+    page.activeElement = page.body;
+    returnToDock(element);
+    assert.equal(page.activeElement, dock);
+    now.settle = again;
+    returnToDock(element);
+    assert.equal(page.activeElement, again, "lost once more");
+  });
+
+  it("leaves focus that still has a place", () => {
+    const { page, send, again, elsewhere, element, now, moves } = scene();
+    now.settle = again;
+    for (const at of [send, elsewhere]) {
+      page.activeElement = at;
+      returnToDock(element);
+      assert.equal(page.activeElement, at);
+    }
+    assert.deepEqual(moves, []);
+  });
+
+  it("takes the page along when a dock with focus stops sticking", () => {
+    const { page, again, elsewhere, element, moves, grow } = scene();
+    const list = {
+      clientHeight: 280,
+      contains: () => true,
+      style: { setProperty() {}, removeProperty() {} },
+    };
+    page.activeElement = again;
+    const stop = keepFocusAboveDock(list as unknown as HTMLElement, element);
+    assert.deepEqual(moves, []);
+    grow(211);
+    assert.deepEqual(moves, ["show dock", "show again"]);
+    page.activeElement = elsewhere;
+    grow(230);
+    assert.equal(moves.length, 2, "someone elsewhere isn't moved");
+    stop();
+  });
+
+  it("counts a person as in the dock until focus or a press goes elsewhere", () => {
+    const { send, elsewhere, element, heard } = scene();
+    const watch = watchDock(() => element);
+    assert.equal(watch.inside(), false);
+    for (const kind of ["focusin", "pointerdown"]) {
+      heard.get(kind)?.({ target: send });
+      assert.equal(watch.inside(), true);
+      heard.get(kind)?.({ target: elsewhere });
+      assert.equal(watch.inside(), false);
+    }
+    watch.stop();
+    assert.equal(heard.size, 0);
   });
 });

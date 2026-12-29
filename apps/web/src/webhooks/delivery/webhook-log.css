@@ -110,6 +110,10 @@
 .whlog-dock.is-in-flow {
   position: static;
 }
+/* Room for the focus ring of a control brought into view. */
+.whlog-dock button {
+  scroll-margin-block: var(--space-sm);
+}
 .whlog-chosen {
   display: flex;
   flex-wrap: wrap;
