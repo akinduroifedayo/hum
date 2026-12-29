@@ -6,6 +6,7 @@ import {
   countUnread,
   crewHomeView,
   currentSite,
+  type FirstWeekStep,
   flagsScope,
   humMarkTiles,
   type LabelRecord,
@@ -97,6 +98,19 @@ import { BacklogChangeSection } from "../backlog/BacklogChangeSection";
 import { BacklogScreen } from "../backlog/BacklogScreen";
 import type { BacklogChangeStore } from "../backlog/change-store.ts";
 import type { BacklogStore } from "../backlog/store.ts";
+import { FirstWeekCard } from "../first-week/FirstWeekCard";
+import { FirstWeekPage } from "../first-week/FirstWeekPage";
+import { WaitingCard } from "../first-week/FirstWeekWaiting";
+import { firstWeekView, waitingFor } from "../first-week/model.ts";
+import {
+  afterTab,
+  type FirstWeekPlace,
+  openStep,
+  type ReadyWork,
+} from "../first-week/place.ts";
+import { reportInFront } from "../first-week/report.ts";
+import { type FirstWeekStore, firstWeekSite } from "../first-week/store.ts";
+import { useFirstWeekState } from "../first-week/useFirstWeek.ts";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
 import { flagCopy } from "../flags/copy.ts";
 import {
@@ -131,6 +145,7 @@ import {
   type RoleSection,
   type RoleTodayInput,
   refreshNotedOn,
+  reviewFilled,
   roleTodayOf,
 } from "../home/role-today.ts";
 import { phoneHomeDestinations } from "../home/shortcuts.ts";
@@ -179,6 +194,7 @@ import { TransferNotice } from "../parts/TransferNotice.tsx";
 import { complianceCopy } from "../pm-compliance/copy.ts";
 import {
   PM_COMPLIANCE_START,
+  type PmComplianceRange,
   wholeSiteFilters,
 } from "../pm-compliance/model.ts";
 import {
@@ -1281,6 +1297,8 @@ export interface PhoneShellProps {
       })
     | null;
   purchaseOrder?: PhonePurchases;
+  /** The first Admin's six setup steps (#1517), and the address to import at. */
+  firstWeek?: { store: FirstWeekStore; server: string } | null;
   /** Parts catalogue, storerooms, bins and fit links (#1102, #1104). */
   parts?: {
     api: PartsApi;
@@ -1339,6 +1357,7 @@ function Frame({
   reportsOverview = null,
   parts = null,
   purchaseOrder,
+  firstWeek = null,
 }: PhoneShellProps) {
   const baseShell = useShell();
   const { scheme, platform, fontScale } = baseShell;
@@ -1424,6 +1443,8 @@ function Frame({
   const [complianceView, setComplianceView] =
     useState<PmComplianceViewSettings | null>(null);
   const [complianceFilters, setComplianceFilters] = useState(wholeSiteFilters);
+  const [complianceRange, setComplianceRange] =
+    useState<PmComplianceRange | null>(null);
   useComplianceStore(compliance);
   const [backlogSite, setBacklogSite] = useState<string | null>(null);
   useComplianceStore(backlog);
@@ -1451,6 +1472,10 @@ function Frame({
     home: PhoneHome;
     jobs: InsightJobsReader;
   } | null>(null);
+
+  const [firstWeekIn, setFirstWeekIn] = useState<FirstWeekPlace | null>(null);
+  const firstWeekState = useFirstWeekState(firstWeek?.store ?? null);
+  const [readyWork, setReadyWork] = useState<ReadyWork | null>(null);
 
   const site = currentSite(session);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
@@ -1593,6 +1618,7 @@ function Frame({
     setWorkOrderOpenIn(open ? { open, siteId: site.id } : null);
   useEffect(() => {
     setWorkOrderOpenIn((was) => (was && was.siteId !== site.id ? null : was));
+    setReadyWork((was) => (was?.siteId === site.id ? was : null));
   }, [site.id]);
   const pmTrail = pms && pmTrailIn?.siteId === site.id ? pmTrailIn.pms : [];
   const readsCompliance = compliance !== null;
@@ -1606,6 +1632,7 @@ function Frame({
   useEffect(() => {
     if (!complianceOpen) setComplianceView(null);
     if (!complianceOpen) setComplianceFilters(wholeSiteFilters);
+    if (!complianceOpen) setComplianceRange(null);
   }, [complianceOpen]);
   const readsBacklog = backlog !== null;
   const backlogOpen = readsBacklog && backlogSite === site.id;
@@ -1904,6 +1931,8 @@ function Frame({
         id === "home" ? (homeOffset(homeLeft, site.id)?.y ?? 0) : 0;
       if (id !== "home") setHomeLeft(null);
     }
+    setFirstWeekIn((was) => afterTab(was, id));
+    setReadyWork(null);
     setTab(id);
     setListScrolled(false);
     setLater(null);
@@ -1916,9 +1945,11 @@ function Frame({
   };
   // A tab opened from `More` or a link on Home goes back to it.
   const fromHome = backToHome(homeLeft, site.id, tab);
+  const leftPage =
+    firstWeekIn?.siteId === site.id && firstWeekIn.away ? firstWeekIn : null;
   useBack(
-    () => selectTab(fromHome ? "home" : "more"),
-    fromHome || layout.more.includes(tab),
+    () => selectTab(leftPage?.from ?? (fromHome ? "home" : "more")),
+    leftPage !== null || fromHome || layout.more.includes(tab),
   );
 
   const approvalPage =
@@ -2184,6 +2215,8 @@ function Frame({
     setBacklogSite(null);
     if (customOpen) reader?.leave();
     setCustomIn(null);
+    setFirstWeekIn(null);
+    setReadyWork(null);
     setScannedStockActive(false);
     parts?.onClearOpenPart();
     assets.show(null);
@@ -2745,6 +2778,7 @@ function Frame({
             }
           : null
       }
+      visit={tab === "work" ? readyWork : null}
       onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
       onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
     />
@@ -3036,6 +3070,100 @@ function Frame({
         ) : null}
       </SheetSection>
     ) : null;
+  const weekSite = firstWeekSite(firstWeekState, session);
+  const weekHere = weekSite?.id === site.id;
+  const weekView =
+    firstWeek && weekSite && firstWeekState
+      ? firstWeekView(firstWeekState, weekSite.time_zone, Date.now())
+      : null;
+  const weekWaiting =
+    weekSite && firstWeekState ? waitingFor(firstWeekState) : null;
+  const firstWeekOpen =
+    weekHere && firstWeekIn?.siteId === site.id && !firstWeekIn.away;
+  const openFirstWeek = () => {
+    if (!weekSite || (!weekHere && !onSiteChange(weekSite.code))) return;
+    setSheetOpen(false);
+    setFirstWeekIn({ siteId: weekSite.id, from: tab, away: false, step: null });
+  };
+  const openWeekStep = (step: FirstWeekStep) => {
+    const openTab = (id: TabId, open = () => selectTab(id)) => {
+      const offset = { x: 0, y: homeScroll.current };
+      open();
+      if (tab === "home" && reaches(layout, id))
+        setHomeLeft({ siteId: site.id, tab: id, offset, step });
+      if (firstWeekOpen)
+        setFirstWeekIn({ siteId: site.id, from: tab, away: true, step });
+    };
+    const back = firstWeekOpen ? t("mobile.firstWeek.title") : tabLabels[tab];
+    const state = firstWeekState?.list?.steps.find((at) => at.step === step);
+    if (!state) return;
+    openStep(state, {
+      addAsset: () => openTab("assets", () => runAdd("asset")),
+      printLabels: () => locations.labels?.print?.([]),
+      people: () => openScreen("people"),
+      pms: () =>
+        setPmTrailIn({
+          siteId: site.id,
+          pms: [{ pmId: null, order: null, back }],
+        }),
+      tab: (id) => openTab(id),
+      ready: () =>
+        openTab("work", () => {
+          selectTab("work");
+          setReadyWork({ siteId: site.id });
+        }),
+    });
+  };
+  const hideFirstWeek = (hidden: boolean) => {
+    firstWeek?.store.setHidden(hidden);
+    if (!hidden) return;
+    setLater({
+      text: t("mobile.firstWeek.hidden"),
+      ms: UNDO_MS,
+      action: {
+        label: t("mobile.firstWeek.undo"),
+        onPress: () => {
+          setLater(null);
+          firstWeek?.store.setHidden(false);
+        },
+      },
+    });
+  };
+  const retryFirstWeek = () => firstWeek?.store.refresh();
+  const firstWeekRow =
+    weekView || (weekWaiting && weekWaiting !== "offline") ? (
+      <SheetButton
+        label={t("mobile.firstWeek.title")}
+        detail={weekView?.count ?? undefined}
+        icon={moreIcon("check")}
+        onPress={openFirstWeek}
+      />
+    ) : null;
+  // Only once the page of all six isn't over it.
+  const fromStep =
+    !firstWeekOpen && homeLeft?.siteId === site.id && homeLeft.step != null;
+  /** Filled only where Home has no filled button before it (DESIGN.md, Home). */
+  const firstWeekCard = (homeFilled: boolean) =>
+    firstWeek && weekHere && weekView && firstWeekState?.onHome ? (
+      <FirstWeekCard
+        view={weekView}
+        server={firstWeek.server}
+        filled={!homeFilled}
+        arriving={fromStep}
+        onSeeAll={openFirstWeek}
+        onOpen={openWeekStep}
+        onHide={hideFirstWeek}
+        onRetry={retryFirstWeek}
+      />
+    ) : weekHere && weekWaiting && weekWaiting !== "offline" ? (
+      <WaitingCard
+        waiting={weekWaiting}
+        retrying={firstWeekState?.retrying ?? false}
+        onSeeAll={openFirstWeek}
+        onRetry={retryFirstWeek}
+      />
+    ) : null;
+  const existingWeek = firstWeekCard(reviewFilled(existingSections));
   const rootHidden = weekOpen || visibleMyRequests !== null;
   // Preserve the tab's scroll position under a pushed report or PM page.
   const showingSheet = sheetOpen && !screen;
@@ -3046,10 +3174,7 @@ function Frame({
     purchaseNotice.scope === orderScope;
   const transferApi = parts?.api.transferNotice;
   const showingTransfer = !!transferApi && transferNotice?.siteId === site.id;
-  const rootCovered =
-    rootHidden ||
-    reportOpen ||
-    insightJobs !== null ||
+  const overReports =
     pmTrail.length > 0 ||
     showingSheet ||
     choosingAction ||
@@ -3057,6 +3182,12 @@ function Frame({
     (!!flags && flagsOpen !== null) ||
     showingPurchase ||
     showingTransfer;
+  const rootCovered =
+    rootHidden ||
+    reportOpen ||
+    insightJobs !== null ||
+    firstWeekOpen ||
+    overReports;
   const feedVisible =
     tab === "inbox" &&
     !inboxPushed &&
@@ -3112,6 +3243,61 @@ function Frame({
     }
     if (tab !== "inbox" && upgrades.list) upgrades.store.close();
   });
+  const firstWeekStore = firstWeek?.store;
+  const overPage = pmTrail.length > 0 || workOrderOpen !== null || reportOpen;
+  const weekPlace =
+    screen || accessibilityHidden
+      ? null
+      : showingSheet
+        ? "sheet"
+        : firstWeekOpen
+          ? overPage
+            ? null
+            : "page"
+          : rootCovered
+            ? null
+            : tab === "home"
+              ? "today"
+              : tab === "more"
+                ? "more"
+                : null;
+  const homeInView = weekHere && weekPlace === "today";
+  useEffect(() => {
+    firstWeekStore?.inFront(weekPlace && { place: weekPlace, site: site.id });
+  }, [firstWeekStore, weekPlace, site.id]);
+  // A finished list stays up through this visit to Home, whatever covers it.
+  useEffect(() => {
+    if (homeInView) firstWeekStore?.homeShown(true);
+    else if (tab !== "home" || !weekHere) firstWeekStore?.homeShown(false);
+  }, [firstWeekStore, homeInView, tab, weekHere]);
+  const reportOpening = reportInFront({
+    page: customOpen
+      ? "custom"
+      : complianceOpen
+        ? "compliance"
+        : backlogOpen
+          ? "backlog"
+          : tab === "reports" && reportsOverview && !rootCovered
+            ? "overview"
+            : null,
+    covered:
+      overReports || !!screen || accessibilityHidden || ask?.place === "sheet",
+    gone: reportsOverview?.overview.gone() ?? false,
+    backlog: backlog?.read() ?? null,
+    compliance: compliance && {
+      store: compliance,
+      range: complianceRange,
+      filters: complianceFilters,
+    },
+    custom: reader?.state(),
+  });
+  const reportOpened = useRef(reportOpening);
+  reportOpened.current = reportOpening;
+  const reportKey = reportOpening?.key;
+  useEffect(() => {
+    if (reportKey && reportOpened.current)
+      firstWeekStore?.reportOpened(site.id, reportOpened.current.report);
+  }, [firstWeekStore, site.id, reportKey]);
   const inProposalList =
     tab === "inbox" &&
     inboxList === "agent_proposals" &&
@@ -3668,6 +3854,9 @@ function Frame({
               )}
               {/* Home draws its own title, and this under it (#821). */}
               {tab === "home" && !todaySource && !roleFrame ? myRequests : null}
+              {tab === "home" && !todaySource && !roleFrame && existingWeek ? (
+                <View style={styles.homePanels}>{existingWeek}</View>
+              ) : null}
               {roleToday && !todaySource && !roleFrame && phoneHome ? (
                 <View style={styles.homePanels}>
                   <RoleSections
@@ -3689,6 +3878,7 @@ function Frame({
                   timeZone={site.time_zone}
                   entry={myRequests}
                   edit={editHome(false)}
+                  firstWeek={firstWeekCard(reviewFilled(roleFrame.sections))}
                   panels={homePanels(roleFrame.sections)}
                   insight={homeInsight}
                   existing={workList}
@@ -3705,22 +3895,29 @@ function Frame({
                           plateFilled,
                         })
                       : null;
-                    return under && (under.sections.length > 0 || phoneHome) ? (
-                      <RoleSections
-                        key={under.key}
-                        sections={under.sections}
-                        timeZone={site.time_zone}
-                        existing={null}
-                        plate
-                        panels={homePanels(
-                          under.sections,
-                          editHome(true),
-                          true,
+                    return (
+                      <>
+                        {firstWeekCard(
+                          plateFilled || reviewFilled(under?.sections ?? []),
                         )}
-                        insight={homeInsight}
-                        {...roleActions}
-                      />
-                    ) : null;
+                        {under && (under.sections.length > 0 || phoneHome) ? (
+                          <RoleSections
+                            key={under.key}
+                            sections={under.sections}
+                            timeZone={site.time_zone}
+                            existing={null}
+                            plate
+                            panels={homePanels(
+                              under.sections,
+                              editHome(true),
+                              true,
+                            )}
+                            insight={homeInsight}
+                            {...roleActions}
+                          />
+                        ) : null}
+                      </>
+                    );
                   }}
                   contractIdle={
                     roleInput !== null && contractsIdlePlate(roleInput)
@@ -3756,6 +3953,7 @@ function Frame({
                       session={session}
                       typesCount={typesCount}
                       lead={moreRows}
+                      overSettings={firstWeekRow}
                       onSelectSite={onSiteChange}
                       onOpenScreen={openScreen}
                       onMessage={showMessage}
@@ -4039,6 +4237,29 @@ function Frame({
           onClose={() => setInsightIn(null)}
         />
       ) : null}
+      {firstWeek && firstWeekState && firstWeekOpen ? (
+        <FirstWeekPage
+          key={`first-week:${site.id}`}
+          view={weekView}
+          waiting={weekWaiting}
+          retrying={firstWeekState.retrying}
+          arriving={firstWeekIn.step}
+          hidden={firstWeekState.list?.hidden ?? false}
+          left={
+            firstWeekState.list?.completion_seen === true &&
+            !firstWeekState.onHome
+          }
+          server={firstWeek.server}
+          siteName={site.name}
+          backLabel={tabLabels[tab]}
+          covered={overPage}
+          onClose={() => setFirstWeekIn(null)}
+          onOpen={openWeekStep}
+          onSkip={firstWeek.store.skip}
+          onHide={hideFirstWeek}
+          onRetry={retryFirstWeek}
+        />
+      ) : null}
       {backlogView && backlogOpen ? (
         <BacklogScreen
           key={`backlog:${site.id}`}
@@ -4106,6 +4327,7 @@ function Frame({
           store={compliance}
           opening={complianceView}
           onFilters={setComplianceFilters}
+          onRange={setComplianceRange}
           views={
             reportsOverview
               ? {
@@ -4328,6 +4550,7 @@ function Frame({
         }}
         onOpenScreen={openScreen}
         typesCount={typesCount}
+        overSettings={firstWeekRow}
         onMessage={showMessage}
         onSignOut={onSignOut}
         footer={sheetFooter}

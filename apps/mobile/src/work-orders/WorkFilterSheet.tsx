@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/mobile";
-import { spokenText } from "@hum/session";
+import { spokenText, workOrderStatusLabels } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -223,6 +223,17 @@ export function WorkFilterSheet({
                         on={choice.unplanned}
                         onPress={() =>
                           onChange({ ...choice, unplanned: !choice.unplanned })
+                        }
+                      />
+                    ) : null}
+                    {list.offers.complete ? (
+                      <Choice
+                        role="checkbox"
+                        label={workOrderStatusLabels.complete}
+                        count={list.complete}
+                        on={choice.complete}
+                        onPress={() =>
+                          onChange({ ...choice, complete: !choice.complete })
                         }
                       />
                     ) : null}
