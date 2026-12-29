@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, it } from "node:test";
 import {
   NOTIFICATION_EVENTS,
+  type NotificationKind,
+  peopleOnly,
   type Role,
   roles,
   sampleSession,
@@ -164,6 +166,9 @@ function fakeHum(first: SiteWebhook[] = []) {
       return ok({ replayed: false });
     }
     if (method === "PUT") {
+      const asked = body.events as NotificationKind[];
+      if (asked.some((kind) => peopleOnly.has(kind)))
+        return no({ error: "invalid", field: "events", problem: "unknown" });
       if (done.get(intent) === settings(body))
         return ok({ webhook: found, replayed: true });
       if (body.version !== found.version)
@@ -1107,6 +1112,90 @@ describe("sending a test, pausing and resuming", () => {
     const [first, , last] = hum.writes();
     assert.equal(last?.body.version, 2);
     assert.notEqual(first?.body.intent, last?.body.intent);
+  });
+});
+
+// Saved before Hum refused the three notices only people get (Event rules 1).
+describe("changing one that still holds a notice only people get", () => {
+  const { id } = webhook();
+  const inert = [...peopleOnly];
+  const own = ["work_due", "asset_created", "approval_upgrade_summary"];
+  const mixed = webhook({ events: [...inert, ...own] });
+  const open = async (saved: SiteWebhook) => {
+    await openDesk([saved]);
+    desk.edit(id);
+  };
+  const saves = async () => {
+    await desk.save();
+    assert.equal(desk.get().sheet, null);
+    const [write, ...more] = hum.writes();
+    assert.equal(more.length, 0);
+    return write;
+  };
+
+  it("saves a new name, and loses nothing else it asks for", async () => {
+    await open(mixed);
+    assert.deepEqual(sheet().draft?.events, own);
+    desk.type({ name: "Board" });
+    const write = await saves();
+    assert.equal(write?.path, `/${id}`);
+    const { intent: _, ...sent } = write?.body ?? {};
+    assert.deepEqual(sent, {
+      name: "Board",
+      address: mixed.address,
+      account: { id: planner.id },
+      events: [...own].sort(),
+      version: 1,
+    });
+  });
+
+  it("saves events taken away, added or put in another order", async () => {
+    for (const [kind, on, left] of [
+      ["work_due", false, ["asset_created", "approval_upgrade_summary"]],
+      ["work_order_created", true, [...own, "work_order_created"]],
+      ["work_due", true, own],
+    ] as const) {
+      await open(mixed);
+      const events = pickEvents(sheet().draft?.events ?? [], [kind], on);
+      desk.type({ events, address: "https://board.example.test/new" });
+      assert.deepEqual((await saves())?.body.events, [...left].sort());
+    }
+  });
+
+  it("has nothing to save or lose until something is typed, and writes nothing on Cancel", async () => {
+    await open(mixed);
+    assert.equal(holdsWork(desk.get()), false);
+    desk.type({ name: "Board" });
+    assert.equal(holdsWork(desk.get()), true);
+    desk.close();
+    assert.equal(desk.get().sheet, null);
+    assert.equal(hum.writes().length, 0);
+    assert.deepEqual(desk.get().webhooks[0]?.events, mixed.events);
+  });
+
+  it("opens with nothing chosen when it holds only those, and takes any event or none", async () => {
+    const everyEvent = webhookEventGroups().flatMap(({ events }) =>
+      events.map(({ kind }) => kind),
+    );
+    for (const events of [[], ["work_due"], everyEvent]) {
+      await open(webhook({ events: inert }));
+      assert.deepEqual(sheet().draft?.events, []);
+      desk.type({ name: "Board", events });
+      assert.deepEqual((await saves())?.body.events, [...events].sort());
+    }
+  });
+
+  it("shows someone else's version without them", async () => {
+    await open(mixed);
+    desk.type({ name: "Mine" });
+    hum.webhooks.set(id, { ...mixed, version: 2, name: "Theirs" });
+    await desk.save();
+    assert.equal(sheet().note?.theirs, true);
+    await desk.showTheirs();
+    assert.deepEqual(sheet().draft?.events, own);
+    desk.type({ name: "Agreed" });
+    await desk.save();
+    assert.equal(hum.webhooks.get(id)?.name, "Agreed");
   });
 });
 
