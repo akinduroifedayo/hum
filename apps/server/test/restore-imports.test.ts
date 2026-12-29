@@ -25,7 +25,7 @@ import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { objectOf } from "./answers.ts";
-import { asked, disclosureAt } from "./import-ai-harness.ts";
+import { asked, csv, disclosureAt } from "./import-ai-harness.ts";
 import { wideSheet } from "./import-runner.ts";
 import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import {
@@ -1234,12 +1234,16 @@ test("a restored answer naming PMs is neither shown nor recorded as a decision, 
   const files = await Promise.all(
     planFile.files.map(({ file, file_name }) => asked({ file, file_name })),
   );
-  const ask = async (api: Awaited<ReturnType<typeof importsAt>>, id: string) =>
+  const ask = async (
+    api: Awaited<ReturnType<typeof importsAt>>,
+    id: string,
+    about = files,
+  ) =>
     objectOf(
       await api.call(`/api/sites/${site}/imports/proposals`, {
         id,
         disclosure,
-        files,
+        files: about,
       }),
     );
   const from = await importsAt(
@@ -1264,6 +1268,37 @@ test("a restored answer naming PMs is neither shown nor recorded as a decision, 
       [first.id, kept],
     ),
   );
+  // One whose split names a PM, in a column that no longer tells the kinds apart.
+  const mixed = csv(
+    "mixed.csv",
+    "Group,Type,Name,Unit\r\nNorth,Location,Bay 7,\r\nSouth,Part,Coil seal,each\r\n",
+  );
+  const mixedFiles = [await asked(mixed)];
+  const whole = await ask(from, randomUUID(), mixedFiles);
+  assert.equal(whole.outcome, "proposals", JSON.stringify(whole));
+  const divided = randomUUID();
+  await withActor(source.app, admin, ({ client }) =>
+    client.query(
+      `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
+       SELECT $2, site_id, jsonb_set(jsonb_set(files, '{0,sheets,0,kinds,values}', '["location", "pm"]'),
+           '{0,sheets,0,split}', $3::jsonb),
+         request_digest, profile_id, profile_label, sent_digest
+       FROM import_proposal_set WHERE id = $1`,
+      [
+        whole.id,
+        divided,
+        JSON.stringify({
+          column: "f1s1c1",
+          choices: [
+            { value: "location", kind: "location" },
+            { value: "pm", kind: "pm" },
+          ],
+        }),
+      ],
+    ),
+  );
+  const asks = sent.length;
+  assert.equal(asks, 2);
   const zip = await exported(source.app, admin, join(dir, "kept.zip"));
   const h = await load(t, zip, admin);
   const row = async (pool: Db["app"]) =>
@@ -1283,7 +1318,7 @@ test("a restored answer naming PMs is neither shown nor recorded as a decision, 
     seen.map(({ sheets }) => sheets[0]?.kinds.group),
     ["needs_a_look", "needs_a_look", "cant_place"],
   );
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, asks);
 
   const made = await back.send(planFile, { proposals: kept });
   const decisions = async () =>
@@ -1307,7 +1342,57 @@ test("a restored answer naming PMs is neither shown nor recorded as a decision, 
   ]);
   await back.undo(made.id);
   assert.deepEqual(await decisions(), known);
-  assert.equal(sent.length, 1);
+
+  const split = {
+    column: 1,
+    choices: [
+      { value: "Location", kind: "location" },
+      { value: "Part", kind: "part" },
+    ],
+  };
+  const parted = await ask(back, divided, mixedFiles);
+  assert.deepEqual(parted, await ask(from, divided, mixedFiles));
+  const [shown] = parted.files as { sheets: { split: object }[] }[];
+  assert.deepEqual(shown?.sheets[0]?.split, {
+    group: "needs_a_look",
+    ...split,
+    blank: 0,
+    reason: "kind_words",
+  });
+  await back.send(
+    {
+      files: [
+        {
+          ...mixed,
+          sources: [
+            {
+              sheet: null,
+              header_row: 1,
+              split,
+              mappings: [
+                {
+                  kind: "location",
+                  columns: [null, null, "name", null],
+                  identify: null,
+                },
+                {
+                  kind: "part",
+                  columns: [null, null, "name", "stock_unit"],
+                  identify: null,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    { proposals: divided },
+  );
+  assert.deepEqual(await decisions(), [
+    ...known,
+    "Import proposal accepted · Row split: File 1, sheet 1, column 2 · location: Locations · part: Parts",
+  ]);
+  assert.equal(sent.length, asks);
 });
 
 test("unnumbered stock imported beside meters and PMs comes back row by row, with its PMs off (#1484)", async (t) => {

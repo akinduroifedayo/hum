@@ -5,8 +5,10 @@ import {
   type ImportMapping,
   type ImportSplit,
   type ImportSystemHint,
+  type ImportTable,
   type ImportValueField,
   importKinds,
+  importTable,
   isImportAiKind,
   type KindChoice,
   nameContains,
@@ -21,6 +23,7 @@ import {
   sheetId,
 } from "./import-ai-input.ts";
 import { closedValue, kindValue, MASK } from "./import-ai-outputs.ts";
+import { type ImportKindColumn, kindColumn } from "./import-ai-sources.ts";
 import { canMean, equipmentWords } from "./import-ai-terms.ts";
 import type { ChosenSheet, ReadSet } from "./import-sources.ts";
 
@@ -44,6 +47,8 @@ export interface StoredSheet {
   /** Null when it couldn't place them, or a person had confirmed them. */
   kinds: StoredProposal<ImportAiKind> | null;
   split: StoredSplit | null;
+  /** Hum found `split` in the sheet by the rule of `kindColumn`. An older answer doesn't say. */
+  split_found?: true;
   /** Every column sent, by Hum's words for its heading. `fields` is null when it couldn't place it. */
   columns: {
     id: string;
@@ -89,6 +94,16 @@ export interface StoredFile {
  */
 export const isProposable = (kinds: readonly string[]): boolean =>
   kinds.every(isImportAiKind);
+
+/**
+ * The split a kept answer proposes: the kind column as the sheet's own rows
+ * have it now, never the one stored, which other rules may have found. The
+ * screen and the audit both take it from here.
+ */
+export const proposedSplit = (
+  { split }: Pick<StoredSheet, "split">,
+  table: ImportTable,
+): ImportKindColumn | null => split && kindColumn(table);
 
 type Decided = "accepted" | "edited" | "rejected";
 
@@ -148,7 +163,7 @@ const wordOr = (text: string) => {
 
 /** What became of what a column's words were said to mean, for the fields it fills. */
 function valueDecisions(
-  { id, heading, values = [] }: StoredSheet["columns"][number],
+  { heading, values = [] }: StoredSheet["columns"][number],
   index: number,
   chosen: ChosenSheet,
 ): ImportDecision[] {
@@ -309,9 +324,27 @@ function rowsOf(chosen: ChosenSheet, kinds: readonly string[]): number {
     .reduce((sum, [, rows]) => sum + rows.length, 0);
 }
 
+/** The split a person was shown. Without the sheet's rows, only what Hum noted can tell. */
+function shownSplit(
+  sheet: StoredSheet,
+  table: ImportTable | null,
+): StoredSplit | null {
+  if (table) {
+    const found = proposedSplit(sheet, table);
+    return found && splitWords(sheet.id, found);
+  }
+  return sheet.split_found &&
+    sheet.split &&
+    isProposable(sheet.split.choices.map(({ kind }) => kind))
+    ? sheet.split
+    : null;
+}
+
+/** `table` is the sheet as the files have it, chosen or not. Null when its file is left out. */
 function sheetDecisions(
   sheet: StoredSheet,
   chosen: ChosenSheet | undefined,
+  table: ImportTable | null,
   types: readonly StoredType[],
   starters: ReadonlyMap<string, string>,
 ): ImportDecision[] {
@@ -336,27 +369,25 @@ function sheetDecisions(
       decide(sorted(sheet.kinds.values), kinds.length ? sorted(kinds) : null),
       chosen && kinds.length ? rowsOf(chosen, kinds) : rows,
     );
-  if (sheet.split && isProposable(sheet.split.choices.map((c) => c.kind)))
+  const split = shownSplit(sheet, table);
+  if (split)
     add(
       "split",
-      decide(
-        sheet.split,
-        chosen?.split ? splitWords(sheet.id, chosen.split) : null,
-      ),
+      decide(split, chosen?.split ? splitWords(sheet.id, chosen.split) : null),
       rows,
     );
   for (const column of sheet.columns) {
     const { id, heading, fields } = column;
     const index = indexIn(id);
     // Hum no longer shows an older answer's proposal here, so nobody decided on it.
-    const cells = chosen?.rows.map((row) => row.cells[index] ?? "") ?? [];
+    const cells = table?.rows.map((row) => row.cells[index] ?? "") ?? [];
     if (isProcedureColumn(heading, cells)) continue;
     if (chosen && isShownColumn(heading, cells))
       decisions.push(...valueDecisions(column, index, chosen));
     if (!fields) continue;
-    // With the sheet left out there are no cells to check, only what Hum noted.
+    // With the file left out there are no cells to check, only what Hum noted.
     if (
-      chosen
+      table
         ? !isFormal(fields.values, formalFields(cells))
         : fields.formal !== true ||
           !isProposable(fields.values.map((word) => word.replace(/\..*/, "")))
@@ -400,7 +431,7 @@ function sheetDecisions(
  */
 export function importDecisions(
   files: readonly StoredFile[],
-  { hashes, chosen }: Pick<ReadSet, "hashes" | "chosen">,
+  { hashes, chosen, unchosen }: Pick<ReadSet, "hashes" | "chosen" | "unchosen">,
   types: readonly StoredType[] = [],
   /** The number of each asset type Hum still ships as it is, by its id. */
   starters: ReadonlyMap<string, string> = new Map(),
@@ -413,12 +444,10 @@ export function importDecisions(
     if (file === -1) return null;
     taken.set(upload, file);
   }
-  const bySheet = new Map(
-    chosen.map((sheet) => [
-      sheetId(taken.get(sheet.upload) ?? -1, sheet.position),
-      sheet,
-    ]),
-  );
+  const idOf = ({ upload, position }: { upload: number; position: number }) =>
+    sheetId(taken.get(upload) ?? -1, position);
+  const bySheet = new Map(chosen.map((sheet) => [idOf(sheet), sheet]));
+  const leftOut = new Map(unchosen.map((sheet) => [idOf(sheet), sheet.source]));
   const asked = files.flatMap(({ sheets }) => sheets);
   if (
     asked.some(({ id, header_row }) => {
@@ -427,7 +456,17 @@ export function importDecisions(
     })
   )
     return null;
-  return asked.flatMap((sheet) =>
-    sheetDecisions(sheet, bySheet.get(sheet.id), types, starters),
-  );
+  return asked.flatMap((sheet) => {
+    const picked = bySheet.get(sheet.id);
+    const source = leftOut.get(sheet.id);
+    const read =
+      picked ?? (source && importTable(source.rows, sheet.header_row));
+    return sheetDecisions(
+      sheet,
+      picked,
+      read && !("problem" in read) ? read : null,
+      types,
+      starters,
+    );
+  });
 }

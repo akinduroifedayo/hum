@@ -13,7 +13,7 @@ import {
 } from "@hum/session";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import type { StoredFile, StoredSheet } from "../src/import-decisions.ts";
-import { asked, csv, startImportAi } from "./import-ai-harness.ts";
+import { asked, csv, startImportAi, workbook } from "./import-ai-harness.ts";
 import { takingSuggestions } from "./import-answers.ts";
 
 // #1484 beside #1486: a person can import meters and PMs, and the AI is asked
@@ -513,4 +513,255 @@ describe("meters and PMs beside import proposals (#1484, #1486)", () => {
       assert.deepEqual(await trail(), []);
       assert.equal(t.requests.length, 1);
     });
+
+  /** Types in one column, a place that isn't a kind word in the next. */
+  const moved = csv(
+    "moved.csv",
+    "Group,Type,Name,Unit\r\nNorth,Location,Bay 7,\r\nSouth,Part,Coil seal,each\r\nSouth,Parts,Fan belt,each\r\n",
+  );
+  const sorts = {
+    column: 1,
+    choices: [
+      { value: "Location", kind: "location" },
+      { value: "Part", kind: "part" },
+      { value: "Parts", kind: "part" },
+    ],
+  };
+  const bays: ImportMapping = {
+    kind: "location",
+    columns: [null, null, "name", null],
+    identify: null,
+  };
+  const spares: ImportMapping = {
+    kind: "part",
+    columns: [null, null, "name", "stock_unit"],
+    identify: null,
+  };
+  const isNow =
+    "File 1, sheet 1, column 2 · location: Locations · part: Parts · parts: Parts";
+  const noSplit = ["rejected · Row split", isNow, "Not used"];
+  /** A split as another Hum found it, in a column this Hum doesn't take it from. */
+  const stale =
+    (...kinds: string[]) =>
+    (sheet: StoredSheet) => {
+      sheet.kinds = kindsOf(...kinds);
+      sheet.split = {
+        column: "f1s1c1",
+        choices: kinds.map((kind) => ({ value: kind, kind })),
+      } as unknown as StoredSheet["split"];
+      delete sheet.split_found;
+    };
+  const both = [proposal("f1s1", "location", "part")];
+  const shownSplit = (body: { files: { sheets: ImportProposalSheet[] }[] }) => {
+    const split = body.files[0]?.sheets[0]?.split;
+    return split && { column: split.column, choices: split.choices };
+  };
+  const partsLeftOut = {
+    ...sorts,
+    choices: sorts.choices.map((c) =>
+      c.value === "Parts" ? { ...c, kind: "left_out" } : c,
+    ),
+  };
+  const byGroup = {
+    column: 0,
+    choices: [
+      { value: "North", kind: "location" },
+      { value: "South", kind: "part" },
+    ],
+  };
+  const answers: [string, object, unknown[]][] = [
+    [
+      "taken as shown",
+      source([bays, spares], { split: sorts }),
+      ["accepted · Row split", null, isNow],
+    ],
+    [
+      "changed",
+      source([bays, spares], { split: partsLeftOut }),
+      [
+        "edited · Row split",
+        isNow,
+        isNow.replace("parts: Parts", "parts: Left out"),
+      ],
+    ],
+    [
+      "made from another column",
+      source([bays, spares], { split: byGroup }),
+      ["edited · Row split", isNow, "File 1, sheet 1, column 1"],
+    ],
+    ["not used", source([spares]), noSplit],
+  ];
+  for (const kinds of [
+    ["location", "pm"],
+    ["location", "part"],
+  ])
+    for (const [name, how, expected] of answers)
+      it(`records a kept split of ${kinds.join(" and ")} as the file now shows it, ${name}`, async () => {
+        t.reply({ proposals: both });
+        const files = [await asked(moved)];
+        const { body } = await t.ask(site, files);
+        assert.deepEqual(shownSplit(body), sorts);
+        const id = await legacy(body.proposals, stale(...kinds));
+        const kept = await stored(id);
+        const again = await t.ask(site, files, id);
+        assert.deepEqual(shownSplit(again.body), sorts);
+        await send([{ ...moved, sources: [how] }], { proposals: id });
+        const splits = (await trail()).filter((row) =>
+          String((row as unknown[])[0]).endsWith("Row split"),
+        );
+        assert.deepEqual(splits, [expected]);
+        // Asked again after the import, it is the same answer, and nothing is sent.
+        assert.deepEqual((await t.ask(site, files, id)).body, again.body);
+        assert.deepEqual(await stored(id), kept);
+        assert.equal(t.requests.length, 1);
+        const { rows } = await t.h.pool.query(
+          `SELECT
+             (SELECT count(*)::int FROM location
+              WHERE site_id = $1 AND name = 'Bay 7') AS bays,
+             (SELECT count(*)::int FROM part WHERE organisation_id =
+                (SELECT organisation_id FROM site WHERE id = $1)
+              AND name = 'Coil seal') AS seals`,
+          [site],
+        );
+        assert.equal(rows[0].bays, name === "not used" ? 0 : 1);
+        assert.ok(rows[0].seals > 0);
+      });
+
+  it("records no kept split where the file now has no such column, or several", async () => {
+    for (const text of [
+      "Type,Name\r\nBay,Bay 7\r\nSpare,Bay 8\r\n",
+      "Type,Name,Kind\r\nLocation,Bay 7,Location\r\nPart,Bay 8,Part\r\n",
+    ]) {
+      site = await t.newSite();
+      const upload = csv("two.csv", text);
+      t.reply({ proposals: both });
+      const files = [await asked(upload)];
+      const { body } = await t.ask(site, files);
+      const id = await legacy(body.proposals, stale("location", "part"));
+      const again = await t.ask(site, files, id);
+      assert.equal(shownSplit(again.body), null);
+      const width = text.split("\r\n")[0]?.split(",").length ?? 0;
+      const columns = Array.from({ length: width }, (_, i) =>
+        i === 1 ? "name" : null,
+      ) as ImportMapping["columns"];
+      await send(
+        [
+          {
+            ...upload,
+            sources: [source([{ kind: "location", columns, identify: null }])],
+          },
+        ],
+        { proposals: id },
+      );
+      assert.deepEqual(await trail(), [
+        ["edited · Kind of record", "Locations, Parts", "Locations"],
+      ]);
+    }
+  });
+
+  it("reads a kept split under the heading row it was asked about, and refuses another", async () => {
+    const titled = csv(
+      "titled.csv",
+      `Stock list,,,\r\n${Buffer.from(moved.file, "base64").toString()}`,
+    );
+    t.reply({ proposals: both });
+    const files = [await asked(titled, { header_row: 2 })];
+    const { body } = await t.ask(site, files);
+    const id = await legacy(body.proposals, stale("location", "pm"));
+    assert.deepEqual(shownSplit((await t.ask(site, files, id)).body), sorts);
+    const how = source([bays, spares], { split: sorts, header_row: 2 });
+    const other = await legacy(id, (sheet) => {
+      sheet.header_row = 1;
+    });
+    const seen = takingSuggestions((body) => post("/preview", body));
+    const send_ = { files: [{ ...titled, sources: [how] }] };
+    const preview = await seen.preview(send_);
+    const refused = await post("", {
+      ...seen.sent(send_),
+      id: randomUUID(),
+      digest: parseImportPreview(preview.body).digest,
+      proposals: other,
+    });
+    assert.deepEqual(
+      [refused.status, refused.body.error],
+      [409, "proposals_mismatch"],
+    );
+    assert.deepEqual(await trail(), []);
+    await send(send_.files, { proposals: id });
+    assert.deepEqual(await trail(), [["accepted · Row split", null, isNow]]);
+  });
+
+  it("rejects the split it showed of a sheet left out, and none of a file left out that it can't check", async () => {
+    const yard = csv("yard.csv", "Name\r\nYard 3\r\n");
+    const only = source([
+      { kind: "location", columns: ["name"], identify: null },
+    ]);
+    const rows = Buffer.from(moved.file, "base64")
+      .toString()
+      .trim()
+      .split("\r\n")
+      .map((row) => row.split(","));
+    const book = workbook("book.xlsx", [
+      ["Mixed", rows],
+      ["Yard", [["Name"], ["Yard 3"]]],
+    ]);
+    const kindToo = [
+      "rejected · Kind of record",
+      "Locations, Parts",
+      "Not used",
+    ];
+    const cases: [
+      string,
+      ImportUpload[],
+      object[],
+      ((sheet: StoredSheet) => void) | null,
+      unknown[],
+    ][] = [
+      [
+        "a sheet",
+        [book],
+        [{ ...book, sources: [{ ...only, sheet: "Yard" }] }],
+        stale("location", "pm"),
+        [noSplit],
+      ],
+      [
+        "a file, as Hum found it",
+        [moved, yard],
+        [{ ...yard, sources: [only] }],
+        null,
+        [kindToo, noSplit],
+      ],
+      [
+        "a file, with an older answer",
+        [moved, yard],
+        [{ ...yard, sources: [only] }],
+        stale("location", "part"),
+        [kindToo],
+      ],
+      [
+        "a file, naming PMs",
+        [moved, yard],
+        [{ ...yard, sources: [only] }],
+        stale("location", "pm"),
+        [],
+      ],
+    ];
+    for (const [name, uploads, how, change, expected] of cases) {
+      site = await t.newSite();
+      t.reply({ proposals: both });
+      const files = await Promise.all(uploads.map((upload) => asked(upload)));
+      const { body } = await t.ask(site, files);
+      const id = change
+        ? await legacy(body.proposals, change)
+        : (body.proposals as string);
+      assert.deepEqual(
+        shownSplit((await t.ask(site, files, id)).body),
+        sorts,
+        name,
+      );
+      await send(how, { proposals: id });
+      assert.deepEqual(await trail(), expected, name);
+      assert.equal(t.requests.length, 1);
+    }
+  });
 });
