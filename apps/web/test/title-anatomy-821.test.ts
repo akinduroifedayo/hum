@@ -87,6 +87,19 @@ describe("the asset's head: title, then one line under it (#821, #1354)", () => 
 });
 
 describe("work order and request title facts (#821)", () => {
+  it("keeps the whole work order title in the record at every width", () => {
+    const rules = cssRules(read("work-orders.css")).filter(({ selectors }) =>
+      selectors.includes(".nq-record-title .wo-title"),
+    );
+    assert.ok(rules.length);
+    for (const { declarations } of rules) {
+      for (const [property, value] of declarations) {
+        if (property.endsWith("line-clamp")) assert.equal(value, "none");
+        if (property === "overflow") assert.equal(value, "visible");
+      }
+    }
+  });
+
   it("shows the work order's title, then its ID, status, priority and finish on one line", () => {
     const panels = read("work-orders/RecordPanels.tsx");
     const start = panels.indexOf('<div className="nq-record-title">');

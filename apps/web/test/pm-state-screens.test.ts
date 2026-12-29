@@ -273,6 +273,14 @@ describe("stale list", () => {
 });
 
 describe("PM list", () => {
+  it("limits asset PM reads to the lists so Back refreshes a retired PM", () => {
+    const hook = readFileSync(new URL("pms/usePms.ts", src), "utf8");
+    assert.match(
+      hook,
+      /const pmRows = usePmRead\(\s*siteId,\s*enabled && onList,\s*online,\s*loadList,/,
+    );
+  });
+
   it("shows the state, what the state leaves out, and the way to the stale list", () => {
     const html = page({
       screen: "list",

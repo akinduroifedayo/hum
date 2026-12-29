@@ -258,7 +258,14 @@ export function usePms({
     [siteId, pmId],
   );
   const loadShare = useCallback(() => api.tolerance(siteId), [siteId]);
-  const pmRows = usePmRead(siteId, enabled, online, loadList, onSignedOut);
+  // Re-entering either list rechecks asset changes made outside the PM page.
+  const pmRows = usePmRead(
+    siteId,
+    enabled && onList,
+    online,
+    loadList,
+    onSignedOut,
+  );
   const routes = usePmRead(siteId, enabled, online, loadRoutes, onSignedOut);
   const { reload: reloadPms } = pmRows;
   const { reload: reloadRoutes } = routes;
