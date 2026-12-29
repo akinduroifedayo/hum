@@ -324,7 +324,15 @@ export function ValueQuestion({
         <Answers
           confirm={words.confirmValues(matching.kind, count)}
           ready={ready && online}
-          onEdit={looking ? () => setEditing(true) : undefined}
+          onEdit={
+            looking
+              ? () => {
+                  // Edit goes away once pressed, so the focus moves off it first.
+                  title.current?.focus({ preventScroll: true });
+                  setEditing(true);
+                }
+              : undefined
+          }
           onReject={proposal.onReject}
         />
       ) : (

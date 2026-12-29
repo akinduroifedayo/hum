@@ -141,13 +141,13 @@
   list-style: none;
 }
 .import-rule {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: var(--space-sm);
 }
-.import-rule > :not(.site-form-close) {
-  flex: 1;
-  min-width: 0;
+.import-rules .import-rule {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
 }
 .import-table.import-names th:nth-child(2) {
   width: 44%;

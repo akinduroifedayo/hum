@@ -268,7 +268,7 @@ test("imports are history, record events stay quiet and the receiving install ow
     import_batch_row:
       "id site_id batch_id position kind origins rows source_id name result reason parent location record_id cells sync_seq sync_txid created_at created_by",
     import_proposal_set:
-      "id site_id files request_digest profile_id profile_label sent_digest sync_seq sync_txid created_at created_by",
+      "id site_id files types request_digest profile_id profile_label sent_digest sync_seq sync_txid created_at created_by",
     import_proposal_decision:
       "id site_id set_id batch_id target about heading proposed used decision row_count sync_seq sync_txid created_at created_by",
     approval_rule:

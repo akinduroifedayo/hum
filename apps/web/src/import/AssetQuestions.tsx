@@ -120,7 +120,14 @@ function QuestionForm({
       <Answers
         confirm={confirm}
         ready={ready}
-        onEdit={onEdit}
+        onEdit={
+          onEdit &&
+          (() => {
+            // Edit goes away once pressed, so the focus moves off it first.
+            heading.current?.focus({ preventScroll: true });
+            onEdit();
+          })
+        }
         onReject={onReject}
       />
     </form>
