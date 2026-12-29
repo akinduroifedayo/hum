@@ -6232,6 +6232,7 @@ Nothing else is in the list. What a rule never does isn’t shown greyed out. Ab
 - **Matched again.** While that work order is open, further matches raise nothing. They are a line under that one: `Matched again at 97 °C, today 11:20`, the newest first. After three, `Show all 9`. The count and the newest line are read out together.
 - **A suggested purchase request** carries the rule’s name where its reason stands, and waits for its approver as usual.
 - **A webhook that couldn’t be called:** `Line board wasn’t called: it is paused.`
+- **A webhook call still unconfirmed when automatic retries stopped.** The rule’s run, Activity, audit trail and CSV say `Hum couldn’t confirm the call to Line board before automatic retries stopped.` People who can’t see the name read `Hum couldn’t confirm a webhook call before automatic retries stopped.` A late answer appears in the webhook delivery log. The rule’s history keeps what Hum knew when retries stopped.
 
 **Describing a rule.** `Describe a rule` opens the same page with one box on top: `Say what should happen, in your own words.` and `Draft it`. The draft fills the three groups. Every filled field has the *AI field* look, the preview runs at once, and nothing is saved. The foot then has `Confirm draft`, filled, and `Reject`. Changing a field first is the edit. A confirmed draft is saved off, like any new rule. The audit trail records it as accepted, edited or rejected. Once saved, the rule runs without AI, and nothing on it is marked AI.
 

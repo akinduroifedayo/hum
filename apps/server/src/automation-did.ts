@@ -54,7 +54,7 @@ const NOT_CALLED = {
   no_secret: "server.automationRules.notCalled.noSecret",
   secret_unavailable: "server.automationRules.notCalled.secretUnavailable",
   changed: "server.automationRules.notCalled.changed",
-  unconfirmed: "server.automationRules.callNotRetried",
+  unconfirmed: "server.automationRules.callUnconfirmedAtStop",
   restore: "server.automationRules.callNotRetried",
 } as const satisfies Record<RuleCallSkip, string>;
 
@@ -68,7 +68,9 @@ function notCalledText({ webhook, skipped }: Did, names: DidNames): string {
   const name = names?.[String(webhook)];
   const why = ruleCallSkips.find((reason) => reason === skipped);
   if (name && why) return t(NOT_CALLED[why], { name });
-  return why === "restore" || why === "unconfirmed"
+  if (why === "unconfirmed")
+    return t("server.automationRules.callUnconfirmedAtStop.unnamed");
+  return why === "restore"
     ? t("server.automationRules.callNotRetried.unnamed")
     : t("server.automationRules.notCalled.unnamed");
 }

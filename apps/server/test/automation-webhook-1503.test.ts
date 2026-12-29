@@ -427,9 +427,10 @@ test("a call stopped after the rule ran and before it was sent corrects the run,
 
 async function loseAutomaticAnswer(t: TestContext, hook: string) {
   const received: string[] = [];
+  let status = 204;
   const receiver = createServer((request, response) => {
     received.push(request.url ?? "");
-    response.writeHead(204).end();
+    response.writeHead(status).end();
   });
   receiver.listen(0, "127.0.0.1");
   t.after(() => {
@@ -438,6 +439,13 @@ async function loseAutomaticAnswer(t: TestContext, hook: string) {
   await once(receiver, "listening");
   const address = receiver.address();
   assert.ok(address && typeof address !== "string");
+  const post = async (id: string, answer: number) => {
+    status = answer;
+    const response = await fetch(`http://127.0.0.1:${address.port}/${id}`, {
+      method: "POST",
+    });
+    return response.status;
+  };
   const pool = new pg.Pool({ ...h.appPool.options });
   t.after(async () => {
     if (!pool.ending) await pool.end();
@@ -446,13 +454,10 @@ async function loseAutomaticAnswer(t: TestContext, hook: string) {
     queue({
       pool,
       send: async ({ headers }) => {
-        const response = await fetch(
-          `http://127.0.0.1:${address.port}/${headers["webhook-id"]}`,
-          { method: "POST" },
-        );
+        const accepted = await post(headers["webhook-id"], 204);
         // Lose the worker before it can persist the receiver's answer.
         await pool.end();
-        return { outcome: "accepted", status: response.status };
+        return { outcome: "accepted", status: accepted };
       },
     }),
   );
@@ -462,7 +467,7 @@ async function loseAutomaticAnswer(t: TestContext, hook: string) {
   assert.deepEqual(received, [`/${delivery.id}`]);
   assert.equal(delivery.attempts, 0);
   ahead += 2 * minute;
-  return delivery.id;
+  return { deliveryId: delivery.id, post, received };
 }
 
 async function loseDispatch(t: TestContext, hook: string) {
@@ -472,6 +477,11 @@ async function loseDispatch(t: TestContext, hook: string) {
   assert.deepEqual(await drain(), []);
   assert.equal((await log(hook))[0]?.attempts, 0);
 }
+
+const namedSnapshot =
+  "Hum couldn’t confirm the call to Line board before automatic retries stopped.";
+const unnamedSnapshot =
+  "Hum couldn’t confirm a webhook call before automatic retries stopped.";
 
 test("a pause after a lost dispatch leaves the call unconfirmed, even with no recorded try", async (t) => {
   const at = await plant();
@@ -499,15 +509,151 @@ test("a pause after a lost dispatch leaves the call unconfirmed, even with no re
     if ("error" in page) assert.fail(page.error);
     return page.entries[0]?.action;
   };
-  assert.equal(
-    await action(planner),
-    "Hum couldn’t confirm the call to Line board. Hum won’t retry it automatically.",
-  );
-  assert.equal(
-    await action(technician),
-    "Hum couldn’t confirm a webhook call. Hum won’t retry it automatically.",
-  );
+  assert.equal(await action(planner), namedSnapshot);
+  assert.equal(await action(technician), unnamedSnapshot);
 });
+
+for (const late of ["accepted", "refused"] as const) {
+  test(`a late ${late} result stays in the delivery log without changing either rule’s history`, async (t) => {
+    const at = await plant();
+    const { site } = at;
+    const hook = await hooks.add(site, "Line board");
+    const target = await hooks.setup.deliveryTarget(hook);
+    assert.ok("accountId" in target);
+    const names = ["First call", "Second call"];
+    const ids = [];
+    for (const name of names)
+      ids.push(await steps.addOn(planner, site, calling(hook, { name })));
+    const { event, order } = await raise(at);
+    await steps.deliver([event]);
+    const { deliveryId, post, received } = await loseAutomaticAnswer(t, hook);
+    await drainWebhooks(
+      queue({
+        send: async ({ headers }) => ({
+          outcome: "not_accepted",
+          status: await post(headers["webhook-id"], 503),
+        }),
+      }),
+      { deliveryId, siteId: site, personId: h.admin },
+    );
+
+    // Pause and resume after dispatch. Hold finish's row lock until another
+    // worker has expired the lease and written the two corrections.
+    const blocker = await h.pool.connect();
+    const history = async () =>
+      (
+        await h.pool.query(
+          `SELECT a.id,a.after_value FROM audit_entry a
+           JOIN automation_rule_run r ON r.id=a.record_id
+           WHERE a.table_name='automation_rule_run' AND r.site_id=$1 ORDER BY a.id`,
+          [site],
+        )
+      ).rows;
+    const jobs = await startWebhooks(
+      queue({
+        send: async ({ headers }) => {
+          const result =
+            late === "accepted"
+              ? {
+                  outcome: "accepted" as const,
+                  status: await post(headers["webhook-id"], 204),
+                }
+              : { outcome: "refused" as const, reason: "too_large" as const };
+          await stop(hook, "paused");
+          await stop(hook, null);
+          await blocker.query("BEGIN");
+          await blocker.query("SELECT FROM webhook WHERE id=$1 FOR UPDATE", [
+            hook,
+          ]);
+          return result;
+        },
+      }),
+    );
+    let corrected: Awaited<ReturnType<typeof history>>;
+    try {
+      await held();
+      ahead += 2 * minute;
+      assert.deepEqual(await drain(), []);
+      assert.deepEqual(
+        await didAt(site),
+        ids.map(() => called(hook, "unconfirmed")),
+      );
+      corrected = await history();
+      assert.equal(
+        corrected.length,
+        6,
+        "created, ran and corrected once per rule",
+      );
+    } finally {
+      await blocker.query("ROLLBACK");
+      blocker.release();
+      await Promise.all(jobs);
+    }
+    assert.deepEqual(await drain(), []);
+    assert.deepEqual(await history(), corrected);
+    assert.deepEqual(
+      received,
+      Array(late === "accepted" ? 3 : 2).fill(`/${deliveryId}`),
+    );
+    const detail = await hooks.setup.delivery(h.admin, site, deliveryId);
+    assert.ok("tries" in detail);
+    assert.equal(
+      detail.delivery.result,
+      late === "accepted" ? "accepted" : "skipped",
+    );
+    assert.equal(detail.delivery.outcome, late);
+    assert.equal(detail.delivery.next_try, null);
+    assert.deepEqual(
+      detail.tries.map((x) => [x.manual, x.outcome, x.status, x.refusal]),
+      [
+        [true, "not_accepted", 503, null],
+        [
+          false,
+          late,
+          late === "accepted" ? 204 : null,
+          late === "refused" ? "too_large" : null,
+        ],
+      ],
+    );
+    const audit = createAuditService({ pool: h.appPool });
+    for (const [reader, sentence] of [
+      [planner, namedSnapshot],
+      [target.accountId, unnamedSnapshot],
+    ] as const) {
+      for (const id of ids) {
+        const page = await rules.runs(reader, site, id, null);
+        assert.ok("runs" in page);
+        assert.deepEqual(
+          page.runs.map((run) => run.did),
+          [sentence],
+        );
+      }
+    }
+    const activity = { table: "work_order", record: order } as const;
+    for (const [reader, filter, sentence] of [
+      [h.admin, {}, namedSnapshot],
+      [planner, activity, namedSnapshot],
+      [target.accountId, activity, unnamedSnapshot],
+    ] as const) {
+      const page = await audit.page(reader, site, {
+        ...filter,
+        source: "Automation rule",
+      });
+      if ("error" in page) assert.fail(page.error);
+      assert.equal(page.entries.length, 4);
+      assert.deepEqual(
+        page.entries
+          .filter((e) => e.action === sentence)
+          .map((e) => e.actorName)
+          .sort(),
+        names,
+      );
+    }
+    const csv = await audit.startExport(h.admin, site, {});
+    assert.ok("csv" in csv);
+    assert.equal(csv.csv.split(namedSnapshot).length - 1, 2);
+  });
+}
 
 for (const [status, pauseFirst, joinAfter] of [
   [503, false, false],
@@ -523,7 +669,7 @@ for (const [status, pauseFirst, joinAfter] of [
     await steps.addOn(planner, at.site, calling(hook));
     const { event } = await raise(at);
     if (!joinAfter) await steps.deliver([event]);
-    const deliveryId = await loseAutomaticAnswer(t, hook);
+    const { deliveryId } = await loseAutomaticAnswer(t, hook);
     if (pauseFirst) {
       await stop(hook, "paused");
       await stop(hook, null);
@@ -574,7 +720,7 @@ test("a recorded automatic try between manual answers keeps the queued action", 
   const hook = await hooks.add(at.site);
   await steps.addOn(planner, at.site, calling(hook));
   await steps.deliver([(await raise(at)).event]);
-  const deliveryId = await loseAutomaticAnswer(t, hook);
+  const { deliveryId } = await loseAutomaticAnswer(t, hook);
   const resend = { deliveryId, siteId: at.site, personId: h.admin };
   const failed = queue({
     send: async () => ({ outcome: "not_accepted", status: 503 }),
