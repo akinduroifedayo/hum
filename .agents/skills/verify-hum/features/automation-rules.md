@@ -8,7 +8,7 @@ Add a rule and switch it on, pause and resume it, read why Hum paused one, open 
 
 ## How to get to it (user POV)
 
-Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. Priya, who has no other settings, lands on it directly. On a narrow window, `Manage` is in the `More` menu and then beside `Asset types`, or beside `Labour and cost` for a Manager. The phone has no page for it yet (#1518): it shows the notices.
+Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. Priya, who has no other settings, lands on it directly. On a narrow window, `Manage` is in the `More` menu and then beside `Asset types`, or beside `Labour and cost` for a Manager. Phones (Planner, Manager and Admin): open the site sheet → `Automation rules`. It lists every rule with its state, and a rule’s page has `Pause` or `Resume`. Rules are built, edited, first switched on and removed on the web only.
 
 ## Driving it with the browser and native controls
 
@@ -40,6 +40,7 @@ For [visual review](../references/visual-review.md). Start the launcher from a c
 | Something it names is gone | Priya | `Night cover`: Crew C was archived |
 | Long names | Priya, Dana | The second rule has a name of 100 characters, and Dana a notice from it |
 | Rule notices | Dana, on web, iPhone and Android | `Notifications` has six: three work orders, an asset, a location and a PM. Each opens its record |
+| Rules on a phone | Priya, on iPhone and Android | The same rules, order and states as the web. One Hum can’t read keeps its place and opens nothing. A rule off or restored has no button. With no signal the list says `As it was at` and the button can’t be pressed |
 | Pause notices | Ada (two), Priya (one), on web, iPhone and Android | Web opens the rule. A phone marks the notice read and opens nothing |
 | No permission | Dana | `Manage` has no `Automation rules` |
 | After a restore | Ada, then Priya | Last, because it can’t be undone: run the step below, then reload. It gives Hum a new identity and brings back no package, so `Full export` has no list of what is left. Ada has `Review and switch on`; Priya reads `An Admin can switch it on.` Phones download the site again |
