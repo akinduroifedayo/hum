@@ -281,7 +281,8 @@ function parentsDecision(
   if (index !== mapping.identify && mapping.columns[index] !== "name")
     return [];
   const rows = rowsFor(chosen, "asset");
-  const cells = rows.map((row) => row.cells[index] ?? "");
+  // The screen goes by the whole sheet, so a row of another kind can hide the column.
+  const cells = chosen.rows.map((row) => row.cells[index] ?? "");
   if (!isShownColumn(column.heading, cells)) return [];
   const found = parentsShown(
     { rows },

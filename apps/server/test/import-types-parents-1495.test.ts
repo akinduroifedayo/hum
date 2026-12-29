@@ -13,6 +13,7 @@ import {
   parseImportUndo,
 } from "@hum/session";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
+import { importDecisions } from "../src/import-decisions.ts";
 import { readClosedBody } from "./import-ai-closed-set.ts";
 import { asked, csv, startImportAi } from "./import-ai-harness.ts";
 import { takingSuggestions } from "./import-answers.ts";
@@ -554,4 +555,58 @@ describe("asset types, hierarchy and values in an import (#1495)", () => {
     }
     assert.ok(importFields.asset.includes("name"));
   });
+});
+
+it("records no hierarchy from a kept answer once another kind's row hides its column (#1495)", () => {
+  const decidedWith = (id: string) => {
+    const rows = [
+      ["Asset", "PMP-204", "Brindow pump"],
+      ["Asset", "PMP-204-MTR", "Brindow drive"],
+      ["Location", id, "Zorbel bay"],
+    ].map((cells, i) => ({ row: i + 2, cells }));
+    const columns: Column[] = [null, null, "name"];
+    return importDecisions(
+      [
+        {
+          sha256: "a",
+          system: null,
+          sheets: [
+            {
+              id: "f1s1",
+              header_row: 1,
+              rows: 3,
+              kinds: null,
+              split: null,
+              parents: { column: "f1s1c2", reason: "It fits." },
+              columns: [{ id: "f1s1c2", heading: "id", fields: null }],
+            },
+          ],
+        },
+      ],
+      {
+        hashes: ["a"],
+        chosen: [
+          {
+            upload: 0,
+            position: 0,
+            header_row: 1,
+            headers: ["Type", "ID", "Name"],
+            rows,
+            split: null,
+            groups: new Map([
+              ["asset", rows.slice(0, 2)],
+              ["location", rows.slice(2)],
+            ]),
+            mappings: [
+              mapping("asset", 1, columns, { parents: { column: 1 } }),
+              mapping("location", 1, columns),
+            ],
+          },
+        ],
+        unchosen: [],
+      },
+    )?.map(({ about, decision }) => [about, decision]);
+  };
+  assert.deepEqual(decidedWith("LOC-1"), [["parents", "accepted"]]);
+  assert.deepEqual(decidedWith("Remove power and lock out"), []);
 });
