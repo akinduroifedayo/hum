@@ -7,6 +7,7 @@ import {
   type ImportSystemHint,
   type ImportValueField,
   importKinds,
+  isImportAiKind,
   type KindChoice,
   nameContains,
   parentsShown,
@@ -81,6 +82,13 @@ export interface StoredFile {
   system: ImportSystemHint | null;
   sheets: StoredSheet[];
 }
+
+/**
+ * Whether the AI may name every one of these kinds here. An answer another Hum
+ * stored may name more. A proposal that does is never shown, so nobody decided on it.
+ */
+export const isProposable = (kinds: readonly string[]): boolean =>
+  kinds.every(isImportAiKind);
 
 type Decided = "accepted" | "edited" | "rejected";
 
@@ -322,13 +330,13 @@ function sheetDecisions(
       ...outcome,
       row_count,
     });
-  if (sheet.kinds)
+  if (sheet.kinds && isProposable(sheet.kinds.values))
     add(
       "kinds",
       decide(sorted(sheet.kinds.values), kinds.length ? sorted(kinds) : null),
       chosen && kinds.length ? rowsOf(chosen, kinds) : rows,
     );
-  if (sheet.split)
+  if (sheet.split && isProposable(sheet.split.choices.map((c) => c.kind)))
     add(
       "split",
       decide(
@@ -350,7 +358,8 @@ function sheetDecisions(
     if (
       chosen
         ? !isFormal(fields.values, formalFields(cells))
-        : fields.formal !== true
+        : fields.formal !== true ||
+          !isProposable(fields.values.map((word) => word.replace(/\..*/, "")))
     )
       continue;
     const used = sorted(
