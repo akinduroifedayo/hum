@@ -611,7 +611,7 @@ describe("source IDs (#1482)", () => {
     assert.deepEqual(plan.places, []);
   });
 
-  it("keeps a known part's own values, says what differs and never its stock, cost or bin", () => {
+  it("refreshes only mapped part details, never stock, cost or bin", () => {
     const site: PartSite = {
       ...ONE_BIN,
       parts: [
@@ -633,7 +633,8 @@ describe("source IDs (#1482)", () => {
     );
     assert.deepEqual(plan.outcomes.map(why), [
       {
-        code: "differs",
+        code: "refreshed",
+        revived: false,
         differences: [
           { field: "name", hum: "Coil seal", file: "Coil ring" },
           { field: "manufacturer", hum: "Example Seals", file: null },
@@ -642,7 +643,7 @@ describe("source IDs (#1482)", () => {
       },
       "no_change",
     ]);
-    assert.equal(plan.outcomes[0]?.result, "skipped");
+    assert.equal(plan.outcomes[0]?.result, "refreshed");
     assert.deepEqual([plan.parts, plan.places, plan.no_unit], [[], [], 0]);
   });
 

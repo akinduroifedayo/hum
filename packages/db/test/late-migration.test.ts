@@ -118,6 +118,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    "0225_import_part_refresh.sql",
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -134,6 +135,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    "0225_import_part_refresh.sql",
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -157,6 +159,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    "0225_import_part_refresh.sql",
   ],
 };
 
