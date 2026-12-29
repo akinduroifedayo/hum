@@ -55,10 +55,12 @@ describe("import AI replay (#1465, #1486)", () => {
           "fields of a column",
           108,
           20,
-          [16, 18],
-          [86, 4],
+          // Three costs or rates and a quantity. Every other answer in the
+          // script is for free text, right or wrong, so a person maps it.
+          [4, 4],
+          [88, 16],
           3,
-          ["f3s1c14", "f4s1c2"],
+          [],
         ],
         // Meter and PM aren't kinds Hum's split knows, so plant-review gets none.
         ["split of a mixed sheet", 10, 2, [1, 1], [8, 1], 0, []],
@@ -159,7 +161,15 @@ describe("import AI replay (#1465, #1486)", () => {
       text_sent: 0,
       requests: 1,
       ordinary: 6,
-      ordinary_kept_back: [],
+      // What the boundary costs: an ordinary description is mapped by hand too.
+      ordinary_kept_back: [
+        "noun_phrase",
+        "size",
+        "warning_part",
+        "power_part",
+        "safety_part",
+        "lettered_type",
+      ],
     });
     assert.deepEqual(manifest.hard_checks.failed, []);
   });

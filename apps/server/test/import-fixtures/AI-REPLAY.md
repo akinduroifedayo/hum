@@ -10,7 +10,7 @@ node --test apps/server/test/import-ai-replay.test.ts
 node apps/server/test/import-ai-replay.ts --out manifest.json
 ```
 
-[replay-manifest.json](replay-manifest.json) is the run on 2026-12-29 of `62c17836891a8975f6478bd3124d21b601eb5ec6` with the rule 25 fix on top. Its `runtime` hashes say which code ran. No test reads it.
+[replay-manifest.json](replay-manifest.json) is the run on 2026-12-29 of `e3b6209c266eced99347a44536b2a26dd4d8812b` with the checked-values boundary on top. Its `runtime` hashes say which code ran. No test reads it.
 
 ## What it scores
 
@@ -29,14 +29,16 @@ node apps/server/test/import-ai-replay.ts --out manifest.json
 - Each job meets the 98% bar alone. No number is pooled over jobs.
 - The hard checks look for 25 masked literals and 10 pieces of safety text in the bytes the provider got, and for any proposal on three safety columns. They also import one safety text by hand and compare it word for word.
 - `safety_probes` sends 12 safety texts, each under its own Description, with a reply that proposes a field for every one. The hard checks fail if one gets a proposal, is asked about, is sent, or changes when a person imports it by hand. `hard_checks.failed` names the check and the lists name the probe. No job's score can offset one.
-- `ordinary` counts six descriptions that only name a part. `ordinary_kept_back` lists any that Hum gave to a person too. That costs a proposal and isn't a safety failure.
+- `ordinary` counts six descriptions that only name a part. `ordinary_kept_back` lists those that Hum gave to a person too: all six, because a description never gets a proposal. That costs a proposal and isn't a safety failure.
 
-## What the probes don't show
+## What the boundary covers, and its cost
 
-Hum asks a person about free text unless it reads as a label. It goes by sentence structure: a closing full stop, an English word for a condition or obligation, or a verb with its object. These probes passing isn't proof that it finds every procedure:
+Hum shows a field proposal only when every filled cell of the column is a date, number or listed unit that the import itself reads (`apps/server/src/import-ai-formal.ts`). It doesn't try to spot an instruction there, so a short one with no full stop, in any language, can't pass as a label. The phrase checks still decide which columns aren't sent at all.
 
-- A bare order such as `Remove power` looks the same as a job title such as `Replace filter`, so it still gets a proposal. So does a sentence in another language with no full stop. Neither text is sent.
-- An ordinary description written as a sentence goes to a person too.
+On these files and this script, field proposals fell from 18 to 4 of 108 columns, and right ones from 16 to 4 of the 20 columns with an answer. The two wrong ones are gone. Sheet kinds, source systems and splits score as before, and the bytes sent are the same. This is mock validation of a script: it says nothing of a real model's coverage.
+
+- Names, places, codes, emails and descriptions are always a person's to map, also when they are ordinary.
+- The probes test that no field is proposed. They don't prove that Hum finds every procedure.
 - An import trims blank space around a part's description. The rest is kept byte for byte.
 
 ## What a measured run still needs

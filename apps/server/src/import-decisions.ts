@@ -7,6 +7,7 @@ import {
   importKinds,
   type KindChoice,
 } from "@hum/session";
+import { formalFields, isFormal } from "./import-ai-formal.ts";
 import { columnId, isProcedureColumn, sheetId } from "./import-ai-input.ts";
 import { kindValue } from "./import-ai-outputs.ts";
 import type { ChosenSheet, ReadSet } from "./import-sources.ts";
@@ -35,7 +36,12 @@ export interface StoredSheet {
   columns: {
     id: string;
     heading: string;
-    fields: StoredProposal<ImportFieldWord> | null;
+    fields:
+      | (StoredProposal<ImportFieldWord> & {
+          /** Hum checked it against the column's cells. An older answer doesn't say. */
+          formal?: true;
+        })
+      | null;
   }[];
 }
 
@@ -138,6 +144,13 @@ function sheetDecisions(
     // Hum no longer shows an older answer's proposal here, so nobody decided on it.
     const cells = chosen?.rows.map((row) => row.cells[index] ?? "") ?? [];
     if (isProcedureColumn(heading, cells)) continue;
+    // With the sheet left out there are no cells to check, only what Hum noted.
+    if (
+      chosen
+        ? !isFormal(fields.values, formalFields(cells))
+        : fields.formal !== true
+    )
+      continue;
     const used = sorted(
       chosen?.mappings.flatMap(({ kind, columns }) =>
         columns[index] ? [`${kind}.${columns[index]}`] : [],

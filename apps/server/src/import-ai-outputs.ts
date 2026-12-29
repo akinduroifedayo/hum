@@ -100,6 +100,19 @@ for (const sends of ["values", "samples", "text", "heading"] as const) {
 // "No" alone is an answer or an order, not a number.
 for (const record of RECORDS) HEADINGS.set(`${record} no`, "samples");
 
+const UNITS = new Set(
+  phrases(
+    // i18n-ignore: units matched in a customer's file, never shown
+    `each, pcs, piece, pieces, unit, units, box, boxes, pair, pairs, kit, kits,
+    hour, hours, hr, hrs, minute, minutes, min, second, seconds, sec, day, days,
+    week, weeks, month, months, year, years, cycle, cycles, km, kilometers,
+    kilometres, mi, mm, cm, metre, metres, inch, inches, ft, feet, kg, lb, lbs,
+    gallon, gallons, litre, litres, liter, liters, psi, bar, kpa, mpa, rpm, hz,
+    kw, kwh, amps, volts, celsius, fahrenheit, percent, ton, tons, tonne,
+    tonnes`,
+  ),
+);
+
 const VALUES = new Set([
   ...phrases(
     // i18n-ignore: statuses matched in a customer's file, never shown
@@ -132,16 +145,7 @@ const VALUES = new Set([
     yearly, annual, annually, hourly, monday, tuesday, wednesday, thursday,
     friday, saturday, sunday`,
   ),
-  ...phrases(
-    // i18n-ignore: units matched in a customer's file, never shown
-    `each, pcs, piece, pieces, unit, units, box, boxes, pair, pairs, kit, kits,
-    hour, hours, hr, hrs, minute, minutes, min, second, seconds, sec, day, days,
-    week, weeks, month, months, year, years, cycle, cycles, km, kilometers,
-    kilometres, mi, mm, cm, metre, metres, inch, inches, ft, feet, kg, lb, lbs,
-    gallon, gallons, litre, litres, liter, liters, psi, bar, kpa, mpa, rpm, hz,
-    kw, kwh, amps, volts, celsius, fahrenheit, percent, ton, tons, tonne,
-    tonnes`,
-  ),
+  ...UNITS,
 ]);
 
 /** The kinds an import holds or will hold (Import rules 1 to 8 and 19). */
@@ -208,6 +212,10 @@ export function closedValue(cell: string): string {
   if (plain(cell).trim() === "") return "";
   return spellings(cell).find((spelling) => VALUES.has(spelling)) ?? MASK;
 }
+
+/** Whether the cell is a listed unit as it stands, whatever its case. */
+export const isListedUnit = (cell: string): boolean =>
+  UNITS.has(cell.toLowerCase());
 
 /** The listed word this cell is and the kind of record it means, or null. */
 export function kindValue(

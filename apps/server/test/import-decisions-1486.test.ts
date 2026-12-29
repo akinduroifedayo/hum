@@ -21,6 +21,7 @@ interface Source {
   header_row: number;
   mappings: ImportMapping[];
   split?: ImportSplit;
+  people?: { confirmed: boolean; merges: [] };
 }
 type Mapped = ImportUpload & { sources: Source[] };
 
@@ -47,48 +48,62 @@ const mapped = (
 
 const mixed = csv(
   "Vexa plant.csv",
-  `Type,Name,Location,Make,Serial Number,Safety Notes
+  `Type,Name,Unit,Cost,Quantity,Safety Notes
 Location,Coil Bay,,,,
 Location,Resin Annex,,,,
-Asset,Coil pump,Coil Bay,Glintkiln,S-1,Lock out first
-Equipment,Quench fan,Resin Annex,Glintkiln,S-2,
-Asset,Tumbler,Coil Bay,Glintkiln,S-3,`,
+Part,Coil seal,each,2.50,8,Lock out first
+Parts,Fan belt,each,4,6,
+Part,Tumbler gasket,box,0.75,9,`,
 );
 const mixedReply = {
   proposals: [
-    proposal("f1s1", "location", "asset"),
-    proposal("f1s1c2", "location.name", "asset.name"),
-    proposal("f1s1c3", "asset.location"),
-    proposal("f1s1c4", "asset.model"),
-    proposal("f1s1c5", "asset.serial_number"),
+    proposal("f1s1", "location", "part"),
+    // Hum shows nobody this one, so no import decides on it.
+    proposal("f1s1c2", "location.name", "part.name"),
+    proposal("f1s1c3", "part.stock_unit"),
+    proposal("f1s1c4", "part.quantity"),
+    proposal("f1s1c5", "part.unit_cost"),
   ],
 };
 const split: ImportSplit = {
   column: 0,
   choices: [
     { value: "Location", kind: "location" },
-    { value: "Asset", kind: "asset" },
-    { value: "Equipment", kind: "asset" },
+    { value: "Part", kind: "part" },
+    { value: "Parts", kind: "part" },
   ],
 };
 const places = mapping("location", 1, null, "name", null, null, null, null);
-const machines = (...rest: Column[]) =>
-  mapping("asset", 1, null, "name", ...rest);
-const settled = mapped(
-  mixed,
-  [places, machines("location", "make", null, null)],
-  { split },
+const stock = mapping(
+  "part",
+  1,
+  null,
+  "name",
+  "stock_unit",
+  "unit_cost",
+  null,
+  null,
 );
+const settled = mapped(mixed, [places, stock], { split });
 
 const rooms = csv("rooms.csv", "Name,Area\nCoil Bay,North\nResin Annex,South");
-const roomReply = {
+const roomReply = { proposals: [proposal("f1s1", "location")] };
+const roomsAsIs = mapped(rooms, [mapping("location", 0, "name", null)]);
+
+const seals = csv(
+  "seals.csv",
+  "Name,Unit,Cost\nCoil seal,each,2.50\nFan belt,each,4",
+);
+const sealReply = {
   proposals: [
-    proposal("f1s1", "location"),
-    proposal("f1s1c1", "location.name"),
-    proposal("f1s1c2", "location.parent"),
+    proposal("f1s1", "part"),
+    proposal("f1s1c2", "part.stock_unit"),
+    proposal("f1s1c3", "part.unit_cost"),
   ],
 };
-const roomsAsIs = mapped(rooms, [mapping("location", 0, "name", null)]);
+const sealsAs = (...columns: Column[]) =>
+  mapped(seals, [mapping("part", 0, "name", ...columns)]);
+const sealsAsIs = sealsAs("stock_unit", null);
 
 describe("what an import made of its proposals (#1486)", () => {
   let t: Awaited<ReturnType<typeof startImportAi>>;
@@ -178,7 +193,7 @@ describe("what an import made of its proposals (#1486)", () => {
     const { proposals, files } = await propose(mixedReply, mixed);
     assert.equal(files[0]?.sheets[0]?.split?.column, 0);
     const batch = await made([settled], proposals);
-    const both = ["asset", "location"];
+    const both = ["location", "part"];
     assert.deepEqual(await decided(batch), [
       ["f1s1", "kinds", null, "accepted", both, 5],
       [
@@ -189,24 +204,16 @@ describe("what an import made of its proposals (#1486)", () => {
         {
           column: "f1s1c1",
           choices: [
-            { kind: "asset", value: "asset" },
-            { kind: "asset", value: "equipment" },
             { kind: "location", value: "location" },
+            { kind: "part", value: "part" },
+            { kind: "part", value: "parts" },
           ],
         },
         5,
       ],
-      [
-        "f1s1c2",
-        "field",
-        "name",
-        "accepted",
-        ["asset.name", "location.name"],
-        5,
-      ],
-      ["f1s1c3", "field", "location", "accepted", ["asset.location"], 3],
-      ["f1s1c4", "field", "make", "edited", ["asset.make"], 3],
-      ["f1s1c5", "field", "serial number", "rejected", null, 3],
+      ["f1s1c3", "field", "unit", "accepted", ["part.stock_unit"], 3],
+      ["f1s1c4", "field", "cost", "edited", ["part.unit_cost"], 3],
+      ["f1s1c5", "field", "quantity", "rejected", null, 3],
     ]);
     const [first] = await rowsOf(batch);
     assert.deepEqual(
@@ -224,7 +231,7 @@ describe("what an import made of its proposals (#1486)", () => {
           split: {
             ...split,
             choices: split.choices.map((c) =>
-              c.kind === "asset" ? { ...c, kind: "left_out" } : c,
+              c.kind === "part" ? { ...c, kind: "left_out" } : c,
             ),
           },
         }),
@@ -235,41 +242,46 @@ describe("what an import made of its proposals (#1486)", () => {
       (await decided(batch)).map(([target, about, , decision, used, rows]) => [
         `${target} ${about}`,
         decision,
-        about === "split" ? used.choices[0].kind : used,
+        about === "split" ? used.choices[1].kind : used,
         rows,
       ]),
       [
         ["f1s1 kinds", "edited", ["location"], 2],
         ["f1s1 split", "edited", "left_out", 5],
-        ["f1s1c2 field", "edited", ["location.name"], 2],
         ["f1s1c3 field", "rejected", null, 5],
         ["f1s1c4 field", "rejected", null, 5],
         ["f1s1c5 field", "rejected", null, 5],
       ],
     );
 
-    // A row that holds an asset beside its location is read once for each.
+    // A row that holds a part beside a person is read once for each.
     site = await t.newSite();
     const pairs = csv(
       "pairs.csv",
-      "Name,Location\nCoil pump,Coil Bay\nQuench fan,Resin Annex",
+      "Name,Person,Cost\nCoil seal,Ilva Thornquist,2.50\nFan belt,Orrin Vask,4",
     );
     const two = await propose(
       {
         proposals: [
-          proposal("f1s1", "location", "asset"),
-          proposal("f1s1c1", "asset.name"),
-          proposal("f1s1c2", "location.name", "asset.location"),
+          proposal("f1s1", "part", "person"),
+          proposal("f1s1c3", "part.unit_cost", "person.rate"),
         ],
       },
       pairs,
     );
     const pair = await made(
       [
-        mapped(pairs, [
-          mapping("location", 1, null, "name"),
-          mapping("asset", 0, "name", "location"),
-        ]),
+        mapped(
+          pairs,
+          [
+            {
+              ...mapping("part", 0, "name", null, "unit_cost"),
+              stock_unit: "each",
+            },
+            mapping("person", null, null, "name", "rate"),
+          ],
+          { people: { confirmed: true, merges: [] } },
+        ),
       ],
       two.proposals,
     );
@@ -281,29 +293,21 @@ describe("what an import made of its proposals (#1486)", () => {
       ]),
       [
         ["f1s1", "accepted", 2],
-        ["f1s1c1", "accepted", 2],
-        ["f1s1c2", "accepted", 2],
+        ["f1s1c3", "accepted", 2],
       ],
     );
-    const kinds = await t.h.pool.query(
-      `SELECT (SELECT count(*)::int FROM asset WHERE site_id = $1) AS assets,
-              (SELECT count(*)::int FROM location WHERE site_id = $1) AS places`,
-      [site],
-    );
-    assert.deepEqual(kinds.rows, [{ assets: 2, places: 2 }]);
 
     site = await t.newSite();
     const book = workbook("book.xlsx", [
       ["Vexa rooms", [["Name"], ["Coil Bay"]]],
-      ["Vexa list", [["Name"], ["x"], ["y"], ["z"]]],
+      ["Vexa list", [["Cost"], ["1"], ["2"], ["3"]]],
     ]);
     const sheets = await propose(
       {
         proposals: [
           proposal("f1s1", "location"),
-          proposal("f1s1c1", "location.name"),
-          proposal("f1s2", "asset"),
-          proposal("f1s2c1", "asset.name"),
+          proposal("f1s2", "part"),
+          proposal("f1s2c1", "part.unit_cost"),
         ],
       },
       book,
@@ -326,7 +330,6 @@ describe("what an import made of its proposals (#1486)", () => {
       ]),
       [
         ["f1s1", "accepted", 1],
-        ["f1s1c1", "accepted", 1],
         ["f1s2", "rejected", 3],
         ["f1s2c1", "rejected", 3],
       ],
@@ -334,8 +337,68 @@ describe("what an import made of its proposals (#1486)", () => {
   });
 
   it("shows each decision in the site's audit trail, in words, by the person", async () => {
-    const { proposals } = await propose(mixedReply, mixed);
-    const batch = await made([settled], proposals);
+    const dated = (...names: string[]) => [
+      ["Name", "Location", "Installation Date"],
+      ...names.map((name) => [name, "Coil Bay", "2024-03-18"]),
+    ];
+    const book = workbook("yard.xlsx", [
+      [
+        "All",
+        [
+          ["Type", "Name", "Location", "Installation Date"],
+          ["Location", "Coil Bay", "", ""],
+          ["Asset", "Coil pump", "Coil Bay", "2024-03-18"],
+          ["Equipment", "Quench fan", "Coil Bay", ""],
+        ],
+      ],
+      ["Edited", dated("Tumbler", "Shear", "Punch")],
+      ["Rejected", dated("Kiln")],
+    ]);
+    const { proposals } = await propose(
+      {
+        proposals: [
+          proposal("f1s1", "location", "asset"),
+          proposal("f1s1c4", "asset.installed_on"),
+          proposal("f1s2c3", "asset.installed_on"),
+          proposal("f1s2", "asset"),
+          proposal("f1s3c3", "asset.installed_on"),
+          proposal("f1s3", "asset"),
+        ],
+      },
+      book,
+    );
+    const on = (sheet: string, ...mappings: ImportMapping[]): Source => ({
+      sheet,
+      header_row: 1,
+      mappings,
+    });
+    const batch = await made(
+      [
+        {
+          ...book,
+          sources: [
+            {
+              ...on(
+                "All",
+                mapping("location", 1, null, "name", null, null),
+                mapping("asset", 1, null, "name", "location", "installed_on"),
+              ),
+              split: {
+                column: 0,
+                choices: [
+                  { value: "Location", kind: "location" },
+                  { value: "Asset", kind: "asset" },
+                  { value: "Equipment", kind: "asset" },
+                ],
+              },
+            },
+            on("Edited", mapping("asset", 0, "name", "location", "make")),
+            on("Rejected", mapping("asset", 0, "name", "location", null)),
+          ],
+        },
+      ],
+      proposals,
+    );
     const number = (
       await t.h.pool.query("SELECT number FROM import_batch WHERE id = $1", [
         batch,
@@ -347,12 +410,13 @@ describe("what an import made of its proposals (#1486)", () => {
       action.startsWith("Import proposal"),
     );
     assert.deepEqual(entries.map(({ action }) => action).sort(), [
-      "Import proposal accepted · Column “location”",
-      "Import proposal accepted · Column “name”",
+      "Import proposal accepted · Column “installation date”",
+      "Import proposal accepted · Kind of record",
+      "Import proposal accepted · Kind of record",
       "Import proposal accepted · Kind of record",
       "Import proposal accepted · Row split",
-      "Import proposal edited · Column “make”",
-      "Import proposal rejected · Column “serial number”",
+      "Import proposal edited · Column “installation date”",
+      "Import proposal rejected · Column “installation date”",
     ]);
     for (const entry of entries) {
       assert.deepEqual(
@@ -362,40 +426,40 @@ describe("what an import made of its proposals (#1486)", () => {
     }
     const fields = (action: string) =>
       entries
-        .find((e) => e.action.endsWith(action))
+        .find((e) => e.action.startsWith(`Import proposal ${action}`))
         ?.fields.map(({ name, before, after }) => [name, before, after]);
     const tail = (place: string, rows: string) => [
       ["In the files", null, place],
       ["Rows", null, rows],
       ["Import", null, `Import ${number}`],
     ];
-    assert.deepEqual(fields("“make”"), [
-      ["Hum field", "Assets: Model", "Assets: Make"],
-      ...tail("File 1, sheet 1, column 4", "3"),
+    assert.deepEqual(fields("accepted · Column"), [
+      ["Hum field", null, "Assets: Installed on"],
+      ...tail("File 1, sheet 1, column 4", "2"),
     ]);
-    assert.deepEqual(fields("“serial number”"), [
-      ["Hum field", "Assets: Serial number", "Not used"],
-      ...tail("File 1, sheet 1, column 5", "3"),
+    assert.deepEqual(fields("edited · Column"), [
+      ["Hum field", "Assets: Installed on", "Assets: Make"],
+      ...tail("File 1, sheet 2, column 3", "3"),
     ]);
-    assert.deepEqual(fields("“name”"), [
-      ["Hum field", null, "Assets: Name, Locations: Name"],
-      ...tail("File 1, sheet 1, column 2", "5"),
+    assert.deepEqual(fields("rejected · Column"), [
+      ["Hum field", "Assets: Installed on", "Not used"],
+      ...tail("File 1, sheet 3, column 3", "1"),
     ]);
-    assert.deepEqual(fields("Row split"), [
+    assert.deepEqual(fields("accepted · Row split"), [
       [
         "Row split",
         null,
         "File 1, sheet 1, column 1 · asset: Assets · equipment: Assets · location: Locations",
       ],
-      ...tail("File 1, sheet 1", "5"),
+      ...tail("File 1, sheet 1", "3"),
     ]);
   });
 
   it("writes no decision when the import is sent again, at once or later", async () => {
-    const { proposals } = await propose(roomReply, rooms);
+    const { proposals } = await propose(sealReply, seals);
     const id = randomUUID();
-    const digest = await digestOf([roomsAsIs]);
-    const body = { files: [roomsAsIs], id, digest, proposals };
+    const digest = await digestOf([sealsAsIs]);
+    const body = { files: [sealsAsIs], id, digest, proposals };
     const answers = await Promise.all(
       Array.from({ length: 4 }, () => t.call("POST", imports(), body)),
     );
@@ -408,21 +472,20 @@ describe("what an import made of its proposals (#1486)", () => {
       (await decided(id)).map(([target, , , decision]) => [target, decision]),
       [
         ["f1s1", "accepted"],
-        ["f1s1c1", "accepted"],
-        ["f1s1c2", "rejected"],
+        ["f1s1c2", "accepted"],
+        ["f1s1c3", "rejected"],
       ],
     );
   });
 
   it("records only the winner's decisions when two Admins race with different edits", async () => {
-    const { proposals } = await propose(roomReply, rooms);
-    const areas = csv("areas.csv", "Name\nNorth\nSouth");
-    const first = await run([mapped(areas, [mapping("location", 0, "name")])]);
+    const { proposals } = await propose(sealReply, seals);
+    const rings = csv("rings.csv", "Name\nShim ring");
+    const first = await run([
+      mapped(rings, [{ ...mapping("part", 0, "name"), stock_unit: "each" }]),
+    ]);
     assert.equal(first.status, 201);
-    const edits = [
-      roomsAsIs,
-      mapped(rooms, [mapping("location", 0, "name", "parent")]),
-    ];
+    const edits = [sealsAsIs, sealsAs("stock_unit", "unit_cost")];
     const digests = await Promise.all(edits.map((edit) => digestOf([edit])));
     const before = await written();
     const answers = await Promise.all(
@@ -457,8 +520,8 @@ describe("what an import made of its proposals (#1486)", () => {
       ]),
       [
         ["f1s1", "accepted"],
-        ["f1s1c1", "accepted"],
-        ["f1s1c2", winner ? "accepted" : "rejected"],
+        ["f1s1c2", "accepted"],
+        ["f1s1c3", winner ? "accepted" : "rejected"],
       ].map((row) => [...row, winner ? t.h.admin : t.sam]),
     );
     assert.equal((await written()).decisions, before.decisions + 3);
@@ -565,8 +628,11 @@ describe("what an import made of its proposals (#1486)", () => {
   });
 
   it("keeps the decisions of an import that is undone", async () => {
-    const { proposals } = await propose(roomReply, rooms);
-    const batch = await made([roomsAsIs], proposals);
+    const { proposals } = await propose(
+      { proposals: sealReply.proposals.slice(0, 2) },
+      seals,
+    );
+    const batch = await made([sealsAsIs], proposals);
     const before = await rowsOf(batch);
     const seen = await t.call("GET", `${imports()}/${batch}/undo`);
     assert.equal(seen.status, 200, JSON.stringify(seen.body));
@@ -580,11 +646,11 @@ describe("what an import made of its proposals (#1486)", () => {
       parseAuditPage(trail.body).entries.filter(({ action }) =>
         action.startsWith("Import proposal"),
       ).length,
-      3,
+      2,
     );
     // The same proposals fit the same files again, with decisions of their own.
-    const later = await made([roomsAsIs], proposals);
-    assert.equal((await rowsOf(later)).length, 3);
+    const later = await made([sealsAsIs], proposals);
+    assert.equal((await rowsOf(later)).length, 2);
   });
 
   it("imports without proposals as before, and records no decision", async () => {
@@ -598,13 +664,13 @@ describe("what an import made of its proposals (#1486)", () => {
   });
 
   it("records what the person did with a set after import matching is switched off", async () => {
-    const { proposals } = await propose(roomReply, rooms);
+    const { proposals } = await propose(sealReply, seals);
     await t.ai.setFeature(t.sam, site, "import_matching", false);
-    const batch = await made([roomsAsIs], proposals);
+    const batch = await made([sealsAsIs], proposals);
     assert.deepEqual(await decided(batch), [
-      ["f1s1", "kinds", null, "accepted", ["location"], 2],
-      ["f1s1c1", "field", "name", "accepted", ["location.name"], 2],
-      ["f1s1c2", "field", "area", "rejected", null, 2],
+      ["f1s1", "kinds", null, "accepted", ["part"], 2],
+      ["f1s1c2", "field", "unit", "accepted", ["part.stock_unit"], 2],
+      ["f1s1c3", "field", "cost", "rejected", null, 2],
     ]);
   });
 
@@ -630,13 +696,14 @@ describe("what an import made of its proposals (#1486)", () => {
         [
           planted.sheet,
           [
-            [`Name`, planted.heading, "Status", "ID", "Steps"],
+            ["Name", planted.heading, "Status", "ID", "Steps", "Unit"],
             ...["Coil Bay", "Resin Annex"].map((name) => [
               name,
               planted.cell,
               planted.cell,
               planted.cell,
               `1. ${planted.safety}. 2. Check.`,
+              "each",
             ]),
           ],
         ],
@@ -645,8 +712,11 @@ describe("what an import made of its proposals (#1486)", () => {
         {
           proposals: [
             { ...proposal("f1", "UpKeep"), reason: planted.reason },
-            { ...proposal("f1s1", "location"), reason: planted.reason },
-            { ...proposal("f1s1c1", "location.name"), reason: planted.reason },
+            { ...proposal("f1s1", "part"), reason: planted.reason },
+            {
+              ...proposal("f1s1c6", "part.stock_unit"),
+              reason: planted.reason,
+            },
             { ...proposal("f1s1c4", planted.cell), reason: "Grubblewick" },
           ],
         },
@@ -662,7 +732,16 @@ describe("what an import made of its proposals (#1486)", () => {
                 sheet: planted.sheet,
                 header_row: 1,
                 mappings: [
-                  mapping("location", 0, "name", null, null, null, null),
+                  mapping(
+                    "part",
+                    0,
+                    "name",
+                    null,
+                    null,
+                    null,
+                    null,
+                    "stock_unit",
+                  ),
                 ],
               },
             ],
@@ -694,16 +773,21 @@ describe("what an import made of its proposals (#1486)", () => {
               id: "f1s1",
               header_row: 1,
               rows: 2,
-              kinds: { values: ["location"], reason },
+              kinds: { values: ["part"], reason },
               split: null,
               columns: [
-                {
-                  id: "f1s1c1",
-                  heading: "name",
-                  fields: { values: ["location.name"], reason },
-                },
+                { id: "f1s1c1", heading: "name", fields: null },
                 { id: "f1s1c3", heading: "status", fields: null },
                 { id: "f1s1c4", heading: "id", fields: null },
+                {
+                  id: "f1s1c6",
+                  heading: "unit",
+                  fields: {
+                    values: ["part.stock_unit"],
+                    reason,
+                    formal: true,
+                  },
+                },
               ],
             },
           ],
@@ -854,13 +938,16 @@ describe("what an import made of its proposals (#1486)", () => {
       [
         "Parts",
         [
-          ["Name", "Description"],
-          ["Mixer seal", rule],
+          ["Name", "Description", "Cost"],
+          ["Mixer seal", rule, "2.50"],
         ],
       ],
     ]);
     const reply = {
-      proposals: [proposal("f1s1", "part"), proposal("f1s1c1", "part.name")],
+      proposals: [
+        proposal("f1s1", "part"),
+        proposal("f1s1c3", "part.unit_cost"),
+      ],
     };
     const { proposals } = await propose(reply, upload);
     // As Hum stored it before it kept such text back.
@@ -891,15 +978,18 @@ describe("what an import made of its proposals (#1486)", () => {
     const again = await t.ask(site, [await asked(upload)], older);
     assert.equal(again.body.outcome, "proposals", JSON.stringify(again.body));
     assert.equal(t.requests.length, sends);
-    const [name, description] = again.body.files[0].sheets[0].columns;
-    assert.equal(name.proposal.group, "needs_a_look");
+    const [, description, cost] = again.body.files[0].sheets[0].columns;
+    assert.equal(cost.proposal.group, "needs_a_look");
     assert.deepEqual(
       [description.proposal, description.manual],
       [null, "procedure"],
     );
 
     const mappings: ImportMapping[] = [
-      { ...mapping("part", 0, "name", "description"), stock_unit: "each" },
+      {
+        ...mapping("part", 0, "name", "description", "unit_cost"),
+        stock_unit: "each",
+      },
     ];
     const batch = await made(
       [{ ...upload, sources: [{ sheet: "Parts", header_row: 1, mappings }] }],
@@ -913,7 +1003,7 @@ describe("what an import made of its proposals (#1486)", () => {
       ]),
       [
         ["f1s1", "kinds", "accepted"],
-        ["f1s1c1", "field", "accepted"],
+        ["f1s1c3", "field", "accepted"],
       ],
     );
     const kept = await t.h.pool.query(

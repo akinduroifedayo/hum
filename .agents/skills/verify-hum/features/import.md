@@ -125,9 +125,9 @@ Give the fixture a loopback AI destination through `HUM_AI_CONFIG`, with a stand
 ### On the screen
 
 1. With import matching off, open Import. Verify `Nothing is sent to an AI provider`. Import by hand. Verify no data request and no row in `import_proposal_set`.
-2. Turn import matching on in AI settings. Open Import and verify `Data sent to …` with AI settings' own words. Choose a location file, an asset file and a file with a kind column. Verify one data request, and `Import` disabled.
+2. Turn import matching on in AI settings. Open Import and verify `Data sent to …` with AI settings' own words. Choose a location file, a parts file with a unit, a cost and a quantity column, and a file with a kind column. Verify one data request, and `Import` disabled.
 3. Confirm what each file holds. Verify the focus on the next question's title, then on `… decisions left`. Under the kind column say what the blank rows are.
-4. Choose `Decide the first one`. Answer one column with `C`, one with `E` and another field, and one with `R` and `Leave out`. Verify that `R` leaves the column undecided, that `Undo` brings the question back, and that Escape goes to the column's head. Verify that a heading Hum doesn't know, and a column of steps, say that you match them.
+4. Choose `Decide the first one`. Verify that only the unit, cost and quantity columns can have a proposal. Names, places, codes and descriptions are Can’t place, even when the stand-in names a field for each. Put `Remove power` in the last cell of a quantity column and verify that the column loses its proposal, in the first answer and after a reload. Answer one column with `C`, one with `E` and another field, and one with `R` and `Leave out`. Verify that `R` leaves the column undecided, that `Undo` brings the question back, and that Escape goes to the column's head. Verify that a heading Hum doesn't know, and a column of steps, say that you match them.
 5. Import, pressing the button twice. Verify one batch, and one row in `import_proposal_decision` and one Audit trail entry for each proposal, under Ada.
 6. Open Import while matching is off, turn it on in another tab, then choose a file. Verify no data request. Do it the other way round. Verify `Import matching is off`, no data request, and that the import works by hand.
 7. Make the stand-in slow. Turn matching off while it waits. Verify that no proposal shows. Make it answer 500. Verify `No proposals came back`, `Try again`, and the hand question.
@@ -142,7 +142,7 @@ Sign in as Ada and send the calls from her browser session.
 2. Answer 500 once. Verify `try_again` with both offers. Send the same `id` again with a good answer, then once more. Verify the same answer and one more request, with no cell, file name or unlisted heading in its body, and that each proposal has the stand-in's `reason`. Switch import matching off and send that `id` again. Verify `by_hand`, `ai_off` and no request. Switch it on and send it once more. Verify the stored answer, still with no request.
 3. Hang the stand-in and cancel the browser's request. Verify that the stand-in's connection closes.
 4. Preview the file, then import it with a made-up `proposals` id. Verify 409 `proposals_mismatch` and no new batch. Import with the real id, changing one match and leaving one out.
-5. In the Audit trail, verify one entry for each proposal, such as `Import proposal rejected · Column “area”`, under Ada, with the proposed field, the place in the files, the rows and the import's number. Verify that no entry names a cell or the model's reason.
+5. In the Audit trail, verify one entry for each proposal, such as `Import proposal rejected · Column “unit”`, under Ada, with the proposed field, the place in the files, the rows and the import's number. Verify that no entry names a cell or the model's reason.
 
 ## Limits and caveats
 

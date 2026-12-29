@@ -454,6 +454,7 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
         "{\"sheet\":\"f1s1\",\"id\":\"f1s1c1\",\"header\":\"asset id\",\"samples\":[\"A-#\",\"A-#\"]}",
         "{\"sheet\":\"f1s1\",\"id\":\"f1s1c2\",\"header\":\"asset name\"}",
         "{\"sheet\":\"f1s1\",\"id\":\"f1s1c3\",\"header\":\"status\",\"values\":[\"running\",\"[masked]\"]}",
+        "{\"sheet\":\"f1s1\",\"id\":\"f1s1c5\",\"header\":\"installation date\"}",
         "{\"sheet\":\"f1s2\",\"id\":\"f1s2c1\",\"header\":\"name\"}"
       ],
       "kinds": [
@@ -467,6 +468,7 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
         "asset.name",
         "asset.location",
         "asset.serial_number",
+        "asset.installed_on",
         "pm.name"
       ],
       "systems": [
@@ -491,11 +493,11 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
         "reason": "Its headings name an asset and its status."
       },
       {
-        "target": "f1s1c2",
+        "target": "f1s1c5",
         "values": [
-          "asset.name"
+          "asset.installed_on"
         ],
-        "reason": "The heading is asset name."
+        "reason": "The heading is installation date."
       },
       {
         "target": "f1s2",
@@ -503,19 +505,23 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
           "location"
         ],
         "reason": "It lists names only, beside a sheet of assets."
-      },
-      {
-        "target": "f1s2c1",
-        "values": [
-          "location.name"
-        ],
-        "reason": "The heading is name."
       }
     ]
   }
   ```
 
   `values` holds kinds for a sheet and `kind.field` words for a column, more than one when a sheet mixes kinds. A column's field must be of a kind its sheet has. A file is named by its number alone, `f1`, and takes exactly one of `systems`: `{ "target": "f1", "values": ["MaintainX"], "reason" }`. It is a hint a person sees beside the file and sets nothing, so leave it out when the columns don't show it. `reason` is up to 500 characters and holds no safety step. Send no other key, such as a group or a confidence: a person decides each proposal, and Hum never takes the answer's word that it is sure.
+
+  Hum shows a proposal for a column only when it can check every filled cell of that column, in every row and not only the sample, as the import itself would read it:
+
+  | Field | Every filled cell is |
+  |---|---|
+  | `asset.installed_on` | A date the import reads. The person still says whether the day or the month comes first |
+  | `part.stock_unit` | A unit on Hum's list, such as `each` or `box` |
+  | `part.quantity`, `part.unit_cost` | A plain number the import takes, such as `12.50` |
+  | `person.rate` | A labour rate the import takes |
+
+  One other cell, or no filled cell at all, means no proposal. No other field gets one, whatever the heading: a name, place, code or description is free text, where a short instruction looks like a label. Such a column is Can't place and a person maps it. Hum checks the same way when it shows a stored answer again and when it records what an import did with one, so an older answer shows no more than a new one. A blank cell stays blank and is never filled in from a proposal.
 
   In the server, `proposeImportMatches` in `apps/server/src/import-ai.ts` makes the call:
 
@@ -548,7 +554,8 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
   | `contradicts_confirmed` | It gives a sheet a kind the person didn't confirm |
   | `out_of_kind` | A field is not of its sheet's kind: the confirmed ones, or else those accepted for that sheet in the same answer |
   | `several_fields` | It gives a column two fields of one kind |
-  | `competing` | Two or more columns of one sheet claim the same field. All are refused, in any order |
+  | `not_formal` | A field isn't one of those above, or a cell of the column isn't such a value |
+  | `competing` | Two or more columns of one sheet claim the same field, and nothing else is wrong with them. All are refused, in any order |
 
   An import's files go through `apps/server/src/import-ai-sources.ts`, which sits between Hum's file reader and that call. A screen calls it only after it has shown the person what is sent and they ask for it. The server checks the site, the feature and the person's role itself:
 
@@ -572,7 +579,7 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
         "id": "plant-model",
         "label": "Plant model server"
       },
-      "sha256": "6ad5c73ad3f8d0b3ff21b97482f6737db33883a35a2532ae5c5538fe3b48257a"
+      "sha256": "91a7b4280a7e1815afba9ccd7b627f5a73dfb06adbff1a80834ae06184198206"
     },
     "uploads": [
       {
@@ -640,13 +647,8 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
                 "heading": "Asset Name",
                 "heading_masked": false,
                 "decision": {
-                  "group": "needs_a_look",
-                  "target": "f1s2c2",
-                  "values": [
-                    "asset.name"
-                  ],
-                  "reason": "Its heading fits.",
-                  "heading_masked": false
+                  "group": "cant_place",
+                  "target": "f1s2c2"
                 },
                 "manual": null
               },
@@ -657,6 +659,22 @@ AI is off by default on self-host and on by default on Hum Cloud. With AI on, ea
                 "heading_masked": true,
                 "decision": null,
                 "manual": "procedure"
+              },
+              {
+                "index": 3,
+                "id": "f1s2c4",
+                "heading": "Installation Date",
+                "heading_masked": false,
+                "decision": {
+                  "group": "needs_a_look",
+                  "target": "f1s2c4",
+                  "values": [
+                    "asset.installed_on"
+                  ],
+                  "reason": "Its heading fits.",
+                  "heading_masked": false
+                },
+                "manual": null
               }
             ]
           }
@@ -780,11 +798,7 @@ A sheet takes one of `kinds`, `skip` and `matches`. Any other key is refused: th
               "id": "f1s2c2",
               "heading": "Asset Name",
               "proposal": {
-                "group": "needs_a_look",
-                "values": [
-                  "asset.name"
-                ],
-                "reason": "The heading is asset name."
+                "group": "cant_place"
               },
               "manual": null
             },
@@ -794,6 +808,19 @@ A sheet takes one of `kinds`, `skip` and `matches`. Any other key is refused: th
               "heading": "Steps",
               "proposal": null,
               "manual": "procedure"
+            },
+            {
+              "index": 3,
+              "id": "f1s2c4",
+              "heading": "Installation Date",
+              "proposal": {
+                "group": "needs_a_look",
+                "values": [
+                  "asset.installed_on"
+                ],
+                "reason": "The heading is installation date."
+              },
+              "manual": null
             }
           ]
         }

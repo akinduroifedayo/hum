@@ -4,6 +4,7 @@ import {
   importSystems,
 } from "@hum/session";
 import type { AiPayload } from "./ai.ts";
+import { formalFields, isFormal } from "./import-ai-formal.ts";
 import {
   closedHeading,
   closedSample,
@@ -103,6 +104,8 @@ export interface ImportAiInput {
   columns: readonly string[];
   /** The columns whose heading isn't on Hum's list, by id. Each is `manual`. Never sent. */
   masked: readonly string[];
+  /** The fields each column sent may be proposed for, by its id. Never sent. */
+  formal: Readonly<Record<string, readonly string[]>>;
   manual: readonly ManualColumn[];
 }
 
@@ -138,6 +141,7 @@ export interface RefusedImportAiProposal {
     | "contradicts_confirmed"
     | "out_of_kind"
     | "several_fields"
+    | "not_formal"
     | "competing";
 }
 
@@ -335,6 +339,7 @@ export function importAiInput(
   const sheets: string[] = [];
   const columns: string[] = [];
   const masked: string[] = [];
+  const formal: Record<string, string[]> = {};
   const manual: ManualColumn[] = [];
   const packet: string[] = [];
   for (const [fileAt, { sources }] of files.entries()) {
@@ -360,6 +365,7 @@ export function importAiInput(
           continue;
         }
         columns.push(id);
+        formal[id] = formalFields(cells);
         packet.push(
           JSON.stringify({
             sheet,
@@ -388,6 +394,7 @@ export function importAiInput(
     sheets,
     columns,
     masked,
+    formal,
     manual,
   };
 }
@@ -436,10 +443,10 @@ function readProposal(value: unknown): ImportAiProposal | null {
 /**
  * Every sheet and column sent, once each, with the proposal a person may be
  * shown for it. The reply is untrusted: it can't name a column Hum kept back, a
- * word Hum didn't send, a field of another kind than its sheet's, or its own
- * certainty. A kind in `confirmed` wins over the reply's. `systems` holds the
- * system of each file it could tell, and why. Null when the reply isn't a list of at most
- * one proposal per target.
+ * word Hum didn't send, a field of another kind than its sheet's, one its
+ * column's cells don't bear out, or its own certainty. A kind in `confirmed`
+ * wins over the reply's. `systems` holds the system of each file it could tell,
+ * and why. Null when the reply isn't a list of at most one proposal per target.
  */
 export function readImportAiReply(
   input: ImportAiInput,
@@ -505,7 +512,8 @@ export function readImportAiReply(
     )
       return "out_of_kind";
     const named = new Set(values.map((field) => field.split(".")[0]));
-    return named.size === values.length ? null : "several_fields";
+    if (named.size !== values.length) return "several_fields";
+    return isFormal(values, input.formal[target]) ? null : "not_formal";
   };
 
   // Sheets first, so a column's kind is known wherever the reply puts it.

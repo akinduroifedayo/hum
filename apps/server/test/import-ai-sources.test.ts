@@ -126,8 +126,13 @@ describe("import files on their way to the AI and back (#1486)", () => {
         [
           "Pumps",
           [
-            ["Asset ID", "Asset Name", "Steps"],
-            ["PMP-204", "Coil pump", "1. Stop pump.\n2. Check guard."],
+            ["Asset ID", "Asset Name", "Steps", "Installation Date"],
+            [
+              "PMP-204",
+              "Coil pump",
+              "1. Stop pump.\n2. Check guard.",
+              "2024-03-18",
+            ],
           ],
         ],
       ]),
@@ -135,13 +140,16 @@ describe("import files on their way to the AI and back (#1486)", () => {
       { header_row: 1, identify: { asset: 0 } },
     );
     t.reply({
-      proposals: [proposal("f1s2", "asset"), proposal("f1s2c2", "asset.name")],
+      proposals: [
+        proposal("f1s2", "asset"),
+        proposal("f1s2c4", "asset.installed_on"),
+      ],
     });
     const result = await t.match(site, [pumps]);
     assert.equal(JSON.stringify(result, null, 2), documented);
   });
 
-  it("carries the mixed workbook to one plan, by hand or by accepted proposals", async () => {
+  it("carries the mixed workbook to one plan by hand, whether the AI answered or is off", async () => {
     const review = await opened(
       plantReview,
       { header_row: 1, left_out: true },
@@ -165,8 +173,8 @@ describe("import files on their way to the AI and back (#1486)", () => {
     const mixed = sheet(asked, "f1s2");
     assert.deepEqual(columnsOf(mixed), [
       "cant_place",
-      "location.name,asset.name",
-      "asset.parent",
+      "cant_place",
+      "cant_place",
       "cant_place",
       "procedure",
     ]);
@@ -193,12 +201,13 @@ describe("import files on their way to the AI and back (#1486)", () => {
       kinds: ["location", "asset"],
       split: recordKinds,
     } as const;
-    const accepted = drafted(mixed, {
+    const names = { fields: ["location.name", "asset.name"] } as const;
+    const answered = drafted(mixed, {
       ...decisions,
-      columns: { 1: "accept", 2: "reject" },
+      columns: { 1: names, 2: "reject" },
     });
     const columns = [null, "name", null, null, null];
-    assert.deepEqual(accepted, {
+    assert.deepEqual(answered, {
       mappings: [
         { kind: "location", columns, identify: 1 },
         { kind: "asset", columns, identify: 1 },
@@ -210,10 +219,10 @@ describe("import files on their way to the AI and back (#1486)", () => {
     const off = await t.match(site, [review]);
     const byHand = drafted(sheet(off, "f1s2"), {
       ...decisions,
-      columns: { 1: { fields: ["location.name", "asset.name"] } },
+      columns: { 1: names },
     });
-    assert.deepEqual(byHand, accepted);
-    for (const draft of [accepted, byHand])
+    assert.deepEqual(byHand, answered);
+    for (const draft of [answered, byHand])
       assert.deepEqual(
         await preview([plantReview, mixed, { ...draft, ...place }]),
         [
@@ -226,7 +235,7 @@ describe("import files on their way to the AI and back (#1486)", () => {
     assert.equal(t.requests.length, 1);
   });
 
-  it("carries the Atlas files to one plan, by hand or by accepted proposals", async () => {
+  it("carries the Atlas files to one plan by hand, whether the AI answered or is down", async () => {
     const places = csv("atlas-location.csv", fixture("atlas-location.csv"));
     const machines = csv("atlas-asset.csv", fixture("atlas-asset.csv"));
     const uploads = [
@@ -254,28 +263,25 @@ describe("import files on their way to the AI and back (#1486)", () => {
       ],
     });
     const asked = await t.match(site, uploads);
-    const accepted = [
-      drafted(sheet(asked, "f1s1"), {
-        kinds: ["location"],
-        columns: { 1: "accept", 3: "accept" },
+    // Names, places and serial numbers are free text to Hum, so a person maps each.
+    assert.ok(
+      sheetsOf(asked).every(({ kind, columns }) => {
+        const found = columns.some((c) => c.decision?.group === "needs_a_look");
+        return kind?.group === "needs_a_look" && !found;
       }),
-      drafted(sheet(asked, "f2s1"), {
-        kinds: ["asset"],
-        columns: { 1: "accept", 5: "accept", 6: "accept", 13: "accept" },
-      }),
-    ];
+    );
     t.reply("", 503);
     const down = await t.match(site, uploads);
     assert.ok("outcome" in down && down.outcome === "try_again");
-    const byHand = [
-      drafted(sheet(down, "f1s1"), {
+    const byHand = (result: ImportSourceMatches) => [
+      drafted(sheet(result, "f1s1"), {
         kinds: ["location"],
         columns: {
           1: { fields: ["location.name"] },
           3: { fields: ["location.parent"] },
         },
       }),
-      drafted(sheet(down, "f2s1"), {
+      drafted(sheet(result, "f2s1"), {
         kinds: ["asset"],
         columns: {
           1: { fields: ["asset.name"] },
@@ -285,8 +291,8 @@ describe("import files on their way to the AI and back (#1486)", () => {
         },
       }),
     ];
-    assert.deepEqual(byHand, accepted);
-    for (const [place, machine] of [accepted, byHand])
+    assert.deepEqual(byHand(down), byHand(asked));
+    for (const [place, machine] of [byHand(asked), byHand(down)])
       assert.deepEqual(
         await preview(
           [places, sheet(asked, "f1s1"), place ?? {}],
@@ -306,8 +312,8 @@ describe("import files on their way to the AI and back (#1486)", () => {
 
   it("keeps every sheet's place while others aren't sent, and shares 20 rows between those sent", async () => {
     const long = [
-      ["ID", "Name"],
-      ...Array.from({ length: 30 }, (_, at) => [`Q${at}`, "Zorbel"]),
+      ["ID", "Cost"],
+      ...Array.from({ length: 30 }, (_, at) => [`Q${at}`, "2.50"]),
     ];
     const mapping: ImportMapping = {
       kind: "asset",
@@ -324,7 +330,7 @@ describe("import files on their way to the AI and back (#1486)", () => {
         ["Skipped", long],
         ["Left", long],
         ["Wide", [Array.from({ length: 201 }, () => "x"), ["y"]]],
-        ["Heading only", [["ID", "Name"]]],
+        ["Heading only", [["ID", "Cost"]]],
         ["Mapped", long],
         ["Last", long],
       ]),
@@ -341,8 +347,8 @@ describe("import files on their way to the AI and back (#1486)", () => {
         proposal("f1s1", "asset"),
         proposal("f1s6", "location"),
         proposal("f1s6c2", "location.name"),
-        proposal("f1s7", "location"),
-        proposal("f1s7c2", "location.name"),
+        proposal("f1s7", "part"),
+        proposal("f1s7c2", "part.unit_cost"),
       ],
     });
     const result = await t.match(site, [book]);
@@ -392,7 +398,7 @@ describe("import files on their way to the AI and back (#1486)", () => {
     assert.deepEqual(columnsOf(sheet(result, "f1s3")), [null, null]);
     assert.deepEqual(columnsOf(sheet(result, "f1s7")), [
       "cant_place",
-      "location.name",
+      "part.unit_cost",
     ]);
     for (const { id, columns } of sheetsOf(result))
       assert.deepEqual(
@@ -400,7 +406,7 @@ describe("import files on their way to the AI and back (#1486)", () => {
         columns.length
           ? [
               [0, `${id}c1`, "ID"],
-              [1, `${id}c2`, "Name"],
+              [1, `${id}c2`, "Cost"],
             ]
           : [],
       );
@@ -434,43 +440,46 @@ describe("import files on their way to the AI and back (#1486)", () => {
   });
 
   it("tells apart files of one name, one file added twice and repeated or blank headings", async () => {
-    const repeated = "Name,Name,,Status\nZorbel,Quellix,Vantrel,Open";
+    const repeated = "Cost,Cost,,Name\n1.50,2.50,Vantrel,Zorbel";
     const uploads = [
       await opened(csv("export.csv", repeated), { header_row: 1 }),
-      await opened(csv("export.csv", "Status,Name\nClosed,Brindow"), {
-        header_row: 1,
-      }),
+      await opened(
+        csv("export.csv", "Status,Installation date\nClosed,2024-03-18"),
+        {
+          header_row: 1,
+        },
+      ),
       await opened(csv("export.csv", repeated), { header_row: 1 }),
     ];
     t.reply({
       proposals: [
-        proposal("f1s1", "asset"),
-        proposal("f1s1c2", "asset.name"),
-        proposal("f2s1", "location"),
-        proposal("f2s1c2", "location.name"),
-        proposal("f3s1", "asset"),
-        proposal("f3s1c1", "asset.name"),
+        proposal("f1s1", "part"),
+        proposal("f1s1c2", "part.unit_cost"),
+        proposal("f2s1", "asset"),
+        proposal("f2s1c2", "asset.installed_on"),
+        proposal("f3s1", "part"),
+        proposal("f3s1c1", "part.unit_cost"),
       ],
     });
     const result = await t.match(site, uploads);
     assert.deepEqual(sheetsOf(result).map(columnsOf), [
-      ["cant_place", "asset.name", "unreadable", "cant_place"],
-      ["cant_place", "location.name"],
-      ["asset.name", "cant_place", "unreadable", "cant_place"],
+      ["cant_place", "part.unit_cost", "unreadable", "cant_place"],
+      ["cant_place", "asset.installed_on"],
+      ["part.unit_cost", "cant_place", "unreadable", "cant_place"],
     ]);
     assert.deepEqual(
       sheet(result, "f1s1").columns.map(({ heading }) => heading),
-      ["Name", "Name", "", "Status"],
+      ["Cost", "Cost", "", "Name"],
     );
     assert.deepEqual(
       drafted(sheet(result, "f1s1"), {
-        kinds: ["asset"],
-        columns: { 1: "accept" },
+        kinds: ["part"],
+        columns: { 1: "accept", 3: { fields: ["part.name"] } },
       }).mappings,
       [
         {
-          kind: "asset",
-          columns: [null, "name", null, null],
+          kind: "part",
+          columns: [null, "unit_cost", null, "name"],
           identify: null,
         },
       ],
@@ -574,19 +583,16 @@ describe("import files on their way to the AI and back (#1486)", () => {
 
   it("places no competing or out-of-kind column, and drafts none of them", async () => {
     const uploads = [
-      await opened(
-        csv("a.csv", "Name,Title,Location\nZorbel,Quellix,Vantrel"),
-        {
-          header_row: 1,
-          kinds: ["location"],
-        },
-      ),
+      await opened(csv("a.csv", "Cost,Unit cost,Name\n1.50,2.50,Vantrel"), {
+        header_row: 1,
+        kinds: ["part"],
+      }),
     ];
     t.reply({
       proposals: [
         proposal("f1s1", "asset"),
-        proposal("f1s1c1", "location.name"),
-        proposal("f1s1c2", "location.name"),
+        proposal("f1s1c1", "part.unit_cost"),
+        proposal("f1s1c2", "part.unit_cost"),
         proposal("f1s1c3", "asset.location"),
       ],
     });
@@ -597,21 +603,21 @@ describe("import files on their way to the AI and back (#1486)", () => {
       ["contradicts_confirmed", "competing", "competing", "out_of_kind"],
     );
     const asked = sheet(result, "f1s1");
-    assert.deepEqual(asked.confirmed, ["location"]);
+    assert.deepEqual(asked.confirmed, ["part"]);
     assert.deepEqual(columnsOf(asked), Array(3).fill("cant_place"));
     assert.deepEqual(
       draftImportMappings(asked, {
-        kinds: ["location"],
+        kinds: ["part"],
         columns: { 0: "accept" },
       }),
       { refused: "nothing_to_accept", columns: [0] },
     );
     assert.deepEqual(
       drafted(asked, {
-        kinds: ["location"],
-        columns: { 1: { fields: ["location.name"] } },
+        kinds: ["part"],
+        columns: { 2: { fields: ["part.name"] } },
       }).mappings,
-      [{ kind: "location", columns: [null, "name", null], identify: null }],
+      [{ kind: "part", columns: [null, null, "name"], identify: null }],
     );
   });
 
@@ -720,7 +726,6 @@ describe("import files on their way to the AI and back (#1486)", () => {
       proposals: [
         proposal("f1s1", "asset", "location"),
         proposal("f1s1c2", "asset.name", "location.name"),
-        proposal("f1s1c3", "asset.make"),
       ],
     });
     const result = await t.match(site, [
@@ -730,6 +735,13 @@ describe("import files on their way to the AI and back (#1486)", () => {
       ),
     ]);
     const asked = sheet(result, "f1s1");
+    assert.equal(asked.columns[1]?.decision?.group, "cant_place");
+    // The AI may not propose names. Drafting takes any proposal a sheet holds.
+    asked.columns[1].decision = {
+      ...proposal("f1s1c2", "asset.name", "location.name"),
+      group: "needs_a_look",
+      heading_masked: false,
+    };
     const asset = { kinds: ["asset"] } as const;
     const name = { fields: ["asset.name"] } as const;
     const split: ImportSplit = {
