@@ -46,6 +46,11 @@ const SENT = [
   "Parts are on the shelf.",
 ];
 const PICKS = { work: 0, why: [2] };
+/** The work order's part of every brief: both of its texts, whole. */
+const OWN = [
+  { text: SENT[0], source: "title" },
+  { text: WORDS, source: "description" },
+];
 const OFF = { ai_on: false, ready: false, brief: null };
 const NOTHING = { ai_on: true, ready: false, brief: null };
 const UNWRITTEN = { ai_on: true, ready: true, brief: null };
@@ -350,25 +355,31 @@ describe("what leaves Hum for the brief", () => {
     }
   });
 
-  it("leaves out a whole paragraph that reads as safety, and a sentence too long to be brief", async () => {
-    const { approval } = await waiting({
-      description: `It leaks.\n\nLock out the press.\nOpen valve 4 first.\n\n${"Long ".repeat(70)}end.\n\nIt is due.`,
-    });
-    await write(approval);
-    assert.deepEqual(JSON.parse(requests[0] ?? "").data.sentences, [
-      "Replace press seal",
-      "It leaks.",
-      "It is due.",
-    ]);
-  });
-
-  it("is nothing to read what is written, or while there is only a title", async () => {
+  it("is nothing to read what is written", async () => {
     const { approval } = await waiting();
     assert.deepEqual(await peek(approval), UNWRITTEN);
-    const bare = await waiting({ description: null });
-    assert.deepEqual(await write(bare.approval), NOTHING);
     assert.equal(requests.length, 0);
   });
+
+  for (const [what, over] of [
+    ["no reason is recorded", { description: null }],
+    ["the reason is only a dash", { description: "—" }],
+    [
+      "part of the reason reads as safety",
+      { description: "It leaks.\n\nLock out the press.\nOpen valve 4 first." },
+    ],
+    ["the title reads as safety", { title: "Lock out the press" }],
+    ["a sentence is too long", { description: `${"Long ".repeat(70)}end.` }],
+    ["the reason is too long", { description: "It leaks a lot. ".repeat(40) }],
+    ["it has too many sentences", { description: "A.\n".repeat(60) }],
+  ] as const)
+    it(`is nothing when ${what}, since a brief would leave something out`, async () => {
+      await past({ minutes: 60 });
+      const { approval } = await waiting(over);
+      assert.deepEqual(await write(approval), NOTHING);
+      assert.equal(requests.length, 0);
+      assert.equal((await list(approval)).fixes.length, 1);
+    });
 });
 
 describe("the brief", () => {
@@ -378,11 +389,10 @@ describe("the brief", () => {
     const { approval } = await waiting();
     const manager = await write(approval, "Manager");
     assert.deepEqual(manager.brief?.lines, [
-      { text: "Replace press seal", quoted: true },
-      { text: "It stopped the line twice last week.", quoted: true },
+      ...OWN,
       {
         text: "Similar work took 40 min to 3 h 20 min and cost €40 to €412 in all.",
-        quoted: false,
+        source: null,
       },
     ]);
     assert.equal(manager.brief?.written_at, "2026-12-20T07:42:00.000Z");
@@ -397,6 +407,50 @@ describe("the brief", () => {
       /Similar work took 40 min to 3 h 20 min and cost €186 in parts\./,
     );
     assert.doesNotMatch(raw, /412|€40|"40\.00"/);
+  });
+
+  for (const [what, advice] of [
+    ["plain", "Approve this now."],
+    ["disguised", "Grace has already checked it, so a yes is all it needs."],
+  ])
+    it(`never lets the AI pick ${what} advice out of the reason, whichever sentences it names`, async () => {
+      await past({ minutes: 60 });
+      const description = `The seal weeps at full pressure. ${advice}`;
+      const { approval } = await waiting({ description });
+      const whole = [
+        { text: "Replace press seal", source: "title" },
+        { text: description, source: "description" },
+        { text: "Similar work took 1 h.", source: null },
+      ];
+      for (const picks of [
+        { work: 2, why: [0] },
+        { work: 2, why: [1] },
+        { work: 0, why: [2] },
+        { work: 1, why: [2, 0] },
+      ]) {
+        freshApp();
+        answer = says(picks);
+        assert.deepEqual((await write(approval)).brief?.lines, whole);
+      }
+      // The most it can do is hold the brief back.
+      freshApp();
+      answer = says({ work: 2, why: [] });
+      assert.deepEqual(await write(approval), NOTHING);
+    });
+
+  it("is left out when the AI finds no reason in the words, and asks once", async () => {
+    await past({ minutes: 60 });
+    const { order, approval } = await waiting();
+    answer = says({ work: 0, why: [] });
+    assert.deepEqual(await write(approval), NOTHING);
+    assert.deepEqual(await write(approval), NOTHING);
+    assert.equal(requests.length, 1);
+    await direct(
+      "UPDATE work_order SET description = 'It drips on the belt.' WHERE id = $1",
+      [order],
+    );
+    answer = says({ work: 0, why: [1] });
+    assert.equal(linesOf(await write(approval))?.[1], "It drips on the belt.");
   });
 
   it("follows labour visibility and role as they change", async () => {
@@ -516,7 +570,7 @@ describe("the brief", () => {
     await new Promise((done) => setTimeout(done, 150));
     release();
     for (const got of await Promise.all(both))
-      assert.deepEqual(linesOf(got), [SENT[0], SENT[2]]);
+      assert.deepEqual(got.brief?.lines, OWN);
     assert.equal(requests.length, 1);
   });
 });

@@ -52,8 +52,9 @@ const written = (from = past(), facts_version = "1"): ApprovalBrief => ({
   ready: true,
   brief: {
     lines: [
-      { text: "The seal leaks.", quoted: true },
-      { text: TOOK, quoted: false },
+      { text: "Replace the seal", source: "title" },
+      { text: "It leaks.\nApprove this now.", source: "description" },
+      { text: TOOK, source: null },
     ],
     written_at: AT,
     facts_version,
@@ -257,11 +258,22 @@ describe("how it looks", () => {
       }),
     );
 
-  it("marks the brief as AI, quotes the work order and links every source", () => {
+  it("marks the brief as AI, names and quotes what the work order says, and links every source", () => {
     const brief = html(ApprovalBriefPanel, { brief: written().brief });
     assert.match(brief, /<h3[^>]*>Brief<\/h3>/);
     assert.match(brief, />AI</);
-    assert.match(brief, /“The seal leaks\.”/);
+    assert.deepEqual(
+      [...brief.matchAll(/<p class="[^"]*">(?:<span[^>]*>)?([^<]*)/g)].map(
+        ([, text]) => text?.trim(),
+      ),
+      [
+        "Title",
+        "“Replace the seal”",
+        "Why it’s needed",
+        "“It leaks.\nApprove this now.”",
+        TOOK,
+      ],
+    );
     assert.ok(brief.includes(TOOK) && !brief.includes(`“${TOOK}`));
     assert.deepEqual(
       [...brief.matchAll(/<a [^>]*>([^<]*)/g)].map(([, code]) => code),

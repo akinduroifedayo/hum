@@ -1,4 +1,12 @@
-import { bool, list, object, str, strOrNull, unreadable } from "./parse.ts";
+import {
+  bool,
+  list,
+  object,
+  oneOf,
+  str,
+  strOrNull,
+  unreadable,
+} from "./parse.ts";
 import { parseSimilarFixes, type SimilarFix } from "./similar-fixes.ts";
 import { type WordsBy, wordsByOf } from "./words-by.ts";
 
@@ -21,11 +29,13 @@ export interface ApprovalPastWork {
   fixes: PastWorkFix[];
 }
 
+const briefSources = ["title", "description"] as const;
+
 /** One line of the brief. */
 export interface ApprovalBriefLine {
   text: string;
-  /** The work order's own words, exactly, and not Hum's. */
-  quoted: boolean;
+  /** Which of the work order's own texts this is, whole. Null for Hum's words. */
+  source: (typeof briefSources)[number] | null;
   /** The program that wrote the quoted words (#1475); absent for a person's. */
   by?: WordsBy;
 }
@@ -83,7 +93,10 @@ export function parseApprovalBrief(body: unknown): ApprovalBrief {
         const by = wordsByOf(line.by);
         return {
           text: str(line.text, "approval_brief.text"),
-          quoted: bool(line.quoted, "approval_brief.quoted"),
+          source:
+            line.source === null
+              ? null
+              : oneOf(line.source, briefSources, "approval_brief.source"),
           ...(by && { by }),
         };
       }),

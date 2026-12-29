@@ -140,12 +140,21 @@ export function ApprovalBriefPanel({
         <AiMark>{t("web.similarFixes.ai")}</AiMark>
       </div>
       {brief.lines.map((line) => (
-        <p key={line.text} className="apv-words">
-          {line.quoted
-            ? t("web.approvals.quoted", { reason: line.text })
-            : line.text}{" "}
-          <WordsBy by={line.by} />
-        </p>
+        <div key={line.source ?? "past"}>
+          {line.source && (
+            <p className="apv-quiet">
+              {line.source === "title"
+                ? t("web.work-orders-copy.workOrdersCopy.title")
+                : t("web.approvals.why")}
+            </p>
+          )}
+          <p className="apv-words">
+            {line.source
+              ? t("web.approvals.quoted", { reason: line.text })
+              : line.text}{" "}
+            <WordsBy by={line.by} />
+          </p>
+        </div>
       ))}
       <div className="nq-similar-from">
         <span>{t("web.similarFixes.from")}</span>

@@ -22,51 +22,51 @@ const WAIT_MS = 10_000;
 /** Each request holds a database connection until the AI answers. */
 const MAX_WRITING = 2;
 const MAX_KEPT = 500;
-/** A longer sentence isn't brief, and one cut short could say something else. */
+/** Text past these isn't brief, and one cut short could say something else. */
 const MAX_SENTENCE = 300;
+const MAX_REASON = 600;
 const MAX_SENTENCES = 40;
 const MAX_WHY = 2;
 
 type Refused = { error: "not_found" | "role_refused" };
-type Sentence = Omit<ApprovalBriefLine, "quoted">;
 
 const OFF = { ai_on: false, ready: false, brief: null } as const;
 const NOTHING = { ai_on: true, ready: false, brief: null } as const;
 const UNWRITTEN = { ai_on: true, ready: true, brief: null } as const;
 
-/** The sentences the AI picked, by their place among those it was sent. */
-interface Picks {
-  work: number;
-  why: number[];
-}
-interface Written extends Picks {
-  written_at: string;
-}
-
-const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
+const sentencesOf = (text: string) =>
+  text
+    .split("\n")
+    .flatMap((line) => [...segmenter.segment(line)])
+    .map(({ segment }) => segment.trim())
+    .filter((sentence) => /[\p{L}\p{N}]/u.test(sentence));
 
 /**
- * The work order's own words, one whole sentence each. A paragraph that reads
- * as safety is left out whole, so the brief never shortens a safety step (AI
- * rule 5).
+ * What the work is and why, in the work order's own words: its title and its
+ * description, whole. Null when either is missing, isn't brief or reads as
+ * safety (AI rule 5), since a brief that left part of it out could mislead.
  */
-function sentencesOf({ work_order, facts }: ApprovalItem): Sentence[] {
-  const split = (text: string, by: Sentence["by"]) =>
-    text
-      .split(/\n\s*\n/)
-      .filter((paragraph) => !readsAsSafety(paragraph))
-      .flatMap((paragraph) => paragraph.split("\n"))
-      .flatMap((line) => [...sentences.segment(line)])
-      .map(({ segment }) => segment.trim())
-      .filter((s) => /[\p{L}\p{N}]/u.test(s) && s.length <= MAX_SENTENCE)
-      .map((text) => ({ text, ...(by && { by }) }));
+function ownWords({ work_order, facts }: ApprovalItem) {
   const { title, title_by } = work_order;
-  return [
-    ...(readsAsSafety(title) || title.length > MAX_SENTENCE
-      ? []
-      : [{ text: title, ...(title_by && { by: title_by }) }]),
-    ...split(facts.description ?? "", facts.description_by),
-  ].slice(0, MAX_SENTENCES);
+  const why = facts.description?.trim() ?? "";
+  const reasons = sentencesOf(why);
+  const sentences = [title, ...reasons];
+  if (
+    reasons.length === 0 ||
+    why.length > MAX_REASON ||
+    sentences.length > MAX_SENTENCES ||
+    sentences.some((sentence) => sentence.length > MAX_SENTENCE) ||
+    readsAsSafety(title) ||
+    readsAsSafety(why)
+  )
+    return null;
+  const by = facts.description_by;
+  const lines: ApprovalBriefLine[] = [
+    { text: title, source: "title", ...(title_by && { by: title_by }) },
+    { text: why, source: "description", ...(by && { by }) },
+  ];
+  return { lines, sentences };
 }
 
 /** `40 min to 3 h 20 min`, or the one value when they are the same. */
@@ -104,8 +104,11 @@ function pastLine({
   return cost && t("server.approvalBrief.cost", { cost });
 }
 
-/** The AI's picks, or null unless it answered only with sentences it was sent. */
-function picksFrom(body: unknown, count: number): Picks | null {
+/**
+ * Whether the AI found a reason among the sentences it was sent, or null when
+ * its answer isn't one Hum can use. Which ones it names changes nothing.
+ */
+function foundReason(body: unknown, count: number): boolean | null {
   if (typeof body !== "object" || body === null) return null;
   if (Object.keys(body).length !== 2 || !("work" in body && "why" in body))
     return null;
@@ -117,17 +120,18 @@ function picksFrom(body: unknown, count: number): Picks | null {
     why.length <= MAX_WHY &&
     why.every(isSent) &&
     new Set([work, ...why]).size === why.length + 1
-    ? { work, why }
+    ? why.length > 0
     : null;
 }
 
 /**
- * The approver's brief (AI rule 13, #1492): the AI picks which of the work
- * order's own sentences say what the work is and why, and Hum adds what
- * similar work took and cost. So it can't propose, score or decide anything,
- * and no figure or other record leaves Hum for it.
+ * The approver's brief (AI rule 13, #1492). Hum composes all of it: the work
+ * order's title and recorded reason, whole and named as such, then what similar
+ * work took and cost. The AI only says whether those words give a reason, and
+ * without one there is no brief. So it can hold a brief back, but never choose,
+ * change or leave out a word in it, and no figure or other record leaves Hum.
  *
- * Only the picks are kept, in memory, under exactly what the reader may see
+ * Only that answer is kept, in memory, under exactly what the reader may see
  * now. Every read takes that again, so nobody gets a brief written from
  * records or costs they can't open. A restart forgets them.
  */
@@ -142,7 +146,8 @@ export function createApprovalBriefs({
   now?: () => number;
   waitMs?: number;
 }) {
-  const kept = new Map<string, Written>();
+  /** When each was written, or null when the AI found no reason in the words. */
+  const kept = new Map<string, string | null>();
   const writing = new Map<string, Promise<void>>();
 
   /** What this person's brief is made from now, or the answer when Hum would write none. */
@@ -151,33 +156,27 @@ export function createApprovalBriefs({
     if ("error" in read) return read;
     const { site, item, past } = read;
     if (!(await gateway.ready(site, FEATURE))) return OFF;
-    const words = sentencesOf(item);
-    const took = pastLine(past);
-    // The title alone is already on top of the screen.
-    if (words.length === 0 || (words.length === 1 && !took)) return NOTHING;
+    const own = ownWords(item);
+    if (!own) return NOTHING;
+    const { lines, sentences } = own;
     const key = createHash("sha256")
-      .update(JSON.stringify([id, site, item.facts.work_type, words, past]))
+      .update(JSON.stringify([id, site, item.facts.work_type, lines, past]))
       .digest("hex");
     if (item.state !== "waiting" && !kept.has(key)) return NOTHING;
-    return { site, item, past, words, took, key };
+    return { site, item, past, lines, sentences, key };
   }
   type Found = Extract<Awaited<ReturnType<typeof look>>, { key: string }>;
 
-  function answerFrom({ item, past, words, took, key }: Found): ApprovalBrief {
-    const written = kept.get(key);
-    if (!written) return UNWRITTEN;
-    const { work, why, written_at } = written;
+  function answerFrom({ item, past, lines, key }: Found): ApprovalBrief {
+    const written_at = kept.get(key);
+    if (written_at === undefined) return UNWRITTEN;
+    if (written_at === null) return NOTHING;
+    const took = pastLine(past);
     return {
       ai_on: true,
       ready: true,
       brief: {
-        lines: [
-          ...[work, ...why].flatMap((at) => {
-            const sentence = words[at];
-            return sentence ? [{ ...sentence, quoted: true }] : [];
-          }),
-          ...(took ? [{ text: took, quoted: false }] : []),
-        ],
+        lines: [...lines, ...(took ? [{ text: took, source: null }] : [])],
         written_at,
         facts_version: item.facts_version,
         past,
@@ -185,24 +184,21 @@ export function createApprovalBriefs({
     };
   }
 
-  async function writeFor({ site, item, words, key }: Found) {
+  async function writeFor({ site, item, sentences, key }: Found) {
     const sent = await gateway.send(
       site,
       FEATURE,
-      {
-        work_type: item.facts.work_type,
-        sentences: words.map(({ text }) => text),
-      },
+      { work_type: item.facts.work_type, sentences },
       AbortSignal.timeout(waitMs),
     );
-    const picks =
+    const found =
       sent.sent && sent.status >= 200 && sent.status < 300
-        ? picksFrom(sent.body, words.length)
+        ? foundReason(sent.body, sentences.length)
         : null;
-    if (!picks) return;
+    if (found === null) return;
     const oldest = kept.size >= MAX_KEPT && kept.keys().next().value;
     if (oldest) kept.delete(oldest);
-    kept.set(key, { ...picks, written_at: new Date(now()).toISOString() });
+    kept.set(key, found ? new Date(now()).toISOString() : null);
   }
 
   /** What is written for this approval now. Asks the AI nothing. */
