@@ -10,6 +10,8 @@ import { freshDatabase } from "../src/testing.ts";
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists. The next start applies 0163 by itself.
 const LATE_FILES = ["0163_full_export.sql", "0182_import_person.sql"];
+/** A rule calls a webhook (#1503): it needs the rules and the webhooks both. */
+const RULE_CALLS = "0233_automation_rule_webhook.sql";
 /** Automation rules (#1494) and their reader (#1504), which landed after 0224. */
 const AUTOMATION = [
   "0189_automation_rules.sql",
@@ -17,6 +19,7 @@ const AUTOMATION = [
   "0193_automation_rule_state_seq.sql",
   "0205_automation_reader.sql",
   "0229_automation_rule_events.sql",
+  RULE_CALLS,
 ];
 
 // The webhooks landed after every file above them on main (#1490, #1499), and
@@ -31,6 +34,7 @@ const ALSO_LATE: Record<string, string[]> = {
     WEBHOOK_DELIVERY,
     WEBHOOK_ADMIN,
     WEBHOOK_RESTORE,
+    RULE_CALLS,
   ],
 };
 
@@ -134,6 +138,7 @@ const ORDERS = {
     WEBHOOK_DELIVERY,
     WEBHOOK_ADMIN,
     WEBHOOK_RESTORE,
+    RULE_CALLS,
   ],
   "main before the restore": [COMPLETION, UPLOAD, JOBS, LIST, RUNNER],
   "the restore from before approvals and imported people": [
@@ -147,6 +152,7 @@ const ORDERS = {
     WEBHOOK_RESTORE,
     REQUESTS,
     PEOPLE_BATCH,
+    RULE_CALLS,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -164,6 +170,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    RULE_CALLS,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -184,6 +191,7 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    RULE_CALLS,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -217,6 +225,7 @@ const ORDERS = {
     "0217_import_refresh.sql",
     REFRESH_UNDO,
     "0229_automation_rule_events.sql",
+    RULE_CALLS,
   ],
 };
 

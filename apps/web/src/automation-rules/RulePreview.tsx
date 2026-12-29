@@ -7,29 +7,29 @@ import {
   exampleText,
   previewTexts,
   type RuleDraft,
-  type RuleTrigger,
+  type RuleQuestion,
 } from "../automation-rules-model.ts";
 import { TryAgain } from "../shell/States.tsx";
 import { Warning } from "./RuleFields.tsx";
 
 /**
- * What the rule on screen would have matched. `key` is null unless the answer
- * shown is for exactly this event and these conditions.
+ * What the rule on screen would have matched and called. `key` is null unless
+ * the answer shown is for exactly this question.
  */
 export function useRulePreview({
   api,
   site,
-  trigger,
+  question,
   waiting,
 }: {
   api: AutomationRulesApi;
   site: string;
   /** Null while part of it is missing. */
-  trigger: RuleTrigger | null;
+  question: RuleQuestion | null;
   /** While words are typed, or with no connection. */
   waiting: boolean;
 }) {
-  const wanted = trigger && JSON.stringify(trigger);
+  const wanted = question && JSON.stringify(question);
   const [shown, setShown] = useState<{
     wanted: string;
     view: RulePreviewView;
@@ -44,7 +44,7 @@ export function useRulePreview({
     if (!wanted || waiting || answered || broke) return;
     const request = new AbortController();
     void api
-      .preview(site, JSON.parse(wanted) as RuleTrigger, request.signal)
+      .preview(site, JSON.parse(wanted) as RuleQuestion, request.signal)
       .then((answer) => {
         if (request.signal.aborted) return;
         if (answer.ok) setShown({ wanted, view: answer.value });
@@ -107,13 +107,16 @@ export function RulePreviewPanel({
       {failed ? <TryAgain onClick={again} disabled={!online} /> : null}
       {texts ? (
         <>
+          {texts.calls.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
           {texts.days ? <p>{texts.days}</p> : null}
           {texts.tooOften ? <Warning text={texts.tooOften} /> : null}
           {matches.length > 0 ? (
             <ul>
               {(all ? matches : matches.slice(0, EXAMPLES)).map((match) => (
                 <li key={match.event_id}>
-                  {exampleText(match, draft, timeZone)}
+                  {exampleText(match, draft, view?.calls ?? [], timeZone)}
                 </li>
               ))}
             </ul>

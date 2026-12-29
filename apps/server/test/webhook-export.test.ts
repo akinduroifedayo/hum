@@ -10,6 +10,7 @@ import { createRecord, withActor } from "@hum/db";
 import { type FullExportPage, parseAgentWithKey } from "@hum/session";
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from "@zip.js/zip.js";
 import type pg from "pg";
+import { runAutomationRules } from "../src/automation-engine.ts";
 import { emitEvent } from "../src/events.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
@@ -23,6 +24,7 @@ import {
 } from "../src/webhook-send.ts";
 import { createWebhookSetup } from "../src/webhook-setup.ts";
 import { startWebhookWorker } from "../src/webhook-worker.ts";
+import { automationPlant } from "./automation-plant.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { limits, server } from "./restore-fixture.ts";
 import {
@@ -599,4 +601,79 @@ test("a program's words that a webhook sent are in a package as its comment, and
       );
       assert.equal(rowCount, 0, name);
     }
+});
+
+test("a rule's calls to a webhook stay in its runs through a restore, which sends none and rewrites none", async (t) => {
+  const at = await automationPlant(h, `Elm ${randomUUID()}`);
+  const setup = setupOn(h.appPool, { ms: Date.now() });
+  const id = randomUUID();
+  await setup.changePrivateAddresses(h.admin, at.site, {
+    intent: randomUUID(),
+    private_addresses: "http",
+    version: 0,
+  });
+  const made = await setup.create(h.admin, at.site, {
+    intent: id,
+    ...settings("Line board", "http://board.example.test/in"),
+    events: [],
+  });
+  assert.ok("webhook" in made, JSON.stringify(made));
+  const calls = { actions: [{ kind: "webhook" as const, webhook: id }] };
+  const rule = await at.addOn(at.planner, at.site, at.rule(calls));
+  await at.raise("Seal leaks");
+  while ((await runAutomationRules(h.appPool)) > 0);
+  await at.raise("Belt slips"); // Exported before a rule read it.
+
+  const made2 = await exported();
+  const lines = (table: string) =>
+    (made2.files.get(`records/${table}.jsonl`)?.toString() ?? "")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+  const [queued, ...others] = lines("webhook_delivery").filter(
+    (row) => row.webhook_id === id,
+  );
+  assert.deepEqual(others, []);
+  assert.equal(queued.state, "waiting");
+  for (const own of ["by_rule", "rule_runs"]) assert.ok(!(own in queued), own);
+  const did = [{ kind: "webhook", webhook: id, skipped: null }];
+  assert.deepEqual(
+    lines("automation_rule_run")
+      .filter((row) => row.rule_id === rule)
+      .map((row) => row.did),
+    [did],
+  );
+
+  const db = await restored(t, made2);
+  received.length = 0;
+  status = 200;
+  const list = await restoredList(db.appPool);
+  assert.ok(list);
+  assert.ok(list.sites.webhooks.includes(at.site));
+  assert.ok(list.sites.automations.includes(at.site));
+  assert.ok(list.remaining.webhooks >= 1);
+  const audited = async () =>
+    (await db.pool.query("SELECT count(*)::int AS n FROM audit_entry")).rows[0]
+      .n;
+  const before = await audited();
+  const after = setupOn(db.appPool, { ms: Date.now() });
+  while ((await runAutomationRules(db.appPool)) > 0);
+  await after.drain();
+  await Promise.all(await after.startDue());
+  assert.equal(received.length, 0);
+  assert.equal(await audited(), before);
+  const { rows } = await db.pool.query(
+    `SELECT r.did,d.state,d.stopped_by,d.by_rule,d.rule_runs FROM automation_rule_run r
+     JOIN webhook_delivery d ON d.event_id=r.event_id WHERE r.rule_id=$1`,
+    [rule],
+  );
+  assert.deepEqual(rows, [
+    {
+      did,
+      state: "skipped",
+      stopped_by: "restore",
+      by_rule: false,
+      rule_runs: [],
+    },
+  ]);
 });

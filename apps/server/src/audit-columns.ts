@@ -363,6 +363,12 @@ const ruleConditions = (name: string): Shown => ({
 
 function actionText(action: RuleAction, names: ShowContext["names"]): string {
   switch (action.kind) {
+    case "webhook": {
+      const name = names.get(action.webhook)?.name;
+      return name
+        ? t("server.automationRules.call", { name })
+        : t("server.automationRules.callUnnamed");
+    }
     case "notify": {
       const named = (id: string) => String(recordName(id, names));
       return t("server.automationRules.tell", {

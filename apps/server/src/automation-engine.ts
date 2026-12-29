@@ -11,6 +11,7 @@ import {
 } from "./automation-safety.ts";
 import { type ReadEvent, readEvents } from "./event-readers.ts";
 import { emitEvent, type Json } from "./events.ts";
+import { callWebhook } from "./webhook-delivery.ts";
 
 /**
  * Runs automation rules (#1494, Automation rules 5 to 7, 9 and 10): each
@@ -46,8 +47,23 @@ export type TakeAction = (
   action: RuleAction,
 ) => Promise<Json>;
 
-/** `notify` raises one event, about the same record; the notifications sender finds and tells the people. */
-const takeAction: TakeAction = async (tx, { rule, event, subject }, action) => {
+/**
+ * `notify` raises one event, about the same record; the notifications sender
+ * finds and tells the people. `webhook` queues a delivery, which the webhook
+ * worker sends once this run is committed.
+ */
+const takeAction: TakeAction = async (
+  tx,
+  { id, rule, event, subject },
+  action,
+) => {
+  if (action.kind === "webhook")
+    return callWebhook(tx.client, {
+      site: rule.site_id,
+      event: event.id,
+      run: id,
+      webhook: action.webhook,
+    });
   await emitEvent(tx, {
     kind: "automation_rule_notice",
     siteId: rule.site_id,

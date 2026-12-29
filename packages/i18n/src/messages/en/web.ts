@@ -11763,6 +11763,20 @@ export const web = {
   "web.automationRules.people": "People",
   "web.automationRules.addPerson": "Add a person",
   "web.automationRules.removePerson": "Remove {name}",
+  "web.automationRules.webhook": "Call a webhook",
+  "web.automationRules.webhookLabel": "Webhook",
+  "web.automationRules.webhookHelp": "An Admin sets these up.",
+  "web.automationRules.noWebhooks": "No webhooks at this site yet.",
+  "web.automationRules.chooseWebhook": "Choose a webhook.",
+  "web.automationRules.webhookState.on": "{name}, on",
+  "web.automationRules.webhookState.paused": "{name}, paused",
+  "web.automationRules.webhookState.off": "{name}, switched off",
+  "web.automationRules.webhookPaused":
+    "{name} is paused, so this rule’s call sends nothing.",
+  "web.automationRules.webhookOff":
+    "{name} is switched off, so this rule’s call sends nothing.",
+  "web.automationRules.removeWebhook": "Remove action: Call a webhook",
+  "web.automationRules.removeNamedWebhook": "Remove action: Call {name}",
   "web.automationRules.readBack": "What this rule does",
   "web.automationRules.group.workOrders": "Work orders",
   "web.automationRules.group.assets": "Assets",
@@ -11834,9 +11848,12 @@ export const web = {
   "web.automationRules.with.shift": "shift {name}",
   "web.automationRules.with.titleWords": "“{words}” in the title",
   "web.automationRules.every": "every {role}",
-  "web.automationRules.sentence": "When {start}, tell {who}.",
-  "web.automationRules.sentenceRaisedBy":
-    "When {start}, raised by {name}, tell {who}.",
+  "web.automationRules.sentence.does": "When {start}, {does}.",
+  "web.automationRules.sentence.doesRaisedBy":
+    "When {start}, raised by {name}, {does}.",
+  "web.automationRules.does.tell": "tell {who}",
+  "web.automationRules.does.call": "call {webhooks}",
+  "web.automationRules.does.tellAndCall": "tell {who}, and call {webhooks}",
   "web.automationRules.unnamed": "something without a name",
   "web.automationRules.gone.crew": "{name} was archived. Choose another crew.",
   "web.automationRules.gone.shift":
@@ -11851,6 +11868,8 @@ export const web = {
     "{name} was removed. Choose another location.",
   "web.automationRules.gone.person":
     "{name} has no access here any more. Choose someone else.",
+  "web.automationRules.gone.webhook":
+    "{name} was removed. Choose another webhook.",
   "web.automationRules.noName": "Give the rule a name.",
   "web.automationRules.badName": "Use 100 characters or fewer.",
   "web.automationRules.noEvent": "Choose an event.",
@@ -11868,6 +11887,18 @@ export const web = {
   },
   "web.automationRules.preview.none":
     "Would not have matched anything. Check the conditions, or switch it on for what comes next.",
+  "web.automationRules.preview.called": {
+    one: "Would have called {name} once. Nothing was sent.",
+    other: "Would have called {name} {count} times. Nothing was sent.",
+  },
+  "web.automationRules.preview.skipped.paused":
+    "Wouldn’t have called {name}: it is paused.",
+  "web.automationRules.preview.skipped.off":
+    "Wouldn’t have called {name}: it is switched off.",
+  "web.automationRules.preview.skipped.removed":
+    "Wouldn’t have called {name}: it was removed.",
+  "web.automationRules.preview.skipped.noAccess":
+    "Wouldn’t have called {name}: its account has no role here.",
   "web.automationRules.preview.days": {
     one: "Hum has kept events for {count} day, so this covers {count} day.",
     other: "Hum has kept events for {count} days, so this covers {count} days.",

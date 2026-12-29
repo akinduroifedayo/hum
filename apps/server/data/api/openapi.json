@@ -50899,6 +50899,38 @@
    "AutomationRule": {
     "type": "object",
     "properties": {
+     "actions": {
+      "description": "`webhook` is null for a reader who may not build rules, such as an outside program.",
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/NotifyAction"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "webhook"
+           ]
+          },
+          "webhook": {
+           "type": [
+            "null",
+            "string"
+           ]
+          }
+         },
+         "required": [
+          "kind",
+          "webhook"
+         ]
+        }
+       ]
+      }
+     },
      "id": {
       "type": "string"
      },
@@ -50986,15 +51018,10 @@
       "items": {
        "$ref": "#/components/schemas/RuleCondition"
       }
-     },
-     "actions": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/NotifyAction"
-      }
      }
     },
     "required": [
+     "actions",
      "id",
      "version",
      "author",
@@ -51004,8 +51031,7 @@
      "runs",
      "name",
      "event",
-     "conditions",
-     "actions"
+     "conditions"
     ]
    },
    "AutomationRuleChoices": {
@@ -51059,6 +51085,12 @@
       "items": {
        "$ref": "#/components/schemas/RuleChoice"
       }
+     },
+     "webhook": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleChoice"
+      }
      }
     },
     "required": [
@@ -51069,7 +51101,8 @@
      "person",
      "asset_type",
      "raised_by",
-     "sub_type"
+     "sub_type",
+     "webhook"
     ]
    },
    "AutomationRuleRun": {
@@ -67150,6 +67183,15 @@
        "safety",
        null
       ]
+     },
+     "state": {
+      "description": "Of a webhook only.",
+      "type": "string",
+      "enum": [
+       "off",
+       "on",
+       "paused"
+      ]
      }
     },
     "required": [
@@ -67318,7 +67360,8 @@
        "person",
        "raised_by",
        "shift",
-       "sub_type"
+       "sub_type",
+       "webhook"
       ]
      },
      "id": {
@@ -67336,6 +67379,15 @@
      "gone": {
       "description": "Archived, removed or without access here: that part does nothing until it is changed.",
       "type": "boolean"
+     },
+     "state": {
+      "description": "Of a webhook only.",
+      "type": "string",
+      "enum": [
+       "off",
+       "on",
+       "paused"
+      ]
      }
     },
     "required": [
@@ -79210,7 +79262,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "The automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "The automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }

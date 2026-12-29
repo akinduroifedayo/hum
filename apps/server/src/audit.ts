@@ -128,7 +128,12 @@ import {
   defaultPmAction,
   defaultPmFields,
 } from "./audit-default-pms.ts";
-import { didText } from "./automation-did.ts";
+import {
+  type DidNames,
+  didParts,
+  newlyDid,
+  oneLine,
+} from "./automation-did.ts";
 import { AUTO_CLOSE_ACTOR } from "./close-out.ts";
 import { csvCell } from "./csv.ts";
 import { answerOnce, type KeyRequest, savedJson } from "./key-requests.ts";
@@ -536,6 +541,8 @@ interface Row {
   /** A document entry's issued version's number (#173). */
   issued_number: number | null;
   meter_decision: string | null;
+  /** The site's webhooks by id, for a rule's run and a reader who may know them (#1503). */
+  webhook_names: DidNames;
   actor_email: string | null;
   company_wide: boolean;
   while_on_hold: boolean | null;
@@ -803,10 +810,11 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
                 AND e.after_value ->> 'state' = 'dismissed'
                 AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_ai_draft' AND e.action = 'update')
-            -- An automation rule's run shows once, when it has done something (issue 1494).
+            -- An automation rule's run shows when it has done something (issue 1494),
+            -- and again if a call it queued was stopped before it was sent (issue 1503).
             OR (e.site_id = ${site}::uuid AND e.table_name = 'automation_rule_run'
                 AND e.after_value -> 'did' <> '[]'
-                AND coalesce(e.before_value -> 'did', '[]') = '[]')
+                AND e.after_value -> 'did' IS DISTINCT FROM coalesce(e.before_value -> 'did', '[]'))
             -- An interval proposal shows when a person decides it (issue 526).
             OR (e.site_id = ${site}::uuid AND e.table_name = 'pm_interval_proposal' AND e.action = 'update'))
         OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
@@ -1154,6 +1162,7 @@ async function readRows(
       AND e.after_value ->> 'decision' = 'rejected' AND e.created_at <= ${sql.add(rejectedBy)}`;
   const people = sql.add(viewer.people);
   const buildsRules = sql.add(mayDo(viewer.held, "buildAutomationRules"));
+  const namesWebhooks = sql.add(await mayNameWebhooks(db, viewer));
   const site = sql.add(viewer.siteId);
   // i18n-ignore: SQL and its LIMIT clause
   const res = await db.query<Row>(
@@ -1162,6 +1171,9 @@ async function readRows(
        CASE WHEN e.source = 'automation_rule' AND ${buildsRules}::boolean THEN (
          SELECT r.id FROM automation_rule r
          WHERE r.id = e.source_id AND r.site_id = ${site}::uuid AND r.deleted_at IS NULL) END AS rule_id,
+       CASE WHEN e.table_name = 'automation_rule_run' AND ${namesWebhooks}::boolean THEN (
+         SELECT jsonb_object_agg(w.id, w.name) FROM webhook w
+         WHERE w.site_id = ${site}::uuid) END AS webhook_names,
        CASE WHEN ${people}::boolean THEN lg.email END AS actor_email,
        self.site_roles AS self_site_roles, self.company_role AS self_company_role
      FROM entries e
@@ -1255,6 +1267,20 @@ async function readPeople(db: Db, viewer: Viewer) {
   return res.rows;
 }
 
+/** Whether `viewer` may know the site's webhooks by name: a person who builds rules or sets webhooks up, never an outside program (#1503). */
+async function mayNameWebhooks(db: Db, viewer: Viewer): Promise<boolean> {
+  if (
+    !mayDo(viewer.held, "buildAutomationRules") &&
+    !mayDo(viewer.held, "setUpWebhooks")
+  )
+    return false;
+  const { rows } = await db.query<{ agent: boolean }>(
+    "SELECT hum_is_agent($1) AS agent",
+    [viewer.personId],
+  );
+  return rows[0]?.agent === false;
+}
+
 /** Names for the ids in each value whose column reads names (`readsNames`). */
 async function readNames(
   db: Db,
@@ -1297,6 +1323,8 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_shift WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_crew WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM webhook
+       WHERE id = ANY ($1::uuid[]) AND site_id = $2 AND $6::boolean
      UNION ALL SELECT id::text, code, title, NULL, NULL FROM pm WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, code, title, NULL, NULL FROM work_order WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, code, name, NULL, NULL FROM part
@@ -1338,6 +1366,8 @@ async function readNames(
       viewer.organisationId,
       sessionText("session.records.unplacedAssets"),
       sessionText("session.records.nameplatePhoto"),
+      rows.some((row) => row.table_name === "automation_rule") &&
+        (await mayNameWebhooks(db, viewer)),
     ],
   );
   const photos = await db.query<{ id: string; n: number }>(
@@ -3367,11 +3397,16 @@ function actionOf(row: Row, viewer: Viewer): string {
         return t("server.audit.automationRule.moved", { rule });
       return t("server.audit.automationRule.changed", { rule });
     }
-    case "automation_rule_run":
-      return t("server.audit.byRule", {
-        did: didText(after.did),
-        rule: row.source_name ?? "",
-      });
+    case "automation_rule_run": {
+      const { done, notCalled } = didParts(
+        newlyDid(before.did, after.did),
+        row.webhook_names,
+      );
+      const by =
+        done &&
+        t("server.audit.byRule", { did: done, rule: row.source_name ?? "" });
+      return oneLine(by, notCalled);
+    }
     case "sync_conflict":
       if (after.route === "review_queue") {
         const held = heldForApproval(after);

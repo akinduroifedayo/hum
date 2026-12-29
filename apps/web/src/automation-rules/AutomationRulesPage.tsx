@@ -32,11 +32,11 @@ import {
   controlOf,
   draftOfRule,
   failureText,
-  goneTexts,
   latestView,
   listedRules,
   movedTo,
   quietText,
+  refWarnings,
   restoredText,
   ruleSentence,
   stateText,
@@ -703,7 +703,7 @@ function RuleRow({
         {state?.reason ? <Warning text={state.reason} /> : null}
         <p>{ruleSentence(draftOfRule(rule))}</p>
         <p className="automation-quiet">{quietText(rule, timeZone, now)}</p>
-        {goneTexts(rule).map((text) => (
+        {refWarnings(rule).map((text) => (
           <Warning key={text} text={text} />
         ))}
       </div>

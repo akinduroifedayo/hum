@@ -26,6 +26,7 @@ import {
 import { asSystem } from "../src/close-out.ts";
 import { emitEvent } from "../src/events.ts";
 import { insertWorkOrder } from "../src/work-orders.ts";
+import { webhookSteps } from "./automation-steps.ts";
 import {
   callHeaders,
   type SyncHarness,
@@ -994,6 +995,7 @@ test("every id must be usable here, and a refusal names only the field", async (
     site_id: at.site,
     name: "Crew Z",
   });
+  const hook = webhookSteps(h.appPool, h.admin);
   const good: Record<RuleRefKind, string> = {
     sub_type: leak,
     asset: at.pump,
@@ -1003,6 +1005,7 @@ test("every id must be usable here, and a refusal names only the field", async (
     shift: at.shift,
     raised_by: technician,
     person: technician,
+    webhook: await hook.add(at.site),
   };
   const bad: Record<RuleRefKind, string[]> = {
     sub_type: [pumpType],
@@ -1013,19 +1016,22 @@ test("every id must be usable here, and a refusal names only the field", async (
     shift: [other.shift],
     raised_by: [away, requester],
     person: [away, requester, invited],
+    webhook: [await hook.add(other.site)],
+  };
+  const naming = (kind: RuleRefKind, value: string) => {
+    if (kind === "person") return { actions: tell(value) };
+    if (kind === "webhook") return { actions: [{ kind, webhook: value }] };
+    return { conditions: [{ kind, value }] };
   };
   const save = (kind: RuleRefKind, value: string) =>
     rules.add(planner, at.site, {
       id: randomUUID(),
-      ...breakdown(
-        kind === "person"
-          ? { actions: tell(value) }
-          : { conditions: [{ kind, value }] },
-      ),
+      ...breakdown(naming(kind, value)),
     });
   for (const kind of Object.keys(good) as RuleRefKind[]) {
     await view(save(kind, good[kind]));
-    const field = kind === "person" ? "actions" : "conditions";
+    const field =
+      kind === "person" || kind === "webhook" ? "actions" : "conditions";
     for (const value of [...bad[kind], randomUUID(), "P-3"])
       assert.deepEqual(
         await save(kind, value),

@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 884 user triggers on 168 public tables through migration 0229. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 884 user triggers on 168 public tables through migration 0233. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -40,9 +40,9 @@ After the last migration the loader holds open work from before approvals as an 
 
 There are no new triggers. The loader fills `restore_off` as the owner. The app can read it and settle an open row, and row security stops anything else. `hum_close_restored_list` runs with a fixed search path and only sets `closed_at` on the receipt it is given the ID of.
 
-## Webhooks (0183, 0194, 0196 and 0206)
+## Webhooks (0183, 0194, 0196, 0206 and 0233)
 
-`webhook_secret`, `webhook_event` and `webhook_command` aren't exported. A webhook comes back off, with no address or secret, and a delivery that was still to go reads as skipped by the restore. The loader checks what the triggers would have: a webhook's account is in the same organisation, acts for nobody, belongs to that webhook alone when it was made for it, and has no key or grant. An event that has a delivery gets a `webhook_event` row with no subscribers, so nothing offers it to a webhook again. No event loaded from a package registers the `webhooks` reader. The first new event does.
+`webhook_secret`, `webhook_event` and `webhook_command` aren't exported. A webhook comes back off, with no address or secret, and a delivery that was still to go reads as skipped by the restore. The loader checks what the triggers would have: a webhook's account is in the same organisation, acts for nobody, belongs to that webhook alone when it was made for it, and has no key or grant. An event that has a delivery gets a `webhook_event` row with no subscribers, so nothing offers it to a webhook again. No event loaded from a package registers the `webhooks` reader. The first new event does. The runs an automation rule’s call was queued for (`by_rule`, `rule_runs`) aren’t exported either, so a call the restore stopped rewrites no run.
 
 ## By table
 

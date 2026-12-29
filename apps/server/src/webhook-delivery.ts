@@ -1,8 +1,18 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import { type ActorTx, updateRecord, withActor } from "@hum/db";
-import type { WebhookTestAnswer } from "@hum/session";
-import type { DatabaseError, Pool } from "pg";
+import {
+  type ActorTx,
+  setAuditContext,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import {
+  type RuleCallSkip,
+  ruleCallSkips,
+  type WebhookTestAnswer,
+} from "@hum/session";
+import type { DatabaseError, Pool, PoolClient } from "pg";
+import { SYSTEM_AUTOMATION } from "./automation-safety.ts";
 import { type ReadEvent, readEvents } from "./event-readers.ts";
 import { API_VERSION } from "./key-errors.ts";
 import { type NotificationMailer, peopleWhoMay } from "./notifications.ts";
@@ -55,6 +65,8 @@ interface Job {
   attempts: number;
   automatic: number;
   scheduled: boolean;
+  /** An automation rule asked for it, so it needs no subscription. */
+  by_rule: boolean;
   claim: string;
   event: ReadEvent | null;
   created: Date;
@@ -77,8 +89,173 @@ export function errorKind(error: unknown): string {
   return [name, code, constraint].filter(Boolean).join(", ");
 }
 
+/**
+ * Queues an event for the webhooks subscribed to it when it was written, or for
+ * the one an automation rule calls. Call it with those webhooks locked, after
+ * `oneCauseAtATime`. An event reaches a webhook once, whoever asked first; a
+ * rule's call only brings back one that stopped for want of a subscription.
+ * Neither reaches a webhook that may not hear of the event.
+ */
+async function queueDeliveries(
+  client: PoolClient,
+  event: string,
+  at: Date,
+  calledByRule: string | null = null,
+) {
+  const { rows } = await client.query<Stopped & { id: string }>(
+    `INSERT INTO webhook_delivery AS d
+      (webhook_id,event_id,created_at,state,skipped,stopped_by,due_at,by_rule)
+      SELECT w.id,s.event_id,$2,
+        CASE WHEN disabled THEN 'skipped' ELSE 'waiting' END,
+        CASE WHEN disabled THEN 'off' END,
+        CASE WHEN w.id=ANY(s.paused) THEN 'paused' ELSE w.off_reason END,
+        CASE WHEN NOT disabled THEN $2::timestamptz END,
+        $3::uuid IS NOT NULL
+      FROM webhook_event s JOIN hum_event e ON e.id = s.event_id
+      JOIN webhook w ON CASE WHEN $3::uuid IS NULL THEN w.id = ANY(s.subscribed) ELSE w.id = $3 END
+      CROSS JOIN LATERAL (SELECT w.off_reason IS NOT NULL OR w.id = ANY(s.switched_off) AS disabled) o
+      WHERE s.event_id=$1 AND s.epoch=(SELECT id FROM sync_epoch) AND w.deleted_at IS NULL
+        AND hum_webhook_hears(w.site_id,w.account_id,e.site_id,e.record_table,e.record_id)
+      ON CONFLICT (event_id,webhook_id) DO UPDATE SET by_rule=true,
+        (state,skipped,stopped_by,due_at) = (
+          SELECT v.state,v.skipped,v.stopped_by,v.due_at FROM (VALUES
+            (true,EXCLUDED.state,EXCLUDED.skipped,EXCLUDED.stopped_by,EXCLUDED.due_at),
+            (false,d.state,d.skipped,d.stopped_by,d.due_at)
+          ) AS v(again,state,skipped,stopped_by,due_at)
+          WHERE v.again = (NOT d.by_rule AND coalesce(d.skipped IN ('unsubscribed','changed'),false)))
+        WHERE EXCLUDED.by_rule
+      RETURNING d.id,d.state,d.skipped,d.stopped_by,d.attempts`,
+    [event, at, calledByRule],
+  );
+  return rows;
+}
+
+/** A rule and the webhooks' own reader may queue the same event at once. */
+const oneCauseAtATime = (client: PoolClient, event: string) =>
+  client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('webhook-event:' || $1, 0))",
+    [event],
+  );
+
+type Stopped = {
+  state: string;
+  skipped: string | null;
+  stopped_by: string | null;
+  attempts: number;
+};
+
+/** Why a delivery was stopped before its first try, or null when it wasn't. */
+function notCalled(delivery: Stopped): RuleCallSkip | null {
+  const { state, skipped, stopped_by, attempts } = delivery;
+  if (attempts > 0 || (state !== "skipped" && state !== "failed")) return null;
+  if (state === "failed" || skipped === "off")
+    return stopped_by === "paused" ? "paused" : "off";
+  return ruleCallSkips.find((reason) => reason === skipped) ?? "changed";
+}
+
+/** What a rule's run keeps about a call. `skipped` is null while nothing has stopped it. */
+export type RuleCall = {
+  kind: "webhook";
+  webhook: string;
+  skipped: RuleCallSkip | null;
+};
+
+/**
+ * Queues an automation rule's call to a webhook of its site, in the run's own
+ * transaction, so nothing is sent unless the run commits (#1503).
+ */
+export async function callWebhook(
+  client: PoolClient,
+  call: { site: string; event: string; run: string; webhook: string },
+): Promise<RuleCall> {
+  const { site, event, run, webhook } = call;
+  await oneCauseAtATime(client, event);
+  // Waits for a pause under way, then sees it.
+  const found = await client.query(
+    "SELECT FROM webhook WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL FOR SHARE",
+    [webhook, site],
+  );
+  if (!found.rowCount) return { kind: "webhook", webhook, skipped: "removed" };
+  // There is none when the rule was given this webhook after the event.
+  await client.query(
+    `INSERT INTO webhook_event (event_id,epoch,subscribed,switched_off)
+     VALUES ($1,(SELECT id FROM sync_epoch),'{}','{}') ON CONFLICT DO NOTHING`,
+    [event],
+  );
+  const [delivery] = await queueDeliveries(client, event, new Date(), webhook);
+  // Failing here would hold up every rule of this event for good.
+  if (!delivery) return { kind: "webhook", webhook, skipped: "no_access" };
+  const skipped = notCalled(delivery);
+  if (!skipped)
+    await client.query(
+      "UPDATE webhook_delivery SET rule_runs=array_append(rule_runs,$2) WHERE id=$1 AND attempts=0",
+      [delivery.id, run],
+    );
+  return { kind: "webhook", webhook, skipped };
+}
+
+/** Corrects the runs that say they called a webhook when the call was stopped before its first try. */
+async function correctRuleRuns(pool: Pool) {
+  await withActor(pool, SYSTEM_AUTOMATION, async (tx) => {
+    const { rows: stopped } = await tx.client.query<
+      Stopped & { id: string; webhook_id: string; rule_runs: string[] }
+    >(
+      `SELECT id,webhook_id,state,skipped,stopped_by,attempts,rule_runs FROM webhook_delivery
+       WHERE rule_runs <> '{}' AND attempts=0 AND due_at IS NULL AND claim IS NULL
+       ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`,
+    );
+    if (stopped.length === 0) return;
+    for (const delivery of stopped) {
+      const skipped = notCalled(delivery);
+      const { rows: runs } = await tx.client.query<{
+        id: string;
+        did: { kind: string; webhook?: string }[];
+        rule_id: string;
+        name: string;
+        author: string;
+        role: string | null;
+        company: boolean | null;
+      }>(
+        `SELECT r.id,r.did,r.rule_id,a.source_name AS name,a.source_by_id AS author,
+                a.source_by_role AS role,a.source_by_company_role AS company
+         FROM automation_rule_run r JOIN audit_entry a
+           ON a.table_name='automation_rule_run' AND a.record_id=r.id AND a.action='create'
+         WHERE r.id = ANY($1::uuid[]) ORDER BY r.id FOR UPDATE OF r`,
+        [delivery.rule_runs],
+      );
+      for (const { id, did, rule_id, name, author, role, company } of runs) {
+        await setAuditContext(tx, {
+          source: {
+            kind: "automation_rule",
+            id: rule_id,
+            name,
+            by: {
+              personId: author,
+              role: role ? { role, company: company === true } : null,
+            },
+          },
+        });
+        await updateRecord(tx, "automation_rule_run", id, {
+          did: JSON.stringify(
+            did.map((done) =>
+              done.kind === "webhook" && done.webhook === delivery.webhook_id
+                ? { ...done, skipped }
+                : done,
+            ),
+          ),
+        });
+      }
+    }
+    await tx.client.query(
+      "UPDATE webhook_delivery SET rule_runs='{}' WHERE id = ANY($1::uuid[])",
+      [stopped.map((delivery) => delivery.id)],
+    );
+  });
+}
+
 async function enqueue({ pool, now }: WebhookQueue) {
   await readEvents(pool, "webhooks", async (client, event) => {
+    await oneCauseAtATime(client, event.id);
     // Serialize with the stop trigger. A separate INSERT sees its committed
     // snapshot after a wait, even if the webhook has already resumed.
     await client.query(
@@ -87,21 +264,7 @@ async function enqueue({ pool, now }: WebhookQueue) {
        ORDER BY w.id FOR SHARE OF w`,
       [event.id],
     );
-    await client.query(
-      `INSERT INTO webhook_delivery
-      (webhook_id,event_id,created_at,state,skipped,stopped_by,due_at)
-      SELECT w.id,s.event_id,$2,
-        CASE WHEN disabled THEN 'skipped' ELSE 'waiting' END,
-        CASE WHEN disabled THEN 'off' END,
-        CASE WHEN w.id=ANY(s.paused) THEN 'paused' ELSE w.off_reason END,
-        CASE WHEN NOT disabled THEN $2::timestamptz END
-      FROM webhook_event s JOIN webhook w ON w.id = ANY(s.subscribed)
-      CROSS JOIN LATERAL (SELECT w.off_reason IS NOT NULL OR w.id = ANY(s.switched_off) AS disabled) d
-      WHERE s.event_id=$1 AND s.epoch=(SELECT id FROM sync_epoch) AND w.deleted_at IS NULL
-        AND hum_webhook_hears(w.site_id,w.account_id,$3,$4,$5)
-      ON CONFLICT (event_id,webhook_id) DO NOTHING`,
-      [event.id, now(), event.site_id, event.record_table, event.record_id],
-    );
+    await queueDeliveries(client, event.id, now());
   });
 }
 
@@ -136,7 +299,7 @@ async function claim({ pool, now }: WebhookQueue, resend?: Resend) {
       FROM candidates c WHERE d.id=c.id AND d.claim IS NULL AND d.attempts=c.attempts AND d.due_at IS NOT DISTINCT FROM c.due_at
       RETURNING d.*
     )
-    SELECT d.id delivery_id,d.created_at AS created,d.webhook_id,d.attempts,d.claim,
+    SELECT d.id delivery_id,d.created_at AS created,d.webhook_id,d.attempts,d.claim,d.by_rule,
            d.due_at IS NOT NULL AS scheduled,
            (SELECT count(*)::int FROM webhook_try t
             WHERE t.delivery_id=d.id AND NOT t.manual) AS automatic,
@@ -153,6 +316,7 @@ async function claim({ pool, now }: WebhookQueue, resend?: Resend) {
       attempts,
       automatic,
       scheduled,
+      by_rule,
       claim,
       created,
       ...event
@@ -162,6 +326,7 @@ async function claim({ pool, now }: WebhookQueue, resend?: Resend) {
       attempts,
       automatic,
       scheduled,
+      by_rule,
       claim,
       created,
       event: event.id ? event : null,
@@ -185,10 +350,11 @@ async function attempt(q: WebhookQueue, job: Job, resend?: Resend) {
   const target = await q.setup.deliveryTarget(job.webhook_id);
   if ("notSent" in target) return { skip: target.notSent };
   const { siteId, accountId, held } = target;
+  const asked = ({ events }: WebhookDeliveryTarget) =>
+    !event || job.by_rule || events.some((kind) => kind === event.kind);
   if (
-    event &&
-    ((event.site_id !== null && siteId !== event.site_id) ||
-      !target.events.some((kind) => kind === event.kind))
+    (event && event.site_id !== null && siteId !== event.site_id) ||
+    !asked(target)
   )
     return { skip: "unsubscribed" };
   const payload = event
@@ -210,7 +376,7 @@ async function attempt(q: WebhookQueue, job: Job, resend?: Resend) {
     latest.siteId !== siteId ||
     latest.accountId !== accountId ||
     !isDeepStrictEqual(latest.held, held) ||
-    (event && !latest.events.some((kind) => kind === event.kind))
+    !asked(latest)
   )
     return { skip: "changed" };
   if (resend?.authorized && !(await resend.authorized()))
@@ -332,12 +498,14 @@ async function finish(
       [webhook_id],
     );
     if (!hook) return;
-    const owned = await db.query<{ stopped: boolean }>(
-      "UPDATE webhook_delivery SET claim=NULL,claimed_until=NULL WHERE id=$1 AND claim=$2 RETURNING state IN ('skipped','failed') AS stopped",
+    const {
+      rows: [owned],
+    } = await db.query<{ stopped: boolean; by_rule: boolean }>(
+      "UPDATE webhook_delivery SET claim=NULL,claimed_until=NULL WHERE id=$1 AND claim=$2 RETURNING state IN ('skipped','failed') AS stopped,by_rule",
       [id, claim],
     );
-    const owner = owned.rowCount === 1;
-    const stopped = !manual && owned.rows[0]?.stopped;
+    const owner = owned !== undefined;
+    const stopped = !manual && owned?.stopped;
     if (!answer) return;
     if (answer === "unbuilt") {
       // It waits as long again as it has waited so far, so a payload that can
@@ -353,7 +521,12 @@ async function finish(
       return;
     }
     if ("skip" in answer) {
-      if (owner && !manual && !stopped)
+      // A rule called it meanwhile, which needs no subscription: it stays due.
+      const called =
+        owned?.by_rule &&
+        !job.by_rule &&
+        ["unsubscribed", "changed"].includes(answer.skip);
+      if (owner && !manual && !stopped && !called)
         await db.query(
           "UPDATE webhook_delivery SET state='skipped',skipped=$2,due_at=NULL WHERE id=$1",
           [id, answer.skip],
@@ -473,6 +646,10 @@ async function waits({ pool }: WebhookQueue, { deliveryId }: Resend) {
 
 /** Starts one due delivery for each webhook, for the worker. */
 export async function startWebhooks(q: WebhookQueue) {
+  // Before pruning, and never in the way of a send: the next pass tries again.
+  await correctRuleRuns(q.pool).catch((error) =>
+    console.error("could not correct a rule's runs:", errorKind(error)),
+  );
   await q.pool.query("SELECT hum_prune_webhook_deliveries()");
   await enqueue(q);
   return (await claim(q)).map(async (job) =>
@@ -512,5 +689,6 @@ export async function drainWebhooks(q: WebhookQueue, resend?: Resend) {
   const ends = await Promise.allSettled(started);
   const failed = ends.find((end) => end.status === "rejected");
   if (failed) throw failed.reason;
+  await correctRuleRuns(q.pool);
   return started.length;
 }
