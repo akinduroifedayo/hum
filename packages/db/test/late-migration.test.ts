@@ -190,6 +190,7 @@ const ORDERS = {
     REFRESH_UNDO,
     RULE_CALLS,
     WEBHOOK_DISPATCH,
+    "0236_import_part_refresh.sql",
     WEBHOOK_CLAIMS,
   ],
   "a Hum with the after-restore list alone": [
@@ -213,6 +214,7 @@ const ORDERS = {
     REFRESH_UNDO,
     RULE_CALLS,
     WEBHOOK_DISPATCH,
+    "0236_import_part_refresh.sql",
     WEBHOOK_CLAIMS,
   ],
   "main from before 0185": [
@@ -253,6 +255,7 @@ const ORDERS = {
     "0229_automation_rule_events.sql",
     RULE_CALLS,
     WEBHOOK_DISPATCH,
+    "0236_import_part_refresh.sql",
     WEBHOOK_CLAIMS,
   ],
 };

@@ -27,7 +27,7 @@ interface PartDetails {
 
 export interface SitePart
   extends PartDetails,
-    Pick<SiteRecord, "lists" | "systems" | "matched" | "batch"> {
+    Pick<SiteRecord, "lists" | "systems" | "matched" | "batch" | "edited"> {
   id: string;
   code: string;
   /** The old numbers it came in under. */
@@ -211,7 +211,10 @@ export function planParts(
     if (own) return own;
     if (part) {
       const differences = differencesFrom(record, part);
-      return differences.length > 0 ? { code: "differs", differences } : null;
+      if (part.edited) return { code: "edited", ...part.edited, differences };
+      return differences.length > 0
+        ? { code: "refreshed", revived: false, differences }
+        : null;
     }
     const place = parseOpeningQuantity(values.quantity).ok
       ? placeOf(record)
@@ -269,9 +272,11 @@ export function planParts(
             : "new"
           : reason.code === "left_out"
             ? "left_out"
-            : reason.code === "differs"
-              ? "skipped"
-              : "error",
+            : reason.code === "refreshed"
+              ? "refreshed"
+              : reason.code === "edited"
+                ? "skipped"
+                : "error",
       reason,
       parent: null,
       location: null,
