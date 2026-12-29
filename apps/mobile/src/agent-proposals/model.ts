@@ -692,6 +692,24 @@ export function confirmUntil(
     : null;
 }
 
+/** The first moment Hum refuses a confirm of a waiting edit: it still takes one at the deadline itself. Null when time doesn't end it. */
+export function confirmEndsAt(view: AgentProposalView): number | null {
+  const until = view.comment?.confirm_until;
+  if (!until || view.state !== "waiting") return null;
+  const at = Date.parse(until);
+  return Number.isNaN(at) ? null : at + 1;
+}
+
+/** An edit whose time ran out, as Hum shows it once it has closed it. Only for drawing: Hum closes it. */
+export const ranOut = (view: AgentProposalView): AgentProposalView => ({
+  ...view,
+  state: "closed",
+  closed_as: "comment_edit_window",
+});
+
+/** A decision this phone sent: still on its way, or its answer was lost, so Hum may have saved it. */
+export type SentDecision = "waiting" | "lost";
+
 /** Whom a waiting comment tells: `Dana Reyes, when you confirm`. While editing, those the typed words mention. */
 export function tellsRow(
   view: AgentProposalView,

@@ -9,8 +9,8 @@ import {
   type WorkOrderStatus,
 } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
+import { AccessibilityInfo, AppState, StyleSheet, View } from "react-native";
 import { AgentName } from "../agents/ui";
 import { WordsBy } from "../agents/WordsBy";
 import { Segments } from "../asset-types/ui";
@@ -32,6 +32,7 @@ import { MoveEdit } from "./MoveEdit";
 import {
   blockFooter,
   blockHeader,
+  confirmEndsAt,
   confirmLabel,
   confirmUntil,
   type EditControl as EditControlKind,
@@ -42,6 +43,7 @@ import {
   editOptions,
   editProblem,
   editsOf,
+  lateLine,
   mayConfirmPick,
   mayEdit,
   moveBlock,
@@ -51,10 +53,12 @@ import {
   type ProposalPick,
   priorityRow,
   type RowView,
+  ranOut,
   rawOf,
   readingFlagNote,
   returnedNote,
   rowViews,
+  type SentDecision,
   shownRows,
   sourcesLine,
   staleNote,
@@ -67,13 +71,16 @@ import { RejectSheet } from "./RejectSheet";
 
 type Raw = Partial<Record<AgentProposalField, EditRaw>>;
 
+/** The longest wait before looking at the clock again, since a person can set it. */
+const CLOCK_CHECK_MS = 60_000;
+
 /**
  * One outside agent's proposal (DESIGN *Outside agents › Phones*): who
  * proposes, what changes in one card, why, the sources, then three outlined
  * buttons. None is primary, and only `Reject` has red words.
  */
 export function ProposalBlock({
-  view,
+  view: given,
   timeZone,
   online,
   offlineSince,
@@ -81,6 +88,8 @@ export function ProposalBlock({
   lists,
   problem,
   note = null,
+  sent = null,
+  onLapsed,
   onConfirm,
   onReject,
   onOpenWorkOrder,
@@ -97,6 +106,10 @@ export function ProposalBlock({
   problem: string | null;
   /** A line under the fields: a merge's `WO-1042 keeps Priority 3.` */
   note?: string | null;
+  /** A decision whose answer isn't here. One sent in time still counts after the deadline. */
+  sent?: SentDecision | null;
+  /** The time to confirm ran out while Hum can be reached: ask it how the proposal ended. */
+  onLapsed?: () => void;
   onConfirm: (pick: ProposalPick) => void;
   onReject: (reason: string) => void;
   onOpenWorkOrder?: (id: string) => void;
@@ -117,7 +130,32 @@ export function ProposalBlock({
   const [rejecting, setRejecting] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const now = Date.now();
+  const [checks, checkClock] = useReducer((n: number) => n + 1, 0);
+  const endsAt = confirmEndsAt(given);
+  const over = endsAt !== null && now >= endsAt;
+  /** Once shown as run out, a Reject on its way doesn't bring Confirm back. */
+  const wasLapsed = useRef(false);
+  const lapsed = over && (sent !== "waiting" || wasLapsed.current);
+  const view = lapsed ? ranOut(given) : given;
   const footer = blockFooter(view, { online, offlineSince, timeZone, now });
+  if (lapsed && sent === "lost" && footer.kind === "closed")
+    footer.line = lateLine(given, { kind: "unreachable" });
+  useEffect(() => {
+    void checks;
+    if (endsAt === null || over) return;
+    const timer = setTimeout(
+      checkClock,
+      Math.min(Math.max(0, endsAt - Date.now()), CLOCK_CHECK_MS),
+    );
+    // A phone's timers sleep with the app.
+    const front = AppState.addEventListener("change", (state) => {
+      if (state === "active") checkClock();
+    });
+    return () => {
+      clearTimeout(timer);
+      front.remove();
+    };
+  }, [endsAt, over, checks]);
   const header = blockHeader(view, timeZone);
   const rows = rowViews(view, timeZone);
   const returned = returnedNote(view);
@@ -137,7 +175,10 @@ export function ProposalBlock({
   const until = confirmUntil(view, timeZone);
   const shown = [...rows, tellsRow(view, pick)].filter((row) => row !== null);
   const confirm = () => {
-    if (ready && !busy) onConfirm(pick);
+    if (!ready || busy) return;
+    // The deadline may have passed since this button was drawn.
+    if (endsAt !== null && Date.now() >= endsAt) checkClock();
+    else onConfirm(pick);
   };
   const startEdit = () => {
     setRaw(rawOf(view));
@@ -152,6 +193,18 @@ export function ProposalBlock({
       AccessibilityInfo.announceForAccessibility(blockCopy.canConfirm);
     held.current = holds;
   }, [holds, open]);
+  // Confirm went with no press, so a screen reader hears why.
+  const wasOpen = useRef(open);
+  const closedLine = lapsed && footer.kind === "closed" ? footer.line : null;
+  useEffect(() => {
+    if (closedLine && !wasLapsed.current) {
+      if (wasOpen.current)
+        AccessibilityInfo.announceForAccessibility(closedLine);
+      if (online) onLapsed?.();
+    }
+    wasLapsed.current = lapsed;
+    wasOpen.current = open;
+  }, [closedLine, lapsed, open, online, onLapsed]);
   useLeaveForm(
     editing && JSON.stringify(raw) !== JSON.stringify(rawOf(view)),
     null,
@@ -445,7 +498,10 @@ export function ProposalBlock({
           </HumText>
         </View>
       )}
-      {rejecting && footer.kind === "buttons" ? (
+      {/* Time running out doesn't take a reason being typed: Hum answers it. */}
+      {rejecting &&
+      (footer.kind === "buttons" ||
+        view.closed_as === "comment_edit_window") ? (
         <RejectSheet
           agent={view.agent.name}
           busy={busy}

@@ -171,6 +171,8 @@ export function RecordProposals({
   const [busy, setBusy] = useState<string | null>(null);
   /** Decisions on their way: a second press, before `busy` shows, sends nothing. */
   const deciding = useRef(new Set<string>());
+  /** Views whose decision got no answer. A fresh read gives a new view, which says how it stands. */
+  const unanswered = useRef(new WeakSet<AgentProposalView>());
   const [failedDecision, setFailedDecision] = useState(false);
   const [refused, setRefused] = useState<{ id: string; line: string } | null>(
     null,
@@ -216,6 +218,21 @@ export function RecordProposals({
   };
   const replace = (view: AgentProposalView) =>
     setViews((was) => was.map((v) => (v.id === view.id ? view : v)));
+
+  /** An edit's time ran out here: Hum closes it, unless someone confirmed it in time. */
+  const readEnd = async (view: AgentProposalView) => {
+    const answer = await proposals.api.detail(view.id);
+    if (
+      answer.kind !== "ok" ||
+      !here.current ||
+      deciding.current.has(view.id) ||
+      !shown.current.includes(view)
+    )
+      return;
+    const { proposal } = answer.value;
+    replace(proposal);
+    if (proposal.state === "closed") proposals.decided(view.id, Date.now());
+  };
 
   const say = (text: string) => {
     if (toast) toast({ text });
@@ -358,6 +375,7 @@ export function RecordProposals({
       confirmBody(view, pick),
     );
     deciding.current.delete(view.id);
+    if (answer.kind === "unreachable") unanswered.current.add(view);
     setBusy(null);
     if (cameLate(view, answer)) return;
     const outcome = decisionOutcome(answer, timeZone);
@@ -376,6 +394,7 @@ export function RecordProposals({
     setMissed(null);
     const answer = await proposals.api.reject(view.id, reason);
     deciding.current.delete(view.id);
+    if (answer.kind === "unreachable") unanswered.current.add(view);
     setBusy(null);
     if (cameLate(view, answer)) return;
     settle(
@@ -461,6 +480,14 @@ export function RecordProposals({
             lists={lists}
             problem={refused?.id === view.id ? refused.line : null}
             note={priorityOf ? mergeNote(view, priorityOf) : null}
+            sent={
+              deciding.current.has(view.id)
+                ? "waiting"
+                : unanswered.current.has(view)
+                  ? "lost"
+                  : null
+            }
+            onLapsed={() => void readEnd(view)}
             onConfirm={(pick) => void confirm(view, pick)}
             onReject={(reason) => void reject(view, reason)}
             onOpenWorkOrder={onOpenWorkOrder}

@@ -805,6 +805,310 @@ describe("deciding on the work order", () => {
   });
 });
 
+describe("an edit left open past its 15 minutes", () => {
+  const ENDS = Date.parse(ago(-12));
+  const RAN_OUT =
+    "The 15 minutes to edit the comment ran out, so this can’t be confirmed. Nothing changed.";
+  const UNSURE =
+    "WO-1042: The connection dropped, so Hum can’t tell if your choice on Plant Copilot’s proposal was saved. Check the proposal.";
+  const spoken: string[] = [];
+  let front: (now: string) => void = () => {};
+  const wired = {
+    AccessibilityInfo: {
+      announceForAccessibility: (line: string) => spoken.push(line),
+    },
+    AppState: {
+      currentState: "active",
+      addEventListener: (_: string, on: typeof front) => {
+        front = on;
+        return {
+          remove: () => {
+            if (front === on) front = () => {};
+          },
+        };
+      },
+    },
+  };
+  beforeEach(() => {
+    mock.timers.reset();
+    mock.timers.enable({ apis: ["Date", "setTimeout"], now: new Date(NOW) });
+    spoken.length = 0;
+    front = () => {};
+  });
+  const labels = (drawn: ReturnType<ReturnType<typeof proposal>>) =>
+    pressable(drawn).map((p) => p.props.label);
+  const closed = () =>
+    commentEdit({ state: "closed", closed_as: "comment_edit_window" });
+  const inUndo = (view: AgentProposalView, name = "Priya Nair") => ({
+    ...view,
+    state: "confirmed" as const,
+    decided: { by_name: name, at: new Date().toISOString() },
+    undo_until: new Date(Date.now() + UNDO_MS).toISOString(),
+  });
+  /** The record's page, whose calls each wait for `answer`. */
+  const onOrder = (
+    view = commentEdit(),
+    detail: () => Promise<unknown> = async () => ok(closed()),
+  ) => {
+    const calls: string[] = [];
+    let give: (answer: unknown) => void = () => {};
+    const later = (call: string) => (_: string, body: unknown) => {
+      calls.push(`${call} ${JSON.stringify(body)}`);
+      return new Promise((done) => {
+        give = done;
+      });
+    };
+    const state = {
+      views: [view],
+      failed: false,
+      reload: () => calls.push("reload"),
+      setViews: (
+        update: (views: AgentProposalView[]) => AgentProposalView[],
+      ) => {
+        state.views = update(state.views);
+      },
+    };
+    const page = proposalPage(
+      "agent-proposals/WorkOrderProposals.tsx",
+      "RecordProposals",
+      {
+        confirm: later("confirm"),
+        reject: later("reject"),
+        undo: later("undo"),
+        detail: () => {
+          calls.push("detail");
+          return detail();
+        },
+      },
+      { state, code: "WO-1042" },
+    );
+    return {
+      ...page,
+      calls,
+      sync: page.calls,
+      state,
+      sent: () => calls.filter((c) => /^(confirm|reject)/.test(c)),
+      answer: async (answer: unknown) => {
+        give(answer);
+        await page.settle();
+      },
+    };
+  };
+
+  it("takes Confirm away once the last moment has passed, and says so once", () => {
+    for (const look of looks) {
+      mock.timers.setTime(NOW);
+      spoken.length = 0;
+      const show = proposal(commentEdit(), {}, { ...look, extra: wired });
+      show();
+      // Hum still takes a confirm at the deadline itself.
+      mock.timers.tick(ENDS - NOW);
+      assert.deepEqual(labels(show()), ["Confirm", "Reject"]);
+      mock.timers.tick(1);
+      const drawn = show();
+      inside(drawn);
+      const seen = screen(drawn).filter(
+        (line) => !drop.some((quiet) => quiet.test(line)),
+      );
+      // Just as Hum's own closed view reads.
+      assert.deepEqual(seen, lines(closed(), {}, look));
+      assert.equal(seen.at(-1), RAN_OUT);
+      assert.deepEqual(labels(drawn), []);
+      show();
+      assert.deepEqual(spoken, [RAN_OUT]);
+    }
+  });
+
+  it("redraws itself at the deadline, and when the app comes back", () => {
+    const draws: number[] = [];
+    const watched = {
+      ...wired,
+      useReducer: (_: unknown, init: number) => [
+        init,
+        () => draws.push(Date.now()),
+      ],
+    };
+    proposal(commentEdit(), {}, { extra: watched })();
+    front("background");
+    assert.deepEqual(draws, []);
+    // Its timer slept with the app.
+    mock.timers.setTime(ENDS + 60_000);
+    draws.length = 0;
+    front("active");
+    assert.deepEqual(draws, [ENDS + 60_000]);
+
+    mock.timers.reset();
+    mock.timers.enable({
+      apis: ["Date", "setTimeout"],
+      now: new Date(ENDS - 5_000),
+    });
+    draws.length = 0;
+    proposal(commentEdit(), {}, { extra: watched })();
+    mock.timers.tick(5_000);
+    assert.deepEqual(draws, []);
+    mock.timers.tick(1);
+    assert.deepEqual(draws, [ENDS + 1]);
+  });
+
+  it("sends nothing from a Confirm drawn before the deadline and pressed after", async () => {
+    const page = onOrder();
+    const old = button(page.show(), "Confirm");
+    mock.timers.setTime(ENDS + 1);
+    tap(old);
+    await page.settle();
+    assert.deepEqual(page.sent(), []);
+    assert.ok(screen(page.show()).includes(RAN_OUT));
+  });
+
+  it("asks Hum once how it ended, since someone else may have confirmed in time", async () => {
+    for (const [answer, line, done] of [
+      [ok(closed()), RAN_OUT, ["decided"]],
+      [
+        ok({ ...inUndo(commentEdit(), "Lena Okafor"), undo_until: null }),
+        "Lena Okafor confirmed this at 14:30.",
+        [],
+      ],
+      // Hum's clock is a little behind, or it can't be reached.
+      [ok(commentEdit()), RAN_OUT, []],
+      [{ kind: "unreachable" }, RAN_OUT, []],
+    ] as const) {
+      mock.timers.reset();
+      mock.timers.enable({ apis: ["Date", "setTimeout"], now: new Date(NOW) });
+      const page = onOrder(commentEdit(), async () => answer);
+      page.show();
+      mock.timers.setTime(ENDS + 1);
+      page.show();
+      await page.settle();
+      const shown = screen(page.show());
+      assert.ok(shown.includes(line), shown.join(" | "));
+      assert.deepEqual(labels(page.show()), []);
+      await page.settle();
+      assert.deepEqual(page.calls, ["detail"]);
+      assert.deepEqual(page.sync, done);
+      assert.deepEqual(page.told, []);
+    }
+  });
+
+  it("keeps waiting on a confirm sent in time, then keeps its Undo", async () => {
+    const page = onOrder();
+    page.press("Confirm");
+    mock.timers.setTime(ENDS + 5_000);
+    const shown = screen(page.show());
+    assert.ok(!shown.includes(RAN_OUT), shown.join(" | "));
+    assert.equal(button(page.show(), "Confirm").props.onPress, undefined);
+    await page.answer(ok(inUndo(commentEdit())));
+    assert.ok(
+      screen(page.show()).includes("Priya Nair confirmed this at 14:42."),
+    );
+    assert.equal(page.told[0]?.action !== undefined, true);
+    assert.equal(page.sent().length, 1);
+    // Undone after the deadline, Hum closes it.
+    page.told[0]?.action?.onPress();
+    await page.answer(ok(closed()));
+    assert.ok(screen(page.show()).includes(RAN_OUT));
+    assert.deepEqual(page.calls, [
+      'confirm {"seen":{"number":1}}',
+      "undo undefined",
+    ]);
+  });
+
+  it("shows Hum's refusal of a confirm that reached it late", async () => {
+    const page = onOrder();
+    page.press("Confirm");
+    mock.timers.setTime(ENDS + 5_000);
+    page.show();
+    await page.answer(
+      refused({ error: "comment_edit_window", proposal: closed() }),
+    );
+    assert.ok(screen(page.show()).includes(RAN_OUT));
+    assert.equal(page.told[0]?.text, RAN_OUT);
+    assert.equal(page.sent().length, 1);
+  });
+
+  it("doesn't say nothing changed when the answer to a confirm sent in time was lost", async () => {
+    const page = onOrder();
+    page.press("Confirm");
+    mock.timers.setTime(ENDS + 5_000);
+    page.show();
+    await page.answer({ kind: "unreachable" });
+    const shown = screen(page.show());
+    assert.ok(shown.includes(UNSURE), shown.join(" | "));
+    assert.ok(!shown.includes(RAN_OUT));
+    assert.ok(!shown.includes("[Confirm]") && !shown.includes("[Reject]"));
+    assert.deepEqual(page.sync, ["sync"]);
+    // The next read says it still waited, so nothing was saved.
+    page.state.views = [commentEdit()];
+    assert.ok(screen(page.show()).includes(RAN_OUT));
+    assert.equal(page.sent().length, 1);
+  });
+
+  it("says it ran out with no connection, and to a reader who couldn't decide", () => {
+    for (const [view, over] of [
+      [commentEdit(), { online: false, offlineSince: NOW }],
+      [commentEdit({ may_decide: false }), {}],
+    ] as const) {
+      const asked: string[] = [];
+      mock.timers.setTime(NOW);
+      const show = proposal(
+        view,
+        { ...over, onLapsed: () => asked.push("lapsed") },
+        { extra: wired },
+      );
+      assert.ok(!screen(show()).includes(RAN_OUT));
+      mock.timers.setTime(ENDS + 1);
+      const shown = screen(show());
+      assert.equal(shown.at(-1), RAN_OUT);
+      assert.ok(!shown.some((line) => line.startsWith("Can be confirmed")));
+      assert.equal(asked.length, "online" in over ? 0 : 1);
+    }
+  });
+
+  it("keeps a reason being typed, and lets Hum answer the Reject", async () => {
+    const page = onOrder();
+    page.press("Reject");
+    const field = () =>
+      fieldNamed(page.show(), "Reason, required, Plant Copilot gets this back");
+    write(field(), "The words are wrong");
+    mock.timers.setTime(ENDS + 1);
+    page.show();
+    await page.settle();
+    assert.equal(field().props.value, "The words are wrong");
+    assert.ok(!screen(page.show()).includes("[Confirm]"));
+    tap(button(page.show(), "Reject"));
+    assert.ok(!screen(page.show()).includes("[Confirm]"));
+    await page.answer(
+      refused({
+        error: "already_decided",
+        state: "closed",
+        decided: { by_name: null, at: new Date().toISOString() },
+        closed_as: "comment_edit_window",
+      } as AgentProposalError),
+    );
+    assert.ok(screen(page.show()).includes(RAN_OUT));
+    assert.deepEqual(page.sent(), ['reject "The words are wrong"']);
+  });
+
+  it("leaves every other proposal as it was", () => {
+    for (const view of [start(), hold(), comment(), change()]) {
+      mock.timers.setTime(NOW);
+      const show = proposal(view, {}, { extra: wired });
+      const before = screen(show());
+      mock.timers.setTime(ENDS + 60 * 60_000);
+      assert.deepEqual(screen(show()), before);
+      assert.ok(before.includes("[Confirm]"));
+    }
+    const withdrawn = commentEdit({
+      state: "closed",
+      closed_as: "comment_withdrawn",
+    });
+    mock.timers.setTime(ENDS + 1);
+    assert.match(
+      lines(withdrawn, {}, { extra: wired }).at(-1) ?? "",
+      /^The comment was withdrawn/,
+    );
+  });
+});
+
 it("draws views Hum's own reader accepts", () => {
   for (const view of [start(), waiting(), hold(), comment(), commentEdit()])
     assert.equal(parseAgentProposalView(view).kind, view.kind);
