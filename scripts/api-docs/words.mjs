@@ -951,6 +951,7 @@ export const AREAS = {
   "Audit trail, conflicts and sync": {
     "GET /api/sites/:siteId/audit": {
       is: "The site's audit trail, newest first: who changed what, and when.",
+      more: "A key gets no approval of a work order, no change to an automation rule that started from one before or after that change, and no run that one started. Its exports leave the same entries out.",
       query: {
         q: may(
           { ...text, minLength: 2 },

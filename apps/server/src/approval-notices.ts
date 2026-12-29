@@ -183,11 +183,12 @@ export const isApprovalKind = (kind: string): boolean =>
   APPROVAL_KINDS.includes(kind);
 
 /**
- * The events whose automation rule runs a key may read. A run keeps the event
- * that started it, so this holds whatever its rule starts from now; a run of an
- * event this Hum doesn't know stays people's to read.
+ * The events whose automation rule runs, and entries about a rule in the audit
+ * trail, a key may read. A run or an entry keeps the event it had, so this holds
+ * whatever its rule starts from now; one of an event this Hum doesn't know stays
+ * people's to read.
  */
-export const KEY_RUN_EVENTS: readonly string[] = Object.keys(
+export const KEY_RULE_EVENTS: readonly string[] = Object.keys(
   ruleEventConditions,
 ).filter((kind) => !isApprovalKind(kind));
 
