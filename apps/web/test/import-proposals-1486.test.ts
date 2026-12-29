@@ -826,7 +826,6 @@ describe("the open import with the AI", () => {
         page.tree();
         return said.at(-1);
       },
-      props,
       lost,
       find,
       get,
