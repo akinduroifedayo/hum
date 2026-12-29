@@ -1,6 +1,6 @@
 import type { WebhookInstall } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { MenuSeparator } from "@/menu.tsx";
 import { Modal, Secondary } from "../../asset-types/TypeDialogs.tsx";
@@ -25,6 +25,7 @@ import {
 } from "./api.ts";
 import { webhookLogCopy as words } from "./copy.ts";
 import { DeliverySheet } from "./DeliverySheet.tsx";
+import { keepFocusAboveDock, shareHeadHeight } from "./dock-room.ts";
 import {
   allSkipped,
   eventText,
@@ -103,6 +104,7 @@ function LogPage({
   const narrow = useMedia("(max-width: 767px)");
   const [opened, setOpened] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const page = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -129,6 +131,14 @@ function LogPage({
   const filtered = isFiltered(state.filters);
   const days = deliveryDays(state.rows, timeZone, new Date());
   const chosen = state.rows.filter(({ id }) => state.chosen.has(id));
+  const docked =
+    view !== "refused" &&
+    opened === null &&
+    (chosen.length > 0 || resend.kind !== "idle");
+  useLayoutEffect(() => {
+    if (docked && page.current && dock.current)
+      return keepFocusAboveDock(page.current, dock.current);
+  }, [docked]);
   const reasonFor = (rows: readonly Row[]) =>
     waitReason({
       rows,
@@ -162,7 +172,7 @@ function LogPage({
   const openRow = state.rows.find(({ id }) => id === opened);
 
   return (
-    <main className="dlog-page whlog-page">
+    <main ref={page} className="dlog-page whlog-page">
       <header className="dlog-head">
         {narrow ? (
           <button type="button" className="dlog-back" onClick={onBack}>
@@ -297,9 +307,7 @@ function LogPage({
         ) : null}
       </div>
 
-      {view !== "refused" &&
-      opened === null &&
-      (chosen.length > 0 || resend.kind !== "idle") ? (
+      {docked ? (
         <div ref={dock} className="whlog-dock" tabIndex={-1}>
           <ResendStatus
             state={resend}
@@ -588,7 +596,7 @@ function LedgerHead() {
   return (
     <thead>
       <tr>
-        <th scope="col" className="whlog-col-choose">
+        <th ref={shareHeadHeight} scope="col" className="whlog-col-choose">
           <span className="sr-only">{words.columns.choose()}</span>
         </th>
         <th scope="col" className="dlog-col-when">
