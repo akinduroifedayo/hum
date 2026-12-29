@@ -590,7 +590,7 @@ export interface AgentProposalView {
   reject_reason: string | null;
   /** Set when closed: the record was Closed, Cancelled or Retired, or the request decided another way. */
   closed_as: AgentProposalClosedAs | null;
-  /** The record's field versions the reader saw, sent back on confirm. */
+  /** The versions the reader saw, sent back whole on confirm: the record's fields, and `decision` once a comment's confirm or reject was taken back or returned. */
   seen: Record<string, number>;
   /** A work order create's or triage approve's urgency choice; null otherwise. */
   urgency: AgentProposalUrgency | null;

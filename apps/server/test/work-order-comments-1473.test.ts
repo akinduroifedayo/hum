@@ -492,6 +492,81 @@ describe("comments on work orders from a key (#1473)", () => {
     assert.equal((await versions(order.id)).length, 1);
   });
 
+  const decideAs = (id: string, what: string, body: object, name = "Tess") =>
+    call(
+      { ...as(name), ...NEW_CLIENT },
+      "POST",
+      `/api/agent-proposals/${id}/${what}`,
+      body,
+    );
+  /** The `seen` an Undo's answer gives, which the card that comes back confirms with. */
+  const undone = async (id: string) => {
+    const res = await decideAs(id, "undo", {});
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const { proposal } = objectOf(res.body);
+    assert.equal(objectOf(proposal).state, "waiting");
+    return objectOf(objectOf(proposal).seen);
+  };
+
+  for (const kind of ["comment", "comment_edit"] as const)
+    it(`keeps an Undo when the first confirm of a ${kind} arrives after it (#1525)`, async () => {
+      const order = await makeOrder("Belt slips");
+      const comment = await posted("Plant Copilot", order.id, "Belt slips");
+      const id = proposed(
+        kind === "comment"
+          ? await send("Plant Copilot", order.id, "Belt worn")
+          : await edit("Plant Copilot", order.id, comment, "Belt 2 slips"),
+      );
+      // The phone sent this once and lost it, sent it again, and took it back.
+      const first = { seen: (await view(id)).seen };
+      assert.deepEqual(first.seen, kind === "comment" ? {} : { comment: 1 });
+      assert.equal((await decideAs(id, "confirm", first)).status, 200);
+      const held = await decideAs(id, "undo-hold", { hold: true });
+      assert.equal(held.status, 200);
+      const again = await undone(id);
+
+      const late = await decideAs(id, "confirm", first);
+      assert.equal(errorOf(late), "proposal_changed", JSON.stringify(late));
+      assert.deepEqual(objectOf(objectOf(late.body).proposal).seen, again);
+      assert.deepEqual((await view(id)).seen, again);
+      assert.equal(await pastUndo(), 0);
+      assert.equal((await versions(order.id)).length, 1);
+
+      // A new choice on the card that came back counts, once.
+      const both = await Promise.all([
+        decideAs(id, "confirm", { seen: again }),
+        decideAs(id, "confirm", { seen: again }, "Marco"),
+      ]);
+      assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+      const lost = both.find((r) => r.status === 409) as Answer;
+      assert.equal(errorOf(lost), "already_decided");
+      const during = await decideAs(id, "confirm", first);
+      assert.equal(errorOf(during), "already_decided");
+      assert.equal(await pastUndo(), 1);
+      assert.equal((await versions(order.id)).length, 2);
+      const after = await decideAs(id, "confirm", first);
+      assert.equal(errorOf(after), "already_decided");
+    });
+
+  it("takes each Undo, of a confirm or a reject, as a new choice to make (#1525)", async () => {
+    const order = await makeOrder("Pump hums");
+    const id = proposed(await send("Plant Copilot", order.id, "Pump hums"));
+    const stale: object[] = [(await view(id)).seen];
+    const reason = "Heard nothing";
+    assert.equal((await decideAs(id, "reject", { reason })).status, 200);
+    stale.push(await undone(id));
+    const again = await decideAs(id, "confirm", { seen: stale[1] });
+    assert.equal(again.status, 200);
+    const seen = await undone(id);
+    for (const old of stale) {
+      const late = await decideAs(id, "confirm", { seen: old });
+      assert.equal(errorOf(late), "proposal_changed");
+    }
+    assert.equal((await decideAs(id, "confirm", { seen })).status, 200);
+    assert.equal(await pastUndo(), 1);
+    assert.equal((await versions(order.id)).length, 1);
+  });
+
   it("stays the program's when a person edits its words before confirming", async () => {
     const order = await makeOrder("Pump runs hot");
     const id = proposed(
@@ -3426,12 +3501,13 @@ describe("comments on work orders from a key (#1473)", () => {
       const id = proposed(
         await edit("Plant Copilot", order.id, comment, "Next. @Dana Sample"),
       );
+      let { seen } = await view(id);
       const press = (what: "confirm" | "undo") =>
         call(
           { ...as("Tess"), ...NEW_CLIENT },
           "POST",
           `/api/agent-proposals/${id}/${what}`,
-          what === "confirm" ? { seen: { comment: 1 } } : {},
+          what === "confirm" ? { seen } : {},
         );
       assert.equal((await press("confirm")).status, 200);
       assert.equal((await press("undo")).status, 200);
@@ -3442,7 +3518,11 @@ describe("comments on work orders from a key (#1473)", () => {
         [409, "undo_unavailable"],
       );
       assert.deepEqual(await proposalRow(id), back);
+      const old = await press("confirm");
+      assert.deepEqual([old.status, errorOf(old)], [409, "proposal_changed"]);
+      assert.deepEqual(await proposalRow(id), back);
 
+      ({ seen } = await view(id));
       assert.equal((await press("confirm")).status, 200);
       const stamped = await proposalRow(id);
       const again = async () => {

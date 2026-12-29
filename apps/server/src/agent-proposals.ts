@@ -262,6 +262,7 @@ interface ProposalRow {
   undo_held_until: Date | null;
   returned_as: AgentProposalReturnedAs | null;
   saved_versions: Record<string, number> | null;
+  field_versions: Record<string, number>;
   created_at: Date;
   agent_name: string;
   agent_kind: AgentKind;
@@ -1346,10 +1347,8 @@ async function commentView(
   const replaced =
     at !== null && (at.withdrawn || (confirmed && at.version_id !== row.id));
   const edited = row.kind === "comment_edit" && at ? at : null;
-  const now = edited && {
-    seen: { comment: edited.version },
-    until: edited.edit_until.toISOString(),
-  };
+  const until = edited?.edit_until.toISOString() ?? null;
+  const seen = commentSeen(row, commentVersions(edited));
   if (replaced && !history)
     return {
       rows: [],
@@ -1357,9 +1356,9 @@ async function commentView(
         mentions: [],
         now_mentions: null,
         tells: [],
-        confirm_until: now?.until ?? null,
+        confirm_until: until,
       },
-      seen: now?.seen ?? {},
+      seen,
     };
   const { decision } = row;
   const saved =
@@ -1389,10 +1388,27 @@ async function commentView(
       mentions: words.mentions,
       now_mentions: before?.mentions ?? null,
       tells: shownState ? tells(words, confirmed ? base : before) : [],
-      confirm_until: now?.until ?? null,
+      confirm_until: until,
     },
-    seen: now?.seen ?? {},
+    seen,
   };
+}
+
+const commentVersions = (edited: CommentNow | null): Record<string, number> =>
+  edited ? { comment: edited.version } : {};
+
+/**
+ * What a confirm of a comment proposal must have seen (#1525). An Undo leaves
+ * the comment's version as it was, so `decision` is there too once a decision
+ * was made: the proposal's version when one was last made or taken back. A
+ * confirm sent before an Undo has an older one, or none.
+ */
+function commentSeen(
+  row: Pick<ProposalRow, "field_versions">,
+  versions: Record<string, number>,
+): Record<string, number> {
+  const decision = row.field_versions.pending;
+  return decision === undefined ? versions : { ...versions, decision };
 }
 
 type LapsedAs = "comment_withdrawn" | "comment_edit_window";
@@ -3990,10 +4006,8 @@ export function createAgentProposalsService({
     };
     const lapsed = comment && lapsedAs(comment, now());
     if (lapsed) return closeAs(lapsed);
-    const versions: Record<string, number> = comment
-      ? { comment: comment.version }
-      : {};
-    if (!isDeepStrictEqual(versions, body.seen))
+    const versions = commentVersions(comment);
+    if (!isDeepStrictEqual(commentSeen(row, versions), body.seen))
       throw new Refused({
         error: "proposal_changed",
         proposal: await viewOf(tx.client, personId, row, access),

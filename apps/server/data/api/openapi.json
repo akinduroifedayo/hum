@@ -47464,7 +47464,7 @@
       ]
      },
      "seen": {
-      "description": "The record's field versions the reader saw, sent back on confirm.",
+      "description": "The versions the reader saw, sent back whole on confirm: the record's fields, and `decision` once a comment's confirm or reject was taken back or returned.",
       "type": "object",
       "additionalProperties": {
        "type": "number"
