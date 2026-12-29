@@ -8,6 +8,7 @@ import {
   parseFirstWeekSuggestion,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
+import { automaticReads, humFetch } from "../auth/server.ts";
 import { type ComplianceError, parseError } from "../pm-compliance/api.ts";
 import type { AiNow } from "./suggestion.ts";
 
@@ -21,9 +22,10 @@ export interface FirstWeekApi {
   completionSeen(install: string): Saved;
   /** `report` is null for one of Hum's own reports. */
   reportOpened(install: string, site: string, report: string | null): Saved;
-  /** The next step's AI suggestion (#1500), which writes nothing. Null never says why. */
+  /** The next step's AI suggestion (#1500), which writes nothing. Null never says why. `automatic` when no person just opened the list, so Hum may leave a failing AI alone. */
   suggest(
     signal?: AbortSignal,
+    automatic?: boolean,
   ): Promise<Answer<FirstWeekSuggestion | null, ComplianceError>>;
   /** What AI settings say at `site` now. Unlike their own page's read, it doesn't check on the provider. */
   ai(site: string): Promise<Answer<AiNow, ComplianceError>>;
@@ -51,6 +53,10 @@ export function firstWeekApi(
   options: ApiOptions = {},
 ): FirstWeekApi {
   const call = apiCaller(baseUrl, parseError, options);
+  const callAgain = apiCaller(baseUrl, parseError, {
+    ...options,
+    fetch: automaticReads(options.fetch ?? humFetch),
+  });
   const path = "/api/first-week";
   const write = (method: "PUT" | "POST", to: string, body: object) =>
     call(`${path}/${to}`, { method, secret: true, token, body }, parseSaved);
@@ -63,8 +69,8 @@ export function firstWeekApi(
     completionSeen: (install) => write("PUT", "completion-seen", { install }),
     reportOpened: (install, site_id, report_id) =>
       write("POST", "report-opened", { install, site_id, report_id }),
-    suggest: (signal) =>
-      call(
+    suggest: (signal, automatic = false) =>
+      (automatic ? callAgain : call)(
         `${path}/suggestion`,
         {
           method: "POST",

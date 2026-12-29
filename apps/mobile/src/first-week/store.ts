@@ -490,6 +490,7 @@ export function firstWeekStore({
       const was = access;
       access = accessOf(session);
       if (access === was) return;
+      if (was !== null) writing.accessChanged();
       const sites = session.sites.filter(({ code }) =>
         isAdminAt(session, code),
       );
@@ -524,7 +525,7 @@ export function firstWeekStore({
       front = next;
       if (next?.place !== "sheet")
         visiting = next?.place === "today" || next?.place === "page";
-      if (visiting && elsewhere) writing.visit();
+      if (visiting && elsewhere) writing.visit("opened");
       if (!next) left = true;
       // A read already on its way answers for someone who stayed.
       else if (inView() && (!reading || left)) ask();
@@ -536,7 +537,7 @@ export function firstWeekStore({
       suggest();
     },
     returned() {
-      if (visiting) writing.visit();
+      if (visiting) writing.visit("returned");
       ask();
       void recheckOff();
     },

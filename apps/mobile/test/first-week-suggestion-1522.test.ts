@@ -352,6 +352,109 @@ describe("one request a visit (#1522)", () => {
   });
 });
 
+describe("which asks are the person's own (#1522)", () => {
+  const kinds = ({ server }: { server: ReturnType<typeof hum> }) =>
+    server.asks.map(({ automatic }) => automatic);
+
+  it("counts opening the list, and no sync, reconnect or return to Hum", async () => {
+    const world = await today();
+    const { app, store, answer } = world;
+    await answer();
+    await app.bring(["asset"]);
+    await answer();
+    store.setOnline(false);
+    store.setOnline(true);
+    await settle();
+    await answer();
+    await app.back();
+    await answer();
+    assert.deepEqual(kinds(world), [false, true, true, true]);
+    await visitAgain(app);
+    assert.deepEqual(kinds(world).slice(4), [false]);
+  });
+
+  it("counts a list opened offline once it can first ask", async () => {
+    const world = await today(onPms(), { front: null });
+    world.store.setOnline(false);
+    world.store.inFront(TODAY);
+    world.store.setOnline(true);
+    await settle();
+    assert.deepEqual(kinds(world), [false]);
+  });
+
+  it("stays theirs through a sync that replaces it, but not a lost connection", async () => {
+    const world = await today();
+    await world.app.bring(["asset"]);
+    assert.deepEqual(kinds(world), [false, false]);
+    for (const _ of [1, 2, 3]) {
+      world.store.setOnline(false);
+      world.store.setOnline(true);
+      await settle();
+    }
+    assert.deepEqual(kinds(world), [false, false, true, true, true]);
+  });
+
+  it("is over once the phone gave up on it", async () => {
+    const world = await today();
+    await after(3_000);
+    await world.app.bring(["asset"]);
+    assert.deepEqual(kinds(world), [false, true]);
+  });
+});
+
+describe("a suggestion when their access changes (#1522)", () => {
+  const admin = session.withRole(session.sampleSession, "Admin");
+  const here = session.currentSite(admin);
+  const siteAdmin = { ...admin, companyRole: null };
+  const as = (roles: session.Role[]) => ({
+    ...siteAdmin,
+    rolesAt: { ...admin.rolesAt, [here.code]: roles },
+  });
+  async function there() {
+    const server = hum(onPms({}, { site_id: here.id }));
+    server.holdAsks = true;
+    const app = open(server);
+    app.store.signedInAs(as(["Admin"]));
+    app.store.siteOpened(here.id);
+    app.store.inFront({ place: "today", site: here.id });
+    await settle();
+    return { server, app, words: suggestion({ site_id: here.id }) };
+  }
+
+  it("replaces an answer on its way with one for the access they have now", async () => {
+    const { server, app, words } = await there();
+    app.store.signedInAs(as(["Admin", "Planner"]));
+    await settle();
+    assert.equal(server.asks.length, 2);
+    assert.equal(server.asks[0]?.signal?.aborted, true);
+    await server.asks[0]?.answer(said(words));
+    assert.equal(shownBy(app), null);
+    await server.asks[1]?.answer(said(words));
+    assert.deepEqual(shownBy(app), words);
+    app.store.signedInAs(as(["Admin", "Planner"]));
+    await settle();
+    assert.equal(server.asks.length, 2, "the same access asks nothing");
+  });
+
+  it("asks anew once a lost role is given back, and shows nothing from before", async () => {
+    const { server, app, words } = await there();
+    await server.asks[0]?.answer(said(words));
+    const { list } = server;
+    server.list = null;
+    app.store.signedInAs(as(["Planner"]));
+    await settle();
+    assert.equal(shownBy(app), null);
+    server.list = list;
+    app.store.signedInAs(as(["Admin"]));
+    await settle();
+    assert.equal(shownBy(app), null);
+    assert.equal(server.asks.length, 2);
+    assert.equal(server.asks[1]?.automatic, true);
+    await server.asks[1]?.answer(said(words));
+    assert.deepEqual(shownBy(app), words);
+  });
+});
+
 describe("how long the phone waits (#1522)", () => {
   it("shows bars after a moment, gives up at three seconds, and asks again next visit", async () => {
     const { server, app, answer, shown } = await today();
@@ -1020,6 +1123,19 @@ describe("the suggestion's words and links (#1522)", () => {
       value: { site: SITE, suggestions: false, askHum: true },
     });
     assert.equal(path, `/api/sites/${SITE}/ai-acceptance`);
+  });
+
+  it("marks only an automatic ask as one", async () => {
+    const marks: (string | null)[] = [];
+    const api = firstWeekApi(SERVER, "token-1", {
+      fetch: async (_url, init) => {
+        marks.push(new Headers(init.headers).get("x-hum-automatic-read"));
+        return new Response(JSON.stringify({ suggestion: null }));
+      },
+    });
+    await api.suggest();
+    await api.suggest(undefined, true);
+    assert.deepEqual(marks, [null, "1"]);
   });
 
   it("asks #1500's route with nothing but who is asking", async () => {

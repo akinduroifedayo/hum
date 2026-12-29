@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   createRecord,
+  removeRecord,
   setAuditContext,
   updateRecord,
   withActor,
@@ -103,6 +104,12 @@ describe("the first week on a phone, against Hum (#1522)", () => {
   let checks: number;
   /** What the phone called. */
   let calls: string[];
+  /** Whether each ask for a suggestion said it was automatic. */
+  let marks: boolean[];
+  /** How many of them Hum has answered. */
+  let answers: number;
+  /** What the provider answers with. */
+  let reply: { status: number; body: unknown };
   let files: Map<string, Map<string, string>>;
   let stores: Store[];
 
@@ -131,11 +138,15 @@ describe("the first week on a phone, against Hum (#1522)", () => {
       fetch: async (url, init) => {
         const path = url.slice(PHONE.length);
         calls.push(`${init.method} ${path}`);
+        if (path.endsWith("/suggestion"))
+          marks.push(new Headers(init.headers).has("x-hum-automatic-read"));
         const headers = {
           ...callHeaders({}),
           ...(init.headers as Record<string, string>),
         };
-        return app.request(url, { ...init, headers });
+        const res = await app.request(url, { ...init, headers });
+        if (path.endsWith("/suggestion")) answers++;
+        return res;
       },
     });
     const store = firstWeekStore({
@@ -194,6 +205,9 @@ describe("the first week on a phone, against Hum (#1522)", () => {
     asked = [];
     checks = 0;
     calls = [];
+    marks = [];
+    answers = 0;
+    reply = { status: 200, body: { fact: "imported_pms_off" } };
     files = new Map();
     stores = [];
     hold = Promise.resolve();
@@ -204,8 +218,8 @@ describe("the first week on a phone, against Hum (#1522)", () => {
       else checks++;
       await hold;
       res
-        .writeHead(200, { "content-type": "application/json" })
-        .end(JSON.stringify({ fact: "imported_pms_off" }));
+        .writeHead(reply.status, { "content-type": "application/json" })
+        .end(JSON.stringify(reply.body));
     });
     await new Promise<void>((done) => provider.listen(0, "127.0.0.1", done));
     const { port } = provider.address() as AddressInfo;
@@ -424,6 +438,103 @@ describe("the first week on a phone, against Hum (#1522)", () => {
     phone.store.returned();
     await phone.words();
     assert.equal(suggests(), 2);
+  });
+
+  /** The next thing the phone does asks once more, and Hum has answered it. */
+  const asksOnce = async (does: () => unknown) => {
+    const before = answers;
+    await does();
+    await until("one more answer", () => answers > before);
+    await new Promise((done) => setTimeout(done, 50));
+    assert.equal(answers, before + 1);
+  };
+  const lookAway = ({ store }: ReturnType<typeof open>) => {
+    store.inFront({ place: "sheet", site: "" });
+    store.inFront({ place: "today", site });
+  };
+
+  it("leaves a failing provider alone until the person opens the list again", async () => {
+    reply = { status: 503, body: null };
+    const signedIn = await token();
+    let phone = {} as ReturnType<typeof open>;
+    await asksOnce(() => {
+      phone = open(signedIn);
+    });
+    for (const does of [
+      phone.sawChange,
+      () => {
+        phone.store.setOnline(false);
+        phone.store.setOnline(true);
+      },
+      phone.store.returned,
+    ])
+      await asksOnce(does);
+    assert.deepEqual(marks, [false, true, true, true]);
+    assert.equal(asked.length, 1, "nothing changed, so the provider rests");
+    reply = { status: 200, body: { fact: "imported_pms_off" } };
+    await asksOnce(() => lookAway(phone));
+    await phone.words();
+    assert.equal(marks.at(-1), false);
+    assert.equal(asked.length, 2);
+  });
+
+  it("asks the provider nothing more while nothing changed", async () => {
+    const phone = open(await token());
+    await phone.words();
+    for (const does of [
+      phone.sawChange,
+      phone.store.returned,
+      () => lookAway(phone),
+    ])
+      await asksOnce(does);
+    assert.equal(asked.length, 1);
+  });
+
+  it("names the records that now make up the same counts", async () => {
+    const phone = open(await token());
+    await phone.words();
+    await as(async (tx) => {
+      await setAuditContext(tx, { source: "import" });
+      const made = await createRecord(tx, "pm", {
+        site_id: site,
+        asset_id: boiler,
+        title: "Check the flue",
+        interval_days: 30,
+        start_on: "2099-01-05",
+        lead_days: 2,
+      });
+      await removeRecord(tx, "pm", pm, {});
+      pm = String(made.id);
+    });
+    phone.sawChange();
+    await until(
+      "the new PM's link",
+      () => phone.shown()?.suggestion.sources[0]?.id === pm,
+    );
+    assert.equal(asked.length, 2, "new records are a new question");
+    assert.equal(marks.at(-1), true);
+  });
+
+  it("shows no answer from before a role was lost and given back", async () => {
+    const role = (company_role: string) =>
+      withActor(h.pool, "test:roles", (tx) =>
+        updateRecord(tx, "person", h.admin, { company_role }),
+      );
+    let answer = () => {};
+    hold = new Promise((done) => {
+      answer = done;
+    });
+    const phone = open(await token());
+    await until("the provider is asked", () => asked.length === 1);
+    await role("Manager");
+    await role("Admin");
+    const before = answers;
+    answer();
+    await until("the old question is over", () => answers > before);
+    assert.equal(phone.shown(), null);
+    phone.store.returned();
+    await phone.words();
+    assert.equal(asked.length, 2, "asked for the access they have now");
   });
 
   it("records one of Hum's own reports on the list it was opened from", async () => {

@@ -65,6 +65,9 @@ export interface FirstWeekWriting {
  * what the same counts are made of. What is held shows only on the list it was
  * written about. An answer after three seconds is neither shown nor kept, so
  * the page never moves under someone reading.
+ *
+ * Only the first ask after the person opens the list is theirs, so the AI is
+ * tried at once. Hum may leave an AI that just failed alone for the others.
  */
 export function firstWeekWriting({
   ask,
@@ -90,6 +93,8 @@ export function firstWeekWriting({
   let off: string | null = null;
   /** The subjects asked about in this visit. */
   const asked = new Set<string>();
+  /** The person opened the list, and that ask isn't over yet. */
+  let opened = false;
   /** Syncs that changed what a step counts, and how many the list has in it. */
   let changes = 0;
   let readFrom = 0;
@@ -136,13 +141,15 @@ export function firstWeekWriting({
     }, BARS_AFTER_MS);
     const limit = setTimeout(() => {
       stop();
+      opened = false;
       unconfirmed = true;
       update();
     }, GIVE_UP_MS);
     cancel = stop;
-    const answer = await ask(request.signal);
+    const answer = await ask(request.signal, !opened);
     if (request.signal.aborted) return;
     stop();
+    opened = false;
     // A phone that slept stops its timers, not the clock.
     unconfirmed = answer.kind === "unreachable" || now() - since >= GIVE_UP_MS;
     if (!unconfirmed) {
@@ -169,8 +176,9 @@ export function firstWeekWriting({
         listeners.delete(listener);
       };
     },
-    /** The list came in front of the person from elsewhere. */
-    visit() {
+    /** The list came in front of the person: they opened it, or came back to Hum with it still open. */
+    visit(how: "opened" | "returned") {
+      if (how === "opened") opened = true;
       cancel();
       asked.clear();
       reading = false;
@@ -183,6 +191,8 @@ export function firstWeekWriting({
       subject = next;
       old = state.old;
       if (old) {
+        // A connection that comes back asks by itself.
+        if (asked.size > 0) opened = false;
         reading = false;
         recheck = true;
       }
@@ -200,6 +210,10 @@ export function firstWeekWriting({
       reading = inFront;
       if (held && !held.unread) hold({ ...held, unread: true });
       update();
+    },
+    /** Hum's answers are for the access they had, so ask for the one they have now. */
+    accessChanged() {
+      asked.clear();
     },
     readStarts() {
       readFrom = changes;

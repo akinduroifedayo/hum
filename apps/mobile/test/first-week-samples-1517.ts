@@ -145,6 +145,8 @@ export function hum(list: FirstWeek | null = week()) {
     /** Every ask for the AI's suggestion. `answer` settles a held one. */
     asks: [] as {
       signal: AbortSignal | undefined;
+      /** No person had just opened the list. */
+      automatic: boolean;
       answer: (reply: Suggested) => Promise<void>;
     }[],
     /** What AI settings say, each time the phone reads them. */
@@ -215,10 +217,11 @@ export function hum(list: FirstWeek | null = week()) {
         `report ${site === SITE ? "here" : "elsewhere"} ${report}`,
         () => undefined,
       ),
-    suggest: (signal) =>
+    suggest: (signal, automatic = false) =>
       new Promise((resolve) => {
         held.asks.push({
           signal,
+          automatic,
           answer: async (reply) => {
             resolve(reply);
             await settle();
