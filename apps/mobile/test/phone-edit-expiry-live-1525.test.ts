@@ -269,8 +269,12 @@ describe("the time to confirm an edit, on Hum's clock", () => {
     const line = {
       drop: null as null | "before" | "after",
       hold: null as null | Promise<void>,
+      /** Keeps a decision on the wire: the phone gives up on it, and Hum gets it later. */
+      delay: null as null | Promise<void>,
     };
     const paths: string[] = [];
+    /** Hum's answers to delayed decisions, which the phone never sees. */
+    const late: Promise<Response>[] = [];
     let gone = false;
     const running = new Set<Promise<unknown>>();
     const track = (call: Promise<unknown>) => {
@@ -278,7 +282,7 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       running.add(seen);
     };
     const fetch: Fetch = (url, init) => {
-      const { drop, hold } = line;
+      const { drop, hold, delay } = line;
       paths.push(
         `${init?.method} ${new URL(url).pathname.replace(made.id, "ID").replace(made.order, "WO")}`,
       );
@@ -286,6 +290,10 @@ describe("the time to confirm an edit, on Hum's clock", () => {
         // A check left for later finds the test's Hum gone.
         if (drop === "before" || gone)
           throw new TypeError("Network request failed");
+        if (delay && init?.method === "POST") {
+          late.push(delay.then(() => send(url, init)));
+          throw new TypeError("Network request failed");
+        }
         const sent = send(url, init);
         track(sent);
         const res = await sent;
@@ -354,6 +362,7 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       record,
       line,
       paths,
+      late,
       spoken,
       told,
       state,
@@ -649,6 +658,72 @@ describe("the time to confirm an edit, on Hum's clock", () => {
       ]);
     }
   });
+
+  for (const [retry, how] of [
+    [false, "from the list that drops it"],
+    [true, "from a second Confirm, answered after that list"],
+  ] as const)
+    it(`finds out who confirmed when the first Confirm lands after Hum said it waits, ${how}`, async () => {
+      const made = await edit(5 * MINUTE);
+      humSkew = 0;
+      const page = await phone(made, "Tess", true);
+      await page.show();
+      page.paths.length = 0;
+      let land = () => {};
+      page.line.delay = new Promise((done) => {
+        land = done;
+      });
+      page.press("Confirm");
+      has(await page.show(), UNSURE(made.code));
+      page.line.delay = null;
+      await page.synced();
+      let shown = await page.show();
+      has(shown, "[Confirm]");
+      never(shown, /can’t tell/);
+      assert.equal(page.asked().length, 1);
+      assert.equal((await stored(made.id)).pending, null);
+
+      land();
+      assert.equal((await page.late[0])?.status, 200);
+      assert.equal((await stored(made.id)).pending, "confirm");
+      let arrive = () => {};
+      if (retry) {
+        page.line.hold = new Promise((done) => {
+          arrive = done;
+        });
+        page.press("Confirm");
+        page.line.hold = null;
+      }
+      humSkew = 6 * MINUTE;
+      await finalizeDue();
+      await page.synced();
+      await page.show();
+      arrive();
+      await page.show();
+      assert.deepEqual(
+        page.told.filter((t) => /didn’t save/.test(t.text)),
+        [],
+      );
+      for (let k = 0; k < 2; k += 1) {
+        shown = await page.show();
+        assert.ok(
+          shown.some((line) => line.startsWith("Tess Sample confirmed")),
+          shown.join(" | "),
+        );
+        never(shown, /can’t tell|didn’t save/);
+        never(shown, /^\[(Undo|Confirm|Reject)/);
+        await page.synced();
+      }
+      assert.ok(page.asked().length <= 3, page.paths.join(" | "));
+      assert.equal(
+        page.paths.filter((p) => p.endsWith("/confirm")).length,
+        retry ? 2 : 1,
+      );
+      assert.deepEqual(await bodies(made.comment), [
+        "Seal weeps",
+        "Seal weeps again",
+      ]);
+    });
 
   it("claims nothing offline, and asks once back online", async () => {
     const made = await edit(5 * MINUTE);

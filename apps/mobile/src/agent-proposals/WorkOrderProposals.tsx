@@ -59,6 +59,38 @@ interface Kept {
   stay: Stay;
 }
 
+/**
+ * A decision that got no answer. Hum saying the proposal still waits doesn't
+ * settle it: the request may reach Hum after that read. So it is kept,
+ * without a word, while the proposal shows as waiting.
+ * - `unsure`: nothing heard since; each sync asks Hum.
+ * - `waiting`: Hum said it still waits, or another decision is on its way.
+ * - `gone`: a list then left it out, so Hum is asked what became of it.
+ */
+interface Lost extends Kept {
+  now: "unsure" | "waiting" | "gone";
+}
+
+/** The lost decisions on a record once Hum lists what still waits on it. */
+function afterList(lost: Lost[], on: Stay, listed: AgentProposalView[]) {
+  const next = lost.flatMap((l): Lost[] => {
+    if (
+      l.now === "unsure" ||
+      l.stay.api !== on.api ||
+      l.stay.record !== on.record
+    )
+      return [l];
+    const view = listed.find((v) => v.id === l.view.id);
+    // Hum lists one that ended when a person's decision on its request closed it.
+    if (view && view.state !== "waiting") return [];
+    const now = view ? "waiting" : "gone";
+    return [now === l.now ? l : { ...l, now }];
+  });
+  return next.length === lost.length && next.every((l, k) => l === lost[k])
+    ? lost
+    : next;
+}
+
 type WithSetViews = RecordProposalsState & {
   /** Which record these are for: a code or a place's name can repeat. */
   record: string;
@@ -66,11 +98,11 @@ type WithSetViews = RecordProposalsState & {
   refused: boolean;
   /**
    * Decisions that got no answer, each on its record's page: Hum may have
-   * saved them. Kept until a read says, whether or not Hum still lists the
-   * proposal or another tab covers its block.
+   * saved them. Kept until Hum says how the proposal ended, whether or not it
+   * still lists it or another tab covers its block.
    */
-  lost: Kept[];
-  setLost: (update: (lost: Kept[]) => Kept[]) => void;
+  lost: Lost[];
+  setLost: (update: (lost: Lost[]) => Lost[]) => void;
   /** `relist` reads the list again if this cut short a read of it. */
   setViews: (
     update: (views: AgentProposalView[]) => AgentProposalView[],
@@ -104,7 +136,7 @@ export function useRecordProposals(
   const [grantFields, setGrantFields] = useState<WorkOrderGrantField[]>([]);
   const [failed, setFailed] = useState(false);
   const [refused, setRefused] = useState(false);
-  const [lost, setLost] = useState<Kept[]>([]);
+  const [lost, setLost] = useState<Lost[]>([]);
   const api = proposals?.api;
   const online = proposals?.online ?? false;
   const syncedAt = proposals?.offlineSince ?? null;
@@ -141,15 +173,18 @@ export function useRecordProposals(
       if (!live.current || ask !== asked.current) return;
       listing.current = 0;
       setRefused(waiting.kind === "refused");
-      if (waiting.kind === "ok") show(waiting.value.proposals);
-      else if (waiting.kind === "refused") show([]);
+      if (waiting.kind === "ok") {
+        const { proposals: listed } = waiting.value;
+        show(listed);
+        setLost((was) => afterList(was, { api, record }, listed));
+      } else if (waiting.kind === "refused") show([]);
       setFailed(waiting.kind === "unreachable");
       if (agent?.kind === "ok") {
         setFields(agent.value.confirmed);
         setGrantFields(agent.value.granted);
       }
     });
-  }, [api, online, target, id, siteId, here]);
+  }, [api, online, target, id, siteId, here, record]);
   useEffect(() => {
     asked.current += 1;
     setRefused(false);
@@ -234,9 +269,13 @@ export function RecordProposals({
   const { api } = proposals;
   const { record } = state;
   const stay = useMemo(() => ({ api, record }), [api, record, state.refused]);
-  const unsure = lost
-    .filter((l) => l.stay.api === api && l.stay.record === record)
-    .map((l) => l.view);
+  const lostHere = lost.filter(
+    (l) => l.stay.api === api && l.stay.record === record,
+  );
+  const unsure = lostHere.filter((l) => l.now !== "waiting").map((l) => l.view);
+  const gone = lostHere.filter((l) => l.now === "gone").map((l) => l.view);
+  const mark = (id: string, now: Lost["now"]) =>
+    setLost((was) => was.map((l) => (l.view.id === id ? { ...l, now } : l)));
   const sure = (id: string) =>
     setLost((was) => was.filter((l) => l.view.id !== id));
   /** How Hum said a proposal ended. Its lists leave these out, so they show from here for the rest of this stay. */
@@ -338,9 +377,9 @@ export function RecordProposals({
     }
     const { proposal } = answer.value;
     const had = page.current.kept.find((v) => v.id === id);
-    sure(id);
     // Still waiting: its block and buttons stay as they are.
     if (proposal.state === "waiting") {
+      mark(id, "waiting");
       reopen(id);
       const back = had && returnedLine(proposal);
       if (back) say(back);
@@ -348,6 +387,7 @@ export function RecordProposals({
         reload();
       return;
     }
+    sure(id);
     keep(proposal, from.stay);
     if (
       had?.state === proposal.state &&
@@ -385,33 +425,58 @@ export function RecordProposals({
     for (const view of [...unsure, ...kept.filter((v) => !v.final)])
       void readAgain(view);
   }, [online, syncedAt, stay]);
+  /** The sync each was last asked after for, once a list left it out: Hum's list and its answer can disagree, and asking on would never end. */
+  const askedGone = useRef(new Map<string, number | null>());
+  useEffect(() => {
+    if (!online || state.refused) return;
+    for (const view of gone) {
+      if (askedGone.current.get(view.id) === syncedAt) continue;
+      askedGone.current.set(view.id, syncedAt);
+      void readAgain(view);
+    }
+  }, [online, stay, gone.map((v) => v.id).join()]);
 
   const say = (text: string) => {
     if (toast) toast({ text });
     else if (here.current) setMissed(text);
     else onMessage?.(text);
   };
-  /** An answer its page can't show: the person has left it, or its block has gone. */
+  /**
+   * An answer its page can't show: the person has left it, or its block has
+   * gone. `unsettled`: an earlier decision on it got no answer.
+   */
   const cameLate = (
     view: AgentProposalView,
     answer: ProposalsAnswer<AgentProposalDecision>,
     from: Stay,
+    unsettled: boolean,
   ) => {
     const now = page.current.stay;
     // Someone else's session now: nothing here is about their choice.
     if (now.api !== from.api) return true;
-    if (answer.kind === "ok") return false;
-    const lostIt = answer.kind === "unreachable";
-    if (lostIt) setLost((was) => [...was, { view, stay: from }]);
-    if (
-      here.current &&
-      now.record === from.record &&
-      (lostIt || shown.current.some((v) => v.id === view.id))
-    )
+    if (answer.kind === "ok") {
+      sure(view.id);
       return false;
-    say(lateLine(view, answer));
+    }
+    const lostIt = answer.kind === "unreachable";
+    if (lostIt)
+      setLost((was) => [
+        ...was.filter((l) => l.view.id !== view.id),
+        { view, stay: from, now: "unsure" },
+      ]);
+    const onPage = here.current && now.record === from.record;
+    if (onPage && (lostIt || shown.current.some((v) => v.id === view.id)))
+      return false;
+    // How it ended shows here though Hum's list has left it out.
+    const { kind } = decisionOutcome(answer, timeZone);
+    if (onPage && now === from && (kind === "decided" || kind === "closed"))
+      return false;
+    if (unsettled) mark(view.id, "unsure");
+    // On its own page, the line about the earlier decision says it.
+    if (!unsettled || !onPage) say(lateLine(view, answer, unsettled));
     reload();
     proposals.sync();
+    if (unsettled && onPage) void readAgain(view);
     return true;
   };
 
@@ -475,6 +540,7 @@ export function RecordProposals({
         replace(ending);
         // The fresh list leaves it out.
         keep(ending, from);
+        sure(view.id);
         reload();
         return;
       }
@@ -483,6 +549,9 @@ export function RecordProposals({
         return;
       case "closed":
         replace(outcome.view);
+        if (!shown.current.some((v) => v.id === view.id))
+          keep(outcome.view, from);
+        sure(view.id);
         proposals.decided(view.id, Date.now());
         toast?.({ text: outcome.line });
         return;
@@ -544,13 +613,15 @@ export function RecordProposals({
     deciding.current.add(view.id);
     setBusy(view.id);
     setMissed(null);
-    sure(view.id);
+    // An earlier one that got no answer can still reach Hum after this one.
+    const unsettled = lostHere.some((l) => l.view.id === view.id);
+    mark(view.id, "waiting");
     reopen(view.id);
     start(view.id);
     const answer = await stay.api.confirm(view.id, confirmBody(view, pick));
     deciding.current.delete(view.id);
     setBusy((was) => (was === view.id ? null : was));
-    if (cameLate(view, answer, stay)) return;
+    if (cameLate(view, answer, stay, unsettled)) return;
     const outcome = decisionOutcome(answer, timeZone);
     settle(
       view,
@@ -566,13 +637,14 @@ export function RecordProposals({
     deciding.current.add(view.id);
     setBusy(view.id);
     setMissed(null);
-    sure(view.id);
+    const unsettled = lostHere.some((l) => l.view.id === view.id);
+    mark(view.id, "waiting");
     reopen(view.id);
     start(view.id);
     const answer = await stay.api.reject(view.id, reason);
     deciding.current.delete(view.id);
     setBusy((was) => (was === view.id ? null : was));
-    if (cameLate(view, answer, stay)) return;
+    if (cameLate(view, answer, stay, unsettled)) return;
     settle(
       view,
       decisionOutcome(answer, timeZone),

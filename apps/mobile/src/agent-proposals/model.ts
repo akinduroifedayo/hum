@@ -1641,16 +1641,26 @@ function recordName(view: AgentProposalView): string {
   }
 }
 
-/** What to say when a choice isn't saved after its proposal left the screen. */
-export function lateLine(view: AgentProposalView, answer: NoDecision): string {
+/**
+ * What to say when a choice isn't saved after its proposal left the screen.
+ * `unsettled`: an earlier choice on it got no answer, and Hum may have saved
+ * that one, so only how the proposal ended is known.
+ */
+export function lateLine(
+  view: AgentProposalView,
+  answer: NoDecision,
+  unsettled = false,
+): string {
   const named = [recordName(view), view.agent.name] as const;
   // Hum may have saved it: only its answer is known to be lost.
   if (answer.kind === "unreachable") return decisionCopy.lateUnsure(...named);
   const { error } = answer;
   switch (error.error) {
     case "role_refused":
+      if (unsettled) break;
       return decisionCopy.roleRefused;
     case "not_found":
+      if (unsettled) break;
       return decisionCopy.lateGone(...named);
     case "comment_edit_window":
     case "comment_withdrawn":
@@ -1666,7 +1676,9 @@ export function lateLine(view: AgentProposalView, answer: NoDecision): string {
             (error.error === "asset_retired" ? "retired" : "closed"),
         );
   }
-  return decisionCopy.lateNotSaved(...named);
+  return unsettled
+    ? decisionCopy.lateUnsure(...named)
+    : decisionCopy.lateNotSaved(...named);
 }
 
 /** What to say when an Undo didn't go through. */

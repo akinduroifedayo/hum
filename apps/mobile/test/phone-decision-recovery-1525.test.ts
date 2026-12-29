@@ -192,6 +192,7 @@ function session(lists: Record<string, AgentProposalView[] | "refused">) {
       reject: later("reject"),
       undo: later("undo"),
     },
+    waiting: (call: string) => waits.some((w) => w.call === call),
     /** Answers the oldest such call still waiting. */
     answer: (call: string, answer: Answer) => {
       const k = waits.findIndex((w) => w.call === call);
@@ -576,5 +577,193 @@ describe("a choice whose answer was lost", () => {
     assert.ok(button(page.drawn(), "Confirm"));
     never(shown, /Priya Nair/);
     assert.deepEqual(hum.calls, ["confirm", "undo"]);
+  });
+
+  // "Still waiting" says only that Hum hadn't got the first choice yet: it can land after.
+  /** Confirm, whose answer is lost, then a read that says it still waits. */
+  const waits = async (view = made("change")) => {
+    const hum = session({ [HERE]: [view] });
+    const page = open(hum);
+    await page.show();
+    page.press("Confirm");
+    hum.answer("confirm", lost);
+    unsure(await page.show());
+    page.synced();
+    await page.show();
+    hum.answer("detail", ok(view));
+    const shown = await page.show();
+    has(shown, "[Confirm]");
+    never(shown, UNSURE);
+    return { hum, page, view };
+  };
+
+  for (const [kind, [target]] of Object.entries(kinds))
+    it(`shows who confirmed a ${kind} that landed after Hum said it waits`, async () => {
+      const view = made(kind);
+      const where = `${target}:r-1`;
+      const hum = session({ [where]: [view] });
+      const page = open(hum, target, "r-1");
+      await page.show();
+      page.press("Confirm");
+      hum.answer("confirm", lost);
+      unsure(await page.show());
+      page.synced();
+      await page.show();
+      hum.answer("detail", ok(view));
+      // It can be decided still, and costs no more reads while Hum lists it.
+      for (let k = 0; k < 3; k += 1) {
+        page.synced();
+        const shown = await page.show();
+        has(shown, "[Confirm]");
+        never(shown, UNSURE);
+      }
+      assert.equal(hum.asked(), 1);
+      hum.lists[where] = [];
+      page.synced();
+      unsure(await page.show());
+      assert.equal(hum.asked(), 2);
+      hum.answer("detail", ok(ended(view)));
+      for (let k = 0; k < 2; k += 1) {
+        const shown = await page.show();
+        has(shown, CONFIRMED);
+        never(shown, UNSURE);
+        never(shown, /^\[(Undo|Confirm|Reject)/);
+        page.synced();
+      }
+      assert.deepEqual(hum.calls, ["confirm", "detail", "detail"]);
+    });
+
+  it("asks at most twice a sync when Hum's list and its answer disagree", async () => {
+    const { hum, page, view } = await waits();
+    hum.lists[HERE] = [];
+    for (const asked of [2, 4, 6]) {
+      page.synced();
+      await page.show();
+      for (let k = 0; k < 4 && hum.waiting("detail"); k += 1) {
+        hum.answer("detail", ok(view));
+        await page.show();
+      }
+      unsure(await page.show());
+      assert.ok(hum.asked() <= asked, `${hum.asked()} reads`);
+    }
+  });
+
+  it("shows who decided when a retry's answer finds its block gone", async () => {
+    const view = made("change");
+    const { state, decided } = ended(view);
+    for (const [answer, line] of [
+      [refused("already_decided", { state, decided }), CONFIRMED],
+      [
+        refused("work_order_locked", {
+          proposal: {
+            ...view,
+            state: "closed",
+            closed_as: "closed",
+            final: true,
+          },
+        }),
+        null,
+      ],
+    ] as const) {
+      const { hum, page } = await waits();
+      page.press("Confirm");
+      await page.show();
+      hum.lists[HERE] = [];
+      page.synced();
+      await page.show();
+      hum.answer("confirm", answer);
+      for (let k = 0; k < 2; k += 1) {
+        const shown = await page.show();
+        if (line) has(shown, line);
+        assert.ok(shown.some((words) => words.includes("Plant Copilot")));
+        never(shown, UNSURE);
+        never(shown, /^\[(Undo|Confirm|Reject)/);
+      }
+      assert.ok(!page.told.some((t) => /didn’t save/.test(t.text)));
+      assert.equal(hum.calls.filter((c) => c === "confirm").length, 2);
+    }
+  });
+
+  it("still follows the first choice when Hum refuses the retry for another reason", async () => {
+    // With its block gone before the refusal, and after it.
+    for (const early of [true, false]) {
+      const { hum, page, view } = await waits();
+      page.press("Confirm");
+      await page.show();
+      const drop = async () => {
+        hum.lists[HERE] = [];
+        page.synced();
+        await page.show();
+      };
+      if (early) await drop();
+      hum.answer("confirm", refused("mention_refused"));
+      await page.show();
+      if (!early) await drop();
+      unsure(await page.show());
+      assert.equal(hum.asked(), 2);
+      assert.deepEqual(page.told, []);
+      hum.answer("detail", ok(ended(view)));
+      has(await page.show(), CONFIRMED);
+    }
+  });
+
+  it("claims no result of a retry answered on another record, and finds out on return", async () => {
+    const { hum, page, view } = await waits();
+    page.press("Confirm");
+    hum.lists[HERE] = [];
+    page.props.id = "wo-2";
+    await page.show();
+    const { state, decided } = ended(view);
+    hum.answer("confirm", refused("already_decided", { state, decided }));
+    never(await page.show(), /Priya Nair/);
+    assert.equal(page.told.length, 1);
+    assert.match(page.told[0]?.text ?? "", UNSURE);
+    assert.equal(hum.asked(), 1);
+    page.props.id = "wo-1";
+    unsure(await page.show());
+    assert.equal(hum.asked(), 2);
+    hum.answer("detail", ok(ended(view)));
+    has(await page.show(), CONFIRMED);
+  });
+
+  it("follows no waiting choice for another record, session or a person who lost access", async () => {
+    const { hum, page } = await waits();
+    page.props.id = "wo-2";
+    page.synced();
+    never(await page.show(), UNSURE);
+    assert.equal(hum.asked(), 1);
+    page.props.id = "wo-1";
+    hum.lists[HERE] = "refused";
+    page.synced();
+    never(await page.show(), /Priya Nair|can’t tell/);
+    assert.equal(hum.asked(), 1);
+    const next = session({ [HERE]: [] });
+    page.props.proposals.api = next.api;
+    assert.deepEqual(await page.show(), []);
+    page.synced();
+    assert.deepEqual(await page.show(), []);
+    assert.equal(next.asked(), 0);
+  });
+
+  it("offers no old Undo for a choice that landed late, and lets a retry be undone", async () => {
+    const late = await waits(made("status_move"));
+    late.hum.lists[HERE] = [];
+    late.page.synced();
+    await late.page.show();
+    late.hum.answer("detail", ok(undoing(late.view)));
+    const shown = await late.page.show();
+    has(shown, CONFIRMED);
+    never(shown, /^\[Undo/);
+    assert.deepEqual(late.page.told, []);
+
+    const { hum, page, view } = await waits();
+    page.press("Confirm");
+    hum.answer("confirm", ok(undoing(view)));
+    has(await page.show(), CONFIRMED);
+    page.told[0]?.action?.onPress();
+    hum.answer("undo", ok(view));
+    page.synced();
+    has(await page.show(), "[Confirm]");
+    assert.deepEqual(hum.calls, ["confirm", "detail", "confirm", "undo"]);
   });
 });
