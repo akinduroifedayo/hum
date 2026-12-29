@@ -136,6 +136,27 @@ const crew = (name = "Tansy") =>
 /** Files of every kind, each naming a record of another. */
 const everyKind = () => [
   crew(),
+  upload(
+    csv("service.csv", [
+      ["ID", "Title", "Machine", "Status", "Priority", "Type"],
+      ["W1", "Inspect guard", "A1", "Open", "Routine", "Fix"],
+    ]),
+    {
+      kind: "work_order",
+      heads: {
+        Title: "name",
+        Machine: "asset",
+        Status: "status",
+        Priority: "priority",
+        Type: "work_type",
+      },
+      words: {
+        Status: { Open: "approved" },
+        Priority: { Routine: "normal" },
+        Type: { Fix: "corrective" },
+      },
+    },
+  ),
   pms("A1"),
   meters("A1"),
   parts("B1", "Spare chain"),
@@ -296,10 +317,10 @@ it("one import brings in every kind and one undo takes it all back", async () =>
           ).rowCount,
       ),
     );
-  assert.deepEqual(await left(), [1, 1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(await left(), [1, 1, 1, 1, 1, 1, 1, 1]);
   const undo = await imports.look(report.id);
   assert.ok(undo.state === "ready", JSON.stringify(undo));
-  assert.equal(undo.removed, 6);
+  assert.equal(undo.removed, 7);
   assert.deepEqual(undo.by_kind, {
     location: 1,
     asset: 1,
@@ -307,12 +328,13 @@ it("one import brings in every kind and one undo takes it all back", async () =>
     person: 1,
     meter: 1,
     pm: 1,
+    work_order: 1,
     kept_locations: 0,
   });
   await imports.undo(report.id);
-  assert.deepEqual(await left(), [0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(await left(), [0, 0, 0, 0, 0, 0, 0, 0]);
   // The same files come in again as new.
-  assert.equal((await imports.load(...everyKind())).counts.new, 6);
+  assert.equal((await imports.load(...everyKind())).counts.new, 7);
 });
 
 const laterUses = {
@@ -404,7 +426,7 @@ it("undoing every kind keeps the person invited since, by their record, and take
   assert.ok(undo.state === "ready");
   assert.deepEqual(
     [undo.removed, undo.by_kind?.person, undo.kept.invited],
-    [5, 0, 1],
+    [6, 0, 1],
   );
   const { kept } = await imports.undo(report.id);
   assert.deepEqual(

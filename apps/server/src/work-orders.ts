@@ -24,11 +24,13 @@ import {
   editableWorkOrderFields,
   finishBy,
   type GuestWork,
+  guestImportedHistory,
   guestView,
   type HoldCommand,
   type HoldReasonInput,
   type HoldReasons,
   type HoldReasonsError,
+  importedHistoryOf,
   isLocked,
   isPriority,
   isUrgency,
@@ -379,6 +381,19 @@ type Db = Pool | PoolClient;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** SQL: the days `work_order_import i` gives for work order `w`, and whether they still say when it closed (#1489). */
+export function importedDays(w: string): string {
+  return `jsonb_build_object('created_on', i.created_on, 'due', i.due,
+      'started_on', i.started_on, 'completed_on', i.completed_on, 'closed_on', i.closed_on,
+      'closed_there', i.status = 'closed' AND ${w}.status = 'closed' AND NOT EXISTS (
+        SELECT 1 FROM work_order_event e
+        WHERE e.work_order_id = ${w}.id AND e.kind = 'reopened'))`;
+}
+
+/** SQL: what the old system said of `w`, null for work made in Hum (#1489). */
+const IMPORTED = `(SELECT jsonb_build_object('source_id', i.source_id) || ${importedDays("w")}
+    FROM work_order_import i WHERE i.work_order_id = w.id) AS imported`;
+
 const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.work_type, w.sub_type_id, w.description, w.estimated_hours::float8 AS estimated_hours,
   w.estimated_cost, w.planned_headcount, w.labour_hours_override::float8 AS labour_hours_override,
@@ -396,7 +411,7 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   (SELECT (x.schedule #>> '{open,asset_paused}')::boolean FROM pm x
     WHERE x.id = w.pm_id
       AND (x.schedule #>> '{open,cycle}')::int = w.pm_cycle_index) AS pm_asset_paused,
-  w.readiness, w.parts_kitted_stock_met, w.parts_direct_purchase_required, w.purchase_services_booked, w.parts_kit_staging_spot, w.parts_kit_marked_ready, w.parts_kit_ready_at, w.parts_kit_ready_by, w.unplanned, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
+  w.readiness, w.parts_kitted_stock_met, w.parts_direct_purchase_required, w.purchase_services_booked, w.parts_kit_staging_spot, w.parts_kit_marked_ready, w.parts_kit_ready_at, w.parts_kit_ready_by, w.unplanned, w.follow_up_of, w.follow_up_step_id, ${IMPORTED}, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
   e.to_status, e.from_priority, e.to_priority, e.reason, e.reason_message_key, e.role, e.company_role,
@@ -467,6 +482,14 @@ async function readUntold(
     await withRaisedBy(db, [order]),
     await rolesOnWorkOrder(db, personId, order),
   );
+  const imported = importedHistoryOf(
+    (
+      await db.query(
+        `SELECT people, history AS lines FROM work_order_import WHERE work_order_id = $1`,
+        [id],
+      )
+    ).rows[0],
+  );
   return {
     work_order: approved as WorkOrder,
     approval_asks_on: await approvalAsksOn(db, id),
@@ -481,6 +504,7 @@ async function readUntold(
     closeout_ai_fields: await aiFieldsOf(db, id),
     agent_fields: await agentFieldsOf(db, id),
     agent_grant_fields: await agentGrantFieldsOf(db, id),
+    ...(imported && { imported_history: imported }),
   };
 }
 
@@ -557,6 +581,9 @@ async function readGuestDetail(
     late_closeout: full.late_closeout.filter((l) => l.person_id === guestId),
     agent_fields: [],
     agent_grant_fields: [],
+    ...(full.imported_history && {
+      imported_history: guestImportedHistory(full.imported_history),
+    }),
   };
 }
 
@@ -665,7 +692,10 @@ async function setReason(tx: ActorTx, reason: string): Promise<void> {
 }
 
 /** The site's table and targets, or WO rule 6's when it saved none. */
-async function readSetting(db: Db, siteId: string): Promise<PrioritySetting> {
+export async function readSetting(
+  db: Db,
+  siteId: string,
+): Promise<PrioritySetting> {
   const res = await db.query(
     `SELECT priority_table, targets, version FROM site_priority_setting
      WHERE site_id = $1 AND deleted_at IS NULL`,
@@ -725,7 +755,7 @@ export async function applyPriorityChange(
   }>(
     `SELECT w.site_id, w.status, w.priority, w.target_from
      FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     WHERE w.id = $2::uuid AND w.undone_at IS NULL AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
   );
@@ -1048,7 +1078,7 @@ export async function applyReadinessCommand(
   }>(
     `SELECT w.site_id, w.status, w.readiness, w.lead_id, w.assignee_ids, w.crew_id
      FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     WHERE w.id = $2::uuid AND w.undone_at IS NULL AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
   );
@@ -1282,7 +1312,7 @@ export async function applyWorkOrderUpdate(
   if (problem) return { error: "invalid", ...problem };
   const found = await tx.client.query(
     `SELECT ${COLUMNS} FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     WHERE w.id = $2::uuid AND w.undone_at IS NULL AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
   );
@@ -1337,7 +1367,7 @@ export async function workOrdersAt(
   siteId: string,
 ): Promise<WorkOrder[]> {
   const orders = await db.query(
-    `SELECT ${COLUMNS} FROM work_order w WHERE w.site_id = $1
+    `SELECT ${COLUMNS} FROM work_order w WHERE w.site_id = $1 AND w.undone_at IS NULL
      ORDER BY w.created_at DESC, w.id`,
     [siteId],
   );
@@ -2020,14 +2050,14 @@ export function createWorkOrdersService({
       const ids = [assetId, ...below.rows.map((r) => r.id)];
       const orders = await pool.query(
         `SELECT ${COLUMNS} FROM work_order w
-         WHERE w.site_id = $1 AND w.asset_id = ANY($2::uuid[])
+         WHERE w.site_id = $1 AND w.asset_id = ANY($2::uuid[]) AND w.undone_at IS NULL
          ORDER BY w.created_at DESC, w.id`,
         [site, ids],
       );
       const reasons = await pool.query<{ id: string; reason: string }>(
         `SELECT DISTINCT ON (e.work_order_id) e.work_order_id AS id, e.reason
          FROM work_order_event e JOIN work_order w ON w.id = e.work_order_id
-         WHERE w.site_id = $1 AND w.asset_id = ANY($2::uuid[])
+         WHERE w.site_id = $1 AND w.asset_id = ANY($2::uuid[]) AND w.undone_at IS NULL
            AND w.status = 'cancelled' AND e.kind = 'cancelled'
          ORDER BY e.work_order_id, e.created_at DESC`,
         [site, ids],

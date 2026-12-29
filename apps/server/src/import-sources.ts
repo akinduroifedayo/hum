@@ -309,6 +309,12 @@ export async function readRequest(
       };
       const mappings: ImportMapping[] = [];
       const kinds = new Set();
+      // Work orders name people too. One mapping carries what was decided.
+      const peopleKind = choice.mappings.some(
+        (m) => object(m) && m.kind === "person",
+      )
+        ? "person"
+        : "work_order";
       for (const raw of choice.mappings) {
         const mapping = readImportMapping(raw, table.headers.length);
         // The one-file request came before confirmed values and other kinds.
@@ -357,14 +363,14 @@ export async function readRequest(
           mapping,
           ...(placements && mapping.kind === "asset" ? { placements } : {}),
           ...(bins && mapping.kind === "part" ? { bins } : {}),
-          ...(people && mapping.kind === "person" ? { people } : {}),
+          ...(people && mapping.kind === peopleKind ? { people } : {}),
         });
       }
       if (contexts && Object.keys(contexts).some((k) => !kinds.has(k)))
         return bad;
       if (placements && !kinds.has("asset")) return bad;
       if (bins && !kinds.has("part")) return bad;
-      if (people && !kinds.has("person")) return bad;
+      if (people && !kinds.has(peopleKind)) return bad;
       chosen.push({
         upload: hashes.length - 1,
         position: read.sources.indexOf(source),

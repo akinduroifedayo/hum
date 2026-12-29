@@ -96,12 +96,12 @@ describe("one similar past fix", () => {
   it("says what it looked through when it finds nothing", () => {
     assert.equal(
       noSimilarFixes(similarScopeOf({ asset_id: "a" }, "Pump")),
-      "Nothing complete or closed on this pump, or on another of its type at this site.",
+      "No earlier finished work with a known date on this pump, or on another of its type at this site.",
     );
     for (const asset_id of [null, "a"])
       assert.equal(
         noSimilarFixes(similarScopeOf({ asset_id }, undefined)),
-        "Nothing complete or closed here yet.",
+        "No earlier finished work with a known date here.",
       );
   });
 });
@@ -222,7 +222,7 @@ describe("the panel", () => {
   it("says none was found only when the answer was empty", async () => {
     const { asked, panel } = open();
     await asked[0]?.answer({ ok: true, value: [] });
-    assert.ok(words(panel.tree()).includes(t("web.similarFixes.none")));
+    assert.ok(words(panel.tree()).includes(t("web.similarFixes.noEarlier")));
   });
 
   for (const [why, error] of [
@@ -233,7 +233,7 @@ describe("the panel", () => {
       const { asked, panel } = open();
       await asked[0]?.answer({ ok: false, error });
       const tree = panel.tree();
-      assert.ok(!words(tree).includes(t("web.similarFixes.none")));
+      assert.ok(!words(tree).includes(t("web.similarFixes.noEarlier")));
       const failed = one(tree, "SectionLoadFailed").props;
       assert.equal(failed.title, "Couldn’t look for similar work");
       failed.onRetry();

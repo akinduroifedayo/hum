@@ -2,11 +2,13 @@ import { t } from "@hum/i18n/web";
 import type {
   BinWords,
   ImportBatchOutcome,
+  ImportChoiceField,
   ImportCounts,
   ImportDependents,
   ImportDifference,
   ImportField,
   ImportFileProblem,
+  ImportKept,
   ImportKeptReason,
   ImportKind,
   ImportMissing,
@@ -19,9 +21,11 @@ import type {
 import {
   fileSizeText,
   type ImportAttachments,
-  type ImportChoiceField,
   importResults,
+  isChoiceField,
   isSafetyField,
+  MAX_WORK_ORDER_DESCRIPTION_LENGTH,
+  MAX_WORK_ORDER_TITLE_LENGTH,
   noImportCounts,
   type PmField,
   type PmMeterField,
@@ -30,6 +34,9 @@ import {
   pmFormField,
   pmMeterFields,
   pmMeterReason,
+  urgencyLabels,
+  workOrderStatusLabels,
+  workTypeLabels,
 } from "@hum/session";
 import type {
   FileRefusal,
@@ -78,6 +85,8 @@ export function importFieldName(
   kind: ImportKind,
 ): string {
   if (field === "name" && kind === "pm") return t("web.import.field.name.pm");
+  if (kind === "work_order" && field === "name")
+    return t("web.import.field.title");
   if (field !== "parent") return t(`web.import.field.${field}`);
   // A meter or PM goes under its asset.
   if (kind === "meter" || kind === "pm") return t("web.import.field.asset");
@@ -92,7 +101,14 @@ export function importChoiceName(field: ImportChoiceField, value: string) {
     return value === "floating"
       ? t("web.pms.mode.floating")
       : t("web.pms.mode.fixed");
-  return value === "hours" ? t("web.meters.hours") : t("web.meters.counter");
+  if (field === "meter_kind")
+    return value === "hours" ? t("web.meters.hours") : t("web.meters.counter");
+  const labels: Record<string, string> = {
+    status: workOrderStatusLabels,
+    priority: urgencyLabels,
+    work_type: workTypeLabels,
+  }[field];
+  return labels[value] ?? value;
 }
 
 const formProblem = (
@@ -115,17 +131,41 @@ function textLimit(field: ImportField | "source_id", kind: ImportKind): number {
       ? partTextLimits
       : kind === "meter" || kind === "pm"
         ? upkeepTextLimits
-        : {};
+        : kind === "work_order"
+          ? {
+              name: MAX_WORK_ORDER_TITLE_LENGTH,
+              description: MAX_WORK_ORDER_DESCRIPTION_LENGTH,
+            }
+          : {};
   return limits[field] ?? 200;
 }
+
+/** Why an undo kept a record. Only work orders lead to people and parts. */
+export function keptWhy(
+  { reason, kind }: ImportKept,
+  kept: readonly ImportKept[],
+) {
+  const work =
+    kind === "person" ||
+    kind === "part" ||
+    kept.some((k) => k.reason === "cancelled");
+  return `web.import.undo.why.${work && reason === "linked" ? "linkedWork" : reason}` as const;
+}
+
+const valueName = (field: ImportField, value: string | null) =>
+  value === null
+    ? t("web.import.blank")
+    : isChoiceField(field)
+      ? importChoiceName(field, value)
+      : value;
 
 const differenceWords = (
   { field, hum, file }: ImportDifference,
   kind: ImportKind,
 ) => ({
   field: importFieldName(field, kind),
-  hum: hum ?? t("web.import.blank"),
-  file: file ?? t("web.import.blank"),
+  hum: valueName(field, hum),
+  file: valueName(field, file),
 });
 
 /** Hum's value and the file's, side by side. */
@@ -180,7 +220,7 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
         limit: number(textLimit(reason.field, kind)),
       });
     case "unknown":
-      return reason.field === "location"
+      return reason.field === "location" && kind !== "work_order"
         ? t("web.import.reason.unknownLocation", { value: reason.value })
         : t("web.import.reason.unknown", {
             field: importFieldName(reason.field, kind),
@@ -262,6 +302,14 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
             name: reason.left_out || refText(reason.parent),
           });
     case "parent_error":
+      if (kind === "work_order")
+        return reason.left_out !== undefined
+          ? t("web.import.reason.placeLeftOut", {
+              name: reason.left_out || refText(reason.parent),
+            })
+          : t("web.import.reason.placeError", {
+              place: refText(reason.parent),
+            });
       if (reason.left_out !== undefined)
         return t("web.import.reason.parentLeftOut", {
           name: reason.left_out || refText(reason.parent),
@@ -289,11 +337,13 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
     case "bad_date":
     case "invalid_quantity":
     case "invalid_cost":
+    case "invalid_hours":
+    case "asset_retired":
+    case "asset_elsewhere":
     case "kept_undone":
     case "parent_loop":
     case "parent_retired":
     case "parent_elsewhere":
-    case "asset_retired":
       return t(`web.import.reason.${reason.code}`, { value: reason.value });
     case "child_elsewhere":
       return t("web.import.reason.child_elsewhere", { value: reason.value });
@@ -319,6 +369,12 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
           })
         : t("web.import.reason.editedSame", { who });
     }
+    case "person_error":
+    case "people_unsplit":
+    case "choice_missing":
+      return t(`web.import.reason.${reason.code}`, {
+        field: importFieldName(reason.field, kind),
+      });
     case "differs":
       return t("web.import.reason.differs", {
         differences: differencesText(reason.differences, kind),
@@ -503,7 +559,7 @@ export const importCopy = {
   filesComeIn: (count: number) => t("web.import.files.comeIn", counted(count)),
   filesMissing: (count: number) =>
     t("web.import.files.dialogMissing", counted(count)),
-  undoStays: (reason: ImportKeptReason, count: number) =>
+  undoStays: (reason: ImportKeptReason | "linkedWork", count: number) =>
     t(`web.import.undo.${reason}`, counted(count)),
   /** Such as `23 work orders` and `On 9 imported assets`. */
   dependents: (

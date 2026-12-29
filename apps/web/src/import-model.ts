@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   type ColumnRule,
+  columnAnswer,
   companyMapping,
   IMPORT_HEADER_ROWS,
   type ImportBinChoice,
@@ -27,6 +28,7 @@ import {
   type ImportTypeRule,
   type ImportTypes,
   type ImportUpload,
+  importChoiceFields,
   importChoices,
   importColumnFacts,
   importDate,
@@ -35,11 +37,11 @@ import {
   importNameField,
   importTable,
   isChoiceField,
-  isDateField,
   isSafetyField,
   joinChoices,
   type MatchChoices,
   mayHoldSeveral,
+  maySplit,
   type PlacementTarget,
   type SavedMatches,
   sameHeaders,
@@ -74,6 +76,8 @@ export interface Matching {
   types?: ImportTypes;
   /** Where the assets' own names or numbers show what each is under. */
   parents?: ImportParents;
+  /** What work orders that give no status, priority or work type get, null to leave them out. */
+  blanks?: ImportMapping["blanks"];
 }
 
 export const startMatching = (
@@ -212,6 +216,7 @@ export function mappingOf(matching: Matching): ImportMapping | null {
         matching.columns[matching.parents.column] === "name") && {
         parents: matching.parents,
       }),
+    ...(matching.blanks && { blanks: matching.blanks }),
     columns: matching.columns.map((choice) =>
       choice === "" || choice === "left_out" ? null : choice,
     ),
@@ -270,6 +275,11 @@ export function sheetLines(
 
 const isHumWord = (field: ImportChoiceField, value: string) =>
   importChoices[field].some((choice) => choice === value);
+/** What the Admin can decide about a column's values, once it has a field. */
+export function answerOf({ kind, columns }: Matching, column: number) {
+  const field = columns[column];
+  return field && field !== "left_out" ? columnAnswer(kind, field) : null;
+}
 
 /** A cell as the file has it, and what Hum saves where that reads differently. */
 export function cellText(
@@ -283,26 +293,39 @@ export function cellText(
   const file = cell.trim();
   const { outcome } = line;
   const rule = matching.rules?.find((r) => r.column === column);
+  const answer = answerOf(matching, column);
   const mapped =
     rule && "matches" in rule
       ? rule.matches.find((m) => m.from === file)?.to
-      : isDateField(field)
+      : answer === "order"
         ? importDate(file, rule && "order" in rule ? rule.order : null).iso
-        : isChoiceField(field) && !isHumWord(field, file)
+        : answer === "choice" ||
+            (isChoiceField(field) && !isHumWord(field, file)) ||
+            (answer === "separator" &&
+              field !== "attachments" &&
+              !rule &&
+              maySplit(file))
           ? undefined
           : null;
-  if (file && (mapped === undefined || (isDateField(field) && !mapped)))
+  if (file && (mapped === undefined || (answer === "order" && !mapped)))
     return { file, hum: null, noMatch: true };
-  const saved = outcome?.result === "new" || outcome?.result === "refreshed";
+  // A Cancelled order that comes back stays as Hum has it, whatever its row says.
+  const saved =
+    outcome?.result === "new" ||
+    (outcome?.result === "refreshed" && outcome.kind !== "work_order");
+  const place =
+    field === "asset"
+      ? "parent"
+      : field === "parent" || field === "location"
+        ? field
+        : null;
   const hum = !saved
     ? null
-    : field === "parent" || field === "asset"
-      ? outcome.parent
-      : field === "location"
-        ? outcome.location
-        : mapped && isChoiceField(field)
-          ? importChoiceName(field, mapped)
-          : (mapped ?? null);
+    : place
+      ? outcome[place]
+      : mapped && isChoiceField(field)
+        ? importChoiceName(field, mapped)
+        : (mapped ?? null);
   return { file, hum: hum !== file ? hum : null };
 }
 
@@ -901,19 +924,81 @@ export function assignColumn(
   );
 }
 
+/** What each file's row says about a work order, by field, so files with other columns compare. */
+function orderLines(drafts: readonly Draft[]) {
+  const files = new Map(
+    drafts.map(({ source, table, matches }) => [
+      source.name,
+      {
+        columns: matches.find((m) => m.kind === "work_order")?.columns ?? [],
+        cells: new Map(table?.rows.map((r) => [r.row, r.cells])),
+      },
+    ]),
+  );
+  return ({ source, row }: ImportOrigin) => {
+    const file = files.get(source);
+    const cells = file?.cells.get(row) ?? [];
+    return JSON.stringify(
+      (file?.columns ?? [])
+        .flatMap((field, i) => {
+          const value = cellOf(cells, i);
+          return fills(field) && value ? [[field, value]] : [];
+        })
+        .sort(),
+    );
+  };
+}
+
+/**
+ * The rows that show for a record. Rows that say the same show once. A work
+ * order's rows can each hold their own work, so every different one shows, and
+ * so does every row of an error.
+ */
+function shownOrigins(
+  { kind, result, origins = [] }: ImportOutcome,
+  lineOf: ReturnType<typeof orderLines>,
+) {
+  if (result === "error" || origins.length < 2) return origins;
+  if (kind !== "work_order") return origins.slice(0, 1);
+  const lines = new Map<string, ImportOrigin>();
+  for (const origin of origins) {
+    const line = lineOf(origin);
+    if (!lines.has(line)) lines.set(line, origin);
+  }
+  return [...lines.values()];
+}
+
+/** How many rows only repeat another row of their record. */
+export function repeatedRows(
+  outcomes: readonly ImportOutcome[],
+  drafts: readonly Draft[],
+) {
+  const lineOf = orderLines(drafts);
+  return outcomes.reduce(
+    (sum, o) =>
+      o.result === "error" || o.kind === "person"
+        ? sum
+        : sum + o.rows.length - Math.max(1, shownOrigins(o, lineOf).length),
+    0,
+  );
+}
+
 export function rowsIn(
   outcomes: ImportOutcome[],
   kind: ImportKind,
   name: string,
+  drafts: readonly Draft[],
 ) {
+  const lineOf = orderLines(drafts);
   return outcomes
     .filter((o) => o.kind === kind)
     .flatMap((o) => {
-      const origins = o.origins ?? [];
-      const rows = origins
+      const rows = shownOrigins(o, lineOf)
         .filter(
-          (origin, i) =>
-            origin.source === name && (i === 0 || o.result === "error"),
+          (origin) =>
+            origin.source === name &&
+            // Someone a work order names isn't a row of the people's own.
+            (kind !== "person" || !origin.field),
         )
         .map((origin) => origin.row);
       return rows.length ? [{ ...o, rows }] : [];
@@ -956,6 +1041,7 @@ export interface SourceQuestion {
     | "unit"
     | "people"
     | "meter_kind"
+    | "blanks"
     /** Assets that two type rules fit. */
     | "type_clash"
     /** A type rule Hum proposes, by its words. */
@@ -991,11 +1077,36 @@ export function sourceQuestions(draft: Draft): SourceQuestion[] {
         table ? valueDecisions(m, table) : [],
         ([target, values]) => ({ kind: m.kind, target, values }),
       ),
+      ...(table && decisionsLeft(m) === 0
+        ? blankChoices(m, table)
+            .filter(({ field }) => m.blanks?.[field] === undefined)
+            .slice(0, 1)
+            .map(() => ({ kind: m.kind, target: "blanks" as const, values: 1 }))
+        : []),
     ];
   });
 }
 
-/** What only a check can ask: the bins, stock units and meter kinds the files don't name. */
+/** The choices some work orders of this file give nothing for, and how many. */
+export function blankChoices(
+  { kind, columns, identify }: Matching,
+  table: ImportTable,
+): { field: ImportChoiceField; count: number }[] {
+  if (kind !== "work_order") return [];
+  return importChoiceFields.flatMap((field) => {
+    const column = columns.indexOf(field);
+    // Rows of one old number are one record, and one of them saying is enough.
+    const records = new Map<string | number, boolean>();
+    for (const { row, cells } of table.rows) {
+      const id = identify == null ? row : cells[identify]?.trim() || row;
+      records.set(id, records.get(id) || !!cells[column]?.trim());
+    }
+    const count = [...records.values()].filter((said) => !said).length;
+    return count > 0 ? [{ field, count }] : [];
+  });
+}
+
+/** What only a check can ask: bins and stock units that parts in the files don't name. */
 export function stockQuestions(
   drafts: readonly Draft[],
   preview: ImportPreview | null,
@@ -1439,6 +1550,7 @@ export function sameMapping(a: ImportMapping, b: ImportMapping) {
     a.meter_kind !== b.meter_kind ||
     a.parents?.column !== b.parents?.column ||
     !sameTypes(a.types?.rules, b.types?.rules) ||
+    importChoiceFields.some((f) => a.blanks?.[f] !== b.blanks?.[f]) ||
     a.columns.length !== b.columns.length ||
     a.columns.some((field, i) => field !== b.columns[i])
   )
@@ -1458,26 +1570,43 @@ export function sameMapping(a: ImportMapping, b: ImportMapping) {
   });
 }
 
-/** Whether the Admin says how a column of file names is split. */
-export const namesSeveral = (table: ImportTable, column: number) =>
-  table.rows.some(({ cells }) => mayHoldSeveral(cells[column] ?? ""));
+/** Whether a cell of this field may name several files or people. A link's own slashes don't split it. */
+const several = (field: ColumnChoice) =>
+  field === "attachments" ? mayHoldSeveral : maySplit;
 
-/** Up to three cells of a column of file names, those with several first. */
-export function splitExamples(table: ImportTable, column: number): string[] {
+/** Whether the Admin says how a column that names files or people is split. */
+export const namesSeveral = (
+  table: ImportTable,
+  field: ColumnChoice,
+  column: number,
+) => table.rows.some(({ cells }) => several(field)(cells[column] ?? ""));
+
+/** Up to three cells of a column that names files or people, those with several first. */
+export function splitExamples(
+  table: ImportTable,
+  column: number,
+  field: ColumnChoice = "attachments",
+): string[] {
+  const mayHold = several(field);
   const values = new Set(
     table.rows.map(({ cells }) => (cells[column] ?? "").trim()),
   );
   values.delete("");
   return [...values]
-    .sort((a, b) => Number(mayHoldSeveral(b)) - Number(mayHoldSeveral(a)))
+    .sort((a, b) => Number(mayHold(b)) - Number(mayHold(a)))
     .slice(0, 3);
 }
 
 export function valueDecisions(matching: Matching, table: ImportTable) {
   const pending = new Map<number, number>();
-  for (const [column, field] of matching.columns.entries()) {
+  for (const column of matching.columns.keys()) {
+    const field = matching.columns[column];
+    const answer = answerOf(matching, column);
     const rule = matching.rules?.find((rule) => rule.column === column);
-    if (isDateField(field)) {
+    if (answer === "separator") {
+      if (!rule && namesSeveral(table, matching.columns[column] ?? "", column))
+        pending.set(column, 1);
+    } else if (answer === "order") {
       if (
         !(rule && "order" in rule && rule.order) &&
         table.rows.some(
@@ -1485,13 +1614,11 @@ export function valueDecisions(matching: Matching, table: ImportTable) {
         )
       )
         pending.set(column, 1);
-    } else if (field === "attachments") {
-      if (!rule && namesSeveral(table, column)) pending.set(column, 1);
     } else if ((rule && "matches" in rule) || isChoiceField(field)) {
       const known = new Set<string>(
         rule && "matches" in rule
           ? rule.matches.map((match) => match.from)
-          : isChoiceField(field)
+          : isChoiceField(field) && answer !== "choice"
             ? importChoices[field]
             : [],
       );

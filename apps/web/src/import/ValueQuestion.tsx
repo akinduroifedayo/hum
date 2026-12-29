@@ -17,6 +17,7 @@ import { importChoiceName, importCopy as words } from "../import-copy.ts";
 import { coveredRecords, type Matching } from "../import-model.ts";
 import type { ValueAsk } from "../import-proposals-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { ChoiceQuestion } from "./ImportParts.tsx";
 import { AiReason } from "./ProposalNotes.tsx";
 import {
   Answers,
@@ -33,6 +34,44 @@ const format = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 const display = (iso: string) => format.format(new Date(iso));
+
+interface Question {
+  table: ImportTable;
+  matching: Matching;
+  column: number;
+  online: boolean;
+  onClose: () => void;
+  onConfirm: (rule: ColumnRule) => void;
+}
+
+/** What each word in a status, priority or work type column means in Hum. */
+export function ChoiceValues({
+  table,
+  matching,
+  column,
+  onClose,
+  onConfirm,
+}: Question) {
+  const field = matching.columns[column];
+  if (!isChoiceField(field)) return null;
+  const rule = matching.rules?.find((r) => r.column === column);
+  return (
+    <ChoiceQuestion
+      title={`${words.columnName(table.headers, column)} · ${t("web.import.values")}`}
+      field={field}
+      values={columnExamples(table, column, matching.identify) ?? []}
+      chosen={
+        new Map(
+          rule && "matches" in rule
+            ? rule.matches.map(({ from, to }) => [from, to])
+            : [],
+        )
+      }
+      onClose={onClose}
+      onConfirm={(matches) => onConfirm({ column, matches })}
+    />
+  );
+}
 
 export function ValueQuestion({
   table,

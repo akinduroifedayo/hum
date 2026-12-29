@@ -35,8 +35,11 @@ const REASON_OF: Record<
 > = {
   parent_error: "blocked",
   link_error: "blocked",
+  person_error: "blocked",
   source_id_missing: "missing",
   name_missing: "missing",
+  choice_missing: "missing",
+  place_missing: "missing",
   location_missing: "missing",
   unknown: "missing",
   blank: "missing",
@@ -65,6 +68,9 @@ const REASON_OF: Record<
   type_unclear: "error",
   type_unusable: "error",
   asset_retired: "error",
+  asset_elsewhere: "error",
+  invalid_hours: "error",
+  people_unsplit: "error",
   kept_undone: "error",
   email_invalid: "error",
   email_unavailable: "error",
@@ -75,6 +81,7 @@ const REASON_OF: Record<
   differs: "skipped",
   edited: "skipped",
   refreshed: "refreshed",
+  person_unused: "left_out",
   left_out: "left_out",
 };
 const REASONS = Object.keys(REASON_OF) as ImportReason["code"][];
@@ -121,6 +128,7 @@ const KIND_WORDS: Record<ImportKind, RegExp> = {
   part: /(?<!\ban? )\bparts?\b/g,
   person: /(?<!\ba )\b(?:people|persons?)\b/g,
   meter: /(?<!\ba )\bmeters?\b/g,
+  work_order: /(?<!\ba )\bwork orders?\b/g,
   pm: /(?<!\ba )\bpms?\b/g,
 };
 /** These arrive Switched off or Not invited, so a new one still waits for a person. */

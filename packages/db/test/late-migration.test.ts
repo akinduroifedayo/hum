@@ -114,6 +114,12 @@ const REFRESH_UNDO = "0224_import_refresh_undo.sql";
 // 0218 changes functions 0181 makes, so it never lands before it (#1493).
 const FIRST_WEEK = "0181_first_week.sql";
 const FIRST_WEEK_CHECKS = "0218_first_week_own_reports.sql";
+// Guards every table that names a work order, the approval ones too.
+const ORDERS_UNDO = "0227_work_order_import_undo.sql";
+// Widens the kinds PEOPLE_BATCH sets.
+const ORDERS_BATCH = "0228_import_work_orders.sql";
+// Replaces a function of ORDERS_UNDO's.
+const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 const ORDERS = {
   "main before the first week list": [FIRST_WEEK, FIRST_WEEK_CHECKS],
   "a Hum with the first week list as first published": [FIRST_WEEK_CHECKS],
@@ -125,6 +131,9 @@ const ORDERS = {
     ANSWERS,
     REQUESTS,
     PEOPLE_BATCH,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -138,6 +147,9 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -154,6 +166,9 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -177,6 +192,9 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
   ],
 };
 

@@ -214,6 +214,10 @@ describe("reading a question about an import (#1498)", () => {
     for (const [question, asked] of [
       ["Which rows have errors?", { ask: "error", kind: null }],
       ["How many assets are new?", { ask: "new", kind: "asset" }],
+      [
+        "Which work orders are blocked?",
+        { ask: "blocked", kind: "work_order" },
+      ],
       ["What will come in?", { ask: "all", kind: null }],
       ["Which records are missing something?", { ask: "missing", kind: null }],
       ["Why were records skipped?", { ask: "skipped", kind: null }],

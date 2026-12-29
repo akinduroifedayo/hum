@@ -2,6 +2,8 @@ import { isAssetDate } from "./asset-types.ts";
 import type { ImportTable } from "./import-csv.ts";
 
 export type DateOrder = "day" | "month";
+/** Where a cell that names several people or files splits. */
+export const separators = [";", ",", "/", "\n", "none"] as const;
 export type Separator = (typeof separators)[number];
 export interface ValueMatch {
   from: string;
@@ -11,10 +13,11 @@ export interface ValueMatch {
 export type ColumnRule =
   | { column: number; matches: ValueMatch[] }
   | { column: number; order: DateOrder | null }
-  /** How a cell that names several files is split. */
+  /** How a cell that names several people or files is split. */
   | { column: number; separator: Separator };
 
-export const separators = [";", ",", "/", "\n", "none"] as const;
+/** Whether a cell might name several people, which only the Admin can say. */
+export const maySplit = (cell: string) => /[;,/\n]/.test(cell.trim());
 
 const months =
   // i18n-ignore: English month names accepted in source files.

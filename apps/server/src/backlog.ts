@@ -66,7 +66,7 @@ type LocationRow = Held<
   }
 >;
 type CrewRow = Held<Pick<SiteCrew, "id" | "member_ids">>;
-type OpeningRow = Held<{ id: string; opened_at: Date }>;
+type OpeningRow = Held<{ id: string; opened_at: Date | null }>;
 
 type Until = "<=" | "<";
 
@@ -144,7 +144,7 @@ async function ordersAt(
        asset_id, location_id, lead_id, crew_id,
        coalesce(assignee_ids, '[]'::jsonb) AS assignee_ids, readings
      FROM ${rowsAt("work_order", instants, until)} w
-     WHERE status NOT IN ('closed', 'cancelled')`,
+     WHERE undone_at IS NULL AND status NOT IN ('closed', 'cancelled')`,
     [site, at],
   );
   const members = await withTitleBy(
@@ -172,13 +172,18 @@ async function ordersAt(
   );
   const { rows: openings } = await db.query<OpeningRow>(
     `SELECT e.work_order_id AS id,
-       least(CASE e.kind WHEN 'created' THEN w.created_at ELSE e.created_at END,
-             e.made_at) AS opened_at,
+       CASE WHEN e.kind = 'created' AND i.id IS NOT NULL
+         -- The old system's day; null when its file didn't say.
+         THEN i.created_on::timestamp AT TIME ZONE s.time_zone
+         ELSE least(CASE e.kind WHEN 'created' THEN w.created_at ELSE e.created_at END,
+                    e.made_at) END AS opened_at,
        CASE WHEN $2::timestamptz[] IS NULL THEN ARRAY[1]
          ELSE ARRAY(SELECT reading.n::int FROM ${EACH_INSTANT}
                     WHERE e.kind = 'created' OR e.created_at ${until} reading.moment)
        END AS readings
      FROM work_order_event e JOIN work_order w ON w.id = e.work_order_id
+     JOIN site s ON s.id = w.site_id
+     LEFT JOIN work_order_import i ON i.work_order_id = w.id
      WHERE e.site_id = $1 AND e.work_order_id = ANY($3::uuid[])
        AND e.kind IN ('created', 'reopened')
      ORDER BY e.kind = 'reopened', e.created_at, e.id`,
@@ -265,7 +270,7 @@ function backlogOf(
         : null,
       locations: path ?? [],
       assigned,
-      opened_at: openings.get(order.id)?.opened_at.toISOString() ?? null,
+      opened_at: openings.get(order.id)?.opened_at?.toISOString() ?? null,
     });
   }
   return orders.sort(byBacklogOrder);

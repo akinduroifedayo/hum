@@ -69,8 +69,8 @@ export const closedWithoutNotes = (fix: SimilarFix): boolean =>
 
 export function noSimilarFixes(scope: SimilarScope): string {
   return scope.kind === "type"
-    ? t("web.similarFixes.noneOfType", { type: scope.name })
-    : t("web.similarFixes.noneHere");
+    ? t("web.similarFixes.noEarlierOfType", { type: scope.name })
+    : t("web.similarFixes.noEarlierHere");
 }
 
 /** `12 Aug 2026`, at the site. */
