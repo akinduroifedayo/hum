@@ -143,11 +143,9 @@ const SELECTION_KEYS = [
   "people",
 ];
 /** A sheet the person is importing, by its place in the request's files. */
-export interface ChosenSheet {
+export interface ChosenSheet extends ImportTable {
   upload: number;
   position: number;
-  header_row: number;
-  rows: ImportTable["rows"];
   mappings: ImportMapping[];
   split: ImportSplit | null;
   /** The rows of each kind after the split. Null when every kind reads every row. */
@@ -163,6 +161,8 @@ export interface ReadSet {
   /** The photos and documents supplied beside the files. */
   supply?: ImportSupply;
   chosen: ChosenSheet[];
+  /** The sheets of those files left out, as read. Only for an import that names its proposals. */
+  unchosen: { upload: number; position: number; source: ImportSource }[];
 }
 
 export async function readRequest(
@@ -185,6 +185,7 @@ export async function readRequest(
   const sources: ImportSourceInfo[] = [];
   const hashes: string[] = [];
   const chosen: ChosenSheet[] = [];
+  const unchosen: ReadSet["unchosen"] = [];
   const names = new Set<string>();
   let remaining = MAX_IMPORT_BYTES,
     rows = 0,
@@ -362,8 +363,7 @@ export async function readRequest(
       chosen.push({
         upload: hashes.length - 1,
         position: read.sources.indexOf(source),
-        header_row: table.header_row,
-        rows: table.rows,
+        ...table,
         mappings,
         split: split ?? null,
         groups: groups ?? null,
@@ -386,6 +386,12 @@ export async function readRequest(
         }
       }
     }
+    if (body.proposals !== undefined) {
+      const upload = hashes.length - 1;
+      for (const [position, source] of read.sources.entries())
+        if (!chosen.some((c) => c.upload === upload && c.position === position))
+          unchosen.push({ upload, position, source });
+    }
   }
   return {
     files,
@@ -394,6 +400,7 @@ export async function readRequest(
     file_name,
     ...(supply && { supply }),
     chosen,
+    unchosen,
     sources: legacy ? null : sources,
   };
 }

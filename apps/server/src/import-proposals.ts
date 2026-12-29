@@ -33,7 +33,6 @@ import {
 import {
   type ImportAiUpload,
   type ImportUploadMatch,
-  kindColumn,
   matchImportSources,
   type OpenedImport,
   openImportSources,
@@ -42,6 +41,7 @@ import {
   type ImportDecision,
   importDecisions,
   isProposable,
+  proposedSplit,
   type StoredFile,
   type StoredProposal,
   type StoredSheet,
@@ -227,6 +227,7 @@ const toStored = (
                 }
               : null,
           split: sheet.split && splitWords(sheet.id, sheet.split),
+          ...(sheet.split && { split_found: true as const }),
           columns: columns.map(({ id, heading, decision }) => ({
             id,
             heading: projectHeading(heading).header,
@@ -280,7 +281,7 @@ const toFiles = (
         }): ImportProposalSheet => {
           const asked = stored[file]?.sheets.find((s) => s.id === id);
           const table = files[file]?.sources[rest.position];
-          const split = asked?.split && table ? kindColumn(table) : null;
+          const split = asked && table ? proposedSplit(asked, table) : null;
           return {
             id,
             sheet,
