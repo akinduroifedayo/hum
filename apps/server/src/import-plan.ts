@@ -45,6 +45,7 @@ import {
 } from "./import-people-plan.ts";
 import { decideRefresh, type RefreshRecord } from "./import-refresh.ts";
 import {
+  type OrderRefresh,
   type OrderSite,
   type PlaceTarget,
   type PlannedOrder,
@@ -130,6 +131,7 @@ export interface ImportPlan {
   numbered: Map<ImportKind, Set<string>>;
   people: PeoplePlan;
   orders: PlannedOrder[];
+  refreshedOrders: OrderRefresh[];
   revived: RevivedOrder[];
   /** The files the rows name, by outcome. Only a new or refreshed record gets them. */
   files: NamedFiles[];
@@ -583,6 +585,7 @@ export function planImportSet(
     numbered: new Map([["location", new Set()]]),
     people: { people: [], merges: [] },
     orders: [],
+    refreshedOrders: [],
     revived: [],
   };
   const places = new Links(site.locations);
@@ -625,7 +628,7 @@ export function planImportSet(
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     if (!group.length) return;
     if (kind === "work_order") {
-      planOrders();
+      planOrders(group);
       return;
     }
     if (kind === "part") {
@@ -778,7 +781,7 @@ export function planImportSet(
     return { ref, apart: ref, refused: null };
   }
 
-  function planOrders() {
+  function planOrders(group: PlanSource[]) {
     if (!site.work) throw new Error("work orders need the site's own");
     for (const asset of site.assets) {
       if (!placeOf.has(asset.id))
@@ -875,6 +878,18 @@ export function planImportSet(
       ...order,
       outcome: order.outcome + offset,
     }));
+    plan.missing.push(
+      ...missingFrom(
+        "work_order",
+        site.work.orders.map((o) => ({ ...o, name: o.title })),
+        planned.seen,
+        group,
+      ),
+    );
+    plan.refreshedOrders = planned.refreshedOrders.map((order) => ({
+      ...order,
+      outcome: order.outcome + offset,
+    }));
     plan.revived = planned.revived.map((order) => ({
       ...order,
       outcome: order.outcome + offset,
@@ -944,7 +959,7 @@ function matchSource<T extends Numbered>(
 function missingFrom(
   kind: ImportKind,
   here: readonly (Numbered & Pick<SiteRecord, "name" | "undone">)[],
-  records: readonly FileRecord[],
+  records: readonly Pick<FileRecord, "lists" | "source_id">[],
   files: readonly PlanSource[],
 ): ImportMissing[] {
   const lists = new Set(files.map(({ from = ONLY }) => listOf(from)));

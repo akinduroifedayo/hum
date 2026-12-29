@@ -229,42 +229,46 @@ async function siteRecords(
     ...(files.some((f) => f.mapping.kind === "part")
       ? { stock: await partSite(db, siteId, withEdits) }
       : {}),
-    ...(work ? { work: await orderSite(db, siteId, numbers) } : {}),
+    ...(work ? { work: await orderSite(db, siteId, withEdits) } : {}),
   };
 }
 
 async function orderSite(
   db: Db,
   siteId: string,
-  numbers: Awaited<ReturnType<typeof numbersAt>>,
+  withEdits: (
+    kind: ImportKind,
+    rows: Unnumbered<SiteOrder>[],
+  ) => Promise<SiteOrder[]>,
 ): Promise<OrderSite> {
   const { rows } = await db.query<
     Unnumbered<SiteOrder> & { estimated_hours: string | number | null }
   >(
     `SELECT w.id, w.code, w.title, w.description, w.asset_id, w.location_id,
             w.status, w.urgency, w.work_type, w.estimated_hours,
+            s.time_zone, w.finish_by::text AS finish_by,
+            CASE WHEN w.status = 'closed' THEN i.due
+              ELSE (w.finish_by AT TIME ZONE s.time_zone)::date END::text AS due,
+            EXISTS (SELECT FROM work_order_approval a WHERE a.work_order_id = w.id) AS has_approval,
             w.undone_at IS NOT NULL AS undone
      FROM work_order_import i JOIN work_order w ON w.id = i.work_order_id
+     JOIN site s ON s.id = w.site_id
      WHERE i.site_id = $1 AND w.deleted_at IS NULL
      ORDER BY w.code, w.id`,
     [siteId],
   );
   const { priority_table } = await readSetting(db, siteId);
-  const edits = await editsSince(
-    db,
-    "work_order",
-    rows.flatMap((row) => (row.undone ? [row.id] : [])),
-  );
   return {
     site_id: siteId,
     priority_table,
-    orders: rows.map((row) => ({
-      ...row,
-      ...numbers(row.id),
-      edited: edits.get(row.id) ?? null,
-      estimated_hours:
-        row.estimated_hours === null ? null : Number(row.estimated_hours),
-    })),
+    orders: await withEdits(
+      "work_order",
+      rows.map((row) => ({
+        ...row,
+        estimated_hours:
+          row.estimated_hours === null ? null : Number(row.estimated_hours),
+      })),
+    ),
   };
 }
 
@@ -772,13 +776,14 @@ async function readReport(
     [id],
   );
   const missing = await db.query<ImportMissing>(
-    `SELECT m.kind, m.record_id AS id, coalesce(a.code, l.code, p.code) AS code, m.name,
+    `SELECT m.kind, m.record_id AS id, coalesce(a.code, l.code, p.code, w.code) AS code, m.name,
             m.source_id, m.hidden
      FROM import_batch_missing m
      LEFT JOIN asset a ON a.id = m.record_id
      LEFT JOIN location l ON l.id = m.record_id
      LEFT JOIN part p ON p.id = m.record_id
-     WHERE m.batch_id = $1 ORDER BY m.kind DESC, length(coalesce(a.code, l.code, p.code)), code`,
+     LEFT JOIN work_order w ON w.id = m.record_id
+     WHERE m.batch_id = $1 ORDER BY m.kind DESC, length(coalesce(a.code, l.code, p.code, w.code)), code`,
     [id],
   );
   const refreshes = batch.undone_at ? await refreshesUndone(db, id) : null;
@@ -987,7 +992,7 @@ async function writeRefreshed(
   tx: ActorTx,
   siteId: string,
   batchId: string,
-  { records, revived, outcomes, missing }: ImportPlan,
+  { records, revived, refreshedOrders, outcomes, missing }: ImportPlan,
   parts: ReturnType<typeof partRefreshes>,
   kind: ImportKind,
 ): Promise<void> {
@@ -1017,6 +1022,11 @@ async function writeRefreshed(
               }
             : [],
         ),
+        ...refreshedOrders.map(({ id, before }) => ({
+          id,
+          kind: "work_order",
+          before,
+        })),
         ...revived.map(({ id, edited }) => ({
           id,
           kind: "work_order",
@@ -1268,6 +1278,10 @@ async function writeImport(
     );
   }
   // After what each is on, which the same import may have brought back.
+  for (const { id, outcome, changes } of plan.refreshedOrders) {
+    await writeAs(sourceOf(outcome));
+    await updateRecord(tx, "work_order", id, changes);
+  }
   for (const { id, outcome } of plan.revived) {
     await writeAs(sourceOf(outcome));
     await updateRecord(tx, "work_order", id, { undone_at: null });

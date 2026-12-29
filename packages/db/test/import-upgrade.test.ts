@@ -460,7 +460,12 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
         }
       });
   assert.deepEqual(await checks(), start);
-  assert.deepEqual(await migrate(pool), ["0228_import_work_orders.sql", BACK]);
+  assert.deepEqual(await migrate(pool), [
+    "0228_import_work_orders.sql",
+    BACK,
+    "0236_import_part_refresh.sql",
+    "0239_import_work_order_refresh.sql",
+  ]);
 });
 
 test("0231 adds work orders to what an import can bring back, keeps the kinds there, and stops at a check it doesn't know", async (t) => {
@@ -498,7 +503,8 @@ test("0231 adds work orders to what an import can bring back, keeps the kinds th
   }
   // As another kind of import could leave it.
   await set("(kind IN ('location', 'asset', 'meter'))");
-  assert.deepEqual(await migrate(pool), [BACK]);
+  fs.copyFileSync(path.join(migrationsDir, BACK), path.join(dir, BACK));
+  assert.deepEqual(await migrate(pool, dir), [BACK]);
   assert.equal(
     await check(),
     "CHECK ((kind = ANY (ARRAY['location'::text, 'asset'::text, 'meter'::text, 'work_order'::text])))",

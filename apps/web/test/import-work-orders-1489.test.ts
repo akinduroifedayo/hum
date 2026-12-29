@@ -144,6 +144,28 @@ describe("work orders on the import screen (#1489)", () => {
       assert.equal(cellText(line, matching(), column).noMatch, true);
   });
 
+  it("shows the mapped date saved by a refresh without claiming to save status or placement", () => {
+    const line = {
+      row: 2,
+      cells: table.rows[0]?.cells ?? [],
+      first: true,
+      outcome: outcome({
+        result: "refreshed",
+        reason: {
+          code: "refreshed",
+          revived: false,
+          differences: [
+            { field: "due", hum: "2027-03-01", file: "2027-04-03" },
+          ],
+        },
+      }),
+    };
+    assert.deepEqual(
+      [2, 3, 5].map((c) => cellText(line, answered, c).hum),
+      [null, null, "2027-04-03"],
+    );
+  });
+
   it("never shows a file's words as saved on a Cancelled order that comes back", () => {
     const reason: ImportReason = {
       code: "refreshed",

@@ -200,14 +200,34 @@ describe("whose work order an old number is (#1489)", () => {
       again.outcomes.map((o) => [o.name, o.result]),
       [
         ["Oil", "no_change"],
-        ["Oil", "skipped"],
+        ["Oil", "refreshed"],
         ["Paint", "new"],
       ],
     );
     const theirs = again.outcomes[1]?.reason;
-    assert.deepEqual(theirs?.code === "differs" && theirs.differences, [
+    assert.deepEqual(theirs?.code === "refreshed" && theirs.differences, [
       { field: "name", hum: "Clean", file: "Oil" },
     ]);
+  });
+
+  it("lists only the continued list and never matches a title alone", async () => {
+    const first = await both();
+    const later = await load(
+      file(
+        "next.csv",
+        "work_order",
+        { continues: first.id, continues_file: "n-work.csv" },
+        "ID,Title,Asset",
+        "W2,Oil,A1",
+      ),
+    );
+    assert.equal(later.counts.new, 1);
+    assert.notEqual(idOf(later, "Oil"), idOf(first, "Oil"));
+    assert.deepEqual(
+      later.missing.map((m) => m.id),
+      [idOf(first, "Oil")],
+    );
+    assert.equal((await work()).length, 3);
   });
 
   it("never links to another system's asset by its number, and says which it could mean", async () => {
@@ -365,6 +385,20 @@ describe("whose work order an old number is (#1489)", () => {
       ).rows;
     const was = await totals();
     const { id } = await both();
+    assert.deepEqual(await totals(), was);
+    const next = await load(
+      file(
+        "later.csv",
+        "work_order",
+        { continues: id, continues_file: "n-work.csv" },
+        "ID,Title,Asset",
+        "W1,Grease,A1",
+      ),
+    );
+    assert.equal(next.counts.refreshed, 1);
+    assert.deepEqual(next.missing, []);
+    assert.deepEqual(await totals(), was);
+    assert.equal((await undo(next.id)).refreshes?.restored, 1);
     assert.deepEqual(await totals(), was);
     // Nor when the server starts again and looks for work nobody was asked about.
     await holdWorkFromBefore(h.pool);

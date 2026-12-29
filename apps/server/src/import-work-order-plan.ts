@@ -21,6 +21,7 @@ import {
   type PriorityTable,
   personKey,
   personLinks,
+  siteInstantFrom,
   type WorkOrder,
 } from "@hum/session";
 import type { PersonMention } from "./import-people.ts";
@@ -61,7 +62,10 @@ export type SiteOrder = Pick<
   Numbered & {
     /** Kept by an undo, out of everyday lists. */
     undone: boolean;
-    /** Its last edit in Hum, for one an undo kept. */
+    due: string | null;
+    finish_by: string;
+    time_zone: string;
+    has_approval: boolean;
     edited: ImportEdit | null;
   };
 
@@ -126,7 +130,20 @@ export interface RevivedOrder {
   edited: ImportEdit | null;
 }
 
+type OrderDetails = Partial<
+  Pick<SiteOrder, "title" | "description" | "estimated_hours" | "finish_by">
+>;
+
+export interface OrderRefresh {
+  outcome: number;
+  id: string;
+  before: OrderDetails;
+  changes: OrderDetails;
+}
+
 export interface OrdersPlan {
+  seen: Pick<OrderLines, "lists" | "source_id">[];
+  refreshedOrders: OrderRefresh[];
   outcomes: ImportOutcome[];
   existing: (string | null)[];
   orders: PlannedOrder[];
@@ -145,6 +162,7 @@ interface OrderLines {
   lists: Set<string>;
   source_id: string | null;
   mapping: ImportMapping;
+  fields: Set<ImportField>;
   lines: Line[];
   problem: ImportReason | null;
 }
@@ -271,10 +289,12 @@ function readOrders(
         lists: new Set(),
         source_id,
         mapping,
+        fields: new Set<ImportField>(),
         lines: [],
         problem: null,
       };
       orders.set(key, order);
+      for (const field of mapping.columns) if (field) order.fields.add(field);
       order.lists.add(list);
       order.lines.push(line);
       if (!order.problem || line.problem?.code === "left_out")
@@ -405,13 +425,15 @@ function reasonOf(
 function differencesFrom(
   here: SiteOrder,
   order: ReviewedOrder,
-  mapping: ImportMapping,
+  fields: ReadonlySet<ImportField>,
   nameOf: (id: string | null) => string | null,
 ): ImportDifference[] {
   const text = (value: number | null) =>
     value === null ? null : String(value);
   const compared: [ImportField, string | null, string | null][] = [
     ["name", here.title, order.title],
+    // Blank means use the priority target on creation. Never erase that target.
+    ["due", here.due, order.due ?? here.due],
     ["description", here.description, order.description],
     ["status", here.status, order.status],
     ["priority", here.urgency, order.urgency],
@@ -423,21 +445,62 @@ function differencesFrom(
     ],
   ];
   const differences = compared.flatMap(([field, hum, file]) =>
-    mapping.columns.includes(field) && hum !== file
-      ? [{ field, hum, file }]
-      : [],
+    fields.has(field) && hum !== file ? [{ field, hum, file }] : [],
   );
   for (const [field, id] of [
     ["asset", "asset_id"],
     ["location", "location_id"],
   ] as const)
-    if (mapping.columns.includes(field) && here[id] !== order[id])
+    if (fields.has(field) && here[id] !== order[id])
       differences.push({
         field,
         hum: nameOf(here[id]),
         file: nameOf(order[id]),
       });
   return differences;
+}
+
+/**
+ * Only ordinary planning details can change together. Moving work, changing
+ * status, priority or type requires its own command. Keep the original import
+ * history and the exact instant (including fractional seconds) for Undo.
+ */
+function refreshDetails(
+  here: SiteOrder,
+  order: ReviewedOrder,
+  differences: ImportDifference[],
+) {
+  if (
+    here.has_approval ||
+    (here.status !== "approved" && here.status !== "planned")
+  )
+    return null;
+  const before: OrderDetails = {},
+    changes: OrderDetails = {};
+  for (const { field } of differences) {
+    switch (field) {
+      case "name":
+        before.title = here.title;
+        changes.title = order.title;
+        break;
+      case "description":
+        before.description = here.description;
+        changes.description = order.description;
+        break;
+      case "estimated_hours":
+        before.estimated_hours = here.estimated_hours;
+        changes.estimated_hours = order.estimated_hours;
+        break;
+      case "due":
+        if (!order.due) return null;
+        before.finish_by = here.finish_by;
+        changes.finish_by = siteInstantFrom(order.due, "23:59", here.time_zone);
+        break;
+      default:
+        return null;
+    }
+  }
+  return { before, changes };
 }
 
 /**
@@ -454,7 +517,10 @@ export function planWorkOrders(
   workers: ReadonlySet<string>,
 ): OrdersPlan {
   const numbers = new Numbers(site.orders);
+  const orders = readOrders(files, numbers);
   const plan: OrdersPlan = {
+    seen: orders,
+    refreshedOrders: [],
     outcomes: [],
     existing: [],
     orders: [],
@@ -466,7 +532,6 @@ export function planWorkOrders(
     ),
   );
   type Lists = Record<"asset" | "location", Map<string, PlaceTarget[]>>;
-  const orders = readOrders(files, numbers);
 
   /**
    * Fills in what the order's lines name, or says why nothing can go there.
@@ -635,16 +700,27 @@ export function planWorkOrders(
       const differences = differencesFrom(
         here,
         valid.order,
-        order.mapping,
+        order.fields,
         nameOf,
       );
-      if (differences.length > 0) reason = { code: "differs", differences };
+      if (here.edited) reason = { code: "edited", ...here.edited, differences };
+      else if (differences.length) {
+        const refresh = refreshDetails(here, valid.order, differences);
+        if (refresh) {
+          plan.refreshedOrders.push({
+            outcome: plan.outcomes.length,
+            id: here.id,
+            ...refresh,
+          });
+          reason = { code: "refreshed", revived: false, differences };
+        } else reason = { code: "differs", differences };
+      }
     }
     const outcome = plan.outcomes.length;
     const result =
       reason?.code === "left_out"
         ? "left_out"
-        : reason?.code === "differs"
+        : reason?.code === "differs" || reason?.code === "edited"
           ? "skipped"
           : reason?.code === "refreshed"
             ? "refreshed"
@@ -653,7 +729,7 @@ export function planWorkOrders(
               : here
                 ? "no_change"
                 : "new";
-    const on = result === "refreshed" ? back : valid?.order;
+    const on = result === "refreshed" && back ? back : valid?.order;
     plan.outcomes.push({
       kind: "work_order",
       origins,

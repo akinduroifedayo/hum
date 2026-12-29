@@ -18,6 +18,7 @@ import {
   type Role,
 } from "@hum/session";
 import { takingSuggestions } from "./import-answers.ts";
+import { ImportModel } from "./import-model.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 // #1489: work orders in the guided import, with the people, assets and parts
@@ -708,6 +709,213 @@ describe("work orders in the guided import (#1489)", () => {
       },
     ]);
   });
+
+  it("shows and saves a day-first due refresh in the site zone", async () => {
+    const jobs = (date: string) => {
+      const f = file(
+        "due.csv",
+        "work_order",
+        `ID,Title,Asset,Status,Priority,Type,Due\nW1,Inspect,Quench fan,Open,Red,Fix,${date}`,
+      );
+      const mapping = f.sources[0]?.mappings[0];
+      assert.ok(mapping?.rules);
+      mapping.rules.push({ column: 6, order: "day" });
+      return decided([f]);
+    };
+    const first = await load(jobs("01/01/2027"));
+    const next = jobs("03/04/2027");
+    const previewed = await preview(next);
+    assert.deepEqual(previewed.outcomes[0]?.reason, {
+      code: "refreshed",
+      revived: false,
+      differences: [{ field: "due", hum: "2027-01-01", file: "2027-04-03" }],
+    });
+    const second = await load(next);
+    assert.equal(second.counts.refreshed, 1);
+    const id = idOf(first, "Inspect");
+    assert.deepEqual(
+      await rows(
+        "SELECT to_char(finish_by AT TIME ZONE 'Europe/Berlin','YYYY-MM-DD HH24:MI') AS local FROM work_order WHERE id=$1",
+        id,
+      ),
+      [{ local: "2027-04-03 23:59" }],
+    );
+    assert.equal((await preview(next)).outcomes[0]?.result, "no_change");
+  });
+
+  it("refreshes grouped planning details together while keeping closed history intact", async () => {
+    const jobs = (next: boolean) =>
+      decided([
+        file(
+          "jobs.csv",
+          "work_order",
+          [
+            "ID,Title,Asset,Status,Priority,Type,Description,Hours,Due",
+            "W1,Oil,Quench fan,Open,Red,Fix,,,",
+            next ? "W1,,,,,,Oil twice,2.5," : "W1,,,,,,Oil once,1,",
+            next
+              ? "W2,Changed,Quench fan,Signed off,Red,Fix,,,2027-01-01"
+              : "W2,Old,Quench fan,Signed off,Red,Fix,,,2026-01-01",
+          ].join("\n"),
+        ),
+      ]);
+    const first = await load(jobs(false));
+    const id = idOf(first, "Oil");
+    const details = async () =>
+      rows(
+        "SELECT description,estimated_hours::float AS hours FROM work_order WHERE id=$1",
+        id,
+      );
+    const closed = async () =>
+      rows(
+        "SELECT to_jsonb(w) AS work,to_jsonb(i) AS history FROM work_order w JOIN work_order_import i ON i.work_order_id=w.id WHERE w.id=$1",
+        idOf(first, "Old"),
+      );
+    const old = await closed();
+    const second = await load(jobs(true));
+    assert.deepEqual(
+      second.outcomes.map((o) => o.result),
+      ["refreshed", "skipped"],
+    );
+    assert.deepEqual(await details(), [
+      { description: "Oil twice", hours: 2.5 },
+    ]);
+    assert.deepEqual(await closed(), old);
+    assert.equal(
+      (await sendUndo(second.id, await look(second.id))).status,
+      200,
+    );
+    assert.deepEqual(await details(), [{ description: "Oil once", hours: 1 }]);
+  });
+
+  for (const late of [false, true])
+    it(`refreshes untouched orders and holds stale edits delivered ${late ? "after" : "before"} Undo`, async () => {
+      const sheet = (next: boolean) =>
+        decided([
+          file(
+            "jobs.csv",
+            "work_order",
+            [
+              "ID,Title,Asset,Status,Priority,Type,Due",
+              `W2,Inspect fan${next ? " 2" : ""},Quench fan,Open,Red,Fix,2027-01-01`,
+              "W5,Edited,Quench fan,Open,Red,Fix,2027-01-01",
+              `W6,Due,Quench fan,Ready,Red,Fix,${next ? "2027-02-02" : "2027-01-01"}`,
+              `W7,Seal${next ? " 2" : ""},Quench fan,Open,Red,Fix,2027-01-01`,
+              next
+                ? "W9,New,Quench fan,Open,Red,Fix,2027-01-01"
+                : "W8,Absent,Quench fan,Open,Red,Fix,2027-01-01",
+            ].join("\n"),
+          ),
+        ]);
+      const model = new ImportModel();
+      const modelLoad = (next: boolean) =>
+        model.load(
+          "jobs",
+          true,
+          [
+            ["W2", next ? "Inspect fan 2" : "Inspect fan"],
+            ["W5", "Edited"],
+            ["W6", next ? "2027-02-02" : "2027-01-01"],
+            ["W7", next ? "Seal 2" : "Seal"],
+            next ? ["W9", "New"] : ["W8", "Absent"],
+          ].map(([sourceId = "", title = ""]) => ({
+            sourceId,
+            details: { title, note: "" },
+            attributes: { kind: "work order", cancelled: false },
+          })),
+          importer,
+        );
+      modelLoad(false);
+      const modelId = (key: string) =>
+        model.all().find((r) => r.sourceId === key)?.id ?? -1;
+      const seen = model.get(modelId("W2")).fieldVersions.title;
+      model.edit(modelId("W5"), "person", { title: "Other" });
+      model.edit(modelId("W5"), "person", { title: "Edited" });
+      const expected = modelLoad(true);
+      assert.equal(expected.kind, "imported");
+      const first = await load(sheet(false));
+      const id = idOf(first, "Inspect fan"),
+        edited = idOf(first, "Edited"),
+        due = idOf(first, "Due"),
+        seal = idOf(first, "Seal");
+      await update("work_order", edited, { title: "Other" });
+      await update("work_order", edited, { title: "Edited" });
+      const phone = await h.device(
+        await worker(`Planner ${n}`, ["Planner"]),
+        randomUUID(),
+      );
+      await phone.engine.syncUntilDrained();
+      phone.store.update("work_order", id, { title: "Offline" });
+      const asked = await preview(sheet(true));
+      assert.deepEqual(
+        asked.outcomes.map((o) => o.result),
+        expected.outcomes.map((o) => o.kind),
+      );
+      assert.equal(asked.outcomes[1]?.reason?.code, "edited");
+      assert.deepEqual(
+        asked.missing.map((m) => m.source_id),
+        ["W8"],
+      );
+      const second = await load(sheet(true));
+      assert.deepEqual(second.missing, asked.missing);
+      assert.equal(idOf(second, "Inspect fan 2"), id);
+      assert.equal((await look(first.id)).state, "later");
+      const day = async () =>
+        (
+          await rows(
+            "SELECT (finish_by AT TIME ZONE s.time_zone)::date::text AS day FROM work_order w JOIN site s ON s.id=w.site_id WHERE w.id=$1",
+            due,
+          )
+        )[0]?.day;
+      assert.equal(await day(), "2027-02-02");
+      assert.equal((await orderOf(id)).title, "Inspect fan 2");
+      await update("work_order", seal, { title: "Local" });
+      model.edit(modelId("W7"), "person", { title: "Local" });
+      const deliver = async () => {
+        assert.equal(
+          model.receivePhoneEdit(modelId("W2"), "title", seen, "Offline"),
+          "Conflict Inbox",
+        );
+        await phone.engine.syncUntilDrained();
+        assert.equal(
+          (await orderOf(id)).title,
+          model.get(modelId("W2")).details.title,
+        );
+      };
+      if (!late) await deliver();
+      const result = model.undo(expected.batch, importer);
+      assert.equal(result.kind, "undone");
+      const undone = await sendUndo(second.id, await look(second.id));
+      assert.equal(undone.status, 200, JSON.stringify(undone.body));
+      const report = parseImportReport(undone.body);
+      assert.equal(report.refreshes?.restored, result.restored.length);
+      assert.deepEqual(
+        report.refreshes?.edited.map((e) => e.id),
+        [seal],
+      );
+      if (late) await deliver();
+      assert.equal((await orderOf(id)).title, "Inspect fan");
+      assert.equal((await orderOf(seal)).title, "Local");
+      assert.equal(await day(), "2027-01-01");
+      assert.deepEqual(
+        await rows(
+          "SELECT field,client_value,status FROM sync_conflict WHERE record_id=$1 AND route='conflict_inbox'",
+          id,
+        ),
+        [{ field: "title", client_value: "Offline", status: "open" }],
+      );
+      assert.equal(
+        (
+          await rows(
+            "SELECT id FROM audit_entry WHERE record_id=$1 AND source='import' AND source_id=$2 AND created_by=$3",
+            id,
+            second.id,
+            importer,
+          )
+        ).length,
+        2,
+      );
+    });
 
   it("finds an order again by its old number, and leaves what Hum has alone", async () => {
     const first = [orders("one.csv", "W1,Fit seal,Quench fan,Open,Red,Fix,,")];

@@ -266,7 +266,13 @@ export function cellText(
   // A Cancelled order that comes back stays as Hum has it, whatever its row says.
   const saved =
     outcome?.result === "new" ||
-    (outcome?.result === "refreshed" && outcome.kind !== "work_order");
+    (outcome?.result === "refreshed" &&
+      (outcome.kind !== "work_order" ||
+        (outcome.reason?.code === "refreshed" &&
+          !outcome.reason.revived &&
+          outcome.reason.differences.some(
+            (change) => change.field === field,
+          ))));
   const place =
     field === "asset"
       ? "parent"

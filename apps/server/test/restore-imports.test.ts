@@ -861,6 +861,7 @@ for (const original of [false, true]) {
     const dir = await mkdtemp(join(tmpdir(), "hum-part-zip-"));
     const part = "0236_import_part_refresh.sql";
     for (const name of migrationFiles()) {
+      if (name === "0239_import_work_order_refresh.sql") continue;
       if (name !== part)
         await copyFile(join(migrationsDir, name), join(dir, name));
       else if (original)
@@ -947,3 +948,64 @@ for (const original of [false, true]) {
     );
   });
 }
+
+test("a pre-0239 ZIP keeps work order identity, refreshes and undoes on the restored site", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-order-zip-"));
+  for (const name of migrationFiles())
+    if (name !== "0239_import_work_order_refresh.sql")
+      await copyFile(join(migrationsDir, name), join(dir, name));
+  const source = await freshDatabase(dir);
+  t.after(source.close);
+  const { admin, site } = await startImports(source.appPool);
+  await withActor(source.appPool, admin, (tx) =>
+    createRecord(tx, "location", { site_id: site, name: "Bay" }),
+  );
+  const api = await importsAt(source.appPool, site);
+  const jobs = (lines: string, continues?: string) => ({
+    files: [
+      {
+        file_name: "jobs.csv",
+        file: Buffer.from(`ID,Title,Location\n${lines}\n`).toString("base64"),
+        sources: [
+          {
+            sheet: null,
+            header_row: 1,
+            mappings: [
+              {
+                kind: "work_order",
+                identify: 0,
+                columns: [null, "name", "location"],
+                blanks: {
+                  status: "approved",
+                  priority: "normal",
+                  work_type: "corrective",
+                },
+              },
+            ],
+            ...(continues && { continues, continues_file: "jobs.csv" }),
+          },
+        ],
+      },
+    ],
+  });
+  const first = await api.send(jobs("W1,Oil,Bay\nW2,Inspect,Bay"));
+  const id = first.outcomes[0]?.record_id;
+  assert.ok(id);
+  const check = await exported(source.pool, admin, join(dir, "orders.zip"));
+  const target = await load(t, check, admin);
+  const restored = await importsAt(target.app, site, password);
+  assert.deepEqual(await restored.look(first.id), RESTORED);
+  const later = await restored.send(jobs("W1,Grease,Bay", first.id));
+  assert.equal(later.outcomes[0]?.record_id, id);
+  assert.equal(later.counts.refreshed, 1);
+  assert.deepEqual(
+    later.missing.map((m) => m.source_id),
+    ["W2"],
+  );
+  const title = async () =>
+    (await target.app.query("SELECT title FROM work_order WHERE id=$1", [id]))
+      .rows[0].title;
+  assert.equal(await title(), "Grease");
+  assert.equal((await restored.undo(later.id)).refreshes?.restored, 1);
+  assert.equal(await title(), "Oil");
+});

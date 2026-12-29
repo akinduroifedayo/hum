@@ -76,6 +76,7 @@ const LATER_IMPORTS = [
   "0228_import_work_orders.sql",
   "0231_reimport_cancelled_work_orders.sql",
   "0236_import_part_refresh.sql",
+  "0239_import_work_order_refresh.sql",
 ];
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";

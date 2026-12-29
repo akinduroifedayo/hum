@@ -26,6 +26,7 @@ const LATE_IMPORT_SOURCES = [
   "0228_import_work_orders.sql",
   "0231_reimport_cancelled_work_orders.sql",
   "0236_import_part_refresh.sql",
+  "0239_import_work_order_refresh.sql",
 ];
 // 0195 was on main when 0173 landed. Newer grants (0209) depend on 0173.
 const AFTER_COMMENTS = fs

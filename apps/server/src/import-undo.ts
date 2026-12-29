@@ -611,7 +611,9 @@ async function dependentsOn(
       documents,
       [
         ...staying.orders,
-        ...restore.flatMap((r) => (r.kind === "work_order" ? [r.id] : [])),
+        ...restore.flatMap((r) =>
+          r.kind === "work_order" && r.undone_at ? [r.id] : [],
+        ),
       ],
       // What the undo hides again keeps its row, as what it keeps does.
       [...staying.records, ...hidden],
@@ -863,7 +865,9 @@ export async function planUndo(
       ...(work?.result === "blocked" ? work.dependents : []),
       ...(await waitingEdits(
         db,
-        restore.flatMap((r) => (r.kind === "work_order" ? [r.id] : [])),
+        restore.flatMap((r) =>
+          r.kind === "work_order" && r.undone_at ? [r.id] : [],
+        ),
       )),
     ])),
   ];
@@ -1157,7 +1161,10 @@ export async function writeUndo(
     });
   // Before anything goes: some of these are still at a place the batch made.
   for (const { kind, id, values, undone_at } of refresh.restore) {
-    if (kind === "work_order") continue;
+    if (kind === "work_order") {
+      if (!undone_at) await updateRecord(tx, kind, id, values);
+      continue;
+    }
     const { parent, location } = values;
     if (kind === "asset" && !undone_at)
       await writeMove(
@@ -1216,6 +1223,6 @@ export async function writeUndo(
   await hideOrdersAgain(
     tx,
     { id: batchId, site_id: siteId },
-    refresh.restore.filter((r) => r.kind === "work_order"),
+    refresh.restore.filter((r) => r.kind === "work_order" && r.undone_at),
   );
 }
