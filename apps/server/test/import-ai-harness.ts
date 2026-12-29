@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import http from "node:http";
 import { crc32 } from "node:zlib";
+import { createRecord, withActor } from "@hum/db";
 import {
   type ImportProposalSource,
   type ImportProposalsRequest,
+  type ImportSelection,
   type ImportUpload,
   saidToSend,
 } from "@hum/session";
@@ -126,6 +128,41 @@ export const csv = (
   file_name,
   file: Buffer.from(text).toString("base64"),
 });
+
+/** The same numbered parts file and bin for the report and restore routes. */
+export async function partFileAt(pool: Pool, actor: string, site: string) {
+  const bin = await withActor(pool, actor, async (tx) => {
+    const room = await createRecord(tx, "storeroom", {
+      site_id: site,
+      name: "Store",
+    });
+    return createRecord(tx, "storeroom_bin", {
+      site_id: site,
+      storeroom_id: room.id,
+      name: "A",
+    });
+  });
+  return (
+    rows: string,
+    continues?: string,
+  ): [ImportUpload, ImportSelection] => [
+    csv("parts.csv", `ID,Name,Quantity,Cost\n${rows}`),
+    {
+      sheet: null,
+      header_row: 1,
+      mappings: [
+        {
+          kind: "part",
+          identify: 0,
+          columns: [null, "name", "quantity", "unit_cost"],
+          stock_unit: "each",
+        },
+      ],
+      bins: [{ storeroom: "", bin: "", target: { id: bin.id } }],
+      ...(continues && { continues, continues_file: "parts.csv" }),
+    },
+  ];
+}
 
 /** Reads an upload with Hum's reader, beside the person's choices for its sheets. */
 export async function opened(
