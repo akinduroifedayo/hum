@@ -601,13 +601,14 @@ export async function decisionsFor(
   site: string,
   set: string,
   file: ReadSet,
+  places?: readonly number[],
 ): Promise<ImportDecision[] | null> {
   const found = await tx.client.query<{ files: StoredFile[] }>(
     "SELECT files FROM import_proposal_set WHERE id = $1 AND site_id = $2",
     [set, site],
   );
   const stored = found.rows[0];
-  return stored ? importDecisions(stored.files, file) : null;
+  return stored ? importDecisions(stored.files, file, places) : null;
 }
 
 export async function writeDecisions(

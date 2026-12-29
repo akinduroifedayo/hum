@@ -103,7 +103,8 @@ describe("which proposals an import decided on (#1484, #1486)", () => {
     return { files, set: body.proposals as string };
   }
 
-  async function run(files: object[], proposals: string) {
+  /** `slots` is the set's id for each file sent, as Hum's own page names them. */
+  async function run(files: object[], proposals: string, slots?: unknown) {
     const answers = takingSuggestions((body) => post("/preview", body));
     const seen = await answers.preview({ files });
     assert.equal(seen.status, 200, JSON.stringify(seen.body));
@@ -112,13 +113,14 @@ describe("which proposals an import decided on (#1484, #1486)", () => {
       id: randomUUID(),
       digest: parseImportPreview(seen.body).digest,
       proposals,
+      ...(slots !== undefined && { proposal_files: slots }),
     });
   }
 
   /** What the import recorded, and that it left the answer as it was. */
-  async function decided(files: object[], set: string) {
+  async function decided(files: object[], set: string, slots?: string[]) {
     const [kept, sent] = [await stored(set), t.requests.length];
-    const { status, body } = await run(files, set);
+    const { status, body } = await run(files, set, slots);
     assert.equal(status, 201, JSON.stringify(body));
     assert.deepEqual(await stored(set), kept);
     assert.equal(t.requests.length, sent);
@@ -214,6 +216,154 @@ describe("which proposals an import decided on (#1484, #1486)", () => {
           ]);
         });
 
+    describe("named by the page that sends them", () => {
+      /** The two copies got different proposals, so a mix-up shows. */
+      const each = [
+        proposal("f1s1", "location", "part"),
+        proposal("f1s1c3", "part.stock_unit"),
+        proposal("f2s1", "part"),
+        proposal("f3s1", "location"),
+      ];
+      const f1 = (kinds: string, split: string, field: string) => [
+        ["f1s1", "kinds", kinds],
+        ["f1s1", "split", split],
+        ["f1s1c3", "field", field],
+      ];
+      const f2 = (kinds: string) => [["f2s1", "kinds", kinds]];
+      const kept = f1("accepted", "accepted", "accepted");
+      const dropped = f1("rejected", "rejected", "rejected");
+      const cases: [string, object[], string[], unknown[]][] = [
+        [
+          "only the second, as proposed",
+          [whole(second), yardAsIs],
+          ["f2", "f3"],
+          [...dropped, ...f2("accepted"), yardTaken],
+        ],
+        [
+          "only the second, after the other file",
+          [yardAsIs, whole(second)],
+          ["f3", "f2"],
+          [...dropped, ...f2("accepted"), yardTaken],
+        ],
+        [
+          "only the second, changed",
+          [byHand(second), yardAsIs],
+          ["f2", "f3"],
+          [...dropped, ...f2("edited"), yardTaken],
+        ],
+        [
+          "only the first",
+          [byHand(first), yardAsIs],
+          ["f1", "f3"],
+          [...kept, ...f2("rejected"), yardTaken],
+        ],
+        [
+          "both, in order",
+          [byHand(first), whole(second), yardAsIs],
+          ["f1", "f2", "f3"],
+          [...kept, ...f2("accepted"), yardTaken],
+        ],
+        [
+          "all of them the other way round",
+          [yardAsIs, whole(second), byHand(first)],
+          ["f3", "f2", "f1"],
+          [...kept, ...f2("accepted"), yardTaken],
+        ],
+        [
+          "both, each with the other's proposals",
+          [byHand(second), whole(first), yardAsIs],
+          ["f2", "f1", "f3"],
+          [...f1("edited", "rejected", "accepted"), ...f2("edited"), yardTaken],
+        ],
+        [
+          "neither",
+          [yardAsIs],
+          ["f3"],
+          [...dropped, ...f2("rejected"), yardTaken],
+        ],
+      ];
+      for (const [name, files, slots, expected] of cases)
+        it(`records each decision on its own copy, importing ${name}`, async () => {
+          const { set } = await propose(each, first, second, yard);
+          assert.deepEqual(brief(await decided(files, set, slots)), expected);
+        });
+
+      it("checks the heading row of the copy named, not of either", async () => {
+        const { set } = await propose(each, first, second);
+        const id = await legacy(set, (files) => {
+          for (const sheet of files[1]?.sheets ?? []) sheet.header_row = 2;
+        });
+        const { status, body } = await run([whole(second)], id, ["f2"]);
+        assert.deepEqual([status, body.error], [409, "proposals_mismatch"]);
+        assert.deepEqual(
+          brief(await decided([whole(second)], id, ["f1"])).map(
+            ([target, about]) => `${target} ${about}`,
+          ),
+          ["f1s1 kinds", "f1s1 split", "f1s1c3 field", "f2s1 kinds"],
+        );
+      });
+
+      it("refuses names that don't fit, and writes nothing", async () => {
+        const { set } = await propose(each, first, second, yard);
+        const files = [whole(second), yardAsIs];
+        const refusals: [unknown, number, string][] = [
+          // Another file's place, by its bytes, and places the set hasn't got.
+          [["f3", "f2"], 409, "proposals_mismatch"],
+          [["f2", "f1"], 409, "proposals_mismatch"],
+          [["f2", "f4"], 409, "proposals_mismatch"],
+          [["f2", "f99999999999999999999"], 409, "proposals_mismatch"],
+          // Not one name for each file.
+          [["f2"], 400, "bad_request"],
+          [["f2", "f3", "f1"], 400, "bad_request"],
+          [["f2", "f2"], 400, "bad_request"],
+          [[], 400, "bad_request"],
+          [["f2", null], 400, "bad_request"],
+          [["f2", "f0"], 400, "bad_request"],
+          [["f2", "f03"], 400, "bad_request"],
+          [["f2", "f3s1"], 400, "bad_request"],
+          [["f2", "south.csv"], 400, "bad_request"],
+          ["f2", 400, "bad_request"],
+          [null, 400, "bad_request"],
+          [{ 0: "f2", 1: "f3" }, 400, "bad_request"],
+        ];
+        for (const [slots, status, error] of refusals) {
+          const refused = await run(files, set, slots);
+          assert.deepEqual(
+            [refused.status, refused.body.error],
+            [status, error],
+            JSON.stringify(slots),
+          );
+        }
+        const { rows } = await t.h.pool.query(
+          `SELECT 1 FROM import_batch WHERE site_id = $1
+           UNION ALL
+           SELECT 1 FROM import_proposal_decision WHERE site_id = $1`,
+          [site],
+        );
+        assert.equal(rows.length, 0);
+      });
+    });
+
+    it("imports by hand as before, and names no file without a set", async () => {
+      const answers = takingSuggestions((body) => post("/preview", body));
+      const files = [byHand(second)];
+      const seen = await answers.preview({ files });
+      const request = {
+        ...answers.sent({ files }),
+        id: randomUUID(),
+        digest: parseImportPreview(seen.body).digest,
+      };
+      const named = await post("", { ...request, proposal_files: ["f1"] });
+      assert.deepEqual([named.status, named.body.error], [400, "bad_request"]);
+      const { status, body } = await post("", request);
+      assert.equal(status, 201, JSON.stringify(body));
+      const { rows } = await t.h.pool.query(
+        "SELECT 1 FROM import_proposal_decision WHERE batch_id = $1",
+        [body.id],
+      );
+      assert.equal(rows.length, 0);
+    });
+
     it("still checks the heading row, and doesn't tell two apart by it", async () => {
       const { set } = await propose(onlyFirst, first, second);
       const id = await legacy(set, (files) => {
@@ -284,24 +434,27 @@ describe("which proposals an import decided on (#1484, #1486)", () => {
 
   it("matches files of different bytes in any order", async () => {
     const parts = csv("parts.csv", "Name,Unit\r\nFan belt,each\r\n");
-    const { set } = await propose(
-      [
-        proposal("f1s1", "part"),
-        proposal("f1s1c2", "part.stock_unit"),
-        proposal("f2s1", "location"),
-      ],
-      parts,
-      yard,
-    );
+    const answer = [
+      proposal("f1s1", "part"),
+      proposal("f1s1c2", "part.stock_unit"),
+      proposal("f2s1", "location"),
+    ];
     const partsAsIs = {
       ...parts,
       sources: [source(null, [mapping("part", "name", "stock_unit")])],
     };
-    assert.deepEqual(brief(await decided([yardAsIs, partsAsIs], set)), [
-      ["f1s1", "kinds", "accepted"],
-      ["f1s1c2", "field", "accepted"],
-      ["f2s1", "kinds", "accepted"],
-    ]);
+    for (const slots of [undefined, ["f2", "f1"]]) {
+      site = await t.newSite();
+      const { set } = await propose(answer, parts, yard);
+      assert.deepEqual(
+        brief(await decided([yardAsIs, partsAsIs], set, slots)),
+        [
+          ["f1s1", "kinds", "accepted"],
+          ["f1s1c2", "field", "accepted"],
+          ["f2s1", "kinds", "accepted"],
+        ],
+      );
+    }
   });
 
   describe("a kept proposal the screen no longer shows", () => {
@@ -382,7 +535,12 @@ describe("which proposals an import decided on (#1484, #1486)", () => {
       ],
     ];
     const verdicts = { accepted: 1, edited: 1, rejected: 1 };
-    for (const [name, files, outcomes] of how)
+    for (const [name, files, outcomes, named] of how.flatMap(
+      ([name, ...rest]) => [
+        [name, ...rest, false] as const,
+        [`${name} and each file named`, ...rest, true] as const,
+      ],
+    ))
       it(`is not recorded, with ${name}`, async () => {
         await withActor(t.h.appPool, t.sam, ({ client }) =>
           client.query(
@@ -401,7 +559,8 @@ describe("which proposals an import decided on (#1484, #1486)", () => {
           files.length > 0
             ? files
             : [{ ...yard, sources: [source(null, yardSheet.mappings)] }];
-        const rows = brief(await decided(extra, id));
+        const slots = files.length > 0 ? ["f1"] : ["f2"];
+        const rows = brief(await decided(extra, id, named ? slots : undefined));
         assert.deepEqual(
           rows.filter(([target]) => String(target).startsWith("f1s1")),
           all.map((shown, at) => [...shown.split(" "), outcomes[at]]),

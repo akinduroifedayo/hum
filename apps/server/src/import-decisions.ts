@@ -282,22 +282,48 @@ function sheetDecisions(
   return decisions;
 }
 
+/**
+ * The place in the set of each file an import sends, by the ids Hum's answer
+ * gave them. Null unless there is one id for each file, and none twice.
+ */
+export function readProposalFiles(
+  value: unknown,
+  uploads: number,
+): number[] | null {
+  if (!Array.isArray(value) || value.length !== uploads) return null;
+  const places = value.map((id) =>
+    typeof id === "string" && /^f[1-9]\d*$/.test(id)
+      ? Number(id.slice(1)) - 1
+      : null,
+  );
+  return places.every((place) => place !== null) &&
+    new Set(places).size === uploads
+    ? places
+    : null;
+}
+
 /** Which of an import's files a kept answer's file is. */
 type Owner =
   | { is: "imported"; upload: number }
   | { is: "left_out" }
   /**
    * Files with the same bytes were asked about, and the import has one or more
-   * of them. A set keeps no file name, and an import may leave some out or
-   * send them in another order, so nothing proves which is which.
+   * of them without saying which. A set keeps no file name, and an import may
+   * leave some out or send them in another order, so nothing tells.
    */
   | { is: "unknown" };
 
 function ownerOf(
-  { sha256 }: StoredFile,
+  at: number,
   files: readonly StoredFile[],
   hashes: readonly string[],
+  places: readonly number[] | undefined,
 ): Owner {
+  if (places) {
+    const upload = places.indexOf(at);
+    return upload === -1 ? { is: "left_out" } : { is: "imported", upload };
+  }
+  const sha256 = files[at]?.sha256 ?? "";
   const upload = hashes.indexOf(sha256);
   if (upload === -1) return { is: "left_out" };
   return files.filter((file) => file.sha256 === sha256).length > 1
@@ -305,10 +331,14 @@ function ownerOf(
     : { is: "imported", upload };
 }
 
-/** Whether every file is one the set is about, with its heading rows. */
+/**
+ * Whether every file is one the set is about, with its heading rows. A place
+ * the import names has to hold that very file.
+ */
 function isAbout(
   files: readonly StoredFile[],
   { hashes, chosen }: Pick<ReadSet, "hashes" | "chosen">,
+  places: readonly number[] | undefined,
 ): boolean {
   const copies = (all: readonly string[], hash: string) =>
     all.filter((one) => one === hash).length;
@@ -319,6 +349,7 @@ function isAbout(
       files.some(
         ({ sha256, sheets }, file) =>
           sha256 === hash &&
+          (!places || places[upload] === file) &&
           chosen.every((sheet) => {
             if (sheet.upload !== upload) return true;
             const id = sheetId(file, sheet.position);
@@ -333,15 +364,17 @@ function isAbout(
  * What an import did with each proposal of a set that the screen shows, worked
  * out from what it mapped. Null when the set isn't about these files, sheets
  * and heading rows. A file or sheet the import leaves out rejects its
- * proposals. A file whose owner is unknown has no decisions at all.
+ * proposals. A file whose owner is unknown has no decisions at all. `places`
+ * is where each file is in the set, from an import that says.
  */
 export function importDecisions(
   files: readonly StoredFile[],
   read: Pick<ReadSet, "hashes" | "chosen" | "unchosen">,
+  places?: readonly number[],
 ): ImportDecision[] | null {
-  if (!isAbout(files, read)) return null;
+  if (!isAbout(files, read, places)) return null;
   return files.flatMap((file, at) => {
-    const owner = ownerOf(file, files, read.hashes);
+    const owner = ownerOf(at, files, read.hashes, places);
     if (owner.is === "unknown") return [];
     return file.sheets.flatMap((sheet) => {
       if (owner.is === "left_out")

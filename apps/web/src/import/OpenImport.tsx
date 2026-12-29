@@ -116,6 +116,7 @@ import {
   type ProposalGroup,
   proposalGroups,
   questionAfter,
+  type RecordAs,
   type Rejected,
   readAs,
   readSplit,
@@ -192,7 +193,7 @@ interface Attempt {
   key: string;
   id: string;
   digest: string;
-  proposals: string | null;
+  record: RecordAs | null;
 }
 
 type Panel =
@@ -1083,7 +1084,7 @@ export function OpenImport({
             key,
             id: crypto.randomUUID(),
             digest: preview.digest,
-            proposals: proposals.recordAs,
+            record: proposals.recordAs,
           };
     setSending(true);
     const result: ImportResultOf<ImportReport> = await api.run(siteId, {
@@ -1092,7 +1093,7 @@ export function OpenImport({
       ...mapping,
       ...(attachments && { attachments }),
       ...(saves.length > 0 && { save: saves }),
-      ...(attempt.proposals && { proposals: attempt.proposals }),
+      ...attempt.record,
     });
     setSending(false);
     if (result.ok) return onDone(result.value, singleKind);

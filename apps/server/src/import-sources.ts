@@ -174,7 +174,12 @@ export async function readRequest(
   const keys = legacy
     ? ["file", "file_name", "mapping"]
     : ["files", "attachments"];
-  if (run) keys.push("id", "digest", ...(legacy ? [] : ["save", "proposals"]));
+  if (run)
+    keys.push(
+      "id",
+      "digest",
+      ...(legacy ? [] : ["save", "proposals", "proposal_files"]),
+    );
   if (Object.keys(body).some((k) => !keys.includes(k))) return bad;
   const uploads = legacy ? [body] : body.files;
   if (!Array.isArray(uploads) || !uploads.length) return bad;
