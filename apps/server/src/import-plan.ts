@@ -2,6 +2,7 @@ import {
   assetNameProblem,
   attachmentNames,
   type BinWords,
+  type FoundParent,
   type ImportBatchName,
   type ImportDifference,
   type ImportEdit,
@@ -32,7 +33,10 @@ import {
   type Nameplate,
   nameplateFields,
   nameplateProblem,
+  parentsShown,
+  typeFor,
 } from "@hum/session";
+import type { ImportAssetType } from "./import-asset-types.ts";
 import type { NamedFiles } from "./import-attachments.ts";
 import {
   type BinChoices,
@@ -104,6 +108,8 @@ export interface SiteAsset extends SiteRecord, Nameplate {
 export interface SiteRecords {
   locations: readonly SiteRecord[];
   assets: readonly SiteAsset[];
+  /** Only when the files' new assets get types. */
+  types?: ReadonlyMap<string, ImportAssetType>;
   /** Only when the files hold parts. */
   stock?: PartSite;
   /** Only when the files name people. */
@@ -135,6 +141,8 @@ export interface PlannedRecord extends Nameplate {
   name: string;
   parent: { id: string } | { outcome: number } | null;
   location_id: string | null;
+  /** Only for a new asset a rule or the Admin gave one. */
+  asset_type_id?: string;
 }
 
 export interface ImportPlan {
@@ -228,6 +236,8 @@ export interface FileRecord {
    * says it is that record: `existing` stays null, whatever its values are.
    */
   unconfirmed: ImportReason | null;
+  /** The parent its name or number shows, where the file gives none. */
+  shown?: FoundParent & { source: string };
 }
 
 /** What an asset or location goes under. */
@@ -419,6 +429,7 @@ function recordsOf(
     const links = mixed.get(name);
     const rules = rulesOf(mapping);
     const list = listOf(from);
+    const parents = parentsShown(table, mapping);
     for (const { row, cells } of table.rows) {
       const cell = (index: number) => cells[index] ?? "";
       const { values, given, problem } = valuesOf(mapping, rules, cell);
@@ -455,6 +466,7 @@ function recordsOf(
           : links && mapping.identify === null
             ? identityOf(kind, values, rowAsset)
             : null;
+      const shown = parents.get(row);
       const earlier = identity === null ? undefined : identified.get(identity);
       if (earlier) {
         earlier.record.lists.add(list);
@@ -462,6 +474,8 @@ function recordsOf(
         if (name) earlier.record.origins.push({ source: name, row });
         if (values.name) earlier.record.names.add(values.name);
         for (const file of files) earlier.record.files.add(file);
+        if (shown && !earlier.record.shown)
+          earlier.record.shown = { ...shown, source: name };
         if (earlier.key !== key || earlier.record.own?.code === "rows_differ")
           earlier.record.own = {
             code: "rows_differ",
@@ -487,6 +501,7 @@ function recordsOf(
         own: reason,
         existing: null,
         unconfirmed: null,
+        ...(shown && { shown: { ...shown, source: name } }),
       };
       records.push(record);
       if (identity !== null) identified.set(identity, { record, key });
@@ -1230,6 +1245,36 @@ function planKind(
   );
   const parentsOf = ({ from, lists }: FileRecord, value: string) =>
     parents.find(value, new Set([systemOf(from)]), lists);
+  const targetOf = (index: number): Target => {
+    const id = records[index]?.existing?.id;
+    return id ? { id } : { index };
+  };
+  const byRow = new Map(
+    records.flatMap(({ origins, rows }, index) =>
+      (origins.length ? origins : rows.map((row) => ({ source: "", row }))).map(
+        (origin) => [originKey(origin), index] as const,
+      ),
+    ),
+  );
+  /**
+   * What a new asset's name or number says it goes under, for one whose file
+   * gives no parent. A record in Hum by the same name counts too, so that
+   * neither is taken for the other. The Admin's own answer is only that row.
+   */
+  const shownFor = (file: FileRecord): Target[] => {
+    const { shown, existing, values } = file;
+    if (!shown || existing || values.parent) return [];
+    const found = new Map<string, Target>();
+    for (const target of [
+      ...shown.rows.flatMap((row) => {
+        const at = byRow.get(originKey({ source: shown.source, row }));
+        return at === undefined ? [] : [targetOf(at)];
+      }),
+      ...(shown.picked ? [] : parentsOf(file, shown.value)),
+    ])
+      found.set("id" in target ? target.id : `#${target.index}`, target);
+    return [...found.values()];
+  };
 
   const refOf = (target: Target, byNumber = true): ImportRef => {
     const at = "id" in target ? locationOutcomes.get(target.id) : undefined;
@@ -1284,10 +1329,13 @@ function planKind(
   const parentIn = (index: number): number | null => {
     const record = records[index];
     if (!record || record.own) return null;
-    if (!maps(record, "parent"))
+    const shown = shownFor(record);
+    if (!shown.length && !maps(record, "parent"))
       return indexOf.get(record.existing?.parent_id ?? "") ?? null;
-    if (!record.values.parent) return null;
-    const found = parentsOf(record, record.values.parent);
+    if (!shown.length && !record.values.parent) return null;
+    const found = shown.length
+      ? shown
+      : parentsOf(record, record.values.parent ?? "");
     const [target] = found;
     if (found.length !== 1 || !target) return null;
     return "index" in target ? target.index : (indexOf.get(target.id) ?? null);
@@ -1342,8 +1390,19 @@ function planKind(
 
     const system = new Set([systemOf(file.from)]);
     let parent = place("parent", parents, system, file.lists);
-    if (parent && values.parent) {
-      const value = values.parent;
+    const shown = shownFor(file);
+    const parentValue =
+      values.parent ?? (shown.length ? file.shown?.value : "");
+    if (!reason && shown.length > 1)
+      reason = {
+        code: "ambiguous",
+        field: "parent",
+        value: parentValue ?? "",
+        matches: refsOf(shown),
+      };
+    else if (!reason) parent ??= shown[0] ?? null;
+    if (parent && parentValue) {
+      const value = parentValue;
       const above = settledOf(parent);
       if (inLoop) reason = { code: "parent_loop", value };
       else if (
@@ -1405,7 +1464,7 @@ function planKind(
     /** What Hum's own tree refuses, for a record this import would write. */
     const treeProblem = (): ImportReason | null => {
       const above = parent && "id" in parent ? here.get(parent.id) : undefined;
-      const value = values.parent ?? above?.code ?? "";
+      const value = parentValue || above?.code || "";
       if (
         above &&
         isAsset(above) &&
@@ -1428,6 +1487,19 @@ function planKind(
         prior.outcomes[locationOutcomes.get(location) ?? -1],
       );
     };
+
+    let asset_type_id: string | null = null;
+    const { types } = file.mapping;
+    if (kind === "asset" && types && !existing) {
+      const typed = typeFor(types, file.rows, values.name ?? "");
+      const nameOf = (id: string) => site.types?.get(id)?.name ?? "";
+      if ("unclear" in typed)
+        reason ??= { code: "type_unclear", types: typed.unclear.map(nameOf) };
+      else if (typed.type === "left_out") reason = { code: "left_out" };
+      else if (typed.type && !site.types?.get(typed.type)?.usable)
+        reason ??= { code: "type_unusable", value: nameOf(typed.type) };
+      else asset_type_id = typed.type;
+    }
 
     let result: ImportOutcome["result"] = "new";
     let refresh: PlannedRefresh | undefined;
@@ -1479,6 +1551,7 @@ function planKind(
             parent:
               parent && "index" in parent ? { outcome: parent.index } : parent,
             location_id: location,
+            ...(asset_type_id && { asset_type_id }),
             serial_number: values.serial_number ?? null,
             make: values.make ?? null,
             model: values.model ?? null,

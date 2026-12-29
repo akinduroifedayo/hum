@@ -43,6 +43,7 @@ import {
 } from "./access.ts";
 import type { AiReceiptGateway } from "./ai.ts";
 import { assetCreateValues, assetRefusal, writeNewAsset } from "./assets.ts";
+import { importAssetTypes } from "./import-asset-types.ts";
 import { bindAttachments } from "./import-attachment-bind.ts";
 import {
   AttachmentFailure,
@@ -264,6 +265,9 @@ async function siteRecords(
         criticality: criticalityOf(asset.criticality),
       })),
     ),
+    ...(files.some(({ mapping }) => mapping.types)
+      ? { types: await importAssetTypes(db, siteId) }
+      : {}),
     ...(kinds.has("part")
       ? { stock: await partSite(db, siteId, withEdits) }
       : {}),
@@ -1047,7 +1051,7 @@ async function writeRecord(
     name,
     parent_id,
     location_id,
-    asset_type_id: null,
+    asset_type_id: record.asset_type_id ?? null,
     field_values: {},
     serial_number: record.serial_number,
     make: record.make,

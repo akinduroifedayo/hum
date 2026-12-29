@@ -234,7 +234,30 @@ describe("every order the restore's files can land in ends the same", () => {
     },
     {
       name: "equipment and work order refresh before first week and proposals",
-      missing: [FIRST_WEEK, FIRST_WEEK_CHECKS, "0230_import_proposals.sql"],
+      missing: [
+        FIRST_WEEK,
+        FIRST_WEEK_CHECKS,
+        "0230_import_proposals.sql",
+        "0234_import_ai_values_types_parents.sql",
+      ],
+    },
+    {
+      name: "six-kind refresh before value and equipment proposals",
+      missing: ["0234_import_ai_values_types_parents.sql"],
+    },
+    {
+      name: "value and equipment proposals before first week and six-kind refresh",
+      missing: [
+        FIRST_WEEK,
+        FIRST_WEEK_CHECKS,
+        "0226_work_order_import.sql",
+        ORDERS_UNDO,
+        ORDERS_BATCH,
+        ORDERS_BACK,
+        "0236_import_part_refresh.sql",
+        "0238_import_equipment_refresh.sql",
+        "0239_import_work_order_refresh.sql",
+      ],
     },
   ];
   for (const { name, missing } of upgrades) {

@@ -51,6 +51,29 @@ export const proposalCopy = {
       file,
       kinds: kinds.map(kindName).join(", "),
     }),
+  saidValues: (column: string) => t("web.import.ai.saidValues", { column }),
+  saidRule: (contains: string, type: string) =>
+    t("web.import.ai.saidRule", { words: contains, type }),
+  saidParents: (count: number) =>
+    t("web.import.ai.saidParents", { count, n: words.number(count) }),
+  rule: (contains: string, type: string) =>
+    t("web.import.assets.rule", { words: contains, type }),
+  clash(fits: readonly (readonly string[])[], nameOf: (id: string) => string) {
+    const count = fits.length;
+    const n = words.number(count);
+    const [first = [], ...rest] = fits;
+    // One pair of types can be named in the title.
+    return first.length === 2 && rest.every((f) => f.join() === first.join())
+      ? t("web.import.assets.clashOf", {
+          count,
+          n,
+          first: nameOf(first[0] ?? ""),
+          second: nameOf(first[1] ?? ""),
+        })
+      : t("web.import.assets.clash", { count, n });
+  },
+  parents: (count: number) =>
+    t("web.import.assets.parents", { count, n: words.number(count) }),
   records: (count: number) =>
     t("web.import.ai.records", { count, n: words.number(count) }),
   arrived: (count: number) =>

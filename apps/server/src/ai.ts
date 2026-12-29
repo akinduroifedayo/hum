@@ -13,7 +13,6 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
-import { inLocale } from "@hum/i18n";
 import {
   type Action,
   AI_FEATURES,
@@ -29,6 +28,7 @@ import {
   aiFeatureOn,
   aiFeatures,
   isAiSetupMode,
+  saidToSend,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -417,10 +417,7 @@ function disclosureId(
         profile.id,
         profile.label,
         endpoint(profile, profile.request_path),
-        // In one language, whichever the person reads.
-        inLocale("en", () =>
-          AI_FEATURES[feature].sends.map((s) => [s.field, s.label]),
-        ),
+        saidToSend(feature),
       ]),
     )
     .digest("hex");

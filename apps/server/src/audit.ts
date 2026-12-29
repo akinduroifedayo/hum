@@ -31,6 +31,7 @@ import {
   aiFeatures,
   askedAgainOf,
   askedAgainText,
+  assetTypeDrawings,
   auditActivityKinds,
   auditDisplayWords,
   auditKinds,
@@ -2116,24 +2117,50 @@ const IMPORT_FIELD_COLUMNS: Record<string, [table: string, column: string]> = {
   "part.unit_cost": ["part_opening_balance", "unit_cost"],
   "person.email": ["login", "email"],
   "person.rate": ["labour_rate", "rate"],
+  "meter.asset": ["pm", "asset_id"],
+  "meter.meter_kind": ["meter", "kind"],
+  "pm.asset": ["pm", "asset_id"],
+  "pm.meter": ["pm", "meter_id"],
 };
+
+/** The name of an import's field that no column of Hum's has by itself. */
+function importOwnField(word: string): string | null {
+  switch (word) {
+    case "meter.latest_reading":
+      return t("server.audit.importProposal.field.latest_reading");
+    case "pm.name":
+      return t("server.audit.importProposal.field.old_name");
+    case "pm.first_due":
+      return t("server.audit.importProposal.field.first_due");
+    case "pm.last_done_on":
+      return t("server.audit.importProposal.field.last_done_on");
+    case "pm.last_done_reading":
+      return t("server.audit.importProposal.field.last_done_reading");
+    case "pm.steps":
+      return t("server.audit.importProposal.field.steps");
+    case "pm.checklist":
+      return t("server.audit.importProposal.field.checklist");
+    case "pm.procedure":
+      return t("server.audit.importProposal.field.procedure");
+    default:
+      return null;
+  }
+}
 
 /** The name of a proposal's `asset.name`. */
 function importFieldWords(word: string): string {
   const [kind = "", field = ""] = word.split(".");
   // A person can replace a proposal with a by-hand field.
-  if (kind === "pm" || kind === "meter" || kind === "work_order") {
+  if (kind === "work_order") {
     const used = importFields[kind].find((name) => name === field);
     if (!used) return notAvailable();
-    if (used === "name" && kind === "pm")
-      return t("server.audit.importProposal.field.name.pm");
-    if (used === "name" && kind === "work_order")
-      return t("server.audit.importProposal.field.title");
+    if (used === "name") return t("server.audit.importProposal.field.title");
     return t(`server.audit.importProposal.field.${used}`);
   }
   return field === "attachments"
     ? t("server.audit.importProposal.attachments")
-    : columnName(...(IMPORT_FIELD_COLUMNS[word] ?? [kind, field]));
+    : (importOwnField(word) ??
+        columnName(...(IMPORT_FIELD_COLUMNS[word] ?? [kind, field])));
 }
 
 function importProposalWords(about: unknown, value: unknown): string | null {
@@ -2153,6 +2180,37 @@ function importProposalWords(about: unknown, value: unknown): string | null {
       ),
     ].join(" · ");
   }
+  if (about === "value") {
+    const { value: word, means } = value as { value: string; means: string[] };
+    return means
+      .map((answer) => {
+        const [field = "", to = ""] = answer.split(":");
+        return t("server.audit.importProposal.means", {
+          value: word,
+          field: importFieldWords(field),
+          to: proposedWord(to),
+        });
+      })
+      .join(", ");
+  }
+  if (about === "type") {
+    const { contains, type } = value as { contains: string; type: string };
+    return t("server.audit.importProposal.typeRule", {
+      contains: proposedWord(contains),
+      type:
+        assetTypeDrawings.find(({ id }) => id === type)?.name ??
+        t("server.audit.importProposal.ownType"),
+    });
+  }
+  if (about === "parents") {
+    const { column, changed } = value as { column: string; changed?: number };
+    return [
+      importPlace(column),
+      ...(changed
+        ? [t("server.audit.importProposal.answered", { count: changed })]
+        : []),
+    ].join(" · ");
+  }
   const words = value as string[];
   if (about === "kinds") return words.map(importKindWords).join(", ");
   return words
@@ -2165,17 +2223,37 @@ function importProposalWords(about: unknown, value: unknown): string | null {
     .join(", ");
 }
 
+/** What stands in a decision for words Hum doesn't keep, as a person reads it. */
+const proposedWord = (word: string): string =>
+  word === "other"
+    ? t("server.audit.importProposal.ownWords")
+    : word === "left_out"
+      ? t("server.audit.importProposal.kind.left_out")
+      : word;
+
+function importProposalAbout(about: unknown): string {
+  switch (about) {
+    case "kinds":
+      return t("server.audit.importProposal.kinds");
+    case "split":
+      return t("server.audit.importProposal.split");
+    case "value":
+      return t("server.audit.importProposal.value");
+    case "type":
+      return t("server.audit.importProposal.type");
+    case "parents":
+      return t("server.audit.importProposal.parents");
+    default:
+      return t("server.audit.importProposal.fills");
+  }
+}
+
 /** One decision on what Hum proposed for an import (Import rule 23), as `aiDraftFields` shows a draft's. */
 function importDecisionFields(row: Row, show: Show): AuditField[] {
   const { about, decision, proposed, used, target } = row.after_value;
   return [
     {
-      name:
-        about === "kinds"
-          ? t("server.audit.importProposal.kinds")
-          : about === "split"
-            ? t("server.audit.importProposal.split")
-            : t("server.audit.importProposal.fills"),
+      name: importProposalAbout(about),
       before:
         decision === "accepted" ? null : importProposalWords(about, proposed),
       after:
@@ -3215,14 +3293,16 @@ function actionOf(row: Row, viewer: Viewer): string {
       }
     }
     case "import_proposal_decision": {
+      const heading =
+        typeof after.heading === "string"
+          ? t("server.audit.importProposal.heading", { heading: after.heading })
+          : null;
       const about =
-        after.about === "kinds"
-          ? t("server.audit.importProposal.kinds")
-          : after.about === "split"
-            ? t("server.audit.importProposal.split")
-            : t("server.audit.importProposal.heading", {
-                heading: String(after.heading),
-              });
+        after.about === "field" && heading
+          ? heading
+          : [importProposalAbout(after.about), heading]
+              .filter(Boolean)
+              .join(" · ");
       switch (after.decision) {
         case "accepted":
           return t("server.audit.importProposal.accepted", { about });
