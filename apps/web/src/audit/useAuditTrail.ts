@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { AuditApi, AuditFailure } from "../audit-api.ts";
+import type { AuditApi } from "../audit-api.ts";
 import {
   EMPTY_TRAIL,
   failureEffect,
@@ -69,25 +69,31 @@ export function useAuditTrail({
   const cursor = useRef<string | null>(null);
   cursor.current = state.key === key ? state.nextCursor : null;
 
-  const fail = useCallback(
-    (failure: AuditFailure) => {
-      const effect = failureEffect(failure);
-      if (effect === "signed_out") onSignedOut();
-      if (effect === "refused") {
-        // A role that lost the trail must not keep reading it offline.
-        writeSavedTrail(store, scope, null);
-        onRefused();
-      }
-    },
-    [onSignedOut, onRefused, store, scope],
-  );
-
+  // A late first page must not replace an append already under way.
+  const latest = useRef<{ key: string } | null>(null);
   const fetchPage = useCallback(
     (append: boolean, automatic = false) => {
+      const read = { key };
+      latest.current = read;
       const asking = opened.current;
       const wanted = { ...filterRef.current };
       if (append && cursor.current) wanted.cursor = cursor.current;
       api.page(siteId, wanted, automatic).then((result) => {
+        if (!result.ok) {
+          const effect = failureEffect(result.error);
+          if (effect === "refused" || effect === "signed_out") {
+            // A refusal also outranks a concurrent success for the same trail.
+            if (latest.current?.key === key) latest.current = null;
+            if (effect === "signed_out") onSignedOut();
+            else {
+              writeSavedTrail(store, scope, null);
+              onRefused();
+            }
+            dispatch({ type: "denied", key });
+            return;
+          }
+        }
+        if (read !== latest.current) return;
         if (result.ok) {
           answered.current = asking;
           dispatch({
@@ -99,11 +105,10 @@ export function useAuditTrail({
           });
           return;
         }
-        fail(result.error);
         dispatch({ type: "failed", key, append });
       });
     },
-    [api, siteId, key, fail],
+    [api, siteId, key, onSignedOut, onRefused, store, scope],
   );
 
   useEffect(() => {

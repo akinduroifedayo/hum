@@ -56,6 +56,7 @@ import {
   type TrailFilters,
   type TrailPlace,
   toggleSource,
+  trailReturnStep,
 } from "../audit-model.ts";
 import type { KeyValueStore } from "../device.ts";
 import { ProgramName } from "../people/ProgramBadge.tsx";
@@ -464,7 +465,8 @@ export function AuditTrailPage({
     const cancel = () => {
       pending.current = undefined;
     };
-    if (state.status === "loading" || state.more === "loading") {
+    const step = trailReturnStep(state, pending.current);
+    if (step === "wait") {
       for (const type of STOPS)
         window.addEventListener(type, cancel, { capture: true, passive: true });
       return () => {
@@ -472,18 +474,12 @@ export function AuditTrailPage({
           window.removeEventListener(type, cancel, true);
       };
     }
-    const { id, offset, loaded } = pending.current;
-    const index = state.entries.findIndex((entry) => entry.id === id);
-    if (
-      index < 0 &&
-      state.entries.length < loaded &&
-      state.nextCursor &&
-      state.more === "idle"
-    )
-      return trail.loadMore();
+    if (step === "more") return trail.loadMore();
+    const { offset } = pending.current;
     cancel();
+    if (step === "stop") return;
     const row = ledger.current?.querySelector<HTMLButtonElement>(
-      `[data-index="${index}"] .audit-row-select`,
+      `[data-index="${step}"] .audit-row-select`,
     );
     if (
       row &&

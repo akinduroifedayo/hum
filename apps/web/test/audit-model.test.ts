@@ -33,6 +33,7 @@ import {
   type TrailState,
   toggleSource,
   trailReducer,
+  trailReturnStep,
   trailScope,
   whoLine,
   writeSavedTrail,
@@ -208,6 +209,81 @@ describe("trail pages", () => {
     state = trailReducer(state, { type: "open", key: keyB });
     assert.equal(state.status, "loading");
     assert.deepEqual(state.entries, []);
+  });
+
+  const original = Array.from({ length: 80 }, (_, i) => entry(String(i + 1)));
+  const hydrated = () =>
+    trailReducer(EMPTY_TRAIL, {
+      type: "open",
+      key: keyA,
+      saved: { ...page(original), savedAt: "2026-12-02T17:52:00.000Z" },
+    });
+
+  const place = { id: "63", loaded: 80, offset: 360 };
+  const first = () =>
+    trailReducer(hydrated(), {
+      type: "loaded",
+      key: keyA,
+      append: false,
+      page: page(original.slice(0, 50), { total: 80, nextCursor: "older" }),
+    });
+
+  it("waits through hydration and follows the entry ID even when the older page shifts", () => {
+    assert.equal(trailReturnStep(hydrated(), place), "wait");
+    const current = first();
+    assert.equal(trailReturnStep(current, place), "more");
+    const loading = trailReducer(current, { type: "more", key: keyA });
+    assert.equal(trailReturnStep(loading, place), "wait");
+    const moved = trailReducer(loading, {
+      type: "loaded",
+      key: keyA,
+      append: true,
+      page: page([entry("new"), ...original.slice(50)]),
+    });
+    assert.equal(trailReturnStep(moved, place), 63);
+    assert.equal(moved.entries[63]?.id, place.id);
+    assert.equal(trailReturnStep(current, { ...place, id: "12" }), 11);
+  });
+
+  it("stops at the original page depth even on duplicates, a missing ID or a failed append", () => {
+    const loading = trailReducer(first(), { type: "more", key: keyA });
+    for (const entries of [original.slice(0, 50), original.slice(50, 60)]) {
+      const changed = trailReducer(loading, {
+        type: "loaded",
+        key: keyA,
+        append: true,
+        page: page(entries, { nextCursor: "older" }),
+      });
+      assert.equal(trailReturnStep(changed, place), "stop");
+    }
+    const failed = trailReducer(loading, {
+      type: "failed",
+      key: keyA,
+      append: true,
+    });
+    assert.equal(trailReturnStep(failed, place), "stop");
+    assert.equal(failed.entries.length, 50);
+  });
+
+  it("does not count saved rows as a completed read on Back", () => {
+    const cached = hydrated();
+    assert.equal(cached.entries[62]?.id, "63");
+    assert.equal(cached.freshPages, null);
+    const failed = trailReducer(cached, {
+      type: "failed",
+      key: keyA,
+      append: false,
+    });
+    assert.equal(trailReturnStep(failed, place), 62);
+    assert.equal(failed.entries[62]?.id, "63");
+  });
+
+  it("drops saved rows on loss of access even during an older-page return", () => {
+    const denied = trailReducer(hydrated(), { type: "denied", key: keyA });
+    assert.equal(denied.status, "failed");
+    assert.equal(trailReturnStep(denied, place), "stop");
+    assert.deepEqual(denied.entries, []);
+    assert.equal(denied.nextCursor, null);
   });
 
   it("adds older pages under the loaded rows, once each", () => {

@@ -213,6 +213,8 @@ export interface TrailState {
   key: string | null;
   status: "loading" | "loaded" | "failed";
   more: "idle" | "loading" | "failed";
+  /** Null until the first read settles, zero if only the saved copy survived. */
+  freshPages: number | null;
   entries: AuditEntryView[];
   total: number;
   nextCursor: string | null;
@@ -228,6 +230,7 @@ export const EMPTY_TRAIL: TrailState = {
   key: null,
   status: "loading",
   more: "idle",
+  freshPages: null,
   entries: [],
   total: 0,
   nextCursor: null,
@@ -241,6 +244,7 @@ export const EMPTY_TRAIL: TrailState = {
 export type TrailEvent =
   | { type: "open"; key: string; saved?: SavedTrail | null }
   | { type: "more"; key: string }
+  | { type: "denied"; key: string }
   | {
       type: "loaded";
       key: string;
@@ -275,6 +279,10 @@ export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
           }
         : { ...EMPTY_TRAIL, key: event.key };
     }
+    case "denied":
+      return event.key === state.key
+        ? { ...EMPTY_TRAIL, key: event.key, status: "failed", freshPages: 0 }
+        : state;
     case "more":
       if (event.key !== state.key || state.nextCursor === null) return state;
       return { ...state, more: "loading" };
@@ -286,6 +294,7 @@ export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
         const seen = new Set(state.entries.map((e) => e.id));
         return {
           ...state,
+          freshPages: (state.freshPages ?? 0) + 1,
           more: "idle",
           entries: [
             ...state.entries,
@@ -302,6 +311,7 @@ export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
         key: state.key,
         status: "loaded",
         more: "idle",
+        freshPages: 1,
         entries: page.entries,
         total: page.total,
         nextCursor: page.nextCursor,
@@ -317,8 +327,26 @@ export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
       if (event.append)
         return state.more === "loading" ? { ...state, more: "failed" } : state;
       // A saved copy stays up when a refresh fails; nothing else to show is an error.
-      return state.status === "loaded" ? state : { ...state, status: "failed" };
+      if (state.savedAt) return { ...state, freshPages: 0 };
+      return state.status === "loaded"
+        ? state
+        : { ...state, status: "failed", freshPages: 0 };
   }
+}
+
+/** A cached hit is provisional. Bound automatic reads by pages, even if
+ * the server now returns different rows or a page adds no new IDs. */
+export function trailReturnStep(state: TrailState, place: TrailPlace) {
+  if (state.freshPages === null || state.more === "loading") return "wait";
+  const index = state.entries.findIndex((entry) => entry.id === place.id);
+  if (index >= 0) return index;
+  if (
+    state.more === "idle" &&
+    state.nextCursor &&
+    state.freshPages * PAGE_SIZE < place.loaded
+  )
+    return "more";
+  return "stop";
 }
 
 // Saved copy: the unfiltered trail as last loaded, per organisation, person,
