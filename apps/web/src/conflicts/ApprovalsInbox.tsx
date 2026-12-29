@@ -59,6 +59,11 @@ import {
   ApprovalItemView,
   UnsentReason,
 } from "./ApprovalItemView.tsx";
+import {
+  ApprovalBriefPanel,
+  ApprovalSimilar,
+  useApprovalPast,
+} from "./ApprovalPastWork.tsx";
 import { SheetHead } from "./SheetParts.tsx";
 import type { Approvals } from "./useApprovals.ts";
 
@@ -94,6 +99,7 @@ export function ApprovalsInbox({
   api,
   approvals,
   personId,
+  siteId,
   siteName,
   timeZone,
   layout,
@@ -109,6 +115,7 @@ export function ApprovalsInbox({
   api: ApprovalsApi;
   approvals: Approvals;
   personId: string;
+  siteId: string;
   siteName: string;
   timeZone: string;
   layout: Layout;
@@ -159,6 +166,15 @@ export function ApprovalsInbox({
   const screen = inboxScreen(layout, pushed, selected !== null);
   const item = shown?.item ?? null;
   const itemId = item?.approval_id ?? null;
+  const past = useApprovalPast(api, item);
+  const pastProps = {
+    siteId,
+    timeZone,
+    pushed: compact,
+    onOpen: (orderId: string) => {
+      if (itemId) onOpenOrder(orderId, itemId);
+    },
+  };
   const current = item !== null && itemId === openId ? item : null;
   const now = new Date();
   const foot = current && footOf(current, personId, timeZone, now);
@@ -833,6 +849,17 @@ export function ApprovalsInbox({
       titleRef={titleRef}
       head={compact ? null : head}
       aside={compact ? aside : null}
+      brief={
+        <ApprovalBriefPanel {...pastProps} item={item} brief={past.brief} />
+      }
+      similar={
+        <ApprovalSimilar
+          {...pastProps}
+          item={item}
+          past={past}
+          online={online}
+        />
+      }
       onOpenOrder={() => onOpenOrder(item.work_order.id, item.approval_id)}
     />
   ) : openId ? (

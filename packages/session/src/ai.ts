@@ -19,6 +19,7 @@ export const aiFeatures = [
   "nameplate_reading",
   "report_drafts",
   "similar_fixes",
+  "approver_brief",
 ] as const;
 
 export type AiFeature = (typeof aiFeatures)[number];
@@ -239,6 +240,13 @@ export const AI_FEATURES: Record<
         field: "usual_minutes",
         label: t("session.ai.similarFixes.usualMinutes"),
       },
+    ],
+  },
+  approver_brief: {
+    label: t("session.ai.approverBrief.label"),
+    sends: [
+      { field: "work_type", label: t("session.ai.approverBrief.workType") },
+      { field: "sentences", label: t("session.ai.approverBrief.sentences") },
     ],
   },
 }));

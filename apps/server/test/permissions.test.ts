@@ -47,6 +47,7 @@ const everyService: Record<keyof Services, never> = {
   flags: unused,
   workOrders: unused,
   similarFixSummaries: unused,
+  approvalBriefs: unused,
   media: unused,
   documents: unused,
   requests: unused,

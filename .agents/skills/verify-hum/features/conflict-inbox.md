@@ -35,6 +35,8 @@ Preconditions: Ada switches approvals on at the site and adds a rule with an est
 12. Note the badge and `Waiting for you`: both show `approvals.count` from `/api/notifications/waiting`. Hold a read of that route, then approve one: the count drops by one with the answer, and the held read doesn't raise it. The age is right once the next read lands.
 13. Leave the page open and set the session's `last_seen_at` two hours back. After two polls it hasn't moved; opening an item moves it. Set it 31 days back: the next poll signs the person out and no approval is left on screen.
 14. Read the heading levels at 1440, 1024 and 390 px. Beside the queue the item's title is level 2 and its sections 3; pushed, 1 and 2. An item that went or didn't load has the title's level.
+15. Open an approval on an asset with closed work that recorded time, parts and labour rates. `Similar past fixes` follows `Why it’s needed`, and each row's time ends `in all` for Mei. For an approver who is only a Supervisor it ends `in parts`, unless the site lets Supervisors see labour cost. Nothing on the page mentions AI with AI off.
+16. With a loopback provider ([AI settings](ai-settings.md)) and `Approver’s brief` on, `Brief` and `AI` sit between the title and the facts: one to three sentences quoted from the work order, what similar work took and cost, then `From` with links to this order and each past one. The stub answers with places in the list it was sent, such as `{"work":0,"why":[1]}`. Its received body holds `work_type` and `sentences` alone. Stop the stub and restart Hum, then switch the feature off: each time `Brief` goes, and the list and the buttons work as before.
 
 ### Approvals after an upgrade
 
