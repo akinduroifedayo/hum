@@ -77,7 +77,7 @@ export const replacements: Record<string, Record<string, string>> = {
     // i18n-ignore: SQL codes
     stopped_by: queued("'restore'", "r.stopped_by"),
     test_epoch: `CASE WHEN r.event_id IS NULL THEN ${NO_EPOCH} END`,
-    // Not in the package. `settle` finds the runs of a call that was never tried.
+    // Not in the package. `settle` finds the runs of a call with no try written down.
     by_rule: "false",
     rule_runs: "'{}'",
   },

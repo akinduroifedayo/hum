@@ -26,7 +26,7 @@ const DID: Record<RuleAction["kind"], (did: Did, names: DidNames) => string> = {
   },
 };
 
-/** A call that wasn't made, as a sentence of its own. */
+/** A call that wasn't made, or that a restore ended, as a sentence of its own. */
 const NOT_CALLED = {
   paused: "server.automationRules.notCalled.paused",
   off: "server.automationRules.notCalled.off",
@@ -36,6 +36,7 @@ const NOT_CALLED = {
   no_secret: "server.automationRules.notCalled.noSecret",
   secret_unavailable: "server.automationRules.notCalled.secretUnavailable",
   changed: "server.automationRules.notCalled.changed",
+  restore: "server.automationRules.callUnconfirmed",
 } as const satisfies Record<RuleCallSkip, string>;
 
 const isDid = (value: unknown): value is Did =>
@@ -47,8 +48,9 @@ const wasSkipped = ({ kind, skipped }: Did) =>
 function notCalledText({ webhook, skipped }: Did, names: DidNames): string {
   const name = names?.[String(webhook)];
   const why = ruleCallSkips.find((reason) => reason === skipped);
-  return name && why
-    ? t(NOT_CALLED[why], { name })
+  if (name && why) return t(NOT_CALLED[why], { name });
+  return why === "restore"
+    ? t("server.automationRules.callUnconfirmed.unnamed")
     : t("server.automationRules.notCalled.unnamed");
 }
 
@@ -60,7 +62,7 @@ export function newlyDid(before: unknown, after: unknown): Did[] {
   );
 }
 
-/** A run's `did`, each thing said once, in the order the actions ran: what was done, and a sentence for each call that wasn't made. */
+/** A run's `did`, each thing said once, in the order the actions ran: what was done, and a sentence for each call that wasn't made or that a restore ended. */
 export function didParts(
   did: unknown,
   names: DidNames,

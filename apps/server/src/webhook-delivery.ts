@@ -196,7 +196,12 @@ export async function callWebhook(
 
 const CORRECTED_AT_ONCE = 100;
 
-/** Corrects the runs that say they called a webhook when the call was stopped before its first try. */
+/**
+ * Corrects the runs that say they called a webhook when the call was stopped
+ * before its first try. One from before a restore or a copy, which its event's
+ * epoch shows, may have been sent with no try written down, so its run says
+ * only that this install won't send it.
+ */
 async function correctRuleRuns(pool: Pool) {
   // All of them: a restore can bring more than one batch, too old to outlast the pruning.
   while ((await correctSomeRuns(pool)) === CORRECTED_AT_ONCE);
@@ -205,15 +210,23 @@ async function correctRuleRuns(pool: Pool) {
 function correctSomeRuns(pool: Pool): Promise<number> {
   return withActor(pool, SYSTEM_AUTOMATION, async (tx) => {
     const { rows: stopped } = await tx.client.query<
-      Stopped & { id: string; webhook_id: string; rule_runs: string[] }
+      Stopped & {
+        id: string;
+        webhook_id: string;
+        rule_runs: string[];
+        here: boolean;
+      }
     >(
-      `SELECT id,webhook_id,state,skipped,stopped_by,attempts,rule_runs FROM webhook_delivery
+      `SELECT id,webhook_id,state,skipped,stopped_by,attempts,rule_runs,
+              EXISTS (SELECT FROM webhook_event s WHERE s.event_id=d.event_id
+                        AND s.epoch=(SELECT id FROM sync_epoch)) AS here
+       FROM webhook_delivery d
        WHERE rule_runs <> '{}' AND attempts=0 AND due_at IS NULL AND claim IS NULL
        ORDER BY id LIMIT ${CORRECTED_AT_ONCE} FOR UPDATE SKIP LOCKED`,
     );
     if (stopped.length === 0) return 0;
     for (const delivery of stopped) {
-      const skipped = notCalled(delivery);
+      const skipped = delivery.here ? notCalled(delivery) : "restore";
       const { rows: runs } = await tx.client.query<{
         id: string;
         did: { kind: string; webhook?: string }[];

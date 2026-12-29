@@ -190,8 +190,9 @@ export async function settle(
       WHERE route='review_queue' AND undo_until IS NOT NULL;
   `);
   // No package says which runs asked for a delivery. Those of its event that
-  // still say it was called did, and it was stopped before its first try, so
-  // the webhook worker corrects them as it would here, with an audit entry.
+  // still say it was called did. With no try written down it may still have
+  // been sent, just before the export, so the webhook worker corrects them,
+  // with an audit entry, to say only that it isn't sent from here.
   await c.query(
     `UPDATE webhook_delivery d SET rule_runs=called.runs FROM (
       SELECT q.id,array_agg(r.id ORDER BY r.id) AS runs FROM webhook_delivery q
