@@ -265,6 +265,15 @@ export function before0200(m: About, files: Map<string, Uint8Array>) {
   files.delete(file.path);
 }
 
+/** Takes out the table migration 0181 added, as a Hum before it packed one. */
+export function before0181(m: About, files: Map<string, Uint8Array>) {
+  const file = m.records.first_week_list;
+  assert.ok(file);
+  delete m.records.first_week_list;
+  m.files = m.files.filter((f) => f.path !== file.path);
+  files.delete(file.path);
+}
+
 /** Today's code needs the table to run or export a database from before 0200. */
 export const standInRestoreOff = (owner: import("pg").Pool) =>
   owner.query(
@@ -279,6 +288,15 @@ export const standInImportPerson = (owner: import("pg").Pool) =>
     `CREATE TABLE import_person (id uuid, organisation_id uuid, site_id uuid,
        batch_id uuid, email text, rate numeric, deleted_at timestamptz);
      GRANT SELECT, UPDATE ON import_person TO PUBLIC`,
+  );
+
+/** The same for the table of 0181, which today's first run writes. */
+export const standInFirstWeek = (owner: import("pg").Pool) =>
+  owner.query(
+    `CREATE TABLE first_week_list (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+       organisation_id uuid, site_id uuid, person_id uuid, skipped text[],
+       hidden boolean, completion_seen boolean, done jsonb);
+     GRANT SELECT, INSERT ON first_week_list TO PUBLIC`,
   );
 
 async function writeArchive(

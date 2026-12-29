@@ -33,11 +33,14 @@ import {
 import { automaticFetch } from "../api-call.ts";
 import type { AskedChart } from "../ask/ask-model.ts";
 import { createBacklogApi } from "../backlog-api.ts";
+import { type HomeJobs, type HomeJobsInput, homeJobsOf } from "../home-jobs.ts";
 import type { NewReport } from "../reports/library/report-library-model.ts";
 import type { RequestsApi } from "../requests-api.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
 import { createWorkOrdersApi, type WorkOrdersApi } from "../work-orders-api.ts";
+import { type FirstWeekHome, FirstWeekPanel } from "./FirstWeek.tsx";
+import { firstWeekStepShown } from "./first-week-store.ts";
 import { BacklogAges, PmCard } from "./HomeBacklog.tsx";
 import {
   ChooseHome,
@@ -90,6 +93,7 @@ import {
   filledButton,
   type HomeDuty,
   type HomeSectionId,
+  homeButtons,
   homeDuties,
   homeSections,
   ownJobOf,
@@ -127,6 +131,8 @@ export interface HomePageProps {
   /** Kept by the shell for one person at one site, so coming back finds the same Home. */
   visit: HomeVisit;
   destinations: HomeDestinations;
+  /** The first Admin's setup list. Empty for everyone else. */
+  firstWeek: FirstWeekHome;
   /** Reads the person's roles again. True once the server has confirmed them. */
   confirmAccess: () => Promise<boolean>;
   onOpenOrder?: ((id: string) => void) | undefined;
@@ -155,9 +161,11 @@ function useJobWords(
   wanted: boolean,
   now: Date,
 ) {
-  const [categories, setCategories] = useState<readonly TimeCategory[]>([]);
+  const [categories, setCategories] = useState<readonly TimeCategory[] | null>(
+    null,
+  );
   const [reasons, setReasons] = useState<readonly HoldReason[] | null>(null);
-  const missing = wanted && (categories.length === 0 || reasons === null);
+  const missing = wanted && (!categories?.length || reasons === null);
   const attempt = missing ? now : null;
   const opened = useRef(false);
   useEffect(() => {
@@ -166,7 +174,8 @@ function useJobWords(
     opened.current = true;
     let live = true;
     void from.timeCategories(siteId).then((res) => {
-      if (live && res.ok) setCategories(res.value);
+      // A read that failed says there are none, until the next minute's.
+      if (live) setCategories((was) => (res.ok ? res.value : (was ?? [])));
     });
     void from.holdReasons(siteId).then((res) => {
       if (live && res.ok) setReasons(res.value.reasons);
@@ -285,7 +294,7 @@ export function HomePage(props: HomePageProps) {
               api={props.requestsApi}
               marks={props.marks}
               visit={visit}
-              filled={filledButton(sections, false) === "report"}
+              filled="report"
               context={context}
             />
           ) : (
@@ -307,6 +316,7 @@ function Workspace({
   marks,
   visit,
   destinations,
+  firstWeek,
   onOpenOrder,
   onReports,
   onStartReport,
@@ -340,6 +350,7 @@ function Workspace({
   const edit = useStore(editor, () => editor?.current() ?? null);
   const filters = useHomeFilters(siteId, (next) => monitor?.setFilters(next));
   const words = useJobWords(workOrdersApi, siteId, has("my_shift"), now);
+  const [chosenJob, setChosenJob] = useState(visit.job);
   const [asking, setAsking] = useState<{ layout: string | null } | null>(null);
   const resuming = asking !== null && asking.layout === layoutId;
   const [said, setSaid] = useState("");
@@ -394,6 +405,16 @@ function Workspace({
     showInsightJobs,
   ]);
   const visitKey = siteVisitKey(session, personId);
+  const { store: weekStore } = firstWeek;
+  const week = useStore(weekStore, weekStore.current);
+  // Read again as Home opens, and on each of its minutes.
+  const openedAt = useRef<Date | null>(null);
+  useEffect(() => {
+    if (!online) return;
+    if (openedAt.current === null) weekStore.refresh();
+    else if (openedAt.current !== now) weekStore.tick();
+    openedAt.current = now;
+  }, [weekStore, online, now]);
   const [widgetAsk, setWidgetAsk] = useState<HomeWidgetAsk | null>(() =>
     interruptedWidget(visit, visitKey),
   );
@@ -483,6 +504,18 @@ function Workspace({
 
   const crewView =
     state && crewHomeView({ session, monitor: state, surface: "web", now });
+  const shift: HomeJobsInput | null =
+    works && has("my_shift")
+      ? {
+          session,
+          personId,
+          works,
+          chosen: chosenJob,
+          holdReasons: words.reasons,
+          now,
+        }
+      : null;
+  const jobs: HomeJobs = shift ? homeJobsOf(shift) : { state: "hidden" };
   const job = crewView?.state === "ready" ? ownJobOf(crewView.groups) : null;
 
   const customize = async () => {
@@ -519,7 +552,19 @@ function Workspace({
       ? opened?.start.defaults.find(({ id }) => id === shown.id)?.revision
       : undefined;
   const summary = has("admin") && state ? homeSummary(session, state) : null;
-  const filled = filledButton(sections, isEditing);
+  const filled = filledButton(
+    homeButtons({
+      session,
+      sections,
+      // Until there is a monitor, a skeleton stands in for every card.
+      jobs: state ? jobs : { state: "loading" },
+      categories: words.categories,
+      crew: crewView ?? { state: "loading" },
+      opens: context.openOrder !== undefined,
+      firstWeekStep: firstWeekStepShown(week, siteId),
+    }),
+    isEditing,
+  );
   const besidePm = has("crew") && has("pm");
   const pmCard = has("pm")
     ? (rows?: number) => (
@@ -531,13 +576,15 @@ function Workspace({
       case "my_shift":
         return (
           <ShiftSections
-            session={session}
-            personId={personId}
             works={works}
-            holdReasons={words.reasons}
-            categories={words.categories}
-            visit={visit}
-            filled={filled === "timer"}
+            input={shift}
+            jobs={jobs}
+            categories={words.categories ?? []}
+            onChoose={(id) => {
+              visit.job = id;
+              setChosenJob(id);
+            }}
+            filled={filled}
             context={context}
           />
         );
@@ -550,7 +597,7 @@ function Workspace({
             state={read}
             works={works}
             beside={pmCard}
-            filled={filled === "review"}
+            filled={filled}
             context={context}
           />
         );
@@ -742,6 +789,15 @@ function Workspace({
         </PageHead>
 
         <HomeWarnings backlog={backlog} />
+        <div className="home-first-week" inert={isEditing}>
+          <FirstWeekPanel
+            home={firstWeek}
+            state={week}
+            filled={filled}
+            visit={visit}
+            context={context}
+          />
+        </div>
         {edit?.problem && shown?.kind === "own" ? (
           <div className="home-problem" role="alert">
             <p>{problemText(edit.problem)}</p>
@@ -879,7 +935,7 @@ function Workspace({
               api={requestsApi}
               marks={marks}
               visit={visit}
-              filled={filled === "report"}
+              filled={filled}
               context={context}
             />
           ) : null}
