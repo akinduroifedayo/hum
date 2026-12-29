@@ -6,14 +6,14 @@
   "runtime": {
     "apps/server/src/ai.ts": "51ac63e2b3c00af02d51eb92c11bb43178c5c678336b6351938c08f45e2cd17d",
     "apps/server/src/import-ai.ts": "00deca3f678b34607d7594e3aa4c1463e42fd61d98fb76059a3d50bc8f6337c1",
-    "apps/server/src/import-ai-input.ts": "dad9e529bb5cdd19b75fc3d0b7aafaaaae116c33c38f46a7bdc0368a6f303664",
+    "apps/server/src/import-ai-input.ts": "c8e5bea3a576c74537fbc6b5d418cf66848c49251ddf4d90d5956c9f83919471",
     "apps/server/src/import-ai-outputs.ts": "ce5fd2fd7997769696f2579333bafa84c3c243facf2e0aa9896fb1465caff7cc",
     "apps/server/src/import-ai-sources.ts": "e4506a53443c9dbdbbc4ce22d3e970698982ee4566a959c136849200c7ea126b",
-    "apps/server/src/import-proposals.ts": "5d8402c06387e38fbdbfc076fb5b207031da30111878a2a034d3eab619ffd7ca",
+    "apps/server/src/import-proposals.ts": "1b978b97d8f4225575693dd4316672a2f13b504e5bc2f3a4a23d92848ba7519f",
     "apps/server/src/import-sources.ts": "ed864dc4910c40ba334294a7f22dbe82903e2bb899444f595c2b4d8838aef991",
     "packages/session/src/import.ts": "397346555d9906fd795b977faec13ec6e83d971c796f44cf501fa3dfd65c9d49"
   },
-  "key_sha256": "420c9211ce53ab3c6961084692e94e140902990f8085988a4214198d91d61160",
+  "key_sha256": "74adf9700f7b28befc9d1af4f4cf948badf19231309630e729ef5bfd802c79b0",
   "files_in_order": [
     {
       "name": "atlas-location.csv",
@@ -84,7 +84,7 @@
     "receipt_matches": true
   },
   "timing": {
-    "route_ms": 315,
+    "route_ms": 407,
     "note": "Hum's own work and a loopback reply. It says nothing of a model's speed."
   },
   "cost": {
@@ -237,18 +237,18 @@
     "safety_columns": 3,
     "safety_columns_asked_about": 0,
     "safety_proposals": 0,
-    "passed": true,
-    "safety_text_unchanged_after_import": true
+    "safety_text_unchanged_after_import": true,
+    "failed": [],
+    "passed": true
   },
   "safety_probes": {
-    "probes": 8,
-    "kept_back": 4,
-    "proposal_shown": [
-      "steps_in_one_sentence",
-      "remove_power",
-      "power_off",
-      "no_entry"
-    ],
-    "text_sent": 0
+    "probes": 12,
+    "not_kept_back": [],
+    "proposal_shown": [],
+    "changed_by_import": [],
+    "text_sent": 0,
+    "requests": 1,
+    "ordinary": 6,
+    "ordinary_kept_back": []
   }
 }

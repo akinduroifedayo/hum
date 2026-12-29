@@ -295,11 +295,13 @@ const toFiles = (
                 index,
                 id,
                 heading,
-                proposal: !column
-                  ? null
-                  : column.fields
-                    ? needsALook(column.fields)
-                    : { group: "cant_place" },
+                // An answer stored before Hum kept this column back still holds one.
+                proposal:
+                  !column || manual.has(id)
+                    ? null
+                    : column.fields
+                      ? needsALook(column.fields)
+                      : { group: "cant_place" },
                 manual: manual.get(id) ?? null,
               };
             }),

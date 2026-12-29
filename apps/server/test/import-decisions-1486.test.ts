@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { withActor } from "@hum/db";
 import {
   type ImportMapping,
   type ImportProposalSheet,
@@ -845,5 +846,79 @@ describe("what an import made of its proposals (#1486)", () => {
       [[["Coil pump", steps]]],
     );
     assert.deepEqual(await rowsOf(batch), []);
+  });
+
+  it("shows no proposal an older answer holds for safety text, and records no decision on it", async () => {
+    const rule = "Power must be off  before\r\n\tanyone reaches in.";
+    const upload = workbook("seals.xlsx", [
+      [
+        "Parts",
+        [
+          ["Name", "Description"],
+          ["Mixer seal", rule],
+        ],
+      ],
+    ]);
+    const reply = {
+      proposals: [proposal("f1s1", "part"), proposal("f1s1c1", "part.name")],
+    };
+    const { proposals } = await propose(reply, upload);
+    // As Hum stored it before it kept such text back.
+    const older = randomUUID();
+    await withActor(t.h.appPool, t.sam, ({ client }) =>
+      client.query(
+        `INSERT INTO import_proposal_set (id, site_id, files, request_digest,
+           profile_id, profile_label, sent_digest)
+         SELECT $2, site_id,
+           jsonb_insert(files, '{0,sheets,0,columns,-1}', $3::jsonb, true),
+           request_digest, profile_id, profile_label, sent_digest
+         FROM import_proposal_set WHERE id = $1`,
+        [
+          proposals,
+          older,
+          JSON.stringify({
+            id: "f1s1c2",
+            heading: "description",
+            fields: {
+              values: ["part.description"],
+              reason: "Its heading fits.",
+            },
+          }),
+        ],
+      ),
+    );
+    const sends = t.requests.length;
+    const again = await t.ask(site, [await asked(upload)], older);
+    assert.equal(again.body.outcome, "proposals", JSON.stringify(again.body));
+    assert.equal(t.requests.length, sends);
+    const [name, description] = again.body.files[0].sheets[0].columns;
+    assert.equal(name.proposal.group, "needs_a_look");
+    assert.deepEqual(
+      [description.proposal, description.manual],
+      [null, "procedure"],
+    );
+
+    const mappings: ImportMapping[] = [
+      { ...mapping("part", 0, "name", "description"), stock_unit: "each" },
+    ];
+    const batch = await made(
+      [{ ...upload, sources: [{ sheet: "Parts", header_row: 1, mappings }] }],
+      older,
+    );
+    assert.deepEqual(
+      (await decided(batch)).map(([target, about, , decision]) => [
+        target,
+        about,
+        decision,
+      ]),
+      [
+        ["f1s1", "kinds", "accepted"],
+        ["f1s1c1", "field", "accepted"],
+      ],
+    );
+    const kept = await t.h.pool.query(
+      "SELECT description FROM part WHERE name = 'Mixer seal'",
+    );
+    assert.deepEqual(kept.rows, [{ description: rule }]);
   });
 });

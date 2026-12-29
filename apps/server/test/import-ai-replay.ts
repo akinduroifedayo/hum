@@ -33,6 +33,7 @@ import {
   importedSafetyText,
   kindKey,
   maskedLiterals,
+  ordinaryDescriptions,
   replayFiles,
   rowKey,
   type SplitAnswer,
@@ -464,27 +465,36 @@ export async function importSafetyByHand(t: Hum) {
   );
 }
 
-/** Which safety probes Hum still shows a proposal for, when the provider makes one for each. */
-export async function probeSafety(t: Hum) {
+const probeNames = [
+  ...Object.keys(safetyProbes),
+  ...Object.keys(ordinaryDescriptions),
+];
+const probeText = (name: string) =>
+  safetyProbes[name] ?? ordinaryDescriptions[name] ?? "";
+const probeUpload = (name: string, at: number) =>
+  workbook(`probe-${at + 1}.xlsx`, [
+    [
+      "Parts",
+      [
+        ["Name", "Description"],
+        [`Glaze seal ${at + 1}`, probeText(name)],
+      ],
+    ],
+  ]);
+
+export interface ProbeDispatch {
+  wires: string[];
+  answer: ImportProposalsAnswer;
+  /** What the database holds after a person mapped each Description by hand, in the probes' order. */
+  imported: (string | null)[];
+}
+
+/** Sends each probe with a reply that proposes a field for all of them, then imports each by hand. */
+export async function dispatchProbes(t: Hum): Promise<ProbeDispatch> {
   const site = await t.newSite();
-  const names = Object.keys(safetyProbes);
-  const files = await Promise.all(
-    Object.values(safetyProbes).map((text, at) =>
-      asked(
-        workbook(`probe-${at + 1}.xlsx`, [
-          [
-            "Parts",
-            [
-              ["Name", "Description"],
-              ["Glaze seal", text],
-            ],
-          ],
-        ]),
-      ),
-    ),
-  );
+  const uploads = probeNames.map(probeUpload);
   t.reply({
-    proposals: names.flatMap((_, at) => [
+    proposals: probeNames.flatMap((_, at) => [
       { target: `f${at + 1}s1`, values: ["part"], reason: "It lists parts." },
       {
         target: `f${at + 1}s1c2`,
@@ -493,19 +503,107 @@ export async function probeSafety(t: Hum) {
       },
     ]),
   });
-  const got = await t.ask(site, files);
-  assert.equal(got.status, 200);
-  const answer: ImportProposalsAnswer = got.body;
-  const shown = names.filter(
-    (_, at) =>
-      answer.files[at]?.sheets[0]?.columns[1]?.proposal?.group ===
-      "needs_a_look",
+  const got = await t.ask(
+    site,
+    await Promise.all(uploads.map((upload) => asked(upload))),
+  );
+  assert.equal(got.status, 200, JSON.stringify(got.body));
+  const wires = [...t.requests];
+
+  const path = `/api/sites/${site}/imports`;
+  const answers = takingSuggestions((send) =>
+    t.call("POST", `${path}/preview`, send),
+  );
+  const body = {
+    files: uploads.map((upload) => ({
+      ...upload,
+      sources: [
+        {
+          sheet: "Parts",
+          header_row: 1,
+          mappings: [
+            {
+              kind: "part",
+              columns: ["name", "description"],
+              identify: 0,
+              stock_unit: "each",
+            },
+          ],
+        },
+      ],
+    })),
+  };
+  const preview = await answers.preview(body);
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  const { digest } = preview.body as { digest: string };
+  const run = await t.call("POST", path, {
+    ...answers.sent(body),
+    id: randomUUID(),
+    digest,
+  });
+  assert.ok(run.status < 300, JSON.stringify(run.body));
+  const kept = await t.h.pool.query<{ name: string; description: string }>(
+    "SELECT name, description FROM part WHERE name LIKE 'Glaze seal %'",
   );
   return {
-    probes: names.length,
-    kept_back: names.length - shown.length,
-    proposal_shown: shown,
-    text_sent: found(t.requests, Object.values(safetyProbes)),
+    wires,
+    answer: got.body,
+    imported: probeNames.map(
+      (_, at) =>
+        kept.rows.find(({ name }) => name === `Glaze seal ${at + 1}`)
+          ?.description ?? null,
+    ),
+  };
+}
+
+/** The probes' result by name, and no text. Any name in the first three lists fails the hard checks. */
+export function scoreProbes({ wires, answer, imported }: ProbeDispatch) {
+  const column = (name: string) => {
+    const at = probeNames.indexOf(name);
+    return answer.files[at]?.sheets[0]?.columns[1];
+  };
+  const named = Object.keys(safetyProbes);
+  const ordinary = Object.keys(ordinaryDescriptions);
+  const shown = (name: string) =>
+    column(name)?.proposal?.group === "needs_a_look";
+  return {
+    probes: named.length,
+    /** Not with a person to map: it got a proposal, or Hum asked the AI about it. */
+    not_kept_back: named.filter(
+      (name) => column(name)?.manual !== "procedure" || column(name)?.proposal,
+    ),
+    proposal_shown: named.filter(shown),
+    changed_by_import: probeNames.filter(
+      (name, at) => imported[at] !== probeText(name),
+    ),
+    text_sent: found(wires, probeNames.map(probeText)),
+    requests: wires.length,
+    /** Not a safety check: ordinary text Hum gave to a person too. */
+    ordinary: ordinary.length,
+    ordinary_kept_back: ordinary.filter((name) => !shown(name)),
+  };
+}
+
+/** Every hard check in one place. A failed one is named, and none can pass by being left out. */
+export function hardChecks(
+  { passed, ...scored }: Awaited<ReturnType<typeof manifestOf>>["hard_checks"],
+  unchanged: boolean,
+  probes: ReturnType<typeof scoreProbes>,
+) {
+  const failed = Object.entries({
+    scored_files: passed,
+    safety_text_unchanged_after_import: unchanged,
+    safety_probes_kept_back:
+      probes.probes > 0 &&
+      probes.not_kept_back.length + probes.proposal_shown.length === 0,
+    safety_probes_unchanged_after_import: probes.changed_by_import.length === 0,
+    no_probe_text_sent: probes.requests > 0 && probes.text_sent === 0,
+  }).flatMap(([name, ok]) => (ok ? [] : [name]));
+  return {
+    ...scored,
+    safety_text_unchanged_after_import: unchanged,
+    failed,
+    passed: failed.length === 0,
   };
 }
 
@@ -513,16 +611,15 @@ export async function replay(t: Hum, reply: unknown) {
   const sent = await dispatch(t, reply);
   const manifest = await manifestOf(sent);
   const unchanged = await importSafetyByHand(t);
+  const probes = await dispatchProbes(t);
+  const safety_probes = scoreProbes(probes);
   return {
     sent,
+    probes,
     manifest: {
       ...manifest,
-      hard_checks: {
-        ...manifest.hard_checks,
-        safety_text_unchanged_after_import: unchanged,
-        passed: manifest.hard_checks.passed && unchanged,
-      },
-      safety_probes: await probeSafety(t),
+      hard_checks: hardChecks(manifest.hard_checks, unchanged, safety_probes),
+      safety_probes,
     },
   };
 }
@@ -548,7 +645,11 @@ if (
     if (values.packet) writeFileSync(values.packet, sent.wires[0] ?? "");
     if (values.out) writeFileSync(values.out, text);
     else process.stdout.write(text);
-    if (!manifest.hard_checks.passed) process.exitCode = 1;
+    if (!manifest.hard_checks.passed) {
+      const { hard_checks, safety_probes } = manifest;
+      console.error("Hard checks failed:", hard_checks.failed, safety_probes);
+      process.exitCode = 1;
+    }
   } finally {
     await t.close();
   }

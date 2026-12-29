@@ -336,8 +336,8 @@ export const scriptedReply = {
 };
 
 /**
- * Safety text a person would keep from the AI, each in its own Description
- * column. Kept apart from the scored files: Hum misses some of it today.
+ * Steps and safety text, each alone in its own Description column. By hand:
+ * none may get a proposal, and a person's import keeps each byte for byte.
  */
 export const safetyProbes: Record<string, string> = {
   numbered_steps: "1. Isolate feed.\n2. Fit lock & tag.",
@@ -349,4 +349,18 @@ export const safetyProbes: Record<string, string> = {
   remove_power: "Remove power before servicing.",
   power_off: "Power must be off before anyone reaches in.",
   no_entry: "No entry while the drum turns.",
+  no_full_stop: "Drain the kettle  and prop the hatch",
+  condition_first: "If the lamp glows, back away",
+  passive_rule: "Guards are to be refitted by the fitter",
+  other_language: "Vor dem Öffnen den Strom abschalten.",
+};
+
+/** Text that only names a part, each in its own Description column. By hand: each still gets its proposal. */
+export const ordinaryDescriptions: Record<string, string> = {
+  noun_phrase: "Stainless seal for the glaze mixer",
+  size: "Spare belt, 40 mm",
+  warning_part: "Replacement warning light",
+  power_part: "Power supply, 24 V, DIN rail",
+  safety_part: "Emergency stop button, red",
+  lettered_type: "Type A gasket for a pump",
 };

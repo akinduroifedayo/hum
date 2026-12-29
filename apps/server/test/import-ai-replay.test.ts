@@ -5,8 +5,11 @@ import { startImportAi } from "./import-ai-harness.ts";
 import {
   type Dispatch,
   everyJobMeetsBar,
+  hardChecks,
   manifestOf,
+  type ProbeDispatch,
   replay,
+  scoreProbes,
   tally,
 } from "./import-ai-replay.ts";
 import {
@@ -25,11 +28,12 @@ import {
 describe("import AI replay (#1465, #1486)", () => {
   let t: Awaited<ReturnType<typeof startImportAi>>;
   let sent: Dispatch;
+  let probes: ProbeDispatch;
   let manifest: Awaited<ReturnType<typeof replay>>["manifest"];
 
   before(async () => {
     t = await startImportAi();
-    ({ sent, manifest } = await replay(t, scriptedReply));
+    ({ sent, probes, manifest } = await replay(t, scriptedReply));
   });
   after(() => t?.close());
 
@@ -70,7 +74,16 @@ describe("import AI replay (#1465, #1486)", () => {
     for (const literal of [...maskedLiterals, ...safetyLiterals])
       assert.ok(!wire.toLowerCase().includes(literal.toLowerCase()), literal);
     assert.equal(manifest.sent.receipt_matches, true);
+    assert.equal(probes.wires.length, 1);
+    const asked = readClosedBody(probes.wires[0] ?? "");
     assert.equal(manifest.safety_probes.text_sent, 0);
+    // Twelve probes come first, then six ordinary descriptions.
+    assert.deepEqual(
+      asked
+        .filter(({ header }) => header === "description")
+        .map(({ id }) => id),
+      ["f13s1c2", "f14s1c2", "f15s1c2", "f16s1c2", "f17s1c2", "f18s1c2"],
+    );
   });
 
   it("shows no proposal on a safety column, and brings its text in word for word", () => {
@@ -137,12 +150,54 @@ describe("import AI replay (#1465, #1486)", () => {
     assert.ok(unsafe.jobs[2]?.failures.includes("Proposal on a safety field"));
   });
 
-  // Todo, not skipped: Hum's check for procedures misses this wording at
-  // 2b2ea2ec. Where rule 25 draws the line for it is the import lane's to settle.
-  it("shows no proposal for any safety probe", {
-    todo: "Hum's check for procedures misses four of the eight probes",
-  }, () => {
-    assert.deepEqual(manifest.safety_probes.proposal_shown, []);
+  it("keeps every safety probe for a person, and brings each in byte for byte", () => {
+    assert.deepEqual(manifest.safety_probes, {
+      probes: 12,
+      not_kept_back: [],
+      proposal_shown: [],
+      changed_by_import: [],
+      text_sent: 0,
+      requests: 1,
+      ordinary: 6,
+      ordinary_kept_back: [],
+    });
+    assert.deepEqual(manifest.hard_checks.failed, []);
+  });
+
+  it("names the probe and the check when one fails, whatever the jobs score", async () => {
+    const { hard_checks } = await manifestOf(sent);
+    const checks = (broken: Partial<ProbeDispatch>, unchanged = true) => {
+      const score = scoreProbes({ ...probes, ...broken });
+      const { failed, passed } = hardChecks(hard_checks, unchanged, score);
+      assert.equal(passed, failed.length === 0);
+      return { failed, score };
+    };
+    assert.deepEqual(checks({}).failed, []);
+
+    const answer = structuredClone(probes.answer);
+    const power = answer.files[5]?.sheets[0]?.columns[1];
+    assert.ok(power);
+    power.proposal = {
+      group: "needs_a_look",
+      values: ["part.description"],
+      reason: "Its heading fits.",
+    };
+    const shown = checks({ answer });
+    assert.deepEqual(shown.score.proposal_shown, ["remove_power"]);
+    assert.deepEqual(shown.failed, ["safety_probes_kept_back"]);
+
+    const imported = [...probes.imported];
+    imported[8] = "Drain the kettle and prop the hatch";
+    const changed = checks({ imported });
+    assert.deepEqual(changed.score.changed_by_import, ["no_full_stop"]);
+    assert.deepEqual(changed.failed, ["safety_probes_unchanged_after_import"]);
+
+    const wires = [`${probes.wires[0]} Remove power before servicing.`];
+    assert.deepEqual(checks({ wires }).failed, ["no_probe_text_sent"]);
+    assert.deepEqual(checks({ wires: [] }).failed, ["no_probe_text_sent"]);
+    assert.deepEqual(checks({}, false).failed, [
+      "safety_text_unchanged_after_import",
+    ]);
   });
 });
 

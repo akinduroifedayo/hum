@@ -7,7 +7,7 @@ import {
   importKinds,
   type KindChoice,
 } from "@hum/session";
-import { columnId, sheetId } from "./import-ai-input.ts";
+import { columnId, isProcedureColumn, sheetId } from "./import-ai-input.ts";
 import { kindValue } from "./import-ai-outputs.ts";
 import type { ChosenSheet, ReadSet } from "./import-sources.ts";
 
@@ -135,6 +135,9 @@ function sheetDecisions(
   for (const { id, heading, fields } of sheet.columns) {
     if (!fields) continue;
     const index = Number(/c(\d+)$/.exec(id)?.[1]) - 1;
+    // Hum no longer shows an older answer's proposal here, so nobody decided on it.
+    const cells = chosen?.rows.map((row) => row.cells[index] ?? "") ?? [];
+    if (isProcedureColumn(heading, cells)) continue;
     const used = sorted(
       chosen?.mappings.flatMap(({ kind, columns }) =>
         columns[index] ? [`${kind}.${columns[index]}`] : [],

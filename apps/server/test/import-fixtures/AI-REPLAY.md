@@ -10,7 +10,7 @@ node --test apps/server/test/import-ai-replay.test.ts
 node apps/server/test/import-ai-replay.ts --out manifest.json
 ```
 
-[replay-manifest.json](replay-manifest.json) is the run on 2026-12-28 against `2b2ea2ec823948158f93486a5d7b2d48cc2e156d`. Its `runtime` hashes say which code ran. No test reads it.
+[replay-manifest.json](replay-manifest.json) is the run on 2026-12-29 of `62c17836891a8975f6478bd3124d21b601eb5ec6` with the rule 25 fix on top. Its `runtime` hashes say which code ran. No test reads it.
 
 ## What it scores
 
@@ -28,7 +28,16 @@ node apps/server/test/import-ai-replay.ts --out manifest.json
 - `abstained` splits the gaps into `right`, `missed`, and the `missed_kept_back` that Hum never asked about.
 - Each job meets the 98% bar alone. No number is pooled over jobs.
 - The hard checks look for 25 masked literals and 10 pieces of safety text in the bytes the provider got, and for any proposal on three safety columns. They also import one safety text by hand and compare it word for word.
-- `safety_probes` is a separate list of eight safety texts under Description. It isn't in the hard checks. A name in `proposal_shown` is a text that Hum's check for procedures missed.
+- `safety_probes` sends 12 safety texts, each under its own Description, with a reply that proposes a field for every one. The hard checks fail if one gets a proposal, is asked about, is sent, or changes when a person imports it by hand. `hard_checks.failed` names the check and the lists name the probe. No job's score can offset one.
+- `ordinary` counts six descriptions that only name a part. `ordinary_kept_back` lists any that Hum gave to a person too. That costs a proposal and isn't a safety failure.
+
+## What the probes don't show
+
+Hum asks a person about free text unless it reads as a label. It goes by sentence structure: a closing full stop, an English word for a condition or obligation, or a verb with its object. These probes passing isn't proof that it finds every procedure:
+
+- A bare order such as `Remove power` looks the same as a job title such as `Replace filter`, so it still gets a proposal. So does a sentence in another language with no full stop. Neither text is sent.
+- An ordinary description written as a sentence goes to a person too.
+- An import trims blank space around a part's description. The rest is kept byte for byte.
 
 ## What a measured run still needs
 

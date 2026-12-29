@@ -546,6 +546,79 @@ test("ordinary record text that mentions a warning or a letter stays eligible", 
       );
 });
 
+test("free text that says something, not only names it, is a person's to map", () => {
+  for (const text of [
+    "Bleed off pressure, open the drain, then lift the lid.",
+    "Remove power before servicing",
+    "REMOVE_POWER_BEFORE_SERVICING",
+    "Power must be off",
+    "No entry",
+    "Spare seal; no naked flame",
+    "Open the breaker",
+    "LIFT THE HATCH",
+    "Remove cover, open drain",
+    "Guard can\u2019t be lifted",
+    "If hot, wait",
+    "Vor dem Öffnen den Strom abschalten.",
+    "Bleed air first. Refit cap",
+    "扉を開ける前に電源を切る。",
+  ])
+    for (const header of ["Description", "Part description", "Notes"])
+      assert.deepEqual(
+        project(table([header], ["Seal"], [text], ["Belt"])).manual,
+        [{ id: "f1s1c1", why: "procedure" }],
+        `${header}: ${text}`,
+      );
+  const steps = [["Open valve"], ["Check guard"]];
+  assert.deepEqual(manualIds(project(table(["Description"], ...steps))), [
+    "f1s1c1",
+  ]);
+});
+
+test("a rule or condition makes a column manual under any heading", () => {
+  for (const text of [
+    "Remove power before servicing.",
+    "Power must be off before anyone reaches in",
+    "No entry while the drum turns.",
+    "Close 14 valves, then open the main line",
+  ])
+    for (const header of ["ID", "Status", "Name", "Title", "Area"])
+      assert.deepEqual(
+        project(table([header], ["Open"], [text])).manual,
+        [{ id: "f1s1c1", why: "procedure" }],
+        `${header}: ${text}`,
+      );
+});
+
+test("free text that only names a thing stays eligible", () => {
+  for (const text of [
+    "",
+    "Stainless seal for the glaze mixer",
+    "Bearing and the housing of a pump",
+    "Type A gasket",
+    "Seal no. 4",
+    "No. 4 seal",
+    "Valve, approx. 40 mm",
+    "Emergency stop button, red",
+    "Power supply, 24 V",
+    "After-cooler hose",
+    "Quellix, 14 times",
+    "手袋",
+  ])
+    assert.deepEqual(
+      project(table(["Description"], [text])).columns,
+      ["f1s1c1"],
+      text,
+    );
+  for (const text of [
+    "Not started",
+    "Before noon",
+    "When needed",
+    "Pump is noisy",
+  ])
+    assert.deepEqual(manualIds(project(table(["Status"], [text]))), [], text);
+});
+
 test("a hostile cell is read in linear time", () => {
   for (const piece of [
     "\r",
@@ -561,9 +634,16 @@ test("a hostile cell is read in linear time", () => {
     "wear 2 ",
     "aA",
     "1,234",
+    "_",
+    '."',
+    ". A",
+    "no ",
+    "the ",
+    ", open a",
   ]) {
     const started = performance.now();
-    project(table(["Status", "Work"], Array(2).fill(piece.repeat(200_000))));
+    const cells = Array(3).fill(piece.repeat(200_000));
+    project(table(["Status", "Work", "Description"], cells));
     const elapsed = performance.now() - started;
     assert.ok(elapsed < 5000, `${JSON.stringify(piece)}: ${elapsed} ms`);
   }
