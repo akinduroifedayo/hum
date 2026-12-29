@@ -1,3 +1,4 @@
+import { t as mobileText } from "@hum/i18n/mobile";
 import { t } from "@hum/i18n/session";
 import {
   creditedWords,
@@ -34,6 +35,10 @@ export function PartsRequired(
       | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
       | undefined;
     pickList?: PickListTarget | undefined;
+    /** Rejected before any start: only the web changes its parts (#1523). */
+    webOnly?: ReadonlySet<string>;
+    /** The same, read when a button is pressed. */
+    correctedOnWeb?: (id: string) => boolean;
   },
 ) {
   const [purchase, setPurchase] = useState<ShortagePurchase | null>(null);
@@ -50,6 +55,12 @@ export function PartsRequired(
   const [menu, setMenu] = useState<string | null>(null);
   const access = reservationAccess(host);
   if (!access) return null;
+  const webOnly = host.webOnly?.has(host.order.id) ?? false;
+  const offered = {
+    ...access,
+    reserve: access.reserve && !webOnly,
+    move: access.move && !webOnly,
+  };
   if (purchase && !host.may("preparePurchases")) setPurchase(null);
   const recovered = draft?.recover(host);
   const editor = recovered ?? draft;
@@ -64,7 +75,7 @@ export function PartsRequired(
       />
     </View>
   ) : null;
-  const rows = reservationRows(access);
+  const rows = reservationRows(offered);
   const link = reservationResultLink(host, saved);
   return (
     <View style={{ gap: spacing.sm }}>
@@ -101,7 +112,7 @@ export function PartsRequired(
           />
         ))}
       {host.source.kit && <PartKit host={host} pickList={host.pickList} />}
-      {access.reserve && (
+      {offered.reserve && (
         <TextButton
           align="start"
           label={t("session.reservations.reserve")}
@@ -125,6 +136,8 @@ export function PartsRequired(
         (editor.sourceId ? access.move : access.reserve) && (
           <ReservationSheet
             editor={editor}
+            webOnly={host.webOnly}
+            correctedOnWeb={host.correctedOnWeb}
             close={() => setEditor(null)}
             saved={(id) => {
               setSaved(id);
@@ -143,10 +156,14 @@ export function PartsRequired(
 
 function ReservationSheet({
   editor,
+  webOnly,
+  correctedOnWeb,
   close,
   saved,
 }: {
   editor: ReservationEditor;
+  webOnly: ReadonlySet<string> | undefined;
+  correctedOnWeb: ((id: string) => boolean) | undefined;
   close: () => void;
   saved: (id: string) => void;
 }) {
@@ -156,6 +173,12 @@ function ReservationSheet({
   const view = editor.view;
   if (!view) return null;
   const locked = editor.busy || editor.uncertain;
+  // A write already on its way can still be checked.
+  const changes = [
+    editor.host.order.id,
+    ...(editor.sourceId ? [editor.choice] : []),
+  ];
+  const stopped = !locked && changes.some((id) => webOnly?.has(id));
   const setQuantity = (value: string) => {
     editor.quantity = value;
     render();
@@ -174,6 +197,7 @@ function ReservationSheet({
       render();
       return;
     }
+    if (!locked && changes.some((id) => correctedOnWeb?.(id))) return;
     const pending = editor.submit();
     render();
     const result = await pending;
@@ -216,7 +240,7 @@ function ReservationSheet({
                       : view.action
                 }
                 loading={editor.busy}
-                disabled={!view.command || editor.busy}
+                disabled={!view.command || editor.busy || stopped}
                 onPress={() => void submit()}
               />
             </PinnedActionBar>
@@ -231,13 +255,20 @@ function ReservationSheet({
                 paddingBottom: clearance ?? spacing.md,
               }}
             >
+              {stopped ? (
+                <StepNote>{mobileText("mobile.approvals.planner")}</StepNote>
+              ) : null}
               {view.options.length > 0 && (
                 <Choice<string>
                   label={view.field}
                   value={editor.choice}
                   placeholder={t("session.reservations.choose")}
                   disabled={locked}
-                  options={view.options}
+                  options={
+                    editor.sourceId
+                      ? view.options.filter((o) => !webOnly?.has(o.value))
+                      : view.options
+                  }
                   onChange={(v) => {
                     editor.select(v);
                     render();

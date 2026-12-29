@@ -149,6 +149,7 @@ import { phoneFlagTip } from "./flags/tip-storage.ts";
 import type { PhoneHome } from "./home/phone-home.ts";
 import { homePinsApi } from "./home/pins-api.ts";
 import { type HomeOpeners, usePhoneHome } from "./home/usePhoneHome.ts";
+import type { InboxActions } from "./inbox/InboxTab";
 import {
   clashesOf,
   decisionFields,
@@ -275,6 +276,7 @@ import {
   syncLane,
 } from "./sync/lane.ts";
 import type { TokenLoss } from "./sync/person-store.ts";
+import { correctsWork } from "./work-orders/approval.ts";
 import {
   approvalsApi,
   approvalsReader,
@@ -331,7 +333,6 @@ import {
   crewsOf,
   discardRefusal,
   dismissCloseOutDraft,
-  editWorkOrder,
   eventsOf,
   holdReasonsOf,
   labourSettingOf,
@@ -2158,6 +2159,11 @@ export function SignedIn({
       assets: assetNodes,
       approvals: () => approvals?.known(),
     });
+  const correctedOnWeb: InboxActions["correctedOnWeb"] = (change) =>
+    opened !== null &&
+    change.table === "work_order" &&
+    correctsWork(Object.keys(change.fields)) &&
+    starts(opened).correctedOnWeb(change.record_id);
   const meterContext =
     siteId && opened && meterApi
       ? (notify: MetersContext["notify"]): MetersContext => {
@@ -2349,7 +2355,8 @@ export function SignedIn({
             written(
               createWorkOrder(opened, currentSite(session).id, input, override),
             ),
-          edit: (id, changes) => written(editWorkOrder(opened, id, changes)),
+          edit: (id, changes) => written(starts(opened).edit(id, changes)),
+          correctedOnWeb: (id) => starts(opened).correctedOnWeb(id),
           move: (id, move) => written(starts(opened).move(id, move)),
           overridePriority: (id, change) =>
             written(overridePriority(opened, id, change)),
@@ -3094,8 +3101,14 @@ export function SignedIn({
                   opened?.discard(changeId);
                   onLocalWrite();
                 },
+                correctedOnWeb,
                 resend: (changeId, fields) => {
-                  opened?.resend(changeId, fields);
+                  if (!opened) return;
+                  const refused = opened
+                    .outbox()
+                    .find(({ change }) => change.change_id === changeId);
+                  if (refused && correctedOnWeb(refused.change)) return;
+                  opened.resend(changeId, fields);
                   onLocalWrite();
                 },
                 partRechargeAssets: assetNodes.filter(

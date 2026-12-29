@@ -3,6 +3,7 @@ import {
   type Action,
   type AssetDowntime,
   assetWorkScope,
+  awaitsSubmitAgain,
   type ChecklistFollowUp,
   type CriticalityAnswers,
   calculatedLabourText,
@@ -378,10 +379,11 @@ import {
 import { useSimilarFixes } from "./SimilarFixes";
 import { ReadinessPreview, StatusChip } from "./StatusChip";
 import type { similarReader } from "./similar-fixes.ts";
-import { FieldLabel, StepButton, StepInput } from "./step-blocks";
+import { FieldLabel, StepButton, StepInput, StepNote } from "./step-blocks";
 import type {
   CrewTime,
   DraftIdentity,
+  EditResult,
   HoldResult,
   MoveResult,
   PhoneTimeEntry,
@@ -463,7 +465,9 @@ export interface PhoneWorkOrders {
     input: NewWorkOrder,
     override: Omit<PriorityChange, "kind"> | null,
   ) => WorkOrderResult;
-  edit: (id: string, changes: WorkOrderChanges) => WorkOrderResult;
+  edit: (id: string, changes: WorkOrderChanges) => EditResult;
+  /** Rejected before any start, read when asked: only the web changes it. */
+  correctedOnWeb?: (id: string) => boolean;
   move: (id: string, move: WorkOrderMove) => MoveResult;
   overridePriority: (id: string, change: PriorityChange) => WorkOrderResult;
   serviceBookings?: PhonePurchases["serviceBookings"] | undefined;
@@ -963,6 +967,15 @@ function WorkOrderPage({
     data.kitSyncRevision,
   );
   const reservations = data.reservations ?? liveReservations;
+  const webOnlyOrders = useMemo(
+    () =>
+      new Set(
+        data.orders
+          .filter(({ approval }) => awaitsSubmitAgain(approval))
+          .map(({ id }) => id),
+      ),
+    [data.orders],
+  );
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const [step, setStep] = useState<Step>({ kind: openHold ? "hold" : "page" });
@@ -1221,10 +1234,13 @@ function WorkOrderPage({
 
   const reopenable =
     order.status === "closed" && mayReopen(order.status, data.may);
-  const actions = pageActions(order.status, data.may);
+  const allowed = pageActions(order.status, data.may);
+  const webOnly = awaitsSubmitAgain(order.approval);
+  const actions = allowed.filter(({ id }) => id !== "edit" || !webOnly);
+  // An open cost sheet stays through a rejection, with what was typed.
   const estimate =
     data.estimate?.source.siteId === order.site_id &&
-    actions.some((action) => action.id === "edit")
+    allowed.some((action) => action.id === "edit")
       ? data.estimate
       : null;
   const prices = estimate?.source;
@@ -1960,6 +1976,7 @@ function WorkOrderPage({
           proposals={data.proposals}
           state={agentProposals}
           onMessage={onMessage}
+          correctedOnWeb={() => data.correctedOnWeb?.(order.id) ?? false}
           code={code}
           timeZone={data.timeZone}
           lists={{
@@ -2128,6 +2145,8 @@ function WorkOrderPage({
             ].join("-")}
             source={reservations}
             pickList={pickList.target}
+            webOnly={webOnlyOrders}
+            correctedOnWeb={data.correctedOnWeb}
             renderPurchase={renderPurchase}
             order={order}
             may={data.may}
@@ -2950,6 +2969,7 @@ function WorkOrderPage({
           estimate={estimate}
           currency={data.otherCost.currency}
           timeZone={data.timeZone}
+          webOnly={webOnly}
           onClose={back}
           onSave={(amount) => {
             if (data.edit(order.id, { estimated_cost: amount }).ok) back();
@@ -4519,6 +4539,7 @@ function WorkOrderForm({
   const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const editing = order !== null;
+  const webOnly = awaitsSubmitAgain(order?.approval);
   // A drafted follow-up names its job itself: this phone may not hold it.
   const source = askDraft
     ? { ...askDraft.source, asset_id: askDraft.asset_id }
@@ -4564,6 +4585,7 @@ function WorkOrderForm({
   const subs = subTypesFor(data.subTypes, draft.work_type);
   const toFix = useProblemFocus<(typeof formFields)[number]>();
   const save = () => {
+    if (webOnly) return;
     setTried(true);
     const found = draftProblems(draft, editing, given);
     const first = formFields.find((field) => found[field]);
@@ -4645,7 +4667,13 @@ function WorkOrderForm({
               close={words.close}
               onPress={close}
             />
-            <BarButton label={act} strong align="end" onPress={save} />
+            <BarButton
+              label={act}
+              strong
+              align="end"
+              disabled={webOnly}
+              onPress={save}
+            />
           </View>
         </View>
         <SheetScrollView
@@ -4656,6 +4684,9 @@ function WorkOrderForm({
           ]}
           keyboardShouldPersistTaps="handled"
         >
+          {webOnly ? (
+            <StepNote>{t("mobile.approvals.planner")}</StepNote>
+          ) : null}
           {source ? (
             <>
               <HumText type="body" color={colors.textPrimary}>
@@ -4847,9 +4878,11 @@ function WorkOrderForm({
               problems.description ? words.problems.description_too_long : null
             }
           />
-          <HumText type="body" color={colors.textSecondary}>
-            {editing ? words.editFooter : words.formFooter}
-          </HumText>
+          {webOnly ? null : (
+            <HumText type="body" color={colors.textSecondary}>
+              {editing ? words.editFooter : words.formFooter}
+            </HumText>
+          )}
         </SheetScrollView>
       </KeyboardRoom>
     </Modal>

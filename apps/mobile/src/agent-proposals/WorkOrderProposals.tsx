@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AgentProposalDecision,
   type AgentProposalView,
@@ -11,6 +12,7 @@ import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Note, TextButton } from "../auth/ui";
+import { correctsWork } from "../work-orders/approval.ts";
 import { PhoneHoldUndoBar } from "../work-orders/HoldSection";
 import type { ProposalsAnswer } from "./api.ts";
 import { blockCopy, decisionCopy } from "./copy.ts";
@@ -142,6 +144,7 @@ export function RecordProposals({
   onMessage,
   priorityOf,
   onOpenMade,
+  correctedOnWeb,
 }: {
   proposals: PhoneProposals;
   state: WithSetViews;
@@ -159,6 +162,8 @@ export function RecordProposals({
   priorityOf?: (workOrderId: string) => Priority | null;
   /** The work order a triage approve made, from its toast. */
   onOpenMade?: (made: CreatedRecord) => void;
+  /** Rejected work that never started: only the web changes it (#1523). */
+  correctedOnWeb?: () => boolean;
 }) {
   const { views, failed, reload, setViews } = state;
   const [busy, setBusy] = useState<string | null>(null);
@@ -307,6 +312,14 @@ export function RecordProposals({
       },
     });
   const confirm = async (view: AgentProposalView, pick: ProposalPick) => {
+    if (
+      view.kind === "change" &&
+      correctsWork(view.rows.map((row) => row.field)) &&
+      correctedOnWeb?.()
+    ) {
+      setRefused({ id: view.id, line: t("mobile.approvals.planner") });
+      return;
+    }
     setBusy(view.id);
     setMissed(null);
     const answer = await proposals.api.confirm(
