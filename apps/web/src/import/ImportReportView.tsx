@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   countImport,
+  type ImportAskRead,
   type ImportBatchOutcome,
   type ImportKind,
   type ImportReport,
@@ -9,9 +10,13 @@ import {
 } from "@hum/session";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
+import { type AnswerTarget, summaryWords } from "../import-ask-model.ts";
 import { importFieldName, importCopy as words } from "../import-copy.ts";
 import type { Filter } from "../import-model.ts";
 import { newPeople } from "../import-people.ts";
+import { AiMark } from "../pms/pm-drafts/AiMark.tsx";
+import { SkeletonLines, TryAgain } from "../shell/States.tsx";
+import { AnswerLines } from "./ImportAskPanel.tsx";
 import { FilesPanel } from "./ImportFiles.tsx";
 import {
   ImportCountsTable,
@@ -77,9 +82,64 @@ function NextPms({
   );
 }
 
+export interface ReportSummary {
+  /** Null while the AI is asked. */
+  read: ImportAskRead | null;
+  provider: string;
+  online: boolean;
+  onAgain: () => void;
+}
+
+/** The summary of an import that just ran here. The counts under it need no AI, so without one they stand alone. */
+function SummaryPanel({
+  report,
+  summary: { read, provider, online, onAgain },
+  onFollow,
+}: {
+  report: ImportReport;
+  summary: ReportSummary;
+  onFollow: (target: AnswerTarget) => void;
+}) {
+  const failed = read?.outcome === "try_again" || read?.outcome === "changed";
+  if (read && read.outcome !== "answered" && !failed) return null;
+  const words =
+    read?.outcome === "answered"
+      ? summaryWords(
+          read.facts,
+          report.outcomes,
+          report.sources ? null : report.kind,
+        )
+      : null;
+  return (
+    <section className="form-panel import-summary" aria-busy={!read}>
+      <h2>
+        {t("web.import.summary.title")}
+        {words ? <AiMark>{t("web.import.ai.mark")}</AiMark> : null}
+      </h2>
+      {words ? (
+        <>
+          <p>{words.sentences.join(" ")}</p>
+          <AnswerLines lines={words.lines} onFollow={onFollow} />
+        </>
+      ) : failed ? (
+        <>
+          <p role="status">{t("web.import.ask.failed")}</p>
+          <TryAgain onClick={onAgain} disabled={!online} />
+        </>
+      ) : (
+        <SkeletonLines
+          rows={2}
+          label={t("web.import.summary.waiting", { provider })}
+        />
+      )}
+    </section>
+  );
+}
+
 /** What one import did: the preview's own counts and lists, as they went in. */
 export function ImportReportView({
   report,
+  summary = null,
   siteName,
   when,
   undo,
@@ -92,6 +152,8 @@ export function ImportReportView({
   onOpenPm,
 }: {
   report: ImportReport;
+  /** Null for an import opened later, one that was undone, and with the AI off. */
+  summary?: ReportSummary | null;
   siteName: string;
   when: (iso: string) => string;
   /** `Undo Import 1`, or what stands in its place. */
@@ -313,6 +375,16 @@ export function ImportReportView({
           </section>
         ) : null,
       )}
+      {summary && !undone ? (
+        <SummaryPanel
+          report={report}
+          summary={summary}
+          onFollow={(target) => {
+            if (target.to === "records")
+              open(target.result, target.kind ?? kind);
+          }}
+        />
+      ) : null}
       {!undone && (toInvite > 0 || newPms.length > 0) ? (
         <section className="form-panel">
           <h2>{t("web.import.next.title")}</h2>

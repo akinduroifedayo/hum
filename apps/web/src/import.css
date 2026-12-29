@@ -1086,3 +1086,20 @@
 body:has(.import-question) [data-trigger="Select"][data-exiting] {
   pointer-events: none;
 }
+
+/* Ask Hum stands beside the sheet, so it covers no column. */
+@media (min-width: 1280px) {
+  .import-page.has-ask {
+    padding-inline-end: 412px;
+  }
+}
+.import-summary h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.import-summary .ask-records {
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+}

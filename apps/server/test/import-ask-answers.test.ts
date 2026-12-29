@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { updateRecord, withActor } from "@hum/db";
+import { t } from "@hum/i18n/web";
 import type {
   ImportFact,
   ImportMapping,
@@ -13,7 +14,10 @@ import {
   type ImportAskAnswer,
   summariseImport,
 } from "../src/import-ask.ts";
-import type { ImportReview } from "../src/import-ask-facts.ts";
+import {
+  type ImportReview,
+  readImportQuestion,
+} from "../src/import-ask-facts.ts";
 import { csv, opened, startImportAi } from "./import-ai-harness.ts";
 
 /**
@@ -784,4 +788,17 @@ describe("whether Ask Hum's answers on an import help (#1498)", () => {
         }
       }
     });
+});
+
+describe("the questions the page suggests", () => {
+  it("are ones Hum reads", () => {
+    const said = {
+      all: t("web.import.ask.starter.all"),
+      error: t("web.import.ask.starter.error"),
+      skipped: t("web.import.ask.starter.skipped"),
+      decisions: t("web.import.ask.starter.decide"),
+    };
+    for (const [asked, question] of Object.entries(said))
+      assert.equal(readImportQuestion(question)?.ask, asked, question);
+  });
 });
