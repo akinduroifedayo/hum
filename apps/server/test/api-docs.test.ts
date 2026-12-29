@@ -11,6 +11,7 @@ import {
   API_VERSION,
   API_VERSION_HEADER,
   KEY_ERROR_CODES,
+  keyError,
 } from "../src/key-errors.ts";
 import { REQUEST_ID_HEADER } from "../src/key-requests.ts";
 import { keyWorkOrderStatuses } from "../src/key-status.ts";
@@ -50,7 +51,10 @@ interface Reference {
   paths: Record<string, Record<string, Call>>;
   components: {
     schemas: Record<string, Schema>;
-    responses: Record<string, { "x-hum-errors": { code: string }[] }>;
+    responses: Record<
+      string,
+      { description: string; "x-hum-errors": { code: string }[] }
+    >;
   };
   "x-hum-errors": { code: string }[];
   "x-hum-events": { name: string }[];
@@ -103,6 +107,21 @@ describe("the API docs every Hum serves (#1468)", () => {
     assert.ok(documented.get("GET /api/docs")?.responses[again.status]);
     const open = await get("/api/openapi.json");
     assert.deepEqual(await open.json(), reference);
+  });
+
+  it("explain the 429 wait and label the wire message as an example", async () => {
+    const page = await (await get("/api/docs")).text();
+    const example = keyError("too_many_requests", { retry_after: 12 }).message;
+    const guidance = `retry_after in the body and the Retry-After header both give the seconds to wait. Example message: ${example}`;
+    assert.ok(
+      reference.components.responses[429]?.description.includes(guidance),
+    );
+    const common = page.split('id="errors-any-call"')[1]?.split("</ul>")[0];
+    const row = page
+      .split('id="error-too_many_requests"')[1]
+      ?.split("</tr>")[0];
+    assert.ok(common?.includes(guidance));
+    assert.ok(row?.includes(guidance));
   });
 
   it("name a work order's statuses as a key reads them (#1453)", () => {
