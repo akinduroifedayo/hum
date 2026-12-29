@@ -29,7 +29,7 @@ function done<T extends object>(
  * from a later file. The first four each send a single file. The very first goes
  * on from nothing, so it has no sources, origins or row kind, as before 0171;
  * each later one says which import it goes on from. The last three send sets of
- * files. Hum records no AI decision on an import yet.
+ * files. The kiln makes the AI decisions separately.
  */
 export async function seedImports(h: SyncHarness): Promise<void> {
   const { assets, imports, locations } = services(h.appPool);

@@ -33,6 +33,7 @@ const EMPTY = [
   "full_export",
   "full_export_part",
   "hum_event_read",
+  "import_proposal_claim",
   "mail_queue",
   "push_device",
   "push_wake",

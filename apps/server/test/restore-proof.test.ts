@@ -45,6 +45,7 @@ import {
   problemsAfter,
 } from "./restore-proof/faults.ts";
 import { seedPlant } from "./restore-proof/plant.ts";
+import { kilnModel, seedProposals } from "./restore-proof/proposals.ts";
 import { ATTACHED, ATTACHED_LATER, FOUNDRY } from "./restore-proof/since.ts";
 import {
   allowedLists,
@@ -127,6 +128,17 @@ const MID_SEND = `(SELECT id FROM mail_delivery
 
 // `$id` is the record a fault changed; every line the comparison may say is listed.
 const FAULTS: [name: string, sql: string, problems: string[]][] = [
+  [
+    "a proposal request still claimed after restore",
+    `INSERT INTO import_proposal_claim (id, request_digest, holder)
+     SELECT id, request_digest, gen_random_uuid() FROM import_proposal_set LIMIT 1 RETURNING id`,
+    ["import_proposal_claim: a restored install starts with none"],
+  ],
+  [
+    "an edited import decision with a changed row count",
+    "UPDATE import_proposal_decision SET row_count = row_count + 1 WHERE target = 'f2s1c4' AND decision = 'edited' RETURNING id",
+    ["import_proposal_decision id=$id: row_count"],
+  ],
   [
     "a hidden first week list made visible",
     "UPDATE first_week_list SET hidden = false WHERE hidden RETURNING id",
@@ -293,7 +305,11 @@ describe("an invented plant, exported and restored", () => {
       restoreChoices("us", "sealed", join(dir, "sealed.zip")),
       restoreChoices("us", "off", join(dir, "off.zip")),
     ]);
-    [h, target] = await Promise.all([startSyncHarness(), restoreDatabase()]);
+    const model = kilnModel();
+    [h, target] = await Promise.all([
+      startSyncHarness({ ai: model.ai }),
+      restoreDatabase(),
+    ]);
     // Each install registers a reader as Hum does. The plant's has read some
     // events, and the rest wait for it.
     const register = (pool: pg.Pool, name: string) =>
@@ -302,6 +318,8 @@ describe("an invented plant, exported and restored", () => {
     await register(target.app, OWN_READER);
     readers = await readersOf(target.app);
     await seedPlant(h);
+    const verifyProposals = await seedProposals(h, model);
+    await verifyProposals(h.appPool);
     // Export finds earned steps while the original sessions still exist.
     // Read them first so even the stored done field must match exactly.
     const { firstWeek } = services(h.appPool);
@@ -337,6 +355,8 @@ describe("an invented plant, exported and restored", () => {
     client.release(true);
     await disconnect(target.admin);
     assert.ok(result.ok, JSON.stringify(result));
+    await verifyProposals(target.app);
+    await disconnect(target.app);
   });
   after(async () => {
     await small;
@@ -781,6 +801,7 @@ describe("an invented plant, exported and restored", () => {
     // files, one of them undone, a file and its refresh, then a set that was
     // undone, a set and its refresh. Then the foundry's: stock, parts, two of
     // people, places and their refresh, one undone, then spares and their refresh.
+    // The kiln imports its second upload last.
     const states = before.map((plan) => plan?.state);
     assert.deepEqual(states, [
       "later",
@@ -798,6 +819,7 @@ describe("an invented plant, exported and restored", () => {
       "later",
       "undone",
       "later",
+      "ready",
       "ready",
     ]);
     assert.deepEqual(
