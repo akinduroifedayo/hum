@@ -65,6 +65,7 @@ export function usePmRead<T>(
   load: () => Promise<Result<T, { error: string }>>,
   onSignedOut: () => void,
   opening?: ReadAccess,
+  onRefused?: () => void,
 ) {
   const [saved, setSaved] = useState(new Map<string, SavedRead<T>>());
   const [failed, setFailed] = useState<{
@@ -83,15 +84,34 @@ export function usePmRead<T>(
     setAttempt((n) => n + 1);
   }, []);
 
+  const forget = useCallback(() => {
+    setSaved((was) => {
+      if (!was.has(key)) return was;
+      const next = new Map(was);
+      next.delete(key);
+      return next;
+    });
+  }, [key]);
+
+  // A refusal can arrive through the record while an older list read is
+  // pending. Keep that read's refusal, but never restore its saved rows.
+  const invalidations = useRef(0);
+  const invalidate = useCallback(() => {
+    invalidations.current++;
+    forget();
+  }, [forget]);
+
   useEffect(() => {
     void attempt;
     if (!enabled || !online) return;
+    const started = invalidations.current;
     let live = true;
     setBusy(true);
     void load().then((result) => {
       if (!live) return;
       setBusy(false);
       if (result.ok) {
+        if (started !== invalidations.current) return;
         setFailed(null);
         setSaved((was) =>
           new Map(was).set(key, {
@@ -105,19 +125,27 @@ export function usePmRead<T>(
       const error = result.error.error;
       const signedOut = SIGNED_OUT.includes(error);
       if (signedOut) onSignedOut();
-      if (REFUSED.includes(error) || (access && signedOut))
-        setSaved((was) => {
-          if (access) return new Map();
-          const next = new Map(was);
-          next.delete(key);
-          return next;
-        });
+      if (REFUSED.includes(error) || (access && signedOut)) {
+        if (access) setSaved(new Map());
+        else forget();
+        onRefused?.();
+      }
       setFailed({ key, error, access });
     });
     return () => {
       live = false;
     };
-  }, [access, attempt, enabled, key, load, online, onSignedOut]);
+  }, [
+    access,
+    attempt,
+    enabled,
+    forget,
+    key,
+    load,
+    online,
+    onRefused,
+    onSignedOut,
+  ]);
 
   const put = useCallback(
     (value: T) =>
@@ -133,6 +161,7 @@ export function usePmRead<T>(
       failed?.key === key && failed.access === access ? failed.error : null,
     busy: enabled && online && busy,
     reload,
+    invalidate,
     put,
   };
 }
@@ -258,27 +287,39 @@ export function usePms({
     [siteId, pmId],
   );
   const loadShare = useCallback(() => api.tolerance(siteId), [siteId]);
-  // Re-entering either list rechecks asset changes made outside the PM page.
-  const pmRows = usePmRead(
-    siteId,
-    enabled && onList,
-    online,
-    loadList,
-    onSignedOut,
-  );
+  // Both reads must still see access refusals while a record is open.
+  const pmRows = usePmRead(siteId, enabled, online, loadList, onSignedOut);
   const routes = usePmRead(siteId, enabled, online, loadRoutes, onSignedOut);
-  const { reload: reloadPms } = pmRows;
-  const { reload: reloadRoutes } = routes;
+  const { reload: reloadPms, invalidate: invalidatePms } = pmRows;
+  const { reload: reloadRoutes, invalidate: invalidateRoutes } = routes;
   const reloadList = useCallback(() => {
     reloadPms();
     reloadRoutes();
   }, [reloadPms, reloadRoutes]);
+
+  // Site changes, activation and reconnect already trigger both reads.
+  const awayFromList = useRef<string | null>(null);
+  useEffect(() => {
+    const reading = enabled && online;
+    const returning = reading && onList && awayFromList.current === siteId;
+    awayFromList.current = reading && !onList ? siteId : null;
+    if (returning) reloadList();
+  }, [enabled, online, onList, siteId, reloadList]);
+
+  // The record can report lost access before either list answers. Offline
+  // Back must not fall back to those copies if the requests are interrupted.
+  const invalidateList = useCallback(() => {
+    invalidatePms();
+    invalidateRoutes();
+  }, [invalidatePms, invalidateRoutes]);
   const answer = usePmRead<PmAnswer>(
     `${siteId}/${pmId}`,
     enabled && pmId !== "",
     online,
     loadDetail,
     onSignedOut,
+    undefined,
+    invalidateList,
   );
   const { detail, route } = useMemo(
     () => openedOf(answer.saved),
