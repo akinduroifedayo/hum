@@ -24,7 +24,7 @@ Preconditions: Ada, Priya and Mei online. Mei holds only Manager at D02.
 8. Under `More` for `Every breakdown`, `Show what it did` lists its newest records. `Remove` `Seal watch`: its pause leaves Ada's notifications, and the audit trail keeps every entry.
 9. As Priya, add a rule that starts from `Waiting for approval` and one from `Meter reading confirmed`, each telling `Technician`. Save work that an approval rule holds, then record an ordinary reading as Mei. Dana has one notification for each: the first opens the work order, the second the reading's asset.
 
-10. As Ada, add a webhook `Line board` at D02 with no events ([Webhooks](webhooks.md)). As Priya, add a rule from `Work order created`, then `Add an action` → `Call a webhook` and `Line board, on`. The preview says `Would have called Line board … Nothing was sent.` Switch it on and raise a breakdown. Its Activity reads `Call to Line board queued by rule “…”`, and Dana reads `Webhook call queued by rule “…”`. As Ada, pause `Line board` and raise another: `Line board wasn’t called: it is paused.` It stays so after `Line board` is on again.
+10. As Ada, add a webhook `Line board` at D02 with no events ([Webhooks](webhooks.md)). As Priya, add a rule from `Work order created`, then `Add action` → `Call a webhook` and `Line board, on`. The preview says `Would have called Line board … Nothing was sent.` Switch it on and raise a breakdown. Its Activity reads `Call to Line board queued by rule “…”`, and Dana reads `Webhook call queued by rule “…”`. As Ada, pause `Line board` and raise another: `Line board wasn’t called: it is paused.` It stays so after `Line board` is on again.
 
 ## Every state, ready to look at
 
