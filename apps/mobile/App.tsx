@@ -51,6 +51,7 @@ import {
   sendPendingSignOut,
 } from "./src/auth/storage";
 import { CheckingSignIn } from "./src/auth/ui";
+import { phoneFirstWeek } from "./src/first-week/storage.ts";
 import { phoneCompliance } from "./src/pm-compliance/storage.ts";
 import { clearPushAccess, endPush } from "./src/push/phone";
 import { SignedIn } from "./src/SignedIn";
@@ -181,6 +182,7 @@ export function App() {
       phonePeople.clear(lost.server, lost.personId);
       phoneCompliance.clear(lost.server, lost.personId);
       phoneWeekPms.clear(lost.server, lost.personId);
+      phoneFirstWeek.forgetList(lost.server, lost.personId);
       phoneApprovals.clear(lost.server, lost.personId);
       const waiting = () =>
         currentOwner.current === lost && lost.retirement === "active";
@@ -337,6 +339,7 @@ export function App() {
     leaving.retirement = "settled";
     if (currentOwner.current !== leaving) return;
     phoneWeekPms.clear(server, personId);
+    phoneFirstWeek.forgetList(server, personId);
     phoneApprovals.clear(server, personId);
     dispatch({ type: "signed-out" });
     sendPendingSignOut(authApi);
@@ -363,9 +366,15 @@ export function App() {
             state={state}
             deviceId={deviceId}
             dispatch={dispatch}
-            onSignedIn={(server, answer, siteCode) =>
-              signedIn(server, answer, "setup", siteCode)
-            }
+            onSignedIn={(server, answer, siteCode) => {
+              const { person, sites } = answer.session;
+              const first = sites.find(({ code }) => code === siteCode);
+              // First run makes this person's first week at that site.
+              phoneFirstWeek
+                .open(server, person.id)
+                .saveKnown(first?.id ?? null);
+              return signedIn(server, answer, "setup", siteCode);
+            }}
           />
         );
       case "sign-in":
