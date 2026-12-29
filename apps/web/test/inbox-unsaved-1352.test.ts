@@ -47,16 +47,61 @@ const { RecordProposals } = await import(
 );
 const { TriagePage } = await import("../src/requests/TriagePage.tsx");
 
-const { staleProposalToast } = await import("../src/shell/Toast.tsx");
+const { staleProposalToast, proposalFeedback, toastFor } = await import(
+  "../src/shell/Toast.tsx"
+);
 
 it("clears only the delayed warning for the saved or undone proposal (#1525)", () => {
   const other = { id: 1, text: "Same words", access: "here" };
-  const late = staleProposalToast(other, "here", "a", other.text);
+  const late = staleProposalToast(other, "here", "a", other.text, 2);
   assert.ok(late);
-  assert.equal(staleProposalToast(late, "here", "b", null), late);
-  assert.equal(staleProposalToast(late, "away", "a", null), late);
-  assert.equal(staleProposalToast(other, "here", "a", null), other);
-  assert.equal(staleProposalToast(late, "here", "a", null), null);
+  assert.equal(toastFor(late, "another account"), null);
+  assert.equal(staleProposalToast(late, "here", "b", null, 3), late);
+  assert.equal(staleProposalToast(late, "away", "a", null, 3), late);
+  assert.equal(staleProposalToast(other, "here", "a", null, 3), other);
+  assert.equal(staleProposalToast(late, "here", "a", null, 1), late);
+  assert.equal(staleProposalToast(late, "here", "a", "older", 1), late);
+  assert.equal(staleProposalToast(late, "here", "a", null, 3), null);
+});
+
+describe("a decision answered after leaving and reopening a proposal (#1525)", () => {
+  for (const undo of [false, true])
+    it(`drops the old refusal after a newer success${undo ? " and Undo" : ""}`, () => {
+      const notices: unknown[] = [];
+      const start = proposalFeedback((...notice) => notices.push(notice));
+      const release = start("a");
+      start("a")(true);
+      if (undo) start("a")(true);
+      const before = notices.length;
+      assert.equal(before, undo ? 2 : 1);
+      release(false, "old refusal");
+      assert.equal(notices.length, before);
+    });
+
+  it("keeps an unanswered refusal across a failed retry, another proposal or another visit", () => {
+    const notices: string[] = [];
+    const start = proposalFeedback((_id, text) => {
+      if (text) notices.push(text);
+    });
+    const release = start("a");
+    start("b")(true);
+    start("a")(false);
+    proposalFeedback(noop)("a")(true);
+    release(false, "still waiting");
+    assert.deepEqual(notices, ["still waiting"]);
+  });
+
+  it("an earlier success cannot silence a later send", () => {
+    const notices: string[] = [];
+    const start = proposalFeedback((_id, text) => {
+      if (text) notices.push(text);
+    });
+    const earlier = start("a");
+    const later = start("a");
+    earlier(true);
+    later(false, "new refusal");
+    assert.deepEqual(notices, ["new refusal"]);
+  });
 });
 
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";

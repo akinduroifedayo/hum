@@ -128,7 +128,7 @@ export function AgentProposalsInbox({
   online,
   segments,
   notify,
-  notifyStale = (_id, text) => {
+  notifyStale = () => (_saved, text) => {
     if (text) notify(text);
   },
   onOpenRecord,
@@ -414,6 +414,7 @@ export function AgentProposalsInbox({
     if (busy || !online) return "unsaved";
     setBusy(true);
     setUnsaved(null);
+    const finish = notifyStale(shown.id);
     const result =
       decision.kind === "confirm"
         ? await api.confirm(shown.id, confirmBody(shown, decision.pick))
@@ -421,10 +422,11 @@ export function AgentProposalsInbox({
     setBusy(false);
     if (!result.ok) {
       const stale = staleCommentDecision(shown, result.error, decision.kind);
+      const visible = openId.current === shown.id;
+      const warning = stale ? lateLine(shown, result.error) : undefined;
+      finish(false, visible ? undefined : warning);
       if (stale) {
-        const text = lateLine(shown, result.error);
-        if (openId.current === shown.id) setUnsaved({ id: shown.id, text });
-        else notifyStale(shown.id, text);
+        if (visible && warning) setUnsaved({ id: shown.id, text: warning });
         // A newer read may already have overtaken the refusal.
         if (here.current) {
           if (openId.current === shown.id) {
@@ -451,7 +453,7 @@ export function AgentProposalsInbox({
       if (!stale) loadDetail(shown.id, true);
       return "look";
     }
-    notifyStale(shown.id, null);
+    finish(true);
     const made = madeRecord(result.value);
     const text = decisionToast(shown, decision, made ?? undefined);
     leave(shown.id);
@@ -471,10 +473,11 @@ export function AgentProposalsInbox({
     const u = undoing.take();
     if (!u || busy) return;
     setBusy(true);
+    const finish = notifyStale(u.id);
     const result = await api.undo(u.id);
+    finish(result.ok);
     setBusy(false);
     if (result.ok) {
-      notifyStale(u.id, null);
       setGone((was) => new Set([...was].filter((id) => id !== u.id)));
       setSelected(u.id);
       if (compact) setPushed(true);

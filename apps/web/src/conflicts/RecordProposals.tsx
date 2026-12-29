@@ -59,7 +59,7 @@ export function RecordProposals({
   options,
   orders,
   notify,
-  notifyStale = (_id, text) => {
+  notifyStale = () => (_saved, text) => {
     if (text) notify(text);
   },
   onChanged,
@@ -215,6 +215,7 @@ export function RecordProposals({
     setBusy(true);
     setUnsaved(null);
     const say = (text: string) => setUnsaved({ id: view.id, text });
+    const finish = notifyStale(view.id);
     const result =
       decision.kind === "confirm"
         ? await api.confirm(view.id, confirmBody(view, decision.pick))
@@ -222,11 +223,12 @@ export function RecordProposals({
     setBusy(false);
     if (!result.ok) {
       const stale = staleCommentDecision(view, result.error, decision.kind);
+      const visible =
+        here.current && shown.current.some((p) => p.id === view.id);
+      const warning = stale ? lateLine(view, result.error) : undefined;
+      finish(false, visible ? undefined : warning);
       if (stale) {
-        const text = lateLine(view, result.error);
-        if (here.current && shown.current.some((p) => p.id === view.id))
-          setUnsaved({ id: view.id, text });
-        else notifyStale(view.id, text);
+        if (visible && warning) setUnsaved({ id: view.id, text: warning });
         if (here.current) {
           put(stale, view);
           reload();
@@ -245,7 +247,7 @@ export function RecordProposals({
     }
     put(result.value.proposal);
     onCountsChanged?.();
-    notifyStale(view.id, null);
+    finish(true);
     const made = madeRecord(result.value);
     const text = decisionToast(view, decision, made ?? undefined);
     if (decision.kind === "confirm" && makesRecord(view) && made) {
@@ -269,10 +271,11 @@ export function RecordProposals({
     const u = undoing.take();
     if (!u || busy) return;
     setBusy(true);
+    const finish = notifyStale(u.id);
     const result = await api.undo(u.id);
+    finish(result.ok);
     setBusy(false);
     if (result.ok) {
-      notifyStale(u.id, null);
       put(result.value.proposal);
       onCountsChanged?.();
     } else {

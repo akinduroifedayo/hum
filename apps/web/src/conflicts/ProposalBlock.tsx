@@ -36,6 +36,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -113,6 +114,34 @@ const SOURCE_ICONS: Record<AgentProposalSource["kind"], IconId> = {
   document: "doc",
   request: "flag",
 };
+
+/** Reveal the warning and the buttons together. The pushed Inbox header
+ * covers part of the scroller. The work order header sits outside it. */
+function revealRetry(actions: HTMLElement) {
+  const pane = actions.closest(".inbox-sheet, .wo-body");
+  const warning = actions.parentElement?.querySelector(".inbox-problem");
+  const buttons = actions.querySelectorAll("button");
+  const last = buttons[buttons.length - 1];
+  if (!pane || !warning || !last) return;
+  const bounds = pane.getBoundingClientRect();
+  const header = pane.querySelector(".inbox-pushed-head");
+  const top = header?.getBoundingClientRect().bottom ?? bounds.top;
+  let start = warning.getBoundingClientRect().top;
+  // The focus outline and its offset each take two pixels.
+  let end = last.getBoundingClientRect().bottom + 4;
+  if (end - start > bounds.bottom - top) {
+    // On a shorter screen prioritize the focused retry and its warning.
+    const retry = (
+      actions.querySelector(":focus") ??
+      buttons[0] ??
+      last
+    ).getBoundingClientRect();
+    end = retry.bottom + 4;
+    if (end - start > bounds.bottom - top) start = retry.top - 4;
+  }
+  if (start < top || end > bounds.bottom)
+    pane.scrollTop += (start + end - top - bounds.bottom) / 2;
+}
 
 /**
  * One outside agent's proposal (DESIGN.md #554, *The proposal block*), the
@@ -242,11 +271,15 @@ export function ProposalBlock({
   // it, which says who decided or who can, takes the form's place and focus.
   const over = mode.kind !== "decide" && mode.kind !== "offline";
   const commentProblem = view.comment && problem;
-  // The inline warning can push the action (and its focus ring) below the fold.
   const actions = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (commentProblem && !rejecting)
-      actions.current?.scrollIntoView({ block: "center" });
+  const revealed = useRef(false);
+  useLayoutEffect(() => {
+    if (!commentProblem) revealed.current = false;
+    // Wait for Reject to close, but don't scroll again on a later Cancel.
+    else if (!rejecting && !revealed.current && actions.current) {
+      revealed.current = true;
+      revealRetry(actions.current);
+    }
   }, [commentProblem, rejecting]);
   const lineRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {

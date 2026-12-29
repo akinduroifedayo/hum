@@ -321,6 +321,7 @@ import { Rail } from "./Rail.tsx";
 import { EmptyView } from "./States.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 import {
+  proposalFeedback,
   staleProposalToast,
   Toast,
   type ToastAction,
@@ -3156,12 +3157,19 @@ export function Shell({
 
   // A late refusal names a record. Keep it in the visit that sent the choice,
   // without displacing another viewer's toast.
-  const currentVisit = useRef(visitKey);
-  currentVisit.current = visitKey;
-  const notifyStaleProposal = (id: string, text: string | null) => {
-    if (currentVisit.current !== visitKey) return;
-    setToast((current) => staleProposalToast(current, visitKey, id, text));
-  };
+  const proposalVisit = useMemo(() => ({ access: visitKey }), [visitKey]);
+  const currentVisit = useRef(proposalVisit);
+  currentVisit.current = proposalVisit;
+  const notifyStaleProposal = useMemo(
+    () =>
+      proposalFeedback((id, text, order) => {
+        if (currentVisit.current !== proposalVisit) return;
+        setToast((current) =>
+          staleProposalToast(current, proposalVisit.access, id, text, order),
+        );
+      }),
+    [proposalVisit],
+  );
   const proposalsApi = mayReadProposals(session)
     ? workOrders?.proposals
     : undefined;

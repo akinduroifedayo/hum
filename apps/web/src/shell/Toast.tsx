@@ -17,6 +17,7 @@ export interface ToastMessage {
   access?: string;
   /** Only a late refusal for this proposal can be retired by its retry. */
   staleProposal?: string;
+  proposalOrder?: number;
   /** Something finished (first run's set-up toast): shows the check. */
   done?: boolean;
   /** A cobalt action; the dismiss becomes `×`. */
@@ -33,18 +34,54 @@ export function toastFor(
     : null;
 }
 
-/** A null answer retires only this proposal's late warning, even when two
- * proposals on the same record have identical words. */
-export type NotifyStaleProposal = (id: string, text: string | null) => void;
+/** Start before sending. A decision can outlive its page, so both pages
+ * share the pending sends for this visit. Only a successful later decision
+ * or Undo supersedes a refusal. */
+export type NotifyStaleProposal = (
+  id: string,
+) => (saved: boolean, late?: string) => void;
+
+export function proposalFeedback(
+  notify: (id: string, text: string | null, order: number) => void,
+): NotifyStaleProposal {
+  let order = 0;
+  const pending = new Set<{ id: string; order: number }>();
+  return (id) => {
+    const send = { id, order: ++order };
+    pending.add(send);
+    return (saved, late) => {
+      if (!pending.delete(send)) return;
+      if (saved) {
+        for (const earlier of pending)
+          if (earlier.id === id && earlier.order < send.order)
+            pending.delete(earlier);
+        notify(id, null, send.order);
+      } else if (late) notify(id, late, send.order);
+    };
+  };
+}
 
 export function staleProposalToast(
   current: ToastMessage | null,
   access: string,
   staleProposal: string,
   text: string | null,
+  proposalOrder: number,
 ): ToastMessage | null {
+  if (
+    current?.access === access &&
+    current.staleProposal === staleProposal &&
+    (current.proposalOrder ?? 0) > proposalOrder
+  )
+    return current;
   if (text !== null)
-    return { id: (current?.id ?? 0) + 1, text, access, staleProposal };
+    return {
+      id: (current?.id ?? 0) + 1,
+      text,
+      access,
+      staleProposal,
+      proposalOrder,
+    };
   return current?.access === access && current.staleProposal === staleProposal
     ? null
     : current;
