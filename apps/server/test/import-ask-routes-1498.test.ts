@@ -10,6 +10,7 @@ import {
   type ImportSelection,
   type ImportUpload,
   parseImportAsk,
+  saidToSend,
 } from "@hum/session";
 import { csv, NO_DISCLOSURE, startImportAi } from "./import-ai-harness.ts";
 
@@ -186,6 +187,41 @@ describe("Ask Hum's import routes (#1498)", () => {
     );
     assert.equal(t.requests.length, 2);
     for (const request of t.requests) assert.doesNotMatch(request, WORDS);
+  });
+
+  it("leaves an old page its import by hand, and asks with the same packet beside it (#1495)", async () => {
+    const files = [places, machines];
+    const proposals = (sends?: unknown) =>
+      t.call("POST", `/api/sites/${site}/imports/proposals`, {
+        id: randomUUID(),
+        disclosure,
+        ...(sends !== undefined && { sends }),
+        files: files.map(([upload]) => ({
+          ...upload,
+          sources: [{ sheet: null, header_row: 1 }],
+        })),
+      });
+    const disclosure = await t.told(site);
+    const now = saidToSend("import_matching");
+    for (const old of [undefined, now.slice(1)]) {
+      const { status, body } = await proposals(old);
+      assert.equal(status, 200);
+      assert.deepEqual([body.outcome, body.why], ["by_hand", "changed"]);
+    }
+    assert.equal(t.requests.length, 0, "the old page's files go nowhere");
+    // What a page of today sends for matching isn't part of Ask Hum's request.
+    const request = await requestOf(files, "What will come in?");
+    assert.equal((await post({ ...request, sends: now })).status, 400);
+    assert.equal(t.requests.length, 0);
+    assert.equal((await post(request)).status, 200);
+    const report = await run(files);
+    assert.equal(report.outcomes.length, 4);
+    assert.equal(t.requests.length, 1, "an import by hand sends nothing");
+    assert.equal((await summarise(report.id)).status, 200);
+    const [asked, summed] = t.requests.map((text) => JSON.parse(text));
+    assert.equal(t.requests.length, 2);
+    assert.deepEqual(asked.data.sources, summed.data.sources);
+    for (const text of t.requests) assert.doesNotMatch(text, WORDS);
   });
 
   it("sends the same bytes when no cell of the files may leave Hum", async () => {
