@@ -38,6 +38,12 @@ after(() => {
 
 const fail = (error: object) =>
   ({ ok: false, error: { status: 409, ...error } }) as never;
+const NO_PAST_WORK = {
+  currency: "USD",
+  excludes_labour: true,
+  asset_type: null,
+  fixes: [],
+};
 const good = <T>(value: T) => ({ ok: true, value }) as never;
 /** An answer the test gives when it chooses. */
 function later<T>() {
@@ -67,6 +73,9 @@ function inbox(over: Partial<ApprovalsApi> = {}, props: Props = {}) {
         }),
       ),
     reassign: async () => good({ version: 2, approver: SAM }),
+    pastWork: async () => good(NO_PAST_WORK),
+    brief: async () => fail({ error: "no_connection" }),
+    writeBrief: async () => fail({ error: "no_connection" }),
     ...over,
   };
   const count =
@@ -1050,6 +1059,7 @@ describe("the heading outline", () => {
       "2 Why it’s needed",
       "2 Why you’re asked",
       "2 Before it can start",
+      "2 Similar past fixes",
     ]);
   });
 
@@ -1058,6 +1068,7 @@ describe("the heading outline", () => {
       "1 Approvals",
       "2 Job a1",
       "3 Why it’s needed",
+      "3 Similar past fixes",
       "3 Why you’re asked",
       "3 Before it can start",
     ]);
