@@ -36,6 +36,8 @@ const EMPTY = [
   "mail_queue",
   "push_device",
   "push_wake",
+  // A request for import proposals while it is being asked (#1486).
+  ...("import_proposal_set" in EXPORT_RECORDS ? ["import_proposal_claim"] : []),
 ];
 /** Which parts of Hum read events: the receiving install keeps its own. */
 const READERS = "hum_event_reader";

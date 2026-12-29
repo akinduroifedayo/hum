@@ -2,12 +2,15 @@ import type { SyncHarness } from "../sync-harness.ts";
 import { seedAccess } from "./access.ts";
 import { seedEquipment } from "./equipment.ts";
 import { seedFiles } from "./files.ts";
+import { HAS_OLD_WORK, HAS_UPKEEP } from "./guided.ts";
 import { seedImports } from "./imports.ts";
 import { seedInventory } from "./inventory.ts";
 import { openMill, seedNotices } from "./notices.ts";
+import { seedOldWork } from "./old-work.ts";
 import { seedPrograms } from "./programs.ts";
 import { seedReports } from "./reports.ts";
 import { seedRestoredBefore, seedSince } from "./since.ts";
+import { seedUpkeep } from "./upkeep.ts";
 import { seedWork } from "./work.ts";
 
 /**
@@ -30,6 +33,8 @@ export async function seedPlant(h: SyncHarness): Promise<void> {
   await seedWork(h);
   await seedRestoredBefore(h);
   await seedSince(h);
+  if (HAS_UPKEEP) await seedUpkeep(h);
+  if (HAS_OLD_WORK) await seedOldWork(h);
   await seedAccess(h);
   await seedPrograms(h);
   await seedNotices(h, mill);

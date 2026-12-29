@@ -42,6 +42,8 @@ import {
   inCopy,
   problemsAfter,
 } from "./restore-proof/faults.ts";
+import { HAS_OLD_WORK, HAS_UPKEEP } from "./restore-proof/guided.ts";
+import { WALK_UNDO } from "./restore-proof/old-work.ts";
 import { seedPlant } from "./restore-proof/plant.ts";
 import { ATTACHED, ATTACHED_LATER, FOUNDRY } from "./restore-proof/since.ts";
 import {
@@ -52,6 +54,7 @@ import {
   storedStates,
 } from "./restore-proof/states.ts";
 import { PENDING_TYPES, UNSTORED } from "./restore-proof/unstored.ts";
+import { SHED_UNDO } from "./restore-proof/upkeep.ts";
 import { services, startSyncHarness } from "./sync-harness.ts";
 
 const PASSWORD = "Glintmill red pin 2026!";
@@ -693,7 +696,8 @@ describe("an invented plant, exported and restored", () => {
     // Only the newest one still in Hum can be undone. In order: two single
     // files, one of them undone, a file and its refresh, then a set that was
     // undone, a set and its refresh. Then the foundry's: stock, parts, two of
-    // people, places and their refresh, and one more that was undone.
+    // people, places and their refresh, and one more that was undone. Last,
+    // the shed's and the rope walk's, where Hum has their kinds of import.
     const states = before.map((plan) => plan?.state);
     assert.deepEqual(states, [
       "later",
@@ -710,6 +714,8 @@ describe("an invented plant, exported and restored", () => {
       "later",
       "ready",
       "undone",
+      ...(HAS_UPKEEP ? SHED_UNDO : []),
+      ...(HAS_OLD_WORK ? WALK_UNDO : []),
     ]);
     assert.deepEqual(
       restored.map((plan) => [

@@ -36,6 +36,21 @@ const ELSEWHERE = [
   "import_batch_kept.reason=invited",
 ];
 
+/**
+ * What only the shed and the rope walk import, where Hum has it. The whole
+ * plant is held to these, and restore-proof-import-candidates.test.ts to more.
+ */
+const CANDIDATES = [
+  "import_batch.kind=meter",
+  "import_batch.kind=pm",
+  "import_batch.kind=work_order",
+  "import_batch_row.kind=meter",
+  "import_batch_row.kind=pm",
+  "import_batch_row.kind=work_order",
+  "import_batch_refresh.kind=work_order",
+  "import_batch_kept.reason=cancelled",
+];
+
 /** What a copy of the restored install is given, and the lines that say so. */
 const FAULTS: [name: string, sql: string, problems: string[]][] = [
   [
@@ -138,15 +153,19 @@ describe("an invented plant's imports, exported and restored", () => {
       table.startsWith("import_batch"),
     );
     const wanted = statesOf(lists);
+    const elsewhere = [
+      ...ELSEWHERE,
+      ...CANDIDATES.filter((state) => wanted.includes(state)),
+    ];
     for (const held of await both((pool) => storedStates(pool, lists))) {
-      assert.deepEqual(listProblems(wanted, held.keys(), ELSEWHERE), []);
+      assert.deepEqual(listProblems(wanted, held.keys(), elsewhere), []);
       for (const lost of ["left_out", "skipped"]) {
         const state = `import_batch_row.result=${lost}`;
         assert.deepEqual(
           listProblems(
             wanted,
             [...held.keys()].filter((name) => name !== state),
-            ELSEWHERE,
+            elsewhere,
           ),
           [`${state}: the plant stores none, and no list says why`],
         );

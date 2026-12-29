@@ -17,7 +17,7 @@ const DAY_MS = 86_400_000;
 export const LAST_DAY = 60;
 
 /** Hum's sweeps walk every site. This pool offers them one site's PMs, so another data set's PMs stay as they were. */
-function onlySite(pool: pg.Pool, site: string): pg.Pool {
+export function onlySite(pool: pg.Pool, site: string): pg.Pool {
   const query = async (text: string, values?: unknown[]) => {
     const result = await pool.query(text, values);
     return {

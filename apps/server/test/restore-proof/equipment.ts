@@ -652,7 +652,7 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
   }
 }
 
-/** The safety documents that PM work orders carry, each a copy the PM sweep issued from an approved original. */
+/** The safety documents that the equipment's PM work orders carry, each a copy the PM sweep issued from an approved original. */
 export async function carriedSafety(pool: pg.Pool) {
   const { rows } = await pool.query<{
     work_order_id: string;
@@ -671,7 +671,7 @@ export async function carriedSafety(pool: pg.Pool) {
      JOIN document d ON d.id = c.document_id AND d.safety
      JOIN work_order w ON w.id = d.work_order_id
      JOIN pm p ON p.id = w.pm_id
-     WHERE c.created_by = 'system:pm' ORDER BY c.id`,
+     WHERE c.created_by = 'system:pm' AND p.title LIKE 'EQ %' ORDER BY c.id`,
   );
   return rows;
 }
