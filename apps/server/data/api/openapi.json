@@ -45480,7 +45480,7 @@
     "x-hum-status": 401
    },
    "429": {
-    "description": "`too_many_requests`: Slow down. Try again in 12 seconds.",
+    "description": "`too_many_requests`: retry_after in the body and the Retry-After header both give the seconds to wait. Example message: Slow down. Try again in 12 seconds.",
     "content": {
      "application/json": {
       "schema": {
@@ -71309,7 +71309,7 @@
   },
   {
    "code": "too_many_requests",
-   "message": "Slow down. Try again in 12 seconds."
+   "message": "retry_after in the body and the Retry-After header both give the seconds to wait. Example message: Slow down. Try again in 12 seconds."
   },
   {
    "code": "person_only",
