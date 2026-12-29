@@ -581,7 +581,9 @@ export function sentHeadings(set: ProposalSet | null) {
     const name = set.asked.files[index]?.file_name;
     if (!name) return [];
     return answer.sheets.flatMap(({ id, sheet, columns }) => {
-      const headings = columns.filter((c) => c.proposal).map((c) => c.heading);
+      const headings = columns
+        .filter((c) => c.proposal && !c.localOnly)
+        .map((c) => c.heading);
       const file = sheet === null ? name : `${name} › ${sheet}`;
       return headings.length ? [{ id, file, headings }] : [];
     });

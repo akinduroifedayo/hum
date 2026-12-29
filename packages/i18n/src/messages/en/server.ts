@@ -3,6 +3,10 @@ import type { Catalog } from "../../index.ts";
 // English words for the server surface, keyed "server.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const server = {
+  "server.import.pmSchedule":
+    "Hum found a title, an asset and a schedule in these rows. Imported PMs stay switched off.",
+  "server.import.pmColumn":
+    "Hum matched this heading to the PM schedule in the file.",
   "server.audit-columns.work_order.estimatedCost": "Estimated cost",
   "server.statusMove.checklist_not_signed":
     "The checklist isn’t signed off yet.",

@@ -49,6 +49,20 @@ export type ImportFieldWord = {
   [K in ImportAiKind]: `${K}.${(typeof importFields)[K][number]}`;
 }[ImportAiKind];
 
+/** Local review only. These words are never part of the provider vocabulary. */
+export const pmScheduleWords = [
+  "pm.title",
+  "pm.asset",
+  "pm.mode",
+  "pm.interval_days",
+  "pm.first_due",
+  "pm.last_done_on",
+  "pm.meter",
+  "pm.meter_interval",
+  "pm.last_done_reading",
+] as const satisfies readonly `pm.${(typeof importFields.pm)[number]}`[];
+export type PmScheduleWord = (typeof pmScheduleWords)[number];
+
 /**
  * The fields whose words the AI may match to Hum's own, for a column a person
  * mapped to one. Each is a field `takesMatches` allows.
@@ -133,8 +147,9 @@ export interface ImportProposalColumn {
   index: number;
   id: string;
   heading: string;
-  /** Null when Hum didn't ask about it. */
-  proposal: ImportProposalOf<ImportFieldWord> | null;
+  proposal: ImportProposalOf<ImportFieldWord | PmScheduleWord> | null;
+  /** Hum proposed this field locally and didn't dispatch the heading. */
+  localOnly?: true;
   /** What its words mean, for each field a person may map it to. */
   values: ImportProposedValue[];
   /** Why Hum kept it from the AI. A person maps it. */
@@ -155,7 +170,7 @@ export interface ImportProposalSheet {
   problem: ImportFileProblem["problem"] | null;
   confirmed: ImportAiKind[];
   /** Null when Hum didn't ask, or the person had confirmed the kinds. */
-  kinds: ImportProposalOf<ImportAiKind> | null;
+  kinds: ImportProposalOf<ImportAiKind | "pm"> | null;
   split: ImportProposedSplit | null;
   /** For the assets of the sheet. */
   parents: ImportProposedParents | null;
@@ -355,7 +370,11 @@ function sheetOf(value: unknown): ImportProposedSheet {
       sheet.state,
       "sheet.state",
     ),
-    kinds: proposalOf(sheet.kinds, importAiKinds, "sheet.kinds"),
+    kinds: proposalOf(
+      sheet.kinds,
+      [...importAiKinds, "pm"] as const,
+      "sheet.kinds",
+    ),
     split: splitOf(sheet.split),
     parents: parentsOf(sheet.parents),
     columns: list(sheet.columns, "sheet.columns").map((v) => {
@@ -364,7 +383,12 @@ function sheetOf(value: unknown): ImportProposedSheet {
         index: amount(column.index, "column.index"),
         id: str(column.id, "column.id"),
         heading: str(column.heading, "column.heading"),
-        proposal: proposalOf(column.proposal, fieldWords, "column.proposal"),
+        proposal: proposalOf(
+          column.proposal,
+          [...fieldWords, ...pmScheduleWords],
+          "column.proposal",
+        ),
+        ...(column.localOnly === true && { localOnly: true as const }),
         values: valuesOf(column.values),
         manual:
           column.manual === null

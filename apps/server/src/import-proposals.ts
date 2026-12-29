@@ -45,6 +45,7 @@ import {
   visibleProposals,
 } from "./import-decisions.ts";
 import { savedMatches } from "./import-matches.ts";
+import { scheduleColumns } from "./import-pm-proposals.ts";
 import { type ReadSet, readUpload } from "./import-sources.ts";
 
 /** Longer than a request can take, so only a stopped server's claim is taken over. */
@@ -216,11 +217,16 @@ const toStored = (
       const table = files[file]?.sources[sheet.position];
       const columns = sheet.columns.filter(({ decision }) => decision);
       if (!table || columns.length === 0) return [];
+      const schedule =
+        !sheet.confirmed.length &&
+        !sheet.split &&
+        scheduleColumns(table, sheet);
       return [
         {
           id: sheet.id,
           header_row: table.header_row,
           rows: table.rows.length,
+          ...(schedule && { schedule }),
           kinds:
             sheet.confirmed.length === 0 && sheet.kind?.group === "needs_a_look"
               ? {
@@ -322,6 +328,9 @@ const toFiles = (
                 id,
                 heading,
                 proposal: seen?.columns[index]?.proposal ?? null,
+                ...(seen?.columns[index]?.localOnly && {
+                  localOnly: true as const,
+                }),
                 values: (seen?.columns[index]?.values ?? []).map(
                   ({ field, from, to, reason }) => ({
                     group: "needs_a_look",

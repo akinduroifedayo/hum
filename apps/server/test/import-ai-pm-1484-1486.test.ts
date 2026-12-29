@@ -189,6 +189,315 @@ describe("meters and PMs beside import proposals (#1484, #1486)", () => {
     });
   });
 
+  it("offers local PM drafts on calendar and meter rows without sending their details", async () => {
+    const plans = csv(
+      "plans.csv",
+      "PM Title,Asset,Interval days,First due,Meter,Meter interval,Last done reading,Mode,Steps,Description,Attachments\r\n" +
+        'Seal service,Quartz,14,2027-06-20,,,,fixed,"' +
+        STEPS +
+        '",Hidden notes,private.pdf\r\n' +
+        "Bearing service,Quartz,,,Runtime,250,100,floating,,,\r\n",
+    );
+    t.reply({
+      proposals: [proposal("f1s1", "pm"), proposal("f1s1c9", "pm.steps")],
+    });
+    const machines = csv(
+      "machines.csv",
+      "Asset,Location,Meter,Kind,Unit,Reading\r\nQuartz,Bay 2,Runtime,hours,hr,120\r\n",
+    );
+    const files = [
+      await asked(plans),
+      await asked(machines, { skip: "by_hand" }),
+    ];
+    const id = randomUUID();
+    const { body } = await t.ask(site, files, id);
+    const [sheet] = body.files[0].sheets as ImportProposalSheet[];
+    assert.ok(sheet);
+    assert.equal(sheet.kinds?.group, "needs_a_look", JSON.stringify(sheet));
+    assert.deepEqual(sheet.kinds.values, ["pm"]);
+    const fields = sheet.columns.map(({ proposal }) =>
+      proposal?.group === "needs_a_look" ? proposal.values[0] : null,
+    );
+    assert.deepEqual(fields, [
+      "pm.title",
+      "pm.asset",
+      "pm.interval_days",
+      "pm.first_due",
+      "pm.meter",
+      "pm.meter_interval",
+      "pm.last_done_reading",
+      "pm.mode",
+      null,
+      null,
+      null,
+    ]);
+    assert.equal(sheet.columns[8]?.manual, "procedure");
+    assert.deepEqual(
+      sheet.columns
+        .filter((c) => c.proposal && !c.localOnly)
+        .map((c) => c.heading),
+      ["PM Title", "Asset", "Meter", "Description"],
+    );
+    assert.deepEqual((await t.ask(site, files, id)).body, body);
+    assert.equal(t.requests.length, 1);
+    assert.doesNotMatch(
+      t.requests.join(),
+      /Quartz|Seal service|Bearing service|Runtime|2027-06|isolate|Hidden notes|private.pdf|interval days|last done reading/i,
+    );
+    assert.doesNotMatch(
+      JSON.stringify(await stored(id)),
+      /Quartz|Seal service|Bearing service|Runtime|2027-06|isolate|Hidden notes|private.pdf/i,
+    );
+    const records = async () =>
+      (
+        await t.h.pool.query(
+          `SELECT p.title,a.name AS asset,p.interval_days,p.start_on::text,p.mode,
+        m.name AS meter,p.meter_interval::float8,p.start_reading::float8,p.switched_off,
+        (SELECT array_agg(state) FROM hum_pm_import_procedures(p.id)) AS states
+        FROM pm p JOIN asset a ON p.asset_id=a.id LEFT JOIN meter m ON p.meter_id=m.id
+        WHERE p.site_id=$1 AND p.deleted_at IS NULL ORDER BY title`,
+          [site],
+        )
+      ).rows;
+    assert.deepEqual(await records(), []);
+
+    const columns = fields.map(
+      (word) => word?.slice(3) ?? null,
+    ) as ImportMapping["columns"];
+    columns[8] = "steps";
+    const report = await send(
+      [
+        {
+          ...machines,
+          sources: [
+            source([
+              {
+                kind: "asset",
+                columns: ["name", "location", null, null, null, null],
+                identify: null,
+              },
+              {
+                kind: "meter",
+                columns: [
+                  "asset",
+                  null,
+                  "name",
+                  "meter_kind",
+                  "unit",
+                  "latest_reading",
+                ],
+                identify: null,
+              },
+            ]),
+          ],
+        },
+        {
+          ...plans,
+          sources: [source([{ kind: "pm", columns, identify: null }])],
+        },
+      ],
+      { proposals: id, proposal_files: ["f2", "f1"] },
+    );
+    assert.equal(report.counts.new, 4, JSON.stringify(report.outcomes));
+    assert.deepEqual(await records(), [
+      {
+        title: "Bearing service",
+        asset: "Quartz",
+        interval_days: null,
+        start_on: null,
+        mode: "floating",
+        meter: "Runtime",
+        meter_interval: 250,
+        start_reading: 100,
+        switched_off: true,
+        states: null,
+      },
+      {
+        title: "Seal service",
+        asset: "Quartz",
+        interval_days: 14,
+        start_on: "2027-06-06",
+        mode: "fixed",
+        meter: null,
+        meter_interval: null,
+        start_reading: null,
+        switched_off: true,
+        states: ["unapproved"],
+      },
+    ]);
+    const decided = await t.h.pool.query(
+      "SELECT decision,row_count FROM import_proposal_decision WHERE batch_id=$1",
+      [report.id],
+    );
+    assert.deepEqual(
+      decided.rows,
+      Array(9).fill({ decision: "accepted", row_count: 2 }),
+    );
+    const path = `/api/sites/${site}/imports/${report.id}/undo`;
+    const undo = await t.call("GET", path);
+    assert.equal(undo.body.state, "ready");
+    assert.equal(
+      (await t.call("POST", path, { digest: undo.body.digest })).status,
+      200,
+    );
+    assert.deepEqual(await records(), []);
+    assert.deepEqual((await t.ask(site, files, id)).body, body);
+    assert.equal(t.requests.length, 1);
+  });
+
+  it("uses only verified value proposals for frequency and mode, still for separate review", async () => {
+    const plans = csv(
+      "weekly.csv",
+      "Title,Asset,Frequency,Recurrence Type\r\nService,Quartz,Weekly,Calendar\r\n",
+    );
+    const files = [await asked(plans)];
+    t.reply({
+      proposals: [
+        proposal("f1s1c3v1", "days:7"),
+        proposal("f1s1c4v1", "schedule:fixed"),
+      ],
+    });
+    const { body } = await t.ask(site, files);
+    const sheet = body.files[0].sheets[0];
+    assert.deepEqual(sheet.kinds.values, ["pm"]);
+    assert.deepEqual(sheet.columns[2].proposal.values, ["pm.interval_days"]);
+    assert.equal(sheet.columns[2].values[0].to, "7");
+    assert.deepEqual(sheet.columns[3].proposal.values, ["pm.mode"]);
+    assert.equal(sheet.columns[3].values[0].to, "fixed");
+    t.reply({ proposals: [proposal("f1s1c3v1", "days:1")] });
+    assert.equal(
+      (await t.ask(site, files)).body.files[0].sheets[0].kinds.group,
+      "cant_place",
+    );
+  });
+
+  it("keeps coexisting proposals and attributes an omitted copy by file ID", async () => {
+    const plans = csv(
+      "plans.csv",
+      "Title,Asset,Interval (days),Place\r\nService,Quartz,14,Bay 2\r\n",
+    );
+    t.reply({
+      proposals: [proposal("f1s1", "asset"), proposal("f2s1", "asset")],
+    });
+    const files = [
+      await asked(plans),
+      await asked({ ...plans, file_name: "copy.csv" }),
+    ];
+    const { body } = await t.ask(site, files);
+    assert.deepEqual(body.files[0].sheets[0].kinds.values, ["asset", "pm"]);
+    assert.deepEqual(body.files[1].sheets[0].columns[2].proposal.values, [
+      "pm.interval_days",
+    ]);
+    const report = await send(
+      [
+        {
+          ...plans,
+          sources: [
+            source([
+              {
+                kind: "asset",
+                columns: [null, "name", null, "location"],
+                identify: null,
+              },
+            ]),
+          ],
+        },
+      ],
+      { proposals: body.proposals, proposal_files: ["f1"] },
+    );
+    assert.equal(report.counts.new, 1);
+    const { rows } = await t.h.pool.query(
+      "SELECT target,decision FROM import_proposal_decision WHERE batch_id=$1 ORDER BY target",
+      [report.id],
+    );
+    assert.deepEqual(
+      rows.map((r) => [r.target, r.decision]),
+      [
+        ["f1s1", "edited"],
+        ["f1s1c1", "rejected"],
+        ["f1s1c2", "edited"],
+        ["f1s1c3", "rejected"],
+        ["f2s1", "rejected"],
+        ["f2s1c1", "rejected"],
+        ["f2s1c2", "rejected"],
+        ["f2s1c3", "rejected"],
+      ],
+    );
+    assert.equal(
+      (await t.h.pool.query("SELECT id FROM pm WHERE site_id=$1", [site]))
+        .rowCount,
+      0,
+    );
+  });
+
+  it("leaves ambiguous or unsafe schedules for manual mapping across the whole sheet", async () => {
+    t.reply({ proposals: [] });
+    const sheets: [string, string[][]][] = [
+      [
+        "Frequency",
+        [
+          ["Title", "Asset", "Frequency"],
+          ["Seal", "Quartz", "Monthly"],
+        ],
+      ],
+      [
+        "Date",
+        [
+          ["Title", "Asset", "Interval days", "First due"],
+          ["Seal", "Quartz", "7", "04/05/26"],
+        ],
+      ],
+      [
+        "Conflict",
+        [
+          ["Title", "Asset", "Interval days", "First due", "Last done on"],
+          ["Seal", "Quartz", "7", "2026-04-20", "2026-04-10"],
+        ],
+      ],
+      [
+        "Unit",
+        [
+          ["Title", "Asset", "Meter", "Meter interval"],
+          ["Seal", "Quartz", "Runtime", "25 hours"],
+        ],
+      ],
+      [
+        "Reading",
+        [
+          ["Title", "Asset", "Meter", "Meter interval", "Last done reading"],
+          ["Seal", "Quartz", "Runtime", "25", "1,2"],
+        ],
+      ],
+      [
+        "Duplicate",
+        [
+          ["Title", "Asset", "Interval days", "Interval (days)"],
+          ["Seal", "Quartz", "7", "9"],
+        ],
+      ],
+      [
+        "Instruction",
+        [
+          ["Title", "Asset", "Interval days"],
+          ...Array.from({ length: 20 }, () => ["Seal", "Quartz", "7"]),
+          ["Wear gloves", "Quartz", "7"],
+        ],
+      ],
+    ];
+    const { body } = await t.ask(site, [
+      await asked(workbook("unsafe.xlsx", sheets)),
+    ]);
+    const seen = body.files[0].sheets as ImportProposalSheet[];
+    assert.equal(seen.length, sheets.length);
+    for (const sheet of seen) {
+      assert.notEqual(sheet.kinds?.group, "needs_a_look");
+      assert.ok(
+        sheet.columns.every((c) => c.proposal?.group !== "needs_a_look"),
+      );
+    }
+    assert.doesNotMatch(t.requests.join(), /gloves|Quartz|Runtime/i);
+  });
+
   it("sends the vocabulary it sent before, and refuses any other from the AI", async () => {
     assert.deepEqual(importAiKinds, KINDS);
     assert.ok(importKinds.includes("meter") && importKinds.includes("pm"));
