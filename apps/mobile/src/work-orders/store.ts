@@ -182,7 +182,7 @@ export function workOrdersOf(
   for (const { record, sync, refusal: latest, media } of store.recordsWithSync(
     TABLE,
   )) {
-    if (record.site_id !== siteId) continue;
+    if (record.site_id !== siteId || record.data.deleted_at) continue;
     const refusal = latest && refusalShown(store, record.id, latest);
     const create = made.get(record.id);
     const at = create?.made_at ?? new Date(0).toISOString();

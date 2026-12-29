@@ -38,6 +38,12 @@ Preconditions: Ada switches approvals on at the site and adds a rule with an est
 15. Open an approval on an asset with closed work that recorded time, parts and labour rates. `Similar past fixes` follows `Why it’s needed`, and each row's time ends `in all` for Mei. For an approver who is only a Supervisor it ends `in parts`, unless the site lets Supervisors see labour cost. Nothing on the page mentions AI with AI off.
 16. With a loopback provider ([AI settings](ai-settings.md)) and `Approver’s brief` on, `Brief` and `AI` sit between the title and the facts: `Title` and `Why it’s needed` with the work order’s whole title and description in quotes, what similar work took and cost, then `From` with links to this order and each past one. The stub answers with places in the list it was sent, such as `{"work":0,"why":[1]}`. Other places give the same brief, and `"why":[]` gives none, as does a work order without a description. Its received body holds `work_type` and `sentences` alone. Stop the stub and restart Hum, then switch the feature off: each time `Brief` goes, and the list and the buttons work as before.
 
+### Phone approvals and earlier work (#1524)
+
+Repeat steps 15 and 16 on iOS and Android through Inbox → Approvals. Use fresh waiting orders with a short description. Open each linked code and each earlier fix, then go Back to the approval. Check large text, the AI mark, the time written and the fixed decision bar. Delay the stub beyond three seconds and approve while it waits. Repeat with Reject and a reason. No brief should appear after leaving. Switch accounts or sites with a reply pending and check again.
+
+Disconnect after reading an item. Check the fetch time and that the decision buttons disappear. Repeat with the first similar work read held back. Only earlier work held on the phone should appear, with no price. Reconnect, close labour visibility for the Supervisor and sync. Check the same approval and one opened earlier, including offline.
+
 ### Approvals after an upgrade
 
 Rebuilds the upgrade from a Hum without approvals (#1481). Use a scratch database.
