@@ -91,7 +91,7 @@ export function errorKind(error: unknown): string {
 
 // A manual answer belongs to the resend, even when it ends the schedule.
 // An old claim cleared before 0237 left no evidence of a possible dispatch.
-const POSSIBLE_DISPATCH =
+export const POSSIBLE_DISPATCH =
   "(d.dispatch_started_at IS NOT NULL OR d.claimed_at_upgrade IS TRUE)";
 const NO_AUTOMATIC_TRY = `NOT EXISTS (
   SELECT FROM webhook_try t WHERE t.delivery_id=d.id AND NOT t.manual)`;

@@ -216,6 +216,8 @@ export interface WebhookLogRow {
   result: WebhookResult;
   skipped: string | null;
   attempts: number;
+  /** No try recorded, but an automatic send may have reached the receiver. */
+  possible_dispatch?: true;
   next_try: string | null;
   outcome: WebhookTry["outcome"] | null;
   status: number | null;

@@ -496,7 +496,22 @@ test("a pause after a lost dispatch leaves the call unconfirmed, even with no re
   await steps.addOn(planner, at.site, calling(hook));
   const { event, order } = await raise(at);
   await steps.deliver([event]);
-  await loseDispatch(t, hook);
+  const { deliveryId } = await loseAutomaticAnswer(t, hook);
+  const active = await hooks.setup.delivery(h.admin, at.site, deliveryId);
+  assert.ok("tries" in active);
+  assert.equal(active.delivery.possible_dispatch, true);
+  assert.ok(active.delivery.next_try);
+  assert.deepEqual(active.tries, []);
+
+  await stop(hook, "paused");
+  assert.deepEqual(await drain(), []);
+  assert.deepEqual(await drain(), []);
+  const paused = await hooks.setup.delivery(h.admin, at.site, deliveryId);
+  assert.ok("tries" in paused);
+  assert.equal(paused.delivery.possible_dispatch, true);
+  assert.equal(paused.delivery.next_try, null);
+  assert.equal(paused.delivery.attempts, 0);
+  assert.deepEqual(paused.tries, []);
   assert.deepEqual(await didAt(at.site), [called(hook, "unconfirmed")]);
 
   const audit = createAuditService({ pool: h.appPool });
@@ -602,6 +617,7 @@ for (const late of ["accepted", "refused"] as const) {
       late === "accepted" ? "accepted" : "skipped",
     );
     assert.equal(detail.delivery.outcome, late);
+    assert.equal(detail.delivery.possible_dispatch, undefined);
     assert.equal(detail.delivery.next_try, null);
     assert.deepEqual(
       detail.tries.map((x) => [x.manual, x.outcome, x.status, x.refusal]),
@@ -697,6 +713,13 @@ for (const [status, pauseFirst, joinAfter] of [
     if (!pauseFirst) await stop(hook, null);
     assert.deepEqual(await drain(), []);
     assert.deepEqual(await didAt(at.site), [called(hook, "unconfirmed")]);
+    const detail = await hooks.setup.delivery(h.admin, at.site, deliveryId);
+    assert.ok("tries" in detail);
+    assert.equal(detail.delivery.possible_dispatch, undefined);
+    assert.deepEqual(
+      detail.tries.map((x) => [x.manual, x.status]),
+      [[true, status]],
+    );
     const tries = await h.pool.query(
       "SELECT manual,status FROM webhook_try WHERE delivery_id=$1",
       [deliveryId],

@@ -167,6 +167,15 @@ test("an upgrade keeps both live and expired claims uncertain without treating a
     await at.edit("webhook", id, { off_reason: null, off_since: null });
   await drain();
   assert.deepEqual(sent, []);
+  for (const row of before) {
+    const detail = await hooks.setup.delivery(h.admin, at.site, row.id);
+    assert.ok("tries" in detail);
+    assert.equal(
+      detail.delivery.possible_dispatch,
+      row.claim ? true : undefined,
+    );
+    assert.deepEqual(detail.tries, []);
+  }
   const runs = await h.pool.query(
     "SELECT did FROM automation_rule_run WHERE record_id=$1",
     [record],

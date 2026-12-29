@@ -7,6 +7,7 @@ import type {
 } from "@hum/session";
 import type { Pool } from "pg";
 import { decodeCursor, encodeCursor } from "./notification-inbox.ts";
+import { POSSIBLE_DISPATCH } from "./webhook-delivery.ts";
 
 /**
  * Every delivery the log has, with its `result`: 30 days, made by this install.
@@ -44,7 +45,7 @@ export async function webhookLog(
   }>(
     `
  WITH available AS (
- SELECT d.*,w.name,w.deleted_at IS NOT NULL AS removed
+ SELECT d.*,${POSSIBLE_DISPATCH} AS possible_dispatch,w.name,w.deleted_at IS NOT NULL AS removed
  FROM (${loggedDeliveries("$2")}) d JOIN webhook w ON w.id=d.webhook_id
  WHERE w.site_id=$1
    AND ($3::uuid IS NULL OR w.id=$3)
@@ -67,6 +68,8 @@ export async function webhookLog(
  'created_at',p.created_at,'made_at',e.made_at,'reached_at',coalesce(e.created_at,p.created_at),
  'result',p.result,'skipped',CASE WHEN p.skipped='off' AND p.stopped_by='paused' THEN 'paused' ELSE p.skipped END,
  'attempts',p.attempts,'next_try',p.due_at,'outcome',t.outcome,'status',t.status,'refusal',t.refusal)
+ || CASE WHEN p.attempts=0 AND p.possible_dispatch
+         THEN '{"possible_dispatch":true}'::jsonb ELSE '{}'::jsonb END
  END AS delivery FROM totals LEFT JOIN page p ON true
  LEFT JOIN hum_event e ON e.id=p.event_id
  LEFT JOIN webhook_try t ON t.delivery_id=p.id AND t.attempt=p.attempts
