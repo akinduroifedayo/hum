@@ -146,10 +146,10 @@ export const server = {
     "{name} wasn’t called: Hum couldn’t read its signing secret.",
   "server.automationRules.notCalled.changed":
     "{name} wasn’t called: its account or role was changing.",
-  "server.automationRules.callUnconfirmed":
-    "Hum couldn’t confirm the call to {name}. It won’t make this call after restore.",
-  "server.automationRules.callUnconfirmed.unnamed":
-    "Hum couldn’t confirm a webhook call. It won’t make this call after restore.",
+  "server.automationRules.callNotRetried":
+    "Hum couldn’t confirm the call to {name}. Hum won’t retry it automatically.",
+  "server.automationRules.callNotRetried.unnamed":
+    "Hum couldn’t confirm a webhook call. Hum won’t retry it automatically.",
   "server.automationRules.name": "Rule name",
   "server.automationRules.position": "Place in the list",
   "server.automationRules.event": "Event",

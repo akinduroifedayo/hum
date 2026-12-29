@@ -762,7 +762,7 @@ test("after a restore a run says its queued call won't be made, with the queued 
   const queued = "Call to Line board queued";
   const off = "Line board wasn’t called: it is switched off.";
   const ended = (name: string) =>
-    `Hum couldn’t confirm the call to ${name}. It won’t make this call after restore.`;
+    `Hum couldn’t confirm the call to ${name}. Hum won’t retry it automatically.`;
   for (const rule of [first, second])
     assert.deepEqual(await shown(here.site, rule), {
       Sent: queued,
@@ -1014,7 +1014,7 @@ test("a call its receiver had when the package was made isn't said to be unmade 
     return Object.fromEntries(page.runs.map((run) => [run.name, run.did]));
   };
   const unknown = (name: string) =>
-    `Hum couldn’t confirm the call to ${name}. It won’t make this call after restore.`;
+    `Hum couldn’t confirm the call to ${name}. Hum won’t retry it automatically.`;
   for (const one of [sending, stopped, waiting])
     assert.deepEqual(await shown(one), {
       Early: `Call to ${one.name} queued`,
@@ -1053,7 +1053,7 @@ test("a call its receiver had when the package was made isn't said to be unmade 
     return page.entries.map((entry) => entry.action);
   };
   const nameless =
-    "Hum couldn’t confirm a webhook call. It won’t make this call after restore.";
+    "Hum couldn’t confirm a webhook call. Hum won’t retry it automatically.";
   const [forAdmin, forTech] = [
     await activity(h.admin),
     await activity(at.tech),
