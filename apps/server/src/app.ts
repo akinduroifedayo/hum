@@ -166,6 +166,7 @@ import type { AgentCaller, AgentsService } from "./agents.ts";
 import type { AiService } from "./ai.ts";
 import type { AiAcceptance } from "./ai-acceptance.ts";
 import { mountApiDocs } from "./api-docs.ts";
+import type { createApprovalBriefs } from "./approval-brief.ts";
 import { mountApprovalRuleRoutes } from "./approval-rule-routes.ts";
 import { createApprovalRulesService } from "./approval-rules.ts";
 import type { AskService } from "./ask.ts";
@@ -1204,6 +1205,8 @@ export function createApp({
     workOrders?: WorkOrdersService;
     /** Without it, the AI lines over Similar past fixes don't exist (#1477). */
     similarFixSummaries?: ReturnType<typeof createSimilarFixSummaries>;
+    /** Without it, the approver's brief doesn't exist (#1492). */
+    approvalBriefs?: ReturnType<typeof createApprovalBriefs>;
     /** Without it, the media routes don't exist. */
     media?: MediaService;
     /** Without it, the document routes don't exist. */
@@ -1315,6 +1318,7 @@ export function createApp({
     flags,
     workOrders,
     similarFixSummaries,
+    approvalBriefs,
     media,
     documents,
     requests,
@@ -4388,6 +4392,7 @@ export function createApp({
       pool: access,
       decisions: createWorkOrderApprovalDecisionsService({ pool: access }),
       workOrders,
+      briefs: approvalBriefs,
     });
   if (sitePerformance) {
     mountSitePerformanceRoutes(gate.routes, sitePerformance);

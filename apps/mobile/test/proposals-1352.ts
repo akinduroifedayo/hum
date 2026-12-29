@@ -8,6 +8,7 @@ import { emptyQueue } from "../src/agent-proposals/model.ts";
 import { agentRow } from "../src/agents/copy.ts";
 import { programIcon } from "../src/agents/model.ts";
 import * as states from "../src/shell/states-model.ts";
+import { correctsWork } from "../src/work-orders/approval.ts";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import { files as inboxFiles, NOW, phone, ZONE } from "./inbox-1352.ts";
 import { button, press, slot, tap } from "./inbox-screen.ts";
@@ -175,6 +176,7 @@ export const stands = {
   ...phone,
   ...states,
   agentRow,
+  correctsWork,
   programIcon,
   WordsBy: asShipped,
   words: workOrderCopy,

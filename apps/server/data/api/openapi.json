@@ -44021,6 +44021,7 @@
                "feature": {
                 "type": "string",
                 "enum": [
+                 "approver_brief",
                  "ask_hum",
                  "import_matching",
                  "nameplate_reading",
@@ -47970,6 +47971,9 @@
        },
        "similar_fixes": {
         "type": "boolean"
+       },
+       "approver_brief": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -47983,7 +47987,8 @@
        "nameplate_reading",
        "import_matching",
        "report_drafts",
-       "similar_fixes"
+       "similar_fixes",
+       "approver_brief"
       ]
      },
      "saved": {

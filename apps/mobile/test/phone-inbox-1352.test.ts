@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { humTheme } from "@hum/tokens";
 import { type Look, platforms, stage, styleOf } from "./draw-part.ts";
@@ -303,6 +304,34 @@ describe("a change that was not applied", () => {
       ["resend", "r1", { name: "Main pump N" }],
       ["done"],
     ]);
+  });
+
+  it("leaves a correction of rejected work to the web, and keeps what was typed (#1523)", () => {
+    const onWeb = t("mobile.approvals.planner");
+    let rejected = true;
+    const calls: unknown[][] = [];
+    const actions = {
+      correctedOnWeb: () => rejected,
+      resend: (...sent: unknown[]) => void calls.push(sent),
+      discard: () => {},
+    };
+    const { show } = open("NotAppliedSheet", {
+      item: notApplied({ reason: "invalid" }),
+      discardOnly: false,
+      actions,
+    });
+    assert.ok(screen(show()).includes(onWeb));
+    assert.ok(!screen(show()).includes(`[${copy.correctAndResend}]`));
+    assert.ok(button(show(), copy.discard));
+    rejected = false;
+    tap(button(show(), copy.correctAndResend));
+    write(fieldNamed(show(), "Name"), "Main pump N");
+    const pressed = button(show(), copy.resend);
+    rejected = true;
+    tap(pressed);
+    assert.deepEqual(calls, []);
+    assert.ok(screen(show()).includes("<Name: Main pump N>"));
+    assert.ok(screen(show()).includes(onWeb));
   });
 });
 

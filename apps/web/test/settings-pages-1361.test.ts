@@ -157,6 +157,20 @@ describe("settings pages line up", () => {
 });
 
 describe("settings rows and fields", () => {
+  it("scales wrapped labels and details with the browser’s minimum font size (#1492)", () => {
+    // Keep 20px lines at 14px and 18px lines at 12px, without fixing either height.
+    assert.equal(
+      looks(settings, ".settings-page .ai-row-label")["line-height"],
+      "calc(20 / 14)",
+    );
+    for (const selector of [
+      ".settings-page .ai-row-detail",
+      ".settings-page .form-panel > p.ai-row-detail",
+    ]) {
+      assert.equal(looks(settings, selector)["line-height"], "1.5", selector);
+    }
+  });
+
   it("lets a row grow with its words, from 48px", () => {
     const row = looks(settings, ".settings-page .ai-row");
     assert.equal(row["min-height"], "48px");
