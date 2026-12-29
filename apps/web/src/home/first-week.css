@@ -110,7 +110,8 @@
   content: "";
   inset: 0;
 }
-.fw-open:focus-visible {
+/* Strong enough to beat Home's own ring for buttons in home.css. */
+.fw-panel .fw-step .fw-open:focus-visible {
   outline: none;
 }
 .fw-open:focus-visible::after {
