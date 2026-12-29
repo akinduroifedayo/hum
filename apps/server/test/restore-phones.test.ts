@@ -73,7 +73,7 @@ const LATER_IMPORTS = [
   "0213_import_people.sql",
   "0217_import_refresh.sql",
   "0224_import_refresh_undo.sql",
-  "0226_import_proposals.sql",
+  "0230_import_proposals.sql",
 ];
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";

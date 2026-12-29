@@ -47,7 +47,7 @@ test("import matching is off after an upgrade, a copy and a restore, whatever ol
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-opt-in-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const name of fs.readdirSync(migrationsDir))
-    if (name < "0226_")
+    if (name < "0230_")
       fs.copyFileSync(path.join(migrationsDir, name), path.join(dir, name));
   const db = await freshDatabase(dir);
   t.after(db.close);
@@ -146,7 +146,7 @@ test("import matching is off after an upgrade, a copy and a restore, whatever ol
 
   const before = await rows(db.pool);
   await check(db.appPool, "before the upgrade");
-  assert.ok((await migrate(db.pool)).includes("0226_import_proposals.sql"));
+  assert.ok((await migrate(db.pool)).includes("0230_import_proposals.sql"));
   assert.deepEqual(await rows(db.pool), before, "the upgrade writes no row");
   await check(db.appPool, "after the upgrade");
 

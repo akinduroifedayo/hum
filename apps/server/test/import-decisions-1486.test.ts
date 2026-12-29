@@ -9,10 +9,12 @@ import {
   type ImportSplit,
   type ImportUpload,
   importFields,
+  importKinds,
   parseImportPreview,
   parseImportReport,
 } from "@hum/session";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
+import { writeDecisions } from "../src/import-proposals.ts";
 import { asked, csv, startImportAi, workbook } from "./import-ai-harness.ts";
 import { takingSuggestions } from "./import-answers.ts";
 
@@ -457,89 +459,108 @@ describe("what an import made of its proposals (#1486)", () => {
     ]);
   });
 
-  it("names every kind and field an import can take, as the person accepted it", async () => {
-    const kinds: Record<
-      string,
-      [
-        upload: ImportUpload,
-        kind: ImportMapping["kind"],
-        fields: string[],
-        words: string[],
-      ]
-    > = {
-      Parts: [
-        csv(
-          "parts.csv",
-          "Part name,Description,Manufacturer,Part number,Unit,Storeroom,Location,Quantity,Unit cost\nCoil seal,Ring,Glintkiln,GK-1,each,,,,",
-        ),
-        "part",
-        [...importFields.part],
-        [
-          "Name",
-          "Description",
-          "Manufacturer",
-          "Manufacturer part number",
-          "Stock unit",
-          "Storeroom",
-          "Bin",
-          "Opening quantity",
-          "Unit cost",
-        ],
-      ],
-      People: [
-        csv(
-          "people.csv",
-          "Full name,Email,Hourly rate\nWren Sample,wren.sample@example.test,31.50",
-        ),
-        "person",
-        [...importFields.person],
-        ["Name", "Email", "Hourly rate"],
-      ],
-      Locations: [
-        csv("places.csv", "Location name,Notes\nCoil Bay,bay.jpg"),
-        "location",
-        ["name", "attachments"],
-        ["Name", "Photos and documents"],
-      ],
-    };
-    for (const [name, [upload, kind, fields, words]] of Object.entries(kinds)) {
-      const { proposals } = await propose(
-        {
-          proposals: [
-            proposal("f1s1", kind),
-            ...fields.map((f, i) => proposal(`f1s1c${i + 1}`, `${kind}.${f}`)),
-          ],
-        },
-        upload,
-      );
-      const batch = await made(
-        [
-          mapped(
-            upload,
-            [mapping(kind, null, ...(fields as Column[]))],
-            kind === "person"
-              ? { people: { confirmed: true, merges: [] } }
-              : {},
-          ),
-        ],
-        proposals,
-      );
-      const stored = await decided(batch);
-      assert.deepEqual(
-        stored.map(([, , , decision, used]) => [decision, used]),
-        [
-          ["accepted", [kind]],
-          ...fields.map((f) => ["accepted", [`${kind}.${f}`]]),
-        ],
-      );
+  it("names every kind and field an import can take", async () => {
+    const shownFor = async (batch: string) => {
       const trail = await t.call("GET", `/api/sites/${site}/audit`);
-      const shown = parseAuditPage(trail.body)
+      const count = (await rowsOf(batch)).length;
+      return parseAuditPage(trail.body)
         .entries.filter(({ action }) => action.startsWith("Import proposal"))
-        .slice(0, stored.length)
-        .map(({ fields: [first] }) => [first?.before, first?.after]);
+        .slice(0, count)
+        .map(({ fields: [first] }) => [first?.before, first?.after])
+        .sort();
+    };
+    const upload = csv(
+      "crew.csv",
+      "Full name,Hourly rate\nWren Sample,31.50\nIlva Sample,28",
+    );
+    const { proposals } = await propose(
+      {
+        proposals: [
+          proposal("f1s1", "person"),
+          proposal("f1s1c1", "person.name"),
+          proposal("f1s1c2", "person.rate"),
+        ],
+      },
+      upload,
+    );
+    const batch = await made(
+      [
+        mapped(upload, [mapping("person", null, "name", "rate")], {
+          people: { confirmed: true, merges: [] },
+        }),
+      ],
+      proposals,
+    );
+    // The name was never a proposal Hum showed, so nobody decided on it.
+    assert.deepEqual(await decided(batch), [
+      ["f1s1", "kinds", null, "accepted", ["person"], 2],
+      ["f1s1c2", "field", "hourly rate", "accepted", ["person.rate"], 2],
+    ]);
+    assert.deepEqual(await shownFor(batch), [
+      [null, "People"],
+      [null, "People: Hourly rate"],
+    ]);
+
+    // A person may give a column any field, so each one needs its words.
+    const names: Record<keyof typeof importFields, [string, ...string[]]> = {
+      location: [
+        "Locations",
+        "Name",
+        "Parent location",
+        "Photos and documents",
+      ],
+      asset: [
+        "Assets",
+        "Name",
+        "Parent asset",
+        "Location",
+        "Serial number",
+        "Make",
+        "Model",
+        "Installed on",
+        "Photos and documents",
+      ],
+      part: [
+        "Parts",
+        "Name",
+        "Description",
+        "Manufacturer",
+        "Manufacturer part number",
+        "Stock unit",
+        "Storeroom",
+        "Bin",
+        "Opening quantity",
+        "Unit cost",
+      ],
+      person: ["People", "Name", "Email", "Hourly rate"],
+    };
+    for (const kind of importKinds) {
+      site = await t.newSite();
+      const set = (await propose(sealReply, seals)).proposals;
+      const res = await run([sealsAsIs]);
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      const { id } = parseImportReport(res.body);
+      const [name, ...words] = names[kind];
+      await withActor(t.h.appPool, t.sam, (tx) =>
+        writeDecisions(
+          tx,
+          site,
+          set,
+          id,
+          importFields[kind].map((field, i) => ({
+            target: `f1s1c${i + 1}`,
+            about: "field",
+            heading: field,
+            proposed: [`${kind}.${field}`],
+            used: [`${kind}.${field}`],
+            decision: "accepted",
+            row_count: 2,
+          })),
+        ),
+      );
       assert.deepEqual(
-        shown.sort(),
-        [[null, name], ...words.map((w) => [null, `${name}: ${w}`])].sort(),
+        await shownFor(id),
+        words.map((word) => [null, `${name}: ${word}`]).sort(),
       );
     }
   });
@@ -547,27 +568,21 @@ describe("what an import made of its proposals (#1486)", () => {
   it("says Left out only for what was left out", async () => {
     const { proposals } = await propose(mixedReply, mixed);
     const choices = split.choices.map((c) =>
-      c.value === "Equipment" ? { ...c, kind: "left_out" as const } : c,
+      c.value === "Parts" ? { ...c, kind: "left_out" as const } : c,
     );
     await made(
-      [
-        mapped(mixed, [places, machines("location", "make", null, null)], {
-          split: { ...split, choices },
-        }),
-      ],
+      [mapped(mixed, [places, stock], { split: { ...split, choices } })],
       proposals,
     );
     const trail = await t.call("GET", `/api/sites/${site}/audit`);
-    const at = "File 1, sheet 1, column 1 · asset: Assets · equipment: ";
+    const at =
+      "File 1, sheet 1, column 1 · location: Locations · part: Parts · parts: ";
     const row = parseAuditPage(trail.body).entries.find(
       ({ action }) => action === "Import proposal edited · Row split",
     );
     assert.deepEqual(
       [row?.fields[0]?.before, row?.fields[0]?.after],
-      [
-        `${at}Assets · location: Locations`,
-        `${at}Left out · location: Locations`,
-      ],
+      [`${at}Parts`, `${at}Left out`],
     );
   });
 
