@@ -355,6 +355,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0215_import_attachments.sql");
   include("0216_rule_planning.sql");
   include("0217_import_refresh.sql");
+  include("0218_first_week_own_reports.sql");
   include("0221_automation_rule_draft_decisions.sql");
   include("0224_import_refresh_undo.sql");
   include("0229_automation_rule_events.sql");

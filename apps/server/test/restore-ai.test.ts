@@ -19,6 +19,7 @@ import { loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import {
+  before0181,
   before0182,
   before0189,
   before0200,
@@ -573,6 +574,7 @@ test("a site without AI settings takes the default of the Hum it is restored int
   const older = await editArchive(archive, dir, (m, files) => {
     omitEmpty(m, files, "sync_era");
     before0200(m, files);
+    before0181(m, files);
     before0182(m, files);
     before0189(m, files);
     before0217(m, files);

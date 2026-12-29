@@ -16,6 +16,7 @@ import {
   dayWithYear,
   drawingName,
   durationText,
+  type FirstWeekStep,
   fieldKindLabels,
   fileSizeText,
   formatLocale,
@@ -23,6 +24,7 @@ import {
   hoursText,
   isDay,
   isFieldKind,
+  isFirstWeekStep,
   isNotificationKind,
   isPriority,
   isWeekStart,
@@ -276,6 +278,15 @@ const switchOffReason = (name: string): Shown => ({
 const count = (name: string): Shown => ({
   name,
   show: (v) => (typeof v === "number" ? String(v) : UNSHOWN),
+});
+
+const firstWeekStepNames = (): Record<FirstWeekStep, string> => ({
+  data: t("server.first-week.step.data"),
+  labels: t("server.first-week.step.labels"),
+  people: t("server.first-week.step.people"),
+  pms: t("server.first-week.step.pms"),
+  close: t("server.first-week.step.close"),
+  report: t("server.first-week.step.report"),
 });
 
 /** A file's size in bytes, as people read it. */
@@ -881,6 +892,20 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.asset_type.defaults"),
         ),
         fields: extraFields,
+      },
+      // The first Admin's own (#1493): the trail's lists leave the table out.
+      first_week_list: {
+        ...RECORD,
+        ...hidden("organisation_id", "site_id", "person_id", "done"),
+        skipped: {
+          name: t("server.first-week.skipped"),
+          show: (value) =>
+            Array.isArray(value) && value.every(isFirstWeekStep)
+              ? value.map((step) => firstWeekStepNames()[step]).join(", ")
+              : UNSHOWN,
+        },
+        hidden: yesNo(t("server.first-week.hidden")),
+        completion_seen: yesNo(t("server.first-week.completion_seen")),
       },
       equipment_flag: {
         ...RECORD,

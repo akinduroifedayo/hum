@@ -146,7 +146,15 @@ const REQUESTS = "0210_requests_from_keys.sql";
 const PEOPLE_BATCH = "0213_import_people.sql";
 // Replaces a function SOURCES makes, so an install without that lacks this too.
 const REFRESH_UNDO = "0224_import_refresh_undo.sql";
+// 0218 changes functions 0181 makes, so it never lands before it (#1493).
+const FIRST_WEEK = "0181_first_week.sql";
+const FIRST_WEEK_CHECKS = "0218_first_week_own_reports.sql";
 const ORDERS = {
+  "an install missing 0218, 0236 and 0237": [
+    FIRST_WEEK_CHECKS,
+    "0236_import_part_refresh.sql",
+    WEBHOOK_CLAIMS,
+  ],
   "main before webhooks": [
     WEBHOOKS,
     WEBHOOK_DELIVERY,
@@ -156,6 +164,8 @@ const ORDERS = {
     WEBHOOK_DISPATCH,
     WEBHOOK_CLAIMS,
   ],
+  "main before the first week list": [FIRST_WEEK, FIRST_WEEK_CHECKS],
+  "a Hum with the first week list as first published": [FIRST_WEEK_CHECKS],
   "main before the restore": [COMPLETION, UPLOAD, JOBS, LIST, RUNNER],
   "the restore from before approvals and imported people": [
     APPROVALS,

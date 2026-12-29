@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 889 user triggers on 169 public tables through migration 0233. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 894 user triggers on 170 public tables through migration 0237. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -83,6 +83,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `document_version` | Record, `hum_a_document_version_rules`, `hum_z_document_version_copy_issues`, `hum_z_document_version_issues`, `hum_z_document_version_settles`, `hum_zz_pm_version` | Check document scope and file integrity. Keep approvals, issuance, settlement, copies and PM history as recorded. Current upload limits and live approval rights can differ. |
 | `equipment_flag` | Record, `hum_a_equipment_flag_rules` | A handled or withdrawn flag is historical. The photo is decoded and stored again under its own ID with the base64 CHECK. No fresh flag is raised. |
 | `equipment_flag_photo` | Record, `hum_a_equipment_flag_photo_fixed` | A handled or withdrawn flag is historical. The photo is decoded and stored again under its own ID with the base64 CHECK. No fresh flag is raised. |
+| `first_week_list` | Record, `hum_a_first_week_list_rules` | Keep the skipped steps, whether it is hidden or was seen finished, and every first occurrence as the package has them. The rules compare successive edits and check the person who makes one. The steps CHECK stays on, and one organisation and the site and person foreign keys bind the row. An install that had no list gets none. |
 | `home_default` | Record, `hum_a_home_default_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_filter` | Record, `hum_a_home_filter_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_layout` | Record, `hum_a_home_layout_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
