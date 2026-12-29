@@ -145,6 +145,13 @@ export async function importsAt(
     preview,
     send,
     stageAttachment,
+    async open(path: string) {
+      const response = await app.request(path, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(response.status, 200, path);
+      return Buffer.from(await response.arrayBuffer());
+    },
     look,
     post,
     ready,

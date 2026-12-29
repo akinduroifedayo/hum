@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
 import { createRecord, withActor } from "@hum/db";
 import type { SyncHarness } from "../sync-harness.ts";
 import { guided, madeFor, mapped, sheet, told } from "./guided.ts";
@@ -72,7 +73,10 @@ function orders(name: string, lines: Record<string, string>[], more = {}) {
 
 const plain = { Status: "Open", Priority: "Routine", Type: "Fix" };
 
-export async function seedOldWork(h: SyncHarness) {
+export async function seedOldWork(
+  h: SyncHarness,
+  photo?: { id: string; bytes: Buffer },
+) {
   const { id: site } = await h.createSite(ROPE_WALK, []);
   const planner = await h.person("OW Bryn Hale");
   await withActor(h.pool, h.admin, (tx) =>
@@ -179,6 +183,34 @@ export async function seedOldWork(h: SyncHarness) {
   const first = await on.load(main());
   const cancelled = madeFor(first, "W-5");
   await cancel(cancelled);
+  if (photo) {
+    const hash = createHash("sha256").update(photo.bytes).digest();
+    await plans.call("POST", "/api/comments", {
+      table: "work_order",
+      record: cancelled,
+      id: randomUUID(),
+      body: "OW The same posts",
+      mentions: [],
+      photos: [
+        {
+          id: photo.id,
+          mime_type: "image/jpeg",
+          byte_size: photo.bytes.length,
+          part_size: 65536,
+          part_count: 1,
+          digest: createHash("sha256").update(hash).digest("hex"),
+        },
+      ],
+    });
+    await plans.call(
+      "PUT",
+      `/api/media/${photo.id}/parts/0`,
+      new Uint8Array(photo.bytes),
+      {
+        "x-hum-part-sha256": hash.toString("hex"),
+      },
+    );
+  }
   const undone = await on.undo(first.id);
   assert.deepEqual(
     undone.kept.map(({ name, reason }) => `${name} ${reason}`).sort(),
@@ -203,6 +235,11 @@ export async function seedOldWork(h: SyncHarness) {
     ],
   );
   assert.equal(madeFor(again, "W-5"), cancelled);
+  if (photo)
+    assert.deepEqual(
+      await plans.open(`/api/media/${photo.id}/content`),
+      photo.bytes,
+    );
   assert.notEqual(madeFor(again, "W-1"), madeFor(first, "W-1"));
 
   // Work orders alone, on the machine that came back, by its Hum code.
@@ -217,5 +254,12 @@ export async function seedOldWork(h: SyncHarness) {
     ]),
   ]);
   assert.deepEqual(told(alone), ["work_order Y-1 new"]);
-  return { site, planner, hidden, cancelled, again: again.id };
+  return {
+    site,
+    planner,
+    hidden,
+    cancelled,
+    closed: madeFor(again, "W-3"),
+    again: again.id,
+  };
 }

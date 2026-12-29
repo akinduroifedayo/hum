@@ -11,7 +11,10 @@ import {
   type ImportReport,
   parseImportAsk,
   parseImportReport,
+  parseWorkOrderDetail,
+  parseWorkOrdersView,
 } from "@hum/session";
+import type { PullResponse, ServerRow } from "@hum/sync";
 import type { Pool } from "pg";
 import { createAiService, parseAiConfig } from "../src/ai.ts";
 import { summaryFacts } from "../src/import-ask-facts.ts";
@@ -22,7 +25,9 @@ import { restoreDatabase } from "./restore-db.ts";
 import { exported, server } from "./restore-fixture.ts";
 import { importsAt, startImports } from "./restore-imports.ts";
 import { comparePlant, readersOf } from "./restore-proof/compare.ts";
+import { disconnect, problemsAfter } from "./restore-proof/faults.ts";
 import { seedImports } from "./restore-proof/imports.ts";
+import { seedOldWork } from "./restore-proof/old-work.ts";
 import { seedUpkeep } from "./restore-proof/upkeep.ts";
 import {
   checkFirstWeek,
@@ -72,6 +77,11 @@ async function plantSource(t: TestContext) {
   const { id: site } = await h.createSite("Glint Mill", []);
   const tannery = await seedImports(h);
   const shed = await seedUpkeep(h);
+  const photo = {
+    id: randomUUID(),
+    bytes: Buffer.from("OW Invented posts photo"),
+  };
+  const walk = await seedOldWork(h, photo);
   const other = await h.person("Lia Mill", "Admin");
   const week = await seedFirstWeek(h.app, (await h.signIn(h.admin)).token);
   const record = await firstWeekRecord(h.pool);
@@ -86,6 +96,7 @@ async function plantSource(t: TestContext) {
   for (const [id, expected] of [
     [tannery, 7],
     [shed.site, 5],
+    [walk.site, 4],
   ] as const) {
     const api = await importsAt(
       h.appPool,
@@ -114,6 +125,15 @@ async function plantSource(t: TestContext) {
     async check(copy: Pool, password: string) {
       await checkFirstWeek(copy, h.admin, other, password, week);
       assert.deepEqual(await firstWeekRecord(copy), record);
+      assert.deepEqual(
+        (
+          await copy.query(
+            "SELECT switched_off, switched_off_reason FROM pm WHERE id=$1",
+            [shed.waiting],
+          )
+        ).rows,
+        [{ switched_off: true, switched_off_reason: "import" }],
+      );
       for (const { id, reports } of sites) {
         const restored = await importsAt(
           copy,
@@ -132,6 +152,32 @@ async function plantSource(t: TestContext) {
           assert.deepEqual(read.outcomes, report.outcomes);
           assert.deepEqual(read.counts, report.counts);
           assert.deepEqual(summaryFacts(read), facts);
+          if (report.id === walk.again) {
+            const orders = facts.find((f) => f.id === "new.work_order");
+            assert.ok(orders?.about === "records");
+            assert.deepEqual(
+              orders.links.find((l) => l.record_id === walk.closed)?.rows,
+              [
+                { source: "walk-work.csv", row: 4 },
+                { source: "walk-work.csv", row: 5 },
+              ],
+            );
+          }
+        }
+        if (id === walk.site) {
+          await checkWalk(restored, walk);
+          assert.deepEqual(
+            (
+              await copy.query("SELECT work_order_id FROM media WHERE id=$1", [
+                photo.id,
+              ])
+            ).rows,
+            [{ work_order_id: walk.cancelled }],
+          );
+          assert.deepEqual(
+            await restored.open(`/api/media/${photo.id}/content`),
+            photo.bytes,
+          );
         }
         if (id === shed.site) {
           assert.deepEqual(
@@ -146,6 +192,63 @@ async function plantSource(t: TestContext) {
       assert.equal(shed.sent.length, 1);
     },
   };
+}
+
+async function checkWalk(
+  api: Awaited<ReturnType<typeof importsAt>>,
+  walk: Awaited<ReturnType<typeof seedOldWork>>,
+) {
+  const { site, hidden, cancelled, closed } = walk;
+  const listed = parseWorkOrdersView(
+    await api.call(`/api/sites/${site}/work-orders`),
+  );
+  assert.ok(listed);
+  assert.ok(!listed.work_orders.some((w) => w.id === hidden));
+  assert.equal(
+    listed.work_orders.find((w) => w.id === cancelled)?.status,
+    "cancelled",
+  );
+  const detail = parseWorkOrderDetail(
+    await api.call(`/api/work-orders/${closed}`),
+  );
+  assert.equal(detail?.work_order.status, "closed");
+  const days = {
+    created_on: "2024-02-01",
+    due: "2024-02-20",
+    started_on: "2024-02-05",
+    completed_on: "2024-02-06",
+    closed_on: "2024-02-09",
+    closed_there: true,
+  };
+  assert.deepEqual(detail.work_order.imported, { source_id: "W-3", ...days });
+  assert.deepEqual(
+    detail.imported_history?.lines.map((l) => [l.remedy, l.time_taken]),
+    [
+      ["Cut a new key", "3 h 20"],
+      ["Pinned Ω", "about 1"],
+    ],
+  );
+
+  const live = new Map<string, ServerRow>();
+  let cursor: string | undefined;
+  for (let pageNumber = 0; ; pageNumber++) {
+    assert.ok(pageNumber < 100);
+    const pull = (await api.call("/api/sync/pull", {
+      cursors: cursor ? { [site]: cursor } : {},
+    })) as PullResponse;
+    const page = pull.pages.find((p) => p.site_id === site);
+    assert.ok(page);
+    for (const { table, row } of page.rows) {
+      if (table !== "work_order") continue;
+      if (row.deleted_at) live.delete(row.id);
+      else live.set(row.id, row);
+    }
+    if (!page.more) break;
+    cursor = page.cursor;
+  }
+  assert.ok(!live.has(hidden));
+  assert.equal(live.get(cancelled)?.status, "cancelled");
+  assert.deepEqual(live.get(closed)?.imported, days);
 }
 
 async function millSource(t: TestContext) {
@@ -308,10 +411,24 @@ async function proveRestore(t: TestContext, plant: boolean) {
   if (source.check) {
     assert.equal(
       (await source.pool.query("SELECT FROM import_batch")).rowCount,
-      13,
+      13 + 4,
     );
     await comparePlant(source.pool, target.app, readers);
     assert.equal(jobs.length, 2);
+    // Change only one preserved field on a disposable copy before any sign-in.
+    await disconnect(target.app);
+    await disconnect(target.owner);
+    await disconnect(target.admin);
+    const { ids, problems } = await problemsAfter(
+      target,
+      source.pool,
+      readers,
+      `UPDATE work_order_import SET closed_on = '2024-02-10'
+       WHERE source_id='W-3' AND closed_on='2024-02-09'
+         AND work_order_id IN (SELECT id FROM work_order WHERE deleted_at IS NULL)
+       RETURNING id`,
+    );
+    assert.deepEqual(problems, [`work_order_import id=${ids.id}: closed_on`]);
     await source.check(target.app, password);
   }
   const restored = await importsAt(
