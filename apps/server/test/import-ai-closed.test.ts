@@ -267,7 +267,7 @@ describe("only reviewed words and shapes leave Hum for an import (#1486)", () =>
         "Status",
         "Hold open weekly",
         "Zorbel",
-        "Close 14 valves, then open the main line",
+        "Close 14 valves and the main line",
         "手袋",
         "-",
         "Verify",
@@ -286,7 +286,7 @@ describe("only reviewed words and shapes leave Hum for an import (#1486)", () =>
       ["ID", "PMP-204", "Gloves-2", "ISOLATEPUMP-90125", "q-1"],
       ["Due date", "May 5, 2026", "September 15, 2026"],
       ["Name", "Close main valve", "Zorbel", ""],
-      ["Description", "Open the breaker", "Quellix, 14 times"],
+      ["Description", "Open breaker", "Quellix, 14 times"],
     ];
     for (const [heading, ...texts] of swaps) {
       const bodies = new Map<string | undefined, string>();

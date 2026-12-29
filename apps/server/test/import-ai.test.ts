@@ -34,15 +34,21 @@ function table(headers: string[], ...cells: string[][]): ImportTable {
 }
 
 const assets = table(
-  ["Asset ID", "Asset Name", "Status", "Steps"],
-  ["PMP-204", "Coil pump", "Running", "1. Stop tumbler.\n2. Check guard."],
-  ["FAN-7", "Quench fan", "Glintkiln hold", ""],
+  ["Asset ID", "Asset Name", "Status", "Steps", "Installation Date"],
+  [
+    "PMP-204",
+    "Coil pump",
+    "Running",
+    "1. Stop tumbler.\n2. Check guard.",
+    "2024-03-18",
+  ],
+  ["FAN-7", "Quench fan", "Glintkiln hold", "", ""],
 );
 const locations = table(["Name"], ["Coil Bay"]);
 const files: ImportAiFile[] = [{ sources: [assets, locations] }];
 const vocabulary = {
   location: ["name", "parent"],
-  asset: ["name", "location", "serial_number"],
+  asset: ["name", "location", "serial_number", "installed_on"],
   pm: ["name", "steps"],
 };
 
@@ -215,9 +221,10 @@ describe("asking the site's AI to match an import (#1486)", () => {
         { group: "needs_a_look", ...given[0], heading_masked: null },
         { group: "needs_a_look", ...given[2], heading_masked: null },
         { group: "cant_place", target: "f1s1c1" },
-        { group: "needs_a_look", ...given[1], heading_masked: false },
+        { group: "cant_place", target: "f1s1c2" },
         { group: "cant_place", target: "f1s1c3" },
-        { group: "needs_a_look", ...given[3], heading_masked: false },
+        { group: "needs_a_look", ...given[1], heading_masked: false },
+        { group: "cant_place", target: "f1s2c1" },
       ],
       systems: {},
       manual: [{ id: "f1s1c4", why: "procedure" }],
@@ -353,7 +360,7 @@ describe("asking the site's AI to match an import (#1486)", () => {
       "null",
       { proposals: "none" },
       { proposals: [], certified: true },
-      { proposals: Array(8).fill(proposal("f1s1", "asset")) },
+      { proposals: Array(9).fill(proposal("f1s1", "asset")) },
     ]) {
       answer = reply(body);
       assert.equal(await why(), "unreadable_reply", JSON.stringify(body));
@@ -363,11 +370,14 @@ describe("asking the site's AI to match an import (#1486)", () => {
   it("refuses what a reply may not claim and keeps the rest", async () => {
     const kinds = [proposal("f1s1", "asset"), proposal("f1s2", "location")];
     const name = proposal("f1s1c2", "asset.name");
+    const date = proposal("f1s1c5", "asset.installed_on");
     const placed = ["f1s1", "f1s2"];
     const claims: [Claim & Record<string, unknown>, string][] = [
-      [{ ...name, group: "Hum is sure" }, "f1s1c2 malformed"],
-      [{ ...name, confidence: 1 }, "f1s1c2 malformed"],
-      [{ ...name, values: [] }, "f1s1c2 malformed"],
+      [{ ...date, group: "Hum is sure" }, "f1s1c5 malformed"],
+      [{ ...date, confidence: 1 }, "f1s1c5 malformed"],
+      [{ ...date, values: [] }, "f1s1c5 malformed"],
+      [{ ...name }, "f1s1c2 not_formal"],
+      [{ ...date, target: "f1s1c2" }, "f1s1c2 not_formal"],
       [{ ...proposal("f1s1c4", "pm.steps") }, "f1s1c4 manual_only"],
       [{ ...proposal("f1s1c2", "pm.steps") }, "f1s1c2 procedure"],
       [{ ...proposal("f1s1c2", "location.name") }, "f1s1c2 out_of_kind"],
@@ -383,36 +393,46 @@ describe("asking the site's AI to match an import (#1486)", () => {
 
   it("holds a reply to the kinds a person confirmed", async () => {
     const both = [
-      proposal("f1s1", "location"),
-      proposal("f1s1c2", "location.name"),
+      proposal("f1s1", "asset"),
+      proposal("f1s1c5", "asset.installed_on"),
     ];
     assert.deepEqual(await outcomeOf(both), {
-      placed: ["f1s1", "f1s1c2"],
+      placed: ["f1s1", "f1s1c5"],
       refused: [],
     });
-    for (const kinds of [["asset"], []])
+    for (const kinds of [["location"], []])
       assert.deepEqual(await outcomeOf(both, { confirmed: { f1s1: kinds } }), {
         placed: [],
-        refused: ["f1s1 contradicts_confirmed", "f1s1c2 out_of_kind"],
+        refused: ["f1s1 contradicts_confirmed", "f1s1c5 out_of_kind"],
       });
   });
 
   it("places a mixed sheet's column in several kinds, and picks no winner between columns", async () => {
-    const mixed = proposal("f1s1", "asset", "location");
-    const name = proposal("f1s1c2", "asset.name", "location.name");
-    assert.deepEqual(await outcomeOf([mixed, name]), {
+    const over = {
+      files: [
+        {
+          sources: [
+            table(["Cost", "Unit cost", "Hourly rate"], ["1", "2", "3"]),
+          ],
+        },
+      ],
+      vocabulary: { part: ["unit_cost"], person: ["rate"] },
+    };
+    const mixed = proposal("f1s1", "part", "person");
+    const both = proposal("f1s1c2", "part.unit_cost", "person.rate");
+    assert.deepEqual(await outcomeOf([mixed, both], over), {
       placed: ["f1s1", "f1s1c2"],
       refused: [],
     });
-    const id = proposal("f1s1c1", "asset.name");
-    const status = proposal("f1s1c3", "location.name");
+    const cost = proposal("f1s1c1", "part.unit_cost");
+    const rate = proposal("f1s1c3", "person.rate");
     for (const claims of [
-      [id, name],
-      [name, id],
-      [id, name, status],
-      [status, name, id],
+      [cost, both],
+      [both, cost],
+      [cost, both, rate],
+      [rate, both, cost],
     ])
-      assert.deepEqual(await outcomeOf([mixed, ...claims]), {
+      assert.deepEqual(await outcomeOf([mixed, ...claims], over), {
         placed: ["f1s1"],
         refused: claims.map(({ target }) => `${target} competing`),
       });
@@ -424,9 +444,7 @@ describe("asking the site's AI to match an import (#1486)", () => {
     answer = reply({
       proposals: [
         proposal("f1s1", "asset"),
-        proposal("f1s1c1", "asset.serial_number"),
-        proposal("f1s1c2", "asset.location"),
-        proposal("f1s1c3", "asset.name"),
+        proposal("f1s1c5", "asset.installed_on"),
       ],
     });
     const result = await propose();
@@ -436,9 +454,10 @@ describe("asking the site's AI to match an import (#1486)", () => {
 
     const decided: Record<string, "accept" | "reject" | { edit: ImportField }> =
       {
-        f1s1c1: "accept",
+        f1s1c1: { edit: "serial_number" },
         f1s1c2: { edit: "name" },
         f1s1c3: "reject",
+        f1s1c5: "accept",
       };
     const columns = assets.headers.map((_, at): string | null => {
       const id = `f1s1c${at + 1}`;
@@ -450,10 +469,10 @@ describe("asking the site's AI to match an import (#1486)", () => {
       return found.values[0]?.replace("asset.", "") ?? null;
     });
     assert.deepEqual(
-      readImportMapping({ kind: "asset", columns, identify: 0 }, 4),
+      readImportMapping({ kind: "asset", columns, identify: 0 }, 5),
       {
         kind: "asset",
-        columns: ["serial_number", "name", null, null],
+        columns: ["serial_number", "name", null, null, "installed_on"],
         identify: 0,
       },
     );

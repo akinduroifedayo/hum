@@ -58,13 +58,13 @@ const columnsOf = ({ columns }: ImportProposalSheet) =>
 
 const pumps = csv(
   "Vexa pumps.csv",
-  "ID,Name,Serial Number,Steps\n1,Coil pump,SN-1,1. Stop pump. 2. Drain it.\n2,Quench fan,SN-2,",
+  "ID,Name,Installation Date,Steps\n1,Coil pump,2024-03-18,1. Stop pump. 2. Drain it.\n2,Quench fan,2023-11-02,",
 );
 const pumpReply = {
   proposals: [
     proposal("f1s1", "asset"),
     proposal("f1s1c2", "asset.name"),
-    proposal("f1s1c3", "asset.serial_number"),
+    proposal("f1s1c3", "asset.installed_on"),
   ],
 };
 
@@ -150,8 +150,8 @@ describe("asking for import proposals over HTTP (#1486)", () => {
         [
           ["Exported from the old system"],
           [],
-          ["Status", "Name", "Status", "Supervisor Name"],
-          ["Open", "Coil pump", "Zorbel", "Vexa"],
+          ["Status", "Installation Date", "Status", "Supervisor Name"],
+          ["Open", "2024-03-18", "Zorbel", "Vexa"],
         ],
       ],
       ["Vexa rooms", [["Name"], ["Resin Annex"]]],
@@ -162,7 +162,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
         proposal("f2", "MaintainX"),
         ...pumpReply.proposals,
         proposal("f2s2", "asset"),
-        proposal("f2s2c2", "asset.name"),
+        proposal("f2s2c2", "asset.installed_on"),
       ],
     });
     const id = randomUUID();
@@ -205,8 +205,8 @@ describe("asking for import proposals over HTTP (#1486)", () => {
           mapped: null,
           columns: [
             ["ID", cantPlace, null],
-            ["Name", look("f1s1c2", "asset.name"), null],
-            ["Serial Number", look("f1s1c3", "asset.serial_number"), null],
+            ["Name", cantPlace, null],
+            ["Installation Date", look("f1s1c3", "asset.installed_on"), null],
             ["Steps", null, "procedure"],
           ].map(([heading, proposal, manual], index) => ({
             index,
@@ -239,7 +239,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
           3,
           "asked",
           null,
-          ["cant_place", "asset.name", "cant_place", "unreadable"],
+          ["cant_place", "asset.installed_on", "cant_place", "unreadable"],
         ],
         ["f2s3", "Vexa rooms", 1, "by_hand", null, [null]],
         ["f2s4", "Vexa notes", 1, "left_out", null, [null]],
@@ -290,8 +290,8 @@ describe("asking for import proposals over HTTP (#1486)", () => {
           reason: "Its headings name an asset.",
         },
         {
-          ...proposal("f1s2c2", "asset.name"),
-          reason: "The heading is asset name.",
+          ...proposal("f1s2c4", "asset.installed_on"),
+          reason: "The heading is installation date.",
         },
       ],
     });
@@ -300,8 +300,13 @@ describe("asking for import proposals over HTTP (#1486)", () => {
       [
         "Pumps",
         [
-          ["Asset ID", "Asset Name", "Steps"],
-          ["PMP-204", "Coil pump", "1. Stop pump.\n2. Check guard."],
+          ["Asset ID", "Asset Name", "Steps", "Installation Date"],
+          [
+            "PMP-204",
+            "Coil pump",
+            "1. Stop pump.\n2. Check guard.",
+            "2024-03-18",
+          ],
         ],
       ],
     ]);
@@ -355,13 +360,14 @@ describe("asking for import proposals over HTTP (#1486)", () => {
         proposal("f1s1", ...stores),
         proposal("f1s1c2", "part.name", "person.name"),
         proposal("f1s1c3", "person.email", "person.rate"),
+        proposal("f1s1c4", "part.unit_cost", "person.rate"),
       ],
     });
     const more = await t.ask(site, [
       await asked(
         csv(
           "a.csv",
-          "Type,Name,Email\nPart,Coil seal,\nPerson,Vexa,vexa@example.com",
+          "Type,Name,Email,Cost\nPart,Coil seal,,2.50\nPerson,Vexa,vexa@example.com,41",
         ),
       ),
     ]);
@@ -376,8 +382,9 @@ describe("asking for import proposals over HTTP (#1486)", () => {
       mixed?.columns.map(({ proposal }) => proposal),
       [
         { group: "cant_place" },
-        look("f1s1c2", "part.name", "person.name"),
         { group: "cant_place" },
+        { group: "cant_place" },
+        look("f1s1c4", "part.unit_cost", "person.rate"),
       ],
     );
     assert.doesNotMatch(t.requests.at(-1) ?? "", /Coil seal|Vexa|vexa@/);
@@ -923,8 +930,9 @@ describe("asking for import proposals over HTTP (#1486)", () => {
     t.reply({
       proposals: [
         proposal("f1", "Vexa Quillbeam"),
-        ...pumpReply.proposals.slice(0, 2),
-        { ...proposal("f1s1c3", "asset.serial_number"), group: "Hum is sure" },
+        proposal("f1s1", "asset"),
+        proposal("f1s1c3", "asset.installed_on"),
+        { ...proposal("f1s1c1", "asset.installed_on"), group: "Hum is sure" },
         proposal("f1s1c4", "asset.make"),
       ],
     });
@@ -932,8 +940,8 @@ describe("asking for import proposals over HTTP (#1486)", () => {
     assert.equal(body.files[0].system, null);
     assert.deepEqual(columnsOf(body.files[0].sheets[0]), [
       "cant_place",
-      "asset.name",
       "cant_place",
+      "asset.installed_on",
       "procedure",
     ]);
     assert.doesNotMatch(JSON.stringify(body), /Vexa/);

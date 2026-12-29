@@ -4,6 +4,7 @@ import {
   importSystems,
 } from "@hum/session";
 import type { AiPayload } from "./ai.ts";
+import { formalFields, isFormal } from "./import-ai-formal.ts";
 import {
   closedHeading,
   closedSample,
@@ -40,6 +41,18 @@ const ACTION =
 /** A cell that opens with one of these holds a safety instruction, as `Wear gloves` does. */
 const SAFETY_ORDER =
   /^[^\p{L}]*(?:(?:step|first|then|next|finally|always|please|must)[^\p{L}]+)*(?:wear|lock|tag|isolate|vent|never|do[\s-]+not|don['’]?t|evacuate|depressuri[sz]e|de-?energi[sz]e|barricade|turn\s+off|switch\s+off|unplug|put\s+on|keep|avoid|beware|st(?:and|ay)\s+clear)([^\p{L}]+)\p{L}/u;
+
+/** Says when something is done, or that it must or can't be: a rule or a step, not a name. */
+const CONDITION =
+  /(?<![\p{L}\p{N}-])(?:after|before|if|once|then|unless|until|when(?:ever)?|while|whilst|must|shall|should|can(?:no|['’]?)t|not)(?![\p{L}\p{N}-])/u;
+const STATEMENT = /(?<![\p{L}\p{N}-])(?:is|are|be)(?![\p{L}\p{N}-])/u;
+const NONE_OF = /^[^\p{L}\p{N}]*no\s+\p{L}/u;
+/** A word and the article after it. A capital A alone is a designation, as in `Type A seal`. */
+const BEFORE_ARTICLE =
+  /(?<![\p{L}\p{N}'’-])([\p{L}\p{N}'’-]+)\s+(?:[Tt]he|THE|[Yy]our|YOUR|an?|AN)\s+\p{L}/gu;
+/** Words an article follows inside a name: `seal for the mixer`. After any other it is a verb's object. */
+const JOINS_NAME =
+  /^(?:about|above|across|against|along|and|around|as|at|behind|below|beneath|beside|between|by|for|from|in|inside|into|near|of|on|onto|or|outside|over|per|plus|than|through|to|under|via|with|within|without)$/i;
 
 /**
  * One file: a workbook's sheets in order, or a CSV's one table. A sheet that
@@ -91,6 +104,8 @@ export interface ImportAiInput {
   columns: readonly string[];
   /** The columns whose heading isn't on Hum's list, by id. Each is `manual`. Never sent. */
   masked: readonly string[];
+  /** The fields each column sent may be proposed for, by its id. Never sent. */
+  formal: Readonly<Record<string, readonly string[]>>;
   manual: readonly ManualColumn[];
 }
 
@@ -126,6 +141,7 @@ export interface RefusedImportAiProposal {
     | "contradicts_confirmed"
     | "out_of_kind"
     | "several_fields"
+    | "not_formal"
     | "competing";
 }
 
@@ -182,10 +198,72 @@ function givesSafetyOrder(cell: string): boolean {
     .some((clause) => /^[^\d\s]*\s/.test(SAFETY_ORDER.exec(clause)?.[1] ?? ""));
 }
 
+const wordCount = (text: string) => text.match(/[^\s_]+/g)?.length ?? 0;
+
+/** One word of a short name or status, such as `Not started`, isn't enough to call it a rule. */
+function givesCondition(cell: string): boolean {
+  const text = plain(cell).toLowerCase().replaceAll("_", " ");
+  return CONDITION.test(text) && wordCount(text) > 3;
+}
+
+/**
+ * Whether free text says something, where a label only names a thing. It goes
+ * by how a sentence is built, so it needs no list of hazards. The words it
+ * knows are English; the full stop works in any language. A bare order of a
+ * few words, such as `Remove power`, still reads as a label.
+ */
+function readsAsSentence(cell: string): boolean {
+  const source = plain(cell).replaceAll("_", " ");
+  const text = source.toLowerCase();
+  const ended = source
+    .split(/(?<=[.!?])\s+(?=\p{Lu})|[\r\n]+/u)
+    .some(
+      (part) =>
+        /。|[.!?]["'”’)\]]*$/u.test(part.trim()) &&
+        (part.includes("。") || wordCount(part) > 2),
+    );
+  return (
+    ended ||
+    CONDITION.test(text) ||
+    STATEMENT.test(text) ||
+    text.split(CLAUSE).some((clause) => NONE_OF.test(clause)) ||
+    text.split(/[,\r\n]/).filter((clause) => ACTION.test(clause)).length > 1 ||
+    [...source.matchAll(BEFORE_ARTICLE)].some(
+      ([, word = ""]) => !JOINS_NAME.test(word),
+    )
+  );
+}
+
 function hasStepPerRow(cells: readonly string[]): boolean {
   const filled = cells.filter((cell) => cell.trim() !== "");
   const steps = filled.filter((cell) => ACTION.test(plain(cell).toLowerCase()));
   return steps.length > 1 && steps.length * 2 >= filled.length;
+}
+
+/**
+ * Whether a person maps this column because it holds, or may hold, steps or
+ * safety text (Import rule 25). Free text has to read as a label to go to the
+ * AI: when Hum can't tell, a person decides.
+ */
+export function isProcedureColumn(
+  heading: string,
+  cells: readonly string[],
+): boolean {
+  const { header } = projectHeading(heading);
+  const sends = sendsOf(header);
+  const known = sends && sends !== "heading";
+  const freeText = sends === "text" && !/(?:^| )(?:name|title)$/.test(header);
+  return (
+    namesProcedure(heading) ||
+    cells.some(
+      (cell) =>
+        holdsProcedure(cell) ||
+        givesSafetyOrder(cell) ||
+        givesCondition(cell) ||
+        (freeText && readsAsSentence(cell)),
+    ) ||
+    ((!known || freeText) && hasStepPerRow(cells))
+  );
 }
 
 function choiceValues(cells: readonly string[]): string[] {
@@ -261,6 +339,7 @@ export function importAiInput(
   const sheets: string[] = [];
   const columns: string[] = [];
   const masked: string[] = [];
+  const formal: Record<string, string[]> = {};
   const manual: ManualColumn[] = [];
   const packet: string[] = [];
   for (const [fileAt, { sources }] of files.entries()) {
@@ -276,15 +355,8 @@ export function importAiInput(
         const { header, masked: isMasked } = projectHeading(source);
         const sends = sendsOf(header);
         const cells = rows.map((row) => row.cells[at] ?? "");
-        const known = sends && sends !== "heading";
         if (isMasked) masked.push(id);
-        if (
-          namesProcedure(source) ||
-          cells.some(
-            (cell) => holdsProcedure(cell) || givesSafetyOrder(cell),
-          ) ||
-          (!known && hasStepPerRow(cells))
-        ) {
+        if (isProcedureColumn(source, cells)) {
           manual.push({ id, why: "procedure" });
           continue;
         }
@@ -293,6 +365,7 @@ export function importAiInput(
           continue;
         }
         columns.push(id);
+        formal[id] = formalFields(cells);
         packet.push(
           JSON.stringify({
             sheet,
@@ -321,6 +394,7 @@ export function importAiInput(
     sheets,
     columns,
     masked,
+    formal,
     manual,
   };
 }
@@ -369,10 +443,10 @@ function readProposal(value: unknown): ImportAiProposal | null {
 /**
  * Every sheet and column sent, once each, with the proposal a person may be
  * shown for it. The reply is untrusted: it can't name a column Hum kept back, a
- * word Hum didn't send, a field of another kind than its sheet's, or its own
- * certainty. A kind in `confirmed` wins over the reply's. `systems` holds the
- * system of each file it could tell, and why. Null when the reply isn't a list of at most
- * one proposal per target.
+ * word Hum didn't send, a field of another kind than its sheet's, one its
+ * column's cells don't bear out, or its own certainty. A kind in `confirmed`
+ * wins over the reply's. `systems` holds the system of each file it could tell,
+ * and why. Null when the reply isn't a list of at most one proposal per target.
  */
 export function readImportAiReply(
   input: ImportAiInput,
@@ -438,7 +512,8 @@ export function readImportAiReply(
     )
       return "out_of_kind";
     const named = new Set(values.map((field) => field.split(".")[0]));
-    return named.size === values.length ? null : "several_fields";
+    if (named.size !== values.length) return "several_fields";
+    return isFormal(values, input.formal[target]) ? null : "not_formal";
   };
 
   // Sheets first, so a column's kind is known wherever the reply puts it.

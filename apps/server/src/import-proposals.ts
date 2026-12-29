@@ -22,10 +22,15 @@ import type { Pool } from "pg";
 import { holdRoles } from "./access.ts";
 import { type AiReceipt, type AiReceiptGateway, holdAiSettings } from "./ai.ts";
 import { importRefusal } from "./import-ai.ts";
-import { fileId, importAiInput, projectHeading } from "./import-ai-input.ts";
+import { isFormal } from "./import-ai-formal.ts";
+import {
+  fileId,
+  type ImportAiInput,
+  importAiInput,
+  projectHeading,
+} from "./import-ai-input.ts";
 import {
   type ImportAiUpload,
-  type ImportColumnMatch,
   type ImportUploadMatch,
   kindColumn,
   matchImportSources,
@@ -224,6 +229,7 @@ const toStored = (
                 ? {
                     values: decision.values as ImportFieldWord[],
                     reason: decision.reason,
+                    formal: true,
                   }
                 : null,
           })),
@@ -241,15 +247,18 @@ const needsALook = <T>({ values, reason }: StoredProposal<T>) => ({
 const hintOf = (hint: ImportSystemHint | null = null) =>
   hint && { name: hint.name, reason: hint.reason };
 
-type Manual = ReadonlyMap<string, NonNullable<ImportColumnMatch["manual"]>>;
-
-/** The answer a screen gets: the person's own files beside what Hum stored about them, if anything. */
+/**
+ * The answer a screen gets: the person's own files beside what Hum stored
+ * about them, if anything. `input` is what today's rules make of the same
+ * files, so an answer stored under older rules shows no more than a new one.
+ */
 const toFiles = (
   { files, uploads }: OpenedImport,
   stored: readonly StoredFile[] = [],
-  manual: Manual = new Map(),
-): ImportProposalFile[] =>
-  uploads.map(({ sheets }, file): ImportProposalFile => {
+  input: ImportAiInput | null = null,
+): ImportProposalFile[] => {
+  const manual = new Map(input?.manual.map(({ id, why }) => [id, why]));
+  return uploads.map(({ sheets }, file): ImportProposalFile => {
     return {
       id: fileId(file),
       system: hintOf(stored[file]?.system),
@@ -295,11 +304,13 @@ const toFiles = (
                 index,
                 id,
                 heading,
-                proposal: !column
-                  ? null
-                  : column.fields
-                    ? needsALook(column.fields)
-                    : { group: "cant_place" },
+                proposal:
+                  !column || manual.has(id)
+                    ? null
+                    : column.fields &&
+                        isFormal(column.fields.values, input?.formal[id])
+                      ? needsALook(column.fields)
+                      : { group: "cant_place" },
                 manual: manual.get(id) ?? null,
               };
             }),
@@ -308,6 +319,7 @@ const toFiles = (
       ),
     };
   });
+};
 
 interface Look {
   /** Null while nothing is stored under the id. */
@@ -481,15 +493,13 @@ export function createImportProposals({
         if (lost) return refuseProposals(lost);
         if (!(await gateway?.ready(site, "import_matching")))
           return byHand("ai_off");
-        const input = importAiInput(opened.files, {});
-        const manual = new Map(input?.manual.map((c) => [c.id, c.why]));
         return {
           id,
           outcome: "proposals",
           why: null,
           proposals: id,
           offer: { try_again: false, by_hand: true },
-          files: toFiles(opened, files, manual),
+          files: toFiles(opened, files, importAiInput(opened.files, {})),
         };
       };
       const tryAgain = (

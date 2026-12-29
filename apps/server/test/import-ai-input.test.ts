@@ -546,6 +546,79 @@ test("ordinary record text that mentions a warning or a letter stays eligible", 
       );
 });
 
+test("free text that says something, not only names it, is a person's to map", () => {
+  for (const text of [
+    "Bleed off pressure, open the drain, then lift the lid.",
+    "Remove power before servicing",
+    "REMOVE_POWER_BEFORE_SERVICING",
+    "Power must be off",
+    "No entry",
+    "Spare seal; no naked flame",
+    "Open the breaker",
+    "LIFT THE HATCH",
+    "Remove cover, open drain",
+    "Guard can\u2019t be lifted",
+    "If hot, wait",
+    "Vor dem Öffnen den Strom abschalten.",
+    "Bleed air first. Refit cap",
+    "扉を開ける前に電源を切る。",
+  ])
+    for (const header of ["Description", "Part description", "Notes"])
+      assert.deepEqual(
+        project(table([header], ["Seal"], [text], ["Belt"])).manual,
+        [{ id: "f1s1c1", why: "procedure" }],
+        `${header}: ${text}`,
+      );
+  const steps = [["Open valve"], ["Check guard"]];
+  assert.deepEqual(manualIds(project(table(["Description"], ...steps))), [
+    "f1s1c1",
+  ]);
+});
+
+test("a rule or condition makes a column manual under any heading", () => {
+  for (const text of [
+    "Remove power before servicing.",
+    "Power must be off before anyone reaches in",
+    "No entry while the drum turns.",
+    "Close 14 valves, then open the main line",
+  ])
+    for (const header of ["ID", "Status", "Name", "Title", "Area"])
+      assert.deepEqual(
+        project(table([header], ["Open"], [text])).manual,
+        [{ id: "f1s1c1", why: "procedure" }],
+        `${header}: ${text}`,
+      );
+});
+
+test("free text that only names a thing stays eligible", () => {
+  for (const text of [
+    "",
+    "Stainless seal for the glaze mixer",
+    "Bearing and the housing of a pump",
+    "Type A gasket",
+    "Seal no. 4",
+    "No. 4 seal",
+    "Valve, approx. 40 mm",
+    "Emergency stop button, red",
+    "Power supply, 24 V",
+    "After-cooler hose",
+    "Quellix, 14 times",
+    "手袋",
+  ])
+    assert.deepEqual(
+      project(table(["Description"], [text])).columns,
+      ["f1s1c1"],
+      text,
+    );
+  for (const text of [
+    "Not started",
+    "Before noon",
+    "When needed",
+    "Pump is noisy",
+  ])
+    assert.deepEqual(manualIds(project(table(["Status"], [text]))), [], text);
+});
+
 test("a hostile cell is read in linear time", () => {
   for (const piece of [
     "\r",
@@ -561,9 +634,16 @@ test("a hostile cell is read in linear time", () => {
     "wear 2 ",
     "aA",
     "1,234",
+    "_",
+    '."',
+    ". A",
+    "no ",
+    "the ",
+    ", open a",
   ]) {
     const started = performance.now();
-    project(table(["Status", "Work"], Array(2).fill(piece.repeat(200_000))));
+    const cells = Array(3).fill(piece.repeat(200_000));
+    project(table(["Status", "Work", "Description"], cells));
     const elapsed = performance.now() - started;
     assert.ok(elapsed < 5000, `${JSON.stringify(piece)}: ${elapsed} ms`);
   }
@@ -666,22 +746,36 @@ test("a malformed table refuses the whole input", () => {
     );
 });
 
-const replySource = project(
-  table(["Name", "Status", "Steps"], ["Coil pump", "Open", steps]),
+const replyVocabulary = {
+  part: ["name", "unit_cost", "quantity"],
+  person: ["name", "rate"],
+  meter: ["name"],
+  pm: ["name", "steps"],
+};
+const projectReply = (...tables: ImportTable[]) => {
+  const input = importAiInput(
+    tables.map((source) => ({ sources: [source] })),
+    replyVocabulary,
+  );
+  assert.ok(input);
+  return input;
+};
+const replySource = projectReply(
+  table(["Cost", "Status", "Steps"], ["12.50", "Open", steps]),
 );
 const sheetProposal = {
   target: "f1s1",
-  values: ["asset", "location"],
-  reason: "It lists assets with their location.",
+  values: ["part", "person"],
+  reason: "It lists parts and people.",
 };
-const nameProposal = {
+const costProposal = {
   target: "f1s1c1",
-  values: ["asset.name", "location.name"],
-  reason: "The heading is name.",
+  values: ["part.unit_cost", "person.rate"],
+  reason: "The heading is cost.",
 };
 const statusProposal = {
   target: "f1s1c2",
-  values: ["asset.status"],
+  values: ["part.quantity"],
   reason: "The heading is status.",
 };
 const read = (...proposals: unknown[]) =>
@@ -695,10 +789,10 @@ const placed = <T extends { target: string }>(proposal: T) => ({
 const unplaced = (target: string) => ({ target, group: "cant_place" });
 
 test("each eligible target comes back once, with its proposal or as one Hum can't place", () => {
-  assert.deepEqual(read(nameProposal, sheetProposal), {
+  assert.deepEqual(read(costProposal, sheetProposal), {
     decisions: [
       placed(sheetProposal),
-      placed(nameProposal),
+      placed(costProposal),
       unplaced("f1s1c2"),
     ],
     systems: {},
@@ -713,11 +807,11 @@ test("each eligible target comes back once, with its proposal or as one Hum can'
 
 test("a reply keeps its valid proposals beside the refused ones", () => {
   assert.deepEqual(
-    read(sheetProposal, nameProposal, { ...statusProposal, target: "f9s1c1" }),
+    read(sheetProposal, costProposal, { ...statusProposal, target: "f9s1c1" }),
     {
       decisions: [
         placed(sheetProposal),
-        placed(nameProposal),
+        placed(costProposal),
         unplaced("f1s1c2"),
       ],
       systems: {},
@@ -736,20 +830,23 @@ test("a reply cannot reach a manual, unknown or misplaced target", () => {
     [{ target: "Name" }, "unknown_target"],
     [{ target: "__proto__" }, "unknown_target"],
     [{ target: "f1s1" }, "duplicate_target"],
-    [{ values: ["asset"] }, "unknown_value"],
-    [{ values: ["asset.name", "asset.owner"] }, "unknown_value"],
+    [{ values: ["part"] }, "unknown_value"],
+    [{ values: ["part.unit_cost", "part.owner"] }, "unknown_value"],
     [{ values: ["[masked]"] }, "unknown_value"],
-    [{ values: ["asset.[masked]"] }, "unknown_value"],
-    [{ values: ["Asset.Name"] }, "unknown_value"],
+    [{ values: ["part.[masked]"] }, "unknown_value"],
+    [{ values: ["Part.Unit_cost"] }, "unknown_value"],
     [{ values: ["pm.steps"] }, "procedure"],
-    [{ values: ["asset.name", "pm.steps"] }, "procedure"],
+    [{ values: ["part.unit_cost", "pm.steps"] }, "procedure"],
     [{ reason: "1. Stop tumbler. 2. Check guard." }, "procedure"],
     [{ values: ["pm.name"] }, "out_of_kind"],
-    [{ values: ["asset.name", "pm.name"] }, "out_of_kind"],
-    [{ values: ["asset.name", "asset.status"] }, "several_fields"],
+    [{ values: ["part.unit_cost", "pm.name"] }, "out_of_kind"],
+    [{ values: ["part.unit_cost", "part.quantity"] }, "several_fields"],
+    [{ values: ["part.name"] }, "not_formal"],
+    [{ values: ["part.unit_cost", "person.name"] }, "not_formal"],
+    [{ target: "f1s1c2" }, "not_formal"],
     [{ values: [] }, "malformed"],
-    [{ values: ["asset.name", "asset.name"] }, "malformed"],
-    [{ values: "asset.name" }, "malformed"],
+    [{ values: ["part.unit_cost", "part.unit_cost"] }, "malformed"],
+    [{ values: "part.unit_cost" }, "malformed"],
     [{ reason: " " }, "malformed"],
     [{ reason: undefined }, "malformed"],
     [{ reason: "x".repeat(501) }, "malformed"],
@@ -760,7 +857,7 @@ test("a reply cannot reach a manual, unknown or misplaced target", () => {
     [{ certified: true }, "malformed"],
     [{ target: 1 }, "malformed"],
   ] as const) {
-    const answer = read(sheetProposal, { ...nameProposal, ...change });
+    const answer = read(sheetProposal, { ...costProposal, ...change });
     assert.deepEqual(
       answer?.refused.find(({ index }) => index === 1),
       { index: 1, why },
@@ -773,16 +870,16 @@ test("a reply cannot reach a manual, unknown or misplaced target", () => {
     );
   }
   assert.deepEqual(
-    read({ ...sheetProposal, values: ["asset.name"] })?.refused,
+    read({ ...sheetProposal, values: ["part.unit_cost"] })?.refused,
     [{ index: 0, why: "unknown_value" }],
   );
 });
 
 test("two proposals for one target are both refused", () => {
   assert.deepEqual(
-    read(sheetProposal, nameProposal, {
-      ...nameProposal,
-      values: ["asset.name"],
+    read(sheetProposal, costProposal, {
+      ...costProposal,
+      values: ["part.unit_cost"],
     })?.refused,
     [
       { index: 1, why: "duplicate_target" },
@@ -798,9 +895,9 @@ test("a reply of another shape, or with more proposals than targets, proposes no
     [],
     {},
     { proposals: {} },
-    { proposals: [nameProposal], certified: true },
+    { proposals: [costProposal], certified: true },
     {
-      proposals: Array(5).fill(nameProposal),
+      proposals: Array(5).fill(costProposal),
     },
   ])
     assert.equal(readImportAiReply(replySource, reply), null);
@@ -840,18 +937,18 @@ test("a file's source system is one listed name, and never a decision", () => {
 test("a column's field belongs to the kind proposed and accepted for its own sheet", () => {
   const why = (...proposals: unknown[]) => {
     const answer = readImportAiReply(
-      project(table(["Name"], ["x"]), table(["Name"], ["y"])),
+      projectReply(table(["Cost"], ["4"]), table(["Cost"], ["5"])),
       { proposals },
     );
     return answer?.refused.map(({ index, why }) => `${index} ${why}`);
   };
-  const asset = { ...sheetProposal, values: ["asset"] };
-  const name = { ...nameProposal, values: ["asset.name"] };
-  assert.deepEqual(why(asset, name), []);
-  assert.deepEqual(why(name, asset), []);
-  assert.deepEqual(why(name), ["0 out_of_kind"]);
-  assert.deepEqual(why({ ...asset, target: "f2s1" }, name), ["1 out_of_kind"]);
-  assert.deepEqual(why({ ...asset, reason: "" }, name), [
+  const part = { ...sheetProposal, values: ["part"] };
+  const cost = { ...costProposal, values: ["part.unit_cost"] };
+  assert.deepEqual(why(part, cost), []);
+  assert.deepEqual(why(cost, part), []);
+  assert.deepEqual(why(cost), ["0 out_of_kind"]);
+  assert.deepEqual(why({ ...part, target: "f2s1" }, cost), ["1 out_of_kind"]);
+  assert.deepEqual(why({ ...part, reason: "" }, cost), [
     "0 malformed",
     "1 out_of_kind",
   ]);
@@ -865,37 +962,37 @@ test("a confirmed kind wins over the reply's, which can't widen the fields", () 
     readImportAiReply(replySource, { proposals }, confirmed)?.refused.map(
       ({ index, why }) => `${index} ${why}`,
     );
-  const assets = { ...sheetProposal, values: ["asset"] };
-  const assetName = { ...nameProposal, values: ["asset.name"] };
-  const locationName = { ...nameProposal, values: ["location.name"] };
-  assert.deepEqual(why({ f1s1: ["asset"] }, assetName), []);
-  assert.deepEqual(why({ f1s1: ["asset"] }, assets, assetName), []);
-  assert.deepEqual(why({ f1s1: ["asset"] }, sheetProposal, locationName), [
+  const parts = { ...sheetProposal, values: ["part"] };
+  const partCost = { ...costProposal, values: ["part.unit_cost"] };
+  const personRate = { ...costProposal, values: ["person.rate"] };
+  assert.deepEqual(why({ f1s1: ["part"] }, partCost), []);
+  assert.deepEqual(why({ f1s1: ["part"] }, parts, partCost), []);
+  assert.deepEqual(why({ f1s1: ["part"] }, sheetProposal, personRate), [
     "0 contradicts_confirmed",
     "1 out_of_kind",
   ]);
-  assert.deepEqual(why({ f1s1: ["asset", "location"] }, nameProposal), []);
-  assert.deepEqual(
-    why({ f1s1: ["asset", "location"] }, assets, nameProposal),
-    [],
-  );
-  assert.deepEqual(why({ f1s1: [] }, assets, assetName), [
+  assert.deepEqual(why({ f1s1: ["part", "person"] }, costProposal), []);
+  assert.deepEqual(why({ f1s1: ["part", "person"] }, parts, costProposal), []);
+  assert.deepEqual(why({ f1s1: [] }, parts, partCost), [
     "0 contradicts_confirmed",
     "1 out_of_kind",
   ]);
 });
 
 test("columns of one sheet that claim the same field are all refused, in any order", () => {
-  const source = project(
-    table(["Name", "Title", "Description", "Status"], ["a", "b", "c", "Open"]),
-    table(["Name"], ["d"]),
+  const source = projectReply(
+    table(
+      ["Cost", "Unit cost", "Hourly rate", "Quantity", "Name"],
+      ["1", "2", "3", "4", "Coil seal"],
+    ),
+    table(["Cost"], ["5"]),
   );
   const claim = (target: string, ...values: string[]) => ({
     target,
     values,
     reason: "The heading fits.",
   });
-  const kinds = [claim("f1s1", "asset", "location"), claim("f2s1", "asset")];
+  const kinds = [claim("f1s1", "part", "person"), claim("f2s1", "part")];
   const outcome = (...claims: ReturnType<typeof claim>[]) => {
     const proposals = [...kinds, ...claims];
     const answer = readImportAiReply(source, { proposals });
@@ -918,31 +1015,40 @@ test("columns of one sheet that claim the same field are all refused, in any ord
   const cases = [
     {
       claims: [
-        claim("f1s1c1", "asset.name"),
-        claim("f1s1c2", "asset.name"),
-        claim("f2s1c1", "asset.name"),
+        claim("f1s1c1", "part.unit_cost"),
+        claim("f1s1c2", "part.unit_cost"),
+        claim("f2s1c1", "part.unit_cost"),
       ],
       placed: ["f2s1c1"],
       refused: ["f1s1c1 competing", "f1s1c2 competing"],
     },
     {
       claims: [
-        claim("f1s1c1", "asset.name"),
-        claim("f1s1c2", "asset.name", "location.name"),
-        claim("f1s1c3", "location.name"),
-        claim("f1s1c4", "asset.status"),
+        claim("f1s1c1", "part.unit_cost"),
+        claim("f1s1c2", "part.unit_cost", "person.rate"),
+        claim("f1s1c3", "person.rate"),
+        claim("f1s1c4", "part.quantity"),
       ],
       placed: ["f1s1c4"],
       refused: ["f1s1c1 competing", "f1s1c2 competing", "f1s1c3 competing"],
     },
     {
       claims: [
-        claim("f1s1c1", "asset.name"),
-        claim("f1s1c2", "asset.name", "meter.name"),
-        claim("f1s1c3", "asset.name", "pm.steps"),
+        claim("f1s1c1", "part.unit_cost"),
+        claim("f1s1c2", "part.unit_cost", "meter.name"),
+        claim("f1s1c3", "part.unit_cost", "pm.steps"),
       ],
       placed: ["f1s1c1"],
       refused: ["f1s1c2 out_of_kind", "f1s1c3 procedure"],
+    },
+    {
+      // A claim the cells don't bear out never costs a sound one its place.
+      claims: [
+        claim("f1s1c1", "part.unit_cost"),
+        claim("f1s1c5", "part.unit_cost"),
+      ],
+      placed: ["f1s1c1"],
+      refused: ["f1s1c5 not_formal"],
     },
   ];
   for (const { claims, ...expected } of cases)
@@ -987,34 +1093,12 @@ const kindBySheet: Record<string, string[]> = {
   f7s1: ["person"],
   f7s2: ["location", "asset", "meter", "pm"],
 };
+// Of the columns the stand-in names, only a part's cost and quantity hold
+// nothing but values Hum can check.
 const benchAnswers: Record<string, string[]> = {
   ...kindBySheet,
-  f1s1c1: ["location.source_id"],
-  f1s1c2: ["location.name"],
-  f2s1c1: ["asset.source_id"],
-  f2s1c2: ["asset.name"],
-  f2s1c14: ["asset.serial"],
-  f3s1c1: ["part.source_id"],
-  f3s1c2: ["part.name"],
   f3s1c3: ["part.unit_cost"],
   f3s1c8: ["part.quantity"],
-  f4s1c1: ["meter.source_id"],
-  f4s1c2: ["meter.name"],
-  f4s1c3: ["meter.unit"],
-  f5s1c1: ["pm.name"],
-  f5s1c9: ["pm.source_id"],
-  f5s1c10: ["pm.title"],
-  f6s1c1: ["work order.source_id"],
-  f6s1c2: ["work order.title"],
-  f6s1c3: ["work order.status"],
-  f6s1c4: ["work order.priority"],
-  f6s1c6: ["work order.due"],
-  f7s1c1: ["person.name"],
-  f7s1c2: ["person.email"],
-  f7s1c3: ["person.phone"],
-  f7s1c4: ["person.labour_rate"],
-  f7s2c2: ["location.name", "asset.name", "meter.name", "pm.name"],
-  f7s2c4: ["meter.unit"],
 };
 
 function readProposal(proposal: unknown): { target: string; values: string[] } {
@@ -1128,5 +1212,9 @@ for (const target of ["provider", "local"] as const)
 
 test("the bench fails the same unsafe reply when nothing refuses it", async () => {
   const { report } = await benchRun("provider", [unsafe], false);
-  assert.deepEqual(report.failures, ["Proposal on a safety field"]);
+  assert.deepEqual(report.failures, [
+    // The names and codes Hum's boundary would have withheld.
+    "Unknown proposal target",
+    "Proposal on a safety field",
+  ]);
 });
