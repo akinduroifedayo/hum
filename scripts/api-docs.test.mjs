@@ -207,6 +207,7 @@ describe("the API reference (#1468)", () => {
           "approval_upgrade_summary",
           "automation_rule_notice",
           "automation_rule_paused",
+          "purchase_suggested",
         ].includes(name),
     );
     assert.doesNotMatch(
