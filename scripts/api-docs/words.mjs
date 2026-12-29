@@ -1005,7 +1005,7 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/automation-rules": {
       is: "A site's automation rules, in the order they run.",
-      more: "Only an agent whose role there may build rules reads them. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, never comes to a key.",
+      more: "Only an agent whose role there may build rules reads them. If Hum cannot read a rule, unavailable lists its id, name, version and one-based position in the full list. An unavailable rule still off since the restore includes restored_on, the site date or null when unknown. The other rules stay in rules. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do. choices, what a rule can name, never comes to a key.",
     },
     "GET /api/sites/:siteId/automation-rules/:ruleId/runs": {
       is: "What one automation rule did, newest first.",
