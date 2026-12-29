@@ -165,6 +165,15 @@ describe("a rule in words", () => {
           "Priority 1 created",
           "Commented",
           "PM work order created",
+          "Assigned to someone or to a crew",
+          "Day or shift changed",
+          "Due today or overdue",
+          "Part reservation moved",
+          "Work order short of parts",
+          "Parts issued to work order",
+          "Parts returned from work order",
+          "Reserved parts picked to staging",
+          "Parts kit marked ready",
         ],
       ],
       ["Assets", ["Asset created", "Asset changed"]],
@@ -206,6 +215,29 @@ describe("a rule in words", () => {
       "When a meter reading is confirmed, tell Crew B.",
       5,
     ]);
+  });
+  it("says a work order's assignment, plan, due and parts events for anyone", () => {
+    const said: [RuleEventKind, string][] = [
+      ["work_assigned", "a work order is assigned to someone or to a crew"],
+      ["work_rescheduled", "a work order’s day or shift changes"],
+      [
+        "work_due",
+        "a work order is due today or overdue, at the start of its lead’s shift",
+      ],
+      ["work_parts_moved", "reserved parts are moved to another work order"],
+      ["work_parts_short", "there are not enough parts for a work order"],
+      ["work_parts_issued", "parts are issued to a work order"],
+      ["work_parts_returned", "parts from a work order are returned to stock"],
+      ["work_parts_picked", "parts for a work order are picked"],
+      ["work_parts_kit_ready", "a work order’s parts are ready to collect"],
+    ];
+    for (const [event, words] of said) {
+      const made = draft({ event, conditions: [] });
+      assert.equal(ruleSentence(made), `When ${words}, tell Crew B.`);
+      assert.deepEqual(ruleProblems(made), {});
+      assert.equal(conditionKinds(made).length, 12);
+      assert.doesNotMatch(ruleEventLabel(event), /\b(you|your|my)\b/i);
+    }
   });
   it("waits for an event and someone to tell", () => {
     assert.equal(ruleSentence(draft({ event: "" })), null);

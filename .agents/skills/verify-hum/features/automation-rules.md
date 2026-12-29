@@ -23,6 +23,7 @@ Preconditions: Ada, Priya and Mei online. Mei holds only Manager at D02.
 7. Compare with `GET /api/sites/:siteId/automation-rules`. For who made each change, open `Audit trail` and set `Source` to `Hum`: it lists both pauses with their reasons.
 8. Under `More` for `Every breakdown`, `Show what it did` lists its newest records. `Remove` `Seal watch`: its pause leaves Ada's notifications, and the audit trail keeps every entry.
 9. As Priya, add a rule that starts from `Waiting for approval` and one from `Meter reading confirmed`, each telling `Technician`. Save work that an approval rule holds, then record an ordinary reading as Mei. Dana has one notification for each: the first opens the work order, the second the reading's asset.
+10. As Priya, add rules that start from `Assigned to someone or to a crew`, `Day or shift changed` and `Work order short of parts`, each telling `Storekeeper`. Give a work order a lead, plan it on a day and shift, then reserve more of a part than there is. Luis reads each in those words, never `Assigned to you`, and each rule's `Show what it did` lists the work order once. Move that reservation to a second work order with a rule on `Part reservation moved`: it runs once for each of the two. `Due today or overdue` runs at the start of the lead's shift, again at each later shift, and once when the work turns overdue during one. Two events start no rule: what is bought for a work order, which Hum raises only to tell a lead, and parts reserved, which it raises even when none could be held.
 
 ## Every state, ready to look at
 

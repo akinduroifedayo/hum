@@ -235,7 +235,7 @@ test("the first eight events keep the history they had before rules could start 
 });
 
 test("a later event is previewed only from when Hum kept what its rules read", async () => {
-  assert.equal(LATER.length, 15);
+  assert.equal(LATER.length, 24);
   for (const event of LATER) {
     for (const site of [sites.old, sites.between])
       assert.deepEqual(await preview(site, event), since(moreAt, [2]), event);

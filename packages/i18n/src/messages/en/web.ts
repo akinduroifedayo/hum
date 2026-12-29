@@ -11663,6 +11663,22 @@ export const web = {
   "web.automationRules.when.pmWorkOrderCreated": "a PM work order is created",
   "web.automationRules.when.pmCycleOutcomeRecorded":
     "a PM cycle outcome is recorded",
+  "web.automationRules.when.workAssigned":
+    "a work order is assigned to someone or to a crew",
+  "web.automationRules.when.workRescheduled":
+    "a work order’s day or shift changes",
+  "web.automationRules.when.workDue":
+    "a work order is due today or overdue, at the start of its lead’s shift",
+  "web.automationRules.when.partsMoved":
+    "reserved parts are moved to another work order",
+  "web.automationRules.when.partsShort":
+    "there are not enough parts for a work order",
+  "web.automationRules.when.partsIssued": "parts are issued to a work order",
+  "web.automationRules.when.partsReturned":
+    "parts from a work order are returned to stock",
+  "web.automationRules.when.partsPicked": "parts for a work order are picked",
+  "web.automationRules.when.partsKitReady":
+    "a work order’s parts are ready to collect",
   "web.automationRules.when.readingConfirmed": "a meter reading is confirmed",
   "web.automationRules.on": "on {names}",
   "web.automationRules.with": "with {details}",

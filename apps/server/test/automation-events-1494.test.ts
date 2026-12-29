@@ -6,6 +6,7 @@ import {
   type AuditPage,
   type AutomationRuleInput,
   type AutomationRulesView,
+  addDays,
   NOTIFICATION_EVENTS,
   parseAutomationRuleRuns,
   parseAutomationRules,
@@ -13,8 +14,11 @@ import {
   type RuleCondition,
   type RuleEventKind,
   ruleEventConditions,
+  ruleEventLabel,
+  siteToday,
 } from "@hum/session";
 import { runAutomationRules } from "../src/automation-engine.ts";
+import { sweepDueWork, wallInstant } from "../src/due-work.ts";
 import { emitEvent } from "../src/events.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { insertWorkOrder } from "../src/work-orders.ts";
@@ -22,14 +26,17 @@ import { approve, ask, good, reassign, reject } from "./approval-calls.ts";
 import {
   rule as approvalRule,
   byKey,
+  edit,
   h,
   id,
   input,
   line,
   make,
+  member,
   press,
   shelf,
   site,
+  store,
   type Who,
   writeAs,
 } from "./approval-harness.ts";
@@ -486,6 +493,451 @@ test("the other events of a work order and a PM keep the details their rules rea
   );
 });
 
+const PARTS = [
+  "work_parts_moved",
+  "work_parts_short",
+  "work_parts_issued",
+  "work_parts_returned",
+  "work_parts_picked",
+  "work_parts_kit_ready",
+] as const;
+const WORK_EVENTS = [
+  "work_assigned",
+  "work_rescheduled",
+  "work_due",
+  ...PARTS,
+] as const;
+
+/** How often each rule ran for each work order, by its name in `orders`. */
+async function ranOn(
+  rules: Map<string, string>,
+  orders: Record<string, string>,
+) {
+  const names = new Map(
+    Object.entries(orders).map(([name, order]) => [
+      `work_order ${order}`,
+      name,
+    ]),
+  );
+  const found: Record<string, string[]> = {};
+  for (const [event, rule] of rules)
+    found[event] = (await done(rule))
+      .map(({ on }) => names.get(on) ?? on)
+      .sort();
+  return found;
+}
+const deliverAgain = () =>
+  h.pool.query(
+    "UPDATE hum_event_read SET read_at = NULL, ready_at = now() WHERE reader = 'automation_rules'",
+  );
+/** Every rule notice about the work order, by the event that started it. */
+const noticesOn = async (order: string) =>
+  (
+    await h.pool.query<{ kind: string }>(
+      `SELECT payload ->> 'started_by' AS kind FROM hum_event
+       WHERE kind = 'automation_rule_notice' AND record_id = $1 ORDER BY 1`,
+      [order],
+    )
+  ).rows.map((r) => r.kind);
+
+test("a work order's assignment, plan, due and parts events are for people who build rules here, and for no one else", async () => {
+  const other = await h.createSite("Example Far Mill", []);
+  for (const event of WORK_EVENTS) {
+    for (const who of ["Planner", "Manager", "Admin"] as const)
+      assert.equal((await preview(event, [], who)).unknown, 0);
+    for (const who of ["Technician", "Supervisor", byKey()] as const)
+      assert.equal(
+        (await ask(who, "POST", `${root()}/preview`, { event, conditions: [] }))
+          .status,
+        403,
+      );
+    assert.equal(
+      (
+        await ask(
+          "Planner",
+          "POST",
+          `/api/sites/${other.id}/automation-rules/preview`,
+          { event, conditions: [] },
+        )
+      ).status,
+      404,
+    );
+  }
+  for (const event of ["purchase_plan_changed", "work_parts_reserved"])
+    for (const path of ["", "/preview"]) {
+      const { status, body } = await ask("Planner", "POST", root() + path, {
+        id: randomUUID(),
+        ...ruleFor("work_due"),
+        event,
+      });
+      assert.equal(status, 400);
+      assert.deepEqual(body, { error: "invalid", field: "event" });
+    }
+});
+
+test("assigning and rescheduling work each run their rule once, in words for anyone", async () => {
+  const conditions: RuleCondition[] = [
+    { kind: "title_words", value: "coupling" },
+    { kind: "location", value: line },
+  ];
+  const rules = new Map<string, string>();
+  for (const event of ["work_assigned", "work_rescheduled"] as const)
+    rules.set(event, await switchedOn(event, conditions));
+  const lee = await member("Lee Sample", "Technician");
+  const shift = await writeAs(
+    h.admin,
+    async (tx) =>
+      (
+        await createRecord(tx, "site_shift", {
+          site_id: site,
+          name: "Long shift",
+          start_time: "06:00",
+          end_time: "18:00",
+          rotation_kind: "weekly",
+          days_of_week: [1, 2, 3, 4, 5, 6, 7],
+          effective_on: "2026-01-01",
+        })
+      ).id,
+  );
+  const order = await make({ title: "Align the coupling" });
+  const elsewhere = await make({ title: "Align the guard" });
+  assert.deepEqual(await ranOn(rules, { order }), {
+    work_assigned: [],
+    work_rescheduled: [],
+  });
+  const day = addDays(siteToday(new Date(), "UTC"), 5);
+  for (const id of [order, elsewhere]) await edit(id, { lead_id: lee });
+  assert.deepEqual(await ranOn(rules, { order }), {
+    work_assigned: ["order"],
+    work_rescheduled: [],
+  });
+  await edit(order, { scheduled_day: day, scheduled_shift_id: shift });
+  // Saved again unchanged, and a change to something else, say nothing.
+  await edit(order, { scheduled_day: day, lead_id: lee });
+  await edit(order, { title: "Align the coupling again" });
+  // Taking someone off is no assignment.
+  await edit(order, { lead_id: null });
+  const once = { work_assigned: ["order"], work_rescheduled: ["order"] };
+  assert.deepEqual(await ranOn(rules, { order }), once);
+  await deliverAgain();
+  assert.deepEqual(await ranOn(rules, { order }), once);
+  assert.deepEqual(await noticesOn(order), [
+    "work_assigned",
+    "work_rescheduled",
+  ]);
+
+  for (const event of ["work_assigned", "work_rescheduled"] as const) {
+    const { matches, unknown } = await preview(event, conditions);
+    assert.deepEqual(
+      [matches.map((m) => m.record_id), unknown],
+      [[order], 0],
+      event,
+    );
+    assert.equal(
+      (await preview(event, [{ kind: "location", value: store }])).matches
+        .length,
+      0,
+    );
+  }
+  // Dana isn't on it: what she reads says nothing of "you".
+  const { body } = await good(ask("Technician", "GET", "/api/notifications"));
+  assert.ok(JSON.stringify(body).includes(order));
+  assert.equal(
+    ruleEventLabel("work_assigned"),
+    "Assigned to someone or to a crew",
+  );
+});
+
+test("due work runs its rule once at each of its lead's shifts and once when it turns overdue in one, however often Hum looks", async () => {
+  const { rows } = await h.pool.query<{ time_zone: string }>(
+    "SELECT time_zone FROM site WHERE id = $1",
+    [site],
+  );
+  const zone = rows[0]?.time_zone ?? "";
+  const first = addDays(siteToday(new Date(), zone), -4);
+  const at = (days: number, clock: string) =>
+    wallInstant(`${addDays(first, days)} ${clock}`, zone);
+  const lead = await member("Omar Sample", "Technician");
+  const night = await writeAs(h.admin, async (tx) => {
+    const shift = await createRecord(tx, "site_shift", {
+      site_id: site,
+      name: "Night shift",
+      start_time: "22:00",
+      end_time: "06:00",
+      rotation_kind: "weekly",
+      days_of_week: [1, 2, 3, 4, 5, 6, 7],
+      effective_on: "2026-01-01",
+    });
+    await createRecord(tx, "site_crew", {
+      site_id: site,
+      name: "Night crew",
+      shift_id: shift.id,
+      member_ids: JSON.stringify([lead]),
+    });
+    return shift.id;
+  });
+  const due = async (title: string) => {
+    const order = await make({ title });
+    await writeAs(h.admin, (tx) =>
+      updateRecord(tx, "work_order", order, {
+        lead_id: lead,
+        scheduled_day: first,
+        scheduled_shift_id: night,
+      }),
+    );
+    return order;
+  };
+  const order = await due("Check the gearbox oil");
+  const other = await due("Check the lamp");
+  const rule = await switchedOn("work_due", [
+    { kind: "title_words", value: "gearbox" },
+    { kind: "shift", value: night },
+  ]);
+  const runsAfter = async (days: number, clock: string) => {
+    // Hum looks every minute, and on more than one server.
+    for (let look = 0; look < 2; look++)
+      await Promise.all([
+        sweepDueWork(h.appPool, at(days, clock)),
+        sweepDueWork(h.appPool, at(days, clock)),
+      ]);
+    return (await done(rule)).map((r) => r.on);
+  };
+  const said = (times: number) =>
+    Array.from({ length: times }, () => `work_order ${order}`);
+  assert.deepEqual(await runsAfter(0, "21:00"), []);
+  assert.deepEqual(await runsAfter(0, "22:01"), said(1), "due today");
+  assert.deepEqual(await runsAfter(0, "23:30"), said(1));
+  assert.deepEqual(await runsAfter(1, "00:01"), said(2), "turned overdue");
+  assert.deepEqual(await runsAfter(1, "05:00"), said(2));
+  assert.deepEqual(await runsAfter(1, "22:01"), said(3), "the next shift");
+  await deliverAgain();
+  assert.deepEqual(await runsAfter(1, "23:00"), said(3));
+  assert.deepEqual(await noticesOn(order), Array(3).fill("work_due"));
+  assert.deepEqual(await noticesOn(other), []);
+  // The lead's own reminder is as it was: one row for each shift.
+  const { rows: told } = await h.pool.query(
+    "SELECT 1 FROM notification WHERE person_id = $1 AND record_id = $2 AND kind = 'work_due'",
+    [lead, order],
+  );
+  assert.equal(told.length, 2);
+
+  await writeAs(h.admin, async (tx) => {
+    await tx.client.query(
+      "SELECT set_config('hum.reason', 'Not needed', true)",
+    );
+    for (const id of [order, other])
+      await updateRecord(tx, "work_order", id, { status: "cancelled" });
+  });
+  assert.deepEqual(await runsAfter(2, "22:01"), said(3), "finished work");
+});
+
+let keeper: Asker = "Admin";
+/** A part with `quantity` on hand, booked in as an Admin does. */
+async function stocked(name: string, quantity: number) {
+  if (keeper === "Admin")
+    keeper = h.bearer(
+      (await h.signIn(await member("Luis Sample", "Storekeeper"))).token,
+    );
+  const { part, bin } = await writeAs(h.admin, async (tx) => {
+    const room = await createRecord(tx, "storeroom", {
+      site_id: site,
+      name: `Store of ${name}`,
+    });
+    const bin = await createRecord(tx, "storeroom_bin", {
+      site_id: site,
+      storeroom_id: room.id,
+      name: "K01",
+    });
+    const { rows } = await tx.client.query<{ organisation_id: string }>(
+      "SELECT organisation_id FROM site WHERE id = $1",
+      [site],
+    );
+    const part = await createRecord(tx, "part", {
+      site_id: site,
+      organisation_id: rows[0]?.organisation_id,
+      name,
+      code: name.toUpperCase().replaceAll(" ", "-"),
+      stock_unit: "each",
+    });
+    return { part: part.id, bin: bin.id };
+  });
+  await good(
+    ask("Admin", "POST", `/api/sites/${site}/parts/opening-balances`, {
+      source: "person",
+      rows: [
+        {
+          source_ref: name,
+          part_id: part,
+          bin_id: bin,
+          quantity,
+          unit_cost: 4,
+        },
+      ],
+    }),
+  );
+  const { rows } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM part_bin WHERE part_id = $1",
+    [part],
+  );
+  return rows[0]?.id ?? assert.fail("no stock");
+}
+const reserve = async (
+  order: string,
+  part_bin_id: string,
+  quantity: number,
+) => {
+  const reservation_id = randomUUID();
+  await good(
+    ask("Planner", "POST", `/api/work-orders/${order}/part-reservations`, {
+      kind: "reserve_part",
+      reservation_id,
+      part_bin_id,
+      quantity,
+    }),
+  );
+  return reservation_id;
+};
+
+test("each parts event runs its rule once on the work order it is about", async () => {
+  const conditions: RuleCondition[] = [
+    { kind: "title_words", value: "seal kit" },
+    { kind: "asset", value: press },
+  ];
+  const rules = new Map<string, string>();
+  for (const event of PARTS)
+    rules.set(event, await switchedOn(event, conditions));
+  const bin = await stocked("Example seal", 5);
+  const orders = {
+    a: await make({ title: "Seal kit one" }),
+    b: await make({ title: "Seal kit two" }),
+    c: await make({ title: "Seal kit three" }),
+    x: await make({ title: "Something else" }),
+  };
+  const held = await reserve(orders.a, bin, 2);
+  const given = await reserve(orders.b, bin, 2);
+  // Three wanted and one left: held in part, and short.
+  await reserve(orders.x, bin, 3);
+  const move = {
+    kind: "move_part_reservation",
+    reservation_id: randomUUID(),
+    source_id: given,
+    destination_work_order_id: orders.c,
+    quantity: 2,
+  };
+  const path = `/api/work-orders/${orders.b}/part-reservations`;
+  const { body } = await good(ask("Planner", "POST", `${path}/preview`, move));
+  await good(
+    ask("Planner", "POST", path, {
+      ...move,
+      review_token: (body as { review_token: string }).review_token,
+    }),
+  );
+  const kit = `/api/work-orders/${orders.a}/part-kit`;
+  await good(
+    ask(keeper, "POST", `${kit}/picks`, {
+      pick_id: randomUUID(),
+      reservation_id: held,
+      quantity: 2,
+      staging_spot: "Bay 1",
+    }),
+  );
+  await good(ask(keeper, "POST", `${kit}/ready`, {}));
+  await good(ask(keeper, "POST", `${kit}/ready`, {}));
+  const issue = randomUUID();
+  const issues = `/api/sites/${site}/part-issues`;
+  await good(
+    ask(keeper, "POST", issues, {
+      id: issue,
+      part_bin_id: bin,
+      quantity: 1,
+      work_order_id: orders.a,
+    }),
+  );
+  const back = { id: randomUUID(), quantity: 1 };
+  await good(ask(keeper, "POST", `${issues}/${issue}/returns`, back));
+
+  const expected = {
+    // The one that gave them up and the one that got them.
+    work_parts_moved: ["b", "c"],
+    // Giving its parts away left b short. x is short too, but isn't a seal kit.
+    work_parts_short: ["b"],
+    work_parts_issued: ["a"],
+    work_parts_returned: ["a"],
+    work_parts_picked: ["a"],
+    work_parts_kit_ready: ["a"],
+  };
+  assert.deepEqual(await ranOn(rules, orders), expected);
+  await deliverAgain();
+  assert.deepEqual(await ranOn(rules, orders), expected);
+  assert.deepEqual(await noticesOn(orders.x), []);
+  const names = Object.entries(orders);
+  for (const event of PARTS) {
+    const { matches, unknown } = await preview(event, conditions);
+    assert.deepEqual(
+      matches
+        .map((m) => names.find(([, order]) => order === m.record_id)?.[0])
+        .sort(),
+      expected[event],
+      event,
+    );
+    assert.equal(unknown, 0);
+    assert.deepEqual(
+      (await preview(event, [{ kind: "asset", value: shelf }])).matches,
+      [],
+    );
+  }
+  // A notice, its rule's runs and the record's history say nothing of the parts.
+  const runs = rules.get("work_parts_issued") ?? "";
+  const { rows } = await h.pool.query(
+    "SELECT payload, changes FROM hum_event WHERE kind = 'automation_rule_notice' AND record_id = $1",
+    [orders.a],
+  );
+  for (const text of [
+    JSON.stringify(rows),
+    JSON.stringify(await runsFor("Planner", runs)),
+  ])
+    assert.doesNotMatch(text, /part_bin|quantity|cost|Example seal/);
+  assert.equal(await activityFor("Technician", orders.a), 4);
+  // A key reads these rules and their runs, as it reads the events.
+  assert.equal((await idsFor(byKey(), runs)).length, 1);
+  assert.equal((await countFor(byKey(), runs))?.week, 1);
+});
+
+test("no import, quiet change or rule starts a rule from a work order's assignment, plan, due or parts events", async () => {
+  const order = await make({ title: "Quiet order" });
+  const only: RuleCondition[] = [{ kind: "title_words", value: "quiet" }];
+  const rules = new Map<string, string>();
+  for (const event of WORK_EVENTS)
+    rules.set(event, await switchedOn(event, only));
+  const say = (context: Context) =>
+    writeAs(id("Planner"), async (tx) => {
+      await setAuditContext(tx, context);
+      for (const kind of WORK_EVENTS)
+        await emitEvent(tx, { kind, siteId: site, recordId: order });
+    });
+  const from = (kind: "import" | "automation_rule") => ({
+    kind,
+    id: rules.get("work_due") ?? "",
+    name: "Sample source",
+    by: { personId: id("Planner"), role: null },
+  });
+  const each = (times: string[]) =>
+    Object.fromEntries(WORK_EVENTS.map((event) => [event, times]));
+  for (const context of [
+    { source: "import" },
+    { source: from("import") },
+    { quiet: true },
+    { source: from("automation_rule") },
+  ] as Context[]) {
+    await say(context);
+    assert.deepEqual(await ranOn(rules, { order }), each([]));
+  }
+  for (const event of WORK_EVENTS)
+    assert.deepEqual((await preview(event, only)).matches, [], event);
+  await say({});
+  assert.deepEqual(await ranOn(rules, { order }), each(["order"]));
+});
+
 test("a program's key isn't shown a rule that starts from an approval, nor its runs", async () => {
   const hidden = await switchedOn("approval_approved");
   const shown = await switchedOn("meter_reading_confirmed");
@@ -668,21 +1120,16 @@ const NOT_YET: Record<string, readonly string[]> = {
     "pm_work_orders_summary",
   ],
   "worded only for the person it is about": [
-    "work_assigned",
-    "work_rescheduled",
-    "work_due",
     "safety_procedure_waiting",
-    "purchase_plan_changed",
     "mentioned",
   ],
+  // Raised to notify a lead: never for work without one, nor for a bigger order.
+  "a notice to the lead, not every change to what is bought": [
+    "purchase_plan_changed",
+  ],
+  // "Parts reserved for work" would be untrue: it is raised too when none could be held.
+  "raised also when it didn't happen": ["work_parts_reserved"],
   "no approved words for the rule's sentence": [
-    "work_parts_reserved",
-    "work_parts_moved",
-    "work_parts_short",
-    "work_parts_issued",
-    "work_parts_returned",
-    "work_parts_picked",
-    "work_parts_kit_ready",
     "serial_spare_inspection_failed",
     "pm_part_linked",
     "part_fit_linked",

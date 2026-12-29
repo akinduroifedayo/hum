@@ -78,6 +78,17 @@ export const ruleEventConditions = {
   priority_one_created: WORK_ORDER,
   work_commented: WORK_ORDER,
   pm_work_order_created: WORK_ORDER,
+  work_assigned: WORK_ORDER,
+  work_rescheduled: WORK_ORDER,
+  /** Once at each of its lead's shifts, and again when it turns overdue in one. */
+  work_due: WORK_ORDER,
+  /** On both work orders: the one that gave the parts up and the one that got them. */
+  work_parts_moved: WORK_ORDER,
+  work_parts_short: WORK_ORDER,
+  work_parts_issued: WORK_ORDER,
+  work_parts_returned: WORK_ORDER,
+  work_parts_picked: WORK_ORDER,
+  work_parts_kit_ready: WORK_ORDER,
   pm_cycle_outcome_recorded: WORK,
   /** Its conditions read the reading's asset, and `raised_by` who took it. */
   meter_reading_confirmed: ON_ASSET,

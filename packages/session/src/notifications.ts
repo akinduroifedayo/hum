@@ -886,10 +886,20 @@ export interface NotificationWhatParams {
  * What happened, for someone it isn't about: a rule's event in the editor, the
  * history and the notice the rule sends.
  */
-export const ruleEventLabel = (kind: NotificationKind): string =>
-  kind === "approval_waiting"
-    ? t("session.work-order-approval.waiting")
-    : notificationWhat(kind);
+export function ruleEventLabel(kind: NotificationKind): string {
+  switch (kind) {
+    case "approval_waiting":
+      return t("session.work-order-approval.waiting");
+    case "work_assigned":
+      return t("session.notifications.event.assigned");
+    case "work_rescheduled":
+      return t("session.notifications.event.rescheduled");
+    case "work_due":
+      return t("session.notifications.event.due");
+    default:
+      return notificationWhat(kind);
+  }
+}
 
 /** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
 export function notificationWhat(
