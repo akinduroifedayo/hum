@@ -169,21 +169,29 @@ describe("carrying out a restore as the owner", {
         await heard(async () => {
           // As the app, which gives up after 2 seconds instead of waiting.
           await nothingYet(step ?? sql.slice(0, 40));
-          const [own, all, stranger, , available] = await Promise.all([
-            i.progress(token),
+          // While the loader is paused, only the meter's one outstanding
+          // write can land. The public count must match one of the two reads.
+          const before = await i.progress(token);
+          const [all, stranger, , available] = await Promise.all([
             i.progress(null),
             other.get("progress"),
             other.send("GET", "setup"),
             i.jobs.available(),
           ]);
+          const own = await i.progress(token);
           assert.ok(available);
+          assert.ok(before.state === "restoring" && before.mine, step);
           assert.ok(own.state === "restoring" && own.mine, step);
-          seen.push(own);
-          assert.deepEqual(all, {
+          seen.push(before, own);
+          assert.ok(all.state === "restoring");
+          const { completed, ...publicView } = all;
+          assert.ok(
+            completed === before.completed || completed === own.completed,
+          );
+          assert.deepEqual(publicView, {
             state: "restoring",
             mine: false,
             organisation: "",
-            completed: own.completed,
             total: own.total,
             groups: [],
           });
