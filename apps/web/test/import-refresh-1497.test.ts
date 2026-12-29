@@ -202,7 +202,7 @@ const openReport = (
     },
     siteName: "Plant",
     when: () => "today",
-    undo: null,
+    undo: "Undo Import 2",
     compact: false,
     narrow,
     heading: { current: null },
@@ -558,6 +558,16 @@ describe("Not in this file", () => {
     assert.match(list, /OLD-1/);
     assert.match(list, /AST-1/);
     assert.match(list, /It’s only in Hum, and it’s left alone\./);
+  });
+
+  it("puts Undo with the result before the scrolling counts", () => {
+    for (const narrow of [false, true]) {
+      const page = openReport(preview, { narrow });
+      const actions = elements(page.tree()).find(
+        ({ props }) => props.className === "import-actions",
+      );
+      assert.match(text(actions), /Import 2 is done.*Undo Import 2/);
+    }
   });
 
   it("is still there when the import’s report is opened again", () => {

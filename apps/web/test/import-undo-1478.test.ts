@@ -109,6 +109,18 @@ function draw(answers: [number, unknown][], report: object = REPORT) {
 
 describe("undoing an import from its report (#1478)", () => {
   afterEach(unmountAll);
+  it("keeps the opener focusable without repeating a pending check", async () => {
+    const page = draw([[200, ready("a", 3)]]);
+    const pending = page.ask();
+    const checking = button(page.tree(), "Checking").props;
+    assert.equal(checking.disabled, false);
+    assert.equal(checking["aria-disabled"], true);
+    checking.onClick();
+    await pending;
+    assert.equal(page.sent.length, 1);
+    assert.equal(page.dialog().title, "Undo Import 1?");
+  });
+
   const refreshes = {
     restored: 1,
     edited: [{ ...asset(2, "North pump"), kind: "asset" }],

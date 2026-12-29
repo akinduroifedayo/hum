@@ -672,6 +672,13 @@
   font-size: 13px;
   line-height: 18px;
 }
+.import-blocked :is(.at-dialog-intro, .import-dialog, .import-file) {
+  line-height: 1.4;
+}
+.import-blocked .import-dependents details > ul {
+  margin-block-start: 0.5em;
+  gap: 0.25em;
+}
 .import-dependents {
   display: grid;
   margin: 0;
