@@ -39,11 +39,13 @@ const AUDITED: Record<string, number> = {
   // Headings focused from code only (tabindex=-1), not controls (#403, #723).
   "close-out.css": 1,
   "delivery-log.css": 1,
+  "full-export.css": 1,
   "import.css": 1,
   "notifications.css": 2,
   "people.css": 1, // the invite results, focused from code the same way
   "pm-compliance.css": 1,
   "primitives.css": 2,
+  "restore.css": 1,
   // .loc-tree: the selected row draws the ring on :focus-visible. .loc-open: the
   // whole row rings while its button holds focus.
   "locations.css": 2,

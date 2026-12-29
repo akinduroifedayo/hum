@@ -80,6 +80,7 @@ export class SyncEngine {
    */
   async uploadMedia(signal?: AbortSignal): Promise<boolean> {
     if (!this.media || signal?.aborted) return !signal?.aborted;
+    if (this.store.restorePending()) return false;
     const sent = await uploadMedia(
       this.store,
       this.media.transport,
@@ -99,6 +100,8 @@ export class SyncEngine {
    */
   async push(signal?: AbortSignal, answering = true): Promise<boolean> {
     if (signal?.aborted) return false;
+    if (this.store.restorePending() && !(await this.pull(signal))) return false;
+    if (signal?.aborted) return false;
     let shown: ("saved_on_device" | "queued")[] = answering ? ["queued"] : [];
     for (;;) {
       const queued = this.store.oldestQueuedPerRecord(this.batchSize);
@@ -114,7 +117,12 @@ export class SyncEngine {
       this.store.markUploading(ids, shown);
       let receipts: Awaited<ReturnType<Transport["push"]>>["receipts"];
       try {
-        ({ receipts } = await this.transport.push({ changes: batch }, signal));
+        // A later pull cannot supply the missing origin of an inherited edit.
+        const changes = batch.map((change) => ({
+          queued_install: null,
+          ...change,
+        }));
+        ({ receipts } = await this.transport.push({ changes }, signal));
       } catch (err) {
         if (!signal?.aborted) {
           const offline =
@@ -167,6 +175,13 @@ export class SyncEngine {
         continue;
       }
       if (signal?.aborted) return false;
+      if (
+        this.store.restorePending() &&
+        !response.sites.every((site) =>
+          response.pages.some((page) => page.site_id === site),
+        )
+      )
+        return false;
       this.store.applyPull(response);
       if (!response.pages.some((p) => p.more)) return true;
     }

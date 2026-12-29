@@ -4,6 +4,7 @@ import { APPROVAL_UPGRADE_SUMMARY } from "./approval-notices.ts";
 import { APPROVAL_UPGRADE_ACTOR } from "./approval-upgrade.ts";
 import { waitingNow } from "./approvals-waiting.ts";
 import { emitForSender } from "./events.ts";
+import { restoredFrom } from "./since-restore.ts";
 
 /**
  * The upgrade summary (Ife, 2026-12-26, #1481): work the upgrade made wait
@@ -15,6 +16,9 @@ import { emitForSender } from "./events.ts";
  * at a time per site, so a restart or a second server writes no other. The
  * server runs it once its holds are all in, and again until it goes through:
  * a summary that fails never touches a hold.
+ *
+ * What already waited when a restore ran, or began to wait in it, is in none:
+ * a restore tells nobody (#1487, Event rules 5).
  */
 
 type Db = Pool | PoolClient;
@@ -25,16 +29,26 @@ type Db = Pool | PoolClient;
  * older than that may have had its summary, and is left alone.
  */
 async function uncovered(db: Db, site: string): Promise<string[]> {
+  const restored = await restoredFrom(db);
   const { rows } = await db.query<{ id: string }>(
     `SELECT a.id FROM work_order_approval a
      WHERE a.site_id = $1 AND a.created_by = $2 AND a.state = 'waiting'
        AND a.created_at >= now() - interval '90 days'
+       AND ($4::bigint IS NULL OR EXISTS (
+         SELECT 1 FROM audit_entry made
+         WHERE made.table_name = 'work_order_approval' AND made.record_id = a.id
+           AND made.action = 'create' AND made.id > $4))
        AND a.id NOT IN (
          SELECT named::uuid FROM hum_event s
          CROSS JOIN LATERAL jsonb_object_keys(s.payload -> 'approvals') named
          WHERE s.kind = $3 AND s.site_id = $1 AND s.record_id = $1)
      ORDER BY a.created_at, a.id`,
-    [site, APPROVAL_UPGRADE_ACTOR, APPROVAL_UPGRADE_SUMMARY],
+    [
+      site,
+      APPROVAL_UPGRADE_ACTOR,
+      APPROVAL_UPGRADE_SUMMARY,
+      restored?.entry ?? null,
+    ],
   );
   return rows.map(({ id }) => id);
 }

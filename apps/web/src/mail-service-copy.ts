@@ -11,6 +11,8 @@ export const mailServiceCopy = {
     failed: () => t("web.mailService.meta.failed"),
   },
   statusOff: (site: string) => t("web.mailService.statusOff", { site }),
+  statusOffSinceRestore: (day: string) =>
+    t("web.mailService.statusOffSinceRestore", { day }),
   statusSent: (time: string) => t("web.mailService.statusSent", { time }),
   statusNoneSent: () => t("web.mailService.statusNoneSent"),
   failedToday: (time: string) => t("web.mailService.failedToday", { time }),

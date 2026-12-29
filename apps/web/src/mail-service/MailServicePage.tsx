@@ -13,8 +13,10 @@ import {
 import { Select } from "@/select.tsx";
 import type { Failure } from "../api-call.ts";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
+import { dateText } from "../audit-model.ts";
 import { PasswordInput, SheetNote } from "../auth/Field.tsx";
 import { monoSegments } from "../delivery-log/model.ts";
+import type { OffSinceRestore } from "../full-export/useOffSinceRestore.ts";
 import {
   type MailSecurity,
   type MailServiceApi,
@@ -35,6 +37,7 @@ import {
   maySave,
   mayTest,
   mayTurnOff,
+  needsPassword,
   passwordLine,
   saveBody,
   serverFields,
@@ -72,6 +75,8 @@ export interface MailServicePageProps {
   onSignedOut: () => void;
   /** The server refused: the person's roles changed; refresh the session. */
   onRefused: () => void;
+  /** What a restore left off at this site (#1487); null where nobody asked. */
+  restore?: OffSinceRestore | null;
 }
 
 const fieldOrder: MailFieldName[] = [
@@ -188,6 +193,7 @@ export function MailServicePage({
   onDirty,
   onSignedOut,
   onRefused,
+  restore = null,
 }: MailServicePageProps) {
   const compact = layout === "compact";
   const site = currentSite(session);
@@ -196,6 +202,8 @@ export function MailServicePage({
     undefined,
     initialMailService,
   );
+  const kept = restore?.off?.mail ?? null;
+  useLayoutEffect(() => dispatch({ type: "kept", kept }), [kept]);
   const dirty = holdsUnsavedEdits(state);
   useEffect(() => {
     onDirty(dirty);
@@ -330,6 +338,7 @@ export function MailServicePage({
       return;
     }
     dispatch({ type: "saved", view: result.value });
+    restore?.settled("mail");
     status.current(result.value);
     if (result.value.status === "on")
       notify(words.saved(site.name, result.value.settings.from_address), true);
@@ -429,7 +438,15 @@ export function MailServicePage({
   const result = testLine(state, timeZone);
   const failure = failedLoad(online);
   const status_ = saved
-    ? statusLine(saved, site.name, timeZone, new Date())
+    ? statusLine(
+        saved,
+        site.name,
+        timeZone,
+        new Date(),
+        restore?.off && state.kept
+          ? dateText(restore.off.since, timeZone)
+          : null,
+      )
     : null;
 
   const body = refused ? (
@@ -840,7 +857,13 @@ export function MailServicePage({
             waiting={
               state.phase === "testing" ? words.sendingTest() : undefined
             }
-            blocked={online ? undefined : statesCopy.noConnection}
+            blocked={
+              !online
+                ? statesCopy.noConnection
+                : needsPassword(state)
+                  ? words.errors.password()
+                  : undefined
+            }
             wrong={
               state.errors.length > 0
                 ? words.summary(state.errors.length)

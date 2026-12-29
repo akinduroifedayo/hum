@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import {
-  type SessionLoss,
   type SessionView,
   type SimilarFix,
   type SimilarFixSummary,
@@ -15,10 +14,12 @@ import {
   TransportError,
 } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import type { Answer } from "../src/auth/api.ts";
 import { signOut } from "../src/auth/copy.ts";
 import * as machine from "../src/auth/machine.ts";
 import { newProfile, type Profile } from "../src/auth/profile.ts";
 import { phoneStorage } from "../src/auth/saved.ts";
+import * as sessionLoss from "../src/auth/session-loss.ts";
 import { addLocation } from "../src/locations/store.ts";
 import { requestsCopy } from "../src/requests/copy.ts";
 import { syncLane } from "../src/sync/lane.ts";
@@ -118,7 +119,7 @@ const file = "work-orders/SimilarFixes.tsx";
 
 interface SignedInProps {
   profile: Profile;
-  onLost: (error: SessionLoss) => void;
+  onLost: (error: sessionLoss.LossReason) => Promise<void>;
   onSignOut: () => Promise<void>;
 }
 interface SignInProps {
@@ -159,7 +160,7 @@ function appOnPhone() {
     signedIn?: SignedInProps;
     signIn?: SignInProps;
     chooseSite?: ChooseSiteProps;
-    sessionCheck?: (error: SessionLoss) => void;
+    sessionCheck?: SignedInProps["onLost"];
     alert?: { text: string; onPress?: () => Promise<void> }[];
   } = {};
   /** What sign-out waits for, when a test holds it. */
@@ -176,6 +177,8 @@ function appOnPhone() {
     approvalsCleared: [] as string[][],
     /** Changes still to upload. */
     queued: 0,
+    /** What Hum says when App asks once more why a session ended. */
+    why: Promise.resolve<Answer<SessionView>>({ kind: "unreachable" }),
     open: ({ server, view, siteCode }: Profile) => {
       const site =
         view.sites.find(({ code }) => code === siteCode) ?? view.sites[0];
@@ -198,6 +201,8 @@ function appOnPhone() {
         newProfile,
         signOut,
         phoneSummaries: kept,
+        ...sessionLoss,
+        phonePeople: { clear: () => {} },
         phoneCompliance: { clear: () => {} },
         phoneWeekPms: { clear: () => {} },
         phoneApprovals: {
@@ -209,16 +214,17 @@ function appOnPhone() {
           await storage.holdSignOut(who, token);
         },
         clearPushAccess: async () => {},
-        authApi: () => ({ signOut: async () => ({ kind: "ok" }) }),
-        openPhoneStore: () => ({
-          pendingCount: () => phone.queued,
-          close: () => {},
+        authApi: () => ({
+          signOut: async () => ({ kind: "ok" }),
+          session: () => phone.why,
         }),
+        openPhoneStore: () => ({ close: () => {} }),
+        pendingOf: () => phone.queued,
         httpTransport: () => ({}),
         keepForReview: async () => {},
         credentialFetch: () => async () => assert.fail("App asked Hum"),
         devBuild: false,
-        observeSession: (given: { onLost: (error: SessionLoss) => void }) => {
+        observeSession: (given: Pick<SignedInProps, "onLost">) => {
           at.sessionCheck = given.onLost;
           return { wake: () => {}, stop: () => {} };
         },
@@ -249,6 +255,7 @@ function appOnPhone() {
         StatusBar: () => null,
         TokensSample: () => null,
         FirstRunScreen: () => null,
+        CheckingSignIn: () => says("Checking"),
         SignInScreen: (given: SignInProps) => {
           at.signIn = given;
           return says("Sign in");
@@ -1676,6 +1683,7 @@ describe("inside the shipped app", () => {
       sites: [siteAt("site", "LAK")],
       ...over,
     }) as SessionView;
+  const SYNC_IDENTITY = `${"a".repeat(64)}.${"b".repeat(64)}`;
   const ONE = view();
   const TWO = view({ sites: [siteAt("site", "LAK"), siteAt("second", "NOR")] });
   const GUEST = view({
@@ -1719,9 +1727,7 @@ describe("inside the shipped app", () => {
     p.props.online = false;
     assert.match(p.text(), /^Sign in$/);
     assert.deepEqual(app.approvalsCleared.at(-1), [SERVER, who.person.id]);
-    const onDisk = () =>
-      JSON.stringify([...app.disk.values()].map((file) => [...file]));
-    assert.doesNotMatch(onDisk(), /same cause/);
+    assert.doesNotMatch(onDisk(it), /same cause/);
     await signIn(it, who);
     if (who.sites.length > 1) {
       app.at.chooseSite?.onChoose("LAK");
@@ -1731,7 +1737,7 @@ describe("inside the shipped app", () => {
     assert.match(back, /No signal .* Replaced roller/);
     assert.doesNotMatch(back, KEPT);
     assert.doesNotMatch(await offline(p), KEPT);
-    assert.doesNotMatch(onDisk(), /same cause/);
+    assert.doesNotMatch(onDisk(it), /same cause/);
   }
 
   const ways: [string, SessionView, (it: Asking) => unknown][] = [
@@ -1768,6 +1774,63 @@ describe("inside the shipped app", () => {
         await gone(it);
       });
   }
+
+  const onDisk = ({ app }: Asking) =>
+    JSON.stringify([...app.disk.values()].map((file) => [...file]));
+
+  it("forgets the lines at once while Hum is asked whether it was restored", async () => {
+    const it = await reading(view({ sync_identity: SYNC_IDENTITY }));
+    const { p, app } = it;
+    let answer!: (why: Answer<SessionView>) => void;
+    app.why = new Promise((done) => {
+      answer = done;
+    });
+    const ending = app.at.signedIn?.onLost("signed_out");
+    assert.doesNotMatch(onDisk(it), /same cause/);
+    assert.match(p.text(), /^Checking$/);
+    answer({
+      kind: "refused",
+      error: { error: "session_ended", restored: true },
+    });
+    await ending;
+    await gone(it);
+  });
+
+  it("keeps no reply that lands while Hum is asked why the session ended", async () => {
+    const it = await asking(view({ sync_identity: SYNC_IDENTITY }));
+    const { p, app } = it;
+    let answer!: (why: Answer<SessionView>) => void;
+    app.why = new Promise((done) => {
+      answer = done;
+    });
+    const ending = app.at.sessionCheck?.("session_ended");
+    await it.reply();
+    assert.match(p.text(), /^Checking$/);
+    assert.equal(p.asked[0]?.signal.aborted, true);
+    assert.doesNotMatch(onDisk(it), /same cause/);
+    answer({ kind: "unreachable" });
+    await ending;
+    await gone(it);
+  });
+
+  it("forgets the lines when the session ends during a sign-out that then fails", async () => {
+    const it = await reading();
+    const { p, app } = it;
+    let fail!: (error: Error) => void;
+    app.waits.holdSignOut = new Promise((_, no) => {
+      fail = no;
+    });
+    const left = app.at.signedIn?.onSignOut();
+    await land();
+    await app.at.signedIn?.onLost("session_ended");
+    assert.doesNotMatch(onDisk(it), /same cause/);
+    assert.equal(p.text(), "");
+    fail(new Error("no keychain"));
+    await assert.rejects(async () => left, /no keychain/);
+    await land();
+    delete app.waits.holdSignOut;
+    await gone(it);
+  });
 
   /** Holds one step of sign-out until the returned call. */
   const hold = ({ app }: Asking, step: "endPush" | "holdSignOut") => {
@@ -1840,7 +1903,7 @@ describe("inside the shipped app", () => {
   for (const step of STEPS)
     it(`keeps no earlier reply that lands while sign-out there waits for ${step}`, async () => {
       const it = await asking(TWO);
-      it.app.at.signedIn?.onLost("signed_out");
+      await it.app.at.signedIn?.onLost("signed_out");
       it.p.draw();
       await signIn(it, TWO);
       const release = hold(it, step);

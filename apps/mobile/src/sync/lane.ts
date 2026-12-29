@@ -86,6 +86,7 @@ export function pendingOf(store: DeviceStore): number {
 }
 
 export function syncLane(options: {
+  syncIdentity?: string;
   store: DeviceStore;
 
   transport: Transport & MediaTransport;
@@ -100,6 +101,8 @@ export function syncLane(options: {
   onLost: (error: TokenLoss) => void;
 }): SyncLane {
   const { store } = options;
+  if (options.syncIdentity !== undefined)
+    store.beginSession(options.syncIdentity);
   let { linkUp, active } = options;
   const lifetime = new AbortController();
   const { signal } = lifetime;

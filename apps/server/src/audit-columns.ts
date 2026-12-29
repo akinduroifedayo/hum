@@ -31,6 +31,7 @@ import {
   siteClock,
   siteDayTime,
   siteLanguageLabels,
+  sitePhotoTime,
   urgencyLabels,
   WEEKDAY_SHORT,
   weekRangeLabel,
@@ -815,6 +816,28 @@ export const AUDIT_COLUMNS = perLanguage(
           staff: t("server.audit-columns.AUDIT_COLUMNS.login.kind.staff"),
           guest: t("server.audit-columns.AUDIT_COLUMNS.login.kind.guest"),
         }),
+      },
+      restore_completion: {
+        ...hidden(
+          "restore_id",
+          "restored_at",
+          "package_version",
+          "restored_sync_seq",
+          "restored_audit_id",
+          "undo_cutoff",
+          "records",
+          "files",
+          "closed_at",
+        ),
+        package_at: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.restore_completion.package_at",
+          ),
+          show: (v, { timeZone }) =>
+            typeof v === "string" && Number.isFinite(Date.parse(v))
+              ? sitePhotoTime(v, timeZone)
+              : UNSHOWN,
+        },
       },
       full_export: {
         ...hidden(

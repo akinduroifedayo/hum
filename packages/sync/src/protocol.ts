@@ -31,6 +31,11 @@ export interface OnTheSpotStart {
 }
 
 export interface Change {
+  /** Queued before an export restore. Field versions no longer share a history. */
+  before_restore?: true | undefined;
+  /** Install of the displayed copy when queued. Null means unknown on an
+   * updated phone. Older phones omit this field altogether. */
+  queued_install?: string | null;
   on_the_spot?: OnTheSpotStart;
   /** Made on the device; the server applies a change_id once. */
   change_id: string;
@@ -47,7 +52,8 @@ export interface Change {
    * asset's move names its place's two fields the same way (WO rule 19).
    */
   base: Record<string, number>;
-  /** Install that supplied a move's base. On upgrade, the prior cursor or `unknown` if it was refused. */
+  /** Install that supplied an asset move's base or a start's seen_status.
+   * Older moves may carry a cursor or `unknown` instead. */
   move_origin?: string;
   made_at: string;
   made_offline?: boolean;
@@ -55,15 +61,16 @@ export interface Change {
   resends?: string;
   /**
    * The author's access generation the device last pulled when the change
-   * was made (`PullResponse.access`). Lower than Hum's: the change was
-   * queued before the author's access ended, so it arrives late (#77).
+   * was made (`PullResponse.access`). A mismatch in either direction
+   * sends eligible work to review, including after an export restore.
    */
   access?: number;
   /**
    * For an entry on a work order, the field version of its `status` the
-   * device showed when the change was made (#177). Lower than Hum's while
+   * device showed when the change was made (#177). A different version while
    * someone else marked it Complete: the author hadn't seen Complete, so the
-   * entry arrives late (WO rule 18). Absent: Hum takes it as seen.
+   * entry arrives late (WO rule 18). A pre-restore entry cannot have seen this Complete.
+   * Otherwise, absent means seen.
    */
   seen_status?: number;
   /**
@@ -330,6 +337,15 @@ function parseChange(value: unknown, path: string): Change {
   )
     fail(`${path}.seen_status`, "must be a whole number, 0 or more");
   return {
+    ...(value.queued_install === undefined
+      ? {}
+      : {
+          queued_install:
+            value.queued_install === null
+              ? null
+              : uuid(value.queued_install, `${path}.queued_install`),
+        }),
+    ...(value.before_restore === true ? { before_restore: true as const } : {}),
     change_id: text(value.change_id, `${path}.change_id`),
     table,
     record_id: uuid(value.record_id, `${path}.record_id`),

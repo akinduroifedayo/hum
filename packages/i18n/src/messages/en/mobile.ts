@@ -1574,6 +1574,7 @@ export const mobile = {
   "mobile.auth.copy.signIn.forgot": "Forgot password?",
   "mobile.auth.copy.signIn.primary": "Sign in",
   "mobile.auth.copy.signIn.loading": "Signing in…",
+  "mobile.auth.copy.signIn.checking": "Checking your sign-in…",
   "mobile.auth.copy.signIn.wrongDetails":
     "That email and password don’t match. Check both and try again.",
   "mobile.auth.copy.signIn.paused.title": "Sign-in is paused",
@@ -1615,6 +1616,10 @@ export const mobile = {
     "Ask the person who invited you if you need access again.",
   "mobile.auth.copy.guestEnded.reason.ended_by_person":
     "Your access was ended. Ask the person who invited you if you need it again.",
+  "mobile.auth.copy.sessionEnded.restored":
+    "Hum was restored from an export. Sign in to {organisation} again to carry on.",
+  "mobile.auth.copy.firstRun.restore":
+    "Bringing back an export? Open this server’s address in a browser on a computer.",
   "mobile.auth.copy.sessionEnded.body":
     "This phone hasn’t connected to Hum for 30 days. Sign in to {organisation} again to carry on.",
   "mobile.auth.copy.sessionEnded.queuedChip": "Queued · {n}",
@@ -2533,6 +2538,16 @@ export const mobile = {
   "mobile.people.copy.peopleScreen.loading": "Loading people",
   "mobile.people.copy.peopleScreen.you": "(you)",
   "mobile.people.copy.peopleScreen.invited": "Invited",
+  "mobile.people.status": "Status",
+  "mobile.people.copy.peopleScreen.all": "All",
+  "mobile.people.copy.peopleScreen.notInvited": "Not invited",
+  "mobile.people.copy.peopleScreen.separateCount": "{count} not invited",
+  "mobile.people.copy.peopleScreen.noEmail": "No role · no email",
+  "mobile.people.copy.peopleScreen.fromImport": "No role · from Import {batch}",
+  "mobile.people.copy.peopleScreen.notYet": "Not invited yet",
+  "mobile.people.copy.peopleScreen.importedNotePhone":
+    "Came in with Import {batch} on {day}. {name} can't sign in and isn't offered for work. You can invite them on a computer.",
+  "mobile.people.copy.peopleScreen.noStatusMatch": "No one has this status.",
   "mobile.people.copy.peopleScreen.guest": "Guest",
   "mobile.people.copy.peopleScreen.guestAt":
     "Contractor guest at {site}. Access ends after {day}, or when their last assigned work order is closed.",
@@ -2963,6 +2978,7 @@ export const mobile = {
   "mobile.ai.onTitle": "AI is on",
   "mobile.ai.offTitle": "AI is off for this site",
   "mobile.ai.unavailableTitle": "AI provider couldn’t be reached",
+  "mobile.ai.setUpAgainTitle": "AI provider must be set up again",
   "mobile.ai.tryAgain": "Try again",
   "mobile.ai.providerGroup": "Provider",
   "mobile.ai.atSite": "AI at this site",

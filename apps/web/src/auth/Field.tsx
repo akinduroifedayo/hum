@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { authCopy } from "../auth-copy.ts";
+import type { SetupStep } from "../auth-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   resolveTimeZone,
@@ -152,6 +153,20 @@ export function SheetNote({
         <p>{body}</p>
       </div>
       {action ? <div className="auth-note-action">{action}</div> : null}
+    </div>
+  );
+}
+
+/** `Step 1 of 3` and its three bars, above the title. */
+export function StepLine({ step }: { step: SetupStep }) {
+  return (
+    <div className="auth-steps">
+      <p className="hum-type-meta auth-step">{authCopy.stepOf(step)}</p>
+      <div className="auth-bars" aria-hidden="true">
+        {[1, 2, 3].map((n) => (
+          <span key={n} className={n <= step ? "is-done" : undefined} />
+        ))}
+      </div>
     </div>
   );
 }

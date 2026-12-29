@@ -84,6 +84,7 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "report_snapshot_reader",
     "report_template",
     "report_view",
+    "restore_off",
     "site",
     "site_closeout_setting",
     "site_hold_reasons",
@@ -290,6 +291,10 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
   },
   full_export: { why: "full exports themselves", snapshots: "kept" },
   full_export_part: { why: "full exports themselves" },
+  restore_completion: {
+    why: "the receipt and import Undo cutoff belong to the receiving install",
+    snapshots: "kept",
+  },
   schema_migration: {
     why: "when this install applied each migration; about.json names them all as hum.migrations",
   },
@@ -430,7 +435,13 @@ const WRITTEN: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     after_value: hiddenCopy("r.after_value", "r.table_name"),
   },
   sync_change: {
-    payload: hiddenCopy("r.payload", "r.table_name"),
+    // The enqueue origin is the raw sync_epoch id. A stored command already
+    // has its receipt, and an explicit late decision uses its reviewer's base.
+    payload: hiddenCopy(
+      // i18n-ignore: SQL for the exported receipt
+      "(CASE WHEN jsonb_typeof(r.payload) = 'object' THEN r.payload - 'move_origin' ELSE r.payload END)",
+      "r.table_name",
+    ),
     response: hiddenCopy("r.response", "r.table_name"),
   },
   sync_conflict: {

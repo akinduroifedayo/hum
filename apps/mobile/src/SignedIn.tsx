@@ -106,9 +106,11 @@ import {
   RECHECK_MS,
   type SessionCheck,
 } from "./auth/session-check.ts";
+import { explained, type LossReason, lossIn } from "./auth/session-loss.ts";
 import {
   deviceId as loadDeviceId,
   markRecordingOffline,
+  phonePeople,
   phoneRequestReadMarks,
   phoneVoicePreference,
   wasRecordingOffline,
@@ -191,7 +193,7 @@ import { assetFitCache, assetTypeFitCache } from "./parts/fit-model.ts";
 import { PurchaseApprovalSettingsScreen } from "./parts/PurchaseApprovalSettingsScreen.tsx";
 import { phonePurchases } from "./parts/purchase-order-api.ts";
 import { transferQueue } from "./parts/transfer-queue.ts";
-import { newPeopleMemory } from "./people/model.ts";
+import { manageableSites, newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
 import { complianceApi } from "./pm-compliance/api.ts";
@@ -390,7 +392,8 @@ export function SignedIn({
   token: string;
   via: "boot" | "sign-in" | "setup";
   onProfile: (change: (profile: Profile) => Profile) => void;
-  onLost: (error: SessionLoss) => void;
+  /** Belongs to one session: it changes only when the token, server or person does. */
+  onLost: (error: LossReason) => void;
   onSignOut: () => void;
   onDesignTokens: () => void;
 }) {
@@ -450,7 +453,6 @@ export function SignedIn({
   } | null>(null);
   /** Back from an agent's trail: that agent's page opens again. */
   const [auditAgent, setAuditAgent] = useState<string | null>(null);
-  const people = useRef(newPeopleMemory());
   /** A background export left preparing on the Audit trail, followed while away (#74). */
   const [awayExport, setAwayExport] = useState<AwayExport | null>(null);
   const [exportNotice, setExportNotice] = useState<AwayNotice | null>(null);
@@ -489,11 +491,15 @@ export function SignedIn({
     if (wasOffline.current && !networkDown) askAgain.current();
     wasOffline.current = networkDown;
   }, [networkDown]);
+  const syncIdentity = profile.view.sync_identity;
   const callbacks = useRef({ onProfile, onLost });
   callbacks.current = { onProfile, onLost };
 
   useEffect(() => {
     let live = true;
+    // The session these requests go out for, whoever is signed in when one
+    // is answered.
+    const { onLost } = callbacks.current;
     let opened: DeviceStore;
     try {
       opened = openPhoneStore(server, personId, () => offlineAtEdit.current);
@@ -514,7 +520,7 @@ export function SignedIn({
       if (!live) return;
       // A guest's access ended (#176): Hum says why on the session check.
       if (error === "guest_access_ended") void ask();
-      else callbacks.current.onLost(error);
+      else onLost(error);
     };
     const keepPictures = pictureKeeper({
       store: opened,
@@ -529,10 +535,13 @@ export function SignedIn({
       token,
       send: credentialFetch(server, devBuild),
       readAccess: () => opened.access(),
+      restorePending: () => opened.restorePending(),
+      syncIdentity,
     });
     refreshKeptDocuments.current = keptDocuments.refresh;
     const transport = onCursorRefused(
       httpTransport({
+        syncIdentity,
         baseUrl: server,
         token: () => token,
         fetch: credentialFetch(server, devBuild),
@@ -548,6 +557,7 @@ export function SignedIn({
     );
     reportSends.current = reports;
     const started = syncLane({
+      syncIdentity,
       store: opened,
       transport: {
         ...transport,
@@ -601,26 +611,23 @@ export function SignedIn({
     function ask() {
       const request = ++sessionRequest;
       return authApi(server)
-        .session(token)
+        .session(token, syncIdentity)
         .then((answer) => {
-          if (!live || request < latestSessionAnswer) return;
+          const loss = lossIn(answer);
+          if (!live) {
+            // The app closes this screen before it knows why the session
+            // ended, so an answer that says why still counts.
+            if (loss && explained(loss)) onLost(loss);
+            return;
+          }
+          if (request < latestSessionAnswer) return;
           latestSessionAnswer = request;
           if (answer.kind === "ok") {
             started.serverAnswered();
             callbacks.current.onProfile((p) => ({ ...p, view: answer.value }));
-          } else if (
-            answer.kind === "refused" &&
-            (answer.error.error === "session_ended" ||
-              answer.error.error === "signed_out")
-          ) {
+          } else if (loss) {
             started.retire();
-            lost(answer.error.error);
-          } else if (
-            answer.kind === "refused" &&
-            answer.error.error === "guest_access_ended"
-          ) {
-            started.retire();
-            lost({ guest_access_ended: answer.error.reason });
+            lost(loss);
           }
           move({ type: "answer", answer });
         });
@@ -671,7 +678,7 @@ export function SignedIn({
       stopHearing();
       opened.close();
     };
-  }, [server, personId, token, via]);
+  }, [server, personId, token, via, syncIdentity]);
 
   const confirmSignOut = () => {
     const leave = () => {
@@ -803,10 +810,11 @@ export function SignedIn({
   // Self-hosted push (#414): this session's device, and a tapped push.
   usePushRegistration({ platform, server, token, siteId });
   const [pushTap, clearPushTap] = usePushTap();
-  const [thisDevice, setThisDevice] = useState("");
-  useEffect(() => {
-    loadDeviceId().then(setThisDevice, () => {});
+  const [thisDevice, setThisDevice] = useState<string | null>(null);
+  const resolveDevice = useCallback(() => {
+    loadDeviceId().then(setThisDevice, () => setThisDevice(""));
   }, []);
+  useEffect(resolveDevice, [resolveDevice]);
   const similar = useMemo(() => similarReader(server, token), [server, token]);
   const similarAccess = [guest, ...held].join("/");
   const similarSummaries = useMemo(
@@ -825,6 +833,25 @@ export function SignedIn({
         : undefined,
     [server, token, personId, siteId, similarAccess],
   );
+  const organisationId = profile.view.organisation.id;
+  const people = useMemo(
+    () =>
+      newPeopleMemory(
+        thisDevice
+          ? phonePeople.cache({
+              server,
+              personId,
+              organisationId,
+              deviceId: thisDevice,
+            })
+          : null,
+      ),
+    [server, personId, organisationId, thisDevice, token],
+  );
+  useLayoutEffect(() => () => people.retire(), [people]);
+  useLayoutEffect(() => {
+    people.retain(manageableSites(profile.view).map((site) => site.id));
+  }, [profile.view, people]);
   // Money is read live per session and kept in memory only (#416); a new
   // token or server makes a new reader so old answers can't land.
   const costReader = useMemo(() => costApi(server, token), [server, token]);
@@ -906,7 +933,7 @@ export function SignedIn({
               access: backlogFor,
             }),
             now: Date.now,
-            onLost: (error) => callbacks.current.onLost(error),
+            onLost: callbacks.current.onLost,
           })
         : null,
     [server, token, personId, siteId, backlogFor],
@@ -923,7 +950,7 @@ export function SignedIn({
         ? backlogStore({
             api: backlogApi(server, token, siteId),
             now: Date.now,
-            onLost: (error) => callbacks.current.onLost(error),
+            onLost: callbacks.current.onLost,
           })
         : null,
     [server, token, siteId, backlogFor],
@@ -936,7 +963,7 @@ export function SignedIn({
         ? backlogChangeStore({
             api: backlogApi(server, token, siteId),
             now: Date.now,
-            onLost: (error) => callbacks.current.onLost(error),
+            onLost: callbacks.current.onLost,
             onSaved: (choice) => void homeInsight.current?.settle(choice),
           })
         : null,
@@ -978,8 +1005,7 @@ export function SignedIn({
     if (!siteId || !backlogFor) return null;
     const api = overviewApi(server, token, siteId);
     const pins = homePinsApi(server, token, siteId);
-    const lost = (error: "signed_out" | "session_ended") =>
-      callbacks.current.onLost(error);
+    const lost = callbacks.current.onLost;
     return {
       overview: overviewStore({
         api,
@@ -1495,7 +1521,7 @@ export function SignedIn({
           setAwayExport(null);
           setExportNotice(notice);
         },
-        lost: (error) => callbacks.current.onLost(error),
+        lost: callbacks.current.onLost,
         done: () => setAwayExport(null),
       },
     );
@@ -1513,7 +1539,7 @@ export function SignedIn({
         if (answer.kind === "refused") {
           const { error } = answer.error;
           if (error === "signed_out" || error === "session_ended")
-            return callbacks.current.onLost(error);
+            return onLost(error);
           if (error === "expired")
             return Alert.alert(exporting.expiredTitle, exporting.expiredBody, [
               { text: exporting.ok },
@@ -3059,7 +3085,7 @@ export function SignedIn({
                       },
                     }
                   : undefined,
-              deviceId: thisDevice,
+              deviceId: thisDevice ?? "",
               nameOf: (id) =>
                 placeNames.get(id) ??
                 [
@@ -3223,10 +3249,19 @@ export function SignedIn({
               onClose={() => setScreen(null)}
             />
           ) : null}
-          {visibleManageScreen === "people" ||
-          visibleManageScreen === "agents" ? (
+          {/* Resolve the disk scope before the first People request. */}
+          {thisDevice !== null &&
+          (visibleManageScreen === "people" ||
+            visibleManageScreen === "agents") ? (
             <PeopleScreen
-              key={visibleManageScreen}
+              key={JSON.stringify([
+                visibleManageScreen,
+                siteId,
+                personId,
+                server,
+                organisationId,
+                thisDevice,
+              ])}
               initialKind={visibleManageScreen}
               view={profile.view}
               site={currentSite(session)}
@@ -3238,7 +3273,8 @@ export function SignedIn({
                 auditRecord?.table === "person" ? auditRecord.id : undefined
               }
               initialAgentId={auditAgent ?? undefined}
-              memory={people.current}
+              memory={people}
+              retryDevice={thisDevice ? undefined : resolveDevice}
               onChanged={() => refresh.current()}
               onLost={onLost}
               onClose={() => {
