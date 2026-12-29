@@ -50,6 +50,7 @@ const CHOICES: AutomationRuleChoices = {
   lead: [],
   checklist_template: [],
   meter: [],
+  part: [],
 };
 const RULE: AutomationRule = {
   id: id(9),

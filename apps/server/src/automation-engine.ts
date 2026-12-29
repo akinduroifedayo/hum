@@ -9,6 +9,7 @@ import type { Pool, PoolClient } from "pg";
 import { rolesAt } from "./access.ts";
 import { actingAs, matchesRule, ruleSubject } from "./automation-match.ts";
 import { takePlanningAction } from "./automation-planning-take.ts";
+import { suggestPurchase } from "./automation-purchase.ts";
 import { raiseWorkOrder } from "./automation-raise.ts";
 import { type RunnableRule, rulesOnFor } from "./automation-rules.ts";
 import {
@@ -53,12 +54,18 @@ export type TakeAction = (
   action: RuleAction,
 ) => Promise<Json>;
 
-const takeAction: TakeAction = (tx, run, action) =>
-  isPlanningAction(action)
-    ? takePlanningAction(tx, run, action)
-    : action.kind === "raise_work_order"
-      ? raiseWorkOrder(tx, run, action)
-      : notify(tx, run, action);
+/** What Hum takes for each kind of action. */
+const takeAction: TakeAction = (tx, run, action) => {
+  if (isPlanningAction(action)) return takePlanningAction(tx, run, action);
+  switch (action.kind) {
+    case "raise_work_order":
+      return raiseWorkOrder(tx, run, action);
+    case "suggest_purchase":
+      return suggestPurchase(tx, run, action);
+    case "notify":
+      return notify(tx, run, action);
+  }
+};
 
 /** Raises one event, about the same record; the notifications sender finds and tells the people. */
 async function notify(

@@ -65,6 +65,7 @@ import {
   ConditionRow,
   FillBlanks,
   RaiseWork,
+  SuggestPurchase,
   TellPeople,
   UseChecklist,
   Warning,
@@ -565,6 +566,16 @@ export function RuleEditor({
                     work={draft.raise}
                     problems={problems}
                     onChange={(raise) => set({ raise })}
+                    onTyping={setTyping}
+                  />
+                ) : null}
+                {draft.purchase ? (
+                  <SuggestPurchase
+                    {...actionRow("purchase")}
+                    purchase={draft.purchase}
+                    choices={choices}
+                    problems={problems}
+                    onChange={(purchase) => set({ purchase })}
                     onTyping={setTyping}
                   />
                 ) : null}

@@ -418,6 +418,11 @@ function actionText(action: RuleAction, names: ShowContext["names"]): string {
         type: workTypeLabels[action.work_type],
         urgency: urgencyLabels[action.urgency],
       });
+    case "suggest_purchase":
+      return t("server.automationRules.suggestPurchase", {
+        quantity: action.quantity,
+        part: String(recordName(action.part, names)),
+      });
   }
 }
 

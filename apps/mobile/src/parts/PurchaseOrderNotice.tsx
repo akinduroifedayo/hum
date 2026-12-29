@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   type PurchaseOrderRecord,
   type PurchaseRequestRecord,
+  type PurchaseSuggestion,
   type parseReceivablePurchaseOrders,
   type ReplenishmentSuggestion,
   receivingCopy,
@@ -48,12 +49,8 @@ import type {
   PhonePurchaseRecord,
   PhonePurchases,
 } from "./purchase-order-api.ts";
+import type { PurchaseTarget } from "./purchase-target.ts";
 
-export type PurchaseTarget = {
-  kind: "request" | "order" | "allocation" | "stockAlert";
-  id: string;
-  commentId?: string;
-};
 type ViewData =
   | { kind: "list"; rows: PurchaseRequestRecord[]; next: string | null }
   | { kind: "record"; record: PhonePurchaseRecord }
@@ -215,7 +212,11 @@ export function PurchaseOrderNotice({
       setConfirmVersion(null);
       return;
     }
-    if (selection?.kind === "allocation" || selection?.kind === "stockAlert")
+    if (
+      selection?.kind === "allocation" ||
+      selection?.kind === "stockAlert" ||
+      selection?.kind === "suggestion"
+    )
       return;
     const request = selection
       ? api
@@ -246,6 +247,34 @@ export function PurchaseOrderNotice({
     return () => controller.abort();
   }, [api, before, key, online, pickingReceipt, selection, siteId]);
   useEffect(() => () => write.current?.abort(), []);
+  // What an automation rule suggested (#1502). It is read again when the phone
+  // is back and after Hum refuses the form, which keeps what was entered.
+  const [suggested, setSuggested] = useState<
+    PurchaseSuggestion | "refused" | "unreachable"
+  >();
+  const suggestedId = selection?.kind === "suggestion" ? selection.id : null;
+  const mayPrepare = prepare !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `revision` asks for it again.
+  useEffect(() => {
+    if (!suggestedId || !online || !mayPrepare) return;
+    const controller = new AbortController();
+    void api
+      .suggestion(siteId, suggestedId, controller.signal)
+      .then((answer) => {
+        if (controller.signal.aborted) return;
+        // Someone has submitted it already, so their request is what there is.
+        if (answer.kind === "ok" && answer.value.request_id)
+          return select({ kind: "request", id: answer.value.request_id });
+        setSuggested((now) =>
+          answer.kind === "ok"
+            ? answer.value
+            : answer.kind === "unreachable" && typeof now === "object"
+              ? now
+              : answer.kind,
+        );
+      });
+    return () => controller.abort();
+  }, [api, mayPrepare, online, revision, siteId, suggestedId]);
 
   const cached = result?.data.kind === "record" ? result.data.record : null;
   const hasCachedSelection =
@@ -391,6 +420,45 @@ export function PurchaseOrderNotice({
             />
           ) : (
             <PurchaseWords>{w.denied}</PurchaseWords>
+          )}
+        </PurchasePage>
+      );
+    if (selection?.kind === "suggestion")
+      return typeof suggested === "object" && prepare ? (
+        <PurchaseDraftScreen
+          api={api}
+          parts={prepare}
+          jobs={jobs}
+          leave={leaveSelection}
+          site={{ id: siteId, name: siteName, timeZone }}
+          record={null}
+          fromRule={suggested}
+          offline={!online}
+          onChanged={setChanged}
+          onRefused={reload}
+          onSave={(saved) => {
+            select({ kind: "request", id: saved.id });
+            setMessage({ text: w.saved });
+          }}
+        />
+      ) : (
+        <PurchasePage
+          leave={leaveSelection}
+          name={w.newRequest}
+          site={siteName}
+          offline={online ? undefined : w.live}
+        >
+          {!online ? null : prepare && suggested === undefined ? (
+            <SkeletonRows flush label={t("mobile.purchases.loadingRecord")} />
+          ) : (
+            <PurchaseLoadProblem
+              refused={suggested !== "unreachable"}
+              title={t("mobile.purchases.recordFailed")}
+              retry={() => {
+                setSuggested(undefined);
+                reload();
+              }}
+            />
           )}
         </PurchasePage>
       );

@@ -204,6 +204,7 @@ export function kindIcon(
       return "pm-schedule";
     case "automation_rule_notice":
     case "automation_rule_paused":
+    case "purchase_suggested":
       return "source-automation";
     default:
       // Queue kinds never reach the feed (rule 4).
@@ -249,7 +250,8 @@ export function rowText(
         row.what.kind === "pm_work_orders_summary" ||
         row.what.kind === "approval_upgrade_summary" ||
         row.what.kind === "automation_rule_notice" ||
-        row.what.kind === "automation_rule_paused"
+        row.what.kind === "automation_rule_paused" ||
+        row.what.kind === "purchase_suggested"
           ? words.hum
           : null)),
     when: whenText(row.at, now, timeZone),
@@ -348,6 +350,8 @@ export type RecordTarget =
   | { kind: "request"; id: string; commentId?: string }
   | { kind: "part_transfer_site"; id: string; siteId: string }
   | { kind: "part_stock_alert"; id: string; siteId: string | null }
+  /** What an automation rule suggested, in the request form. */
+  | { kind: "purchase_suggestion"; id: string; siteId: string | null }
   | {
       kind: "purchase_request";
       id: string;
@@ -427,6 +431,11 @@ const RECORD_TARGETS: {
     row.site_id
       ? { kind: "automation_rule", id: row.record_id, siteId: row.site_id }
       : { kind: "notifications" },
+  automation_rule_run: (row) => ({
+    kind: "purchase_suggestion",
+    id: row.record_id,
+    siteId: row.site_id,
+  }),
   // Proposal events tell nobody (#572), so no row reaches a person.
   agent_proposal: () => ({ kind: "notifications" }),
   agent_grant: () => ({ kind: "notifications" }),

@@ -25,6 +25,7 @@ const DID: Record<Kind, (did: Did) => string> = {
     did === "matched_again"
       ? t("server.automationRules.did.matchedAgain")
       : t("server.automationRules.did.raised"),
+  suggest_purchase: () => t("server.automationRules.did.suggestPurchase"),
 };
 
 const isDid = (value: unknown): value is Did =>

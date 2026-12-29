@@ -4,11 +4,11 @@ A site's own rules, which the server follows by itself. It pauses one that runs 
 
 ## Sub-features
 
-Add a rule and switch it on, fill gaps on a work order, raise work from a meter reading, see which of two rules wins, pause and resume it, read why Hum paused one, open the rules from Hum's notice, show what a rule did, and remove one.
+Add a rule and switch it on, fill gaps on a work order, raise work from a meter reading, see which of two rules wins, pause and resume it, read why Hum paused one, open the rules from Hum's notice, show what a rule did, suggest a purchase request, and remove one.
 
 ## How to get to it (user POV)
 
-Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. Priya, who has no other settings, lands on it directly. On a narrow window, `Manage` is in the `More` menu and then beside `Asset types`, or beside `Labour and cost` for a Manager. The phone has no page for it yet (#1518): it shows the notices.
+Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. Priya, who has no other settings, lands on it directly. On a narrow window, `Manage` is in the `More` menu and then beside `Asset types`, or beside `Labour and cost` for a Manager. The phone has no page for it yet (#1518): it shows the notices, and opens a purchase suggestion in the request form.
 
 ## Driving it with the browser and native controls
 
@@ -23,6 +23,9 @@ Preconditions: Ada, Priya and Mei online. Mei holds only Manager at D02.
 7. Compare with `GET /api/sites/:siteId/automation-rules`. For who made each change, open `Audit trail` and set `Source` to `Hum`: it lists both pauses with their reasons.
 8. Under `More` for `Every breakdown`, `Show what it did` lists its newest records. `Remove` `Seal watch`: its pause leaves Ada's notifications, and the audit trail keeps every entry.
 9. As Priya, add a rule that starts from `Waiting for approval` and one from `A meter reading is confirmed`, each telling `Technician`. Save work that an approval rule holds, then record an ordinary reading as Mei. Dana has one notification for each: the first opens the work order, the second the reading's asset.
+10. For a purchase suggestion, first set up a part with two vendors and a bin ([Purchasing](purchasing.md)). As Priya, add a rule from `Work order created`, choose `Add action` → `Suggest a purchase request`, the part and a quantity of 7. The preview says `Nothing was requested.` Switch it on and raise a work order. Luis has one notification, `Purchase request suggested · rule “…”`, and `Purchases` has no new request.
+11. As Luis, open it. `New request` has the part locked, 7 units, and no bin or vendor chosen, under `Suggested by rule “…”, by Priya Nair`. Choose both and `Submit request`. Open the notification again: it leads to the saved request. As Mei, approve it. Luis is its requester, stock is unchanged and no order exists yet.
+12. For the phone, raise another work order that the rule matches and open its notification as Luis in `Inbox`. The same form opens with the part locked and 7 units. With no signal it says to reconnect and submits nothing. After `Submit request` it shows the saved request, as does opening the notification again.
 
 ## Every state, ready to look at
 

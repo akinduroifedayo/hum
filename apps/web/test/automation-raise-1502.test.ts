@@ -120,6 +120,7 @@ const choices = (...meters: RuleChoice[]): AutomationRuleChoices => ({
   lead: [],
   checklist_template: [],
   meter: meters,
+  part: [],
 });
 const SITE = choices(
   meter(OVEN, "AST-0001", "Bearing temperature"),
@@ -294,10 +295,11 @@ describe("a rule that raises work", () => {
   it("is offered for an event with an asset, or about one", () => {
     const offered = (event: RuleDraft["event"]) =>
       actionsOffered(draft({ event, conditions: [], raise: null }));
-    assert.deepEqual(offered("meter_reading_confirmed"), ["raise", "notify"]);
-    assert.deepEqual(offered("asset_changed"), ["raise", "notify"]);
-    assert.deepEqual(offered("pm_created"), ["raise", "notify"]);
-    assert.deepEqual(offered("location_changed"), ["notify"]);
+    const always = ["purchase", "notify"];
+    assert.deepEqual(offered("meter_reading_confirmed"), ["raise", ...always]);
+    assert.deepEqual(offered("asset_changed"), ["raise", ...always]);
+    assert.deepEqual(offered("pm_created"), ["raise", ...always]);
+    assert.deepEqual(offered("location_changed"), always);
     assert.ok(offered("work_order_created").includes("raise"));
     assert.deepEqual(
       actionMisfits(draft({ event: "location_changed", conditions: [] })),

@@ -115,6 +115,7 @@ export const server = {
   "server.automationRules.did.checklist": "Checklist added",
   "server.automationRules.did.raised": "Work order raised",
   "server.automationRules.did.matchedAgain": "Matched again",
+  "server.automationRules.did.suggestPurchase": "Purchase request suggested",
   "server.automationRules.name": "Rule name",
   "server.automationRules.position": "Place in the list",
   "server.automationRules.event": "Event",
@@ -148,6 +149,8 @@ export const server = {
   "server.automationRules.raise":
     "Raise a work order: “{title}”, {type}, {urgency}",
   "server.automationRules.every": "every {role}",
+  "server.automationRules.suggestPurchase":
+    "Suggest a purchase request for {quantity} × {part}",
   "server.automationRules.author": "Author",
   "server.automationRules.why": "Why",
   "server.automationRules.why.too_many_runs":

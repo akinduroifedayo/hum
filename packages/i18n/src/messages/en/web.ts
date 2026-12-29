@@ -164,6 +164,7 @@ export const web = {
   "web.purchases.allStates": "All statuses",
   "web.purchases.shown": "{count} shown",
   "web.purchases.shownLoaded": "{count} in loaded results",
+  "web.purchases.openingSuggestion": "Opening the suggestion…",
   "web.purchases.chooseOrder": "Select a purchase order",
   "web.purchases.noOrders": "No purchase orders yet",
   "web.purchases.noRequests": "No purchase requests yet",
@@ -11635,6 +11636,14 @@ export const web = {
     "Chooses the same readiness check as rule {number} on the same work. Rule {number} is higher, so it does it.",
   "web.automationRules.overlap.checklist":
     "Uses a checklist on the same work as rule {number}. Rule {number} is higher, so its checklist is used.",
+  "web.automationRules.purchase": "Suggest a purchase request",
+  "web.automationRules.purchaseHelp": "A person approves it.",
+  "web.automationRules.part": "Part",
+  "web.automationRules.choosePart": "Choose a part",
+  "web.automationRules.noPart": "Choose a part.",
+  "web.automationRules.quantity": "Quantity",
+  "web.automationRules.quantityHelp": "In stock units",
+  "web.automationRules.badQuantity": "Use a whole number of 1 or more.",
   "web.automationRules.roles": "Roles",
   "web.automationRules.crews": "Crews",
   "web.automationRules.people": "People",
@@ -11741,6 +11750,8 @@ export const web = {
   "web.automationRules.sentenceDoes": "When {start}, {does}.",
   "web.automationRules.sentenceDoesRaisedBy":
     "When {start}, raised by {name}, {does}.",
+  "web.automationRules.does.asked": "{quantity} × {part}",
+  "web.automationRules.does.purchase": "suggest a purchase request for {asked}",
   "web.automationRules.unnamed": "something without a name",
   "web.automationRules.plain": "{label}: {value}",
   "web.automationRules.unsaved":
@@ -11756,6 +11767,7 @@ export const web = {
     "{name} was removed. Choose another asset type.",
   "web.automationRules.gone.location":
     "{name} was removed. Choose another location.",
+  "web.automationRules.gone.part": "{name} was removed. Choose another part.",
   "web.automationRules.gone.person":
     "{name} has no access here any more. Choose someone else.",
   "web.automationRules.gone.lead":
@@ -11789,6 +11801,11 @@ export const web = {
   "web.automationRules.preview.matched": {
     one: "Would have matched once",
     other: "Would have matched {count} times",
+  },
+  "web.automationRules.preview.suggested": {
+    one: "Would have suggested {count} purchase request. Nothing was requested.",
+    other:
+      "Would have suggested {count} purchase requests. Nothing was requested.",
   },
   "web.automationRules.preview.none":
     "Would not have matched anything. Check the conditions, or switch it on for what comes next.",

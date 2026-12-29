@@ -63,6 +63,8 @@ export const session = {
     "Accepted by {actor} · Amendment to {code}",
   "session.purchase-exceptions.amendmentQuantityWithUnit":
     "{before} → {after} · {status} · {date}",
+  "session.purchase-suggestions.suggestedBy":
+    "Suggested by rule “{rule}”, by {author}",
   "session.purchases.moreLines": "{part} + {more} more",
   "session.purchase-exceptions.amendmentAlreadyOpen":
     "Finish the open amendment for this order or request first.",
@@ -2580,6 +2582,7 @@ export const session = {
   "session.notifications.what.pmChanged": "PM changed",
   "session.notifications.what.automationRule": "Automation rule",
   "session.notifications.what.byAutomationRule": "{what} · rule “{rule}”",
+  "session.notifications.what.purchaseSuggested": "Purchase request suggested",
   "session.notifications.what.automationRulePaused":
     "Automation rule paused by Hum",
   "session.notifications.what.rulePausedTooManyRuns":

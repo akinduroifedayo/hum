@@ -14,6 +14,7 @@ import { ruleEventConditions, ruleEventLabel } from "@hum/session";
 import { observeWrites } from "../src/api-call.ts";
 import { createAutomationRulesApi } from "../src/automation-rules-api.ts";
 import {
+  actionsOffered,
   addedByLostSave,
   afterRemoved,
   conditionKinds,
@@ -30,6 +31,7 @@ import {
   misfits,
   movedTo,
   parseAutomationRulesError,
+  plainRule,
   previewAsk,
   previewMissing,
   previewTexts,
@@ -93,6 +95,7 @@ const CHOICES: AutomationRuleChoices = {
   lead: [choice(GRACE, "Grace Sample")],
   checklist_template: [],
   meter: [],
+  part: [],
 };
 const draft = (over: Partial<RuleDraft> = {}): RuleDraft => ({
   ...draftOfRule(rule()),
@@ -473,6 +476,7 @@ describe("the preview", () => {
         "Would not have matched anything. Check the conditions, or switch it on for what comes next.",
       raised: null,
       days: "Hum has kept events for 12 days, so this covers 12 days.",
+      suggested: null,
       unknown:
         "3 more events can’t be judged. Hum didn’t record enough about them.",
       tooOften: null,
@@ -730,4 +734,164 @@ it("keeps the restore notice for unreadable rules alone or beside current rules 
   );
   assert.equal(notice([rule()], []), null);
   assert.equal(notice([], []), null);
+});
+
+describe("a rule that suggests a purchase request (#1502)", () => {
+  const PART = id(5);
+  const suggesting = rule({
+    conditions: [],
+    actions: [{ kind: "suggest_purchase", part: PART, quantity: 4 }],
+    refs: [
+      { kind: "part", id: PART, code: "P-7", name: "Shaft seal", gone: false },
+    ],
+  });
+  const purchase = (part: string, quantity: string) =>
+    draft({
+      notify: null,
+      purchase: { part: { id: part, name: "Shaft seal" }, quantity },
+    });
+
+  it("opens and saves as it was, and reads back in one sentence", () => {
+    const opened = draftOfRule(suggesting);
+    assert.equal(opened.notify, null);
+    assert.deepEqual(ruleInput(opened).actions, suggesting.actions);
+    assert.equal(
+      ruleSentence(opened),
+      "When a work order is created, suggest a purchase request for 4 × Shaft seal.",
+    );
+    assert.equal(
+      ruleSentence({ ...opened, notify: draft().notify }),
+      "When a work order is created, suggest a purchase request for 4 × Shaft seal and tell Crew B.",
+    );
+    assert.deepEqual(goneTexts(suggesting), []);
+    const refs = suggesting.refs.map((ref) => ({ ...ref, gone: true }));
+    assert.deepEqual(goneTexts({ ...suggesting, refs }), [
+      "Shaft seal was removed. Choose another part.",
+    ]);
+  });
+
+  it("offers each action once and names what is missing under its field", () => {
+    const others = ["fill", "readiness", "checklist", "raise"];
+    assert.deepEqual(actionsOffered(draft({ notify: null })), [
+      ...others,
+      "purchase",
+      "notify",
+    ]);
+    assert.deepEqual(actionsOffered(draft()), [...others, "purchase"]);
+    assert.deepEqual(actionsOffered(purchase(PART, "4")), [
+      ...others,
+      "notify",
+    ]);
+    assert.deepEqual(ruleProblems(purchase("", "")), {
+      part: "Choose a part.",
+      quantity: "Use a whole number of 1 or more.",
+    });
+    for (const quantity of ["0", "1.5", "-1", "four", "100000000000"])
+      assert.deepEqual(
+        Object.keys(ruleProblems(purchase(PART, quantity))),
+        ["quantity"],
+        quantity,
+      );
+    assert.deepEqual(ruleProblems(purchase(PART, " 12 ")), {});
+    assert.equal(ruleSentence(purchase("", "4")), null);
+  });
+
+  it("counts what it would have suggested, and says nothing was requested", () => {
+    const match: RuleMatch = {
+      event_id: id(20),
+      record_table: "work_order",
+      record_id: id(21),
+      code: "WO-1067",
+      title: "Seal leaks",
+      at: "2026-12-21T14:00:00Z",
+      planning: [],
+    };
+    const view = { from: "", days: 30, matches: [match, match], unknown: 0 };
+    const asks = purchase(PART, "4");
+    assert.equal(
+      previewTexts(view, ZONE, asks).suggested,
+      "Would have suggested 2 purchase requests. Nothing was requested.",
+    );
+    assert.equal(previewTexts(view, ZONE, draft()).suggested, null);
+    assert.equal(
+      previewTexts({ ...view, matches: [] }, ZONE, asks).suggested,
+      null,
+    );
+    assert.match(
+      exampleText(match, asks, ZONE),
+      /^WO-1067 · .* · 4 × Shaft seal$/,
+    );
+  });
+
+  it("stands beside work the same rule fills in and raises", () => {
+    const all = draftOfRule(
+      rule({
+        conditions: [],
+        actions: [
+          { kind: "fill_lead", value: GRACE },
+          {
+            kind: "raise_work_order",
+            title: "Check the seal",
+            work_type: "corrective",
+            urgency: "high",
+          },
+          { kind: "suggest_purchase", part: PART, quantity: 4 },
+          { kind: "notify", people: [], roles: ["Planner"], crews: [] },
+        ],
+        refs: [
+          ...suggesting.refs,
+          {
+            kind: "lead",
+            id: GRACE,
+            code: null,
+            name: "Grace Sample",
+            gone: false,
+          },
+        ],
+      }),
+    );
+    assert.deepEqual(
+      ruleInput(all).actions.map((a) => a.kind),
+      ["fill_lead", "raise_work_order", "suggest_purchase", "notify"],
+    );
+    assert.equal(
+      ruleSentence(all),
+      "When a work order is created, fill in Grace Sample as lead, raise the work order “Check the seal” with work type Corrective and urgency High, suggest a purchase request for 4 × Shaft seal, and tell every Planner.",
+    );
+    // Asked of Hum as it is: what is typed here changes what was previewed.
+    assert.equal(previewAsk(all)?.actions.length, 4);
+    assert.deepEqual(
+      plainRule(all).find(({ label }) => label === "Then")?.values,
+      [
+        "Fill in the lead, crew or sub-type: Grace Sample",
+        "Raise a work order: Check the seal, Corrective, High",
+        "Suggest a purchase request: Shaft seal, 4",
+        "Tell people: every Planner",
+      ],
+    );
+    const match: RuleMatch = {
+      event_id: id(20),
+      record_table: "work_order",
+      record_id: id(21),
+      code: "WO-1067",
+      title: "Seal leaks",
+      at: "2026-12-21T14:00:00Z",
+      planning: [{ kind: "fill_lead", value: GRACE }],
+      raise: { did: "raised" },
+    };
+    const view = {
+      from: "",
+      days: 30,
+      matches: [match],
+      unknown: 0,
+      raises: { at_least: 1 },
+    };
+    const texts = previewTexts(view, ZONE, all);
+    assert.match(texts.raised ?? "", /raised/);
+    assert.match(texts.suggested ?? "", /Nothing was requested\.$/);
+    assert.match(
+      exampleText(match, all, ZONE),
+      /Grace Sample · .* · 4 × Shaft seal · .*Planner$/,
+    );
+  });
 });

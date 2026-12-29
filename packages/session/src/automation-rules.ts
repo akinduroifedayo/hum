@@ -5,6 +5,10 @@ import {
   planningTargets,
   readPlanningAction,
 } from "./automation-planning.ts";
+import {
+  readSuggestPurchase,
+  type SuggestPurchaseAction,
+} from "./automation-purchase.ts";
 import type { Meter } from "./meters.ts";
 import { NOTIFICATION_EVENTS, type NotificationKind } from "./notifications.ts";
 import {
@@ -169,7 +173,11 @@ export interface RaiseWorkOrderAction {
   work_type: WorkType;
   urgency: Urgency;
 }
-export type RuleAction = NotifyAction | PlanningAction | RaiseWorkOrderAction;
+export type RuleAction =
+  | NotifyAction
+  | PlanningAction
+  | RaiseWorkOrderAction
+  | SuggestPurchaseAction;
 
 export interface AutomationRuleInput {
   name: string;
@@ -179,8 +187,14 @@ export interface AutomationRuleInput {
 }
 export type AutomationRuleField = "id" | keyof AutomationRuleInput;
 
-/** What a rule can name: a condition's kind, `person` for someone it tells, what an action fills in, or a meter. */
-const OTHER_REFS = ["person", "lead", "checklist_template", "meter"] as const;
+/** What a rule can name: a condition's kind, `person` for someone it tells, what an action fills in, a meter, or a `part` it asks for. */
+const OTHER_REFS = [
+  "person",
+  "lead",
+  "checklist_template",
+  "meter",
+  "part",
+] as const;
 export type RuleRefKind = IdCondition | (typeof OTHER_REFS)[number];
 export const ruleRefKinds: readonly RuleRefKind[] = [
   ...ID_CONDITIONS,
@@ -447,6 +461,8 @@ function readAction(raw: unknown): RuleAction | null {
       return readNotify(raw);
     case "raise_work_order":
       return readRaise(raw);
+    case "suggest_purchase":
+      return readSuggestPurchase(raw);
     default:
       return readPlanningAction(raw);
   }
@@ -492,7 +508,8 @@ export function readRuleTrigger(
 /**
  * Reads a rule's actions, or null when one can't be used, another fills the
  * same gap, or raises a second work order: a rule has one open work order on
- * an asset, so a second could only match the first again. With the rule's
+ * an asset, so a second could only match the first again. Nor does it suggest
+ * a second purchase: one run stands for one suggestion. With the rule's
  * `event`, also when one doesn't fit it; history keeps the actions without it.
  */
 export function readRuleActions(
@@ -501,8 +518,8 @@ export function readRuleActions(
 ): RuleAction[] | null {
   const actions = readAll(value, readAction);
   if (!actions) return null;
-  if (actions.filter(({ kind }) => kind === "raise_work_order").length > 1)
-    return null;
+  for (const once of ["raise_work_order", "suggest_purchase"])
+    if (actions.filter(({ kind }) => kind === once).length > 1) return null;
   const planning = actions.filter(isPlanningAction);
   if (planning.length > 0 && event && !isWorkOrderEvent(event)) return null;
   const targets = planning.flatMap(planningTargets);
@@ -579,6 +596,8 @@ function refsOfAction(action: RuleAction): NamedRef[] {
       return [{ kind: "sub_type", id: action.value }];
     case "apply_checklist":
       return [{ kind: "checklist_template", id: action.value }];
+    case "suggest_purchase":
+      return [{ kind: "part", id: action.part }];
     case "apply_readiness":
     case "raise_work_order":
       return [];
@@ -712,6 +731,7 @@ export function parseAutomationRules(body: unknown): AutomationRulesView {
       lead: of("lead"),
       checklist_template: of("checklist_template"),
       meter: of("meter"),
+      part: of("part"),
     },
   };
 }

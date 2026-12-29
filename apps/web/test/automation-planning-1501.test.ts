@@ -110,6 +110,7 @@ const CHOICES: AutomationRuleChoices = {
   lead: [choice(LEAD, "Sam Sample")],
   checklist_template: [choice(LIST, "Belt check")],
   meter: [],
+  part: [],
 };
 const draft = (over: Partial<RuleDraft> = {}): RuleDraft => ({
   ...draftOfRule(rule(20)),
@@ -155,6 +156,8 @@ describe("building a rule that fills gaps", () => {
       raise_title: "Give the work order a title.",
       raise_work_type: "Choose a work type.",
       raise_urgency: "Choose an urgency.",
+      part: "Choose a part.",
+      quantity: "Use a whole number of 1 or more.",
     });
     assert.equal(ruleSentence(empty), null);
   });
@@ -178,10 +181,11 @@ describe("building a rule that fills gaps", () => {
     assert.deepEqual(actionMisfits(moved), ["fill", "readiness", "checklist"]);
     assert.equal(misfitNote(moved), "An action doesn’t fit the event.");
     assert.equal(previewAsk(moved), null);
-    assert.deepEqual(actionsOffered(moved), ["raise", "notify"]);
+    assert.deepEqual(actionsOffered(moved), ["raise", "purchase", "notify"]);
     assert.deepEqual(actionsOffered(draft({ readiness: null })), [
       "readiness",
       "raise",
+      "purchase",
       "notify",
     ]);
   });

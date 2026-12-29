@@ -46,6 +46,7 @@ import { RecordPicker } from "../shell/RecordPicker.tsx";
 import { UnitInput } from "../shell/UnitInput.tsx";
 
 type Notify = NonNullable<RuleDraft["notify"]>;
+type Purchase = NonNullable<RuleDraft["purchase"]>;
 
 /** Something gone stays in its list while it is still chosen. */
 const goneChoice = ({ id, name }: Named): RuleChoice => ({
@@ -659,6 +660,62 @@ export function RaiseWork({
           )}
         </Row>
       </div>
+    </ActionBox>
+  );
+}
+
+export function SuggestPurchase({
+  purchase,
+  problems,
+  onChange,
+  onTyping,
+  ...box
+}: ActionProps & {
+  purchase: Purchase;
+  problems: Record<string, string>;
+  onChange: (purchase: Purchase) => void;
+  onTyping: (typing: boolean) => void;
+}) {
+  const { choices, disabled } = box;
+  const { part, quantity } = purchase;
+  const gone = isGone(choices, "part", part.id);
+  const offered = [...(gone ? [goneChoice(part)] : []), ...choices.part];
+  return (
+    <ActionBox
+      {...box}
+      row="purchase"
+      help={t("web.automationRules.purchaseHelp")}
+    >
+      <RecordPicker
+        label={t("web.automationRules.part")}
+        placeholder={t("web.automationRules.choosePart")}
+        error={problems.part}
+        options={offered}
+        value={part.id || null}
+        disabled={disabled}
+        onChange={(id) => onChange({ ...purchase, part: picked(offered, id) })}
+      />
+      {gone ? <Warning text={goneText("part", part.name)} /> : null}
+      <Row
+        label={t("web.automationRules.quantity")}
+        help={t("web.automationRules.quantityHelp")}
+        error={problems.quantity}
+      >
+        {(control) => (
+          <input
+            {...control}
+            className="hum-input"
+            inputMode="numeric"
+            value={quantity}
+            disabled={disabled}
+            onChange={({ target }) => {
+              onTyping(true);
+              onChange({ ...purchase, quantity: target.value });
+            }}
+            onBlur={() => onTyping(false)}
+          />
+        )}
+      </Row>
     </ActionBox>
   );
 }

@@ -249,6 +249,10 @@ export const PATH_WORDS = {
   ],
   "part-issues": ["The issue's id.", id],
   "stock-alerts": ["The alert's id.", id],
+  "purchase-suggestions": [
+    "The suggestion's id: the `record_id` of a `purchase_suggested` event.",
+    id,
+  ],
   vendors: ["The vendor's id.", id],
   "audit/exports": [
     "The export's id, from `GET /api/sites/{siteId}/audit/exports`.",
@@ -777,6 +781,9 @@ export const AREAS = {
     "GET /api/sites/:siteId/purchase-requests/:requestId": {
       is: "One purchase request and the details the key can read.",
     },
+    "GET /api/sites/:siteId/purchase-suggestions/:suggestionId": {
+      is: "The part and quantity an automation rule suggested asking for, with the request already submitted from it.",
+    },
     "GET /api/sites/:siteId/purchase-orders/receivable": {
       is: "Purchase orders with something left to receive.",
       query: {
@@ -1169,4 +1176,6 @@ export const EVENTS = {
   automation_rule_notice: "An automation rule told people about a record.",
   automation_rule_paused:
     "Hum paused an automation rule: it ran more than 100 times in an hour, or its author can no longer build rules at the site.",
+  purchase_suggested:
+    "An automation rule suggested a purchase request. Nothing is requested until a Storekeeper submits it.",
 };

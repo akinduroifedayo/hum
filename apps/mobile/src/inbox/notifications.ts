@@ -307,6 +307,7 @@ export function kindIcon(
       return "clock";
     case "automation_rule_notice":
     case "automation_rule_paused":
+    case "purchase_suggested":
       return "source-automation";
     default:
       return "inbox";
@@ -481,16 +482,18 @@ export function showEmpty(input: {
 // ---------------------------------------------------------------------------
 // The copy kept on the phone
 
-/** Cached purchase notices follow the current site's effective read access. */
+/** Cached purchase notices follow the current site's effective access: a rule's suggestion is for whoever prepares purchases. */
 export function visibleNotifications(
   saved: SavedNotifications | null,
   mayReadPurchases: boolean,
+  mayPreparePurchases: boolean,
 ): SavedNotifications | null {
-  if (!saved || mayReadPurchases) return saved;
-  const rows = saved.rows.filter(
-    (row) =>
-      row.record_table !== "purchase_order" &&
-      row.record_table !== "purchase_request",
+  if (!saved) return saved;
+  const rows = saved.rows.filter(({ record_table: table }) =>
+    table === "automation_rule_run"
+      ? mayPreparePurchases
+      : mayReadPurchases ||
+        (table !== "purchase_order" && table !== "purchase_request"),
   );
   return rows.length === saved.rows.length ? saved : { ...saved, rows };
 }
@@ -581,6 +584,7 @@ export function rowTarget(
   if (
     row.record_table === "part_transfer_site" ||
     row.record_table === "part_stock_alert" ||
+    row.record_table === "automation_rule_run" ||
     row.record_table === "purchase_order" ||
     row.record_table === "purchase_request"
   )

@@ -1023,6 +1023,18 @@ test("every id must be usable here, and a refusal names only the field", async (
       kind: "counter",
       unit: "°C",
     });
+  const partOf = async (site: string) => {
+    const { rows } = await h.pool.query(
+      "SELECT organisation_id FROM site WHERE id = $1",
+      [site],
+    );
+    return make("part", {
+      organisation_id: rows[0].organisation_id,
+      site_id: site,
+      name: "Shaft seal",
+      stock_unit: "each",
+    });
+  };
   const good: Record<RuleRefKind, string> = {
     sub_type: leak,
     asset: at.pump,
@@ -1035,6 +1047,7 @@ test("every id must be usable here, and a refusal names only the field", async (
     lead: technician,
     checklist_template: list,
     meter: await meterOf(at.site, at.pump),
+    part: await partOf(at.site),
   };
   const bad: Record<RuleRefKind, string[]> = {
     sub_type: [pumpType],
@@ -1048,6 +1061,7 @@ test("every id must be usable here, and a refusal names only the field", async (
     lead: [away, requester],
     checklist_template: [retired],
     meter: [await meterOf(other.site, other.pump)],
+    part: [await partOf(other.site)],
   };
   const save = (kind: RuleRefKind, value: string) =>
     rules.add(planner, at.site, {
@@ -1055,31 +1069,39 @@ test("every id must be usable here, and a refusal names only the field", async (
       ...breakdown(
         kind === "person"
           ? { actions: tell(value) }
-          : kind === "lead"
-            ? { actions: [{ kind: "fill_lead", value }] }
-            : kind === "checklist_template"
-              ? { actions: [{ kind: "apply_checklist", value }] }
-              : kind === "meter"
-                ? {
-                    event: "meter_reading_confirmed",
-                    conditions: [
-                      {
-                        kind: "reading",
-                        value: {
-                          meter_id: value,
-                          is: "over",
-                          limit: 90,
-                          unit: "°C",
+          : kind === "part"
+            ? {
+                actions: [
+                  { kind: "suggest_purchase", part: value, quantity: 1 },
+                ],
+              }
+            : kind === "lead"
+              ? { actions: [{ kind: "fill_lead", value }] }
+              : kind === "checklist_template"
+                ? { actions: [{ kind: "apply_checklist", value }] }
+                : kind === "meter"
+                  ? {
+                      event: "meter_reading_confirmed",
+                      conditions: [
+                        {
+                          kind: "reading",
+                          value: {
+                            meter_id: value,
+                            is: "over",
+                            limit: 90,
+                            unit: "°C",
+                          },
                         },
-                      },
-                    ],
-                  }
-                : { conditions: [{ kind, value }] },
+                      ],
+                    }
+                  : { conditions: [{ kind, value }] },
       ),
     });
   for (const kind of Object.keys(good) as RuleRefKind[]) {
     await view(save(kind, good[kind]));
-    const field = ["person", "lead", "checklist_template"].includes(kind)
+    const field = ["person", "lead", "checklist_template", "part"].includes(
+      kind,
+    )
       ? "actions"
       : "conditions";
     for (const value of [...bad[kind], randomUUID(), "P-3"])

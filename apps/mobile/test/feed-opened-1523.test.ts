@@ -50,6 +50,7 @@ const first = {
   siteId: "s1" as string | null,
   enabled: true,
   mayReadPurchases: true,
+  mayPreparePurchases: true,
   online: true,
   syncedAt: 1 as number | null,
   /** The feed is what the person sees. */

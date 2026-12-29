@@ -15,6 +15,7 @@ import {
   parsePurchasePreview,
   parsePurchaseRequests,
   parsePurchaseResponse,
+  parsePurchaseSuggestion,
   parseReceivablePurchaseOrders,
   parseSavedAllocations,
   parseWorkOrderDetail,
@@ -23,6 +24,7 @@ import {
   purchaseReceiptInput,
   purchaseReceiptsPath,
   purchaseRequestsPath,
+  purchaseSuggestionPath,
   receivablePurchaseOrdersPath,
 } from "@hum/session";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
@@ -169,6 +171,15 @@ export function phonePurchases(
         write(signal, "POST", body),
         parseSavedAllocations,
       );
+    },
+    /** What an automation rule suggested (#1502). Reading it requests nothing. */
+    suggestion(site: string, id: string, signal: AbortSignal) {
+      return call(purchaseSuggestionPath(site, id), get(signal), (body) => {
+        const suggestion = parsePurchaseSuggestion(body);
+        if (suggestion.id !== id || suggestion.site_id !== site)
+          throw new Error("invalid_purchase_suggestion");
+        return suggestion;
+      });
     },
     preview(
       site: string,

@@ -231,6 +231,9 @@ async function thingsAt(
                 OR a.state = 'retired', NULL, NULL,
               jsonb_build_object('kind', m.kind, 'unit', m.unit)
          FROM meter m JOIN asset a ON a.id = m.asset_id WHERE m.site_id = $1
+       UNION ALL SELECT 'part', p.id, p.code, p.name, p.deleted_at IS NOT NULL, NULL, NULL, NULL
+         FROM part p JOIN here ON here.organisation_id = p.organisation_id
+          AND (p.site_id IS NULL OR p.site_id = here.id)
      ) thing
      WHERE $2::uuid[] IS NULL OR id = ANY ($2::uuid[])
      ORDER BY name, code, id`,

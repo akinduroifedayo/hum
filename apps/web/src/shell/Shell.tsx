@@ -515,6 +515,7 @@ export function Shell({
     id: string;
     allocatedId?: string;
     stockAlert?: boolean;
+    fromRule?: boolean;
     sourceRequest?: boolean;
     openKey?: number;
   } | null>(null);
@@ -1791,6 +1792,7 @@ export function Shell({
         setTransferOpening({ siteId: target.siteId, id: target.id });
         return;
       case "part_stock_alert":
+      case "purchase_suggestion":
         if (
           target.siteId !== site.id ||
           !mayHere(session, "preparePurchases")
@@ -1803,6 +1805,7 @@ export function Shell({
           siteId: site.id,
           id: target.id,
           stockAlert: true,
+          fromRule: target.kind === "purchase_suggestion",
           openKey: ++stockAlertOpens.current,
         });
         return;
@@ -2162,7 +2165,11 @@ export function Shell({
   ) => {
     if (from) requestFromRef.current = from;
     const target = recordTarget(row);
-    if (target.kind === "part_stock_alert" && target.siteId)
+    if (
+      (target.kind === "part_stock_alert" ||
+        target.kind === "purchase_suggestion") &&
+      target.siteId
+    )
       stockAlertOrigin.current = {
         page,
         siteId: target.siteId,
@@ -3877,6 +3884,7 @@ export function Shell({
                   ? purchaseInitial.id
                   : undefined
               }
+              fromRule={purchaseInitial?.fromRule}
               onStockAlertUnavailable={setStockAlertUnavailable}
               onReturnToInbox={returnToStockAlertInbox}
               onHome={fromHome?.opened === "purchases" ? returnHome : undefined}
