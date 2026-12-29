@@ -1,7 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type AgentRow,
-  type PeopleAndAgentsView,
   type PersonDetail,
   type PersonRow,
   type PersonWithLink,
@@ -9,10 +8,18 @@ import {
   type SessionView,
   signInLockedUntil,
   siteClock,
+  spokenText,
   withPerson,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { AgentScreen } from "../agents/AgentScreen";
 import { agentsApi } from "../agents/api.ts";
@@ -27,7 +34,7 @@ import {
   SkeletonRows,
   Tag,
 } from "../asset-types/ui";
-import type { AuditAccess } from "../audit/ui";
+import { type AuditAccess, Chip } from "../audit/ui";
 import { SearchField } from "../auth/ui";
 import { Layer as PageLayer } from "../pms/PmPages";
 import { useBack } from "../shell/back-handler.ts";
@@ -57,19 +64,28 @@ import {
 import {
   clock,
   filterPeople,
+  type ListPerson,
   manageableSites,
   mayOpenPerson,
   outcome,
   type PeopleMemory,
+  type PeopleStatus,
+  peopleStatuses,
   rowMeta,
 } from "./model.ts";
 import { PersonAdded } from "./PersonAdded";
-import { PersonScreen, useLockExpiry } from "./PersonScreen";
+import {
+  ImportedPersonScreen,
+  PersonScreen,
+  useLockExpiry,
+} from "./PersonScreen";
 import { RolesMatrix } from "./RolesMatrix";
+import type { SavedPeople } from "./saved.ts";
 import { Avatar, PeopleHeader, PinnedPrimary } from "./ui";
 
 /** What sits over the list, last on top. */
 type Layer =
+  | { kind: "imported"; id: string }
   | { kind: "person"; id: string; row: PersonRow | null }
   | { kind: "agent"; id: string; row: AgentRow | null }
   | { kind: "add" }
@@ -82,6 +98,7 @@ export function PeopleScreen({
   token,
   connection,
   memory,
+  retryDevice,
   onChanged,
   onLost,
   onClose,
@@ -97,6 +114,7 @@ export function PeopleScreen({
   token: string;
   connection: Connection;
   memory: PeopleMemory;
+  retryDevice?: () => void;
   /** Ask the server for the session again: roles may have changed. */
   onChanged: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
@@ -115,12 +133,11 @@ export function PeopleScreen({
   const large = fontScale >= largeTextScale;
   const api = useMemo(() => peopleApi(server, token), [server, token]);
   const agents = useMemo(() => agentsApi(server, token), [server, token]);
-  const [list, setList] = useState<{
-    view: PeopleAndAgentsView;
-    at: number;
-  } | null>(() => memory.lists.get(site.id) ?? null);
+  const saved = memory.site(site.id);
+  const [list, setList] = useState<SavedPeople | null>(() => saved.read());
   const [reach, setReach] = useState<Reach>("asking");
   const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<PeopleStatus>("all");
   const [agentQuery, setAgentQuery] = useState("");
   const [permission, setPermission] = useState("");
   const [tab, setTab] = useState<Kind | "roles">(initialKind);
@@ -131,28 +148,49 @@ export function PeopleScreen({
         ? [{ kind: "agent", id: initialAgentId, row: null }]
         : [],
   );
-  const listRequest = useRef(0);
   const { connected, notice } = sitesStatus(reach, connection);
   // People change only once this screen's own request has the latest list.
-  const live = connected && reach === "answered";
+  const live = list !== null && connected && reach === "answered";
 
   // The session rebuilds `site` on every render; its fields are what count.
   const { id: siteId, name: siteName } = site;
-  const callbacks = useRef({ onChanged, onClose, onLost });
-  callbacks.current = { onChanged, onClose, onLost };
+  const requests = useMemo(
+    () => ({
+      api,
+      saved,
+      siteId,
+      onLost,
+      active: false,
+      latest: 0,
+      refused: false,
+      refusalAlreadyShown: false,
+    }),
+    [api, saved, siteId, onLost],
+  );
+  // Navigation retires UI callbacks. The session still owns the request.
+  useLayoutEffect(() => {
+    requests.active = true;
+    return () => {
+      requests.active = false;
+      requests.latest++;
+    };
+  }, [requests]);
+  const callbacks = useRef({ onChanged, onClose });
+  callbacks.current = { onChanged, onClose };
 
   const showPerson = useCallback(
     (person: PersonDetail) => {
-      const saved = memory.lists.get(siteId);
-      if (!saved) return;
+      if (!requests.active) return;
+      const list = saved.list;
+      if (!list || !saved.current()) return;
       const next = {
-        ...saved,
-        view: { ...saved.view, ...withPerson(saved.view, person) },
+        ...list,
+        view: { ...list.view, ...withPerson(list.view, person) },
       };
-      memory.lists.set(siteId, next);
+      saved.save(next);
       setList(next);
     },
-    [memory, siteId],
+    [requests, saved],
   );
   const now = new Date();
   useLockExpiry(
@@ -161,53 +199,110 @@ export function PeopleScreen({
       .sort()[0] ?? null,
   );
 
+  useLayoutEffect(
+    () =>
+      saved.onRefused(() => {
+        requests.refused = true;
+        requests.latest++;
+        setList(null);
+        setLayers([]);
+        const denied = saved.details;
+        if (requests.refusalAlreadyShown) return callbacks.current.onClose();
+        return Alert.alert(
+          refused.title,
+          refused.body(siteName, refusedAction.open),
+          [
+            {
+              text: refused.ok,
+              onPress: () => {
+                if (
+                  !requests.active ||
+                  !requests.refused ||
+                  !saved.current(denied) ||
+                  saved.list
+                )
+                  return;
+                callbacks.current.onChanged();
+                callbacks.current.onClose();
+              },
+            },
+          ],
+          { cancelable: false },
+        );
+      }),
+    [saved, requests, siteName],
+  );
+
   const load = useCallback(
     (refusalAlreadyShown = false) => {
-      const request = ++listRequest.current;
+      if (!requests.active) return;
+      const { api, saved, siteId } = requests;
+      const confirm = saved.beginList();
+      const request = ++requests.latest;
+      if (!confirm) {
+        setList(null);
+        setLayers([]);
+        return setReach("failed");
+      }
       api.list(siteId).then((answer) => {
-        if (request !== listRequest.current) return;
-        const result = outcome(answer);
+        // A missing site on the list means access was lost. A missing person
+        // on a detail or edit still uses the usual stale-record outcome.
+        const result =
+          answer.kind === "refused" && answer.error.error === "not_found"
+            ? { kind: "refused" as const }
+            : outcome(answer);
+        // Report session loss to the owner that made the request, even after
+        // navigation or a newer list request. Leave the saved row suspended.
+        if (result.kind === "lost") return requests.onLost(result.error);
+        // Only a definitive list answer changes this site's authority.
+        const loaded =
+          result.kind === "ok" ? { view: result.value, at: Date.now() } : null;
+        if (result.kind === "refused") {
+          requests.refusalAlreadyShown = refusalAlreadyShown;
+          confirm(null);
+          requests.refusalAlreadyShown = false;
+          return;
+        }
+        if (!confirm(loaded ?? undefined)) return;
+        if (!requests.active || request !== requests.latest) return;
+        if (loaded) {
+          requests.refused = false;
+          setList(loaded);
+          setLayers((current) =>
+            current.filter(
+              (layer) =>
+                layer.kind !== "imported" ||
+                loaded.view.not_invited.some((row) => row.id === layer.id),
+            ),
+          );
+          if (!loaded.view.not_invited.length) setStatus("all");
+          return setReach("answered");
+        }
         switch (result.kind) {
-          case "ok": {
-            const loaded = { view: result.value, at: Date.now() };
-            memory.lists.set(siteId, loaded);
-            setList(loaded);
-            return setReach("answered");
-          }
           case "unreachable":
             return setReach("unreachable");
-          case "lost":
-            return callbacks.current.onLost(result.error);
-          case "refused":
-            if (refusalAlreadyShown) return callbacks.current.onClose();
-            return Alert.alert(
-              refused.title,
-              refused.body(siteName, refusedAction.open),
-              [
-                {
-                  text: refused.ok,
-                  onPress: () => {
-                    callbacks.current.onChanged();
-                    callbacks.current.onClose();
-                  },
-                },
-              ],
-              { cancelable: false },
-            );
           default:
             return setReach("failed");
         }
       });
     },
-    [api, memory, siteId, siteName],
+    [requests],
   );
 
-  useEffect(load, [load]);
   useEffect(() => {
-    if (reach !== "unreachable") return;
-    const timer = setInterval(load, RETRY_MS);
+    if (connection === "online") load();
+    else setReach("unreachable");
+    return () => {
+      requests.latest++;
+    };
+  }, [load, connection, requests]);
+  useEffect(() => {
+    if (connection === "offline" || reach !== "unreachable") return;
+    const timer = setInterval(() => {
+      if (!requests.refused) load();
+    }, RETRY_MS);
     return () => clearInterval(timer);
-  }, [load, reach]);
+  }, [load, reach, connection, requests]);
 
   const push = (layer: Layer) => setLayers((all) => [...all, layer]);
   const pop = useCallback(() => setLayers((all) => all.slice(0, -1)), []);
@@ -240,13 +335,19 @@ export function PeopleScreen({
     );
   const unreachable = () => setReach("unreachable");
 
-  const rows = list ? filterPeople(list.view.people, query) : [];
+  const imported = list?.view.not_invited ?? [];
+  const all = list ? [...list.view.people, ...imported] : [];
+  const rows = filterPeople(all, query, imported.length ? status : "all");
   const agentRows = list ? filterAgents(list.view.agents, agentQuery) : [];
   const showAgents = tab === "agents";
   const background = colors.canvas;
   const sites = manageableSites(view);
   const mayAdd = tab === "people" && live && sites.length > 0;
   const top = layers.at(-1);
+  const importedDetail =
+    top?.kind === "imported"
+      ? imported.find((row) => row.id === top.id)
+      : undefined;
 
   const banner =
     notice === "no-connection" ? (
@@ -269,7 +370,9 @@ export function PeopleScreen({
         body={list ? loadError.body(clock(list.at)) : ""}
         inset
         action={
-          ios || !list ? { label: loadError.action, onPress: load } : undefined
+          ios || !list
+            ? { label: loadError.action, onPress: retryDevice ?? load }
+            : undefined
         }
       />
     ) : null;
@@ -343,6 +446,29 @@ export function PeopleScreen({
                   label={peopleScreen.title}
                 />
               </View>
+              {tab === "people" && imported.length > 0 ? (
+                <View style={[styles.filter, !ios && styles.inset]}>
+                  <HumText type="body" color={colors.textSecondary} tabular>
+                    {peopleScreen.separateCount(imported.length)}
+                  </HumText>
+                  <View
+                    style={styles.statuses}
+                    accessibilityRole="radiogroup"
+                    accessibilityLabel={spokenText(t("mobile.people.status"))}
+                  >
+                    {peopleStatuses.map(([value, label]) => (
+                      <Chip
+                        key={value}
+                        label={label}
+                        chosen={status === value}
+                        radio
+                        wrap
+                        onPress={() => setStatus(value)}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
               {tab === "roles" ? (
                 <View style={[styles.roles, ios ? null : styles.inset]}>
                   <Filter
@@ -372,9 +498,7 @@ export function PeopleScreen({
                         <Filter
                           value={query}
                           onChange={setQuery}
-                          found={
-                            list ? leftOf(rows, list.view.people) : undefined
-                          }
+                          found={list ? leftOf(rows, all) : undefined}
                         />
                       )}
                     </View>
@@ -391,7 +515,7 @@ export function PeopleScreen({
                             row={row}
                             timeZone={site.time_zone}
                             onPress={
-                              mayOpenAgent(row.id, live, memory.agents)
+                              mayOpenAgent(row.id, live, saved.details.agents)
                                 ? () => push({ kind: "agent", id: row.id, row })
                                 : undefined
                             }
@@ -423,10 +547,12 @@ export function PeopleScreen({
                             row={row}
                             timeZone={site.time_zone}
                             onPress={
-                              mayOpenPerson(row.id, live, memory)
-                                ? () =>
-                                    push({ kind: "person", id: row.id, row })
-                                : undefined
+                              row.access === "not_invited"
+                                ? () => push({ kind: "imported", id: row.id })
+                                : mayOpenPerson(row.id, live, saved.details)
+                                  ? () =>
+                                      push({ kind: "person", id: row.id, row })
+                                  : undefined
                             }
                           />
                         ))}
@@ -434,11 +560,18 @@ export function PeopleScreen({
                     ) : (
                       <View style={ios ? null : styles.inset}>
                         <SearchEmpty
-                          title={peopleScreen.noMatch(query.trim())}
+                          title={
+                            query.trim() || !imported.length
+                              ? peopleScreen.noMatch(query.trim())
+                              : peopleScreen.noStatusMatch
+                          }
                           body={peopleScreen.searchScope(site.name)}
                           reset={{
                             label: peopleScreen.resetSearch,
-                            onPress: () => setQuery(""),
+                            onPress: () => {
+                              setQuery("");
+                              setStatus("all");
+                            },
                           }}
                         />
                       </View>
@@ -468,6 +601,13 @@ export function PeopleScreen({
           />
         ) : null}
       </PageLayer>
+      {importedDetail ? (
+        <ImportedPersonScreen
+          row={importedDetail}
+          timeZone={site.time_zone}
+          onBack={pop}
+        />
+      ) : null}
       {top?.kind === "person" ? (
         <PersonScreen
           key={top.id}
@@ -499,7 +639,7 @@ export function PeopleScreen({
           site={site}
           api={agents}
           live={live}
-          saved={memory.agents}
+          saved={saved.details.agents}
           onRefused={refuse}
           onUnreachable={unreachable}
           onChanged={load}
@@ -547,15 +687,21 @@ function Row({
   timeZone,
   onPress,
 }: {
-  row: PersonRow;
+  row: ListPerson;
   timeZone: string;
   onPress?: () => void;
 }) {
   const meta = rowMeta(row);
-  const lockedUntil = signInLockedUntil(row, new Date());
-  const name = row.you ? `${row.name} ${peopleScreen.you}` : row.name;
-  const guest = row.login === "guest" ? peopleScreen.guest : null;
-  const invited = row.access === "invited" ? peopleScreen.invited : null;
+  const imported = row.access === "not_invited";
+  const lockedUntil = imported ? null : signInLockedUntil(row, new Date());
+  const name =
+    !imported && row.you ? `${row.name} ${peopleScreen.you}` : row.name;
+  const guest = !imported && row.login === "guest" ? peopleScreen.guest : null;
+  const invited = imported
+    ? peopleScreen.notInvited
+    : row.access === "invited"
+      ? peopleScreen.invited
+      : null;
   return (
     <ListRow
       leading={<Avatar initials={row.initials} access={row.access} />}
@@ -627,6 +773,7 @@ function Filter({
 }
 
 const styles = StyleSheet.create({
+  statuses: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   states: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.md },
   body: { gap: spacing.lg, paddingTop: spacing.sm },
   iosBody: { paddingHorizontal: screenMargin },

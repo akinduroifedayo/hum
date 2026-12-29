@@ -1,6 +1,7 @@
 import { requestReadMarks } from "@hum/session";
 import * as SecureStore from "expo-secure-store";
 import { SQLiteStorage } from "expo-sqlite/kv-store";
+import { peopleShelf } from "../people/saved.ts";
 import { voicePreference } from "../work-orders/voice-capture.ts";
 import { phoneStorage, type SecureSlots } from "./saved.ts";
 
@@ -25,6 +26,11 @@ const profiles = () => {
   kv ??= new SQLiteStorage("hum-profile.db");
   return kv;
 };
+
+export const phonePeople = peopleShelf(profiles, {
+  get: (key) => SecureStore.getItem(key, options),
+  set: (key, value) => SecureStore.setItem(key, value, options),
+});
 
 export const {
   deviceId,
