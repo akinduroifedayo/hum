@@ -185,6 +185,27 @@ export function activityAsk(key: string, writes: number): string {
   return `${key}@${writes}`;
 }
 
+export interface TrailPlace {
+  id: string;
+  offset: number;
+  loaded: number;
+}
+
+/** Move only enough to reveal the keyboard ring below the sticky sheet head. */
+export function auditFocusScroll(
+  visible: { top: number; bottom: number },
+  control: { top: number; bottom: number },
+  row?: { top: number; bottom: number },
+): number {
+  // The focus ring spans the phone row. For a taller row keep its button visible.
+  const target =
+    row && row.bottom - row.top <= visible.bottom - visible.top - 16
+      ? row
+      : control;
+  if (target.top < visible.top + 8) return target.top - visible.top - 8;
+  return Math.max(0, target.bottom - visible.bottom + 8);
+}
+
 // Pages. Every answer names the key it was asked for; only answers for the
 // open key are taken, so a slow reply for another site or filter never shows.
 

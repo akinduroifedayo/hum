@@ -7,6 +7,7 @@ import {
   activityKinds,
   activityTotal,
   auditFieldRows,
+  auditFocusScroll,
   briefChange,
   countText,
   dayGroups,
@@ -849,5 +850,23 @@ describe("What a work order's short entry names", () => {
       null,
     );
     assert.equal(briefChange(entry("e2")), null);
+  });
+});
+
+describe("audit keyboard focus in the compact sheet", () => {
+  it("clears the wrapped sticky header, including a control entirely behind it", () => {
+    const visible = { top: 135, bottom: 773 };
+    assert.equal(auditFocusScroll(visible, { top: 52, bottom: 86 }), -91);
+    assert.equal(auditFocusScroll(visible, { top: 93, bottom: 124 }), -50);
+    assert.equal(auditFocusScroll(visible, { top: 360, bottom: 394 }), 0);
+    const button = { top: 741, bottom: 773 };
+    assert.equal(
+      auditFocusScroll(visible, button, { top: 731, bottom: 873 }),
+      108,
+    );
+    assert.equal(
+      auditFocusScroll(visible, button, { top: 731, bottom: 1500 }),
+      8,
+    );
   });
 });

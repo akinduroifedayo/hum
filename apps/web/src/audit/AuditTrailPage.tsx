@@ -16,12 +16,14 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { MenuItem, MenuList, MenuSection, MenuSeparator } from "@/menu.tsx";
 import { Popover, PopoverTrigger } from "@/popover.tsx";
+import { placeLink, placeOfLink, STOPS } from "../activity-return-dom.ts";
 import {
   type AuditApi,
   type AuditEntryView,
@@ -31,6 +33,7 @@ import {
 import { auditCopy as words } from "../audit-copy.ts";
 import {
   activeFilterCount,
+  auditFocusScroll,
   auditZoneLabel,
   clockText,
   countText,
@@ -51,6 +54,7 @@ import {
   shownTime,
   showsEmails,
   type TrailFilters,
+  type TrailPlace,
   toggleSource,
 } from "../audit-model.ts";
 import type { KeyValueStore } from "../device.ts";
@@ -378,12 +382,14 @@ export interface AuditTrailPageProps {
   filterRef: RefObject<HTMLInputElement | null>;
   nav: SettingsLinks;
   initial?: Partial<TrailFilters>;
+  returning?: TrailPlace;
   onSignedOut: () => void;
   onRefused: () => void;
   /** How to open an entry's record from here, or undefined when it can't be. */
   openRecord: (
     entry: AuditEntryView,
     filters: TrailFilters,
+    place: () => TrailPlace,
   ) => (() => void) | undefined;
 }
 
@@ -400,6 +406,7 @@ export function AuditTrailPage({
   filterRef,
   nav,
   initial,
+  returning,
   onSignedOut,
   onRefused,
   openRecord,
@@ -448,6 +455,43 @@ export function AuditTrailPage({
   const preparing = exports.job?.state === "preparing";
   const groups = dayGroups(state.entries, timeZone, now);
   const wideTable = !compact;
+
+  const selectedRow = useRef<HTMLButtonElement>(null);
+  const pending = useRef(returning);
+  // As in AssetWork, a new action wins over a late answer on Back.
+  useLayoutEffect(() => {
+    if (!pending.current || pending.current !== returning) return;
+    const cancel = () => {
+      pending.current = undefined;
+    };
+    if (state.status === "loading" || state.more === "loading") {
+      for (const type of STOPS)
+        window.addEventListener(type, cancel, { capture: true, passive: true });
+      return () => {
+        for (const type of STOPS)
+          window.removeEventListener(type, cancel, true);
+      };
+    }
+    const { id, offset, loaded } = pending.current;
+    const index = state.entries.findIndex((entry) => entry.id === id);
+    if (
+      index < 0 &&
+      state.entries.length < loaded &&
+      state.nextCursor &&
+      state.more === "idle"
+    )
+      return trail.loadMore();
+    cancel();
+    const row = ledger.current?.querySelector<HTMLButtonElement>(
+      `[data-index="${index}"] .audit-row-select`,
+    );
+    if (
+      row &&
+      (document.activeElement === document.body ||
+        document.activeElement?.matches("h1"))
+    )
+      placeLink(row, offset);
+  }, [returning, state, trail.loadMore]);
 
   // After `Load older entries`, focus goes to the first new row.
   useEffect(() => {
@@ -600,7 +644,35 @@ export function AuditTrailPage({
             </button>
           ) : null}
         </header>
-        <div className="audit-body" ref={ledger}>
+        <div
+          className="audit-body"
+          ref={ledger}
+          onFocusCapture={(event) => {
+            const body = event.currentTarget;
+            const sheet = body.parentElement;
+            const head = body.previousElementSibling;
+            if (
+              !compact ||
+              !sheet ||
+              !head ||
+              !body.contains(event.target) ||
+              !event.target.matches(":focus-visible")
+            )
+              return;
+            const visible = {
+              top: head.getBoundingClientRect().bottom,
+              bottom: sheet.getBoundingClientRect().bottom,
+            };
+            const row = event.target
+              .closest(".audit-phone-entry")
+              ?.getBoundingClientRect();
+            sheet.scrollTop += auditFocusScroll(
+              visible,
+              event.target.getBoundingClientRect(),
+              row,
+            );
+          }}
+        >
           <h1 className="hum-type-title-page">{words.auditTrail}</h1>
           <p className="hum-type-meta audit-subtitle">
             <span>{words.subtitle(site.name)}</span>
@@ -940,6 +1012,7 @@ export function AuditTrailPage({
                                 <button
                                   type="button"
                                   className="audit-row-select audit-phone-title"
+                                  ref={isSelected ? selectedRow : undefined}
                                   aria-pressed={isSelected}
                                   aria-label={[
                                     auditEntryTitle(entry, true),
@@ -1086,6 +1159,7 @@ export function AuditTrailPage({
                                 <button
                                   type="button"
                                   className="audit-row-select"
+                                  ref={isSelected ? selectedRow : undefined}
                                   aria-pressed={isSelected}
                                   aria-label={[
                                     auditEntryTitle(entry, true),
@@ -1194,7 +1268,13 @@ export function AuditTrailPage({
           timeZone={timeZone}
           showEmail={admin}
           overlay={compact}
-          onOpen={openRecord(selected, applied)}
+          onOpen={openRecord(selected, applied, () => ({
+            id: selected.id,
+            loaded: state.entries.length,
+            offset: selectedRow.current
+              ? placeOfLink(selectedRow.current).offset
+              : 0,
+          }))}
           onClose={() => setSelectedId(null)}
         />
       ) : null}

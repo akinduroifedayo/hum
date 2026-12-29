@@ -88,6 +88,7 @@ import {
   mayOpenTrail,
   type RecordRef,
   type TrailFilters,
+  type TrailPlace,
   trailScope,
 } from "../audit-model.ts";
 import { CloseOutSettingsPage } from "../close-out/CloseOutSettingsPage.tsx";
@@ -770,7 +771,12 @@ export function Shell({
   const mayTrail = audit !== undefined && mayOpenTrail(session);
   const [trailRecord, setTrailRecord] = useState<{
     initial: Partial<TrailFilters>;
-    returning?: { scope: string; key: string; filters: TrailFilters };
+    returning?: {
+      scope: string;
+      key: string;
+      filters: TrailFilters;
+      place: TrailPlace;
+    };
     visit: number;
   }>({ initial: {}, visit: 0 });
   const lostTrail = page === "audit" && !mayTrail;
@@ -2923,19 +2929,23 @@ export function Shell({
     ],
   );
 
+  const trailReturn =
+    trailRecord.returning?.scope === auditScope &&
+    trailRecord.returning.key === entryKey()
+      ? trailRecord.returning
+      : undefined;
   /** An entry's record, opened where it lives; undefined when this person can't. */
   const openRecord = (
     entry: AuditEntryView,
     filters: TrailFilters,
+    place: () => TrailPlace,
   ): (() => void) | undefined => {
     // Keep filters in this visit only, never in browser history.
     const follow = (destination: string, open: () => void) => () => {
       const key = entryKey();
       if (key && activityHistory.openedScreens("audit", destination)) {
-        setTrailRecord((was) => ({
-          ...was,
-          returning: { scope: auditScope, key, filters },
-        }));
+        const returning = { scope: auditScope, key, filters, place: place() };
+        setTrailRecord((was) => ({ ...was, returning }));
       }
       open();
     };
@@ -4367,12 +4377,8 @@ export function Shell({
               layout={layout}
               filterRef={filterRef}
               nav={settingsLinks}
-              initial={
-                trailRecord.returning?.scope === auditScope &&
-                trailRecord.returning.key === entryKey()
-                  ? trailRecord.returning.filters
-                  : trailRecord.initial
-              }
+              initial={trailReturn?.filters ?? trailRecord.initial}
+              returning={trailReturn?.place}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
               openRecord={openRecord}
