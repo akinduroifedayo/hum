@@ -568,10 +568,10 @@ export function ChecklistSection({
           onSend={answer}
           onClose={() => {
             setFinding(null);
-            // Its button is gone while there is no connection.
+            // Its button may be gone: no connection, or someone else answered.
             requestAnimationFrame(() => {
-              if (document.activeElement === document.body)
-                focusRow(finding.stepId);
+              const step = document.getElementById(stepAnchor(finding.stepId));
+              if (!step?.contains(document.activeElement)) step?.focus();
             });
           }}
         />
