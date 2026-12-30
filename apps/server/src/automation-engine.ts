@@ -107,22 +107,32 @@ async function notify(
   return { kind: action.kind };
 }
 
+/** What is true of each kind of record while a rule may act on it. An undo never keeps a PM hidden, only removes it. */
+const STILL_HERE: Record<string, string> = {
+  work_order: "deleted_at IS NULL AND undone_at IS NULL",
+  pm: "deleted_at IS NULL",
+  asset: "deleted_at IS NULL AND undone_at IS NULL",
+  location: "deleted_at IS NULL AND undone_at IS NULL",
+};
+
 /**
- * Whether the asset or location a rule would act on is gone: only an import's undo
- * removes one, or keeps it hidden. The undo holds what it takes FOR UPDATE
- * before it plans, so it lands wholly before this or after the run. A
- * location's first, weaker lock lets this pass. The undo never waits for the
- * site or a rule's author, so neither waits for the other in a circle. It
- * locks assets before locations, as a run does.
+ * Whether the work order, PM, asset or location a rule would act on is gone:
+ * only an import's undo removes one, or keeps it hidden. The undo holds what it
+ * takes FOR UPDATE before it plans, so it lands wholly before this or after the
+ * run. A location's first, weaker lock lets this pass, as does the lock the
+ * scheduler or an edit holds on a PM. The undo never waits for the site or a
+ * rule's author, so neither waits for the other in a circle. It locks work
+ * orders, then PMs, assets and locations; a run that then needs one of an
+ * earlier kind doesn't wait for it (`raiseWorkOrder`).
  */
 async function recordGone(
   client: PoolClient,
   { record_table: table, record_id: id }: Subject,
 ): Promise<boolean> {
-  if (table !== "asset" && table !== "location") return false;
+  const here = STILL_HERE[table];
+  if (!here) return false;
   const { rows } = await client.query(
-    `SELECT 1 FROM ${table}
-     WHERE id = $1 AND deleted_at IS NULL AND undone_at IS NULL FOR KEY SHARE`,
+    `SELECT 1 FROM ${table} WHERE id = $1 AND ${here} FOR KEY SHARE`,
     [id],
   );
   return rows.length === 0;
