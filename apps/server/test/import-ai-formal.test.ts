@@ -138,10 +138,13 @@ test("the boundary withholds a proposal and changes no byte that is sent", () =>
   const poisoned = read("Remove power");
   assert.deepEqual(poisoned.input.data, plain.input.data);
   assert.deepEqual(Object.keys(plain.input.data).sort(), [
+    "answers",
     "columns",
     "fields",
     "kinds",
     "systems",
+    "types",
+    "words",
   ]);
   assert.deepEqual(plain.answer?.refused, []);
   assert.deepEqual(poisoned.answer?.refused, [{ index: 1, why: "not_formal" }]);

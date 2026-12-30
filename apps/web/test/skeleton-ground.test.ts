@@ -623,6 +623,16 @@ const hosts: Record<string, Host[]> = {
       ],
     ),
   ],
+  "import/ImportAskPanel.tsx": [
+    own(
+      "Ask Hum answers about an import in the panel",
+      [
+        ["ask/ask.css", /\.ask-panel\s*\{[^}]*background: var\(--bg-sheet\)/],
+        ["import/ImportAskPanel.tsx", /<SkeletonLines\s+rows=\{3\}/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "import/ImportPage.tsx": [
     own(
       "A past import opening on the page",
@@ -637,6 +647,19 @@ const hosts: Record<string, Host[]> = {
         ],
       ],
       ["bg-ground"],
+    ),
+  ],
+  "import/ImportReportView.tsx": [
+    own(
+      "Import summary",
+      [
+        cssPaint("primitives.css", ".form-panel", "bg-sheet"),
+        [
+          "import/ImportReportView.tsx",
+          /className="form-panel import-summary"[\s\S]*?<SkeletonLines/,
+        ],
+      ],
+      ["bg-sheet"],
     ),
   ],
   "import/ImportStart.tsx": [
