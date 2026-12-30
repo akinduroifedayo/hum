@@ -31,11 +31,12 @@ export type ViewRef = ComponentRef<typeof View>;
 /**
  * Tells the page which field to keep in view, by the view that holds its
  * label, its box and its error: `on` as it takes focus and as it grows,
- * off as focus leaves it.
+ * off as focus leaves it. With `line`, that view ends in a line that stays in
+ * sight before the label does, where both don't fit (`FieldWithLine`).
  */
-export const RevealField = createContext<(field: ViewRef, on: boolean) => void>(
-  () => {},
-);
+export const RevealField = createContext<
+  (field: ViewRef, on: boolean, line?: boolean) => void
+>(() => {});
 
 /**
  * Where a scroll view makes room for the keyboard: its `body` shrinks, as in a
@@ -50,7 +51,7 @@ export interface FocusReveal {
   /** The scroll view: set as its ref. */
   scroll: RefObject<ScrollViewInstance | null>;
   /** What `RevealField` gives the fields in the scroll view. */
-  onField(field: ViewRef, on: boolean): void;
+  onField(field: ViewRef, on: boolean, line?: boolean): void;
   /** The scroll view's onScroll: where it is. */
   onScroll(event: NativeSyntheticEvent<NativeScrollEvent>): void;
   /** The scroll view's onLayout: a body that shrank reveals, unless dragged. */
@@ -127,6 +128,7 @@ export function useFocusReveal({
   const offset = useRef(start);
   const height = useRef<number | null>(null);
   const holder = useRef<ViewRef | null>(null);
+  const endsInLine = useRef(false);
   const keyboard = useRef({ up: false, takes: 0 });
   const laidOutAt = useRef(0);
   const dragged = useRef(false);
@@ -194,7 +196,15 @@ export function useFocusReveal({
           (_hx, top, _hw, tall) => {
             const bottom = top + tall;
             if (top > y + 1 || bottom < y + h - 1) return alone();
-            // Too tall together: the label and the box, without the help.
+            // Too tall together: the box and the line that matters under it,
+            // with as much label as fits...
+            if (
+              tall > shows &&
+              endsInLine.current &&
+              bottom - field.top <= shows
+            )
+              return go(field, { top: bottom - shows, bottom });
+            // ...or the label and the box, without the help.
             go(field, { top, bottom: tall > shows ? field.bottom : bottom });
           },
           alone,
@@ -239,10 +249,12 @@ export function useFocusReveal({
   }, [asksAtRest]);
   return {
     scroll,
-    onField: (field, on) => {
+    onField: (field, on, line = false) => {
       const known = holder.current === field;
-      if (on) holder.current = field;
-      else if (known) holder.current = null;
+      if (on) {
+        holder.current = field;
+        endsInLine.current = line;
+      } else if (known) holder.current = null;
       // One already in use that says so again has grown.
       if (on && (known || Keyboard.isVisible())) reveal();
     },

@@ -252,6 +252,34 @@ export function SheetFirstField({
 }
 
 /**
+ * A field and the line under it, when that line is one to act on. While the
+ * field is in use both stay in sight over the keyboard's bar. The line holds
+ * its room from the start, so what comes to it later shows without a scroll.
+ */
+export function FieldWithLine({
+  line,
+  children,
+}: {
+  /** False while there is none: a field like any other. */
+  line: boolean;
+  children: ReactNode;
+}) {
+  const both = useRef<ViewRef>(null);
+  const reveal = useContext(RevealField);
+  return (
+    <View ref={both} collapsable={false}>
+      <RevealField.Provider
+        value={(_field, on) => {
+          if (both.current) reveal(both.current, on, line);
+        }}
+      >
+        {children}
+      </RevealField.Provider>
+    </View>
+  );
+}
+
+/**
  * #824 G1 (DESIGN.md › Phone gestures): a sheet with a half and a full
  * detent. It opens at half (full at the largest text sizes) and goes full
  * when a field is focused. The finger moves it 1:1, and only while its content

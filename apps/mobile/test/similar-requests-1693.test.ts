@@ -6,9 +6,11 @@ import { type SiteRequest, similarRequestsCopy as words } from "@hum/session";
 import type { SimilarAccess } from "../src/requests/SimilarRequests.tsx";
 import * as statesModel from "../src/shell/states-model.ts";
 import { bar, noConnection } from "../src/sites/copy.ts";
-import type { Drawn } from "./render-bar.ts";
+import { asShipped, type Drawn } from "./render-bar.ts";
 import {
+  context,
   fieldLabel,
+  type Phone,
   partsOf,
   place,
   reportScene,
@@ -26,6 +28,9 @@ const match = {
   description: "Water leaking from the seal",
   sent_at: "2026-12-30T14:00:00.000Z",
 };
+const sentAt = words.sent(
+  session.siteDayTime(match.sent_at, "America/Chicago"),
+);
 const full: SiteRequest = {
   id: match.id,
   site_id: null,
@@ -63,6 +68,7 @@ function sheet(
   platform: "ios" | "android",
   access: Partial<SimilarAccess> = {},
   fontScale = 1,
+  phone?: Phone,
 ) {
   const similar: SimilarAccess = {
     matches: async () => ({ kind: "ok", value: [match] }),
@@ -74,6 +80,8 @@ function sheet(
   };
   let take: (uri: string) => void = () => assert.fail("no camera is open");
   const announced: string[] = [];
+  /** What a screen reader was sent to, by its name. */
+  const focused: string[] = [];
   const sent: unknown[] = [];
   const props: Record<string, unknown> = {
     origin: "asset",
@@ -88,19 +96,26 @@ function sheet(
       return null;
     },
   };
+  let last: Drawn | null = null;
   const scene = reportScene({
     platform,
     fontScale,
+    ...(phone ? { phone } : {}),
     files: [
       "requests/SimilarRequests.tsx",
       "requests/MyRequests.tsx",
       "requests/RequestPhotos.tsx",
+      "work-orders/step-blocks.tsx",
       "locations/LocationRow.tsx",
       "shell/states.tsx",
+      "shell/window.tsx",
     ],
     more: {
       ...session,
       ...statesModel,
+      windowsOver: new Map(),
+      Modal: asShipped,
+      createContext: context,
       noConnection,
       PhotoCamera: ({ onTaken }: { onTaken: typeof take }) => {
         take = onTaken;
@@ -110,14 +125,25 @@ function sheet(
       words: { ...words, state: { sent: t("mobile.requests.mine.sent") } },
       AccessibilityInfo: {
         announceForAccessibility: (text: string) => announced.push(text),
+        sendAccessibilityEvent: (to: { host: string }, event: string) => {
+          assert.equal(event, "focus");
+          const { props } = last?.parts.find((p) => p.path === to.host) ?? {};
+          focused.push(String(props?.label ?? props?.accessibilityLabel));
+        },
       },
     },
     props,
   });
+  const { show } = scene;
+  scene.show = () => {
+    last = show();
+    return last;
+  };
   return {
     scene,
     similar,
     announced,
+    focused,
     sent,
     /** The person is staff at the site, or no longer is, on the same open sheet. */
     staff: (is: boolean) => {
@@ -131,6 +157,30 @@ const drawn = async (scene: Scene) => {
   scene.show();
   await settle();
   return scene.show();
+};
+
+/** The iPhone 18 Pro and Pixel 7 the overlap was looked for on. */
+const held = {
+  ios: {
+    width: 402,
+    height: 874,
+    topInset: 62,
+    bottomInset: 34,
+    keyboard: 334,
+  },
+  android: {
+    width: 412,
+    height: 914,
+    topInset: 24,
+    bottomInset: 24,
+    keyboard: 300,
+  },
+} satisfies Record<"ios" | "android", Phone>;
+
+/** Back to the report: an iPhone's window slides away before it is gone. */
+const backToReport = (scene: Scene) => {
+  scene.press(bar.backTo(words.report));
+  return scene.platform === "ios" ? scene.windowGone() : scene.show();
 };
 
 const type = (scene: Scene, text: string) => {
@@ -186,7 +236,7 @@ for (const platform of ["ios", "android"] as const)
         assert.ok(request.includes(full.description));
         scene.press(bar.backTo(words.title));
         assert.ok(said(await drawn(scene)).includes(words.title));
-        scene.press(bar.backTo(words.report));
+        backToReport(scene);
         const back = await drawn(scene);
         assert.ok(!said(back).includes(words.title));
         assert.ok(said(back).includes(words.view));
@@ -209,7 +259,7 @@ for (const platform of ["ios", "android"] as const)
         const list = said(await drawn(scene));
         assert.ok(list.includes(words.none));
         assert.ok(!list.includes(match.description));
-        scene.press(bar.backTo(words.report));
+        backToReport(scene);
         const back = said(await drawn(scene));
         assert.ok(back.includes(DELIVERY));
         assert.ok(!back.includes(words.view));
@@ -308,7 +358,7 @@ for (const platform of ["ios", "android"] as const)
           similar.matches = () => new Promise((answer) => asked.push(answer));
           scene.press(words.view);
           await drawn(scene);
-          scene.press(bar.backTo(words.report));
+          backToReport(scene);
           await shows(true, words.view);
           const old = asked.length;
           staff(false);
@@ -352,6 +402,98 @@ for (const platform of ["ios", "android"] as const)
       }
     });
 
+    it("takes a screen reader back to the link, once, as the page goes", async () => {
+      const { scene, similar, focused } = sheet(platform);
+      try {
+        await type(scene, "Seal leaking");
+        for (const visit of [1, 2]) {
+          scene.press(words.view);
+          await drawn(scene);
+          scene.press(match.description + ", " + sentAt);
+          await drawn(scene);
+          scene.press(bar.backTo(words.title));
+          await drawn(scene);
+          assert.equal(focused.length, visit - 1);
+          let late: (answer: typeof refused) => void = () => {};
+          if (visit === 2)
+            similar.matches = () => new Promise((done) => (late = done));
+          scene.press(bar.backTo(words.report));
+          // An iPhone drops focus moved before its window has gone.
+          if (platform === "ios") {
+            assert.equal(focused.length, visit - 1);
+            scene.windowGone();
+          }
+          const back = await drawn(scene);
+          assert.ok(!said(back).includes(words.title));
+          assert.deepEqual(focused, Array(visit).fill(words.view));
+          // Later answers and typing move nothing.
+          late(refused);
+          await settle();
+          await drawn(scene);
+          assert.equal(focused.length, visit);
+        }
+        scene.focus(fieldLabel);
+        scene.type("Guard rattles");
+        await drawn(scene);
+        assert.equal(focused.length, 2);
+      } finally {
+        scene.unmount();
+      }
+    });
+
+    it("takes a screen reader back to the field when the link has gone", async () => {
+      const { scene, similar, focused } = sheet(platform);
+      try {
+        await type(scene, "Seal leaking");
+        scene.press(words.view);
+        await drawn(scene);
+        similar.online = false;
+        await drawn(scene);
+        backToReport(scene);
+        await drawn(scene);
+        assert.deepEqual(focused, [fieldLabel]);
+      } finally {
+        scene.unmount();
+      }
+    });
+
+    it("keeps the bar of the list and of a request just under the status bar", async () => {
+      const { scene } = sheet(platform, {}, 1, held[platform]);
+      const top = held[platform].topInset;
+      const starts = (label: string) => {
+        const drawn = scene.show();
+        const back = drawn.parts.find(
+          (p) =>
+            typeof p.type === "function" &&
+            p.type.name === "ScreenBar" &&
+            (p.props.back as { label: string } | undefined)?.label === label,
+        );
+        assert.ok(back, label);
+        // The stand-in draws one window after another: from its own top.
+        const own = drawn.parts
+          .filter(
+            (p) =>
+              typeof p.type === "function" &&
+              p.type.name === "Modal" &&
+              back.path.startsWith(p.path),
+          )
+          .sort((a, b) => b.path.length - a.path.length)[0];
+        assert.ok(own);
+        return scene.at(back).y - scene.at(own).y;
+      };
+      try {
+        await type(scene, "Seal leaking");
+        scene.press(words.view);
+        await drawn(scene);
+        assert.equal(starts(words.report), top);
+        scene.press(match.description + ", " + sentAt);
+        await drawn(scene);
+        assert.equal(starts(words.title), top);
+      } finally {
+        scene.unmount();
+      }
+    });
+
     it("keeps the photos in place at every text size", async () => {
       for (const fontScale of [1, 2, 3.1]) {
         const { scene } = sheet(platform, {}, fontScale);
@@ -367,7 +509,9 @@ for (const platform of ["ios", "android"] as const)
             // From the help line, as the body may have scrolled.
             return Math.round(scene.at(add).y - scene.at(line).y);
           };
-          const before = photo(scene.type("Seal is"));
+          // Focused both times, so the body rests where the field shows.
+          await type(scene, "Seal");
+          const before = photo(await type(scene, "Seal is"));
           const after = await type(scene, "Seal leaking");
           assert.ok(said(after).includes(words.view));
           assert.equal(photo(after), before, `at ${fontScale}×`);
@@ -450,3 +594,87 @@ it("a report without staff access keeps the help above the field and looks for n
     scene.unmount();
   }
 });
+
+for (const [platform, fontScale] of [
+  ["ios", 1],
+  // Accessibility Medium.
+  ["ios", 1.643],
+  ["android", 1],
+] as const)
+  describe(`the line under What's wrong? over the keyboard on ${platform} at ${fontScale}x (#1693)`, () => {
+    /** Where the line shows and where the bar over the keyboard starts. */
+    const clear = (scene: Scene, drawn: Drawn, text: string) => {
+      const { input, bar: foot, scroll } = partsOf(drawn);
+      const shown = reachable(drawn);
+      // The link by its whole target, the help by its words.
+      const link =
+        shown.find((p) => p.type === "Press" && p.props.label === text) ??
+        shown.find((p) => p.type === "HumText" && p.props.children === text);
+      assert.ok(link, text);
+      const line = scene.at(link);
+      const box = scene.at(input);
+      const bar = scene.at(foot).y;
+      const at = `box ${box.y}-${box.y + box.height}, line ${line.y}-${line.y + line.height}, body from ${scene.at(scroll).y}, bar ${bar}`;
+      assert.ok(line.y + line.height <= bar + 0.5, `under the bar: ${at}`);
+      assert.ok(box.y >= scene.at(scroll).y - 0.5, `under the header: ${at}`);
+      return at;
+    };
+    const draft = "Motor bearing rattles at startup";
+
+    it("shows whole as the keyboard comes, and once a match arrives after it", async () => {
+      let answer: (
+        value: Awaited<ReturnType<SimilarAccess["matches"]>>,
+      ) => void = () => {};
+      const { scene } = sheet(
+        platform,
+        { matches: () => new Promise((done) => (answer = done)) },
+        fontScale,
+        held[platform],
+      );
+      try {
+        scene.show();
+        scene.focus(fieldLabel);
+        clear(scene, scene.keyboardUp(), DELIVERY);
+        scene.type(draft);
+        clear(scene, await drawn(scene), DELIVERY);
+        answer({ kind: "ok", value: [match] });
+        await settle();
+        clear(scene, await drawn(scene), words.view);
+      } finally {
+        scene.unmount();
+      }
+    });
+
+    it("shows whole as the keyboard comes back to a found match, and as the draft grows", async () => {
+      const { scene, similar } = sheet(platform, {}, fontScale, held[platform]);
+      try {
+        await type(scene, draft);
+        clear(scene, scene.keyboardUp(), words.view);
+        scene.keyboardDown();
+        clear(scene, scene.keyboardUp(), words.view);
+        const { matches } = similar;
+        const never = () => new Promise<never>(() => {});
+        similar.matches = never;
+        scene.type([draft, "Louder", "Hot", "Smells", "Stops"].join("\n"));
+        clear(scene, scene.show(), DELIVERY);
+        // Asked for again once typing pauses.
+        similar.matches = matches;
+        let grown = await drawn(scene);
+        for (let i = 0; i < 200 && !said(grown).includes(words.view); i++) {
+          await new Promise((done) => setTimeout(done, 25));
+          grown = await drawn(scene);
+        }
+        clear(scene, grown, words.view);
+        if (fontScale === 1) return;
+        // No room for all three: the label gives way, never the line.
+        similar.matches = never;
+        scene.type(Array(7).fill(draft).join("\n"));
+        const tall = await drawn(scene);
+        clear(scene, tall, DELIVERY);
+        const { label, scroll } = partsOf(tall);
+        assert.ok(scene.at(label).y < scene.at(scroll).y);
+      } finally {
+        scene.unmount();
+      }
+    });
+  });

@@ -114,7 +114,7 @@ type Measured = (x: number, y: number, width: number, height: number) => void;
  * A context: its Provider sets the value its subtree reads, as drawn, and
  * what is drawn after it reads the one round it again.
  */
-function context<T>(fallback: T) {
+export function context<T>(fallback: T) {
   const ctx = {
     current: fallback,
     reset() {
@@ -422,6 +422,18 @@ export function reportScene({
       "name",
       { value: name },
     );
+  function Modal(props: {
+    visible?: boolean;
+    onDismiss?: () => void;
+    children: unknown;
+  }) {
+    window = props;
+    if (props.visible === false && !ios) return null;
+    return h("View", {
+      style: { width: phone.width, height: phone.height },
+      children: props.children,
+    });
+  }
   const extra: Record<string, unknown> = {
     ...primitives,
     ...detentModel,
@@ -453,6 +465,10 @@ export function reportScene({
     // frame.tsx's hooks, read from the safe-area context SheetInsets sets.
     useSafeAreaInsets: () => SafeAreaInsetsContext.current,
     SafeAreaInsetsContext,
+    // It measures the window it is in, which here is the whole display.
+    SafeAreaProvider: ({ children }: { children: unknown }) =>
+      h(SafeAreaInsetsContext.Provider, { value: insets, children }),
+    initialWindowMetrics: { insets },
     useTopInset: () => SafeAreaInsetsContext.current.top,
     useBottomInset: () => SafeAreaInsetsContext.current.bottom,
     useWindowDimensions: () => ({ width: phone.width, height: phone.height }),
@@ -461,6 +477,7 @@ export function reportScene({
       isReduceTransparencyEnabled: () => new Promise<boolean>(() => {}),
       addEventListener: () => ({ remove: () => {} }),
       setAccessibilityFocus: () => {},
+      sendAccessibilityEvent: () => {},
     },
     SheetScroll,
     BarScope,
@@ -532,18 +549,8 @@ export function reportScene({
     Image: (props: { style: unknown }) => h("View", { style: props.style }),
     // The DetentSheet's transparent Modal fills the window. Told to go, an
     // iPhone's stays until `windowGone`; Android's goes at once.
-    Modal: function Modal(props: {
-      visible?: boolean;
-      onDismiss?: () => void;
-      children: unknown;
-    }) {
-      window = props;
-      if (props.visible === false && !ios) return null;
-      return h("View", {
-        style: { width: phone.width, height: phone.height },
-        children: props.children,
-      });
-    },
+    Modal: more.Modal ?? Modal,
+    NativeModal: Modal,
     // on-the-spot-scene.ts's ScrollView (#930), as there: a vertical
     // ScrollView around a content view drawn `offset` up; scrollTo clamps
     // and sends onScroll; iOS keeps its offset when it shrinks, and pulls it
@@ -768,6 +775,7 @@ export function reportScene({
       function TextInput(props: {
         style: unknown;
         accessibilityLabel?: string;
+        ref?: { current: unknown } | null;
         value?: string;
         multiline?: boolean;
         onFocus?: () => void;
@@ -775,6 +783,9 @@ export function reportScene({
         onChangeText?: (s: string) => void;
       }) {
         const host = standInHooks.useRef(null) as HostRef;
+        standInHooks.useEffect(() => {
+          if (props.ref) props.ref.current = host.current;
+        });
         if (props.accessibilityLabel)
           inputs.set(props.accessibilityLabel, { host, props });
         const lines = props.multiline

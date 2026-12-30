@@ -11,9 +11,17 @@ import {
   similarRequestsCopy as words,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
+  type HostInstance,
   Keyboard,
   ScrollView,
   StyleSheet,
@@ -116,6 +124,7 @@ export function SimilarHelp({
   description,
   disabled,
   matches,
+  field,
   children,
 }: {
   access: SimilarAccess;
@@ -123,6 +132,8 @@ export function SimilarHelp({
   description: string;
   disabled: boolean;
   matches: DraftMatches;
+  /** `What's wrong?`, where focus returns to when the link has gone. */
+  field: RefObject<HostInstance | null>;
   /** The usual help. */
   children: ReactNode;
 }) {
@@ -131,6 +142,19 @@ export function SimilarHelp({
   const now = useRef({ access, description });
   now.current = { access, description };
   const { found } = matches;
+  // An iPhone's page is kept as it was until its window has gone.
+  const [leaving, setLeaving] = useState<SimilarView<SiteRequest> | null>(null);
+  const page = view ?? leaving;
+  const link = useRef<HostInstance>(null);
+  // Asked for once, as the page goes: an answer that comes later moves nothing.
+  const [returned, setReturned] = useState<object | null>(null);
+  const linkShows = useRef(found);
+  linkShows.current = found;
+  useEffect(() => {
+    if (!returned) return;
+    const to = linkShows.current ? link.current : field.current;
+    if (to) AccessibilityInfo.sendAccessibilityEvent(to, "focus");
+  }, [returned, field]);
   const [similar] = useState(() =>
     createSimilarRequests<SiteRequest>({
       list: async () =>
@@ -155,6 +179,7 @@ export function SimilarHelp({
           style={!found && off}
         >
           <TextButton
+            ref={link}
             label={words.view}
             align="start"
             disabled={disabled}
@@ -165,15 +190,24 @@ export function SimilarHelp({
           />
         </View>
       </View>
-      {view ? (
+      {page ? (
         <SimilarTask
-          view={view}
+          view={page}
+          visible={view !== null}
+          onDismiss={() => {
+            setLeaving(null);
+            setReturned({});
+          }}
           access={access}
           place={place}
           onRead={similar.read}
           onBack={similar.back}
           onRetry={similar.retry}
           onClose={() => {
+            if (!view) return;
+            // Android never says that a window has gone.
+            if (platform === "ios") setLeaving(view);
+            else setReturned({});
             similar.close();
             matches.again();
           }}
@@ -193,6 +227,8 @@ const off = { opacity: 0 };
 
 function SimilarTask({
   view,
+  visible,
+  onDismiss,
   access,
   place,
   onRead,
@@ -201,6 +237,9 @@ function SimilarTask({
   onClose,
 }: {
   view: SimilarView<SiteRequest>;
+  visible: boolean;
+  /** An iPhone's window has gone: focus moved before then is lost with it. */
+  onDismiss: () => void;
   access: SimilarAccess;
   place: RequestForm["place"] | null;
   onRead: (id: string) => void;
@@ -221,7 +260,12 @@ function SimilarTask({
     waited.current = offline;
   }, [offline, online, onRetry]);
   return (
-    <FullScreenTask onRequestClose={leave}>
+    <FullScreenTask
+      measured
+      visible={visible}
+      onDismiss={onDismiss}
+      onRequestClose={leave}
+    >
       <Screen
         accessibilityViewIsModal
         onAccessibilityEscape={leave}

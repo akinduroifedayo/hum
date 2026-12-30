@@ -8,7 +8,7 @@ import {
 } from "@hum/session";
 import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, type TextInputInstance, View } from "react-native";
 import { formLook } from "../auth/look.ts";
 import { BusyForm, Field, Note, PrimaryButton, TextButton } from "../auth/ui";
 import { flagCopy } from "../flags/copy.ts";
@@ -16,6 +16,7 @@ import { buttonLook } from "../primitives.ts";
 import {
   DetentSheet,
   type DetentSheetHandle,
+  FieldWithLine,
   SheetFirstField,
   SheetScrollView,
 } from "../shell/DetentSheet";
@@ -80,6 +81,7 @@ export function ReportProblemSheet({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ReportNotice | null>(null);
   const busy = useRef(false);
+  const field = useRef<TextInputInstance>(null);
   const valid = requestDescriptionProblem(description) === null;
   const hasRoom = photos.length < photoLimit;
   const title = t("mobile.requests.report.title");
@@ -298,34 +300,38 @@ export function ReportProblemSheet({
                     together above the keyboard's bar (#824 G1). */}
                 <BusyForm value={sending}>
                   <SheetFirstField bar={bar}>
-                    <Field
-                      label={prompt}
-                      // The line under the field, read with it (#1693).
-                      accessibilityHint={
-                        similar &&
-                        (matches.found
-                          ? similarRequestsCopy.view
-                          : spokenText(
-                              t("mobile.requests.report.localDelivery"),
-                            ))
-                      }
-                      maxLength={MAX_REQUEST_TEXT}
-                      multiline
-                      placeholder={t("mobile.requests.report.placeholder")}
-                      onChangeText={setDescription}
-                      value={description}
-                    />
-                    {similar ? (
-                      <SimilarHelp
-                        access={similar}
-                        place={place}
-                        description={description}
-                        disabled={sending}
-                        matches={matches}
-                      >
-                        {delivery}
-                      </SimilarHelp>
-                    ) : null}
+                    <FieldWithLine line={similar !== undefined}>
+                      <Field
+                        ref={field}
+                        label={prompt}
+                        // The line under the field, read with it (#1693).
+                        accessibilityHint={
+                          similar &&
+                          (matches.found
+                            ? similarRequestsCopy.view
+                            : spokenText(
+                                t("mobile.requests.report.localDelivery"),
+                              ))
+                        }
+                        maxLength={MAX_REQUEST_TEXT}
+                        multiline
+                        placeholder={t("mobile.requests.report.placeholder")}
+                        onChangeText={setDescription}
+                        value={description}
+                      />
+                      {similar ? (
+                        <SimilarHelp
+                          access={similar}
+                          place={place}
+                          description={description}
+                          disabled={sending}
+                          matches={matches}
+                          field={field}
+                        >
+                          {delivery}
+                        </SimilarHelp>
+                      ) : null}
+                    </FieldWithLine>
                   </SheetFirstField>
                 </BusyForm>
                 {error ? (

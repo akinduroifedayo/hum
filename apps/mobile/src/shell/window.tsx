@@ -28,9 +28,15 @@ const InWindow = createContext<OpenWindow | null>(null);
  */
 export function Modal({
   window,
+  measured = false,
   children,
   ...props
 }: ModalProps & {
+  /**
+   * It measures its own edges on Android too, for a task opened from a sheet:
+   * Android draws it under the status bar, and the sheet hands it no top.
+   */
+  measured?: boolean;
   /** Who it is, for a window that can be asked to leave (`useWindowLeave`). */
   window?: OpenWindow;
 }) {
@@ -56,8 +62,8 @@ export function Modal({
       windowsOver.delete(self);
     };
   }, [self, over]);
-  // Android's window already starts below its status bar.
-  const whole = ios && /fullScreen/i.test(props.presentationStyle ?? "");
+  const whole =
+    measured || (ios && /fullScreen/i.test(props.presentationStyle ?? ""));
   return (
     <NativeModal {...props}>
       <InWindow.Provider value={self}>
