@@ -3,6 +3,7 @@ import {
   isRecordId,
   type MediaParts,
   type NewRequest,
+  openedRequestOf,
   type PublicLabel,
   parseMediaParts,
   parsePublicLabel,
@@ -16,6 +17,7 @@ import {
   type RequestSent,
   type RequestStatus,
   requestMatchesOf,
+  type SiteRequest,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 import {
@@ -129,6 +131,11 @@ export interface RequestsApi {
     description: string,
     draftId: string,
   ): Promise<api.Result<RequestMatch[], PublicError>>;
+  /** One request at a site the person reads, for a match they opened (#1693). */
+  request(
+    siteId: string,
+    id: string,
+  ): Promise<api.Result<SiteRequest, PublicError>>;
   /** A signed-in sender's request: straight to Request Triage (#905). */
   sendApp(body: NewRequest): Promise<api.Result<RequestSent, RequestSendError>>;
   putPart(
@@ -265,6 +272,12 @@ export function createRequestsApi(
         `/api/requester/labels/${enc(token)}/matches`,
         { method: "POST", body: { description, draft_id: draftId } },
         requestMatchesOf,
+      ),
+    request: (siteId, id) =>
+      call(
+        `/api/sites/${enc(siteId)}/requests/${enc(id)}`,
+        { method: "GET" },
+        openedRequestOf,
       ),
     sendApp: (body) =>
       sendCall(

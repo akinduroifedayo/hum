@@ -259,6 +259,7 @@ import {
   requesterReportApi,
 } from "./requests/report-api.ts";
 import { prepareReportPhotos } from "./requests/report-media.ts";
+import type { SimilarAccess } from "./requests/SimilarRequests";
 import { requestUpdates } from "./requests/unread.ts";
 import { useSuggestions } from "./requests/useSuggestions.ts";
 import type { StoreStatus } from "./shell/copy";
@@ -1852,6 +1853,21 @@ export function SignedIn({
       if (report) return { outcome: "requester_report", report };
     }
     return { outcome: "offline_miss" };
+  };
+  /** Requests like a report, for a sender who is staff at its site (#1693). */
+  const similarFor = (
+    id: string,
+    report: RequesterReportSeed,
+  ): SimilarAccess | undefined => {
+    const site = session.sites.find((s) => s.id === report.siteId);
+    if (!site || senderAt(session, site) !== "staff") return undefined;
+    return {
+      matches: (description) => reportApi.matches(report.ref, description, id),
+      request: (request) => reportApi.request(report.siteId, request),
+      content: mediaSource,
+      timeZone: site.time_zone,
+      online: connection === "online" && !networkDown,
+    };
   };
   const sendReport = async (
     id: string,
@@ -3468,6 +3484,7 @@ export function SignedIn({
             <ReportProblemSheet
               key={labelScreen.id}
               {...labelScreen.report}
+              similar={similarFor(labelScreen.id, labelScreen.report)}
               onClose={closeScan}
               onSend={(description, photos) =>
                 sendReport(

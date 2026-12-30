@@ -9,6 +9,7 @@ import {
   photoDigest,
   type SendProgress,
 } from "../src/requests-model.ts";
+import { matchAnswer } from "../src/similar-requests-model.ts";
 
 const LABEL = "a0000000000000000000000";
 const TOKEN = "7Kq2Hx9PzzzzzzzzzzzzzA";
@@ -256,6 +257,50 @@ describe("reporting a problem from an asset page (#905)", () => {
     );
     const answer = await refused.matches(assetLabel, "Seal leaking", draftId);
     assert.equal(answer.ok, false);
+  });
+
+  it("reads one opened match at its site, and refuses anything else (#1693)", async () => {
+    const id = "00000000-0000-4000-8000-0000000000e1";
+    const row = {
+      id,
+      site_id: id,
+      asset_id: null,
+      location_id: id,
+      description: "Water leaking from the seal",
+      state: "sent",
+      created_at: VERIFIED,
+      photos: [],
+    };
+    const urls: string[] = [];
+    const api = createRequestsApi(async (input) => {
+      urls.push(String(input));
+      return Response.json({ request: row });
+    });
+    const answer = await api.request("site-1", id);
+    assert.ok(answer.ok);
+    assert.equal(answer.value.description, row.description);
+    assert.deepEqual(urls, [`/api/sites/site-1/requests/${id}`]);
+    const odd = createRequestsApi(async () => Response.json({ requests: [] }));
+    assert.equal((await odd.request("site-1", id)).ok, false);
+  });
+
+  it("tells a refused match from one worth trying again, and never why (#1693)", () => {
+    assert.deepEqual(matchAnswer({ ok: true, value: 1 }), {
+      kind: "ok",
+      value: 1,
+    });
+    for (const error of ["not_found", "signed_out", "role_refused"])
+      assert.deepEqual(matchAnswer({ ok: false, error: { error } }), {
+        kind: "gone",
+      });
+    assert.deepEqual(
+      matchAnswer({ ok: false, error: { error: "no_connection" } }),
+      { kind: "failed" },
+    );
+    assert.deepEqual(
+      matchAnswer({ ok: false, error: { error: "server_error", status: 502 } }),
+      { kind: "failed" },
+    );
   });
 
   it("reads a label the person can't send from as its outcome, with no form", async () => {

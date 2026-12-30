@@ -11,6 +11,7 @@ import type { AppLabel, RequestsApi } from "../requests-api.ts";
 import { requestsCopy as words } from "../requests-copy.ts";
 import { Guard } from "./Frame.tsx";
 import { ReportForm } from "./RequestForm.tsx";
+import type { SimilarPlace } from "./SimilarRequests.tsx";
 
 type Lookup =
   | { kind: "loading" }
@@ -32,9 +33,12 @@ const inSheet = (wide: boolean, children: ReactNode) => (
 export function AssetReport({
   assetId,
   api,
+  similar,
 }: {
   assetId: string;
   api: RequestsApi;
+  /** For a sender who is staff, not a Requester (#1693). */
+  similar?: Omit<SimilarPlace, "siteId">;
 }) {
   const token = useMemo(
     () => labelToken({ kind: "asset", id: assetId }),
@@ -88,6 +92,7 @@ export function AssetReport({
           form={label.form}
           via="app"
           frame={inSheet}
+          similar={similar && { ...similar, siteId: label.site_id }}
         />
       );
     case "requester_paused":

@@ -3,7 +3,9 @@ import { withActor } from "@hum/db";
 import { forReader, t } from "@hum/i18n/server";
 import {
   type LabelRef,
+  MATCH_WORDS_SHARED,
   type MatchDraft,
+  matchWords,
   type RequestMatch,
   type RequestSuggestion,
   requestSuggestionOf,
@@ -39,17 +41,8 @@ const duplicateReasonKeys = {
 type DuplicateReasonKey =
   (typeof duplicateReasonKeys)[keyof typeof duplicateReasonKeys];
 
-/** Ignore short words and compare the actual text, within one asset or place. */
-const terms = (text: string) =>
-  new Set(
-    text
-      .normalize("NFKC")
-      .toLowerCase()
-      .match(/[\p{L}\p{N}]{4,}/gu) ?? [],
-  );
-
 /**
- * Candidates sharing at least two words with `source`, best first. `size` is
+ * Candidates sharing enough words with `source`, best first. `size` is
  * what the shared words are measured against, from both texts' word counts.
  */
 function ranked<T extends Compare>(
@@ -58,10 +51,10 @@ function ranked<T extends Compare>(
   size: (a: number, b: number) => number,
   least: number,
 ) {
-  const text = terms(source);
+  const text = matchWords(source);
   return candidates
     .map((candidate) => {
-      const words = terms(candidate.context);
+      const words = matchWords(candidate.context);
       const shared = [...text].filter((word) => words.has(word));
       return {
         candidate,
@@ -69,7 +62,10 @@ function ranked<T extends Compare>(
         score: shared.length / Math.max(size(text.size, words.size), 1),
       };
     })
-    .filter(({ shared, score }) => shared.length >= 2 && score >= least)
+    .filter(
+      ({ shared, score }) =>
+        shared.length >= MATCH_WORDS_SHARED && score >= least,
+    )
     .sort((a, b) => b.score - a.score || b.shared.length - a.shared.length);
 }
 

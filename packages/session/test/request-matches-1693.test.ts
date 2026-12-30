@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   createMatchLookup,
+  createSimilarRequests,
+  type MatchAnswer,
   parseMatchDraft,
   type RequestMatch,
   requestMatchesOf,
+  type SimilarView,
 } from "../src/index.ts";
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -36,24 +39,37 @@ function lookup() {
 }
 
 describe("matches while a staff member types a request (#1693)", () => {
-  it("asks once typing pauses, with the words as they will be sent", async (t) => {
+  it("asks at once when words can match, then again once typing pauses", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const look = lookup();
-    look.typed("Seal");
-    t.mock.timers.tick(399);
-    look.typed(" Seal leaking ");
-    t.mock.timers.tick(399);
+    // One word of four letters or more can't match, so nothing is asked.
+    look.typed("Seal is");
+    t.mock.timers.tick(400);
     assert.equal(look.asked.length, 0);
-    t.mock.timers.tick(1);
+    look.typed(" Seal leak ");
+    look.typed("Seal leaki");
+    look.typed("Seal leaking");
     assert.deepEqual(
       look.asked.map((a) => a.description),
-      ["Seal leaking"],
+      ["Seal leak"],
     );
-    look.asked[0]?.answer([leak]);
+    t.mock.timers.tick(399);
+    assert.equal(look.asked.length, 1);
+    t.mock.timers.tick(1);
+    assert.equal(look.asked[1]?.description, "Seal leaking");
+    look.asked[1]?.answer([leak]);
     await settle();
     assert.deepEqual(look.shown, [[leak]]);
-    look.typed("Seal leaking");
+    look.typed("Seal leaking ");
     t.mock.timers.tick(400);
+    assert.equal(look.asked.length, 2);
+  });
+
+  it("asks once for words put in whole, as a paste or a kept draft", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const look = lookup();
+    look.typed("Seal leaking");
+    t.mock.timers.tick(4000);
     assert.equal(look.asked.length, 1);
   });
 
@@ -61,7 +77,6 @@ describe("matches while a staff member types a request (#1693)", () => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const look = lookup();
     look.typed("Seal leaking");
-    t.mock.timers.tick(400);
     look.typed("Guard rattles");
     look.asked[0]?.answer([leak]);
     await settle();
@@ -70,13 +85,18 @@ describe("matches while a staff member types a request (#1693)", () => {
     look.asked[1]?.answer([]);
     await settle();
     assert.deepEqual(look.shown, [[]]);
+    // Back to words whose answer was dropped: they are asked again.
+    look.typed("Seal leaking");
+    look.typed("Guard rattles");
+    t.mock.timers.tick(400);
+    assert.equal(look.asked.at(-1)?.description, "Guard rattles");
+    assert.equal(look.asked.length, 4);
   });
 
   it("clears what it showed when access is refused, the ask fails or the words go", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const look = lookup();
     look.typed("Seal leaking");
-    t.mock.timers.tick(400);
     look.asked[0]?.answer([leak]);
     await settle();
     // Back from an opened match: access is checked again for the same words.
@@ -91,7 +111,7 @@ describe("matches while a staff member types a request (#1693)", () => {
     look.asked[3]?.fail();
     await settle();
     assert.deepEqual(look.shown.at(-1), []);
-    look.typed("Seal leaking now");
+    t.mock.timers.tick(400);
     look.typed("  ");
     t.mock.timers.tick(400);
     look.again();
@@ -103,7 +123,6 @@ describe("matches while a staff member types a request (#1693)", () => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const look = lookup();
     look.typed("Seal leaking");
-    t.mock.timers.tick(400);
     look.stop();
     look.asked[0]?.answer([leak]);
     await settle();
@@ -111,6 +130,110 @@ describe("matches while a staff member types a request (#1693)", () => {
     t.mock.timers.tick(400);
     assert.equal(look.asked.length, 1);
     assert.deepEqual(look.shown, []);
+  });
+});
+
+/** The opened list, whose answers the test gives by hand. */
+function opened() {
+  const lists: ((a: MatchAnswer<readonly RequestMatch[]>) => void)[] = [];
+  const reads: { id: string; answer: (a: MatchAnswer<string>) => void }[] = [];
+  const seen: (SimilarView<string> | null)[] = [];
+  const it = createSimilarRequests<string>({
+    list: () => new Promise((answer) => lists.push(answer)),
+    read: (id) => new Promise((answer) => reads.push({ id, answer })),
+    show: (view) => seen.push(view),
+  });
+  return { ...it, lists, reads, seen, now: () => seen.at(-1) };
+}
+
+describe("similar requests, opened over the draft (#1693)", () => {
+  it("shows no row until access is checked again, then opens one and comes back", async () => {
+    const list = opened();
+    list.open();
+    assert.deepEqual(list.now(), { at: "list", load: { kind: "loading" } });
+    list.lists[0]?.({ kind: "ok", value: [leak] });
+    await settle();
+    assert.deepEqual(list.now(), {
+      at: "list",
+      load: { kind: "ready", value: [leak] },
+    });
+    list.read(ID);
+    assert.deepEqual(list.now(), {
+      at: "request",
+      id: ID,
+      load: { kind: "loading" },
+    });
+    list.reads[0]?.answer({ kind: "ok", value: "the request" });
+    await settle();
+    assert.deepEqual(list.now(), {
+      at: "request",
+      id: ID,
+      load: { kind: "ready", value: "the request" },
+    });
+    list.back();
+    assert.deepEqual(list.now(), { at: "list", load: { kind: "loading" } });
+    assert.equal(list.lists.length, 2);
+    list.close();
+    assert.equal(list.now(), null);
+  });
+
+  it("says the same for refused access and for no matches", async () => {
+    for (const answer of [
+      { kind: "gone" },
+      { kind: "ok", value: [] },
+    ] as const) {
+      const list = opened();
+      list.open();
+      list.lists[0]?.(answer);
+      await settle();
+      assert.deepEqual(list.now(), { at: "list", load: { kind: "gone" } });
+    }
+    const list = opened();
+    list.open();
+    list.read(ID);
+    list.reads[0]?.answer({ kind: "gone" });
+    await settle();
+    assert.deepEqual(list.now(), {
+      at: "request",
+      id: ID,
+      load: { kind: "gone" },
+    });
+  });
+
+  it("asks again for what failed, and only for that", async () => {
+    const list = opened();
+    list.open();
+    list.lists[0]?.({ kind: "failed" });
+    await settle();
+    assert.deepEqual(list.now(), { at: "list", load: { kind: "failed" } });
+    list.retry();
+    assert.equal(list.lists.length, 2);
+    list.lists[1]?.({ kind: "ok", value: [leak] });
+    await settle();
+    list.read(ID);
+    list.reads[0]?.answer({ kind: "failed" });
+    await settle();
+    list.retry();
+    assert.deepEqual(
+      list.reads.map((r) => r.id),
+      [ID, ID],
+    );
+    assert.equal(list.lists.length, 2);
+  });
+
+  it("drops an answer for a page the person has left", async () => {
+    const list = opened();
+    list.open();
+    list.read(ID);
+    list.lists[0]?.({ kind: "ok", value: [leak] });
+    await settle();
+    assert.equal(list.now()?.at, "request");
+    list.close();
+    list.reads[0]?.answer({ kind: "ok", value: "late" });
+    await settle();
+    assert.equal(list.now(), null);
+    list.retry();
+    assert.equal(list.now(), null);
   });
 });
 

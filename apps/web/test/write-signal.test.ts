@@ -6,6 +6,7 @@ import { activityAsk, activityFilter, requestKey } from "../src/audit-model.ts";
 import { createConflictsApi } from "../src/conflicts-api.ts";
 import { createPeopleApi } from "../src/people-api.ts";
 import { createPmRecoveryPlanApi } from "../src/pm-recovery-plan-api.ts";
+import { createRequestsApi } from "../src/requests-api.ts";
 import { createWorkOrdersApi } from "../src/work-orders-api.ts";
 
 // Activity used to load again only when each screen passed and bumped a
@@ -51,6 +52,16 @@ describe("the write signal (api-call.ts)", () => {
     assert.equal(
       await moved(() => refused("/api/x", { method: "PATCH" }, () => null)),
       1,
+    );
+  });
+
+  it("stays put while a report looks for requests like it (#1693)", async () => {
+    const api = createRequestsApi(
+      observeWrites(answering(200, { matches: [] })),
+    );
+    assert.equal(
+      await moved(() => api.matches("label", "Seal leaking", ORDER)),
+      0,
     );
   });
 

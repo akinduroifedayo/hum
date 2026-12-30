@@ -1,0 +1,311 @@
+import {
+  createMatchLookup,
+  createSimilarRequests,
+  type MatchAnswer,
+  type MatchLookup,
+  type RequestForm,
+  type RequestMatch,
+  type SimilarView,
+  type SiteRequest,
+  siteDayTime,
+  similarRequestsCopy as words,
+} from "@hum/session";
+import { spacing } from "@hum/tokens";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  Keyboard,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import type { Answer } from "../auth/api.ts";
+import { TextButton } from "../auth/ui";
+import { FullScreenTask, Screen, useBottomInset } from "../shell/frame";
+import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { LoadFailedNote, SkeletonBars } from "../shell/states";
+import { HumText, useShell } from "../shell/ui";
+import { NoConnectionBanner, ScreenBar } from "../sites/ui";
+import { ListRow, Panel } from "../work-orders/blocks";
+import { RequestStateLine } from "./MyRequests";
+import { type PhotoSource, RequestPhotos } from "./RequestPhotos";
+
+/** What a staff member's report needs to find and show requests like it (#1693). */
+export interface SimilarAccess {
+  matches: (
+    description: string,
+  ) => Promise<Answer<RequestMatch[], { error: string }>>;
+  request: (id: string) => Promise<Answer<SiteRequest, { error: string }>>;
+  content: PhotoSource;
+  timeZone: string;
+  online: boolean;
+}
+
+/** Every refusal is `gone`: the person is told nothing about why. */
+const matchAnswer = <T,>(
+  answer: Answer<T, { error: string }>,
+): MatchAnswer<T> =>
+  answer.kind === "ok"
+    ? answer
+    : { kind: answer.kind === "refused" ? "gone" : "failed" };
+
+/**
+ * The line under a staff member's `What's wrong?`: the usual help, or
+ * `View similar requests` in its place once open requests like the draft are
+ * found. What it opens covers the report sheet, which stays as it is beneath,
+ * photos included (DESIGN.md, *Similar requests on a staff report*).
+ */
+export function SimilarHelp({
+  access,
+  place,
+  description,
+  disabled,
+  children,
+}: {
+  access: SimilarAccess;
+  place: RequestForm["place"] | null;
+  description: string;
+  disabled: boolean;
+  /** The usual help. */
+  children: ReactNode;
+}) {
+  const { platform } = useShell();
+  const [found, setFound] = useState(false);
+  const [view, setView] = useState<SimilarView<SiteRequest> | null>(null);
+  const now = useRef({ access, description });
+  now.current = { access, description };
+  const { online } = access;
+
+  const [lookup] = useState<{ current: MatchLookup | null }>(() => ({
+    current: null,
+  }));
+  useEffect(() => {
+    const made = createMatchLookup({
+      ask: async (text) => {
+        const answer = await now.current.access.matches(text);
+        return answer.kind === "ok" ? answer.value : null;
+      },
+      show: (matches) => setFound(matches.length > 0),
+    });
+    lookup.current = made;
+    made.typed(now.current.description);
+    return () => made.stop();
+  }, [lookup]);
+  useEffect(() => lookup.current?.typed(description), [lookup, description]);
+  // A failed ask took the link away: the connection coming back asks again.
+  useEffect(() => {
+    if (online) lookup.current?.again();
+  }, [lookup, online]);
+  // Android reads the line's live region; an iPhone has none.
+  useEffect(() => {
+    if (found && platform === "ios")
+      AccessibilityInfo.announceForAccessibility(words.view);
+  }, [found, platform]);
+
+  const [similar] = useState(() =>
+    createSimilarRequests<SiteRequest>({
+      list: async () =>
+        matchAnswer(
+          await now.current.access.matches(now.current.description.trim()),
+        ),
+      read: async (id) => matchAnswer(await now.current.access.request(id)),
+      show: setView,
+    }),
+  );
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={[styles.line, { minHeight: touchTarget[platform].size }]}
+    >
+      {found ? (
+        <TextButton
+          label={words.view}
+          align="start"
+          disabled={disabled}
+          onPress={() => {
+            Keyboard.dismiss();
+            similar.open();
+          }}
+        />
+      ) : (
+        children
+      )}
+      {view ? (
+        <SimilarTask
+          view={view}
+          access={access}
+          place={place}
+          onRead={similar.read}
+          onBack={similar.back}
+          onRetry={similar.retry}
+          onClose={() => {
+            similar.close();
+            lookup.current?.again();
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function SimilarTask({
+  view,
+  access,
+  place,
+  onRead,
+  onBack,
+  onRetry,
+  onClose,
+}: {
+  view: SimilarView<SiteRequest>;
+  access: SimilarAccess;
+  place: RequestForm["place"] | null;
+  onRead: (id: string) => void;
+  onBack: () => void;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  const { colors, type } = useShell();
+  const bottom = useBottomInset();
+  const { online, timeZone } = access;
+  const list = view.at === "list";
+  const leave = list ? onClose : onBack;
+  // Loaded by itself once the connection is back, as every saved page is.
+  const offline = view.load.kind === "failed" && !online;
+  const waited = useRef(false);
+  useEffect(() => {
+    if (waited.current && online) onRetry();
+    waited.current = offline;
+  }, [offline, online, onRetry]);
+  return (
+    <FullScreenTask onRequestClose={leave}>
+      <Screen
+        accessibilityViewIsModal
+        onAccessibilityEscape={leave}
+        style={[styles.fill, { backgroundColor: colors.canvas }]}
+      >
+        <ScreenBar
+          kind="screen"
+          title={list ? words.title : words.request}
+          leading={
+            <TextButton
+              label={list ? words.backToReport : words.backToList}
+              tone="neutral"
+              onPress={leave}
+            />
+          }
+        />
+        <ScrollView
+          key={list ? "list" : view.id}
+          contentContainerStyle={[
+            styles.page,
+            { paddingBottom: bottom + spacing.lg },
+          ]}
+        >
+          {view.load.kind === "loading" ? (
+            <SkeletonBars
+              shape="lines"
+              label={list ? words.loadingList : words.loadingRequest}
+            />
+          ) : view.load.kind === "failed" ? (
+            online ? (
+              <LoadFailedNote
+                title={list ? words.listFailed : words.requestFailed}
+                body={words.failedBody}
+                action={{ label: words.tryAgain, onPress: onRetry }}
+              />
+            ) : (
+              <NoConnectionBanner inset body={words.connect} />
+            )
+          ) : view.load.kind === "gone" ? (
+            <View accessibilityLiveRegion="polite" style={styles.none}>
+              <HumText type="body" color={colors.textPrimary}>
+                {list ? words.none : words.unavailable}
+              </HumText>
+              <HumText
+                type="body"
+                text={type.rowMeta}
+                color={colors.textSecondary}
+              >
+                {words.kept}
+              </HumText>
+            </View>
+          ) : view.at === "list" ? (
+            <Panel>
+              {(view.load.value as readonly RequestMatch[]).map((match) => {
+                const sent = words.sent(siteDayTime(match.sent_at, timeZone));
+                return (
+                  <ListRow
+                    key={match.id}
+                    title={match.description}
+                    titleLines={2}
+                    under={sent}
+                    label={`${match.description}, ${sent}`}
+                    onPress={() => onRead(match.id)}
+                  />
+                );
+              })}
+            </Panel>
+          ) : (
+            <OpenedRequest
+              request={view.load.value as SiteRequest}
+              access={access}
+              place={place}
+            />
+          )}
+        </ScrollView>
+      </Screen>
+    </FullScreenTask>
+  );
+}
+
+/** What was reported, to compare with the draft: read only, for everyone. */
+function OpenedRequest({
+  request,
+  access,
+  place,
+}: {
+  request: SiteRequest;
+  access: SimilarAccess;
+  place: RequestForm["place"] | null;
+}) {
+  const { colors, type } = useShell();
+  const quiet = { type: "body", text: type.rowMeta } as const;
+  return (
+    <>
+      <HumText
+        selectable
+        type="body-large"
+        text={type.fact}
+        color={colors.textPrimary}
+      >
+        {request.description}
+      </HumText>
+      <RequestPhotos
+        ids={request.photos.flatMap((p) => (p.verified_at ? [p.id] : []))}
+        content={access.content}
+        online={access.online}
+      />
+      {place ? (
+        <HumText {...quiet} color={colors.textSecondary}>
+          {place.name}
+        </HumText>
+      ) : null}
+      <RequestStateLine state={request.state} />
+      <HumText {...quiet} color={colors.textSecondary}>
+        {words.sent(siteDayTime(request.created_at, access.timeZone))}
+      </HumText>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  line: { justifyContent: "center" },
+  page: {
+    gap: spacing.md,
+    paddingHorizontal: screenMargin,
+    paddingTop: spacing.lg,
+  },
+  none: { gap: spacing.unit },
+});

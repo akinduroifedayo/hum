@@ -28,6 +28,7 @@ import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { Panel } from "../work-orders/blocks";
 import { workOrderCopy } from "../work-orders/copy.ts";
+import { type SimilarAccess, SimilarHelp } from "./SimilarRequests";
 
 /** What was typed into a report that closed unsent, by site and label (#824 G1). */
 const reportDrafts = sheetDrafts<string>();
@@ -42,6 +43,7 @@ export function ReportProblemSheet({
   place,
   photoLimit,
   paused,
+  similar,
   onClose,
   onSend,
 }: {
@@ -50,6 +52,8 @@ export function ReportProblemSheet({
   place: RequestForm["place"] | null;
   photoLimit: number;
   paused: boolean;
+  /** For a staff member only: requests like the draft (#1693). */
+  similar?: SimilarAccess;
   onClose: () => void;
   onSend: (
     description: string,
@@ -154,6 +158,11 @@ export function ReportProblemSheet({
         ) : null}
       </Press>
     ) : null;
+  const delivery = (
+    <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+      {t("mobile.requests.report.localDelivery")}
+    </HumText>
+  );
   const contents = (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <ScreenBar
@@ -278,13 +287,7 @@ export function ReportProblemSheet({
               </HumText>
             ) : (
               <>
-                <HumText
-                  type="body"
-                  text={type.rowMeta}
-                  color={colors.textSecondary}
-                >
-                  {t("mobile.requests.report.localDelivery")}
-                </HumText>
+                {similar ? null : delivery}
                 {/* What's wrong? and its label: the first field, kept whole
                     together above the keyboard's bar (#824 G1). */}
                 <BusyForm value={sending}>
@@ -297,6 +300,16 @@ export function ReportProblemSheet({
                       onChangeText={setDescription}
                       value={description}
                     />
+                    {similar ? (
+                      <SimilarHelp
+                        access={similar}
+                        place={place}
+                        description={description}
+                        disabled={sending}
+                      >
+                        {delivery}
+                      </SimilarHelp>
+                    ) : null}
                   </SheetFirstField>
                 </BusyForm>
                 {error ? (

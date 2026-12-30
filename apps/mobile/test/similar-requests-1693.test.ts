@@ -1,0 +1,242 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
+import * as session from "@hum/session";
+import { type SiteRequest, similarRequestsCopy as words } from "@hum/session";
+import type { SimilarAccess } from "../src/requests/SimilarRequests.tsx";
+import * as statesModel from "../src/shell/states-model.ts";
+import { noConnection } from "../src/sites/copy.ts";
+import type { Drawn } from "./render-bar.ts";
+import {
+  fieldLabel,
+  partsOf,
+  place,
+  reportScene,
+  type Scene,
+} from "./report-problem-scene.ts";
+
+// Requests like a staff report (#1693), drawn from the shipped report sheet
+// on both platforms: the link in the help line's place, what it opens over
+// the sheet, and the draft beneath it.
+
+const settle = () => new Promise<void>((done) => setImmediate(done));
+const DELIVERY = "Saved on this phone · Sends when online";
+const match = {
+  id: "00000000-0000-4000-8000-000000000001",
+  description: "Water leaking from the seal",
+  sent_at: "2026-12-30T14:00:00.000Z",
+};
+const full: SiteRequest = {
+  id: match.id,
+  site_id: null,
+  asset_id: place.id,
+  location_id: place.id,
+  description: "Water leaking from the seal, a full bucket each shift",
+  state: "sent",
+  work_order_id: null,
+  reject_reason: null,
+  decided_at: null,
+  decided_by: null,
+  decided_by_name: null,
+  created_at: match.sent_at,
+  created_by: null,
+  photos: [],
+};
+const refused = { kind: "refused", error: { error: "not_found" } } as const;
+
+/** Every word on screen, in order. */
+const said = (drawn: Drawn) =>
+  drawn.parts
+    .filter((p) => p.type === "HumText")
+    .map((p) => p.props.children)
+    .filter((c): c is string => typeof c === "string");
+
+function sheet(
+  platform: "ios" | "android",
+  access: Partial<SimilarAccess> = {},
+  fontScale = 1,
+) {
+  const similar: SimilarAccess = {
+    matches: async () => ({ kind: "ok", value: [match] }),
+    request: async () => ({ kind: "ok", value: full }),
+    content: () => null,
+    timeZone: "America/Chicago",
+    online: true,
+    ...access,
+  };
+  let take: (uri: string) => void = () => assert.fail("no camera is open");
+  const announced: string[] = [];
+  const sent: unknown[] = [];
+  const scene = reportScene({
+    platform,
+    fontScale,
+    files: [
+      "requests/SimilarRequests.tsx",
+      "requests/MyRequests.tsx",
+      "requests/RequestPhotos.tsx",
+      "locations/LocationRow.tsx",
+      "shell/states.tsx",
+    ],
+    more: {
+      ...session,
+      ...statesModel,
+      noConnection,
+      PhotoCamera: ({ onTaken }: { onTaken: typeof take }) => {
+        take = onTaken;
+        return null;
+      },
+      // One name for two files' words: the page's own, and the state's.
+      words: { ...words, state: { sent: t("mobile.requests.mine.sent") } },
+      AccessibilityInfo: {
+        announceForAccessibility: (text: string) => announced.push(text),
+      },
+    },
+    props: {
+      origin: "asset",
+      siteName: "Dallas Plant 02",
+      place,
+      photoLimit: 5,
+      paused: false,
+      similar,
+      onClose: () => {},
+      onSend: async (...report: unknown[]) => {
+        sent.push(report);
+        return null;
+      },
+    },
+  });
+  return {
+    scene,
+    similar,
+    announced,
+    sent,
+    photo: (uri: string) => take(uri),
+  };
+}
+
+const drawn = async (scene: Scene) => {
+  scene.show();
+  await settle();
+  return scene.show();
+};
+
+const type = (scene: Scene, text: string) => {
+  scene.show();
+  scene.focus(fieldLabel);
+  scene.type(text);
+  return drawn(scene);
+};
+
+for (const platform of ["ios", "android"] as const)
+  describe(`requests like a staff report on ${platform} (#1693)`, () => {
+    it("puts the link in the help line's place, and nothing else moves", async () => {
+      const { scene, announced } = sheet(platform);
+      try {
+        scene.show();
+        scene.focus(fieldLabel);
+        const before = scene.type("Seal is");
+        assert.ok(said(before).includes(DELIVERY));
+        const send = scene.at(partsOf(before).button);
+        const after = await type(scene, "Seal leaking");
+        assert.ok(said(after).includes(words.view));
+        assert.ok(!said(after).includes(DELIVERY));
+        assert.deepEqual(scene.at(partsOf(after).button), send);
+        assert.equal(partsOf(after).button.props.disabled ?? false, false);
+        const link = after.parts.find(
+          (p) => p.type === "Press" && p.props.label === words.view,
+        );
+        assert.ok(link);
+        assert.ok(scene.at(link).height >= (platform === "ios" ? 44 : 48));
+        assert.deepEqual(announced, platform === "ios" ? [words.view] : []);
+      } finally {
+        scene.unmount();
+      }
+    });
+
+    it("opens a match over the sheet and comes back to the same draft", async () => {
+      const { scene, sent, photo } = sheet(platform);
+      try {
+        await type(scene, "Seal leaking");
+        scene.press("Add photo");
+        photo("file:///photo.jpg");
+        scene.press(words.view);
+        const list = said(await drawn(scene));
+        assert.ok(list.includes(words.title));
+        assert.ok(list.includes(match.description));
+        const row = scene
+          .show()
+          .parts.find((p) =>
+            String(p.props.label ?? "").startsWith(match.description),
+          );
+        scene.press(String(row?.props.label));
+        const request = said(await drawn(scene));
+        assert.ok(request.includes(full.description));
+        scene.press(words.backToList);
+        assert.ok(said(await drawn(scene)).includes(words.title));
+        scene.press(words.backToReport);
+        const back = await drawn(scene);
+        assert.ok(!said(back).includes(words.title));
+        assert.ok(said(back).includes(words.view));
+        // What goes to Hum is the draft as it was, its photo with it.
+        const send = partsOf(back).button.props.onPress as () => void;
+        send();
+        await settle();
+        assert.deepEqual(sent, [["Seal leaking", ["file:///photo.jpg"]]]);
+      } finally {
+        scene.unmount();
+      }
+    });
+
+    it("shows no row and no hint once access is lost", async () => {
+      const { scene, similar } = sheet(platform);
+      try {
+        await type(scene, "Seal leaking");
+        similar.matches = async () => refused;
+        scene.press(words.view);
+        const list = said(await drawn(scene));
+        assert.ok(list.includes(words.none));
+        assert.ok(!list.includes(match.description));
+        scene.press(words.backToReport);
+        const back = said(await drawn(scene));
+        assert.ok(back.includes(DELIVERY));
+        assert.ok(!back.includes(words.view));
+      } finally {
+        scene.unmount();
+      }
+    });
+
+    it("offline: the list says so, loads again by itself, and the report stays", async () => {
+      const { scene, similar } = sheet(platform);
+      try {
+        await type(scene, "Seal leaking");
+        const { matches } = similar;
+        similar.online = false;
+        similar.matches = async () => ({ kind: "unreachable" });
+        scene.press(words.view);
+        assert.ok(
+          said(await drawn(scene))
+            .join(" ")
+            .includes(words.connect),
+        );
+        similar.online = true;
+        similar.matches = matches;
+        scene.show();
+        assert.ok(said(await drawn(scene)).includes(match.description));
+      } finally {
+        scene.unmount();
+      }
+    });
+  });
+
+it("a report without staff access keeps the help above the field and looks for nothing (#1693)", () => {
+  const scene = reportScene({ platform: "ios", fontScale: 1 });
+  try {
+    scene.show();
+    scene.focus(fieldLabel);
+    const shown = said(scene.type("Seal leaking"));
+    assert.ok(shown.indexOf(DELIVERY) < shown.indexOf(fieldLabel));
+    assert.ok(!shown.includes(words.view));
+  } finally {
+    scene.unmount();
+  }
+});

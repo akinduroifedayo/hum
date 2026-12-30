@@ -3,6 +3,7 @@ import {
   type LabelRef,
   labelToken,
   type NewRequest,
+  openedRequestOf,
   parseAuthError,
   parsePublicLabel,
   parseRequestSendError,
@@ -61,6 +62,14 @@ function reportLookupOf(body: unknown): ReportLookup {
   throw new Error("Invalid request label response");
 }
 
+const refusalOf = (body: unknown): { error: string } | null =>
+  typeof body === "object" &&
+  body !== null &&
+  "error" in body &&
+  typeof body.error === "string"
+    ? { error: body.error }
+    : null;
+
 export function requesterReportApi(
   server: string,
   token: string,
@@ -69,6 +78,8 @@ export function requesterReportApi(
   const parseError = (body: unknown) =>
     parseAuthError(body) ?? parseRequestSendError(body);
   const call = apiCaller(server, parseError, options);
+  // Any refusal of a match reads alike: the person sees nothing of it.
+  const read = apiCaller(server, refusalOf, options);
   return {
     label: (ref: LabelRef) =>
       call(
@@ -78,7 +89,7 @@ export function requesterReportApi(
       ),
     /** Open requests like a staff member's draft (#1693); refused for anyone else. */
     matches: (ref: LabelRef, description: string, draftId: string) =>
-      call(
+      read(
         `/api/requester/labels/${encodeURIComponent(labelToken(ref))}/matches`,
         {
           method: "POST",
@@ -87,6 +98,13 @@ export function requesterReportApi(
           body: { description, draft_id: draftId },
         },
         requestMatchesOf,
+      ),
+    /** One request at a site the person reads, for a match they opened (#1693). */
+    request: (siteId: string, id: string) =>
+      read(
+        `/api/sites/${encodeURIComponent(siteId)}/requests/${encodeURIComponent(id)}`,
+        { method: "GET", secret: true, token },
+        openedRequestOf,
       ),
     send: (report: NewRequest, signal?: AbortSignal) => {
       const post = signal
