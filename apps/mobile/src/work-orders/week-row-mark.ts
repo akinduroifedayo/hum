@@ -15,7 +15,7 @@ export type WeekRowMark =
  * break-in, an approval that stops the start, not ready, a conflict, the PM's
  * reading, then an approval that stops nothing. The row's label says them all.
  */
-export function rowMark({
+export function weekRowMark({
   breakIn,
   approval,
   ready,

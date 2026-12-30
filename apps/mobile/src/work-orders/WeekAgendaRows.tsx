@@ -31,9 +31,9 @@ import { capacityText, excessText } from "./week-hours.ts";
 import { groupRowName, rowName } from "./week-pm-phone.ts";
 import {
   readingBeside,
-  rowMark,
   stoppedApprovalOf,
   type WeekRowMark,
+  weekRowMark,
 } from "./week-row-mark.ts";
 
 // The day agenda's rows (#150, #533): each row names its kind and estimate,
@@ -135,7 +135,7 @@ export function AgendaRow({
     : workTypeLabels[order.work_type];
   const lines = pm ? weekPmLines(pm, day, { weekStart }) : null;
   const approval = approvalStateOf(order);
-  const mark = rowMark({
+  const mark = weekRowMark({
     breakIn,
     approval,
     ready: tile.ready,
@@ -212,7 +212,7 @@ export function AgendaGroupRow({
   const group = weekPmGroupLines(tile.pms, tile.shared, day, { weekStart });
   const reason = group?.reason ?? weekPmSharedText(tile.shared, { weekStart });
   const approval = stoppedApprovalOf(tile.orders);
-  const mark = rowMark({
+  const mark = weekRowMark({
     breakIn: false,
     approval,
     ready: tile.ready,
