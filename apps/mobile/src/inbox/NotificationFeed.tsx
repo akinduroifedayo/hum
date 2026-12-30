@@ -55,6 +55,7 @@ import { largeTextScale, rowMark, touchTarget } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
+import { bar } from "../sites/copy.ts";
 import { ListRow, Notice, StatusLine } from "../work-orders/blocks";
 import { notificationCopy as copy, inboxCopy } from "./copy.ts";
 import type { Inbox } from "./model.ts";
@@ -849,9 +850,11 @@ function SwipeToRead({
  * it opens by itself when it arrives.
  */
 export function FetchingRecord({
+  back,
   code,
   onBack,
 }: {
+  back?: string | undefined;
   code: string;
   onBack: () => void;
 }) {
@@ -859,7 +862,10 @@ export function FetchingRecord({
     <EmptyState
       title={copy.fetchingTitle(code)}
       body={copy.fetchingBody}
-      action={{ label: copy.backToInbox, onPress: onBack }}
+      action={{
+        label: back ? bar.backTo(back) : copy.backToInbox,
+        onPress: onBack,
+      }}
     />
   );
 }

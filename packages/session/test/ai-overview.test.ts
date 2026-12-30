@@ -22,11 +22,12 @@ import {
   siteToggleRequest,
 } from "../src/ai-overview.ts";
 import { DEFAULT_SITE_MEDIA, type SiteMediaSettings } from "../src/media.ts";
+import { aiAcceptanceRows } from "../src/pm-draft-review.ts";
 import { aiRaces } from "./ai-race-fixture.ts";
 
 it("omits absent additions but validates every supplied switch and all original ones", () => {
   const { import_disclosure, features, ...settings } = view();
-  const { import_matching, ...original } = features;
+  const { import_matching, approver_brief, ...original } = features;
   const read = (flags: unknown) =>
     parseAiSettingsView({ ...settings, features: flags });
   const old = read(original);
@@ -36,11 +37,19 @@ it("omits absent additions but validates every supplied switch and all original 
     aiFeatureRows(old).map((row) => row.feature),
     Object.keys(original),
   );
-  for (const invalid of [null, 0, "false", undefined])
-    assert.throws(
-      () => read({ ...original, import_matching: invalid }),
-      /features.import_matching/,
+  for (const feature of ["import_matching", "approver_brief"] as const) {
+    const supported = read({ ...original, [feature]: false });
+    assert.equal(supported.features[feature], false);
+    assert.deepEqual(
+      aiFeatureRows(supported).map((row) => row.feature),
+      aiFeatures.filter((name) => name in supported.features),
     );
+    for (const invalid of [null, 0, "false", undefined])
+      assert.throws(
+        () => read({ ...original, [feature]: invalid }),
+        new RegExp(`features[.]${feature}`),
+      );
+  }
   const { ask_hum, ...incomplete } = original;
   assert.throws(() => read(incomplete), /features.ask_hum/);
 });
@@ -81,6 +90,22 @@ function view(overrides: Partial<AiSettingsView> = {}): AiSettingsView {
 }
 
 describe("AI settings overview (#164)", () => {
+  it("describes the same limited brief data to Admins and Managers (#1492)", () => {
+    const feature = "approver_brief";
+    const disclosure =
+      "Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.";
+    const manager = (on: boolean) =>
+      aiAcceptanceRows({
+        features: [{ feature, on, kept: null, proposals: null }],
+      })[0];
+    assert.equal(manager(true)?.where, disclosure);
+    assert.equal(manager(false)?.where, null);
+    assert.equal(
+      aiFeatureRows(view()).find((row) => row.feature === feature)?.detail,
+      disclosure,
+    );
+  });
+
   it("turns a site back on with its last mode, even when it has an older saved key", () => {
     assert.deepEqual(siteToggleRequest(view(), false), {
       version: 3,

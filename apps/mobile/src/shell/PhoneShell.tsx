@@ -63,12 +63,16 @@ import {
 } from "../agent-proposals/phone.ts";
 import type { AgentProposals } from "../agent-proposals/useAgentProposals.ts";
 import { ApprovalScreen } from "../approvals/ApprovalScreen";
+import { heldSimilar } from "../approvals/held-similar.ts";
 import {
+  approvalDestination,
   backFromReview,
+  orderWithApprovalBack,
   type ReviewOrigin,
   reviewFromOrder,
 } from "../approvals/review.ts";
 import type { PhoneApprovals } from "../approvals/useApprovals.ts";
+import { useTappedApproval } from "../approvals/useTappedApproval.ts";
 import {
   type AskHum,
   AskHumPanel,
@@ -1066,6 +1070,7 @@ function FlagEntries({
 
 /** A message card's text, optional second line and action (default `OK`, which closes it). */
 interface Later {
+  approval?: true;
   text: string;
   offlineBody?: string | null;
   action?: { label: string; onPress: () => void };
@@ -1945,8 +1950,12 @@ function Frame({
     activeInboxNav.origin.store === inbox.approvals?.store
       ? activeInboxNav?.origin
       : undefined;
+  const fetchingBack =
+    fetching && inboxList === "approvals" && inboxId
+      ? approvalDestination()
+      : undefined;
   const inboxBack = !inboxDetail
-    ? notificationCopy.inbox
+    ? (fetchingBack ?? notificationCopy.inbox)
     : approvalPage
       ? (origin?.code ?? t("mobile.approvals.title"))
       : proposalOfItem(inboxId) !== null
@@ -2162,11 +2171,6 @@ function Frame({
   }, [scrollTopAsked]);
   /** The tap whose site is opening; it carries on once `site.id` moves. */
   const tapSwitching = useRef<TapTarget | null>(null);
-  /** The approval a tapped push opens, until the open site's store takes it. */
-  const [tappedApproval, setTappedApproval] = useState<{
-    siteId: string;
-    id: string;
-  } | null>(null);
   /** The purchase or transfer window. */
   const notice = useRef<WindowHandle>(null);
   const pushTap = useTapInTheClear(pressedTap, notice, () =>
@@ -2209,8 +2213,7 @@ function Frame({
     assets.show(null);
     setPresses((n) => n + 1);
     setTab(plan.tab);
-    const approval = plan.open?.kind === "approval" ? plan.open.id : null;
-    setTappedApproval(approval ? { siteId: site.id, id: approval } : null);
+    openTappedApproval(plan.open?.kind === "approval" ? plan.open.id : null);
     if (plan.open?.kind === "approval") return;
     if (plan.open) openTarget(plan.open, (open) => open());
     else {
@@ -2218,18 +2221,13 @@ function Frame({
       feedOpened();
     }
   }, [pushTap, site.id]);
-  // On a cold start the tap comes before the site's approvals do. Someone who
-  // has gone elsewhere meanwhile stays there.
-  const approvalStore = inbox.approvals?.store;
-  useEffect(() => {
-    if (tappedApproval === null || !approvalStore) return;
-    setTappedApproval(null);
-    const { siteId, id: detailId } = tappedApproval;
-    if (siteId !== site.id || tab !== "inbox" || inboxPushed || workOrderOpen)
-      return;
-    approvalStore.open(detailId);
-    setInboxNav({ siteId, list: "approvals", detailId });
-  }, [tappedApproval, approvalStore]);
+  const openTappedApproval = useTappedApproval({
+    store: inbox.approvals?.store,
+    siteId: site.id,
+    atInbox: tab === "inbox" && !inboxPushed && !workOrderOpen,
+    show: (detailId) =>
+      setInboxNav({ siteId: site.id, list: "approvals", detailId }),
+  });
   // The record a feed row waits for opens by itself when it lands (rule 9).
   const arrived =
     fetching !== null &&
@@ -3231,6 +3229,16 @@ function Frame({
     tab === "assets" && flags && (flags.mayFlag || flags.mayHandle) ? (
       <FlagEntries flags={flags} onOpen={setFlagsOpen} />
     ) : null;
+  // The approval foot can wrap or stack. Keep its confirmation in the
+  // same layout, leaving the shell timer and announcement in one place.
+  const inApproval =
+    later?.approval && approvalPage && inboxId !== null && !rootCovered;
+  const laterCard = later ? (
+    <MessageCard
+      message={{ kind: "later", ...later, body: laterBody }}
+      onAction={later.action?.onPress ?? (() => setLater(null))}
+    />
+  ) : null;
   const inboxTab = (
     <InboxTab
       inbox={inbox.data}
@@ -3564,6 +3572,7 @@ function Frame({
             >
               <ApprovalScreen
                 phone={inbox.approvals}
+                confirmation={inApproval ? laterCard : null}
                 siteName={site.name}
                 onChanged={setInboxChanged}
                 leave={leaveInbox}
@@ -3573,8 +3582,18 @@ function Frame({
                   setInboxNav({ siteId: site.id, list: "approvals", detailId })
                 }
                 onOrder={openInboxOrder}
+                typeName={(asset) => {
+                  const type = workOrders?.assets.find(
+                    (a) => a.id === asset,
+                  )?.asset_type_id;
+                  return locations.types?.find((t) => t.id === type)?.name;
+                }}
+                heldSimilar={(item) =>
+                  heldSimilar(workOrders, item, new Date().toISOString())
+                }
                 onDone={(text) => {
-                  showMessage(text);
+                  setSheetOpen(false);
+                  setLater({ text, approval: true });
                   feed?.fetchRecord();
                 }}
               />
@@ -3825,6 +3844,7 @@ function Frame({
                 ) : null
               ) : inboxFetching && fetching ? (
                 <FetchingRecord
+                  back={fetchingBack}
                   code={fetching.code ?? fetching.name}
                   onBack={() => {
                     setFetching(null);
@@ -4217,7 +4237,10 @@ function Frame({
         <WorkOrderScreens
           key={`work:${site.id}:${presses}`}
           data={workData}
-          open={workOrderOpen}
+          open={orderWithApprovalBack(
+            workOrderOpen,
+            approvalPage ? inboxId : null,
+          )}
           ask={askParts}
           over={purchaseWindow}
           review={
@@ -4293,12 +4316,7 @@ function Frame({
             }}
           />
         ) : null}
-        {later ? (
-          <MessageCard
-            message={{ kind: "later", ...later, body: laterBody }}
-            onAction={later.action?.onPress ?? (() => setLater(null))}
-          />
-        ) : null}
+        {inApproval ? null : laterCard}
       </View>
       {flags && flagsOpen ? (
         <FlagsScreen

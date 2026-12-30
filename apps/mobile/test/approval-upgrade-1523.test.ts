@@ -448,6 +448,7 @@ it("the mounted phone drops a slow response across a role, site, session or sign
           state: () => ({}),
           activate() {},
           setRoles() {},
+          setLabour() {},
           connect() {},
         }),
         upgradeReader: (server: string, token: string) =>
