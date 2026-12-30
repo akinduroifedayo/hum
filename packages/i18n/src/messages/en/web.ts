@@ -1610,6 +1610,7 @@ export const web = {
   "web.audit-copy.auditCopy.edited": "edited",
   "web.audit-copy.auditCopy.cleared": "cleared",
   "web.audit-copy.auditCopy.typedNotRead": "typed, not read",
+  "web.audit.signingSecretAdded": "Added",
   "web.audit-copy.auditCopy.alsoAdded": "Also added",
   "web.audit-copy.auditCopy.alreadyInHum": "Already in Hum",
   "web.audit-copy.auditCopy.entered": "Entered",
