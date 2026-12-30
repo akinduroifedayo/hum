@@ -498,6 +498,13 @@
   line-height: 18px;
   white-space: nowrap;
 }
+/* The minimized Ask Hum bar floats over this corner. It keeps its place, and
+   what the bottom bar holds stops short of it. */
+.shell:has(.ask-frame:not(.is-docked) > .ask-pill) .import-foot {
+  --import-ask-room: calc(var(--ask-pill-width, 0px) + 2 * var(--space-md));
+  padding-inline-end: var(--import-ask-room);
+  scroll-padding-inline-end: var(--import-ask-room);
+}
 .import-foot > * {
   flex: none;
 }
@@ -904,6 +911,15 @@
   padding: var(--space-md) var(--space-lg);
   border-block-start: 1px solid var(--border-hairline);
   background: var(--bg-sheet);
+}
+/* Too narrow to share a row with it, so the buttons stand above it. */
+.shell:has(.ask-frame:not(.is-docked) > .ask-pill) .import-narrow-foot {
+  padding-block-end: calc(var(--ask-pill-height, 0px) + 2 * var(--space-md));
+}
+@media (min-height: 600px) {
+  .shell:has(.ask-frame:not(.is-docked) > .ask-pill) .import-narrow {
+    scroll-padding-block-end: calc(120px + var(--ask-pill-height, 0px));
+  }
 }
 @media (max-height: 599px) {
   .import-narrow-foot {
