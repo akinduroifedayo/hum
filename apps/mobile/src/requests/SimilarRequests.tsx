@@ -11,7 +11,7 @@ import {
   similarRequestsCopy as words,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Keyboard,
@@ -49,6 +49,61 @@ const matchAnswer = <T,>(
     ? answer
     : { kind: answer.kind === "refused" ? "gone" : "failed" };
 
+/** Whether open requests like the draft are found, for all that follows it. */
+export interface DraftMatches {
+  found: boolean;
+  /** Looks again for the same words, as on return from what was opened. */
+  again: () => void;
+}
+
+/**
+ * Looks for requests like the draft while the person has access. The report
+ * sheet stays open as access goes and comes back, so what is found belongs to
+ * the stretch of access it was found in and counts for no other. The field's
+ * hint, the link and its announcement all follow this one answer.
+ */
+export function useDraftMatches(
+  access: SimilarAccess | undefined,
+  description: string,
+): DraftMatches {
+  const { platform } = useShell();
+  const allowed = access !== undefined;
+  const online = access?.online ?? false;
+  // A new one each time access starts.
+  const stretch = useMemo(() => (allowed ? {} : null), [allowed]);
+  const [foundIn, setFoundIn] = useState<object | null>(null);
+  const found = stretch !== null && foundIn === stretch;
+  const now = useRef({ access, description });
+  now.current = { access, description };
+
+  const lookup = useRef<MatchLookup | null>(null);
+  useEffect(() => {
+    if (!stretch) return;
+    const made = createMatchLookup({
+      ask: async (text) => {
+        const answer = await now.current.access?.matches(text);
+        return answer?.kind === "ok" ? answer.value : null;
+      },
+      show: (matches) => setFoundIn(matches.length > 0 ? stretch : null),
+    });
+    lookup.current = made;
+    made.online(now.current.access?.online ?? false);
+    made.typed(now.current.description);
+    return () => {
+      made.stop();
+      lookup.current = null;
+    };
+  }, [stretch]);
+  useEffect(() => lookup.current?.typed(description), [description]);
+  useEffect(() => lookup.current?.online(online), [online]);
+  // Android reads the link's live region; an iPhone has none.
+  useEffect(() => {
+    if (found && platform === "ios")
+      AccessibilityInfo.announceForAccessibility(words.view);
+  }, [found, platform]);
+  return { found, again: () => lookup.current?.again() };
+}
+
 /**
  * The line under a staff member's `What's wrong?`: the usual help, or
  * `View similar requests` in its place once open requests like the draft are
@@ -60,50 +115,22 @@ export function SimilarHelp({
   place,
   description,
   disabled,
-  found,
-  onFound,
+  matches,
   children,
 }: {
   access: SimilarAccess;
   place: RequestForm["place"] | null;
   description: string;
   disabled: boolean;
-  /** Whether the link shows. The form keeps it, as its field's hint follows it. */
-  found: boolean;
-  onFound: (found: boolean) => void;
+  matches: DraftMatches;
   /** The usual help. */
   children: ReactNode;
 }) {
   const { platform } = useShell();
   const [view, setView] = useState<SimilarView<SiteRequest> | null>(null);
-  const now = useRef({ access, description, onFound });
-  now.current = { access, description, onFound };
-  const { online } = access;
-
-  const [lookup] = useState<{ current: MatchLookup | null }>(() => ({
-    current: null,
-  }));
-  useEffect(() => {
-    const made = createMatchLookup({
-      ask: async (text) => {
-        const answer = await now.current.access.matches(text);
-        return answer.kind === "ok" ? answer.value : null;
-      },
-      show: (matches) => now.current.onFound(matches.length > 0),
-    });
-    lookup.current = made;
-    made.online(now.current.access.online);
-    made.typed(now.current.description);
-    return () => made.stop();
-  }, [lookup]);
-  useEffect(() => lookup.current?.typed(description), [lookup, description]);
-  useEffect(() => lookup.current?.online(online), [lookup, online]);
-  // Android reads the link's live region; an iPhone has none.
-  useEffect(() => {
-    if (found && platform === "ios")
-      AccessibilityInfo.announceForAccessibility(words.view);
-  }, [found, platform]);
-
+  const now = useRef({ access, description });
+  now.current = { access, description };
+  const { found } = matches;
   const [similar] = useState(() =>
     createSimilarRequests<SiteRequest>({
       list: async () =>
@@ -148,7 +175,7 @@ export function SimilarHelp({
           onRetry={similar.retry}
           onClose={() => {
             similar.close();
-            lookup.current?.again();
+            matches.again();
           }}
         />
       ) : null}

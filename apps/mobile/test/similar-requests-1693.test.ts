@@ -75,6 +75,19 @@ function sheet(
   let take: (uri: string) => void = () => assert.fail("no camera is open");
   const announced: string[] = [];
   const sent: unknown[] = [];
+  const props: Record<string, unknown> = {
+    origin: "asset",
+    siteName: "Dallas Plant 02",
+    place,
+    photoLimit: 5,
+    paused: false,
+    similar,
+    onClose: () => {},
+    onSend: async (...report: unknown[]) => {
+      sent.push(report);
+      return null;
+    },
+  };
   const scene = reportScene({
     platform,
     fontScale,
@@ -99,25 +112,17 @@ function sheet(
         announceForAccessibility: (text: string) => announced.push(text),
       },
     },
-    props: {
-      origin: "asset",
-      siteName: "Dallas Plant 02",
-      place,
-      photoLimit: 5,
-      paused: false,
-      similar,
-      onClose: () => {},
-      onSend: async (...report: unknown[]) => {
-        sent.push(report);
-        return null;
-      },
-    },
+    props,
   });
   return {
     scene,
     similar,
     announced,
     sent,
+    /** The person is staff at the site, or no longer is, on the same open sheet. */
+    staff: (is: boolean) => {
+      props.similar = is ? similar : undefined;
+    },
     photo: (uri: string) => take(uri),
   };
 }
@@ -266,6 +271,87 @@ for (const platform of ["ios", "android"] as const)
       }
     });
 
+    for (const fresh of ["positive", "empty", "late"] as const)
+      it(`forgets a match with the access it was found under: ${fresh} answer once access is back`, async () => {
+        const { scene, similar, staff, announced, photo, sent } =
+          sheet(platform);
+        const iphone = platform === "ios" ? 1 : 0;
+        const input = (on: Drawn) => {
+          const field = on.parts.find(
+            (p) =>
+              p.props.accessibilityLabel === fieldLabel && p.props.onChangeText,
+          );
+          assert.ok(field);
+          return field;
+        };
+        const shows = async (link: boolean, hint: string | undefined) => {
+          // As drawn at once, and at rest.
+          for (const on of [scene.show(), await drawn(scene)]) {
+            assert.equal(said(on).includes(words.view), link);
+            assert.equal(input(on).props.accessibilityHint, hint);
+            assert.equal(input(on).props.value, "Seal leaking");
+            assert.equal(input(on).path, path);
+          }
+        };
+        type Matches = Awaited<ReturnType<SimilarAccess["matches"]>>;
+        const asked: ((answer: Matches) => void)[] = [];
+        const hit: Matches = { kind: "ok", value: [match] };
+        const help = session.spokenText(DELIVERY);
+        let path = "";
+        try {
+          path = input(await type(scene, "Seal leaking")).path;
+          scene.press("Add photo");
+          photo("file:///photo.jpg");
+          await shows(true, words.view);
+          assert.equal(announced.length, iphone);
+          // One more look is on its way as access goes.
+          similar.matches = () => new Promise((answer) => asked.push(answer));
+          scene.press(words.view);
+          await drawn(scene);
+          scene.press(bar.backTo(words.report));
+          await shows(true, words.view);
+          const old = asked.length;
+          staff(false);
+          await shows(false, undefined);
+          staff(true);
+          await shows(false, help);
+          assert.ok(old > 0);
+          assert.equal(asked.length, old + 1, "access back asks afresh");
+          // Replies from before access went say nothing now.
+          for (const answer of asked.slice(0, old)) answer(hit);
+          await shows(false, help);
+          assert.equal(announced.length, iphone);
+          if (fresh !== "late")
+            asked[old]?.(fresh === "empty" ? { kind: "ok", value: [] } : hit);
+          await settle();
+          const found = fresh === "positive";
+          await shows(found, found ? words.view : help);
+          assert.equal(announced.length, found ? 2 * iphone : iphone);
+          const send = partsOf(scene.show()).button.props.onPress as () => void;
+          send();
+          await settle();
+          assert.deepEqual(sent, [["Seal leaking", ["file:///photo.jpg"]]]);
+        } finally {
+          scene.unmount();
+        }
+      });
+
+    it("forgets a match found just before access goes, with no look on its way", async () => {
+      const { scene, similar, staff, announced } = sheet(platform);
+      try {
+        assert.ok(said(await type(scene, "Seal leaking")).includes(words.view));
+        staff(false);
+        await drawn(scene);
+        similar.matches = () => new Promise(() => {});
+        staff(true);
+        for (const on of [scene.show(), await drawn(scene)])
+          assert.ok(!said(on).includes(words.view));
+        assert.equal(announced.length, platform === "ios" ? 1 : 0);
+      } finally {
+        scene.unmount();
+      }
+    });
+
     it("keeps the photos in place at every text size", async () => {
       for (const fontScale of [1, 2, 3.1]) {
         const { scene } = sheet(platform, {}, fontScale);
@@ -335,12 +421,22 @@ for (const platform of ["ios", "android"] as const)
     });
   });
 
-it("a report without staff access keeps the help above the field and looks for nothing (#1693)", () => {
-  const scene = reportScene({ platform: "ios", fontScale: 1 });
+it("a report without staff access keeps the help above the field and looks for nothing (#1693)", async () => {
+  let asks = 0;
+  const { scene, staff } = sheet("ios", {
+    matches: async () => {
+      asks++;
+      return { kind: "ok", value: [match] };
+    },
+  });
+  staff(false);
   try {
     scene.show();
     scene.focus(fieldLabel);
-    const drawn = scene.type("Seal leaking");
+    scene.type("Seal leaking");
+    await settle();
+    const drawn = scene.show();
+    assert.equal(asks, 0);
     const at = (text: string) =>
       drawn.parts.findIndex((p) => p.props.children === text);
     assert.ok(at(DELIVERY) >= 0 && at(DELIVERY) < at(fieldLabel));

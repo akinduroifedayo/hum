@@ -29,7 +29,11 @@ import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { Panel } from "../work-orders/blocks";
 import { workOrderCopy } from "../work-orders/copy.ts";
-import { type SimilarAccess, SimilarHelp } from "./SimilarRequests";
+import {
+  type SimilarAccess,
+  SimilarHelp,
+  useDraftMatches,
+} from "./SimilarRequests";
 
 /** What was typed into a report that closed unsent, by site and label (#824 G1). */
 const reportDrafts = sheetDrafts<string>();
@@ -70,7 +74,7 @@ export function ReportProblemSheet({
   // What's wrong? shows whole above the docked bar, measured as it opens.
   const [kept] = useState(() => description !== "");
   const [bar, setBar] = useState<number | null>(null);
-  const [found, setFound] = useState(false);
+  const matches = useDraftMatches(similar, description);
   const [photos, setPhotos] = useState<string[]>([]);
   const [camera, setCamera] = useState(false);
   const [sending, setSending] = useState(false);
@@ -299,7 +303,7 @@ export function ReportProblemSheet({
                       // The line under the field, read with it (#1693).
                       accessibilityHint={
                         similar &&
-                        (found
+                        (matches.found
                           ? similarRequestsCopy.view
                           : spokenText(
                               t("mobile.requests.report.localDelivery"),
@@ -317,8 +321,7 @@ export function ReportProblemSheet({
                         place={place}
                         description={description}
                         disabled={sending}
-                        found={found}
-                        onFound={setFound}
+                        matches={matches}
                       >
                         {delivery}
                       </SimilarHelp>
