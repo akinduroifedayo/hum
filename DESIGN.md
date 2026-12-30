@@ -830,7 +830,7 @@ Up to three earlier work orders most like the open one, with what fixed them. Ru
 
 **Each fix** leads with the problem in 600, its code as a link, and the date it was completed (`12 Aug 2026`). Under it are quiet labels with their values: `Cause`, `Remedy`, `Parts` (`2 × Bearing 6208, 1 × Shaft seal`), `Time` (`3 h 20 min`) and `Where`: `This conveyor`, or `C-09, same type`. On phones the code, where and date share the second line, and the whole fix is one button to its record. Values wrap and are never cut. A label with nothing recorded is left out. A fix with no cause, remedy or parts says `Closed without notes`. Imported work orders look the same as the rest.
 
-**Order.** This asset first, then others of its type at this site. In each, the same work type first, then the newest. The list never says why a work order was picked beyond `Where`, and never shows a match score.
+**Order.** This asset first, then others of its type at this site. In each, the same work type first, then the newest. On this asset, work with the same recorded problem comes before both; `Other` and a blank problem match nothing. The list never says why a work order was picked beyond `Where`, and never shows a match score.
 
 **Cost** shows only on the approver’s item, after the time: `3 h 20 min, $412 in all` for someone who may see labour cost, and `3 h 20 min, $186 in parts` for anyone else.
 

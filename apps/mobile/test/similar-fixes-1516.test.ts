@@ -1056,3 +1056,207 @@ it("names the program whose title a fix quotes, live and held, and not over a pe
   uncredited(own.row);
   assert.ok(own.spoken.startsWith("Loose guard. WO-1. "), own.spoken);
 });
+
+/** Close-outs as the phone shows them: a reason by work order number. */
+function reasons(by: Record<number, string | null>) {
+  return {
+    shown: (id: string) => {
+      const key = by[Number(id.slice(-12))];
+      return key
+        ? {
+            problem: { key, text: "Sample reason" },
+            cause: null,
+            remedy: null,
+            parts_used: null,
+          }
+        : null;
+    },
+  } as unknown as Parameters<typeof model.heldFixes>[0]["closeOut"];
+}
+
+it("held work with the same recorded problem comes first, before the limit of three (#1694)", () => {
+  const old = job(1, {
+    status_since: "2026-01-02T08:00:00Z",
+    work_type: "safety",
+  });
+  const listed = (
+    by: Record<number, string | null>,
+    order = current,
+    orders = [old, job(2), job(3), job(4)],
+  ) =>
+    model
+      .heldFixes(
+        { ...source([order, ...orders]), closeOut: reasons(by) },
+        order,
+        at,
+      )
+      .map((f) => f.code);
+  const usual = ["WO-4", "WO-3", "WO-2"];
+  assert.deepEqual(listed({ 1: "leaking" }), usual);
+  assert.deepEqual(listed({ 7: "leaking", 1: "leaking", 4: "noise" }), [
+    "WO-1",
+    "WO-4",
+    "WO-3",
+  ]);
+  assert.deepEqual(listed({ 7: "noise", 1: "leaking" }), usual);
+  assert.deepEqual(listed({ 7: "other", 1: "other" }), usual);
+  // A place is no machine: two leaks there may be two different things.
+  const place = { asset_id: null };
+  assert.deepEqual(
+    listed({ 7: "leaking", 1: "leaking" }, job(7, { ...current, ...place }), [
+      { ...old, ...place },
+      job(2, place),
+      job(3, place),
+      job(4, place),
+    ]),
+    usual,
+  );
+});
+
+it("asks again when the problem is recorded, changed or cleared, once the phone has sent it (#1694)", async () => {
+  const draw = screen();
+  const calls: string[] = [];
+  let finish = () => {};
+  const problems: Record<number, string | null> = { 1: "leaking" };
+  const sync = () =>
+    new Promise<boolean>((resolve) => {
+      calls.push("sync");
+      finish = () => resolve(true);
+    });
+  const phone = (unsent: boolean) => {
+    const order: WorkOrderNode = {
+      ...current,
+      ...(unsent && { details_unsent: true }),
+    };
+    return {
+      order,
+      data: {
+        ...source([order, ...prior]),
+        closeOut: reasons({ ...problems }),
+        similar: { sync, completions: () => new Map() },
+      },
+    };
+  };
+  const props = {
+    ...phone(false),
+    reader: async () => {
+      calls.push("read");
+      return { kind: "ok", value: [fix(job(2))] };
+    },
+  };
+  const settle = async () => {
+    await new Promise((resolve) => setImmediate(resolve));
+    draw(props);
+    await new Promise((resolve) => setImmediate(resolve));
+    draw(props);
+  };
+  draw(props);
+  await settle();
+  assert.deepEqual(calls.splice(0), ["read"]);
+  for (const key of ["leaking", "noise", null]) {
+    problems[7] = key;
+    Object.assign(props, phone(true));
+    draw(props);
+    await settle();
+    // Hum would still rank by the old problem.
+    assert.deepEqual(calls.splice(0), ["sync"], String(key));
+    Object.assign(props, phone(false));
+    draw(props);
+    finish();
+    await settle();
+    assert.deepEqual(calls.splice(0), ["read"], String(key));
+  }
+  // Recorded by someone else: it came with a sync, so there is nothing to send.
+  problems[7] = "leaking";
+  Object.assign(props, phone(false));
+  draw(props);
+  await settle();
+  assert.deepEqual(calls.splice(0), ["read"]);
+});
+
+it("asks once more when a change still unsent at the first look arrives, and never loops on a refused one (#1694)", async () => {
+  const draw = screen();
+  let reads = 0;
+  const phone = (unsent: boolean) => {
+    const order: WorkOrderNode = {
+      ...current,
+      ...(unsent && { details_unsent: true }),
+    };
+    return {
+      order,
+      data: {
+        ...source([order, ...prior]),
+        closeOut: reasons({ 7: "leaking" }),
+      },
+    };
+  };
+  const props = {
+    ...phone(true),
+    reader: async () => {
+      reads++;
+      return { kind: "ok", value: [fix(job(1))] };
+    },
+  };
+  for (const [unsent, expected] of [
+    [true, 1],
+    [true, 1],
+    [false, 2],
+    [false, 2],
+  ] as const) {
+    Object.assign(props, phone(unsent));
+    draw(props);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(words(draw(props)), /Similar past fixes/);
+    await new Promise((resolve) => setImmediate(resolve));
+    draw(props);
+    assert.equal(reads, expected);
+  }
+});
+
+it("counts a source's own problem as a change only while it can move the list (#1694)", () => {
+  const held = (by: Record<number, string | null>, unsent = false) => ({
+    ...source([
+      current,
+      { ...job(1), ...(unsent && { details_unsent: true as const }) },
+      job(2),
+      job(3),
+      job(4),
+    ]),
+    closeOut: reasons(by),
+  });
+  type Data = Parameters<typeof model.basisOf>[0];
+  const changed = (from: unknown, to: unknown) => {
+    const [was, now] = [from as Data, to as Data];
+    const asked = model.basisOf(was, current, []);
+    const basis = model.answeredBasis(asked, was, current, []);
+    return model.changedSince(basis, now, current, []);
+  };
+  // WO-1 isn't among the likely three, so only its problem can bring it in.
+  assert.equal(
+    changed(held({ 7: "leaking" }), held({ 7: "leaking", 1: "leaking" })),
+    "sources",
+  );
+  assert.equal(
+    changed(
+      held({ 7: "leaking", 1: "leaking" }, true),
+      held({ 7: "leaking", 1: "leaking" }),
+    ),
+    "sources",
+  );
+  assert.equal(
+    changed(held({ 7: "leaking" }), held({ 7: "leaking", 1: "noise" })),
+    null,
+  );
+  assert.equal(changed(held({}), held({ 1: "leaking" })), null);
+  assert.equal(changed(held({ 7: "other" }), held({ 1: "other" })), null);
+  // A match is among the likely three, so its words count while Hum answers.
+  const basis = model.basisOf(
+    held({ 7: "leaking", 1: "leaking" }) as unknown as Data,
+    current,
+    [],
+  );
+  assert.deepEqual(
+    [...basis.words.keys()],
+    [job(1), job(4), job(3)].map(({ id }) => id),
+  );
+});

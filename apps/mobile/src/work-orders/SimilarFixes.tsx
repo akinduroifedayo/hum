@@ -38,6 +38,7 @@ import {
   heldFixes,
   liveFixes,
   type PhoneFix,
+  problemWaits,
   type similarReader,
   visibleOrders,
   waitsToSend,
@@ -173,6 +174,14 @@ function useFixes(
           });
           return;
         }
+      } else if (
+        last &&
+        problemWaits(last.basis, phone().data, phone().order)
+      ) {
+        // Hum ranks by the problem it holds. If this can't send it, the list
+        // is asked for again when it arrives.
+        await sync?.(signal);
+        if (signal.aborted) return;
       }
       const basis = () =>
         basisOf(phone().data, phone().order, last?.fixes ?? []);

@@ -1,8 +1,10 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  compareFixes,
   creditedWords,
   parseSimilarFixes,
   partsCountForCloseOut,
+  recordedProblem,
   type SimilarFix,
   type WorkOrder,
   type WorkOrderEvent,
@@ -109,6 +111,23 @@ export function liveFixes(
     .slice(0, 3);
 }
 
+/** A work order's recorded problem as this phone shows it, unsent changes too. */
+const problemOf = (data: Pick<Source, "closeOut">, w: WorkOrder) =>
+  recordedProblem(data.closeOut?.shown(w.id));
+
+/** The open work order's problem, where it orders the list: only on an asset. */
+const openProblem = (data: Pick<Source, "closeOut">, order: WorkOrder) =>
+  order.asset_id === null ? null : problemOf(data, order);
+
+/** Whether finished work has the open work order's recorded problem, on its own asset. */
+function problemMatch(data: Pick<Source, "closeOut">, order: WorkOrder) {
+  const problem = openProblem(data, order);
+  return problem === null
+    ? null
+    : (w: WorkOrder) =>
+        w.asset_id === order.asset_id && problemOf(data, w) === problem;
+}
+
 const unsent = (w: WorkOrderNode) =>
   w.sync !== "synced" && w.sync !== "needs_review";
 
@@ -125,6 +144,7 @@ function sourceMarks(
   const assets = new Map(data.assets.map((a) => [a.id, a]));
   const own = assets.get(order.asset_id ?? "");
   const ids = new Set(listed.map(({ id }) => id));
+  const matches = problemMatch(data, order);
   const related = (w: WorkOrder) => {
     if (order.asset_id === null || w.asset_id === null)
       return (
@@ -156,6 +176,10 @@ function sourceMarks(
         asset?.code,
         asset?.name,
         unsent(w),
+        // A match can bring in work that wasn't listed, once Hum has it.
+        matches && w.asset_id === order.asset_id
+          ? [matches(w), w.details_unsent]
+          : null,
       ]),
     );
   }
@@ -199,29 +223,33 @@ const sameMarks = (
 export interface Basis {
   sources: Map<string, string>;
   words: Map<string, string>;
+  /** The open work order's own recorded problem, which orders the list. */
+  problem: string | null;
+  /** A change to its details still waited to reach Hum, so Hum may have ranked by an older problem. */
+  unsent: boolean;
 }
 
 /** Taken before asking. `last` is the list being replaced. */
 export function basisOf(
   data: Source,
-  order: WorkOrder,
+  order: WorkOrderNode,
   last: readonly SimilarFix[],
 ): Basis {
   const sources = sourceMarks(data, order);
   // The work Hum will most likely list, so a change while it answers shows.
   const visible = visibleOrders(data, order);
-  const at = (w: WorkOrder) => Date.parse(w.status_since);
+  const matches = problemMatch(data, order);
+  const rank = (w: WorkOrder) => ({
+    id: w.id,
+    own: w.asset_id === order.asset_id,
+    same_problem: matches?.(w) ?? false,
+    same_type: w.work_type === order.work_type,
+    at: Date.parse(w.status_since),
+  });
   const likely = [...sources.keys()]
     .flatMap((id) => (id === order.id ? [] : (visible.get(id) ?? [])))
-    .sort(
-      (a, b) =>
-        Number(b.asset_id === order.asset_id) -
-          Number(a.asset_id === order.asset_id) ||
-        Number(b.work_type === order.work_type) -
-          Number(a.work_type === order.work_type) ||
-        at(b) - at(a) ||
-        b.id.localeCompare(a.id),
-    )
+    .map(rank)
+    .sort(compareFixes)
     .slice(0, 3);
   return {
     sources,
@@ -230,6 +258,8 @@ export function basisOf(
       order,
       new Set([...likely, ...last].map(({ id }) => id)),
     ),
+    problem: openProblem(data, order),
+    unsent: !!order.details_unsent,
   };
 }
 
@@ -251,16 +281,29 @@ export function answeredBasis(
   }
   const unread = fixes.map(({ id }) => id).filter((id) => !words.has(id));
   for (const [id, mark] of wordsMarks(data, order, unread)) words.set(id, mark);
-  return { sources, words };
+  return { ...asked, sources, words };
 }
+
+/** Whether the open work order's problem changed here and Hum doesn't have it yet. */
+export const problemWaits = (
+  basis: Basis,
+  data: Source,
+  order: WorkOrderNode,
+): boolean =>
+  !!order.details_unsent && basis.problem !== openProblem(data, order);
 
 /** What changed on this phone since Hum gave a list: which work it could name, or what that work says. */
 export function changedSince(
   basis: Basis,
   data: Source,
-  order: WorkOrder,
+  order: WorkOrderNode,
   fixes: readonly SimilarFix[],
 ): "sources" | "words" | null {
+  if (
+    basis.problem !== openProblem(data, order) ||
+    (basis.unsent && !order.details_unsent)
+  )
+    return "sources";
   if (!sameMarks(basis.sources, sourceMarks(data, order, fixes)))
     return "sources";
   const words = wordsMarks(
@@ -375,6 +418,7 @@ export function heldFixes(
   const undated = (w: WorkOrder) =>
     data.guest && w.status === "closed" && !dates?.has(w.id);
   const own = finished(order) ? Date.parse(completedAt(order)) : Infinity;
+  const matches = problemMatch(data, order);
   return [...visible.values()]
     .filter(
       (w) =>
@@ -390,14 +434,18 @@ export function heldFixes(
       ({ w, at }) =>
         Date.parse(at) < own || (Date.parse(at) === own && w.id < order.id),
     )
-    .sort(
-      (a, b) =>
-        Number(b.dated) - Number(a.dated) ||
-        Number(b.w.work_type === order.work_type) -
-          Number(a.w.work_type === order.work_type) ||
-        Date.parse(b.at) - Date.parse(a.at) ||
-        b.w.id.localeCompare(a.w.id),
-    )
+    .map((held) => ({
+      ...held,
+      rank: {
+        id: held.w.id,
+        own: true,
+        same_problem: matches?.(held.w) ?? false,
+        same_type: held.w.work_type === order.work_type,
+        at: Date.parse(held.at),
+        undated: !held.dated,
+      },
+    }))
+    .sort((a, b) => compareFixes(a.rank, b.rank))
     .slice(0, 3)
     .map(({ w, at, dated }) => {
       const notes = data.closeOut?.shown(w.id);
