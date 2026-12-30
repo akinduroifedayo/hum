@@ -72,6 +72,7 @@ function view(overrides: Partial<AiSettingsView> = {}): AiSettingsView {
       agents: [],
       local_servers: [],
     },
+    import_disclosure: null,
     ...overrides,
   };
 }

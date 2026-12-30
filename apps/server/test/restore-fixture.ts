@@ -295,8 +295,15 @@ export function withoutWebhooks(): () => void {
   };
 }
 
-/** An archive from before 0217 cannot contain refresh history. */
+/** An archive from before 0230 cannot contain what the AI proposed for an import. */
+export function before0230(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, "import_proposal_decision");
+  omitEmpty(m, files, "import_proposal_set");
+}
+
+/** An archive from before 0217 cannot contain refresh history either. */
 export function before0217(m: About, files: Map<string, Uint8Array>) {
+  before0230(m, files);
   omitEmpty(m, files, "import_batch_missing");
   omitEmpty(m, files, "import_batch_refresh");
 }

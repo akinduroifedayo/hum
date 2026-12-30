@@ -359,6 +359,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0221_automation_rule_draft_decisions.sql");
   include("0224_import_refresh_undo.sql");
   include("0229_automation_rule_events.sql");
+  include("0230_import_proposals.sql");
   include("0232_meter_reading_recorded_owed.sql");
   include("0233_automation_rule_webhook.sql");
   include("0235_webhook_dispatch.sql");

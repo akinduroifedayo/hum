@@ -1,4 +1,8 @@
-import { type AiFeature, aiFeatures } from "@hum/session";
+import {
+  type AiFeature,
+  aiFeatures,
+  isAdditionalAiFeature,
+} from "@hum/session";
 import type { Pool } from "pg";
 import { heldList, rolesAt, siteVisibleTo } from "./access.ts";
 import type { AiGateway } from "./ai.ts";
@@ -37,6 +41,7 @@ export function createAiAcceptance(pool: Pool, gateway: AiGateway) {
   return async (
     person: string,
     site: string,
+    requested: readonly string[] = [],
   ): Promise<
     | {
         features: {
@@ -111,13 +116,18 @@ export function createAiAcceptance(pool: Pool, gateway: AiGateway) {
     };
     return {
       features: await Promise.all(
-        aiFeatures.map(async (feature) => ({
-          feature,
-          on: await gateway.ready(site, feature),
-          kept: keptOf(feature),
-          ...(feature === "pm_interval_proposals" &&
-            proposals && { proposals: { days: DAYS, ...proposals } }),
-        })),
+        aiFeatures
+          .filter(
+            (feature) =>
+              !isAdditionalAiFeature(feature) || requested.includes(feature),
+          )
+          .map(async (feature) => ({
+            feature,
+            on: await gateway.ready(site, feature),
+            kept: keptOf(feature),
+            ...(feature === "pm_interval_proposals" &&
+              proposals && { proposals: { days: DAYS, ...proposals } }),
+          })),
       ),
     };
   };

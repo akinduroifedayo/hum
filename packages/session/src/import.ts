@@ -560,6 +560,8 @@ export type ImportError =
   | { error: "matches_taken"; name?: string }
   /** The set to update changed since it was read: as it is now, or null when it is gone. Nothing was saved. */
   | { error: "matches_changed"; id: string; set: SavedMatches | null }
+  /** The proposals named don't belong to these files at this site. Nothing was saved. */
+  | { error: "proposals_mismatch" }
   /** The batch id already names another import. */
   | { error: "id_taken" }
   /** The undo isn't what the person confirmed any more. Nothing was changed. */

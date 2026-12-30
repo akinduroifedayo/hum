@@ -174,6 +174,8 @@ export interface Device {
 export interface HarnessAi {
   config: AiConfig;
   fetch: typeof fetch;
+  /** How long an import waits for its proposals (#1486). */
+  limitMs?: number;
 }
 
 export function services(
@@ -229,7 +231,13 @@ export function services(
       ...(now && { now: () => new Date(now()) }),
     }),
     firstWeek: createFirstWeekService({ pool }),
-    imports: createImportsService({ pool }),
+    imports: createImportsService({
+      pool,
+      ...(ai && {
+        gateway: createAiGateway({ pool, ...ai }),
+        limitMs: ai.limitMs,
+      }),
+    }),
     parts: createPartsService({ pool }),
     partMovements: createPartMovementsService(pool),
     serialSpareInspection: createSerialSpareInspectionService(pool),

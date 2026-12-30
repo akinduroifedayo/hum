@@ -406,7 +406,10 @@ const services = databaseUrl
       routes: createRoutesService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
       firstWeek: createFirstWeekService({ pool }),
-      imports: createImportsService({ pool }),
+      imports: createImportsService({
+        pool,
+        gateway: createAiGateway({ pool, config: aiConfig }),
+      }),
       parts: createPartsService({ pool }),
       partMovements: createPartMovementsService(pool),
       serialSpareInspection: createSerialSpareInspectionService(pool),

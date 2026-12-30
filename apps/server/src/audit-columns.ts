@@ -135,6 +135,18 @@ const reference = (name: string): Shown => ({
   show: (v, { names }) => recordName(v, names),
 });
 
+/** An import's id: `Import 3`, as the site counts them. */
+const importNumber = (name: string): Shown => ({
+  name,
+  names: true,
+  show: (v, { names }) => {
+    const batch = typeof v === "string" && names.get(v);
+    return batch
+      ? t("server.audit.importProposal.number", { number: batch.name })
+      : notAvailable();
+  },
+});
+
 /** A person's id: their name, the entry's actor as the entry names them. */
 const person = (name: string): Shown => ({
   name,
@@ -2198,6 +2210,25 @@ export const AUDIT_COLUMNS = perLanguage(
         to_meter_interval: count(t("server.pm.meter_interval")),
         evidence_count: count(t("server.audit.intervalProposal.evidence")),
         dismiss_reason: literal(t("server.pm.reason")),
+      },
+      import_proposal_decision: {
+        ...hidden(
+          "id",
+          "site_id",
+          "set_id",
+          "target",
+          "about",
+          "heading",
+          "proposed",
+          "used",
+          "decision",
+          "created_at",
+          "created_by",
+          "sync_seq",
+          "sync_txid",
+        ),
+        row_count: count(t("server.audit.importProposal.rows")),
+        batch_id: importNumber(t("server.audit.importProposal.import")),
       },
       pm_ai_field: hidden(
         "id",

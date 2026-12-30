@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 894 user triggers on 170 public tables through migration 0237. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 901 user triggers on 172 public tables through migration 0237. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -93,6 +93,8 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `home_starting_layout` | Record, `hum_a_home_starting_layout_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `hum_event` | `hum_event_seen`, `hum_event_to_readers`, `hum_webhook_subscribers` | Keep `rules_on` and `facts` as stored: working them out again would judge an old event by today's records. The package’s readers aren’t restored, and this install’s own come back only after settlement, so no loaded event waits for one. Mark old events dispatched without queuing deliveries. |
 | `import_matches` | Record | Keep each saved mapping and its version without applying it to a file. |
+| `import_proposal_set` | Append | Keep the proposals and their original author and stamp. Restore makes no AI request. |
+| `import_proposal_decision` | Append, `hum_import_proposal_decision_audit` | Keep each decision and its existing audit entry. Do not log it again. |
 | `import_batch_missing` | Append | Preserve the source ID and visibility recorded when a refresh found a record absent. |
 | `import_batch_refresh` | Append | Keep the earlier values and editing history alongside the batch and its `continues` links. Restore does not undo a refresh. |
 | `import_batch_kept` | Append | Preserve the original author, stamp, batch, site, record and reason. A later import can change the asset without changing this history. |

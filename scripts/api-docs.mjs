@@ -498,10 +498,18 @@ export async function buildReference({
 
   const tools = await mcpTools(allowed);
   const errorCodes = Object.fromEntries(
-    KEY_ERROR_CODES.map((code) => [
-      code,
-      keyError(code, { max: API_PAGE_MAX, retry_after: 12 }).message,
-    ]),
+    KEY_ERROR_CODES.map((code) => {
+      const message = keyError(code, {
+        max: API_PAGE_MAX,
+        retry_after: 12,
+      }).message;
+      return [
+        code,
+        code === "too_many_requests"
+          ? `retry_after in the body and the Retry-After header both give the seconds to wait. Example message: ${message}`
+          : message,
+      ];
+    }),
   );
   const paths = {};
   for (const [area, calls] of Object.entries(areas))

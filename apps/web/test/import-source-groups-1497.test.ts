@@ -764,6 +764,8 @@ describe("files that disagree if an old import is one system", () => {
     assert.equal(d, drafts[3]);
     // One answer that stopped working contradicts nothing.
     assert.deepEqual(ask("b.csv")[1]?.lost, { disagree: null });
+    // Nothing said yet leaves the same files, so a last answer keeps its Undo.
+    assert.equal(ask("c.csv"), drafts);
   });
 });
 

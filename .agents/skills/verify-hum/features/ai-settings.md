@@ -1,6 +1,6 @@
 # AI settings
 
-Site Admins can inspect the active provider and see which data each AI feature would send. The self-hosted fixture starts with AI off.
+Site Admins can inspect the active provider and see which data each AI feature would send. The self-hosted fixture starts with AI off. Import matching is off at every site until an Admin turns it on, also with AI on. Every other feature starts on.
 
 ## Sub-features
 
@@ -18,7 +18,12 @@ Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off j
 
 1. Verify `AI is off for this site`, the off state of `AI at this site`, and `Provider in use`. Open `Structured close-out`. Verify the disabled `Use AI for structured close-out` switch and the message `Sends nothing while AI is off at this site.`
 2. Return, open `Provider setup` on the same page and verify the Off mode is selected. Reopen the settings page and compare its mode against `GET /api/sites/:siteId/ai`. Capture both the scoped UI and the mode.
-3. To verify a feature change, first supply a configured, approved disposable provider through the installation’s supported setup. With the site enabled, change the Structured close-out switch, choose `Save feature setting`, reopen it, verify the flag in the same GET, then restore it.
+   With the site off, `Import matching` alone also says what it would send: `Sends nothing while AI is off at this site. When on, it sends column names Hum recognises …`. Its own page says the same.
+3. To verify a feature change, first supply a configured, approved disposable provider through the installation’s supported setup. With the site enabled, change the Structured close-out switch, choose `Save feature setting`, reopen it, verify the flag in the same GET, then restore it. Import matching starts off at every site, Hum Cloud included, and only its own switch turns it on. Turning site AI on, changing the provider or switching another feature leaves it off. Check that its row and page say `Off. Sends nothing. When on, it sends …` before you turn it on, and `Sends …` afterwards.
+
+## Mixed versions
+
+With a server from before import matching, check that Web and phone still show the original features to Admins and Managers. Admins see no import matching switch or disclosure. Save an original feature and reopen settings. With an older client on the new server, check the same list and confirm the save preserves any import matching choice. With both updated, verify import matching returns on both lists. Repeat for rule drafts. Check the ten original rows, eleven with import matching and twelve with both features. A client that knows only import matching must preserve the rule draft switch when saving another feature.
 
 ## Driving it on a phone
 
@@ -26,7 +31,7 @@ Preconditions: Ada signed in on the phone at the fixture's site, online.
 
 1. Open `Manage` → `AI settings`. Verify the status banner (`AI is off for this site` with `Every feature works with AI off. …` on the fresh fixture), the `AI at this site` switch, `Provider in use` with `Customer data is never used for model training.`, and the Provider group's foot `Provider setup is on the web. …`.
 2. With AI off on self-host, turn `AI at this site` on: the switch stays off and the screen says provider setup is on the web. After a provider is set up on the web, turn AI off on the phone and compare with `GET /api/sites/:siteId/ai`. Restore the provider on the web. On a Hum Cloud fixture with managed AI configured, also verify turning managed AI back on from the phone.
-3. Under `Features`, each switch is disabled while the site is off and shows what it sends, or why it sends nothing. With the site on, switch one, hear or see `<feature> turned off.`, then restore it.
+3. Under `Features`, each switch is disabled while the site is off. The line under the list says nothing is sent, and `Import matching` also says what it would send. With the site on, each switch shows what it sends, or why it sends nothing. With the site on, switch one, hear or see `<feature> turned off.`, then restore it.
 4. Under `Recording retention`, pick `Delete once the draft is confirmed` and Save. Then pick `For a set time`, type `0` and Save (`Enter whole days from 1 to 3650.` under the field), type `30` and Save (`Recording settings saved for <site>.`). Compare with the site's `media` in `GET /api/sites`. Change `Site language` through its picker and Save.
 5. Turn on airplane mode: the no-connection banner says `Connect to change AI settings. You can still read them here.` and every switch, choice and Save is disabled. Back online, the screen reads Hum again within about 5 seconds.
 6. `Provider in use` stacks the provider's full name and training disclosure under the label at every text size. At large text sizes, the switch sits below the full-width feature label and description, and nothing is clipped.

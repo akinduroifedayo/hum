@@ -44,6 +44,7 @@ export const aiCopy = {
       "web.ai-copy.aiCopy.useFeature.purchase_suggestions",
     ),
     nameplate_reading: t("web.ai-copy.aiCopy.useFeature.nameplate_reading"),
+    import_matching: t("web.ai-copy.aiCopy.useFeature.import_matching"),
     report_drafts: t("web.ai-copy.aiCopy.useFeature.report_drafts"),
     similar_fixes: t("web.ai-copy.aiCopy.useFeature.similar_fixes"),
     rule_drafts: t("web.ai-copy.aiCopy.useFeature.rule_drafts"),

@@ -44534,6 +44534,15 @@
       }
      },
      {
+      "name": "features",
+      "in": "query",
+      "required": false,
+      "description": "Additional features to include, separated by commas. Request `import_matching` for import matching. Hum ignores unknown names.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
       "name": "limit",
       "in": "query",
       "required": false,
@@ -44574,6 +44583,7 @@
                 "type": "string",
                 "enum": [
                  "ask_hum",
+                 "import_matching",
                  "nameplate_reading",
                  "pm_drafts",
                  "pm_interval_proposals",
@@ -46033,7 +46043,7 @@
     "x-hum-status": 401
    },
    "429": {
-    "description": "`too_many_requests`: Slow down. Try again in 12 seconds.",
+    "description": "`too_many_requests`: retry_after in the body and the Retry-After header both give the seconds to wait. Example message: Slow down. Try again in 12 seconds.",
     "content": {
      "application/json": {
       "schema": {
@@ -48520,6 +48530,9 @@
        "similar_fixes": {
         "type": "boolean"
        },
+       "import_matching": {
+        "type": "boolean"
+       },
        "rule_drafts": {
         "type": "boolean"
        }
@@ -48534,8 +48547,7 @@
        "purchase_suggestions",
        "nameplate_reading",
        "report_drafts",
-       "similar_fixes",
-       "rule_drafts"
+       "similar_fixes"
       ]
      },
      "saved": {
@@ -48618,6 +48630,13 @@
        "agents",
        "local_servers"
       ]
+     },
+     "import_disclosure": {
+      "description": "Names where import matching sends now and what it sends. A request for proposals carries the one the person saw, and Hum sends nothing if it no longer holds. Null while nothing would be sent.",
+      "type": [
+       "null",
+       "string"
+      ]
      }
     },
     "required": [
@@ -48629,7 +48648,8 @@
      "status",
      "features",
      "saved",
-     "catalog"
+     "catalog",
+     "import_disclosure"
     ]
    },
    "AiStatus": {
@@ -73080,7 +73100,7 @@
   },
   {
    "code": "too_many_requests",
-   "message": "Slow down. Try again in 12 seconds."
+   "message": "retry_after in the body and the Retry-After header both give the seconds to wait. Example message: Slow down. Try again in 12 seconds."
   },
   {
    "code": "person_only",

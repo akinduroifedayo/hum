@@ -4,6 +4,7 @@ import {
   type AiProviderRequest,
   type AiSettingsError,
   type AiSettingsView,
+  aiAcceptancePath,
   parseAiAcceptance,
   parseAiSettingsError,
   parseAiSettingsView,
@@ -70,7 +71,7 @@ export function aiAcceptanceApi(
   const call = apiCaller(baseUrl, parsePmDraftsError, options);
   return (siteId) =>
     call(
-      `/api/sites/${encodeURIComponent(siteId)}/ai-acceptance`,
+      `/api/sites/${encodeURIComponent(siteId)}${aiAcceptancePath}`,
       { method: "GET", secret: true, token },
       parseAiAcceptance,
     );

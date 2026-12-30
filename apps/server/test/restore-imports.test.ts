@@ -14,10 +14,13 @@ import {
 import { freshDatabase } from "@hum/db/testing";
 import { type ImportKind, parseImportReport } from "@hum/session";
 import type { PullResponse, PushResponse } from "@hum/sync";
+import { parseAuditPage } from "../../mobile/src/audit/types.ts";
+import { createAiService, parseAiConfig } from "../src/ai.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import { objectOf } from "./answers.ts";
+import { asked, csv, disclosureAt } from "./import-ai-harness.ts";
 import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import { exported, server } from "./restore-fixture.ts";
 import { importsAt, startImports } from "./restore-imports.ts";
@@ -653,6 +656,8 @@ test("a mixed import keeps what it recorded and what its undo hid across two res
     "import_batch_kept",
     "import_batch_refresh",
     "import_batch_missing",
+    "import_proposal_set",
+    "import_proposal_decision",
   ];
   const stored = async (h: Db) =>
     (
@@ -660,6 +665,27 @@ test("a mixed import keeps what it recorded and what its undo hid across two res
         `SELECT ${tables.map((name) => `(SELECT jsonb_agg(r ORDER BY r::text) FROM ${name} r) AS ${name}`).join()}`,
       )
     ).rows[0];
+  // What the AI proposed for the first import, and what became of it (#1486).
+  await withActor(source.app, admin, async ({ client }) => {
+    const { rows } = await client.query(
+      `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
+       VALUES (gen_random_uuid(), $1, '[]', repeat('a', 64), 'plant-model', 'Plant model server', repeat('b', 64)) RETURNING id`,
+      [site],
+    );
+    await client.query(
+      `INSERT INTO import_proposal_decision (site_id, set_id, batch_id, target, about, proposed, used, decision, row_count)
+       VALUES ($1, $2, $3, 'f1s1', 'kinds', '["location"]', '["location"]', 'accepted', 2)`,
+      [site, rows[0].id, first.id],
+    );
+  });
+  const decided = async (h: Db) =>
+    (
+      await h.app.query(
+        "SELECT * FROM audit_entry WHERE table_name = 'import_proposal_decision'",
+      )
+    ).rows;
+  const audited = await decided(source);
+  assert.equal(audited.length, 1);
 
   let h = source;
   let old = [first, live];
@@ -671,6 +697,7 @@ test("a mixed import keeps what it recorded and what its undo hid across two res
     const zip = await exported(h.app, admin, join(dir, `${round}.zip`));
     h = await load(t, zip, admin);
     assert.deepEqual(await stored(h), before);
+    assert.deepEqual(await decided(h), audited);
     const on = await importsAt(h.app, site, password);
     assert.deepEqual(await looks(on), view);
     for (const [i, batch] of old.entries()) {
@@ -853,6 +880,258 @@ test("an ordinary full restore keeps import documents and only allows Undo on th
   await on.undo(refresh.id);
   assert.deepEqual(await files(), [manual, { ...notes, archived: true }]);
   assert.deepEqual(await on.look(first.id), RESTORED);
+});
+
+test("restored answers audit only visible proposals and replay the current split without resending (#1486)", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "hum-kept-"));
+  const sent: string[] = [];
+  const ai = {
+    config: parseAiConfig(
+      {
+        local_servers: [
+          {
+            id: "plant-model",
+            label: "Plant model server",
+            base_url: "http://127.0.0.1:9",
+            check_path: "/check",
+            request_path: "/run",
+            no_training: true,
+          },
+        ],
+      },
+      { HUM_AI_SECRET_KEY: Buffer.alloc(32, 7).toString("base64") },
+    ),
+    fetch: (async (_url, init) => {
+      if (init?.method !== "POST") return new Response();
+      sent.push(String(init.body));
+      return Response.json({
+        proposals: ["location", "asset", "asset"].map((kind, at) => ({
+          target: `f${at + 1}s1`,
+          values: [kind],
+          reason: "Its headings fit.",
+        })),
+      });
+    }) as typeof fetch,
+  };
+  const switchOn = async (h: Db, person: string, at: string) => {
+    const settings = createAiService({ pool: h.app, ...ai });
+    const view = await settings.view(person, at);
+    assert.ok("version" in view, JSON.stringify(view));
+    const on = await settings.setProvider(person, at, true, {
+      version: view.version,
+      mode: "local",
+      profile_id: "plant-model",
+    });
+    assert.ok(!("error" in on), JSON.stringify(on));
+    await settings.setFeature(person, at, "import_matching", true);
+  };
+  const source = await database(t);
+  const { site, admin } = await startImports(source.app);
+  await switchOn(source, admin, site);
+  const disclosure = await disclosureAt(source.app, ai.config, admin, site);
+  const ask = async (
+    api: Awaited<ReturnType<typeof importsAt>>,
+    id: string,
+    about: Awaited<ReturnType<typeof asked>>[],
+  ) =>
+    objectOf(
+      await api.call(`/api/sites/${site}/imports/proposals`, {
+        id,
+        disclosure,
+        files: about,
+      }),
+    );
+  const from = await importsAt(
+    source.app,
+    site,
+    undefined,
+    undefined,
+    undefined,
+    ai,
+  );
+  const mixed = csv(
+    "mixed.csv",
+    "Group,Type,Name,Unit\r\nNorth,Location,Bay 7,\r\nSouth,Part,Coil seal,each\r\n",
+  );
+  const mixedFiles = [await asked(mixed)];
+  const whole = await ask(from, randomUUID(), mixedFiles);
+  assert.equal(whole.outcome, "proposals", JSON.stringify(whole));
+  const divided = randomUUID();
+  await withActor(source.app, admin, ({ client }) =>
+    client.query(
+      `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
+       SELECT $2, site_id, jsonb_set(jsonb_set(files, '{0,sheets,0,kinds,values}', '["location", "unknown"]'),
+           '{0,sheets,0,split}', $3::jsonb),
+         request_digest, profile_id, profile_label, sent_digest
+       FROM import_proposal_set WHERE id = $1`,
+      [
+        whole.id,
+        divided,
+        JSON.stringify({
+          column: "f1s1c1",
+          choices: [
+            { value: "location", kind: "location" },
+            { value: "unknown", kind: "unknown" },
+          ],
+        }),
+      ],
+    ),
+  );
+  // Two copies of one file, and a sheet with a proposal under a heading this Hum masks.
+  const mill = csv(
+    "mill.csv",
+    "Name,Zorbal tally,Unit\r\nBay 8,4,\r\nBay 9,6,\r\n",
+  );
+  const copies = [
+    { ...mixed, file_name: "north.csv" },
+    { ...mixed, file_name: "south.csv" },
+    mill,
+  ];
+  const copyFiles = await Promise.all(copies.map((copy) => asked(copy)));
+  const twice = await ask(from, randomUUID(), copyFiles);
+  assert.equal(twice.outcome, "proposals", JSON.stringify(twice));
+  const masked = randomUUID();
+  await withActor(source.app, admin, ({ client }) =>
+    client.query(
+      `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
+       SELECT $2, site_id, jsonb_set(files, '{2,sheets,0,columns,0}', $3::jsonb),
+         request_digest, profile_id, profile_label, sent_digest
+       FROM import_proposal_set WHERE id = $1`,
+      [
+        twice.id,
+        masked,
+        JSON.stringify({
+          id: "f3s1c2",
+          heading: "zorbal tally",
+          fields: {
+            values: ["part.quantity"],
+            reason: "It counts.",
+            formal: true,
+          },
+        }),
+      ],
+    ),
+  );
+  const asks = sent.length;
+  assert.equal(asks, 2);
+  const zip = await exported(source.app, admin, join(dir, "kept.zip"));
+  const h = await load(t, zip, admin);
+  const row = async (pool: Db["app"]) =>
+    (
+      await pool.query("SELECT * FROM import_proposal_set WHERE id = $1", [
+        divided,
+      ])
+    ).rows;
+  assert.deepEqual(await row(h.app), await row(source.app));
+  await switchOn(h, admin, site);
+  const back = await importsAt(h.app, site, password, undefined, undefined, ai);
+  const decisions = async () =>
+    parseAuditPage(await back.call(`/api/sites/${site}/audit`))
+      .entries.filter(({ action }) => action.startsWith("Import proposal"))
+      .map(({ action, fields: [kinds] }) => `${action}: ${kinds?.after}`)
+      .sort();
+
+  const split = {
+    column: 1,
+    choices: [
+      { value: "Location", kind: "location" },
+      { value: "Part", kind: "part" },
+    ],
+  };
+  const parted = await ask(back, divided, mixedFiles);
+  assert.deepEqual(parted, await ask(from, divided, mixedFiles));
+  const [shown] = parted.files as { sheets: { split: object }[] }[];
+  assert.deepEqual(shown?.sheets[0]?.split, {
+    group: "needs_a_look",
+    ...split,
+    blank: 0,
+    reason: "kind_words",
+  });
+  await back.send(
+    {
+      files: [
+        {
+          ...mixed,
+          sources: [
+            {
+              sheet: null,
+              header_row: 1,
+              split,
+              mappings: [
+                {
+                  kind: "location",
+                  columns: [null, null, "name", null],
+                  identify: null,
+                },
+                {
+                  kind: "part",
+                  columns: [null, null, "name", "stock_unit"],
+                  identify: null,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    { proposals: divided },
+  );
+  assert.deepEqual(await decisions(), [
+    "Import proposal accepted · Row split: File 1, sheet 1, column 2 · location: Locations · part: Parts",
+  ]);
+
+  const copied = await ask(back, masked, copyFiles);
+  assert.deepEqual(copied, await ask(from, masked, copyFiles));
+  const [, , shownMill] = copied.files as {
+    sheets: { columns: { proposal: unknown; manual: unknown }[] }[];
+  }[];
+  assert.deepEqual(
+    [
+      shownMill?.sheets[0]?.columns[1]?.proposal,
+      shownMill?.sheets[0]?.columns[1]?.manual,
+    ],
+    [null, "unreadable"],
+  );
+  const before = await decisions();
+  const recorded = async (files: object[]) => {
+    const { id } = await back.send({ files }, { proposals: masked });
+    const { rows } = await h.app.query(
+      `SELECT target, about, decision FROM import_proposal_decision
+       WHERE batch_id = $1 ORDER BY sync_seq`,
+      [id],
+    );
+    return rows.map((row) => [row.target, row.about, row.decision]);
+  };
+  const places = (upload: object, name: number) => ({
+    ...upload,
+    sources: [
+      {
+        sheet: null,
+        header_row: 1,
+        continues: null,
+        mappings: [
+          {
+            kind: "location",
+            columns: Array.from({ length: name ? 4 : 3 }, (_, at) =>
+              at === name ? "name" : null,
+            ),
+            identify: name,
+          },
+        ],
+      },
+    ],
+  });
+  // Nothing says which copy came in, so only the third file has an outcome.
+  assert.deepEqual(await recorded([places(copies[1] ?? {}, 2)]), [
+    ["f3s1", "kinds", "rejected"],
+  ]);
+  assert.deepEqual(await recorded([places(mill, 0)]), [
+    ["f1s1", "kinds", "rejected"],
+    ["f2s1", "kinds", "rejected"],
+    ["f3s1", "kinds", "edited"],
+  ]);
+  assert.equal((await decisions()).length, before.length + 4);
+  assert.equal(sent.length, asks);
 });
 
 for (const original of [false, true]) {

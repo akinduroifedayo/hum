@@ -1221,7 +1221,10 @@ describe("what the record shows", () => {
     const { person: manager } = await at.member("Count Manager", "Manager");
     const acceptance = async () =>
       (
-        await at.read(manager, `/api/sites/${at.site}/ai-acceptance`)
+        await at.read(
+          manager,
+          `/api/sites/${at.site}/ai-acceptance?features=rule_drafts`,
+        )
       ).features.find((f: { feature: string }) => f.feature === "rule_drafts");
     assert.deepEqual(await acceptance(), {
       feature: "rule_drafts",

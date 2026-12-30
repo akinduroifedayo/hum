@@ -6,7 +6,7 @@ import {
   MAX_DRAFT_RECORDING_BYTES,
 } from "./close-out-draft.ts";
 import { MAX_NAMEPLATE_PHOTO_CHARS } from "./nameplate.ts";
-import { bool, isObject, SessionViewError, str } from "./parse.ts";
+import { bool, isObject, SessionViewError, str, strOrNull } from "./parse.ts";
 
 export const aiFeatures = [
   "structured_close_out",
@@ -17,12 +17,25 @@ export const aiFeatures = [
   "week_drafts",
   "purchase_suggestions",
   "nameplate_reading",
+  "import_matching",
   "report_drafts",
   "similar_fixes",
   "rule_drafts",
 ] as const;
 
 export type AiFeature = (typeof aiFeatures)[number];
+
+// Older clients reject unknown acceptance rows. List additions here so
+// clients request only names they know and can read older settings without them.
+export const additionalAiFeatures = [
+  "import_matching",
+  "rule_drafts",
+] as const satisfies readonly AiFeature[];
+type AdditionalFeature = (typeof additionalAiFeatures)[number];
+export const isAdditionalAiFeature = (feature: AiFeature) =>
+  (additionalAiFeatures as readonly AiFeature[]).includes(feature);
+
+export const aiAcceptancePath = `/ai-acceptance?features=${additionalAiFeatures.join(",")}`;
 
 export interface AiSends {
   /** The payload field a feature may pass to the provider. */
@@ -213,6 +226,15 @@ export const AI_FEATURES: Record<
       },
     ],
   },
+  import_matching: {
+    label: t("session.ai.importMatching.label"),
+    sends: [
+      { field: "columns", label: t("session.ai.importMatching.recognised") },
+      { field: "kinds", label: t("session.ai.importMatching.kinds") },
+      { field: "fields", label: t("session.ai.importMatching.fields") },
+      { field: "systems", label: t("session.ai.importMatching.systems") },
+    ],
+  },
   report_drafts: {
     label: t("session.ai.reportDrafts.label"),
     sends: [
@@ -256,6 +278,17 @@ export const AI_FEATURES: Record<
     ],
   },
 }));
+
+/** Features that send nothing at a site until its Admin turns them on. */
+export const OPT_IN: ReadonlySet<AiFeature> = new Set(["import_matching"]);
+
+/**
+ * What a site's stored switch for `feature` means. An opt-in feature is on
+ * only when it is exactly `true`. Any other is on unless it is `false`.
+ */
+export function aiFeatureOn(feature: AiFeature, stored: unknown): boolean {
+  return OPT_IN.has(feature) ? stored === true : stored !== false;
+}
 
 export function isAiFeature(value: unknown): value is AiFeature {
   return (aiFeatures as readonly unknown[]).includes(value);
@@ -317,7 +350,8 @@ export interface AiSettingsView {
   mode: AiMode;
   resume_mode: Exclude<AiMode, "off"> | null;
   status: AiStatus;
-  features: Record<AiFeature, boolean>;
+  features: Record<Exclude<AiFeature, AdditionalFeature>, boolean> &
+    Partial<Record<AdditionalFeature, boolean>>;
   /** The site's saved destination and whether a key or token is stored. */
   saved: {
     mode: AiSetupMode;
@@ -330,6 +364,12 @@ export interface AiSettingsView {
     agents: AiProfileView[];
     local_servers: AiProfileView[];
   };
+  /**
+   * Names where import matching sends now and what it sends. A request for
+   * proposals carries the one the person saw, and Hum sends nothing if it no
+   * longer holds. Null while nothing would be sent.
+   */
+  import_disclosure: string | null;
 }
 
 export type AiField = "mode" | "profile_id" | "secret";
@@ -463,8 +503,10 @@ export function parseAiSettingsView(body: unknown): AiSettingsView {
     resume_mode,
     status: status(body.status),
     features: Object.fromEntries(
-      aiFeatures.map((f) => [f, bool(features[f], `features.${f}`)]),
-    ) as Record<AiFeature, boolean>,
+      aiFeatures
+        .filter((f) => !isAdditionalAiFeature(f) || Object.hasOwn(features, f))
+        .map((f) => [f, bool(features[f], `features.${f}`)]),
+    ) as AiSettingsView["features"],
     saved: savedView,
     catalog: {
       managed:
@@ -473,6 +515,11 @@ export function parseAiSettingsView(body: unknown): AiSettingsView {
       agents: profiles(catalog.agents, "agents"),
       local_servers: profiles(catalog.local_servers, "local_servers"),
     },
+    // A phone can meet a Hum from before it, and asks for no proposals.
+    import_disclosure: strOrNull(
+      body.import_disclosure ?? null,
+      "import_disclosure",
+    ),
   };
 }
 

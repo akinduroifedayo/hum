@@ -2,11 +2,14 @@ import { createHash } from "node:crypto";
 import {
   IMPORT_HEADER_ROWS,
   type ImportError,
+  type ImportMapping,
   type ImportOutcome,
   type ImportSource,
   type ImportSourceInfo,
   type ImportSourcesNeeded,
+  type ImportSplit,
   type ImportSupply,
+  type ImportTable,
   importKinds,
   importTable,
   MAX_IMPORT_BYTES,
@@ -38,7 +41,7 @@ export function excelText(value: XlsxSheet["rows"][number][number]): string {
   return value ?? "";
 }
 
-async function readFile(
+export async function readUpload(
   body: unknown,
   remaining: number,
   legacy = false,
@@ -120,7 +123,7 @@ function sheetSource(file: string, sheet: XlsxSheet): ImportSource {
 }
 
 export async function readSources(body: unknown) {
-  const read = await readFile(body, MAX_IMPORT_BYTES);
+  const read = await readUpload(body, MAX_IMPORT_BYTES);
   return "error" in read ? read : { sources: read.sources };
 }
 
@@ -138,6 +141,15 @@ const SELECTION_KEYS = [
   "id_context",
   "people",
 ];
+/** A sheet the person is importing, by its place in the request's files. */
+export interface ChosenSheet extends ImportTable {
+  upload: number;
+  position: number;
+  mappings: ImportMapping[];
+  split: ImportSplit | null;
+  /** The rows of each kind after the split. Null when every kind reads every row. */
+  groups: ReturnType<typeof splitRows>;
+}
 
 export interface ReadSet {
   files: PlanSource[];
@@ -147,6 +159,9 @@ export interface ReadSet {
   file_name: string;
   /** The photos and documents supplied beside the files. */
   supply?: ImportSupply;
+  chosen: ChosenSheet[];
+  /** The sheets of those files left out, as read. Only for an import that names its proposals. */
+  unchosen: { upload: number; position: number; source: ImportSource }[];
 }
 
 export async function readRequest(
@@ -158,7 +173,12 @@ export async function readRequest(
   const keys = legacy
     ? ["file", "file_name", "mapping"]
     : ["files", "attachments"];
-  if (run) keys.push("id", "digest", ...(legacy ? [] : ["save"]));
+  if (run)
+    keys.push(
+      "id",
+      "digest",
+      ...(legacy ? [] : ["save", "proposals", "proposal_files"]),
+    );
   if (Object.keys(body).some((k) => !keys.includes(k))) return bad;
   const uploads = legacy ? [body] : body.files;
   if (!Array.isArray(uploads) || !uploads.length) return bad;
@@ -168,12 +188,14 @@ export async function readRequest(
   const omitted: ImportOutcome[] = [];
   const sources: ImportSourceInfo[] = [];
   const hashes: string[] = [];
+  const chosen: ChosenSheet[] = [];
+  const unchosen: ReadSet["unchosen"] = [];
   const names = new Set<string>();
   let remaining = MAX_IMPORT_BYTES,
     rows = 0,
     file_name = "";
   for (const upload of uploads) {
-    const read = await readFile(upload, remaining, legacy);
+    const read = await readUpload(upload, remaining, legacy);
     if ("error" in read) {
       if (legacy && read.error === "file") {
         const { source, ...error } = read;
@@ -284,6 +306,7 @@ export async function readRequest(
         ...from,
         ...(confirmed_id_column === undefined ? {} : { confirmed_id_column }),
       };
+      const mappings: ImportMapping[] = [];
       const kinds = new Set();
       for (const raw of choice.mappings) {
         const mapping = readImportMapping(raw, table.headers.length);
@@ -304,6 +327,7 @@ export async function readRequest(
         )
           return bad;
         kinds.add(mapping.kind);
+        mappings.push(mapping);
         const selected = groups ? groups.get(mapping.kind) : table.rows;
         if (
           !selected ||
@@ -341,6 +365,14 @@ export async function readRequest(
       if (placements && !kinds.has("asset")) return bad;
       if (bins && !kinds.has("part")) return bad;
       if (people && !kinds.has("person")) return bad;
+      chosen.push({
+        upload: hashes.length - 1,
+        position: read.sources.indexOf(source),
+        ...table,
+        mappings,
+        split: split ?? null,
+        groups: groups ?? null,
+      });
       if (groups && split) {
         for (const kind of groups.keys())
           if (kind !== "left_out" && !kinds.has(kind)) return bad;
@@ -359,6 +391,12 @@ export async function readRequest(
         }
       }
     }
+    if (body.proposals !== undefined) {
+      const upload = hashes.length - 1;
+      for (const [position, source] of read.sources.entries())
+        if (!chosen.some((c) => c.upload === upload && c.position === position))
+          unchosen.push({ upload, position, source });
+    }
   }
   return {
     files,
@@ -366,6 +404,8 @@ export async function readRequest(
     hashes,
     file_name,
     ...(supply && { supply }),
+    chosen,
+    unchosen,
     sources: legacy ? null : sources,
   };
 }
