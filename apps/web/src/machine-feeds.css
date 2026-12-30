@@ -3,6 +3,9 @@
   max-width: calc(930px + 2 * var(--space-2xl));
   container-type: inline-size;
 }
+.sites-body > .mf-page:first-child {
+  padding-block-start: var(--space-lg);
+}
 .mf-page h1:focus,
 .mf-page h2:focus {
   outline: none;
@@ -22,7 +25,7 @@
 }
 .mf-table small,
 .mf-facts small,
-.mf-meaning small,
+small.mf-meaning,
 .dlog-outcome-text > small {
   display: block;
   font-size: 13px;
@@ -35,6 +38,7 @@
 }
 .mf-feed {
   gap: var(--space-md);
+  padding-block-start: var(--space-lg);
 }
 .mf-feed-top {
   display: flex;
@@ -75,9 +79,35 @@
   gap: var(--space-sm) var(--space-md);
 }
 .mf-table {
-  width: 100%;
   font-size: 14px;
   line-height: 20px;
+}
+.mf-table :is(th, td):first-child {
+  padding-inline-start: var(--space-lg);
+}
+.mf-table :is(th, td):last-child {
+  padding-inline-end: var(--space-lg);
+}
+.mf-test-body .mf-table :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+.mf-signal-table :is(th:nth-child(1), th:nth-child(2)) {
+  width: 20%;
+}
+.mf-signal-table th:nth-child(3) {
+  width: 25%;
+}
+.mf-signal-table th:nth-child(4) {
+  width: 90px;
+}
+.mf-signal-table th:nth-child(6) {
+  width: 64px;
+}
+.mf-event-table :is(th:nth-child(1), th:nth-child(2)) {
+  width: 118px;
+}
+.mf-event-table th:nth-child(4) {
+  width: 14%;
 }
 .mf-table :is(th, td) {
   text-align: start;
@@ -88,7 +118,6 @@
   overflow-wrap: anywhere;
 }
 .mf-table .mf-more {
-  width: 1%;
   text-align: end;
 }
 .mf-event-table td:nth-child(-n + 2) {
@@ -139,9 +168,13 @@
 .mf-codes > legend {
   padding-block-end: 6px;
 }
-.mf-meaning {
-  align-items: flex-start;
-  padding-block: 6px;
+:is(.mf-pair, .mf-code) > *,
+:is(.mf-pair, .mf-code) .hum-input {
+  box-sizing: border-box;
+  min-width: 0;
+}
+:is(.mf-pair, .mf-code) .hum-input {
+  width: 100%;
 }
 .mf-pair {
   display: grid;
@@ -168,8 +201,9 @@
   gap: var(--space-md);
 }
 .mf-event {
+  field-sizing: fixed;
   height: auto;
-  min-height: 176px;
+  min-height: 184px;
   padding-block: var(--space-sm);
   font-size: 13px;
   line-height: 20px;
@@ -219,6 +253,47 @@
 .mf-test-body {
   container-type: inline-size;
 }
+.form-panel > .mf-table {
+  width: calc(100% + 2 * var(--space-lg));
+  margin: calc(-1 * var(--space-lg)) calc(-1 * var(--space-lg)) 0;
+  border-block-start: 0;
+}
+.form-panel > .mf-table:last-child {
+  margin-block-end: calc(-1 * var(--space-lg));
+}
+.form-panel > .mf-table:last-child tbody tr:last-child td {
+  border-block-end: 0;
+}
+.asset-page .mf-asset > .mf-table {
+  width: calc(100% + 2 * var(--record-pad));
+  margin: -12px calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+  border-block-start: 0;
+}
+.asset-page .mf-asset > .mf-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+/* Between the two, the columns give their room to the words that would break. */
+@container (max-width: 780px) {
+  .mf-signal-table th:nth-child(1) {
+    width: 18%;
+  }
+  .mf-signal-table th:nth-child(3) {
+    width: 20%;
+  }
+  .mf-signal-table th:nth-child(4) {
+    width: 72px;
+  }
+  .mf-event-table :is(th:nth-child(1), th:nth-child(2)) {
+    width: 92px;
+  }
+  .mf-event-table th:nth-child(3) {
+    width: 18%;
+  }
+  .mf-event-table th:nth-child(6) {
+    width: 124px;
+  }
+}
 
 /* A narrow panel stacks each row under its first cell, with each value's own name. */
 @container (max-width: 640px) {
@@ -242,8 +317,13 @@
   .mf-table tbody tr + tr {
     border-block-start: 1px solid var(--border-hairline);
   }
-  .mf-table tbody td {
+  .form-panel > .mf-table tbody tr {
+    padding-inline: var(--space-lg);
+  }
+  .mf-table tbody td,
+  .mf-table tbody td:is(:first-child, :last-child) {
     width: auto;
+    height: auto;
     padding: 0;
     border: 0;
   }
@@ -259,10 +339,10 @@
   .mf-table .mf-more {
     position: absolute;
     inset-block-start: var(--space-sm);
-    inset-inline-end: 0;
+    inset-inline-end: var(--space-lg);
     width: auto;
   }
-  .mf-signal-table .mf-lead {
+  .mf-signal-table tbody td.mf-lead {
     padding-inline-end: 48px;
   }
 }
@@ -270,8 +350,5 @@
   .mf-open,
   .mf-facts .at-link {
     min-height: 44px;
-  }
-  .mf-meaning {
-    padding-block: 12px;
   }
 }

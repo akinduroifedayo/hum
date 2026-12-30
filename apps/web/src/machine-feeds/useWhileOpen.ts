@@ -11,7 +11,7 @@ export function useWhileOpen(
   ready: boolean,
 ): () => void {
   const [asked, setAsked] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `asked` is a person asking to read again.
+  // `asked` is a person asking to read again.
   useEffect(() => {
     if (!ready) return;
     const request = new AbortController();

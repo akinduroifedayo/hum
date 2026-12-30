@@ -164,7 +164,7 @@ export function eventTitle(event: MachineEventView): string {
 export const readAs = ({ asset, read_with, reading }: MachineEventView) =>
   asset && read_with && reading
     ? t("web.machineFeeds.reading", {
-        what: asset.code,
+        what: asset.name,
         value: signalTitle(read_with),
       })
     : t("web.machineFeeds.nothing");
@@ -176,7 +176,7 @@ export function testReadAs(test: MachineTestView, timeZone: string): string {
     return t("web.machineFeeds.nothing");
   const value = readingValue(reading);
   return t("web.machineFeeds.readingAt", {
-    machine: read_with.asset_code,
+    machine: read_with.asset_name,
     reading:
       reading.kind === "state"
         ? value
@@ -294,7 +294,7 @@ export function turnOnWords(feed: MachineFeedView, site: string) {
     /** What is about to change, one line for each signal. */
     lines: waitingSignals(feed).map(
       (signal) =>
-        `${signal.name}: ${signal.asset_code}, ${meaningText(signal.meaning)}, ${[mappingLine(signal), signal.unit].filter(Boolean).join(", ")}`,
+        `${signal.name}: ${signal.asset_name}, ${meaningText(signal.meaning)}, ${[mappingLine(signal), signal.unit].filter(Boolean).join(", ")}`,
     ),
     keep: changes
       ? t("web.machineFeeds.on.keepAsIs")

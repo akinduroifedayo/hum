@@ -12763,7 +12763,7 @@ export const web = {
   },
   "web.machineFeeds.keys": { one: "key {keys}", other: "keys {keys}" },
   "web.machineFeeds.sender.no_key":
-    "{name} has no key, so nothing it sends arrives. Issue one on its page in People.",
+    "{name} has no key, so nothing it sends arrives. Issue one in Agents and integrations.",
   "web.machineFeeds.sender.no_access":
     "{name} has no role at this site, so nothing it sends arrives.",
   "web.machineFeeds.sender.read_only":

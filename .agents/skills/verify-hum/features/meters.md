@@ -8,7 +8,7 @@ Add or edit a meter, record one or several readings, confirm a flagged reading, 
 
 ## How to get to it (user POV)
 
-Web: open an asset, then its `Meters` tab. Select a meter to open its page. iPhone and Pixel: open the asset and use its meters section.
+Web: open an asset, then its `Meters` tab. Select a meter to open its page. iPhone and Pixel: open the asset and use its meters section. On the web, `Machine signals` under the meters comes from [Machine feeds](machine-feeds.md).
 
 ## Driving it with the browser and native controls
 

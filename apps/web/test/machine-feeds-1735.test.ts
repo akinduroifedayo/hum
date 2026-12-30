@@ -40,8 +40,8 @@ const temperature: MachineSignalView = {
   id: "s1",
   name: "m304.temp",
   asset_id: "a1",
-  asset_code: "M-304",
-  asset_name: "Drive Motor",
+  asset_code: "AST-0001",
+  asset_name: "Drive Motor M-304",
   meaning: "condition",
   measures: "Bearing temperature",
   unit: "°C",
@@ -55,8 +55,8 @@ const running: MachineSignalView = {
   id: "s2",
   name: "cp04.run",
   asset_id: "a2",
-  asset_code: "CP-04",
-  asset_name: "Case Packer",
+  asset_code: "AST-0002",
+  asset_name: "Case Packer CP-04",
   meaning: "state",
   measures: null,
   unit: null,
@@ -90,7 +90,7 @@ const event: MachineEventView = {
   result: "accepted",
   reason: null,
   read_with: { ...temperature, number: 1, created_at: "2026-12-03T13:00:00Z" },
-  asset: { id: "a1", code: "M-304", name: "Drive Motor" },
+  asset: { id: "a1", code: "AST-0001", name: "Drive Motor M-304" },
   reading: { kind: "number", value: 71.5, unit: "°C" },
   times_sent: 2,
   conflicts: 0,
@@ -119,7 +119,7 @@ describe("machine feeds, in words", () => {
 
   it("names an event by what Hum read, and by what came when it read nothing", () => {
     assert.equal(eventTitle(event), "Bearing temperature, 71.5 °C");
-    assert.equal(readAs(event), "M-304, Bearing temperature");
+    assert.equal(readAs(event), "Drive Motor M-304, Bearing temperature");
     assert.equal(sentInFull(event.sent), "71.5 °C, good");
     const wrong: MachineEventView = {
       ...event,
@@ -144,7 +144,7 @@ describe("machine feeds, in words", () => {
     };
     assert.equal(
       testReadAs(test, zone),
-      "M-304, Bearing temperature, 71.5 °C at 08:05",
+      "Drive Motor M-304, Bearing temperature, 71.5 °C at 08:05",
     );
     assert.equal(
       testReadAs(
@@ -155,7 +155,7 @@ describe("machine feeds, in words", () => {
         },
         zone,
       ),
-      "CP-04, Running at 08:05",
+      "Case Packer CP-04, Running at 08:05",
     );
     assert.equal(testReadAs({ ...test, reading: null }, zone), "–");
   });
@@ -195,7 +195,7 @@ describe("machine feeds, in words", () => {
       ["s1"],
     );
     assert.deepEqual(turnOnWords(changed, "Dallas Plant 02").lines, [
-      "m304.temp: M-304, Condition, Bearing temperature, °C",
+      "m304.temp: Drive Motor M-304, Condition, Bearing temperature, °C",
     ]);
     assert.deepEqual(seenSignals(changed), {
       signals: [
@@ -289,6 +289,19 @@ describe("the machine feeds desk", () => {
   }
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   const ok = <T>(value: T): Answer<T> => ({ ok: true, value });
+
+  it("reads again by itself, and a failed quiet read keeps what it shows", async () => {
+    const { desk } = open(async () => ok([feed]));
+    desk.start();
+    await settle();
+    await desk.load({ list: async () => ok([{ ...feed, name: "Line 4" }]) });
+    assert.equal(desk.get().feeds[0]?.name, "Line 4");
+    await desk.load({
+      list: async () => ({ ok: false, error: { error: "no_connection" } }),
+    });
+    assert.equal(desk.get().load, "ready");
+    assert.equal(desk.get().feeds[0]?.name, "Line 4");
+  });
 
   it("shows the feed a change answered with, not a list read before it", async () => {
     const answers: ((a: Answer<MachineFeedView[]>) => void)[] = [];

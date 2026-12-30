@@ -18,6 +18,7 @@ describe("leaving a settings page with unsaved edits (#669)", () => {
       "hold-reasons",
       "import",
       "labour",
+      "machine-feeds",
       "mail-service",
       "notification-defaults",
       "notification-settings",
@@ -26,7 +27,6 @@ describe("leaving a settings page with unsaved edits (#669)", () => {
       "purchase-approval-settings",
       "reports",
       "webhooks",
-      "machine-feeds",
     ]);
   });
 

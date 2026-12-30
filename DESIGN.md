@@ -6165,6 +6165,43 @@ The foot has `Cancel` and a filled `Save webhook`. A missing part is named under
 
 **Design lead’s calls:** a webhook has a name. A service account can be made in the same sheet. A second new secret waits until the first 24 hours are over. A test event counts for nothing. A try that is waiting when a webhook is paused becomes `Skipped`, and when it is switched off, `Failed`.
 
+### Machine feeds (#1735)
+
+A machine feed is what one integration sends from machines at a site. This section covers setting one up, testing it, turning it on, what arrived, and where an asset shows it. Layout approved by Ife on #1735. Terms: GLOSSARY *Machine feed*, *Machine signal*, *Machine event*. No new tokens: it uses the settings page, the `440px` side sheet, the dialogs, the ledger from *Webhooks (#1459)* and the integration badge from *Integrations (#1462)*. All names and numbers are invented.
+
+**Where it is.** `Settings › Machine feeds`, after `Webhooks`, on the web, for the site’s Admins. Everyone else doesn’t see it. Phones have no entry.
+
+**The page** lists the site’s feeds as webhook rows: the name, its state, then `Sends as Meter Bridge · 5 signals on 3 machines`. A row opens the feed. `Add feed` asks for a `Name` and which integration it `Sends as`. Each feed is turned on by itself.
+
+**One feed** is three panels, up to `930px` wide.
+
+- **Head.** The name at `24/32` bold, one state line, `Sends as` with the badge, name and last four characters of its keys, and the address it sends to with `Copy address`. `Test an event` is outlined beside a filled `Turn on…`. A feed that is on has an outlined `Turn off…` in its place. `More` holds `Rename…` and `Remove…`.
+- **`Signals N`** with `Add signal`: `Name it sends` in JetBrains Mono, `Machine`, `Meaning` over a quiet line, `Unit`, `Last good reading`. The quiet line is a state’s values, a fault’s first code, what a condition measures, or `Doesn’t change its meter` for hours and cycles. A signal with no unit says `No unit`, and one with no reading says `None yet`.
+- **`Events`**, live and newest first, with `All`, `Accepted`, `Held` and `Rejected`: `Happened`, `Reached Hum`, `Signal`, `Received`, `Read as`, `Result`. It reads again every 10 seconds while the tab is in front. `Show older` stops that.
+
+| State | The line under the name |
+|---|---|
+| Testing | `Testing · nothing it sends is saved to a machine` |
+| On | `On since Wed 2 Dec, 09:14, turned on by Ada Admin` |
+| On, with a changed or new signal | Under it in amber: `1 signal changed. Hum saves nothing for it until you turn the change on.` The filled button is `Turn on changes…`, and the row says `Changed, not turned on` |
+| Off | `Off since …, turned off by Ada Admin · nothing it sends is saved` |
+| After a restore | `Off since the restore`, with a filled `Turn on…` |
+| The integration can’t send | In amber, why: it has no live key, no role here, or is read-only |
+
+**A signal** is a side sheet: `Name it sends`, `Machine`, then `What it means` as five radios, each with a quiet line: `State`, `Fault`, `Hours`, `Cycles`, `Condition`. A state asks for the values sent when running and when stopped, and either can wait. A fault asks for codes and what each means. A condition asks what it measures. Hours, cycles and conditions ask for a `Unit`: `An event in another unit is rejected. Hum doesn’t convert it.` The name can’t change later. On a feed that is on, the footer says that Hum saves nothing for the signal until the change is turned on.
+
+**Testing** is a `720px` dialog: the event as text, `Start from` a signal, the test address, and what Hum made of each test, newest first: `Received`, `Hum reads it as`, `Would be accepted`, `Would be held` or `Would be rejected`, and why. `Tests are kept apart for 7 days. They never reach a machine, meter, PM, report, notification or export.`
+
+**Turning on** asks `Turn on Line 3 gateway at Dallas Plant 02?` and says how many signals and machines it covers, that earlier tests stay out, and `It can’t record a stop, change a meter or PM, or raise work.` Turning a change on lists each changed signal as it will be read.
+
+**One event** is a side sheet of facts: the result and why, `Happened` and `Reached Hum` with their seconds, the machine, the signal, what was received, `Version 1, 2 Dec` of the signal’s setup, the event’s ID, and how often it was sent.
+
+**Results.** `Accepted` is green with the check. `Held` and `Rejected` are amber with the alert icon. Each is always a word, with its reason under it.
+
+**On the asset.** Its `Meters` tab ends with `Machine signals`, on the web, for everyone who can read the asset: `Signal`, `Last good reading`, `Happened`, `From`. It shows only accepted readings. With none the section isn’t there. Held and rejected events stay with the site’s Admins.
+
+**Narrow and offline.** Under `640px` a table’s rows stack under the signal, each value after its column’s name. Offline, what was read stays, changes are off, and a note says so.
+
 ### Automation rules (#412)
 
 A rule fills gaps and tells people, by itself, at one site. This section covers the list, the page where a rule is built, the preview, what a rule leaves on a record, and phones. Rules: *Automation rules* 1 to 11, *Event rules*, AI rules 1, 6, 8, 11 and 16, and Import, export and restore rule 31. Terms: GLOSSARY *Automation rule*.

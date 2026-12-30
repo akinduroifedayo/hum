@@ -15,7 +15,8 @@ export interface MachineFeedsDesk {
   start(): void;
   /** Leaving, signing out, or another site: everything is dropped, and so is every answer still on its way. */
   stop(): void;
-  load(): Promise<void>;
+  /** `from` is how to ask: a page reading by itself asks quietly. */
+  load(from?: Pick<MachineFeedsApi, "list">): Promise<void>;
   /**
    * Sends one change and shows the feed Hum answers with. Null means saved.
    * One made on an older look also reads the feeds again.
@@ -60,13 +61,15 @@ export function createMachineFeedsDesk({
     }
   };
 
-  async function load() {
+  async function load(
+    from: Pick<MachineFeedsApi, "list"> = api,
+  ): Promise<void> {
     const mine = visit;
     const seen = changes;
     if (state.load === "failed") set({ load: "loading" });
-    const answer = await api.list();
+    const answer = await from.list();
     if (mine !== visit) return;
-    if (seen !== changes) return load();
+    if (seen !== changes) return load(from);
     if (answer.ok) return set({ load: "ready", feeds: answer.value });
     heard(answer.error);
     if (state.load === "loading") set({ load: "failed" });

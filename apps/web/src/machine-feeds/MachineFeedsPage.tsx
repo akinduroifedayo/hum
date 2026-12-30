@@ -10,7 +10,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -60,6 +59,7 @@ import { statesCopy } from "../states-copy.ts";
 import { EventsPanel } from "./EventsPanel.tsx";
 import { type Machine, SignalSheet } from "./SignalSheet.tsx";
 import { TestDialog } from "./TestDialog.tsx";
+import { useWhileOpen } from "./useWhileOpen.ts";
 
 /** What is open over the page. A feed or a signal is held by id, so it always shows as last read. */
 type Over =
@@ -119,6 +119,9 @@ export function MachineFeedsPage({
   useEffect(() => {
     if (online && desk.get().load === "failed") void desk.load();
   }, [online, desk]);
+  // Last good readings move while a feed is open. A sheet keeps what it opened on.
+  const refresh = useCallback(() => desk.load(quiet), [desk, quiet]);
+  useWhileOpen(refresh, online && openId !== null && over === null && !busy);
   // After a dialog has closed and given focus back, or a feed opened or closed.
   useEffect(() => {
     if (land === null) return;
@@ -800,7 +803,10 @@ function SignalsPanel({
                   <SignalState feed={feed} signal={signal} />
                 </td>
                 <td data-label={t("web.machineFeeds.signal.machine")}>
-                  {signal.asset_name} {signal.asset_code}
+                  {signal.asset_name}
+                  <small className="mf-quiet webhook-mono">
+                    {signal.asset_code}
+                  </small>
                 </td>
                 <td data-label={t("web.machineFeeds.signal.meaningColumn")}>
                   {meaningText(signal.meaning)}

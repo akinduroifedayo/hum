@@ -6,7 +6,7 @@ import {
   machineMeanings,
 } from "@hum/session";
 import { useEffect, useId, useRef, useState } from "react";
-import { RadioChoice, RadioGroup } from "@/radio.tsx";
+import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
 import { Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { SheetNote } from "../auth/Field.tsx";
@@ -255,12 +255,12 @@ export function SignalSheet({
             }
           >
             {machineMeanings.map((one) => (
-              <RadioChoice key={one} className="mf-meaning" value={one}>
-                <span>
-                  {meaningText(one)}
-                  <small className="mf-quiet">{meaningHelp(one)}</small>
-                </span>
-              </RadioChoice>
+              <Radio key={one} value={one}>
+                {meaningText(one)}
+                <small className="mf-quiet mf-meaning">
+                  {meaningHelp(one)}
+                </small>
+              </Radio>
             ))}
           </RadioGroup>
           {problems.meaning ? (
@@ -358,7 +358,7 @@ export function SignalSheet({
             })}
             <button
               type="button"
-              className="hum-btn hum-btn--ghost mf-code-add"
+              className="hum-btn hum-btn--secondary"
               onClick={() =>
                 type({
                   codes: [

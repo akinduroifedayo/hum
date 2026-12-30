@@ -237,6 +237,12 @@ const SETTLED: Record<string, Record<string, string>> = {
       off_since: "x.at",
     }),
   },
+  // A feed that was on waits for an Admin to turn it on here.
+  machine_feed: when("r.state = 'on'", {
+    state: "'restored'",
+    state_since: "x.at",
+    state_by: "NULL",
+  }),
   // Nothing old is sent. A run that says it called a webhook is listed while
   // no try is written down, so that Hum corrects what the run says.
   webhook_delivery: {

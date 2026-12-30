@@ -95,7 +95,7 @@ export function EventSheet({
                   className="at-link"
                   onClick={() => onMachine(asset.id)}
                 >
-                  {asset.name} {asset.code}
+                  {asset.name}
                 </button>,
               )
             : null}
