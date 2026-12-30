@@ -11515,6 +11515,8 @@ export const web = {
   "web.import.ai.mark": "AI",
   "web.import.ai.sentTo":
     "This starts when you choose files. Hum shows what the AI proposes, and nothing counts until you confirm it.",
+  "web.import.ai.askSends":
+    "The import report can ask for a summary automatically. For that summary, and when you use Ask Hum, {provider} gets only the kind of question and Hum’s fixed category names. It doesn’t get your words or anything from your files.",
   "web.import.ai.settings": "AI settings",
   "web.import.ai.again": "Try again",
   "web.import.ai.waiting":
@@ -11596,6 +11598,117 @@ export const web = {
   "web.import.ai.saidHolds": "{file} is read as {kinds}.",
   "web.import.ai.saidRejected": "Proposal for {column} rejected.",
   "web.import.ai.saidUndone": "Undone.",
+  "web.import.ai.saidValues": "The values in {column} are matched.",
+  "web.import.ai.saidRule": "Name contains “{words}” means {type}.",
+  "web.import.ai.saidParents": {
+    one: "{n} asset goes under another.",
+    other: "{n} assets go under another.",
+  },
+  "web.import.ai.parentsProposal": "the hierarchy",
+  "web.import.ai.ruleSource":
+    "The AI saw no asset names, only equipment words from Hum’s own list. Hum checks every name in the file itself.",
+  "web.import.assets.title": "Asset types and hierarchy",
+  "web.import.assets.types": "Asset types",
+  "web.import.assets.type": "Asset type",
+  "web.import.assets.asset": "Asset",
+  "web.import.assets.assets": "Assets",
+  "web.import.assets.rule": "Name contains “{words}” means {type}",
+  "web.import.assets.words": "Words in the name",
+  "web.import.assets.ruleFor": "Asset type for “{words}”",
+  "web.import.assets.chooseType": "Choose a type",
+  "web.import.assets.addRule": "Add a rule",
+  "web.import.assets.removeRule": "Remove the rule for “{words}”",
+  "web.import.assets.noType": "No type",
+  "web.import.assets.showAll": "Show all {n}",
+  "web.import.assets.shownOf":
+    "The first {shown} of {n} are listed. A rule reaches them all.",
+  "web.import.assets.noRule": {
+    one: "{n} asset has no rule",
+    other: "{n} assets have no rule",
+  },
+  "web.import.assets.typed": {
+    one: "{file}: {n} asset has no type yet. It can come in without one.",
+    other: "{file}: {n} assets have no type yet. They can come in without one.",
+  },
+  "web.import.assets.allTyped": "{file}: every asset has its type decided.",
+  "web.import.assets.onlyNew":
+    "Only new assets get a type or a place under another. Each new asset also gets its type’s default PMs, switched off.",
+  "web.import.assets.editTypes": "Set asset types",
+  "web.import.assets.clash": {
+    one: "{n} asset fits two types",
+    other: "{n} assets fit two types",
+  },
+  "web.import.assets.clashOf": {
+    one: "{n} asset fits both {first} and {second}",
+    other: "{n} assets fit both {first} and {second}",
+  },
+  "web.import.assets.clashBody": "Choose one type for each.",
+  "web.import.assets.typesFailed":
+    "The asset types didn’t load, so you can’t choose another now.",
+  "web.import.assets.problem.words": "Give each rule words to look for.",
+  "web.import.assets.problem.type": "Choose a type for each rule.",
+  "web.import.assets.problem.twice": "Two rules look for the same words.",
+  "web.import.assets.confirmTypes": "Confirm asset types",
+  "web.import.assets.parents": {
+    one: "{n} asset looks like it sits under another",
+    other: "{n} assets look like they sit under another",
+  },
+  "web.import.assets.under": "Under",
+  "web.import.assets.underFor": "What {asset} is under",
+  "web.import.assets.noParent": "No parent",
+  "web.import.assets.placed": {
+    one: "{file}: {n} asset goes under another.",
+    other: "{file}: {n} assets go under another.",
+  },
+  "web.import.assets.seeParents": "See the hierarchy",
+  "web.import.assets.clearParents": "Clear the hierarchy",
+  "web.import.assets.severalParents": {
+    one: "{n} asset has this name",
+    other:
+      "{n} assets have this name, so what sits under it stays in Errors until you choose",
+  },
+  "web.import.assets.row": "{name} · row {row}",
+  "web.import.reason.typeUnclear": "Its name fits {types}. Choose one type.",
+  "web.import.reason.typeUnusable":
+    "New assets can’t take the type {value} here. It is archived, or it needs details this import can’t give.",
+  "web.import.reason.typeUnknown":
+    "Its asset type isn’t in Hum any more. Choose another.",
+  "web.import.ask.scope": "This import",
+  "web.import.ask.placeholder": "Ask about this import",
+  "web.import.ask.note":
+    "{provider} gets only what kind of question it is, never your words or anything from your files. Hum counts the records itself and changes nothing.",
+  "web.import.ask.starter.all": "What will come in?",
+  "web.import.ask.starter.error": "Which rows have errors, and why?",
+  "web.import.ask.starter.skipped": "What was skipped, and why?",
+  "web.import.ask.starter.decide": "What is left for me to decide?",
+  "web.import.ask.waiting": "Asking {provider}",
+  "web.import.ask.results": "In this answer",
+  "web.import.ask.state.blocked": "Waiting for another record",
+  "web.import.ask.state.missing": "Missing something",
+  "web.import.ask.none": "{name}: none.",
+  "web.import.ask.unsupported":
+    "Hum can’t answer that about this import. Ask what comes in, what has errors, or what is left to decide.",
+  "web.import.ask.changed":
+    "This import changed since you asked, so Hum hid the answer.",
+  "web.import.ask.off":
+    "Ask Hum or import matching is off at this site. Your files and choices are still here.",
+  "web.import.ask.undone": "This import was undone.",
+  "web.import.ask.failed": "No answer came back.",
+  "web.import.summary.title": "Summary",
+  "web.import.summary.by": "Written by Hum",
+  "web.import.summary.in": "Came in: {parts}.",
+  "web.import.summary.none": "Nothing came in.",
+  "web.import.summary.out": "Didn’t come in: {parts}.",
+  "web.import.summary.needs": "Needs a person: {parts}.",
+  "web.import.summary.people": {
+    one: "{n} person not invited",
+    other: "{n} people not invited",
+  },
+  "web.import.summary.pms": {
+    one: "{n} PM switched off",
+    other: "{n} PMs switched off",
+  },
+  "web.import.summary.waiting": "Asking {provider} for a summary.",
   "web.import.ai.sentTitle": "What went to {provider}",
   "web.import.ai.sentBody":
     "Only these columns. No other heading went, and no file or sheet name.",

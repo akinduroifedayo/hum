@@ -3,6 +3,10 @@ import type { Catalog } from "../../index.ts";
 // English words for the server surface, keyed "server.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const server = {
+  "server.import.pmSchedule":
+    "Hum found a title, an asset and a schedule in these rows. Imported PMs stay switched off.",
+  "server.import.pmColumn":
+    "Hum matched this heading to the PM schedule in the file.",
   "server.audit-columns.work_order.estimatedCost": "Estimated cost",
   "server.statusMove.checklist_not_signed":
     "The checklist isn’t signed off yet.",
@@ -324,6 +328,17 @@ export const server = {
   "server.audit.importProposal.kinds": "Kind of record",
   "server.audit.importProposal.split": "Row split",
   "server.audit.importProposal.fills": "Hum field",
+  "server.audit.importProposal.value": "Value",
+  "server.audit.importProposal.type": "Asset type rule",
+  "server.audit.importProposal.parents": "Hierarchy",
+  "server.audit.importProposal.means": "{value} means {to} ({field})",
+  "server.audit.importProposal.typeRule": "Name contains {contains}: {type}",
+  "server.audit.importProposal.ownType": "another type",
+  "server.audit.importProposal.ownWords": "other words",
+  "server.audit.importProposal.answered": {
+    one: "{count} asset changed by hand",
+    other: "{count} assets changed by hand",
+  },
   "server.audit.importProposal.place": "In the files",
   "server.audit.importProposal.rows": "Rows",
   "server.audit.importProposal.import": "Import",
@@ -342,21 +357,13 @@ export const server = {
   "server.audit.importProposal.field.asset": "Asset",
   "server.audit.importProposal.field.meter_kind": "Meter kind",
   "server.audit.importProposal.field.unit": "Unit",
-  "server.audit.importProposal.field.latest_reading": "Latest reading",
   "server.audit.importProposal.kind.pm": "PMs",
   "server.audit.importProposal.field.title": "Title",
   "server.audit.importProposal.field.name.pm": "Name in the old system",
   "server.audit.importProposal.field.mode": "Schedule",
   "server.audit.importProposal.field.interval_days": "Interval (days)",
-  "server.audit.importProposal.field.first_due": "First due",
-  "server.audit.importProposal.field.last_done_on": "Last done on",
   "server.audit.importProposal.field.meter": "Meter",
   "server.audit.importProposal.field.meter_interval": "Meter interval",
-  "server.audit.importProposal.field.last_done_reading":
-    "Reading when last done",
-  "server.audit.importProposal.field.steps": "Steps",
-  "server.audit.importProposal.field.checklist": "Checklist",
-  "server.audit.importProposal.field.procedure": "Procedure",
   "server.audit.importProposal.kind.work_order": "Work orders",
   "server.audit.importProposal.field.description": "Description",
   "server.audit.importProposal.field.location": "Location",
@@ -378,6 +385,15 @@ export const server = {
   "server.audit.importProposal.field.parts_used": "Parts used",
   "server.audit.importProposal.kind.left_out": "Left out",
   "server.audit.importProposal.attachments": "Photos and documents",
+  "server.audit.importProposal.field.latest_reading": "Latest reading",
+  "server.audit.importProposal.field.old_name": "Name in the old system",
+  "server.audit.importProposal.field.first_due": "First due",
+  "server.audit.importProposal.field.last_done_on": "Last done on",
+  "server.audit.importProposal.field.last_done_reading":
+    "Reading when last done",
+  "server.audit.importProposal.field.steps": "Steps",
+  "server.audit.importProposal.field.checklist": "Checklist",
+  "server.audit.importProposal.field.procedure": "Procedure",
   "server.audit.pmDraft.approved": "Proposal approved, PM saved",
   "server.audit.pmDraft.rejected": "Proposal rejected",
   "server.audit.pmDraft.confirmed": "Proposal confirmed · {field}",

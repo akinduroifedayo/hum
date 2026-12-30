@@ -1,4 +1,4 @@
-import { perLanguage } from "@hum/i18n";
+import { inLocale, perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import {
   base64Chars,
@@ -233,6 +233,9 @@ export const AI_FEATURES: Record<
       { field: "kinds", label: t("session.ai.importMatching.kinds") },
       { field: "fields", label: t("session.ai.importMatching.fields") },
       { field: "systems", label: t("session.ai.importMatching.systems") },
+      { field: "types", label: t("session.ai.importMatching.types") },
+      { field: "words", label: t("session.ai.importMatching.foundWords") },
+      { field: "answers", label: t("session.ai.importMatching.answers") },
     ],
   },
   report_drafts: {
@@ -278,6 +281,16 @@ export const AI_FEATURES: Record<
     ],
   },
 }));
+
+/**
+ * What this build says `feature` sends, field by field, in one language
+ * whichever the person reads. An open page keeps its own words after the
+ * server is upgraded, so a request says these and the server compares them.
+ */
+export const saidToSend = (feature: AiFeature): [string, string][] =>
+  inLocale("en", () =>
+    AI_FEATURES[feature].sends.map(({ field, label }) => [field, label]),
+  );
 
 /** Features that send nothing at a site until its Admin turns them on. */
 export const OPT_IN: ReadonlySet<AiFeature> = new Set(["import_matching"]);

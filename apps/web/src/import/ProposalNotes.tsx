@@ -10,9 +10,12 @@ import type { Proposals } from "./useProposals.ts";
 /** Before any file is chosen: what goes to the AI, in the words AI settings uses. */
 export function SentToAi({
   disclosed,
+  asks,
   onAi,
 }: {
   disclosed: Disclosure;
+  /** Whether Ask Hum answers about these files too, and sums up their import. */
+  asks: boolean;
   onAi: (() => void) | undefined;
 }) {
   return (
@@ -21,6 +24,9 @@ export function SentToAi({
       <p>{disclosed.sends}</p>
       <p>{aiCopy.noTraining}</p>
       <p>{t("web.import.ai.sentTo")}</p>
+      {asks ? (
+        <p>{t("web.import.ai.askSends", { provider: disclosed.provider })}</p>
+      ) : null}
       {onAi ? (
         <button type="button" className="ai-text-button" onClick={onAi}>
           {t("web.import.ai.settings")}

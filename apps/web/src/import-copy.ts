@@ -325,6 +325,14 @@ export function importReason(reason: ImportReason, kind: ImportKind): string {
       return reason.storeroom || reason.bin
         ? t("web.import.reason.bin_unplaced", binWords(reason))
         : t("web.import.reason.bin_missing");
+    case "type_unclear":
+      return t("web.import.reason.typeUnclear", {
+        types: reason.types.join(", "),
+      });
+    case "type_unusable":
+      return reason.value
+        ? t("web.import.reason.typeUnusable", { value: reason.value })
+        : t("web.import.reason.typeUnknown");
     case "unplaced":
     case "bad_date":
     case "invalid_quantity":
@@ -441,14 +449,7 @@ export function importFileProblem(problem: ImportFileProblem): string {
 const resultParts = (counts: ImportCounts): string =>
   andList(
     importResults.flatMap((result) =>
-      counts[result] > 0
-        ? [
-            t("web.import.sumPart", {
-              n: number(counts[result]),
-              name: t(`web.import.sumWords.${result}`),
-            }),
-          ]
-        : [],
+      counts[result] > 0 ? [importCopy.sumPart(result, counts[result])] : [],
     ),
   );
 
@@ -579,6 +580,16 @@ export const importCopy = {
     t(`web.import.filter.${filter}`),
   shownMissing: (count: number) => t("web.import.shownMissing", counted(count)),
   showMore: (count: number) => t("web.import.showMore", counted(count)),
+  andList,
+  recordCount: (count: number) => t("web.import.count.records", counted(count)),
+  /** Such as `2 with an error`. */
+  sumPart: (result: ImportResult, count: number) =>
+    t("web.import.sumPart", {
+      n: number(count),
+      name: t(`web.import.sumWords.${result}`),
+    }),
+  uninvited: (count: number) => t("web.import.summary.people", counted(count)),
+  switchedOff: (count: number) => t("web.import.summary.pms", counted(count)),
   /** How the counts add up to the records in the file, in words. */
   sum: (counts: ImportCounts, total: number) => {
     const some = importResults.filter((result) => counts[result] > 0);
