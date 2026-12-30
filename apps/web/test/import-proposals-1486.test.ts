@@ -1774,6 +1774,17 @@ describe("the open import with the AI", () => {
     assert.deepEqual(at.sent[1]?.body, at.sent[0]?.body);
   });
 
+  /**
+   * Waits for what became of the request. Where a tab can keep an id, the page
+   * hashes the files on another thread first, so no fixed wait is long enough.
+   */
+  const requestEnded = async (at: ReturnType<typeof openWith>) => {
+    for (let tries = 0; at.state() === "waiting"; tries++) {
+      assert.ok(tries < 1000, "the request never came to anything");
+      await settle();
+    }
+  };
+
   it("checks the request this tab remembers after a reload", async () => {
     const kept = new Map<string, string>();
     Object.assign(globalThis, {
@@ -1786,14 +1797,12 @@ describe("the open import with the AI", () => {
     });
     try {
       const before = openWith({ reply: lostReply });
-      await settle();
-      await settle();
+      await requestEnded(before);
       const reloaded = openWith({
         settings: () => TWO,
         reply: (r) => byHand(r, "changed"),
       });
-      await settle();
-      await settle();
+      await requestEnded(reloaded);
       assert.equal(reloaded.sent[0]?.body.id, before.sent[0]?.body.id);
       assert.deepEqual(note(reloaded), [NO_ANSWER, CHANGED]);
     } finally {
