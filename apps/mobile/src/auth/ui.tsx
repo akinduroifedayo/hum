@@ -37,7 +37,7 @@ import { choiceLook, segmentsStack } from "../primitives.ts";
 import { ActionButton } from "../shell/action-button";
 import { header as shellCopy } from "../shell/copy.ts";
 import { RevealField } from "../shell/focus-reveal.ts";
-import { Screen } from "../shell/frame";
+import { Screen, useSafeWidth } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, tipClose, touchTarget } from "../shell/layout.ts";
 import { HumMarkTile } from "../shell/mark";
@@ -600,9 +600,21 @@ export function FieldGroup({ children }: { children: ReactNode }) {
   return <View style={styles.fields}>{children}</View>;
 }
 
-/** Two short numbers in one row, one under the other at large text. */
-export function FieldPair({ children }: { children: ReactNode }) {
-  const stack = useShell().fontScale >= largeTextScale;
+/**
+ * Two short fields in one row, one under the other at large text. A date needs
+ * more room than a number: `dated` also stacks them on a phone under 400 wide
+ * (DESIGN.md, Two dates).
+ */
+export function FieldPair({
+  dated = false,
+  children,
+}: {
+  dated?: boolean;
+  children: ReactNode;
+}) {
+  const width = useSafeWidth();
+  const stack =
+    useShell().fontScale >= largeTextScale || (dated && width < 400);
   return (
     <View style={stack ? styles.fields : styles.pair}>
       {Children.toArray(children).map((child, i) => (

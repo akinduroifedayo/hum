@@ -345,51 +345,113 @@ export function StopsSheet({
   onOpenOrder: (id: string) => void;
   onClose: () => void;
 }) {
+  const ios = useShell().platform === "ios";
   const [at, setAt] = useState(start);
+  const [act, setAct] = useState<StopAct | null>(null);
   const asset = data.assets.find((a) => a.id === assetId);
   const stops = data.stopsOf?.(assetId) ?? [];
   const now = useClock(stops[0]?.restarted_at === null);
   const stop = at.kind === "stop" && stops.find(({ id }) => id === at.id);
   const listed = start.kind === "all" && at.kind === "stop";
   const back = listed ? () => setAt(start) : onClose;
+  // An iPhone shows a window only over the one in front, so there it is inside
+  // the sheet. Android's sheet leaves the system bars' height out of what it
+  // holds, so there it stands beside it, as in `ScanSheet`.
+  const over =
+    act && stop && asset ? (
+      <StopActWindow
+        data={data}
+        asset={asset}
+        stop={stop}
+        act={act}
+        onClose={() => setAct(null)}
+      />
+    ) : null;
   return (
-    <FormSheet
-      title={t("mobile.assets.DowntimePanel.DowntimeForm.title", {
-        name: asset?.name ?? "",
-      })}
-      dismiss={{
-        label: listed ? t("mobile.stops.all") : t("mobile.stops.close"),
-        back: listed,
+    <>
+      <FormSheet
+        title={t("mobile.assets.DowntimePanel.DowntimeForm.title", {
+          name: asset?.name ?? "",
+        })}
+        dismiss={{
+          label: listed ? t("mobile.stops.all") : t("mobile.stops.close"),
+          back: listed,
+        }}
+        onClose={back}
+        androidSystemInsets
+      >
+        {at.kind === "all" ? (
+          <Section flush>
+            {stops.map((each) => (
+              <StopRow
+                key={each.id}
+                stop={each}
+                timeZone={data.timeZone}
+                now={now}
+                onPress={() => setAt({ kind: "stop", id: each.id })}
+              />
+            ))}
+          </Section>
+        ) : stop && asset ? (
+          <OneStop
+            data={data}
+            asset={asset}
+            stop={stop}
+            now={now}
+            onOpenOrder={onOpenOrder}
+            onAct={setAct}
+          />
+        ) : (
+          <Section flush>
+            <InfoRow plain label={t("mobile.stops.notHere")} />
+          </Section>
+        )}
+        {ios ? over : null}
+      </FormSheet>
+      {ios ? null : over}
+    </>
+  );
+}
+
+/** What a stop's own page opens: its link's list of work orders, or a form. */
+type StopAct = "link" | Exclude<StopMode, "stop" | "earlier">;
+
+function StopActWindow({
+  data,
+  asset,
+  stop,
+  act,
+  onClose,
+}: {
+  data: PhoneWorkOrders;
+  asset: WorkAssetRef;
+  stop: PhoneStop;
+  act: StopAct;
+  onClose: () => void;
+}) {
+  if (act !== "link")
+    return (
+      <StopForm
+        data={data}
+        asset={asset}
+        mode={act}
+        stop={stop}
+        onClose={onClose}
+      />
+    );
+  return (
+    <OptionSheet
+      title={t("mobile.stops.link")}
+      options={stopRights(data, asset).linkable.map((each) => ({
+        id: each.id,
+        label: orderLabel(each),
+      }))}
+      onPick={(work_order_id) => {
+        onClose();
+        data.downtime.change(stop.id, { kind: "downtime_link", work_order_id });
       }}
-      onClose={back}
-      androidSystemInsets
-    >
-      {at.kind === "all" ? (
-        <Section flush>
-          {stops.map((each) => (
-            <StopRow
-              key={each.id}
-              stop={each}
-              timeZone={data.timeZone}
-              now={now}
-              onPress={() => setAt({ kind: "stop", id: each.id })}
-            />
-          ))}
-        </Section>
-      ) : stop && asset ? (
-        <OneStop
-          data={data}
-          asset={asset}
-          stop={stop}
-          now={now}
-          onOpenOrder={onOpenOrder}
-        />
-      ) : (
-        <Section flush>
-          <InfoRow plain label={t("mobile.stops.notHere")} />
-        </Section>
-      )}
-    </FormSheet>
+      onClose={onClose}
+    />
   );
 }
 
@@ -399,18 +461,17 @@ function OneStop({
   stop,
   now,
   onOpenOrder,
+  onAct,
 }: {
   data: PhoneWorkOrders;
   asset: WorkAssetRef;
   stop: PhoneStop;
   now: number;
   onOpenOrder: (id: string) => void;
+  onAct: (act: StopAct) => void;
 }) {
   const { colors, type } = useShell();
-  const [mode, setMode] = useState<StopMode | null>(null);
-  const [linking, setLinking] = useState(false);
-  const rights = stopRights(data, asset);
-  const does = rights.on(stop);
+  const does = stopRights(data, asset).on(stop);
   const { order } = does;
   return (
     <>
@@ -466,57 +527,31 @@ function OneStop({
           <PrimaryButton
             tone="secondary"
             label={t("mobile.assets.DowntimePanel.AssetDowntimePanel.label.2")}
-            onPress={() => setMode("restart")}
+            onPress={() => onAct("restart")}
           />
         ) : null}
         {does.link ? (
           <PrimaryButton
             tone="secondary"
             label={t("mobile.stops.link")}
-            onPress={() => setLinking(true)}
+            onPress={() => onAct("link")}
           />
         ) : null}
         {does.correct ? (
           <PrimaryButton
             tone="secondary"
             label={t("mobile.assets.DowntimePanel.AssetDowntimePanel.label.4")}
-            onPress={() => setMode("correct")}
+            onPress={() => onAct("correct")}
           />
         ) : null}
         {does.unlink ? (
           <PrimaryButton
             tone="secondary"
             label={t("mobile.stops.unlink")}
-            onPress={() => setMode("unlink")}
+            onPress={() => onAct("unlink")}
           />
         ) : null}
       </View>
-      {linking ? (
-        <OptionSheet
-          title={t("mobile.stops.link")}
-          options={rights.linkable.map((each) => ({
-            id: each.id,
-            label: orderLabel(each),
-          }))}
-          onPick={(work_order_id) => {
-            setLinking(false);
-            data.downtime.change(stop.id, {
-              kind: "downtime_link",
-              work_order_id,
-            });
-          }}
-          onClose={() => setLinking(false)}
-        />
-      ) : null}
-      {mode ? (
-        <StopForm
-          data={data}
-          asset={asset}
-          mode={mode}
-          stop={stop}
-          onClose={() => setMode(null)}
-        />
-      ) : null}
     </>
   );
 }

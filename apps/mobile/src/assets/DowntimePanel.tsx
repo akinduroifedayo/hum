@@ -281,7 +281,7 @@ export function DowntimeForm({
           />
         ) : facts ? (
           <>
-            <FieldPair>
+            <FieldPair dated>
               <DateField
                 label={t("mobile.assets.DowntimePanel.DowntimeForm.2")}
                 value={draft.stopDay}
@@ -318,7 +318,7 @@ export function DowntimeForm({
         ) : null}
         {mode === "unlink" ? null : (
           <>
-            <FieldPair>
+            <FieldPair dated>
               <DateField
                 label={t("mobile.assets.DowntimePanel.DowntimeForm.3")}
                 value={draft.restartDay}
