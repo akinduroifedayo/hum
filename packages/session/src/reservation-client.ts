@@ -1,9 +1,15 @@
 import { isObject, str } from "./parse.ts";
 import type { PartKitClient } from "./part-kit-client.ts";
-import type { PartReservationCommand } from "./part-reservation-command.ts";
+import type {
+  PartReservationCommand,
+  PartShortageFill,
+  PartShortageSource,
+  ReviewedShortageFill,
+} from "./part-reservation-command.ts";
 import { parsePartsError, parsePartsList } from "./parts.ts";
-import type { ReservationSource } from "./reservation-panel.ts";
+import type { ReservationSource, ShortageFills } from "./reservation-panel.ts";
 import { partsRequired } from "./reservation-view.ts";
+import { titleByOf } from "./words-by.ts";
 import { isReadinessCheck, readinessOf } from "./work-order-readiness.ts";
 
 function amount(value: unknown) {
@@ -86,12 +92,104 @@ function snapshot(body: unknown, ids: string[]) {
     }),
   };
 }
+/** Who holds, unpicked, what this job lacks. */
+function shortageSources(body: unknown): PartShortageSource[] {
+  if (!isObject(body) || !Array.isArray(body.sources))
+    throw Error("shortage_sources");
+  return body.sources.map((s: unknown) => {
+    if (!isObject(s) || !isObject(s.work_order)) throw Error("shortage_source");
+    const reserved = amount(s.reserved);
+    const quantity = amount(s.quantity);
+    if (quantity <= 0 || quantity > reserved) throw Error("shortage_source");
+    const job = s.work_order;
+    return {
+      demand_id: str(s.demand_id, "demand_id"),
+      source_id: str(s.source_id, "source_id"),
+      part_bin_id: str(s.part_bin_id, "part_bin_id"),
+      reserved,
+      quantity,
+      work_order: {
+        id: str(job.id, "work_order.id"),
+        code: job.code === null ? null : str(job.code, "work_order.code"),
+        title: str(job.title, "work_order.title"),
+        ...titleByOf(job),
+      },
+    };
+  });
+}
+/**
+ * Filling a shortage (#1704). Hum keeps a receipt for each fill, so a preview
+ * with a saved fill's id has no token: that is how a lost answer is checked
+ * without sending the fill again. One that isn't saved needs a fresh review.
+ */
+function shortageFills(
+  orderId: string,
+  sources: readonly PartShortageSource[],
+  send: (path: string, body: PartShortageFill) => Promise<unknown>,
+  current: () => boolean,
+): ShortageFills {
+  const path = `/api/work-orders/${encodeURIComponent(orderId)}/part-shortage-fills`;
+  const wire = (c: ReviewedShortageFill): PartShortageFill => ({
+    fill_id: c.reservation_id,
+    demand_id: c.demand_id,
+    source_id: c.source_id,
+    quantity: c.quantity,
+  });
+  const both = (c: ReviewedShortageFill) => [c.source_work_order_id, orderId];
+  let reviewed: { token: string; command: string } | undefined;
+  return {
+    sources,
+    async preview(command) {
+      reviewed = undefined;
+      if (!current()) return null;
+      const result = await send(`${path}/preview`, wire(command));
+      if (!current() || !isObject(result)) return null;
+      const token = result.review_token;
+      if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token))
+        return null;
+      const preview = {
+        review_token: token,
+        ...snapshot(result, both(command)),
+        before: snapshot(result.before, both(command)),
+      };
+      reviewed = { token, command: JSON.stringify(wire(command)) };
+      return preview;
+    },
+    async commit(command, token) {
+      const prior = reviewed;
+      reviewed = undefined;
+      const body = wire(command);
+      if (
+        !current() ||
+        !prior ||
+        prior.token !== token ||
+        prior.command !== JSON.stringify(body)
+      )
+        return "stale";
+      const result = await send(path, { ...body, review_token: prior.token });
+      if (result === null) return "stale";
+      snapshot(result, both(command));
+      return "saved";
+    },
+    async outcome(command) {
+      if (!current()) return "stale";
+      const result = await send(`${path}/preview`, wire(command));
+      if (result === null) return "stale";
+      snapshot(result, both(command));
+      return isObject(result) && result.review_token === undefined
+        ? "saved"
+        : "stale";
+    },
+  };
+}
 export function parseReservationError(body: unknown) {
   if (isObject(body) && body.error === "part_reservation_review_required")
     return { error: "part_reservation_review_required" } as const;
   return parsePartsError(body);
 }
-type WireCommand = PartReservationCommand & { review_token?: string };
+type WireCommand =
+  | (PartReservationCommand & { review_token?: string })
+  | (PartShortageFill & { kind?: undefined });
 export type ReservationRequest = (
   path: string,
   signal: AbortSignal,
@@ -145,6 +243,14 @@ export function reservationClient(
     const reserved = reservationLines(raw, orderId);
     const rows = kit && "kit" in kit ? kit.kit.reservations : reserved;
     if (!partsRequired(rows, catalog)) throw Error("missing_placement");
+    // Null from a server that can't fill a shortage: nothing is offered.
+    const held = rows.some((r) => r.shortage > 0)
+      ? await request(
+          `/api/work-orders/${encodeURIComponent(orderId)}/part-shortage-fills`,
+          signal,
+        )
+      : null;
+    const sources = held === null ? [] : shortageSources(held);
     const current = () => !signal.aborted;
     const send = async (endpoint: string, body?: WireCommand) => {
       const response = await request(endpoint, signal, body);
@@ -190,6 +296,9 @@ export function reservationClient(
       lines: rows,
       catalog,
       accessibleOrders: [],
+      ...(sources.length > 0 && {
+        fills: shortageFills(orderId, sources, send, current),
+      }),
       current,
       newId,
       refresh,

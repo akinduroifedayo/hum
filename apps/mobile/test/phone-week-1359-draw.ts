@@ -24,6 +24,7 @@ const more = [
   "work-orders/WeekParts.tsx",
   "work-orders/WeekAgendaRows.tsx",
   "work-orders/WeekPmParts.tsx",
+  "work-orders/WeekConflicts.tsx",
   "work-orders/WeekBacklogSheet.tsx",
   "work-orders/WeekGroupSheet.tsx",
   "work-orders/WeekLockSheets.tsx",

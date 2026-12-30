@@ -4,6 +4,7 @@ import {
   buildPlannerWeek,
   capacityRatioText,
   cellWorkload,
+  conflictsFor,
   creditedWords,
   dayAgendaOf,
   dayLabel,
@@ -11,6 +12,7 @@ import {
   excessDeltaText,
   formatHours,
   isoWeekNumber,
+  type JobConflict,
   liveCrews,
   liveShifts,
   overCapacityText,
@@ -24,13 +26,16 @@ import {
   siteWorkers,
   unestimatedWork,
   type WeekCell,
+  type WeekConflicts,
   type WeekGroupedPmTile,
   type WeekPm,
   type WeekPmDaysWindow,
   type WeekSingleTile,
+  type WeekTile as WeekTileData,
   type WorkOrder,
   type WorkOrderDetail,
   type WorkOrderMove,
+  weekConflictWords,
   weekPmGroupLines,
   weekPmLines,
   weekStartOf,
@@ -103,6 +108,7 @@ import { ProposalMark } from "./BreakIn.tsx";
 import { DraftWeekRow, DraftWeekSheet, useDraftWeek } from "./DraftWeek.tsx";
 import { MoveBackDialog, PmGroupSheet } from "./PmGroupSheet.tsx";
 import { ScheduleChangesSheet } from "./ScheduleChangesSheet.tsx";
+import { useWeekConflicts } from "./useWeekConflicts.ts";
 import { useWeekLock } from "./useWeekLock.ts";
 import { useWeekPms } from "./useWeekPms.ts";
 import { WeekBand } from "./WeekBand.tsx";
@@ -305,6 +311,22 @@ export function PlannerWeekPage({
     online,
     refresh: loadedAt,
   });
+  // What the week's people and parts clash over (#1704).
+  const {
+    answer: conflicts,
+    note: conflictsNote,
+    retry: retryConflicts,
+  } = useWeekConflicts({
+    api: weekApi,
+    siteId,
+    weekStart,
+    online,
+    refresh: loadedAt,
+  });
+  const conflictsOf = useMemo(
+    () => conflictReader(conflicts, timeZone),
+    [conflicts, timeZone],
+  );
   const pmOf = useMemo(() => {
     const byOrder = new Map((pms ?? []).map((pm) => [pm.work_order_id, pm]));
     return (id: string): WeekPm | null => byOrder.get(id) ?? null;
@@ -1339,6 +1361,22 @@ export function PlannerWeekPage({
         </div>
       ) : null}
 
+      {conflictsNote === "failed" && week.hasPlacedWork && !weekFailed ? (
+        <div className="pw-banner" role="status">
+          <span className="pw-notice-words">
+            <Icon id="warning" size={16} />
+            {weekConflictWords.unchecked("failed")}
+          </span>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={retryConflicts}
+          >
+            {weekConflictWords.tryAgain()}
+          </button>
+        </div>
+      ) : null}
+
       {week.rows.length === 0 && !weekFailed ? (
         <div className="pw-panel">
           <div className="wo-empty">
@@ -1460,6 +1498,8 @@ export function PlannerWeekPage({
                       day={agenda.day.day}
                       weekStart={weekStart}
                       agenda
+                      conflicts={conflictsOf(tile)}
+                      onOpenOrder={onOpenOrder}
                       onOpen={(trigger) =>
                         openGroupSheet(tile, agenda.day.day, trigger)
                       }
@@ -1475,6 +1515,8 @@ export function PlannerWeekPage({
                           ? breakInTileName(tile)
                           : null
                       }
+                      conflicts={conflictsOf(tile)}
+                      onOpenOrder={onOpenOrder}
                       onOpen={() => onOpenOrder(tile.order.id)}
                     />
                   ),
@@ -1636,56 +1678,63 @@ export function PlannerWeekPage({
                       };
                       const tiles = (
                         close?: () => HTMLButtonElement | null,
-                      ) => (
-                        <div className="pw-cell-tiles">
-                          {dayView && !cell.tiles.length && (
-                            <span className="hum-type-meta">
-                              {words.emptyShift}
-                            </span>
-                          )}
-                          {cell.tiles.map((tile) =>
-                            tile.kind === "pm_group" ? (
-                              <WeekGroupTile
-                                key={tile.id}
-                                tile={tile}
-                                day={cell.day}
-                                weekStart={weekStart}
-                                onOpen={(trigger) => {
-                                  openGroupSheet(
-                                    tile,
-                                    cell.day,
-                                    close?.() ?? trigger,
-                                  );
-                                }}
-                              />
-                            ) : (
-                              <WeekTile
-                                key={tile.id}
-                                tile={tile}
-                                day={cell.day}
-                                weekStart={weekStart}
-                                breakInName={
-                                  breakIn.has(tile.order.id)
-                                    ? breakInTileName(tile)
-                                    : null
-                                }
-                                hoverTitle
-                                dragging={dragOrderId === tile.order.id}
-                                drag={{
-                                  draggable: allowMutate,
-                                  onDragStart: (e) =>
-                                    handleDragStart(e, tile.order.id),
-                                  onDragEnd: handleDragEnd,
-                                }}
-                                onOpen={() => {
-                                  close?.();
-                                  onOpenOrder(tile.order.id);
-                                }}
-                              />
-                            ),
-                          )}
-                        </div>
-                      );
+                      ) => {
+                        const openOrder = (id: string) => {
+                          close?.();
+                          onOpenOrder(id);
+                        };
+                        return (
+                          <div className="pw-cell-tiles">
+                            {dayView && !cell.tiles.length && (
+                              <span className="hum-type-meta">
+                                {words.emptyShift}
+                              </span>
+                            )}
+                            {cell.tiles.map((tile) =>
+                              tile.kind === "pm_group" ? (
+                                <WeekGroupTile
+                                  key={tile.id}
+                                  tile={tile}
+                                  day={cell.day}
+                                  weekStart={weekStart}
+                                  conflicts={conflictsOf(tile)}
+                                  onOpenOrder={openOrder}
+                                  onOpen={(trigger) => {
+                                    openGroupSheet(
+                                      tile,
+                                      cell.day,
+                                      close?.() ?? trigger,
+                                    );
+                                  }}
+                                />
+                              ) : (
+                                <WeekTile
+                                  key={tile.id}
+                                  tile={tile}
+                                  day={cell.day}
+                                  weekStart={weekStart}
+                                  breakInName={
+                                    breakIn.has(tile.order.id)
+                                      ? breakInTileName(tile)
+                                      : null
+                                  }
+                                  hoverTitle
+                                  dragging={dragOrderId === tile.order.id}
+                                  drag={{
+                                    draggable: allowMutate,
+                                    onDragStart: (e) =>
+                                      handleDragStart(e, tile.order.id),
+                                    onDragEnd: handleDragEnd,
+                                  }}
+                                  conflicts={conflictsOf(tile)}
+                                  onOpenOrder={openOrder}
+                                  onOpen={() => openOrder(tile.order.id)}
+                                />
+                              ),
+                            )}
+                          </div>
+                        );
+                      };
                       return (
                         <td
                           key={key}
@@ -1759,6 +1808,7 @@ export function PlannerWeekPage({
                                   cell={cell}
                                   weekStart={weekStart}
                                   breakIn={breakIn}
+                                  conflictsOf={conflictsOf}
                                 />
                               }
                             >
@@ -1870,6 +1920,9 @@ export function PlannerWeekPage({
         <footer className="pw-offline-foot" role="status">
           <Icon id="wifi-off" size={16} />
           <strong>{words.offline}</strong>
+          {conflictsNote === "offline" ? (
+            <span>{weekConflictWords.unchecked("offline")}</span>
+          ) : null}
           {showsConnectionNote(weekAccess) ? (
             <span>{weekCopy.needsConnection}</span>
           ) : null}
@@ -2230,6 +2283,7 @@ export function PlannerWeekPage({
           place={groupPlace(openGroup.tile, openGroup.day)}
           weekStart={weekStart}
           actions={groupActionsShown(openGroup.tile.orders, allowMutate)}
+          conflicts={conflictsOf(openGroup.tile)}
           onClose={closeGroup}
           onOpenOrder={(id) => {
             setOpenGroup(null);
@@ -2407,6 +2461,21 @@ function LoadBar({
   );
 }
 
+/** Each tile's conflicts, worked out once for an answer: a week redraws often. */
+function conflictReader(answer: WeekConflicts | null, timeZone: string) {
+  const known = new Map<string, JobConflict[]>();
+  return (tile: WeekTileData): readonly JobConflict[] => {
+    const ids =
+      tile.kind === "single"
+        ? [tile.order.id]
+        : tile.orders.map((order) => order.id);
+    const key = ids.join();
+    const found = known.get(key) ?? conflictsFor(answer, ids, timeZone);
+    known.set(key, found);
+    return found;
+  };
+}
+
 /** How many pieces of work a shift draws before `and 2 more`. */
 const BLOCKS_SHOWN = 3;
 
@@ -2415,10 +2484,12 @@ function ShiftSummary({
   cell,
   weekStart,
   breakIn,
+  conflictsOf,
 }: {
   cell: WeekCell;
   weekStart: string;
   breakIn: ReadonlySet<string>;
+  conflictsOf: (tile: WeekTileData) => readonly JobConflict[];
 }) {
   const { notReady, unestimated } = cellWorkload(cell);
   const more = cell.tiles.length - BLOCKS_SHOWN;
@@ -2437,6 +2508,7 @@ function ShiftSummary({
           day={cell.day}
           weekStart={weekStart}
           isBreakIn={tile.kind === "single" && breakIn.has(tile.order.id)}
+          conflict={conflictsOf(tile)[0]?.kind ?? null}
         />
       ))}
       {more > 0 && <span>{t("web.week-pm.more", { count: more })}</span>}

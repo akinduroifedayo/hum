@@ -1,34 +1,13 @@
 import {
   addDays,
   type PartClaim,
-  type PartConflict,
   partConflicts,
-  type TimeConflict,
-  type TitleBy,
-  type WorkOrder,
+  type WeekConflicts,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { mayDo, rolesAt, siteVisibleTo, workOrderVisibleTo } from "./access.ts";
 import { withTitleBy } from "./agent-fields.ts";
 import { timeConflictsAt } from "./schedule.ts";
-
-export interface WeekConflicts {
-  /** People planned on two jobs at once, or who may be. */
-  time: TimeConflict[];
-  /** Parts more than one job wants, with a job of this week among them. */
-  parts: (PartConflict & {
-    code: string | null;
-    name: string;
-    stock_unit: string;
-  })[];
-  /** Every job named above, so each conflict can link to its source. */
-  work_orders: (Pick<
-    WorkOrder,
-    "id" | "code" | "title" | "status" | "scheduled_day"
-  > &
-    TitleBy)[];
-  people: { id: string; name: string }[];
-}
 
 export type WeekConflictsService = ReturnType<
   typeof createWeekConflictsService

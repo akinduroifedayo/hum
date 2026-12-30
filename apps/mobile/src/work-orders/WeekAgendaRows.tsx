@@ -1,7 +1,9 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  conflictWord,
   creditedWords,
   type DayAgendaCrew,
+  type JobConflict,
   type WeekGroupedPmTile,
   type WeekSingleTile,
   weekPmGroupLines,
@@ -21,6 +23,7 @@ import { HumText, useShell } from "../shell/ui";
 import { approvalStateOf } from "./approval.ts";
 import { Panel, PanelRow, StatusLine } from "./blocks";
 import { codeOf, unbroken } from "./model.ts";
+import { ConflictMark, RowConflicts } from "./WeekConflicts";
 import { BreakInMarker } from "./WeekParts";
 import { KindLine, NotReadyLine, PmReading } from "./WeekPmParts";
 import { capacityText, excessText } from "./week-hours.ts";
@@ -104,12 +107,18 @@ export function AgendaRow({
   day,
   weekStart,
   breakIn,
+  conflicts = [],
+  onOpenOrder,
   onOpen,
 }: {
   tile: WeekSingleTile;
   day: string;
   weekStart: string;
   breakIn: boolean;
+  /** Everything it clashes with this week (#1704). */
+  conflicts?: readonly JobConflict[];
+  /** Opens an affected job. */
+  onOpenOrder: (id: string) => void;
   onOpen: () => void;
 }) {
   const { colors, type } = useShell();
@@ -119,50 +128,65 @@ export function AgendaRow({
     : workTypeLabels[order.work_type];
   const lines = pm ? weekPmLines(pm, day, { weekStart }) : null;
   const approval = approvalStateOf(order);
+  const conflict =
+    breakIn || approval?.tone === "amber" || !tile.ready
+      ? undefined
+      : conflicts[0]?.kind;
   return (
-    <WeekRow
-      label={rowName({
-        kind,
-        title: creditedWords(order.title, order.title_by),
-        code: codeOf(order),
-        hours: tile.hours,
-        status: lines?.status ?? null,
-        reason: lines?.reason ?? null,
-        more: [
-          ...(approval ? [approval.label] : []),
-          ...notReadySpoken(tile),
-          ...(breakIn ? [t("mobile.week-pm.breakInSpoken")] : []),
-        ],
-      })}
-      onPress={onOpen}
-    >
-      <KindLine kind={kind} pm={pm !== null} hours={tile.hours} />
-      <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
-        {order.title}
-      </HumText>
-      <WordsBy by={order.title_by} />
-      <HumText
-        type="meta"
-        text={type.rowMeta}
-        mono
-        color={colors.textSecondary}
+    <View>
+      <WeekRow
+        label={rowName({
+          kind,
+          title: creditedWords(order.title, order.title_by),
+          code: codeOf(order),
+          hours: tile.hours,
+          status: lines?.status ?? null,
+          reason: lines?.reason ?? null,
+          more: [
+            ...(approval ? [approval.label] : []),
+            ...notReadySpoken(tile),
+            ...(breakIn ? [t("mobile.week-pm.breakInSpoken")] : []),
+            ...(conflict ? [conflictWord(conflict)] : []),
+          ],
+        })}
+        onPress={onOpen}
       >
-        {unbroken(codeOf(order))}
-      </HumText>
-      {breakIn ? <BreakInMarker /> : null}
-      {lines ? <PmReading {...lines} /> : null}
-      {approval ? (
-        <StatusLine
-          icon={approval.icon}
-          label={approval.label}
-          color={
-            approval.tone === "amber" ? colors.amberText : colors.textSecondary
-          }
-          size="row"
-        />
-      ) : null}
-      {!tile.ready ? <NotReadyLine labels={tile.unmetLabels} /> : null}
-    </WeekRow>
+        <KindLine kind={kind} pm={pm !== null} hours={tile.hours} />
+        <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
+          {order.title}
+        </HumText>
+        <WordsBy by={order.title_by} />
+        <HumText
+          type="meta"
+          text={type.rowMeta}
+          mono
+          color={colors.textSecondary}
+        >
+          {unbroken(codeOf(order))}
+        </HumText>
+        {breakIn ? <BreakInMarker /> : null}
+        {conflict ? <ConflictMark kind={conflict} /> : null}
+        {lines ? <PmReading {...lines} /> : null}
+        {approval ? (
+          <StatusLine
+            icon={approval.icon}
+            label={approval.label}
+            color={
+              approval.tone === "amber"
+                ? colors.amberText
+                : colors.textSecondary
+            }
+            size="row"
+          />
+        ) : null}
+        {!tile.ready ? <NotReadyLine labels={tile.unmetLabels} /> : null}
+      </WeekRow>
+      <RowConflicts
+        name={codeOf(order)}
+        conflicts={conflicts}
+        onOpenOrder={onOpenOrder}
+      />
+    </View>
   );
 }
 
@@ -174,44 +198,61 @@ export function AgendaGroupRow({
   tile,
   day,
   weekStart,
+  conflicts = [],
+  onOpenOrder,
   onOpen,
 }: {
   tile: WeekGroupedPmTile;
   day: string;
   weekStart: string;
+  /** Everything its members clash with this week (#1704). */
+  conflicts?: readonly JobConflict[];
+  onOpenOrder: (id: string) => void;
   onOpen: () => void;
 }) {
   const { colors, type } = useShell();
   const kind = weekPmKindText("group", tile.orders.length, true);
   const group = weekPmGroupLines(tile.pms, tile.shared, day, { weekStart });
   const reason = group?.reason ?? weekPmSharedText(tile.shared, { weekStart });
+  const conflict = tile.ready ? conflicts[0]?.kind : undefined;
   return (
-    <WeekRow
-      label={groupRowName({
-        kind,
-        asset: tile.assetName,
-        hours: tile.hours,
-        status: group?.status ?? null,
-        reason,
-        more: notReadySpoken(tile),
-      })}
-      onPress={onOpen}
-    >
-      <KindLine kind={kind} pm hours={tile.hours} />
-      <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
-        {tile.assetName}
-      </HumText>
-      <HumText type="meta" text={type.rowMeta} color={colors.textSecondary}>
-        {tile.orders.map((o) => o.title).join(" · ")}
-      </HumText>
-      <PmReading
-        reading={group?.reading ?? null}
-        status={group?.status ?? null}
-        reason={reason}
-        noForecast={false}
+    <View>
+      <WeekRow
+        label={groupRowName({
+          kind,
+          asset: tile.assetName,
+          hours: tile.hours,
+          status: group?.status ?? null,
+          reason,
+          more: [
+            ...notReadySpoken(tile),
+            ...(conflict ? [conflictWord(conflict)] : []),
+          ],
+        })}
+        onPress={onOpen}
+      >
+        <KindLine kind={kind} pm hours={tile.hours} />
+        <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
+          {tile.assetName}
+        </HumText>
+        <HumText type="meta" text={type.rowMeta} color={colors.textSecondary}>
+          {tile.orders.map((o) => o.title).join(" · ")}
+        </HumText>
+        {conflict ? <ConflictMark kind={conflict} /> : null}
+        <PmReading
+          reading={group?.reading ?? null}
+          status={group?.status ?? null}
+          reason={reason}
+          noForecast={false}
+        />
+        {!tile.ready ? <NotReadyLine labels={tile.unmetLabels} /> : null}
+      </WeekRow>
+      <RowConflicts
+        name={tile.assetName}
+        conflicts={conflicts}
+        onOpenOrder={onOpenOrder}
       />
-      {!tile.ready ? <NotReadyLine labels={tile.unmetLabels} /> : null}
-    </WeekRow>
+    </View>
   );
 }
 

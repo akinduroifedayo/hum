@@ -70,7 +70,9 @@ test("move preview is readable but the HTTP adapter cannot send an unguarded mov
   assert.equal(editor.review?.losesReadiness, true);
   assert.ok(editor.review);
   assert.deepEqual(editor.view?.command, editor.review.command);
-  assert.equal(await source.commit(editor.review.command), "stale");
+  const { command } = editor.review;
+  assert.ok(command.kind === "move_part_reservation");
+  assert.equal(await source.commit(command), "stale");
   await editor.submit();
   assert.deepEqual(calls, [orderPath, `${orderPath}/preview`]);
 });
@@ -78,6 +80,8 @@ test("reserve posts requested demand and reads back the actual shortage", async 
   let writes = 0;
   const read = async () =>
     load(async (path, _, body) => {
+      // The saved line is short, so the reload asks who could fill it (#1704).
+      if (path === `/api/work-orders/${id(1)}/part-shortage-fills`) return null;
       assert.equal(path, orderPath);
       if (!body) return { reservations: writes ? [saved] : [] };
       assert.deepEqual(body, reserve);

@@ -245,6 +245,7 @@
   font-size: 14px;
   line-height: 20px;
 }
+.pw-sheet > .pw-banner,
 .pw-sheet > .pw-drop-notice {
   margin: 0 var(--pw-side) var(--space-md);
 }
@@ -903,6 +904,66 @@
 .pw-tile:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* A tile and its conflicts in one box. The tile stays one button; the links
+   under it are their own. */
+.pw-tile-set {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sheet);
+}
+.pw-tile-set.is-pm-group {
+  border-color: var(--border-control);
+}
+.pw-tile-set > .pw-tile {
+  border: 0;
+}
+.pw-conflicts {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pw-tile-set > .pw-conflicts {
+  padding: 0 var(--space-sm) var(--space-sm);
+}
+.pw-conflicts > li {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  padding-top: var(--space-unit);
+  border-top: 1px solid var(--border-hairline);
+}
+.pw-conflict-word {
+  display: flex;
+  gap: var(--space-unit);
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--signal-amber-text);
+}
+.pw-conflict-word > .shell-icon {
+  flex-shrink: 0;
+  margin-block: 2px;
+}
+.pw-conflict-job {
+  display: grid;
+  max-width: 100%;
+}
+.pw-conflict-job > .pw-card-action {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.pw-conflict-job .shell-icon {
+  flex-shrink: 0;
+}
+@media (pointer: coarse) {
+  .pw-conflict-job > .pw-card-action {
+    min-height: 44px;
+  }
 }
 
 /* A narrow tile drops its hours under the kind rather than past its edge. */

@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  type JobConflict,
   spokenParts,
   type WeekGroupedPmTile,
   weekPmGroupLines,
@@ -22,6 +23,7 @@ import { Panel, StatusLine } from "./blocks";
 import { codeOf, unbroken } from "./model.ts";
 import { statusLook } from "./status-color.ts";
 import { WeekRow } from "./WeekAgendaRows";
+import { ConflictItems } from "./WeekConflicts";
 import { ReasonField } from "./WeekLockSheets";
 import { PmReading } from "./WeekPmParts";
 import { estimateText } from "./week-hours.ts";
@@ -46,6 +48,7 @@ export function WeekGroupSheet({
   where,
   weekStart,
   actions,
+  conflicts = [],
   onOpenOrder,
   onMove,
   onBack,
@@ -61,6 +64,8 @@ export function WeekGroupSheet({
   weekStart: string;
   /** Move both and Back to backlog with the shift's name for the move-back body; null hides them. */
   actions: { shift: string } | null;
+  /** Everything its members clash with this week (#1704). */
+  conflicts?: readonly JobConflict[];
   onOpenOrder: (id: string) => void;
   onMove: () => void;
   /** Moves every member back with one reason; says why when none moved. */
@@ -224,6 +229,13 @@ export function WeekGroupSheet({
                   reason={group ? null : shared}
                   noForecast={false}
                 />
+
+                {conflicts.length > 0 ? (
+                  <ConflictItems
+                    conflicts={conflicts}
+                    onOpenOrder={onOpenOrder}
+                  />
+                ) : null}
 
                 <SectionTitle
                   title={t("mobile.week-pm.workOrders", { count })}

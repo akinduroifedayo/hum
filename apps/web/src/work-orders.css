@@ -2900,6 +2900,17 @@ td.wo-muted {
 .wo-kit-dialog .at-dialog-body :is(p, strong) {
   margin: 0;
 }
+.wo-fill-side .nq-link {
+  max-width: 100%;
+  min-height: 24px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .wo-fill-side .nq-link {
+    min-height: 44px;
+  }
+}
 :root {
   --nq-list: 300px;
   --nq-row: 56px;

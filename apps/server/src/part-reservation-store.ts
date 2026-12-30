@@ -6,6 +6,7 @@ import {
   type PartKitCommand,
   type PartReservationCommand,
   type PartShortageFill,
+  type PartShortageSource,
   type PlannedPart,
   partKitCommandAction,
   partReservationCommandAction,
@@ -19,7 +20,14 @@ import {
   type WorkOrderStatus,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { actAs, mayDo, mayEditSite, rolesAt, siteVisibleTo } from "./access.ts";
+import {
+  actAs,
+  mayDo,
+  mayEditSite,
+  rolesAt,
+  siteVisibleTo,
+  workOrderVisibleTo,
+} from "./access.ts";
 import { withTitleBy } from "./agent-fields.ts";
 import { type ChangedRecord, emitEvent } from "./events.ts";
 import {
@@ -250,6 +258,57 @@ export async function readPartReservations(
   if (!siteId || !mayDo(await rolesAt(db, personId, siteId), "readSiteRecords"))
     return { error: "not_found" } as const;
   return { reservations: (await orderLines(db, [id])).map(publicLine) };
+}
+
+/**
+ * Where this job's shortages could be filled from now (#1704): other open
+ * jobs' unpicked holds in the bin the need is in. A job the reader can't open
+ * is left out. It offers nothing by itself: the fill checks all of it again.
+ */
+export async function readShortageSources(
+  db: Db,
+  personId: string,
+  id: string,
+): Promise<{ sources: PartShortageSource[] } | WorkOrderError> {
+  const siteId = await visibleOrder(db, personId, id);
+  if (!siteId || !mayDo(await rolesAt(db, personId, siteId), "readSiteRecords"))
+    return { error: "not_found" };
+  const { rows } = await db.query<
+    Omit<PartShortageSource, "work_order"> & {
+      id: string;
+      code: string | null;
+      title: string;
+    }
+  >(
+    // One need for each hold, so no job is offered twice for the same units.
+    `SELECT DISTINCT ON (r.queue_position, r.id)
+            d.id AS demand_id, r.id AS source_id, r.part_bin_id,
+            r.reserved::float8,
+            least(r.reserved, d.shortage)::float8 AS quantity,
+            w.id, w.code, w.title
+     FROM work_order_part_reservation d
+     JOIN work_order o ON o.id = d.work_order_id
+     JOIN work_order_part_reservation r ON r.part_bin_id = d.part_bin_id
+       AND r.work_order_id <> d.work_order_id AND r.site_id = d.site_id
+     JOIN work_order w ON w.id = r.work_order_id
+     JOIN site s ON s.id = w.site_id
+     WHERE d.work_order_id = $2 AND d.site_id = $3
+       AND d.deleted_at IS NULL AND d.shortage > 0
+       AND r.deleted_at IS NULL AND r.reserved > 0
+       AND o.deleted_at IS NULL AND o.status NOT IN ('closed', 'cancelled')
+       AND w.deleted_at IS NULL AND w.undone_at IS NULL
+       AND w.status NOT IN ('closed', 'cancelled')
+       AND ${workOrderVisibleTo("$1")}
+     ORDER BY r.queue_position, r.id, d.queue_position, d.id`,
+    [personId, id, siteId],
+  );
+  const titled = await withTitleBy(db, rows, (row) => row.id);
+  return {
+    sources: titled.map(({ id, code, title, title_by, ...source }) => ({
+      ...source,
+      work_order: { id, code, title, ...(title_by && { title_by }) },
+    })),
+  };
 }
 
 async function kitPolicy(db: Db, siteId: string): Promise<KitPolicy> {

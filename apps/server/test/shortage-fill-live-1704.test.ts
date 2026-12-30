@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
-import type { AuditPage, WorkOrderDetail } from "@hum/session";
+import type {
+  AuditPage,
+  PartShortageSource,
+  WeekConflicts,
+  WorkOrderDetail,
+} from "@hum/session";
 import type { PullResponse } from "@hum/sync";
-import type { WeekConflicts } from "../src/week-conflicts.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 const DAY = "2026-12-08";
@@ -378,6 +382,43 @@ describe("the week's conflicts, and filling an existing shortage (#1704)", () =>
     assert.deepEqual(bin.rows, [{ on_hand: 0, reserved: 0 }]);
     assert.deepEqual(await cover(standby), [[1, 0, 1]]);
     assert.ok(!(await conflicts()).parts.some((p) => p.part_id === part));
+  });
+
+  it("offers the short job each open job that holds its part, and only those", async () => {
+    const { standby, pump, placement, fill } = await contested();
+    const sources = async (order: string, who = planner) =>
+      (await api<{ sources: PartShortageSource[] }>(who, "GET", path(order)))
+        .sources;
+    const offer = {
+      demand_id: fill.demand_id,
+      source_id: fill.source_id,
+      part_bin_id: placement,
+      reserved: 1,
+      quantity: 1,
+    };
+    const [found, ...others] = await sources(pump);
+    assert.deepEqual(others, []);
+    const { work_order, ...held } = found ?? {};
+    assert.deepEqual(held, offer);
+    assert.deepEqual(
+      [work_order?.id, work_order?.title],
+      [standby, "Example standby service"],
+    );
+    assert.deepEqual(await sources(standby), [], "it lacks nothing");
+    assert.equal((await send(outsider, "GET", path(pump))).status, 404);
+
+    // A second need for it offers the same seal once.
+    await reserve(pump, placement);
+    assert.deepEqual(
+      (await sources(pump)).map((s) => [s.source_id, s.demand_id]),
+      [[fill.source_id, fill.demand_id]],
+    );
+
+    await api(planner, "POST", `/api/work-orders/${standby}/cancel`, {
+      from: "approved",
+      reason: "Example service no longer needed",
+    });
+    assert.deepEqual(await sources(pump), []);
   });
 
   it("refuses a confirmation once another job has the seal", async () => {

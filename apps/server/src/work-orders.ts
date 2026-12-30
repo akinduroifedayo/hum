@@ -149,6 +149,7 @@ import {
   lockPartReservations,
   readPartKit,
   readPartReservations,
+  readShortageSources,
   readSitePartKitting,
   readSitePickList,
   setReserveAsKitted,
@@ -274,6 +275,10 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
       { error: "wrong_site" }
     >
   >;
+  partShortageSources(
+    personId: string,
+    id: string,
+  ): ReturnType<typeof readShortageSources>;
   fillPartShortage(
     personId: string,
     id: string,
@@ -1886,6 +1891,10 @@ export function createWorkOrdersService({
       return "error" in result && result.error === "wrong_site"
         ? { error: "not_found" }
         : result;
+    },
+
+    partShortageSources(personId, id) {
+      return readShortageSources(pool, personId, id);
     },
 
     fillPartShortage(personId, id, fill, preview) {

@@ -8,6 +8,7 @@ import {
   type ReservationHost,
   type ReservationSource,
   reservationAccess,
+  reservationOther,
   reservationResultLink,
   reservationRows,
   type ShortagePurchase,
@@ -124,6 +125,9 @@ export function PartsRequired(
             rows={rows}
             onOrder={host.renderPurchase ? openPurchase : undefined}
             onMove={(id) => setEditor(new ReservationEditor(host, id))}
+            onFill={(part) =>
+              setEditor(new ReservationEditor(host, null, part))
+            }
           />
         ))}
       {host.source.kit && (
@@ -141,10 +145,14 @@ export function PartsRequired(
       )}
       {editor &&
         editor.host.source.revision === host.source.revision &&
-        (editor.sourceId ? access.move : access.reserve) && (
+        editor.allowedBy(access) && (
           <ReservationDialog
             editor={editor}
             close={() => setEditor(null)}
+            open={(id) => {
+              setEditor(null);
+              if (id !== host.order.id) host.open(id);
+            }}
             saved={(id) => {
               setEditor(null);
               setSaved(id);
@@ -165,13 +173,18 @@ function PartsTable({
   rows,
   onOrder,
   onMove,
+  onFill,
 }: {
   rows: NonNullable<ReturnType<typeof reservationRows>>;
   onOrder: ((part: { partId: string; units: number }) => void) | undefined;
   onMove: (allocationId: string) => void;
+  onFill: (partId: string) => void;
 }) {
   const actions = rows.some(
-    (row) => (row.purchase && onOrder) || row.allocations.some((a) => a.move),
+    (row) =>
+      (row.purchase && onOrder) ||
+      row.fill ||
+      row.allocations.some((a) => a.move),
   );
   return (
     <Table role="table" className="nq-parts" aria-live="polite">
@@ -228,6 +241,17 @@ function PartsTable({
               ))}
               {actions ? (
                 <TableCell role="cell" className="nq-part-actions">
+                  {row.fill ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      aria-label={row.fill}
+                      aria-haspopup="dialog"
+                      onClick={() => onFill(row.id)}
+                    >
+                      {t("session.shortage-fill.title")}
+                    </button>
+                  ) : null}
                   {row.purchase && onOrder ? (
                     <button
                       type="button"
@@ -275,10 +299,12 @@ function PartsTable({
 function ReservationDialog({
   editor,
   close,
+  open,
   saved,
 }: {
   editor: ReservationEditor;
   close: () => void;
+  open: (id: string) => void;
   saved: (id: string) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -306,10 +332,7 @@ function ReservationDialog({
     const pending = editor.submit();
     render();
     const result = await pending;
-    if (result)
-      saved(
-        result.kind === "reserve_part" ? "" : result.destination_work_order_id,
-      );
+    if (result) saved(reservationOther(result));
     else render();
   };
   return (
@@ -387,16 +410,35 @@ function ReservationDialog({
               {view.details.map((d, i) => (
                 <p key={`${d}-${i}`}>{d}</p>
               ))}
-              {view.warning && (
-                <strong>{t("session.reservations.warning")}</strong>
-              )}
+              {view.sides.map((side) => (
+                <section
+                  key={side.id}
+                  className="wo-fill-side"
+                  aria-label={[side.heading, side.job].join(" · ")}
+                >
+                  <p>
+                    {side.heading}{" "}
+                    <button
+                      type="button"
+                      className="nq-link"
+                      aria-label={side.open}
+                      disabled={locked}
+                      onClick={() => open(side.id)}
+                    >
+                      {side.job}
+                    </button>
+                  </p>
+                  {side.lines.map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                </section>
+              ))}
+              {view.warning && <strong>{view.warningText}</strong>}
               {(editor.stale || editor.refreshed) && (
                 <p role="status">
-                  {t(
-                    editor.stale
-                      ? "session.reservations.retry"
-                      : "session.reservations.refreshed",
-                  )}
+                  {editor.stale
+                    ? t("session.reservations.retry")
+                    : view.refreshedText}
                 </p>
               )}
               {editor.uncertain && <p>{t("session.reservations.uncertain")}</p>}

@@ -2,13 +2,14 @@ import { t as mobileText } from "@hum/i18n/mobile";
 import { t } from "@hum/i18n/session";
 import {
   creditedWords,
-  type PartReservationCommand,
   pendingReservations,
+  type ReservationChange,
   type ReservationClient,
   ReservationEditor,
   type ReservationHost,
   type ReservationSource,
   reservationAccess,
+  reservationOther,
   reservationResultLink,
   reservationRows,
   type ShortagePurchase,
@@ -56,17 +57,20 @@ export function PartsRequired(
   const [menu, setMenu] = useState<string | null>(null);
   const latest = useRef(host);
   latest.current = host;
-  const access = reservationAccess(host);
+  // The web alone changes these jobs' parts, so nothing is taken from them.
+  const blocked = (id: string) => !!latest.current.webOnly?.has(id);
+  const access = reservationAccess({ ...host, blocked });
   if (!access) return null;
   // An open sheet keeps its review, but offers and sends by what holds now.
   const live: ReservationHost = {
     ...host,
+    blocked,
     destinations: () =>
       latest.current.source.accessibleOrders.filter(
         ({ id }) => !latest.current.webOnly?.has(id),
       ),
   };
-  const maySend = (command: PartReservationCommand) => {
+  const maySend = (command: ReservationChange) => {
     const now = latest.current;
     const may = reservationAccess(now);
     if (now.order.id !== host.order.id) return false;
@@ -75,13 +79,14 @@ export function PartsRequired(
       ? !!may?.reserve && !now.correctedOnWeb?.(now.order.id)
       : !!may?.move &&
           !now.correctedOnWeb?.(now.order.id) &&
-          !now.correctedOnWeb?.(command.destination_work_order_id);
+          !now.correctedOnWeb?.(reservationOther(command));
   };
   const webOnly = host.webOnly?.has(host.order.id) ?? false;
   const offered = {
     ...access,
     reserve: access.reserve && !webOnly,
     move: access.move && !webOnly,
+    fills: webOnly ? [] : access.fills,
   };
   if (purchase && !host.may("preparePurchases")) setPurchase(null);
   const recovered = draft?.recover(live);
@@ -130,6 +135,9 @@ export function PartsRequired(
             menu={menu}
             onMenu={setMenu}
             onMove={(id) => setEditor(new ReservationEditor(live, id))}
+            onFill={(part) =>
+              setEditor(new ReservationEditor(live, null, part))
+            }
             onPurchase={host.renderPurchase ? openPurchase : undefined}
           />
         ))}
@@ -155,12 +163,16 @@ export function PartsRequired(
       ) : null}
       {editor &&
         editor.host.source.revision === host.source.revision &&
-        (editor.sourceId ? access.move : access.reserve) && (
+        editor.allowedBy(access) && (
           <ReservationSheet
             editor={editor}
             webOnly={host.webOnly}
             maySend={maySend}
             close={() => setEditor(null)}
+            open={(id) => {
+              setEditor(null);
+              if (id !== host.order.id) host.open(id);
+            }}
             saved={(id) => {
               setSaved(id);
               setEditor(null);
@@ -181,12 +193,14 @@ function ReservationSheet({
   webOnly,
   maySend,
   close,
+  open,
   saved,
 }: {
   editor: ReservationEditor;
   webOnly: ReadonlySet<string> | undefined;
-  maySend: (command: PartReservationCommand) => boolean;
+  maySend: (command: ReservationChange) => boolean;
   close: () => void;
+  open: (id: string) => void;
   saved: (id: string) => void;
 }) {
   const { colors, platform, reduceMotion } = useShell();
@@ -198,7 +212,7 @@ function ReservationSheet({
   // A write already on its way can still be checked.
   const changes = [
     editor.host.order.id,
-    ...(editor.sourceId ? [editor.choice] : []),
+    ...(view.command ? [reservationOther(view.command)] : []),
   ];
   const stopped = !locked && changes.some((id) => webOnly?.has(id));
   const setQuantity = (value: string) => {
@@ -222,10 +236,7 @@ function ReservationSheet({
     const pending = editor.submit(maySend);
     render();
     const result = await pending;
-    if (result)
-      saved(
-        result.kind === "reserve_part" ? "" : result.destination_work_order_id,
-      );
+    if (result) saved(reservationOther(result));
     else render();
   };
   return (
@@ -307,9 +318,21 @@ function ReservationSheet({
               <DetailCard
                 lines={view.details.filter((d) => !wrong || d !== invalid)}
               />
+              {view.sides.map((side) => (
+                <View key={side.id}>
+                  <TextButton
+                    align="start"
+                    label={[side.heading, side.job].join(" · ")}
+                    accessibilityLabel={`${side.heading}. ${side.open}`}
+                    disabled={locked}
+                    onPress={() => open(side.id)}
+                  />
+                  <DetailCard lines={side.lines} />
+                </View>
+              ))}
               {view.warning ? (
                 <StepNote icon="warning" color={colors.amberText}>
-                  {t("session.reservations.warning")}
+                  {view.warningText}
                 </StepNote>
               ) : null}
 
@@ -319,11 +342,9 @@ function ReservationSheet({
                   color={colors.textPrimary}
                   type="body"
                 >
-                  {t(
-                    editor.stale
-                      ? "session.reservations.retry"
-                      : "session.reservations.refreshed",
-                  )}
+                  {editor.stale
+                    ? t("session.reservations.retry")
+                    : view.refreshedText}
                 </HumText>
               )}
               {editor.uncertain && (

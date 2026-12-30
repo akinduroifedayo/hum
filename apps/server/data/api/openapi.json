@@ -7910,6 +7910,166 @@
     ]
    }
   },
+  "/api/work-orders/{id}/part-shortage-fills": {
+   "get": {
+    "operationId": "get-api-work-orders-id-part-shortage-fills",
+    "tags": [
+     "Work orders"
+    ],
+    "summary": "Other open work orders holding, unpicked, a part this one is short of.",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The work order's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "type": "object",
+           "properties": {
+            "sources": {
+             "type": "array",
+             "items": {
+              "$ref": "#/components/schemas/PartShortageSource"
+             }
+            }
+           },
+           "required": [
+            "sources"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    }
+   }
+  },
   "/api/work-orders/{id}/part-kit": {
    "get": {
     "operationId": "get-api-work-orders-id-part-kit",
@@ -59203,6 +59363,61 @@
      "open_notes"
     ]
    },
+   "PartShortageSource": {
+    "description": "A place a shortage can be filled from: another open job's unpicked hold in the same bin.",
+    "type": "object",
+    "properties": {
+     "demand_id": {
+      "type": "string"
+     },
+     "source_id": {
+      "type": "string"
+     },
+     "part_bin_id": {
+      "type": "string"
+     },
+     "reserved": {
+      "description": "What the other job holds unpicked, and how much of it this need lacks.",
+      "type": "number"
+     },
+     "quantity": {
+      "type": "number"
+     },
+     "work_order": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "code": {
+        "type": [
+         "null",
+         "string"
+        ]
+       },
+       "title": {
+        "type": "string"
+       },
+       "title_by": {
+        "$ref": "#/components/schemas/WordsBy"
+       }
+      },
+      "required": [
+       "id",
+       "code",
+       "title"
+      ]
+     }
+    },
+    "required": [
+     "demand_id",
+     "source_id",
+     "part_bin_id",
+     "reserved",
+     "quantity",
+     "work_order"
+    ]
+   },
    "PartSiteValuation": {
     "type": "object",
     "properties": {
@@ -69689,6 +69904,7 @@
     ]
    },
    "WeekConflicts": {
+    "description": "A week's competing people and parts, with every job and person they name.",
     "type": "object",
     "properties": {
      "time": {

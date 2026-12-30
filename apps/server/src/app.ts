@@ -3711,6 +3711,13 @@ export function createApp({
       reservationCommand(c, true),
     );
 
+    app.get("/api/work-orders/:id/part-shortage-fills", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.partShortageSources(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
     const shortageFill = async (c: Context, preview: boolean) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;

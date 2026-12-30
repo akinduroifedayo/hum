@@ -3,18 +3,21 @@ import type { KitRead, PartKit, PartKitClient } from "./part-kit-client.ts";
 import {
   type PartKitCommand,
   type PartReservationCommand,
+  type PartShortageSource,
   parsePartReservationCommand,
+  type ReviewedShortageFill,
 } from "./part-reservation-command.ts";
 import type { PartSummary } from "./parts.ts";
 import type { PlannedPart } from "./pm-carries.ts";
 import {
+  fillReview,
   moveReview,
   partsRequired,
   type ReservationLine,
   reserveReview,
 } from "./reservation-view.ts";
 import type { Action } from "./roles.ts";
-import type { TitleBy } from "./words-by.ts";
+import { creditedWords, type TitleBy } from "./words-by.ts";
 import { isLocked, type WorkOrderStatus } from "./work-order-lifecycle.ts";
 
 type Job = TitleBy & {
@@ -30,7 +33,22 @@ type Preview = NonNullable<Parameters<typeof moveReview>[0]> & {
   review_token?: string;
 };
 type Move = Extract<PartReservationCommand, { kind: "move_part_reservation" }>;
+/** Where this job's shortages can be filled from, and how (#1704). */
+export interface ShortageFills {
+  sources: readonly PartShortageSource[];
+  preview: (command: ReviewedShortageFill) => Promise<Preview | null>;
+  commit: (
+    command: ReviewedShortageFill,
+    reviewedToken?: string,
+  ) => Promise<"saved" | "stale" | "unknown">;
+  outcome: (
+    command: ReviewedShortageFill,
+  ) => Promise<"saved" | "stale" | "unknown">;
+}
+export type ReservationChange = PartReservationCommand | ReviewedShortageFill;
 export interface ReservationSource {
+  /** Absent with no shortage to fill, or from a server that can't fill one. */
+  fills?: ShortageFills;
   siteId: string;
   orderId: string;
   revision: string;
@@ -70,6 +88,8 @@ export type ReservationHost = {
   queueKit?: (command: PartKitCommand) => boolean;
   /** The jobs a move may go to now, for a sheet that stays open across syncs. */
   destinations?: () => readonly Job[];
+  /** A job whose parts can't change here now, so nothing is taken from it. */
+  blocked?: (id: string) => boolean;
 };
 export function reservationAccess({
   order,
@@ -77,6 +97,7 @@ export function reservationAccess({
   may,
   online,
   destinations = () => source.accessibleOrders,
+  blocked = () => false,
 }: ReservationHost) {
   if (
     !may("readSiteRecords") ||
@@ -93,12 +114,16 @@ export function reservationAccess({
     order.pm_unplaced_parts,
   );
   const enabled = !!rows && online && !isLocked(order.status);
+  const move = enabled && may("movePartReservations");
   return {
     rows,
     catalog,
     purchase: enabled && Boolean(order.pm) && may("preparePurchases"),
     reserve: enabled && may("reserveParts"),
-    move: enabled && may("movePartReservations"),
+    move,
+    fills: move
+      ? (source.fills?.sources ?? []).filter((f) => !blocked(f.work_order.id))
+      : [],
     destinations: destinations().filter(
       (j) =>
         j.site_id === order.site_id && j.id !== order.id && !isLocked(j.status),
@@ -119,7 +144,9 @@ export function coverText(row: {
     t("session.reservations.short", { count: row.shortage }),
   ].join(" · ");
 }
-type Review = NonNullable<ReturnType<typeof moveReview>>;
+type Review =
+  | NonNullable<ReturnType<typeof moveReview>>
+  | NonNullable<ReturnType<typeof fillReview>>;
 function describe(s: Review["from"]["before"]) {
   return [
     coverText(s),
@@ -142,6 +169,8 @@ function describe(s: Review["from"]["before"]) {
 export class ReservationEditor {
   readonly host: ReservationHost;
   readonly sourceId: string | null;
+  /** The part this fills a shortage of; null when it moves or reserves. */
+  readonly fillPart: string | null;
   readonly id: string;
   choice = "";
   quantity = "";
@@ -154,7 +183,7 @@ export class ReservationEditor {
     const access = reservationAccess(host);
     if (
       !this.stale ||
-      !this.sourceId ||
+      this.kind === "reserve" ||
       !access?.move ||
       !host.source.current() ||
       host.source.revision === this.host.source.revision ||
@@ -163,8 +192,8 @@ export class ReservationEditor {
       host.order.id !== this.host.order.id
     )
       return null;
-    const next = new ReservationEditor(host, this.sourceId);
-    if (access.destinations.some((job) => job.id === this.choice))
+    const next = new ReservationEditor(host, this.sourceId, this.fillPart);
+    if (next.view?.options.some(({ value }) => value === this.choice))
       next.select(this.choice);
     next.refreshed = true;
     return next.view ? next : null;
@@ -172,7 +201,8 @@ export class ReservationEditor {
   async refreshReview() {
     const source = this.host.source;
     if (this.busy || !this.stale || !source.current()) return;
-    if (!this.sourceId || !source.refreshReview) return source.refresh();
+    if (this.kind === "reserve" || !source.refreshReview)
+      return source.refresh();
     this.busy = true;
     try {
       await source.refreshReview();
@@ -186,15 +216,120 @@ export class ReservationEditor {
   private reviewedToken?: string;
   /** The jobs offered when a write left, until its answer is known. */
   private sentAmong: readonly Job[] | null = null;
-  constructor(host: ReservationHost, sourceId: string | null) {
+  constructor(
+    host: ReservationHost,
+    sourceId: string | null,
+    fillPart: string | null = null,
+  ) {
     this.host = host;
     this.sourceId = sourceId;
+    this.fillPart = fillPart;
     this.id = host.source.newId();
+  }
+  get kind() {
+    return this.fillPart ? "fill" : this.sourceId ? "move" : "reserve";
+  }
+  allowedBy(access: NonNullable<ReturnType<typeof reservationAccess>>) {
+    return this.kind === "reserve" ? access.reserve : access.move;
+  }
+  /** Filling a shortage: both jobs, what each holds before and after. */
+  private fillView(access: NonNullable<ReturnType<typeof reservationAccess>>) {
+    const { order, source } = this.host;
+    const part = access.catalog.find((p) => p.id === this.fillPart);
+    if (!access.move || !part) return null;
+    const bins = new Set(
+      part.storerooms.flatMap((r) => r.bins.map((b) => b.id)),
+    );
+    // A change already sent is still about the job it was sent for.
+    const among = this.uncertain ? (source.fills?.sources ?? []) : access.fills;
+    const sources = among.filter((f) => bins.has(f.part_bin_id));
+    const from = sources.find((f) => f.source_id === this.choice);
+    const review = from && this.review;
+    const credited = (job: PartShortageSource["work_order"]) =>
+      [job.code ?? job.id, creditedWords(job.title, job.title_by)].join(" · ");
+    const command: ReviewedShortageFill | null = from
+      ? {
+          kind: "fill_part_shortage",
+          reservation_id: this.id,
+          demand_id: from.demand_id,
+          source_id: from.source_id,
+          source_work_order_id: from.work_order.id,
+          quantity: from.quantity,
+        }
+      : null;
+    const details = from
+      ? [
+          [
+            part.name,
+            part.code,
+            t("session.shortage-fill.giving", {
+              count: from.quantity,
+              unit: part.stock_unit,
+            }),
+          ].join(" · "),
+        ]
+      : sources.length
+        ? []
+        : [t("session.shortage-fill.none")];
+    return {
+      title: t("session.shortage-fill.title"),
+      field: t("session.shortage-fill.field"),
+      options: sources.map((f) => ({
+        value: f.source_id,
+        label: t("session.shortage-fill.option", {
+          job: credited(f.work_order),
+          count: f.reserved,
+        }),
+      })),
+      unit: undefined,
+      details: this.stale ? [] : details,
+      sides:
+        from && review
+          ? (
+              [
+                [
+                  t("session.reservations.source"),
+                  credited(from.work_order),
+                  review.from,
+                ],
+                [t("session.reservations.target"), credited(order), review.to],
+              ] as const
+            ).map(([heading, job, change]) => ({
+              id: change.id,
+              heading,
+              job,
+              open: t("session.shortage-fill.openJob", { job }),
+              lines: [
+                [t("session.reservations.before"), describe(change.before)],
+                [t("session.reservations.after"), describe(change.after)],
+              ].map((line) => line.join(" · ")),
+            }))
+          : [],
+      part,
+      command,
+      warning: !!review?.losesReadiness,
+      warningText: from
+        ? t("session.shortage-fill.warning", {
+            job: from.work_order.code ?? from.work_order.title,
+          })
+        : "",
+      refreshedText: t("session.shortage-fill.refreshed"),
+      action: review
+        ? t("session.shortage-fill.title")
+        : t("session.shortage-fill.review"),
+    };
   }
   get view() {
     const access = reservationAccess(this.host);
     if (!access) return null;
     const { order } = this.host;
+    if (this.kind === "fill") return this.fillView(access);
+    const words = {
+      part: undefined,
+      sides: [],
+      warningText: t("session.reservations.warning"),
+      refreshedText: t("session.reservations.refreshed"),
+    };
     if (this.sourceId === null) {
       if (!access.reserve) return null;
       const bins = access.catalog.flatMap((p) =>
@@ -214,6 +349,7 @@ export class ReservationEditor {
           ? reserveReview(selected.bin, Number(q), this.id)
           : null;
       return {
+        ...words,
         title: t("session.reservations.reserve"),
         field: t("session.reservations.part"),
         options: bins,
@@ -279,6 +415,7 @@ export class ReservationEditor {
       }
     }
     return {
+      ...words,
       title: t("session.reservations.move"),
       field: t("session.reservations.destination"),
       options: destinations.map((j) => ({
@@ -306,8 +443,8 @@ export class ReservationEditor {
    * each send: a job can stop taking parts while a review is on its way.
    */
   async submit(
-    allowed: (command: PartReservationCommand) => boolean = () => true,
-  ) {
+    allowed: (command: ReservationChange) => boolean = () => true,
+  ): Promise<ReservationChange | undefined> {
     const { source, order } = this.host;
     const view = this.view;
     const command = view?.command;
@@ -321,20 +458,25 @@ export class ReservationEditor {
       }
       if (!this.uncertain && !allowed(command)) return;
       if (
-        command.kind === "move_part_reservation" &&
+        command.kind !== "reserve_part" &&
         !this.uncertain &&
         !this.reviewedToken
       ) {
         if (!view.part) return;
-        const preview = await source.preview(command);
-        const review = moveReview(
-          preview,
-          view.part,
-          order.id,
-          command.source_id,
-          command.destination_work_order_id,
-          this.id,
-        );
+        const fill = command.kind === "fill_part_shortage";
+        const preview = fill
+          ? ((await source.fills?.preview(command)) ?? null)
+          : await source.preview(command);
+        const review = fill
+          ? fillReview(preview, view.part, order.id, command)
+          : moveReview(
+              preview,
+              view.part,
+              order.id,
+              command.source_id,
+              command.destination_work_order_id,
+              this.id,
+            );
         if (
           !source.current() ||
           !review ||
@@ -358,9 +500,13 @@ export class ReservationEditor {
         this.sentAmong = reservationAccess(this.host)?.destinations ?? null;
       }
       writing = true;
-      const result = await (this.uncertain
-        ? source.outcome(command)
-        : source.commit(command, this.reviewedToken));
+      const result = await (command.kind === "fill_part_shortage"
+        ? this.uncertain
+          ? source.fills?.outcome(command)
+          : source.fills?.commit(command, this.reviewedToken)
+        : this.uncertain
+          ? source.outcome(command)
+          : source.commit(command, this.reviewedToken));
       this.uncertain = result === "unknown";
       this.stale = result === "stale";
       if (result === "saved") return command;
@@ -370,7 +516,7 @@ export class ReservationEditor {
     } finally {
       this.busy = false;
       if (!this.uncertain) this.sentAmong = null;
-      if (this.stale && command.kind === "move_part_reservation") {
+      if (this.stale && command.kind !== "reserve_part") {
         this.review = null;
         this.reviewedToken = undefined;
         await this.refreshReview();
@@ -382,6 +528,12 @@ export class ReservationEditor {
 export function reservationRows(
   access: NonNullable<ReturnType<typeof reservationAccess>>,
 ) {
+  const binsOf = new Map(
+    access.catalog.map((p) => [
+      p.id,
+      new Set(p.storerooms.flatMap((r) => r.bins.map((b) => b.id))),
+    ]),
+  );
   return access.rows?.map((row) => ({
     id: row.id,
     name: [row.name, row.code, row.unit].join(" · "),
@@ -418,6 +570,11 @@ export function reservationRows(
       access.purchase && row.shortage > 0
         ? { partId: row.id, units: row.shortage }
         : null,
+    fill:
+      row.shortage > 0 &&
+      access.fills.some((f) => binsOf.get(row.id)?.has(f.part_bin_id))
+        ? t("session.shortage-fill.open", { part: row.name })
+        : null,
     allocations: row.allocations.map((a) => ({
       id: a.id,
       place: [a.storeroom, a.bin].join(" · "),
@@ -452,6 +609,14 @@ export function reservationResultLink(
   );
   return dest ? label(dest) : null;
 }
+
+/** The other job a saved change touched, for the link under the parts. */
+export const reservationOther = (change: ReservationChange) =>
+  change.kind === "reserve_part"
+    ? ""
+    : change.kind === "fill_part_shortage"
+      ? change.source_work_order_id
+      : change.destination_work_order_id;
 
 export type ShortagePurchase = {
   partId: string;

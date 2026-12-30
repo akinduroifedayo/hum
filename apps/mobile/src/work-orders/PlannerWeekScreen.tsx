@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   buildPlannerWeek,
+  conflictsFor,
   creditedWords,
   dayAgendaOf,
   dayLabel,
@@ -56,10 +57,12 @@ import { draftCopy } from "./draft-week.ts";
 import { codeOf } from "./model.ts";
 import { ScheduleChangesScreen } from "./ScheduleChangesScreen";
 import { StepNote } from "./step-blocks";
+import { useWeekConflicts } from "./useWeekConflicts.ts";
 import { useWeekControls } from "./useWeekControls.ts";
 import { useWeekPms } from "./useWeekPms.ts";
 import { AgendaGroupRow, AgendaRow, CrewCard } from "./WeekAgendaRows";
 import { WeekBacklogList } from "./WeekBacklogSheet";
+import { ConflictsUnchecked } from "./WeekConflicts";
 import { WeekGroupSheet } from "./WeekGroupSheet";
 import { LockWeekSheet, ReasonField, UnlockWeekSheet } from "./WeekLockSheets";
 import {
@@ -250,6 +253,15 @@ export function PlannerWeekScreen({
     weekStart,
     revision: data.revision,
   });
+
+  // What the week's people and parts clash over (#1704).
+  const conflicts = useWeekConflicts({
+    api: data.week?.api ?? null,
+    weekStart,
+    revision: data.revision,
+  });
+  const conflictsOf = (...ids: string[]) =>
+    conflictsFor(conflicts.answer, ids, data.timeZone);
 
   const week = useMemo(
     () =>
@@ -1087,6 +1099,13 @@ export function PlannerWeekScreen({
                   </HumText>
                 ) : null}
 
+                {conflicts.note && week.hasPlacedWork ? (
+                  <ConflictsUnchecked
+                    note={conflicts.note}
+                    onRetry={conflicts.retry}
+                  />
+                ) : null}
+
                 {/* Working crews in web grid order */}
                 {agenda.workingCrews.map((crew) => (
                   <CrewCard key={crew.rowId} crew={crew}>
@@ -1097,6 +1116,10 @@ export function PlannerWeekScreen({
                           tile={tile}
                           day={agenda.day.day}
                           weekStart={weekStart}
+                          conflicts={conflictsOf(
+                            ...tile.orders.map((o) => o.id),
+                          )}
+                          onOpenOrder={onOpenOrder}
                           onOpen={() => setGroupedId(tile.id)}
                         />
                       ) : (
@@ -1108,6 +1131,8 @@ export function PlannerWeekScreen({
                           breakIn={
                             lock?.view.breakIn.has(tile.order.id) ?? false
                           }
+                          conflicts={conflictsOf(tile.order.id)}
+                          onOpenOrder={onOpenOrder}
                           onOpen={() => onOpenOrder(tile.order.id)}
                         />
                       ),
@@ -1358,6 +1383,7 @@ export function PlannerWeekScreen({
                 ? { shift: groupShift }
                 : null
             }
+            conflicts={conflictsOf(...groupTile.orders.map((o) => o.id))}
             onOpenOrder={(id) => {
               closeGroup();
               onOpenOrder(id);
