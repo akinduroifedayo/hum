@@ -380,6 +380,48 @@
   background: none;
 }
 
+/* The stops table runs edge to edge, so its first column lines up with the
+   panel's head. */
+.asset-page .stops-table {
+  width: calc(100% + 2 * var(--record-pad));
+  margin: -12px calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+}
+.asset-page .stops-table :is(th, td) {
+  padding-inline: var(--record-pad);
+}
+
+@media (max-width: 767px) {
+  /* Stacked, the column heads are for screen readers, so the row says what
+     its bare "Unknown" is about. */
+  .asset-page .stops-table tbody tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--space-lg);
+    padding-inline: var(--record-pad);
+  }
+  .asset-page .stops-table td {
+    padding-inline: 0;
+  }
+  .asset-page .stops-table td:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    color: var(--text-secondary);
+  }
+  .asset-page .stops-table td:nth-child(2)::before {
+    content: attr(data-label) " ";
+  }
+  .asset-page .stops-table td:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+  .asset-page .stops-table td:nth-child(3):empty {
+    display: none;
+  }
+  .asset-page .stops-table td:last-child {
+    grid-row: 1;
+    grid-column: 2;
+    text-align: end;
+  }
+}
+
 /* Facts: beside the record the name stands left of its value. */
 .asset-fields,
 .side-panel {

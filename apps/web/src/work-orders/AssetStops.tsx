@@ -37,7 +37,7 @@ type Stops = AssetStop[] | "loading" | "failed";
 function useStops(assetId: string, changed: string) {
   const [stops, setStops] = useState<Stops>("loading");
   const [tries, setTries] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` and `tries` ask again
+  // `changed` and `tries` ask again.
   useEffect(() => {
     let live = true;
     void callDowntime(
@@ -174,7 +174,9 @@ export function AssetStops({
                     {stopStart(stop, timeZone)}
                   </button>
                 </td>
-                <td>{plannedLabel(stop.planned)}</td>
+                <td data-label={t("web.stops.planned")}>
+                  {plannedLabel(stop.planned)}
+                </td>
                 <td>
                   {stop.work_order ? (
                     <OrderLink order={stop.work_order} onOpen={onOpenOrder} />
