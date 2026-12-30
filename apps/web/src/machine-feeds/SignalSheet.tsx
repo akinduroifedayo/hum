@@ -239,7 +239,7 @@ export function SignalSheet({
           disabled={busy || machines === null}
           onChange={(asset) => type({ asset })}
         />
-        <fieldset className="mf-meanings" disabled={busy}>
+        <fieldset className="mf-meanings" role="presentation" disabled={busy}>
           <legend id={`${id}-meaning`} className="hum-label">
             {t("web.machineFeeds.signal.meaning")}
           </legend>
