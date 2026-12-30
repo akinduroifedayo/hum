@@ -9,7 +9,7 @@ A technician moves from North to South. At South, they scan the barcode already 
 | 1 · Company controls | Move people between sites, change roles and apply company rules without leaving old access behind. | Show who gains and loses access, keep an incomplete policy from going live, and recover from a sign-in failure. |
 | 2 · Field tools | Work in English or Spanish with custom fields, linked jobs and existing barcodes or NFC tags. These ship together. | Prove each feature and repeat the full North-to-South exercise on iPhone and Android with a web supervisor. |
 
-M7 is the product portion of **V1 Launch 2**, after Launch 1 reaches users. Six operational connections move to **V2**. Company identity systems remain in M7. No connection deferred to V2 is needed to pass either release.
+M7 is the product portion of **V1 Launch 2**, after Launch 1 reaches users. Five operational connections move to **V2**. Company identity systems remain in M7. No connection deferred to V2 is needed to pass either release.
 
 ## Problem statement
 
@@ -198,7 +198,7 @@ Verify these earlier commitments as part of the M7 scenarios.
 | [Webhook delivery](https://github.com/akinduroifedayo/hum/issues/1499) and [automation actions](https://github.com/akinduroifedayo/hum/issues/1502) | F2 carries values through existing interfaces. C7 keeps automation inactive during setup. |
 | [Self-host restore comparison](https://github.com/akinduroifedayo/hum/issues/1508) | P1 extends the comparison to both releases. |
 | [Translation preparation](https://github.com/akinduroifedayo/hum/issues/417) | F1 checks language coverage and native-speaker review beyond text preparation. |
-| [Meter reading through API and MCP](https://github.com/akinduroifedayo/hum/issues/1472) | Existing access remains. Automatic running-hours collection is deferred. |
+| [Meter reading through API and MCP](https://github.com/akinduroifedayo/hum/issues/1472) | Existing access remains. [M6.5](hum-m6-5.md) includes automatic collection of operating hours from authorized connections in Launch 1. |
 
 ## Success metrics
 
@@ -208,5 +208,5 @@ Verify these earlier commitments as part of the M7 scenarios.
 
 ## Out of scope
 
-- **Moved to V2** · ERPNext, automatic running hours over MQTT, Slack, Teams, Zapier and n8n. Keep the M6 API, agent interface (MCP), webhooks, automation, import, export and restore commitments.
+- **Moved to V2** · ERPNext, Slack, Teams, Zapier and n8n. [M6.5](hum-m6-5.md) covers machine connections in Launch 1. Keep the M6 API, agent interface (MCP), webhooks, automation, import, export and restore commitments.
 - **Outside M7** · extra work order or purchase approval stages pending Launch 1 evidence. Existing purchase rules stay intact. Paid self-host support is a separate service decision. No pricing change, SAP delivery, predictive maintenance or new language beyond English and Spanish.
