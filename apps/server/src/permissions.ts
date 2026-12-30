@@ -1019,9 +1019,12 @@ export const ROUTE_RULES = {
     kind: "identity",
     why: "a person with a staff role at the label's site, or a current Requester at its sign-in site, sees its form (issue 905); an open public label can redirect an outsider without site or record data",
   },
+  // A read sent as POST, for the draft's words (#1693). The service narrows it
+  // to staff who read the label's site, and answers anyone else as it would
+  // for a label Hum doesn't know.
   "POST /api/requester/labels/:token/matches": {
-    kind: "identity",
-    why: "only a person who may send as staff and read the site's records gets the open requests like their draft (issue 1693); everyone else gets the answer for an unknown label",
+    kind: "action",
+    action: "sendAppRequest",
   },
   // Staff at any site, a Requester only where the site requires sign-in
   // (Roles rule 7, #905): `appRequestSender` reads the row with the setting.
