@@ -1,5 +1,6 @@
 import {
   type AssetRow,
+  documentPowersIn,
   type LocationRow,
   type PmAfterSave,
   type PmStateFilter,
@@ -467,6 +468,7 @@ export function usePms({
     api,
     workOrdersApi,
     documentsApi,
+    mayApproveSafety: documentPowersIn(session, "pm").approve,
     siteId,
     intervalEvidenceReturn,
     setIntervalEvidenceReturn,
