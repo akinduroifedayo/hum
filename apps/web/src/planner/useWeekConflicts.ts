@@ -1,7 +1,9 @@
 import {
+  WEEK_CONFLICTS_SLOW_MS,
   weekConflictsAnswered,
   weekConflictsCutOff,
   weekConflictsShown,
+  weekConflictsSlow,
   weekConflictsStart,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
@@ -35,9 +37,14 @@ export function useWeekConflicts({
     if (!online) return;
     let live = true;
     let answered = false;
+    const slow = setTimeout(
+      () => setHeld((prev) => weekConflictsSlow(prev, key)),
+      WEEK_CONFLICTS_SLOW_MS,
+    );
     void api.conflicts(siteId, weekStart).then((res) => {
       if (!live) return;
       answered = true;
+      clearTimeout(slow);
       setHeld((prev) =>
         weekConflictsAnswered(
           prev,
@@ -49,6 +56,7 @@ export function useWeekConflicts({
     });
     return () => {
       live = false;
+      clearTimeout(slow);
       if (!answered) setHeld((prev) => weekConflictsCutOff(prev, key));
     };
   }, [api, siteId, weekStart, key, online, refresh, attempt]);

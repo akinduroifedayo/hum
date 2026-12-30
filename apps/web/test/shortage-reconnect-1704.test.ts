@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 import type { ReservationEditor, ReservationSource } from "@hum/session";
 import { id } from "../../../packages/session/test/reservation-fixture.ts";
@@ -189,6 +190,27 @@ describe("a fill whose answer was lost, after a reconnect (#1704)", () => {
       assert.equal(page.sheet(), undefined);
       assert.equal(hum.fills().length, 1);
     });
+});
+
+it("puts a part's worded buttons under its counts on a narrow page (#1704)", () => {
+  const css = readFileSync(
+    new URL("../src/work-orders.css", import.meta.url),
+    "utf8",
+  );
+  const narrow = css.slice(css.indexOf("each count named in place"));
+  assert.match(
+    narrow,
+    /\.nq-part-actions:has\(> \.hum-btn\) \{\s+grid-row: 4;\s+grid-column: 1 \/ -1;/,
+  );
+});
+
+it("links to the job a saved fill took from in Hum's link style (#1704)", async () => {
+  const { page } = await sent(1, "lost");
+  await page.press();
+  const link = page
+    .draw()
+    .find((e) => e.type === "button" && /WO-2/.test(JSON.stringify(e.props)));
+  assert.equal(link?.props.className, "nq-link");
 });
 
 describe("the look-up of who can give a part (#1704)", () => {

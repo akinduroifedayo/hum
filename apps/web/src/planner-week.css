@@ -249,6 +249,15 @@
 .pw-sheet > .pw-drop-notice {
   margin: 0 var(--pw-side) var(--space-md);
 }
+.pw-sheet > .pw-banner.is-under {
+  position: sticky;
+  bottom: var(--space-sm);
+  z-index: 2;
+  margin-block: var(--space-sm);
+}
+.pw-check {
+  white-space: nowrap;
+}
 .pw-notice-words {
   display: flex;
   flex: 1 1 24rem;
@@ -852,6 +861,29 @@
   margin-inline-end: var(--space-unit);
   vertical-align: -2px;
 }
+/* A late mark stays on the line that was there, so no block under it moves. */
+.pw-block-late {
+  flex: 1 1 0;
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pw-block-late.is-over {
+  position: relative;
+  flex: 0 1 auto;
+  white-space: normal;
+}
+.pw-block-held {
+  visibility: hidden;
+}
+.pw-block-late.is-over > .pw-block-held ~ * {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .wk-tile-breakin {
   display: inline-flex;
   align-items: flex-start;
@@ -909,15 +941,46 @@
 /* A tile and its conflicts in one box. The tile stays one button; the links
    under it are their own. */
 .pw-tile-set {
+  display: contents;
+}
+.pw-tile-set:has(> :nth-child(2)) {
+  display: block;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sm);
   background: var(--bg-sheet);
 }
-.pw-tile-set.is-pm-group {
+.pw-tile-set.is-pm-group:has(> :nth-child(2)) {
   border-color: var(--border-control);
 }
-.pw-tile-set > .pw-tile {
+.pw-tile-set:has(> :nth-child(2)) > .pw-tile {
   border: 0;
+}
+/* The row keeps one height, whatever the check finds. */
+.pw-conflict-check {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: var(--type-meta-size);
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+.pw-tile-set > .pw-conflict-check {
+  padding-inline: var(--space-sm);
+}
+@media (pointer: coarse) {
+  .pw-conflict-check,
+  .pw-conflict-check > .pw-card-action {
+    min-height: 44px;
+  }
+}
+/* A quick answer comes before these words do. */
+.pw-check-wait {
+  animation: pw-check-wait 0s 200ms backwards;
+}
+@keyframes pw-check-wait {
+  from {
+    visibility: hidden;
+  }
 }
 .pw-conflicts {
   display: grid;
@@ -1597,6 +1660,9 @@
 .quick-panel .pw-tile {
   padding: 12px;
   gap: 6px;
+}
+.quick-panel .pw-tile-set > .pw-conflict-check {
+  padding-inline: 12px;
 }
 .quick-panel .pw-tile-set > .pw-conflicts {
   padding: 0 12px 12px;

@@ -19,6 +19,7 @@ import {
   type WeekGroupedPmTile,
   type WeekPmDaysWindow,
   type WorkOrder,
+  weekConflictWords,
   weekStartOf,
 } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
@@ -1062,9 +1063,11 @@ export function PlannerWeekScreen({
                       text={type.rowMeta}
                       color={colors.textSecondary}
                     >
-                      {t(
-                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.2",
-                      )}
+                      {conflicts.checking && week.hasPlacedWork
+                        ? weekConflictWords.checking()
+                        : t(
+                            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.2",
+                          )}
                     </HumText>
                   </View>
                   <View style={large ? undefined : styles.rightAlign}>

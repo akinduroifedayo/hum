@@ -4,6 +4,7 @@ import {
   type BacklogPmGroup,
   type ConflictKind,
   conflictWord,
+  weekConflictWords as conflictWords,
   creditedWords,
   estimateText,
   type JobConflict,
@@ -26,7 +27,7 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import type { DragEvent } from "react";
+import { type DragEvent, useContext, useState } from "react";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { plannerWeekCopy as words } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -48,7 +49,7 @@ import {
 } from "../work-orders/OrderApproval.tsx";
 import { codeOf } from "../work-orders-model.ts";
 import { BreakInMarker } from "./BreakIn.tsx";
-import { ConflictList, WithConflicts } from "./Conflicts.tsx";
+import { ConflictCheck, ConflictList, WithConflicts } from "./Conflicts.tsx";
 
 /**
  * The week's tiles and Backlog cards, shared by the grid and the day agenda
@@ -179,7 +180,7 @@ function BlockName({ text }: { text: string }) {
  * (#1704), late where it sits, then the PM's kind. Not ready is one short word
  * beside the warning, and is read out in full.
  */
-function BlockMark({
+function blockMark({
   isBreakIn = false,
   approval,
   unmetLabels,
@@ -235,6 +236,49 @@ function BlockMark({
       <span>{kind}</span>
     </span>
   ) : null;
+}
+
+/**
+ * The mark's place in a block. A conflict that comes or goes late takes the
+ * room of the mark drawn first, on one line, so no block under it moves
+ * (#1704). While nothing is known, a block with no other mark says so.
+ */
+function BlockMark(mark: Parameters<typeof blockMark>[0]) {
+  const { pending, late } = useContext(ConflictCheck);
+  const [settled, settle] = useState(mark.conflict);
+  if (!late && settled !== mark.conflict) settle(mark.conflict);
+  const drawn = blockMark(mark);
+  // What outranks a conflict stays, whatever the check finds.
+  if (
+    mark.isBreakIn ||
+    mark.approval?.tone === "waiting" ||
+    mark.unmetLabels.length
+  )
+    return drawn;
+  const first = blockMark({ ...mark, conflict: settled });
+  if (late && settled !== mark.conflict)
+    return (
+      <span
+        className={`pw-block-late${first ? " is-over" : ""}`}
+        title={mark.conflict ? conflictWord(mark.conflict) : undefined}
+      >
+        {first ? (
+          <span className="pw-block-held" aria-hidden="true">
+            {first}
+          </span>
+        ) : null}
+        {drawn}
+      </span>
+    );
+  if (pending && !drawn)
+    return (
+      <span className="pw-block-late">
+        <span className="pw-block-mark pw-check-wait">
+          {conflictWords.checkingMark()}
+        </span>
+      </span>
+    );
+  return drawn;
 }
 
 /**

@@ -6,7 +6,10 @@ import {
   type WeekConflicts,
   weekConflictsAnswered,
   weekConflictsAnswerOf,
+  weekConflictsCutOff,
+  weekConflictsSaid,
   weekConflictsShown,
+  weekConflictsSlow,
   weekConflictsStart,
 } from "../src/week-conflicts-view.ts";
 
@@ -69,6 +72,11 @@ const words = (...ids: string[]) =>
     c.own,
     c.jobs.map((j) => [j.label, j.detail].filter(Boolean).join(" | ")),
   ]);
+
+const stateOf = (...of: Parameters<typeof weekConflictsShown>) => {
+  const { answer: known, note } = weekConflictsShown(...of);
+  return { answer: known, note };
+};
 
 describe("a job's conflicts in the week (#1704)", () => {
   it("lists every one, surest first, with why and the other jobs", () => {
@@ -172,45 +180,93 @@ describe("a job's conflicts in the week (#1704)", () => {
   it("never lets a week it couldn't check read as one with no conflicts", () => {
     const start = weekConflictsStart("a");
     const good = weekConflictsAnswered(start, "a", "a", answer);
-    assert.deepEqual(weekConflictsShown(good, "a", true), {
+    assert.deepEqual(stateOf(good, "a", true), {
       answer,
       note: null,
     });
     const again = weekConflictsAnswered(good, "a", "a", null);
-    assert.deepEqual(weekConflictsShown(again, "a", true), {
+    assert.deepEqual(stateOf(again, "a", true), {
       answer,
       note: "failed",
     });
     // Another week: nothing carries over, and a late answer is dropped.
-    assert.deepEqual(weekConflictsShown(again, "b", true), {
+    assert.deepEqual(stateOf(again, "b", true), {
       answer: null,
       note: null,
     });
     assert.equal(weekConflictsAnswered(good, "b", "a", null), good);
     assert.deepEqual(
-      weekConflictsShown(
-        weekConflictsAnswered(good, "b", "b", null),
-        "b",
-        true,
-      ),
+      stateOf(weekConflictsAnswered(good, "b", "b", null), "b", true),
       { answer: null, note: "failed" },
     );
-    assert.equal(weekConflictsShown(start, "a", false).note, "offline");
-    assert.equal(weekConflictsShown(good, "a", false).note, null);
+    assert.equal(stateOf(start, "a", false).note, "offline");
+    assert.equal(stateOf(good, "a", false).note, null);
 
     // A failed check stays said offline, above all over an empty answer.
     const clear = { ...answer, time: [], parts: [] };
     for (const last of [answer, clear]) {
       const held = weekConflictsAnswered(start, "a", "a", last);
       const failed = weekConflictsAnswered(held, "a", "a", null);
-      assert.deepEqual(weekConflictsShown(failed, "a", false), {
+      assert.deepEqual(stateOf(failed, "a", false), {
         answer: last,
         note: "offline",
       });
-      assert.equal(weekConflictsShown(failed, "a", true).note, "failed");
+      assert.equal(stateOf(failed, "a", true).note, "failed");
       const back = weekConflictsAnswered(failed, "a", "a", clear);
-      assert.equal(weekConflictsShown(back, "a", true).note, null);
-      assert.equal(weekConflictsShown(back, "a", false).note, null);
+      assert.equal(stateOf(back, "a", true).note, null);
+      assert.equal(stateOf(back, "a", false).note, null);
     }
+  });
+
+  it("says a slow check of the shown week, then what it found", () => {
+    const start = weekConflictsStart("a");
+    const at = (held: typeof start, week = "a", online = true) => {
+      const shown = weekConflictsShown(held, week, online);
+      const { pending, checking, late } = shown;
+      return { pending, checking, late, said: weekConflictsSaid(shown) };
+    };
+    const quiet = { pending: false, checking: false, late: false, said: "" };
+    assert.deepEqual(at(start), { ...quiet, pending: true });
+    assert.deepEqual(at(weekConflictsAnswered(start, "a", "a", answer)), quiet);
+
+    const slow = weekConflictsSlow(start, "a");
+    const checking = "Checking this week for conflicts…";
+    assert.deepEqual(at(slow), {
+      pending: true,
+      checking: true,
+      late: false,
+      said: checking,
+    });
+    const done = weekConflictsAnswered(slow, "a", "a", answer);
+    const count = answer.time.length + answer.parts.length;
+    assert.deepEqual(at(done), {
+      ...quiet,
+      late: true,
+      said: `${count} conflicts found`,
+    });
+    const clear = { ...answer, time: [], parts: [] };
+    assert.equal(
+      at(weekConflictsAnswered(slow, "a", "a", clear)).said,
+      "No conflicts found",
+    );
+    // A slow refresh keeps the answer shown and is said too.
+    const again = weekConflictsSlow(done, "a");
+    assert.deepEqual(at(again), {
+      pending: false,
+      checking: true,
+      late: true,
+      said: checking,
+    });
+    // Another week starts over, and a check cut off is not still running.
+    assert.deepEqual(at(again, "b"), { ...quiet, pending: true });
+    assert.equal(at(weekConflictsCutOff(slow, "a")).checking, false);
+    assert.equal(at(slow, "a", false).checking, false);
+    // A failure says so itself; the answer after it is late.
+    const failed = weekConflictsAnswered(start, "a", "a", null);
+    assert.deepEqual(at(failed), quiet);
+    assert.equal(
+      at(weekConflictsAnswered(failed, "a", "a", answer)).late,
+      true,
+    );
   });
 });

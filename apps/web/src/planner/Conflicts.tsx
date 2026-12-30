@@ -1,18 +1,73 @@
 import {
   conflictWord,
   type JobConflict,
+  type WeekConflictsShown,
   weekConflictWords as words,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 import { Icon } from "../shell/Icon.tsx";
+
+/** How the week's check stands, for every tile that lists conflicts. */
+export const ConflictCheck = createContext<
+  Pick<WeekConflictsShown, "pending" | "late" | "note">
+>({ pending: false, late: false, note: null });
+
+/**
+ * A tile's conflicts. One drawn before the week's first answer has a row that
+ * says so. A late answer changes that row in place, and the list waits to be
+ * opened, so nothing below it moves under a pointer (#1704).
+ */
+export function ConflictList({
+  conflicts,
+  onOpenOrder,
+}: {
+  conflicts: readonly JobConflict[];
+  onOpenOrder: (id: string) => void;
+}) {
+  const { pending, late, note } = useContext(ConflictCheck);
+  const [waited, setWaited] = useState(pending);
+  // Answered with the rest of the week: it lists its conflicts from now on.
+  if (waited && !(pending || late || note)) setWaited(false);
+  const [open, setOpen] = useState(false);
+  if (!waited)
+    return <ConflictItems conflicts={conflicts} onOpenOrder={onOpenOrder} />;
+  return (
+    <>
+      <div className="pw-conflict-check">
+        {conflicts.length ? (
+          <button
+            type="button"
+            className="pw-card-action"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {(open ? words.hide : words.show)(conflicts.length)}
+            <Icon id={open ? "chevron-down" : "chevron-right"} size={14} />
+          </button>
+        ) : (
+          <span className={pending ? "pw-check-wait" : undefined}>
+            {pending
+              ? words.checkingTile()
+              : note
+                ? words.unchecked(note)
+                : words.none()}
+          </span>
+        )}
+      </div>
+      {open ? (
+        <ConflictItems conflicts={conflicts} onOpenOrder={onOpenOrder} />
+      ) : null}
+    </>
+  );
+}
 
 /**
  * Every conflict of a job or PM group (#1704): its word, why, and a link to
  * each affected job. It stands beside a tile's button, never inside it, so
  * each link has its own Tab stop.
  */
-export function ConflictList({
+function ConflictItems({
   conflicts,
   onOpenOrder,
 }: {
@@ -54,7 +109,10 @@ export function ConflictList({
   );
 }
 
-/** A tile and its conflicts as one box; a tile with none stays as it is. */
+/**
+ * A tile and its conflicts as one box; a tile with none stays as it is. The
+ * box is always there, so an answer never redraws the button that has focus.
+ */
 export function WithConflicts({
   group,
   conflicts,
@@ -66,7 +124,6 @@ export function WithConflicts({
   onOpenOrder: (id: string) => void;
   children: ReactNode;
 }) {
-  if (!conflicts.length) return children;
   return (
     <div className={`pw-tile-set${group ? " is-pm-group" : ""}`}>
       {children}

@@ -32,6 +32,7 @@ for (const lost of ["fails before", "is cut off by"] as const)
       {
         ...session,
         TextButton: "Press",
+        AccessibilityInfo: { announceForAccessibility: () => {} },
         AppState: { addEventListener: () => ({ remove: () => {} }) },
       },
       ["work-orders/useWeekConflicts.ts"],
@@ -68,3 +69,60 @@ for (const lost of ["fails before", "is cut off by"] as const)
       tree.unmount();
     }
   });
+
+it("a slow check is said aloud on a phone, then what it found (#1704)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const spoken: string[] = [];
+  let answer = (_: Answer) => {};
+  const api = {
+    conflicts: () =>
+      new Promise<Answer>((resolve) => {
+        answer = resolve;
+      }),
+  };
+  const tree = mount(
+    {
+      platform: "ios",
+      fontScale: 1,
+      width: 375,
+      sync: { kind: "synced", ago: "just-now" },
+    },
+    "../test/week-conflicts-parent-1704.tsx",
+    "ConflictsParent",
+    {
+      ...session,
+      TextButton: "Press",
+      setTimeout,
+      clearTimeout,
+      AccessibilityInfo: {
+        announceForAccessibility: (words: string) => spoken.push(words),
+      },
+      AppState: { addEventListener: () => ({ remove: () => {} }) },
+    },
+    ["work-orders/useWeekConflicts.ts"],
+  );
+  const draw = () => {
+    for (const frame of tree.show(() => ({
+      api,
+      weekStart: "2027-01-04",
+      revision: 1,
+    })))
+      frame.root.freeRecursive();
+  };
+  try {
+    draw();
+    draw();
+    assert.deepEqual(spoken, [], "a quick check says nothing");
+    t.mock.timers.tick(session.WEEK_CONFLICTS_SLOW_MS);
+    draw();
+    answer(good);
+    await new Promise((done) => setImmediate(done));
+    draw();
+    assert.deepEqual(spoken, [
+      "Checking this week for conflicts…",
+      "No conflicts found",
+    ]);
+  } finally {
+    tree.unmount();
+  }
+});

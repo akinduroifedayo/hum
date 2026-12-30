@@ -522,6 +522,14 @@ export const session = {
     "Couldn’t check this week for conflicts.",
   "session.week-conflicts.checkOffline":
     "Connect to Hum to check this week for conflicts.",
+  "session.week-conflicts.checking": "Checking this week for conflicts…",
+  "session.week-conflicts.checkingTile": "Checking for conflicts…",
+  "session.week-conflicts.checkingMark": "Checking…",
+  "session.week-conflicts.none": "No conflicts found",
+  "session.week-conflicts.found": {
+    one: "{count} conflict found",
+    other: "{count} conflicts found",
+  },
   "session.week-conflicts.tryAgain": "Try again",
   "session.week-conflicts.open": "Open {job}",
   "session.week-conflicts.show": {

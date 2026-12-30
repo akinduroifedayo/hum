@@ -1,11 +1,14 @@
 import {
+  WEEK_CONFLICTS_SLOW_MS,
   weekConflictsAnswered,
   weekConflictsCutOff,
+  weekConflictsSaid,
   weekConflictsShown,
+  weekConflictsSlow,
   weekConflictsStart,
 } from "@hum/session";
 import { useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AccessibilityInfo, AppState } from "react-native";
 import type { WeekApi } from "./week-api.ts";
 
 /**
@@ -42,9 +45,14 @@ export function useWeekConflicts({
     if (!api) return;
     let live = true;
     let answered = false;
+    const slow = setTimeout(
+      () => setHeld((prev) => weekConflictsSlow(prev, weekStart)),
+      WEEK_CONFLICTS_SLOW_MS,
+    );
     void api.conflicts(weekStart).then((res) => {
       if (!live) return;
       answered = true;
+      clearTimeout(slow);
       setHeld((prev) =>
         weekConflictsAnswered(
           prev,
@@ -56,12 +64,19 @@ export function useWeekConflicts({
     });
     return () => {
       live = false;
+      clearTimeout(slow);
       if (!answered) setHeld((prev) => weekConflictsCutOff(prev, weekStart));
     };
   }, [api, weekStart, revision, attempt, foreground]);
 
+  const week = weekConflictsShown(held, weekStart, api !== null);
+  const said = weekConflictsSaid(week);
+  useEffect(() => {
+    if (said) AccessibilityInfo.announceForAccessibility(said);
+  }, [said]);
+
   return {
-    ...weekConflictsShown(held, weekStart, api !== null),
+    ...week,
     retry: () => setAttempt((n) => n + 1),
   };
 }

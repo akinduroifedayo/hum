@@ -143,7 +143,11 @@ export function PartsRequired(
         <p role="status">
           {t("session.reservations.done")}{" "}
           {link && (
-            <button type="button" onClick={() => host.open(saved)}>
+            <button
+              type="button"
+              className="nq-link"
+              onClick={() => host.open(saved)}
+            >
               {link}
             </button>
           )}

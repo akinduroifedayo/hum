@@ -178,7 +178,10 @@ describe("the full tile (#1704)", () => {
     assert.ok(html.indexOf("</button>") < html.indexOf("pw-conflicts"));
   });
   it("stays one plain button with none", () => {
-    assert.match(draw([]), /^<button/);
+    assert.match(
+      draw([]),
+      /^<div class="pw-tile-set"><button[^>]*>.*<\/button><\/div>$/,
+    );
   });
   it("does the same for PMs placed together, in the grid and the agenda", () => {
     for (const agenda of [false, true]) {

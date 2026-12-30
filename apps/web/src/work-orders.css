@@ -3996,6 +3996,12 @@ li[data-met="true"] .nq-check-state {
 .nq-part-actions > .hum-btn {
   white-space: nowrap;
 }
+/* What couldn't be checked, under the parts it is about. */
+.nq-parts + .nq-panel-failed {
+  margin: var(--nq-pad) calc(-1 * var(--nq-pad)) calc(-1 * var(--nq-pad));
+  padding: 8px var(--nq-pad);
+  border-top: 1px solid var(--border-hairline);
+}
 .wo-kit > p {
   margin: 0 0 8px;
 }
@@ -4372,6 +4378,20 @@ li[data-met="true"] .nq-check-state {
     grid-row: 1;
     grid-column: 5;
     width: auto;
+  }
+  /* Buttons with words go under the counts: a name and they don't fit a line. */
+  .wo-job .nq-parts tbody > tr > .nq-part-actions:has(> .hum-btn) {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+    white-space: normal;
+  }
+  .nq-part-actions > .hum-btn {
+    max-width: 100%;
+    white-space: normal;
   }
 }
 /* Motion ------------------------------------------------------------------ */

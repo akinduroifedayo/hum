@@ -254,7 +254,14 @@ export interface WeekConflictsHeld {
   failed: boolean;
   /** A later check was cut off before it answered. */
   cutOff?: boolean;
+  /** The check under way has taken long enough to say so. */
+  slow?: boolean;
+  /** The answer came after the week had been in use without it. */
+  late?: boolean;
 }
+
+/** A check this quick settles with the rest of the week, unsaid. */
+export const WEEK_CONFLICTS_SLOW_MS = 200;
 
 export const weekConflictsStart = (key: string): WeekConflictsHeld => ({
   key,
@@ -270,23 +277,56 @@ export function weekConflictsAnswered(
   answer: WeekConflicts | null,
 ): WeekConflictsHeld {
   if (askedKey !== shownKey) return held;
-  return answer
-    ? { key: shownKey, answer, failed: false }
-    : {
-        key: shownKey,
-        answer: held.key === shownKey ? held.answer : null,
-        failed: true,
-      };
+  const mine = held.key === shownKey ? held : weekConflictsStart(shownKey);
+  return {
+    key: shownKey,
+    answer: answer ?? mine.answer,
+    failed: !answer,
+    // Late once is late until another week: the room it took stays.
+    late: !!(mine.slow || mine.late || mine.failed || mine.cutOff),
+  };
 }
+
+/** The check for `askedKey` is still out after `WEEK_CONFLICTS_SLOW_MS`. */
+export const weekConflictsSlow = (
+  held: WeekConflictsHeld,
+  askedKey: string,
+): WeekConflictsHeld => ({
+  ...(held.key === askedKey ? held : weekConflictsStart(askedKey)),
+  slow: true,
+});
 
 /** The check for `askedKey` stopped before it answered, by going offline say. */
 export function weekConflictsCutOff(
   held: WeekConflictsHeld,
   askedKey: string,
 ): WeekConflictsHeld {
-  return held.key === askedKey && !held.cutOff
-    ? { ...held, cutOff: true }
+  return held.key === askedKey && !(held.cutOff && !held.slow)
+    ? { ...held, cutOff: true, slow: false }
     : held;
+}
+
+export interface WeekConflictsShown {
+  answer: WeekConflicts | null;
+  note: "failed" | "offline" | null;
+  /** Nothing is known of this week yet, and it is being asked. */
+  pending: boolean;
+  /** A check, the first or a refresh, is slow enough to be said. */
+  checking: boolean;
+  /** Keep what is on screen where it is: the answer came late. */
+  late: boolean;
+}
+
+/** What a screen reader hears of a slow check: that it runs, then what it found. */
+export function weekConflictsSaid(
+  shown: Pick<WeekConflictsShown, "answer" | "note" | "checking" | "late">,
+): string {
+  if (shown.checking) return weekConflictWords.checking();
+  if (!shown.late || shown.note || !shown.answer) return "";
+  const count = shown.answer.time.length + shown.answer.parts.length;
+  return count
+    ? t("session.week-conflicts.found", { count })
+    : weekConflictWords.none();
 }
 
 /** What the shown week can say: its conflicts, and why they may be missing. */
@@ -294,10 +334,13 @@ export function weekConflictsShown(
   held: WeekConflictsHeld,
   shownKey: string,
   online: boolean,
-): { answer: WeekConflicts | null; note: "failed" | "offline" | null } {
+): WeekConflictsShown {
   const mine = held.key === shownKey ? held : weekConflictsStart(shownKey);
   return {
     answer: mine.answer,
+    pending: online && !mine.answer && !mine.failed,
+    checking: online && !!mine.slow,
+    late: !!mine.late,
     note: !online
       ? mine.answer && !mine.failed && !mine.cutOff
         ? null
@@ -313,6 +356,10 @@ export const weekConflictWords = {
     note === "failed"
       ? t("session.week-conflicts.checkFailed")
       : t("session.week-conflicts.checkOffline"),
+  checking: () => t("session.week-conflicts.checking"),
+  checkingTile: () => t("session.week-conflicts.checkingTile"),
+  checkingMark: () => t("session.week-conflicts.checkingMark"),
+  none: () => t("session.week-conflicts.none"),
   tryAgain: () => t("session.week-conflicts.tryAgain"),
   open: (job: string) => t("session.week-conflicts.open", { job }),
   show: (count: number) => t("session.week-conflicts.show", { count }),
