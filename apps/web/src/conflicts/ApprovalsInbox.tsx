@@ -167,7 +167,9 @@ export function ApprovalsInbox({
   const screen = inboxScreen(layout, pushed, selected !== null);
   const item = shown?.item ?? null;
   const itemId = item?.approval_id ?? null;
-  const past = useApprovalPast(api, item);
+  // Back leaves the item here with nothing open, which ends what came with it.
+  const past = useApprovalPast(api, openId ? item : null);
+  const refusePast = past.refuse;
   const pastProps = {
     siteId,
     timeZone,
@@ -259,6 +261,8 @@ export function ApprovalsInbox({
       if (after) afterRefusal.current = true;
       const result = await api.item(id, automatic);
       if (after) afterRefusal.current = false;
+      // Also when a newer read is out: that one may never be answered.
+      if (!result.ok && accessGone(result.error)) refusePast(id);
       if (mine !== itemAsked.current || openNow.current !== id) return null;
       if (result.ok) {
         const next = result.value;
@@ -297,7 +301,7 @@ export function ApprovalsInbox({
       }
       return null;
     },
-    [api],
+    [api, refusePast],
   );
 
   useEffect(() => {
@@ -535,6 +539,7 @@ export function ApprovalsInbox({
   const refused = async (asked: ApprovalItem, failure: ApprovalFailure) => {
     const id = asked.approval_id;
     const { title } = asked.work_order;
+    if (accessGone(failure)) refusePast(id);
     if (mayBeRecorded(failure)) {
       setUnknown((was) => new Set([...was, id]));
       if (away(id)) notify(t("web.approvals.lateUnknown", { title }));
@@ -662,6 +667,7 @@ export function ApprovalsInbox({
     }
     const gone = failure !== null && accessGone(failure);
     if (gone) {
+      refusePast(id);
       setShown(null);
       setReassigning(null);
     } else if (failure?.error === "approval_decided") {

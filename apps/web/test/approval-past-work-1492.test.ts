@@ -296,6 +296,7 @@ function byHand() {
   const calls = (call: Call) => sent.filter((s) => s.call === call).length;
   return {
     ...at,
+    sent,
     calls,
     /** From here on, answers wait. */
     hold() {
@@ -317,6 +318,11 @@ const LOADED: PastLoad = { kind: "loaded", past: past() };
 
 describe("once Hum refuses the history or the brief", () => {
   afterEach(unmountAll);
+  /** A new opening waits for its own answer, with nothing to show till then. */
+  const nothing = (now: ReturnType<typeof useApprovalPast>) => {
+    assert.deepEqual(now.load, { kind: "loading" });
+    assert.equal(now.brief, null);
+  };
   const none = (now: ReturnType<typeof useApprovalPast>) => {
     assert.deepEqual(now.load, FAILED);
     assert.equal(now.brief, null);
@@ -335,7 +341,7 @@ describe("once Hum refuses the history or the brief", () => {
         await at.give(call, call === "brief" ? GONE : DOWN);
       none(await at.settled());
       await at.read(null as never);
-      none(await at.read(item("a1")));
+      nothing(await at.read(item("a1")));
       none(await at.give("pastWork", DOWN));
       // Only a read Hum allows after that shows them.
       await at.read(item("a1"));
@@ -385,7 +391,7 @@ describe("once Hum refuses the history or the brief", () => {
       await at.read(item("a1"));
       await at.read(null as never);
       await at.give(call, GONE);
-      none(await at.read(item("a1")));
+      nothing(await at.read(item("a1")));
       unmountAll();
     }
   });
@@ -522,6 +528,104 @@ describe("the brief once AI is on again", () => {
     at.says.brief = good(written());
     assert.deepEqual((await at.read(item("a1"))).brief, written().brief);
     assert.equal(count.writes, 0);
+  });
+});
+
+describe("what one opening of an approval owns", () => {
+  afterEach(unmountAll);
+  const CLOSED = null as never;
+
+  it("ends when the approval leaves the screen, and only a fresh read starts another", async () => {
+    const at = using(item("a1"));
+    await at.settled();
+    const closed = await at.read(CLOSED);
+    assert.equal(closed.brief, null);
+    at.says.past = DOWN;
+    const again = await at.read(item("a1"));
+    assert.deepEqual(again.load, FAILED);
+    assert.equal(again.brief, null);
+    at.says.past = good(past());
+    const back = await at.read(item("a1"));
+    assert.deepEqual(back.load, LOADED);
+    assert.deepEqual(back.brief, written().brief);
+  });
+
+  it("takes no history or brief that the opening before it asked for", async () => {
+    const at = byHand();
+    await at.settled();
+    at.hold();
+    await at.read(item("a1"));
+    await at.read(CLOSED);
+    await at.read(item("a1"));
+    await at.give("pastWork", good(past()));
+    const { load, brief } = await at.give("brief", good(written()));
+    assert.deepEqual(load, { kind: "loading" });
+    assert.equal(brief, null);
+    assert.deepEqual((await at.give("pastWork", DOWN)).load, FAILED);
+  });
+
+  it("has one written once, whatever a late answer to another opening says of AI", async () => {
+    for (const [next, was] of [
+      ["a2", written()],
+      ["a1", written()],
+      ["a2", OFF],
+      ["a1", OFF],
+    ] as const) {
+      const at = byHand();
+      at.says.brief = good(was);
+      await at.settled();
+      at.hold();
+      // The read of a1's brief stays out while another opening goes on.
+      await at.read(item("a1"));
+      await at.give("pastWork", good(past()));
+      await at.read(CLOSED);
+      await at.read(item(next));
+      await at.give("pastWork", good(past()));
+      const [late] = at.sent.splice(
+        at.sent.findIndex((s) => s.call === "brief"),
+        1,
+      );
+      await at.give("brief", good(UNWRITTEN));
+      await at.give("writeBrief", good(UNWRITTEN));
+      late?.give(good(OFF));
+      await at.settled();
+      await at.read(item(next));
+      await at.give("pastWork", good(past()));
+      await at.give("brief", good(UNWRITTEN));
+      assert.equal(at.calls("writeBrief"), 0, `${next} was asked for already`);
+      unmountAll();
+    }
+  });
+
+  it("has nothing written again for the same facts after a refusal or a reopening", async () => {
+    const at = using(item("a1"));
+    let writes = 0;
+    at.api.writeBrief = async () => {
+      writes++;
+      return good(UNWRITTEN);
+    };
+    at.says.brief = good(UNWRITTEN);
+    await at.settled();
+    assert.equal(writes, 1);
+    at.says.past = GONE;
+    assert.deepEqual((await at.read(item("a1"))).load, FAILED);
+    at.says.past = good(past());
+    assert.deepEqual((await at.read(item("a1"))).load, LOADED);
+    await at.read(CLOSED);
+    assert.deepEqual((await at.read(item("a1"))).load, LOADED);
+    assert.equal(writes, 1);
+    await at.read(item("a2"));
+    assert.equal(writes, 2, "another approval has its own");
+    await at.read(item("a1"));
+    assert.equal(writes, 2, "which leaves the first one asked for");
+    await at.read(item("a1", { facts_version: "2" }));
+    assert.equal(writes, 3, "other facts are another brief");
+    // The switch is the site's: seen off on one, each may be asked for again.
+    at.says.brief = good(OFF);
+    await at.read(item("a2"));
+    at.says.brief = good(UNWRITTEN);
+    await at.read(item("a1"));
+    assert.equal(writes, 4);
   });
 });
 

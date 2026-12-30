@@ -107,28 +107,31 @@ const REFUSED = {
 type PastApi = Pick<ApprovalsApi, "pastWork" | "brief" | "writeBrief">;
 
 /**
- * The same reads, where a refusal of any one counts for them all. `refused` is
- * told of each, also when nobody waits for that answer any more. What was
- * asked for before it is refused too, so only a later read can show anything.
+ * The same reads, where a refusal of any one counts for them all, and so does
+ * one `refuse` tells of: Hum may say it on the approval itself. `refused` hears
+ * each, also when nobody waits for that answer any more. What was asked for
+ * before it is refused too, so only a later read can show anything.
  */
 export function heedRefusals(
   api: PastApi,
   refused: (approval: string) => void,
-): PastApi {
+): PastApi & { refuse: (approval: string) => void } {
   const refusals = new Map<string, number>();
+  const refuse = (approval: string) => {
+    refusals.set(approval, (refusals.get(approval) ?? 0) + 1);
+    refused(approval);
+  };
   const heed =
     <T>(send: (approval: string) => Promise<ApprovalResult<T>>) =>
     async (approval: string): Promise<ApprovalResult<T>> => {
       const before = refusals.get(approval) ?? 0;
       const result = await send(approval);
       if ((refusals.get(approval) ?? 0) !== before) return REFUSED;
-      if (!result.ok && accessGone(result.error)) {
-        refusals.set(approval, before + 1);
-        refused(approval);
-      }
+      if (!result.ok && accessGone(result.error)) refuse(approval);
       return result;
     };
   return {
+    refuse,
     pastWork: heed((approval) => api.pastWork(approval)),
     brief: heed((approval) => api.brief(approval)),
     writeBrief: heed((approval) => api.writeBrief(approval)),
@@ -138,7 +141,8 @@ export function heedRefusals(
 /**
  * Follows the brief for the facts and the list on screen, until it is there or
  * three seconds pass. Returns what stops it, after which it shows nothing more.
- * It has one written only if `mayWrite` says so.
+ * It has one written only if `mayWrite` says so, and tells `aiOff` when Hum
+ * answers that the AI is off.
  */
 export function followBrief(
   api: Pick<ApprovalsApi, "brief" | "writeBrief">,
@@ -147,6 +151,7 @@ export function followBrief(
   past: ApprovalPastWork,
   show: (shown: BriefShown) => void,
   mayWrite: () => boolean = () => true,
+  aiOff: () => void = () => {},
 ): () => void {
   let live = true;
   const stop = () => {
@@ -155,6 +160,7 @@ export function followBrief(
   };
   const end = (result: ApprovalResult<ApprovalBrief> | null) => {
     stop();
+    if (result?.ok && !result.value.ai_on) aiOff();
     show(result?.ok ? briefFor(result.value, factsVersion, past) : null);
   };
   const timer = setTimeout(() => end(null), SUMMARY_WAIT_MS);

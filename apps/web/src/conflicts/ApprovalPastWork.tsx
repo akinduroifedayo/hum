@@ -26,12 +26,16 @@ export interface ApprovalPast {
   load: PastLoad;
   brief: BriefShown;
   retry: () => void;
+  /** Hum refused this approval elsewhere: on the item, or an answer to it. */
+  refuse: (approval: string) => void;
 }
 
 /**
  * The past work and the brief for the item on screen (#1492). Each time the
  * item is read again they are too, so neither outlasts the access, the AI
- * switch or the records it came from. Deciding never waits for either.
+ * switch or the records it came from. Hum may take the access away on any
+ * answer about the approval, so the page passes those on to `refuse`. Deciding
+ * never waits for either.
  */
 export function useApprovalPast(
   api: PastApi,
@@ -59,26 +63,34 @@ export function useApprovalPast(
   const now = useRef({ load, brief });
   now.current = { load, brief };
   const following = useRef(false);
-  /** What a brief was last asked to be written from: once each, unless AI was off since. */
-  const asked = useRef<{ of: string; from: PastLoad } | null>(null);
+  /**
+   * What briefs were asked to be written from: once each, also after a refusal
+   * or a reopening, unless the approval on screen saw the site's AI off since.
+   */
+  const asked = useRef(new Set<string>());
+  const aiOff = () => asked.current.clear();
 
   // A refusal of either takes both, also for an approval that was closed
   // meanwhile. A brief goes with its list: it shows only from the one loaded.
-  const heeding = useMemo(() => {
-    const reads = heedRefusals(api, (refused) =>
-      setFound((was) =>
-        was?.id === refused ? { ...was, load: { kind: "failed" } } : was,
+  const heeding = useMemo(
+    () =>
+      heedRefusals(api, (refused) =>
+        setFound((was) =>
+          was?.id === refused ? { ...was, load: { kind: "failed" } } : was,
+        ),
       ),
-    );
-    return {
-      ...reads,
-      async brief(approval: string) {
-        const result = await reads.brief(approval);
-        if (result.ok && !result.value.ai_on) asked.current = null;
-        return result;
-      },
+    [api],
+  );
+
+  // What was read belongs to one opening of the approval, and goes when it
+  // leaves the screen, for whatever reason. The next opening reads its own.
+  useEffect(() => {
+    void id;
+    return () => {
+      setFound(null);
+      setWritten(null);
     };
-  }, [api]);
+  }, [id]);
 
   useEffect(() => {
     if (!item) return;
@@ -99,19 +111,14 @@ export function useApprovalPast(
     };
   }, [heeding, item, tries]);
 
-  // Opening one again may ask again.
-  useEffect(() => {
-    void id;
-    asked.current = null;
-  }, [id]);
-
   useEffect(() => {
     if (!id || !facts || load.kind !== "loaded") return;
     void looks;
     const of = `${id}/${facts}`;
     const mayWrite = () => {
-      if (asked.current?.of === of && asked.current.from === load) return false;
-      asked.current = { of, from: load };
+      const from = JSON.stringify([of, load.past]);
+      if (asked.current.has(from)) return false;
+      asked.current.add(from);
       return true;
     };
     following.current = true;
@@ -125,6 +132,7 @@ export function useApprovalPast(
         setWritten({ of, from: load, shown });
       },
       mayWrite,
+      aiOff,
     );
     return () => {
       following.current = false;
@@ -143,20 +151,26 @@ export function useApprovalPast(
     }
     let live = true;
     void heeding.brief(item.approval_id).then((result) => {
+      if (!live) return;
+      if (result.ok && !result.value.ai_on) aiOff();
       const stays = result.ok
         ? briefFor(result.value, item.facts_version, load.past)
         : !accessGone(result.error);
       // A fresh list may already have its own brief by the time this
       // check of the previous list returns.
-      if (live && !stays)
-        setWritten((was) => (was?.from === load ? null : was));
+      if (!stays) setWritten((was) => (was?.from === load ? null : was));
     });
     return () => {
       live = false;
     };
   }, [heeding, item]);
 
-  return { load, brief, retry: () => setTries((n) => n + 1) };
+  return {
+    load,
+    brief,
+    retry: () => setTries((n) => n + 1),
+    refuse: heeding.refuse,
+  };
 }
 
 type Open = (workOrderId: string) => void;
