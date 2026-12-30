@@ -116,7 +116,8 @@ const nulls = (...columns: string[]) =>
 
 /**
  * What a restore changes, as SQL over the original row `r`. `x.at` is when the
- * restore began, `x.done` its receipt and `x.admin` the Admin who ran it.
+ * restore began, `x.done` its receipt, `x.admin` the Admin who ran it and
+ * `x.packaged` the moment the package holds.
  */
 const SETTLED: Record<string, Record<string, string>> = {
   // Passwords, invitations and reset links go; a locked-out Admin may sign in.
@@ -236,14 +237,32 @@ const SETTLED: Record<string, Record<string, string>> = {
       off_since: "x.at",
     }),
   },
+  // Nothing old is sent. A run that says it called a webhook is listed while
+  // no try is written down, so that Hum corrects what the run says.
   webhook_delivery: {
-    ...nulls("due_at", "claim", "claimed_until"),
+    // Leases and local evidence of possible dispatch are absent from history.
+    ...nulls(
+      "due_at",
+      "claim",
+      "claimed_until",
+      "dispatch_started_at",
+      "claimed_at_upgrade",
+      "unconfirmed_before_resend",
+    ),
     ...when(UNSENT, {
       state: "'skipped'",
       skipped: "'off'",
       stopped_by: "'restore'",
     }),
     test_epoch: `CASE WHEN r.event_id IS NULL THEN ${NO_EPOCH} END`,
+    by_rule: "false",
+    rule_runs: `CASE WHEN r.attempts = 0 AND r.state <> 'accepted' THEN ARRAY(
+      SELECT run.id FROM automation_rule_run run
+      WHERE run.event_id = r.event_id AND EXISTS (
+        SELECT FROM jsonb_array_elements(run.did) AS a (did)
+        WHERE a.did ->> 'kind' = 'webhook' AND a.did ->> 'webhook' = r.webhook_id::text
+          AND a.did -> 'skipped' = 'null')
+      ORDER BY run.id) ELSE '{}' END`,
   },
   // An email nobody has may be a password typed in the wrong box.
   sign_in_failure: when("r.person_id IS NULL", { email: "'[redacted]'" }),
@@ -262,7 +281,7 @@ const ROWS: Record<string, string> = {
   [WEBHOOK_EVENTS]: `
     SELECT event_id, ${NO_EPOCH} AS epoch, min(created_at) AS captured_at,
       '{}'::uuid[] AS subscribed, '{}'::uuid[] AS switched_off,
-      '{}'::uuid[] AS paused
+      '{}'::uuid[] AS paused, '{}'::uuid[] AS called
     FROM webhook_delivery WHERE event_id IS NOT NULL AND created_at ${KEPT}
     GROUP BY event_id`,
   // What the restore switched off (rule 31), over what an earlier one left open.
