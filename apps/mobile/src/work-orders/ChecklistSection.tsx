@@ -639,7 +639,10 @@ export function ChecklistStepList({
                           key={kind}
                           ref={props.ref}
                           label={label}
-                          accessibilityLabel={props.spoken}
+                          accessibilityLabel={spokenParts([
+                            label,
+                            row.step.title,
+                          ])}
                           align="start"
                           onPress={props.onPress}
                         />

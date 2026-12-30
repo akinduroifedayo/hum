@@ -4048,7 +4048,8 @@ export const session = {
   "session.findings.words.noActionIntro":
     "The Fail stays on the record, with your reason under it.",
   "session.findings.words.reasonBlank": "Say why no action is needed.",
-  "session.findings.words.reasonLong": "Keep the reason under {max} characters.",
+  "session.findings.words.reasonLong":
+    "Keep the reason under {max} characters.",
   "session.findings.words.saveReason": "Save reason",
   "session.findings.words.reasonSaved": "Reason saved.",
   "session.findings.words.refused.linked":

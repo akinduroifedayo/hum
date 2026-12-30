@@ -527,7 +527,8 @@ describe("the phone's Conflict Inbox (#76)", () => {
       [move?.props.label, last?.props.label],
       ["Move to WO-1060", inboxCopy.discard],
     );
-    (move?.props.onPress as () => void)();
+    assert.ok(move);
+    (move.props.onPress as () => void)();
     assert.deepEqual(moved, [[[id], "kept"]]);
     sheet.unmount();
   });

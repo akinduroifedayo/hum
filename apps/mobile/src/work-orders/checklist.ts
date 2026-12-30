@@ -540,16 +540,19 @@ export function stepAnswers<W extends StepWork>(
 } {
   const work = followUpsByStep(orders, workOrderId);
   const stepOf = new Map(checklist.results.map((r) => [r.id, r.step_id]));
+  // A phone can hold thousands of work orders: only these answer a finding.
+  const near = new Set([...work.values()].flat());
   for (const { result_id, linked_work_order_id } of checklist.responses) {
     const step = stepOf.get(result_id);
     const linked = orders.find((w) => w.id === linked_work_order_id);
     if (!step || !linked) continue;
+    near.add(linked);
     const shown = work.get(step) ?? [];
     if (!shown.includes(linked)) work.set(step, [...shown, linked]);
   }
   const findings = checklistFindings({
     ...checklist,
-    orders: orders.map((w) => ({ ...w, created_at: w.created_at ?? null })),
+    orders: [...near].map((w) => ({ ...w, created_at: w.created_at ?? null })),
   });
   return { findings: new Map(findings.map((f) => [f.step_id, f])), work };
 }
