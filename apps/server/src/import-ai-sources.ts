@@ -1,15 +1,15 @@
 import {
   IMPORT_HEADER_ROWS,
+  type ImportAiKind,
   type ImportFieldWord,
   type ImportFileProblem,
-  type ImportKind,
   type ImportMapping,
   type ImportSource,
   type ImportSplit,
   type ImportSystemHint,
   type ImportTable,
-  importFields,
-  importKinds,
+  importAiFields,
+  importAiKinds,
   importTable,
   readImportMapping,
   readImportSplit,
@@ -21,6 +21,9 @@ import {
   fileId,
   type ImportAiDecision,
   type ImportAiInput,
+  type ImportAiParents,
+  type ImportAiType,
+  type ImportAiValue,
   projectHeading,
   type RefusedImportAiProposal,
   sheetId,
@@ -34,13 +37,13 @@ export interface ImportSheetMapping {
 }
 
 /** The column that identifies each kind's records. Only a person picks it (Import rule 14). */
-export type ImportIdentify = Partial<Record<ImportKind, number | null>>;
+export type ImportIdentify = Partial<Record<ImportAiKind, number | null>>;
 
 export interface ImportSheetChoices {
   /** Null until they say which row holds the headings. */
   header_row: number | null;
   /** Missing or empty until they confirm one. */
-  kinds?: ImportKind[];
+  kinds?: ImportAiKind[];
   left_out?: boolean;
   /** They map it themselves, so none of it is sent. */
   by_hand?: boolean;
@@ -62,6 +65,8 @@ export interface ImportColumnMatch {
   /** The heading isn't on Hum's list, so none of it is sent. Such a column is never sure. */
   heading_masked: boolean;
   decision: ImportAiDecision | null;
+  /** What its listed words mean, for the fields a person may map it to. */
+  values: ImportAiValue[];
   /** Why Hum kept it from the AI. */
   manual: ImportAiInput["manual"][number]["why"] | null;
 }
@@ -83,11 +88,13 @@ export interface ImportSheetMatch {
   /** Set when `unreadable`. `no_header`: nobody chose a heading row. */
   problem: ImportFileProblem["problem"] | null;
   /** The kinds a person confirmed. They win over `kind`. */
-  confirmed: ImportKind[];
+  confirmed: ImportAiKind[];
   kind: ImportAiDecision | null;
   /** How the sheet's several kinds divide its rows, when one column says so. */
   split: ImportKindColumn | null;
-  identify: Record<ImportKind, number | null>;
+  /** The column that shows each asset's parent, when it names one. */
+  parents: ImportAiParents | null;
+  identify: Record<ImportAiKind, number | null>;
   /** Set when `mapped`, unchanged. */
   mapped: ImportSheetMapping | null;
   /** Every column once, or none when Hum couldn't read the headings. */
@@ -98,6 +105,7 @@ export interface ImportSheetMatch {
 export type ImportSourceMatches = (
   | {
       outcome: "proposals";
+      types: ImportAiType[];
       refused: RefusedImportAiProposal[];
       receipt: AiReceipt;
     }
@@ -142,7 +150,7 @@ export function tableOf(
 /** The one column that tells a sheet's kinds of record apart. Null when none or several could. */
 export function kindColumn(table: ImportTable): ImportKindColumn | null {
   const found = table.headers.flatMap((_, column) => {
-    const kinds = new Map<string, ImportKind>();
+    const kinds = new Map<string, ImportAiKind>();
     let blank = 0;
     for (const { cells } of table.rows) {
       const value = (cells[column] ?? "").trim();
@@ -171,10 +179,14 @@ function openSheet(
   choices: ImportSheetChoices,
 ): { sheet: ImportSheetMatch; sent: ImportTable | null } | null {
   const { header_row, kinds = [], left_out, by_hand, mapped } = choices;
-  if (!isHeaderRow(header_row)) return null;
+  if (
+    !isHeaderRow(header_row) ||
+    kinds.some((kind) => !Object.hasOwn(importAiFields, kind))
+  )
+    return null;
   const read = tableOf(source, header_row);
   const headings = "problem" in read ? null : read.headers;
-  const identifies = (kind: ImportKind) =>
+  const identifies = (kind: ImportAiKind) =>
     (mapped
       ? mapped.mappings.find((mapping) => mapping.kind === kind)?.identify
       : choices.identify?.[kind]) ?? null;
@@ -188,7 +200,7 @@ function openSheet(
   if (
     headings &&
     ((mapped && !fitsMapping(mapped, headings.length)) ||
-      !importKinds.every((kind) => isColumn(identify[kind], headings.length)))
+      !importAiKinds.every((kind) => isColumn(identify[kind], headings.length)))
   )
     return null;
   const state = left_out
@@ -213,6 +225,7 @@ function openSheet(
       confirmed: kinds,
       kind: null,
       split: null,
+      parents: null,
       identify,
       mapped:
         state === "mapped" && mapped
@@ -227,6 +240,7 @@ function openSheet(
         heading,
         heading_masked: projectHeading(heading).masked,
         decision: null,
+        values: [],
         manual: null,
       })),
     },
@@ -235,7 +249,7 @@ function openSheet(
 
 export interface OpenedImport {
   files: { sources: (ImportTable | null)[] }[];
-  confirmed: Record<string, ImportKind[]>;
+  confirmed: Record<string, ImportAiKind[]>;
   uploads: ImportUploadMatch[];
 }
 
@@ -294,7 +308,7 @@ export async function matchImportSources(
     site,
     disclosure,
     files,
-    vocabulary: importFields,
+    vocabulary: importAiFields,
     confirmed,
     ...(signal && { signal }),
   });
@@ -304,6 +318,7 @@ export async function matchImportSources(
   const manual = new Map(answer.manual.map(({ id, why }) => [id, why]));
   return {
     outcome: "proposals",
+    types: answer.types,
     refused: answer.refused,
     receipt: answer.receipt,
     uploads: opened.uploads.map(({ sheets }, file) => ({
@@ -322,6 +337,7 @@ export async function matchImportSources(
           ...sheet,
           kind,
           split,
+          parents: answer.parents.find((p) => p.sheet === sheet.id) ?? null,
           columns: sheet.columns.map((column) => {
             const decision = decisions.get(column.id) ?? null;
             return {
@@ -331,6 +347,7 @@ export async function matchImportSources(
                 decision && column.index === split?.column
                   ? { group: "cant_place" as const, target: column.id }
                   : decision,
+              values: answer.values.filter((v) => v.column === column.id),
               manual: manual.get(column.id) ?? null,
             };
           }),
@@ -341,7 +358,7 @@ export async function matchImportSources(
 }
 
 export interface ImportSheetDecisions {
-  kinds: readonly ImportKind[];
+  kinds: readonly ImportAiKind[];
   /** The kind column and what each of its values is. Without it, each kind reads every row. */
   split?: ImportSplit;
   /** Wins over the sheet's own `identify`, for the kinds it names. */
@@ -380,11 +397,11 @@ export type ImportMappingDraft =
         | "competing";
       columns: number[];
     }
-  | { refused: "no_name" | "does_not_fit"; kind: ImportKind };
+  | { refused: "no_name" | "does_not_fit"; kind: ImportAiKind };
 
 const fitsSplit = (
   split: ImportSplit,
-  kinds: readonly ImportKind[],
+  kinds: readonly ImportAiKind[],
   width: number,
 ): boolean => {
   const held = new Set(split.choices.map(({ kind }) => kind));
@@ -406,7 +423,7 @@ export function draftImportMappings(
   { kinds, split, identify = {}, columns }: ImportSheetDecisions,
 ): ImportMappingDraft {
   const width = sheet.columns.length;
-  const confirmed = importKinds.filter((kind) => kinds.includes(kind));
+  const confirmed = importAiKinds.filter((kind) => kinds.includes(kind));
   if (sheet.state !== "asked") return { refused: "not_asked" };
   if (confirmed.length === 0) return { refused: "no_kind" };
   if (split && !fitsSplit(split, confirmed, width))
@@ -417,7 +434,7 @@ export function draftImportMappings(
     return {
       kind,
       columns: Array<string | null>(width).fill(null),
-      identify: own === undefined ? sheet.identify[kind] : own,
+      identify: own === undefined ? (sheet.identify[kind] ?? null) : own,
     };
   });
   for (const [key, choice] of Object.entries(columns)) {

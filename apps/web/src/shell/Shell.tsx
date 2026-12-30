@@ -4569,6 +4569,7 @@ export function Shell({
               organisation={sites.organisation}
               api={importApi}
               ai={ai?.api}
+              assetTypes={assetTypes.api}
               online={sites.online}
               layout={layout}
               narrow={nav === "bar"}
@@ -4577,9 +4578,12 @@ export function Shell({
               onDirty={dirtyFor.import}
               onImported={() => {
                 assets.reload();
+                pms.list.reload();
+                pms.reloadLookups();
               }}
               onOpenPart={partsApi ? openPartFromLabel : undefined}
               onOpenPeople={settingsLinks.onPeople}
+              onOpenPm={pms.may.read ? openPm : undefined}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />

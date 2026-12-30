@@ -13,6 +13,8 @@ type RecordKey = Extract<
   | "session.records.automaticClose"
   | "session.records.assetRetired"
   | "session.records.routePaused"
+  | "session.records.procedureGone"
+  | "session.records.procedureReplaced"
   | "session.review.LATE_ENTRY_REOPEN_REASON"
   | `session.work-order-time.DEFAULT_HOLD_REASONS${string}`
   | `session.labour-cost.DEFAULT_TIME_CATEGORIES.${string}`
@@ -26,7 +28,7 @@ function isRecordKey(key: unknown): key is RecordKey {
   return (
     typeof key === "string" &&
     Object.hasOwn(session, key) &&
-    /^(?:session\.records\.(?:automaticClose|assetRetired|routePaused|unplacedAssets|nameplatePhoto)$|session\.review\.LATE_ENTRY_REOPEN_REASON$|session\.work-order-time\.DEFAULT_HOLD_REASONS(?:\.|$)|session\.labour-cost\.DEFAULT_TIME_CATEGORIES\.|session\.other-cost\.DEFAULT_OTHER_COST_CATEGORIES\.|session\.close-out\.(?:FAILURE|ROUTINE|DEFAULT_PICK_LISTS\.improvement)\.)/.test(
+    /^(?:session\.records\.(?:automaticClose|assetRetired|routePaused|procedureGone|procedureReplaced|unplacedAssets|nameplatePhoto)$|session\.review\.LATE_ENTRY_REOPEN_REASON$|session\.work-order-time\.DEFAULT_HOLD_REASONS(?:\.|$)|session\.labour-cost\.DEFAULT_TIME_CATEGORIES\.|session\.other-cost\.DEFAULT_OTHER_COST_CATEGORIES\.|session\.close-out\.(?:FAILURE|ROUTINE|DEFAULT_PICK_LISTS\.improvement)\.)/.test(
       key,
     )
   );

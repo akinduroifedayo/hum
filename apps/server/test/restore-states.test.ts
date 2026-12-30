@@ -220,7 +220,7 @@ site_notification_setting site_other_cost_setting site_priority_setting site_shi
 storeroom storeroom_bin sync_change sync_era time_category_multiplier vendor work_order
 work_order_approval work_order_approval_decision work_order_approval_told
 work_order_bin_count_assignment work_order_checkpoint work_order_closeout
-work_order_event work_order_hold work_order_other_cost work_order_part_pick
+work_order_event work_order_hold work_order_import work_order_import_undo work_order_other_cost work_order_part_pick
 work_order_part_reservation work_order_time work_order_time_cost work_sub_type`;
   assert.deepEqual(
     [...settled.split(/\s+/), ...history.split(/\s+/)].sort(),
@@ -237,7 +237,7 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "886", tables: "169" }],
+    [{ triggers: "933", tables: "171" }],
   );
   for (const name of [
     "hum_undone_link()",
@@ -268,11 +268,15 @@ test("imports are history, record events stay quiet and the receiving install ow
     import_batch_row:
       "id site_id batch_id position kind origins rows source_id name result reason parent location record_id cells sync_seq sync_txid created_at created_by",
     import_proposal_set:
-      "id site_id files request_digest profile_id profile_label sent_digest sync_seq sync_txid created_at created_by",
+      "id site_id files types request_digest profile_id profile_label sent_digest sync_seq sync_txid created_at created_by",
     import_proposal_decision:
       "id site_id set_id batch_id target about heading proposed used decision row_count sync_seq sync_txid created_at created_by",
     approval_rule:
       "id site_id position name enabled work_type cost_over location_id asset_id approver_person_id approver_role backup_person_id forbid_own_request version field_versions sync_seq sync_txid deleted_at created_at created_by updated_at updated_by",
+    work_order_import:
+      "id site_id work_order_id batch_id source_id status created_on due started_on completed_on closed_on origins people history sync_seq sync_txid created_at created_by",
+    work_order_import_undo:
+      "id site_id batch_id removed kept sync_seq sync_txid created_at created_by",
     sync_era: "last_seq",
     sync_epoch: "only_row id base_seq",
   };
@@ -292,10 +296,10 @@ test("imports are history, record events stay quiet and the receiving install ow
   assert.equal(
     (
       await h.owner.query(
-        "SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('asset','location') AND column_name='undone_at' AND data_type='timestamp with time zone'",
+        "SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('asset','location','work_order') AND column_name='undone_at' AND data_type='timestamp with time zone'",
       )
     ).rowCount,
-    2,
+    3,
   );
   const links = await h.owner.query(
     `SELECT tgrelid::regclass::text AS name FROM pg_trigger WHERE tgfoid='hum_undone_link()'::regprocedure AND tgname='hum_undone_link' AND tgenabled='O' ORDER BY 1`,

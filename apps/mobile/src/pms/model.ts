@@ -31,6 +31,7 @@ import {
   type PmStateFilter,
   type PmTolerance,
   type PmView,
+  pmDraftOf,
   pmDueView,
   pmFlagText,
   pmHasTime,
@@ -76,6 +77,7 @@ export interface PmFacts {
 }
 
 export interface PmEntry {
+  awaitingStatus?: boolean;
   node: PmNode;
   view: PmView<PmRow>;
   asset: PmAsset;
@@ -117,16 +119,34 @@ export function pmEntries(facts: PmFacts): PmEntry[] {
     const asset = assetFor(node.pm, assets);
     const history = pmHistory(byPm.get(node.pm.id) ?? []);
     const open = pmRowOpenOrderOf(node.pm, facts.orders);
-    const pm = node.pm.meter_id
-      ? withMeterFacts(node.pm, {
-          state: pmShownState(node.pm.switched_off, asset.state),
+    // Keep the actual revision for edits. Even an older Off is stale:
+    // a second replacement may have followed a manual switch-on.
+    const status = node.status;
+    const awaitingStatus =
+      !!node.statusPending || (!!status && status.version > node.pm.version);
+    const row =
+      awaitingStatus && status
+        ? {
+            ...node.pm,
+            state: pmShownState(status.switched_off, asset.state),
+            switched_off: status.switched_off,
+            switched_off_by_import: false,
+            switched_off_reason: null,
+            switched_off_by_name: null,
+            switched_off_at: null,
+          }
+        : node.pm;
+    const pm = row.meter_id
+      ? withMeterFacts(row, {
+          state: pmShownState(row.switched_off, asset.state),
           siteShare: share,
           meters: facts.meters ?? new Map(),
           open,
           today,
         })
-      : node.pm;
+      : row;
     return {
+      awaitingStatus,
       node,
       asset,
       history,
@@ -471,7 +491,7 @@ export function skipOffer(
   entry: PmEntry,
   may: Pick<PmCapabilities, "skip">,
 ): PmRowSkipTarget | null {
-  if (!may.skip || entry.node.skip) return null;
+  if (entry.awaitingStatus || !may.skip || entry.node.skip) return null;
   return pmRowSkipTarget(entry.view, entry.open);
 }
 
@@ -744,6 +764,19 @@ export function draftChanged(draft: PmDraft, start: PmDraft): boolean {
       ? JSON.stringify(draft[key]) !== JSON.stringify(start[key])
       : draft[key] !== start[key],
   );
+}
+
+/**
+ * The version a draft is saved over. An approval or a cycle makes a newer one
+ * with the same fields, so the draft goes over that; where someone changed the
+ * fields too, it stays the one the draft was made from, and Hum refuses it.
+ */
+export function saveBaseOf(
+  made: PmRow | undefined,
+  now: PmRow | undefined,
+): PmRow | undefined {
+  if (!made || !now || now.version <= made.version) return made;
+  return draftChanged(pmDraftOf(now), pmDraftOf(made)) ? made : now;
 }
 
 export interface PmProvenance {

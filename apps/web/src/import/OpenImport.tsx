@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  columnAnswer,
   countImport,
   type ImportBatch,
   type ImportKind,
@@ -12,9 +13,9 @@ import {
   type ImportTable,
   importKinds,
   importTotal,
+  isChoiceField,
   type SavedMatches,
   type SaveMatches,
-  takesMatches,
 } from "@hum/session";
 import {
   createRef,
@@ -30,7 +31,15 @@ import {
 import { Select } from "@/select.tsx";
 import { Tab, TabList, TabPanel, Tabs } from "@/tabs.tsx";
 import { Modal, Primary } from "../asset-types/TypeDialogs.tsx";
+import type { AssetTypesApi } from "../asset-types-api.ts";
 import type { ImportApi, ImportResultOf } from "../import-api.ts";
+import {
+  assetMatch,
+  parentsByHand,
+  parentsHold,
+  withRule,
+  withTypeRows,
+} from "../import-assets-model.ts";
 import {
   comingIn,
   importFieldName,
@@ -40,17 +49,22 @@ import {
 } from "../import-copy.ts";
 import {
   addKind,
+  answerOf,
   answerSource,
   applySet,
   assignColumn,
+  blankChoices,
   type ColumnChoice,
   cellText,
   changeDraft,
   choiceOf,
   chooseBins,
   chooseIdentifier,
+  chooseMeterKind,
   chooseUnit,
+  chosenMeterKind,
   chosenUnit,
+  columnsLeftOut,
   type Draft,
   draftOf,
   type FileRefusal,
@@ -61,7 +75,9 @@ import {
   kindTable,
   leaveOutRest,
   type Matching,
+  mappingOf,
   matchingLayouts,
+  missingField,
   namesSeveral,
   type OpenFiles,
   type PlaceFaults,
@@ -70,6 +86,7 @@ import {
   questionCount,
   questionStart,
   readAsOf,
+  repeatedRows,
   requestOf,
   rowsIn,
   type SaveOffer,
@@ -104,26 +121,43 @@ import {
   columnAsk,
   type FilledField,
   fillColumn,
+  furtherQuestions,
   groupOf,
   holdsAsk,
   type ProposalGroup,
+  parentsAsk,
   proposalGroups,
   questionAfter,
   type RecordAs,
   type Rejected,
+  type RejectedAbout,
   readAs,
   readSplit,
+  rejectionFor,
   rejectionOf,
   sheetFor,
   systemFor,
+  typeAsks,
+  typeTarget,
+  valueAsk,
+  valueQuestions,
 } from "../import-proposals-model.ts";
 import type { Supply, SupplyState } from "../import-supply.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
+import {
+  AssetsPanel,
+  ParentsQuestion,
+  TypeClashQuestion,
+  type TypeList,
+  TypeRuleQuestion,
+  TypesQuestion,
+} from "./AssetQuestions.tsx";
 import { AddFiles, FilesPanel, SupplyStatus } from "./ImportFiles.tsx";
 import {
   BinQuestion,
+  BlanksQuestion,
   HeaderQuestion,
   IdentifyQuestion,
   ImportCountsTable,
@@ -131,7 +165,9 @@ import {
   ImportNote,
   KindQuestion,
   KindValuesQuestion,
+  MeterKindQuestion,
   PlaceQuestion,
+  PmsOff,
   UnitQuestion,
 } from "./ImportParts.tsx";
 import {
@@ -163,7 +199,7 @@ import { SameIdsQuestion, SourceQuestion } from "./SourceQuestions.tsx";
 import { SplitQuestion } from "./SplitQuestion.tsx";
 import { type ProposalGate, useProposals } from "./useProposals.ts";
 import { useUntilNextAction } from "./useUntilNextAction.ts";
-import { ValueQuestion } from "./ValueQuestion.tsx";
+import { ChoiceValues, ValueQuestion } from "./ValueQuestion.tsx";
 
 type SourceTrigger = "ask" | "change" | "origin";
 
@@ -188,14 +224,20 @@ interface Attempt {
 }
 
 type Panel =
+  | "blanks"
   | "identify"
   | "decide"
   | "split"
   | "place"
   | "bin"
   | "unit"
+  | "meter_kind"
   | "source"
   | "ids"
+  | "types"
+  | "type_clash"
+  | `type:${string}`
+  | "parents"
   | number
   /** A column with something from Hum to answer. */
   | `ask:${number}`;
@@ -243,6 +285,7 @@ export function OpenImport({
   siteName,
   open,
   api,
+  assetTypes = null,
   online,
   compact,
   narrow,
@@ -265,6 +308,8 @@ export function OpenImport({
   siteName: string;
   open: OpenFiles;
   api: ImportApi;
+  /** Where the types an Admin may give new assets come from. */
+  assetTypes?: Pick<AssetTypesApi, "list"> | null;
   online: boolean;
   compact: boolean;
   narrow: boolean;
@@ -305,8 +350,36 @@ export function OpenImport({
     drafts.find(waits);
   const draft =
     pending ?? drafts.find((d) => d.source.name === active) ?? drafts[0];
+  const [check, setCheck] = useState<Check | null>(null);
+  const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
+  // Whether a location can come in never depends on the placements, so what
+  // the last check found of them holds for every set of placements on it.
+  const [faults, setFaults] = useState<Record<string, PlaceFaults>>({});
+  const unplacedKey = drafts.some((d) => d.placements?.length)
+    ? JSON.stringify(
+        requestOf(drafts.map((d) => ({ ...d, placements: undefined }))),
+      )
+    : "";
+  const mapping = requestOf(drafts, faults[unplacedKey]);
+  const { attachments, revision, sending: supplying, failed } = supplied;
+  const suppliedAll = !supplying && failed === 0;
+  const files =
+    mapping &&
+    withoutPeople({ ...mapping, ...(attachments && { attachments }) });
+  // While a merge or a confirm is checked, the people it is about stay in sight.
+  const checked =
+    check?.state === "done" && check.files === files
+      ? check.preview.outcomes
+      : null;
+  /** Whether only work orders name people, so no file has a People sheet of its own. */
+  const onlyNamed =
+    !choices.some(({ m }) => m.kind === "person") &&
+    !!checked?.some((o) => o.kind === "person");
   const matching =
     draft?.matches.find((m) => m.kind === selected) ??
+    (onlyNamed && selected === "person" && draft?.table
+      ? startMatching(draft.table, "person")
+      : undefined) ??
     draft?.matches[0] ??
     (draft?.split && draft.table
       ? startMatching(draft.table, selected)
@@ -333,8 +406,9 @@ export function OpenImport({
         .map((item) => ({ ...item, people: undefined })),
     );
   };
-  const choices = drafts.flatMap((d) => d.matches.map((m) => ({ d, m })));
-  const kinds = importKinds.filter((k) => choices.some((c) => c.m.kind === k));
+  const kinds = importKinds.filter(
+    (k) => choices.some((c) => c.m.kind === k) || (k === "person" && onlyNamed),
+  );
   const singleKind = kinds.length === 1 ? kinds[0] : undefined;
   const [filter, setFilter] = useState<Filter>("all");
   const [onlyToDecide, setOnlyToDecide] = useState(false);
@@ -348,7 +422,6 @@ export function OpenImport({
     typeof panel === "string" && panel.startsWith("ask:")
       ? Number(panel.slice(4))
       : null;
-  const [check, setCheck] = useState<Check | null>(null);
   /** What Hum last asked of each file, to change an answer without losing it first. */
   const [asked, setAsked] = useState<Record<string, ImportSourceQuestion>>({});
   const [again, setAgain] = useState(0);
@@ -380,7 +453,6 @@ export function OpenImport({
     | { values: number }
     | null
   >(null);
-  const [faults, setFaults] = useState<Record<string, PlaceFaults>>({});
   const askButton = useRef<HTMLButtonElement>(null);
   // Opening a question can unmount the tab containing its trigger.
   const sourceReturn = useRef<{
@@ -393,16 +465,6 @@ export function OpenImport({
   const [undone, setUndone] = useState(0);
   const stateLine = useRef<HTMLParagraphElement>(null);
 
-  // Whether a location can come in never depends on the placements, so what
-  // the last check found of them holds for every set of placements on it.
-  const unplacedKey = drafts.some((d) => d.placements?.length)
-    ? JSON.stringify(
-        requestOf(drafts.map((d) => ({ ...d, placements: undefined }))),
-      )
-    : "";
-  const mapping = requestOf(drafts, faults[unplacedKey]);
-  const { attachments, revision, sending: supplying, failed } = supplied;
-  const suppliedAll = !supplying && failed === 0;
   const toSave = (offer: SaveOffer): SaveMatches => {
     const name = naming[offer.sources[0] ?? ""];
     const { saved, sources } = offer;
@@ -441,19 +503,18 @@ export function OpenImport({
       revision,
     ]);
   const current = check?.key === key ? check : null;
-  const files =
-    mapping &&
-    withoutPeople({ ...mapping, ...(attachments && { attachments }) });
-  // While a merge or a confirm is checked, the people it is about stay in sight.
-  const checked =
-    check?.state === "done" && check.files === files
-      ? check.preview.outcomes
-      : null;
   const pairs = useMemo(() => nearPairs(checked ?? []), [checked]);
   const pairsOnly = showPairs && pairs.length > 0;
   const preview = current?.state === "done" ? current.preview : null;
-  const questionsOf = (all: Draft[]) =>
-    all.flatMap((d) => sourceQuestions(d).map((q) => ({ d, ...q })));
+  const questionsOf = (all: readonly Draft[], without = rejected) =>
+    all.flatMap((d) =>
+      [
+        ...sourceQuestions(d),
+        ...(d.matches.some((m) => undecidedColumns(m).length)
+          ? valueQuestions(proposed, d, without)
+          : furtherQuestions(proposed, d, without)),
+      ].map((q) => ({ d, ...q })),
+    );
   const questions = [
     ...questionsOf(drafts),
     ...stockQuestions(drafts, preview),
@@ -474,6 +535,36 @@ export function OpenImport({
   };
   const lost = useRef(onLost);
   lost.current = onLost;
+  const [types, setTypes] = useState<TypeList>("loading");
+  const wantsTypes = drafts.some(assetMatch) && types !== "failed";
+  const typesKnown = typeof types !== "string";
+  useEffect(() => {
+    if (!assetTypes || !wantsTypes || typesKnown || !online) return;
+    let gone = false;
+    void assetTypes.list(siteId).then((result) => {
+      if (gone) return;
+      if (result.ok)
+        setTypes(
+          result.value.types
+            // An import has nothing for a detail that must be filled in.
+            .filter((a) => !a.archivedAt && !a.fields.some((f) => f.required))
+            .map(({ id, name }) => ({ id, name })),
+        );
+      else {
+        lost.current(result.error.error);
+        setTypes("failed");
+      }
+    });
+    return () => {
+      gone = true;
+    };
+  }, [assetTypes, siteId, wantsTypes, typesKnown, online]);
+  const typeName = (id: string) =>
+    (typeof types === "string"
+      ? undefined
+      : types.find((type) => type.id === id)?.name) ??
+    proposed?.read.types.find(({ type }) => type.id === id)?.type.name ??
+    t("web.import.assets.type");
   const received = useRef((_key: string, _preview: ImportPreview) => {});
   received.current = (key, preview) => {
     setCheck({
@@ -880,7 +971,7 @@ export function OpenImport({
   }
   const { kind } = matching;
   const name = draft.source.name;
-  const visible = preview ? rowsIn(preview.outcomes, kind, name) : null;
+  const visible = preview ? rowsIn(preview.outcomes, kind, name, drafts) : null;
   // These are missing from every file of their kind, so no one file holds them.
   const missing = preview?.missing.filter((m) => m.kind === kind) ?? [];
   const selectSource = (d: Draft, k: ImportKind, next: Filter = "all") => {
@@ -894,6 +985,11 @@ export function OpenImport({
     setShowPairs(false);
   };
   const showKind = (k: ImportKind, next: Filter = "all") => {
+    if (k === "person" && onlyNamed) {
+      selectSource(draft, k, next);
+      if (narrow && next !== "all") focusNext.current = "records";
+      return;
+    }
     const options = choices.filter((c) => c.m.kind === k);
     const first =
       (next === "all" || next === "missing"
@@ -903,7 +999,7 @@ export function OpenImport({
         ({ d }) =>
           next !== "all" &&
           preview &&
-          rowsIn(preview.outcomes, k, d.source.name).some(
+          rowsIn(preview.outcomes, k, d.source.name, drafts).some(
             (o) => o.result === next,
           ),
       ) ??
@@ -922,29 +1018,25 @@ export function OpenImport({
   const unplaced =
     draft.split && !splitGroups(draft)
       ? new Map<number, number>()
-      : valueDecisions(matching, table);
+      : new Map([
+          ...questions.flatMap(({ d, kind: k, target, values }) =>
+            d === draft && k === kind && typeof target === "number" && values
+              ? [[target, values] as const]
+              : [],
+          ),
+          ...valueDecisions(matching, table),
+        ]);
   const toDecide = [...undecided, ...unplaced.keys()];
   const pendingLabel = (index: number, count = unplaced.get(index)) =>
-    matching.columns[index] === "attachments"
+    answerOf(matching, index) === "separator"
       ? t("web.import.splitAt")
-      : count && matching.columns[index] !== "installed_on"
+      : count && answerOf(matching, index) !== "order"
         ? words.valueCount(count)
         : t("web.import.values");
-  const leftOut = drafts.flatMap((d) =>
-    d.table
-      ? d.table.headers.flatMap((_, index) =>
-          d.matches.length > 0 &&
-          d.split?.column !== index &&
-          d.matches.every((m) => choiceOf(m, index) === "left_out")
-            ? [
-                drafts.length === 1
-                  ? words.columnName(d.table?.headers ?? [], index)
-                  : `${d.source.name} · ${words.columnName(d.table?.headers ?? [], index)}`,
-              ]
-            : [],
-        )
-      : [],
-  );
+  const leftOut = columnsLeftOut(drafts).map(({ draft: d, column }) => {
+    const name = words.columnName(d.table?.headers ?? [], column);
+    return drafts.length === 1 ? name : `${d.source.name} · ${name}`;
+  });
   const counts = preview?.counts ?? null;
   const incoming = counts && comingIn(counts);
   const filterBy = (next: Filter) => {
@@ -974,10 +1066,29 @@ export function OpenImport({
     else if (askAt(question)) setPanel(`ask:${target}`);
     else focusNext.current = target;
   };
-  const proposalAsks = questions.filter(askAt);
+  /** Whether a question is about a proposal that isn't a column's field. */
+  const proposesMore = ({ d, kind, target }: (typeof questions)[number]) =>
+    typeof target === "number"
+      ? valueAsk(proposed, d, kind, target, rejected) !== null
+      : target === "parents" || target.toString().startsWith("type:");
+  /** A question about a file's assets, as the list of what is left names it. */
+  const furtherName = (d: Draft, target: string) => {
+    if (target === "parents") return t("web.import.assets.title");
+    const rule = typeAsks(proposed, d, rejected).find(
+      ({ contains }) => typeTarget(contains) === target,
+    );
+    return rule
+      ? proposalCopy.rule(rule.contains, rule.type.name)
+      : t("web.import.assets.types");
+  };
+  const proposalAsks = questions.filter((q) => askAt(q) || proposesMore(q));
   const groupAt = (question: (typeof questions)[number]): ProposalGroup => {
     const ask = askAt(question);
-    return ask ? groupOf(ask) : "by_hand";
+    return ask
+      ? groupOf(ask)
+      : proposesMore(question)
+        ? "needs_a_look"
+        : "by_hand";
   };
   const decideFirst = () => {
     if (questions[0]) decide(questions[0]);
@@ -1172,7 +1283,7 @@ export function OpenImport({
         ? words.decisions(left)
         : t("web.import.needsChoices")
       : !mapping
-        ? t("web.import.needsName")
+        ? missingField(drafts)
         : supplying
           ? t("web.import.files.waiting")
           : failed > 0
@@ -1202,6 +1313,11 @@ export function OpenImport({
         panel === "bin" ||
         panel === "unit" ||
         panel === "source" ||
+        panel === "meter_kind" ||
+        panel === "blanks" ||
+        panel === "types" ||
+        panel === "type_clash" ||
+        panel === "parents" ||
         typeof panel === "number"
       }
       onClick={() => setAsking(true)}
@@ -1287,11 +1403,6 @@ export function OpenImport({
   const columnName = (index: number) => words.columnName(table.headers, index);
   const hasValues = (index: number) =>
     table.rows.some(({ cells }) => cells[index]?.trim());
-  /** Whether a field has a question of its own about the column's values. */
-  const asks = (field: ColumnChoice, index: number) =>
-    field === "installed_on"
-      ? hasValues(index)
-      : field === "attachments" && namesSeveral(table, index);
   /** The file's own name for a column, which opens its values once it has a field. */
   const review = (index: number) => {
     const name = (
@@ -1314,14 +1425,7 @@ export function OpenImport({
           </span>
         </button>
       );
-    const field = matching.columns[index];
-    if (
-      !field ||
-      field === "left_out" ||
-      !takesMatches(kind, field) ||
-      !hasValues(index)
-    )
-      return name;
+    if (!answerOf(matching, index) || !hasValues(index)) return name;
     return (
       <button
         type="button"
@@ -1336,6 +1440,20 @@ export function OpenImport({
       </button>
     );
   };
+  /** Whether a column's new field needs an answer before its values mean anything. */
+  const asksNow = (
+    k: ImportKind,
+    field: ColumnChoice,
+    index: number,
+  ): boolean =>
+    field !== "" &&
+    field !== "left_out" &&
+    field !== "source_id" &&
+    hasValues(index) &&
+    (columnAnswer(k, field) === "order" ||
+      columnAnswer(k, field) === "choice" ||
+      (columnAnswer(k, field) === "separator" &&
+        namesSeveral(table, field, index)));
   const columnSelect = (index: number) => {
     const marked = draft.split?.column === index;
     const candidates = draft.split ? [matching] : draft.matches;
@@ -1381,7 +1499,7 @@ export function OpenImport({
               change(
                 assignColumn([matching], index, kind, picked)[0] ?? matching,
               );
-              setPanel(asks(picked, index) ? index : null);
+              setPanel(asksNow(kind, picked, index) ? index : null);
             }
             return;
           }
@@ -1395,7 +1513,9 @@ export function OpenImport({
           });
           setChanged(false);
           setFilter("all");
-          setPanel(group === kind && asks(picked, index) ? index : null);
+          setPanel(
+            group === kind && asksNow(kind, picked, index) ? index : null,
+          );
         }}
       >
         <option value="" disabled>
@@ -1459,9 +1579,13 @@ export function OpenImport({
     );
   const source = needed?.draft === draft ? needed : changeOf(draft);
   const Question =
-    typeof panel === "number" && matching.columns[panel] === "attachments"
+    typeof panel === "number" && answerOf(matching, panel) === "separator"
       ? SplitQuestion
-      : ValueQuestion;
+      : matching.kind === "work_order" &&
+          typeof panel === "number" &&
+          isChoiceField(matching.columns[panel])
+        ? ChoiceValues
+        : ValueQuestion;
   const ask =
     openAsk === null
       ? null
@@ -1490,8 +1614,72 @@ export function OpenImport({
     focusNext.current = index;
   };
   const position = {
-    at: proposalAsks.findIndex((q) => q.d === draft && q.target === openAsk),
+    at: proposalAsks.findIndex(
+      (q) =>
+        q.d === draft &&
+        (openAsk !== null
+          ? q.target === openAsk
+          : q.target === panel && q.kind === kind),
+    ),
     total: proposalAsks.length,
+  };
+  const onMove = (by: -1 | 1) => {
+    const to = proposalAsks[position.at + by];
+    if (to) decide(to);
+  };
+  const place = { position, onMove, onClose: closeQuestion };
+  /** Goes on to what is left once a proposal beyond a column's field has its answer. */
+  const goOn = (rest: typeof questions) => {
+    // Rejecting what the AI said leaves some columns their own question.
+    const own = rest.find(
+      (q) => q.d.source.name === name && q.kind === kind && q.target === panel,
+    );
+    const next = own ?? rest[0];
+    if (next) return decide(next);
+    setPanel(null);
+    focusNext.current = "identify";
+  };
+  const answerFurther = (next: Matching, said: string, asked: boolean) => {
+    const all = replace(draft, {
+      matches: draft.matches.map((m) => (m === matching ? next : m)),
+    });
+    answerProposal(said, { source: name, kind, panel: panel ?? "types" });
+    setChanged(false);
+    setFilter("all");
+    if (asked) return goOn(questionsOf(all));
+    setPanel(null);
+    focusNext.current = "identify";
+  };
+  const rejectFurther = (about: RejectedAbout, what: string) => {
+    const without = new Set(rejected).add(rejectionFor(draft, about));
+    proposals.setRejected(without);
+    answerProposal(t("web.import.ai.saidRejected", { column: what }), {
+      source: name,
+      kind,
+      panel: panel ?? "types",
+    });
+    goOn(questionsOf(drafts, without));
+  };
+  const values =
+    typeof panel === "number"
+      ? valueAsk(proposed, draft, kind, panel, rejected)
+      : null;
+  const typeRule =
+    typeAsks(proposed, draft, rejected).find(
+      ({ contains }) => typeTarget(contains) === panel,
+    ) ?? null;
+  const asksParents = parentsAsk(proposed, draft, rejected);
+  const openParents =
+    panel !== "parents" || kind !== "asset"
+      ? null
+      : matching.parents && parentsHold(matching)
+        ? matching.parents
+        : asksParents
+          ? { column: asksParents.column }
+          : parentsByHand(draft);
+  const openAssets = (d: Draft, next: "types" | "parents") => {
+    selectSource(d, "asset");
+    setPanel(next);
   };
   const question =
     openAsk !== null && ask ? (
@@ -1504,10 +1692,7 @@ export function OpenImport({
         ask={ask}
         position={position}
         online={online}
-        onMove={(by) => {
-          const to = proposalAsks[position.at + by];
-          if (to) decide(to);
-        }}
+        onMove={onMove}
         onClose={closeQuestion}
         onConfirm={(fields) => confirmAsk(openAsk, fields)}
         onReject={() =>
@@ -1520,22 +1705,115 @@ export function OpenImport({
       />
     ) : typeof panel === "number" ? (
       <Question
-        key={`${name} ${kind} ${panel}`}
+        key={`${name} ${kind} ${panel} ${values ? undone : ""}`}
         table={table}
         matching={matching}
         column={panel}
         online={online}
+        proposal={
+          values
+            ? {
+                ask: values,
+                position,
+                onMove,
+                onReject: () =>
+                  rejectFurther(
+                    { values: panel, field: values.field },
+                    columnName(panel),
+                  ),
+              }
+            : undefined
+        }
         onClose={closeQuestion}
         onConfirm={(rule) => {
-          change({
+          const next = {
             ...matching,
             rules: [
               ...(matching.rules ?? []).filter((r) => r.column !== panel),
               rule,
             ],
-          });
+          };
+          if (values)
+            return answerFurther(
+              next,
+              proposalCopy.saidValues(columnName(panel)),
+              true,
+            );
+          change(next);
           closeQuestion();
         }}
+      />
+    ) : typeRule && kind === "asset" ? (
+      <TypeRuleQuestion
+        key={`${name} ${panel} ${undone}`}
+        draft={draft}
+        rule={typeRule}
+        types={types}
+        online={online}
+        place={{ ...place, proposed: true }}
+        onConfirm={(rule) =>
+          answerFurther(
+            withRule(matching, rule),
+            proposalCopy.saidRule(
+              rule.contains,
+              rule.type === typeRule.type.id
+                ? typeRule.type.name
+                : typeName(rule.type),
+            ),
+            true,
+          )
+        }
+        onReject={() =>
+          rejectFurther(
+            { word: typeRule.contains },
+            proposalCopy.rule(typeRule.contains, typeRule.type.name),
+          )
+        }
+      />
+    ) : panel === "type_clash" && kind === "asset" ? (
+      <TypeClashQuestion
+        key={name}
+        draft={draft}
+        nameOf={typeName}
+        onClose={closeQuestion}
+        onConfirm={(rows) => {
+          change(withTypeRows(matching, rows));
+          closeQuestion();
+        }}
+      />
+    ) : panel === "types" && kind === "asset" ? (
+      <TypesQuestion
+        key={`${name} ${undone}`}
+        draft={draft}
+        types={types}
+        nameOf={typeName}
+        online={online}
+        place={{ ...place, proposed: false }}
+        onConfirm={(next) => {
+          change({ ...matching, types: next });
+          closeQuestion();
+        }}
+      />
+    ) : openParents ? (
+      <ParentsQuestion
+        key={`${name} ${undone}`}
+        draft={draft}
+        parents={openParents}
+        reason={asksParents?.reason ?? null}
+        online={online}
+        place={{ ...place, proposed: asksParents !== null }}
+        onConfirm={(parents, count) =>
+          answerFurther(
+            { ...matching, parents },
+            proposalCopy.saidParents(count),
+            asksParents !== null,
+          )
+        }
+        onReject={
+          asksParents
+            ? () => rejectFurther("parents", t("web.import.ai.parentsProposal"))
+            : undefined
+        }
       />
     ) : panel === "place" && preview ? (
       <PlaceQuestion
@@ -1556,6 +1834,23 @@ export function OpenImport({
         chosen={chosenUnit(drafts)}
         onClose={closeQuestion}
         onConfirm={(unit) => showResult(chooseUnit(drafts, unit))}
+      />
+    ) : panel === "meter_kind" && preview?.meters ? (
+      <MeterKindQuestion
+        count={preview.meters.no_kind}
+        chosen={chosenMeterKind(drafts)}
+        onClose={closeQuestion}
+        onConfirm={(choice) => showResult(chooseMeterKind(drafts, choice))}
+      />
+    ) : panel === "blanks" ? (
+      <BlanksQuestion
+        blanks={blankChoices(matching, table)}
+        chosen={matching.blanks}
+        onClose={closeQuestion}
+        onConfirm={(blanks) => {
+          change({ ...matching, blanks });
+          closeQuestion();
+        }}
       />
     ) : panel === "split" && draft.table && draft.split ? (
       <KindValuesQuestion
@@ -1670,10 +1965,13 @@ export function OpenImport({
       kind={kind}
       file={name}
       headers={table.headers}
-      sources={drafts.map((d) => ({
-        name: d.source.name,
-        headers: d.table?.headers ?? [],
-      }))}
+      sources={drafts.flatMap((d) =>
+        d.matches.map((m) => ({
+          name: d.source.name,
+          headers: d.table?.headers ?? [],
+          mapping: mappingOf(m),
+        })),
+      )}
       errors={errors.map((outcome) => ({
         outcome,
         cells:
@@ -1683,11 +1981,7 @@ export function OpenImport({
       }))}
     />
   );
-  const together = (preview?.outcomes ?? []).reduce(
-    (sum, { kind, rows, result }) =>
-      sum + (result === "error" || kind === "person" ? 0 : rows.length - 1),
-    0,
-  );
+  const together = repeatedRows(preview?.outcomes ?? [], drafts);
 
   const refusedSource =
     current?.state === "refused"
@@ -1774,7 +2068,7 @@ export function OpenImport({
         ? words.stateDecide(singleKind, left)
         : words.decisions(left)
       : !mapping
-        ? t("web.import.needsName")
+        ? missingField(drafts)
         : counts
           ? incoming
             ? words.stateReady(singleKind, counts)
@@ -1955,7 +2249,16 @@ export function OpenImport({
     const items = choices.filter((c) => c.m.kind === k);
     return {
       kind: k,
-      file: items.map((c) => sourceLine(c.d, k)),
+      file:
+        items.length > 0
+          ? items.map((c) => sourceLine(c.d, k))
+          : [
+              ...new Set(
+                checked?.flatMap((o) =>
+                  o.kind === k ? (o.origins ?? []).map((r) => r.source) : [],
+                ),
+              ),
+            ].join(", "),
       counts: preview
         ? countImport(preview.outcomes.filter((o) => o.kind === k))
         : null,
@@ -1996,6 +2299,19 @@ export function OpenImport({
       {label}
     </button>
   );
+  const meterAction = preview?.meters?.no_kind ? (
+    <button
+      type="button"
+      className="ai-text-button"
+      onClick={() => {
+        const d = drafts.find((d) => d.matches.some((m) => m.kind === "meter"));
+        if (d) selectSource(d, "meter");
+        setPanel("meter_kind");
+      }}
+    >
+      {t("web.import.chooseMeterKind")}
+    </button>
+  ) : null;
   const stockActions = preview?.parts ? (
     <>
       {preview.parts.no_unit > 0
@@ -2026,6 +2342,18 @@ export function OpenImport({
         {unmatched.source.name} · {t("web.import.from.fix")}
       </button>
     ) : null;
+  const blanksAction =
+    panel !== "blanks" &&
+    matching.blanks &&
+    blankChoices(matching, table).records > 0 ? (
+      <button
+        type="button"
+        className="ai-text-button"
+        onClick={() => setPanel("blanks")}
+      >
+        {t("web.import.chooseBlanks")}
+      </button>
+    ) : null;
   const clearAction = drafts.some((d) => d.placements?.length) ? (
     <button
       className="ai-text-button"
@@ -2037,6 +2365,7 @@ export function OpenImport({
       {t("web.import.clearPlaces")}
     </button>
   ) : null;
+  const newPms = groups.find((g) => g.kind === "pm")?.counts?.new ?? 0;
   const whole = (
     <div ref={overview} className="import-whole">
       <p ref={stateLine} className="import-state" role="status" tabIndex={-1}>
@@ -2107,6 +2436,17 @@ export function OpenImport({
           />
         }
       />
+      <AssetsPanel
+        drafts={drafts}
+        onTypes={(d) => openAssets(d, "types")}
+        onParents={(d) => openAssets(d, "parents")}
+        onClearParents={(d) =>
+          replace(d, {
+            matches: d.matches.map((m) => ({ ...m, parents: undefined })),
+          })
+        }
+      />
+      <PmsOff count={newPms} />
       {leftOut.length > 0 ? (
         <section className="form-panel">
           <h2>{t("web.import.leftOut")}</h2>
@@ -2122,6 +2462,7 @@ export function OpenImport({
         {placeAction}
         {stockActions}
         {originAction}
+        {meterAction}
         {clearAction}
         {download}
       </div>
@@ -2198,6 +2539,7 @@ export function OpenImport({
           {preview.attachments?.missing.length ? (
             <p>{words.filesMissing(preview.attachments.missing.length)}</p>
           ) : null}
+          {newPms > 0 ? <p>{words.pmsOff(newPms)}</p> : null}
           {preview.counts.error > 0 ? (
             <p>{words.dialogErrors(preview.counts.error)}</p>
           ) : null}
@@ -2340,6 +2682,8 @@ export function OpenImport({
                 {placeAction}
                 {kind === "part" ? stockActions : null}
                 {originAction}
+                {kind === "meter" ? meterAction : null}
+                {blanksAction}
                 {clearAction}
                 {listed ? (
                   <section
@@ -2582,8 +2926,19 @@ export function OpenImport({
                               "person",
                               newPeople(preview?.outcomes ?? []),
                             )
-                          : words.columnName(d.table?.headers ?? [], target),
-                  ...(values ? [words.valueCount(values)] : []),
+                          : target === "meter_kind"
+                            ? t("web.import.meterKindQuestion")
+                            : target === "blanks"
+                              ? t("web.import.blanksQuestion")
+                              : typeof target === "number"
+                                ? words.columnName(
+                                    d.table?.headers ?? [],
+                                    target,
+                                  )
+                                : furtherName(d, target),
+                  ...(values && target !== "blanks"
+                    ? [words.valueCount(values)]
+                    : []),
                   ...(proposalAsks.length > 0
                     ? [
                         proposalCopy.records(
@@ -2651,6 +3006,8 @@ export function OpenImport({
                   {kind === "asset" ? placeAction : null}
                   {kind === "part" ? stockActions : null}
                   {originAction}
+                  {kind === "meter" ? meterAction : null}
+                  {blanksAction}
                   {clearAction}
                 </div>
                 <div ref={work} className="import-sheet">

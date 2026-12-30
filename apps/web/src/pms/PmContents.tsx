@@ -21,10 +21,12 @@ import {
   templateNameProblem,
 } from "@hum/session";
 import {
+  type ComponentProps,
   type ReactNode,
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -37,6 +39,7 @@ import { AddDocument } from "../documents/AddDocument.tsx";
 import { DocumentDialog } from "../documents/DocumentDialog.tsx";
 import { ListError, SkeletonRows } from "../documents/DocumentsSection.tsx";
 import { Instruction } from "../documents/WorkOrderDocuments.tsx";
+import type { DocumentsApi } from "../documents-api.ts";
 import { words as documentWords } from "../documents-copy.ts";
 import {
   type ListEvent,
@@ -46,6 +49,7 @@ import {
   shownList,
 } from "../documents-model.ts";
 import {
+  pendingPmInstructions,
   pmInstructionLines,
   pmStepProblemText,
   pmTemplateOffered,
@@ -58,28 +62,76 @@ import { statesCopy } from "../states-copy.ts";
 import { approvalOf, sectionActions } from "../work-order-documents-model.ts";
 import { StepEditor } from "../work-orders/ChecklistSection.tsx";
 import { PmPlannedParts } from "./PmPlannedParts.tsx";
-import { stepMeta } from "./PmVersions.tsx";
+import { PmCarries, stepMeta } from "./PmVersions.tsx";
 import type { Pms } from "./usePms.ts";
 
 type Docs = OwnerDocuments<"pm">;
 
-function reducer(state: ListState<Docs>, event: ListEvent<Docs>) {
+type ApprovalAccess = { approve: boolean };
+type ReadDocs = Docs & { access?: ApprovalAccess };
+
+function reducer(state: ListState<ReadDocs>, event: ListEvent<ReadDocs>) {
   return nextListState(state, event);
 }
 
-function usePmDocuments(pms: Pms, id: string | null) {
+function usePmDocuments(pms: Pms, id: string | null, access?: ApprovalAccess) {
   const api = pms.documentsApi;
   const [state, dispatch] = useReducer(reducer, { kind: "loading" });
   const read = useRef(latestRead(pms.online));
   useEffect(() => read.current.online(pms.online), [pms.online]);
   const refresh = useCallback(async () => {
     if (!api || !id) return;
-    await read.current.refresh(() => api.forPm(id), dispatch);
-  }, [api, id]);
+    // Only a read accepted by latestRead can confirm an approval. Never
+    // use the retained list after a failed or superseded refresh.
+    let loaded: Docs | undefined;
+    await read.current.refresh<Docs>(
+      () => api.forPm(id),
+      (event) => {
+        if (event.kind === "loaded") loaded = event.value;
+        dispatch(
+          event.kind === "loaded" && access
+            ? { kind: "loaded", value: { ...event.value, access } }
+            : event,
+        );
+      },
+    );
+    return loaded;
+  }, [api, id, access]);
   useEffect(() => {
     void refresh();
   }, [refresh]);
   return { state, refresh, list: shownList(state) };
+}
+
+export function PmDetailCarries({
+  pms,
+  id,
+  ...props
+}: ComponentProps<typeof PmCarries> & { pms: Pms; id: string }) {
+  const enabled = pms.may.build && !!pms.documentsApi;
+  // Keep the status while refreshing, but never reuse a Review offer from
+  // an earlier grant, even if approval returns before the downgrade read ends.
+  const approve = enabled && pms.mayApproveSafety;
+  const access = useMemo(() => ({ approve }), [approve]);
+  const docs = usePmDocuments(pms, enabled ? id : null, access);
+  const pending = pendingPmInstructions(
+    enabled,
+    docs.list?.instructions ?? [],
+    pms.online && access.approve && docs.list?.access === access,
+  );
+  const instructionStatus =
+    enabled && !docs.list
+      ? docs.state.kind === "failed"
+        ? documentWords.loadFailedTitle
+        : t("web.pm-contents.instructionsLoading")
+      : null;
+  return (
+    <PmCarries
+      {...props}
+      pending={pending}
+      instructionStatus={instructionStatus}
+    />
+  );
 }
 
 /**
@@ -796,6 +848,46 @@ function SaveTemplate({
 
 type Opened = { id: string; version?: string; issued?: string | null };
 
+export async function approvePmInstruction(
+  api: Pick<DocumentsApi, "approveOnPm">,
+  versionId: string,
+  digest: string,
+  refresh: () => Promise<Docs | undefined>,
+  onChanged: () => void,
+) {
+  const result = await api.approveOnPm(versionId, digest);
+  const readback = refresh();
+  if (result.ok) {
+    onChanged();
+    return "approved";
+  }
+
+  // A lost reply can follow a commit. Only the exact issued file proves
+  // approval, even when another version is already waiting.
+  const rows = (await readback)?.instructions ?? [];
+  const approved = rows.some(
+    ({ state }) =>
+      state.kind === "issued" &&
+      state.issued.id === versionId &&
+      state.issued.digest === digest &&
+      state.issued.approval !== null,
+  );
+  if (approved) {
+    onChanged();
+    return "approved";
+  }
+  if (rows.some(({ state }) => state.waiting?.version_id === versionId))
+    return result.error;
+
+  // The version is unaccounted for. Refresh the schedule without claiming
+  // success or suggesting another POST when the outcome is unknown.
+  onChanged();
+  return result.error.error === "no_connection" ||
+    result.error.error === "server_error"
+    ? "unknown"
+    : result.error;
+}
+
 function InstructionsPanel({
   pms,
   id,
@@ -821,12 +913,16 @@ function InstructionsPanel({
   const approval = open ? approvalOf(state, open.id) : null;
 
   const approve = async (versionId: string, number: number, digest: string) => {
-    const result = await api.approveOnPm(versionId, digest);
-    void refresh();
-    if (!result.ok) return result.error;
-    notify(documentWords.approvedToast(number));
+    const outcome = await approvePmInstruction(
+      api,
+      versionId,
+      digest,
+      refresh,
+      onChanged,
+    );
+    if (typeof outcome !== "string") return outcome;
+    if (outcome === "approved") notify(documentWords.approvedToast(number));
     setOpen(null);
-    onChanged();
     return null;
   };
 

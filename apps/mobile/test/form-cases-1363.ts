@@ -1,6 +1,7 @@
 import type { PersonDetail } from "@hum/session";
 import * as session from "@hum/session";
 import { newPeopleMemory } from "../src/people/model.ts";
+import { sharedRead } from "../src/pms/contents.ts";
 import { discard } from "../src/sites/copy.ts";
 import { editSiteForm, newSiteForm } from "../src/sites/form.ts";
 import type { FormCase, Screen } from "./form-exits-1363.ts";
@@ -364,6 +365,7 @@ const held = {
   instructions: [],
   owner: { kind: "pm", id: "pm-1", name: "Monthly belt check" },
 };
+let pmDocuments = sharedRead();
 const documentStyles = new Proxy({}, { get: () => ({}) });
 const listed = async () => ({ kind: "ok", value: held });
 const documents = {
@@ -2246,10 +2248,18 @@ export const forms: Record<string, FormCase> = {
       documentStyles,
       useDocumentsAccess: () => documentAccess,
     },
+    before: () => {
+      pmDocuments = sharedRead();
+    },
     props: () => ({
       data: {
         ...pms,
-        reads: { get: () => ({ value: held, at: 0 }), put: nothing },
+        facts: { nodes: [] },
+        reads: {
+          get: () => ({ value: held, at: 0 }),
+          put: nothing,
+          documents: () => pmDocuments,
+        },
       },
       pmId: "pm-1",
       back: { label: "PM", onPress: nothing },

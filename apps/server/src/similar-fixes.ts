@@ -7,13 +7,32 @@ import { holdsOf, timeOf } from "./work-order-time.ts";
 
 const MAX_FIXES = 3;
 
-/** SQL: when work order `w` was completed. Work imported as Closed has only its status date. */
+/**
+ * SQL: when work order `w` was completed. Work imported as Closed has the old
+ * system's day, or `-infinity` when its file gave none: nothing says what it
+ * came before or after.
+ */
 const completedAt = (w: string) => `coalesce(
   (SELECT least(coalesce(e.made_at, e.created_at), e.created_at)
    FROM work_order_event e
    WHERE e.work_order_id = ${w}.id AND e.kind = 'moved' AND e.to_status = 'complete'
    ORDER BY e.created_at DESC, e.id DESC LIMIT 1),
+  (SELECT coalesce(coalesce(i.completed_on, i.closed_on)::timestamp AT TIME ZONE z.time_zone,
+                   '-infinity')
+   FROM work_order_import i JOIN site z ON z.id = i.site_id
+   WHERE i.work_order_id = ${w}.id AND i.status = 'closed'),
   ${w}.status_since)`;
+
+/** SQL: a detail of `w`'s old record, each line's own once. */
+export const importedText = (
+  w: string,
+  field: "problem" | "cause" | "remedy",
+) =>
+  `(SELECT string_agg(said.text, '; ' ORDER BY said.at) FROM (
+     SELECT line ->> '${field}' AS text, min(n) AS at FROM work_order_import i,
+       jsonb_array_elements(i.history) WITH ORDINALITY AS h (line, n)
+     WHERE i.work_order_id = ${w}.id AND btrim(line ->> '${field}') <> ''
+     GROUP BY 1) said)`;
 
 interface Row {
   id: string;
@@ -57,6 +76,7 @@ async function stockUsed(
  * Up to three earlier finished work orders most like this one (AI rule 14):
  * its own asset first, then others of the type at its site; in each, the same
  * work type first, then the newest. Work on a location matches that location.
+ * Imported work with no closing day is left out, and has no earlier work itself.
  * The caller has checked that the person may read the work order. A guest gets
  * only work assigned to them, and only their own time on it.
  */
@@ -67,8 +87,9 @@ export async function readSimilarFixes(
   { guest, now }: { guest: boolean; now: number },
 ): Promise<SimilarFix[]> {
   const found = await db.query<Row>(
-    `SELECT w.id, w.code, c.problem ->> 'text' AS problem, w.title,
-            c.cause ->> 'text' AS cause, c.remedy ->> 'text' AS remedy, c.parts_used,
+    `SELECT w.id, w.code, coalesce(c.problem ->> 'text', ${importedText("w", "problem")}) AS problem, w.title,
+            coalesce(c.cause ->> 'text', ${importedText("w", "cause")}) AS cause,
+            coalesce(c.remedy ->> 'text', ${importedText("w", "remedy")}) AS remedy, c.parts_used,
             done.at AS completed_at, a.code AS asset_code, a.name AS asset_name,
             w.asset_id IS DISTINCT FROM o.asset_id AS other
      FROM work_order o
@@ -89,6 +110,7 @@ export async function readSimilarFixes(
      LEFT JOIN work_order_closeout c ON c.id = w.id AND c.deleted_at IS NULL
      WHERE o.id = $2::uuid AND w.status IN ('complete', 'closed') AND w.deleted_at IS NULL
        AND ${workOrderVisibleTo("$1")}
+       AND done.at > '-infinity'
        AND (o.status NOT IN ('complete', 'closed') OR (done.at, w.id) < (own.at, o.id))
      ORDER BY other, (w.work_type = o.work_type) DESC, done.at DESC, w.id DESC
      LIMIT ${MAX_FIXES}`,

@@ -6,22 +6,37 @@ import {
   type ImportKind,
   type ImportProposalsRead,
   type ImportProposalsRequest,
+  type ImportProposedParents,
   type ImportProposedSheet,
   type ImportProposedSplit,
+  type ImportProposedType,
   type ImportSplit,
   type ImportSystemHint,
   type ImportUpload,
   importKinds,
+  parentInputs,
 } from "@hum/session";
 import type { ImportApi } from "./import-api.ts";
+import {
+  assetMatch,
+  assetsOf,
+  childCount,
+  coveredBy,
+  parentGroups,
+  parentsHold,
+  ruledBy,
+  typesLeft,
+} from "./import-assets-model.ts";
 import {
   type ColumnChoice,
   chooseColumn,
   type Draft,
+  kindTable,
   type Matching,
   type SourceQuestion,
   splitMatches,
   startMatching,
+  valueDecisions,
 } from "./import-model.ts";
 
 /** What the page said it sends, and to whom. */
@@ -306,7 +321,161 @@ export function columnAsk(
     : { state: "taken", fields, reason, by };
 }
 
-/** How many proposals nobody has answered, by sheet and by column. */
+/** What one sheet's proposal is about, besides its columns' fields. */
+export type RejectedAbout =
+  | { values: number; field: string }
+  | { word: string }
+  | "parents";
+
+export const rejectionFor = (draft: Draft, about: RejectedAbout) =>
+  JSON.stringify([draft.source.name, draft.table?.header_row, about]);
+
+/** What the AI says a column's words mean, for the field the person gave it. */
+export interface ValueAsk {
+  field: string;
+  /** Hum's value for each cell that has one. */
+  to: ReadonlyMap<string, string>;
+  reasons: string[];
+}
+
+/** Null once the person answered for the column's values, or rejected these. */
+export function valueAsk(
+  set: ProposalSet | null,
+  draft: Draft,
+  kind: ImportKind,
+  index: number,
+  rejected: Rejected,
+): ValueAsk | null {
+  const matching = draft.matches.find((m) => m.kind === kind);
+  const choice = matching?.columns[index];
+  const table = kindTable(draft, kind);
+  const said = sheetFor(set, draft)?.columns.find((c) => c.index === index);
+  if (!choice || !table || !said?.values.length) return null;
+  const field = `${kind}.${choice}`;
+  if (
+    matching?.rules?.some((rule) => rule.column === index) ||
+    rejected.has(rejectionFor(draft, { values: index, field }))
+  )
+    return null;
+  const held = new Set(
+    table.rows.map(({ cells }) => (cells[index] ?? "").trim()),
+  );
+  const about = said.values.filter(
+    (v) => v.field === field && v.from.some((cell) => held.has(cell)),
+  );
+  if (!about.length) return null;
+  return {
+    field,
+    to: new Map(
+      about.flatMap(({ from, to }) =>
+        from.flatMap((cell) => (held.has(cell) ? [[cell, to] as const] : [])),
+      ),
+    ),
+    reasons: [...new Set(about.map(({ reason }) => reason))],
+  };
+}
+
+/** Whether one of these columns holds an instruction, so nothing proposed may use it. */
+const holds = (
+  set: ProposalSet | null,
+  draft: Draft,
+  columns: readonly number[],
+) =>
+  sheetFor(set, draft)?.columns.some(
+    ({ index, held, manual }) =>
+      (held || manual === "procedure") && columns.includes(index),
+  ) ?? false;
+
+/** The type rules nobody has answered that some asset of this file fits. */
+export function typeAsks(
+  set: ProposalSet | null,
+  draft: Draft,
+  rejected: Rejected,
+): ImportProposedType[] {
+  const matching = assetMatch(draft);
+  const sheet = sheetFor(set, draft);
+  if (
+    !set ||
+    !matching ||
+    !sheet ||
+    holds(set, draft, [matching.columns.indexOf("name")])
+  )
+    return [];
+  const assets = assetsOf(draft);
+  return set.read.types.filter(
+    (type) =>
+      type.sheets.includes(sheet.id) &&
+      !ruledBy(matching.types, type) &&
+      !rejected.has(rejectionFor(draft, { word: type.contains })) &&
+      coveredBy(assets, type.contains).length > 0,
+  );
+}
+
+/** The hierarchy the assets' names or numbers show, until the person answers. */
+export function parentsAsk(
+  set: ProposalSet | null,
+  draft: Draft,
+  rejected: Rejected,
+): ImportProposedParents | null {
+  const matching = assetMatch(draft);
+  const said = sheetFor(set, draft)?.parents;
+  if (
+    !matching ||
+    !said ||
+    matching.parents ||
+    holds(set, draft, [said.column, ...parentInputs(matching)]) ||
+    rejected.has(rejectionFor(draft, "parents")) ||
+    !parentsHold({ ...matching, parents: { column: said.column } })
+  )
+    return null;
+  return childCount(parentGroups(draft, { column: said.column })) ? said : null;
+}
+
+export const typeTarget = (word: string) => `type:${word}` as const;
+
+/** A mapped column can open its value proposal while other fields are undecided. */
+export function valueQuestions(
+  set: ProposalSet | null,
+  draft: Draft,
+  rejected: Rejected,
+): SourceQuestion[] {
+  return draft.matches.flatMap((m): SourceQuestion[] => {
+    const table = kindTable(draft, m.kind);
+    const asked = table ? valueDecisions(m, table) : new Map();
+    return m.columns.flatMap((_, target) => {
+      const ask = valueAsk(set, draft, m.kind, target, rejected);
+      // A field that takes only Hum's words asks about its values already.
+      return ask && !asked.has(target)
+        ? [{ kind: m.kind, target, values: ask.to.size }]
+        : [];
+    });
+  });
+}
+
+/** Once all columns have fields, include asset types and hierarchy too. */
+export function furtherQuestions(
+  set: ProposalSet | null,
+  draft: Draft,
+  rejected: Rejected,
+): SourceQuestion[] {
+  const values = valueQuestions(set, draft, rejected);
+  if (!assetMatch(draft)) return values;
+  const kind = "asset" as const;
+  const { unclear } = typesLeft(assetsOf(draft), assetMatch(draft)?.types);
+  return [
+    ...values,
+    ...typeAsks(set, draft, rejected).map(({ contains }) => ({
+      kind,
+      target: typeTarget(contains),
+    })),
+    ...(unclear.length ? [{ kind, target: "type_clash" as const }] : []),
+    ...(parentsAsk(set, draft, rejected)
+      ? [{ kind, target: "parents" as const }]
+      : []),
+  ];
+}
+
+/** How many proposals nobody has answered, by sheet, by column and besides. */
 export function openProposals(
   set: ProposalSet | null,
   drafts: readonly Draft[],
@@ -314,6 +483,7 @@ export function openProposals(
 ) {
   let sheets = 0;
   let columns = 0;
+  let further = 0;
   for (const draft of drafts) {
     const holds = holdsAsk(set, draft, rejected);
     if (holds && holds.about !== "cant_place") sheets++;
@@ -322,10 +492,13 @@ export function openProposals(
       for (const { kind } of kinds) {
         const ask = columnAsk(set, draft, kind, index, rejected);
         if (ask && groupOf(ask) === "needs_a_look") columns++;
+        if (valueAsk(set, draft, kind, index, rejected)) further++;
       }
     }
+    further += typeAsks(set, draft, rejected).length;
+    if (parentsAsk(set, draft, rejected)) further++;
   }
-  return { sheets, columns };
+  return { sheets, columns, further };
 }
 
 /** Fills one column, for the kinds that still ask about it. The rest leave it out. */
@@ -402,7 +575,9 @@ export function sentHeadings(set: ProposalSet | null) {
     const name = set.asked.files[index]?.file_name;
     if (!name) return [];
     return answer.sheets.flatMap(({ id, sheet, columns }) => {
-      const headings = columns.filter((c) => c.proposal).map((c) => c.heading);
+      const headings = columns
+        .filter((c) => c.proposal && !c.localOnly)
+        .map((c) => c.heading);
       const file = sheet === null ? name : `${name} › ${sheet}`;
       return headings.length ? [{ id, file, headings }] : [];
     });

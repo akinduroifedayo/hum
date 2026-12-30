@@ -338,7 +338,7 @@ async function upgrades(t: TestContext, had: string[]) {
   for (const file of fs.readdirSync(migrationsDir))
     if (file.endsWith(".sql") && file <= LAST && file !== COMMENTS)
       include(file);
-  // The starting install can already have the approval and import migrations.
+  // The starting install has the approval answers and every import migration.
   // The restore's three change nothing a key does (#1487).
   // Fresh installs apply the imports after 0210.
   include("0196_webhook_admin.sql");
@@ -349,12 +349,23 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0211_restore_job_runner.sql");
   include("0212_import_parts.sql");
   include("0213_import_people.sql");
+  include("0214_import_meters_and_pms.sql");
   include("0215_import_attachments.sql");
   include("0217_import_refresh.sql");
   include("0218_first_week_own_reports.sql");
   include("0224_import_refresh_undo.sql");
+  // Builds on 0191, which is below LAST.
+  include("0225_imported_pm_replacements.sql");
+  // Every read of a work order now looks for one an import's undo kept (#1489).
+  include("0226_work_order_import.sql");
+  include("0227_work_order_import_undo.sql");
+  include("0228_import_work_orders.sql");
   include("0230_import_proposals.sql");
+  include("0231_reimport_cancelled_work_orders.sql");
+  include("0234_import_ai_values_types_parents.sql");
   include("0236_import_part_refresh.sql");
+  include("0238_import_equipment_refresh.sql");
+  include("0239_import_work_order_refresh.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({

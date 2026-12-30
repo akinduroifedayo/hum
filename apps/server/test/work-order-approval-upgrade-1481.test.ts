@@ -185,9 +185,9 @@ it("applies 0177, 0186 and 0197 last to an install with work, rules, grants and 
     "audit_entry",
   ];
   const data = async () => {
-    const all: Record<string, unknown[]> = {};
+    const all: Record<string, { row: Record<string, unknown> }[]> = {};
     for (const table of HELD) {
-      const { rows } = await pool.query(
+      const { rows } = await pool.query<{ row: Record<string, unknown> }>(
         `SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY 1`,
       );
       assert.ok(rows.length > 0, table);
@@ -202,6 +202,8 @@ it("applies 0177, 0186 and 0197 last to an install with work, rules, grants and 
     ...files.filter((file) => file > BASE).sort(),
   ]);
   assert.deepEqual(await migrate(pool), []);
+  // 0227 adds the mark an import's undo leaves, empty on all of it (#1489).
+  for (const { row } of before.work_order ?? []) row.undone_at = null;
   assert.deepEqual(await data(), before);
   const approvals = async () =>
     (

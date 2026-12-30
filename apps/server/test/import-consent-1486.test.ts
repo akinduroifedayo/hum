@@ -4,7 +4,11 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { updateRecord, withActor } from "@hum/db";
-import { type ImportProposalsRequest, parseAiSettingsView } from "@hum/session";
+import {
+  type ImportProposalsRequest,
+  parseAiSettingsView,
+  saidToSend,
+} from "@hum/session";
 import type { Pool } from "pg";
 import {
   type AiConfig,
@@ -18,6 +22,7 @@ import { asked, csv } from "./import-ai-harness.ts";
 import { callHeaders, services, startSyncHarness } from "./sync-harness.ts";
 
 type App = Pick<ReturnType<typeof createApp>, "request">;
+const SAID = saidToSend("import_matching");
 const BY_HAND = { try_again: false, by_hand: true };
 
 describe("a request for proposals goes only where the person was shown (#1486)", () => {
@@ -144,11 +149,16 @@ describe("a request for proposals goes only where the person was shown (#1486)",
     await ai.setFeature(sam, id, "import_matching", true);
     return id;
   }
-  const ask = (disclosure: string, id: string = randomUUID(), app?: App) =>
+  const ask = (
+    disclosure: string,
+    id: string = randomUUID(),
+    app?: App,
+    sends: unknown = SAID,
+  ) =>
     call(
       "POST",
       `/api/sites/${site}/imports/proposals`,
-      { id, disclosure, files },
+      { id, disclosure, ...(sends !== null && { sends }), files },
       app,
     );
   const sent = () => [got.a.length, got.b.length];
@@ -178,6 +188,46 @@ describe("a request for proposals goes only where the person was shown (#1486)",
     // Shown the new one, the person can ask with the same id.
     assert.equal((await ask(await shown(), id)).body.outcome, "proposals");
     assert.deepEqual([sent(), await kept(id)], [[0, 1], ["two"]]);
+  });
+
+  describe("a page left open over an upgrade (#1495)", () => {
+    // It reads today's id from the server, and shows it beside its own words.
+    const OLD = SAID.map(([field, label]) => [
+      field,
+      field === "words" ? "Hum’s own list of equipment words" : label,
+    ]);
+    for (const [name, sends] of [
+      ["that doesn't say what it shows", null],
+      ["that shows other words", OLD],
+      ["that shows fewer", SAID.slice(1)],
+    ] as const)
+      it(`calls nobody for one ${name}, and leaves the files to the person`, async () => {
+        const id = randomUUID();
+        const now = await shown();
+        assertChanged(await ask(now, id, undefined, sends));
+        assert.deepEqual([sent(), await kept(id)], [[0, 0], []]);
+        // The same request from a page with today's words.
+        assert.equal((await ask(now, id)).body.outcome, "proposals");
+        assert.deepEqual([sent(), await kept(id)], [[1, 0], ["one"]]);
+      });
+
+    it("gets an answer Hum has already, and asks nobody again", async () => {
+      const id = randomUUID();
+      const now = await shown();
+      const first = await ask(now, id);
+      const again = await ask(now, id, undefined, null);
+      assert.deepEqual([again.status, again.body], [200, first.body]);
+      assert.equal(again.body.outcome, "proposals");
+      assert.deepEqual(sent(), [1, 0]);
+    });
+
+    it("still hears that matching is off", async () => {
+      const now = await shown();
+      await ai.setFeature(sam, site, "import_matching", false);
+      const { body } = await ask(now, undefined, undefined, null);
+      assert.equal(body.why, "ai_off");
+      assert.deepEqual(sent(), [0, 0]);
+    });
   });
 
   it("calls nobody when the same provider has another address", async () => {
@@ -445,7 +495,7 @@ describe("a request for proposals goes only where the person was shown (#1486)",
     const answered = await createImportProposals({ pool, gateway }).ask(
       sam,
       site,
-      { id, disclosure: await shown(), files },
+      { id, disclosure: await shown(), sends: SAID, files },
     );
     assert.equal("why" in answered && answered.why, "not_answered");
     assert.deepEqual([sent(), await kept(id)], [[0, 0], []]);

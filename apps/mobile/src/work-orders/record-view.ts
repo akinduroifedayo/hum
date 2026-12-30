@@ -25,6 +25,7 @@ import {
   syncPillWidth,
 } from "../shell/layout.ts";
 import { workOrderCopy as words } from "./copy.ts";
+import { oldClosing, oldDue } from "./imported-days.ts";
 import { isLate } from "./list.ts";
 import { type planViewOf, statusLine, unbroken } from "./model.ts";
 import type { WorkOrderNode } from "./store.ts";
@@ -178,7 +179,8 @@ export function recordFactsOf({
   actions: readonly string[];
   currency: string;
 }): RecordFact[] {
-  const when = siteDayTime(order.finish_by, timeZone);
+  const due = oldDue(order);
+  const when = due ?? siteDayTime(order.finish_by, timeZone);
   const late = isLate(order, now);
   const finish = late
     ? t("mobile.work-orders.record.late", { when })
@@ -202,7 +204,11 @@ export function recordFactsOf({
       ? t("mobile.estimate.none")
       : estimatedCostText(currency, order.estimated_cost);
   const estimate = conflictFieldLabel("work_order", "estimated_cost");
-  const since = `${workOrderStatusLabels[order.status]} ${statusLine(order, events, timeZone)}`;
+  const closing = oldClosing(order);
+  const since = [
+    workOrderStatusLabels[order.status],
+    statusLine(order, events, timeZone),
+  ].join(closing && "text" in closing ? " · " : " ");
   const facts: (RecordFact | null)[] = [
     where
       ? {
@@ -224,15 +230,17 @@ export function recordFactsOf({
       spoken: words.priority(order.priority),
       opens: actions.includes("priority") ? "priority" : null,
     },
-    {
-      id: "finish",
-      icon: "clock",
-      text: finish,
-      sub: null,
-      tone: late ? "late" : "plain",
-      spoken: spokenText(finish),
-      opens: null,
-    },
+    due === null
+      ? null
+      : {
+          id: "finish",
+          icon: "clock",
+          text: finish,
+          sub: null,
+          tone: late ? "late" : "plain",
+          spoken: spokenText(finish),
+          opens: null,
+        },
     route || isLocked(order.status)
       ? null
       : {

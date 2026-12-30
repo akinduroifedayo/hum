@@ -37,9 +37,11 @@ import {
   before0182,
   before0200,
   before0217,
+  before0226,
   beforeWebhooks,
   editArchive,
   exported,
+  exportsBefore0226,
   limits,
   omitEmpty,
   readArchive,
@@ -68,6 +70,7 @@ const RESTORES = [
   "0200_after_restore.sql",
   "0211_restore_job_runner.sql",
 ];
+const ORDER_TABLES = ["work_order_import", "work_order_import_undo"];
 const LATER_TABLES = [
   "import_batch_missing",
   "import_batch_refresh",
@@ -75,12 +78,22 @@ const LATER_TABLES = [
   "import_proposal_set",
 ];
 const LATER_IMPORTS = [
+  "0191_imported_pm_procedures.sql",
   "0212_import_parts.sql",
   "0213_import_people.sql",
+  "0214_import_meters_and_pms.sql",
   "0217_import_refresh.sql",
   "0224_import_refresh_undo.sql",
+  "0225_imported_pm_replacements.sql",
+  "0226_work_order_import.sql",
+  "0227_work_order_import_undo.sql",
+  "0228_import_work_orders.sql",
   "0230_import_proposals.sql",
+  "0231_reimport_cancelled_work_orders.sql",
+  "0234_import_ai_values_types_parents.sql",
   "0236_import_part_refresh.sql",
+  "0238_import_equipment_refresh.sql",
+  "0239_import_work_order_refresh.sql",
 ];
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";
@@ -315,6 +328,7 @@ before(async () => {
   const place = Object.getOwnPropertyDescriptor(places, "undone_at");
   assert.ok(receipt && kept && undone && place);
   Reflect.deleteProperty(LEFT_OUT, "restore_completion");
+  const orders = exportsBefore0226();
   const putWebhooksBack = withoutWebhooks();
   Reflect.deleteProperty(places, "undone_at");
   try {
@@ -344,6 +358,7 @@ before(async () => {
       );
   } finally {
     for (const put of refresh) put();
+    orders();
     putWebhooksBack();
     Object.defineProperty(LEFT_OUT, "restore_completion", receipt);
     Object.defineProperty(places, "undone_at", place);
@@ -371,6 +386,7 @@ before(async () => {
       before0181(m, files);
       before0182(m, files);
       before0217(m, files);
+      before0226(m, files);
       beforeWebhooks(m, files);
       m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
       delete m.left_out.restore_completion;
@@ -397,6 +413,7 @@ before(async () => {
       "work_order_approval_told",
     ])
       omitEmpty(m, files, table);
+    before0226(m, files);
     const csv = "csv/assets.csv";
     const heading = Buffer.from(files.get(csv) ?? []).toString();
     assert.ok(heading.endsWith(',"undone_at"\r\n'));
@@ -690,12 +707,14 @@ for (const kind of [
         "restore_off",
         "import_batch_kept",
         ...LATER_TABLES,
+        ...ORDER_TABLES,
         ...WEBHOOK_TABLES,
       ]);
     if (kind === "undo")
       assert.deepEqual(check.missingTables, [
         "restore_off",
         ...LATER_TABLES,
+        ...ORDER_TABLES,
         ...WEBHOOK_TABLES,
       ]);
     const client = await h.owner.connect();

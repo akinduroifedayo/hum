@@ -29,6 +29,37 @@ import { pointFormat } from "./meter-page.ts";
 import type { PmApiError, PmFacts } from "./model.ts";
 import type { PmNode } from "./store.ts";
 
+/** Keep attention rows and links to existing orders, but never offer
+ * Raise from an older copy after an approval or switch. */
+export function withCurrentStatus(
+  rows: readonly PmStaleRow[],
+  nodes: readonly PmNode[],
+): (PmStaleRow & { statusPending?: boolean })[] {
+  const current = new Map(nodes.map((node) => [node.pm.id, node]));
+  return rows.map((row) => {
+    const node = current.get(row.pm.id);
+    if (node?.statusPending)
+      return {
+        ...row,
+        statusPending: true,
+        action:
+          row.action.kind === "raise" ? { kind: "none" as const } : row.action,
+      };
+    const latest = node?.status ?? node?.pm;
+    if (!latest || latest.version <= row.pm.version) return row;
+    return {
+      ...row,
+      state:
+        row.state === "on" || row.state === "switched_off"
+          ? latest.switched_off
+            ? "switched_off"
+            : "on"
+          : row.state,
+      action: row.action.kind === "raise" ? { kind: "none" } : row.action,
+    };
+  });
+}
+
 export const staleKey = (siteId: string) => `pms:${siteId}`;
 
 type SignedOut = "signed_out" | "session_ended";
@@ -183,6 +214,15 @@ export function withAnswers(
   });
 }
 
+/** A late read never takes the place of a newer answer, such as a switch-on since. */
+export const keepNewest = (
+  answers: ReadonlyMap<string, PmRow>,
+  pm: PmRow,
+): ReadonlyMap<string, PmRow> =>
+  (answers.get(pm.id)?.version ?? 0) > pm.version
+    ? answers
+    : new Map(answers).set(pm.id, pm);
+
 export const syncMark = ({
   nodes,
   orders,
@@ -201,7 +241,7 @@ export function mergePm(
   open?: PmRowOpenOrder | null,
 ): PmRow[] {
   return rows.map((row) =>
-    row.id === pm.id
+    row.id === pm.id && row.version <= pm.version
       ? { ...row, ...pm, ...(open !== undefined && { open_work_order: open }) }
       : row,
   );

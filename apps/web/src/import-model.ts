@@ -1,14 +1,18 @@
 import { t } from "@hum/i18n/web";
 import {
   type ColumnRule,
+  columnAnswer,
   companyMapping,
   IMPORT_HEADER_ROWS,
   type ImportBinChoice,
+  type ImportChoiceField,
   type ImportField,
   type ImportKind,
   type ImportMapping,
+  type ImportMeterKind,
   type ImportOrigin,
   type ImportOutcome,
+  type ImportParents,
   type ImportPeopleChoice,
   type ImportPlacement,
   type ImportPreview,
@@ -21,15 +25,23 @@ import {
   type ImportSourceQuestion,
   type ImportSplit,
   type ImportTable,
+  type ImportTypeRule,
+  type ImportTypes,
   type ImportUpload,
+  importChoiceFields,
+  importChoices,
   importColumnFacts,
   importDate,
   importFields,
   importKinds,
+  importNameField,
   importTable,
+  isChoiceField,
+  isSafetyField,
   joinChoices,
   type MatchChoices,
   mayHoldSeveral,
+  maySplit,
   type PlacementTarget,
   type SavedMatches,
   sameHeaders,
@@ -37,7 +49,11 @@ import {
   splitRows,
   suggestedHeader,
 } from "@hum/session";
-import { importReason } from "./import-copy.ts";
+import {
+  importChoiceName,
+  importFieldName,
+  importReason,
+} from "./import-copy.ts";
 import { overviewCsv } from "./reports/overview/overview-file.ts";
 
 /** What a column's `Select` shows: a Hum field, the old number, left out, or nothing yet. */
@@ -54,6 +70,14 @@ export interface Matching {
   identify: number | null | undefined;
   /** The unit of parts whose row gives none, null to leave them out. */
   stock_unit?: string | null;
+  /** What meters whose row doesn't say count, null to leave them out. */
+  meter_kind?: ImportMeterKind | null;
+  /** What work orders that give no status, priority or work type get, null to leave them out. */
+  blanks?: ImportMapping["blanks"];
+  /** The types new assets get, once the Admin confirmed a rule or said so for one. */
+  types?: ImportTypes;
+  /** Where the assets' own names or numbers show what each is under. */
+  parents?: ImportParents;
 }
 
 export const startMatching = (
@@ -172,7 +196,7 @@ export const leftOutColumns = (matching: Matching): number[] =>
 export function mappingOf(matching: Matching): ImportMapping | null {
   const { kind, identify } = matching;
   if (identify === undefined || decisionsLeft(matching) > 0) return null;
-  if (!matching.columns.includes("name")) return null;
+  if (!matching.columns.includes(importNameField[kind])) return null;
   return {
     kind,
     identify,
@@ -180,10 +204,35 @@ export function mappingOf(matching: Matching): ImportMapping | null {
     ...(matching.stock_unit !== undefined && {
       stock_unit: matching.stock_unit,
     }),
+    ...(matching.meter_kind !== undefined && {
+      meter_kind: matching.meter_kind,
+    }),
+    ...(matching.blanks && { blanks: matching.blanks }),
+    ...((matching.types?.rules.length || matching.types?.rows?.length) && {
+      types: matching.types,
+    }),
+    // A column that no longer names or numbers the assets shows no parents.
+    ...(matching.parents &&
+      (matching.parents.column === identify ||
+        matching.columns[matching.parents.column] === "name") && {
+        parents: matching.parents,
+      }),
     columns: matching.columns.map((choice) =>
       choice === "" || choice === "left_out" ? null : choice,
     ),
   };
+}
+
+/** The field a decided kind still can't do without, in words. */
+export function missingField(drafts: readonly Draft[]) {
+  for (const { matches } of drafts)
+    for (const { kind, columns } of matches)
+      if (!columns.includes(importNameField[kind]))
+        return t("web.import.needsField", {
+          kind: t(`web.import.kind.${kind}`),
+          field: importFieldName(importNameField[kind], kind),
+        });
+  return null;
 }
 
 /** Which records show. `missing` are only in Hum, so `all` leaves them out. */
@@ -224,34 +273,74 @@ export function sheetLines(
     );
 }
 
+const isHumWord = (field: ImportChoiceField, value: string) =>
+  importChoices[field].some((choice) => choice === value);
+/** What the Admin can decide about a column's values, once it has a field. */
+export function answerOf({ kind, columns }: Matching, column: number) {
+  const field = columns[column];
+  return field && field !== "left_out" ? columnAnswer(kind, field) : null;
+}
+
 /** A cell as the file has it, and what Hum saves where that reads differently. */
 export function cellText(
   line: SheetLine,
   matching: Matching,
   column: number,
 ): { file: string; hum: string | null; noMatch?: true } {
-  const file = (line.cells[column] ?? "").trim();
+  const cell = line.cells[column] ?? "";
   const field = matching.columns[column];
+  if (isSafetyField(field)) return { file: cell, hum: null };
+  const file = cell.trim();
   const { outcome } = line;
   const rule = matching.rules?.find((r) => r.column === column);
+  const answer = answerOf(matching, column);
   const mapped =
     rule && "matches" in rule
       ? rule.matches.find((m) => m.from === file)?.to
-      : field === "installed_on"
+      : answer === "order"
         ? importDate(file, rule && "order" in rule ? rule.order : null).iso
-        : null;
-  if (file && (mapped === undefined || (field === "installed_on" && !mapped)))
+        : (answer === "choice" &&
+              isChoiceField(field) &&
+              (matching.kind === "work_order" || !isHumWord(field, file))) ||
+            (answer === "separator" &&
+              field !== "attachments" &&
+              !rule &&
+              maySplit(file))
+          ? undefined
+          : null;
+  if (file && (mapped === undefined || (answer === "order" && !mapped)))
     return { file, hum: null, noMatch: true };
-  const saved = outcome?.result === "new" || outcome?.result === "refreshed";
+  // A Cancelled order that comes back stays as Hum has it, whatever its row says.
+  const saved =
+    outcome?.result === "new" ||
+    (outcome?.result === "refreshed" &&
+      (outcome.kind !== "work_order" ||
+        (outcome.reason?.code === "refreshed" &&
+          !outcome.reason.revived &&
+          outcome.reason.differences.some(
+            (change) => change.field === field,
+          ))));
+  const place =
+    field === "asset"
+      ? "parent"
+      : field === "parent" || field === "location"
+        ? field
+        : null;
   const hum = !saved
     ? null
-    : field === "parent" || field === "location"
-      ? outcome[field]
-      : (mapped ?? null);
+    : place
+      ? outcome[place]
+      : mapped && isChoiceField(field)
+        ? importChoiceName(field, mapped)
+        : (mapped ?? null);
   return { file, hum: hum !== file ? hum : null };
 }
 
-/** The error rows as a CSV: each row's number, why it can't come in, then its own cells. */
+/**
+ * The error rows as a CSV: each row's number, why it can't come in, then its
+ * own cells. Safety text goes back untouched, so a corrected file imports what
+ * the first one held.
+ */
 export function errorRows(
   kind: ImportKind,
   headers: readonly string[],
@@ -259,10 +348,22 @@ export function errorRows(
     outcome: ImportOutcome;
     cells: readonly (readonly string[])[];
   }[],
-  sources?: readonly { name: string; headers: string[] }[],
+  sources?: readonly {
+    name: string;
+    headers: string[];
+    mapping?: Pick<ImportMapping, "columns"> | null;
+  }[],
 ): string {
   const sourced = errors.some((e) => e.outcome.origins);
   const bySource = new Map(sources?.map((s) => [s.name, s.headers]));
+  const safety = new Set(
+    sources?.flatMap(({ name, mapping }) =>
+      (mapping?.columns ?? []).flatMap((field, column) =>
+        isSafetyField(field) ? [`${column} ${name}`] : [],
+      ),
+    ),
+  );
+  const exact = new Set<string>();
   const rows: string[][] = [];
   let previous: string | undefined;
   for (const { outcome, cells } of errors) {
@@ -283,15 +384,20 @@ export function errorRows(
         ]);
         previous = layout;
       }
-      rows.push([
+      const own = cells[i] ?? [];
+      const lead = [
         ...(sourced ? [source, t(`web.import.kind.${recordKind}`)] : []),
         String(row),
         why,
-        ...(cells[i] ?? []),
-      ]);
+      ];
+      own.forEach((_, column) => {
+        if (safety.has(`${column} ${source}`))
+          exact.add(`${rows.length} ${lead.length + column}`);
+      });
+      rows.push([...lead, ...own]);
     });
   }
-  return overviewCsv(rows);
+  return overviewCsv(rows, (row, column) => exact.has(`${row} ${column}`));
 }
 
 /** The columns worth asking about, with what each holds. */
@@ -810,19 +916,81 @@ export function assignColumn(
   );
 }
 
+/** What each file's row says about a work order, by field, so files with other columns compare. */
+function orderLines(drafts: readonly Draft[]) {
+  const files = new Map(
+    drafts.map(({ source, table, matches }) => [
+      source.name,
+      {
+        columns: matches.find((m) => m.kind === "work_order")?.columns ?? [],
+        cells: new Map(table?.rows.map((r) => [r.row, r.cells])),
+      },
+    ]),
+  );
+  return ({ source, row }: ImportOrigin) => {
+    const file = files.get(source);
+    const cells = file?.cells.get(row) ?? [];
+    return JSON.stringify(
+      (file?.columns ?? [])
+        .flatMap((field, i) => {
+          const value = cellOf(cells, i);
+          return fills(field) && value ? [[field, value]] : [];
+        })
+        .sort(),
+    );
+  };
+}
+
+/**
+ * The rows that show for a record. Rows that say the same show once. A work
+ * order's rows can each hold their own work, so every different one shows, and
+ * so does every row of an error.
+ */
+function shownOrigins(
+  { kind, result, origins = [] }: ImportOutcome,
+  lineOf: ReturnType<typeof orderLines>,
+) {
+  if (result === "error" || origins.length < 2) return origins;
+  if (kind !== "work_order") return origins.slice(0, 1);
+  const lines = new Map<string, ImportOrigin>();
+  for (const origin of origins) {
+    const line = lineOf(origin);
+    if (!lines.has(line)) lines.set(line, origin);
+  }
+  return [...lines.values()];
+}
+
+/** How many rows only repeat another row of their record. */
+export function repeatedRows(
+  outcomes: readonly ImportOutcome[],
+  drafts: readonly Draft[],
+) {
+  const lineOf = orderLines(drafts);
+  return outcomes.reduce(
+    (sum, o) =>
+      o.result === "error" || o.kind === "person"
+        ? sum
+        : sum + o.rows.length - Math.max(1, shownOrigins(o, lineOf).length),
+    0,
+  );
+}
+
 export function rowsIn(
   outcomes: ImportOutcome[],
   kind: ImportKind,
   name: string,
+  drafts: readonly Draft[],
 ) {
+  const lineOf = orderLines(drafts);
   return outcomes
     .filter((o) => o.kind === kind)
     .flatMap((o) => {
-      const origins = o.origins ?? [];
-      const rows = origins
+      const rows = shownOrigins(o, lineOf)
         .filter(
-          (origin, i) =>
-            origin.source === name && (i === 0 || o.result === "error"),
+          (origin) =>
+            origin.source === name &&
+            // Someone a work order names isn't a row of the people's own.
+            (kind !== "person" || !origin.field),
         )
         .map((origin) => origin.row);
       return rows.length ? [{ ...o, rows }] : [];
@@ -841,10 +1009,36 @@ function identifyingColumnDecision(match: Matching) {
   return match.identify === undefined ? ["identify" as const] : [];
 }
 
+/** The columns that no kind in their file brings in, for the person to see before the import. */
+export const columnsLeftOut = (
+  drafts: readonly Draft[],
+): { draft: Draft; column: number }[] =>
+  drafts.flatMap((draft) =>
+    (draft.table?.headers ?? []).flatMap((_, column) =>
+      draft.matches.length > 0 &&
+      draft.split?.column !== column &&
+      draft.matches.every((m) => choiceOf(m, column) === "left_out")
+        ? [{ draft, column }]
+        : [],
+    ),
+  );
+
 /** Something still to decide in a file. `values` counts a column's own answers left. */
 export interface SourceQuestion {
   kind: ImportKind;
-  target: number | "identify" | "bin" | "unit" | "people";
+  target:
+    | number
+    | "identify"
+    | "bin"
+    | "unit"
+    | "people"
+    | "meter_kind"
+    | "blanks"
+    /** Assets that two type rules fit. */
+    | "type_clash"
+    /** A type rule Hum proposes, by its words. */
+    | `type:${string}`
+    | "parents";
   values?: number;
 }
 
@@ -875,8 +1069,40 @@ export function sourceQuestions(draft: Draft): SourceQuestion[] {
         table ? valueDecisions(m, table) : [],
         ([target, values]) => ({ kind: m.kind, target, values }),
       ),
+      ...(table && decisionsLeft(m) === 0
+        ? blankChoices(m, table)
+            .fields.filter(({ field }) => m.blanks?.[field] === undefined)
+            .slice(0, 1)
+            .map(() => ({ kind: m.kind, target: "blanks" as const, values: 1 }))
+        : []),
     ];
   });
+}
+
+/** The choices some work orders of this file give nothing for, and how many. */
+export function blankChoices(
+  { kind, columns, identify }: Matching,
+  table: ImportTable,
+): { fields: { field: ImportChoiceField; count: number }[]; records: number } {
+  if (kind !== "work_order") return { fields: [], records: 0 };
+  const affected = new Set<string | number>();
+  const fields = importChoiceFields.flatMap((field) => {
+    const column = columns.indexOf(field);
+    // Rows of one old number are one record, and one of them saying is enough.
+    const records = new Map<string | number, boolean>();
+    for (const { row, cells } of table.rows) {
+      const id = identify == null ? row : cells[identify]?.trim() || row;
+      records.set(id, records.get(id) || !!cells[column]?.trim());
+    }
+    let count = 0;
+    for (const [id, said] of records) {
+      if (said) continue;
+      affected.add(id);
+      count++;
+    }
+    return count > 0 ? [{ field, count }] : [];
+  });
+  return { fields, records: affected.size };
 }
 
 /** What only a check can ask: bins and stock units that parts in the files don't name. */
@@ -885,20 +1111,28 @@ export function stockQuestions(
   preview: ImportPreview | null,
 ): (SourceQuestion & { d: Draft })[] {
   const ask = (
-    target: "bin" | "unit",
+    target: "bin" | "unit" | "meter_kind",
     source: string | undefined,
     values: number,
   ) => {
     const d = drafts.find((d) => d.source.name === source);
-    return d ? [{ d, kind: "part" as const, target, values }] : [];
+    const kind: ImportKind = target === "meter_kind" ? "meter" : "part";
+    return d ? [{ d, kind, target, values }] : [];
   };
   const waiting = preview?.parts?.places.filter((p) => !p.target) ?? [];
   const unitless = preview?.outcomes.find(
     (o) => o.reason?.code === "unit_missing",
   );
+  const kindless = preview?.outcomes.find(
+    ({ kind, reason }) =>
+      kind === "meter" &&
+      reason?.code === "blank" &&
+      reason.field === "meter_kind",
+  );
   return [
     ...ask("unit", unitless?.origins?.[0]?.source, 1),
     ...ask("bin", waiting[0]?.source, waiting.length),
+    ...ask("meter_kind", kindless?.origins?.[0]?.source, 1),
   ];
 }
 
@@ -919,6 +1153,28 @@ export function chosenUnit(drafts: readonly Draft[]) {
     ),
   );
   return units.size === 1 ? [...units][0] : undefined;
+}
+
+/** What meters count, for every file's meters that don't say. */
+export const chooseMeterKind = (
+  drafts: Draft[],
+  meter_kind: ImportMeterKind | null,
+) =>
+  drafts.map((d) => ({
+    ...d,
+    matches: d.matches.map((m) =>
+      m.kind === "meter" ? { ...m, meter_kind } : m,
+    ),
+  }));
+
+/** The answer for meters that don't say, when every file has the same. */
+export function chosenMeterKind(drafts: readonly Draft[]) {
+  const kinds = new Set(
+    drafts.flatMap((d) =>
+      d.matches.flatMap((m) => (m.kind === "meter" ? [m.meter_kind] : [])),
+    ),
+  );
+  return kinds.size === 1 ? [...kinds][0] : undefined;
 }
 
 /** Each choice goes with the file that first has its words. */
@@ -1274,11 +1530,26 @@ export function saveOffers(
   });
 }
 
+function sameTypes(
+  a: readonly ImportTypeRule[] = [],
+  b: readonly ImportTypeRule[] = [],
+) {
+  const types = new Map(b.map(({ contains, type }) => [contains, type]));
+  return (
+    a.length === types.size &&
+    a.every(({ contains, type }) => types.get(contains) === type)
+  );
+}
+
 export function sameMapping(a: ImportMapping, b: ImportMapping) {
   if (
     a.kind !== b.kind ||
     a.identify !== b.identify ||
     a.stock_unit !== b.stock_unit ||
+    a.meter_kind !== b.meter_kind ||
+    importChoiceFields.some((f) => a.blanks?.[f] !== b.blanks?.[f]) ||
+    a.parents?.column !== b.parents?.column ||
+    !sameTypes(a.types?.rules, b.types?.rules) ||
     a.columns.length !== b.columns.length ||
     a.columns.some((field, i) => field !== b.columns[i])
   )
@@ -1298,26 +1569,42 @@ export function sameMapping(a: ImportMapping, b: ImportMapping) {
   });
 }
 
-/** Whether the Admin says how a column of file names is split. */
-export const namesSeveral = (table: ImportTable, column: number) =>
-  table.rows.some(({ cells }) => mayHoldSeveral(cells[column] ?? ""));
+/** Whether a cell of this field may name several files or people. A link's own slashes don't split it. */
+const several = (field: ColumnChoice) =>
+  field === "attachments" ? mayHoldSeveral : maySplit;
 
-/** Up to three cells of a column of file names, those with several first. */
-export function splitExamples(table: ImportTable, column: number): string[] {
+/** Whether the Admin says how a column that names files or people is split. */
+export const namesSeveral = (
+  table: ImportTable,
+  field: ColumnChoice,
+  column: number,
+) => table.rows.some(({ cells }) => several(field)(cells[column] ?? ""));
+
+/** Up to three cells of a column that names files or people, those with several first. */
+export function splitExamples(
+  table: ImportTable,
+  column: number,
+  field: ColumnChoice = "attachments",
+): string[] {
+  const mayHold = several(field);
   const values = new Set(
     table.rows.map(({ cells }) => (cells[column] ?? "").trim()),
   );
   values.delete("");
   return [...values]
-    .sort((a, b) => Number(mayHoldSeveral(b)) - Number(mayHoldSeveral(a)))
+    .sort((a, b) => Number(mayHold(b)) - Number(mayHold(a)))
     .slice(0, 3);
 }
 
 export function valueDecisions(matching: Matching, table: ImportTable) {
   const pending = new Map<number, number>();
-  for (const [column, field] of matching.columns.entries()) {
+  for (const column of matching.columns.keys()) {
+    const answer = answerOf(matching, column);
     const rule = matching.rules?.find((rule) => rule.column === column);
-    if (field === "installed_on") {
+    if (answer === "separator") {
+      if (!rule && namesSeveral(table, matching.columns[column] ?? "", column))
+        pending.set(column, 1);
+    } else if (answer === "order") {
       if (
         !(rule && "order" in rule && rule.order) &&
         table.rows.some(
@@ -1325,10 +1612,15 @@ export function valueDecisions(matching: Matching, table: ImportTable) {
         )
       )
         pending.set(column, 1);
-    } else if (field === "attachments") {
-      if (!rule && namesSeveral(table, column)) pending.set(column, 1);
-    } else if (rule && "matches" in rule) {
-      const known = new Set(rule.matches.map((match) => match.from));
+    } else if (answer === "choice" || (rule && "matches" in rule)) {
+      const field = matching.columns[column];
+      const known = new Set<string>(
+        rule && "matches" in rule
+          ? rule.matches.map((match) => match.from)
+          : matching.kind !== "work_order" && isChoiceField(field)
+            ? importChoices[field]
+            : [],
+      );
       const fresh = new Set<string>();
       for (const { cells } of table.rows) {
         const value = cells[column]?.trim();

@@ -71,6 +71,7 @@ export function ImportStart({
               {problem.text}
             </ImportNote>
           ) : null}
+          {asks ? <div className="import-start-side">{sent}</div> : null}
           <section
             className={`import-drop${over ? " is-over" : ""}`}
             aria-label={t("web.import.dropFiles")}
@@ -92,7 +93,7 @@ export function ImportStart({
                 ? t("web.import.reading", { file: reading })
                 : t("web.import.dropFiles")}
             </h2>
-            <p>{t("web.import.filesHold")}</p>
+            <p>{t("web.import.filesAllKinds")}</p>
             <input
               ref={picker}
               type="file"
@@ -123,15 +124,17 @@ export function ImportStart({
           {files}
         </div>
         <div className="import-start-side">
-          {sent ?? (
-            <section className="form-panel">
-              <h2>{t("web.import.nothingSent")}</h2>
-              <p>{t("web.import.localRead")}</p>
-            </section>
-          )}
+          {asks
+            ? null
+            : (sent ?? (
+                <section className="form-panel">
+                  <h2>{t("web.import.nothingSent")}</h2>
+                  <p>{t("web.import.localRead")}</p>
+                </section>
+              ))}
           <section className="form-panel">
             <h2>{t("web.import.order")}</h2>
-            <p>{t("web.import.links")}</p>
+            <p>{t("web.import.linkedRecords")}</p>
           </section>
           <section
             className="form-panel"

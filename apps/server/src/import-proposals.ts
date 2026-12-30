@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { type ActorTx, withActor } from "@hum/db";
 import {
+  type ImportAiKind,
   type ImportFieldWord,
-  type ImportKind,
   type ImportProposalColumn,
   type ImportProposalFile,
   type ImportProposalOffer,
@@ -11,12 +12,15 @@ import {
   type ImportProposalSource,
   type ImportProposalsAnswer,
   type ImportProposalsRefusal,
+  type ImportProposedType,
   type ImportSource,
   type ImportSystemHint,
-  importKinds,
+  importAiKinds,
   importTable,
+  isImportAiKind,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
+  saidToSend,
 } from "@hum/session";
 import type { Pool } from "pg";
 import { holdRoles } from "./access.ts";
@@ -30,15 +34,18 @@ import {
   type OpenedImport,
   openImportSources,
 } from "./import-ai-sources.ts";
+import { liveStarterTypes } from "./import-asset-types.ts";
 import {
   type ImportDecision,
   importDecisions,
   type StoredFile,
   type StoredSheet,
+  type StoredType,
   splitWords,
   visibleProposals,
 } from "./import-decisions.ts";
 import { savedMatches } from "./import-matches.ts";
+import { scheduleColumns } from "./import-pm-proposals.ts";
 import { type ReadSet, readUpload } from "./import-sources.ts";
 
 /** Longer than a request can take, so only a stopped server's claim is taken over. */
@@ -108,11 +115,11 @@ function readChoices(value: unknown): [string | null, Choices] | null {
     [kinds, skip, matches].filter((choice) => choice !== undefined).length > 1
   )
     return null;
-  let confirmed: ImportKind[] | undefined;
+  let confirmed: ImportAiKind[] | undefined;
   if (kinds !== undefined) {
     if (!Array.isArray(kinds) || new Set(kinds).size !== kinds.length)
       return null;
-    confirmed = importKinds.filter((kind) => kinds.includes(kind));
+    confirmed = importAiKinds.filter((kind) => kinds.includes(kind));
     if (confirmed.length === 0 || confirmed.length !== kinds.length)
       return null;
   }
@@ -127,10 +134,14 @@ function readChoices(value: unknown): [string | null, Choices] | null {
   ];
 }
 
-function readAsked(
-  body: unknown,
-): { id: string; disclosure: string; uploads: Upload[] } | null {
-  if (!isObject(body) || !hasOnly(body, ["id", "disclosure", "files"]))
+function readAsked(body: unknown): {
+  id: string;
+  disclosure: string;
+  /** Whether the page says of itself what this server sends. One left open over an upgrade may not. */
+  current: boolean;
+  uploads: Upload[];
+} | null {
+  if (!isObject(body) || !hasOnly(body, ["id", "disclosure", "sends", "files"]))
     return null;
   const { disclosure } = body;
   if (typeof disclosure !== "string" || !DISCLOSURE.test(disclosure))
@@ -150,7 +161,8 @@ function readAsked(
     if (choices.size !== read.length) return null;
     uploads.push({ body: file, choices });
   }
-  return { id: body.id.toLowerCase(), disclosure, uploads };
+  const current = isDeepStrictEqual(body.sends, saidToSend("import_matching"));
+  return { id: body.id.toLowerCase(), disclosure, current, uploads };
 }
 
 interface ReadFiles {
@@ -192,9 +204,6 @@ async function readFiles(
   return read;
 }
 
-const isKind = (value: string): value is ImportKind =>
-  importKinds.some((kind) => kind === value);
-
 /** Hum's record of an answer: what was asked and proposed, in its own words. */
 const toStored = (
   hashes: readonly string[],
@@ -208,21 +217,30 @@ const toStored = (
       const table = files[file]?.sources[sheet.position];
       const columns = sheet.columns.filter(({ decision }) => decision);
       if (!table || columns.length === 0) return [];
+      const schedule =
+        !sheet.confirmed.length &&
+        !sheet.split &&
+        scheduleColumns(table, sheet);
       return [
         {
           id: sheet.id,
           header_row: table.header_row,
           rows: table.rows.length,
+          ...(schedule && {
+            schedule,
+            schedule_checked: "both_spellings" as const,
+          }),
           kinds:
             sheet.confirmed.length === 0 && sheet.kind?.group === "needs_a_look"
               ? {
-                  values: sheet.kind.values.filter(isKind),
+                  values: sheet.kind.values.filter(isImportAiKind),
                   reason: sheet.kind.reason,
                 }
               : null,
+          ...(sheet.confirmed.length > 0 && { confirmed: sheet.confirmed }),
           split: sheet.split && splitWords(sheet.id, sheet.split),
           ...(sheet.split && { split_found: true as const }),
-          columns: columns.map(({ id, heading, decision }) => ({
+          columns: columns.map(({ id, heading, decision, values }) => ({
             id,
             heading: projectHeading(heading).header,
             fields:
@@ -233,7 +251,18 @@ const toStored = (
                     formal: true,
                   }
                 : null,
+            values: values.map(({ id, word, field, to, reason }) => ({
+              id,
+              word,
+              field,
+              to,
+              reason,
+            })),
           })),
+          parents: sheet.parents && {
+            column: sheet.parents.column,
+            reason: sheet.parents.reason,
+          },
         },
       ];
     }),
@@ -289,6 +318,9 @@ const toFiles = (
                   reason: "kind_words",
                 }
               : null,
+            parents: seen?.parents
+              ? { group: "needs_a_look", ...seen.parents }
+              : null,
             mapped: rest.mapped && {
               mappings: rest.mapped.mappings,
               ...(rest.mapped.split && { split: rest.mapped.split }),
@@ -299,7 +331,23 @@ const toFiles = (
                 id,
                 heading,
                 proposal: seen?.columns[index]?.proposal ?? null,
+                ...(seen?.columns[index]?.localOnly && {
+                  localOnly: true as const,
+                }),
+                values: (seen?.columns[index]?.values ?? []).map(
+                  ({ field, from, to, reason }) => ({
+                    group: "needs_a_look",
+                    field,
+                    from,
+                    to,
+                    reason,
+                  }),
+                ),
                 manual: seen?.columns[index]?.manual ?? null,
+                ...(seen?.columns[index]?.held &&
+                  seen.columns[index].manual !== "procedure" && {
+                    held: true as const,
+                  }),
               }),
             ),
           };
@@ -308,9 +356,14 @@ const toFiles = (
     }),
   );
 
+interface StoredAnswer {
+  files: StoredFile[];
+  types: StoredType[];
+}
+
 interface Look {
   /** Null while nothing is stored under the id. */
-  stored: { request_digest: string; files: StoredFile[] } | null;
+  stored: ({ request_digest: string } & StoredAnswer) | null;
   /** What the request being asked now is about. */
   asking: string | null;
 }
@@ -320,9 +373,10 @@ async function look(pool: Pool, id: string): Promise<Look> {
   const found = await pool.query<{
     request_digest: string | null;
     files: StoredFile[] | null;
+    types: StoredType[] | null;
     asking: string | null;
   }>(
-    `SELECT s.request_digest, s.files, c.request_digest AS asking
+    `SELECT s.request_digest, s.files, s.types, c.request_digest AS asking
      FROM (SELECT $1::uuid AS id) r
      LEFT JOIN import_proposal_set s ON s.id = r.id
      LEFT JOIN import_proposal_claim c ON c.id = r.id
@@ -333,7 +387,11 @@ async function look(pool: Pool, id: string): Promise<Look> {
   return {
     stored:
       row?.request_digest && row.files
-        ? { request_digest: row.request_digest, files: row.files }
+        ? {
+            request_digest: row.request_digest,
+            files: row.files,
+            types: row.types ?? [],
+          }
         : null,
     asking: row?.asking ?? null,
   };
@@ -399,7 +457,7 @@ export function createImportProposals({
     ai: AiReceiptGateway,
     who: { person: string; site: string },
     set: { id: string; holder: string; digest: string },
-    files: StoredFile[],
+    { files, types }: StoredAnswer,
     { profile, sha256 }: AiReceipt,
   ) =>
     withActor(pool, who.person, async ({ client }) => {
@@ -412,8 +470,8 @@ export function createImportProposals({
       if (!(await endClaim(client, set.id, set.holder))) throw new ClaimLost();
       await client.query(
         `INSERT INTO import_proposal_set (id, site_id, files, request_digest,
-           profile_id, profile_label, sent_digest)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+           profile_id, profile_label, sent_digest, types)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
           set.id,
           who.site,
@@ -422,6 +480,7 @@ export function createImportProposals({
           profile.id,
           profile.label,
           sha256,
+          JSON.stringify(types),
         ],
       );
       return null;
@@ -431,7 +490,7 @@ export function createImportProposals({
     async ask(person, site, body, signal) {
       const asked = readAsked(body);
       if (!asked) return refuseProposals({ error: "bad_request" });
-      const { id, disclosure, uploads } = asked;
+      const { id, disclosure, current, uploads } = asked;
       const read = await readFiles(uploads);
       if ("error" in read) return refuseProposals(read);
 
@@ -474,7 +533,10 @@ export function createImportProposals({
       const plain = toFiles(opened);
       if (unfit) return refuseProposals({ error: "matches_taken" }, plain);
 
-      const answered = async (files: StoredFile[]): Promise<Asked> => {
+      const answered = async ({
+        files,
+        types,
+      }: StoredAnswer): Promise<Asked> => {
         // It may be old or have been waited for, so both are checked again.
         const lost = await importRefusal(pool, person, site);
         if (lost) return refuseProposals(lost);
@@ -487,6 +549,7 @@ export function createImportProposals({
           proposals: id,
           offer: { try_again: false, by_hand: true },
           files: toFiles(opened, files),
+          types: await toTypes(pool, site, types, offeredOn(opened, files)),
         };
       };
       const tryAgain = (
@@ -498,6 +561,7 @@ export function createImportProposals({
         proposals: null,
         offer: { try_again: true, by_hand: true },
         files: plain,
+        types: [],
       });
       const byHand = (
         why: Extract<ImportProposalsAnswer, { outcome: "by_hand" }>["why"],
@@ -508,6 +572,7 @@ export function createImportProposals({
         proposals: null,
         offer: { try_again: false, by_hand: true },
         files: plain,
+        types: [],
       });
 
       const digest = digestOf([
@@ -529,7 +594,7 @@ export function createImportProposals({
         const about = found.stored?.request_digest ?? found.asking;
         if (about && about !== digest)
           return refuseProposals({ error: "id_taken" }, plain);
-        return found.stored ? answered(found.stored.files) : null;
+        return found.stored ? answered(found.stored) : null;
       };
 
       let holder: string | null = null;
@@ -566,7 +631,9 @@ export function createImportProposals({
           {
             person,
             site,
-            disclosure,
+            // The gateway sends only by the disclosure it would show now. A page
+            // with other words hasn't shown it, whatever id it was handed.
+            disclosure: current ? disclosure : "",
             uploads: chosen,
             ...(signal && { signal }),
           },
@@ -575,18 +642,21 @@ export function createImportProposals({
           return refuseProposals({ error: matches.error });
         if (matches.outcome === "by_hand") return byHand(matches.why);
         if (matches.outcome === "try_again") return tryAgain(matches.why);
-        const files = toStored(read.hashes, opened, matches.uploads);
+        const answer: StoredAnswer = {
+          files: toStored(read.hashes, opened, matches.uploads),
+          types: matches.types,
+        };
         const refused = await store(
           gateway,
           { person, site },
           { id, holder, digest },
-          files,
+          answer,
           matches.receipt,
         );
         if (refused === "ai_off") return byHand("ai_off");
         if (refused) return refuseProposals(refused);
         ended = true;
-        return answered(files);
+        return answered(answer);
       } catch (err) {
         if (err instanceof ClaimLost) return tryAgain("not_answered");
         throw err;
@@ -597,6 +667,51 @@ export function createImportProposals({
   };
 }
 
+/**
+ * The sheets a rule for a word is offered on: those whose own rows show an
+ * asset's name with it. An answer kept under older rules gets no further.
+ */
+function offeredOn(
+  { files, uploads }: OpenedImport,
+  stored: readonly StoredFile[],
+): (word: string) => string[] {
+  const sheets = uploads.flatMap(({ sheets }, file) =>
+    sheets.flatMap(({ id, position }) => {
+      const table = files[file]?.sources[position];
+      const asked = stored[file]?.sheets.find((s) => s.id === id);
+      return table && asked
+        ? [{ id, words: visibleProposals(id, asked, table).words }]
+        : [];
+    }),
+  );
+  return (word) =>
+    sheets.flatMap(({ id, words }) => (words.has(word) ? [id] : []));
+}
+
+/** The rules a site can still use: one for a type the company archived or renamed is no longer Hum's to offer. */
+async function toTypes(
+  pool: Pool,
+  site: string,
+  types: readonly StoredType[],
+  offered: (word: string) => string[],
+): Promise<ImportProposedType[]> {
+  if (types.length === 0) return [];
+  const live = await liveStarterTypes(pool, site);
+  return types.flatMap(({ word, type, reason }) => {
+    const found = live.find(({ starter }) => starter === type);
+    const sheets = offered(word);
+    return found && sheets.length > 0
+      ? {
+          group: "needs_a_look",
+          contains: word,
+          type: { id: found.id, name: found.name },
+          reason,
+          sheets,
+        }
+      : [];
+  });
+}
+
 /** What an import made of the proposals it names, or null when they aren't about its files at this site. */
 export async function decisionsFor(
   tx: ActorTx,
@@ -605,12 +720,22 @@ export async function decisionsFor(
   file: ReadSet,
   places?: readonly number[],
 ): Promise<ImportDecision[] | null> {
-  const found = await tx.client.query<{ files: StoredFile[] }>(
-    "SELECT files FROM import_proposal_set WHERE id = $1 AND site_id = $2",
+  const found = await tx.client.query<StoredAnswer>(
+    "SELECT files, types FROM import_proposal_set WHERE id = $1 AND site_id = $2",
     [set, site],
   );
   const stored = found.rows[0];
-  return stored ? importDecisions(stored.files, file, places) : null;
+  if (!stored) return null;
+  const starters = stored.types.length
+    ? await liveStarterTypes(tx.client, site)
+    : [];
+  return importDecisions(
+    stored.files,
+    file,
+    places,
+    stored.types,
+    new Map(starters.map(({ id, starter }) => [id, starter])),
+  );
 }
 
 export async function writeDecisions(

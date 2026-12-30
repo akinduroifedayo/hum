@@ -533,6 +533,53 @@ describe("what an import made of its proposals (#1486)", () => {
         "Unit cost",
       ],
       person: ["People", "Name", "Email", "Hourly rate"],
+      meter: [
+        "Meters",
+        "Meter name",
+        "Asset",
+        "Meter kind",
+        "Unit",
+        "Latest reading",
+      ],
+      pm: [
+        "PMs",
+        "Title",
+        "Asset",
+        "Name in the old system",
+        "Schedule",
+        "Time interval in days",
+        "First due",
+        "Last done on",
+        "Meter",
+        "Meter interval",
+        "Reading when last done",
+        "Steps",
+        "Checklist",
+        "Procedure",
+      ],
+      work_order: [
+        "Work orders",
+        "Title",
+        "Description",
+        "Asset",
+        "Location",
+        "Status",
+        "Priority",
+        "Work type",
+        "Estimated hours",
+        "Created on",
+        "Due",
+        "Started on",
+        "Completed on",
+        "Closed on",
+        "Assigned to",
+        "Completed by",
+        "Problem",
+        "Cause",
+        "Remedy",
+        "Time taken",
+        "Parts used",
+      ],
     };
     for (const kind of importKinds) {
       site = await t.newSite();
@@ -906,10 +953,11 @@ describe("what an import made of its proposals (#1486)", () => {
               rows: 2,
               kinds: { values: ["part"], reason },
               split: null,
+              parents: null,
               columns: [
-                { id: "f1s1c1", heading: "name", fields: null },
-                { id: "f1s1c3", heading: "status", fields: null },
-                { id: "f1s1c4", heading: "id", fields: null },
+                { id: "f1s1c1", heading: "name", fields: null, values: [] },
+                { id: "f1s1c3", heading: "status", fields: null, values: [] },
+                { id: "f1s1c4", heading: "id", fields: null, values: [] },
                 {
                   id: "f1s1c6",
                   heading: "unit",
@@ -918,6 +966,7 @@ describe("what an import made of its proposals (#1486)", () => {
                     reason,
                     formal: true,
                   },
+                  values: [],
                 },
               ],
             },
@@ -1006,7 +1055,7 @@ describe("what an import made of its proposals (#1486)", () => {
     assert.doesNotMatch(JSON.stringify([rows, audit]), /brindow|vexalock/i);
   });
 
-  it("neither proposes nor changes safety text, which no import field takes", async () => {
+  it("neither proposes nor changes safety text, which is mapped by hand", async () => {
     const steps = "1. Lock out   E-7.\r\n2.\tTest dead — “twice”. ";
     const upload = workbook("safety.xlsx", [
       [

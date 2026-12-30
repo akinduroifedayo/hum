@@ -9,6 +9,7 @@ import {
   type PmRowOpenOrder,
   type PmRowSkipTarget,
   type PmStateFilter,
+  type PmStatusReceipt,
   type PmSwitchMove,
   pmAfterSave,
   pmApplyBody,
@@ -121,6 +122,7 @@ import {
   weekBandText,
   workTypeText,
 } from "./model.ts";
+import { InstructionsSetup } from "./PmContents";
 import { PmDueLine } from "./PmDueLine";
 import { LateOpen, PmFact, PmHead, RowNote, usePillInk } from "./PmFacts";
 import { PmForm } from "./PmForm";
@@ -147,6 +149,7 @@ import {
 } from "./route-model.ts";
 import type { RouteNode } from "./route-store.ts";
 import {
+  keepNewest,
   mergePm,
   type PmControlOutcome,
   type PmOrderLink,
@@ -154,7 +157,7 @@ import {
   switchedText,
   withAnswers,
 } from "./state-controls.ts";
-import type { PmSkipResult } from "./store.ts";
+import type { PmSkipResult, pmStatusReader } from "./store.ts";
 
 export interface PhonePms {
   siteId: string;
@@ -181,6 +184,13 @@ export interface PhonePms {
   /** The reader's name, for `by you` on a draft's decisions. */
   me: string;
   reads: PmReadCache;
+  origin?: string;
+  beginApproval: ReturnType<typeof pmStatusReader>["beginApproval"];
+  rememberStatus: (
+    status: PmStatusReceipt,
+    command: boolean,
+    pending?: string,
+  ) => void;
   audit: AuditAccess | null;
   skip: (
     pmId: string,
@@ -239,9 +249,10 @@ export function PmsScreen({
     asset?.create ? { kind: "new" } : null,
   );
   const [stale, setStale] = useState(false);
-  const [answers, setAnswers] = useState<ReadonlyMap<string, PmRecord>>(
-    new Map(),
-  );
+  const [copies, setCopies] = useState<{
+    reads: PmReadCache;
+    rows: ReadonlyMap<string, PmRecord>;
+  }>({ reads: data.reads, rows: new Map() });
   const [message, setWords] = useState<{
     text: string;
     order: PmOrderLink | null;
@@ -262,10 +273,13 @@ export function PmsScreen({
     () =>
       pmEntries({
         ...data.facts,
-        nodes: withAnswers(data.facts.nodes, answers),
+        nodes:
+          copies.reads === data.reads
+            ? withAnswers(data.facts.nodes, copies.rows)
+            : data.facts.nodes,
         today: data.today,
       }),
-    [data.facts, data.today, answers],
+    [data.facts, data.today, copies, data.reads],
   );
   const routes = useMemo(
     () => routeEntries(data.routes, data.facts.siteShare),
@@ -307,6 +321,9 @@ export function PmsScreen({
   useEffect(() => {
     if (form && !data.may.build) closeForm(pmCopy.notAllowed);
   }, [form, data.may.build]);
+  useEffect(() => {
+    if (!data.may.build) data.reads.forgetDocuments();
+  }, [data.may.build, data.reads]);
 
   useEffect(() => {
     if (!openWhenHeld || !heldIds.has(openWhenHeld)) return;
@@ -346,9 +363,28 @@ export function PmsScreen({
       [{ text: pmCopy.done }],
     );
   };
+  const keepDetail = (detail: PmDetail, command = false) => {
+    const { pm } = detail;
+    // Older detail and switch responses lack an epoch. Bind them to the
+    // visible install at dispatch. Reads can only advance a tracked PM.
+    const install_id = detail.install_id ?? data.origin;
+    if (install_id && pm.site_id === data.siteId)
+      data.rememberStatus(
+        {
+          id: pm.id,
+          site_id: pm.site_id,
+          version: pm.version,
+          switched_off: pm.switched_off,
+          install_id,
+        },
+        command,
+      );
+    const key = `detail:${detail.pm.id}`;
+    data.reads.put(key, detail, new Date());
+  };
   const afterSave = (detail: PmDetail) => {
     const id = detail.pm.id;
-    data.reads.put(`detail:${id}`, detail, new Date());
+    keepDetail(detail);
     const outcome = pmAfterSave(detail, data.may);
     const kept = savedOrderWords(detail);
     if (outcome.kind === "none" && kept?.note)
@@ -374,13 +410,20 @@ export function PmsScreen({
     }
     setForm(null);
     setMessage(isNew ? pmCopy.created : pmCopy.saved);
-    if (isNew) setOpenWhenHeld(detail.pm.id);
-    else setPmId(detail.pm.id);
-    data.refresh();
+    if (isNew) {
+      setOpenWhenHeld(detail.pm.id);
+      data.refresh();
+    } else {
+      setPmId(detail.pm.id);
+      keepServerCopy(detail.pm);
+    }
     afterSave(detail);
   };
   const keepServerCopy = (pm: PmRecord, open?: PmRowOpenOrder | null) => {
-    setAnswers((was) => new Map(was).set(pm.id, pm));
+    setCopies((was) => ({
+      reads: data.reads,
+      rows: keepNewest(was.reads === data.reads ? was.rows : new Map(), pm),
+    }));
     const list = data.reads.get<PmRecord[]>(staleKey(data.siteId));
     if (list)
       data.reads.put(
@@ -389,6 +432,14 @@ export function PmsScreen({
         new Date(list.at),
       );
     data.refresh();
+  };
+  /** Asked for here, so the answer lands even after its form has closed. */
+  const rereadPm = async (id: string) => {
+    data.refresh();
+    const now = await data.api.detail(id);
+    if (now.kind !== "ok" || !data.reads.accepts(now.value)) return;
+    keepDetail(now.value);
+    keepServerCopy(now.value.pm);
   };
   const openOrder = (id: string, label: string, code: string | null) => {
     if (data.facts.orders.some((order) => order.id === id))
@@ -445,8 +496,9 @@ export function PmsScreen({
       coveredByOrder={coveredByOrder}
       onEdit={() => setForm({ kind: "edit", pmId })}
       onUndo={undoSkip}
-      onServerCopy={(detail) => {
-        data.reads.put(`detail:${detail.pm.id}`, detail, new Date());
+      onServerCopy={(detail, command) => {
+        if (!data.reads.accepts(detail)) return;
+        keepDetail(detail, command);
         keepServerCopy(detail.pm);
       }}
       onIntervalApproved={(detail) => {
@@ -523,13 +575,14 @@ export function PmsScreen({
           entry={formEntry ?? null}
           assetId={asset?.id}
           onSaved={saved}
+          onInstructionsChanged={rereadPm}
           onGone={(text) => {
             data.refresh();
             closeForm(text);
           }}
           onClose={(changed) => {
-            if (changed) {
-              data.refresh();
+            if (changed && data.reads.accepts(changed)) {
+              keepServerCopy(changed.pm);
               afterSave(changed);
             }
             closeForm();
@@ -941,13 +994,14 @@ function PmRow({
   const { colors, type } = useShell();
   const sync = entry?.node.sync ?? "synced";
   const interval = intervalText(view.pm);
-  const due = entry ? dueLine(entry.due) : null;
+  const pending = entry?.node.statusPending;
+  const due = entry && !pending ? dueLine(entry.due) : null;
   const state = statePill(view);
   const paused = pausedLine(view);
   const last = view.last ? outcomePill(view.last.outcome) : null;
   const missed = missedWhileOff(view.next, view.last);
   const pill = sync === "synced" ? null : { ...stateTag(sync), reason: null };
-  const next = rowNextText(view);
+  const next = pending ? null : rowNextText(view);
   const dated = view.next.kind === "date";
   return (
     <ListRow
@@ -960,7 +1014,7 @@ function PmRow({
           {[view.pm.code, interval].filter(Boolean).join(" · ")}
         </HumText>
       }
-      state={<RowPill pill={state} />}
+      state={pending ? undefined : <RowPill pill={state} />}
       label={[
         view.pm.title,
         view.pm.code,
@@ -974,7 +1028,7 @@ function PmRow({
               due.check,
             ]
           : [next]),
-        state.label,
+        pending ? null : state.label,
         paused,
         view.open?.code && routeCopy.orderOpen(view.open.code),
         ...(missed
@@ -1029,7 +1083,7 @@ function PmPage({
   coveredByOrder: boolean;
   onEdit: () => void;
   onUndo: (changeId: string) => void;
-  onServerCopy: (detail: PmDetail) => void;
+  onServerCopy: (detail: PmDetail, command?: boolean) => void;
   onIntervalApproved: (detail: PmDetail) => void;
   onMessage: (text: string) => void;
 }) {
@@ -1050,7 +1104,9 @@ function PmPage({
   const pm = entry?.node.pm;
   const title = pm?.title ?? pmCopy.title;
   const offer =
-    entry && !denied ? pmSwitchOffer(entry.view, data.may, data.online) : null;
+    entry && !entry.awaitingStatus && !denied
+      ? pmSwitchOffer(entry.view, data.may, data.online)
+      : null;
   const settle = (
     move: PmSwitchMove,
     outcome: PmControlOutcome<PmDetail, PmDetail>,
@@ -1060,7 +1116,7 @@ function PmPage({
       case "happened": {
         const now = outcome.kind === "done" ? outcome.value : outcome.fresh;
         setSwitching(null);
-        onServerCopy(now);
+        onServerCopy(now, true);
         return onMessage(switchedText(move, now.pm));
       }
       case "refused":
@@ -1112,7 +1168,9 @@ function PmPage({
           <PmHead
             title={title}
             code={pm?.code ?? null}
-            pill={entry ? statePill(entry.view) : null}
+            pill={
+              entry && !entry.node.statusPending ? statePill(entry.view) : null
+            }
             line={entry ? [entry.asset.name, entry.asset.code] : []}
           />
           {entry ? (
@@ -1123,12 +1181,21 @@ function PmPage({
               onOpenWorkOrder={(id) =>
                 onOpenWorkOrder(id, entry.node.pm.code ?? pmCopy.title)
               }
+              onServerCopy={onServerCopy}
               offer={offer}
               onSwitch={setSwitching}
               onSkip={setSkipping}
               onEdit={onEdit}
               onUndo={onUndo}
-              onPush={push}
+              onPush={(page) =>
+                push(
+                  page.kind === "instructions" &&
+                    entry.node.retryApproval &&
+                    mayEdit(entry, data.may, data.online)
+                    ? { kind: "retryApproval" }
+                    : page,
+                )
+              }
               proposal={
                 <IntervalProposal
                   data={data}
@@ -1169,7 +1236,14 @@ function PmPage({
       {pm
         ? pages.map((page, at) => (
             <Layer key={`${page.kind}:${at}`} covered={at < pages.length - 1}>
-              {page.kind === "history" ? (
+              {page.kind === "retryApproval" ? (
+                <InstructionsSetup
+                  data={data}
+                  pmId={pm.id}
+                  back={backTo(at)}
+                  onChanged={data.refresh}
+                />
+              ) : page.kind === "history" ? (
                 <VersionHistoryPage
                   ask={ask}
                   data={data}
@@ -1231,6 +1305,7 @@ function PmPage({
 
 type PmPagePush =
   | { kind: ContentsKind }
+  | { kind: "retryApproval" }
   | { kind: "history" }
   | { kind: "version"; number: number };
 
@@ -1239,6 +1314,7 @@ function PageBody({
   entry,
   synced,
   onOpenWorkOrder,
+  onServerCopy,
   offer,
   onSwitch,
   onSkip,
@@ -1251,6 +1327,7 @@ function PageBody({
   entry: PmEntry;
   synced: boolean;
   onOpenWorkOrder: (id: string) => void;
+  onServerCopy: (detail: PmDetail) => void;
   offer: PmSwitchMove | null;
   onSwitch: (move: PmSwitchMove) => void;
   onSkip: (target: PmRowSkipTarget) => void;
@@ -1264,7 +1341,8 @@ function PageBody({
   const { node, view } = entry;
   const pm = node.pm;
   const skipTarget = skipOffer(entry, data.may);
-  const editable = mayEdit(entry, data.may, data.online);
+  const editable =
+    !entry.awaitingStatus && mayEdit(entry, data.may, data.online);
   const subType = data.subTypes.find((s) => s.id === pm.sub_type_id);
   const crew = data.crews.find((c) => c.id === pm.default_crew_id);
   const pad = ios ? null : styles.margin;
@@ -1274,6 +1352,24 @@ function PageBody({
     () => data.api.detail(pm.id),
     view.last?.id,
   ).view;
+  // Reopening the page or reconnecting can supply the first fresh detail.
+  const detail = shown(remote);
+  useEffect(() => {
+    if (
+      detail?.pm?.id === pm.id &&
+      detail.pm.version > pm.version &&
+      (entry.awaitingStatus || detail.pm.switched_off !== pm.switched_off) &&
+      detail.pm.version >= (node.status?.version ?? pm.version)
+    )
+      onServerCopy(detail);
+  }, [
+    entry.awaitingStatus,
+    detail,
+    pm.id,
+    pm.version,
+    pm.switched_off,
+    node.status?.version,
+  ]);
   const meter = view.pm.meter ?? null;
   const unit = meter?.unit ?? null;
   const cycleUnit = orderUnit(node, data.meters.of(pm.asset_id));
@@ -1318,22 +1414,23 @@ function PageBody({
 
   return (
     <>
-      {stateNotes(entry, data.timeZone).map(({ key, order, ...note }) => (
-        <View key={key} style={pad}>
-          <Note
-            {...note}
-            action={
-              order ? (
-                <TextButton
-                  align="start"
-                  label={pmControlText.openOrder(order.code)}
-                  onPress={() => onOpenWorkOrder(order.id)}
-                />
-              ) : undefined
-            }
-          />
-        </View>
-      ))}
+      {!node.statusPending &&
+        stateNotes(entry, data.timeZone).map(({ key, order, ...note }) => (
+          <View key={key} style={pad}>
+            <Note
+              {...note}
+              action={
+                order ? (
+                  <TextButton
+                    align="start"
+                    label={pmControlText.openOrder(order.code)}
+                    onPress={() => onOpenWorkOrder(order.id)}
+                  />
+                ) : undefined
+              }
+            />
+          </View>
+        ))}
       {node.skip && node.refusal ? (
         <View style={pad}>
           <Note
@@ -1376,37 +1473,41 @@ function PageBody({
           />
         </View>
       ) : null}
-      {proposal}
-      <PmNextDue
-        view={entry.due}
-        timeZone={data.timeZone}
-        openCode={anyOpen?.code ?? null}
-        note={
-          meterNote && meter
-            ? {
-                note: meterNote,
-                meter: meter.name,
-                unit: meter.unit,
-                pm: pm.code ?? pm.title,
-              }
-            : null
-        }
-        noPoint={
-          <PmFact
-            icon="calendar"
-            label={pmCopy.nextDue}
-            value={nextText(view.next)}
-            spoken={[pmCopy.nextDue, nextText(view.next)].join(", ")}
+      {!node.statusPending && proposal}
+      {node.statusPending ? (
+        openRow
+      ) : (
+        <PmNextDue
+          view={entry.due}
+          timeZone={data.timeZone}
+          openCode={anyOpen?.code ?? null}
+          note={
+            meterNote && meter
+              ? {
+                  note: meterNote,
+                  meter: meter.name,
+                  unit: meter.unit,
+                  pm: pm.code ?? pm.title,
+                }
+              : null
+          }
+          noPoint={
+            <PmFact
+              icon="calendar"
+              label={pmCopy.nextDue}
+              value={nextText(view.next)}
+              spoken={[pmCopy.nextDue, nextText(view.next)].join(", ")}
+            />
+          }
+        >
+          {openRow}
+          <LastOutcomeRow
+            last={view.last}
+            detail={shown(remote)?.outcomes}
+            unit={cycleUnit}
           />
-        }
-      >
-        {openRow}
-        <LastOutcomeRow
-          last={view.last}
-          detail={shown(remote)?.outcomes}
-          unit={cycleUnit}
-        />
-      </PmNextDue>
+        </PmNextDue>
+      )}
       {skipTarget || editable || offer ? (
         <View style={[styles.actions, pad]}>
           {skipTarget ? (

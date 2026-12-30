@@ -1,4 +1,4 @@
-import { type ImportKind, importFields, importKinds } from "@hum/session";
+import { type ImportAiKind, importAiFields } from "@hum/session";
 
 /**
  * All the text about an import's files that may leave Hum. A heading or value
@@ -40,15 +40,14 @@ const RECORD_FIELDS: Partial<Record<FieldSends, string[]>> = {
 const FIELDS: Record<FieldSends, string[]> = {
   values: phrases(
     // i18n-ignore: headings matched in a customer's file, never shown
-    `days of week, job type, non stock, record kind, record type, recurrence
+    `days of week, frequency, job type, non stock, record kind, record type, recurrence
     type, severity, status code, unit of measure, units, uom, urgency, work
     type`,
   ),
   samples: phrases(
     // i18n-ignore: headings matched in a customer's file, never shown
     `completion date, creation date, date completed, date created, date due,
-    due date, due date delay, end date, estimated hours, frequency, maximum
-    quantity, meter reading, minimum quantity, next due date, qty, quantity,
+    due date, due date delay, end date, estimated hours, maximum quantity, meter reading, minimum quantity, next due date, qty, quantity,
     reading, start date, warranty date, warranty end date, warranty expiration,
     warranty expiration date, warranty expiry date`,
   ),
@@ -154,7 +153,7 @@ const KINDS = new Set(
   ["location", "asset", "part", "person", "meter", "pm", "work order"],
 );
 const KIND_FIELDS = new Set<string>([
-  ...importKinds.flatMap((kind) => importFields[kind]),
+  ...Object.values(importAiFields).flat(),
   ...phrases(
     // i18n-ignore: Hum's own words in the AI protocol, never shown
     `barcode, category, completed_on, description, due, email, estimated_hours,
@@ -164,7 +163,7 @@ const KIND_FIELDS = new Set<string>([
 ]);
 
 /** What a cell of a kind column says, in the listed value's spelling, and the kind it means. */
-const KIND_VALUES: ReadonlyMap<string, ImportKind> = new Map([
+const KIND_VALUES: ReadonlyMap<string, ImportAiKind> = new Map([
   ["asset", "asset"],
   ["assets", "asset"],
   ["equipment", "asset"],
@@ -220,7 +219,7 @@ export const isListedUnit = (cell: string): boolean =>
 /** The listed word this cell is and the kind of record it means, or null. */
 export function kindValue(
   cell: string,
-): { word: string; kind: ImportKind } | null {
+): { word: string; kind: ImportAiKind } | null {
   const word = closedValue(cell);
   const kind = KIND_VALUES.get(word);
   return kind ? { word, kind } : null;

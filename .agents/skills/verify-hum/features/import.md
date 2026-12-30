@@ -129,23 +129,76 @@ Give the fixture a loopback AI destination through `HUM_AI_CONFIG`, with a stand
 3. Confirm what each file holds. Verify the focus on the next question's title, then on `… decisions left`. Under the kind column say what the blank rows are.
 4. Choose `Decide the first one`. Verify that only the unit, cost and quantity columns can have a proposal. Names, places, codes and descriptions are Can’t place, even when the stand-in names a field for each. Put `Remove power` in the last cell of a quantity column and verify that the column loses its proposal, in the first answer and after a reload. Answer one column with `C`, one with `E` and another field, and one with `R` and `Leave out`. Verify that `R` leaves the column undecided, that `Undo` brings the question back, and that Escape goes to the column's head. Verify that a heading Hum doesn't know, and a column of steps, say that you match them.
 5. Import, pressing the button twice. Verify one batch, and one row in `import_proposal_decision` and one Audit trail entry for each proposal, under Ada.
+   Then choose two files with the same bytes and different names, leave the first one out and import. Verify `rejected` rows for `f1…` and the answers you gave for `f2…`.
 6. Open Import while matching is off, turn it on in another tab, then choose a file. Verify no data request. Do it the other way round. Verify `Import matching is off`, no data request, and that the import works by hand. With two destinations set up, hold the page's `POST .../imports/proposals`, pick the other one, then let it go. Verify `Nothing was sent` and no data request at either. Open Import again and choose the file. Verify the new name in `Data sent to …` and one data request, there only.
 7. Make the stand-in slow. Turn matching off while it waits. Verify that no proposal shows. Make it answer 500. Verify `No proposals came back`, `Try again`, and the hand question. With two destinations set up, let a request be answered but drop its reply to the browser, pick the other destination, then choose `Try again`. Verify the stored proposals and no second data request at either. Do it again with a stand-in that drops the connection instead. Verify `No proposals came back` with `AI settings changed after you chose these files.`, never `Nothing was sent`, no `Try again`, and no data request at the other one until the files are chosen again.
 8. Choose a file, wait for its proposals, reload and choose it again. Verify no second data request. Leave the page before importing. Verify no decision, entry or record.
 9. Answer with a reason of 500 characters that holds markup and direction characters. Verify that it shows as plain text, marked AI, at 1280, 390 and 320 px.
+
+### Values, asset types and hierarchy (#1495)
+
+Use an asset file of more than 20 rows with an `ID` and an `Asset Name` column. Past row 20 put `PMP-204` Coolant pump, `PMP-204-MTR` Drive motor and `PMP-205` Pump motor. Make the stand-in answer `word:pump` with `asset_type:02`, `word:motor` with `asset_type:01` and `f1s1:parents` with `f1s1c1`.
+
+1. Choose the file, confirm Assets, then answer the columns. Verify that no asset name or number is in the request body, and that `data.words` is `["motor","pump"]`. Under `Data sent to …`, verify `words on Hum’s own equipment list, such as “pump”, that Hum finds in asset names`. With the heading `Name` alone, or with `Wear gloves` as the last asset name, verify that `data.words` is empty. Verify that the questions then go on to `Name contains “pump” means Pump`, the motor rule and the hierarchy, with Import off until each has an answer.
+2. Confirm pump. For motor choose Edit, change the words or the type, and confirm. Choose Undo and verify that the question is back. Verify that `PMP-205` then asks for one type, and that Import stays off until it has one.
+3. On the hierarchy, verify each asset under its parent. Choose Edit, give one asset No parent, and confirm. With every asset given No parent, the Audit trail says the hierarchy was rejected, with the number of assets it was proposed for.
+4. Import. Verify the types on rows past the 20th, the hierarchy, and that each default PM is Switched off. In the Audit trail verify `Asset type rule` and `Hierarchy` entries that name no asset.
+5. Undo the import. Verify that the assets and their untouched default PMs are gone and the proposal entries stay. Import again, edit one default PM, and verify that it blocks Undo.
+6. Use a parts file whose Unit column holds `PCS` and `EA`, with the stand-in answering `f1s1c2` and each value `unit:each`. Verify that the unit is asked with `Each` filled in and marked AI, and that Reject leaves the choice to you. In a PM file match a `Frequency` column that holds `Weekly` and `Monthly` to Interval (days) yourself. Verify that 7 may be proposed for Weekly, and that Monthly has nothing.
+7. Add a last row whose Name is `Remove power` and choose the file again. Verify that Hum asks no type rule and no hierarchy, that both can still be set by hand on Whole import, that the asset comes in as `Remove power`, and that the Audit trail has no `Asset type rule` or `Hierarchy` entry for the import.
+8. Turn import matching off. In the panel on Whole import set a type rule and the hierarchy by hand. Verify that neither is needed to import, and that no proposal entry is saved.
 
 ### By HTTP
 
 Sign in as Ada and send the calls from her browser session. Each proposals request carries as `disclosure` the `import_disclosure` of `GET /api/sites/:siteId/ai`, read while matching is on. While matching is off that is `null`, so send any 64 hex digits.
 
 1. Import matching is off until a site Admin switches it on, also after an upgrade and with site AI on. With it off, `POST /api/sites/:siteId/imports/proposals` with a CSV. Verify `by_hand`, `ai_off` and no request at the stand-in. Turn it on in AI settings.
-2. Answer 500 once. Verify `try_again` with both offers. Send the same `id` again with a good answer, then once more. Verify the same answer and one more request, with no cell, file name or unlisted heading in its body, and that each proposal has the stand-in's `reason`. Switch import matching off and send that `id` again. Verify `by_hand`, `ai_off` and no request. Switch it on and send it once more. Verify the stored answer, still with no request.
+2. Answer 500 once. Verify `try_again` with both offers. Send the same `id` again with a good answer, then once more. Verify the same answer and one more request, with no cell, file name or unlisted heading in its body, and that each proposal has the stand-in's `reason`. Switch import matching off and send that `id` again. Verify `by_hand`, `ai_off` and no request. Switch it on and send it once more. Verify the stored answer, still with no request. Send a new `id` with the page's current `disclosure` and no `sends`, as a page left open over an upgrade does. Verify `by_hand`, `changed` and no request.
 3. Hang the stand-in and cancel the browser's request. Verify that the stand-in's connection closes.
 4. Preview the file, then import it with a made-up `proposals` id. Verify 409 `proposals_mismatch` and no new batch. Verify 400 `bad_request` with a `proposal_files` that hasn’t one id for each file, and 409 `proposals_mismatch` with another file’s id. Import with the real id, and as `proposal_files` the `id` the answer gave each file you send, in their order, changing one match and leaving one out.
 5. In the Audit trail, verify one entry for each proposal, such as `Import proposal rejected · Column “unit”`, under Ada, with the proposed field, the place in the files, the rows and the import's number. Verify that no entry names a cell or the model's reason.
    Then choose two files with the same bytes and different names, leave the first one out and import. Verify rejected rows for `f1…` and the answers you gave for `f2…`.
 
-## Limits and caveats
+## Meters, PMs and safety text (#1484)
+
+Use a fresh fixture site with `atlas-location.csv` and `atlas-asset.csv` imported, and this invented file. The second PM's Steps cell holds only three spaces.
+
+```csv
+ID,Title,Asset,Every,Last done,Steps,Procedure
+PM1,Check guards,Quench fan,7,17/12/2026,"  1. Isolate & lock
+2. Prove dead ",Keep the key
+PM2,Grease bearings,Quench fan,30,17/12/2026,"   ",
+```
+
+1. As Ada, choose the file and answer PMs. Hum asks which system it’s from: choose the asset file’s. Match ID to Old system number, Title to Title, Asset to Asset, Every to Interval (days) and Last done to Last done on. Match Steps and Procedure yourself: Hum proposes nothing for them. A saved set for the same headings fills them in as it does any column, since a person matched them then.
+2. Verify one new PM and one error. Open the error: it names Steps and shows the cell as it is. Download the error rows and check that the three spaces are still there. Verify the panel `PMs arrive Switched off`. Import and confirm.
+3. On the report open the PM from `What to do next`. It is Switched off. As Luis, choose Switch on and verify the refusal: every imported safety procedure must be approved first. Work orders has no new one.
+4. As a Supervisor, open each procedure under Instructions, compare it with the file character by character, spaces and line break included, and approve it. After the first, Switch on is still refused. After the last, the PM is still Switched off. Switch it on.
+5. Add a PDF to one procedure with Upload new version. Verify that the PM stays On and that its row says v2 waits for approval. Open v2: the panel says that approving it switches the PM off. Approve it. Verify Switched off with `A replacement for an imported safety procedure was approved`, and no new work order until a person switches it on again. A work order made after that opens v2; one made before keeps v1.
+6. Archive the procedure. The PM is Switched off at the next sweep, reading or raise, and Switch on is refused.
+7. Undo a separate import of one meter and one PM on it: both go. Import them again, record a reading, and choose undo: `can’t be undone` names the reading and the meter, and nothing changes.
+8. Choose `atlas-meter.csv` on its own and match its columns. Hum asks what the meters count, once for the file. Check steps 1 to 5 at 390 px too.
+9. Choose a location, asset, part, people, meter and PM file together. Verify that the people are confirmed as their own step, and that the report counts all six kinds. Invite the person, then undo: the summary says the person stays, everything else goes, and the person is still in People & roles.
+10. Give the PM file an `Assigned To`, a `Team` and an `Additional Workers` column. Hum has no field for them and proposes nothing. Leave them out, and verify that `Columns left out` names all three before the import and in its dialog. Nobody is added, and the PM is assigned to nobody.
+
+### Phone reading area
+
+Use an invented procedure with two different-length fields before a tab, plus leading, repeated and trailing tabs, CRLF line breaks, a long unbroken line, mixed-direction text, combining marks, a URL and literal HTML. On both an iPhone and an Android phone, open the waiting revision as a Supervisor, then approve it and open that exact issued revision as its assigned Technician with the phone offline. Check light and dark, default and larger system text, 1×, 1.5× and 4×, and Fit. The two short fields align at the same stop, longer lines wrap, literal HTML stays visible as text, and the URL stays plain. Select and copy across the rows and compare the pasted text (including tabs, with display line endings normalized). Read the same rows with VoiceOver or TalkBack. Verify renderer requests stay at zero in native network inspection and check that ordinary TXT still offers Download only. Keep separate evidence for each phone.
+
+## Work orders (#1489)
+
+Use a site that already has `atlas-location.csv` and `atlas-asset.csv`, then `atlas-work-order.csv`. Nobody is listed in a file of their own: the work orders name them.
+
+1. As Ada, choose the file and answer Work orders. ID is the Old system number. Match Title, Status, Priority, Description, Due Date to Due, Estimated Hours, Category to Work type, Location Name, Assigned To, Asset Name, Completed By and Completed On. Leave out the rest.
+2. Status, Priority and Work type open `Match values` with nothing chosen. Status offers only To plan, Planned, Closed and Leave these records out. Choose Signed off → Closed, Wrenching → To plan, Mystery → Leave these records out, Red → High, Routine → Normal, Break-fix → Corrective and Walkaround → Inspection.
+3. Assigned To asks `Split at` with nothing chosen. Choose Semicolon and check that W2’s cell shows two names. Read both date columns day first.
+4. A People tab appears once Hum has checked, though no file lists people. Verify Vexa and Vexah are two people, and Import stays off until `Confirm for 2 people`.
+5. Import. Open W1 and W2: W1 is Closed on Quench fan. W2 is To plan with nobody assigned, because someone Not invited can’t be given work. Both names are in the history.
+   On the web, check W1’s imported details for `Completed` on 30 Sep 2026 and `Closed` with `Not in the file`. Its asset history labels the day `Completed`. The status has no “since” tooltip for that day.
+   On a phone, a Closed one shows only the days its file gave, with no time: `Completed …` when it has no closing day, `No closing date` when it has neither, and `Not in the file` beside each step it lacks. Neither its page nor its asset’s history shows the day it was imported. With no due day in the file, its row in `History` shows and announces no `Finish by`, as its page does.
+6. Choose the file again: no change, and no import button.
+7. Cancel W2, then undo the import. The dialog names the Cancelled work order that stays and the people it leads to. Undo, and check that W1 is gone and the kept ones are listed with why. On a phone that held them, once synced, both leave `Open` and `History`, and stay out after a relaunch with no signal. A page open on one closes with `This record is no longer available at this site.`
+8. For another import, comment on one of its work orders. Undo is refused and names that order.
 
 ## One file, and undo
 
@@ -164,11 +217,11 @@ Use the invented files in `apps/server/test/import-fixtures/`. Their expected an
 
 ## Limits and caveats
 
-The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. One sheet can hold up to 2,001 populated rows, titles and column names included, because a title can look just like a record. So 2,000 records fit only with no title above them. Past that Hum refuses the sheet by name and says to take out titles or split it. Up to 2,001 the Admin can choose any of the first ten rows, and the file's line says how many rows above were left alone. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. Work orders, meters and PMs have no writers in this slice. Supplying files alone never refreshes a record.
+The combined file bytes must fit 5 MB. The set can contain up to 2,000 populated data rows after headers and 200 columns per source. One sheet can hold up to 2,001 populated rows, titles and column names included, because a title can look just like a record. So 2,000 records fit only with no title above them. Past that Hum refuses the sheet by name and says to take out titles or split it. Up to 2,001 the Admin can choose any of the first ten rows, and the file's line says how many rows above were left alone. Excel dates use UTC. Numeric display padding is not stored text. Formulas are never evaluated. A missing cached result and an Excel error cell both appear blank. A chart-only sheet can prevent reading the workbook. Save the data sheets as CSV in that case. The old system’s primary user and contractors have no field for a work order: leave those columns out.
 
 ## Gotchas
 
-The column heads sit in a sheet that scrolls sideways, and an open field list closes on scroll: bring the column into view first. The preview runs by itself once every column has a choice. If someone changes the site after the preview, confirming saves nothing and shows new counts. The error file starts a cell with `'` when a spreadsheet would read it as a formula. Undo goes newest first at a site, whatever kind each import held. A cancelled work order still blocks it.
+The column heads sit in a sheet that scrolls sideways, and an open field list closes on scroll: bring the column into view first. The preview runs by itself once every column has a choice. If someone changes the site after the preview, confirming saves nothing and shows new counts. The error file starts a cell with `'` when a spreadsheet would read it as a formula. Undo goes newest first at a site, whatever kind each import held. A Cancelled work order still blocks it, unless the same import brought that order in.
 
 ## Undo a refresh (#1506)
 

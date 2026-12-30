@@ -33,6 +33,7 @@ import {
   quietApprovalOf,
 } from "./approval.ts";
 import { workOrderCopy } from "./copy.ts";
+import { oldDueDay } from "./imported-days.ts";
 import { workOrderPill } from "./media.ts";
 import {
   codeOf,
@@ -144,13 +145,13 @@ export function siteDayText(
 }
 
 export function finishDayOf(
-  order: { status: WorkOrderStatus; finish_by: string },
+  order: Pick<WorkOrderNode, "status" | "finish_by" | "imported">,
   timeZone: string,
   now: number,
 ): { text: string; full: string; late: boolean } {
   return {
     ...siteDayText(
-      siteToday(new Date(order.finish_by), timeZone),
+      oldDueDay(order) ?? siteToday(new Date(order.finish_by), timeZone),
       timeZone,
       now,
     ),
@@ -461,7 +462,9 @@ export function workRowOf(
   const needsDayAndShift = plan?.needsDayAndShift ?? false;
   const start = hasUnmetChecks(order) ? startReadiness(order.readiness) : null;
   const lead = leadNameOf(order, site.schedule.people);
-  const day = finishDayOf(order, site.timeZone, now);
+  // Finished imported work whose file gave no due day has none (#1489).
+  const day =
+    oldDueDay(order) === null ? null : finishDayOf(order, site.timeZone, now);
   const hold =
     order.status === "on_hold"
       ? openHold(site.holds.filter((h) => h.work_order_id === order.id))
@@ -472,7 +475,7 @@ export function workRowOf(
     title_by: order.title_by,
     cancelled: order.status === "cancelled",
     priority: isLocked(order.status) ? null : order.priority,
-    day: { text: day.text, late: day.late },
+    day: { text: day?.text ?? "", late: day?.late ?? false },
     where: asset?.name || unbroken(metaLine(location, large)),
     state: rowStateOf(order),
     lead: lead && initials(lead),
@@ -481,9 +484,10 @@ export function workRowOf(
     spoken: [
       codeOf(order),
       creditedWords(order.title, order.title_by),
-      day.late
-        ? t("mobile.work-orders.list.late", { day: day.full })
-        : t("mobile.work-orders.list.finish", { day: day.full }),
+      day &&
+        (day.late
+          ? t("mobile.work-orders.list.late", { day: day.full })
+          : t("mobile.work-orders.list.finish", { day: day.full })),
       workOrderStatusLabels[order.status],
       approvalSpoken(order),
       hold &&

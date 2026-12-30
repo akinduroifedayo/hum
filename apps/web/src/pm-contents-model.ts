@@ -8,11 +8,23 @@ import {
   type PmCarriesRefusal,
   type PmInstructionLine,
   type PmVersionEntry,
+  pmDraftOf,
   siteClock,
   sitePhotoTime,
 } from "@hum/session";
 import { checklistCopy } from "./checklist-copy.ts";
 import { closeOutCopy } from "./close-out-copy.ts";
+import type { PmDetail } from "./pms-api.ts";
+import { instructionRowView } from "./work-order-documents-model.ts";
+
+/** Instruction writes can change the schedule independently of Save PM.
+ * Keep the conflict check if someone also edited fields this draft would overwrite. */
+export function pmAfterInstructionChange(original: PmDetail, latest: PmDetail) {
+  const sameFields =
+    JSON.stringify(pmDraftOf(original.pm)) ===
+    JSON.stringify(pmDraftOf(latest.pm));
+  return { snapshot: latest, saveBase: sameFields ? latest : original };
+}
 
 /** `Morgan Bell · 8 Dec 2026, 10:41`, in the site's zone. */
 export function pmVersionStamp(
@@ -142,4 +154,30 @@ export function pmTemplateOffered(
     saved.length > 0 &&
     JSON.stringify(draft) === JSON.stringify(saved)
   );
+}
+
+// The detail snapshot already lists issued instructions. Only carry metadata
+// for a procedure that has no issued revision into the PM summary.
+export function pendingPmInstructions(
+  mayBuild: boolean,
+  rows: readonly InstructionRow[],
+  online: boolean,
+) {
+  if (!mayBuild) return [];
+  return rows.flatMap((row) => {
+    if (row.state.kind !== "unapproved") return [];
+    const { waiting } = instructionRowView(row, online);
+    if (!waiting) return [];
+    return [
+      {
+        id: row.id,
+        title: row.title,
+        status: waiting.text,
+        review:
+          online && row.state.waiting.approve && !waiting.needsPdf
+            ? row.state.waiting.number
+            : null,
+      },
+    ];
+  });
 }
