@@ -875,6 +875,39 @@ it("cuts no suggestion and keeps every link's target, at every size", () => {
     }
 });
 
+it("gives when it was written the suggestion's whole width, with or without more records (#1756)", () => {
+  // Android 15 can want a pixel more than a box sized to these words has, as
+  // when they end in 7. It then drops the time to a line the box has no room for.
+  const at = new Date("2026-12-30T15:07:00.000Z");
+  for (const look of looks)
+    for (const total of [3, 4, 1204])
+      for (const old of [false, true]) {
+        const written = suggestion({ total, written_at: at.toISOString() });
+        const props = {
+          view: viewOf(onPms, { online: !old }),
+          ...suggesting(written, { old }),
+        };
+        for (const drawn of [card(look, props), page(look)(props)]) {
+          const block = drawn.parts.find((p) =>
+            String(p.props.accessibilityLabel).startsWith("AI suggestion. "),
+          );
+          const time = texts(drawn).find(
+            (p) =>
+              p.path.includes("StepSuggestion") &&
+              wordsOf(p).includes("Wed 30 Dec, 09:07"),
+          );
+          const name = JSON.stringify({ ...look, total, old });
+          assert.ok(block && time, name);
+          assert.equal(frame(time.node).width, frame(block.node).width, name);
+          assert.equal(time.props.lines, undefined, "it wraps");
+          assert.equal(
+            texts(drawn).some((p) => /^and [\d,]+ more$/.test(wordsOf(p))),
+            total > 3,
+          );
+        }
+      }
+});
+
 describe("Ask Hum from the list (#1522)", () => {
   const ask = (asking = false) => ({
     ask: { asking, strip: null, onAsk: () => calls.push("ask") },

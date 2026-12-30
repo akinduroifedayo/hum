@@ -95,8 +95,10 @@ export function StepSuggestion({
           </Press>
         ))}
         {more ? quiet(more) : null}
-        {quiet(written)}
       </View>
+      {/* A line of its own: Android 15 cuts the time from a box sized to these
+          words, as it can want a pixel more than React Native measured. */}
+      {quiet(written)}
     </View>
   );
 }
