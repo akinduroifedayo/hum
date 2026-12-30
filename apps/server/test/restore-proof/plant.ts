@@ -17,7 +17,7 @@ import { seedWork } from "./work.ts";
  * theirs minutes ahead of now, short of the decisions Access leaves inside Undo.
  * Notices tell people what all of them did.
  */
-export async function seedPlant(h: SyncHarness): Promise<void> {
+export async function seedPlant(h: SyncHarness) {
   const mill = await openMill(h);
   await seedInventory(h);
   await seedReports(h);
@@ -31,6 +31,7 @@ export async function seedPlant(h: SyncHarness): Promise<void> {
   await seedRestoredBefore(h);
   await seedSince(h);
   await seedAccess(h);
-  await seedPrograms(h);
+  const verifyPrograms = await seedPrograms(h);
   await seedNotices(h, mill);
+  return { verifyPrograms };
 }
