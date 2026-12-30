@@ -44,9 +44,17 @@ const full: SiteRequest = {
 };
 const refused = { kind: "refused", error: { error: "not_found" } } as const;
 
+/** What a person or a screen reader can find: not lines that only hold room. */
+const reachable = (drawn: Drawn) => {
+  const held = drawn.parts
+    .filter((p) => p.props.accessibilityElementsHidden === true)
+    .map((p) => p.path);
+  return drawn.parts.filter((p) => !held.some((at) => p.path.startsWith(at)));
+};
+
 /** Every word on screen, in order. */
 const said = (drawn: Drawn) =>
-  drawn.parts
+  reachable(drawn)
     .filter((p) => p.type === "HumText")
     .map((p) => p.props.children)
     .filter((c): c is string => typeof c === "string");
@@ -142,7 +150,7 @@ for (const platform of ["ios", "android"] as const)
         assert.ok(!said(after).includes(DELIVERY));
         assert.deepEqual(scene.at(partsOf(after).button), send);
         assert.equal(partsOf(after).button.props.disabled ?? false, false);
-        const link = after.parts.find(
+        const link = reachable(after).find(
           (p) => p.type === "Press" && p.props.label === words.view,
         );
         assert.ok(link);
@@ -205,6 +213,52 @@ for (const platform of ["ios", "android"] as const)
       }
     });
 
+    it("keeps the photos in place at every text size", async () => {
+      for (const fontScale of [1, 2, 3.1]) {
+        const { scene } = sheet(platform, {}, fontScale);
+        try {
+          scene.show();
+          scene.focus(fieldLabel);
+          const photo = (drawn: Drawn) => {
+            const add = drawn.parts.find((p) => p.props.label === "Add photo");
+            assert.ok(add);
+            return scene.at(add);
+          };
+          const before = photo(scene.type("Seal is"));
+          const after = await type(scene, "Seal leaking");
+          assert.ok(said(after).includes(words.view));
+          assert.equal(
+            Math.round(photo(after).y),
+            Math.round(before.y),
+            `at ${fontScale}×`,
+          );
+        } finally {
+          scene.unmount();
+        }
+      }
+    });
+
+    it("takes the link away with the connection and with other words", async () => {
+      const { scene, similar } = sheet(platform);
+      try {
+        await type(scene, "Seal leaking");
+        similar.online = false;
+        scene.show();
+        const gone = said(await drawn(scene));
+        assert.ok(gone.includes(DELIVERY));
+        assert.ok(!gone.includes(words.view));
+        similar.online = true;
+        scene.show();
+        assert.ok(said(await drawn(scene)).includes(words.view));
+        similar.matches = () => new Promise(() => {});
+        const other = said(await type(scene, "Guard rattles"));
+        assert.ok(other.includes(DELIVERY));
+        assert.ok(!other.includes(words.view));
+      } finally {
+        scene.unmount();
+      }
+    });
+
     it("offline: the list says so, loads again by itself, and the report stays", async () => {
       const { scene, similar } = sheet(platform);
       try {
@@ -233,9 +287,11 @@ it("a report without staff access keeps the help above the field and looks for n
   try {
     scene.show();
     scene.focus(fieldLabel);
-    const shown = said(scene.type("Seal leaking"));
-    assert.ok(shown.indexOf(DELIVERY) < shown.indexOf(fieldLabel));
-    assert.ok(!shown.includes(words.view));
+    const drawn = scene.type("Seal leaking");
+    const at = (text: string) =>
+      drawn.parts.findIndex((p) => p.props.children === text);
+    assert.ok(at(DELIVERY) >= 0 && at(DELIVERY) < at(fieldLabel));
+    assert.ok(!said(drawn).includes(words.view));
   } finally {
     scene.unmount();
   }

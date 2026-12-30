@@ -88,14 +88,12 @@ export function SimilarHelp({
       show: (matches) => setFound(matches.length > 0),
     });
     lookup.current = made;
+    made.online(now.current.access.online);
     made.typed(now.current.description);
     return () => made.stop();
   }, [lookup]);
   useEffect(() => lookup.current?.typed(description), [lookup, description]);
-  // A failed ask took the link away: the connection coming back asks again.
-  useEffect(() => {
-    if (online) lookup.current?.again();
-  }, [lookup, online]);
+  useEffect(() => lookup.current?.online(online), [lookup, online]);
   // Android reads the line's live region; an iPhone has none.
   useEffect(() => {
     if (found && platform === "ios")
@@ -117,7 +115,15 @@ export function SimilarHelp({
       accessibilityLiveRegion="polite"
       style={[styles.line, { minHeight: touchTarget[platform].size }]}
     >
-      {found ? (
+      {/* Both lines are always laid out, so the taller one sets the height. */}
+      <View {...(found ? unseen : null)} style={[styles.one, found && off]}>
+        {children}
+      </View>
+      <View
+        key={found ? "link" : "room"}
+        {...(found ? null : unseen)}
+        style={[styles.one, styles.over, !found && off]}
+      >
         <TextButton
           label={words.view}
           align="start"
@@ -127,9 +133,7 @@ export function SimilarHelp({
             similar.open();
           }}
         />
-      ) : (
-        children
-      )}
+      </View>
       {view ? (
         <SimilarTask
           view={view}
@@ -147,6 +151,14 @@ export function SimilarHelp({
     </View>
   );
 }
+
+/** Laid out to hold its room, and nothing more. */
+const unseen = {
+  accessibilityElementsHidden: true,
+  importantForAccessibility: "no-hide-descendants",
+  pointerEvents: "none",
+} as const;
+const off = { opacity: 0 };
 
 function SimilarTask({
   view,
@@ -295,7 +307,10 @@ function OpenedRequest({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  line: { justifyContent: "center" },
+  line: { flexDirection: "row" },
+  one: { width: "100%", flexShrink: 0, justifyContent: "center" },
+  /** Over the line before it, in the same place. */
+  over: { marginLeft: "-100%" },
   page: {
     gap: spacing.md,
     paddingHorizontal: screenMargin,

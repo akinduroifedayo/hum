@@ -71,6 +71,8 @@ export interface MatchLookup {
   typed(text: string): void;
   /** Asks again for the same words, as on return from an opened match. */
   again(): void;
+  /** The connection went, which clears what was shown, or came back, which asks. */
+  online(is: boolean): void;
   /** The form closed or sent: nothing is shown after this. */
   stop(): void;
 }
@@ -78,8 +80,9 @@ export interface MatchLookup {
 /**
  * Looks for matches as the person types, on web and phones. It asks at once
  * for the first words that could match, so words put in whole don't wait, and
- * then once typing pauses. A refusal (null) or a failed ask clears what was
- * shown, so nothing outlives lost access.
+ * then once typing pauses. What was shown goes as soon as the words change or
+ * the connection does, and with a refusal (null) or a failed ask, so a match
+ * always answers the draft as it is and nothing outlives lost access.
  */
 export function createMatchLookup({
   ask,
@@ -95,6 +98,8 @@ export function createMatchLookup({
   let asked: string | null = null;
   let run = 0;
   let stopped = false;
+  let connected = true;
+  let showing = false;
   let pause: ReturnType<typeof setTimeout> | undefined;
 
   const look = async () => {
@@ -102,12 +107,20 @@ export function createMatchLookup({
     const mine = run;
     asked = words;
     const found = await ask(words).catch(() => null);
-    if (mine === run) show(found ?? []);
+    if (mine !== run) return;
+    showing = found !== null && found.length > 0;
+    show(found ?? []);
+  };
+  const rest = () => {
+    clearTimeout(pause);
+    pause = undefined;
   };
   const drop = () => {
     // An answer already on its way is for words since changed.
     run += 1;
     asked = null;
+    if (showing && !stopped) show([]);
+    showing = false;
   };
 
   return {
@@ -120,12 +133,7 @@ export function createMatchLookup({
       if (stopped || next === words) return;
       drop();
       words = next;
-      if (!words) {
-        clearTimeout(pause);
-        pause = undefined;
-        show([]);
-        return;
-      }
+      if (!words || !connected) return rest();
       if (pause === undefined) void look();
       clearTimeout(pause);
       pause = setTimeout(() => {
@@ -134,11 +142,18 @@ export function createMatchLookup({
       }, waitMs);
     },
     again() {
-      if (!stopped && words) void look();
+      if (!stopped && connected && words) void look();
+    },
+    online(is) {
+      if (stopped || is === connected) return;
+      connected = is;
+      rest();
+      drop();
+      if (is && words) void look();
     },
     stop() {
       stopped = true;
-      clearTimeout(pause);
+      rest();
       drop();
     },
   };

@@ -57,9 +57,9 @@ export function SimilarHelp({
   const [view, setView] = useState<SimilarView<SiteRequest> | null>(null);
   const link = useRef<HTMLButtonElement>(null);
   const lookup = useRef<MatchLookup | null>(null);
-  const now = useRef({ draft, siteId: place.siteId });
-  now.current = { draft, siteId: place.siteId };
   const { online } = place;
+  const now = useRef({ draft, siteId: place.siteId, online });
+  now.current = { draft, siteId: place.siteId, online };
 
   useEffect(() => {
     const made = createMatchLookup({
@@ -75,14 +75,21 @@ export function SimilarHelp({
       },
     });
     lookup.current = made;
+    made.online(now.current.online);
     made.typed(now.current.draft.text);
     return () => made.stop();
   }, [api, token, fieldId]);
   useEffect(() => lookup.current?.typed(draft.text), [draft.text]);
-  // A failed ask took the link away: the connection coming back asks again.
+  useEffect(() => lookup.current?.online(online), [online]);
+  // The link may have gone while the dialog was open: focus then goes to the
+  // field, not to the page.
+  const opened = view !== null;
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (online) lookup.current?.again();
-  }, [online]);
+    if (wasOpen.current && !opened)
+      (link.current ?? document.getElementById(fieldId))?.focus();
+    wasOpen.current = opened;
+  }, [opened, fieldId]);
 
   const [similar] = useState(() =>
     createSimilarRequests<SiteRequest>({
@@ -106,25 +113,34 @@ export function SimilarHelp({
 
   return (
     <div className="req-help">
-      <div aria-live="polite">
-        {found ? (
-          <button
-            ref={link}
-            type="button"
-            className="req-text-link req-similar-link"
-            aria-haspopup="dialog"
-            disabled={disabled}
-            onClick={similar.open}
-          >
-            {words.view}
-          </button>
-        ) : null}
-      </div>
-      {found ? null : (
-        <p id={`${fieldId}-help`} className="req-muted">
+      {/* Both lines are always laid out, so the taller one sets the height. */}
+      <div id={`${fieldId}-help`} className="req-help-line">
+        <p className="req-muted" data-off={found || undefined}>
           {requestsCopy.whatsWrongHint}
         </p>
-      )}
+        <div aria-live="polite">
+          {found ? (
+            <button
+              ref={link}
+              type="button"
+              className="req-text-link req-similar-link"
+              aria-haspopup="dialog"
+              disabled={disabled}
+              onClick={similar.open}
+            >
+              {words.view}
+            </button>
+          ) : (
+            <span
+              className="req-text-link req-similar-link"
+              aria-hidden="true"
+              data-off
+            >
+              {words.view}
+            </span>
+          )}
+        </div>
+      </div>
       {view ? (
         <SimilarDialog
           view={view}
@@ -168,6 +184,11 @@ function SimilarDialog({
   // Each page starts at its title, so focus never falls out of the dialog.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new page moves focus.
   useEffect(() => title.current?.focus(), [page]);
+  // Try again goes as it is pressed, and its focus with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new state may take the focused control away.
+  useEffect(() => {
+    if (!ref.current?.contains(document.activeElement)) title.current?.focus();
+  }, [view.load.kind]);
   // Back in the list, the request just read has focus.
   const opened = useRef<string | null>(null);
   const read = (id: string) => {

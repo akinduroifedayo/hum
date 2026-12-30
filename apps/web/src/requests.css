@@ -327,12 +327,18 @@
 .req-email {
   text-overflow: ellipsis;
 }
-/* A staff report's help line (#1693). The link takes its place at the same
-   height, so nothing under it moves while a person types. */
-.req-help {
+/* A staff report's help line (#1693). The help and the link share one cell as
+   tall as the taller, so nothing under it moves while a person types. */
+.req-help-line {
   display: grid;
   align-items: center;
   min-height: 24px;
+}
+.req-help-line > * {
+  grid-area: 1 / 1;
+}
+.req-help-line [data-off] {
+  visibility: hidden;
 }
 .req-text-link.req-similar-link {
   min-height: 24px;
@@ -347,13 +353,32 @@
   text-decoration-color: currentColor;
 }
 @media (pointer: coarse) {
-  .req-help,
+  .req-help-line,
   .req-text-link.req-similar-link {
     min-height: 44px;
   }
 }
 .req-similar p {
   margin: 0;
+}
+/* A window down to 640px; the shared dialog fills the screen from 767px. */
+@media (min-width: 640px) and (max-width: 767px) {
+  .at-dialog.req-similar {
+    min-width: 0;
+    max-width: calc(100vw - 32px);
+    height: fit-content;
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    border-radius: var(--radius-sheet);
+  }
+  .req-similar .at-dialog-head,
+  .req-similar .at-dialog-body {
+    padding-inline: var(--space-xl);
+  }
+  .req-similar .at-dialog-foot {
+    padding-inline: var(--space-xl);
+    border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
+  }
 }
 .req-similar-rows {
   display: grid;

@@ -119,6 +119,51 @@ describe("matches while a staff member types a request (#1693)", () => {
     assert.deepEqual(look.shown.at(-1), []);
   });
 
+  it("takes a match away as soon as the words change, however slow the next answer", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const look = lookup();
+    look.typed("Seal leaking");
+    look.asked[0]?.answer([leak]);
+    await settle();
+    t.mock.timers.tick(400);
+    look.typed("Guard rattles");
+    assert.deepEqual(look.shown, [[leak], []]);
+    t.mock.timers.tick(5000);
+    assert.deepEqual(look.shown, [[leak], []]);
+    look.asked[1]?.answer([leak]);
+    await settle();
+    assert.deepEqual(look.shown, [[leak], [], [leak]]);
+  });
+
+  it("takes a match away with the connection, drops a late answer and asks once it is back", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const look = lookup();
+    look.online(true);
+    assert.equal(look.asked.length, 0);
+    look.typed("Seal leaking");
+    look.asked[0]?.answer([leak]);
+    await settle();
+    look.again();
+    look.online(false);
+    assert.deepEqual(look.shown, [[leak], []]);
+    look.asked[1]?.answer([leak]);
+    await settle();
+    look.again();
+    look.typed("Seal leaking badly");
+    t.mock.timers.tick(4000);
+    assert.equal(look.asked.length, 2);
+    assert.deepEqual(look.shown, [[leak], []]);
+    look.online(true);
+    look.online(true);
+    assert.deepEqual(
+      look.asked.slice(2).map((a) => a.description),
+      ["Seal leaking badly"],
+    );
+    look.asked[2]?.answer([leak]);
+    await settle();
+    assert.deepEqual(look.shown.at(-1), [leak]);
+  });
+
   it("shows nothing after the form closes or sends", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const look = lookup();
