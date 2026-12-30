@@ -283,6 +283,19 @@ describe("an outside agent's proposals (#572)", () => {
       assert.deepEqual(parseRejectRequest(body), { error: "bad_request" });
   });
 
+  it("takes the decision a reject was made on, and nothing that isn't a version (#1525)", () => {
+    const body = { reason: "Why" };
+    for (const seen_decision of [0, 7])
+      assert.deepEqual(parseRejectRequest({ ...body, seen_decision }), {
+        ...body,
+        seen_decision,
+      });
+    for (const seen_decision of [null, "0", -1, 1.5, {}])
+      assert.deepEqual(parseRejectRequest({ ...body, seen_decision }), {
+        error: "bad_request",
+      });
+  });
+
   it("reads a refusal by the work order's own rules", () => {
     for (const error of ["work_order_lead_twice", "work_order_locked"])
       assert.deepEqual(parseAgentProposalError({ error }), { error });
@@ -365,6 +378,24 @@ describe("a program's comment on a work order (#1473)", () => {
     const read = parseAgentProposalView(sent);
     assert.deepEqual([read.kind, read.rows], [comment.kind, comment.rows]);
     assert.deepEqual(read.comment, comment.comment);
+    assert.ok(!("undo_remaining_ms" in read));
+    for (const ms of [0, 11000]) {
+      const parsed = parseAgentProposalView({ ...sent, undo_remaining_ms: ms });
+      assert.equal(parsed.undo_remaining_ms, ms);
+    }
+    for (const invalid of [-1, 0.1, "500", null])
+      assert.throws(() =>
+        parseAgentProposalView({ ...sent, undo_remaining_ms: invalid }),
+      );
+    // A server from before #1525 sends no decision_version.
+    assert.ok(read.comment && !("decision_version" in read.comment));
+    const versioned = (decision_version: unknown) =>
+      parseAgentProposalView({
+        ...sent,
+        comment: { ...sent.comment, decision_version },
+      }).comment?.decision_version;
+    assert.equal(versioned(0), 0);
+    assert.throws(() => versioned("0"), SessionViewError);
     assert.throws(
       () =>
         parseAgentProposalView({

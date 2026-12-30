@@ -7,6 +7,7 @@ import {
   isCreateProposal,
   type ProposalTarget,
   proposalTarget,
+  rejectNeedsNewLook,
   siteClock,
   type WorkOrdersView,
   whatChanges,
@@ -49,6 +50,7 @@ import {
   refusalOf,
   roleText,
   rowTitle,
+  staleCommentDecision,
   startUndo,
   stillHidden,
   trayRows,
@@ -65,11 +67,15 @@ import { ProgramBadge } from "../people/ProgramBadge.tsx";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed } from "../shell/States.tsx";
-import type { ToastAction } from "../shell/Toast.tsx";
+import type { NotifyStaleProposal, ToastAction } from "../shell/Toast.tsx";
 import type { IconId, Layout } from "../shell-model.ts";
 import { age } from "../triage-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
-import { type BlockKeys, ProposalBlock } from "./ProposalBlock.tsx";
+import {
+  type BlockKeys,
+  type DecideAnswer,
+  ProposalBlock,
+} from "./ProposalBlock.tsx";
 import { RowSecond, SheetHead, SheetTitle } from "./SheetParts.tsx";
 import { UndoToast } from "./UndoToast.tsx";
 import { useProposalUndo } from "./useProposalUndo.ts";
@@ -122,6 +128,9 @@ export function AgentProposalsInbox({
   online,
   segments,
   notify,
+  notifyStale = () => (_saved, text) => {
+    if (text) notify(text);
+  },
   onOpenRecord,
   waiting,
   onCountsChanged,
@@ -136,6 +145,7 @@ export function AgentProposalsInbox({
   online: boolean;
   /** The tray's segmented control, shared with the other segments. */
   segments: ReactNode;
+  notifyStale?: NotifyStaleProposal | undefined;
   notify: (text: string, done?: boolean, action?: ToastAction) => void;
   onOpenRecord: (table: string, id: string) => void;
   /** The tab's count, polled apart from the queue. */
@@ -333,9 +343,11 @@ export function AgentProposalsInbox({
   });
 
   const view = detail?.kind === "loaded" ? detail.detail.proposal : null;
-  const put = (next: AgentProposalView) =>
+  const put = (next: AgentProposalView, expected?: AgentProposalView) =>
     setDetail((was) =>
-      was?.kind === "loaded" && was.id === next.id
+      was?.kind === "loaded" &&
+      was.id === next.id &&
+      (!expected || was.detail.proposal === expected)
         ? { ...was, detail: { ...was.detail, proposal: next } }
         : was,
     );
@@ -397,25 +409,51 @@ export function AgentProposalsInbox({
     shown: AgentProposalView,
     decision:
       | { kind: "confirm"; pick: ProposalPick }
-      | { kind: "reject"; reason: string },
-  ): Promise<boolean> => {
-    if (busy || !online) return false;
+      | { kind: "reject"; reason: string; seen: number | undefined },
+  ): Promise<DecideAnswer> => {
+    if (busy || !online) return "unsaved";
     setBusy(true);
     setUnsaved(null);
+    const finish = notifyStale(shown.id);
     const result =
       decision.kind === "confirm"
         ? await api.confirm(shown.id, confirmBody(shown, decision.pick))
-        : await api.reject(shown.id, decision.reason);
+        : await api.reject(shown.id, decision.reason, decision.seen);
     setBusy(false);
     if (!result.ok) {
-      if (result.error.error === "no_connection" && openId.current === shown.id)
+      const stale = staleCommentDecision(shown, result.error, decision.kind);
+      const visible = openId.current === shown.id;
+      const warning = stale ? lateLine(shown, result.error) : undefined;
+      finish(false, visible ? undefined : warning);
+      if (stale) {
+        if (visible && warning) setUnsaved({ id: shown.id, text: warning });
+        // A newer read may already have overtaken the refusal.
+        if (here.current) {
+          if (openId.current === shown.id) {
+            put(stale, shown);
+            loadDetail(shown.id, true);
+          }
+          reloadQueue();
+          counts.current();
+        }
+      } else if (
+        result.error.error === "no_connection" &&
+        openId.current === shown.id
+      )
         setUnsaved({
           id: shown.id,
           text: copy.offline(siteClock(new Date().toISOString(), timeZone)),
         });
       else refused(shown, result.error, decision.kind);
-      return false;
+      if (
+        decision.kind !== "reject" ||
+        !rejectNeedsNewLook(result.error, decision.seen)
+      )
+        return "unsaved";
+      if (!stale) loadDetail(shown.id, true);
+      return "look";
     }
+    finish(true);
     const made = madeRecord(result.value);
     const text = decisionToast(shown, decision, made ?? undefined);
     leave(shown.id);
@@ -428,14 +466,16 @@ export function AgentProposalsInbox({
     } else if (here.current) undoing.start(startUndo(shown, text, Date.now()));
     else notify(text, true);
     counts.current();
-    return true;
+    return "done";
   };
 
   const undo = async () => {
     const u = undoing.take();
     if (!u || busy) return;
     setBusy(true);
+    const finish = notifyStale(u.id);
     const result = await api.undo(u.id);
+    finish(result.ok);
     setBusy(false);
     if (result.ok) {
       setGone((was) => new Set([...was].filter((id) => id !== u.id)));
@@ -667,8 +707,12 @@ export function AgentProposalsInbox({
           options={options}
           keys={blockKeys}
           onNeedOptions={needOptions}
-          onConfirm={(pick) => decide(view, { kind: "confirm", pick })}
-          onReject={(reason) => decide(view, { kind: "reject", reason })}
+          onConfirm={async (pick) =>
+            (await decide(view, { kind: "confirm", pick })) === "done"
+          }
+          onReject={(reason, seen) =>
+            decide(view, { kind: "reject", reason, seen })
+          }
           onOpenSource={openSource}
           canOpen={(s) => OPENS.has(s.kind)}
         />
