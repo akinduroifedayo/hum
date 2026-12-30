@@ -13,7 +13,13 @@ import {
   workOrderPlanOf,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { actAs, heldList, mayDo } from "./access.ts";
+import {
+  actAs,
+  heldList,
+  mayDo,
+  rolesOnWorkOrder,
+  workOrderVisibleTo,
+} from "./access.ts";
 import {
   type ChecklistError,
   lockOrder,
@@ -94,6 +100,35 @@ export async function stepFollowUpRefusal(
     [stepId],
   );
   return rows[0]?.work ? { error: "checklist_finding_linked" } : null;
+}
+
+/**
+ * The work Hum kept for a step that refused another follow-up, or null when
+ * this person may not read it now. Work still open comes first; once all of
+ * it is cancelled, the latest, so what was recorded on the refused one can
+ * still be filed there.
+ */
+export async function keptWorkOf(
+  tx: ActorTx,
+  personId: string,
+  stepId: string,
+): Promise<string | null> {
+  const { rows } = await tx.client.query<{ id: string; site_id: string }>(
+    `SELECT w.id, w.site_id FROM work_order w JOIN site s ON s.id = w.site_id
+     WHERE w.id = coalesce(hum_checklist_finding_work($2::uuid), (
+         SELECT c.id FROM work_order c
+         WHERE c.deleted_at IS NULL AND c.undone_at IS NULL
+           AND (c.follow_up_step_id = $2::uuid OR c.id IN (
+             SELECT r.linked_work_order_id FROM checklist_finding_response r
+             WHERE r.step_id = $2::uuid))
+         ORDER BY c.created_at DESC, c.id LIMIT 1))
+       AND ${workOrderVisibleTo("$1")}`,
+    [personId, stepId],
+  );
+  const work = rows[0];
+  if (!work) return null;
+  const held = await rolesOnWorkOrder(tx.client, personId, work);
+  return held.guest || mayDo(held, "readSiteRecords") ? work.id : null;
 }
 
 /**

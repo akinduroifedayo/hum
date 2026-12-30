@@ -29,7 +29,12 @@ import {
   wordsByOf,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
-import type { DeviceStore, OutboxState, RefusedChange } from "@hum/sync/device";
+import type {
+  DeviceStore,
+  FollowUpRecovery,
+  OutboxState,
+  RefusedChange,
+} from "@hum/sync/device";
 import {
   type MovementBalanceReview,
   movementBalanceReview,
@@ -40,7 +45,12 @@ import { readingInputOf } from "../work-orders/checklist.ts";
 /** What the Inbox needs of the phone's sync store. */
 export type InboxStore = Pick<
   DeviceStore,
-  "records" | "record" | "confirmedRecords" | "outbox" | "notApplied"
+  | "records"
+  | "record"
+  | "confirmedRecords"
+  | "outbox"
+  | "notApplied"
+  | "recoveries"
 >;
 
 export interface RecordRef {
@@ -82,6 +92,8 @@ export type InboxItem =
       /** A refused triage decision (#168): who decided the request first. */
       decided?: { state: string; by: string | null } | null;
       movementBalance?: MovementBalanceReview;
+      /** What was recorded on a refused follow-up, and where it can go (#1701). */
+      move?: FollowUpMove;
     }
   | {
       kind: "settled_first";
@@ -176,6 +188,91 @@ function recordRef(
             ? record.data.description
             : "",
   };
+}
+
+/** Where entries of a refused follow-up can go, and which go together. */
+export interface FollowUpMove {
+  /** What one press moves, as recorded. */
+  entries: RefusedChange[];
+  /** Jobs that answer the step and this phone holds; a cancelled one only when there is no other. */
+  destinations: (RecordRef & { locked: "closed" | "cancelled" | null })[];
+}
+
+/**
+ * The jobs a refused follow-up's entries can move to: the one Hum named and
+ * any other this phone has pulled for the step, so a person who lost and
+ * regained access, or whose job was cancelled and raised again, still finds
+ * one. Only a job this phone holds shows, so nothing unreadable is named.
+ */
+function destinationsOf(
+  store: InboxStore,
+  recovery: FollowUpRecovery,
+): FollowUpMove["destinations"] {
+  const ids = new Set<string>();
+  if (recovery.accepted_id) ids.add(recovery.accepted_id);
+  for (const { id, data } of store.records("work_order"))
+    if (data.follow_up_step_id === recovery.step_id) ids.add(id);
+  for (const { data } of store.records("checklist_finding_response"))
+    if (
+      data.step_id === recovery.step_id &&
+      typeof data.linked_work_order_id === "string"
+    )
+      ids.add(data.linked_work_order_id);
+  ids.delete(recovery.order_id);
+  const found = [...ids].flatMap((id) => {
+    const record = store.record("work_order", id);
+    const ref = recordRef(store, "work_order", id);
+    if (!record || !ref || record.version === 0 || record.data.deleted_at)
+      return [];
+    const { status, created_at } = record.data;
+    const locked =
+      status === "closed" || status === "cancelled"
+        ? (status as "closed" | "cancelled")
+        : null;
+    return [{ ref: { ...ref, locked }, at: String(created_at ?? "") }];
+  });
+  const live = found.filter(({ ref }) => ref.locked !== "cancelled");
+  return (live.length > 0 ? live : found)
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map(({ ref }) => ref);
+}
+
+/** The entries that can't stand apart: a comment with its photos and edits, a cost with its receipt. */
+function together(
+  entries: readonly RefusedChange[],
+  { change }: RefusedChange,
+): RefusedChange[] {
+  const named = new Set(Object.values(change.fields));
+  return entries.filter(
+    ({ change: other }) =>
+      other.change_id === change.change_id ||
+      named.has(other.record_id) ||
+      Object.values(other.fields).includes(change.record_id),
+  );
+}
+
+function followUpMove(
+  store: InboxStore,
+  recoveries: readonly FollowUpRecovery[],
+  refusal: RefusedChange,
+): FollowUpMove | undefined {
+  const { change } = refusal;
+  for (const recovery of recoveries) {
+    const entries =
+      change.table === "work_order" && change.record_id === recovery.order_id
+        ? change.op === "create"
+          ? recovery.entries
+          : []
+        : recovery.entries.some((e) => e.change.change_id === change.change_id)
+          ? together(recovery.entries, refusal)
+          : [];
+    if (entries.length > 0)
+      return {
+        entries,
+        destinations: destinationsOf(store, recovery),
+      };
+  }
+  return undefined;
 }
 
 function entryOrderId(
@@ -636,12 +733,19 @@ export function inboxOf(
       choice,
     });
   }
+  const recoveries = store.recoveries();
   for (const refusal of store.notApplied()) {
     const { change } = refusal;
+    if (change.site_id !== siteId) continue;
+    const move = followUpMove(store, recoveries, refusal);
+    // A refused comment shows in its thread. One on a refused follow-up has
+    // no page to show on once that is discarded.
+    // Its edits and photos go with it.
     if (
-      change.site_id !== siteId ||
-      change.table === "comment" ||
-      change.table === "comment_version"
+      (change.table === "comment" && !move) ||
+      change.table === "comment_version" ||
+      (change.table === "media" &&
+        move?.entries.some((e) => e.change.table === "comment"))
     )
       continue;
     if (
@@ -674,6 +778,7 @@ export function inboxOf(
       id: change.change_id,
       refusal,
       ...(movementBalance && { movementBalance }),
+      ...(move && { move }),
       record: conflict
         ? recordRef(store, conflict.table_name, conflict.record_id)
         : entryRecord(store, change.table, change.record_id, change.fields),
@@ -708,6 +813,47 @@ export function inboxOf(
     ...late,
     discardOnly: false,
   };
+}
+
+/** The changes Discard drops: a comment's edits and photos go with it. */
+export function discardedWith({
+  refusal: { change },
+  move,
+}: Extract<InboxItem, { kind: "not_applied" }>): string[] {
+  return change.table === "comment" && move
+    ? move.entries.map((e) => e.change.change_id)
+    : [change.change_id];
+}
+
+const LINED = new Set([
+  "work_order_time",
+  "media",
+  "comment",
+  "comment_version",
+  "asset_downtime",
+  "part_movement",
+]);
+
+/** What was recorded, in the Review queue's words, never as ids or digests. */
+export function recordedLines(entries: readonly RefusedChange[]): WasNow[] {
+  return entries.flatMap(({ change: { table, op, fields } }) =>
+    LINED.has(table)
+      ? wasNowOf({
+          table_name: table,
+          op: op === "update" ? op : "create",
+          fields,
+          late_was: null,
+        })
+      : table === "work_order_other_cost"
+        ? [
+            {
+              field: String(fields.description ?? ""),
+              was: null,
+              now: fields.amount ?? null,
+            },
+          ]
+        : [],
+  );
 }
 
 /** What a not applied item offers (DESIGN.md, Work sheet, not applied). */

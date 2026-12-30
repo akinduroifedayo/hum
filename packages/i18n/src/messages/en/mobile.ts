@@ -6380,6 +6380,25 @@ export const mobile = {
   "mobile.route-run.fromPmValue": "Route {code}",
   "mobile.inbox.copy.NOUNS.checkpoint_result": "checkpoint",
   "mobile.inbox.copy.NOUNS.checklist_finding_response": "answer to a finding",
+  "mobile.inbox.copy.NOUNS.work_order_time": "time",
+  "mobile.inbox.copy.NOUNS.media": "photo or recording",
+  "mobile.inbox.copy.NOUNS.comment": "comment",
+  "mobile.inbox.copy.inboxCopy.recordedOnIt": "What you recorded on it",
+  "mobile.inbox.copy.inboxCopy.moveTo": "Move to {code}",
+  "mobile.inbox.copy.inboxCopy.moveHelp":
+    "Hum kept this step’s other follow-up, {name}. This can go there.",
+  "mobile.inbox.copy.inboxCopy.moveHelp.whole":
+    "Hum kept this step’s other follow-up, {name}. What you recorded can go there.",
+  "mobile.inbox.copy.inboxCopy.moveHelp.closed":
+    "Hum kept this step’s other follow-up, {name}. It’s Closed, so a Supervisor or Manager reviews what you move.",
+  "mobile.inbox.copy.inboxCopy.moveHelp.cancelled":
+    "Hum kept this step’s other follow-up, {name}. It’s Cancelled, so a Supervisor or Manager reviews what you move.",
+  "mobile.inbox.copy.inboxCopy.noMove":
+    "This phone doesn’t have this step’s other follow-up. What you recorded stays here.",
+  "mobile.inbox.copy.inboxCopy.discardFollowUpHelp":
+    "Drop this follow-up only. What you recorded on it stays here until you move or discard it.",
+  "mobile.inbox.copy.inboxCopy.discardRecordedHelp":
+    "Drop what you recorded. It can’t be brought back.",
   "mobile.inbox.copy.notAppliedReason.findingDecided":
     "Someone already gave the reason this step needs no action.",
   "mobile.inbox.copy.notAppliedReason.findingNeedsRecheck":

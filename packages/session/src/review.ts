@@ -453,7 +453,10 @@ const TRIAGE_STATES = {
   reject: "rejected",
 } as const;
 
-export function wasNowOf(entry: ReviewDetail): WasNow[] {
+export function wasNowOf(
+  entry: Pick<ReviewDetail, "table_name" | "op" | "fields" | "late_was"> &
+    Partial<ReviewDetail>,
+): WasNow[] {
   const was = entry.late_was;
   if (entry.table_name === "part_bin_count") {
     const observed = entry.fields.counted_quantity ?? entry.fields.quantity;

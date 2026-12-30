@@ -3218,6 +3218,10 @@ export function SignedIn({
                   opened.resend(changeId, fields);
                   onLocalWrite();
                 },
+                move: (changeIds, workOrderId) => {
+                  opened?.moveEntries(changeIds, workOrderId);
+                  onLocalWrite();
+                },
                 partRechargeAssets: assetNodes.filter(
                   ({ state }) => state !== "retired",
                 ),

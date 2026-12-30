@@ -61,6 +61,24 @@ export const inboxCopy = {
   discard: t("mobile.inbox.copy.inboxCopy.discard"),
   discardHelp: t("mobile.inbox.copy.inboxCopy.discardHelp"),
   resend: t("mobile.inbox.copy.inboxCopy.resend"),
+  recordedOnIt: t("mobile.inbox.copy.inboxCopy.recordedOnIt"),
+  moveTo: (code: string) => t("mobile.inbox.copy.inboxCopy.moveTo", { code }),
+  moveHelp: (
+    job: { name: string; locked: "closed" | "cancelled" | null },
+    whole: boolean,
+  ) =>
+    job.locked === "closed"
+      ? t("mobile.inbox.copy.inboxCopy.moveHelp.closed", { name: job.name })
+      : job.locked === "cancelled"
+        ? t("mobile.inbox.copy.inboxCopy.moveHelp.cancelled", {
+            name: job.name,
+          })
+        : whole
+          ? t("mobile.inbox.copy.inboxCopy.moveHelp.whole", { name: job.name })
+          : t("mobile.inbox.copy.inboxCopy.moveHelp", { name: job.name }),
+  noMove: t("mobile.inbox.copy.inboxCopy.noMove"),
+  discardFollowUpHelp: t("mobile.inbox.copy.inboxCopy.discardFollowUpHelp"),
+  discardRecordedHelp: t("mobile.inbox.copy.inboxCopy.discardRecordedHelp"),
   notAppliedFooter: t("mobile.inbox.copy.inboxCopy.notAppliedFooter"),
   kept: t("mobile.inbox.copy.inboxCopy.kept"),
   notApplied: t("mobile.inbox.copy.inboxCopy.notApplied"),
@@ -223,6 +241,9 @@ const NOUNS: Record<string, string> = {
   checkpoint_result: t("mobile.inbox.copy.NOUNS.checkpoint_result"),
   work_order_other_cost: t("mobile.inbox.copy.NOUNS.work_order_other_cost"),
   asset_downtime: t("mobile.inbox.copy.NOUNS.asset_downtime"),
+  work_order_time: t("mobile.inbox.copy.NOUNS.work_order_time"),
+  media: t("mobile.inbox.copy.NOUNS.media"),
+  comment: t("mobile.inbox.copy.NOUNS.comment"),
 };
 
 export const noun = (table: string) =>

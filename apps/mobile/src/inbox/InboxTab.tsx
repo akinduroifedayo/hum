@@ -101,6 +101,7 @@ import {
   correctedChecklistValue,
   type Decision,
   decisionEffect,
+  discardedWith,
   type Inbox,
   type InboxItem,
   type LateItem,
@@ -109,6 +110,7 @@ import {
   mayUndo,
   notAppliedChoices,
   type RecordRef,
+  recordedLines,
   shownAt,
 } from "./model.ts";
 import {
@@ -235,6 +237,8 @@ export interface InboxActions {
   undo: (choice: Choice) => void;
   discard: (changeId: string) => void;
   resend: (changeId: string, fields: Record<string, Json>) => void;
+  /** Sends what was recorded on a refused follow-up to the job the person chose (#1701). */
+  move: (changeIds: string[], workOrderId: string) => void;
   /** Whether a change corrects rejected work, which only the web does (#1523). */
   correctedOnWeb?: (
     change: Pick<Change, "table" | "record_id" | "fields">,
@@ -1982,6 +1986,8 @@ function NotAppliedSheet({
   const { refusal } = item;
   const { change } = refusal;
   const choices = notAppliedChoices(refusal, !discardOnly);
+  const { move } = item;
+  const followUp = change.table === "work_order";
   const movementBalance = !discardOnly ? item.movementBalance : undefined;
   const readingUnavailable =
     Boolean(change.nameplate) && refusal.detail === "nameplate_read_not_found";
@@ -2007,7 +2013,8 @@ function NotAppliedSheet({
   const entered =
     change.table === "sync_conflict" ||
     change.table === "request" ||
-    change.table === "checklist_signoff"
+    change.table === "checklist_signoff" ||
+    (move && !followUp)
       ? []
       : checklistEntry
         ? Object.entries(change.fields).filter(
@@ -2078,6 +2085,19 @@ function NotAppliedSheet({
                     : show(value)
                 }
               />
+            </PanelRow>
+          ))}
+        </Section>
+      ) : null}
+      {move ? (
+        <Section
+          flush
+          title={followUp ? copy.recordedOnIt : copy.whatYouEntered}
+        >
+          {recordedLines(move.entries).map((line, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two photos read the same, and the lines never reorder
+            <PanelRow key={i}>
+              <PlainField label={line.field} value={show(line.now)} />
             </PanelRow>
           ))}
         </Section>
@@ -2211,12 +2231,44 @@ function NotAppliedSheet({
               />
             </Choose>
           ) : null}
-          <Choose help={copy.discardHelp}>
+          {move && !discardOnly
+            ? move.destinations.map((job, i) => (
+                <Choose key={job.id} help={copy.moveHelp(job, followUp)}>
+                  <ItemButton
+                    tone={
+                      i === 0 && !choices.correct && !movementBalance
+                        ? "primary"
+                        : "secondary"
+                    }
+                    label={copy.moveTo(job.code ?? job.name)}
+                    onPress={() => {
+                      actions.move(
+                        move.entries.map((e) => e.change.change_id),
+                        job.id,
+                      );
+                      onDone();
+                    }}
+                  />
+                </Choose>
+              ))
+            : null}
+          {move && move.destinations.length === 0 ? (
+            <Notice color={colors.textPrimary} title={copy.noMove} />
+          ) : null}
+          <Choose
+            help={
+              move
+                ? followUp
+                  ? copy.discardFollowUpHelp
+                  : copy.discardRecordedHelp
+                : copy.discardHelp
+            }
+          >
             <ItemButton
               label={copy.discard}
               tone="danger"
               onPress={() => {
-                actions.discard(change.change_id);
+                for (const id of discardedWith(item)) actions.discard(id);
                 onDiscarded?.();
                 onDone();
               }}

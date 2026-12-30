@@ -121,7 +121,7 @@ import {
   emitWorkOrderCreated,
   readWorkPlan,
 } from "./events.ts";
-import { applyFindingResponse } from "./findings.ts";
+import { applyFindingResponse, keptWorkOf } from "./findings.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 import {
   parseMeterReading,
@@ -3915,7 +3915,15 @@ export function createSyncService({
               replayPayload(change),
               replayPayload(stored.payload),
             ))
-          ? { ...stored.response, replayed: true }
+          ? {
+              ...(await namingKeptWork(
+                tx,
+                who,
+                stored.payload,
+                stored.response,
+              )),
+              replayed: true,
+            }
           : refuse(change, "change_id_taken");
 
       // Who and which device come from the session; only the time made
@@ -3947,8 +3955,27 @@ export function createSyncService({
           storedPayload(change),
         ],
       );
-      return receipt;
+      return namingKeptWork(tx, who, change, receipt);
     });
+  }
+
+  /** The answer to a second follow-up from one finding, naming the work Hum kept (#1701). */
+  async function namingKeptWork(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+    receipt: Receipt,
+  ): Promise<Receipt> {
+    const step = change.fields.follow_up_step_id;
+    if (
+      receipt.outcome !== "refused" ||
+      receipt.detail !== "checklist_finding_linked" ||
+      change.table !== "work_order" ||
+      typeof step !== "string"
+    )
+      return receipt;
+    const kept = await keptWorkOf(tx, who.person_id, step);
+    return kept ? { ...receipt, accepted_id: kept } : receipt;
   }
 
   /** A late receipt that names the review entry and nothing of the record. */
