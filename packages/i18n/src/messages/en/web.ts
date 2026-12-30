@@ -311,6 +311,15 @@ export const web = {
   "web.ask.note":
     "Answers come from this site’s Backlog. Open a job to check it.",
   "web.ask.offline": "Connect to Hum to ask a question.",
+  "web.ask.weekPlaceholder": "Ask about this site",
+  "web.ask.weekNote":
+    "Answers come from this site’s records. Open a record to check it.",
+  "web.ask.weekUnsupported":
+    "Hum can’t answer that from this site’s records. Try a suggested question.",
+  "web.ask.sources": "Records in this answer",
+  "web.ask.critical": "Covers a critical asset",
+  "web.ask.sourceGone":
+    "That record is no longer in this answer, so Hum didn’t open it.",
   "web.ask.records": "Work orders in this answer",
   "web.ask.showAll": "Show all {total}",
   "web.ask.showFewer": "Show fewer",
@@ -697,6 +706,8 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
   "web.ai-copy.aiCopy.useFeature.similar_fixes":
     "Use AI to sum up similar past fixes",
+  "web.ai-copy.aiCopy.useFeature.first_week_suggestions":
+    "Use AI for first week suggestions",
   "web.ai-copy.aiCopy.dataSent": "Data sent to {provider}",
   "web.ai-copy.aiCopy.saveFeature": "Save feature setting",
   "web.ai-copy.aiCopy.proposalNote":
@@ -12114,6 +12125,11 @@ export const web = {
   "web.firstWeek.close.doneToday": "{record}, by {name} today",
   "web.firstWeek.close.open": { one: "Open it", other: "Open the {shown}" },
   "web.firstWeek.close.openAll": "Open work orders",
+  "web.firstWeek.suggestion.chip": "AI suggestion",
+  "web.firstWeek.suggestion.from": "From",
+  "web.firstWeek.suggestion.more": "and {more} more",
+  "web.firstWeek.suggestion.today": "Today, {time}",
+  "web.firstWeek.suggestion.on": "{day}, {time}",
   "web.firstWeek.report.title": "Look at your first report",
   "web.firstWeek.report.none": "There’s something to read once work is closed",
   "web.firstWeek.report.closed": {

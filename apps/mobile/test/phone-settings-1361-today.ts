@@ -247,6 +247,7 @@ Nameplate reading, On
 Import matching, On
 Report drafts, On
 Similar past fixes, On
+First week suggestions, On
 Dallas Plant 02 · seen by Managers and Admins
 `,
   "recordings, dimmed": `
@@ -2823,6 +2824,9 @@ Agents and integrations are added on the web.
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2865,6 +2869,8 @@ Report drafts
 [Report drafts] dimmed
 Similar past fixes
 [Similar past fixes] dimmed
+First week suggestions
+[First week suggestions] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2917,6 +2923,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2970,6 +2979,9 @@ Sends nothing while the provider is unavailable.
 Similar past fixes
 Sends nothing while the provider is unavailable.
 [Similar past fixes] chosen
+First week suggestions
+Sends nothing while the provider is unavailable.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3006,6 +3018,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 `,
@@ -3026,6 +3041,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 `,
   "AI settings, recordings kept until confirmed": `
@@ -3034,6 +3052,9 @@ Dallas Plant 02 · seen by Managers and Admins
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save]
@@ -3044,6 +3065,9 @@ Dallas Plant 02 · seen by Managers and Admins
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3097,6 +3121,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3113,6 +3140,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 > PATCH /api/sites/s-1/ai/features {"feature":"ask_hum","on":false}
@@ -3156,6 +3186,8 @@ Report drafts
 [Report drafts] dimmed
 Similar past fixes
 [Similar past fixes] dimmed
+First week suggestions
+[First week suggestions] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3172,6 +3204,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 > POST /api/sites/s-1/ai/provider {"version":3,"mode":"off"}
@@ -3182,6 +3217,9 @@ Dallas Plant 02 · seen by Managers and Admins
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3200,6 +3238,9 @@ Hum drafts close-out fields in this language. People can speak in any language; 
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3218,6 +3259,9 @@ Hum drafts close-out fields in this language. People can speak in any language; 
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3243,6 +3287,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen dimmed

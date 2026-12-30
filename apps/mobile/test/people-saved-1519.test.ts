@@ -1033,6 +1033,7 @@ function appOwner(
       phonePeople: shelf,
       phoneCompliance: unusedShelf,
       phoneWeekPms: unusedShelf,
+      phoneFirstWeek: { forgetList() {} },
       phoneApprovals: unusedShelf,
       openPhoneStore: () => ({ close() {} }),
       pendingOf: () => 0,

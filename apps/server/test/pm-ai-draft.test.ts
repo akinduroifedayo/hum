@@ -940,6 +940,15 @@ describe("deciding a PM draft (#525)", () => {
         features,
       );
       assert.equal(names(current.features).includes("import_matching"), true);
+      const both = await api(
+        role,
+        "GET",
+        `${path}?features=import_matching,first_week_suggestions`,
+      );
+      assert.deepEqual(names(both.features), [
+        ...names(current.features),
+        "first_week_suggestions",
+      ]);
       assert.deepEqual(
         (await api(role, "GET", `${path}?features=unknown`)).features,
         features,

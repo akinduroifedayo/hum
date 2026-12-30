@@ -102,6 +102,7 @@ type Ask = NonNullable<ReturnType<typeof useAskHum>>;
 
 export interface Page {
   here: AskScope;
+  step?: session.FirstWeekStep | null;
   personId: string;
   siteId: string;
   held: string[];
@@ -258,6 +259,12 @@ export function phone(look: Look = {}, over: Partial<Page> = {}) {
       },
       crowded: page.crowded,
       here: page.here,
+      step: page.step,
+      onOpenSource: ({
+        kind,
+        id,
+      }: session.FirstWeekSuggestion["sources"][number]) =>
+        did.push(`open ${kind} ${id}`),
       note: page.note,
       chartNote: page.chartNote,
       timeZone: "America/Chicago",

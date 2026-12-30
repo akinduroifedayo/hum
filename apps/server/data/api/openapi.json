@@ -43805,7 +43805,7 @@
     "tags": [
      "Site settings and notifications"
     ],
-    "summary": "The site's AI settings. A provider's key is never shown.",
+    "summary": "The site's AI settings. A provider's key is never shown. Show controls only for switches returned in `features`. Older servers may omit `import_matching` or `first_week_suggestions`.",
     "parameters": [
      {
       "name": "siteId",
@@ -43986,7 +43986,7 @@
       "name": "features",
       "in": "query",
       "required": false,
-      "description": "Additional features to include, separated by commas. Request `import_matching` for import matching. Hum ignores unknown names.",
+      "description": "Additional features to include, separated by commas. Request `import_matching` for import matching and `first_week_suggestions` for first week suggestions. Without this parameter Hum returns the original ten features. Hum ignores unknown names.",
       "schema": {
        "type": "string"
       }
@@ -44032,6 +44032,7 @@
                 "type": "string",
                 "enum": [
                  "ask_hum",
+                 "first_week_suggestions",
                  "import_matching",
                  "nameplate_reading",
                  "pm_drafts",
@@ -47987,6 +47988,9 @@
         "type": "boolean"
        },
        "import_matching": {
+        "type": "boolean"
+       },
+       "first_week_suggestions": {
         "type": "boolean"
        }
       },

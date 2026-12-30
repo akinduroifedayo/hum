@@ -41,6 +41,7 @@ import { createConflictsService } from "../src/conflicts.ts";
 import { createDeliveryLogService } from "../src/delivery-log.ts";
 import { createDocumentsService } from "../src/documents.ts";
 import { createFirstWeekService } from "../src/first-week.ts";
+import { createFirstWeekSuggestions } from "../src/first-week-suggestion.ts";
 import { createFlagsService } from "../src/flags.ts";
 import { createFullExports } from "../src/full-exports.ts";
 import { createHomeDefaultsService } from "../src/home-defaults.ts";
@@ -201,6 +202,7 @@ export function services(
   const pmCompliance = createPmComplianceService({ pool, now });
   const reportBuilder = createReportBuilderService({ pool });
   const reportRuns = createReportRuns({ pool, backlog, pmCompliance, now });
+  const firstWeek = createFirstWeekService({ pool });
   return {
     access: pool,
     closeOutDrafts,
@@ -223,7 +225,16 @@ export function services(
       pool,
       ...(now && { now: () => new Date(now()) }),
     }),
-    firstWeek: createFirstWeekService({ pool }),
+    firstWeek,
+    ...(ai
+      ? {
+          firstWeekSuggestions: createFirstWeekSuggestions({
+            pool,
+            firstWeek,
+            gateway: createAiGateway({ pool, ...ai }),
+          }),
+        }
+      : {}),
     imports: createImportsService({
       pool,
       ...(ai && {

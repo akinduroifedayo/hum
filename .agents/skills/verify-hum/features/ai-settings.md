@@ -23,7 +23,9 @@ Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off j
 
 ## Mixed versions
 
-With a server from before import matching, check that Web and phone still show the original features to Admins and Managers. Admins see no import matching switch or disclosure. Save an original feature and reopen settings. With an older client on the new server, check the same list and confirm the save preserves any import matching choice. With both updated, verify import matching returns on both lists.
+Check Web and phone Settings as an Admin and AI features as a Manager. Expect ten features when either side predates import matching. Expect eleven when both support import matching and only one side or neither supports first week suggestions. Expect twelve when both support both additions. Check the acceptance request with no query, with `?features=import_matching`, then with `?features=import_matching,first_week_suggestions`. Unknown names add no rows.
+
+Save an original switch, reopen settings and check the stored choices. A save leaves absent switches absent and preserves choices the client cannot see. Import matching starts off and explains what turning it on would send. With AI ready, first week suggestions starts on and discloses only the step and counts. With an older server the phone list still works without a suggestion.
 
 ## Driving it on a phone
 
