@@ -231,18 +231,25 @@ import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
 import {
   CloseOutAiProposal,
   CloseOutBlock,
+  CloseOutReview,
   CloseOutSheet,
   ConfirmForScreen,
   closeOutViewFor,
   DraftRefusedCard,
   type PhoneCloseOut,
+  type TypedReason,
 } from "./CloseOutSheet";
 import {
+  attemptOf,
   closeOutSourceOf,
   draftDecisionOf,
   standInNeedsFollowUpOmission,
 } from "./close-out-draft-model.ts";
-import { listsPartMovements, type WaitingFor } from "./close-out-model.ts";
+import {
+  closeOutRoleOf,
+  listsPartMovements,
+  type WaitingFor,
+} from "./close-out-model.ts";
 import { type CloseOutRead, useCloseOutRead } from "./close-out-read.ts";
 import {
   checklistCopy,
@@ -875,6 +882,8 @@ type Step =
   | RouteStep
   | { kind: "skipCheckpoint"; id: string; all?: true }
   | { kind: "closeOut" }
+  /** The close-out to read only, opened from the page. */
+  | { kind: "closeOutReview" }
   | { kind: "pmVersion"; pmId: string; number: number }
   | {
       kind: "confirmFor";
@@ -882,6 +891,8 @@ type Step =
       /** The close-out as it was read before this opened over it. */
       reviewed: CloseOut | null;
       draft?: { identity: DraftIdentity; edits: DraftEdits };
+      /** The review is open over the reason. */
+      reviewing?: true;
     };
 
 /**
@@ -1073,6 +1084,10 @@ function WorkOrderPage({
       });
   };
   const [changed, setChanged] = useState(false);
+  /** A stand-in's reason, while a new proposal has them back on the page. */
+  const [keptReason, setKeptReason] = useState<
+    (TypedReason & { for: string }) | null
+  >(null);
   const leaveStep = () => {
     if (step.kind === "page") onClose();
     else if (step.kind === "skipCheckpoint")
@@ -1080,7 +1095,10 @@ function WorkOrderPage({
     else if (step.kind === "checkpoint" && step.all)
       setStep({ kind: "checkpoints" });
     else if (step.kind === "activity" && step.from) setStep(step.from);
-    else setStep({ kind: "page" });
+    else {
+      setKeptReason(null);
+      setStep({ kind: "page" });
+    }
   };
   const leaveForm = useLeaveForm(
     changed,
@@ -1088,7 +1106,10 @@ function WorkOrderPage({
       ? codeOf(order)
       : null,
   );
-  const back = () => leaveForm(leaveStep);
+  const back = () =>
+    step.kind === "confirmFor" && step.reviewing
+      ? endReview(step)
+      : leaveForm(leaveStep);
   useBack(back);
   const similar = useSimilarFixes({
     data,
@@ -1410,6 +1431,77 @@ function WorkOrderPage({
             },
           })
       : undefined;
+  const closeOutRole = closing ? closeOutRoleOf(closing.view) : null;
+  const draftReady = aiDraft?.state === "ready";
+  /** Who they may confirm for as things are now, with Hum's draft or without. */
+  const standIn = draftReady
+    ? draftDecision.kind === "standIn"
+      ? draftDecision.who
+      : null
+    : closing?.view.state.draftOpen === false
+      ? (closeOutRole?.confirmFor ?? null)
+      : null;
+  const cantStandIn = (who: WaitingFor) => {
+    setStep({ kind: "page" });
+    onMessage(closeOutCopy.cantConfirmFor(who.first));
+  };
+  /** What a confirm would say that they haven't read. */
+  const unread = (withDraft = draftReady) =>
+    !read.stands("closeOut")
+      ? ("closeOut" as const)
+      : withDraft && !read.stands("draft")
+        ? ("draft" as const)
+        : null;
+  const openReview = () => {
+    if (closeOutData)
+      read.opened(closeOutData.shown(order.id), closeOutData.draft(order.id));
+  };
+  /** Back to the reason, or to the page where a new proposal is decided. */
+  const endReview = (from: Extract<Step, { kind: "confirmFor" }>) => {
+    if (standIn?.id !== from.who.id) return cantStandIn(from.who);
+    if (
+      draftReady !== (from.draft !== undefined) ||
+      (from.draft &&
+        (aiDraft?.version !== from.draft.identity.version ||
+          aiDraft.source_digest !== from.draft.identity.source_digest))
+    )
+      return setStep({ kind: "page" });
+    const { reviewing: _, ...reason } = from;
+    setStep({ ...reason, reviewed: read.reviewed() });
+  };
+  const reviewToRead =
+    closeOutRole?.edit === false && standIn !== null && unread() !== null;
+  const closeOutReview = (who: WaitingFor | null) =>
+    closeOutData && closing ? (
+      <CloseOutReview
+        order={order}
+        shown={closing.shown}
+        ledger={closeOutData.ledger(order.id)}
+        who={closeOutRole?.edit ? null : who}
+        changed={unread()}
+        proposal={
+          aiDraft && aiActive ? (
+            <CloseOutAiProposal
+              key={attemptOf(aiDraft)}
+              closeOut={closeOutData}
+              order={order}
+              draft={aiDraft}
+              values={closing.shown}
+              read={read}
+              onChanged={readAgain}
+              onDraftChanged={readAgain}
+              source={draftSource}
+              siteName={data.siteName}
+              timeZone={data.timeZone}
+              online={status.connection === "online"}
+              mayDecide={false}
+              mayKeepFollowUp={mayPlan}
+            />
+          ) : null
+        }
+        onBack={back}
+      />
+    ) : null;
   const timersWarning = phoneTimersWarning(
     sheet,
     holdViewer,
@@ -2075,7 +2167,7 @@ function WorkOrderPage({
       order.status !== "closed" &&
       (order.status === "complete" || draftDecision.kind !== "own") ? (
         <CloseOutAiProposal
-          key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
+          key={attemptOf(aiDraft)}
           closeOut={data.closeOut}
           order={order}
           draft={aiDraft}
@@ -2100,6 +2192,16 @@ function WorkOrderPage({
           label={closeOutCopy.ai.review}
           tone="secondary"
           onPress={() => setStep({ kind: "closeOut" })}
+        />
+      ) : null}
+      {reviewToRead ? (
+        <PrimaryButton
+          label={closeOutCopy.ai.review}
+          tone="secondary"
+          onPress={() => {
+            openReview();
+            setStep({ kind: "closeOutReview" });
+          }}
         />
       ) : null}
       {refusal && closeOutData ? (
@@ -2810,7 +2912,8 @@ function WorkOrderPage({
       (step.kind !== "estimate" || costOpen) &&
       (step.kind !== "hold" || canHold) &&
       (step.kind !== "confirmFor" || !!closeOutData) &&
-      (step.kind !== "closeOut" || !!closing) &&
+      ((step.kind !== "closeOut" && step.kind !== "closeOutReview") ||
+        !!closing) &&
       (step.kind !== "pmVersion" || !!pmVersion) &&
       (step.kind !== "checkpoints" || !!routeScreen) &&
       ((step.kind !== "checkpoint" && step.kind !== "skipCheckpoint") ||
@@ -3120,15 +3223,33 @@ function WorkOrderPage({
           onClose={back}
         />
       ) : null}
+      {step.kind === "closeOutReview" ? closeOutReview(standIn) : null}
       {step.kind === "confirmFor" && closeOutData ? (
         <ConfirmForScreen
           who={step.who}
           me={data.personName}
           confirmsDraft={step.draft !== undefined}
+          typed={keptReason?.for === step.who.id ? keptReason : null}
+          changed={unread(draftReady || step.draft !== undefined)}
+          onReview={(typed) => {
+            setKeptReason({ ...typed, for: step.who.id });
+            openReview();
+            setStep({ ...step, reviewing: true });
+          }}
+          review={step.reviewing ? closeOutReview(step.who) : null}
           onChanged={setChanged}
           onSubmit={(reason, note) => {
             const input = { for: step.who.id, reason, note };
             const { draft } = step;
+            if (standIn?.id !== step.who.id) {
+              // The page still has what they typed, if this passes.
+              setKeptReason({ reason, note: note ?? "", for: step.who.id });
+              cantStandIn(step.who);
+              return { ok: false, problem: "nothing_to_confirm" };
+            }
+            // A draft landed behind an ordinary reason: theirs to read first.
+            if (!draft && draftReady)
+              return { ok: false, problem: "draft_changed" };
             const result = draft
               ? aiDraft?.state === "ready" &&
                 aiDraft.version === draft.identity.version &&
@@ -3154,9 +3275,10 @@ function WorkOrderPage({
                   closeOutData.confirmFor(order.id, input, step.reviewed),
                 );
             if (result.ok) {
+              setKeptReason(null);
               setStep({ kind: "page" });
               onMessage(closeOutCopy.confirmedFor(step.who.name));
-            }
+            } else setStep({ ...step });
             return result;
           }}
           onCancel={back}

@@ -1,19 +1,21 @@
 import type { CloseOut, CloseOutDraft, DraftEdits } from "@hum/session";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { PhoneCloseOut } from "./CloseOutSheet.tsx";
+import { attemptOf } from "./close-out-draft-model.ts";
 import type { DraftIdentity } from "./store.ts";
 
 /**
  * What the person has read of a work order's close-out, which is all a
  * confirm speaks for (#1725). Only two things move it on: they open a screen
- * that shows it all (the job, or Close out), or they write to it themselves.
- * A sync drawing over the page, a warning, or pressing again never does.
+ * that shows it all (the job, Close out or its review), or they write to it themselves.
+ * A sync drawing over the page, a warning, or pressing again never does, and
+ * a draft that lands while they are there is as unread as one that changed.
  */
 export interface CloseOutRead {
   reviewed: () => CloseOut | null;
   /** Whether the phone still holds what they read. */
   stands: (part: "closeOut" | "draft") => boolean;
-  /** Close out opened over the job, showing them these. */
+  /** Close out, or its review, opened over the job showing them these. */
   opened: (closeOut: CloseOut | null, draft: CloseOutDraft | null) => void;
   /** Their own write: what it leaves is read, if what was there before was. */
   write: <T>(run: () => T) => T;
@@ -27,8 +29,6 @@ const draftToDecide = (draft: CloseOutDraft | null): DraftIdentity | null =>
     ? { source_digest: draft.source_digest, version: draft.version }
     : null;
 
-const attemptOf = (draft: CloseOutDraft) =>
-  `${draft.id}:${draft.source_digest}:${draft.attempts}`;
 const NO_EDITS: DraftEdits = {};
 
 /**
@@ -43,13 +43,8 @@ export function useCloseOutRead(
   const ready = id === null ? null : draftToDecide(data?.draft(id) ?? null);
   const kept = useRef({ id, closeOut: shown, draft: ready });
   const [typed, setTyped] = useState({ of: "", edits: NO_EDITS });
-  useEffect(() => {
-    if (kept.current.id !== id)
-      kept.current = { id, closeOut: shown, draft: ready };
-    // Hum's first draft replaces nothing they read.
-    else if (kept.current.draft === null && ready !== null)
-      kept.current.draft = ready;
-  });
+  if (kept.current.id !== id)
+    kept.current = { id, closeOut: shown, draft: ready };
   const holds = () =>
     id !== null && data?.unchanged(id, kept.current.closeOut) === true;
   return {

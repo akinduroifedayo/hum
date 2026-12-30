@@ -75,6 +75,7 @@ import { Attachments, type PhoneMedia } from "./Attachments";
 import type { ChecklistOnPhone } from "./checklist.ts";
 import {
   afterSyncLine,
+  attemptOf,
   completeFieldGaps,
   type DraftRecording,
   type DraftSource,
@@ -116,6 +117,7 @@ import {
   type SummaryRow,
   slideReasonOf,
   stepPart,
+  summaryRowsOf,
   timeRowsOf,
   toggleNoParts,
   type WaitingFor,
@@ -835,7 +837,7 @@ export function CloseOutSheet({
               ) : null}
               {aiDraft ? (
                 <CloseOutAiProposal
-                  key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
+                  key={attemptOf(aiDraft)}
                   closeOut={closeOut}
                   order={order}
                   draft={aiDraft}
@@ -1828,6 +1830,9 @@ function PickListScreen({
   );
 }
 
+/** Why the technician can't confirm, as typed so far. */
+export type TypedReason = { reason: ConfirmReason | null; note: string };
+
 /**
  * Confirm in someone's place (Q8, #145-34): why they can't, with Other in
  * words; the person confirming and the reason are recorded. Confirm, never edit.
@@ -1840,6 +1845,10 @@ export function ConfirmForScreen({
   onSubmit,
   onCancel,
   over = "page",
+  typed = null,
+  changed = null,
+  onReview,
+  review = null,
 }: {
   who: WaitingFor;
   me: string;
@@ -1851,11 +1860,21 @@ export function ConfirmForScreen({
   ) => ConfirmResult | DraftCommandResult;
   over?: "page" | "sheet";
   onCancel: () => void;
+  /** What they typed before a new proposal sent them back to the page. */
+  typed?: TypedReason | null;
+  /** What moved on since they read it, which they read again from here. */
+  changed?: "closeOut" | "draft" | null;
+  onReview?: (typed: TypedReason) => void;
+  /** The review, open over this so that what is typed stays. */
+  review?: ReactNode;
 }) {
   const { colors, platform } = useShell();
+  const covered = review !== null && platform !== "ios";
   const divider = useDivider();
-  const [reason, setReason] = useState<ConfirmReason | null>(null);
-  const [note, setNote] = useState("");
+  const [reason, setReason] = useState<ConfirmReason | null>(
+    typed?.reason ?? null,
+  );
+  const [note, setNote] = useState(typed?.note ?? "");
   useFormChanged(reason !== null || note !== "", onChanged);
   const [error, setError] = useState<string | null>(null);
   useBack(onCancel);
@@ -1885,88 +1904,206 @@ export function ConfirmForScreen({
     error === confirmForProblemOf(reason, note, who.first);
   return (
     <Layer over={over} onClose={onCancel}>
-      <KeyboardRoom>
-        <PinnedBarScope
-          bar={
-            <PinnedActionBar style={styles.footer}>
-              <PrimaryButton
-                label={
-                  confirmsDraft
-                    ? words.ai.confirmAllFor(who.first)
-                    : words.confirmForAct(who.first)
-                }
-                onPress={submit}
-              />
-              <TextButton
-                label={words.cancel}
-                tone="neutral"
-                onPress={onCancel}
-              />
-            </PinnedActionBar>
-          }
-        >
-          {(clearance) => (
-            <SheetScrollView
-              obscured={clearance}
-              contentContainerStyle={[
-                styles.content,
-                clearance === null ? null : { paddingBottom: clearance },
-              ]}
-              keyboardShouldPersistTaps="handled"
-            >
-              <View style={styles.header}>
-                <HumText
-                  type="title-page"
-                  text={phoneType[platform].recordTitle}
-                  color={colors.textPrimary}
-                  accessibilityRole="header"
-                >
-                  {words.confirmForTitle(who.name)}
-                </HumText>
+      <View
+        style={styles.fill}
+        accessibilityElementsHidden={review !== null}
+        importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+      >
+        <KeyboardRoom>
+          <PinnedBarScope
+            bar={
+              <PinnedActionBar style={styles.footer}>
+                <PrimaryButton
+                  label={
+                    confirmsDraft
+                      ? words.ai.confirmAllFor(who.first)
+                      : words.confirmForAct(who.first)
+                  }
+                  onPress={submit}
+                />
+                <TextButton
+                  label={words.cancel}
+                  tone="neutral"
+                  onPress={onCancel}
+                />
+              </PinnedActionBar>
+            }
+          >
+            {(clearance) => (
+              <SheetScrollView
+                obscured={clearance}
+                contentContainerStyle={[
+                  styles.content,
+                  clearance === null ? null : { paddingBottom: clearance },
+                ]}
+                keyboardShouldPersistTaps="handled"
+              >
+                <View style={styles.header}>
+                  <HumText
+                    type="title-page"
+                    text={phoneType[platform].recordTitle}
+                    color={colors.textPrimary}
+                    accessibilityRole="header"
+                  >
+                    {words.confirmForTitle(who.name)}
+                  </HumText>
+                  <HumText type="body" color={colors.textSecondary}>
+                    {words.confirmForIntro(who.first)}
+                  </HumText>
+                </View>
+                <View style={styles.section}>
+                  <SectionHead title={words.whyCant(who.first)} trail={null} />
+                  <Box>
+                    {confirmReasons.map((r, i) => {
+                      const choose = () => {
+                        setReason(r);
+                        setError(null);
+                      };
+                      return (
+                        <View key={r} style={i > 0 && divider}>
+                          <ChoiceRow
+                            label={confirmReasonLabels[r]}
+                            chosen={reason === r}
+                            onPress={choose}
+                          />
+                        </View>
+                      );
+                    })}
+                  </Box>
+                </View>
+                <Field
+                  label={reasonLabel}
+                  multiline
+                  value={note}
+                  onChangeText={(next) => {
+                    setNote(next);
+                    setError(null);
+                  }}
+                  accessibilityHint={words.reasonHelp(who.first)}
+                  help={words.reasonHelp(who.first)}
+                  error={aboutNote ? (error ?? undefined) : undefined}
+                />
                 <HumText type="body" color={colors.textSecondary}>
-                  {words.confirmForIntro(who.first)}
+                  {recordedLineOf(me, who.name, reason, note)}
                 </HumText>
-              </View>
-              <View style={styles.section}>
-                <SectionHead title={words.whyCant(who.first)} trail={null} />
-                <Box>
-                  {confirmReasons.map((r, i) => {
-                    const choose = () => {
-                      setReason(r);
+                {(error && !aboutNote) || changed ? (
+                  <FieldError
+                    text={
+                      changed === "closeOut"
+                        ? words.confirmChanged
+                        : changed === "draft"
+                          ? words.ai.refusalChanged
+                          : (error ?? "")
+                    }
+                  />
+                ) : null}
+                {changed && onReview ? (
+                  <PrimaryButton
+                    label={words.ai.review}
+                    tone="secondary"
+                    onPress={() => {
                       setError(null);
-                    };
-                    return (
-                      <View key={r} style={i > 0 && divider}>
-                        <ChoiceRow
-                          label={confirmReasonLabels[r]}
-                          chosen={reason === r}
-                          onPress={choose}
-                        />
-                      </View>
-                    );
-                  })}
-                </Box>
-              </View>
-              <Field
-                label={reasonLabel}
-                multiline
-                value={note}
-                onChangeText={(next) => {
-                  setNote(next);
-                  setError(null);
-                }}
-                accessibilityHint={words.reasonHelp(who.first)}
-                help={words.reasonHelp(who.first)}
-                error={aboutNote ? (error ?? undefined) : undefined}
-              />
-              <HumText type="body" color={colors.textSecondary}>
-                {recordedLineOf(me, who.name, reason, note)}
+                      onReview({ reason, note });
+                    }}
+                  />
+                ) : null}
+              </SheetScrollView>
+            )}
+          </PinnedBarScope>
+        </KeyboardRoom>
+      </View>
+      {review}
+    </Layer>
+  );
+}
+
+/**
+ * The close-out and Hum's proposal to read and nothing else, for someone who
+ * confirms in a technician's place (#1725). It writes nothing: opening it is
+ * the reading, and Back returns to what they were doing.
+ */
+export function CloseOutReview({
+  order,
+  shown,
+  ledger,
+  who,
+  changed,
+  proposal,
+  onBack,
+}: {
+  order: WorkOrderNode;
+  shown: CloseOut | null;
+  ledger: ReturnType<PhoneCloseOut["ledger"]>;
+  /** Null for someone who may edit it themselves, in Close out. */
+  who: WaitingFor | null;
+  /** What moved on since this opened, so reading it takes opening it again. */
+  changed: "closeOut" | "draft" | null;
+  proposal: ReactNode;
+  onBack: () => void;
+}) {
+  const { colors, platform } = useShell();
+  useBack(onBack);
+  const rows = shown ? summaryRowsOf(shown, ledger) : [];
+  return (
+    <Layer over="page" onClose={onBack}>
+      <PinnedBarScope
+        bar={
+          <PinnedActionBar style={styles.footer}>
+            <PrimaryButton
+              label={words.back}
+              tone="secondary"
+              onPress={onBack}
+            />
+          </PinnedActionBar>
+        }
+      >
+        {(clearance) => (
+          <SheetScrollView
+            obscured={clearance}
+            style={styles.fill}
+            contentContainerStyle={[
+              styles.content,
+              clearance === null ? null : { paddingBottom: clearance },
+            ]}
+          >
+            <View style={styles.titleRow}>
+              <HumText
+                type="title-page"
+                text={phoneType[platform].recordTitle}
+                color={colors.textPrimary}
+                accessibilityRole="header"
+              >
+                {words.ai.review}
               </HumText>
-              {error && !aboutNote ? <FieldError text={error} /> : null}
-            </SheetScrollView>
-          )}
-        </PinnedBarScope>
-      </KeyboardRoom>
+              <RecordTag code={codeOf(order)} />
+            </View>
+            {changed ? (
+              <FieldError
+                text={
+                  changed === "closeOut"
+                    ? words.confirmChanged
+                    : words.ai.refusalChanged
+                }
+              />
+            ) : null}
+            {rows.length > 0 ? (
+              <SummaryRows rows={rows} divided={false} />
+            ) : proposal === null ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {words.nothingFilledIn}
+              </HumText>
+            ) : null}
+            {proposal}
+            {who ? (
+              <InfoLine icon="lock">
+                <HumText type="body" color={colors.textSecondary}>
+                  {words.lockNote(who.first)}
+                </HumText>
+              </InfoLine>
+            ) : null}
+          </SheetScrollView>
+        )}
+      </PinnedBarScope>
     </Layer>
   );
 }

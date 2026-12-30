@@ -4171,6 +4171,10 @@ export const mobile = {
     "Recorded as “Confirmed by {me} for {name}{value}” in Activity and the audit trail.",
   "mobile.work-orders.copy.closeOutCopy.confirmForAct": "Confirm for {first}",
   "mobile.work-orders.copy.closeOutCopy.confirmedFor": "Confirmed for {name}.",
+  "mobile.work-orders.copy.closeOutCopy.cantConfirmFor":
+    "You can’t confirm for {first} now. Check the work order.",
+  "mobile.work-orders.copy.closeOutCopy.nothingFilledIn":
+    "Nothing is filled in yet.",
   "mobile.work-orders.copy.closeOutCopy.confirmChanged":
     "The close-out changed since you opened it. Read it again, then confirm.",
   "mobile.work-orders.copy.closeOutCopy.lateTitle":

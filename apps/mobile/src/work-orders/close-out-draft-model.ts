@@ -213,6 +213,10 @@ export function draftWaitingLine(mayDecide: boolean, source: DraftSource) {
   return !mayDecide && source.by ? words.waitingFor(source.by) : null;
 }
 
+/** Another version is another proposal: nothing typed carries over to it. */
+export const attemptOf = (draft: CloseOutDraft) =>
+  `${draft.id}:${draft.source_digest}:${draft.attempts}:${draft.version}`;
+
 /** Q8 may confirm the fields, but keeping a follow-up also needs Planner permission. */
 export function standInNeedsFollowUpOmission(
   proposal: DraftProposal | null,

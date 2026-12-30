@@ -2350,6 +2350,7 @@ const { jobOn } = (await import(`${PHONE}/../test/close-out-race-1725.ts`)) as {
     press: (words: string) => Promise<void>;
     refresh: () => Promise<void>;
     pressOnTop: (words: string) => Promise<void>;
+    type: (label: string, text: string) => Promise<unknown>;
     reopen: () => Promise<void>;
     answer: (words: string) => void;
     asked: () => number;
@@ -2555,6 +2556,47 @@ test("confirming for someone speaks for the close-out read before the reason was
     [s.people.ana, s.people.dana, "wear"],
   );
 });
+
+for (const platform of platforms)
+  test(`a stand-in reads the change from the reason, and Hum records that reason with what they read, ${platform}`, async (t) => {
+    const s = await setUp();
+    t.after(() => s.h.close());
+    const { id, phone, job } = await onScreen(s, {
+      who: "ana",
+      complete: true,
+      platform,
+    });
+    await job.press("Confirm for Dana");
+    await job.press("Other");
+    await job.type("Reason, Required", "Off sick today");
+    await colleague(s, id, wear);
+    await phone.engine.syncUntilDrained();
+    await job.refresh();
+    const before = phone.store.outbox();
+    await job.pressOnTop("Confirm for Dana");
+    await job.pressOnTop("Review close-out");
+    // Another lands while they read.
+    await colleague(s, id, theirs.note);
+    await phone.engine.syncUntilDrained();
+    await job.refresh();
+    await job.pressOnTop("Back");
+    await job.pressOnTop("Confirm for Dana");
+    assert.deepEqual(phone.store.outbox(), before, "nothing is queued");
+    await job.pressOnTop("Review close-out");
+    await job.pressOnTop("Back");
+    await job.pressOnTop("Confirm for Dana");
+    await phone.engine.syncUntilDrained();
+    const saved = await s.row(id);
+    assert.deepEqual(
+      [saved.confirmed_by, saved.confirmed_for, saved.confirm_reason],
+      [s.people.ana, s.people.dana, "other"],
+    );
+    assert.deepEqual(
+      [saved.confirm_note, saved.cause.key, saved.note],
+      ["Off sick today", "wear", theirs.note.note],
+    );
+    assert.deepEqual(waiting(phone.store), []);
+  });
 
 test("what this person saves in the sheet is theirs to confirm, with no second reading", async (t) => {
   const s = await setUp();

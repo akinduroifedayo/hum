@@ -28,6 +28,8 @@ export async function jobOn(
     roles: Role[];
     /** Whose voice note Hum drafted from; this person's unless told. */
     speaker?: string;
+    /** What they may do here; everything unless told. */
+    may?: (action: string) => boolean;
   },
   platform: NativePlatform = "ios",
 ) {
@@ -130,6 +132,7 @@ export async function jobOn(
       personId: who.person.id,
       personName: who.person.name,
       roles: who.roles,
+      ...(who.may ? { may: who.may } : {}),
       timeSheetOf: (order: string, now: string) =>
         store.timeSheetOf(phone.store, order, [], now),
       schedule: {
@@ -154,7 +157,7 @@ export async function jobOn(
       ],
     },
   };
-  let { screen } = await openForm(form, { platform });
+  let { screen, exits } = await openForm(form, { platform });
   const says = () => heard(screen.drawn());
   const find = (words: string) => {
     const line = says().find((said) => said.startsWith(`[${words}`));
@@ -167,14 +170,26 @@ export async function jobOn(
     press: (words: string) => screen.tap(find(words)),
     /** The page draws what the phone holds now. */
     refresh: () => screen.with(props()),
+    type: (label: string, text: string) => screen.type(label, text),
     /** Presses the last one drawn, as when Close out covers the page. */
     pressOnTop: (words: string) => screen.last(find(words)),
+    /** A swipe down on iPhone, Back on Android. */
+    goBack: async () => {
+      const way =
+        platform === "ios"
+          ? "a swipe down or Back in its window"
+          : "Android Back";
+      const leave = exits()[way];
+      if (!leave) throw new Error(`no ${way}`);
+      leave();
+      await screen.with({});
+    },
     /** The person leaves the job, then opens it again from the list. */
     reopen: async () => {
       const before = left;
       await screen.tap(find("Back to Work orders"));
       if (left !== before + 1) throw new Error("the job is still open");
-      ({ screen } = await openForm(form, { platform }));
+      ({ screen, exits } = await openForm(form, { platform }));
     },
     /** The same page draws another job. */
     show: (order: string) => {
