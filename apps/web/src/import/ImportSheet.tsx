@@ -16,6 +16,7 @@ import {
 } from "../import-copy.ts";
 import { errorRows, type Filter, importFileName } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { liftToast } from "../shell/lift-toast.ts";
 import { QuickView } from "../shell/QuickView.tsx";
 import { ImportFilters, OnImport } from "./ImportParts.tsx";
 import type { GridColumn } from "./RecordGrid.tsx";
@@ -150,7 +151,7 @@ export function SheetFoot({
   children?: ReactNode;
 }) {
   return (
-    <footer className="import-foot">
+    <footer ref={liftToast} className="import-foot">
       {counts ? (
         <ImportFilters
           counts={counts}
