@@ -135,6 +135,13 @@ describe("a toast over an approval", () => {
     );
   });
 
+  it("gives the end of an open Ask Hum's answer that room too", () => {
+    assert.match(
+      rule(css, ".shell.is-narrow:has(.apv-foot) .ask-body::after"),
+      /height: var\(--toast-work, 0px\);/,
+    );
+  });
+
   it("stands above the foot, off its buttons", () => {
     assert.match(
       css,

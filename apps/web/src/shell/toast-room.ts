@@ -1,7 +1,7 @@
 /** The least a toast needs (DESIGN.md), and the gap it keeps on each side. */
 const LEAST = 44;
 const GAP = 4;
-/** A row of the page that stays in view between a pinned head and foot. */
+/** A row of what scrolls that stays in view between a pinned head and foot. */
 const ROW = 44;
 
 /**
@@ -12,7 +12,8 @@ const ROW = 44;
  * clear, and the page can scroll its buttons out from under the toast.
  *
  * What opens over the page has its own such place: Ask Hum between its head and
- * its question, a dialog above itself or, on a short window, under its Close.
+ * its question or, on a short window, over the note under that question; a dialog
+ * above itself or, on a short window, under its Close.
  */
 export function toastRoom(sheet: HTMLElement | null) {
   const shell = sheet?.closest<HTMLElement>(".shell");
@@ -39,15 +40,19 @@ export function toastRoom(sheet: HTMLElement | null) {
       if (dialog && top >= LEAST + 2 * GAP)
         return { head: 0, foot: top, end: top, pinned: false };
       const end = dialog ? innerHeight : area.bottom;
-      return {
-        head: edge(dialog ? ".site-form-close" : ".ask-head", "bottom") ?? top,
-        foot:
-          (dialog
-            ? edge(".at-dialog-head", "bottom")
-            : edge(".ask-form", "top")) ?? end,
-        end,
-        pinned: false,
-      };
+      const head =
+        edge(dialog ? ".site-form-close" : ".ask-head", "bottom") ?? top;
+      const foot =
+        (dialog
+          ? edge(".at-dialog-head", "bottom")
+          : edge(".ask-form", "top")) ?? end;
+      const question = edge(".ask-composer", "bottom");
+      if (question && foot - head < LEAST + 2 * GAP + ROW) {
+        const under = Math.min(question, end);
+        const low = under + LEAST + 2 * GAP;
+        return { head: under, foot: low, end: low, pinned: false };
+      }
+      return { head, foot, end, pinned: !!question };
     }
     const foot = part(".apv-foot");
     const dock = part(".apv-ask-dock");
@@ -142,6 +147,7 @@ export function toastRoom(sheet: HTMLElement | null) {
       sheet,
       part(".apv-foot"),
       part("dialog[open]") ?? part(".ask-panel"),
+      part(".ask-form"),
     ])
       if (node) resize.observe(node);
     place();

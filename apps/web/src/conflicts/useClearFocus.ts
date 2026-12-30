@@ -8,7 +8,9 @@ const SCROLLING_MS = 250;
  * words need. This measures both for approvals.css, which stops keyboard focus
  * clear of them. When a late brief, a taller foot or a smaller window would
  * then cover that focus, it comes back into view, unless the person had
- * scrolled away from it. Focus from a pointer never scrolls.
+ * scrolled away from it. Focus from a pointer never scrolls. A short window lets
+ * the head, the foot and Ask Hum's row scroll with the page, so focus on their
+ * buttons comes back too.
  *
  * The browser also scrolls by itself, to hold the page still when what is above
  * changes. That scroll is told before the new sizes are, so one that comes with
@@ -33,16 +35,22 @@ export function useClearFocus(
       nodes.map((node) => `${node.offsetWidth}x${node.offsetHeight}`).join();
     let measured = "";
     let pushed = Number.NEGATIVE_INFINITY;
-    const focused = () => part(".apv-item :focus-visible");
+    const focused = () => part(":focus-visible");
     let inView: HTMLElement | null = null;
+    /** How much of the page this lies over, as seen from what has the focus. */
+    const over = (node: HTMLElement | null, at: HTMLElement) =>
+      node && !node.contains(at) && getComputedStyle(node).position === "sticky"
+        ? node.offsetHeight
+        : 0;
     const look = () => {
       const at = focused();
       const box = at?.getBoundingClientRect();
       const { top, bottom } = main.getBoundingClientRect();
       const clear =
+        at &&
         box &&
-        box.top >= top + (head?.offsetHeight ?? 0) &&
-        box.bottom <= bottom - (foot?.offsetHeight ?? 0);
+        box.top >= top + over(head, at) &&
+        box.bottom <= bottom - over(foot, at);
       inView = clear ? at : null;
     };
     const onFocus = () => {

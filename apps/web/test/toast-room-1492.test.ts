@@ -93,13 +93,19 @@ function page(height: number, parts: Record<string, Box | null>) {
     },
   };
   let focus = () => {};
+  const inPanel = (name: string): Box | null => {
+    const panel = parts[".ask-panel"] as { querySelector?: typeof inPanel };
+    return panel?.querySelector?.(name) ?? null;
+  };
   const shell = {
     style: {
       setProperty: (name: string, value: string) => vars.set(name, value),
       removeProperty: (name: string) => vars.delete(name),
     },
     querySelector: (name: string) =>
-      name === ":scope > .shell-toast-region" ? region : (parts[name] ?? null),
+      name === ":scope > .shell-toast-region"
+        ? region
+        : (parts[name] ?? inPanel(name)),
   };
   const sheet = {
     scrollTop: 0,
@@ -179,13 +185,36 @@ describe("a toast's place on an approval", () => {
     at.parts[".ask-panel"] = front(112, 791, false, {
       ".ask-head": box(113, 182),
       ".ask-form": box(684, 791),
+      ".ask-composer": box(697, 753),
     });
     opened();
-    assert.deepEqual(at.room(), [186, 680]);
+    assert.deepEqual(at.room(), [230, 680]);
+    // The end of the answer scrolls out from under it.
+    at.toast(76);
+    assert.equal(at.vars.get("--toast-work"), "84px");
     assert.ok(watched.includes(at.parts[".ask-panel"]));
     at.parts[".ask-panel"] = null;
     opened();
     assert.deepEqual(at.room(), [160, 678]);
+  });
+
+  // 360 by 225 has 16px of answer, and the note under the question has no control.
+  it("is over the note under the question where the answer has no room", () => {
+    const short = (question: number, foot: number) =>
+      page(225, {
+        ".ask-panel": front(0, 172, false, {
+          ".ask-head": box(1, 56),
+          ".ask-form": box(foot, 177),
+          ".ask-composer": box(foot + 9, question),
+        }),
+      });
+    const at = short(137, 72);
+    assert.deepEqual(at.room(), [141, 185]);
+    // A longer question can make the room, or take it, with the panel as it was.
+    const panel = at.parts[".ask-panel"] as { querySelector(n: string): Box };
+    assert.ok(watched.includes(panel.querySelector(".ask-form")));
+    // What the panel cuts off is no part of the question a person can press.
+    assert.deepEqual(short(195, 64).room(), [176, 220]);
   });
 
   it("is above the Reject dialog, or under its Close on a short window", () => {

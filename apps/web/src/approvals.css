@@ -328,6 +328,11 @@
 .shell.is-narrow .apv-sheet:has(> .apv-foot) > .inbox-work {
   padding-block-end: calc(var(--space-lg) + var(--toast-work, 0px));
 }
+.shell.is-narrow:has(.apv-foot) .ask-body::after {
+  display: block;
+  height: var(--toast-work, 0px);
+  content: "";
+}
 /* A wider page has room for it above the foot, off its buttons. */
 .shell:not(.is-narrow):has(> .shell-toast-region > .shell-toast)
   .apv-sheet:has(> .apv-foot)
