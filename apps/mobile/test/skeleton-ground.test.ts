@@ -172,6 +172,36 @@ const screens: {
     ground: () => ["canvas"],
   },
   {
+    // The brief's bars sit on the page, before there is a panel (#1524).
+    file: "approvals/ApprovalEvidence.tsx",
+    name: "Approval brief",
+    groundAt: "shell/PhoneShell.tsx",
+    proof: shellGround,
+    chain: [
+      [
+        "approvals/ApprovalEvidence.tsx",
+        /if \(brief === "awaited"\)\s*return \(\s*<View\b[^>]*>\s*<SkeletonBars\b/,
+      ],
+      ["approvals/ApprovalScreen.tsx", /<ApprovalBrief\b/],
+      ["shell/PhoneShell.tsx", /<ApprovalScreen\b/],
+    ],
+    ground: () => ["canvas"],
+  },
+  {
+    file: "approvals/ApprovalEvidence.tsx",
+    name: "Similar work on an approval",
+    groundAt: "work-orders/blocks.tsx",
+    proof:
+      /fill = "surface",[\s\S]*backgroundColor: fill === "focus" \? colors\.focusBg : colors\.surface/,
+    chain: [
+      [
+        "approvals/ApprovalEvidence.tsx",
+        /export function ApprovalSimilar[\s\S]*<Panel style=\{styles\.card\}>[\s\S]*<SkeletonBars\b/,
+      ],
+    ],
+    ground: () => ["surface"],
+  },
+  {
     file: "agent-proposals/ProposalsList.tsx",
     name: "Agent proposals",
     groundAt: "shell/PhoneShell.tsx",

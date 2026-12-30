@@ -177,6 +177,7 @@ export function ConflictInboxPage({
   approvals?: {
     api: ApprovalsApi;
     queue: Approvals;
+    siteId: string;
     /** What opened this queue: one item, or the queue itself (`id` null). */
     opening: { id: string | null } | null;
     onOpenOrder: (orderId: string, approvalId: string) => void;
@@ -981,6 +982,7 @@ export function ConflictInboxPage({
         api={approvals.api}
         approvals={approvals.queue}
         personId={personId}
+        siteId={approvals.siteId}
         siteName={siteName}
         timeZone={timeZone}
         layout={layout}

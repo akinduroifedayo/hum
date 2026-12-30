@@ -8,6 +8,8 @@ import {
   type Role,
 } from "@hum/session";
 import type { ApprovalApi } from "./api.ts";
+import { type EvidenceView, evidenceVisit, withoutLabour } from "./evidence.ts";
+import type { LabourSeen } from "./labour.ts";
 
 export type Action =
   | { kind: "approve" }
@@ -18,6 +20,8 @@ export interface ApprovalState {
   scope: ApprovalQueue["scope"];
   id: string | null;
   item: ApprovalItem | null;
+  /** What was read beside `item`, and never without it. */
+  evidence: EvidenceView | null;
   online: boolean;
   checking: boolean;
   pending: Action["kind"] | null;
@@ -33,6 +37,7 @@ const initial: ApprovalState = {
   scope: "me",
   id: null,
   item: null,
+  evidence: null,
   online: false,
   checking: false,
   pending: null,
@@ -67,12 +72,34 @@ export function approvalStore(
     admin = held.some((r) => can(r, "setUpApprovalRules"));
     enabled = held.some((r) => can(r, "decideWorkOrderApproval"));
     // A role change invalidates all server reads. Only this person's own words survive.
-    if (roles !== null) deny();
+    const changed = roles !== null;
     roles = key;
+    if (!changed) return;
+    deny();
+    refreshOrders();
+  }
+  let labour: string | null = null;
+  /**
+   * Clears labour cost when this phone learns it is closed, and only then: Hum
+   * may since have opened it, so a later answer with labour in it stands. The
+   * version tells of a setting that opened and closed again between two syncs.
+   */
+  function setLabour(seen: LabourSeen) {
+    if (!seen) return;
+    const key = `${seen.cost} ${seen.version}`;
+    if (key === labour) return;
+    labour = key;
+    if (seen.cost) return;
+    for (const kept of cache.values())
+      kept.evidence &&= withoutLabour(kept.evidence);
+    visit.closeLabour(state.online);
   }
   let state = initial;
   const listeners = new Set<() => void>();
-  const cache = new Map<string, ApprovalItem>();
+  const cache = new Map<
+    string,
+    { item: ApprovalItem; evidence: EvidenceView | null }
+  >();
   // A read or a write may finish after another item opens, signal drops or the session ends.
   let active = false,
     // The person asked for this item and Hum hasn't answered yet. Later reads
@@ -81,10 +108,40 @@ export function approvalStore(
     queueRead = 0,
     itemRead = 0;
   function set(patch: Partial<ApprovalState>) {
-    state = { ...state, ...patch };
+    // Whatever takes the item away takes its evidence, and what is on its way.
+    if (patch.item === null) visit.leave();
+    state = {
+      ...state,
+      ...patch,
+      ...(patch.item === null && { evidence: null }),
+    };
     for (const listener of listeners) listener();
   }
+  const visit = evidenceVisit({
+    api,
+    denied() {
+      // A background refusal must not discard an answer to a decision already sent.
+      if (!state.pending) return deny();
+      cache.clear();
+      visit.leave();
+      set({ evidence: null });
+    },
+    show(evidence) {
+      if (!state.item) return;
+      const kept = cache.get(state.item.approval_id);
+      if (kept) kept.evidence = evidence;
+      set({ evidence });
+    },
+    told(access) {
+      for (const kept of cache.values())
+        kept.evidence &&=
+          access === "labour"
+            ? withoutLabour(kept.evidence)
+            : { ...kept.evidence, brief: null };
+    },
+  });
   function deny() {
+    asked = false;
     ++queueRead;
     ++itemRead;
     cache.clear();
@@ -118,14 +175,18 @@ export function approvalStore(
     set({
       online,
       ...(!online &&
-        state.item && { item: { ...state.item, history: [], reassign: null } }),
+        state.item && {
+          item: { ...state.item, history: [], reassign: null },
+          evidence: visit.pause(),
+        }),
       checking: online && !!state.item,
       pending: null,
       uncertain: state.uncertain || state.pending !== null,
       failed: state.denied,
     });
   }
-  async function queue(scope = state.scope) {
+  /** `asked` when a person pressed for it, and not a timer or a sync. */
+  async function queue(scope = state.scope, asked = false) {
     if (
       !active ||
       !enabled ||
@@ -136,7 +197,7 @@ export function approvalStore(
       return;
     const read = ++queueRead;
     if (scope !== state.scope) set({ scope, queue: null, failed: false });
-    const result = await api.queue(site, scope);
+    const result = await api.queue(site, scope, !asked);
     if (read !== queueRead) return;
     if (result.kind === "unreachable") {
       if (!state.id) set({ failed: true });
@@ -197,6 +258,7 @@ export function approvalStore(
     });
     if (missing) void load();
   }
+  /** `check` when they asked to check again. An opening is `asked` too. */
   async function load(check = false) {
     const { id, item } = state;
     if (
@@ -240,10 +302,13 @@ export function approvalStore(
         canAnswer(item) !== canAnswer(next));
     if (changed || (next.state !== "waiting" && next.state !== item?.state))
       refreshOrders();
-    if (next.state === "waiting") cache.set(id, { ...next, reassign: null });
+    const evidence = visit.follow(next);
+    if (next.state === "waiting")
+      cache.set(id, { item: { ...next, reassign: null }, evidence });
     else cache.delete(id);
     set({
       item: next,
+      evidence,
       reason: remainingDraft(next.decided),
       denied: false,
       checking: false,
@@ -254,13 +319,15 @@ export function approvalStore(
   }
   function open(id: string | null) {
     if (!active || (!enabled && id)) return;
-    asked = id !== null;
+    asked = state.online && id !== null;
     ++itemRead;
+    const kept = id && !state.online ? cache.get(id) : undefined;
     set({
       id,
       denied: false,
       checking: false,
-      item: id && !state.online ? (cache.get(id) ?? null) : null,
+      item: kept?.item ?? null,
+      ...(kept && { evidence: visit.keep(kept.item, kept.evidence) }),
       reason: "",
       pending: null,
       failed: false,
@@ -281,6 +348,7 @@ export function approvalStore(
     const queue = state.queue;
     const row = queue?.items.find((r) => r.approval_id === item.approval_id);
     set({
+      evidence: visit.decided(decision.decision),
       reason: remainingDraft(decision),
       queue:
         queue && row
@@ -411,6 +479,7 @@ export function approvalStore(
         ++queueRead;
         ++itemRead;
         cache.clear();
+        visit.leave();
         state = initial;
       };
     },
@@ -430,10 +499,12 @@ export function approvalStore(
     },
     refusedCursors,
     setRoles,
+    setLabour,
     connect,
     open,
     load,
     queue,
+    retrySimilar: visit.retry,
     send,
     draft(id: string, reason: string) {
       if (state.id === id && !state.pending) set({ reason });

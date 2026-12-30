@@ -940,6 +940,18 @@ describe("deciding a PM draft (#525)", () => {
         features,
       );
       assert.equal(names(current.features).includes("import_matching"), true);
+      for (const requested of [
+        "approver_brief",
+        "import_matching,approver_brief",
+      ]) {
+        const reply = await api(role, "GET", `${path}?features=${requested}`);
+        assert.deepEqual(
+          names(reply.features).filter(
+            (name) => !names(features).includes(name),
+          ),
+          requested.split(","),
+        );
+      }
       assert.deepEqual(
         (await api(role, "GET", `${path}?features=unknown`)).features,
         features,

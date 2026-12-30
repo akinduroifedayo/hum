@@ -9,6 +9,7 @@ export {
   type ApprovalWorkSeen,
   askedAgainOf,
 } from "./approval-asked-again.ts";
+export * from "./approval-past-work.ts";
 export * from "./approval-rules.ts";
 export * from "./ask.ts";
 export * from "./ask-conversation.ts";

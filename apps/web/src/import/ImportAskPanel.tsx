@@ -15,6 +15,7 @@ import {
   openingPlace,
   type PanelPlace,
 } from "../ask/ask-model.ts";
+import { askRoom } from "../ask/ask-room.ts";
 import "../ask/ask.css";
 import {
   type AnswerLine,
@@ -195,7 +196,7 @@ export function ImportAskPanel({
   if (view === "minimized") {
     const pill = (
       <div className={sheet ? "ask-frame is-docked" : "ask-frame"}>
-        <div className="ask-pill">
+        <div ref={sheet ? null : askRoom} className="ask-pill">
           <button
             ref={restore}
             type="button"

@@ -1,4 +1,5 @@
 import { can, type Role } from "@hum/session";
+import type { DeviceStore } from "@hum/sync/device";
 import {
   useEffect,
   useLayoutEffect,
@@ -14,6 +15,7 @@ import {
 } from "../inbox/upgrade-orders.ts";
 import type { Notifications } from "../inbox/useNotifications.ts";
 import { approvalApi } from "./api.ts";
+import { labourSeen } from "./labour.ts";
 import { approvalStore } from "./store.ts";
 
 export type PhoneApprovals = NonNullable<ReturnType<typeof useApprovals>>;
@@ -25,6 +27,11 @@ export function useApprovals(options: {
   refreshOrders: (() => void) | undefined;
   siteId: string | null;
   held: readonly Role[];
+  /** What this phone synced, read again with each `revision`. */
+  device: Pick<DeviceStore, "confirmedRecords"> | null;
+  revision: number;
+  /** The sites whose every page has come in. */
+  wholeSites: readonly string[];
   online: boolean;
   syncedAt: number | string | null;
 }) {
@@ -34,11 +41,16 @@ export function useApprovals(options: {
     personId,
     siteId,
     held,
+    device,
+    revision,
+    wholeSites,
     online,
     syncedAt,
     refreshOrders,
   } = options;
-  const enabled = held.some((r) => can(r, "decideWorkOrderApproval"));
+  const accessLost = !!options.notifications.accessLost;
+  const enabled =
+    !accessLost && held.some((r) => can(r, "decideWorkOrderApproval"));
   const roles = [...held].sort().join();
   const store = useMemo(
     () =>
@@ -48,7 +60,7 @@ export function useApprovals(options: {
         personId,
         refreshOrders,
       ),
-    [server, token, siteId, personId, refreshOrders],
+    [server, token, siteId, personId, refreshOrders, accessLost],
   );
   const queue = useSyncExternalStore(
     store.subscribe,
@@ -56,6 +68,13 @@ export function useApprovals(options: {
   );
   useLayoutEffect(() => store.activate(), [store]);
   useLayoutEffect(() => store.setRoles(held), [store, held]);
+  const labour = useMemo(() => {
+    void revision;
+    return device && siteId
+      ? labourSeen(device, siteId, { roles: held }, wholeSites.includes(siteId))
+      : null;
+  }, [device, siteId, held, wholeSites, revision]);
+  useLayoutEffect(() => store.setLabour(labour), [store, labour]);
   const connected = !!siteId && enabled && online;
   useLayoutEffect(() => store.connect(connected), [store, connected]);
   useEffect(() => {
@@ -80,7 +99,7 @@ export function useApprovals(options: {
     };
   }, [store, connected, syncedAt, roles]);
   const { refresh, state } = options.notifications;
-  const permitted = !!siteId && enabled && !options.notifications.accessLost;
+  const permitted = !!siteId && enabled;
   const journey = useMemo(() => {
     // A new identity or lost permission ends even a pending site switch.
     void server;

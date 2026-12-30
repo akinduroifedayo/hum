@@ -159,6 +159,15 @@ function setup(admin = false, refresh?: () => void) {
         "Bearer key",
       );
       const path = url.slice("https://plant.invalid".length);
+      if (path.endsWith("/similar-fixes"))
+        return Response.json({
+          currency: "USD",
+          excludes_labour: true,
+          asset_type: null,
+          fixes: [],
+        });
+      if (path.endsWith("/brief"))
+        return Response.json({ ai_on: false, ready: false, brief: null });
       calls.push({
         path,
         body: init.body ? JSON.parse(String(init.body)) : null,
@@ -376,7 +385,7 @@ function screen(
   const draw = stage("approvals/ApprovalScreen.tsx", "ApprovalScreen", {
     platform,
     fontScale: 2,
-    more: files,
+    more: [...files, "approvals/ApprovalEvidence.tsx"],
     extra: {
       ...stands,
       ...approvalWords,

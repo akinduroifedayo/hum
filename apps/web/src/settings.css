@@ -24,7 +24,6 @@
 .settings-page .form-panel > p.ai-row-detail {
   max-width: 68ch;
   margin: 0 0 var(--space-lg);
-  line-height: 18px;
 }
 .shell.is-narrow .settings-page,
 .shell.is-narrow .settings-foot-row {
@@ -49,11 +48,13 @@
 .settings-page .ai-row-text > p {
   margin: 0;
 }
+/* Keep the usual 14/20 and 12/18 proportions at larger minimum font sizes. */
 .settings-page .ai-row-label {
-  line-height: 20px;
+  line-height: calc(20 / 14);
 }
-.settings-page .ai-row-detail {
-  line-height: 18px;
+.settings-page .ai-row-detail,
+.settings-page .form-panel > p.ai-row-detail {
+  line-height: 1.5;
 }
 /* As tall as the name's line: a taller control stands out of it both ways. */
 .settings-page .ai-row > .ai-lane {

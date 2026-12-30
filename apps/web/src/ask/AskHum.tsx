@@ -42,6 +42,7 @@ import {
   sameScope,
   switchScopeText,
 } from "./ask-model.ts";
+import { askRoom } from "./ask-room.ts";
 import type { AskHum } from "./useAskHum.ts";
 
 const FIRST_RECORDS = 4;
@@ -384,13 +385,13 @@ function Minimized({
   );
   if (state.kind === "closed")
     return (
-      <div className="ask-pill">
+      <div ref={askRoom} className="ask-pill">
         <p role="status">{state.ended ? askCopy.ended[state.ended] : null}</p>
         {close}
       </div>
     );
   return (
-    <div className="ask-pill">
+    <div ref={askRoom} className="ask-pill">
       <button
         ref={restore}
         type="button"
