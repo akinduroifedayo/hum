@@ -736,8 +736,12 @@ export function SignedIn({
       : sheetGroups(previewed).flatMap((g) =>
           g.rows.flatMap((r) => (r.kind === "screen" ? [r.id] : [])),
         );
-  const lostScreen = screen !== null && screenLost(screen, session, previewed);
-  useEffect(() => {
+  const lostScreen =
+    screen !== null &&
+    screenLost(screen, session, previewed, pausedRule?.siteId);
+  // Before the shell's effects: a tapped push that switches site opens its own
+  // screen there, and this must not close that one.
+  useLayoutEffect(() => {
     if (lostScreen) setScreen(null);
   }, [lostScreen]);
   // The open site went away with a role change: keep the site it fell back to,

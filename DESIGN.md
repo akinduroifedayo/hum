@@ -6252,7 +6252,7 @@ Nothing else is in the list. What a rule never does isn’t shown greyed out. Ab
 
 **Removing** asks first: `Remove “Line 3 breakdowns”?`, `It stops now. What it already did stays on the records.` The buttons are `Keep it` and a red `Remove rule`. Building, changing, ordering, pausing, resuming and removing are in the audit trail.
 
-**Told.** When a rule passes 100 runs in an hour, its author and the site’s Admins get `Hum paused “Hot bearing on Line 3”. It ran more than 100 times in an hour.` When its author can no longer build rules here, the Admins get `Hum paused “Line 3 breakdowns”. Lena Okafor can’t build rules here any more.` Both open the rule, on web and phones. On a phone, Back then returns to `Inbox`. A rule that was removed, or that Hum can’t read, opens the list with a line on top that says so.
+**Told.** When a rule passes 100 runs in an hour, its author and the site’s Admins get `Hum paused “Hot bearing on Line 3”. It ran more than 100 times in an hour.` When its author can no longer build rules here, the Admins get `Hum paused “Line 3 breakdowns”. Lena Okafor can’t build rules here any more.` Both open the rule, on web and phones. On a phone, Back then returns to `Inbox`. A phone stays on `Inbox` when the person has lost the rule’s site, and losing it while the rule is open closes the rule to `Inbox`. A rule that was removed, or that Hum can’t read, opens the list with a line on top that says so.
 
 | State | What shows |
 |---|---|

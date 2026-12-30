@@ -150,5 +150,8 @@ describe("tapPlan", () => {
       code: null,
       name: "",
     });
+    // Hum would look for it at the open site, where it isn't.
+    for (const siteId of ["0f0e0d0c-0000-4000-8000-000000000000", null])
+      assert.deepEqual(tapPlan({ ...pause, siteId }, place()), inboxTop);
   });
 });
