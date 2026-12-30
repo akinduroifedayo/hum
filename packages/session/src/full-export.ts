@@ -92,8 +92,11 @@ export interface RestoredList {
     webhooks: number;
     automations: number;
   };
-  /** The sites `remaining.mail` and `remaining.ai` count, by site code. */
-  sites: { mail: string[]; ai: string[] };
+  /**
+   * The sites `remaining.mail` and `remaining.ai` count, and those with a
+   * webhook left, by site code.
+   */
+  sites: { mail: string[]; ai: string[]; webhooks: string[] };
 }
 
 /**

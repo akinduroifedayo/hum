@@ -753,6 +753,7 @@ export function Dock({
     ];
     const ownTitles: Record<OwnTitlePage, string> = {
       "delivery-log": t("web.deliveryLog.title"),
+      "webhook-log": t("web.webhookLog.title"),
       notifications: notificationsCopy.title,
       "notification-settings": notificationsCopy.title,
       request: t("web.requestView.request"),

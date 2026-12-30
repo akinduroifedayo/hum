@@ -81,9 +81,9 @@ const documented = new Map(
   ),
 );
 
-/** The events a key may know of: approvals are people's to read (#1481, #1488). */
-const KEY_EVENTS = Object.keys(NOTIFICATION_EVENTS).filter(
-  (name) => !name.startsWith("approval_"),
+/** The events a webhook can pick: all but the upgrade's summary (#1490). */
+const WEBHOOK_EVENTS = Object.keys(NOTIFICATION_EVENTS).filter(
+  (name) => name !== "approval_upgrade_summary",
 );
 
 describe("the API docs every Hum serves (#1468)", () => {
@@ -135,14 +135,14 @@ describe("the API docs every Hum serves (#1468)", () => {
       "get-api-sites-siteid-work-orders",
       "post-api-sites-siteid-locations",
       "tool-propose_triage",
-      ...KEY_EVENTS.map((name) => `event-${name}`),
+      ...WEBHOOK_EVENTS.map((name) => `event-${name}`),
     ])
       assert.ok(page.includes(`id="${id}"`), id);
   });
 
-  it("list every event, tool and error code, and promise no webhook yet", async () => {
+  it("list every event, tool and error code, and promise no webhook format yet", async () => {
     const names = (list: { name: string }[]) => list.map((item) => item.name);
-    assert.deepEqual(names(reference["x-hum-events"]), KEY_EVENTS);
+    assert.deepEqual(names(reference["x-hum-events"]), WEBHOOK_EVENTS);
     assert.deepEqual(names(reference["x-hum-mcp-tools"]), MCP_TOOL_NAMES);
     assert.deepEqual(
       reference["x-hum-errors"].map((e) => e.code),
@@ -151,7 +151,7 @@ describe("the API docs every Hum serves (#1468)", () => {
     assert.equal(reference["x-hum-changelog"].at(-1)?.title, "Version 1");
     const page = await (await get("/api/docs")).text();
     assert.match(page, /without 90 days' notice/);
-    assert.match(page, /This version of Hum sends no webhooks/);
+    assert.match(page, /The format of a delivery isn’t described yet/);
   });
 });
 

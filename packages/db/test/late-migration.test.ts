@@ -16,9 +16,22 @@ const PM_IMPORTS = [
   "0214_import_meters_and_pms.sql",
   "0225_imported_pm_replacements.sql",
 ] as const;
+
+// The webhooks landed after every file above them on main (#1490, #1499), and
+// replace functions 0182 makes, so an install without that lacks these too.
+const WEBHOOKS = "0183_webhooks.sql";
+const WEBHOOK_DELIVERY = "0194_webhook_delivery.sql";
+const WEBHOOK_ADMIN = "0196_webhook_admin.sql";
+const WEBHOOK_RESTORE = "0206_webhook_restore.sql";
 const LATE = [
   ["0163_full_export.sql"],
-  ["0182_import_person.sql"],
+  [
+    "0182_import_person.sql",
+    WEBHOOKS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
+    WEBHOOK_RESTORE,
+  ],
   PM_IMPORTS,
 ] as const;
 
@@ -121,14 +134,24 @@ const ORDERS_BATCH = "0228_import_work_orders.sql";
 // Replaces a function of ORDERS_UNDO's.
 const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 const ORDERS = {
+  "main before webhooks": [
+    WEBHOOKS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
+    WEBHOOK_RESTORE,
+  ],
   "main before the first week list": [FIRST_WEEK, FIRST_WEEK_CHECKS],
   "a Hum with the first week list as first published": [FIRST_WEEK_CHECKS],
   "main before the restore": [COMPLETION, UPLOAD, JOBS, LIST, RUNNER],
   "the restore from before approvals and imported people": [
     APPROVALS,
     PEOPLE,
+    WEBHOOKS,
     DECISIONS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
     ANSWERS,
+    WEBHOOK_RESTORE,
     REQUESTS,
     PEOPLE_BATCH,
     ORDERS_UNDO,
@@ -140,9 +163,13 @@ const ORDERS = {
     SOURCES,
     APPROVALS,
     PEOPLE,
+    WEBHOOKS,
     DECISIONS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
     ANSWERS,
     LIST,
+    WEBHOOK_RESTORE,
     REQUESTS,
     "0212_import_parts.sql",
     PEOPLE_BATCH,
@@ -160,9 +187,13 @@ const ORDERS = {
     ...FROM_KEYS,
     APPROVALS,
     PEOPLE,
+    WEBHOOKS,
     DECISIONS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
     ANSWERS,
     JOBS,
+    WEBHOOK_RESTORE,
     STATUS,
     REQUESTS,
     RUNNER,
@@ -186,12 +217,16 @@ const ORDERS = {
     COMPLETION,
     UPLOAD,
     PEOPLE,
+    WEBHOOKS,
     "0185_sync_era.sql",
     DECISIONS,
+    WEBHOOK_DELIVERY,
     "0195_checks_survive_restore.sql",
+    WEBHOOK_ADMIN,
     ANSWERS,
     JOBS,
     LIST,
+    WEBHOOK_RESTORE,
     STATUS,
     REQUESTS,
     RUNNER,

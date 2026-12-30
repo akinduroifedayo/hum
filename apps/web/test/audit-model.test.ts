@@ -27,6 +27,7 @@ import {
   savedFrom,
   searchTerm,
   serverFilter,
+  showAuditFieldName,
   shownTime,
   showsEmails,
   type TrailState,
@@ -364,6 +365,34 @@ describe("saved copy", () => {
 });
 
 describe("entry words", () => {
+  it("names the signing secret when the site audit repeats Added", () => {
+    const added = entry("secret", {
+      table: "site",
+      kind: "Settings",
+      action: "Added",
+      fields: [{ name: "Signing secret", before: null, after: "Added" }],
+    });
+    assert.equal(showAuditFieldName(added), true);
+    assert.equal(
+      showAuditFieldName({ ...added, restored: true, fields: [] }),
+      true,
+    );
+    for (const [name, action, after] of [
+      ["Signing secret", "Removed", "Removed"],
+      ["Signing secret", "Edited", "Works until 10:00"],
+      ["Name", "Added", "Added"],
+    ] as const) {
+      assert.equal(
+        showAuditFieldName({
+          ...added,
+          action,
+          fields: [{ name, before: null, after }],
+        }),
+        false,
+      );
+    }
+  });
+
   it("keeps mixed activity in reading order across site midnight", () => {
     const lines = [
       { kind: "comment", time: "2026-12-02T06:02:00Z" },

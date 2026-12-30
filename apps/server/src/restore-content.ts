@@ -16,6 +16,11 @@ interface Column {
 type Checked = Extract<RestoreCheck, { ok: true }>;
 // i18n-ignore: SQL hash expression
 const randomHash = "encode(sha256(uuid_send(gen_random_uuid())), 'hex')";
+// Marks webhook history as another install's, so the log never offers it again.
+const NO_EPOCH = "'00000000-0000-0000-0000-000000000000'::uuid";
+const queued = (then: string, kept: string) =>
+  // i18n-ignore: SQL condition
+  `CASE WHEN r.state IN ('waiting','retry') THEN ${then} ELSE ${kept} END`;
 // Values that cannot wait until after INSERT because of CHECK or NOT NULL.
 export const replacements: Record<string, Record<string, string>> = {
   login: {
@@ -58,6 +63,21 @@ export const replacements: Record<string, Record<string, string>> = {
       ),
     ),
   },
+  // No package holds an address, and one without it must be off.
+  webhook: {
+    off_reason:
+      "CASE WHEN r.deleted_at IS NULL THEN 'restore' ELSE r.off_reason END",
+    off_since: "CASE WHEN r.deleted_at IS NULL THEN now() ELSE r.off_since END",
+  },
+  webhook_delivery: {
+    // i18n-ignore: SQL codes
+    state: queued("'skipped'", "r.state"),
+    // i18n-ignore: SQL codes
+    skipped: queued("'off'", "r.skipped"),
+    // i18n-ignore: SQL codes
+    stopped_by: queued("'restore'", "r.stopped_by"),
+    test_epoch: `CASE WHEN r.event_id IS NULL THEN ${NO_EPOCH} END`,
+  },
 };
 
 async function plans(c: PoolClient, check: Checked) {
@@ -83,6 +103,9 @@ async function plans(c: PoolClient, check: Checked) {
       const excluded = new Set([
         ...Object.keys(rule.withheld ?? {}),
         ...Object.keys(rule.inFiles ?? {}),
+        ...cols
+          .map((col) => col.name)
+          .filter((name) => rule.history && !rule.history.includes(name)),
       ]);
       const expected = cols.filter((col) => !excluded.has(col.name));
       const generated = cols.filter((col) => col.generated);
@@ -303,5 +326,11 @@ export async function loadContent(
   await flush();
   insist([...tables.values()].every((p) => p.remaining === 0));
   await writer.finish();
+  // A delivery names its event through a table no package holds. Nobody is
+  // subscribed to these, so nothing is queued for them.
+  if (tables.has("webhook_delivery"))
+    await c.query(`INSERT INTO webhook_event(event_id,epoch,subscribed,switched_off,captured_at)
+      SELECT event_id,${NO_EPOCH},'{}','{}',min(created_at) FROM webhook_delivery
+      WHERE event_id IS NOT NULL GROUP BY event_id`);
   return records;
 }

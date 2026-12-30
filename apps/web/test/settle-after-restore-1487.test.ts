@@ -842,7 +842,7 @@ describe("an export being started when the list arrives", () => {
     records: 1,
     files: 0,
     remaining: { agents: 1 },
-    sites: { mail: [], ai: [] },
+    sites: { mail: [], ai: [], webhooks: [] },
   };
   const at = (start: string, restored: Props) => ({
     exports: {
