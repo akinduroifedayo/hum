@@ -127,7 +127,6 @@ export function MachineFeedsPage({
     desk.start();
     return desk.stop;
   }, [desk]);
-  useEffect(keepToastClear, []);
   useEffect(() => {
     if (online && desk.get().load === "failed") void desk.load();
   }, [online, desk]);
@@ -368,39 +367,41 @@ export function MachineFeedsPage({
         </div>
       </main>
 
-      {over?.kind === "add" ? (
-        <FeedDialog
-          desk={desk}
-          loadSenders={api.senders}
-          busy={busy}
-          online={online}
-          onDirty={onDirty}
-          onClose={close}
-          onSaved={(message, feedId) => {
-            saved(message);
-            show(feedId);
-          }}
-        />
-      ) : null}
-      {over && feed ? (
-        <FeedOver
-          over={over}
-          feed={feed}
-          site={site}
-          desk={desk}
-          api={api}
-          quiet={quiet}
-          busy={busy}
-          online={online}
-          onDirty={onDirty}
-          onClose={close}
-          onSaved={saved}
-          onRemoved={(name) => {
-            saved(t("web.machineFeeds.said.removed", { name }));
-            show(null);
-          }}
-        />
-      ) : null}
+      <div ref={keepToastClear} className="mf-over">
+        {over?.kind === "add" ? (
+          <FeedDialog
+            desk={desk}
+            loadSenders={api.senders}
+            busy={busy}
+            online={online}
+            onDirty={onDirty}
+            onClose={close}
+            onSaved={(message, feedId) => {
+              saved(message);
+              show(feedId);
+            }}
+          />
+        ) : null}
+        {over && feed ? (
+          <FeedOver
+            over={over}
+            feed={feed}
+            site={site}
+            desk={desk}
+            api={api}
+            quiet={quiet}
+            busy={busy}
+            online={online}
+            onDirty={onDirty}
+            onClose={close}
+            onSaved={saved}
+            onRemoved={(name) => {
+              saved(t("web.machineFeeds.said.removed", { name }));
+              show(null);
+            }}
+          />
+        ) : null}
+      </div>
     </>
   );
 }

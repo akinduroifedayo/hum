@@ -232,16 +232,15 @@ small.mf-meaning,
   display: grid;
   gap: var(--space-sm);
 }
-/* A toast stays off a dialog's buttons and its Close (toast-clear.ts). A longer
-   message scrolls inside it. */
-.shell dialog[data-toast-clear] > .shell-toast-region {
-  bottom: var(--toast-low);
-  max-height: var(--toast-most);
+.mf-over {
+  display: contents;
 }
-.shell dialog[data-toast-clear] > .shell-toast-region > .shell-toast {
+/* A toast can have less room than its words over a dialog here (toast-clear.ts).
+   Then they scroll, and Dismiss stays. */
+.mf-over .shell-toast {
   overflow-y: auto;
 }
-.shell dialog[data-toast-clear] .shell-toast-dismiss {
+.mf-over .shell-toast-dismiss {
   position: sticky;
   top: 0;
 }

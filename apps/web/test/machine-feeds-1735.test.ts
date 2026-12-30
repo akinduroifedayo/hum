@@ -447,8 +447,28 @@ describe("a toast over a dialog on this page", () => {
   it("goes above a dialog with room over it", () => {
     assert.deepEqual(
       toastPlace({ window: 844, top: 565, head: 663, foot: 723, toast: 60 }),
-      { low: 844 - 565 + 8, most: 549 },
+      { low: 844 - 565 + 8, most: 549, onHead: false },
     );
+  });
+
+  it("lies on the head when neither has room, and never on the buttons", () => {
+    // A dialog with no body: its head ends where its buttons start.
+    for (const [window, top, head, foot] of [
+      [200, 32, 132, 132],
+      [240, 35, 135, 135],
+      [300, 40, 260, 285],
+    ] as const) {
+      const { low, most, onHead } = toastPlace({
+        window,
+        top,
+        head,
+        foot,
+        toast: 124,
+      });
+      assert.ok(onHead);
+      assert.ok(window - low <= foot);
+      assert.ok(window - low - most >= top);
+    }
   });
 
   it("else lies between its head and its buttons, and never covers either", () => {

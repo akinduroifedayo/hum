@@ -3,8 +3,11 @@ const LEAST = 44;
 const GAP = 8;
 
 /**
- * Where a toast goes that would lie on a dialog: above the dialog when there is
- * room, else over what scrolls, between the dialog's head and its buttons.
+ * Where a toast goes that would lie on a dialog: above the dialog, else over
+ * what scrolls between its head and its buttons. It goes where it fits whole,
+ * else where the least fits and its words scroll. A dialog in a short window can
+ * have neither. Then the toast lies on the head, beside its Close.
+ *
  * Every number is down the window. `low` is from the window's end.
  */
 export function toastPlace({
@@ -21,72 +24,94 @@ export function toastPlace({
   foot: number;
   /** The toast's own height. */
   toast: number;
-}): { low: number; most: number } {
-  return top >= toast + 2 * GAP
-    ? { low: window - top + GAP, most: top - 2 * GAP }
-    : {
-        low: window - foot + GAP,
-        most: Math.max(LEAST, foot - head - 2 * GAP),
-      };
+}): { low: number; most: number; onHead: boolean } {
+  const spots = [
+    { from: 0, to: top },
+    { from: head, to: foot },
+  ];
+  const fits = (height: number) =>
+    spots.find(({ from, to }) => to - from >= height + 2 * GAP);
+  const clear = fits(toast) ?? fits(LEAST);
+  const { from, to } = clear ?? { from: top, to: Math.min(head, window) };
+  return {
+    low: window - to + GAP,
+    most: to - from - 2 * GAP,
+    onHead: clear === undefined,
+  };
 }
 
-/** Keeps a toast off the buttons of this page's dialogs, for machine-feeds.css. */
-export function keepToastClear(): () => void {
-  let dialog: HTMLElement | undefined;
+/**
+ * Ref for what holds this page's dialogs. Keeps a toast that shows in one off
+ * its Close and its buttons. The place is on the toast's own region, so a dialog
+ * is never changed.
+ */
+export function keepToastClear(over: HTMLElement | null) {
+  if (!over) return;
+  let placed: HTMLElement | undefined;
+  const clear = () => {
+    placed?.removeAttribute("style");
+    placed = undefined;
+  };
   const place = () => {
-    // i18n-ignore: a CSS selector
-    const open = document.querySelectorAll<HTMLElement>(
-      ":is(.at-dialog, .wk-sheet):modal",
-    );
-    const now = [...open].at(-1);
-    if (now !== dialog) {
-      if (dialog) resize.unobserve(dialog);
-      dialog = now;
-      if (dialog) resize.observe(dialog);
-    }
-    const region = dialog?.querySelector<HTMLElement>(
-      ":scope > .shell-toast-region",
-    );
-    if (!dialog || !region) return;
-    delete dialog.dataset.toastClear;
-    if (!region.firstElementChild) return;
+    clear();
+    // The last, when a dialog opens over another.
+    const region = [
+      ...over.querySelectorAll<HTMLElement>(
+        "dialog:modal > .shell-toast-region:not(:empty)",
+      ),
+    ].at(-1);
+    const dialog = region?.closest("dialog");
+    if (!region || !dialog) return;
     const rest = region.getBoundingClientRect();
     // It may still be sliding in, so its own offsets say where it will be.
-    const top = dialog.offsetTop;
-    const end = top + dialog.offsetHeight;
-    const left = dialog.offsetLeft;
+    const { offsetTop: top, offsetLeft: left, scrollTop } = dialog;
     if (
       rest.bottom <= top ||
-      rest.top >= end ||
+      rest.top >= top + dialog.offsetHeight ||
       rest.right <= left ||
       rest.left >= left + dialog.offsetWidth
     )
       return;
-    const height = (name: string) =>
-      dialog?.querySelector<HTMLElement>(name)?.offsetHeight ?? 0;
-    const { low, most } = toastPlace({
+    const part = (name: string) => dialog.querySelector<HTMLElement>(name);
+    const head = part("header");
+    const starts = top - scrollTop;
+    const { low, most, onHead } = toastPlace({
       window: innerHeight,
       top,
-      head: top + height("header"),
-      foot: end - height("footer"),
+      head: starts + (head ? head.offsetTop + head.offsetHeight : 0),
+      foot: starts + (part("footer")?.offsetTop ?? dialog.scrollHeight),
       toast: rest.height,
     });
-    dialog.style.setProperty("--toast-low", `${low}px`);
-    dialog.style.setProperty("--toast-most", `${most}px`);
-    dialog.dataset.toastClear = "";
+    placed = region;
+    region.style.bottom = `${low}px`;
+    region.style.maxHeight = `${most}px`;
+    const close = part(".site-form-close");
+    if (!onHead || !close) return;
+    region.style.left = `${left + GAP}px`;
+    region.style.right = `${innerWidth - left - close.offsetLeft + GAP}px`;
+    region.style.width = "auto";
+    region.style.minWidth = "0";
   };
   const resize = new ResizeObserver(place);
-  const changes = new MutationObserver(place);
-  changes.observe(document.body, {
+  // A dialog or a toast that comes or goes.
+  const changes = new MutationObserver(() => {
+    for (const dialog of over.querySelectorAll("dialog"))
+      resize.observe(dialog);
+    place();
+  });
+  changes.observe(over, {
     subtree: true,
     childList: true,
     attributeFilter: ["open"],
   });
   window.addEventListener("resize", place);
+  // A dialog taller than the window scrolls its head and its buttons.
+  over.addEventListener("scroll", place, true);
   return () => {
     resize.disconnect();
     changes.disconnect();
     window.removeEventListener("resize", place);
-    if (dialog) delete dialog.dataset.toastClear;
+    over.removeEventListener("scroll", place, true);
+    clear();
   };
 }
