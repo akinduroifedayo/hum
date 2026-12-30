@@ -17,7 +17,7 @@ import { apiCaller } from "../auth/api.ts";
 import { Quiet } from "../parts/facts";
 import { ActionButton } from "../shell/action-button";
 import { useBack } from "../shell/back-handler.ts";
-import { sheet } from "../shell/copy.ts";
+import { sheet, tabLabels } from "../shell/copy.ts";
 import { SheetScrollView } from "../shell/DetentSheet";
 import { useBottomInset } from "../shell/frame";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
@@ -98,6 +98,7 @@ export function AutomationScreen({
   admin,
   token,
   online,
+  openRule,
   onClose,
   onLost,
 }: {
@@ -106,6 +107,8 @@ export function AutomationScreen({
   admin: boolean;
   token: string;
   online: boolean;
+  /** The rule a pause notice names: it opens first, and Back leaves for the Inbox. */
+  openRule?: string | undefined;
   onClose: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
 }) {
@@ -116,7 +119,7 @@ export function AutomationScreen({
   const zone = site.time_zone;
   const now = new Date();
   const [view, setView] = useState<AutomationRulesView & { at: Date }>();
-  const [selected, select] = useState<string>();
+  const [selected, select] = useState(openRule);
   const [attempt, retry] = useState(0);
   const [problem, setProblem] = useState<"failed" | "denied">();
   const [busy, setBusy] = useState(false);
@@ -124,13 +127,14 @@ export function AutomationScreen({
   const [message, say] = useState<string>();
   const active = useRef<AbortController | null>(null);
   const rule = view?.rules.find((r) => r.id === selected);
+  const fromNotice = rule !== undefined && rule.id === openRule;
   const rows = view ? listedRules(view) : [];
   const pause = rule?.state.kind === "on";
   const off = rule?.state.kind === "new" || rule?.state.kind === "restored";
   const back = () => {
     if (busy) return;
     if (review) setReview(undefined);
-    else if (rule) {
+    else if (rule && !fromNotice) {
       select(undefined);
       say(undefined);
     } else onClose();
@@ -152,9 +156,9 @@ export function AutomationScreen({
 
   useLayoutEffect(() => {
     setView(undefined);
-    select(undefined);
+    select(openRule);
     say(undefined);
-  }, [token, call, path]);
+  }, [token, call, path, openRule]);
 
   useLayoutEffect(() => {
     setReview(undefined);
@@ -266,7 +270,7 @@ export function AutomationScreen({
         error === "automation_order_changed" ||
         error === "automation_rule_changed"
       ) {
-        select(undefined);
+        if (!fromNotice) select(undefined);
         say(t("mobile.automation.changed"));
         retry((n) => n + 1);
         return;
@@ -280,6 +284,14 @@ export function AutomationScreen({
     );
   }
 
+  // The notice's rule isn't one that opens: the list says why.
+  const unreadable = view?.unavailable?.find((r) => r.id === openRule);
+  const missed =
+    !openRule || selected !== openRule || rule
+      ? null
+      : unreadable
+        ? t("mobile.automation.unreadableRule", { name: unreadable.name })
+        : t("mobile.automation.ruleGone");
   const button = rule && !off;
   const bar =
     button || message ? (
@@ -316,7 +328,12 @@ export function AutomationScreen({
         kind="screen"
         title={null}
         back={{
-          label: rule ? sheet.automation : sheet.manageGroup,
+          label:
+            rule && !fromNotice
+              ? sheet.automation
+              : openRule
+                ? tabLabels.inbox
+                : sheet.manageGroup,
           onPress: back,
         }}
       />
@@ -359,6 +376,7 @@ export function AutomationScreen({
               </>
             ) : view ? (
               <>
+                {missed ? <Quiet alert>{missed}</Quiet> : null}
                 {rows.length ? (
                   <Panel>
                     {rows.map((row) => {

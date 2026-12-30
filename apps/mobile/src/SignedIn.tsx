@@ -434,6 +434,14 @@ export function SignedIn({
   const [notificationBack, setNotificationBack] = useState<"settings" | null>(
     null,
   );
+  /** The rule a pause notice opened, at the site it was pressed at. */
+  const [pausedRule, setPausedRule] = useState<{
+    id: string;
+    siteId: string;
+  } | null>(null);
+  useEffect(() => {
+    if (screen !== "automation") setPausedRule(null);
+  }, [screen]);
   const [auditRecord, setAuditRecord] = useState<RecordPick | null>(null);
   const [typeFrom, setTypeFrom] = useState<{
     typeId: string;
@@ -736,8 +744,12 @@ export function SignedIn({
       : sheetGroups(previewed).flatMap((g) =>
           g.rows.flatMap((r) => (r.kind === "screen" ? [r.id] : [])),
         );
-  const lostScreen = screen !== null && screenLost(screen, session, previewed);
-  useEffect(() => {
+  const lostScreen =
+    screen !== null &&
+    screenLost(screen, session, previewed, pausedRule?.siteId);
+  // Before the shell's effects: a tapped push that switches site opens its own
+  // screen there, and this must not close that one.
+  useLayoutEffect(() => {
     if (lostScreen) setScreen(null);
   }, [lostScreen]);
   // The open site went away with a role change: keep the site it fell back to,
@@ -810,6 +822,8 @@ export function SignedIn({
     mayPreparePurchases:
       !guest && held.some((role) => can(role, "preparePurchases")),
     maySetUpWebhooks: !guest && held.some((role) => can(role, "setUpWebhooks")),
+    mayBuildRules:
+      !guest && held.some((role) => can(role, "buildAutomationRules")),
     enabled: session !== null && !guest && hasInbox(held),
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,
@@ -2852,6 +2866,7 @@ export function SignedIn({
     now: Date.now(),
   });
   const shellStatus = preview?.status ?? live;
+  const noticeRule = pausedRule?.siteId === siteId ? pausedRule.id : undefined;
   const visibleManageScreen =
     lostScreen || (screen === "audit" && !recordAudit) ? null : screen;
 
@@ -2937,6 +2952,10 @@ export function SignedIn({
               setAuditRecord(null);
               setPeopleBack(back);
               setScreen(next);
+            }}
+            onOpenRule={(id) => {
+              setPausedRule({ id, siteId: currentSite(session).id });
+              setScreen("automation");
             }}
             auditPlace={
               auditRecord?.table === "asset" ||
@@ -3429,6 +3448,7 @@ export function SignedIn({
                 personId,
                 currentSite(session).id,
                 held,
+                noticeRule,
               ])}
               site={currentSite(session)}
               admin={held.includes("Admin")}
@@ -3436,7 +3456,12 @@ export function SignedIn({
               token={token}
               online={connection === "online" && !networkDown}
               onLost={onLost}
-              onClose={() => setScreen(null)}
+              openRule={noticeRule}
+              onClose={() => {
+                setScreen(null);
+                // The way back from a notice is the feed.
+                if (noticeRule) notifications.open();
+              }}
             />
           ) : null}
           {visibleManageScreen === "labour" ? (

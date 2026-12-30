@@ -484,19 +484,21 @@ export function showEmpty(input: {
 // The copy kept on the phone
 
 /**
- * Cached purchase and webhook notices follow what the person may do now at
- * the site they were saved for, as Hum's own list does: a rule's suggestion is
- * for whoever prepares purchases.
+ * Cached purchase, webhook and paused-rule notices follow what the person may
+ * do now at the site they were saved for, as Hum's own list does: a rule's
+ * suggestion is for whoever prepares purchases.
  */
 export function visibleNotifications(
   saved: SavedNotifications | null,
   mayReadPurchases: boolean,
   mayPreparePurchases: boolean,
   maySetUpWebhooks: boolean,
+  mayBuildRules: boolean,
 ): SavedNotifications | null {
   if (!saved) return saved;
   const rows = saved.rows.filter(({ kind, record_table: table }) => {
     if (kind === "webhook_switched_off") return maySetUpWebhooks;
+    if (table === "automation_rule") return mayBuildRules;
     if (table === "automation_rule_run") return mayPreparePurchases;
     return (
       mayReadPurchases ||
@@ -545,7 +547,7 @@ export function summaryRows(
 }
 
 export type RowTarget =
-  /** The record is on this phone: open it. */
+  /** The record is on this phone, or its page reads it from Hum: open it. */
   | {
       kind: "open";
       table: string;
@@ -574,6 +576,7 @@ export const OPENS_BY_ID: readonly string[] = [
   "asset",
   "location",
   "pm",
+  "automation_rule",
 ];
 
 export function rowTarget(
@@ -592,6 +595,7 @@ export function rowTarget(
   if (
     row.record_table === "part_transfer_site" ||
     row.record_table === "part_stock_alert" ||
+    row.record_table === "automation_rule" ||
     row.record_table === "automation_rule_run" ||
     row.record_table === "purchase_order" ||
     row.record_table === "purchase_request"

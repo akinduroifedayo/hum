@@ -65,7 +65,7 @@ function phone(
     body: unknown;
     token: string | null;
   }[] = [];
-  const { props, lost, show } = drawAutomation(
+  const { props, lost, closed, show } = drawAutomation(
     async (url, init) => {
       sent.push({
         url,
@@ -98,7 +98,7 @@ function phone(
     }
     return show();
   };
-  return { settle, props, sent, lost };
+  return { settle, props, sent, lost, closed };
 }
 
 for (const platform of platforms) {
@@ -1111,4 +1111,134 @@ test("a body without runs is refused, and the phone offers to try again", async 
   assert.doesNotMatch(heard(failed).join(" "), /Mill breakdowns/);
   tap(failed, "Try again");
   assert.ok(heard(await app.settle()).includes("[Mill breakdowns, On]"));
+});
+
+// A pause notice opens its rule (#1760, DESIGN.md "Told").
+const long =
+  "Tell the technician and the planner about every breakdown on the filler, the capper and the labeller";
+const other = { ...on, id: "other", name: "Other rule" };
+/** The phone with the notice's rule open, as the Inbox opens it. */
+function fromNotice(
+  look: Parameters<typeof phone>[0],
+  ...answers: Parameters<typeof phone>[1][]
+) {
+  const app = phone(look, ...answers);
+  app.props.openRule = on.id;
+  return app;
+}
+
+for (const platform of platforms)
+  for (const fontScale of [1, 2])
+    for (const [reason, why] of [
+      ["too_many_runs", "It ran more than 100 times in an hour."],
+      ["author_gone", "Dara Elm can’t build rules here any more."],
+    ])
+      test(`${platform} at ${fontScale * 100}%: a ${reason} notice opens that rule, and Back returns to the Inbox`, async () => {
+        const app = fromNotice(
+          { platform, fontScale },
+          {
+            rules: [
+              other,
+              {
+                ...hum,
+                name: long,
+                state: { kind: "paused_by_hum", reason, at: null },
+              },
+            ],
+          },
+        );
+        const page = await app.settle();
+        const read = heard(page);
+        assert.ok(read.includes("Author, Dara Elm"), read.join(" | "));
+        assert.ok(read.includes("[Resume]"));
+        assert.doesNotMatch(read.join(" "), /Other rule/);
+        const line = texts(page).find(
+          (p) => said(p) === `Paused by Hum. ${why}`,
+        );
+        assert.ok(line, "the reason");
+        assert.equal(line.props.lines, undefined);
+        const { x, width } = frame(line.node);
+        assert.ok(x >= -0.5 && x + width <= 390.5);
+        assert.equal(app.sent.length, 1);
+        tap(page, "Back to Inbox");
+        assert.deepEqual(app.closed, ["closed"]);
+      });
+
+test("a notice whose rule was removed says so over the list, and Back returns to the Inbox", async () => {
+  const app = fromNotice("android", { rules: [other] });
+  const list = await app.settle();
+  assert.match(
+    heard(list).join(" "),
+    /This rule isn’t here any more. This is the list now. .*\[Other rule, On\]/,
+  );
+  // A rule picked from that list goes back to it first.
+  tap(list, "Other rule, On");
+  const rule = await app.settle();
+  assert.ok(heard(rule).includes("Author, Dara Elm"));
+  tap(rule, "Back to Automation rules");
+  assert.deepEqual(app.closed, []);
+  const again = await app.settle();
+  assert.doesNotMatch(heard(again).join(" "), /isn’t here any more/);
+  tap(again, "Back to Inbox");
+  assert.deepEqual(app.closed, ["closed"]);
+});
+
+test("a notice whose rule Hum can’t read names it over the list", async () => {
+  const app = fromNotice("ios", {
+    rules: [other],
+    unavailable: [{ id: on.id, version: 9, name: on.name, position: 1 }],
+  });
+  const read = heard(await app.settle()).join(" ");
+  assert.match(read, /Hum can’t read “Mill breakdowns”\./);
+  assert.doesNotMatch(read, /isn’t here any more|\[(Pause|Resume)\]/);
+});
+
+test("a notice opened with no signal waits, then opens its rule", async () => {
+  const app = fromNotice("android", { rules: [other, hum] });
+  app.props.online = false;
+  const page = await app.settle();
+  assert.ok(heard(page).includes("Needs a connection."));
+  assert.ok(heard(page).includes("[Back to Inbox]"));
+  assert.equal(app.sent.length, 0);
+  app.props.online = true;
+  assert.ok(heard(await app.settle()).includes("[Resume]"));
+});
+
+test("a notice whose rule fails to load can be tried again, and opens it", async () => {
+  const app = fromNotice("ios", null, { rules: [other, hum] });
+  const failed = await app.settle();
+  assert.match(heard(failed).join(" "), /Couldn’t load the automation rules/);
+  tap(failed, "Try again");
+  assert.ok(heard(await app.settle()).includes("[Resume]"));
+});
+
+test("a notice at a site where the person can’t build rules shows none", async () => {
+  const app = fromNotice("android", { error: "role_refused" });
+  const page = await app.settle();
+  assert.match(heard(page).join(" "), /You can’t open automation rules/);
+  assert.doesNotMatch(heard(page).join(" "), /Mill breakdowns|Dara Elm/);
+  tap(page, "Back to Inbox");
+  assert.deepEqual(app.closed, ["closed"]);
+});
+
+test("a conflict on a notice’s rule reads it again and stays there", async () => {
+  const app = fromNotice(
+    "ios",
+    { rules: [other, { ...hum, needs_preview: false }] },
+    { error: "automation_rule_changed" },
+    { rules: [other, paused] },
+  );
+  tap(await app.settle(), "Resume");
+  tap(await app.settle(), "Resume");
+  const page = await app.settle();
+  assert.match(
+    heard(page).join(" "),
+    /Paused by Kit Reed.*The rules changed. Check them again./,
+  );
+  assert.deepEqual(
+    app.sent.map((s) => s.method),
+    ["GET", "POST", "GET"],
+  );
+  tap(page, "Back to Inbox");
+  assert.deepEqual(app.closed, ["closed"]);
 });
