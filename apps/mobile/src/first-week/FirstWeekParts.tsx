@@ -53,7 +53,10 @@ function StepMark({ state, next }: Pick<FirstWeekRow, "state" | "next">) {
       {state === "unknown" ? (
         <Icon name="alert" size={styles.mark.width} color={colors.amberText} />
       ) : (
+        // A new view for each state: Android draws a ring square when it comes
+        // back to a view that had no border or fill (#1756).
         <View
+          key={state}
           style={[
             styles.mark,
             state === "done"

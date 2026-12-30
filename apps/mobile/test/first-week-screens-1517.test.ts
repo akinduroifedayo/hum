@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
-import { humTheme } from "@hum/tokens";
+import { humTheme, radius } from "@hum/tokens";
 import { askWholeSite } from "../src/ask/session.ts";
 import * as typeCopy from "../src/asset-types/copy.ts";
 import { firstWeekApi } from "../src/first-week/api.ts";
@@ -42,6 +42,7 @@ import {
   button,
   device,
   filled,
+  has,
   inside,
   isTarget,
   looks,
@@ -200,6 +201,42 @@ const page = (look: Look) => {
 };
 const did = () => calls.splice(0);
 
+/**
+ * A step's mark as Android's native side has it. React Native keeps no native
+ * view for a View with no border and no fill. When a mounted one gets either,
+ * its new native view is given only the props that changed just then, not those
+ * it already had (ShadowNode.cpp, propsForClonedShadowNode).
+ */
+const nativeMark = () => {
+  type Style = Record<string, unknown>;
+  let was: { id: string; drawn: Style; view: Style | null } | null = null;
+  return (drawn: Drawn, row: Part) => {
+    const mark = drawn.parts.find(
+      (p) => has(row, p) && p.type === "View" && styleOf(p).width === 20,
+    );
+    if (!mark) {
+      was = null;
+      return null;
+    }
+    const style: Style = styleOf(mark);
+    // React's own identity: a drawing's path leaves out an only child's key.
+    const id = `${mark.path} ${String(mark.props.key)}`;
+    const old = was?.id === id ? was : null;
+    const changed = Object.fromEntries(
+      [...new Set([...Object.keys(old?.drawn ?? {}), ...Object.keys(style)])]
+        .filter((name) => old?.drawn[name] !== style[name])
+        .map((name) => [name, style[name]]),
+    );
+    const kept = style.borderWidth !== undefined || style.backgroundColor;
+    was = {
+      id,
+      drawn: style,
+      view: kept ? { ...old?.view, ...changed } : null,
+    };
+    return was;
+  };
+};
+
 const second = week({ data: { done: by("2026-12-21T15:00:00.000Z") } });
 
 for (const platform of platforms)
@@ -315,6 +352,82 @@ for (const platform of platforms)
       assert.ok(
         said.includes("Invite your people done. 5 of 6 done, 1 skipped."),
       );
+    });
+
+    it("keeps its mark round through every change of a step (#1756)", () => {
+      const show = page({ platform });
+      const native = nativeMark();
+      const draw = (list: session.FirstWeek, step: number) => {
+        const drawn = show({ view: viewOf(list) });
+        const rows = pressable(drawn).filter((part) =>
+          String(part.props.label).startsWith("Step "),
+        );
+        return { drawn, row: rows[step] as Part };
+      };
+      const done = { done: by("2026-12-21T15:00:00.000Z") };
+      const { focus, controlLine, clearText } = humTheme.light;
+      const ring = (color: string) => ({ borderWidth: 2, borderColor: color });
+      // The second step, as someone or the plant changes it.
+      for (const [to, change, first, look] of [
+        ["next", {}, done, ring(focus)],
+        ["skipped", { skipped: true }, done, {}],
+        ["put back", {}, done, ring(focus)],
+        ["skipped again", { skipped: true }, done, {}],
+        ["put back, not next", {}, {}, ring(controlLine)],
+        ["next again", {}, done, ring(focus)],
+        ["unknown", "unknown", done, null],
+        ["known again", {}, done, ring(focus)],
+        ["skipped once more", { skipped: true }, done, {}],
+        ["done", done, done, { backgroundColor: clearText }],
+      ] as const) {
+        const { drawn, row } = draw(week({ data: first, labels: change }), 1);
+        const shown = native(drawn, row);
+        const icons = drawn.parts
+          .filter((p) => has(row, p) && p.type === "Icon")
+          .map((p) => p.props.name);
+        assert.equal(icons.includes("alert"), look === null, to);
+        assert.equal(icons.includes("check"), to === "done", to);
+        if (look === null) continue;
+        assert.ok(shown, to);
+        const { borderWidth, borderColor, backgroundColor } = shown.drawn;
+        assert.deepEqual(
+          { borderWidth, borderColor, backgroundColor },
+          {
+            borderWidth: undefined,
+            borderColor: undefined,
+            backgroundColor: undefined,
+            ...look,
+          },
+          to,
+        );
+        // Skipped, it has nothing of its own to draw: only the dash in it.
+        if (shown.view)
+          assert.deepEqual([to, shown.view.borderRadius], [to, radius.pill]);
+      }
+    });
+
+    it("keeps the row and its button in place as its mark changes (#1756)", () => {
+      const show = page({ platform });
+      const at = (skipped: boolean) => {
+        const labels = { skipped };
+        const data = { done: by("2026-12-21T15:00:00.000Z") };
+        const drawn = show({ view: viewOf(week({ data, labels })) });
+        const paths = (start: RegExp) =>
+          pressable(drawn)
+            .filter((part) => start.test(String(part.props.label)))
+            .map((part) => part.path);
+        return [
+          paths(/^Step 2 of 6/),
+          paths(/^(Skip|Put back) Print QR labels$/),
+        ];
+      };
+      const before = at(false);
+      assert.deepEqual(
+        before.map((paths) => paths.length),
+        [1, 1],
+      );
+      assert.deepEqual(at(true), before);
+      assert.deepEqual(at(false), before);
     });
 
     it("hides from its menu, and says how to bring it back", () => {
