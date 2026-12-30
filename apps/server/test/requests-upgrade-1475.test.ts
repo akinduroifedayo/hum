@@ -362,6 +362,7 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0228_import_work_orders.sql");
   include("0230_import_proposals.sql");
   include("0231_reimport_cancelled_work_orders.sql");
+  include("0234_import_ai_values_types_parents.sql");
   include("0236_import_part_refresh.sql");
   include("0238_import_equipment_refresh.sql");
   include("0239_import_work_order_refresh.sql");

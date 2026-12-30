@@ -17,17 +17,6 @@ import {
   unreadable,
 } from "./parse.ts";
 
-/** The reviewed provider vocabulary stays fixed when by-hand imports gain kinds. */
-export const importProposalFields = {
-  location: importFields.location,
-  asset: importFields.asset,
-  part: importFields.part,
-  person: importFields.person,
-};
-export const importProposalKinds = Object.keys(
-  importProposalFields,
-) as (keyof typeof importProposalFields)[];
-
 /** The systems a file may look like it came from (Import rules 9 and 23): the ones the spec names. */
 // i18n-ignore: product names, the same in every language
 export const importSystems = ["Atlas CMMS", "MaintainX", "UpKeep"] as const;
@@ -39,10 +28,79 @@ export interface ImportSystemHint {
   reason: string;
 }
 
+/**
+ * The kinds and fields Hum names to the AI, and all it may propose. An import
+ * also takes meters and PMs, which a person maps (#1484). A kind added to
+ * `importFields` stays out until it is named here.
+ */
+export const importAiFields = {
+  location: importFields.location,
+  asset: importFields.asset,
+  part: importFields.part,
+  person: importFields.person,
+} as const satisfies Partial<Record<ImportKind, readonly string[]>>;
+export type ImportAiKind = keyof typeof importAiFields;
+export const importAiKinds = Object.keys(importAiFields) as ImportAiKind[];
+export const isImportAiKind = (kind: string): kind is ImportAiKind =>
+  importAiKinds.some((known) => known === kind);
+
 /** A field with its kind, as a proposal names it: `asset.name`. */
 export type ImportFieldWord = {
-  [K in ImportKind]: `${K}.${(typeof importFields)[K][number]}`;
-}[ImportKind];
+  [K in ImportAiKind]: `${K}.${(typeof importFields)[K][number]}`;
+}[ImportAiKind];
+
+/** Local review only. These words are never part of the provider vocabulary. */
+export const pmScheduleWords = [
+  "pm.title",
+  "pm.asset",
+  "pm.mode",
+  "pm.interval_days",
+  "pm.first_due",
+  "pm.last_done_on",
+  "pm.meter",
+  "pm.meter_interval",
+  "pm.last_done_reading",
+] as const satisfies readonly `pm.${(typeof importFields.pm)[number]}`[];
+export type PmScheduleWord = (typeof pmScheduleWords)[number];
+
+/**
+ * The fields whose words the AI may match to Hum's own, for a column a person
+ * mapped to one. Each is a field `takesMatches` allows.
+ */
+export const importValueFields = [
+  "part.stock_unit",
+  "meter.meter_kind",
+  "pm.mode",
+  "pm.interval_days",
+] as const;
+export type ImportValueField = (typeof importValueFields)[number];
+
+/** One word of a column, and what it means if the column fills `field`. */
+export interface ImportProposedValue {
+  group: "needs_a_look";
+  field: ImportValueField;
+  /** The cells that say it, each spelling once. */
+  from: string[];
+  to: string;
+  reason: string;
+}
+
+/** A name with these words in it is of this type. Hum checks every row itself. */
+export interface ImportProposedType {
+  group: "needs_a_look";
+  contains: string;
+  type: { id: string; name: string };
+  reason: string;
+  /** The ids of the sheets it is for: those whose asset names have the word. */
+  sheets: string[];
+}
+
+/** The column whose names or numbers show what each asset is part of. Hum finds the parents. */
+export interface ImportProposedParents {
+  group: "needs_a_look";
+  column: number;
+  reason: string;
+}
 
 /** One sheet of a file, with what the person has chosen for it so far. */
 export interface ImportProposalSource {
@@ -50,7 +108,7 @@ export interface ImportProposalSource {
   /** Null until they say which row holds the headings. */
   header_row: number | null;
   /** The kinds they confirmed. They win over the AI's. */
-  kinds?: ImportKind[];
+  kinds?: ImportAiKind[];
   /** Nothing of the sheet is sent. */
   skip?: "by_hand" | "left_out";
   /** The saved matches to use, which must fit the sheet's headings. Nothing of the sheet is sent. */
@@ -63,6 +121,8 @@ export interface ImportProposalsRequest {
   id: string;
   /** The `import_disclosure` of the AI settings the person was shown. */
   disclosure: string;
+  /** What the page that showed it says is sent: its own `saidToSend("import_matching")`. */
+  sends: [field: string, label: string][];
   files: (ImportUpload & { sources: ImportProposalSource[] })[];
 }
 
@@ -87,10 +147,18 @@ export interface ImportProposalColumn {
   index: number;
   id: string;
   heading: string;
-  /** Null when Hum didn't ask about it. */
-  proposal: ImportProposalOf<ImportFieldWord> | null;
+  proposal: ImportProposalOf<ImportFieldWord | PmScheduleWord> | null;
+  /** Hum proposed this field locally and didn't dispatch the heading. */
+  localOnly?: true;
+  /** What its words mean, for each field a person may map it to. */
+  values: ImportProposedValue[];
   /** Why Hum kept it from the AI. A person maps it. */
   manual: "procedure" | "unreadable" | null;
+  /**
+   * One of its cells holds an instruction, so nothing proposed uses it, as with
+   * a `procedure` (Import rule 25).
+   */
+  held?: true;
 }
 
 export interface ImportProposalSheet {
@@ -100,10 +168,12 @@ export interface ImportProposalSheet {
   state: "asked" | "mapped" | "by_hand" | "left_out" | "unreadable";
   /** Set when `unreadable`. `no_header`: nobody chose a heading row. */
   problem: ImportFileProblem["problem"] | null;
-  confirmed: ImportKind[];
+  confirmed: ImportAiKind[];
   /** Null when Hum didn't ask, or the person had confirmed the kinds. */
-  kinds: ImportProposalOf<ImportKind> | null;
+  kinds: ImportProposalOf<ImportAiKind | "pm"> | null;
   split: ImportProposedSplit | null;
+  /** For the assets of the sheet. */
+  parents: ImportProposedParents | null;
   /** The saved matches, when `mapped`. */
   mapped: { mappings: ImportMapping[]; split?: ImportSplit } | null;
   /** Every column once, or none when Hum couldn't read the headings. */
@@ -153,6 +223,8 @@ export type ImportProposalsAnswer = {
   offer: ImportProposalOffer;
   /** Every file and sheet sent to Hum, whatever the outcome, so a person can go on by hand. */
   files: ImportProposalFile[];
+  /** Rules for asset types, each for the sheets it names. None unless `outcome` is `proposals`. */
+  types: ImportProposedType[];
 } & (
   | {
       outcome: "proposals";
@@ -192,10 +264,8 @@ const oneOf = <T extends string>(
   path: string,
 ): T => known.find((word) => word === value) ?? unreadable(path);
 
-const fieldWords = importProposalKinds.flatMap((kind) =>
-  importProposalFields[kind].map(
-    (field) => `${kind}.${field}` as ImportFieldWord,
-  ),
+const fieldWords = importAiKinds.flatMap((kind) =>
+  importAiFields[kind].map((field) => `${kind}.${field}` as ImportFieldWord),
 );
 
 function proposalOf<T extends string>(
@@ -226,13 +296,59 @@ function splitOf(value: unknown): ImportProposedSplit | null {
       const { value: cell, kind } = object(choice, "split.choice");
       return {
         value: str(cell, "split.value"),
-        kind: oneOf(importProposalKinds, kind, "split.kind"),
+        kind: oneOf(importAiKinds, kind, "split.kind"),
       };
     }),
     blank: amount(blank, "split.blank"),
     reason,
   };
 }
+
+const proposed = (value: unknown, path: string) => {
+  const found = object(value, path);
+  return found.group === "needs_a_look"
+    ? {
+        found,
+        said: {
+          group: "needs_a_look" as const,
+          reason: str(found.reason, path),
+        },
+      }
+    : unreadable(path);
+};
+
+/** An answer from before Hum proposed values and parents has none. */
+const valuesOf = (value: unknown): ImportProposedValue[] =>
+  list(value ?? [], "column.values").map((v) => {
+    const { found, said } = proposed(v, "column.values");
+    const { field, from, to } = found;
+    return {
+      ...said,
+      field: oneOf(importValueFields, field, "values.field"),
+      from: list(from, "values.from").map((cell) => str(cell, "values.from")),
+      to: str(to, "values.to"),
+    };
+  });
+
+function parentsOf(value: unknown): ImportProposedParents | null {
+  if (value === null || value === undefined) return null;
+  const { found, said } = proposed(value, "sheet.parents");
+  return { ...said, column: amount(found.column, "parents.column") };
+}
+
+const typesOf = (value: unknown): ImportProposedType[] =>
+  list(value ?? [], "types").map((v) => {
+    const { found, said } = proposed(v, "types");
+    const { id, name } = object(found.type, "types.type");
+    return {
+      ...said,
+      contains: str(found.contains, "types.contains"),
+      type: { id: str(id, "type.id"), name: str(name, "type.name") },
+      sheets: list(found.sheets, "types.sheets").map((id) =>
+        str(id, "types.sheets"),
+      ),
+    };
+  });
 
 /** What a screen reads of a sheet. `mapped` stays out: the screen sent those matches itself. */
 export type ImportProposedSheet = Omit<
@@ -254,15 +370,26 @@ function sheetOf(value: unknown): ImportProposedSheet {
       sheet.state,
       "sheet.state",
     ),
-    kinds: proposalOf(sheet.kinds, importProposalKinds, "sheet.kinds"),
+    kinds: proposalOf(
+      sheet.kinds,
+      [...importAiKinds, "pm"] as const,
+      "sheet.kinds",
+    ),
     split: splitOf(sheet.split),
+    parents: parentsOf(sheet.parents),
     columns: list(sheet.columns, "sheet.columns").map((v) => {
       const column = object(v, "column");
       return {
         index: amount(column.index, "column.index"),
         id: str(column.id, "column.id"),
         heading: str(column.heading, "column.heading"),
-        proposal: proposalOf(column.proposal, fieldWords, "column.proposal"),
+        proposal: proposalOf(
+          column.proposal,
+          [...fieldWords, ...pmScheduleWords],
+          "column.proposal",
+        ),
+        ...(column.localOnly === true && { localOnly: true as const }),
+        values: valuesOf(column.values),
         manual:
           column.manual === null
             ? null
@@ -271,6 +398,7 @@ function sheetOf(value: unknown): ImportProposedSheet {
                 column.manual,
                 "column.manual",
               ),
+        ...(column.held === true && { held: true as const }),
       };
     }),
   };
@@ -306,6 +434,7 @@ export interface ImportProposalsRead {
     system: ImportSystemHint | null;
     sheets: ImportProposedSheet[];
   }[];
+  types: ImportProposedType[];
 }
 
 export function parseImportProposals(body: unknown): ImportProposalsRead {
@@ -339,5 +468,6 @@ export function parseImportProposals(body: unknown): ImportProposalsRead {
         sheets: list(file.sheets, "sheets").map(sheetOf),
       };
     }),
+    types: typesOf(answer.types),
   };
 }

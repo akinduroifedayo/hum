@@ -6,7 +6,7 @@ import {
   type ImportMapping,
   type ImportSplit,
   type ImportUpload,
-  importProposalFields,
+  importAiFields,
 } from "@hum/session";
 import {
   draftImportMappings,
@@ -15,6 +15,7 @@ import {
   type ImportSheetMatch,
   type ImportSourceMatches,
 } from "../src/import-ai-sources.ts";
+import { ANSWERS, TYPES } from "./import-ai-closed-set.ts";
 import { csv, opened, startImportAi, workbook } from "./import-ai-harness.ts";
 
 const fixture = (name: string) =>
@@ -189,10 +190,13 @@ describe("import files on their way to the AI and back (#1486)", () => {
             '{"sheet":"f1s2","id":"f1s2c4","header":"unit","values":["cycles"]}',
           ],
           kinds: ["location", "asset", "part", "person"],
-          fields: Object.entries(importProposalFields).flatMap(
-            ([kind, fields]) => fields.map((field) => `${kind}.${field}`),
+          fields: Object.entries(importAiFields).flatMap(([kind, fields]) =>
+            fields.map((field) => `${kind}.${field}`),
           ),
           systems: ["Atlas CMMS", "MaintainX", "UpKeep"],
+          types: TYPES,
+          words: [],
+          answers: ANSWERS,
         },
       }),
     ]);

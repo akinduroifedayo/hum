@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { inflateRawSync } from "node:zlib";
-import { type ImportTable, importProposalFields } from "@hum/session";
+import { type ImportTable, importAiFields, importFields } from "@hum/session";
 import {
   type ImportAiInput,
   importAiInput,
   readImportAiReply,
 } from "../src/import-ai-input.ts";
-import { VALUES } from "./import-ai-closed-set.ts";
+import { ANSWERS, TYPES, VALUES } from "./import-ai-closed-set.ts";
 import {
   type Job,
   type Model,
@@ -217,7 +217,16 @@ test("personal data never travels, wherever it sits and however it is written", 
       metadata: { author: secret },
     };
     const input = project(source);
-    assert.doesNotMatch(JSON.stringify(input), pieces, secret);
+    // The fixed lists hold numbers of their own, and are the same for every file.
+    assert.deepEqual(
+      [input.data.types, input.data.words, input.data.answers],
+      [TYPES, [], ANSWERS],
+    );
+    const own = {
+      ...input,
+      data: { ...input.data, types: [], words: [], answers: [] },
+    };
+    assert.doesNotMatch(JSON.stringify(own), pieces, secret);
     for (const { sheet, id, ...text } of columnsOf(input))
       assert.doesNotMatch(
         JSON.stringify(text),
@@ -342,16 +351,19 @@ test("file and sheet names are never read, and repeated ones stay distinct", () 
 
 test("sends the kinds and fields the caller passes, without procedure or safety ones", () => {
   const source = [{ sources: [numbered(1)] }];
-  assert.deepEqual(importAiInput(source, importProposalFields)?.data, {
+  assert.deepEqual(importAiInput(source, importAiFields)?.data, {
     columns: ['{"sheet":"f1s1","id":"f1s1c1","header":"id","samples":["#"]}'],
     kinds: ["location", "asset", "part", "person"],
     fields: [
-      ...importProposalFields.location.map((field) => `location.${field}`),
-      ...importProposalFields.asset.map((field) => `asset.${field}`),
-      ...importProposalFields.part.map((field) => `part.${field}`),
-      ...importProposalFields.person.map((field) => `person.${field}`),
+      ...importFields.location.map((field) => `location.${field}`),
+      ...importFields.asset.map((field) => `asset.${field}`),
+      ...importFields.part.map((field) => `part.${field}`),
+      ...importFields.person.map((field) => `person.${field}`),
     ],
     systems: ["Atlas CMMS", "MaintainX", "UpKeep"],
+    types: TYPES,
+    words: [],
+    answers: ANSWERS,
   });
   const { kinds, fields } =
     importAiInput(source, {
@@ -788,6 +800,8 @@ const placed = <T extends { target: string }>(proposal: T) => ({
 });
 const unplaced = (target: string) => ({ target, group: "cant_place" });
 
+const nothingElse = { values: [], types: [], parents: [] };
+
 test("each eligible target comes back once, with its proposal or as one Hum can't place", () => {
   assert.deepEqual(read(costProposal, sheetProposal), {
     decisions: [
@@ -795,11 +809,13 @@ test("each eligible target comes back once, with its proposal or as one Hum can'
       placed(costProposal),
       unplaced("f1s1c2"),
     ],
+    ...nothingElse,
     systems: {},
     refused: [],
   });
   assert.deepEqual(read(), {
     decisions: ["f1s1", "f1s1c1", "f1s1c2"].map(unplaced),
+    ...nothingElse,
     systems: {},
     refused: [],
   });
@@ -814,6 +830,7 @@ test("a reply keeps its valid proposals beside the refused ones", () => {
         placed(costProposal),
         unplaced("f1s1c2"),
       ],
+      ...nothingElse,
       systems: {},
       refused: [{ index: 2, why: "unknown_target" }],
     },
@@ -897,7 +914,7 @@ test("a reply of another shape, or with more proposals than targets, proposes no
     { proposals: {} },
     { proposals: [costProposal], certified: true },
     {
-      proposals: Array(5).fill(costProposal),
+      proposals: Array(200).fill(costProposal),
     },
   ])
     assert.equal(readImportAiReply(replySource, reply), null);
