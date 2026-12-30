@@ -463,6 +463,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
   assert.deepEqual(await checks(), start);
   assert.deepEqual(await migrate(pool), [
     "0228_import_work_orders.sql",
+    "0230_import_proposals.sql",
     BACK,
     "0236_import_part_refresh.sql",
     "0238_import_equipment_refresh.sql",
