@@ -1,6 +1,8 @@
 # Hum M5 | Reports and Home
 Product scope approved 20 December 2026. Home defaults incorporate the 21 December interview. Planning only.
 
+The [M6.5 specification](hum-m6-5.md) updates the Reports overview, date selection, evidence coverage and contributor views. Existing Home layouts and report authoring remain in place.
+
 ## Outcome
 
 A supervisor opens Home, sees a change, checks which jobs explain it and shares a useful view. A planner can act on a maintenance risk without losing context or silently moving other work. Start with a useful default. Keep customization in the editor. No setup or prompt is required.
@@ -285,6 +287,10 @@ With all six measures available, verify Manager values, targets, changes, rankin
 ## Reliability calculations
 
 Count only recorded downtime. Merge overlapping intervals per asset. For downtime sum the overlap with the selected period, ending open stops at the earlier of now or period end and marking them ongoing. For Time to repair average the full length of completed stops whose restart falls in the period. For Time between stops average the recorded gap from a restart to the next stop on the same asset when that next stop falls in the period. Describe this as recorded time between stops, not verified machine runtime. Exclude gaps with missing coverage. Pool eligible intervals across assets. Use site-local period boundaries, including the start and excluding the next period’s start. Two stops from 08:00 to 10:00 and 16:00 to 17:00 produce 3 hours stopped, 1.5 hours to repair and 6 hours between stops. No complete sample means No data.
+
+### Measured equipment reliability
+
+Use [M6.5](hum-m6-5.md) for failure attribution, scheduled loss, operating hours, failure-specific recovery and independent stops. Preserve the preceding calendar calculations under their existing names and targets, with definitions that distinguish them from measured reliability. Show coverage, source health and limitations. Never substitute elapsed calendar gaps for runtime or missing signals for downtime. Preserve scope through export, pins and authorized record links.
 
 ## Outside v1
 
