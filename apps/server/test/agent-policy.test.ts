@@ -233,6 +233,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/people/:id/restore",
         "POST /api/people/:id/unlock",
         "POST /api/push/device",
+        "POST /api/requester/labels/:token/matches",
         "POST /api/requester/requests",
         "POST /api/setup",
         "POST /api/setup/restore/check",
