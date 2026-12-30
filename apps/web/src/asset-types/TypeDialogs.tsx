@@ -146,6 +146,7 @@ export function Modal({
   actions,
   headerActions,
   cancel,
+  bodyDescribes = false,
 }: {
   width: 480 | 500 | 520 | 540 | 560 | 580 | 640 | 1010;
   className?: string;
@@ -160,10 +161,19 @@ export function Modal({
   actions: ReactNode;
   headerActions?: ReactNode;
   cancel?: string;
+  /** The body is words, read out with the intro when the dialog opens. */
+  bodyDescribes?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const introId = useId();
+  const bodyId = useId();
+  const describedBy = [
+    intro ? introId : "",
+    bodyDescribes && body !== null ? bodyId : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const bodyRef = useRef<HTMLDivElement>(null);
   // Runs after the header's ref (a child commits first) opened the dialog and
   // any named target took focus.
@@ -184,7 +194,7 @@ export function Modal({
       ref={ref}
       className={`at-dialog is-${width} ${className}`}
       aria-labelledby={titleId}
-      aria-describedby={intro ? introId : undefined}
+      aria-describedby={describedBy || undefined}
       onFocus={(e) => {
         left.current = e.target;
       }}
@@ -241,6 +251,7 @@ export function Modal({
         {body === null ? null : (
           <div
             ref={bodyRef}
+            id={bodyId}
             className={`at-dialog-body${busy ? " is-busy" : ""}`}
           >
             {body}
@@ -329,6 +340,7 @@ export function Row({
   help,
   error,
   hideLabel = false,
+  mark,
   children,
 }: {
   /** Set when an error summary links to this control. */
@@ -337,6 +349,8 @@ export function Row({
   help?: string | null;
   error?: ReactNode;
   hideLabel?: boolean;
+  /** After the label, and read with it: who filled the field in. */
+  mark?: ReactNode;
   children: (control: {
     id: string;
     "aria-invalid": true | undefined;
@@ -350,8 +364,14 @@ export function Row({
     .join(" ");
   return (
     <div className="at-row-field">
-      <label className={hideLabel ? "sr-only" : "hum-label"} htmlFor={id}>
-        {label}
+      <label
+        className={
+          hideLabel ? "sr-only" : `hum-label${mark ? " plate-label" : ""}`
+        }
+        htmlFor={id}
+      >
+        {mark ? <span>{label}</span> : label}
+        {mark}
       </label>
       {children({
         id,

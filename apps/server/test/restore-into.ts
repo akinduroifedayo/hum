@@ -11,6 +11,8 @@ export async function restoreInto(from: pg.Pool, to: pg.Pool): Promise<void> {
   try {
     await client.query("BEGIN");
     await client.query("SET LOCAL session_replication_role = replica");
+    // A migration registers the automation rules as a reader; the copy brings its own.
+    await client.query("DELETE FROM hum_event_reader");
     for (const { table_name: table } of tables.rows) {
       const rows = await from.query<{ rows: unknown }>(
         `SELECT coalesce(json_agg(t), '[]'::json) AS rows FROM "${table}" t`,

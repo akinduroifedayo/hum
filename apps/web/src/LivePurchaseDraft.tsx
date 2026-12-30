@@ -12,6 +12,7 @@ import {
   type PurchaseOrderRecord,
   type PurchaseRequestPreview,
   type PurchaseRequestRecord,
+  type PurchaseSuggestion,
   parsePurchasePreview,
   parsePurchaseResponse,
   purchaseLineKinds,
@@ -26,6 +27,7 @@ import {
   shortagePurchaseWords,
   stockTargetWords,
   stockTotals,
+  suggestedByWords,
   type WorkOrder,
   purchaseCopy as w,
 } from "@hum/session";
@@ -140,8 +142,11 @@ export function LivePurchaseDraft({
   suggestion,
   alertId,
   shortage,
+  fromRule,
+  onRefused,
   renderAddBin,
   offline = false,
+  source,
   onOpenRequest,
   onOpenJob,
 }: {
@@ -155,8 +160,16 @@ export function LivePurchaseDraft({
   suggestion?: ReplenishmentSuggestion | undefined;
   alertId?: string | undefined;
   shortage?: ShortagePurchase;
+  /** What an automation rule suggested: its part stays, and the rest is chosen here. */
+  fromRule?: PurchaseSuggestion | undefined;
+  /** Hum refused what was sent from a rule's suggestion. */
+  onRefused?: () => void;
   renderAddBin?: (part: PartSummary, refresh: () => void) => ReactNode;
   offline?: boolean;
+  /** Hum's last answer about what this was opened from. It is sent only once that is in. */
+  source?:
+    | { state: "reading" | "failed" | "done"; readAgain: () => void }
+    | undefined;
   onOpenRequest?: ((id: string) => void) | undefined;
   onOpenJob?: ((id: string) => void) | undefined;
 }) {
@@ -172,7 +185,11 @@ export function LivePurchaseDraft({
   );
   const [work, setWork] = useState<Record<string, string>>({});
   const [part, setPart] = useState(
-    record?.part_id ?? suggestion?.part_id ?? shortage?.partId ?? "",
+    record?.part_id ??
+      suggestion?.part_id ??
+      shortage?.partId ??
+      fromRule?.part_id ??
+      "",
   );
   const [bin, setBin] = useState(
     record?.part_bin_id ?? suggestion?.part_bin_id ?? "",
@@ -190,7 +207,9 @@ export function LivePurchaseDraft({
       ? String(before.terms.stock_units)
       : suggestion?.moreToRequest
         ? String(Math.ceil(suggestion.moreToRequest))
-        : "",
+        : fromRule
+          ? String(fromRule.units)
+          : "",
   );
   const coverageSource = alertId
     ? { alert_id: alertId }
@@ -226,12 +245,18 @@ export function LivePurchaseDraft({
     onClose: onCancel,
   });
   // One per draft, so a second Submit finds what a lost answer already saved.
-  const [operation] = useState(() => crypto.randomUUID());
+  // A rule's suggestion has its own, so it makes one request whoever submits it.
+  const [operation] = useState(() => fromRule?.id ?? crypto.randomUUID());
   // The covered draft sent last, while nobody knows whether it was saved.
   const [unanswered, setUnanswered] = useState<NewPurchaseRequest>();
   useEffect(() => () => write?.abort(), [write]);
+  // Once the connection is back, what it kept from loading is read again.
   useEffect(() => {
-    if (before) return;
+    if (!offline)
+      setFailed((current) => (current === "read" ? undefined : current));
+  }, [offline]);
+  useEffect(() => {
+    if (before || offline) return;
     let current = true;
     const read = shortage
       ? parts
@@ -255,9 +280,9 @@ export function LivePurchaseDraft({
     return () => {
       current = false;
     };
-  }, [site.id, parts, jobs, before, shortage, attempt]);
+  }, [site.id, parts, jobs, before, shortage, attempt, offline]);
   useEffect(() => {
-    if (!part) return;
+    if (!part || offline) return;
     const abort = new AbortController();
     void webPartVendorApi(site.id, part)
       .offers(abort.signal)
@@ -267,7 +292,7 @@ export function LivePurchaseDraft({
         else setFailed("read");
       });
     return () => abort.abort();
-  }, [site.id, part, attempt]);
+  }, [site.id, part, attempt, offline]);
 
   function choosePart(id: string | null, placement = "") {
     setPart(id ?? "");
@@ -341,6 +366,9 @@ export function LivePurchaseDraft({
     offline,
   ]);
   useEffect(() => {
+    // Dropped, not kept for its key: after a reconnect the key matches again,
+    // and the price may have changed since.
+    setLivePreview(undefined);
     if (
       before ||
       offline ||
@@ -437,6 +465,7 @@ export function LivePurchaseDraft({
   const ready =
     !offline &&
     !busy &&
+    (!source || source.state === "done") &&
     Boolean(
       resend ||
         (preview &&
@@ -492,9 +521,12 @@ export function LivePurchaseDraft({
     } else {
       if (coveredDraft) setUnanswered(body);
       setFailed("save");
+      if (refused) onRefused?.();
     }
   }
 
+  const problem =
+    failed ?? (source?.state === "failed" && !offline ? "read" : undefined);
   const incomplete =
     !before && (!hasDestination || !vendor || (!coveredDraft && units === ""));
   const shownUnits = reviewed
@@ -519,6 +551,7 @@ export function LivePurchaseDraft({
                 </h2>
               }
             />
+            {fromRule && <p>{suggestedByWords(fromRule.suggested_by)}</p>}
             {refreshRequired && (
               <p role="status">{replenishmentWords.refresh()}</p>
             )}
@@ -608,7 +641,8 @@ export function LivePurchaseDraft({
                         busy ||
                         !catalogueReady ||
                         suggestion !== undefined ||
-                        shortage !== undefined
+                        shortage !== undefined ||
+                        fromRule !== undefined
                       }
                       onChange={choosePart}
                     />
@@ -948,23 +982,24 @@ export function LivePurchaseDraft({
                 )}
               </div>
             </div>
-            {failed && (
+            {problem && (
               <div className="purchase-problem" role="alert">
                 <p>
                   {t(
-                    failed === "save"
+                    problem === "save"
                       ? "web.purchases.changeFailed"
                       : "web.purchases.optionsFailed",
                   )}
                 </p>
                 <TryAgain
-                  disabled={busy}
+                  disabled={busy || offline}
                   onClick={() => {
                     // Through the form, so a send again meets the same checks.
                     if (failed === "save" && ready)
                       return form.current?.requestSubmit();
                     setFailed(undefined);
                     retry((n) => n + 1);
+                    if (source?.state === "failed") source.readAgain();
                   }}
                 />
               </div>

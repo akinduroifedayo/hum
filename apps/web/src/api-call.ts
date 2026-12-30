@@ -58,6 +58,7 @@ function isNonMutatingPost(path: string): boolean {
     /^\/api\/sites\/[^/]+\/reports\/[^/]+\/schedules\/preview$/.test(path) ||
     // A read sent as POST, for the words a person is still typing (#1693).
     /^\/api\/requester\/labels\/[^/]+\/matches$/.test(path) ||
+    /^\/api\/sites\/[^/]+\/automation-rules\/(preview|draft)$/.test(path) ||
     path === "/api/first-week/suggestion" ||
     path === "/api/notifications/read"
   );
@@ -109,7 +110,7 @@ export const automaticFetch: Fetch = automaticReads(humFetch);
 
 export function createCaller<E>(
   fetchImpl: Fetch,
-  parseError: (body: unknown) => E | null,
+  parseError: (body: unknown, status: number) => E | null,
 ) {
   return async function call<T>(
     path: string,
@@ -156,7 +157,10 @@ export function createCaller<E>(
     }
     return {
       ok: false,
-      error: parseError(body) ?? { error: "server_error", status: res.status },
+      error: parseError(body, res.status) ?? {
+        error: "server_error",
+        status: res.status,
+      },
     };
   };
 }

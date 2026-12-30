@@ -597,3 +597,18 @@
 .labour-sheet .audit-strip {
   background: var(--bg-sheet);
 }
+
+/* A Manager's Manage opens here, so the way to the other settings stays on a
+   narrow window, as `.at-manage` keeps it on Asset types (#1494). */
+.labour-sheet .sheet-crumbs.at-crumbs li:not(:last-child) {
+  display: flex;
+  flex-shrink: 0;
+}
+.labour-sheet .sheet-crumbs.at-crumbs li:last-child::before {
+  display: inline;
+}
+@media (max-width: 767px) {
+  .labour-sheet .at-crumbs button.at-crumb {
+    min-height: 44px;
+  }
+}

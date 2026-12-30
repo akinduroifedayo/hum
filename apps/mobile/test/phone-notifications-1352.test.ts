@@ -243,6 +243,144 @@ describe("the Inbox tab on a phone", () => {
     }
   });
 
+  it("lists a rule's notice (#1494) beside an agent's mention (#1473), and opens each one's record", () => {
+    const byRule = row({
+      kind: "automation_rule_notice",
+      record_table: "location",
+      record_id: "l1",
+      code: "LOC-0001",
+      title: "Line 3",
+      what: {
+        kind: "automation_rule_notice",
+        key: "session.notifications.what.byAutomationRule",
+        params: { rule: "Line 3 changes", started_by: "location_changed" },
+      },
+      actor: null,
+      unread: false,
+    });
+    const byAgent = row({
+      id: "n2",
+      kind: "mentioned",
+      what: { kind: "mentioned", key: "mentioned", params: {} },
+      actor: {
+        name: "Agent Plant Copilot",
+        role: null,
+        program: { name: "Plant Copilot", kind: "agent" },
+      },
+      unread: false,
+    });
+    const said = [
+      "LOC-0001, Line 3, Location changed · rule “Line 3 changes”, Hum · 14:10",
+      "WO-1042, Boiler low water trip, Mentioned you, Agent Plant Copilot · 14:10",
+    ];
+    for (const platform of platforms) {
+      const { calls, show } = open(
+        {
+          state: {
+            saved: { rows: [byRule, byAgent], savedAt: NOW },
+            loading: false,
+            failed: false,
+          },
+        },
+        {},
+        { platform },
+      );
+      const lines = screen(show());
+      for (const words of said) {
+        assert.ok(lines.includes(`[${words}]`), lines.join("\n"));
+        tap(button(show(), words));
+      }
+      const targets = calls.filter(([what]) => what === "target");
+      assert.deepEqual(
+        targets.map(([, target]) => (target as { kind: string }).kind),
+        ["open", "open"],
+      );
+    }
+  });
+
+  it("shows why Hum paused a rule, whole under a long name, and opens that rule (#1760)", () => {
+    const rule =
+      "Tell the technician and the planner about every breakdown on the filler, the capper and the labeller";
+    const reasons = {
+      too_many_runs: "It ran more than 100 times in an hour.",
+      author_gone: "Mei Tanaka can’t build rules here any more.",
+    };
+    const pauseOf = (reason: keyof typeof reasons) => {
+      const what = {
+        kind: "automation_rule_paused",
+        key: "session.notifications.what.automationRulePaused",
+        params: { rule, reason, author: "Mei Tanaka" },
+      };
+      return {
+        kind: "automation_rule_paused",
+        record_table: "automation_rule",
+        record_id: `rule-${reason}`,
+        code: null,
+        title: rule,
+        what,
+        actor: null,
+      };
+    };
+    for (const platform of platforms)
+      for (const fontScale of [1, 1.3, 3.1])
+        for (const reason of ["too_many_runs", "author_gone"] as const) {
+          const pause = pauseOf(reason);
+          const entry = { ...row(pause) };
+          for (const [over, start] of [
+            [{}, ""],
+            [
+              { update_count: 2, items: [entry, entry] },
+              "2 updates · latest: ",
+            ],
+          ] as const) {
+            const { calls, show } = open(
+              {
+                state: {
+                  saved: { rows: [row({ ...pause, ...over })], savedAt: NOW },
+                  loading: false,
+                  failed: false,
+                },
+                // The phone keeps no rules: Hum has them.
+                recordOnPhone: () => false,
+              },
+              {},
+              { platform, fontScale },
+            );
+            const drawn = show();
+            const what = words(
+              drawn,
+              `${start}Hum paused “${rule}”. ${reasons[reason]}`,
+            );
+            assert.equal(what.props.lines, undefined, "nothing is cut");
+            const box = frame(what.node);
+            assert.ok(box.x >= -0.5 && box.x + box.width <= 390.5);
+            const line = pressable(drawn).find((p) =>
+              String(p.props.label).includes(reasons[reason]),
+            );
+            assert.ok(line);
+            tap(line);
+            assert.deepEqual(calls, [
+              ["read", ["n1"]],
+              [
+                "target",
+                {
+                  kind: "open",
+                  table: "automation_rule",
+                  id: `rule-${reason}`,
+                  code: null,
+                  name: rule,
+                },
+              ],
+            ]);
+          }
+        }
+    // Every other row keeps its two lines.
+    assert.deepEqual(words(open().show(), "Assigned to you").props.lines, {
+      normal: 2,
+      large: "wrap",
+    });
+  });
+
   it("counts what waits in the row's own words, with no filled badge", () => {
     for (const look of looks) {
       const colors = humTheme[look.scheme];

@@ -32,6 +32,7 @@ test("site settings and People & roles stay under Manage", () => {
     "priority",
     "hold-reasons",
     "close-out",
+    "automation-rules",
     "request-links",
     "crews",
     "mail-service",

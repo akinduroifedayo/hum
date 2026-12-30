@@ -37,6 +37,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { isRuleRun, readSuggestion } from "./automation-purchase.ts";
 import {
   readServiceDate,
   refreshDirectPurchaseReadiness,
@@ -1217,8 +1218,12 @@ export function createPurchasingService({
         });
       }
     }
+    const suggestion =
+      request.operation_id &&
+      (await readSuggestion(db, request.operation_id, actor.personId));
     return {
       ...view,
+      ...(suggestion && { suggested_by: suggestion.suggested_by }),
       part_name: labels?.part ?? request.part_id,
       ...(labels?.part_unit && { part_unit: labels.part_unit }),
       vendor_name: labels?.vendor ?? current.terms?.vendor_id ?? "",
@@ -2860,6 +2865,16 @@ export function createPurchasingService({
       });
     },
 
+    /** What an automation rule suggested, for someone who may submit it here. It writes nothing. */
+    suggestion(person: string, site: string, id: string) {
+      return transact(person, site, false, async (tx, actor) => {
+        authority(actor, "submit", null);
+        const suggestion = await readSuggestion(tx.client, id, person);
+        requirePurchase(suggestion?.site_id === site, "not_found");
+        return { suggestion: requirePurchase(suggestion, "not_found") };
+      });
+    },
+
     submit(person: string, site: string, input: NewPurchaseRequest) {
       return transact(person, site, true, async (tx, actor) => {
         authority(actor, "submit", null);
@@ -2893,6 +2908,13 @@ export function createPurchasingService({
           !destination || (!bin && !input.replenishment),
           "bad_request",
         );
+        if (operation && (await isRuleRun(tx.client, operation))) {
+          const suggestion = await readSuggestion(tx.client, operation, person);
+          requirePurchase(
+            suggestion?.site_id === site && suggestion.part_id === part,
+            "not_found",
+          );
+        }
         const offer = requirePurchase(
           await liveOffer(tx.client, site, part, input.part_vendor_id, true),
           "offer_unavailable",

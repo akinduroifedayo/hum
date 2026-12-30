@@ -168,6 +168,11 @@ function apply(node: Node, style: Style) {
   for (const [key, value] of Object.entries(style)) {
     // A style left undefined is no style, as in React Native.
     if (value === undefined) continue;
+    // The one that lays out: what scrolls is as tall as it needs to be.
+    if (key === "overflow" && value === "scroll") {
+      node.setOverflow(Overflow.Scroll);
+      continue;
+    }
     if (paint.has(key) || /Color$|Radius$/.test(key)) continue;
     const spaced =
       /^(padding|margin)(Left|Right|Top|Bottom|Horizontal|Vertical|)$/.exec(

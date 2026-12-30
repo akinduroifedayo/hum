@@ -65,6 +65,50 @@ describe("the write signal (api-call.ts)", () => {
     );
   });
 
+  it("stays put for just those looks, and moves for the writes beside them (#1693, #1502, #1505)", async () => {
+    const post = (
+      path: string,
+      method: "POST" | "PUT" | "PATCH" | "DELETE" = "POST",
+      status = 200,
+    ) =>
+      moved(() =>
+        createCaller(observeWrites(answering(status)), () => null)(
+          path,
+          { method },
+          () => null,
+        ),
+      );
+    const label = "/api/requester/labels/label-1";
+    const rules = `/api/sites/${SITE}/automation-rules`;
+    for (const look of [
+      `${label}/matches`,
+      `${rules}/preview`,
+      `${rules}/draft`,
+    ]) {
+      assert.equal(await post(look), 0, look);
+      // Only as a POST, and only that path to its end.
+      assert.equal(await post(look, "PATCH"), 1, `PATCH ${look}`);
+      assert.equal(await post(`${look}/x`), 1, `${look}/x`);
+    }
+    for (const write of [
+      "/api/requester/requests",
+      label,
+      `/api/requester/labels/a/b/matches`,
+      `/api/sites/${SITE}/matches`,
+      rules,
+      `${rules}/draft/decision`,
+      `${rules}/rule-1/pause`,
+      `${rules}/rule-1/preview`,
+      `${rules}/rule-1/draft`,
+      `/api/automation-rules/preview`,
+    ]) {
+      assert.equal(await post(write), 1, write);
+      assert.equal(await post(write, "POST", 409), 1, `refused ${write}`);
+    }
+    assert.equal(await post(`${rules}/rule-1`, "PUT"), 1);
+    assert.equal(await post(`${rules}/rule-1`, "DELETE"), 1);
+  });
+
   it("stays put for a read and with no connection", async () => {
     const read = createCaller(observeWrites(answering(200)), () => null);
     assert.equal(

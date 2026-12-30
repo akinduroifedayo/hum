@@ -227,6 +227,7 @@ export const PATH_WORDS = {
   "pm-drafts": ["The draft's id.", id],
   routes: ["The route's id.", id],
   "home-defaults": ["The Home default's id.", id],
+  "automation-rules": ["The automation rule's id.", id],
   people: ["The person's id.", id],
   agents: ["The agent's id.", id],
   "main-photo": ["The photo's id, from the asset.", id],
@@ -248,6 +249,10 @@ export const PATH_WORDS = {
   ],
   "part-issues": ["The issue's id.", id],
   "stock-alerts": ["The alert's id.", id],
+  "purchase-suggestions": [
+    "The suggestion's id: the `record_id` of a `purchase_suggested` event.",
+    id,
+  ],
   vendors: ["The vendor's id.", id],
   "audit/exports": [
     "The export's id, from `GET /api/sites/{siteId}/audit/exports`.",
@@ -777,6 +782,9 @@ export const AREAS = {
     "GET /api/sites/:siteId/purchase-requests/:requestId": {
       is: "One purchase request and the details the key can read.",
     },
+    "GET /api/sites/:siteId/purchase-suggestions/:suggestionId": {
+      is: "The part and quantity an automation rule suggested asking for, with the request already submitted from it.",
+    },
     "GET /api/sites/:siteId/purchase-orders/receivable": {
       is: "Purchase orders with something left to receive.",
       query: {
@@ -951,6 +959,7 @@ export const AREAS = {
   "Audit trail, conflicts and sync": {
     "GET /api/sites/:siteId/audit": {
       is: "The site's audit trail, newest first: who changed what, and when.",
+      more: "A key gets no approval of a work order, no change to an automation rule that started from one before or after that change, no run that one started, and no decision about a rule AI drafted. Its exports leave the same entries out.",
       query: {
         q: may(
           { ...text, minLength: 2 },
@@ -1003,6 +1012,14 @@ export const AREAS = {
       is: "A site's approval rules, in the order they are read.",
       more: "The first rule switched on that matches a work order names who decides. on is the site's own switch. choices, the people and places a rule can name, comes only to an Admin.",
     },
+    "GET /api/sites/:siteId/automation-rules": {
+      is: "A site's automation rules, in the order they run.",
+      more: "Only an agent whose role there may build rules reads them. If Hum cannot read a rule, unavailable lists its id, name, version and one-based position in the full list. An unavailable rule still off since the restore includes restored_on, the site date or null when unknown. The other rules stay in rules. A person adds, changes, orders, switches on, pauses and removes them. runs counts every run since the site's Monday, also one that found nothing to do, but for a key never one that an approval of a work order started. choices, what a rule can name, and can_describe, whether AI can draft one, never come to a key, and neither does a rule that starts from an approval of a work order.",
+    },
+    "GET /api/sites/:siteId/automation-rules/:ruleId/runs": {
+      is: "What one automation rule did, newest first.",
+      more: "A run is here only when it did something and its record is one the caller may open now. A rule that was removed answers `not_found`; what it did stays in the audit trail. A rule that starts from an approval of a work order answers `not_found` to a key, and a key gets no run that an approval started, whatever the rule starts from now.",
+    },
     "GET /api/sites/:siteId/close-out-settings": {
       is: "What the site asks for when work is closed out.",
     },
@@ -1013,14 +1030,14 @@ export const AREAS = {
       is: "The site's table of priorities.",
     },
     "GET /api/sites/:siteId/ai": {
-      is: "The site's AI settings. A provider's key is never shown. Older servers may omit `import_matching`, `first_week_suggestions` or `approver_brief`. Show a switch only for a feature the client recognises and the server returns in `features`. A missing switch differs from a switch set to false.",
+      is: "The site's AI settings. A provider's key is never shown. Older servers may omit `import_matching`, `rule_drafts`, `first_week_suggestions` or `approver_brief`. Show a switch only for a feature the client recognises and the server returns in `features`. A missing switch differs from a switch set to false.",
     },
     "GET /api/sites/:siteId/ai-acceptance": {
       is: "How often people keep each AI feature's drafts as they are.",
       query: {
         features: may(
           text,
-          "Additional features to include, separated by commas. Request `import_matching` for import matching, `first_week_suggestions` for first week suggestions and `approver_brief` for the approver’s brief. Without this parameter Hum returns the original ten features. Hum ignores unknown names.",
+          "Additional features to include, separated by commas. Request `import_matching` for import matching, `rule_drafts` for rule drafts, `first_week_suggestions` for first week suggestions and `approver_brief` for the approver’s brief. Without this parameter Hum returns the original ten features. Hum ignores unknown names.",
         ),
       },
     },
@@ -1103,17 +1120,18 @@ export const EVENTS = {
   pm_cycle_outcome_recorded: "A PM cycle's outcome was recorded.",
   mentioned: "A comment mentioned a person or a crew.",
   work_commented: "Someone commented on a work order.",
-  work_due:
-    "A work order is due today or overdue, at the start of its lead's shift.",
+  work_due: "A work order is due today or overdue.",
   pm_work_order_created: "Hum created a work order from a PM.",
   pm_work_orders_summary:
     "The site's daily summary of work orders created from PMs.",
   home_default_changed:
     "A published Home layout was added, changed or withdrawn.",
-  meter_reading_recorded: "A meter reading was recorded.",
+  meter_reading_recorded:
+    "A meter reading was recorded. One held for review gives this once a supervisor accepts it, and nothing if they refuse it.",
   meter_reading_flagged:
     "A meter reading looks wrong and is waiting for a person.",
-  meter_reading_confirmed: "A meter reading was confirmed.",
+  meter_reading_confirmed:
+    "A meter reading counts: Hum didn't flag it when it was saved, or a person confirmed it or recorded a rollover or replacement for it. Each reading gives this once at most.",
   meter_reading_voided: "A meter reading was voided.",
   agent_added: "An agent was added.",
   agent_key_issued: "An agent was given a new key.",
