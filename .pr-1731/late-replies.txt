@@ -1,0 +1,34 @@
+before 12 weeks ["Last 12 weeks","PM cycles due, 8 Oct to 30 Dec 2026, today so far / PM compliance / 50% / 1 of 2 on time / Hum has no PM records before 30 Dec 2026, so there is no change to show. / No target set / No targets set","busy=false","2 PM cycles"]
+before A: slow Today (5 s)
+  +0.9s ["Today","PM cycles due, 30 Dec 2026, today so far / PM compliance / 50% / 1 of 2 on time / No target set / No targets set","busy=true","2 PM cycles"]
+  +6.1s ["Today","PM cycles due, 30 Dec 2026, today so far / PM compliance / No PM cycles fell due / Hum has no PM records before 30 Dec 2026, so there is no change to show. / No target set / No targets set","busy=true","2 PM cycles"]
+  +6.4s ["Today","PM cycles due, 30 Dec 2026, today so far / PM compliance / No PM cycles fell due / Hum has no PM records before 30 Dec 2026, so there is no change to show. / No target set / No targets set","busy=false","No PM cycles fell due"]
+before B: rapid 12 weeks > This month (slow) > Today (fast)
+  +13.1s ["Today","PM cycles due, 30 Dec 2026, today so far / PM compliance / No PM cycles fell due / Hum has no PM records before 30 Dec 2026, so there is no change to show. / No target set / No targets set","busy=false","; 8 work orders / No estimates in total"]
+before C: This week fails
+  +0.9s ["This week","PM cycles due, 28 Dec to 30 Dec 2026, today so far / PM compliance / No PM cycles fell due / No target set / No targets set","busy=true","; 8 work orders / No estimates in total"]
+  +2.0s ["This week","PM cycles due, 28 Dec to 30 Dec 2026, today so far / PM compliance / Couldn’t load","busy=false","; 8 work orders / No estimates in total"]
+  tried again ["This week","PM cycles due, 28 Dec to 30 Dec 2026, today so far / PM compliance / No PM cycles fell due / Hum has no PM records before 30 Dec 2026, so there is no change to show. / No target set / No targets set","busy=false","; 8 work orders / No estimates in total"]
+after 12 weeks ["Last 12 weeks","PM cycles due, 8 Oct to 30 Dec 2026, today so far / PM compliance / 50% / 1 of 2 on time / Hum has no PM records before 29 Oct 2026, so there is no change to show. / No target set / No targets set","busy=false","2 PM cycles"]
+after A: slow Today (5 s)
+  +1.2s ["Today","PM cycles due, 30 Dec 2026, today so far / PM compliance / Loading","busy=true","Loading PM cycles"]
+  +6.0s ["Today","PM cycles due, 30 Dec 2026, today so far / PM compliance / No PM cycles fell due / No PM cycles fell due in this period, so there is no change to show. / No target set / No targets set","busy=true","Loading PM cycles"]
+  +6.1s ["Today","PM cycles due, 30 Dec 2026, today so far / PM compliance / No PM cycles fell due / No PM cycles fell due in this period, so there is no change to show. / No target set / No targets set","busy=false","No PM cycles fell due"]
+after B: rapid 12 weeks > This month (slow) > Today (fast)
+  +12.8s ["Today","PM cycles due, 30 Dec 2026, today so far / PM compliance / No PM cycles fell due / No PM cycles fell due in this period, so there is no change to show. / No target set / No targets set","busy=false","; 8 work orders / No estimates in total"]
+after C: This week fails
+  +0.9s ["This week","PM cycles due, 28 Dec to 30 Dec 2026, today so far / PM compliance / Loading","busy=true","; 8 work orders / No estimates in total"]
+  +1.8s ["This week","PM cycles due, 28 Dec to 30 Dec 2026, today so far / PM compliance / Couldn’t load","busy=false","; 8 work orders / No estimates in total"]
+  tried again ["This week","PM cycles due, 28 Dec to 30 Dec 2026, today so far / PM compliance / No PM cycles fell due / No PM cycles fell due in this period, so there is no change to show. / No target set / No targets set","busy=false","; 8 work orders / No estimates in total"]
+before 390 {"page":"390/390","choices":["Compare with previous period CUT 193x44","All priorities whole 175x44","Opened on any date CUT 175x44"]}
+before zoom200 {"page":"640/640","choices":["Compare with previous period CUT 243x44","All priorities whole 243x44","Opened on any date whole 608x44"]}
+before 390-zoom200 {"page":"195/195","choices":["Compare with previous period CUT 163x44","All priorities whole 163x44","Opened on any date CUT 163x44"]}
+before 1440 {"page":"1440/1440","choices":["Compare with previous period whole 241x32","All priorities whole 125x32","Opened on any date whole 178x32"]}
+  Last 30 days | PM cycles due, 1 Dec to 30 Dec 2026, today so far / PM compliance / 0% / 0 of 1 on time / Hum has no PM records before 30 Dec 2026, so there is no change to show. / No target set / No targets set
+  Last 12 weeks | PM cycles due, 8 Oct to 30 Dec 2026, today so far / PM compliance / 50% / 1 of 2 on time / Hum has no PM records before 30 Dec 2026, so there is no change to show. / No target set / No targets set
+after 390 {"page":"390/390","choices":["Compare with previous period whole 358x44","All priorities whole 145x44","Opened on any date whole 205x44"]}
+after zoom200 {"page":"640/640","choices":["Compare with previous period whole 309x44","All priorities whole 178x44","Opened on any date whole 608x44"]}
+after 390-zoom200 {"page":"195/195","choices":["Compare with previous period whole 163x48","All priorities whole 163x44","Opened on any date whole 163x48"]}
+after 1440 {"page":"1440/1440","choices":["Compare with previous period whole 241x32","All priorities whole 125x32","Opened on any date whole 178x32"]}
+  Last 30 days | PM cycles due, 1 Dec to 30 Dec 2026, today so far / PM compliance / 0% / 0 of 1 on time / No PM cycles fell due in the previous period, so there is no change to show. / No target set / No targets set
+  Last 12 weeks | PM cycles due, 8 Oct to 30 Dec 2026, today so far / PM compliance / 50% / 1 of 2 on time / Hum has no PM records before 29 Oct 2026, so there is no change to show. / No target set / No targets set
