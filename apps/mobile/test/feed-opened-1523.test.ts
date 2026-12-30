@@ -56,6 +56,7 @@ const first = {
   siteId: "s1" as string | null,
   enabled: true,
   mayReadPurchases: true,
+  mayPreparePurchases: true,
   maySetUpWebhooks: true,
   online: true,
   syncedAt: 1 as number | null,

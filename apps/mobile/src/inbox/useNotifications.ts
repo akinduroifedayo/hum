@@ -54,6 +54,7 @@ export function useNotifications(options: {
   siteId: string | null;
   enabled: boolean;
   mayReadPurchases: boolean;
+  mayPreparePurchases: boolean;
   /** Hum tells only these people at the site that a webhook was switched off. */
   maySetUpWebhooks: boolean;
   online: boolean;
@@ -67,6 +68,7 @@ export function useNotifications(options: {
     siteId,
     enabled,
     mayReadPurchases,
+    mayPreparePurchases,
     maySetUpWebhooks,
     online,
     syncedAt,
@@ -104,7 +106,15 @@ export function useNotifications(options: {
   // `syncedAt` is the trigger: each sync, and each reconnect, asks again.
   useEffect(() => {
     if (online) inbox?.refresh();
-  }, [inbox, siteId, online, mayReadPurchases, maySetUpWebhooks, syncedAt]);
+  }, [
+    inbox,
+    siteId,
+    online,
+    mayReadPurchases,
+    mayPreparePurchases,
+    maySetUpWebhooks,
+    syncedAt,
+  ]);
 
   const [waitedPastDelay, setWaited] = useState(false);
   useEffect(() => {
@@ -124,6 +134,7 @@ export function useNotifications(options: {
   const saved = visibleNotifications(
     state.saved,
     mayReadPurchases,
+    mayPreparePurchases,
     // One draw can still hold the site just left, where the role may differ.
     maySetUpWebhooks && state.saved?.siteId === siteId,
   );

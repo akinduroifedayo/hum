@@ -165,6 +165,9 @@ const eventLabels: Record<NotificationKind, string> = {
   location_changed: t("session.notifications.what.locationChanged"),
   pm_created: t("session.notifications.what.pmCreated"),
   pm_changed: t("session.notifications.what.pmChanged"),
+  automation_rule_notice: t("session.notifications.what.automationRule"),
+  automation_rule_paused: t("session.notifications.what.automationRulePaused"),
+  purchase_suggested: t("session.notifications.what.purchaseSuggested"),
 };
 
 export function notificationEventLabel(kind: NotificationKind): string {

@@ -345,16 +345,26 @@ async function upgrades(t: TestContext, had: string[]) {
   include("0197_work_order_approval_answers.sql");
   include("0199_restore_jobs.sql");
   include("0200_after_restore.sql");
+  include("0203_rule_readiness.sql");
+  include("0204_reading_confirmed.sql");
+  include("0205_automation_reader.sql");
   include("0206_webhook_restore.sql");
   include("0211_restore_job_runner.sql");
   include("0212_import_parts.sql");
   include("0213_import_people.sql");
   include("0215_import_attachments.sql");
+  include("0216_rule_planning.sql");
   include("0217_import_refresh.sql");
   include("0218_first_week_own_reports.sql");
+  include("0221_automation_rule_draft_decisions.sql");
   include("0224_import_refresh_undo.sql");
+  include("0229_automation_rule_events.sql");
   include("0230_import_proposals.sql");
+  include("0232_meter_reading_recorded_owed.sql");
+  include("0233_automation_rule_webhook.sql");
+  include("0235_webhook_dispatch.sql");
   include("0236_import_part_refresh.sql");
+  include("0237_webhook_claims.sql");
   had.forEach(include);
   const time = { now: Date.now() };
   const h = await startSyncHarness({

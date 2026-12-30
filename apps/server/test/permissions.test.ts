@@ -62,6 +62,8 @@ const everyService: Record<keyof Services, never> = {
   homeWidgets: unused,
   homeLayouts: unused,
   homeDefaults: unused,
+  automationRules: unused,
+  ruleDrafts: unused,
   ask: unused,
   reportBuilder: unused,
   reportDraftAsks: unused,

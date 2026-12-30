@@ -22,8 +22,10 @@ import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import {
   before0181,
   before0182,
+  before0189,
   before0200,
   before0217,
+  before0221,
   editArchive,
   exported,
   fixture,
@@ -575,7 +577,9 @@ test("a site without AI settings takes the default of the Hum it is restored int
     before0200(m, files);
     before0181(m, files);
     before0182(m, files);
+    before0189(m, files);
     before0217(m, files);
+    before0221(m, files);
     m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
     delete m.left_out.restore_completion;
   });

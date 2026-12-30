@@ -56,6 +56,7 @@ import { mayEmail } from "../src/notification-mail.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import { createWebhookSetup } from "../src/webhook-setup.ts";
+import { automationSteps } from "./automation-steps.ts";
 import { sha256, unpack } from "./full-export-package.ts";
 import { takingSuggestions } from "./import-answers.ts";
 import {
@@ -2999,7 +3000,22 @@ test("an export after an import is undone holds what it removed, what it kept an
     ],
   );
   const [press, pump, fan] = report.outcomes.map((o) => o.record_id as string);
-  assert.ok(pump);
+  assert.ok(press && pump);
+  const rules = automationSteps(h.appPool, h.pool);
+  const rule = await rules.addOn(h.admin, site, {
+    name: "Changed assets",
+    event: "asset_changed",
+    conditions: [{ kind: "asset", value: press }],
+    actions: [{ kind: "notify", people: [], roles: ["Manager"], crews: [] }],
+  });
+  await withActor(h.pool, h.admin, (tx) =>
+    updateRecord(tx, "asset", press, { name: "Coil press 2" }),
+  );
+  const { rows: changes } = await h.pool.query<{ id: string }>(
+    "SELECT id FROM hum_event WHERE record_id = $1 AND kind = 'asset_changed'",
+    [press],
+  );
+  await rules.deliver(changes.map((change) => change.id));
   const made = await exportAfterUndo(h, token, site, report, pump);
   t.after(made.remove);
   const [batch] = await sameAsStored(h, made, "import_batch");
@@ -3023,6 +3039,13 @@ test("an export after an import is undone holds what it removed, what it kept an
     assert.equal(assets.get(id)?.deleted_at, null);
     assert.equal(assets.get(id)?.undone_at, batch.undone_at);
   }
+  const [named] = await sameAsStored(h, made, "automation_rule");
+  assert.deepEqual([named?.id, named?.name], [rule, "Changed assets"]);
+  const runs = await sameAsStored(h, made, "automation_rule_run");
+  assert.deepEqual(
+    runs.map((run) => [run.rule_id, run.record_id]),
+    [[rule, press]],
+  );
 
   await checkCsvMarks(h, made, "asset");
 });

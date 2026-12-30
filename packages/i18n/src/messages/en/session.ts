@@ -63,6 +63,8 @@ export const session = {
     "Accepted by {actor} · Amendment to {code}",
   "session.purchase-exceptions.amendmentQuantityWithUnit":
     "{before} → {after} · {status} · {date}",
+  "session.purchase-suggestions.suggestedBy":
+    "Suggested by rule “{rule}”, by {author}",
   "session.purchases.moreLines": "{part} + {more} more",
   "session.purchase-exceptions.amendmentAlreadyOpen":
     "Finish the open amendment for this order or request first.",
@@ -739,6 +741,13 @@ export const session = {
   "session.ai.similarFixes.samePart": "how many share a part",
   "session.ai.similarFixes.sameAsset": "how many are on the same asset",
   "session.ai.similarFixes.usualMinutes": "their usual time",
+  "session.ai.ruleDrafts.label": "Rule drafts",
+  "session.ai.ruleDrafts.request": "the words typed for the rule",
+  "session.ai.ruleDrafts.matchedSubTypes": "the names of any work sub-types",
+  "session.ai.ruleDrafts.matchedCrews": "crews",
+  "session.ai.ruleDrafts.matchedPlaces": "places",
+  "session.ai.ruleDrafts.matchedAssets":
+    "assets at the site that those words match",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",
@@ -2028,6 +2037,8 @@ export const session = {
     "Set up approval rules and reassign a waiting approval",
   "session.roles.permissions.decideWorkOrderApproval.specLabel":
     "Decide a work order approval a rule names you for",
+  "session.roles.permissions.buildAutomationRules.specLabel":
+    "Build, switch on and pause automation rules",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":
@@ -2588,6 +2599,18 @@ export const session = {
   "session.notifications.what.locationChanged": "Location changed",
   "session.notifications.what.pmCreated": "PM created",
   "session.notifications.what.pmChanged": "PM changed",
+  "session.notifications.what.automationRule": "Automation rule",
+  "session.notifications.event.assigned": "Assigned to someone or to a crew",
+  "session.notifications.event.rescheduled": "Day or shift changed",
+  "session.notifications.event.due": "Due today or overdue",
+  "session.notifications.what.byAutomationRule": "{what} · rule “{rule}”",
+  "session.notifications.what.purchaseSuggested": "Purchase request suggested",
+  "session.notifications.what.automationRulePaused":
+    "Automation rule paused by Hum",
+  "session.notifications.what.rulePausedTooManyRuns":
+    "Hum paused “{rule}”. It ran more than 100 times in an hour.",
+  "session.notifications.what.rulePausedAuthorGone":
+    "Hum paused “{rule}”. {author} can’t build rules here any more.",
   "session.notifications.what.reportFailed": "Your report couldn't be prepared",
   "session.notifications.what.reportExportReady": "Your report file is ready",
   "session.notifications.what.reportExportFailed":

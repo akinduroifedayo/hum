@@ -20,6 +20,7 @@ export const aiFeatures = [
   "import_matching",
   "report_drafts",
   "similar_fixes",
+  "rule_drafts",
 ] as const;
 
 export type AiFeature = (typeof aiFeatures)[number];
@@ -28,6 +29,7 @@ export type AiFeature = (typeof aiFeatures)[number];
 // clients request only names they know and can read older settings without them.
 export const additionalAiFeatures = [
   "import_matching",
+  "rule_drafts",
 ] as const satisfies readonly AiFeature[];
 type AdditionalFeature = (typeof additionalAiFeatures)[number];
 export const isAdditionalAiFeature = (feature: AiFeature) =>
@@ -260,6 +262,19 @@ export const AI_FEATURES: Record<
         field: "usual_minutes",
         label: t("session.ai.similarFixes.usualMinutes"),
       },
+    ],
+  },
+  rule_drafts: {
+    label: t("session.ai.ruleDrafts.label"),
+    sends: [
+      { field: "request", label: t("session.ai.ruleDrafts.request") },
+      {
+        field: "work_types",
+        label: t("session.ai.ruleDrafts.matchedSubTypes"),
+      },
+      { field: "crews", label: t("session.ai.ruleDrafts.matchedCrews") },
+      { field: "places", label: t("session.ai.ruleDrafts.matchedPlaces") },
+      { field: "assets", label: t("session.ai.ruleDrafts.matchedAssets") },
     ],
   },
 }));

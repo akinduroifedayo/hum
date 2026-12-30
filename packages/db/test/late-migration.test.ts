@@ -2,14 +2,35 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, type TestContext } from "node:test";
 import type pg from "pg";
 import { migrate, migrationsDir } from "../src/migrate.ts";
 import { freshDatabase } from "../src/testing.ts";
 
 // Pull requests land in any order, so an install can have 0165 before 0163
 // exists. The next start applies 0163 by itself.
-const LATE_FILES = ["0163_full_export.sql", "0182_import_person.sql"];
+const LATE_FILES = [
+  "0163_full_export.sql",
+  "0182_import_person.sql",
+  // Reached an automation install that already had 0229 and 0232 (#1505).
+  "0221_automation_rule_draft_decisions.sql",
+];
+/** A rule calls a webhook (#1503): it needs the rules and the webhooks both. */
+const RULE_CALLS = "0233_automation_rule_webhook.sql";
+/** Automation rules (#1494), readings that start one (#1502), their reader (#1504) and decisions on drafted ones (#1505), which landed after 0224. */
+const AUTOMATION = [
+  "0189_automation_rules.sql",
+  "0190_automation_rule_runs.sql",
+  "0193_automation_rule_state_seq.sql",
+  "0204_reading_confirmed.sql",
+  "0205_automation_reader.sql",
+  "0221_automation_rule_draft_decisions.sql",
+  "0229_automation_rule_events.sql",
+  RULE_CALLS,
+];
+
+/** A rule's planning actions (#1501), whose first file has a lower number than 0205. */
+const PLANNING = ["0203_rule_readiness.sql", "0216_rule_planning.sql"];
 
 // The webhooks landed after every file above them on main (#1490, #1499), and
 // replace functions 0182 makes, so an install without that lacks these too.
@@ -17,12 +38,17 @@ const WEBHOOKS = "0183_webhooks.sql";
 const WEBHOOK_DELIVERY = "0194_webhook_delivery.sql";
 const WEBHOOK_ADMIN = "0196_webhook_admin.sql";
 const WEBHOOK_RESTORE = "0206_webhook_restore.sql";
+const WEBHOOK_DISPATCH = "0235_webhook_dispatch.sql";
+const WEBHOOK_CLAIMS = "0237_webhook_claims.sql";
 const ALSO_LATE: Record<string, string[]> = {
   "0182_import_person.sql": [
     WEBHOOKS,
     WEBHOOK_DELIVERY,
     WEBHOOK_ADMIN,
     WEBHOOK_RESTORE,
+    RULE_CALLS,
+    WEBHOOK_DISPATCH,
+    WEBHOOK_CLAIMS,
   ],
 };
 
@@ -65,31 +91,39 @@ async function shape(pool: pg.Pool) {
   return rows.map(({ what }) => what);
 }
 
+/** An install without `late` applies just those next, and ends as a new one. */
+async function landsLate(t: TestContext, late: readonly string[]) {
+  const before = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
+  t.after(() => fs.rmSync(before, { recursive: true, force: true }));
+  for (const file of fs.readdirSync(migrationsDir))
+    if (!late.includes(file))
+      fs.copyFileSync(path.join(migrationsDir, file), path.join(before, file));
+  const [older, fresh] = await Promise.all([
+    freshDatabase(before),
+    freshDatabase(),
+  ]);
+  t.after(() => Promise.all([older.close(), fresh.close()]));
+  const applied = await older.pool.query<{ last: string }>(
+    "SELECT max(name) AS last FROM schema_migration",
+  );
+  assert.ok((applied.rows[0]?.last ?? "") > (late[0] ?? ""));
+
+  assert.deepEqual(await migrate(older.pool), late);
+  assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
+  assert.deepEqual(await migrate(older.pool), []);
+  return older.pool;
+}
+
 for (const LATE of LATE_FILES)
   it(`applies ${LATE} after a higher number, and ends the same`, async (t) => {
-    const missing = [LATE, ...(ALSO_LATE[LATE] ?? [])];
-    const before = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
-    t.after(() => fs.rmSync(before, { recursive: true, force: true }));
-    for (const file of fs.readdirSync(migrationsDir))
-      if (!missing.includes(file))
-        fs.copyFileSync(
-          path.join(migrationsDir, file),
-          path.join(before, file),
-        );
-    const [older, fresh] = await Promise.all([
-      freshDatabase(before),
-      freshDatabase(),
-    ]);
-    t.after(() => Promise.all([older.close(), fresh.close()]));
-    const applied = await older.pool.query<{ last: string }>(
-      "SELECT max(name) AS last FROM schema_migration",
-    );
-    assert.ok((applied.rows[0]?.last ?? "") > LATE);
-
-    assert.deepEqual(await migrate(older.pool), missing);
-    assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
-    assert.deepEqual(await migrate(older.pool), []);
+    await landsLate(t, [LATE, ...(ALSO_LATE[LATE] ?? [])]);
   });
+
+it("applies the automation migrations to an install that has 0224, and the engine's reader with them", async (t) => {
+  const pool = await landsLate(t, AUTOMATION);
+  const { rows } = await pool.query("SELECT name FROM hum_event_reader");
+  assert.deepEqual(rows, [{ name: "automation_rules" }]);
+});
 
 // The restore's files were written on branches of their own, so an install can
 // have any of these orders behind it (#1487). `missing` is what it still lacks.
@@ -116,11 +150,19 @@ const REFRESH_UNDO = "0224_import_refresh_undo.sql";
 const FIRST_WEEK = "0181_first_week.sql";
 const FIRST_WEEK_CHECKS = "0218_first_week_own_reports.sql";
 const ORDERS = {
+  "an install missing 0218, 0236 and 0237": [
+    FIRST_WEEK_CHECKS,
+    "0236_import_part_refresh.sql",
+    WEBHOOK_CLAIMS,
+  ],
   "main before webhooks": [
     WEBHOOKS,
     WEBHOOK_DELIVERY,
     WEBHOOK_ADMIN,
     WEBHOOK_RESTORE,
+    RULE_CALLS,
+    WEBHOOK_DISPATCH,
+    WEBHOOK_CLAIMS,
   ],
   "main before the first week list": [FIRST_WEEK, FIRST_WEEK_CHECKS],
   "a Hum with the first week list as first published": [FIRST_WEEK_CHECKS],
@@ -136,6 +178,9 @@ const ORDERS = {
     WEBHOOK_RESTORE,
     REQUESTS,
     PEOPLE_BATCH,
+    RULE_CALLS,
+    WEBHOOK_DISPATCH,
+    WEBHOOK_CLAIMS,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -153,7 +198,10 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    RULE_CALLS,
+    WEBHOOK_DISPATCH,
     "0236_import_part_refresh.sql",
+    WEBHOOK_CLAIMS,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -174,7 +222,10 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    RULE_CALLS,
+    WEBHOOK_DISPATCH,
     "0236_import_part_refresh.sql",
+    WEBHOOK_CLAIMS,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -188,21 +239,34 @@ const ORDERS = {
     WEBHOOKS,
     "0185_sync_era.sql",
     DECISIONS,
+    // 0185 makes a function that 0189 replaces, so these come after it.
+    "0189_automation_rules.sql",
+    "0190_automation_rule_runs.sql",
+    "0193_automation_rule_state_seq.sql",
     WEBHOOK_DELIVERY,
     "0195_checks_survive_restore.sql",
     WEBHOOK_ADMIN,
     ANSWERS,
     JOBS,
     LIST,
+    ...PLANNING.slice(0, 1),
+    "0204_reading_confirmed.sql",
+    "0205_automation_reader.sql",
     WEBHOOK_RESTORE,
     STATUS,
     REQUESTS,
     RUNNER,
     "0212_import_parts.sql",
     PEOPLE_BATCH,
+    ...PLANNING.slice(1),
     "0217_import_refresh.sql",
+    "0221_automation_rule_draft_decisions.sql",
     REFRESH_UNDO,
+    "0229_automation_rule_events.sql",
+    RULE_CALLS,
+    WEBHOOK_DISPATCH,
     "0236_import_part_refresh.sql",
+    WEBHOOK_CLAIMS,
   ],
 };
 
@@ -226,4 +290,33 @@ describe("every order the restore's files can land in ends the same", () => {
       assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
       assert.deepEqual(await migrate(older.pool), []);
     });
+});
+
+it("applies the planning migrations to an install that has 0205 already", async (t) => {
+  await landsLate(t, PLANNING);
+});
+
+it("applies 0204 to an install that already has 0229, whose facts it adds to", async (t) => {
+  await landsLate(t, ["0204_reading_confirmed.sql"]);
+});
+
+it("applies 0203, 0204 and 0205 to an install that already has 0216", async (t) => {
+  await landsLate(t, [
+    "0203_rule_readiness.sql",
+    "0204_reading_confirmed.sql",
+    "0205_automation_reader.sql",
+  ]);
+});
+
+it("applies every automation, planning and held reading file to an install that has main's", async (t) => {
+  await landsLate(
+    t,
+    [
+      ...AUTOMATION,
+      ...PLANNING,
+      "0232_meter_reading_recorded_owed.sql",
+      WEBHOOK_DISPATCH,
+      WEBHOOK_CLAIMS,
+    ].sort(),
+  );
 });

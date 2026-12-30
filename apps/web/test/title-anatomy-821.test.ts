@@ -21,6 +21,17 @@ describe("web titles in Barlow at their sizes (#821)", () => {
     assert.match(title, /font-size: var\(--type-title-page-size\);/);
   });
 
+  it("the work order record title shows whole, on as many lines as it needs", () => {
+    const titles = [
+      ...read("work-orders.css").matchAll(
+        /\.wo-title(?::[\w-]+)? \{([^}]*)\}/g,
+      ),
+    ].map(([, body]) => body ?? "");
+    assert.ok(titles.length >= 2);
+    for (const body of titles)
+      assert.doesNotMatch(body, /line-clamp|overflow: hidden|ellipsis/);
+  });
+
   it("the planner's title is 24px, capped like every title, on all three states", () => {
     const title = rule(
       read("planner-week.css"),

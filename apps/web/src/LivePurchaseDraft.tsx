@@ -12,6 +12,7 @@ import {
   type PurchaseOrderRecord,
   type PurchaseRequestPreview,
   type PurchaseRequestRecord,
+  type PurchaseSuggestion,
   parsePurchasePreview,
   parsePurchaseResponse,
   purchaseLineKinds,
@@ -26,6 +27,7 @@ import {
   shortagePurchaseWords,
   stockTargetWords,
   stockTotals,
+  suggestedByWords,
   type WorkOrder,
   purchaseCopy as w,
 } from "@hum/session";
@@ -140,6 +142,8 @@ export function LivePurchaseDraft({
   suggestion,
   alertId,
   shortage,
+  fromRule,
+  onRefused,
   renderAddBin,
   offline = false,
   onOpenRequest,
@@ -155,6 +159,10 @@ export function LivePurchaseDraft({
   suggestion?: ReplenishmentSuggestion | undefined;
   alertId?: string | undefined;
   shortage?: ShortagePurchase;
+  /** What an automation rule suggested: its part stays, and the rest is chosen here. */
+  fromRule?: PurchaseSuggestion | undefined;
+  /** Hum refused what was sent from a rule's suggestion. */
+  onRefused?: () => void;
   renderAddBin?: (part: PartSummary, refresh: () => void) => ReactNode;
   offline?: boolean;
   onOpenRequest?: ((id: string) => void) | undefined;
@@ -172,7 +180,11 @@ export function LivePurchaseDraft({
   );
   const [work, setWork] = useState<Record<string, string>>({});
   const [part, setPart] = useState(
-    record?.part_id ?? suggestion?.part_id ?? shortage?.partId ?? "",
+    record?.part_id ??
+      suggestion?.part_id ??
+      shortage?.partId ??
+      fromRule?.part_id ??
+      "",
   );
   const [bin, setBin] = useState(
     record?.part_bin_id ?? suggestion?.part_bin_id ?? "",
@@ -190,7 +202,9 @@ export function LivePurchaseDraft({
       ? String(before.terms.stock_units)
       : suggestion?.moreToRequest
         ? String(Math.ceil(suggestion.moreToRequest))
-        : "",
+        : fromRule
+          ? String(fromRule.units)
+          : "",
   );
   const coverageSource = alertId
     ? { alert_id: alertId }
@@ -226,7 +240,8 @@ export function LivePurchaseDraft({
     onClose: onCancel,
   });
   // One per draft, so a second Submit finds what a lost answer already saved.
-  const [operation] = useState(() => crypto.randomUUID());
+  // A rule's suggestion has its own, so it makes one request whoever submits it.
+  const [operation] = useState(() => fromRule?.id ?? crypto.randomUUID());
   // The covered draft sent last, while nobody knows whether it was saved.
   const [unanswered, setUnanswered] = useState<NewPurchaseRequest>();
   useEffect(() => () => write?.abort(), [write]);
@@ -492,6 +507,7 @@ export function LivePurchaseDraft({
     } else {
       if (coveredDraft) setUnanswered(body);
       setFailed("save");
+      if (refused) onRefused?.();
     }
   }
 
@@ -519,6 +535,7 @@ export function LivePurchaseDraft({
                 </h2>
               }
             />
+            {fromRule && <p>{suggestedByWords(fromRule.suggested_by)}</p>}
             {refreshRequired && (
               <p role="status">{replenishmentWords.refresh()}</p>
             )}
@@ -608,7 +625,8 @@ export function LivePurchaseDraft({
                         busy ||
                         !catalogueReady ||
                         suggestion !== undefined ||
-                        shortage !== undefined
+                        shortage !== undefined ||
+                        fromRule !== undefined
                       }
                       onChange={choosePart}
                     />

@@ -217,7 +217,7 @@ describe("the drafts calls", () => {
     const answer = await read(SITE);
     assert.equal(answer.kind, "ok");
     assert.deepEqual(sent, [
-      `/api/sites/${SITE}/ai-acceptance?features=import_matching`,
+      `/api/sites/${SITE}/ai-acceptance?features=import_matching,rule_drafts`,
     ]);
   });
 });

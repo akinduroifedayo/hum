@@ -4,7 +4,9 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import type { Role } from "@hum/session";
 import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
+import { runAutomationRules } from "../src/automation-engine.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
+import { automationSteps } from "./automation-steps.ts";
 import {
   noCloseOutRequired,
   PASSWORD,
@@ -722,6 +724,25 @@ describe("a guest's queued work after their access ended (#177, Roles rule 8)", 
       ] as const;
     });
     const [meter, other] = meters;
+    // A rule on confirmed readings waits for the review too (Event rule 2).
+    const rules = automationSteps(h.appPool, h.pool);
+    const rule = await rules.addOn(id("Planner"), site.id, {
+      name: "Readings",
+      event: "meter_reading_confirmed",
+      conditions: [{ kind: "asset", value: site.asset }],
+      actions: [{ kind: "notify", people: [id("Dana")], roles: [], crews: [] }],
+    });
+    /** The readings the rule ran for so far. */
+    const ran = async () => {
+      while ((await runAutomationRules(h.appPool)) > 0);
+      const { rows } = await h.pool.query<{ reading: string }>(
+        `SELECT e.record_id AS reading FROM automation_rule_run run
+         JOIN hum_event e ON e.id = run.event_id
+         WHERE run.rule_id = $1 ORDER BY run.created_at`,
+        [rule],
+      );
+      return rows.map((row) => row.reading);
+    };
     const take = (m: string, w: string, value: number) =>
       changeOf({
         op: "create",
@@ -735,10 +756,9 @@ describe("a guest's queued work after their access ended (#177, Roles rule 8)", 
       (await push(kai.token, take(meter, repair, 0))).outcome,
       "refused",
     );
-    assert.equal(
-      (await push(kai.token, take(meter, pm, 10))).outcome,
-      "applied",
-    );
+    const online = take(meter, pm, 10);
+    assert.equal((await push(kai.token, online)).outcome, "applied");
+    assert.deepEqual(await ran(), [online.record_id]);
     const keep = take(meter, pm, 14),
       reject = take(meter, pm, 20);
     assert.equal(
@@ -786,6 +806,7 @@ describe("a guest's queued work after their access ended (#177, Roles rule 8)", 
         .length,
       2,
     );
+    assert.deepEqual(await ran(), [online.record_id]);
     assert.equal(
       (await intake(kai.token, [keep])).body.receipts[0].replayed,
       true,
@@ -804,7 +825,9 @@ describe("a guest's queued work after their access ended (#177, Roles rule 8)", 
       "applied",
     );
     assert.equal((await detail()).confirmed.length, 1);
+    assert.deepEqual(await ran(), [online.record_id]);
     await pastUndo();
+    assert.deepEqual(await ran(), [online.record_id, keep.record_id]);
     history = await detail();
     assert.deepEqual(
       history.confirmed.map((r: { value: number }) => r.value),

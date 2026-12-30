@@ -275,6 +275,7 @@ type Result = Awaited<
     | PurchasingService["list"]
     | PurchasingService["preview"]
     | PurchasingService["submit"]
+    | PurchasingService["suggestion"]
     | PurchasingService["approvalSettings"]
     | PurchasingService["allocatedOrderDetail"]
     | PurchasingService["createAllocatedOrders"]
@@ -499,6 +500,16 @@ export function mountPurchasingRoutes(
           c.get("permit").agent ? null : 50,
         ),
       );
+    }),
+  );
+
+  gate.get(
+    "/api/sites/:siteId/purchase-suggestions/:suggestionId",
+    handler(async (c, person, site) => {
+      const id = uuid(c.req.param("suggestionId"));
+      return id
+        ? send(c, await service.suggestion(person, site, id))
+        : c.json({ error: "not_found" }, 404);
     }),
   );
 

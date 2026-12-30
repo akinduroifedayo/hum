@@ -7,6 +7,7 @@ import {
   type Role,
   roleName,
   roleShownAt,
+  ruleBuilderRoles,
   type Session,
   type Site,
 } from "@hum/session";
@@ -24,6 +25,7 @@ export type ManageOverlay =
   | "audit"
   | "ai"
   | "labour"
+  | "automation"
   | "settings"
   | "notifications"
   | "purchase-approval-settings";
@@ -69,6 +71,11 @@ const manageRows: Record<ManageItem, SheetRow> = {
   "Labour and cost": { kind: "screen", id: "labour", label: sheet.labour },
   "AI settings": { kind: "screen", id: "ai", label: sheet.ai },
 };
+
+export function mayManageAutomation(session: Session) {
+  const held = session.rolesAt[session.currentSiteCode] ?? [];
+  return !session.guest && held.some((role) => ruleBuilderRoles.includes(role));
+}
 
 export function accountLine(session: Session): string {
   if (session.companyRole)
@@ -139,6 +146,9 @@ export function sheetGroups(
     );
     manage.splice(at === -1 ? manage.length : at, 0, types);
   }
+  // Last in the group for everyone who gets it (#412).
+  if (mayManageAutomation(session))
+    manage.push({ kind: "screen", id: "automation", label: sheet.automation });
   if (manage.length > 0) {
     groups.push({
       id: "manage",
@@ -162,4 +172,23 @@ export function sheetGroups(
     ],
   });
   return groups;
+}
+
+/**
+ * Whether an open screen closes because the refreshed roles no longer offer it
+ * at this site (#67). `shown` is the session under the development preview.
+ */
+export function screenLost(
+  screen: ManageOverlay,
+  session: Session | null,
+  shown: Session | null = session,
+): boolean {
+  if (!session || !shown) return true;
+  if (screen === "purchase-approval-settings")
+    return !mayHere(session, "configurePurchaseAuthority");
+  if (screen === "automation" && !mayManageAutomation(session)) return true;
+  const row = screen === "notifications" ? "settings" : screen;
+  return !sheetGroups(shown).some((group) =>
+    group.rows.some((r) => r.kind === "screen" && r.id === row),
+  );
 }

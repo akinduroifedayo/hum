@@ -10,6 +10,7 @@ import {
   type PurchaseLineKind,
   type PurchaseRequestPreview,
   type PurchaseRequestRecord,
+  type PurchaseSuggestion,
   purchaseLineKinds,
   purchaseProjectionText,
   purchaseTerms,
@@ -22,6 +23,7 @@ import {
   siteToday,
   spokenParts,
   stockTargetWords,
+  suggestedByWords,
   type WorkOrder,
   purchaseCopy as w,
 } from "@hum/session";
@@ -133,6 +135,8 @@ export function PurchaseDraftScreen({
   suggestion,
   alertId,
   shortage,
+  fromRule,
+  onRefused,
   renderAddBin,
   offline = false,
   onOpenRequest,
@@ -153,6 +157,10 @@ export function PurchaseDraftScreen({
   suggestion?: ReplenishmentSuggestion | undefined;
   alertId?: string | undefined;
   shortage?: ShortagePurchase;
+  /** What an automation rule suggested: its part stays, and the rest is chosen here. */
+  fromRule?: PurchaseSuggestion;
+  /** Hum refused what was sent from a rule's suggestion. */
+  onRefused?: () => void;
   renderAddBin?: (part: PartSummary, refresh: () => void) => ReactNode;
   offline?: boolean;
   onOpenRequest?: ((id: string) => void) | undefined;
@@ -162,7 +170,11 @@ export function PurchaseDraftScreen({
   const before = record?.order;
   const [catalogue, setCatalogue] = useState<readonly PartSummary[]>([]);
   const [part, setPart] = useState(
-    record?.part_id ?? suggestion?.part_id ?? shortage?.partId ?? "",
+    record?.part_id ??
+      suggestion?.part_id ??
+      shortage?.partId ??
+      fromRule?.part_id ??
+      "",
   );
   const [bin, setBin] = useState(
     record?.part_bin_id ?? suggestion?.part_bin_id ?? "",
@@ -183,7 +195,9 @@ export function PurchaseDraftScreen({
       ? String(before.terms.stock_units)
       : suggestion?.moreToRequest
         ? String(Math.ceil(suggestion.moreToRequest))
-        : "",
+        : fromRule
+          ? String(fromRule.units)
+          : "",
   );
   const coverageSource = alertId
     ? { alert_id: alertId }
@@ -216,18 +230,20 @@ export function PurchaseDraftScreen({
   const [busy, setBusy] = useState(false);
   const writing = useRef<AbortController | null>(null);
   // One per draft, so a second Submit finds what a lost answer already saved.
-  const [operation] = useState(() => newDeviceId());
+  // A rule's suggestion has its own, so it makes one request whoever submits it.
+  const [operation] = useState(() => fromRule?.id ?? newDeviceId());
   // The covered draft sent last, while nobody knows whether it was saved.
   const [unanswered, setUnanswered] = useState<NewPurchaseRequest>();
   const [saving, setSaving] = useState(false);
   useFormChanged(!saving && changed, onChanged);
   useEffect(() => () => writing.current?.abort(), []);
+  const onlyPart = shortage?.partId ?? fromRule?.part_id;
   useEffect(() => {
     if (before) return;
     let current = true;
-    const read = shortage
+    const read = onlyPart
       ? parts
-          .detail(siteId, shortage.partId)
+          .detail(siteId, onlyPart)
           .then((result) =>
             result.kind === "ok"
               ? { ...result, value: { parts: [result.value.part] } }
@@ -244,7 +260,7 @@ export function PurchaseDraftScreen({
     return () => {
       current = false;
     };
-  }, [parts, siteId, before, shortage, attempt]);
+  }, [parts, siteId, before, onlyPart, attempt]);
   useEffect(() => {
     if (!part) return;
     const controller = new AbortController();
@@ -441,7 +457,10 @@ export function PurchaseDraftScreen({
       retry((current) => current + 1);
     } else {
       if (coveredDraft) setUnanswered(body);
-      if (response.kind === "refused") return setProblem("refused");
+      if (response.kind === "refused") {
+        setProblem("refused");
+        return onRefused?.();
+      }
       if (!before) return setProblem("unanswered");
       setProblem("unknown");
       onUnknown?.();
@@ -550,6 +569,9 @@ export function PurchaseDraftScreen({
       {refreshRequired ? (
         <Note tone="amber" icon="alert" body={replenishmentWords.refresh()} />
       ) : null}
+      {fromRule ? (
+        <PurchaseWords>{suggestedByWords(fromRule.suggested_by)}</PurchaseWords>
+      ) : null}
       {shortage && !currentSuggestion ? (
         <PurchaseWords>{shortage.job}</PurchaseWords>
       ) : null}
@@ -643,7 +665,7 @@ export function PurchaseDraftScreen({
               detail: item.code,
             }))}
             selected={part}
-            disabled={suggestion !== undefined || shortage !== undefined}
+            disabled={suggestion !== undefined || onlyPart !== undefined}
             busy={busy}
             choose={(id) => {
               setPart(id);
