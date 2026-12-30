@@ -522,7 +522,16 @@ function compiler(
               undefined,
               "draw requests/SimilarRequests.tsx",
             );
-            return { found: false, again: () => {} };
+            return { found: false, stretch: null, again: () => {} };
+          };
+        if (k === "SimilarHelp")
+          return ({ access }: { access: unknown }) => {
+            assert.equal(
+              access,
+              undefined,
+              "draw requests/SimilarRequests.tsx",
+            );
+            return null;
           };
         assert.fail(`render-bar: ${file} uses ${k}, which has no stand-in`);
       },

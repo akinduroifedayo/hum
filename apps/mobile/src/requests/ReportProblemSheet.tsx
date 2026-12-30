@@ -319,18 +319,16 @@ export function ReportProblemSheet({
                         onChangeText={setDescription}
                         value={description}
                       />
-                      {similar ? (
-                        <SimilarHelp
-                          access={similar}
-                          place={place}
-                          description={description}
-                          disabled={sending}
-                          matches={matches}
-                          field={field}
-                        >
-                          {delivery}
-                        </SimilarHelp>
-                      ) : null}
+                      <SimilarHelp
+                        access={similar}
+                        place={place}
+                        description={description}
+                        disabled={sending}
+                        matches={matches}
+                        field={field}
+                      >
+                        {delivery}
+                      </SimilarHelp>
                     </FieldWithLine>
                   </SheetFirstField>
                 </BusyForm>

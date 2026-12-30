@@ -60,6 +60,8 @@ const matchAnswer = <T,>(
 /** Whether open requests like the draft are found, for all that follows it. */
 export interface DraftMatches {
   found: boolean;
+  /** This stretch of access: a new object each time it starts, null without. */
+  stretch: object | null;
   /** Looks again for the same words, as on return from what was opened. */
   again: () => void;
 }
@@ -109,7 +111,7 @@ export function useDraftMatches(
     if (found && platform === "ios")
       AccessibilityInfo.announceForAccessibility(words.view);
   }, [found, platform]);
-  return { found, again: () => lookup.current?.again() };
+  return { found, stretch, again: () => lookup.current?.again() };
 }
 
 /**
@@ -117,6 +119,9 @@ export function useDraftMatches(
  * `View similar requests` in its place once open requests like the draft are
  * found. What it opens covers the report sheet, which stays as it is beneath,
  * photos included (DESIGN.md, *Similar requests on a staff report*).
+ *
+ * It stays as long as the field does, with no line while there is no access,
+ * so a screen reader finds its way back also when access goes with a page open.
  */
 export function SimilarHelp({
   access,
@@ -127,7 +132,7 @@ export function SimilarHelp({
   field,
   children,
 }: {
-  access: SimilarAccess;
+  access: SimilarAccess | undefined;
   place: RequestForm["place"] | null;
   description: string;
   disabled: boolean;
@@ -138,83 +143,120 @@ export function SimilarHelp({
   children: ReactNode;
 }) {
   const { platform } = useShell();
-  const [view, setView] = useState<SimilarView<SiteRequest> | null>(null);
+  const { found, stretch } = matches;
   const now = useRef({ access, description });
   now.current = { access, description };
-  const { found } = matches;
-  // An iPhone's page is kept as it was until its window has gone.
-  const [leaving, setLeaving] = useState<SimilarView<SiteRequest> | null>(null);
-  const page = view ?? leaving;
-  const link = useRef<HostInstance>(null);
-  // Asked for once, as the page goes: an answer that comes later moves nothing.
-  const [returned, setReturned] = useState<object | null>(null);
-  const linkShows = useRef(found);
-  linkShows.current = found;
-  useEffect(() => {
-    if (!returned) return;
-    const to = linkShows.current ? link.current : field.current;
-    if (to) AccessibilityInfo.sendAccessibilityEvent(to, "focus");
-  }, [returned, field]);
-  const [similar] = useState(() =>
-    createSimilarRequests<SiteRequest>({
-      list: async () =>
-        matchAnswer(
-          await now.current.access.matches(now.current.description.trim()),
-        ),
-      read: async (id) => matchAnswer(await now.current.access.request(id)),
-      show: setView,
-    }),
+  // What was opened is for the stretch of access it was opened in, as `found`.
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const [left, setLeft] = useState<Opened | null>(null);
+  const viewIn = (of: Opened | null) =>
+    stretch !== null && of?.stretch === stretch ? of.view : null;
+  const view = viewIn(opened);
+  const open = view !== null;
+  const similar = useMemo(
+    () =>
+      createSimilarRequests<SiteRequest>({
+        list: async () => {
+          const { access, description } = now.current;
+          return access
+            ? matchAnswer(await access.matches(description.trim()))
+            : { kind: "gone" };
+        },
+        read: async (id) => {
+          const { access } = now.current;
+          return access
+            ? matchAnswer(await access.request(id))
+            : { kind: "gone" };
+        },
+        show: (view) => setOpened(stretch && view && { stretch, view }),
+      }),
+    [stretch],
   );
+  // Nothing read under access is kept past it.
+  useEffect(
+    () => () => {
+      similar.close();
+      setLeft(null);
+    },
+    [similar],
+  );
+
+  // The window outlives access: only one still drawn hears that it has gone.
+  const [up, setUp] = useState(false);
+  const link = useRef<HostInstance>(null);
+  const back = useRef(() => {});
+  back.current = () => {
+    if (!up) return;
+    setUp(false);
+    setLeft(null);
+    // Once, as the page goes: an answer that comes later moves nothing.
+    const to = found ? link.current : field.current;
+    if (to) AccessibilityInfo.sendAccessibilityEvent(to, "focus");
+  };
+  // Android never says that a window has gone: it goes at once.
+  useEffect(() => {
+    if (up && !open && platform === "android") back.current();
+  }, [up, open, platform]);
   return (
-    <View style={[styles.line, { minHeight: touchTarget[platform].size }]}>
-      {/* Both lines are always laid out, so the taller one sets the height. */}
-      <View {...(found ? unseen : null)} style={[styles.one, found && off]}>
-        {children}
-      </View>
-      {/* Only the link is announced: the help coming back is not news. */}
-      <View accessibilityLiveRegion="polite" style={[styles.one, styles.over]}>
-        <View
-          key={found ? "link" : "room"}
-          {...(found ? null : unseen)}
-          style={!found && off}
-        >
-          <TextButton
-            ref={link}
-            label={words.view}
-            align="start"
-            disabled={disabled}
-            onPress={() => {
-              Keyboard.dismiss();
-              similar.open();
-            }}
-          />
+    <>
+      {access ? (
+        <View style={[styles.line, { minHeight: touchTarget[platform].size }]}>
+          {/* Both lines are always laid out, so the taller one sets the height. */}
+          <View {...(found ? unseen : null)} style={[styles.one, found && off]}>
+            {children}
+          </View>
+          {/* Only the link is announced: the help coming back is not news. */}
+          <View
+            accessibilityLiveRegion="polite"
+            style={[styles.one, styles.over]}
+          >
+            <View
+              key={found ? "link" : "room"}
+              {...(found ? null : unseen)}
+              style={!found && off}
+            >
+              <TextButton
+                ref={link}
+                label={words.view}
+                align="start"
+                disabled={disabled}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setUp(true);
+                  similar.open();
+                }}
+              />
+            </View>
+          </View>
         </View>
-      </View>
-      {page ? (
+      ) : null}
+      {up ? (
         <SimilarTask
-          view={page}
-          visible={view !== null}
-          onDismiss={() => {
-            setLeaving(null);
-            setReturned({});
-          }}
+          // As it was while it slides away, and empty once access has gone.
+          view={view ?? viewIn(left)}
+          visible={open}
+          onDismiss={() => back.current()}
           access={access}
           place={place}
           onRead={similar.read}
           onBack={similar.back}
           onRetry={similar.retry}
           onClose={() => {
-            if (!view) return;
-            // Android never says that a window has gone.
-            if (platform === "ios") setLeaving(view);
-            else setReturned({});
+            if (!open) return;
+            setLeft(opened);
             similar.close();
             matches.again();
           }}
         />
       ) : null}
-    </View>
+    </>
   );
+}
+
+/** What the page shows, and the stretch of access it was opened in. */
+interface Opened {
+  stretch: object;
+  view: SimilarView<SiteRequest>;
 }
 
 /** Laid out to hold its room, and nothing more. */
@@ -236,11 +278,12 @@ function SimilarTask({
   onRetry,
   onClose,
 }: {
-  view: SimilarView<SiteRequest>;
+  /** Null once access has gone: an empty page, until its window has too. */
+  view: SimilarView<SiteRequest> | null;
   visible: boolean;
   /** An iPhone's window has gone: focus moved before then is lost with it. */
   onDismiss: () => void;
-  access: SimilarAccess;
+  access: SimilarAccess | undefined;
   place: RequestForm["place"] | null;
   onRead: (id: string) => void;
   onBack: () => void;
@@ -249,11 +292,11 @@ function SimilarTask({
 }) {
   const { colors, type } = useShell();
   const bottom = useBottomInset();
-  const { online, timeZone } = access;
-  const list = view.at === "list";
+  const online = access?.online ?? false;
+  const list = view?.at !== "request";
   const leave = list ? onClose : onBack;
   // Loaded by itself once the connection is back, as every saved page is.
-  const offline = view.load.kind === "failed" && !online;
+  const offline = view?.load.kind === "failed" && !online;
   const waited = useRef(false);
   useEffect(() => {
     if (waited.current && online) onRetry();
@@ -271,70 +314,79 @@ function SimilarTask({
         onAccessibilityEscape={leave}
         style={[styles.fill, { backgroundColor: colors.canvas }]}
       >
-        <ScreenBar
-          kind="sheet"
-          title={list ? words.title : words.request}
-          back={{ label: list ? words.report : words.title, onPress: leave }}
-        />
-        <ScrollView
-          key={list ? "list" : view.id}
-          contentContainerStyle={[
-            styles.page,
-            { paddingBottom: bottom + spacing.lg },
-          ]}
-        >
-          {view.load.kind === "loading" ? (
-            <SkeletonBars
-              shape="lines"
-              label={list ? words.loadingList : words.loadingRequest}
+        {view && access ? (
+          <>
+            <ScreenBar
+              kind="sheet"
+              title={list ? words.title : words.request}
+              back={{
+                label: list ? words.report : words.title,
+                onPress: leave,
+              }}
             />
-          ) : view.load.kind === "failed" ? (
-            online ? (
-              <LoadFailedNote
-                title={list ? words.listFailed : words.requestFailed}
-                body={words.failedBody}
-                action={{ label: words.tryAgain, onPress: onRetry }}
-              />
-            ) : (
-              <NoConnectionBanner inset body={words.connect} />
-            )
-          ) : view.load.kind === "gone" ? (
-            <View accessibilityLiveRegion="polite" style={styles.none}>
-              <HumText type="body" color={colors.textPrimary}>
-                {list ? words.none : words.unavailable}
-              </HumText>
-              <HumText
-                type="body"
-                text={type.rowMeta}
-                color={colors.textSecondary}
-              >
-                {words.kept}
-              </HumText>
-            </View>
-          ) : view.at === "list" ? (
-            <Panel>
-              {(view.load.value as readonly RequestMatch[]).map((match) => {
-                const sent = words.sent(siteDayTime(match.sent_at, timeZone));
-                return (
-                  <ListRow
-                    key={match.id}
-                    title={match.description}
-                    titleLines={2}
-                    under={sent}
-                    label={`${match.description}, ${sent}`}
-                    onPress={() => onRead(match.id)}
+            <ScrollView
+              key={view.at === "list" ? "list" : view.id}
+              contentContainerStyle={[
+                styles.page,
+                { paddingBottom: bottom + spacing.lg },
+              ]}
+            >
+              {view.load.kind === "loading" ? (
+                <SkeletonBars
+                  shape="lines"
+                  label={list ? words.loadingList : words.loadingRequest}
+                />
+              ) : view.load.kind === "failed" ? (
+                online ? (
+                  <LoadFailedNote
+                    title={list ? words.listFailed : words.requestFailed}
+                    body={words.failedBody}
+                    action={{ label: words.tryAgain, onPress: onRetry }}
                   />
-                );
-              })}
-            </Panel>
-          ) : (
-            <OpenedRequest
-              request={view.load.value as SiteRequest}
-              access={access}
-              place={place}
-            />
-          )}
-        </ScrollView>
+                ) : (
+                  <NoConnectionBanner inset body={words.connect} />
+                )
+              ) : view.load.kind === "gone" ? (
+                <View accessibilityLiveRegion="polite" style={styles.none}>
+                  <HumText type="body" color={colors.textPrimary}>
+                    {list ? words.none : words.unavailable}
+                  </HumText>
+                  <HumText
+                    type="body"
+                    text={type.rowMeta}
+                    color={colors.textSecondary}
+                  >
+                    {words.kept}
+                  </HumText>
+                </View>
+              ) : view.at === "list" ? (
+                <Panel>
+                  {(view.load.value as readonly RequestMatch[]).map((match) => {
+                    const sent = words.sent(
+                      siteDayTime(match.sent_at, access.timeZone),
+                    );
+                    return (
+                      <ListRow
+                        key={match.id}
+                        title={match.description}
+                        titleLines={2}
+                        under={sent}
+                        label={`${match.description}, ${sent}`}
+                        onPress={() => onRead(match.id)}
+                      />
+                    );
+                  })}
+                </Panel>
+              ) : (
+                <OpenedRequest
+                  request={view.load.value as SiteRequest}
+                  access={access}
+                  place={place}
+                />
+              )}
+            </ScrollView>
+          </>
+        ) : null}
       </Screen>
     </FullScreenTask>
   );

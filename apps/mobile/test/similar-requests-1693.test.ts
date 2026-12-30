@@ -183,6 +183,24 @@ const backToReport = (scene: Scene) => {
   return scene.platform === "ios" ? scene.windowGone() : scene.show();
 };
 
+/**
+ * What each iPhone window still drawn, and told to go, says once it has gone.
+ * One no longer drawn has nobody to say it to.
+ */
+const leavingWindows = (drawn: Drawn) =>
+  drawn.parts.flatMap(({ type, props }) =>
+    typeof type === "function" &&
+    type.name === "Modal" &&
+    props.visible === false &&
+    typeof props.onDismiss === "function"
+      ? [props.onDismiss as () => void]
+      : [],
+  );
+const windowsGone = (scene: Scene) => {
+  // The shipped Modal and the native one in it are one window.
+  if (scene.platform === "ios") leavingWindows(scene.show())[0]?.();
+};
+
 const type = (scene: Scene, text: string) => {
   scene.show();
   scene.focus(fieldLabel);
@@ -455,6 +473,98 @@ for (const platform of ["ios", "android"] as const)
       } finally {
         scene.unmount();
       }
+    });
+
+    for (const [when, at] of [
+      ["after Back to the report", "leaving"],
+      ["with the list open", "list"],
+      ["with a request open", "request"],
+      ["with a request loading", "loading"],
+    ] as const)
+      for (const back of [false, true])
+        it(`takes a screen reader back once as access goes ${when}${back ? " and comes back" : ""}`, async () => {
+          const { scene, similar, staff, focused, photo, sent } =
+            sheet(platform);
+          try {
+            await type(scene, "Seal leaking");
+            scene.press("Add photo");
+            photo("file:///photo.jpg");
+            await drawn(scene);
+            scene.press(words.view);
+            await drawn(scene);
+            if (at === "request") {
+              scene.press(`${match.description}, ${sentAt}`);
+              await drawn(scene);
+            }
+            // One more read is on its way as access goes.
+            let late = () => {};
+            if (at === "loading") {
+              similar.request = () =>
+                new Promise((done) => {
+                  late = () => done({ kind: "ok", value: full });
+                });
+              scene.press(`${match.description}, ${sentAt}`);
+              await drawn(scene);
+            }
+            if (at === "leaving") {
+              similar.matches = () =>
+                new Promise((done) => {
+                  late = () => done(refused);
+                });
+              scene.press(bar.backTo(words.report));
+              similar.matches = async () => ({ kind: "ok", value: [match] });
+            }
+            staff(false);
+            // Nothing of theirs is drawn from here on, sliding away or not.
+            const rows = [match.description, full.description, words.title];
+            for (const on of [scene.show(), await drawn(scene)])
+              assert.ok(!said(on).some((text) => rows.includes(text)));
+            if (back) {
+              staff(true);
+              for (const on of [scene.show(), await drawn(scene)])
+                assert.ok(!said(on).some((text) => rows.includes(text)));
+            }
+            if (platform === "ios") {
+              assert.deepEqual(focused, [], "lost with the window");
+              windowsGone(scene);
+            }
+            await drawn(scene);
+            // Android's window goes at once: Back is over before access goes,
+            // and a page access takes is gone before access can come back.
+            const link = platform === "ios" ? back : at === "leaving";
+            const to = link ? words.view : fieldLabel;
+            assert.deepEqual(focused, [to]);
+            late();
+            await settle();
+            assert.ok(
+              !said(await drawn(scene)).some((text) => rows.includes(text)),
+            );
+            windowsGone(scene);
+            staff(!back);
+            await drawn(scene);
+            await drawn(scene);
+            assert.deepEqual(focused, [to]);
+            const send = partsOf(scene.show()).button.props
+              .onPress as () => void;
+            send();
+            await settle();
+            assert.deepEqual(sent, [["Seal leaking", ["file:///photo.jpg"]]]);
+          } finally {
+            scene.unmount();
+          }
+        });
+
+    it("sends a screen reader nowhere once the form has closed", async () => {
+      const { scene, focused } = sheet(platform);
+      await type(scene, "Seal leaking");
+      scene.press(words.view);
+      await drawn(scene);
+      if (platform === "ios") scene.press(bar.backTo(words.report));
+      const gone = leavingWindows(scene.show());
+      scene.unmount();
+      for (const says of gone) says();
+      await settle();
+      assert.deepEqual(focused, []);
     });
 
     it("keeps the bar of the list and of a request just under the status bar", async () => {
