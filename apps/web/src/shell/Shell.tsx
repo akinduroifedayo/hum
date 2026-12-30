@@ -7,6 +7,7 @@ import { PurchaseOrderPage } from "../PurchaseOrderPage.tsx";
 import { shouldResetPurchasesOnNav } from "../purchase-stock-alert.ts";
 import "../delivery-log.css";
 import "../import.css";
+import "../import-proposals.css";
 import "../request-view.css";
 import {
   type AssetFlagsView,
@@ -1138,7 +1139,12 @@ export function Shell({
     enabled: mayFullExport,
     online: sites.online,
     notify,
-    onOpen: openFullExport,
+    // The toast disappears on Open. Only its action needs a focus landing.
+    onOpen: () =>
+      guard(() => {
+        setPage("full-export");
+        setLanding(document.body);
+      }),
     onSignedOut: sites.onSitesChanged,
     onRefused: sites.onSitesChanged,
   });
@@ -4519,6 +4525,7 @@ export function Shell({
               session={session}
               organisation={sites.organisation}
               api={importApi}
+              ai={ai?.api}
               online={sites.online}
               layout={layout}
               narrow={nav === "bar"}

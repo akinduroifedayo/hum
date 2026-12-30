@@ -667,8 +667,10 @@ describe("opening AI from the list after a restore", () => {
   });
 
   const local = { mode: "local", provider: { id: "shed", label: "Shed" } };
+  const features = Object.fromEntries(aiFeatures.map((f) => [f, true]));
   const on = {
     site_id: HERE.id,
+    features,
     install: "self_host",
     version: 3,
     mode: "local",
@@ -720,8 +722,7 @@ describe("opening AI from the list after a restore", () => {
   const REACH = "AI provider couldn’t be reached";
   const AGAIN = "AI provider must be set up again";
   const { status: lost } = waiting;
-  const features = Object.fromEntries(aiFeatures.map((f) => [f, true]));
-  const now = (over: Props) => ({ ...on, version: 5, features, ...over });
+  const now = (over: Props) => ({ ...on, version: 5, ...over });
   const serving = { kind: "ready", provider: local.provider };
   const token = { ...on.saved, secret: { last4: "7Q2m" } };
   const saves: Record<string, [Props, Props, string]> = {
@@ -781,16 +782,26 @@ describe("opening AI from the list after a restore", () => {
   it("settles nothing when AI goes off or a feature changes, only when it is set up", async () => {
     const settled: string[] = [];
     const sent: unknown[] = [];
+    const featureSaves: unknown[][] = [];
+    const before = {
+      ...waiting,
+      version: 2,
+      features: { ...features, ask_hum: false },
+    };
     const shown = page({
       landing: false,
       restore: left(local, (kind) => settled.push(kind)),
       api: api({
+        settings: async () => ({ ok: true, value: before }),
         setProvider: async (_: string, request: unknown) => {
           sent.push(request);
           const off = { ...waiting, version: 4, mode: "off" };
           return { ok: true, value: { ...off, resume_mode: "local" } };
         },
-        setFeature: async () => ({ ok: true, value: waiting }),
+        setFeature: async (...args: unknown[]) => {
+          featureSaves.push(args);
+          return { ok: true, value: waiting };
+        },
       }),
     });
     await inWindow(async () => {
@@ -802,7 +813,8 @@ describe("opening AI from the list after a restore", () => {
         assert.ok(found, `the page has ${prop}`);
         return found.props;
       };
-      part("onSiteToggle").onToggle("ask_hum", true, "Ask Hum");
+      await part("onSiteToggle").onToggle("ask_hum", true, "Ask Hum");
+      assert.deepEqual(featureSaves, [[HERE.id, "ask_hum", true]]);
       await settle();
       part("onSiteToggle").onSiteToggle(false, { id: "x" });
       await settle();

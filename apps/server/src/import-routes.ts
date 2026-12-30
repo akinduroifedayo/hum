@@ -8,6 +8,7 @@ import {
 } from "@hum/session";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { refuseProposals } from "./import-proposals.ts";
 import type { ImportsService } from "./imports.ts";
 import type { RouteGate } from "./route-gate.ts";
 
@@ -27,6 +28,7 @@ const STATUS = {
   nothing_new: 409,
   matches_taken: 409,
   matches_changed: 409,
+  proposals_mismatch: 409,
   id_taken: 409,
   undo_changed: 409,
 } as const satisfies Record<
@@ -129,6 +131,23 @@ export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
     if (read instanceof Response) return read;
     const result = await imports.preview(auth.actor, auth.siteId, read.body);
     return "error" in result ? importRefusal(c, result) : c.json(result);
+  });
+
+  gate.post("/api/sites/:siteId/imports/proposals", async (c, auth) => {
+    c.header("Cache-Control", "no-store");
+    const read = await readBody(c);
+    const result =
+      read instanceof Response
+        ? refuseProposals({ error: "file", problem: "too_large" })
+        : await imports.propose(
+            auth.actor,
+            auth.siteId,
+            read.body,
+            c.req.raw.signal,
+          );
+    return "error" in result
+      ? c.json(result, STATUS[result.error])
+      : c.json(result);
   });
 
   gate.post("/api/sites/:siteId/imports", async (c, auth) => {

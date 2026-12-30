@@ -8,6 +8,7 @@ import { createRecord, migrationFiles, withActor } from "@hum/db";
 import {
   type AiProviderRequest,
   aiFeatures,
+  OPT_IN,
   siteToggleRequest,
 } from "@hum/session";
 import type { Pool } from "pg";
@@ -606,7 +607,11 @@ test("a site without AI settings takes the default of the Hum it is restored int
             cloud ? ["on", "ready"] : ["off", "off"],
           );
           for (const feature of aiFeatures)
-            assert.equal(await gateway.ready(id, feature), cloud, feature);
+            assert.equal(
+              await gateway.ready(id, feature),
+              cloud && !OPT_IN.has(feature),
+              feature,
+            );
         }
       }
       const rows = await pool.query("SELECT FROM site_ai_setting");
@@ -662,7 +667,10 @@ test("AI feature switches come back as they were stored, known here or not", asy
     for (const feature of aiFeatures)
       assert.equal(
         await gateway.ready(site, feature),
-        stored[i]?.[feature] !== false,
+        // One a site opts in to stays off until an Admin turns it on (#1486).
+        OPT_IN.has(feature)
+          ? stored[i]?.[feature] === true
+          : stored[i]?.[feature] !== false,
         `${JSON.stringify(stored[i])} ${feature}`,
       );
 });

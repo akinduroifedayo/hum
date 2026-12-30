@@ -58,6 +58,8 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "import_batch_refresh",
     "import_batch_row",
     "import_matches",
+    "import_proposal_decision",
+    "import_proposal_set",
     "label_print",
     "labour_rate",
     "mail_delivery",
@@ -331,6 +333,9 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
   api_page: {
     why: "the order of a list a key is paging through, a passing snapshot deleted after an hour",
   },
+  import_proposal_claim: {
+    why: "a request for import proposals while it is being asked, deleted with its answer; import_proposal_set has the answer",
+  },
   full_export: { why: "full exports themselves", snapshots: "kept" },
   full_export_part: { why: "full exports themselves" },
   restore_completion: {
@@ -367,6 +372,10 @@ export const NOT_CREDENTIALS: Readonly<Record<string, string>> = {
     "the email an import gave someone not invited yet, as login has it",
   "import_person.rate":
     "an hourly rate waiting for the invite, as labour_rate has it",
+  "import_proposal_claim.request_digest":
+    "a checksum of the files asked about, in a table that is left out",
+  "import_proposal_set.request_digest": "a checksum of the files asked about",
+  "import_proposal_set.sent_digest": "a checksum of what the AI was sent",
   "location.name_message_key": "the name of Hum's own words",
   "media.digest": "a checksum",
   "media.peaks": "a recording's loudness",

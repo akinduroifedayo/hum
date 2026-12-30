@@ -8,7 +8,7 @@ Preconditions: signed in as Ada Admin.
 
 1. Open `Manage`. `Full export` is in the company's group of Settings, after `Audit trail`. The page says `Take everything as it is now`, and `What’s in it` counts seven kinds as they are now.
 2. Select `Make a full export`. The panel changes to `Building the export` in place, with focus on its title. The fixture is small, so it can be ready within seconds.
-3. Leave the page at once. The toast `The full export is ready` appears wherever you are. `Open` goes back to the page.
+3. Leave the page at once. The toast `The full export is ready` appears without moving focus. Tab to `Open` and press Enter. Focus lands on the `Full export` page heading. Tab reaches Download.
 4. The panel says `Ready to download`, its size and `Download it by`, 7 days on. Select `Download …`. Unpack the file with `unzip`, open `about.json`, and compare a checksum and the count of `work_order` with Hum.
 5. Add an asset, leave the page and come back: `What’s in it` keeps the file's own counts, while `GET /api/full-exports/contents` has moved on.
 6. Select `Make a new one`. The first file moves to `Earlier exports`, still with `Download`.

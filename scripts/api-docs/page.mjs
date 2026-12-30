@@ -242,7 +242,7 @@ body{margin:0;display:grid;grid-template-columns:19rem minmax(0,1fr)}
 nav{position:sticky;top:0;height:100vh;overflow:auto;padding:1rem;border-right:1px solid color-mix(in srgb,CanvasText 20%,Canvas);font-size:.875rem}
 nav ul{list-style:none;margin:0;padding:0 0 .5rem .75rem}
 nav a{display:block}nav a,nav summary{padding:.25rem 0;overflow-wrap:anywhere}
-main{padding:1.5rem 2rem 4rem;max-width:62rem;min-width:0}
+main{padding:1.5rem 2rem 4rem;max-width:62rem;min-width:0;overflow-wrap:anywhere}
 h1{margin:0 0 .5rem}h2{margin:3rem 0 .5rem}h3{margin:0 0 .5rem;font-size:1.0625rem;overflow-wrap:anywhere}h4{margin:1rem 0 .25rem;font-size:.9375rem}
 p,ul{margin:.5rem 0}
 h3 a{color:inherit;text-decoration:none}h3 a:hover{text-decoration:underline}
@@ -256,6 +256,7 @@ th,td{text-align:left;vertical-align:top;padding:.375rem .75rem .375rem 0;border
 thead th{font-weight:600}
 dl{margin:.5rem 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.25rem 1rem}dt{font-weight:600}dd{margin:0}
 .verb{font-weight:700}
+@media(pointer:coarse){nav a,summary{min-height:44px}main summary{padding:.625rem 0}}
 @media(max-width:800px){body{display:block}nav{position:static;height:auto;max-height:min(32vh,16rem);border-right:0;border-bottom:1px solid color-mix(in srgb,CanvasText 20%,Canvas)}nav a,nav summary{padding:.625rem 0}main{padding:1rem}h2{margin-top:2rem}
 dl{display:block}dd{margin:0 0 .5rem}
 table,tbody,tr,td,tbody th{display:block}thead{display:none}tr{padding:.5rem 0;border-bottom:1px solid color-mix(in srgb,CanvasText 14%,Canvas)}th,td{border:0;padding:.125rem 0;min-width:0}}

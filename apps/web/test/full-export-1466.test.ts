@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   type FullExport,
@@ -308,6 +309,19 @@ it("offers no start, and says nothing failed, while Hum's answer isn't known", (
   const failed = panel("failed", null);
   assert.match(failed, /role="alert">[^<]*couldn’t start/);
   assert.doesNotMatch(actions(failed), /disabled=""/);
+});
+
+it("requests heading focus only inside the guarded Full export toast action", () => {
+  const shell = readFileSync(
+    new URL("../src/shell/Shell.tsx", import.meta.url),
+    "utf8",
+  );
+  const start = shell.indexOf("const fullExports = useFullExport(");
+  const watch = shell.slice(start, shell.indexOf("onSignedOut:", start));
+  assert.match(
+    watch,
+    /onOpen: \(\) =>\s*guard\(\(\) => \{\s*setPage\("full-export"\);\s*setLanding\(document\.body\);/,
+  );
 });
 
 it("tells only the Admin who started it that it ended", () => {

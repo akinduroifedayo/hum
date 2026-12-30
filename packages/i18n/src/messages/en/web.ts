@@ -693,6 +693,7 @@ export const web = {
     "Use AI for purchase suggestions",
   "web.ai-copy.aiCopy.useFeature.nameplate_reading":
     "Use AI for nameplate reading",
+  "web.ai-copy.aiCopy.useFeature.import_matching": "Use AI for import matching",
   "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
   "web.ai-copy.aiCopy.useFeature.similar_fixes":
     "Use AI to sum up similar past fixes",
@@ -11233,6 +11234,94 @@ export const web = {
     other: "{n} photos and documents this import added will be removed.",
   },
   "web.import.undo.existingFilesStay": "Files already on the records stay.",
+  "web.import.ai.mark": "AI",
+  "web.import.ai.sentTo":
+    "This starts when you choose files. Hum shows what the AI proposes, and nothing counts until you confirm it.",
+  "web.import.ai.settings": "AI settings",
+  "web.import.ai.again": "Try again",
+  "web.import.ai.waiting":
+    "Asking {provider} what these files hold. You can match them by hand meanwhile.",
+  "web.import.ai.arrived": {
+    one: "The AI’s proposals are in. {n} column needs a look.",
+    other: "The AI’s proposals are in. {n} columns need a look.",
+  },
+  "web.import.ai.arrivedHolds":
+    "The AI’s proposals are in. Say what each file holds first.",
+  "web.import.ai.offTitle": "Import matching is off",
+  "web.import.ai.offBody":
+    "Hum shows no proposals. You match the rest by hand.",
+  "web.import.ai.changedTitle": "Nothing was sent",
+  "web.import.ai.changedBody":
+    "AI settings changed after you chose these files. Match them by hand, or choose them again to see what would be sent.",
+  "web.import.ai.nothingBody":
+    "Hum knows none of these headings, so it had nothing to ask {provider}. Match the columns by hand.",
+  "web.import.ai.preparedBody":
+    "Hum couldn’t ask {provider} about these files. Match the columns by hand.",
+  "web.import.ai.savedBody":
+    "Saved matches these files use were changed or deleted, so Hum didn’t ask {provider}. Match the columns by hand.",
+  "web.import.ai.downTitle": "No proposals came back",
+  "web.import.ai.downBody":
+    "What you decided stays. Match the rest by hand, or ask {provider} again.",
+  "web.import.ai.misfitTitle": "The AI’s proposals no longer fit these files",
+  "web.import.ai.misfitBody":
+    "Nothing was imported, and what you decided stays. Ask {provider} again so the audit trail can say what became of its proposals.",
+  "web.import.ai.unrecordedTitle":
+    "The audit trail won’t say what became of the AI’s proposals",
+  "web.import.ai.unrecordedBody":
+    "They no longer fit these files. Go back to ask again, or import without that record.",
+  "web.import.ai.unrecordedWaiting":
+    "They no longer fit these files, and Hum is still asking again. Go back and wait, or import without that record.",
+  "web.import.ai.unrecordedConfirm": "Import without that record",
+  "web.import.ai.needs_a_look": "Needs a look",
+  "web.import.ai.cant_place": "Can’t place",
+  "web.import.ai.by_hand": "For you to match",
+  "web.import.ai.records": { one: "{n} record", other: "{n} records" },
+  "web.import.ai.position": "{n} of {total}",
+  "web.import.ai.previous": "Previous question",
+  "web.import.ai.next": "Next question",
+  "web.import.ai.useAs": "Use {column} as {field}",
+  "web.import.ai.useAsBoth": "Use {column} as {first} and as {second}",
+  "web.import.ai.kindField": "{kind} · {field}",
+  "web.import.ai.chooseFor": "What does {column} hold?",
+  "web.import.ai.readAs": "Read {file} as {kind}",
+  "web.import.ai.readAsBoth": "Read {file} as {first} and {second}",
+  "web.import.ai.holds": {
+    one: "{file} holds {n} kind of record",
+    other: "{file} holds {n} kinds of record",
+  },
+  "web.import.ai.splitWhy":
+    "Every filled cell under {column} is a word for a kind of record. Hum found this itself.",
+  "web.import.ai.splitBlank": "Say what the blank rows are.",
+  "web.import.ai.system": "It may come from {name}.",
+  "web.import.ai.cantHold": "Hum can’t tell what this file holds.",
+  "web.import.ai.why.cant_place":
+    "Hum has no field to propose for this column.",
+  "web.import.ai.why.rejected":
+    "You rejected what the AI proposed. This column still needs a field, or leave it out.",
+  "web.import.ai.why.procedure":
+    "This looks like steps, a checklist or safety text. The AI never proposes anything for those, and the column wasn’t sent. Match it yourself.",
+  "web.import.ai.why.unreadable":
+    "Hum doesn’t know this heading, so it wasn’t sent. Match it yourself.",
+  "web.import.ai.why.taken": "{field} is filled by {column} already.",
+  "web.import.ai.fieldFor": "Field for {column}",
+  "web.import.ai.proposed": "Proposed by Hum",
+  "web.import.ai.moreValues": {
+    one: "and {n} more value",
+    other: "and {n} more values",
+  },
+  "web.import.ai.emptyColumn": "Every cell in this column is blank.",
+  "web.import.ai.edit": "Edit",
+  "web.import.ai.reject": "Reject",
+  "web.import.ai.undo": "Undo",
+  "web.import.ai.saidField": "{column} is {field}.",
+  "web.import.ai.saidLeftOut": "{column} is left out.",
+  "web.import.ai.saidHolds": "{file} is read as {kinds}.",
+  "web.import.ai.saidRejected": "Proposal for {column} rejected.",
+  "web.import.ai.saidUndone": "Undone.",
+  "web.import.ai.sentTitle": "What went to {provider}",
+  "web.import.ai.sentBody":
+    "Only these columns. No other heading went, and no file or sheet name.",
+  "web.import.ai.sentSheet": "{file}: {headings}",
   "web.import.leave":
     "This file isn’t imported yet. Leaving drops it and the choices you made for {site}.",
   "web.workOrderApproval.waiting": "Waiting for approval",
