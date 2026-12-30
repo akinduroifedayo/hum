@@ -151,6 +151,8 @@ export const webhookLogCopy = {
   copyId: () => t("web.webhookLog.copyId"),
   tries: () => t("web.webhookLog.tries"),
   noTries: () => t("web.webhookLog.noTries"),
+  notRecorded: () => t("web.report-combined.notRecorded"),
+  noOutcome: () => t("web.routes.noOutcome"),
   tryAt: (time: string) => t("web.webhookLog.try", { time }),
   tryBy: (name: string, time: string) =>
     t("web.webhookLog.tryBy", { name, time }),

@@ -542,6 +542,7 @@ describe("webhook setup", () => {
       off: null,
       secret_issued_at: webhook.secret_issued_at,
       old_secret_works_until: null,
+      called_by: [],
       resendable_count: 0,
       updated_at: webhook.updated_at,
       updated_by_name: "Ada Admin",
@@ -591,6 +592,52 @@ describe("webhook setup", () => {
       assert.deepEqual(await create({}, "not-an-id"), { error: "bad_request" });
     });
     assert.deepEqual((await made({ events: [] })).events, []);
+  });
+
+  it("refuses the three notices only people get, alone or beside others, new or changed (Event rules 1)", async () => {
+    const { id, version } = await made({ events: ["work_order_created"] });
+    const refused = { error: "invalid", field: "events", problem: "unknown" };
+    await writesNothing(async () => {
+      for (const kind of [
+        "automation_rule_notice",
+        "automation_rule_paused",
+        "purchase_suggested",
+      ])
+        for (const events of [[kind], ["work_order_created", kind]]) {
+          assert.deepEqual(await create({ events }), refused, kind);
+          assert.deepEqual(
+            await edit({ id, version }, { events }),
+            refused,
+            kind,
+          );
+        }
+    });
+  });
+
+  it("keeps such a notice from before until an edit leaves it out, also after a restore", async () => {
+    const before = [
+      "automation_rule_notice",
+      "automation_rule_paused",
+      "purchase_suggested",
+      "work_order_created",
+    ];
+    const id = await restored({ events: before });
+    const read = async () =>
+      (await saved(webhooks.detail(h.admin, home, id))).webhook;
+    const { version, events } = await read();
+    assert.deepEqual(events, before);
+    await writesNothing(async () => {
+      assert.deepEqual(await edit({ id, version }, { events: before }), {
+        error: "invalid",
+        field: "events",
+        problem: "unknown",
+      });
+    });
+    await saved(edit({ id, version }, { events: ["work_order_created"] }));
+    const now = await read();
+    assert.deepEqual(now.events, ["work_order_created"]);
+    assert.equal(now.name, "Other board");
+    assert.equal(now.off?.reason, "restore");
   });
 
   it("saves nothing for an address the check refuses or can't check", async () => {

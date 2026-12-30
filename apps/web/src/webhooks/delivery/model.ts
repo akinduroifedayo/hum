@@ -110,6 +110,10 @@ export interface ResultView {
   tried: string | null;
 }
 
+export function emptyTriesText(row: WebhookLogRow): string {
+  return row.possible_dispatch ? words.notRecorded() : words.noTries();
+}
+
 export function resultView(
   row: WebhookLogRow,
   install: WebhookInstall,
@@ -118,7 +122,9 @@ export function resultView(
     result: row.result,
     word:
       row.result === "retry" && row.attempts === 0
-        ? words.waiting()
+        ? row.possible_dispatch
+          ? words.noOutcome()
+          : words.waiting()
         : words.result[row.result](),
     detail:
       row.result === "skipped"

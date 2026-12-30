@@ -565,6 +565,29 @@ describe("AI settings (#164, AI rules 8 and 11)", () => {
     assert.doesNotMatch(JSON.stringify(page), /sk-sample|3F9a|redacted/);
   });
 
+  it("keeps both later switches when an older client saves an original one", async () => {
+    const site = await h.createSite("Sample Press Shop", []);
+    const path = `/api/sites/${site.id}/ai`;
+    for (const [feature, on, who] of [
+      ["import_matching", true, adaWeb],
+      ["rule_drafts", false, adaPhone],
+      ["ask_hum", false, adaWeb],
+      ["week_drafts", false, adaPhone],
+    ] as const) {
+      const saved = await call("PATCH", `${path}/features`, who, {
+        feature,
+        on,
+      });
+      assert.equal(saved.status, 200);
+    }
+    const read = await call("GET", path, adaWeb);
+    const { features } = parseAiSettingsView(await read.json());
+    assert.equal(features.import_matching, true);
+    assert.equal(features.rule_drafts, false);
+    assert.equal(features.ask_hum, false);
+    assert.equal(features.week_drafts, false);
+  });
+
   it("shows import matching going from Off to On in the audit trail, and back", async () => {
     const site = await h.createSite("Import Plant", []);
     for (const on of [true, false]) {

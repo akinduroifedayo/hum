@@ -157,7 +157,7 @@ export const RESTORED_KINDS = [
 ] as const;
 export type RestoredKind = (typeof RESTORED_KINDS)[number];
 /** What is settled on one site's own page. */
-export type LeftAtSite = "mail" | "ai" | "webhooks";
+export type LeftAtSite = "mail" | "ai" | "webhooks" | "automations";
 
 /** The restore whose list is still open (#1487, Import rules 8 and 31). */
 export interface Restored {
@@ -184,7 +184,7 @@ export function whole(v: unknown): number {
   return v as number;
 }
 
-/** As many different sites as the count beside them says. */
+/** Different sites, one for each thing counted. */
 function siteIds(v: unknown, count: unknown): string[] {
   const ids = differentSites(v);
   if (ids.length !== count) throw new Error("expected the counted sites");
@@ -230,6 +230,7 @@ function parseRestored(v: unknown): Restored | null {
         mail: siteIds(sites.mail, remaining.mail),
         ai: siteIds(sites.ai, remaining.ai),
         webhooks: sitesHolding(sites.webhooks, remaining.webhooks),
+        automations: sitesHolding(sites.automations, remaining.automations),
       },
     };
   });

@@ -117,6 +117,7 @@ import {
   wasRecordingOffline,
 } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import { AutomationScreen } from "./automation/AutomationScreen.tsx";
 import { backlogApi } from "./backlog/api.ts";
 import { backlogChangeStore } from "./backlog/change-store.ts";
 import { backlogScope, backlogStore } from "./backlog/store.ts";
@@ -269,7 +270,7 @@ import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
 import { PhoneShell } from "./shell/PhoneShell";
 import { previewAs } from "./shell/session";
-import { type ManageOverlay, sheetGroups } from "./shell/sheet.ts";
+import { type ManageOverlay, screenLost, sheetGroups } from "./shell/sheet.ts";
 import { liveStatus, type Preview, previewStatuses } from "./shell/sync";
 import { ShellProvider, ShellStatusProvider } from "./shell/ui";
 import { notOnDevice } from "./sites/copy.ts";
@@ -433,6 +434,14 @@ export function SignedIn({
   const [notificationBack, setNotificationBack] = useState<"settings" | null>(
     null,
   );
+  /** The rule a pause notice opened, at the site it was pressed at. */
+  const [pausedRule, setPausedRule] = useState<{
+    id: string;
+    siteId: string;
+  } | null>(null);
+  useEffect(() => {
+    if (screen !== "automation") setPausedRule(null);
+  }, [screen]);
   const [auditRecord, setAuditRecord] = useState<RecordPick | null>(null);
   const [typeFrom, setTypeFrom] = useState<{
     typeId: string;
@@ -727,22 +736,20 @@ export function SignedIn({
     session !== null && (guest || mayHere(session, "readSiteRecords"));
   // A screen the refreshed roles (or the development preview) no longer
   // offer at this site closes (#67).
+  const previewed =
+    __DEV__ && role && session ? previewAs(role, session) : session;
   const offered =
-    session === null
+    previewed === null
       ? []
-      : sheetGroups(
-          __DEV__ && role ? previewAs(role, session) : session,
-        ).flatMap((g) =>
+      : sheetGroups(previewed).flatMap((g) =>
           g.rows.flatMap((r) => (r.kind === "screen" ? [r.id] : [])),
         );
   const lostScreen =
     screen !== null &&
-    (screen === "purchase-approval-settings"
-      ? session === null || !mayHere(session, "configurePurchaseAuthority")
-      : !offered.some(
-          (id) => id === (screen === "notifications" ? "settings" : screen),
-        ));
-  useEffect(() => {
+    screenLost(screen, session, previewed, pausedRule?.siteId);
+  // Before the shell's effects: a tapped push that switches site opens its own
+  // screen there, and this must not close that one.
+  useLayoutEffect(() => {
     if (lostScreen) setScreen(null);
   }, [lostScreen]);
   // The open site went away with a role change: keep the site it fell back to,
@@ -812,7 +819,11 @@ export function SignedIn({
     personId,
     siteId,
     mayReadPurchases: !guest && held.some((role) => can(role, "readPurchases")),
+    mayPreparePurchases:
+      !guest && held.some((role) => can(role, "preparePurchases")),
     maySetUpWebhooks: !guest && held.some((role) => can(role, "setUpWebhooks")),
+    mayBuildRules:
+      !guest && held.some((role) => can(role, "buildAutomationRules")),
     enabled: session !== null && !guest && hasInbox(held),
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,
@@ -2855,6 +2866,7 @@ export function SignedIn({
     now: Date.now(),
   });
   const shellStatus = preview?.status ?? live;
+  const noticeRule = pausedRule?.siteId === siteId ? pausedRule.id : undefined;
   const visibleManageScreen =
     lostScreen || (screen === "audit" && !recordAudit) ? null : screen;
 
@@ -2940,6 +2952,10 @@ export function SignedIn({
               setAuditRecord(null);
               setPeopleBack(back);
               setScreen(next);
+            }}
+            onOpenRule={(id) => {
+              setPausedRule({ id, siteId: currentSite(session).id });
+              setScreen("automation");
             }}
             auditPlace={
               auditRecord?.table === "asset" ||
@@ -3423,6 +3439,29 @@ export function SignedIn({
               onChanged={() => refresh.current()}
               onLost={onLost}
               onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "automation" ? (
+            <AutomationScreen
+              key={JSON.stringify([
+                server,
+                personId,
+                currentSite(session).id,
+                held,
+                noticeRule,
+              ])}
+              site={currentSite(session)}
+              admin={held.includes("Admin")}
+              server={server}
+              token={token}
+              online={connection === "online" && !networkDown}
+              onLost={onLost}
+              openRule={noticeRule}
+              onClose={() => {
+                setScreen(null);
+                // The way back from a notice is the feed.
+                if (noticeRule) notifications.open();
+              }}
             />
           ) : null}
           {visibleManageScreen === "labour" ? (

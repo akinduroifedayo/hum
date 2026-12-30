@@ -583,7 +583,7 @@ The list of a person's notifications on web and phone. It keeps every notificati
 Hours when a person gets no pushes. Held pushes wait in the notification inbox. For a person in a crew, any time when none of their crews at that site is on shift counts as quiet hours too.
 
 **Event**:
-Something that happens to a record that notifications, webhooks and automation rules can respond to, such as a work order being assigned or a part falling below its minimum. A webhook can take any event. An automation rule cannot start from one caused by a rule, an import or a restore.
+Something that happens to a record that notifications, webhooks and automation rules can respond to, such as a work order being assigned or a part falling below its minimum. A webhook can take any event except the three notices about automation rules that only people get. An automation rule cannot start from one caused by a rule, an import or a restore.
 _Avoid_: Trigger (that word is for PMs and condition triggers)
 
 **Webhook**:

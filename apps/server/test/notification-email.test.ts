@@ -5,6 +5,7 @@ import {
   createRecord,
   type RecordFields,
   removeRecord,
+  updateRecord,
   withActor,
 } from "@hum/db";
 import type { NotificationChoices, Role, WorkOrder } from "@hum/session";
@@ -20,6 +21,8 @@ import {
   type NotificationMailer,
 } from "../src/notifications.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
+import { automationSteps } from "./automation-steps.ts";
+import { importedAs, importSteps } from "./import-steps.ts";
 import { readMessage, smtpStub } from "./smtp-stub.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
@@ -345,6 +348,117 @@ test("a request mention emails each site reader who chose it, with a link that s
   );
   assert.equal(opened.status, 200, JSON.stringify(opened.body));
   assert.equal(opened.body.comment_id, comment);
+});
+
+test("an automation rule's notice emails whoever chose it, once, and only them", async (t) => {
+  const s = await setUp(t);
+  const steps = automationSteps(s.h.appPool, s.h.pool);
+  await s.choose("dana", { automation_rule_notice: { email: true } });
+  const add = (name: string) =>
+    steps.addOn(s.id("planner"), s.site.id, {
+      name,
+      event: "location_changed",
+      conditions: [],
+      actions: [
+        {
+          kind: "notify",
+          people: [s.id("dana"), s.id("owen")].sort(),
+          roles: [],
+          crews: [],
+        },
+      ],
+    });
+  const rules = [await add("Moved lines"), await add("Any line")];
+  const { rows } = await s.h.pool.query<{ id: string; code: string }>(
+    "SELECT id, code FROM location WHERE site_id = $1 AND name = 'Line 3'",
+    [s.site.id],
+  );
+  const line = rows[0] ?? assert.fail();
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    updateRecord(tx, "location", line.id, { name: "Line 4" }),
+  );
+  const { rows: events } = await s.h.pool.query<{ id: string }>(
+    "SELECT id FROM hum_event WHERE record_id = $1 AND kind = 'location_changed'",
+    [line.id],
+  );
+  await steps.deliver(events.map((e) => e.id));
+  for (const rule of rules)
+    await steps.edit(s.id("planner"), s.site.id, rule, {
+      name: `Renamed ${rules.indexOf(rule)}`,
+    });
+  await s.dispatch();
+  assert.deepEqual(
+    (await s.queued()).map((r) => [
+      r.event,
+      r.recipient_person_id,
+      r.record_table,
+      r.record_id,
+    ]),
+    [["automation_rule_notice", s.id("dana"), "location", line.id]],
+  );
+  await s.sender.dispatch();
+  assert.equal(s.smtp.messages.length, 1);
+  const mail = readMessage(s.smtp.messages[0]?.raw ?? "");
+  assert.match(mail.text, /Line 4/);
+  assert.match(mail.text, /Location changed · rule “(Moved lines|Any line)”/);
+  const notification = await s.notificationOf("dana", line.id);
+  assert.ok(mail.text.includes(`${PUBLIC_URL}/?notification=${notification}`));
+});
+
+test("an automation rule's notice still queued on an asset or location whose import is undone is not emailed, and one beside it is", async (t) => {
+  const s = await setUp(t);
+  const steps = automationSteps(s.h.appPool, s.h.pool);
+  const imports = await importSteps(s.h, s.site.id);
+  await s.choose("dana", { automation_rule_notice: { email: true } });
+  for (const event of ["asset_changed", "location_changed"] as const)
+    await steps.addOn(s.id("planner"), s.site.id, {
+      name: event,
+      event,
+      conditions: [],
+      actions: [
+        { kind: "notify", people: [s.id("dana")], roles: [], crews: [] },
+      ],
+    });
+  const places = await imports.bringIn("L1,Paint bay,\n", "location");
+  const batch = await imports.bringInBoth({
+    location: "H1,Press hall,\n",
+    asset:
+      "A1,Coil press,Line 3,\nA2,Coil pump,Line 3,Coil press\nA3,Old lathe,Press hall,\n",
+  });
+  const press = importedAs(batch, "A1");
+  const [hall, bay] = [importedAs(batch, "H1"), importedAs(places, "L1")];
+  // The undo keeps the press and the hall, hidden, and removes the bay.
+  await imports.retire(importedAs(batch, "A2"));
+  await imports.retire(importedAs(batch, "A3"));
+  const { rows } = await s.h.pool.query<{ id: string }>(
+    "SELECT id FROM asset WHERE site_id = $1 AND name = 'Drive Motor M-304'",
+    [s.site.id],
+  );
+  const motor = rows[0]?.id ?? assert.fail();
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    await updateRecord(tx, "asset", press, { name: "Coil press 2" });
+    await updateRecord(tx, "asset", motor, { name: "Drive Motor M-305" });
+    await updateRecord(tx, "location", hall, { name: "Press hall 2" });
+    await updateRecord(tx, "location", bay, { name: "Paint bay 2" });
+  });
+  const { rows: events } = await s.h.pool.query<{ id: string }>(
+    "SELECT id FROM hum_event WHERE record_id = ANY($1) AND kind IN ('asset_changed', 'location_changed')",
+    [[press, motor, hall, bay]],
+  );
+  await steps.deliver(events.map((e) => e.id));
+  await s.dispatch();
+  assert.deepEqual(
+    (await s.queued()).map((r) => r.record_id).sort(),
+    [press, motor, hall, bay].sort(),
+  );
+  await imports.undo(batch);
+  await imports.undo(places);
+  await s.sender.dispatch();
+  assert.equal(s.smtp.messages.length, 1);
+  assert.match(
+    readMessage(s.smtp.messages[0]?.raw ?? "").text,
+    /Drive Motor M-305/,
+  );
 });
 
 test("a save at a site without mail keeps email chosen at a site with it, and refuses turning email on", async (t) => {

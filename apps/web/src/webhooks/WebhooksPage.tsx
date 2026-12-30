@@ -604,6 +604,7 @@ function AskDialog({
             title: t("web.webhooks.removeTitle", { name: ask.webhook.name }),
             intro: t("web.webhooks.removeBody"),
           };
+  const callers = ask.kind === "remove" ? ask.webhook.called_by : [];
   return (
     <Modal
       width={480}
@@ -613,7 +614,18 @@ function AskDialog({
       busy={ask.busy}
       onClose={desk.dismiss}
       onSubmit={() => void desk.confirm()}
-      body={null}
+      body={
+        callers.length === 0 ? null : (
+          <ul className="webhook-callers">
+            {callers.map(({ id, name }) => (
+              <li key={id}>
+                {t("web.webhooks.removeCalledBy", { rule: name })}
+              </li>
+            ))}
+          </ul>
+        )
+      }
+      bodyDescribes
       note={ask.note ?? (online ? null : t("web.webhooks.offline"))}
       actions={
         <>
