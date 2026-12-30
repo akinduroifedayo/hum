@@ -285,6 +285,39 @@
   overflow-y: auto;
   max-height: 60%;
 }
+/* The minimized Ask Hum bar floats over the lower right (#1762). It keeps its
+   place, and the buttons stop short of it. Over a wide page it stands on the
+   side column first, so only what reaches past that needs room. */
+.shell:has(.ask-frame:not(.is-docked) > .ask-pill) .apv-foot {
+  --apv-ask-column: 0px;
+  --apv-ask-room: calc(
+    var(--ask-pill-width, 0px) +
+    2 *
+    var(--space-md) -
+    var(--apv-ask-column)
+  );
+  /* As tall as that bar, but only where the two meet. */
+  min-height: clamp(
+    0px,
+    calc((var(--apv-ask-room) - var(--space-2xl)) * 99),
+    var(--ask-pill-height, 0px)
+  );
+  padding-inline-end: max(var(--space-2xl), var(--apv-ask-room));
+}
+.shell.is-wide:has(.ask-frame:not(.is-docked) > .ask-pill) .apv-foot {
+  --apv-ask-column: var(--rail-width);
+}
+/* A toast stands above the foot, never on its buttons. */
+.shell:is(.is-compact, :has(.ask-frame:not(.is-docked) > .ask-pill)):not(
+    .is-narrow
+  ):has(.apv-foot)
+  .shell-toast-region {
+  bottom: calc(
+    var(--status-height, 0px) +
+    var(--toast-action-bar-height, 0px) +
+    var(--space-md)
+  );
+}
 .apv-unsent {
   display: grid;
   gap: var(--space-sm);
@@ -313,6 +346,49 @@
   }
   .apv-foot-actions > .hum-btn {
     flex: 1 1 8em;
+  }
+}
+/* Too narrow to share a row with Ask Hum, so the buttons stand above it. */
+@media (max-width: 599px) {
+  .shell:has(.ask-frame:not(.is-docked) > .ask-pill) .apv-foot {
+    --apv-ask-rise: calc(var(--ask-pill-height, 0px) + 2 * var(--space-md));
+    min-height: 0;
+    padding-inline-end: var(--space-lg);
+    padding-block-end: var(--apv-ask-rise);
+    scroll-padding-block-end: var(--apv-ask-rise);
+  }
+  .shell:has(.ask-frame:not(.is-docked) > .ask-pill) .apv-foot:has(blockquote) {
+    max-height: calc(60% - var(--apv-ask-rise) + var(--space-md));
+  }
+}
+/* Too short as well: what stays in view would hide the approval, so its head and
+   foot scroll with it, still clear of Ask Hum. */
+@media (max-width: 599px) and (max-height: 479px) {
+  .shell:has(.ask-frame:not(.is-docked) > .ask-pill) .apv-sheet {
+    scroll-padding-block-end: calc(
+      var(--ask-pill-height, 0px) +
+      var(--space-md)
+    );
+  }
+  .shell:has(.ask-frame:not(.is-docked) > .ask-pill)
+    .apv-sheet
+    :is(.inbox-pushed-head, .apv-foot) {
+    position: static;
+  }
+  .shell:has(.ask-frame:not(.is-docked) > .ask-pill) .apv-item :focus-visible {
+    scroll-margin-block: var(--space-sm);
+  }
+  .shell:has(.ask-frame:not(.is-docked) > .ask-pill) .apv-foot:has(blockquote) {
+    max-height: none;
+  }
+  .shell.is-narrow:has(.apv-foot):has(.ask-frame:not(.is-docked) > .ask-pill)
+    .shell-toast-region {
+    bottom: calc(
+      var(--status-height) +
+      var(--ask-pill-height, 0px) +
+      2 *
+      var(--space-md)
+    );
   }
 }
 
