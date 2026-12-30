@@ -10,7 +10,6 @@ import {
   pmChecklistLine,
   pmDraftOf,
   pmHasTime,
-  pmInstructionsLine,
   pmPartsLine,
   pmPercent,
   pmPreview,
@@ -48,7 +47,7 @@ import { useShell } from "../shell/ui";
 import { useLeaveAsking } from "../sites/leave-form.ts";
 import { ScreenBar } from "../sites/ui";
 import type { PmDetail } from "./api.ts";
-import { contentsProblem } from "./contents.ts";
+import { contentsProblem, pmInstructionsSummary } from "./contents.ts";
 import { pmCopy, pmFieldProblemText } from "./copy.ts";
 import { useDraftWithHum } from "./drafts/DraftWithHum";
 import {
@@ -72,12 +71,17 @@ import {
   type PmSaveFailure,
   pmSaveFailure,
   previewRows,
+  saveBaseOf,
   saveFailureText,
   saveState,
   toleranceSource,
   toleranceText,
 } from "./model.ts";
-import { ChecklistSetup, InstructionsSetup } from "./PmContents";
+import {
+  ChecklistSetup,
+  InstructionsSetup,
+  usePmDocuments,
+} from "./PmContents";
 import { PmMeterPreview } from "./PmMeterPreview";
 import { Layer } from "./PmPages";
 import { PartsSetup } from "./PmPlannedParts";
@@ -98,6 +102,7 @@ export function PmForm({
   entry,
   assetId,
   onSaved,
+  onInstructionsChanged,
   onGone,
   onClose,
 }: {
@@ -106,6 +111,8 @@ export function PmForm({
   entry: PmEntry | null;
   assetId?: string;
   onSaved: (detail: PmDetail, created: boolean) => void;
+  /** An upload or approval changed this PM: reads it again, then settles. */
+  onInstructionsChanged: (pmId: string) => Promise<void>;
   /** The PM, its asset or the permission went away: close with this. */
   onGone: (message: string) => void;
   /**
@@ -134,6 +141,10 @@ export function PmForm({
   const [setup, setSetup] = useState<Setup>(null);
   const [awaited, setAwaited] = useState<AwaitedMeter | null>(null);
   const [instructionsChanged, setInstructionsChanged] = useState(false);
+  /** Reads of the PM an instruction change still waits for: Save would conflict. */
+  const [rereading, setRereading] = useState(0);
+  const waitingForPm = rereading > 0 || entry?.awaitingStatus === true;
+  const [opened] = useState(entry?.node.pm);
   const hum = useDraftWithHum({
     data,
     form: draft,
@@ -144,6 +155,7 @@ export function PmForm({
 
   // With this phone's due facts: the preview shows the PM's current next due.
   const base = savedFirst ?? entry?.view.pm;
+  const saveBase = saveBaseOf(savedFirst ?? opened, entry?.node.pm);
   const siteShare = data.facts.siteShare ?? PM_DEFAULT_SHARE;
   const trigger = draft.trigger ?? "time";
   const meters = data.meters.of(draft.asset_id);
@@ -186,7 +198,7 @@ export function PmForm({
   const gate = meterSave(draft, {
     ...at,
     editTolerance: data.may.editTolerance,
-    ...(base && { current: base }),
+    ...(saveBase && { current: saveBase }),
   });
   const save = saveState(check, data.online, busy);
 
@@ -232,7 +244,7 @@ export function PmForm({
       AccessibilityInfo.announceForAccessibility(gate.title);
       problem.focus(gate.fields[0]);
     }
-    if (gate.kind !== "save" || !save.enabled) return;
+    if (gate.kind !== "save" || !save.enabled || waitingForPm) return;
     Keyboard.dismiss();
     setBusy(true);
     setFailure(null);
@@ -288,6 +300,7 @@ export function PmForm({
   );
   const carried = contentsProblem(check.contents, failure, attempted);
   const cachedDetail = pmId ? data.reads.get<PmDetail>(`detail:${pmId}`) : null;
+  const documents = usePmDocuments(data, pmId);
   const toForm = {
     label: entry ? pmCopy.editPm : pmCopy.newPm,
     onPress: () => setSetup(null),
@@ -315,7 +328,7 @@ export function PmForm({
               <PinnedActionBar>
                 <PrimaryButton
                   label={pmCopy.savePm}
-                  disabled={!data.online}
+                  disabled={!data.online || waitingForPm}
                   loading={busy}
                   onPress={submit}
                 />
@@ -580,11 +593,10 @@ export function PmForm({
                       detail={
                         !pmId
                           ? pmCopy.saveFirstTitle
-                          : cachedDetail
-                            ? pmInstructionsLine(
-                                cachedDetail.value.instructions,
-                              )
-                            : undefined
+                          : pmInstructionsSummary(
+                              documents.view,
+                              cachedDetail?.value ?? null,
+                            )
                       }
                       onPress={() => setSetup("instructions")}
                     />
@@ -650,7 +662,15 @@ export function PmForm({
           data={data}
           pmId={pmId}
           back={toForm}
-          onChanged={() => setInstructionsChanged(true)}
+          onChanged={() => {
+            if (!pmId) return;
+            setInstructionsChanged(true);
+            void documents.retry();
+            setRereading((n) => n + 1);
+            void onInstructionsChanged(pmId).finally(() =>
+              setRereading((n) => n - 1),
+            );
+          }}
         />
       ) : null}
       {hum.pages}

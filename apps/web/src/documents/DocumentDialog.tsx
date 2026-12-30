@@ -3,7 +3,7 @@ import {
   type DocumentFile,
   documentFileLine,
   documentTextProblem,
-  documentViewOf,
+  fileViewOf,
   MAX_DOCUMENT_NOTE,
 } from "@hum/session";
 import {
@@ -36,12 +36,13 @@ import {
   approvalRefusal,
   approveOffer,
   postApprovalOnce,
+  replacementNote,
   showsKeepOnPhones,
   type ViewerReport,
   viewingAfter,
 } from "../work-order-documents-model.ts";
 import { AddDocument } from "./AddDocument.tsx";
-import { ApprovalImage, ApprovalPdf } from "./ApprovalFile.tsx";
+import { ApprovalImage, ApprovalPdf, ImportedText } from "./ApprovalFile.tsx";
 
 type Panel = "history" | "note" | "archive" | null;
 type Destination = Panel | "close" | "upload";
@@ -143,7 +144,7 @@ export function DocumentDialog({
   const filled = filledAction({
     note: panel === "note" && file !== null && showsSend(online, sending),
     approve: offer.kind === "approve",
-    download: file !== null && documentViewOf(file.mime_type) === "download",
+    download: file !== null && fileViewOf(file) === "download",
   });
   const refused = refusal?.versionId === file?.id ? refusal?.text : undefined;
   const approveShown = (shown: NonNullable<typeof approve>, digest: string) =>
@@ -358,6 +359,7 @@ export function DocumentDialog({
               <ApproveVersion
                 number={approve.number}
                 newer={offer.newer}
+                replaces={replacementNote(detail.versions, approve.versionId)}
                 busy={approving}
                 filled={filled === "approve"}
                 onApprove={() => void approveShown(approve, offer.digest)}
@@ -587,7 +589,8 @@ type Zoom = number | "fit";
  * zoom here. A file opened by the person who may approve it (`reading`) goes
  * through `ApprovalFile` instead: the browser's PDF viewer can't tell Hum
  * whether it showed the file or its own error page, and an image cut short
- * still loads. `report` hears when this version opens, is drawn on screen,
+ * still loads. A PM's imported safety text always goes through it. `report`
+ * hears when this version opens, is drawn on screen,
  * or fails; the browser's PDF viewer never says drawn. `downloadFilled` is
  * false while the document has another filled button (`filledAction`).
  */
@@ -602,7 +605,7 @@ export function Viewer({
   report: (report: ViewerReport) => void;
   downloadFilled?: boolean;
 }) {
-  const view = documentViewOf(file.mime_type);
+  const view = fileViewOf(file);
   const framed = view === "pdf" && !reading;
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -732,7 +735,15 @@ export function Viewer({
           </button>
         </ButtonGroup>
       </div>
-      <div className={view === "pdf" ? "doc-pages-frame" : "doc-image-frame"}>
+      <div
+        className={view === "image" ? "doc-image-frame" : "doc-pages-frame"}
+        // A Tab stop, to read long text to its end from the keyboard.
+        {...(view === "text" && {
+          role: "region",
+          "aria-label": file.file_name,
+          tabIndex: 0,
+        })}
+      >
         {failed ? (
           <Retry text={words.viewerFailed} onRetry={retry} />
         ) : (
@@ -740,7 +751,16 @@ export function Viewer({
             {loaded ? null : (
               <div className="doc-viewer-skeleton" aria-hidden="true" />
             )}
-            {view === "pdf" ? (
+            {view === "text" ? (
+              <ImportedText
+                key={retryCount}
+                file={file}
+                src={src}
+                zoom={zoom}
+                onDrawn={drawn}
+                onFailed={fail}
+              />
+            ) : view === "pdf" ? (
               <ApprovalPdf
                 key={retryCount}
                 file={file}
@@ -1014,12 +1034,14 @@ function ArchiveConfirm({
 function ApproveVersion({
   number,
   newer,
+  replaces,
   busy,
   filled,
   onApprove,
 }: {
   number: number;
   newer: number | null;
+  replaces: string | null;
   busy: boolean;
   /** False while the note form holds the one filled button. */
   filled: boolean;
@@ -1035,6 +1057,7 @@ function ApproveVersion({
       {newer !== null ? (
         <p className="doc-muted">{words.approveNewer(newer, number)}</p>
       ) : null}
+      {replaces !== null ? <p className="doc-muted">{replaces}</p> : null}
       <div className="doc-dialog-actions">
         <button
           type="button"

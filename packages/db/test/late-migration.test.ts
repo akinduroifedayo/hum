@@ -8,8 +8,14 @@ import { migrate, migrationsDir } from "../src/migrate.ts";
 import { freshDatabase } from "../src/testing.ts";
 
 // Pull requests land in any order, so an install can have 0165 before 0163
-// exists. The next start applies 0163 by itself.
-const LATE_FILES = ["0163_full_export.sql", "0182_import_person.sql"];
+// exists, or 0195 before 0191. The next start applies the late one by itself.
+// A migration that builds on the late one waits with it.
+// Main had every other file up to 0224 before it had these three (#1484).
+const PM_IMPORTS = [
+  "0191_imported_pm_procedures.sql",
+  "0214_import_meters_and_pms.sql",
+  "0225_imported_pm_replacements.sql",
+] as const;
 
 // The webhooks landed after every file above them on main (#1490, #1499), and
 // replace functions 0182 makes, so an install without that lacks these too.
@@ -17,14 +23,17 @@ const WEBHOOKS = "0183_webhooks.sql";
 const WEBHOOK_DELIVERY = "0194_webhook_delivery.sql";
 const WEBHOOK_ADMIN = "0196_webhook_admin.sql";
 const WEBHOOK_RESTORE = "0206_webhook_restore.sql";
-const ALSO_LATE: Record<string, string[]> = {
-  "0182_import_person.sql": [
+const LATE = [
+  ["0163_full_export.sql"],
+  [
+    "0182_import_person.sql",
     WEBHOOKS,
     WEBHOOK_DELIVERY,
     WEBHOOK_ADMIN,
     WEBHOOK_RESTORE,
   ],
-};
+  PM_IMPORTS,
+] as const;
 
 /** Everything migrations make, by name and text, and who may use it. */
 async function shape(pool: pg.Pool) {
@@ -65,13 +74,16 @@ async function shape(pool: pg.Pool) {
   return rows.map(({ what }) => what);
 }
 
-for (const LATE of LATE_FILES)
-  it(`applies ${LATE} after a higher number, and ends the same`, async (t) => {
-    const missing = [LATE, ...(ALSO_LATE[LATE] ?? [])];
+for (const files of LATE)
+  it(`applies ${files[0]} when it lands after a higher number, and ends the same`, async (t) => {
     const before = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
-    t.after(() => fs.rmSync(before, { recursive: true, force: true }));
+    t.after(() => {
+      for (const file of fs.readdirSync(before))
+        fs.unlinkSync(path.join(before, file));
+      fs.rmdirSync(before);
+    });
     for (const file of fs.readdirSync(migrationsDir))
-      if (!missing.includes(file))
+      if (!files.some((held) => held === file))
         fs.copyFileSync(
           path.join(migrationsDir, file),
           path.join(before, file),
@@ -84,9 +96,9 @@ for (const LATE of LATE_FILES)
     const applied = await older.pool.query<{ last: string }>(
       "SELECT max(name) AS last FROM schema_migration",
     );
-    assert.ok((applied.rows[0]?.last ?? "") > LATE);
+    assert.ok((applied.rows[0]?.last ?? "") > files[0]);
 
-    assert.deepEqual(await migrate(older.pool), missing);
+    assert.deepEqual(await migrate(older.pool), [...files]);
     assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
     assert.deepEqual(await migrate(older.pool), []);
   });
@@ -115,6 +127,12 @@ const REFRESH_UNDO = "0224_import_refresh_undo.sql";
 // 0218 changes functions 0181 makes, so it never lands before it (#1493).
 const FIRST_WEEK = "0181_first_week.sql";
 const FIRST_WEEK_CHECKS = "0218_first_week_own_reports.sql";
+// Guards every table that names a work order, the approval ones too.
+const ORDERS_UNDO = "0227_work_order_import_undo.sql";
+// Widens the kinds PEOPLE_BATCH sets.
+const ORDERS_BATCH = "0228_import_work_orders.sql";
+// Replaces a function of ORDERS_UNDO's.
+const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 const ORDERS = {
   "main before webhooks": [
     WEBHOOKS,
@@ -136,6 +154,10 @@ const ORDERS = {
     WEBHOOK_RESTORE,
     REQUESTS,
     PEOPLE_BATCH,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
+    "0239_import_work_order_refresh.sql",
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -153,7 +175,12 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
     "0236_import_part_refresh.sql",
+    "0238_import_equipment_refresh.sql",
+    "0239_import_work_order_refresh.sql",
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -174,7 +201,12 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
     "0236_import_part_refresh.sql",
+    "0238_import_equipment_refresh.sql",
+    "0239_import_work_order_refresh.sql",
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -202,7 +234,12 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
     "0236_import_part_refresh.sql",
+    "0238_import_equipment_refresh.sql",
+    "0239_import_work_order_refresh.sql",
   ],
 };
 
@@ -213,7 +250,29 @@ describe("every order the restore's files can land in ends the same", () => {
   });
   after(() => fresh?.close());
 
-  for (const [name, missing] of Object.entries(ORDERS))
+  const upgrades = [
+    ...Object.entries(ORDERS).map(([name, files]) => ({
+      name,
+      missing: [...files, ...PM_IMPORTS].sort(),
+    })),
+    {
+      name: "first week, proposals and part refresh before equipment and work orders",
+      missing: [
+        ...PM_IMPORTS,
+        "0226_work_order_import.sql",
+        ORDERS_UNDO,
+        ORDERS_BATCH,
+        ORDERS_BACK,
+        "0238_import_equipment_refresh.sql",
+        "0239_import_work_order_refresh.sql",
+      ],
+    },
+    {
+      name: "equipment and work order refresh before first week and proposals",
+      missing: [FIRST_WEEK, FIRST_WEEK_CHECKS, "0230_import_proposals.sql"],
+    },
+  ];
+  for (const { name, missing } of upgrades) {
     it(name, async (t) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-orders-"));
       t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -226,4 +285,5 @@ describe("every order the restore's files can land in ends the same", () => {
       assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
       assert.deepEqual(await migrate(older.pool), []);
     });
+  }
 });

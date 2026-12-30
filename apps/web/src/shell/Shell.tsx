@@ -4553,9 +4553,12 @@ export function Shell({
               onDirty={dirtyFor.import}
               onImported={() => {
                 assets.reload();
+                pms.list.reload();
+                pms.reloadLookups();
               }}
               onOpenPart={partsApi ? openPartFromLabel : undefined}
               onOpenPeople={settingsLinks.onPeople}
+              onOpenPm={pms.may.read ? openPm : undefined}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />

@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { describe, it, mock } from "node:test";
+import { after, afterEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
-import { humTheme, phoneType } from "@hum/tokens";
+import { mediaDigest, sha256 } from "@hum/sync";
+import { humTheme, nativeTextStyle, phoneType } from "@hum/tokens";
 import ts from "typescript";
+import {
+  importedTextDocument,
+  importedTextURL,
+} from "../src/documents/imported-text-document.ts";
 import {
   documentCopy,
   documentEditActions,
@@ -15,6 +20,7 @@ import {
   shownCopy,
   workOrderDocumentsCopy,
 } from "../src/documents/work-order-documents.ts";
+import { fileDigest } from "../src/work-orders/media.ts";
 import { emptyDocumentCache } from "./document-cache-fixture.ts";
 import { type Look, stage, styleOf } from "./draw-part.ts";
 import {
@@ -49,6 +55,10 @@ mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
 
 /** Files kept in this test and nowhere else. */
 let fetches: () => boolean = () => true;
+/** Settles as the phone's own copy does: at once, unless a test holds it. */
+let copying: () => Promise<void> = async () => {};
+/** Copies begun and not finished: nothing can be read there yet. */
+const unfinished = new Set<string>();
 class PhoneFile {
   uri: string;
   size = 0;
@@ -57,12 +67,21 @@ class PhoneFile {
   }
   static async downloadFileAsync(_: string, to: PhoneFile) {
     if (!fetches()) throw new Error("no answer");
-    to.size = 1200;
+    to.size = arrived.length || 1200;
   }
-  copy = press;
+  copy = async (to: PhoneFile) => {
+    unfinished.add(to.uri);
+    await copying();
+    unfinished.delete(to.uri);
+  };
   create = press;
+  bytes = async () => {
+    if (unfinished.has(this.uri)) throw new Error("no such file");
+    return arrived;
+  };
   write = (text: string) => written.push(text);
 }
+let arrived: Uint8Array = new Uint8Array();
 /** What was written for the frame to open. */
 const written: string[] = [];
 // Node has a File of its own, which the drawn source would find first.
@@ -79,12 +98,101 @@ type Shown = {
   online?: boolean;
   local?: string | null;
   approving?: boolean;
+  file?: Record<string, unknown>;
 };
 const viewer = (
   { mime = "application/pdf", ...shown }: Shown = {},
   look: Look = {},
 ) => {
   const sent: string[] = [];
+  /** What the page asked to run before the next paint. */
+  let frames: (() => void)[] = [];
+  /** Who hears that the words were painted, once they are. */
+  let paints: (() => void)[] = [];
+  /** Where the words are: out of the page's view, touching its edge, or in it. */
+  let place: "out" | "edge" | "in" = "in";
+  /** Each observer and what it last said: it speaks once, then on a change. */
+  const watching = new Map<object, () => void>();
+  /**
+   * Runs a script the app ships, as the page in the frame `into` would. As in
+   * WebKit 2.54, a page with its scripts off gets no animation frame.
+   */
+  const run = (
+    code: string,
+    into: Record<string, unknown>,
+    document: unknown,
+  ) =>
+    new Function(
+      "window",
+      "document",
+      "requestAnimationFrame",
+      "IntersectionObserver",
+      "PerformanceObserver",
+      code,
+    )(
+      {
+        ReactNativeWebView: {
+          postMessage: (data: string) =>
+            (into.onMessage as OnMessage)({ nativeEvent: { data } }),
+        },
+      },
+      document,
+      (next: () => void) => {
+        if (into.javaScriptEnabled !== false) frames.push(next);
+      },
+      class {
+        hear: (entries: unknown[]) => void;
+        thresholds: number[];
+        said: number | null = null;
+        constructor(
+          hear: (entries: unknown[]) => void,
+          { threshold = [0] }: { threshold?: number[] } = {},
+        ) {
+          this.hear = hear;
+          this.thresholds = threshold;
+        }
+        observe = () => {
+          watching.set(this, () => {
+            const ratio = place === "in" ? 0.5 : 0;
+            const passed =
+              place === "out"
+                ? 0
+                : this.thresholds.filter((at) => at <= ratio).length;
+            if (passed === this.said) return;
+            this.said = passed;
+            this.hear([
+              {
+                isIntersecting: place !== "out",
+                intersectionRatio: ratio,
+                intersectionRect: {
+                  width: place === "out" ? 0 : 300,
+                  height: place === "in" ? 200 : 0,
+                },
+              },
+            ]);
+          });
+        };
+        disconnect = () => watching.delete(this);
+      },
+      class {
+        heard: (entries: unknown, observer: unknown) => void;
+        constructor(heard: (entries: unknown, observer: unknown) => void) {
+          this.heard = heard;
+        }
+        observe = () =>
+          paints.push(() =>
+            this.heard(
+              {
+                getEntriesByName: (name: string) =>
+                  name === "first-contentful-paint" ? [{ name }] : [],
+              },
+              this,
+            ),
+          );
+        disconnect = press;
+      },
+    );
+  const requested: string[] = [];
   const shared: string[] = [];
   const copies: unknown[] = [];
   const draw = stage("documents/DocumentViewer.tsx", "DocumentViewer", {
@@ -98,6 +206,9 @@ const viewer = (
       t,
       copy: documentCopy,
       documentPreviewHeight,
+      importedTextDocument,
+      importedTextURL,
+      nativeTextStyle,
       shownCopy,
       documentStyles: stylesOf("documents/ui.tsx", "documentStyles"),
       pdfAsset: 1,
@@ -119,7 +230,13 @@ const viewer = (
       },
       WebView: function WebView(p: Record<string, unknown>) {
         const page = {
-          injectJavaScript: (code: string) => sent.push(code),
+          injectJavaScript: (code: string) => {
+            sent.push(code);
+            if (code.includes("requestAnimationFrame"))
+              run(code, p, {
+                querySelector: () => ({ width: 100, height: 130 }),
+              });
+          },
         };
         const ref = p.ref as { current: unknown } | undefined;
         if (ref) ref.current = page;
@@ -129,13 +246,19 @@ const viewer = (
     },
   });
   const props = {
-    api: { content: () => ({ uri: "https://hum.example/f", headers: {} }) },
+    api: {
+      content: (version: string) => {
+        requested.push(version);
+        return { uri: "https://hum.example/f", headers: {} };
+      },
+    },
     file: {
       id: "v1",
       mime_type: mime,
       file_name: "Compressor manual.pdf",
       byte_size: 1200,
       part_size: 1200,
+      ...shown.file,
     },
     online: shown.online ?? true,
     local: shown.local ?? null,
@@ -143,22 +266,94 @@ const viewer = (
     onShown: (copy: unknown) => copies.push(copy),
   };
   const show = () => draw(props);
-  /** What the page inside the frame tells the screen. */
-  const tell = (state: Record<string, unknown>) => {
-    (
-      named(show(), "WebView").props.onMessage as (event: {
-        nativeEvent: { data: string };
-      }) => void
-    )({ nativeEvent: { data: JSON.stringify(state) } });
+  const view = () => named(show(), "WebView").props;
+  /** What the page inside the frame tells the screen, before it paints. */
+  const report = (state: Record<string, unknown>) => {
+    (view().onMessage as OnMessage)({
+      nativeEvent: { data: JSON.stringify(state) },
+    });
     return show();
   };
-  return { show, tell, sent, shared, copies };
+  /** One frame: what the page asked for runs, then it paints. */
+  const paint = () => {
+    const due = [...frames, ...watching.values()];
+    const heard = paints;
+    frames = [];
+    paints = [];
+    for (const next of due) next();
+    for (const hear of heard) hear();
+    return show();
+  };
+  const painted = () => {
+    paint();
+    paint();
+    return paint();
+  };
+  /** The same, once the page is painted. */
+  const tell = (state: Record<string, unknown>) => {
+    report(state);
+    return painted();
+  };
+  /** The frame has loaded its words or its picture, and not yet painted. */
+  const load = () => {
+    const props = view();
+    const { html } = props.source as { html?: string };
+    if (html !== undefined) {
+      if (props.injectedJavaScript)
+        run(String(props.injectedJavaScript), props, {
+          querySelector: (tag: string) => {
+            const words = html.split(`<${tag}>`)[1]?.split(`</${tag}>`)[0];
+            return words === undefined ? null : { textContent: words };
+          },
+        });
+      (props.onLoad as (() => void) | undefined)?.();
+      return show();
+    }
+    const image = {
+      naturalWidth: 200,
+      naturalHeight: 100,
+      onload: press,
+    };
+    const script = /<script>([\s\S]*)<\/script>/.exec(
+      written.at(-1) ?? "",
+    )?.[1];
+    assert.ok(script);
+    run(script, props, { querySelector: () => image });
+    image.onload();
+    return show();
+  };
+  return {
+    show,
+    view,
+    report,
+    paint,
+    painted,
+    place: (where: typeof place) => {
+      place = where;
+    },
+    tell,
+    load,
+    props,
+    sent,
+    requested,
+    shared,
+    copies,
+  };
+};
+type OnMessage = (event: { nativeEvent: { data: string } }) => void;
+/** Holds every copy until `finish`, or until `fail` refuses it. */
+const holdCopies = () => {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  copying = () => promise;
+  return { finish: resolve, fail: () => reject(new Error("disk full")) };
 };
 const fetched = async (at: { show: () => Drawn }) => {
   at.show();
   for (let i = 0; i < 12; i++) await new Promise((done) => setImmediate(done));
   at.show();
 };
+const frames = (at: { show: () => Drawn }) =>
+  at.show().parts.filter((p) => typeName(p) === "WebView").length;
 /** The file has been fetched and is in its frame. */
 const opened = async (shown?: Shown, look?: Look) => {
   const at = viewer(shown, look);
@@ -167,6 +362,10 @@ const opened = async (shown?: Shown, look?: Look) => {
 };
 
 describe("a document's file", () => {
+  afterEach(() => {
+    copying = async () => {};
+    unfinished.clear();
+  });
   const zoom = ["[Zoom out]", "[Zoom in]", "[Fit]"];
   const zoomOff = ["[Zoom out, off]", "[Zoom in, off]", "[Fit, off]"];
   const spins = (drawn: Drawn) =>
@@ -222,10 +421,8 @@ describe("a document's file", () => {
 
   it("shows a picture with no pages", async () => {
     const at = await opened({ mime: "image/png" });
-    assert.deepEqual(screen(at.tell({ image: true, ratio: 0.5 })), [
-      ...zoom,
-      "[Download]",
-    ]);
+    at.load();
+    assert.deepEqual(screen(at.painted()), [...zoom, "[Download]"]);
   });
 
   it("says when it can't be opened, and tries again", async () => {
@@ -260,6 +457,217 @@ describe("a document's file", () => {
     ]);
   });
 
+  describe("a PM's imported safety text", () => {
+    const cell =
+      "\ufeffTag\tA\r\nLonger\tB\r\n\t\tZone\t\r" +
+      "</main><img src=content://sample onerror=alert(1)> &lt; " +
+      "https://example.invalid/ 06:00–14:00 العربية cafe\u0301 锁定\n" +
+      "Long".repeat(100);
+    /** The same words as the page holds them. */
+    const rendered =
+      "\ufeffTag\tA\nLonger\tB\n\t\tZone\t\n" +
+      "&lt;/main&gt;&lt;img src=content://sample onerror=alert(1)&gt; &amp;lt; " +
+      "https://example.invalid/ 06:00–14:00 العربية cafe\u0301 锁定\n" +
+      "Long".repeat(100);
+    const held = new TextEncoder().encode(cell);
+    const digest = mediaDigest([sha256(held)]);
+    /** Open the actual viewer with the given synthetic file bytes. */
+    const read = (
+      bytes: Uint8Array,
+      imported = true,
+      options: Shown = {},
+      look: Look = {},
+    ) => {
+      arrived = bytes;
+      return opened(
+        {
+          mime: "text/plain",
+          approving: true,
+          ...options,
+          file: {
+            byte_size: held.length,
+            file_name: "Issued instructions.txt",
+            digest,
+            ...(imported && { imported_text: true }),
+            ...options.file,
+          },
+        },
+        { ...look, extra: { fileDigest } },
+      );
+    };
+    after(() => {
+      arrived = new Uint8Array();
+    });
+
+    it("exposes a static text document only after verifying the bytes, and reports the digest once its words are painted", async () => {
+      const at = await read(held);
+      const view = () => named(at.show(), "WebView").props;
+      const props = view();
+      const source = props.source as ReturnType<typeof importedTextDocument>;
+      assert.equal(source.baseUrl, "about:blank");
+      assert.ok(source.html.includes(`<main>${rendered}</main>`));
+      assert.match(source.html, /default-src 'none'/);
+      assert.match(source.html, /translate="no"/);
+      assert.match(source.html, /white-space: pre-wrap/);
+      assert.match(source.html, /overflow-wrap: anywhere/);
+      assert.match(source.html, /tab-size: 8/);
+      assert.doesNotMatch(source.html, /<(img|script|a)\b/i);
+      assert.equal(props.accessibilityLabel, undefined);
+      assert.equal(props.javaScriptEnabled, false);
+      assert.equal(props.allowFileAccess, false);
+      assert.equal(props.allowFileAccessFromFileURLs, false);
+      assert.equal(props.allowUniversalAccessFromFileURLs, false);
+      assert.equal(props.dataDetectorTypes, "none");
+      assert.deepEqual(props.suppressMenuItems, [
+        "translate",
+        "lookup",
+        "share",
+      ]);
+      assert.deepEqual(props.originWhitelist, ["*"]);
+      const navigate = props.onShouldStartLoadWithRequest as (request: {
+        url: string;
+      }) => boolean;
+      for (const url of [
+        "https://example.invalid/",
+        "file:///source",
+        "content://sample",
+        "about:blank#other",
+      ]) {
+        assert.equal(navigate({ url }), false);
+      }
+      assert.equal(navigate({ url: source.baseUrl }), true);
+      assert.equal(at.copies.at(-1), null);
+      assert.ok(spins(at.show()));
+      at.load();
+      assert.deepEqual(screen(at.painted()), [...zoom, "[Download]"]);
+      assert.deepEqual(at.copies.at(-1), {
+        versionId: "v1",
+        uri: "file:///copy/source.plain",
+        digest,
+      });
+      (props.onError as () => void)();
+      assert.deepEqual(screen(at.show()), broken);
+      assert.equal(at.copies.at(-1), null);
+    });
+
+    const kept = { online: false, local: "file:///kept.txt" };
+    it("opens the phone's copy with no signal, once it is copied whole", async () => {
+      const copy = holdCopies();
+      const at = await read(held, true, kept);
+      assert.deepEqual(screen(at.show()), [...zoomOff, "[Download]"]);
+      assert.equal(frames(at), 0);
+      copy.finish();
+      await fetched(at);
+      const { html } = at.view().source as ReturnType<
+        typeof importedTextDocument
+      >;
+      assert.ok(html.includes(`<main>${rendered}</main>`));
+      assert.equal(at.copies.at(-1), null);
+      at.load();
+      assert.deepEqual(screen(at.painted()), [...zoom, "[Download]"]);
+      assert.deepEqual(at.copies.at(-1), {
+        versionId: "v1",
+        uri: "file:///copy/source.plain",
+        digest,
+      });
+    });
+
+    it("says when the phone's copy can't be copied, and tries again", async () => {
+      const copy = holdCopies();
+      const at = await read(held, true, kept);
+      copy.fail();
+      await fetched(at);
+      assert.deepEqual(screen(at.show()), broken);
+      assert.equal(frames(at), 0);
+      assert.equal(at.copies.at(-1), null);
+      holdCopies().finish();
+      tap(button(at.show(), "Try again"));
+      await fetched(at);
+      assert.equal(frames(at), 1);
+    });
+
+    for (const [platform, scheme, fontScale] of [
+      ["ios", "light", 1],
+      ["android", "dark", 1.6],
+    ] as const) {
+      it(`reads and zooms the saved issued copy offline on ${platform}`, async () => {
+        const at = await read(
+          held,
+          true,
+          {
+            online: false,
+            local: "file:///issued.txt",
+            approving: false,
+          },
+          { platform, scheme, fontScale },
+        );
+        const props = () => named(at.show(), "WebView").props;
+        assert.equal(
+          props().dataDetectorTypes,
+          platform === "android" ? undefined : "none",
+        );
+        const html = () =>
+          (props().source as ReturnType<typeof importedTextDocument>).html;
+        const size = nativeTextStyle(platform, "body").fontSize * fontScale;
+        const expectZoom = (zoom: number) =>
+          assert.ok(html().includes(`font: ${size * zoom}px/1.45`));
+        assert.ok(html().includes(humTheme[scheme].surface));
+        assert.ok(html().includes(humTheme[scheme].textPrimary));
+        at.load();
+        at.painted();
+        expectZoom(1);
+        tap(button(at.show(), "Zoom in"));
+        expectZoom(1.5);
+        for (let i = 0; i < 7; i++) tap(button(at.show(), "Zoom in"));
+        expectZoom(4);
+        tap(button(at.show(), "Fit"));
+        expectZoom(1);
+        assert.deepEqual(at.sent, []);
+        tap(button(at.show(), "Download"));
+        await new Promise((done) => setImmediate(done));
+        assert.deepEqual(at.shared, ["file:///copy/Issued instructions.txt"]);
+        assert.deepEqual(at.requested, []);
+      });
+    }
+
+    it("refuses a mismatched, truncated, oversized or invalid UTF-8 copy", async () => {
+      const other = held.slice();
+      other[5] = 0x32;
+      for (const bytes of [
+        other,
+        held.subarray(0, 9),
+        new Uint8Array(),
+        new Uint8Array([...held, 65]),
+      ]) {
+        const at = await read(bytes, true, {
+          online: false,
+          local: "file:///issued.txt",
+        });
+        assert.deepEqual(screen(at.show()), broken);
+        assert.equal(at.copies.at(-1), null);
+        assert.ok(!at.show().parts.some((p) => typeName(p) === "WebView"));
+      }
+      const invalid = new Uint8Array([0xc0, 0xaf]);
+      const at = await read(invalid, true, {
+        file: {
+          byte_size: invalid.length,
+          digest: mediaDigest([sha256(invalid)]),
+        },
+      });
+      assert.deepEqual(screen(at.show()), broken);
+      assert.equal(at.copies.at(-1), null);
+    });
+
+    it("is what the import brought in: any other text file is a download", async () => {
+      const at = await read(new TextEncoder().encode(cell), false);
+      assert.deepEqual(screen(at.show()), [
+        "[Download]",
+        "Download to open this file type.",
+      ]);
+      assert.equal(at.copies.at(-1), null);
+    });
+  });
+
   it("needs a connection, unless the phone keeps a copy", async () => {
     assert.deepEqual(screen(viewer({ online: false }).show()), [
       "Connection needed",
@@ -272,6 +680,35 @@ describe("a document's file", () => {
     ]);
   });
 
+  it("opens a PDF's page only once the page is copied whole", async () => {
+    const copy = holdCopies();
+    const at = await opened();
+    assert.equal(frames(at), 0);
+    copy.finish();
+    await fetched(at);
+    assert.equal(frames(at), 1);
+  });
+
+  it("shares the phone's copy only once it is copied whole", async () => {
+    const lines = { mime: "text/csv", online: false, local: "file:///kept" };
+    const copy = holdCopies();
+    const at = await opened(lines);
+    tap(button(at.show(), "Download"));
+    await fetched(at);
+    assert.deepEqual(at.shared, []);
+    copy.finish();
+    await fetched(at);
+    assert.deepEqual(at.shared, ["file:///copy/Compressor manual.pdf"]);
+
+    const refused = holdCopies();
+    const none = await opened(lines);
+    tap(button(none.show(), "Download"));
+    refused.fail();
+    await fetched(none);
+    assert.deepEqual(none.shared, []);
+    assert.ok(screen(none.show()).includes("Couldn’t download file."));
+  });
+
   it("gives the one who approves it the copy on the screen", async () => {
     const at = await opened({ approving: true });
     assert.equal(at.copies.at(-1), null);
@@ -281,6 +718,248 @@ describe("a document's file", () => {
       uri: "file:///copy/approve.html",
       digest: "digest",
     });
+  });
+});
+
+describe("the copy an approver may approve", () => {
+  afterEach(() => {
+    arrived = new Uint8Array();
+  });
+  const words = new TextEncoder().encode("Lock the breaker.\n");
+  const safetyText: Shown = {
+    mime: "text/plain",
+    approving: true,
+    file: {
+      imported_text: true,
+      byte_size: words.length,
+      part_size: words.length,
+      digest: "digest",
+    },
+  };
+  let opening = 0;
+  /** As on the phone, every opening has a folder of its own. */
+  class Opening extends Directory {
+    uri = `file:///opening-${++opening}`;
+  }
+  const own: Look = { extra: { Directory: Opening } };
+  const spins = (drawn: Drawn) =>
+    drawn.parts.some((p) => typeName(p) === "ActivityIndicator");
+  const kinds = {
+    "imported text": safetyText,
+    picture: { mime: "image/png", approving: true },
+    PDF: { approving: true },
+  } satisfies Record<string, Shown>;
+  const ready = async (kind: keyof typeof kinds, look: Look = own) => {
+    if (kind === "imported text") arrived = words;
+    const at = await opened(kinds[kind], look);
+    const load = () =>
+      kind === "PDF" ? at.report({ page: 1, pages: 1 }) : at.load();
+    return { ...at, load };
+  };
+
+  for (const kind of ["imported text", "picture", "PDF"] as const) {
+    it(`is a ${kind} once it is painted, not when its blank frame has loaded`, async () => {
+      const at = await ready(kind);
+      at.load();
+      assert.equal(at.copies.at(-1), null);
+      assert.ok(spins(at.show()));
+      // The words' own paint, then the two frames that put it on the glass.
+      for (let left = kind === "imported text" ? 2 : 1; left; left--) {
+        at.paint();
+        assert.equal(at.copies.at(-1), null, `${left} frames early`);
+      }
+      at.paint();
+      assert.equal((at.copies.at(-1) as { versionId: string }).versionId, "v1");
+      assert.ok(!spins(at.show()));
+    });
+
+    it(`never waits a set time for a ${kind} to be painted`, async () => {
+      const at = await ready(kind);
+      at.load();
+      mock.timers.tick(44_000);
+      assert.equal(at.copies.at(-1), null);
+      at.show();
+      mock.timers.tick(1_000);
+      assert.ok(screen(at.show()).includes("Couldn’t open file."));
+      assert.equal(at.copies.at(-1), null);
+    });
+
+    it(`stops being a ${kind} when its frame's process ends`, async () => {
+      for (const ended of [
+        "onContentProcessDidTerminate",
+        "onRenderProcessGone",
+      ]) {
+        const at = await ready(kind);
+        at.load();
+        at.painted();
+        assert.ok(at.copies.at(-1));
+        (at.view()[ended] as () => void)();
+        assert.ok(screen(at.show()).includes("Couldn’t open file."));
+        assert.equal(at.copies.at(-1), null);
+      }
+    });
+
+    it(`ignores what a replaced frame says of a ${kind}`, async () => {
+      const at = await ready(kind);
+      const old = at.view();
+      const says = (state: Record<string, unknown>) =>
+        (old.onMessage as OnMessage)({
+          nativeEvent: { data: JSON.stringify(state) },
+        });
+      (old.onError as () => void)();
+      tap(button(at.show(), "Try again"));
+      await fetched(at);
+      says({ shown: true });
+      at.show();
+      assert.equal(at.copies.at(-1), null);
+      at.load();
+      at.painted();
+      const shown = at.copies.at(-1);
+      assert.ok(shown);
+      says({ shown: true });
+      says({ error: true });
+      (old.onError as () => void)();
+      at.show();
+      assert.equal(at.copies.at(-1), shown);
+    });
+
+    it(`starts a ${kind} again when the connection returns`, async () => {
+      const at = await ready(kind);
+      at.load();
+      at.painted();
+      assert.ok(at.copies.at(-1));
+      at.props.online = false;
+      at.show();
+      assert.equal(at.copies.at(-1), null);
+      const before = at.copies.length;
+      at.props.online = true;
+      await fetched(at);
+      at.load();
+      assert.deepEqual(new Set(at.copies.slice(before)), new Set([null]));
+      at.painted();
+      assert.ok(at.copies.at(-1));
+    });
+
+    it(`never gives a ${kind} as another version`, async () => {
+      const at = await ready(kind);
+      at.load();
+      at.painted();
+      const before = at.copies.length;
+      at.props.file = { ...at.props.file, id: "v2" };
+      await fetched(at);
+      assert.deepEqual(new Set(at.copies.slice(before)), new Set([null]));
+      at.load();
+      at.painted();
+      assert.equal((at.copies.at(-1) as { versionId: string }).versionId, "v2");
+    });
+  }
+
+  it("waits again for the new frame Fit gives a picture", async () => {
+    const at = await ready("picture");
+    at.load();
+    at.painted();
+    tap(button(at.show(), "Fit"));
+    at.show();
+    assert.equal(at.copies.at(-1), null);
+    at.load();
+    at.painted();
+    assert.ok(at.copies.at(-1));
+  });
+
+  it("keeps the words' own scripts off on both, and reads Android's load", async () => {
+    const at = await ready("imported text", { ...own, platform: "android" });
+    const props = at.view();
+    assert.equal(props.javaScriptEnabled, false);
+    assert.equal(props.injectedJavaScript, undefined);
+    assert.equal(props.onMessage, undefined);
+    at.load();
+    assert.ok(at.copies.at(-1));
+    const ios = (await ready("imported text")).view();
+    assert.equal(ios.javaScriptEnabled, false);
+    assert.equal(ios.onLoad, undefined);
+  });
+
+  it("shows a reader's words on iPhone with no script to wait for", async () => {
+    arrived = words;
+    const at = await opened({ ...safetyText, approving: false }, own);
+    assert.equal(at.view().injectedJavaScript, undefined);
+    at.load();
+    assert.ok(!spins(at.show()));
+    // A load comes before the paint, so it gives nobody a copy to approve.
+    assert.ok(at.copies.every((copy) => copy === null));
+    mock.timers.tick(45_000);
+    assert.ok(at.view());
+    assert.ok(!screen(at.show()).includes("Couldn’t open file."));
+  });
+
+  for (const from of ["out", "edge"] as const) {
+    it(`is not words ${from === "out" ? "out of view" : "with only an edge in view"}, until they come into it`, async () => {
+      const at = await ready("imported text");
+      at.place(from);
+      at.load();
+      for (let frame = 0; frame < 10; frame++) at.paint();
+      assert.equal(at.copies.at(-1), null);
+      at.place("in");
+      at.paint();
+      assert.equal(at.copies.at(-1), null, "the first frame has yet to paint");
+      at.paint();
+      assert.ok(at.copies.at(-1));
+    });
+  }
+
+  it("counts two frames again when the words leave view between them", async () => {
+    const at = await ready("imported text");
+    at.load();
+    at.paint();
+    at.paint();
+    at.place("out");
+    at.paint();
+    at.paint();
+    assert.equal(at.copies.at(-1), null);
+    at.place("in");
+    at.paint();
+    assert.equal(at.copies.at(-1), null);
+    at.paint();
+    assert.ok(at.copies.at(-1));
+  });
+
+  it("offers Try again for words that never come into view, and ignores them after", async () => {
+    const at = await ready("imported text");
+    at.place("out");
+    at.load();
+    at.painted();
+    at.painted();
+    mock.timers.tick(45_000);
+    tap(button(at.show(), "Try again"));
+    await fetched(at);
+    // The replaced page's words come into view before the new page has loaded.
+    at.place("in");
+    at.painted();
+    assert.equal(at.copies.at(-1), null);
+    at.load();
+    at.painted();
+    assert.ok(at.copies.at(-1));
+  });
+
+  it("is words made only of spaces, which leave no record of a paint", async () => {
+    const blank = new TextEncoder().encode(" \t\n");
+    arrived = blank;
+    const at = await opened(
+      {
+        ...safetyText,
+        file: {
+          ...safetyText.file,
+          byte_size: blank.length,
+          part_size: blank.length,
+        },
+      },
+      own,
+    );
+    at.load();
+    at.paint();
+    assert.equal(at.copies.at(-1), null);
+    at.paint();
+    assert.ok(at.copies.at(-1));
   });
 });
 

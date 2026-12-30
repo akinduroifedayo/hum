@@ -8,3 +8,4 @@ publicHoistPattern:
   - "@types/react"
 patchedDependencies:
   expo-notifications@58.1.11: patches/expo-notifications@58.1.11.patch
+  react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch

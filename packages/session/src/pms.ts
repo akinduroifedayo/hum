@@ -900,39 +900,47 @@ export function pmDraftOf<P extends PmScheduleRow>(
   };
 }
 
-export type PmField =
-  | "asset_id"
-  | "title"
-  | "interval_days"
-  | "start_on"
-  | "lead_days"
-  | "estimated_hours"
-  | "tolerance_share";
+export const pmFields = [
+  "asset_id",
+  "title",
+  "interval_days",
+  "start_on",
+  "lead_days",
+  "estimated_hours",
+  "tolerance_share",
+] as const;
+export type PmField = (typeof pmFields)[number];
 
-export type PmFieldProblem =
-  | "blank"
-  | "too_long"
-  | "not_whole_days"
-  | "interval_not_positive"
-  | "lead_not_shorter"
-  | "too_far"
-  | "not_a_date"
-  | "not_hours"
-  | "share_out_of_range";
+export const pmFieldProblems = [
+  "blank",
+  "too_long",
+  "not_whole_days",
+  "interval_not_positive",
+  "lead_not_shorter",
+  "too_far",
+  "not_a_date",
+  "not_hours",
+  "share_out_of_range",
+] as const;
+export type PmFieldProblem = (typeof pmFieldProblems)[number];
 
-export type PmMeterField =
-  | "meter_id"
-  | "meter_interval"
-  | "start_reading"
-  | "meter_lead_percent";
+export const pmMeterFields = [
+  "meter_id",
+  "meter_interval",
+  "start_reading",
+  "meter_lead_percent",
+] as const;
+export type PmMeterField = (typeof pmMeterFields)[number];
 
-export type PmMeterFieldProblem =
-  | "blank"
-  | "not_a_number"
-  | "interval_not_positive"
-  | "reading_negative"
-  | "not_whole_percent"
-  | "not_on_asset";
+export const pmMeterFieldProblems = [
+  "blank",
+  "not_a_number",
+  "interval_not_positive",
+  "reading_negative",
+  "not_whole_percent",
+  "not_on_asset",
+] as const;
+export type PmMeterFieldProblem = (typeof pmMeterFieldProblems)[number];
 
 export interface PmDraftCheck {
   problems: Partial<Record<PmField, PmFieldProblem>>;

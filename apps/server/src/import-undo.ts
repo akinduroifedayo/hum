@@ -18,14 +18,25 @@ import { editsSince } from "./import-history.ts";
 import {
   inspectPeople,
   type PersonUndo,
+  type StayingWork,
   writePeopleUndo,
 } from "./import-person-store.ts";
+import { pmImportDependents, undoPmImport } from "./import-pm-writes.ts";
 import {
   type PlacedRecord,
   planRefreshUndo,
   type RefreshBefore,
   type RefreshUndoPlan,
 } from "./import-refresh-undo.ts";
+import {
+  hideOrdersAgain,
+  importedOrders,
+  type KeptRecord,
+  plannedOrderUndo,
+  type WorkOrderDependents,
+  waitingEdits,
+} from "./import-work-order-undo.ts";
+import { refreshImportedPm } from "./pms.ts";
 import { stockLedger } from "./stock-ledger.ts";
 import { lockAssets } from "./sync/shared.ts";
 
@@ -66,7 +77,7 @@ interface Created {
  * links to them don't count. Its kind's writer removes it.
  */
 export interface RemovedRecord {
-  table: "pm" | "work_order";
+  table: "pm" | "work_order" | "meter";
   id: string;
 }
 
@@ -91,12 +102,22 @@ export interface UndoPlan {
   keep: Map<string, ImportKeptReason>;
   /** The people it brought in: who goes, and who was invited since and stays. */
   people: PersonUndo;
+  /** All batch links stay exempt on recheck, even files already archived. */
+  linkedDocuments: string[];
   documents: string[];
   /** What becomes of the records the batch refreshed. */
   refresh: Refresh;
+  /** The work orders it brought in, as the database decides: which go, and which stay with what they lead to. */
+  orders: OrderUndo | null;
 }
 
 type Refresh = Omit<RefreshUndoPlan, "inTheWay">;
+
+const noRefresh = (): Refresh => ({
+  restore: [],
+  edited: [],
+  placed: new Map(),
+});
 
 /** A live record of the site, with what names it to a person. */
 interface SitePlaced extends PlacedRecord {
@@ -105,6 +126,25 @@ interface SitePlaced extends PlacedRecord {
   name: string;
   key: string | null;
 }
+
+export interface OrderUndo {
+  removed: string[];
+  kept: KeptRecord[];
+}
+
+const keptIds = (orders: OrderUndo | null, kind: KeptRecord["kind"]) =>
+  (orders?.kept ?? []).flatMap((k) => (k.kind === kind ? [k.id] : []));
+
+/** What stays for the import's own Cancelled orders, so its links to them don't count. */
+interface Staying extends StayingWork {
+  records: readonly string[];
+}
+
+const stayingFor = (orders: OrderUndo | null): Staying => ({
+  orders: keptIds(orders, "work_order"),
+  people: keptIds(orders, "person"),
+  records: (orders?.kept ?? []).map(({ id }) => id),
+});
 
 /** The newest import still in Hum at the site: the only one that can be undone. */
 export async function newestBatch(
@@ -120,9 +160,10 @@ export async function newestBatch(
 }
 
 /**
- * What the batch created, but for people, who `inspectPeople` finds. A kind
- * that a later import brings in (work orders, PMs) adds its table here, then
- * its links and what an undo has to keep of it in `keptOf`.
+ * What the batch created, but for people, who `inspectPeople` finds, and work
+ * orders, which `plannedOrderUndo` does. A kind that a later import brings in
+ * (PMs) adds its table here, then its links and what an undo has to keep of it
+ * in `keptOf`.
  */
 async function createdBy(db: Db, batchId: string): Promise<Created[]> {
   const { rows } = await db.query<Created>(
@@ -132,7 +173,9 @@ async function createdBy(db: Db, batchId: string): Promise<Created[]> {
  LEFT JOIN asset a ON coalesce(r.kind,b.kind)='asset' AND a.id=r.record_id AND a.deleted_at IS NULL
  LEFT JOIN location l ON coalesce(r.kind,b.kind)='location' AND l.id=r.record_id AND l.deleted_at IS NULL
  LEFT JOIN part p ON coalesce(r.kind,b.kind)='part' AND p.id=r.record_id AND p.deleted_at IS NULL
- WHERE r.batch_id=$1 AND r.result='new' AND coalesce(a.id,l.id,p.id) IS NOT NULL
+ LEFT JOIN meter m ON coalesce(r.kind,b.kind)='meter' AND m.id=r.record_id AND m.deleted_at IS NULL
+ LEFT JOIN pm ON coalesce(r.kind,b.kind)='pm' AND pm.id=r.record_id AND pm.deleted_at IS NULL
+ WHERE r.batch_id=$1 AND r.result='new' AND coalesce(a.id,l.id,p.id,m.id,pm.id) IS NOT NULL
  ORDER BY r.position`,
     [batchId],
   );
@@ -177,9 +220,23 @@ async function documentsOf(
   return rows;
 }
 
-/** The Retired assets, and what of the same batch each one sits under. */
+/**
+ * The PMs and meters the batch brought in, which its undo removes through
+ * their own writer (`removeUpkeep`). Every other undo step is told of them.
+ */
+export async function upkeepOf(
+  db: Db,
+  batchId: string,
+): Promise<RemovedRecord[]> {
+  return (await createdBy(db, batchId)).flatMap(({ kind, id }) =>
+    kind === "pm" || kind === "meter" ? [{ table: kind, id }] : [],
+  );
+}
+
+/** The Retired assets, and what of the same batch each one or a Cancelled order leads to. */
 function keptOf(
   created: ReadonlyMap<string, Created>,
+  orders: OrderUndo | null,
 ): Map<string, ImportKeptReason> {
   const kept = new Map<string, ImportKeptReason>();
   for (const { id, retired } of created.values())
@@ -190,10 +247,15 @@ function keptOf(
       if (parent && created.has(parent) && !kept.has(parent))
         kept.set(parent, "linked");
   }
+  for (const { id } of orders?.kept ?? [])
+    if (created.has(id) && !kept.has(id)) kept.set(id, "linked");
   return kept;
 }
 
 const removalOrder: readonly ImportKind[] = [
+  "pm",
+  "meter",
+  "work_order",
   "part",
   "asset",
   "location",
@@ -258,10 +320,14 @@ const orderBin = (table: string): Dependent => ({
   name: "w.title",
 });
 
-// Records the same undo removes. A Cancelled order always stays, so it counts.
+// Records the same undo removes. A Cancelled order always stays, so it counts,
+// but where the undo keeps what it leads to as well ($8 and $9, below).
 const PM_STAYS = "x.id::text <> ALL ($3::text[])";
 const orderStays = (row: string) =>
   `(${row}.id::text <> ALL ($3::text[]) OR ${row}.status = 'cancelled')`;
+/** An order an earlier undo kept, which this import left hidden, was there before it too. */
+const stillHidden = (id: string) =>
+  `EXISTS (SELECT 1 FROM work_order h WHERE h.id = ${id} AND h.undone_at IS NOT NULL)`;
 /** One still hidden was at what the undo hides again before the import, not since. */
 const MADE_SINCE = `x.id::text <> ALL ($2::text[])
   AND (x.undone_at IS NULL OR link::text <> ALL ($6::text[]))`;
@@ -407,7 +473,13 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
     },
   ],
   meter: [
-    { from: "meter x", links: "x.asset_id", code: "NULL", name: "x.name" },
+    {
+      from: "meter x",
+      links: "x.asset_id",
+      code: "NULL",
+      name: "x.name",
+      where: "x.id::text <> ALL ($3::text[])",
+    },
   ],
   asset_downtime: [
     { from: "asset_downtime x JOIN asset a ON a.id = x.asset_id", ...ON_ASSET },
@@ -496,6 +568,12 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
   serial_spare_repair: [onPart("serial_spare_repair_cycle")],
   // Found by `inspectPeople`, which sees every site and names none of them.
   person_use: [],
+  // Only on a PM or meter, which `pmImportDependents` reads.
+  meter_reading: [],
+  meter_decision: [],
+  pm_cycle_outcome: [],
+  // Found by the database's own plan for the orders.
+  work_order_use: [],
 };
 
 /** Rows never taken away, so they have no `deleted_at`. */
@@ -528,7 +606,8 @@ const DEPENDENTS_SQL = importDependentKinds
          }
          WHERE x.site_id = $1 AND link::text = ANY ($2::text[])
            ${ADD_ONLY.includes(kind) ? "" : "AND x.deleted_at IS NULL"}
-           AND ${where}`,
+           AND ${where}
+           ${kind === "work_order" ? `AND NOT ((${id}::text = ANY ($8::text[]) OR ${stillHidden(id)}) AND link::text = ANY ($9::text[]))` : ""}`,
     ),
   )
   // i18n-ignore: SQL
@@ -544,6 +623,30 @@ interface DependentRow {
   link: string;
 }
 
+/** What was made since on the batch's PMs and meters, by its own name or its PM's or meter's. */
+async function upkeepDependents(
+  db: Db,
+  siteId: string,
+  batchId: string,
+): Promise<DependentRow[]> {
+  const found = await pmImportDependents(db, siteId, batchId);
+  if (found.length === 0) return [];
+  const { rows } = await db.query<DependentRow>(
+    `SELECT n.kind, n.id, coalesce(w.code, p.code, o.code) AS code,
+            coalesce(w.title, p.title, d.title, o.title, m.name) AS name,
+            d.title_message_key AS key, NULL AS kept, n.link::text AS link
+     FROM jsonb_to_recordset($1::jsonb) AS n (kind text, id uuid, link uuid)
+     LEFT JOIN work_order w ON n.kind = 'work_order' AND w.id = n.id
+     LEFT JOIN pm p ON n.kind = 'pm' AND p.id = n.id
+     LEFT JOIN document d ON n.kind = 'document' AND d.id = n.id
+     LEFT JOIN pm o ON o.id = n.link
+     LEFT JOIN meter m ON m.id = n.link
+     ORDER BY coalesce(w.sync_seq, p.sync_seq, d.sync_seq, 0), n.id`,
+    [JSON.stringify(found.map(({ on, ...row }) => ({ ...row, link: on })))],
+  );
+  return rows;
+}
+
 /** What was made since on these records and people, by kind. */
 async function dependentsOn(
   db: Db,
@@ -554,9 +657,10 @@ async function dependentsOn(
   removing: readonly RemovedRecord[],
   { restore, placed }: Refresh,
   documents: readonly string[],
+  staying: Staying,
 ): Promise<DependentRow[]> {
   const hidden = restore.flatMap((r) => (r.undone_at ? [r.id] : []));
-  const { rows } = await db.query<DependentRow>(
+  const linked = await db.query<DependentRow>(
     `${DEPENDENTS_SQL} ORDER BY seq, id`,
     [
       siteId,
@@ -566,11 +670,23 @@ async function dependentsOn(
       JSON.stringify([...placed].map(([id, at]) => ({ id, ...at }))),
       hidden,
       documents,
+      [
+        ...staying.orders,
+        ...restore.flatMap((r) =>
+          r.kind === "work_order" && r.undone_at ? [r.id] : [],
+        ),
+      ],
+      // What the undo hides again keeps its row, as what it keeps does.
+      [...staying.records, ...hidden],
     ],
   );
-  const linked = new Set(rows.map((r) => r.link));
+  const rows = [
+    ...linked.rows,
+    ...(await upkeepDependents(db, siteId, batchId)),
+  ];
+  const named = new Set(linked.rows.map((r) => r.link));
   for (const { id, name } of people)
-    if (!linked.has(id))
+    if (!named.has(id))
       rows.push({
         kind: "person_use",
         id,
@@ -631,11 +747,42 @@ async function sitePlaced(
             code, name, name_message_key
      FROM location WHERE site_id = $1 AND deleted_at IS NULL
      UNION ALL
+     SELECT 'work_order', w.id, NULL, NULL, false, w.undone_at IS NOT NULL, w.version,
+            w.code, w.title, NULL
+     FROM work_order w
+     WHERE w.id = ANY ($2::uuid[]) AND w.site_id = $1 AND w.deleted_at IS NULL
+     UNION ALL
      SELECT 'part', id, NULL, NULL, false, false, version, code, name, NULL
-     FROM part WHERE site_id = $1 AND deleted_at IS NULL AND id = ANY ($2::uuid[])`,
-    [siteId, before.filter((r) => r.kind === "part").map((r) => r.id)],
+     FROM part WHERE site_id = $1 AND deleted_at IS NULL AND id = ANY ($2::uuid[])
+     UNION ALL SELECT 'meter',id,NULL,NULL,false,false,version,name,name,NULL
+     FROM meter WHERE site_id=$1 AND deleted_at IS NULL AND id=ANY($2::uuid[])
+     UNION ALL SELECT 'pm',id,NULL,NULL,false,false,version,code,title,NULL
+     FROM pm WHERE site_id=$1 AND deleted_at IS NULL AND id=ANY($2::uuid[])`,
+    [siteId, before.map((r) => r.id)],
   );
   return rows;
+}
+
+/** The import's work orders that something was recorded on since. */
+async function usedOrders(
+  db: Db,
+  dependents: readonly WorkOrderDependents[],
+): Promise<ImportDependents[]> {
+  const ids = [...new Set(dependents.map((d) => d.work_order_id))];
+  if (ids.length === 0) return [];
+  const { rows } = await db.query<ImportDependents["records"][number]>(
+    `SELECT id, code, title AS name FROM work_order
+     WHERE id = ANY ($1::uuid[]) ORDER BY sync_seq, id LIMIT $2`,
+    [ids, MAX_IMPORT_DEPENDENTS],
+  );
+  return [
+    {
+      kind: "work_order_use",
+      count: ids.length,
+      on: ids.length,
+      records: rows,
+    },
+  ];
 }
 
 /**
@@ -667,6 +814,13 @@ async function checkRemoved(
     throw new UndoRefused({ code: "not_from_batch", records: rows });
 }
 
+function countKinds(records: readonly Created[]) {
+  const counts: Record<"location" | "asset" | "part", number> &
+    Partial<Record<ImportKind, number>> = { location: 0, asset: 0, part: 0 };
+  for (const { kind } of records) counts[kind] = (counts[kind] ?? 0) + 1;
+  return counts;
+}
+
 /**
  * What undoing a batch would do now, and changes nothing. What it refreshed
  * goes back to what it was, unless someone changed it since. A record made
@@ -674,12 +828,13 @@ async function checkRemoved(
  * again, stops it, a kept record too: its page and every phone would lose
  * what it points at. So does one that stands where a refreshed record can't
  * go back to its place.
+ * The batch's own work orders are found here and join those in `removing`.
  */
 export async function planUndo(
   db: Db,
   siteId: string,
   batchId: string,
-  removing: readonly RemovedRecord[] = [],
+  others: readonly RemovedRecord[] = [],
 ): Promise<UndoPlan | null> {
   const found = await db.query<{
     kind: ImportKind;
@@ -692,20 +847,36 @@ export async function planUndo(
   );
   const batch = found.rows[0];
   if (!batch) return null;
+  const made = await importedOrders(db, batchId);
+  const work = made.length ? await plannedOrderUndo(db, batchId) : null;
+  const orders =
+    work?.result === "clear"
+      ? { removed: work.removed, kept: work.kept }
+      : null;
+  const removing: readonly RemovedRecord[] = [
+    ...others,
+    ...(orders?.removed ?? (work ? made : [])).map((id) => ({
+      table: "work_order" as const,
+      id,
+    })),
+  ];
+  const staying = stayingFor(orders);
   const people = await inspectPeople(
     db,
     siteId,
     batchId,
     removing.filter((r) => r.table === "work_order").map((r) => r.id),
+    staying,
   );
-  const none: Refresh = { restore: [], edited: [], placed: new Map() };
   const nothing = {
     remove: [],
     keep: new Map(),
     created: new Map(),
     people,
-    refresh: none,
+    refresh: noRefresh(),
     documents: [],
+    linkedDocuments: [],
+    orders,
   };
   if (batch.undone) return { undo: { state: "undone" }, ...nothing };
   if (batch.restored)
@@ -717,7 +888,7 @@ export async function planUndo(
   const rows = await createdBy(db, batchId);
   const before = await refreshedBy(db, batchId);
   const live = new Map<string, SitePlaced>();
-  let refresh = none;
+  let refresh = noRefresh();
   let inTheWay: DependentRow[] = [];
   if (before.length > 0) {
     for (const record of await sitePlaced(db, siteId, before))
@@ -731,7 +902,7 @@ export async function planUndo(
     refresh = planned;
     inTheWay = planned.inTheWay.flatMap(({ id, link }) => {
       const record = live.get(id);
-      return record && record.kind !== "part"
+      return record && (record.kind === "asset" || record.kind === "location")
         ? [{ ...record, kind: record.kind, kept: null, link }]
         : [];
     });
@@ -743,8 +914,9 @@ export async function planUndo(
     rows.map((r) => [r.id, { ...r, ...placed.get(r.id) }] as const),
   );
   const attached = await documentsOf(db, batchId);
+  const linkedDocuments = attached.map((d) => d.id);
   const documents = attached.filter((d) => !d.archived).map((d) => d.id);
-  const dependents = byKind([
+  const placedOrMade = byKind([
     ...(await dependentsOn(
       db,
       siteId,
@@ -753,23 +925,45 @@ export async function planUndo(
       people.blocked,
       removing,
       refresh,
-      attached.map((d) => d.id),
+      linkedDocuments,
+      staying,
     )),
     // The batch owns its links, never the other documents of a refresh.
     ...attached.filter((d) => d.touched),
     ...inTheWay,
   ]);
+  const dependents = [
+    ...placedOrMade,
+    ...(await usedOrders(db, [
+      ...(work?.result === "blocked" ? work.dependents : []),
+      ...(await waitingEdits(
+        db,
+        restore.flatMap((r) =>
+          r.kind === "work_order" && r.undone_at ? [r.id] : [],
+        ),
+      )),
+    ])),
+  ];
   if (dependents.length > 0)
     return { undo: { state: "blocked", dependents }, ...nothing };
-  const keep = keptOf(created);
+  const keep = keptOf(created, orders);
   const remove = childrenFirst(created).filter(({ id }) => !keep.has(id));
-  const kept = { retired: 0, linked: 0, invited: people.keep.length };
+  const kept = {
+    retired: 0,
+    linked: people.named?.length ?? 0,
+    invited: people.keep.length,
+    cancelled: staying.orders.length,
+  };
   for (const reason of keep.values()) kept[reason]++;
   const kinds = new Set<ImportKind>([
     ...[...created.values()].map((x) => x.kind),
-    ...(people.remove.length + people.keep.length > 0
+    ...(people.remove.length +
+      people.keep.length +
+      (people.named?.length ?? 0) >
+    0
       ? (["person"] as const)
       : []),
+    ...(orders ? (["work_order"] as const) : []),
   ]);
   const leftAlone = edited.flatMap((id): ImportLeftAlone[] => {
     const record = live.get(id);
@@ -779,18 +973,19 @@ export async function planUndo(
   });
   return {
     created,
+    linkedDocuments,
     documents,
     people,
     refresh,
+    orders,
     undo: {
       state: "ready",
       ...([...kinds].some((kind) => kind !== batch.kind)
         ? {
             by_kind: {
-              asset: remove.filter((x) => x.kind === "asset").length,
-              location: remove.filter((x) => x.kind === "location").length,
-              part: remove.filter((x) => x.kind === "part").length,
+              ...countKinds(remove),
               person: people.remove.length,
+              work_order: orders?.removed.length ?? 0,
               kept_locations: [...keep.keys()].filter(
                 (id) => created.get(id)?.kind === "location",
               ).length,
@@ -807,10 +1002,12 @@ export async function planUndo(
             restore.map((r) => [r, live.get(r.id)?.version]),
             leftAlone,
             ...(documents.length ? [documents] : []),
+            ...(orders ? [orders] : []),
           ]),
         )
         .digest("hex"),
-      removed: remove.length + people.remove.length,
+      removed:
+        remove.length + people.remove.length + (orders?.removed.length ?? 0),
       ...(documents.length > 0 && { attachments: documents.length }),
       kept,
       ...(before.length > 0 && {
@@ -855,8 +1052,13 @@ export async function lockUndo(
   tx: ActorTx,
   siteId: string,
   batchId: string,
-  removing: readonly RemovedRecord[] = [],
+  listed: readonly RemovedRecord[] = [],
 ): Promise<void> {
+  const imported = await importedOrders(tx.client, batchId);
+  const removing: readonly RemovedRecord[] = [
+    ...listed,
+    ...imported.map((id) => ({ table: "work_order" as const, id })),
+  ];
   const OWN = `SELECT record_id FROM import_batch_row WHERE batch_id = $1 AND result = 'new'
     UNION SELECT record_id FROM import_batch_refresh WHERE batch_id = $1`;
   const rows = (table: ImportKind, ids: string, strength: string) =>
@@ -875,19 +1077,34 @@ export async function lockUndo(
   const others = removing.length > 0 || kinds.some(needsAssets);
   if (parts || removing.length > 0) await lockStock(tx, siteId, others);
   else if (others) await lockAssets(tx, siteId);
-  for (const table of ["work_order", "pm"] as const)
+  // Work orders, then meters, then PMs, as every PM step locks them.
+  for (const table of ["work_order", "meter", "pm"] as const)
     await tx.client.query(
       `SELECT 1 FROM ${table}
-       WHERE id = ANY ($1::uuid[]) AND site_id = $2 ORDER BY id FOR UPDATE`,
-      [removing.filter((r) => r.table === table).map((r) => r.id), siteId],
+       WHERE site_id = $2 AND (id = ANY ($1::uuid[])
+         OR id IN (SELECT record_id FROM import_batch_refresh WHERE batch_id=$3 AND kind=$4)
+         OR ($4='meter' AND id IN (
+           SELECT p.meter_id FROM pm p JOIN import_batch_refresh f ON f.record_id=p.id
+           WHERE f.batch_id=$3 AND f.kind='pm')))
+       ORDER BY id FOR UPDATE`,
+      [
+        removing.filter((r) => r.table === table).map((r) => r.id),
+        siteId,
+        batchId,
+        table,
+      ],
     );
   await tx.client.query(
-    `SELECT 1 FROM document WHERE id IN (
+    `SELECT 1 FROM document WHERE (pm_id = ANY ($2::uuid[]) AND site_id = $3) OR id IN (
        SELECT (link ->> 'document')::uuid FROM import_batch b
        CROSS JOIN LATERAL jsonb_array_elements(b.attachments -> 'links') link
        WHERE b.id = $1)
      ORDER BY id FOR UPDATE`,
-    [batchId],
+    [
+      batchId,
+      removing.filter((r) => r.table === "pm").map((r) => r.id),
+      siteId,
+    ],
   );
   // i18n-ignore: SQL
   const parents = `${OWN} UNION SELECT (before ->> 'parent')::uuid
@@ -914,6 +1131,32 @@ export async function lockUndo(
      ORDER BY id FOR UPDATE`,
     [batchId],
   );
+}
+
+/** Takes the batch's PMs and meters out, for `writeUndo` to call. */
+export async function removeUpkeep(
+  tx: ActorTx,
+  siteId: string,
+  batchId: string,
+): Promise<void> {
+  const removed = await undoPmImport(tx, siteId, batchId);
+  if ("blocked" in removed)
+    throw new UndoRefused({
+      code: "still_used",
+      dependents: byKind(
+        await dependentsOn(
+          tx.client,
+          siteId,
+          batchId,
+          [],
+          [],
+          [],
+          noRefresh(),
+          [],
+          stayingFor(null),
+        ),
+      ),
+    });
 }
 
 /** The part's stock, which goes with it. What the ledger recorded keeps its rows. */
@@ -972,14 +1215,31 @@ export async function writeUndo(
   tx: ActorTx,
   siteId: string,
   batchId: string,
-  { remove, keep, created, people, refresh, documents }: UndoPlan,
+  {
+    remove,
+    keep,
+    created,
+    people,
+    refresh,
+    documents,
+    linkedDocuments,
+    orders,
+  }: UndoPlan,
   acting: { role: string; company: boolean },
   removeOthers?: () => Promise<void>,
+  now = new Date(),
 ): Promise<void> {
+  const staying = stayingFor(orders);
   if (removeOthers) {
     await removeOthers();
     const ids = [...created.keys()];
-    const { blocked } = await inspectPeople(tx.client, siteId, batchId);
+    const { blocked } = await inspectPeople(
+      tx.client,
+      siteId,
+      batchId,
+      [],
+      staying,
+    );
     const dependents = byKind(
       await dependentsOn(
         tx.client,
@@ -989,7 +1249,8 @@ export async function writeUndo(
         blocked,
         [],
         refresh,
-        documents,
+        linkedDocuments,
+        staying,
       ),
     );
     if (dependents.length > 0)
@@ -1012,6 +1273,14 @@ export async function writeUndo(
     });
   // Before anything goes: some of these are still at a place the batch made.
   for (const { kind, id, values, undone_at } of refresh.restore) {
+    if (kind === "pm") {
+      await refreshImportedPm(tx, siteId, id, values, now);
+      continue;
+    }
+    if (kind === "work_order") {
+      if (!undone_at) await updateRecord(tx, kind, id, values);
+      continue;
+    }
     const { parent, location } = values;
     if (kind === "asset" && !undone_at)
       await writeMove(
@@ -1035,13 +1304,17 @@ export async function writeUndo(
   for (const id of keep.keys()) {
     const record = created.get(id);
     if (!record) throw new Error(`missing kept record ${id}`);
+    // A part has nothing to mark. It stays in use, as someone invited does.
+    if (record.kind === "part") continue;
     await updateRecord(tx, record.kind, id, {
       undone_at: batch.at,
       ...(refresh.placed.has(id) && { location_id: record.location_id }),
     });
   }
-  for (const { id, kind } of remove) await removeRecord(tx, kind, id);
-  const invited = await writePeopleUndo(tx, siteId, batchId, people);
+  // PMs and meters went with `removeOthers`.
+  for (const { id, kind } of remove)
+    if (kind !== "pm" && kind !== "meter") await removeRecord(tx, kind, id);
+  const invited = await writePeopleUndo(tx, siteId, batchId, people, staying);
   await tx.client.query(
     `INSERT INTO import_batch_kept (site_id, batch_id, record_id, reason)
      SELECT $1, $2, k.record_id, k.reason
@@ -1052,6 +1325,11 @@ export async function writeUndo(
       JSON.stringify([
         ...[...keep].map(([record_id, reason]) => ({ record_id, reason })),
         ...invited.map(({ id }) => ({ record_id: id, reason: "invited" })),
+        ...(people.named ?? []).map(({ id }) => ({
+          record_id: id,
+          reason: "linked",
+        })),
+        ...staying.orders.map((id) => ({ record_id: id, reason: "cancelled" })),
       ]),
     ],
   );
@@ -1059,4 +1337,10 @@ export async function writeUndo(
     undone_at: batch.at,
     undone_by: tx.actor,
   });
+  // Last: the database hides these only for a batch this transaction undid.
+  await hideOrdersAgain(
+    tx,
+    { id: batchId, site_id: siteId },
+    refresh.restore.filter((r) => r.kind === "work_order" && r.undone_at),
+  );
 }

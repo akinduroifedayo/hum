@@ -739,7 +739,12 @@ describe("which system each file is from (#1497)", () => {
         const second = await run([...mine.x, ...mine.y]);
         await retire("y N1");
         const kept = await undo(second);
-        assert.deepEqual(kept.kept, { retired: 1, linked: 0, invited: 0 });
+        assert.deepEqual(kept.kept, {
+          retired: 1,
+          linked: 0,
+          invited: 0,
+          cancelled: 0,
+        });
         assert.equal(kept.removed, 1);
         const y = await rowsOf("y");
         const left = await state("y");
@@ -2233,7 +2238,7 @@ describe("which system each file is from (#1497)", () => {
               const done = await undo(later);
               assert.deepEqual(
                 [done.removed, done.kept, done.refreshes?.restored],
-                [0, { retired: 0, linked: 0, invited: 0 }, 4],
+                [0, { retired: 0, linked: 0, invited: 0, cancelled: 0 }, 4],
               );
               assert.deepEqual(await state(), was.state);
               assert.deepEqual(await imported(), history);
@@ -2303,7 +2308,7 @@ describe("which system each file is from (#1497)", () => {
             const done = await undo(later);
             assert.deepEqual(
               [done.removed, done.kept, done.refreshes?.restored],
-              [0, { retired: 1, linked: 0, invited: 0 }, 4],
+              [0, { retired: 1, linked: 0, invited: 0, cancelled: 0 }, 4],
             );
             assert.deepEqual(await imported(), history);
             const left = {

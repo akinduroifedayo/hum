@@ -18,6 +18,7 @@ import {
 import { Toggle } from "@ui-sdk/react/toggle";
 import { useEffect, useRef, useState } from "react";
 import { placeLink, placeOfLink, STOPS } from "../activity-return-dom.ts";
+import { closedText } from "../imported-work-model.ts";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { SectionLoadFailed } from "../shell/States.tsx";
@@ -299,7 +300,7 @@ function WorkRow({
 }) {
   const cancelled = order.status === "cancelled";
   const timing = isLocked(order.status)
-    ? sitePhotoTime(order.status_since, timeZone)
+    ? closedText(order, timeZone)
     : order.scheduled_day
       ? dayLabel(order.scheduled_day)
       : order.finish_by
@@ -311,6 +312,7 @@ function WorkRow({
       : null;
   const meta = [
     child,
+    order.imported ? t("web.imported.mark") : null,
     workTypeLabels[order.work_type],
     cancelled && reason ? words.quoted(reason) : null,
   ]
