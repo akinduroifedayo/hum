@@ -58,6 +58,7 @@ import { ShellProvider } from "./src/shell/ui";
 import { openPhoneStore } from "./src/sync";
 import { pendingOf, REQUEST_MS } from "./src/sync/lane.ts";
 import { TokensSample } from "./src/TokensSample";
+import { phoneSummaries } from "./src/work-orders/similar-summary-storage.ts";
 import {
   phoneApprovals,
   phoneWeekPms,
@@ -182,6 +183,7 @@ export function App() {
       phoneCompliance.clear(lost.server, lost.personId);
       phoneWeekPms.clear(lost.server, lost.personId);
       phoneApprovals.clear(lost.server, lost.personId);
+      phoneSummaries.clear(lost.server, lost.personId);
       const waiting = () =>
         currentOwner.current === lost && lost.retirement === "active";
       if (!waiting()) return;
@@ -338,6 +340,7 @@ export function App() {
     if (currentOwner.current !== leaving) return;
     phoneWeekPms.clear(server, personId);
     phoneApprovals.clear(server, personId);
+    phoneSummaries.clear(server, personId);
     dispatch({ type: "signed-out" });
     sendPendingSignOut(authApi);
   };

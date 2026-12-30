@@ -3,13 +3,22 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { it, type TestContext } from "node:test";
+import { it, mock, type TestContext } from "node:test";
 import {
   humMarkAt,
   humMarkTiles,
   type SessionLoss,
   type SessionView,
+  SYNC_IDENTITY_HEADER,
 } from "@hum/session";
+import type { PushRequest } from "@hum/sync";
+import {
+  DeviceStore,
+  httpTransport,
+  type Transport,
+  TransportError,
+} from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import ts from "typescript";
 import { trackWholeSites } from "../src/approvals/whole-sites.ts";
 import type { Answer, PhoneSignIn } from "../src/auth/api.ts";
@@ -18,11 +27,20 @@ import { look } from "../src/auth/look.ts";
 import * as machine from "../src/auth/machine.ts";
 import { newProfile, type Profile } from "../src/auth/profile.ts";
 import * as sessionLoss from "../src/auth/session-loss.ts";
+import { addLocation } from "../src/locations/store.ts";
 import { type PeopleApi, peopleApi } from "../src/people/api.ts";
 import { newPeopleMemory } from "../src/people/model.ts";
 import { peopleShelf } from "../src/people/saved.ts";
 import { header as shellCopy } from "../src/shell/copy.ts";
 import { refused } from "../src/sites/copy.ts";
+import { syncLane } from "../src/sync/lane.ts";
+import { fixSync } from "../src/work-orders/similar-fixes.ts";
+import {
+  type KeptSummaries,
+  onCursorRefused,
+  summaryApi,
+  summaryShelf,
+} from "../src/work-orders/similar-summary.ts";
 import { mountPart, styleOf } from "./draw-part.ts";
 import { said } from "./phone-people-sites-1361-draw.ts";
 import {
@@ -1035,6 +1053,7 @@ function appOwner(
       phoneCompliance: unusedShelf,
       phoneWeekPms: unusedShelf,
       phoneApprovals: unusedShelf,
+      phoneSummaries: unusedShelf,
       openPhoneStore: () => ({ close() {} }),
       pendingOf: () => 0,
       REQUEST_MS: 500,
@@ -1530,7 +1549,7 @@ type SessionProps = {
 
 /** A hook's function in SignedIn.tsx, as it ships: the one that calls `inside`. */
 function signedInHook(
-  hook: "useEffect" | "useMemo",
+  hook: "useEffect" | "useMemo" | "useState",
   inside: string,
   names: Record<string, unknown>,
 ) {
@@ -1559,11 +1578,12 @@ function signedInHook(
 }
 
 /** SignedIn's sync and session check, running. `answer` is Hum's reply to the check it makes at boot. */
-function signedInSession() {
+function signedInSession(standIns: Record<string, unknown> = {}) {
   const answer = Promise.withResolvers<Answer<SessionView>>();
   const nothing = () => {};
   const emptied = { clear: nothing, clearAll: nothing };
   let lane!: (error: SessionLoss | "restored" | "guest_access_ended") => void;
+  let transport!: Transport;
   const start = (
     token: string,
     callbacks: { current: Pick<SessionProps, "onLost"> },
@@ -1591,11 +1611,14 @@ function signedInSession() {
       credentialFetch: nothing,
       devBuild: false,
       httpTransport: () => ({}),
+      onCursorRefused: (transport: object) => transport,
+      phoneSummaries: emptied,
       resumeRequestSends: () => ({ stop: nothing }),
       requesterReportApi: () => ({ send: nothing }),
       reportSends: { current: null },
-      syncLane: (options: { onLost: typeof lane }) => {
+      syncLane: (options: { onLost: typeof lane; transport: Transport }) => {
         lane = options.onLost;
+        transport = options.transport;
         return { sync: nothing, retire: nothing, serverAnswered: nothing };
       },
       readPart: nothing,
@@ -1610,6 +1633,7 @@ function signedInSession() {
       assetFitCache: emptied,
       assetTypeFitCache: emptied,
       recentChoices: { current: emptied },
+      ...standIns,
     };
     return signedInHook("useEffect", "syncLane", names)() as () => void;
   };
@@ -1617,6 +1641,8 @@ function signedInSession() {
     answer,
     start,
     lane: (error: Parameters<typeof lane>[0]) => lane(error),
+    /** What SignedIn gives its sync lane to reach Hum with. */
+    transport: () => transport,
   };
 }
 
@@ -1861,6 +1887,170 @@ for (const closed of [true, false])
     await settled();
     assert.deepEqual(told, ["asked"]);
   });
+
+it("SignedIn's sync names its install, and a refused cursor forgets this person's AI lines", async () => {
+  const cleared: string[][] = [];
+  const identities: (string | null)[] = [];
+  const replies = [
+    Response.json({ sites: [], pages: [] }),
+    Response.json(
+      { error: "cursor_refused", sites: [dallas] },
+      { status: 400 },
+    ),
+  ];
+  const session = signedInSession({
+    httpTransport,
+    onCursorRefused,
+    TransportError,
+    resetApprovals: { current: null },
+    phoneSummaries: { clear: (...who: string[]) => cleared.push(who) },
+    credentialFetch: () => async (_: string, init: RequestInit) => {
+      identities.push(new Headers(init.headers).get(SYNC_IDENTITY_HEADER));
+      return replies.shift();
+    },
+  });
+  const stop = session.start("token", { current: { onLost: () => {} } });
+  await session.transport().pull({ cursors: {} });
+  assert.deepEqual(cleared, []);
+  await assert.rejects(session.transport().pull({ cursors: {} }));
+  assert.deepEqual(cleared, [[scope.server, scope.personId]]);
+  assert.deepEqual(identities, ["before", "before"]);
+  stop();
+});
+
+it("one sync tells approvals which sites are whole and the similar fixes sheet how its own try went (#1520, #1524)", async (t) => {
+  const db = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+  t.after(() => db.close());
+  db.beginSession("before");
+  assert.ok(addLocation(db, dallas, "Line 3", null).ok);
+  let refuses = true;
+  const sent: string[] = [];
+  const held: (() => void)[] = [];
+  const told: string[] = [];
+  const lane = { current: null };
+  const session = signedInSession({
+    lane,
+    syncLane,
+    httpTransport,
+    onCursorRefused,
+    TransportError,
+    openPhoneStore: () => db,
+    resetApprovals: { current: null },
+    resumeRequestSends: () => ({ stop() {}, afterSync: async () => {} }),
+    setWholeSites: (sites: string[]) => told.push(`whole: ${sites}`),
+    setSyncStatus: () => {},
+    setRevision: () => {},
+    credentialFetch: () => async (url: string, init: RequestInit) => {
+      const path = new URL(url).pathname;
+      sent.push(path);
+      await new Promise<void>((go) => held.push(go));
+      if (path === "/api/sync/pull")
+        return Response.json({
+          sites: [dallas],
+          pages: [{ site_id: dallas, rows: [], cursor: "1", more: false }],
+        });
+      if (refuses)
+        return Response.json({ error: "unavailable" }, { status: 409 });
+      const { changes } = JSON.parse(String(init.body)) as PushRequest;
+      return Response.json({
+        receipts: changes.map(({ change_id, fields }) => ({
+          change_id,
+          outcome: "applied",
+          record_version: 1,
+          field_versions: Object.fromEntries(
+            Object.keys(fields).map((field) => [field, 1]),
+          ),
+          conflicts: [],
+        })),
+      });
+    },
+  });
+  const answer = async () => {
+    for (const go of held.splice(0)) go();
+    await settled();
+    // The clock is a stand-in in this file; the sheet waits one turn of it.
+    mock.timers.tick(1);
+    await settled();
+  };
+  const sync = signedInHook("useState", "fixSync", { fixSync, lane })();
+  const attempt = () =>
+    sync(new AbortController().signal, "try-again", () =>
+      told.push("refused"),
+    ).then((ok: boolean | null) => told.push(`sheet: ${ok}`));
+
+  // The phone's own first sync is still out when the sheet asks for one.
+  const stop = session.start("token", {
+    current: {
+      onLost: () => assert.fail("lost"),
+      onProfile: () => {},
+    } as never,
+  });
+  t.after(stop);
+  await settled();
+  void attempt();
+  await answer();
+  assert.deepEqual(told, ["whole: "], "that refusal isn't the sheet's");
+  await answer();
+  assert.deepEqual(told.splice(0), ["whole: ", "refused", "sheet: false"]);
+  assert.deepEqual(sent.splice(0), ["/api/sync/push", "/api/sync/push"]);
+
+  refuses = false;
+  void attempt();
+  await settled();
+  await answer();
+  assert.deepEqual(told, [], "nothing is whole before the download");
+  await answer();
+  assert.deepEqual(told, [`whole: ${dallas}`, "sheet: true"]);
+});
+
+it("keeps AI lines only for the roles they were read under (#1520)", () => {
+  const files = new Map<string, Map<string, string>>();
+  const phoneSummaries = summaryShelf((name) => {
+    const file = files.get(name) ?? new Map<string, string>();
+    files.set(name, file);
+    return {
+      getItemSync: (key) => file.get(key) ?? null,
+      setItemSync: (key, value) => void file.set(key, value),
+      clearSync: () => file.clear(),
+    };
+  });
+  const source = readFileSync(
+    new URL("../src/SignedIn.tsx", import.meta.url),
+    "utf8",
+  );
+  const [, access] = /const similarAccess = ([^;]+);/.exec(source) ?? [];
+  assert.ok(access);
+  const lines = (held: string[], guest = false) =>
+    signedInHook("useMemo", "summaryApi", {
+      ...scope,
+      token: "token",
+      siteId: dallas,
+      similarAccess: new Function("guest", "held", `return ${access}`)(
+        guest,
+        held,
+      ),
+      summaryApi,
+      phoneSummaries,
+    })().open() as KeptSummaries;
+  const kept = {
+    id: "w-1",
+    text: "The same roller failed twice.",
+    written_at: "2026-12-20T08:00:00.000Z",
+    fetched_at: "2026-12-20T08:01:00.000Z",
+    copy: "[]",
+  };
+  lines(["Supervisor", "Technician"]).save(kept);
+  assert.deepEqual(
+    lines(["Supervisor", "Technician"]).read("w-1", "[]"),
+    kept,
+    "there with no signal",
+  );
+  assert.equal(lines(["Technician"]).read("w-1", "[]"), null);
+  assert.equal(lines([], true).read("w-1", "[]"), null);
+  assert.equal(lines([]).read("w-1", "[]"), null);
+  lines([]).save(kept);
+  assert.equal(lines([], true).read("w-1", "[]"), null, "now a guest");
+});
 
 for (const [hook, made] of [
   ["useMemo", "complianceStore"],
