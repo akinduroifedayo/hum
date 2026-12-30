@@ -105,6 +105,24 @@ const viewer = (
   look: Look = {},
 ) => {
   const sent: string[] = [];
+  /** What the page asked to run before the next paint. */
+  let frames: (() => void)[] = [];
+  /** Runs a script the app ships, as the page in the frame `into` would. */
+  const run = (
+    code: string,
+    into: Record<string, unknown>,
+    document: unknown,
+  ) =>
+    new Function("window", "document", "requestAnimationFrame", code)(
+      {
+        ReactNativeWebView: {
+          postMessage: (data: string) =>
+            (into.onMessage as OnMessage)({ nativeEvent: { data } }),
+        },
+      },
+      document,
+      (next: () => void) => frames.push(next),
+    );
   const requested: string[] = [];
   const shared: string[] = [];
   const copies: unknown[] = [];
@@ -143,7 +161,13 @@ const viewer = (
       },
       WebView: function WebView(p: Record<string, unknown>) {
         const page = {
-          injectJavaScript: (code: string) => sent.push(code),
+          injectJavaScript: (code: string) => {
+            sent.push(code);
+            if (code.includes("requestAnimationFrame"))
+              run(code, p, {
+                querySelector: () => ({ width: 100, height: 130 }),
+              });
+          },
         };
         const ref = p.ref as { current: unknown } | undefined;
         if (ref) ref.current = page;
@@ -173,17 +197,71 @@ const viewer = (
     onShown: (copy: unknown) => copies.push(copy),
   };
   const show = () => draw(props);
-  /** What the page inside the frame tells the screen. */
-  const tell = (state: Record<string, unknown>) => {
-    (
-      named(show(), "WebView").props.onMessage as (event: {
-        nativeEvent: { data: string };
-      }) => void
-    )({ nativeEvent: { data: JSON.stringify(state) } });
+  const view = () => named(show(), "WebView").props;
+  /** What the page inside the frame tells the screen, before it paints. */
+  const report = (state: Record<string, unknown>) => {
+    (view().onMessage as OnMessage)({
+      nativeEvent: { data: JSON.stringify(state) },
+    });
     return show();
   };
-  return { show, tell, sent, requested, shared, copies };
+  /** One animation frame: what the page asked for runs, then it paints. */
+  const paint = () => {
+    const due = frames;
+    frames = [];
+    for (const next of due) next();
+    return show();
+  };
+  const painted = () => {
+    paint();
+    return paint();
+  };
+  /** The same, once the page is painted. */
+  const tell = (state: Record<string, unknown>) => {
+    report(state);
+    return painted();
+  };
+  /** The frame has loaded its words or its picture, and not yet painted. */
+  const load = () => {
+    const props = view();
+    const { html } = props.source as { html?: string };
+    if (html !== undefined) {
+      if (props.injectedJavaScript)
+        run(String(props.injectedJavaScript), props, {
+          querySelector: (tag: string) => html.includes(`<${tag}>`) || null,
+        });
+      (props.onLoad as (() => void) | undefined)?.();
+      return show();
+    }
+    const image = {
+      naturalWidth: 200,
+      naturalHeight: 100,
+      onload: press,
+    };
+    const script = /<script>([\s\S]*)<\/script>/.exec(
+      written.at(-1) ?? "",
+    )?.[1];
+    assert.ok(script);
+    run(script, props, { querySelector: () => image });
+    image.onload();
+    return show();
+  };
+  return {
+    show,
+    view,
+    report,
+    paint,
+    painted,
+    tell,
+    load,
+    props,
+    sent,
+    requested,
+    shared,
+    copies,
+  };
 };
+type OnMessage = (event: { nativeEvent: { data: string } }) => void;
 /** Holds every copy until `finish`, or until `fail` refuses it. */
 const holdCopies = () => {
   const { promise, resolve, reject } = Promise.withResolvers<void>();
@@ -264,10 +342,8 @@ describe("a document's file", () => {
 
   it("shows a picture with no pages", async () => {
     const at = await opened({ mime: "image/png" });
-    assert.deepEqual(screen(at.tell({ image: true, ratio: 0.5 })), [
-      ...zoom,
-      "[Download]",
-    ]);
+    at.load();
+    assert.deepEqual(screen(at.painted()), [...zoom, "[Download]"]);
   });
 
   it("says when it can't be opened, and tries again", async () => {
@@ -344,7 +420,7 @@ describe("a document's file", () => {
       arrived = new Uint8Array();
     });
 
-    it("exposes a static text document only after verifying the bytes, and reports the rendered digest on load", async () => {
+    it("exposes a static text document only after verifying the bytes, and reports the digest once its words are painted", async () => {
       const at = await read(held);
       const view = () => named(at.show(), "WebView").props;
       const props = view();
@@ -383,8 +459,8 @@ describe("a document's file", () => {
       assert.equal(navigate({ url: source.baseUrl }), true);
       assert.equal(at.copies.at(-1), null);
       assert.ok(spins(at.show()));
-      (props.onLoad as () => void)();
-      assert.deepEqual(screen(at.show()), [...zoom, "[Download]"]);
+      at.load();
+      assert.deepEqual(screen(at.painted()), [...zoom, "[Download]"]);
       assert.deepEqual(at.copies.at(-1), {
         versionId: "v1",
         uri: "file:///copy/source.plain",
@@ -403,12 +479,13 @@ describe("a document's file", () => {
       assert.equal(frames(at), 0);
       copy.finish();
       await fetched(at);
-      const props = named(at.show(), "WebView").props;
-      const { html } = props.source as ReturnType<typeof importedTextDocument>;
+      const { html } = at.view().source as ReturnType<
+        typeof importedTextDocument
+      >;
       assert.ok(html.includes(`<main>${rendered}</main>`));
       assert.equal(at.copies.at(-1), null);
-      (props.onLoad as () => void)();
-      assert.deepEqual(screen(at.show()), [...zoom, "[Download]"]);
+      at.load();
+      assert.deepEqual(screen(at.painted()), [...zoom, "[Download]"]);
       assert.deepEqual(at.copies.at(-1), {
         versionId: "v1",
         uri: "file:///copy/source.plain",
@@ -457,7 +534,8 @@ describe("a document's file", () => {
           assert.ok(html().includes(`font: ${size * zoom}px/1.45`));
         assert.ok(html().includes(humTheme[scheme].surface));
         assert.ok(html().includes(humTheme[scheme].textPrimary));
-        (props().onLoad as () => void)();
+        at.load();
+        at.painted();
         expectZoom(1);
         tap(button(at.show(), "Zoom in"));
         expectZoom(1.5);
@@ -561,6 +639,162 @@ describe("a document's file", () => {
       uri: "file:///copy/approve.html",
       digest: "digest",
     });
+  });
+});
+
+describe("the copy an approver may approve", () => {
+  afterEach(() => {
+    arrived = new Uint8Array();
+  });
+  const words = new TextEncoder().encode("Lock the breaker.\n");
+  const safetyText: Shown = {
+    mime: "text/plain",
+    approving: true,
+    file: {
+      imported_text: true,
+      byte_size: words.length,
+      part_size: words.length,
+      digest: "digest",
+    },
+  };
+  let opening = 0;
+  /** As on the phone, every opening has a folder of its own. */
+  class Opening extends Directory {
+    uri = `file:///opening-${++opening}`;
+  }
+  const own: Look = { extra: { Directory: Opening } };
+  const spins = (drawn: Drawn) =>
+    drawn.parts.some((p) => typeName(p) === "ActivityIndicator");
+  const kinds = {
+    "imported text": safetyText,
+    picture: { mime: "image/png", approving: true },
+    PDF: { approving: true },
+  } satisfies Record<string, Shown>;
+  const ready = async (kind: keyof typeof kinds, look: Look = own) => {
+    if (kind === "imported text") arrived = words;
+    const at = await opened(kinds[kind], look);
+    const load = () =>
+      kind === "PDF" ? at.report({ page: 1, pages: 1 }) : at.load();
+    return { ...at, load };
+  };
+
+  for (const kind of ["imported text", "picture", "PDF"] as const) {
+    it(`is a ${kind} once it is painted, not when its blank frame has loaded`, async () => {
+      const at = await ready(kind);
+      at.load();
+      assert.equal(at.copies.at(-1), null);
+      assert.ok(spins(at.show()));
+      at.paint();
+      assert.equal(at.copies.at(-1), null, "the first frame has yet to paint");
+      at.paint();
+      assert.equal((at.copies.at(-1) as { versionId: string }).versionId, "v1");
+      assert.ok(!spins(at.show()));
+    });
+
+    it(`never waits a set time for a ${kind} to be painted`, async () => {
+      const at = await ready(kind);
+      at.load();
+      mock.timers.tick(44_000);
+      assert.equal(at.copies.at(-1), null);
+      at.show();
+      mock.timers.tick(1_000);
+      assert.ok(screen(at.show()).includes("Couldn’t open file."));
+      assert.equal(at.copies.at(-1), null);
+    });
+
+    it(`stops being a ${kind} when its frame's process ends`, async () => {
+      for (const ended of [
+        "onContentProcessDidTerminate",
+        "onRenderProcessGone",
+      ]) {
+        const at = await ready(kind);
+        at.load();
+        at.painted();
+        assert.ok(at.copies.at(-1));
+        (at.view()[ended] as () => void)();
+        assert.ok(screen(at.show()).includes("Couldn’t open file."));
+        assert.equal(at.copies.at(-1), null);
+      }
+    });
+
+    it(`ignores what a replaced frame says of a ${kind}`, async () => {
+      const at = await ready(kind);
+      const old = at.view();
+      const says = (state: Record<string, unknown>) =>
+        (old.onMessage as OnMessage)({
+          nativeEvent: { data: JSON.stringify(state) },
+        });
+      (old.onError as () => void)();
+      tap(button(at.show(), "Try again"));
+      await fetched(at);
+      says({ shown: true });
+      at.show();
+      assert.equal(at.copies.at(-1), null);
+      at.load();
+      at.painted();
+      const shown = at.copies.at(-1);
+      assert.ok(shown);
+      says({ shown: true });
+      says({ error: true });
+      (old.onError as () => void)();
+      at.show();
+      assert.equal(at.copies.at(-1), shown);
+    });
+
+    it(`starts a ${kind} again when the connection returns`, async () => {
+      const at = await ready(kind);
+      at.load();
+      at.painted();
+      assert.ok(at.copies.at(-1));
+      at.props.online = false;
+      at.show();
+      assert.equal(at.copies.at(-1), null);
+      const before = at.copies.length;
+      at.props.online = true;
+      await fetched(at);
+      at.load();
+      assert.deepEqual(new Set(at.copies.slice(before)), new Set([null]));
+      at.painted();
+      assert.ok(at.copies.at(-1));
+    });
+
+    it(`never gives a ${kind} as another version`, async () => {
+      const at = await ready(kind);
+      at.load();
+      at.painted();
+      const before = at.copies.length;
+      at.props.file = { ...at.props.file, id: "v2" };
+      await fetched(at);
+      assert.deepEqual(new Set(at.copies.slice(before)), new Set([null]));
+      at.load();
+      at.painted();
+      assert.equal((at.copies.at(-1) as { versionId: string }).versionId, "v2");
+    });
+  }
+
+  it("waits again for the new frame Fit gives a picture", async () => {
+    const at = await ready("picture");
+    at.load();
+    at.painted();
+    tap(button(at.show(), "Fit"));
+    at.show();
+    assert.equal(at.copies.at(-1), null);
+    at.load();
+    at.painted();
+    assert.ok(at.copies.at(-1));
+  });
+
+  it("keeps the words' own scripts off on both, and reads Android's load", async () => {
+    const at = await ready("imported text", { ...own, platform: "android" });
+    const props = at.view();
+    assert.equal(props.javaScriptEnabled, false);
+    assert.equal(props.injectedJavaScript, undefined);
+    assert.equal(props.onMessage, undefined);
+    at.load();
+    assert.ok(at.copies.at(-1));
+    const ios = (await ready("imported text")).view();
+    assert.equal(ios.javaScriptEnabled, false);
+    assert.equal(ios.onLoad, undefined);
   });
 });
 
