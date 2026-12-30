@@ -98,6 +98,7 @@ import {
   sameAskScope,
 } from "../ask/session.ts";
 import { OptionSheet } from "../asset-types/ui";
+import { StopLead, StopsSheet } from "../assets/Stops";
 import type { RecordPick } from "../audit/model.ts";
 import type { BacklogRange } from "../backlog/api.ts";
 import { BacklogChangeSection } from "../backlog/BacklogChangeSection";
@@ -3769,6 +3770,17 @@ function Frame({
                   )
                 : undefined
             }
+            stopLead={
+              workOrders?.may("recordStopWithoutWorkOrder")
+                ? (assetId) => (
+                    <StopLead
+                      key={assetId}
+                      data={workOrders}
+                      assetId={assetId}
+                    />
+                  )
+                : undefined
+            }
             assetFlags={
               keptPhotos || flags || workOrders
                 ? (assetId) => (
@@ -4531,6 +4543,28 @@ function Frame({
           openable={reportOrders}
           onOpenOrder={(id) =>
             setWorkOrderOpen({ kind: "page", id, returnLabel: customName })
+          }
+          stops={
+            workOrders?.stopsOf && {
+              holds: (assetId, id) =>
+                workOrders.stopsOf?.(assetId).some((s) => s.id === id) ?? false,
+              sheet: (assetId, id, onClose) => (
+                <StopsSheet
+                  data={workOrders}
+                  assetId={assetId}
+                  start={{ kind: "stop", id }}
+                  onOpenOrder={(order) => {
+                    onClose();
+                    setWorkOrderOpen({
+                      kind: "page",
+                      id: order,
+                      returnLabel: customName,
+                    });
+                  }}
+                  onClose={onClose}
+                />
+              ),
+            }
           }
           onPinned={() => void phoneHome?.layoutChanged()}
           onClose={() => {

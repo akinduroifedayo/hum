@@ -1803,6 +1803,23 @@ export class DeviceStore {
       }));
   }
 
+  /**
+   * Stops this device recorded that Hum filed under one it already held: the
+   * device's own ID for each, and the stop to show and act on (#1734).
+   */
+  sharedStops(): Map<string, string> {
+    return new Map(
+      this.db
+        .all<{ record_id: string; shared: string }>(
+          `SELECT record_id, json_extract(receipt, '$.downtime_id') AS shared
+           FROM outbox WHERE table_name = 'asset_downtime' AND state = 'sent'
+             AND json_extract(change, '$.op') = 'create'
+             AND json_extract(receipt, '$.downtime_id') IS NOT NULL`,
+        )
+        .map((row) => [row.record_id, row.shared]),
+    );
+  }
+
   pendingCount(state?: Exclude<OutboxState, "sent">): number {
     return (
       this.db.get<{ n: number }>(
@@ -2381,11 +2398,17 @@ export class DeviceStore {
         ) || this.serverRecord("media", change.record_id) !== undefined
       );
     }
+    // A stop filed under another is held once that one is here.
+    const held =
+      (change.table === "asset_downtime" &&
+        receipt?.outcome === "applied" &&
+        receipt.downtime_id) ||
+      change.record_id;
     return (
       receipt !== null &&
       receipt.outcome !== "refused" &&
       receipt.record_version <=
-        (this.serverRecord(change.table, change.record_id)?.version ?? 0) &&
+        (this.serverRecord(change.table, held)?.version ?? 0) &&
       !this.hasConflictNotYetPulled([entry]) &&
       !hasReviewNotYetPulled(
         [entry],
@@ -2499,11 +2522,14 @@ export class DeviceStore {
       this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [site_id]);
     }
     // A refused offline report and its photos stay on this phone until the
-    // sender discards them, even after they lose the site (#287).
+    // sender discards them, even after they lose the site (#287). So does a
+    // refused stop or restart (#1734): nobody else has it.
     this.db.run(
       `DELETE FROM outbox AS detached
        WHERE state = 'sent' AND json_extract(change, '$.site_id')
          NOT IN (SELECT value FROM json_each(?))
+       AND NOT (table_name = 'asset_downtime'
+         AND json_extract(receipt, '$.outcome') = 'refused')
        AND NOT EXISTS (
          SELECT 1 FROM outbox AS report
          WHERE report.table_name = 'request'

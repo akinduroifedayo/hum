@@ -5066,6 +5066,10 @@ export function Shell({
                         timeZone={site.time_zone}
                         online={sites.online}
                         mayCorrect={mayHere(session, "correctAssetDowntime")}
+                        mayRecordStops={mayHere(
+                          session,
+                          "recordStopWithoutWorkOrder",
+                        )}
                         onDowntimeChanged={() => {
                           assets.reload();
                           assets.reloadDetail();

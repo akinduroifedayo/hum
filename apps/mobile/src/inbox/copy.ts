@@ -349,6 +349,10 @@ export function notAppliedReason(
     if (refusal.detail === "work_order_not_assigned")
       return workOrderCopy.why.notAssigned;
   }
+  if (refusal.change.table === "asset_downtime") {
+    const why = stopRefusal(refusal);
+    if (why) return why;
+  }
   if (refusal.change.table === "checkpoint_result")
     switch (refusal.detail) {
       case "work_order_not_assigned":
@@ -376,6 +380,35 @@ export function notAppliedReason(
   return refusal.change.table === "asset"
     ? assetRefusal(shown)
     : refusalText(shown);
+}
+
+/** Why Hum refused a stop, its restart, a correction or a link (#1734). */
+function stopRefusal({
+  reason,
+  detail,
+  change,
+}: Parameters<typeof notAppliedReason>[0]): string | null {
+  switch (detail) {
+    case "downtime_asset_retired":
+      return t("mobile.stops.refused.asset_retired");
+    case "downtime_not_assigned":
+      return t("mobile.stops.refused.not_assigned");
+    case "downtime_already_stopped":
+      return t("mobile.stops.refused.already_stopped");
+    case "downtime_already_restarted":
+      return t("mobile.stops.refused.already_restarted");
+    case "downtime_restart_before_stop":
+      return t("mobile.stops.refused.before_stop");
+    case "downtime_already_linked":
+      return t("mobile.stops.refused.already_linked");
+    case "downtime_changed":
+      return t("mobile.stops.refused.changed");
+  }
+  if (change.fields.kind === "downtime_link" && reason !== "not_a_member")
+    return t("mobile.stops.refused.link");
+  return reason === "not_allowed" && !change.fields.kind
+    ? t("mobile.stops.refused.not_assigned")
+    : null;
 }
 
 export function settledFirstTitle(c: ConflictDetail | null): string {

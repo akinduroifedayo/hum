@@ -5,18 +5,43 @@ import {
   type NewAssetDowntime,
   parseDowntimeCommand,
 } from "@hum/session";
-import type { DeviceStore } from "@hum/sync/device";
+import type { DeviceStore, SyncState } from "@hum/sync/device";
 
 const table = "asset_downtime";
 
-/** Project device writes onto the same asset the server projects. */
-export function downtimeByAsset(
+/** One stop as this phone holds it, with what its page shows besides the times. */
+export interface PhoneStop extends AssetDowntime {
+  /** Null for one this phone recorded and hasn't sent. */
+  recorded_by: string | null;
+  /** When Hum first held it; null until then. */
+  reached_at: string | null;
+  sync: SyncState;
+}
+
+const text = (value: unknown) => (typeof value === "string" ? value : null);
+
+const latestFirst = (a: AssetDowntime, b: AssetDowntime) =>
+  Number(b.restarted_at === null) - Number(a.restarted_at === null) ||
+  b.stopped_at.localeCompare(a.stopped_at) ||
+  a.id.localeCompare(b.id);
+
+/**
+ * Every stop of each asset, a running one first and then the latest, with this
+ * phone's unsent stops, restarts, corrections and links applied.
+ */
+export function stopsByAsset(
   store: DeviceStore,
   siteId: string,
-): Map<string, AssetDowntime> {
-  const rows = new Map<string, AssetDowntime>();
-  for (const { record, refusal } of store.recordsWithSync(table)) {
-    if (record.site_id !== siteId || (record.version === 0 && refusal))
+): Map<string, PhoneStop[]> {
+  const rows = new Map<string, PhoneStop>();
+  // Hum filed these under a stop it already held: that one shows instead.
+  const shared = store.sharedStops();
+  for (const { record, refusal, sync } of store.recordsWithSync(table)) {
+    if (
+      record.site_id !== siteId ||
+      record.data.deleted_at != null ||
+      (record.version === 0 && refusal)
+    )
       continue;
     const parsed = assetDowntimeOf({
       ...record.data,
@@ -24,13 +49,19 @@ export function downtimeByAsset(
       site_id: record.site_id,
       version: record.version,
     });
-    if (parsed) rows.set(record.id, parsed);
+    if (parsed)
+      rows.set(record.id, {
+        ...parsed,
+        recorded_by: text(record.data.recorded_by_name),
+        reached_at: record.version > 0 ? text(record.data.created_at) : null,
+        sync,
+      });
   }
-  const sharedStops = new Map<string, string>();
+  for (const [mine, held] of shared) if (rows.has(held)) rows.delete(mine);
   for (const change of store.onTheSpotStarts()) {
     const asset = change.fields.asset_id;
     const id = change.shared_downtime_id ?? change.record_id;
-    if (change.shared_downtime_id) sharedStops.set(change.record_id, id);
+    if (change.shared_downtime_id) shared.set(change.record_id, id);
     if (
       change.site_id !== siteId ||
       !change.on_the_spot?.machine_stopped ||
@@ -48,35 +79,56 @@ export function downtimeByAsset(
       work_order_id: change.record_id,
       stopped_at: change.made_at,
       restarted_at: null,
+      planned: "unknown",
+      start_uncertain: false,
       version: 0,
+      recorded_by: null,
+      reached_at: null,
+      sync: "queued",
     });
   }
   for (const pending of store.commandsShown(table)) {
     const existing = rows.get(
-      sharedStops.get(pending.record_id) ?? pending.record_id,
+      shared.get(pending.record_id) ?? pending.record_id,
     );
     const command = existing && parseDowntimeCommand(pending.fields);
-    if (!existing || !command) continue;
-    rows.set(existing.id, {
-      ...existing,
-      ...(command.kind === "downtime_correct"
-        ? { stopped_at: command.stopped_at }
-        : {}),
-      restarted_at: command.restarted_at,
-    });
+    if (existing && command)
+      rows.set(existing.id, { ...existing, ...commandShown(command) });
   }
-  const byAsset = new Map<string, AssetDowntime>();
-  for (const row of rows.values()) {
-    const known = byAsset.get(row.asset_id);
-    if (
-      !known ||
-      (row.restarted_at === null && known.restarted_at !== null) ||
-      ((row.restarted_at === null) === (known.restarted_at === null) &&
-        row.stopped_at > known.stopped_at)
-    )
-      byAsset.set(row.asset_id, row);
+  const byAsset = new Map<string, PhoneStop[]>();
+  for (const row of [...rows.values()].sort(latestFirst)) {
+    const stops = byAsset.get(row.asset_id);
+    if (stops) stops.push(row);
+    else byAsset.set(row.asset_id, [row]);
   }
   return byAsset;
+}
+
+function commandShown(command: DowntimeCommand): Partial<AssetDowntime> {
+  switch (command.kind) {
+    case "downtime_restart":
+      return { restarted_at: command.restarted_at };
+    case "downtime_link":
+      return { work_order_id: command.work_order_id };
+    case "downtime_unlink":
+      return { work_order_id: null };
+    case "downtime_correct": {
+      const { kind: _, reason: _r, from_version: _v, ...facts } = command;
+      return facts;
+    }
+  }
+}
+
+/** Each asset's running stop, or its latest. */
+export function downtimeByAsset(
+  store: DeviceStore,
+  siteId: string,
+): Map<string, AssetDowntime> {
+  return new Map(
+    [...stopsByAsset(store, siteId)].flatMap(([asset, [first]]) =>
+      first ? [[asset, first] as const] : [],
+    ),
+  );
 }
 
 export function saveAssetDowntime(

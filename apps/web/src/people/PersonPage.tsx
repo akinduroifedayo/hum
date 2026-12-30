@@ -21,7 +21,9 @@ import {
   type Site,
   signInLockedUntil,
   siteClock,
+  siteRolesReady,
   siteToday,
+  stopGrantOffered,
   toggleSiteRole,
 } from "@hum/session";
 import { iconSize, peopleStyle } from "@hum/tokens";
@@ -37,6 +39,7 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { DateField } from "@/date-field.tsx";
+import { Switch } from "@/switch.tsx";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { firstName } from "../device.ts";
 import { linkUrl } from "../links.ts";
@@ -199,6 +202,7 @@ export function RoleEditor({
   onSave: (edit: RoleEdit) => void;
   onCancel: () => void;
 }) {
+  const stopsHelp = useId();
   // What the last pick cleared (#287); it goes at the next change or save.
   const [cleared, setCleared] = useState<RoleToggleNotice | null>(null);
   const saveEdit = (next: RoleEdit) => {
@@ -327,6 +331,27 @@ export function RoleEditor({
           });
         }}
       />
+      {stopGrantOffered(edit.roles, person.company_role) ? (
+        <div className="ai-row ai-switch-row">
+          <span className="ai-row-text">
+            <span className="ai-row-label">{t("web.stops.grant")}</span>
+            <span className="ai-row-detail" id={stopsHelp}>
+              {t("web.stops.grantHelp")}
+            </span>
+          </span>
+          <div className="ai-lane">
+            <Switch
+              aria-label={t("web.stops.grant")}
+              aria-describedby={stopsHelp}
+              isSelected={edit.may_record_stops ?? false}
+              isDisabled={busy}
+              onChange={(may_record_stops) =>
+                onEdit({ ...edit, may_record_stops })
+              }
+            />
+          </div>
+        </div>
+      ) : null}
       {person.company_role && edit.from.length > 0 ? (
         <p className="person-note">{peopleCopy.companyRoleStillApplies}</p>
       ) : null}
@@ -338,7 +363,9 @@ export function RoleEditor({
         }
       />
       {actions(
-        edit.roles.length > 0 ? null : personProblemMessage("roles", "no_role"),
+        siteRolesReady(person, edit)
+          ? null
+          : personProblemMessage("roles", "no_role"),
         edit.from.length > 0,
       )}
     </div>
@@ -487,9 +514,14 @@ function CanDo({
   site: Site;
   compact?: boolean;
 }) {
-  const roles = person.sites.find((s) => s.id === site.id)?.roles ?? [];
+  const held = person.sites.find((s) => s.id === site.id);
+  const roles = held?.roles ?? [];
   const [query, setQuery] = useState("");
-  const { may, mayNot } = abilities(roles, person.company_role);
+  const { may, mayNot } = abilities(
+    roles,
+    person.company_role,
+    held?.may_record_stops,
+  );
   const shown = (labels: string[]) =>
     labels.filter((label) => permissionMatches(query, label));
   const allowed = shown(may);

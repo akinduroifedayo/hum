@@ -42,6 +42,7 @@ import {
   labourPlanFields,
   lateCloseOutOf,
   type Media,
+  mayLinkDowntimeTo,
   mayMarkCheckOn,
   mayRecordDowntimeOn,
   mayWorkOn,
@@ -2081,7 +2082,7 @@ export function createWorkOrdersService({
         ),
         held,
       );
-      const crews = mayDo(held, "recordAssetDowntime")
+      const crews = mayDo(held, "linkAssetDowntime")
         ? await crewsOf(pool, site)
         : [];
       if (!automatic) await tellRejections(pool, personId, workOrders);
@@ -2093,6 +2094,13 @@ export function createWorkOrdersService({
             (order) =>
               order.asset_id === assetId &&
               mayRecordDowntimeOn(heldList(held), order, personId, crews),
+          )
+          .map((order) => order.id),
+        downtime_link_work_order_ids: workOrders
+          .filter(
+            (order) =>
+              order.asset_id === assetId &&
+              mayLinkDowntimeTo(heldList(held), order, personId, crews),
           )
           .map((order) => order.id),
         cancel_reasons: Object.fromEntries(

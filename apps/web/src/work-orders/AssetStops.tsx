@@ -1,0 +1,401 @@
+import { t } from "@hum/i18n/web";
+import {
+  type AssetRow,
+  type AssetStop,
+  assetStopOf,
+  creditedWords,
+  plannedLabel,
+  siteDayTime,
+  stopLasted,
+  stopSpan,
+  stopStart,
+  type WorkOrder,
+} from "@hum/session";
+import { useEffect, useState } from "react";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
+import { SkeletonLines, TryAgain } from "../shell/States.tsx";
+import { codeOf } from "../work-orders-model.ts";
+import {
+  callDowntime,
+  DowntimeDialog,
+  type StopMode,
+  StoppedSignal,
+} from "./AssetDowntime.tsx";
+
+function readStops(body: unknown): AssetStop[] {
+  const rows =
+    typeof body === "object" && body !== null && "stops" in body
+      ? body.stops
+      : null;
+  if (!Array.isArray(rows)) throw new Error("Stops answer has no list");
+  return rows.flatMap((row) => assetStopOf(row) ?? []);
+}
+
+type Stops = AssetStop[] | "loading" | "failed";
+
+/** Every stop of one machine, read again when `changed` does. */
+function useStops(assetId: string, changed: string) {
+  const [stops, setStops] = useState<Stops>("loading");
+  const [tries, setTries] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` and `tries` ask again
+  useEffect(() => {
+    let live = true;
+    void callDowntime(
+      `/api/assets/${encodeURIComponent(assetId)}/downtime`,
+      { method: "GET" },
+      readStops,
+    ).then((answer) => {
+      if (live)
+        setStops((was) =>
+          answer.ok ? answer.value : Array.isArray(was) ? was : "failed",
+        );
+    });
+    return () => {
+      live = false;
+    };
+  }, [assetId, changed, tries]);
+  return { stops, reload: () => setTries((n) => n + 1) };
+}
+
+type Open =
+  | { kind: "stop"; id: string }
+  | { kind: "form"; mode: StopMode; id: string | null };
+
+const orderName = (order: { code: string | null; title: string }) =>
+  `${codeOf(order)} · ${order.title}`;
+
+/**
+ * A machine's stops, on or off a work order (#1734). A work order this person
+ * can't open leaves its cell empty: the page says nothing about it.
+ */
+export function AssetStops({
+  asset,
+  timeZone,
+  recordable,
+  linkable,
+  mayRecordHere,
+  mayCorrect,
+  online,
+  onChanged,
+  onOpenOrder,
+}: {
+  asset: AssetRow;
+  timeZone: string;
+  /** Unfinished work here this person is assigned, which they record stops on. */
+  recordable: readonly WorkOrder[];
+  /** The work orders they may add a stop to. */
+  linkable: readonly WorkOrder[];
+  /** The permission to record one with no work order. */
+  mayRecordHere: boolean;
+  mayCorrect: boolean;
+  online: boolean;
+  onChanged: () => void;
+  onOpenOrder: (id: string) => void;
+}) {
+  const latest = asset.downtime;
+  const { stops, reload } = useStops(
+    asset.id,
+    `${asset.version} ${latest?.id} ${latest?.version}`,
+  );
+  const [open, setOpen] = useState<Open | null>(null);
+  const live = asset.state !== "retired" && online;
+  const rows = Array.isArray(stops) ? stops : [];
+  const running = rows.find((stop) => stop.restarted_at === null) ?? null;
+  const [only] = recordable;
+  const mayRecord =
+    live && !running && (mayRecordHere || recordable.length === 1);
+  const several = live && !running && !mayRecordHere && recordable.length > 1;
+  const mayRestart = (stop: AssetStop) =>
+    live &&
+    stop.restarted_at === null &&
+    (mayRecordHere ||
+      (stop.work_order_id
+        ? recordable.some(({ id }) => id === stop.work_order_id)
+        : recordable.length > 0));
+  if (stops === "loading" && !latest && !mayRecord) return null;
+  if (Array.isArray(stops) && rows.length === 0 && !mayRecord && !several)
+    return null;
+  const shown =
+    open?.id != null ? (rows.find(({ id }) => id === open.id) ?? null) : null;
+  return (
+    <section className="asset-section">
+      <div className="asset-section-title">
+        <h2 className="hum-type-title-section">{t("web.stops.title")}</h2>
+        {running ? <StoppedSignal /> : null}
+        {running && mayRestart(running) ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={() =>
+              setOpen({ kind: "form", mode: "restart", id: running.id })
+            }
+          >
+            {t("web.work-orders.AssetDowntime.AssetDowntimePanel.3")}
+          </button>
+        ) : mayRecord ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={() => setOpen({ kind: "form", mode: "stop", id: null })}
+          >
+            {t("web.work-orders.AssetDowntime.AssetDowntimePanel.4")}
+          </button>
+        ) : null}
+      </div>
+      {stops === "loading" ? (
+        <SkeletonLines label={t("web.stops.loading")} />
+      ) : stops === "failed" ? (
+        <div role="alert">
+          <p>{t("web.stops.failed")}</p>
+          <TryAgain onClick={reload} />
+        </div>
+      ) : rows.length > 0 ? (
+        <table className="pm-history-table stops-table">
+          <thead>
+            <tr>
+              <th scope="col">{t("web.stops.stopped")}</th>
+              <th scope="col">{t("web.stops.planned")}</th>
+              <th scope="col">{t("web.stops.workOrder")}</th>
+              <th scope="col">{t("web.stops.lasted")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((stop) => (
+              <tr key={stop.id}>
+                <td>
+                  <button
+                    type="button"
+                    className="wo-link"
+                    aria-label={t("web.stops.openStop", {
+                      start: stopStart(stop, timeZone),
+                    })}
+                    onClick={() => setOpen({ kind: "stop", id: stop.id })}
+                  >
+                    {stopStart(stop, timeZone)}
+                  </button>
+                </td>
+                <td>{plannedLabel(stop.planned)}</td>
+                <td>
+                  {stop.work_order ? (
+                    <OrderLink order={stop.work_order} onOpen={onOpenOrder} />
+                  ) : null}
+                </td>
+                <td>{stopLasted(stop, Date.now())}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="asset-empty">{t("web.stops.none")}</p>
+      )}
+      {several ? (
+        <div className="asset-downtime-actions">
+          <p>{t("web.work-orders.AssetWork.AssetWork.3")}</p>
+          {recordable.map((order) => (
+            <OrderLink key={order.id} order={order} onOpen={onOpenOrder} />
+          ))}
+        </div>
+      ) : null}
+      {open?.kind === "stop" && shown ? (
+        <StopDialog
+          name={asset.name}
+          stop={shown}
+          timeZone={timeZone}
+          onOpenOrder={onOpenOrder}
+          onClose={() => setOpen(null)}
+          actions={[
+            ...(mayRestart(shown) ? (["restart"] as const) : []),
+            ...(live && !shown.work_order_id && linkable.length > 0
+              ? (["link"] as const)
+              : []),
+            ...(live && mayCorrect ? (["correct"] as const) : []),
+            ...(live && mayCorrect && shown.work_order
+              ? (["unlink"] as const)
+              : []),
+          ]}
+          onAction={(mode) => setOpen({ kind: "form", mode, id: shown.id })}
+        />
+      ) : null}
+      {open?.kind === "form" && (open.mode === "stop" || shown) ? (
+        <DowntimeDialog
+          mode={open.mode}
+          asset={asset}
+          interval={shown}
+          siteId={asset.site_id}
+          timeZone={timeZone}
+          workOrderId={mayRecordHere ? undefined : only?.id}
+          orders={linkable.map((order) => ({
+            id: order.id,
+            label: `${codeOf(order)} · ${creditedWords(order.title, order.title_by)}`,
+          }))}
+          onClose={() => setOpen(null)}
+          onChanged={() => {
+            setOpen(null);
+            reload();
+            onChanged();
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function OrderLink({
+  order,
+  onOpen,
+}: {
+  order: { id: string; code: string | null; title: string };
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <button type="button" className="wo-link" onClick={() => onOpen(order.id)}>
+      {orderName(order)}
+    </button>
+  );
+}
+
+const actionWords = {
+  restart: t("web.work-orders.AssetDowntime.AssetDowntimePanel.3"),
+  link: t("web.stops.link"),
+  correct: t("web.work-orders.AssetDowntime.AssetDowntimePanel.5"),
+  unlink: t("web.stops.unlink"),
+};
+type StopAction = keyof typeof actionWords;
+
+/** One stop: how long, when, and who recorded it. */
+function StopDialog({
+  name,
+  stop,
+  timeZone,
+  actions = [],
+  onAction,
+  onOpenOrder,
+  onClose,
+}: {
+  name: string;
+  stop: AssetStop;
+  timeZone: string;
+  actions?: readonly StopAction[];
+  onAction?: (action: StopAction) => void;
+  onOpenOrder?: ((id: string) => void) | undefined;
+  onClose: () => void;
+}) {
+  const facts: [string, React.ReactNode][] = [
+    [t("web.stops.lasted"), stopLasted(stop, Date.now())],
+    [t("web.stops.planned"), plannedLabel(stop.planned)],
+    [t("web.stops.recordedBy"), stop.recorded_by ?? "–"],
+    [t("web.stops.reachedHum"), siteDayTime(stop.reached_at, timeZone)],
+  ];
+  if (stop.work_order)
+    facts.push([
+      t("web.stops.workOrder"),
+      onOpenOrder ? (
+        <OrderLink key="order" order={stop.work_order} onOpen={onOpenOrder} />
+      ) : (
+        orderName(stop.work_order)
+      ),
+    ]);
+  return (
+    <Modal
+      width={520}
+      title={t("web.work-orders.AssetDowntime.DowntimeDialog.title", { name })}
+      intro={stopSpan(stop, timeZone)}
+      busy={false}
+      onClose={onClose}
+      onSubmit={(event) => event.preventDefault()}
+      bodyDescribes
+      body={
+        <dl className="asset-facts">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      }
+      note={null}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={onClose}
+          >
+            {t("web.stops.close")}
+          </button>
+          {actions.map((action) => (
+            <button
+              key={action}
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => onAction?.(action)}
+            >
+              {actionWords[action]}
+            </button>
+          ))}
+        </>
+      }
+    />
+  );
+}
+
+/** A stop behind a report's figure, which has no work order to open instead. */
+export function ReportedStop({
+  assetId,
+  stopId,
+  name,
+  timeZone,
+  onOpenOrder,
+  onClose,
+}: {
+  assetId: string;
+  stopId: string;
+  name: string;
+  timeZone: string;
+  onOpenOrder?: ((id: string) => void) | undefined;
+  onClose: () => void;
+}) {
+  const { stops, reload } = useStops(assetId, stopId);
+  const stop = Array.isArray(stops) && stops.find(({ id }) => id === stopId);
+  if (stop)
+    return (
+      <StopDialog
+        name={name}
+        stop={stop}
+        timeZone={timeZone}
+        onOpenOrder={onOpenOrder}
+        onClose={onClose}
+      />
+    );
+  return (
+    <Modal
+      width={520}
+      title={t("web.work-orders.AssetDowntime.DowntimeDialog.title", { name })}
+      intro=""
+      busy={false}
+      onClose={onClose}
+      onSubmit={(event) => event.preventDefault()}
+      body={
+        stops === "loading" ? (
+          <SkeletonLines label={t("web.stops.loading")} />
+        ) : (
+          <p role="alert">{t("web.stops.failed")}</p>
+        )
+      }
+      note={null}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={onClose}
+          >
+            {t("web.stops.close")}
+          </button>
+          {stops === "loading" ? null : <TryAgain onClick={reload} />}
+        </>
+      }
+    />
+  );
+}

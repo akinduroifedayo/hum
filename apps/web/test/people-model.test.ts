@@ -269,6 +269,15 @@ describe("person page words", () => {
     assert.ok(may.every((label) => permissionMatches("", label)));
   });
 
+  it("counts the permission to record downtime without a work order (#1734)", () => {
+    const label = "Record downtime without a work order";
+    assert.ok(abilities(["Viewer"], null).mayNot.includes(label));
+    assert.ok(abilities(["Viewer"], null, true).may.includes(label));
+    assert.ok(abilities([], "Manager", true).may.includes(label));
+    // A grant left behind does nothing for a Requester.
+    assert.ok(abilities(["Requester"], null, true).mayNot.includes(label));
+  });
+
   it("lists what roles combine to allow, in the role table's words", () => {
     const { may, mayNot } = abilities(["Planner", "Storekeeper"], null);
     assert.ok(may.includes("Add and edit assets and locations"));
@@ -833,6 +842,8 @@ describe("changing roles on the person page (#67)", () => {
       site_id: "m04",
       roles: [],
       from: [],
+      may_record_stops: false,
+      recorded_stops: false,
       adding: true,
     });
     const ended = { ...editable, access: "ended" } as const;

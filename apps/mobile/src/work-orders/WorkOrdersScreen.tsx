@@ -140,6 +140,9 @@ import {
   AssetDowntimePanel,
   type DowntimeActions,
 } from "../assets/DowntimePanel";
+import type { PhoneStop } from "../assets/downtime.ts";
+import { StopsSection } from "../assets/Stops";
+import { stopRights } from "../assets/stops.ts";
 import { timeText } from "../audit/model.ts";
 import {
   ActivityPanel,
@@ -507,6 +510,8 @@ export interface PhoneWorkOrders {
   otherCost: PhoneOtherCost;
   personName: string;
   downtime: DowntimeActions;
+  /** An asset's stops, a running one first (#1734). */
+  stopsOf?: (assetId: string) => readonly PhoneStop[];
   /** The site's shifts, crews and people as last pulled (#157). */
   schedule: PhoneSchedule;
   /** Who is using the phone, and their roles at the site, for WO rule 8's narrowing. */
@@ -4955,28 +4960,17 @@ export function PhoneAssetDowntime({
 }) {
   const asset = data.assets.find((a) => a.id === assetId);
   if (!asset) return null;
-  const stopped = asset.downtime?.restarted_at === null;
-  const linked = stopped
-    ? data.orders.filter((w) => w.id === asset.downtime?.work_order_id)
-    : data.orders.filter(
-        (w) =>
-          asset.state !== "retired" &&
-          w.asset_id === asset.id &&
-          !isLocked(w.status) &&
-          mayRecordDowntimeOn(
-            data.roles,
-            w,
-            data.personId,
-            data.schedule.crews,
-          ),
-      );
+  const { granted, mine } = stopRights(data, asset);
+  const running = data.stopsOf?.(assetId)[0]?.restarted_at === null;
+  // Someone who may record one anywhere here has the button under `Report a problem`.
+  const linked = granted || running ? [] : mine;
   return (
     <View style={[styles.assetWork, styles.inset]}>
-      <PhoneWorkOrderDowntime
+      <StopsSection
         key={assetId}
         data={data}
         asset={asset}
-        order={linked.length === 1 ? linked[0] : undefined}
+        orderId={linked.length === 1 ? linked[0]?.id : undefined}
         onOpenOrder={onOpenOrder}
       />
       {linked.length > 1 ? (

@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 948 user triggers on 174 public tables through migration 0239. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 954 user triggers on 175 public tables through migration 0258. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -22,7 +22,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 ## Updated functions
 
-0169 adds `hum_undone_link` on `agent_proposal`, `approval_rule`, `asset`, `asset_downtime`, `asset_event`, `asset_part`, `comment`, `document`, `equipment_flag`, `location`, `meter`, `part_movement`, `pm`, `pm_ai_draft`, `request`, `work_order` and `work_order_checkpoint`. Each guard checks a new link under lock. Existing links may predate removal. Keep those links and the `undone_at` of assets and locations during replay. After handoff the guards refuse new links to removed or hidden records.
+0169 adds `hum_undone_link` on `agent_proposal`, `approval_rule`, `asset`, `asset_downtime`, `asset_event`, `asset_part`, `comment`, `document`, `equipment_flag`, `location`, `meter`, `part_movement`, `pm`, `pm_ai_draft`, `request`, `work_order` and `work_order_checkpoint`. Each guard checks a new link under lock. Existing links may predate removal. Keep those links and the `undone_at` of assets and locations during replay. After handoff the guards refuse new links to removed or hidden records. 0258 adds the same guard on `stop_observation`.
 
 0171 adds no trigger. It replaces `hum_undone_link` so a location an undone import kept is refused too, and adds `location.undone_at`, `import_batch.sources`, and `kind` and `origins` on `import_batch_row`. Keep all four as stored.
 
@@ -58,7 +58,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `agent_proposal` | Record, `hum_a_agent_proposal_rules`, `hum_agent_proposal_comment` | Key, agent, work-order site, meter and comment must agree. Past choices need no new author or initial state, and keep `confirm_reached_at`. Pending choices reopen for human review with no decision or confirm time. |
 | `approval_rule` | Record, `hum_a_approval_rule_site` | Keep the rule, its position and `site.approval_rules_on`. Recheck location and asset site and the single organisation for all people. The fixed-site update guard has no previous row to compare. |
 | `asset` | Record, `hum_a_asset_rules`, `hum_asset_nameplate_ai`, `hum_asset_tree_check`, `hum_b_asset_main_photo`, `hum_b_asset_place`, `hum_c_asset_code`, `hum_c_asset_criticality` | Check site, location, parent and acyclicity. Keep codes, nameplate results, photos and scores. An asset may since have retired or its fields changed. No new scoring or AI call runs. |
-| `asset_downtime` | Record, `hum_a_asset_downtime_rules` | These facts describe earlier equipment links. Requiring a live original target would lose history. No new downtime is started. |
+| `asset_downtime` | Record, `hum_a_asset_downtime_rules` | These facts describe earlier stops, with or without a work order (0258). A work order that was linked, unlinked or has gone, or an asset since retired, would fail the live checks. No new downtime is started. |
 | `asset_event` | Append, `hum_a_asset_event_site` | These facts describe earlier equipment links. Requiring a live original target would lose history. No new downtime is started. |
 | `asset_part` | Record, `hum_a_asset_part_rules` | The compatibility list is data, not a stock transaction. Present sharing or retirement rules could exclude an old pairing. |
 | `asset_type` | Record, `hum_a_asset_type_rules` | Keep the insert guard for field shapes and default PMs. Archive, starter and field removal rules compare successive edits. No edit takes place. |
@@ -198,6 +198,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `site_priority_setting` | Record | Only the common rules apply. |
 | `site_shift` | Record, `hum_a_site_shift_rules` | Keep the insert guard for weekly days and cycle shape. The site and archive state are replayed without an edit. |
 | `site_webhook_setting` | Record | Keep whether private addresses are allowed. Nothing is sent. |
+| `stop_observation` | Record, `hum_a_stop_observation_rules`, `hum_undone_link` | A second person's account of a stop is fixed evidence. The stop it tells of may have been corrected, and its asset retired, since. |
 | `storeroom` | Record, `hum_a_storeroom_rules` | Keep stored placement and count flags. Reapplying live bin choices could reject a closed storeroom. No stock movement is requested here. |
 | `storeroom_bin` | Record, `hum_a_storeroom_bin_rules` | Keep stored placement and count flags. Reapplying live bin choices could reject a closed storeroom. No stock movement is requested here. |
 | `sync_change` | Append, `hum_sync_change_audit` | Keep original change IDs, results and audit together. Do not apply the change a second time. |

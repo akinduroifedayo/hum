@@ -66,6 +66,7 @@ import {
   type HeldRoles,
   mayDo,
   mayEditAssets,
+  openStopOrder,
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
@@ -145,8 +146,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROW_COLUMNS = `a.id, a.site_id, a.location_id, a.parent_id, a.name, a.code,
   a.state, a.asset_type_id, a.version, a.criticality, a.main_photo,
   (SELECT jsonb_build_object('id', d.id, 'site_id', d.site_id,
-      'asset_id', d.asset_id, 'work_order_id', d.work_order_id,
-      'stopped_at', d.stopped_at, 'restarted_at', d.restarted_at, 'version', d.version)
+      'asset_id', d.asset_id, 'work_order_id', ${openStopOrder("d")},
+      'stopped_at', d.stopped_at, 'restarted_at', d.restarted_at,
+      'planned', d.planned, 'start_uncertain', d.start_uncertain, 'version', d.version)
     FROM asset_downtime d WHERE d.asset_id = a.id AND d.site_id = a.site_id
     ORDER BY (d.restarted_at IS NULL) DESC, d.stopped_at DESC, d.id LIMIT 1) AS downtime`;
 

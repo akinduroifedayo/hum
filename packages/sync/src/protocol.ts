@@ -130,7 +130,7 @@ export type Receipt = (
   | {
       change_id: string;
       outcome: "applied" | "merged" | "conflict";
-      /** The existing asset stop shared by an on-the-spot create or restarted through its provisional ID. */
+      /** The asset stop Hum already held, which took this one: an on-the-spot create, a recorded stop, or a restart sent under the ID of either. */
       downtime_id?: string;
       record_version: number;
       field_versions: Record<string, number>;
