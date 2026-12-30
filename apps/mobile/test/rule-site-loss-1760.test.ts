@@ -231,6 +231,7 @@ function phone(at: typeof A, rolesAt: { a: Role[]; b: Role[] }) {
       Alert: { alert: () => assert.fail("asked something") },
       notOnDevice: {},
       setAuditRecord: nothing,
+      setPeopleBack: nothing,
       setLabelScreen: nothing,
       clearPushTap: () => {
         pressed = null;
@@ -257,7 +258,9 @@ function phone(at: typeof A, rolesAt: { a: Role[]; b: Role[] }) {
     "setCustomIn",
     "setScannedStockActive",
     "setPresses",
-    "setTappedApproval",
+    "openTappedApproval",
+    "setFirstWeekIn",
+    "setReadyWork",
     "setScrollTopAsked",
     "leaveInbox",
   ];
