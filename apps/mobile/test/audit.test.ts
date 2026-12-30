@@ -646,6 +646,23 @@ describe("audit wire shapes", () => {
     );
   });
 
+  it("reads what a rule did, and leaves the rule's link to the web (#1494)", () => {
+    const did: Partial<AuditEntryView> = {
+      action: "Notice raised by rule “Line 3 breakdowns”",
+      source: "Automation rule",
+      actorName: "Line 3 breakdowns",
+      actorRole: null,
+      sourceBy: { name: "Priya Sample", role: "Planner", company: false },
+      fields: [],
+    };
+    const [read] = parseAuditPage(
+      JSON.parse(
+        JSON.stringify(page({ entries: [entry({ ...did, ruleId: "r1" })] })),
+      ),
+    ).entries;
+    assert.deepEqual(read, entry(did));
+  });
+
   it("keeps a clash's two values as a clash, and nothing else as one (#238)", () => {
     const parsed = parseAuditPage(
       JSON.parse(

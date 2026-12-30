@@ -36,6 +36,7 @@ const groupNames: Record<WebhookEventGroupId, () => string> = {
   home_default: () => t("web.webhooks.group.home"),
   agent: () => t("web.webhooks.group.agents"),
   agent_proposal: () => t("web.webhooks.group.agentProposals"),
+  automation_rule: () => t("web.automationRules.title"),
 };
 
 /** Where the list's own words speak to one reader, such as `Assigned to you`. */
@@ -72,16 +73,21 @@ export function webhookEventLabel(kind: NotificationKind): string {
 
 export function webhookEventGroups(): WebhookEventGroup[] {
   const kinds = Object.keys(NOTIFICATION_EVENTS) as NotificationKind[];
-  return (Object.keys(groupNames) as WebhookEventGroupId[]).map((id) => ({
-    id,
-    name: groupNames[id](),
-    events: kinds
-      .filter((kind) => webhookEventGroup(kind) === id && !notOffered.has(kind))
-      .map((kind) => ({
-        kind,
-        label: webhookEventLabel(kind),
-      })),
-  }));
+  const groups = (Object.keys(groupNames) as WebhookEventGroupId[]).map(
+    (id) => ({
+      id,
+      name: groupNames[id](),
+      events: kinds
+        .filter(
+          (kind) => webhookEventGroup(kind) === id && !notOffered.has(kind),
+        )
+        .map((kind) => ({
+          kind,
+          label: webhookEventLabel(kind),
+        })),
+    }),
+  );
+  return groups.filter(({ events }) => events.length > 0);
 }
 
 /** The groups to show for what was typed: a whole one by its name, else its matching events. */

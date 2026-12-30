@@ -56,7 +56,9 @@ const first = {
   siteId: "s1" as string | null,
   enabled: true,
   mayReadPurchases: true,
+  mayPreparePurchases: true,
   maySetUpWebhooks: true,
+  mayBuildRules: true,
   online: true,
   syncedAt: 1 as number | null,
   /** The feed is what the person sees. */
@@ -417,6 +419,7 @@ it("is told of an opening by the shell's own ways to the feed, and by nothing el
 const holding = (...held: Role[]) => ({
   mayReadPurchases: held.some((role) => can(role, "readPurchases")),
   maySetUpWebhooks: held.some((role) => can(role, "setUpWebhooks")),
+  mayBuildRules: held.some((role) => can(role, "buildAutomationRules")),
 });
 const switchedOff = (id: string, over: Partial<NotificationView> = {}) =>
   row(id, {
@@ -521,6 +524,37 @@ it("goes by the role at the open site when the site changes (#1499)", async () =
   assert.deepEqual(p.shown(), ["w3"]);
 });
 
+it("drops a rule's pause with the role that may build rules, and at a site where it isn't held (#1760)", async () => {
+  const what = {
+    kind: "automation_rule_paused" as const,
+    key: "automationRulePaused",
+    params: {},
+  };
+  const p = phone(holding("Planner"));
+  p.hum.rows = [
+    row("p1", {
+      kind: what.kind,
+      record_table: "automation_rule",
+      record_id: "rule-1",
+      code: null,
+      what,
+    }),
+    row("n1"),
+  ];
+  await p.show();
+  assert.deepEqual(p.shown(), ["p1", "n1"]);
+  p.asked();
+  p.drawn();
+  p.hum.down = true;
+  await p.show(holding("Technician"));
+  assert.deepEqual(p.shown(), ["n1"]);
+  assert.ok(!p.drawn().includes("p1"), "not for one draw");
+  assert.deepEqual(p.asked(), [LIST, COUNT], "and it asks Hum again");
+  // A Manager at the other site sees none of the first site's.
+  await p.show({ siteId: "s2", ...holding("Manager") });
+  assert.ok(!p.drawn().includes("p1"));
+});
+
 it("is handed the roles held at the open site by SignedIn (#1499)", () => {
   const signedIn = readFileSync(
     new URL("../src/SignedIn.tsx", import.meta.url),
@@ -529,6 +563,7 @@ it("is handed the roles held at the open site by SignedIn (#1499)", () => {
   for (const [option, action] of [
     ["mayReadPurchases", "readPurchases"],
     ["maySetUpWebhooks", "setUpWebhooks"],
+    ["mayBuildRules", "buildAutomationRules"],
   ])
     assert.ok(
       signedIn.includes(

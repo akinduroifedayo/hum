@@ -1122,13 +1122,15 @@ describe("the first week list Hum keeps (#1493)", () => {
     assert.deepEqual(await service.markCompletionSeen(h.admin, install), saved);
   });
 
-  it("tells nobody: no event, notification or mail for a found step, a skip, a hide or the finish", async () => {
+  it("a found step, skip, hide or finish starts no rule, webhook or notification", async () => {
     await addAsset();
     await write({ done: allDone("data") });
     const told = async () =>
       (
         await h.pool.query(
           `SELECT (SELECT count(*)::int FROM hum_event) AS events,
+             (SELECT count(*)::int FROM automation_rule_run) AS runs,
+             (SELECT count(*)::int FROM webhook_delivery) AS deliveries,
              (SELECT count(*)::int FROM notification) AS notices,
              (SELECT count(*)::int FROM mail_queue) AS mail`,
         )

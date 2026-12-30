@@ -13,6 +13,7 @@ import type { WebhookLogApi, WebhookLogFailure } from "./api.ts";
 import { webhookLogCopy as words } from "./copy.ts";
 import {
   answerText,
+  emptyTriesText,
   eventText,
   happenedText,
   recordOf,
@@ -210,7 +211,7 @@ export function DeliverySheet({
               ))}
             </ol>
           ) : (
-            <p className="whlog-line">{words.noTries()}</p>
+            <p className="whlog-line">{emptyTriesText(load.detail.delivery)}</p>
           )}
         </>
       )}

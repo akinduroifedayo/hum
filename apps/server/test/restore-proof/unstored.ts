@@ -35,11 +35,7 @@ const GROUPS: [column: string, values: string[], why: string][] = [
     ["Viewer"],
     "actingRole (access.ts) takes a role that allows the change, and the role table allows Viewer none an agent may propose; the suite checks every kind",
   ],
-  [
-    "audit_entry.source",
-    ["sensor_feed", "automation_rule"],
-    "no server code writes it",
-  ],
+  ["audit_entry.source", ["sensor_feed"], "no server code writes it"],
   [
     "audit_entry.source_by_role",
     [
@@ -47,12 +43,10 @@ const GROUPS: [column: string, values: string[], why: string][] = [
       "Viewer",
       "Technician",
       "Team lead",
-      "Planner",
       "Storekeeper",
       "Supervisor",
-      "Manager",
     ],
-    "only an import names who is behind a change, and importRecords is an Admin's alone",
+    "only an import and an automation rule name who is behind a change: importRecords is an Admin's alone, and buildAutomationRules a Planner's, a Manager's or an Admin's",
   ],
   [
     "mail_delivery.event",

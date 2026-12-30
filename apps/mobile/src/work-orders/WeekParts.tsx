@@ -478,6 +478,7 @@ export function ProposalRow({
  */
 export function WeekDialog({
   title,
+  titleScrolls = false,
   primary,
   secondary,
   busy,
@@ -486,6 +487,8 @@ export function WeekDialog({
   children,
 }: {
   title: string;
+  /** For a title that holds a name: a long one would leave the rest no room. */
+  titleScrolls?: boolean;
   primary: { label: string; busyLabel: string; onPress: () => void };
   secondary: string;
   busy: boolean;
@@ -502,6 +505,15 @@ export function WeekDialog({
   // The keyboard takes the sheet to the large detent, with the actions
   // pinned above it (DESIGN.md › Unlock with a reason, #175).
   const keyboard = useKeyboardShown();
+  const heading = (
+    <HumText
+      type="title-section"
+      color={colors.textPrimary}
+      accessibilityRole="header"
+    >
+      {title}
+    </HumText>
+  );
   return (
     <Modal
       visible
@@ -525,19 +537,22 @@ export function WeekDialog({
             ],
           ]}
         >
-          <HumText
-            type="title-section"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-          >
-            {title}
-          </HumText>
+          {titleScrolls ? null : heading}
           <ScrollView
             style={keyboard ? styles.cardScrollLarge : styles.cardScroll}
-            contentContainerStyle={styles.cardContent}
+            contentContainerStyle={
+              titleScrolls ? styles.cardTitled : styles.cardContent
+            }
             keyboardShouldPersistTaps="handled"
           >
-            {children}
+            {titleScrolls ? (
+              <>
+                {heading}
+                <View style={styles.cardBody}>{children}</View>
+              </>
+            ) : (
+              children
+            )}
           </ScrollView>
           <View style={styles.cardActions}>
             <PrimaryButton
@@ -728,6 +743,8 @@ const styles = StyleSheet.create({
   cardLarge: { flex: 1, maxHeight: "100%" },
   cardScrollLarge: { flex: 1 },
   cardContent: { gap: spacing.md, paddingBottom: spacing.sm },
+  cardTitled: { gap: spacing.sm, paddingBottom: spacing.sm },
+  cardBody: { gap: spacing.md },
   cardActions: { gap: spacing.unit },
   option: {
     flexDirection: "row",

@@ -1,4 +1,5 @@
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
+import { t } from "@hum/i18n/server";
 import {
   type NumberedBaseline,
   type PlannerWeekLock,
@@ -27,6 +28,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { wordsOfOrders } from "./agent-fields.ts";
+import { KEY_RULE_EVENTS, ruleKeptFromKey } from "./approval-notices.ts";
 
 /**
  * Locked weeks (#175; WO rules 17 and 18). Everyone who reads the site's
@@ -210,10 +212,12 @@ export async function breakInWorkOrderIds(
  * The week, its baselines, its changes and lock events, and a report
  * against each baseline. The reports read every work order that could
  * count: any baseline's, those scheduled in the week, and those moved into
- * a status or started near it.
+ * a status or started near it. A key isn't told which rule made a change
+ * that an approval started, as in the audit trail.
  */
 async function readWeek(
   db: Db,
+  personId: string,
   siteId: string,
   weekStart: string,
 ): Promise<WeekView> {
@@ -247,13 +251,25 @@ async function readWeek(
   const changes = (
     await db.query(
       `SELECT c.*, c.week_start::text AS week_start, c.from_day::text AS from_day,
-              c.to_day::text AS to_day
+              c.to_day::text AS to_day,
+              coalesce((SELECT ${ruleKeptFromKey("$3", "made.source_id", "made", "$4")}
+                        FROM audit_entry made
+                        WHERE made.table_name = 'work_order' AND made.record_id = c.work_order_id
+                          AND made.source = 'automation_rule' AND made.sync_txid = c.sync_txid
+                          AND hum_sync_era(made.sync_seq) = hum_sync_era(c.sync_seq)
+                        LIMIT 1), false) AS rule_kept
        FROM planner_week_change c WHERE c.site_id = $1 AND c.week_start = $2
        ORDER BY c.created_at DESC, c.sync_seq DESC`,
-      [siteId, weekStart],
+      [siteId, weekStart, personId, KEY_RULE_EVENTS],
     )
   ).rows
-    .map(weekScheduleChangeOf)
+    .map((row) =>
+      weekScheduleChangeOf(
+        row.rule_kept
+          ? { ...row, actor_name: t("server.audit.actorName") }
+          : row,
+      ),
+    )
     .filter((c): c is WeekScheduleChange => c !== null);
   const lockEvents = (
     await db.query(
@@ -354,7 +370,7 @@ export function createWeekLockService({
         [siteId, weekStart],
       );
       await fn(tx, plannerWeekLockOf(found.rows[0]));
-      return readWeek(tx.client, siteId, weekStart);
+      return readWeek(tx.client, personId, siteId, weekStart);
     });
   }
 
@@ -362,7 +378,7 @@ export function createWeekLockService({
     async week(personId, siteId, weekStart) {
       if (!(await siteRoles(pool, personId, siteId)))
         return { error: "not_found" };
-      return readWeek(pool, siteId, weekStart);
+      return readWeek(pool, personId, siteId, weekStart);
     },
 
     lockWeek(personId, siteId, weekStart) {

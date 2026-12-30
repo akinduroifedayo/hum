@@ -306,6 +306,23 @@ const hosts: Record<string, Host[]> = {
     recordPage("Record activity in the record page's right column"),
     assetRecordPage("Record activity on the asset's record page"),
   ],
+  "automation-rules/AutomationRulesPage.tsx": [
+    settingsPanel(
+      "Automation rules",
+      "automation-rules/AutomationRulesPage.tsx",
+    ),
+  ],
+  "automation-rules/RuleDid.tsx": [
+    own(
+      "What a rule did",
+      [
+        cssPaint("asset-types.css", ".at-dialog", "bg-sheet"),
+        ["asset-types/TypeDialogs.tsx", /`at-dialog is-/],
+        ["automation-rules/RuleDid.tsx", /<Modal\s+width=\{560\}/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "close-out/CloseOutSettingsPage.tsx": [
     settingsPanel("Close-out settings", "close-out/CloseOutSettingsPage.tsx"),
   ],

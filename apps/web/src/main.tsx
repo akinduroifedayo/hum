@@ -37,6 +37,7 @@ import "./register.css";
 import "./workflows.css";
 import "./settings.css";
 import "./webhooks.css";
+import "./automation-rules.css";
 import "./charts.css";
 import "./asset-record.css";
 import { t } from "@hum/i18n/web";

@@ -124,6 +124,7 @@ function parseRow(v: unknown): WebhookLogRow {
     result: oneOf(webhookResults, row.result),
     skipped: textOrNull(row.skipped),
     attempts: whole(row.attempts),
+    ...(row.possible_dispatch === true && { possible_dispatch: true as const }),
     next_try: textOrNull(row.next_try),
     outcome:
       row.outcome === null || row.outcome === undefined

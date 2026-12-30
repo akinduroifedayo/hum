@@ -1,5 +1,6 @@
 import { perLanguage } from "@hum/i18n";
 import { recordText, t } from "@hum/i18n/session";
+import { type RaisedByRule, raisedByRuleOf } from "./automation-raised.ts";
 import type { ChecklistStepField, ChecklistStepProblem } from "./checklist.ts";
 import {
   type CloseOut,
@@ -1049,6 +1050,8 @@ export interface WorkOrderDetail {
   agent_fields?: WorkOrderAgentField[];
   /** Fields an outside agent wrote under a grant (#573). */
   agent_grant_fields?: WorkOrderGrantField[];
+  /** The automation rule that raised it (#1502). Only the site reader's detail GET includes it. */
+  raised_by_rule?: RaisedByRule;
   /** Set on work an import brought in: the rest of the old record (#1489). */
   imported_history?: ImportedHistory;
 }
@@ -1150,6 +1153,11 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
       ? undefined
       : listOf(body.request_photo_ids, id);
   if (requestPhotos === null) return null;
+  const raisedByRule =
+    body.raised_by_rule === undefined
+      ? undefined
+      : raisedByRuleOf(body.raised_by_rule);
+  if (raisedByRule === null) return null;
   const holds = listOf(body.holds ?? [], workOrderHoldOf);
   const time = listOf(body.time ?? [], workOrderTimeOf);
   const lateTime = listOf(body.late_time ?? [], lateTimeOf);
@@ -1200,6 +1208,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
         events,
         media,
         ...(requestPhotos && { request_photo_ids: requestPhotos }),
+        ...(raisedByRule && { raised_by_rule: raisedByRule }),
         holds,
         time,
         late_time: lateTime,

@@ -9,6 +9,7 @@ import {
 } from "@hum/db";
 import {
   type AssetWorkView,
+  AUTOMATION_ACTOR,
   type BinCountAssignmentCommand,
   type BinCountAssignmentOptions,
   type CloseOut,
@@ -112,6 +113,7 @@ import {
 } from "./agent-fields.ts";
 import { emitStartedFirst } from "./approval-notices.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
+import { raisedByRule } from "./automation-raised.ts";
 import {
   type ChecklistsService,
   createChecklistsService,
@@ -1772,6 +1774,15 @@ export function createWorkOrdersService({
       );
       if (photos.rows.length)
         detail.request_photo_ids = photos.rows.map((photo) => photo.id);
+      if (detail.work_order.created_by === AUTOMATION_ACTOR) {
+        const raised = await raisedByRule(
+          pool,
+          id,
+          personId,
+          mayDo(visible.held, "buildAutomationRules"),
+        );
+        if (raised) detail.raised_by_rule = raised;
+      }
       if (detail.work_order.purchase_services_booked != null)
         detail.service_bookings = await serviceBookingsOf(
           pool,

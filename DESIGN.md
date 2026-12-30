@@ -5867,7 +5867,7 @@ The phone tabs and the `+` button follow *Phone tabs by permission*.
 - **Notification row (web, iOS and Android alike):**
   - kind icon in the `20px` lane: `person` assigned, `at` mention, `comment`, `downtime` on-the-spot Breakdown or Safety, `alert` Priority 1, `today` due or overdue, `hold` and the other status and reason icons, `approval`, `requested` flags, `rule` automation;
   - the record’s ID, in plain mono with no chip;
-  - the title (one line, `…`), what happened (up to 2 lines), and who · when (`Priya Nair, Planner · 09:41`, time in tabular figures);
+  - the title (one line, `…`), what happened (up to 2 lines; on phones, why Hum paused a rule is never cut), and who · when (`Priya Nair, Planner · 09:41`, time in tabular figures);
   - unread: on web, a `7px` **ink** dot in the trailing slot; on phones, the word `Unread` at the start of the who · when line. Never red.
   - Updates to one record within 2 minutes group into one row, `N updates`, which opens in place to list them (Notifications rule 6). Tapping a row opens the record at the thing that changed.
 - **Badges:**
@@ -6102,7 +6102,7 @@ When Hum switches one off, the site’s Admins get it in the inbox, and by email
 - **`Name`**, such as `Line board`. It is what the list, the log and an automation rule call it.
 - **`Address`**, with `https://` as its example.
 - **`Runs as`**: a `Select` of the site’s service accounts, each with its role: `Line Watch · Planner`. The last choice is `A new one for this webhook`, which adds a `Role` select with nothing chosen. A new one takes the webhook’s name and has no key, so nothing can sign in with it. Its role is changed here, and it isn’t listed under `Agents & integrations`. A program’s role is changed on its own page there. Help: `Hum sends only what this role may see. A change to the role applies from the next send.`
-- **`Events`**: tick boxes in groups by record, from the one event list, with a search and a count, `6 chosen`. Ticking a group’s name takes all of it. Where the role can’t see a record, the group says `Technician can’t see these, so nothing is sent for them.` with the real role. Under the list: `Imports and restores send nothing.`
+- **`Events`**: tick boxes in groups by record, from the one event list, with a search and a count, `6 chosen`. The three notices only people get aren’t offered (Event rules 1). Ticking a group’s name takes all of it. Where the role can’t see a record, the group says `Technician can’t see these, so nothing is sent for them.` with the real role. Under the list: `Imports and restores send nothing.`
 
 The foot has `Cancel` and a filled `Save webhook`. A missing part is named under its field: `Give the webhook a name.`, `Add an address.`, `Choose what it runs as.`, `Choose a role.` No events is allowed, and the list says `No events chosen. It sends only when an automation rule calls it.` A new webhook starts on. `Send test event` is outlined above the foot once it is saved, and waits while there are unsaved changes: `Save first, then test.`
 
@@ -6141,7 +6141,7 @@ The foot has `Cancel` and a filled `Save webhook`. A missing part is named under
 `Webhook was switched off` covers every event missed while a webhook is off, after failures or since a restore, and an automation rule’s call to it.
 
 - **One delivery.** A row opens a side sheet: the event, the record as a link, the delivery ID with `Copy`, and each try with its time and answer. An event made with no signal shows both times: `Happened 08:05. Reached Hum 09:20.` What was sent isn’t shown; `Send again` is there for that.
-- **Sending again.** `Send again` in the sheet, or `Send 14 again` for ticked rows, works on any row for 30 days. The row keeps its place and its ID and gains a try: `Sent again by Priya Natarajan, 14:10`. More than one asks first: `Send 14 deliveries again? They may arrive in any order.` While the webhook is paused or switched off, or the workspace is read-only, it waits, with that reason. After a restore the reason is `Switch Line board on with its new signing secret first.` (Webhook rule 9). Rows of a removed webhook say `Line board, removed` and have no `Send again` and no tick box.
+- **Sending again.** `Send again` in the sheet, or `Send 14 again` for ticked rows, works on any row for 30 days. The row keeps its place and its ID and gains a try: `Sent again by Priya Natarajan, 14:10`. More than one asks first: `Send 14 deliveries again? They may arrive in any order.` While the webhook is paused or switched off, or the workspace is read-only, it waits, with that reason. After a restore the reason is `Switch Line board on with its new signing secret first.` (Webhook rule 9). Rows of a removed webhook say `Line board, removed` and have no `Send again` and no tick box. A rule’s call that a restore left unconfirmed reads, in the rule’s run, Activity and the CSV, `Hum couldn’t confirm the call to Line board. Hum won’t retry it automatically.` To someone who isn’t shown the webhook’s name it reads `Hum couldn’t confirm a webhook call. Hum won’t retry it automatically.`
 
 **Removing** asks in red: `Remove Line board?`, `Hum stops sending to it now. Its deliveries stay in the log until they are 30 days old.` If automation rules call it, they are named: `“Line 3 breakdowns” calls it and will send nothing.` The buttons are `Keep it` and `Remove webhook`. Adding, changing, pausing and removing are in the audit trail. Deliveries aren’t.
 
@@ -6189,6 +6189,7 @@ A row has the same parts in the same order as an approval rule’s: number, name
 | Paused by Hum, safety valve | `Paused by Hum at 13:42`, amber: `It ran more than 100 times in an hour.` | `Review and resume`. It opens the rule |
 | Paused by Hum, author gone | `Paused by Hum on 23 Dec`, amber: `Lena Okafor can’t build rules here any more.` | `Review and resume`: `You become its author when it resumes.` |
 | After a restore | `Off since the restore on 24 Dec`, quiet | For an Admin, `Review and switch on`. Others read `An Admin can switch it on.` |
+| Hum can’t read the rule (Ife, #1504) | Keep its number and name. Under the name show the amber warning `Hum can’t read this rule` | Only people who can remove it see `More`, with only `Remove` and the usual confirmation |
 | Its webhook can’t send | Under the sentence, amber: `Line board is paused, so this rule’s call sends nothing.` | The rest of the rule still runs |
 
 A resumed rule starts with the next event. What happened while it was paused isn’t gone through again, and the toast says so: `Line 3 breakdowns is on from now.`
@@ -6219,7 +6220,7 @@ Conditions are work type and sub-type, priority, urgency, asset, asset type, loc
 
 A record that turns out to have no asset raises nothing. Its Activity says `No work order raised: there is no asset on this.`
 
-Nothing else is in the list. What a rule never does isn’t shown greyed out. Above the foot one sentence reads the whole rule back, in the words of the list. The foot has `Cancel` and `Save rule`. A new rule is saved off, and the page then has `Switch on` as its filled button. On a rule that is off since a restore, a Planner or a Manager can edit and save, and reads `An Admin can switch it on.` in that place. Changing a rule that is on keeps it on, and its author stays the same. A missing part is named under its field: `Choose an event.`, `Add at least one action.`, `Give the rule a name.`
+Nothing else is in the list. What a rule never does isn’t shown greyed out. Above the foot one sentence reads the whole rule back, in the words of the list. A rule that tells people and calls a webhook reads `tell Crew B and call Line board` (Ife, 2026-12-29). The foot has `Cancel` and `Save rule`. A new rule is saved off, and the page then has `Switch on` as its filled button. On a rule that is off since a restore, a Planner or a Manager can edit and save, and reads `An Admin can switch it on.` in that place. Changing a rule that is on keeps it on, and its author stays the same. A missing part is named under its field: `Choose an event.`, `Add at least one action.`, `Give the rule a name.`
 
 **The preview** is the *Result panel*, titled `The last 30 days`. It updates when a field is left.
 
@@ -6230,17 +6231,24 @@ Nothing else is in the list. What a rule never does isn’t shown greyed out. Ab
 - It counts what would have been raised, suggested or called, and does none of it: `Would have called Line board 6 times. Nothing was sent.`
 - If it can’t be worked out it says so, with `Try again`, and `Switch on` waits for it. `Save rule` doesn’t.
 
-**On the record.** What a rule did is an entry in Activity in the form *Integrations and four more writes (#1462)* gives an automatic source, with the words `Crew B assigned by rule “Line 3 breakdowns”`. Everyone who can open the record sees it. The rule’s name is a link for people who may build rules. A field a rule filled looks like any other field, anyone who may change it can, and the rule doesn’t put it back.
+**On the record.** What a rule did is an entry in Activity in the form *Integrations and four more writes (#1462)* gives an automatic source, with the words `Crew B assigned by rule “Line 3 breakdowns”`. Everyone who can open the record sees it. The rule’s name is a link for people who may build rules, and opens the rule. Browser Back returns to that name in Activity (*Going back*, #768). A field a rule filled looks like any other field, anyone who may change it can, and the rule doesn’t put it back.
 
 - **Work it raised** says so where a request’s origin would stand: `Raised by rule “Hot bearing on Line 3”, by Priya Nair`. Under it is the reading that started it: `Bearing temperature 94 °C, limit 90 °C, today 08:05`. It is To plan like any other.
 - **Matched again.** While that work order is open, further matches raise nothing. They are a line under that one: `Matched again at 97 °C, today 11:20`, the newest first. After three, `Show all 9`. The count and the newest line are read out together.
 - **A suggested purchase request** carries the rule’s name where its reason stands, and waits for its approver as usual.
 - **A webhook that couldn’t be called:** `Line board wasn’t called: it is paused.`
+- **A webhook call still unconfirmed when automatic retries stopped.** The rule’s run, Activity, audit trail and CSV say `Hum couldn’t confirm the call to Line board before automatic retries stopped.` People who can’t see the name read `Hum couldn’t confirm a webhook call before automatic retries stopped.` A late answer appears in the webhook delivery log. The rule’s history keeps what Hum knew when retries stopped.
 
-**Describing a rule.** `Describe a rule` opens the same page with one box on top: `Say what should happen, in your own words.` and `Draft it`. The draft fills the three groups. Every filled field has the *AI field* look, the preview runs at once, and nothing is saved. The foot then has `Confirm draft`, filled, and `Reject`. Changing a field first is the edit. A confirmed draft is saved off, like any new rule. `Reject` empties the fields and keeps the words in the box, so they can be changed and drafted again. The audit trail records it as accepted, edited or rejected. Once saved, the rule runs without AI, and nothing on it is marked AI.
+**Describing a rule.** `Describe a rule` opens the same page with one box on top: `Say what should happen, in your own words.` and `Draft it`. The draft fills the three groups. Every filled field has the *AI field* look, the preview runs at once, and nothing is saved. The foot then has `Confirm draft`, filled, and `Reject`. Changing a field first is the edit. A confirmed draft is saved off, like any new rule. The audit trail records it as accepted, edited or rejected. Once saved, the rule runs without AI, and nothing on it is marked AI.
 
 - What a rule can’t do is refused in a sentence, and the box keeps the words: `A rule can’t close work orders. It can tell someone, fill in blanks or raise a work order.`
-- What the draft couldn’t settle is left empty, with `Choose a crew.` under the field.
+- One draft at a time. `Draft it` waits until the one on screen is confirmed or rejected, and says so: `Confirm or reject this draft before you draft again.` This holds too for a draft Hum no longer knows, which can only be rejected. Drafting asks before it replaces fields the person filled in.
+- `Reject` needs a connection. It then empties the fields and keeps the words in the box, so they can be changed and drafted again. When it can’t be sent or recorded, the draft, every edit, the words, the preview and the AI marks stay, the foot says why, and `Reject` works again. When Hum answers that nothing is left to reject, the draft ends the same way. If the list can’t be read to see whether a rule was made, everything stays.
+- If the person submitted `Reject`, the outcome is unknown and the draft stays open for retry, the foot reads `Hum couldn’t confirm whether the draft was rejected. Press Reject again.` This covers a lost answer, a network timeout, an unreadable or mismatched success reply, or a server failure that leaves the outcome uncertain. Offline, `Reject` stays disabled. Keep the existing messages for a known rejection, an explicit refusal, expiry, an earlier decision, a failed list read or lost access. Drafting, preview and confirmation failures keep theirs too.
+- Leaving asks first, as with any unsaved change, and records no rejection.
+- What the draft couldn’t settle is left empty, with `Choose a crew.` under the field in the field’s own hint. Never red or amber, and no alert icon: a missing choice is not a problem. Amber stays for a condition that doesn’t fit the event and for something that is gone.
+- While a choice is missing the preview reads `Waiting for you` and names it: `Choose a crew.` `Confirm draft` waits, keeps its place in the tab order, and is described by the same reason in the foot. Once the last choice is made the preview runs by itself, and `Confirm draft` is ready with its answer.
+- The preview of a draft never shows an old answer. While words are typed, while it is worked out, with no connection after a change, or once the answer is an hour old, the reason or `Working it out…` stands in its place. Only a real failure reads `Couldn’t work this out`, with `Try again`.
 - `Call a webhook` is never drafted. The line says `Add the webhook yourself, under Then.`
 - The AI provider down: `Hum couldn’t draft this. Build it below, or try again.` The page works by hand.
 - `Rule drafts` is its own switch in *AI settings*. It names what is sent: the words typed, and the names of this site’s work types, crews, places, assets and meters.
@@ -6248,7 +6256,7 @@ Nothing else is in the list. What a rule never does isn’t shown greyed out. Ab
 
 **Removing** asks first: `Remove “Line 3 breakdowns”?`, `It stops now. What it already did stays on the records.` The buttons are `Keep it` and a red `Remove rule`. Building, changing, ordering, pausing, resuming and removing are in the audit trail.
 
-**Told.** When a rule passes 100 runs in an hour, its author and the site’s Admins get `Hum paused “Hot bearing on Line 3”. It ran more than 100 times in an hour.` When its author can no longer build rules here, the Admins get `Hum paused “Line 3 breakdowns”. Lena Okafor can’t build rules here any more.` Both open the rule.
+**Told.** When a rule passes 100 runs in an hour, its author and the site’s Admins get `Hum paused “Hot bearing on Line 3”. It ran more than 100 times in an hour.` When its author can no longer build rules here, the Admins get `Hum paused “Line 3 breakdowns”. Lena Okafor can’t build rules here any more.` Both open the rule, on web and phones. On a phone, Back then returns to `Inbox`. A phone stays on `Inbox` when the person has lost the rule’s site, and losing it while the rule is open closes the rule to `Inbox`. A rule that was removed, or that Hum can’t read, opens the list with a line on top that says so.
 
 | State | What shows |
 |---|---|
@@ -6259,7 +6267,7 @@ Nothing else is in the list. What a rule never does isn’t shown greyed out. Ab
 | Someone else changed the rule | `Priya Natarajan changed this rule at 09:20.` with `Show their version`. Nothing is overwritten |
 | Something it names is gone | In amber on the row and the field: `Crew B was archived. Choose another crew.` That action does nothing until then |
 | No connection | The rules can be read. `No connection. Changing automation rules needs a connection; the web keeps nothing on this computer.` |
-| No permission | `Automation rules` is absent from Settings. A page that is open turns to plain values |
+| No permission | `Automation rules` is absent from Settings. A page that is open turns to plain values. If the person can still read the page and unsaved words remain, show “Your changes weren’t saved. You can still copy them from here.” A change of order alone shows no note. If access to the site ends, show neither the page nor its words. (Ife, 2026-12-26) |
 | Long words | Names and sentences wrap, on the list and in the read-back |
 
 | Width | Automation rules |
@@ -6271,7 +6279,7 @@ Nothing else is in the list. What a rule never does isn’t shown greyed out. Ab
 **Phones.** Planners, Managers and Admins get `Automation rules` in the `Manage` group. They can look, pause and resume. Building stays on a computer, and the list’s last line says so: `Build and change rules on a computer.`
 
 - **The list** is one grouped card in the order rules run. A row has the name, then its state in words, the same as on the web. The amber ones wrap to show the whole reason. With none: `No automation rules at this site.`
-- **A rule** opens on its own page: the state, the sentence, then `Author`, `Last ran` and `Ran this week` as fact rows. The bottom bar has one button, `Pause` or `Resume`. `Pause` acts at once with a toast. `Resume` asks when Hum paused it, and says why it did. If its author has gone, it adds `You become its author when it resumes.`
+- **A rule** opens on its own page: the state, the sentence, then `Author`, `Last ran` and `Ran this week` as fact rows. The sentence names the webhooks it calls: `call Line board` (Ife, 2026-12-29). The bottom bar has one button, `Pause` or `Resume`. `Pause` acts at once with a toast. `Resume` asks when Hum paused it, and says why it did. If its author has gone, it adds `You become its author when it resumes.`
 - **A rule that is off**, new or after a restore, has no button: `Switch it on from a computer, where you can see what it would have done.` After a restore, a Planner or a Manager reads `An Admin can switch it on, from a computer.`
 - **Loading** shows still skeleton rows. A list that fails says `Couldn’t load the automation rules` with `Try again`. If `Pause` or `Resume` fails, the state stays as it was and the toast says `Not paused. Try again.` or `Not resumed. Try again.`
 - **No signal:** the list says `As it was at 07:50`. `Pause` and `Resume` can’t be pressed, and the line above them says `Needs a connection.` Nothing is kept to send later, because a rule that looks paused must be paused.
