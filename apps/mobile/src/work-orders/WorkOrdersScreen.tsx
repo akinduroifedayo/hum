@@ -101,6 +101,7 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -189,7 +190,7 @@ import {
   wholeWordScale,
 } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
-import { pinnedBar } from "../shell/pinned-bar-surface.ts";
+import { pinnedBar, pinnedBarClearance } from "../shell/pinned-bar-surface.ts";
 import { ChosenMark } from "../shell/SiteSheet";
 import { SheetCard, SheetScrim, useSheetMotion } from "../shell/sheet-motion";
 import {
@@ -739,6 +740,7 @@ export function WorkOrderScreens({
   open,
   ask,
   over,
+  message,
   pmVersion,
   renderPurchase,
   onOpen,
@@ -756,13 +758,16 @@ export function WorkOrderScreens({
   ask: AskParts | null;
   /** The shell's window over the order page, which draws it for the same reason. */
   over: ReactNode;
+  /** The shell's message, which would be drawn behind the order page's window. */
+  message: ReactNode;
   pmVersion: PmVersionPage | null;
   renderPurchase?:
     | ((shortage: ShortagePurchase, close: () => void) => ReactNode)
     | undefined;
   onOpen: (open: WorkOrderOpen | null) => void;
   onClose: () => void;
-  onMessage: (text: string) => void;
+  /** Null takes down the one that is up. */
+  onMessage: (text: string | null) => void;
   onSettle: (itemId: string) => void;
 }) {
   const read = useCloseOutRead(
@@ -831,6 +836,7 @@ export function WorkOrderScreens({
       order={order}
       ask={ask}
       over={over}
+      message={message}
       review={review}
       offset={open.offset}
       fromToday={open.fromToday}
@@ -936,6 +942,7 @@ function WorkOrderPage({
   order,
   ask,
   over: purchaseWindow,
+  message: shellMessage,
   fromToday,
   fromInbox,
   fromPm,
@@ -959,6 +966,7 @@ function WorkOrderPage({
   offset?: number;
   ask: AskParts | null;
   over: ReactNode;
+  message: ReactNode;
   fromToday?: true;
   fromInbox?: true;
   fromPm?: string;
@@ -974,7 +982,8 @@ function WorkOrderPage({
   layered: boolean;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
-  onMessage: (text: string) => void;
+  /** Null takes down the one that is up. */
+  onMessage: (text: string | null) => void;
   onSettle: (itemId: string) => void;
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
@@ -1084,7 +1093,11 @@ function WorkOrderPage({
       });
   };
   const [changed, setChanged] = useState(false);
-  /** A stand-in's reason, while a new proposal has them back on the page. */
+  /**
+   * A stand-in's typed reason. It is about the technician, not the proposal,
+   * so it lasts through every review of this job until they discard it,
+   * confirm, or start one for someone else.
+   */
   const [keptReason, setKeptReason] = useState<
     (TypedReason & { for: string }) | null
   >(null);
@@ -1096,7 +1109,7 @@ function WorkOrderPage({
       setStep({ kind: "checkpoints" });
     else if (step.kind === "activity" && step.from) setStep(step.from);
     else {
-      setKeptReason(null);
+      if (step.kind === "confirmFor") setKeptReason(null);
       setStep({ kind: "page" });
     }
   };
@@ -1122,6 +1135,7 @@ function WorkOrderPage({
         open={{ kind: "page", id, returnLabel: t("mobile.similar.title") }}
         ask={null}
         over={purchaseWindow}
+        message={shellMessage}
         pmVersion={pmVersion}
         renderPurchase={renderPurchase}
         onOpen={(next) => {
@@ -1141,7 +1155,9 @@ function WorkOrderPage({
       />
     ),
   });
+  // An earlier record open over this one draws them instead.
   const over = similar.recordOpen ? null : purchaseWindow;
+  const message = similar.recordOpen ? null : shellMessage;
   const readingOrder = step.kind === "page" && !similar.open && !over;
   useEffect(() => {
     if (!readingOrder) view.current.interaction++;
@@ -1407,6 +1423,7 @@ function WorkOrderPage({
     closing?.view.mode.kind === "edit" &&
     (aiActive || closeBlocked);
   const draftDecision = draftDecisionOf({
+    status: order.status,
     speaker: draftSource.speaker,
     viewer: { id: data.personId, roles: data.roles },
     canEdit: closing?.view.mode.kind === "edit",
@@ -1415,10 +1432,14 @@ function WorkOrderPage({
     crews: data.schedule.crews,
     timePersonIds: sheet.people.map((person) => person.person_id),
   });
+  const askReason = (next: Extract<Step, { kind: "confirmFor" }>) => {
+    if (keptReason?.for !== next.who.id) setKeptReason(null);
+    setStep(next);
+  };
   const openDraftStandIn =
     draftDecision.kind === "standIn" && aiDraft
       ? (edits: DraftEdits, reviewed: CloseOut | null) =>
-          setStep({
+          askReason({
             kind: "confirmFor",
             reviewed,
             who: draftDecision.who,
@@ -2156,7 +2177,7 @@ function WorkOrderPage({
           onConfirmFor={(who) => {
             if (!read.stands("closeOut")) readAgain();
             else
-              setStep({ kind: "confirmFor", who, reviewed: read.reviewed() });
+              askReason({ kind: "confirmFor", who, reviewed: read.reviewed() });
           }}
         />
       ) : null}
@@ -2191,7 +2212,11 @@ function WorkOrderPage({
         <PrimaryButton
           label={closeOutCopy.ai.review}
           tone="secondary"
-          onPress={() => setStep({ kind: "closeOut" })}
+          onPress={() => {
+            // What the last message asked for.
+            onMessage(null);
+            setStep({ kind: "closeOut" });
+          }}
         />
       ) : null}
       {reviewToRead ? (
@@ -2200,6 +2225,7 @@ function WorkOrderPage({
           tone="secondary"
           onPress={() => {
             openReview();
+            onMessage(null);
             setStep({ kind: "closeOutReview" });
           }}
         />
@@ -2657,6 +2683,16 @@ function WorkOrderPage({
     layered,
     ios,
   );
+  const bottomInset = useBottomInset();
+  const [barHeight, setBarHeight] = useState(0);
+  const { check } = sight;
+  const barLaidOut = useCallback(
+    (height: number) => {
+      setBarHeight(height);
+      check();
+    },
+    [check],
+  );
   const rejection = rejected ? (
     <Panel key={rejected.id} style={{ padding: spacing.lg, gap: spacing.sm }}>
       <HumText
@@ -2919,6 +2955,9 @@ function WorkOrderPage({
       ((step.kind !== "checkpoint" && step.kind !== "skipCheckpoint") ||
         !!openCheckpoint));
 
+  // A sheet over the page says its own; the route's screens use the page's.
+  const routeStep = step.kind === "checkpoints" || openCheckpoint !== undefined;
+
   return (
     <RecordWindow
       onShow={sight.show}
@@ -2967,7 +3006,7 @@ function WorkOrderPage({
           />
         )}
         {ask?.strip}
-        <PinnedBarScope bar={bar} onBarHeight={sight.check}>
+        <PinnedBarScope bar={bar} onBarHeight={barLaidOut}>
           {(clearance) => {
             view.current.clear = clearance ?? 0;
             sight.view.current.clearance = !bar
@@ -3241,12 +3280,13 @@ function WorkOrderPage({
           onSubmit={(reason, note) => {
             const input = { for: step.who.id, reason, note };
             const { draft } = step;
-            if (standIn?.id !== step.who.id) {
+            const cant = () => {
               // The page still has what they typed, if this passes.
               setKeptReason({ reason, note: note ?? "", for: step.who.id });
               cantStandIn(step.who);
-              return { ok: false, problem: "nothing_to_confirm" };
-            }
+              return { ok: false as const, problem: "cant_confirm" as const };
+            };
+            if (standIn?.id !== step.who.id) return cant();
             // A draft landed behind an ordinary reason: theirs to read first.
             if (!draft && draftReady)
               return { ok: false, problem: "draft_changed" };
@@ -3274,6 +3314,7 @@ function WorkOrderPage({
               : read.write(() =>
                   closeOutData.confirmFor(order.id, input, step.reviewed),
                 );
+            if (!result.ok && result.problem === "cant_confirm") return cant();
             if (result.ok) {
               setKeptReason(null);
               setStep({ kind: "page" });
@@ -3436,6 +3477,21 @@ function WorkOrderPage({
             back: { label: order.code ?? pmCopy.openWorkOrder, onPress: back },
           })
         : null}
+      {message && (!covered || routeStep) ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.message,
+            {
+              bottom: barHeight
+                ? pinnedBarClearance(barHeight)
+                : bottomInset + spacing.lg,
+            },
+          ]}
+        >
+          {message}
+        </View>
+      ) : null}
       {over}
       {ask?.panel}
     </RecordWindow>
@@ -5845,6 +5901,8 @@ const styles = StyleSheet.create({
   inset: { marginHorizontal: screenMargin },
   linkRow: { paddingHorizontal: spacing.md, paddingVertical: spacing.unit },
   clipDetail: { overflow: "hidden" },
+  // Where the shell puts it, over whatever this window shows.
+  message: { position: "absolute", left: screenMargin, right: screenMargin },
   footer: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   footerStacked: { flexDirection: "column", alignItems: "stretch" },
   sheetRoom: { flex: 1, justifyContent: "flex-end" },

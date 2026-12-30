@@ -8,6 +8,7 @@ import { openForm } from "./form-exits-1363.ts";
 import { heard } from "./phone-requests-1358-draw.ts";
 import { answer, asked } from "./phone-settings-1361-draw.ts";
 import { h } from "./render-bar.ts";
+import { shellCase, shellNames } from "./shell-over-job-1725.ts";
 
 // The shipped work order page and Close out over one phone's own store, as
 // SignedIn hands them to it (#1725). A sync redraws it only when told to, so
@@ -30,6 +31,8 @@ export async function jobOn(
     speaker?: string;
     /** What they may do here; everything unless told. */
     may?: (action: string) => boolean;
+    /** The shipped shell opens the job, as from Work, and shows its messages. */
+    shell?: true;
   },
   platform: NativePlatform = "ios",
 ) {
@@ -124,11 +127,14 @@ export async function jobOn(
       left += 1;
     }),
     open: { kind: "page", id: onScreen },
-    onMessage: (text: string) => told.push(text),
+    onMessage: (text: string | null) => {
+      if (text !== null) told.push(text);
+    },
     data: {
       ...jobs,
       orders: work().orders,
       holds: work().holds,
+      removed: () => false,
       personId: who.person.id,
       personName: who.person.name,
       roles: who.roles,
@@ -142,7 +148,7 @@ export async function jobOn(
       closeOut,
     },
   });
-  const form = {
+  const record = {
     ...drawn,
     name: "WorkOrderScreens",
     change: async () => {},
@@ -157,6 +163,20 @@ export async function jobOn(
       ],
     },
   };
+  const form = who.shell
+    ? {
+        ...drawn,
+        ...shellCase({
+          site: who.site,
+          person: who.person,
+          roles: who.roles,
+          job: id,
+          workOrders: () => props().data,
+        }),
+        start: async () => {},
+        names: { ...record.names, ...shellNames(id) },
+      }
+    : record;
   let { screen, exits } = await openForm(form, { platform });
   const says = () => heard(screen.drawn());
   const find = (words: string) => {
@@ -166,10 +186,12 @@ export async function jobOn(
   };
   return {
     says,
+    drawn: () => screen.drawn(),
     /** Presses what is on screen, before the page hears of any sync. */
     press: (words: string) => screen.tap(find(words)),
     /** The page draws what the phone holds now. */
-    refresh: () => screen.with(props()),
+    refresh: () =>
+      screen.with(who.shell ? { workOrders: props().data } : props()),
     type: (label: string, text: string) => screen.type(label, text),
     /** Presses the last one drawn, as when Close out covers the page. */
     pressOnTop: (words: string) => screen.last(find(words)),

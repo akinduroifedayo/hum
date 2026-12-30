@@ -12,6 +12,7 @@ import {
   draftProvenance,
   durationText,
   firstNameOf,
+  isLocked,
   type ProposalField,
   proposalFieldLabels,
   proposalFields,
@@ -22,6 +23,7 @@ import {
   siteStepTime,
   type WorkOrderEvent,
   type WorkOrderPlan,
+  type WorkOrderStatus,
 } from "@hum/session";
 import type { MediaItem } from "@hum/sync/device";
 import type { KeyboardEvent, KeyboardMetrics } from "react-native";
@@ -66,8 +68,13 @@ export function closeOutSourceOf(
   };
 }
 
-/** A supervisor may Complete the work without replacing its speaker’s confirmation. */
+/**
+ * Who may decide Hum's draft as the job is now; nobody once it is Closed or
+ * Cancelled. A supervisor may Complete the work without replacing its
+ * speaker’s confirmation.
+ */
 export function draftDecisionOf(input: {
+  status: WorkOrderStatus;
   speaker: string | null;
   viewer: { id: string; roles: readonly Role[] };
   canEdit: boolean;
@@ -78,6 +85,7 @@ export function draftDecisionOf(input: {
 }) {
   const { speaker, viewer, canEdit, plan, people, crews, timePersonIds } =
     input;
+  if (isLocked(input.status)) return { kind: "read" as const };
   if (speaker === viewer.id && canEdit) return { kind: "own" as const };
   if (
     !speaker ||

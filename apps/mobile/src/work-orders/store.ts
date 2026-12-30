@@ -1417,6 +1417,41 @@ const valuesOf = (c: CloseOut): CloseOutValues => ({
 /** Hum's close-out changed under the person: nothing was written, and they read it again. */
 type CloseOutChanged = { ok: false; problem: "closeout_changed" };
 
+/** The job takes no confirm now, or none for that person: nothing was written. */
+type CantConfirm = { ok: false; problem: "cant_confirm" };
+const CANT_CONFIRM: CantConfirm = { ok: false, problem: "cant_confirm" };
+
+/**
+ * Whether the job takes a confirm as the phone holds it at this moment, asked
+ * wherever one is queued: a screen's own copy can be older than the last pull
+ * (#1725). Hum refuses one on a Closed or Cancelled job, and one made for
+ * somebody who isn't on it (`onTheWork` on the server).
+ */
+function takesConfirm(
+  store: DeviceStore,
+  workOrderId: string,
+  confirmFor?: string,
+): boolean {
+  const siteId = store.record(TABLE, workOrderId)?.site_id;
+  if (siteId === undefined) return false;
+  const actor = { id: "", name: "", role: null };
+  const { orders } = workOrdersOf(store, siteId, actor, []);
+  const order = orders.find(({ id }) => id === workOrderId);
+  if (!order || isLocked(order.status)) return false;
+  if (confirmFor === undefined) return true;
+  return (
+    order.lead_id === confirmFor ||
+    order.assignee_ids.includes(confirmFor) ||
+    crewsOf(store, siteId).some(
+      ({ id, member_ids }) =>
+        id === order.crew_id && member_ids.includes(confirmFor),
+    ) ||
+    timeSheetOf(store, workOrderId, [], new Date().toISOString()).people.some(
+      ({ person_id }) => person_id === confirmFor,
+    )
+  );
+}
+
 /**
  * Whether the close-out still says what this person had on screen
  * (`reviewed`, null for none). A sync can land between reading it and
@@ -1438,6 +1473,7 @@ export type ConfirmResult =
   | { ok: true; change_id: string }
   | { ok: false; problem: "nothing_to_confirm" }
   | CloseOutChanged
+  | CantConfirm
   | { ok: false; field: "note"; problem: ReasonProblem };
 
 function queueConfirm(
@@ -1445,7 +1481,9 @@ function queueConfirm(
   workOrderId: string,
   extra: Record<string, Json>,
   reviewed: CloseOut | null,
+  confirmFor?: string,
 ): ConfirmResult {
+  if (!takesConfirm(store, workOrderId, confirmFor)) return CANT_CONFIRM;
   if (!closeOutUnchanged(store, workOrderId, reviewed))
     return { ok: false, problem: "closeout_changed" };
   const shown = closeOutShown(store, workOrderId);
@@ -1469,13 +1507,17 @@ export function confirmCloseOut(
   return queueConfirm(store, workOrderId, { kind: "confirm" }, reviewed);
 }
 
-/** Queues confirming in place of a technician who can't (Q8). */
+/**
+ * Queues confirming in place of a technician who can't (Q8). Once they
+ * confirmed it themselves there is nothing to confirm for them, and a draft
+ * Hum holds for it is confirmed with it, never past it.
+ */
 export function confirmCloseOutFor(
   store: DeviceStore,
   workOrderId: string,
   input: { for: string; reason: ConfirmReason; note: string | null },
   reviewed: CloseOut | null,
-): ConfirmResult {
+): ConfirmResult | { ok: false; problem: "draft_changed" } {
   const problem = confirmProblem({
     kind: "confirm_for",
     seen: {
@@ -1488,12 +1530,16 @@ export function confirmCloseOutFor(
     ...input,
   });
   if (problem) return { ok: false, field: "note", problem };
+  if (closeOutShown(store, workOrderId)?.confirmed_at) return CANT_CONFIRM;
+  if (closeOutDraftShown(store, workOrderId)?.state === "ready")
+    return { ok: false, problem: "draft_changed" };
   const note = input.note?.trim() ? input.note.trim() : null;
   return queueConfirm(
     store,
     workOrderId,
     { kind: "confirm_for", for: input.for, reason: input.reason, note },
     reviewed,
+    input.for,
   );
 }
 
@@ -1510,6 +1556,7 @@ export type DraftCommandResult =
   | { ok: true; change_id: string }
   | { ok: false; problem: "no_draft" | "not_ready" | "draft_changed" }
   | CloseOutChanged
+  | CantConfirm
   | ({ ok: false } & DraftConfirmProblem)
   | { ok: false; field: "note"; problem: ReasonProblem };
 
@@ -1528,6 +1575,7 @@ export function confirmCloseOutDraft(
   expected?: DraftIdentity,
   reviewed?: CloseOut | null,
 ): DraftCommandResult {
+  if (!takesConfirm(store, order.id, standIn?.for)) return CANT_CONFIRM;
   const draft = closeOutDraftShown(store, order.id);
   if (expected && !sameDraft(draft, expected))
     return { ok: false, problem: "draft_changed" };
@@ -1596,6 +1644,7 @@ export function dismissCloseOutDraft(
   workOrderId: string,
   expected?: DraftIdentity,
 ): DraftCommandResult {
+  if (!takesConfirm(store, workOrderId)) return CANT_CONFIRM;
   const draft = closeOutDraftShown(store, workOrderId);
   if (expected && !sameDraft(draft, expected))
     return { ok: false, problem: "draft_changed" };
@@ -1786,6 +1835,7 @@ export type CompleteResult =
   | { ok: false; closeout: CloseOutState }
   | { ok: false; problem: "nothing_to_confirm" }
   | CloseOutChanged
+  | CantConfirm
   /** The job's status changed since, so nothing was moved. */
   | { ok: false; moved: true };
 
@@ -1805,6 +1855,7 @@ export function completeWithCloseOut(
   now: string,
   known?: ComponentsKnown,
 ): CompleteResult | CloseOutResult {
+  if (!takesConfirm(store, order.id)) return CANT_CONFIRM;
   if (!closeOutUnchanged(store, order.id, reviewed))
     return { ok: false, problem: "closeout_changed" };
   if (
@@ -1857,6 +1908,7 @@ export function confirmWithCloseOut(
   | { ok: true }
   | { ok: false; closeout: CloseOutState }
   | Exclude<CloseOutResult | ConfirmResult, { ok: true }> {
+  if (!takesConfirm(store, order.id)) return CANT_CONFIRM;
   if (!closeOutUnchanged(store, order.id, reviewed))
     return { ok: false, problem: "closeout_changed" };
   if (Object.keys(changes).length > 0) {

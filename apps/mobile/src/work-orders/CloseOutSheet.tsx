@@ -201,7 +201,7 @@ export interface PhoneCloseOut {
     workOrderId: string,
     input: { for: string; reason: ConfirmReason; note: string | null },
     reviewed: CloseOut | null,
-  ) => ConfirmResult;
+  ) => ConfirmResult | { ok: false; problem: "draft_changed" };
 }
 
 /** The shared close-out view (web and phone read it the same way) for this work order. */
@@ -549,7 +549,12 @@ export function CloseOutSheet({
         field: result.field,
         text: problemText(result.field, result.problem as CloseOutProblem),
       });
-    else setError(words.completeFailed);
+    else
+      setError(
+        "problem" in result && result.problem === "cant_confirm"
+          ? words.cantDecide
+          : words.completeFailed,
+      );
     return false;
   };
   // #824 G3: what locks the slide, in the words of the summary `attempt`
@@ -670,6 +675,8 @@ export function CloseOutSheet({
                           result.problem as CloseOutProblem,
                         ),
                       });
+                    else if (result.problem === "cant_confirm")
+                      setError(words.cantDecide);
                     else readAgain();
                   }}
                 />
@@ -2471,7 +2478,9 @@ export function CloseOutAiProposal({
           isValueField(result.field) &&
           result.field !== "note"
           ? problemText(result.field, result.problem as CloseOutProblem)
-          : ai.refusalChanged,
+          : result.problem === "cant_confirm"
+            ? words.cantDecide
+            : ai.refusalChanged,
       );
   };
   const retry = async () => {

@@ -3522,12 +3522,14 @@ function Frame({
   // same layout, leaving the shell timer and announcement in one place.
   const inApproval =
     later?.approval && approvalPage && inboxId !== null && !rootCovered;
-  const laterCard = later ? (
+  const message = later ? (
     <MessageCard
       message={{ kind: "later", ...later, body: laterBody }}
       onAction={later.action?.onPress ?? (() => setLater(null))}
     />
   ) : null;
+  // The order page is a window over all of this: it draws the message itself.
+  const laterCard = openOrderId === null ? message : null;
   const inboxTab = (
     <InboxTab
       inbox={inbox.data}
@@ -4584,6 +4586,7 @@ function Frame({
             approvalPage ? inboxId : null,
           )}
           over={purchaseWindow}
+          message={openOrderId === null ? null : message}
           review={
             inboxShown && inbox.approvals && workOrderOpen.kind === "page"
               ? reviewFromOrder(
@@ -4632,7 +4635,7 @@ function Frame({
             setWorkOrderOpen(null);
             feedOpened();
           }}
-          onMessage={(text) => setLater({ text })}
+          onMessage={(text) => setLater(text === null ? null : { text })}
           onSettle={(itemId) =>
             leaveInbox(() => {
               setWorkOrderOpen(null);

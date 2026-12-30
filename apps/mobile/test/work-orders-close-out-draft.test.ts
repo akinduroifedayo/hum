@@ -20,6 +20,7 @@ import {
   workOrdersOf,
 } from "../src/work-orders/store.ts";
 import { jobOn } from "./close-out-race-1725.ts";
+import { hiddenBecause, messageCards } from "./shell-over-job-1725.ts";
 
 // Close-out from a photo and a spoken note on the phone (#165; WO rules 10,
 // 11). Offline with AI on, Dana records the note and marks Complete with
@@ -112,7 +113,11 @@ const draft = (state: string, version = 2): SyncedRow =>
   );
 
 /** A phone that pulled the work order; `drafting` is what that pull said about the site (undefined: an older Hum said nothing). */
-function phone(drafting: string[] | undefined, extra: SyncedRow[] = []) {
+function phone(
+  drafting: string[] | undefined,
+  extra: SyncedRow[] = [],
+  timed = true,
+) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-draft-"));
   dirs.push(dir);
   const store = DeviceStore.open(nodeSqliteDriver(path.join(dir, "p.sqlite")));
@@ -123,11 +128,12 @@ function phone(drafting: string[] | undefined, extra: SyncedRow[] = []) {
     ],
     ...(drafting ? { close_out_drafting: drafting } : {}),
   });
-  logTime(store, WO, DANA, {
-    kind: "manual",
-    started_at: at("08:00"),
-    ended_at: at("09:00"),
-  });
+  if (timed)
+    logTime(store, WO, DANA, {
+      kind: "manual",
+      started_at: at("08:00"),
+      ended_at: at("09:00"),
+    });
   return store;
 }
 
@@ -467,6 +473,10 @@ describe("deciding Hum's draft on the work order page (#1725)", () => {
     drafted = true,
     platform: "ios" | "android" = "ios",
     may?: (action: string) => boolean,
+    /** Whether Dana logged time on it, which keeps them on the job. */
+    timed = true,
+    /** Opened from Work, in the shipped shell. */
+    shell = false,
   ) {
     const store = phone(
       [SITE],
@@ -475,6 +485,7 @@ describe("deciding Hum's draft on the work order page (#1725)", () => {
         note("Hose leaks at the clamp.", 1),
         ...(drafted ? [draft("ready")] : []),
       ],
+      timed,
     );
     const job = await jobOn(
       { store },
@@ -492,18 +503,23 @@ describe("deciding Hum's draft on the work order page (#1725)", () => {
         ],
         speaker: DANA,
         ...(may ? { may } : {}),
+        ...(shell ? { shell } : {}),
       },
       platform,
     );
     let pulls = 1;
-    /** Hum's rows land and the page draws them by itself. */
-    const synced = async (...rows: SyncedRow[]) => {
+    /** Hum's rows land; the page hasn't drawn them yet. */
+    const landed = (...rows: SyncedRow[]) => {
       pulls += 1;
       store.applyPull({
         sites: [SITE],
         pages: [{ site_id: SITE, cursor: `c${pulls}`, more: false, rows }],
         close_out_drafting: [SITE],
       });
+    };
+    /** Hum's rows land and the page draws them by itself. */
+    const synced = async (...rows: SyncedRow[]) => {
+      landed(...rows);
       await job.refresh();
     };
     const sent = () =>
@@ -538,7 +554,7 @@ describe("deciding Hum's draft on the work order page (#1725)", () => {
     };
     const seen = () =>
       (sent().at(-1)?.fields.seen as { note?: string } | undefined)?.note;
-    return { store, job, synced, sent, refused, review, seen };
+    return { store, job, landed, synced, sent, refused, review, seen };
   }
   const says = (job: Awaited<ReturnType<typeof jobOn>>, why: RegExp) =>
     job.says().some((said) => new RegExp(why.source.slice(1)).test(said));
@@ -1029,6 +1045,393 @@ describe("deciding Hum's draft on the work order page (#1725)", () => {
         assert.deepEqual(store.outbox(), queue);
         assert.match(job.told()[0] ?? "", /^You can’t confirm for Dana now/);
         assert.ok(!offers(job, "[Has left"), "back on the page");
+      }
+    });
+
+    const CANT = /^You can’t confirm for Dana now/;
+    /** The job as Hum has it now. */
+    const jobNow = (fields: Record<string, Json>): SyncedRow => {
+      const { table, row: was } = completed();
+      return { table, row: { ...was, version: 9, ...fields } };
+    };
+    const NOBODY = "aa0c0000-0000-4000-8000-0000000000ff";
+    const gone = {
+      "was cancelled": jobNow({ status: "cancelled" }),
+      "was closed": jobNow({ status: "closed" }),
+    };
+
+    for (const [what, lock] of Object.entries(gone))
+      for (const drafted of [true, false]) {
+        const submit = drafted ? "Confirm all for Dana" : "Confirm for Dana";
+        const on = `${what}, ${drafted ? "with" : "without"} a draft, ${platform}`;
+        const atReason = async () => {
+          const at = await open("an Admin", drafted, platform);
+          if (drafted) await at.job.press("Leave out follow-up");
+          await at.job.press("Confirm for Dana");
+          await at.job.press("Has left");
+          const queue = at.store.outbox();
+          const had = [
+            closeOutShown(at.store, ORDER),
+            closeOutDraftShown(at.store, ORDER),
+          ];
+          const untouched = () => {
+            assert.deepEqual(at.store.outbox(), queue);
+            assert.deepEqual(
+              [
+                closeOutShown(at.store, ORDER),
+                closeOutDraftShown(at.store, ORDER),
+              ],
+              had,
+            );
+          };
+          return { ...at, untouched };
+        };
+
+        it(`queues nothing from a reason that was open when the job ${on}`, async () => {
+          for (const drawn of [true, false]) {
+            const { job, landed, synced, untouched } = await atReason();
+            if (drawn) await synced(lock);
+            else landed(lock);
+            await job.pressOnTop(submit);
+            untouched();
+            assert.match(job.told()[0] ?? "", CANT);
+            await job.refresh();
+            assert.ok(!offers(job, "[Has left"), "back on the page");
+            assert.ok(!offers(job, "[Confirm"), "and nothing to confirm there");
+          }
+        });
+
+        it(`queues nothing after a review that was open when the job ${on}`, async () => {
+          for (const drawn of [true, false]) {
+            const { store, job, landed, synced } = await atReason();
+            await synced(note("Marco: hose was cut.", 2));
+            await job.pressOnTop("Review close-out");
+            const queue = store.outbox();
+            if (drawn) await synced(lock);
+            else landed(lock);
+            await job.goBack();
+            if (offers(job, `[${submit}`)) await job.pressOnTop(submit);
+            assert.deepEqual(store.outbox(), queue);
+            assert.match(job.told()[0] ?? "", CANT);
+            await job.refresh();
+            assert.ok(!offers(job, "[Has left"), job.says().join(" | "));
+            assert.ok(!offers(job, "[Confirm"));
+            assert.ok(!offers(job, REVIEW));
+          }
+        });
+
+        it(`queues nothing from the page's own buttons when the job ${on}`, async () => {
+          const { store, job, landed } = await open(
+            "an Admin",
+            drafted,
+            platform,
+          );
+          if (drafted) await job.press("Leave out follow-up");
+          const queue = store.outbox();
+          landed(lock);
+          await job.press("Confirm for Dana");
+          await job.press("Has left");
+          await job.pressOnTop(submit);
+          assert.deepEqual(store.outbox(), queue);
+          assert.match(job.told()[0] ?? "", CANT);
+        });
+      }
+
+    it(`queues nothing for a technician who confirms or dismisses a draft on a locked job, ${platform}`, async () => {
+      for (const lock of Object.values(gone))
+        for (const from of ["page", "Close out"])
+          for (const press of ["Confirm all", "Dismiss and type instead"]) {
+            const { store, job, landed } = await open("Dana", true, platform);
+            if (from === "Close out") await job.press("Review close-out");
+            const queue = store.outbox();
+            landed(lock);
+            await job.pressOnTop(press);
+            assert.deepEqual(store.outbox(), queue, `${from}: ${press}`);
+            assert.equal(closeOutDraftShown(store, ORDER)?.state, "ready");
+          }
+    });
+
+    it(`queues nothing for a technician who presses Confirm in Close out on a locked job, ${platform}`, async () => {
+      for (const lock of Object.values(gone)) {
+        for (const locked of [false, true]) {
+          const { store, job, landed, synced, sent } = await open(
+            "Dana",
+            false,
+            platform,
+          );
+          const { follow_up: _, ...answers } = PROPOSAL;
+          const row = note("Hose leaks at the clamp.", 2);
+          await synced({ ...row, row: { ...row.row, ...answers } });
+          await job.reopen();
+          await job.press("Review close-out");
+          const queue = store.outbox();
+          if (locked) landed(lock);
+          await job.pressOnTop("Confirm close-out");
+          if (locked) {
+            assert.deepEqual(store.outbox(), queue);
+            assert.ok(says(job, /^This close-out can’t be confirmed now/));
+          } else assert.equal(sent().at(-1)?.fields.kind, "confirm");
+        }
+      }
+    });
+
+    it(`queues nothing for someone taken off the job, ${platform}`, async () => {
+      for (const drafted of [true, false])
+        for (const drawn of [true, false]) {
+          const { store, job, landed, synced } = await open(
+            "an Admin",
+            drafted,
+            platform,
+            undefined,
+            false,
+          );
+          if (drafted) await job.press("Leave out follow-up");
+          await job.press("Confirm for Dana");
+          await job.press("Has left");
+          const queue = store.outbox();
+          const off = jobNow({ lead_id: NOBODY, assignee_ids: [NOBODY] });
+          if (drawn) await synced(off);
+          else landed(off);
+          await job.pressOnTop(
+            drafted ? "Confirm all for Dana" : "Confirm for Dana",
+          );
+          assert.deepEqual(store.outbox(), queue);
+          assert.match(job.told()[0] ?? "", CANT);
+        }
+    });
+
+    it(`reads Hum's first draft before an ordinary confirm, even before the page draws it, ${platform}`, async () => {
+      const { store, job, landed } = await open("an Admin", false, platform);
+      await job.press("Confirm for Dana");
+      await job.press("Has left");
+      const queue = store.outbox();
+      landed(draft("ready", 2));
+      await job.pressOnTop("Confirm for Dana");
+      assert.deepEqual(store.outbox(), queue);
+      assert.ok(says(job, DRAFT), job.says().join(" | "));
+    });
+
+    const inShell = async (by: "Dana" | "an Admin", drafted = true) => {
+      const at = await open(by, drafted, platform, undefined, true, true);
+      await at.job.press("Open the job");
+      return at;
+    };
+    /** The one message up says this, where a person sees it and can press OK. */
+    const messageSeen = (
+      job: Awaited<ReturnType<typeof jobOn>>,
+      why: RegExp,
+    ) => {
+      const drawn = job.drawn();
+      const [card, ...more] = messageCards(drawn);
+      assert.ok(card, "a message is up");
+      assert.equal(more.length, 0, "once");
+      assert.match((card.props.message as { text: string }).text, why);
+      assert.equal(hiddenBecause(drawn, card), null);
+      const ok = drawn.parts.find(
+        (part) =>
+          part.path.startsWith(card.path) &&
+          part.props.label === "OK" &&
+          typeof part.props.onPress === "function",
+      );
+      assert.ok(ok, "with its OK");
+      assert.equal(hiddenBecause(drawn, ok), null);
+    };
+
+    it(`shows the warning over the work order it is about, ${platform}`, async () => {
+      for (const [change, why] of [
+        [note("Marco: hose was cut.", 2), CLOSE_OUT],
+        [redrafted("Check the spare manifold", 3), DRAFT],
+      ] as const) {
+        const { store, job, synced, sent, review } = await inShell("Dana");
+        await synced(change);
+        const queue = store.outbox();
+        for (let i = 0; i < 2; i += 1) {
+          await job.press("Confirm all");
+          assert.deepEqual(store.outbox(), queue);
+          messageSeen(job, why);
+        }
+        await job.pressOnTop("OK");
+        assert.equal(messageCards(job.drawn()).length, 0);
+        // OK isn't reading it.
+        await job.press("Confirm all");
+        assert.deepEqual(store.outbox(), queue);
+        await review();
+        await job.press("Confirm all");
+        assert.equal(sent().length, 1);
+      }
+    });
+
+    for (const drafted of [true, false])
+      it(`shows a stand-in the page's warning over the work order after they discard a reason, ${drafted ? "with" : "without"} a draft, ${platform}`, async () => {
+        const { store, job, synced } = await inShell("an Admin", drafted);
+        if (drafted) await job.press("Leave out follow-up");
+        await job.press("Confirm for Dana");
+        await job.press("Has left");
+        const queue = store.outbox();
+        /** Said by what is open over the page itself, once, with no message card. */
+        const saidOnTop = () => {
+          const drawn = job.drawn();
+          assert.equal(messageCards(drawn).length, 0);
+          const said = drawn.parts.filter(
+            (part) =>
+              part.type === "HumText" &&
+              CLOSE_OUT.test([part.props.children].flat().join("")) &&
+              hiddenBecause(drawn, part) === null,
+          );
+          assert.equal(said.length, 1, job.says().join(" | "));
+        };
+        await synced(note("Marco: hose was cut.", 2));
+        await job.pressOnTop(
+          drafted ? "Confirm all for Dana" : "Confirm for Dana",
+        );
+        saidOnTop();
+        await job.pressOnTop("Review close-out");
+        await synced(note("Marco: clamp replaced.", 3));
+        saidOnTop();
+        await job.pressOnTop("Back");
+        saidOnTop();
+        await job.pressOnTop("Cancel");
+        job.answer("Discard");
+        await job.refresh();
+        assert.ok(offers(job, REVIEW), "back on the page");
+        for (let i = 0; i < 2; i += 1) {
+          await job.press("Confirm for Dana");
+          assert.deepEqual(store.outbox(), queue);
+          messageSeen(job, CLOSE_OUT);
+        }
+      });
+
+    it(`shows a stand-in the page's other messages over the work order, ${platform}`, async () => {
+      const { store, job, landed, synced, sent } = await inShell(
+        "an Admin",
+        false,
+      );
+      await synced(note("Marco: hose was cut.", 2));
+      const queue = store.outbox();
+      await job.press("Confirm for Dana");
+      messageSeen(job, CLOSE_OUT);
+      // Doing what it asks takes it down.
+      await job.press("Review close-out");
+      assert.equal(messageCards(job.drawn()).length, 0);
+      await job.goBack();
+      assert.equal(messageCards(job.drawn()).length, 0);
+      await job.press("Confirm for Dana");
+      await job.press("Has left");
+      landed(jobNow({ status: "cancelled" }));
+      await job.pressOnTop("Confirm for Dana");
+      assert.deepEqual(store.outbox(), queue);
+      messageSeen(job, CANT);
+      landed({ ...jobNow({}), row: { ...jobNow({}).row, version: 11 } });
+      await job.refresh();
+      await job.press("Confirm for Dana");
+      await job.pressOnTop("Confirm for Dana");
+      assert.equal(sent().length, 1);
+      messageSeen(job, /^Confirmed for Dana/);
+      // The same message stays up over the list they go back to.
+      await job.press("Back to");
+      assert.ok(offers(job, "[Open the job"));
+      messageSeen(job, /^Confirmed for Dana/);
+    });
+
+    /** The proposal is replaced during the first review, which leaves them on the page. */
+    const replacedInReview = async () => {
+      const at = await open(
+        "an Admin",
+        true,
+        platform,
+        (action) => action !== "planWorkOrders",
+      );
+      const { job, synced } = at;
+      await job.press("Leave out follow-up");
+      await job.press("Confirm for Dana");
+      await job.press("Other");
+      await job.type("Reason, Required", "Off sick today");
+      await synced(note("Marco: hose was cut.", 2));
+      await job.pressOnTop("Review close-out");
+      await synced(redrafted("Check the spare manifold", 3));
+      await job.goBack();
+      assert.ok(!offers(job, "[Confirm all for Dana"), "back on the page");
+      return at;
+    };
+    const REASON = "Reason, Required = Off sick today";
+
+    it(`keeps a stand-in's reason through one review after another, ${platform}`, async () => {
+      const { store, job, synced, sent } = await replacedInReview();
+      const queue = store.outbox();
+      await job.press("Review close-out");
+      // Replaced once more, so the page asks for a third.
+      await synced(redrafted("Check the spare hose", 4));
+      await job.pressOnTop("Back");
+      await job.press("Review close-out");
+      await job.goBack();
+      assert.deepEqual(store.outbox(), queue);
+      assert.ok(offers(job, "[Leave out follow-up"), "theirs to decide again");
+      await job.press("Leave out follow-up");
+      await job.press("Confirm for Dana");
+      assert.ok(job.says().includes(REASON), job.says().join(" | "));
+      await job.pressOnTop("Confirm all for Dana");
+      const { fields } = sent()[0] ?? assert.fail("nothing queued");
+      assert.deepEqual(
+        [fields.kind, fields.reason, fields.note, fields.edits],
+        ["confirm_draft_for", "other", "Off sick today", { follow_up: null }],
+      );
+      assert.equal(
+        (fields.proposal as typeof PROPOSAL).follow_up.title,
+        "Check the spare hose",
+      );
+    });
+
+    it(`drops a stand-in's reason once they discard it, ${platform}`, async () => {
+      const { store, job } = await replacedInReview();
+      const queue = store.outbox();
+      await job.press("Review close-out");
+      await job.pressOnTop("Back");
+      await job.press("Leave out follow-up");
+      await job.press("Confirm for Dana");
+      assert.ok(job.says().includes(REASON), job.says().join(" | "));
+      await job.pressOnTop("Cancel");
+      job.answer("Discard");
+      await job.refresh();
+      await job.press("Confirm for Dana");
+      assert.ok(!job.says().some((said) => said.includes("Off sick today")));
+      assert.deepEqual(store.outbox(), queue);
+    });
+
+    it(`carries no reason to another job, or to another person, ${platform}`, async () => {
+      for (const to of ["job", "person"]) {
+        const { job, synced } = await replacedInReview();
+        const next = "5a1e0000-0000-4000-8000-000000001050";
+        if (to === "job") {
+          await synced(
+            completed(next, "WO-1050"),
+            note("Belt slipped.", 1, next),
+          );
+          await job.show(next);
+          // The page is keyed by its job, which this harness doesn't model.
+          await job.reopen();
+          await job.press("Confirm for Dana");
+        } else {
+          // No draft now, and Marco leads it.
+          await synced(
+            {
+              ...draft("ready"),
+              row: { ...draft("ready").row, state: "dismissed", version: 5 },
+            },
+            jobNow({ lead_id: MARCO, assignee_ids: [DANA] }),
+          );
+          await job.press("Confirm for Marco");
+        }
+        assert.ok(offers(job, "[Has left"));
+        assert.ok(!job.says().some((said) => said.includes("Off sick today")));
+        if (to === "person") {
+          await job.pressOnTop("Cancel");
+          await synced(jobNow({ version: 11 }));
+          await job.press("Confirm for Dana");
+          assert.ok(
+            !job.says().some((said) => said.includes("Off sick today")),
+            "it was let go when the person changed",
+          );
+        }
       }
     });
 

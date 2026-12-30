@@ -915,6 +915,7 @@ export const closeOutCopy = {
   confirmedFor: (name: string) =>
     t("mobile.work-orders.copy.closeOutCopy.confirmedFor", { name }),
   confirmChanged: t("mobile.work-orders.copy.closeOutCopy.confirmChanged"),
+  cantDecide: t("mobile.work-orders.copy.closeOutCopy.cantDecide"),
   cantConfirmFor: (first: string) =>
     t("mobile.work-orders.copy.closeOutCopy.cantConfirmFor", { first }),
   nothingFilledIn: t("mobile.work-orders.copy.closeOutCopy.nothingFilledIn"),
