@@ -350,6 +350,85 @@ describe("a choice whose answer was lost", () => {
         never(await page.show(), /^\[Undo/);
       });
 
+  for (const platform of ["ios", "android"] as const) {
+    for (const when of ["ahead", "jump", "sync"]) {
+      it(`keeps the server grant through ${when} on ${platform}`, async () => {
+        if (when === "ahead") mock.timers.setTime(NOW + 60_000);
+        const { view, hum, page, layout, scrolls } = await sheet(
+          "comment",
+          platform,
+        );
+        const grant = { ...undoing(view), undo_until: at(UNDO_MS) };
+        if (when === "sync") {
+          hum.lists[HERE] = [grant];
+          page.synced();
+          await page.show();
+        }
+        hum.answer("confirm", ok(grant));
+        has(await page.show(), "[Undo]");
+        if (when === "jump") mock.timers.setTime(NOW + 60_000);
+        has(await page.show(), "[Undo]");
+        layout();
+        assert.equal(scrolls.length, 1);
+        page.press("Undo");
+        assert.deepEqual(hum.calls, ["confirm", "undo"]);
+      });
+    }
+
+    for (const delayed of [false, true]) {
+      it(`reveals another same-size grant with delayed Undo=${delayed} on ${platform}`, async () => {
+        const { view, hum, page, viewport, layout, scrolls } = await sheet(
+          "comment",
+          platform,
+        );
+        hum.answer("confirm", ok(undoing(view)));
+        has(await page.show(), "[Undo]");
+        layout();
+        page.press("Undo");
+        if (!delayed) hum.answer("undo", ok(view));
+        page.synced();
+        await page.show();
+        const confirm = pressable(page.drawn())
+          .filter((p) => p.props.label === "Confirm")
+          .at(-1);
+        assert.ok(confirm);
+        viewport.offset = frame(confirm.node).y - 12;
+        tap(confirm);
+        hum.answer("confirm", ok(undoing(view)));
+        has(await page.show(), "[Undo]");
+        if (delayed) hum.answer("undo", ok(view));
+        has(await page.show(), "[Undo]");
+        layout();
+        assert.equal(scrolls.length, 2);
+      });
+    }
+  }
+
+  it("charges response delay against the server grant even with a slow phone clock", async (t) => {
+    let elapsed = 0;
+    t.mock.method(performance, "now", () => elapsed);
+    mock.timers.setTime(NOW - 60_000);
+    const { view, hum, page, layout, scrolls } = await sheet();
+    elapsed = UNDO_MS;
+    hum.answer("confirm", ok({ ...undoing(view), undo_until: at(UNDO_MS) }));
+    never(await page.show(), /^\[Undo/);
+    layout();
+    assert.deepEqual(scrolls, []);
+  });
+
+  it("ignores a press queued past the grant even before the timer runs", async (t) => {
+    let elapsed = 0;
+    t.mock.method(performance, "now", () => elapsed);
+    const { view, hum, page } = await sheet();
+    hum.answer("confirm", ok(undoing(view)));
+    has(await page.show(), "[Undo]");
+    const undo = button(page.drawn(), "Undo");
+    elapsed = UNDO_MS;
+    tap(undo);
+    assert.deepEqual(hum.calls, ["confirm"]);
+    never(await page.show(), /^\[Undo/);
+  });
+
   it("leaves visible Undo alone and respects a touch before the frame", async () => {
     for (const touched of [false, true]) {
       const { view, hum, page, viewport, scrolls, layout } = await sheet();
@@ -424,7 +503,8 @@ describe("a choice whose answer was lost", () => {
     }
   });
 
-  it("uses only the remaining Undo time even if layout comes late", async () => {
+  it("uses only the remaining Undo time even if layout comes late", async (t) => {
+    t.mock.method(performance, "now", () => Date.now() - NOW);
     for (const ms of [1500, UNDO_MS + 1000]) {
       const { view, hum, page, scrolls, layout } = await sheet();
       hum.answer(

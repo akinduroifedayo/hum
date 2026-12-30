@@ -304,22 +304,26 @@ export function RecordProposals({
     null,
   );
   const bar = useRef<HostInstance>(null);
+  const grant = useRef(0);
   const [pendingUndo, setUndo] = useState<{
     stay: Stay;
+    key: number;
     expires: number;
     reveal: RevealUndo | undefined;
     view: AgentProposalView;
     text: string;
   } | null>(null);
+  const matches = (v: AgentProposalView, decision: AgentProposalView) =>
+    !v.final &&
+    v.state === decision.state &&
+    v.decided?.at === decision.decided?.at &&
+    v.undo_until === decision.undo_until;
   // A sync can close or reopen this choice before its local timer fires.
   const undo =
     pendingUndo?.stay === stay &&
-    pendingUndo.expires > Date.now() &&
+    pendingUndo.expires > performance.now() &&
     cards.some(
-      (v) =>
-        v.id === pendingUndo.view.id &&
-        !v.final &&
-        v.undo_until === pendingUndo.view.undo_until,
+      (v) => v.id === pendingUndo.view.id && matches(v, pendingUndo.view),
     )
       ? pendingUndo
       : null;
@@ -516,6 +520,7 @@ export function RecordProposals({
     outcome: DecisionOutcome,
     text: string,
     from: Stay,
+    sent: number,
     reveal?: RevealUndo,
   ) => {
     setRefused((was) =>
@@ -529,11 +534,25 @@ export function RecordProposals({
       case "done": {
         replace(outcome.view);
         const until = outcome.view.undo_until;
+        // Server timestamps share a clock. Charge the whole round trip to
+        // the grant so even a delayed answer cannot restart its window.
+        const now = performance.now();
+        const decidedAt =
+          !toast && outcome.view.decided
+            ? Date.parse(outcome.view.decided.at)
+            : Date.now();
         if (outcome.created) {
           proposals.decided(view.id, Date.now());
           showMade(text, outcome.created);
         } else if (until) {
-          proposals.decided(view.id, Date.parse(until));
+          const duration = Date.parse(until) - decidedAt;
+          const remaining = outcome.view.decided
+            ? duration - (now - sent)
+            : duration;
+          proposals.decided(
+            view.id,
+            toast ? Date.parse(until) : Date.now() + remaining,
+          );
           if (toast)
             toast({
               text,
@@ -549,12 +568,16 @@ export function RecordProposals({
           else if (!here.current) onMessage?.(text);
           else if (
             page.current.stay === from &&
-            shown.current.some((v) => v.id === view.id && v.state === "waiting")
+            shown.current.some(
+              (v) =>
+                v.id === view.id &&
+                (v.state === "waiting" || matches(v, outcome.view)),
+            )
           ) {
-            const now = Date.now();
-            const expires = Math.min(now + UNDO_MS, Date.parse(until));
+            const expires = now + Math.min(UNDO_MS, remaining);
             if (expires > now) {
               const next = {
+                key: ++grant.current,
                 view: outcome.view,
                 text,
                 stay: from,
@@ -568,7 +591,7 @@ export function RecordProposals({
             }
           }
         }
-        const after = refreshAfterUndo(outcome.view, Date.now());
+        const after = refreshAfterUndo(outcome.view, decidedAt);
         later(after ?? 0, () => {
           reload();
           proposals.sync();
@@ -666,6 +689,7 @@ export function RecordProposals({
     reopen(view.id);
     start(view.id);
     const revealUndo = prepareUndo?.();
+    const sent = performance.now();
     const answer = await stay.api.confirm(view.id, confirmBody(view, pick));
     deciding.current.delete(view.id);
     setBusy((was) => (was === view.id ? null : was));
@@ -674,6 +698,7 @@ export function RecordProposals({
       // A sync can already have brought back a newer card after Undo.
       const current = shown.current.find((v) => v.id === view.id);
       if (
+        (current && current.state !== "waiting" && !matches(current, result)) ||
         result.id !== view.id ||
         result.kind !== view.kind ||
         result.record?.id !== view.record?.id ||
@@ -693,6 +718,7 @@ export function RecordProposals({
         ? approvedToast(view, pick, outcome.created.code)
         : confirmedToast(view, pick),
       stay,
+      sent,
       outcome.kind === "done" &&
         !outcome.view.final &&
         (outcome.view.state === "confirmed" ||
@@ -715,6 +741,7 @@ export function RecordProposals({
     mark(view.id, "waiting");
     reopen(view.id);
     start(view.id);
+    const sent = performance.now();
     const answer = await stay.api.reject(view.id, reason, seenDecision);
     deciding.current.delete(view.id);
     setBusy((was) => (was === view.id ? null : was));
@@ -724,6 +751,7 @@ export function RecordProposals({
       decisionOutcome(answer, timeZone),
       decisionCopy.rejected(view.agent.name),
       stay,
+      sent,
     );
     return (
       answer.kind === "refused" &&
@@ -733,8 +761,9 @@ export function RecordProposals({
   const undoNow = async (view: AgentProposalView) => {
     setUndo(null);
     reopen(view.id);
-    start(view.id);
+    const current = start(view.id);
     const answer = await api.undo(view.id);
+    if (!current()) return;
     // A read that left before Hum answered may still say it was decided.
     start(view.id);
     if (page.current.stay.api !== api) return;
@@ -752,6 +781,7 @@ export function RecordProposals({
     return null;
   const undoBar = undo ? (
     <View
+      key={undo.key}
       ref={bar}
       collapsable={false}
       onLayout={() => {
@@ -771,14 +801,17 @@ export function RecordProposals({
             bar.current === node &&
             activeUndo.current === undo &&
             page.current.line === line &&
-            Date.now() < undo.expires,
+            performance.now() < undo.expires,
         );
       }}
     >
       <PhoneHoldUndoBar
         text={undo.text}
         undoLabel={decisionCopy.undo}
-        onUndo={() => void undoNow(undo.view)}
+        onUndo={() => {
+          if (activeUndo.current === undo && performance.now() < undo.expires)
+            void undoNow(undo.view);
+        }}
         onDismiss={() => setUndo(null)}
       />
     </View>
