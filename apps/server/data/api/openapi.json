@@ -43869,7 +43869,7 @@
     "tags": [
      "Site settings and notifications"
     ],
-    "summary": "The site's AI settings. A provider's key is never shown. Show controls only for switches returned in `features`. Older servers may omit `import_matching` or `first_week_suggestions`.",
+    "summary": "The site's AI settings. A provider's key is never shown. Older servers may omit `import_matching`, `first_week_suggestions` or `approver_brief`. Show a switch only for a feature the client recognises and the server returns in `features`. A missing switch differs from a switch set to false.",
     "parameters": [
      {
       "name": "siteId",
@@ -44050,7 +44050,7 @@
       "name": "features",
       "in": "query",
       "required": false,
-      "description": "Additional features to include, separated by commas. Request `import_matching` for import matching and `first_week_suggestions` for first week suggestions. Without this parameter Hum returns the original ten features. Hum ignores unknown names.",
+      "description": "Additional features to include, separated by commas. Request `import_matching` for import matching, `first_week_suggestions` for first week suggestions and `approver_brief` for the approver’s brief. Without this parameter Hum returns the original ten features. Hum ignores unknown names.",
       "schema": {
        "type": "string"
       }
@@ -44095,6 +44095,7 @@
                "feature": {
                 "type": "string",
                 "enum": [
+                 "approver_brief",
                  "ask_hum",
                  "first_week_suggestions",
                  "import_matching",
@@ -48055,6 +48056,9 @@
         "type": "boolean"
        },
        "first_week_suggestions": {
+        "type": "boolean"
+       },
+       "approver_brief": {
         "type": "boolean"
        }
       },

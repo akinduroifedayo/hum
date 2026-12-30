@@ -50,6 +50,7 @@ export const aiCopy = {
     first_week_suggestions: t(
       "web.ai-copy.aiCopy.useFeature.first_week_suggestions",
     ),
+    approver_brief: t("web.ai-copy.aiCopy.useFeature.approver_brief"),
   },
   dataSent: (provider: string) =>
     t("web.ai-copy.aiCopy.dataSent", { provider }),

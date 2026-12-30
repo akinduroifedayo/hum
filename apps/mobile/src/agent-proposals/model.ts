@@ -1311,6 +1311,21 @@ export interface ProposalPick {
 
 export const noPick: ProposalPick = { choices: {}, edits: {}, urgency: null };
 
+/** The fields a confirm would change: Hum leaves one kept as it is now. */
+export function writtenFields(
+  view: AgentProposalView,
+  { edits, choices }: AgentProposalConfirm,
+): AgentProposalField[] {
+  return view.rows
+    .filter(({ field, now, proposed }) => {
+      const edit = edits?.[field];
+      if (edit === undefined && choices?.[field] === "now") return false;
+      const value = edit === undefined ? proposed.value : edit;
+      return now === null || !sameProposalValue(value, now.value);
+    })
+    .map(({ field }) => field);
+}
+
 /** The confirm Hum gets: the versions read, then only what the person picked or changed. */
 export function confirmBody(
   view: AgentProposalView,

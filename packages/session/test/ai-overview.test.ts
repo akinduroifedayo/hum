@@ -22,11 +22,17 @@ import {
   siteToggleRequest,
 } from "../src/ai-overview.ts";
 import { DEFAULT_SITE_MEDIA, type SiteMediaSettings } from "../src/media.ts";
+import { aiAcceptanceRows } from "../src/pm-draft-review.ts";
 import { aiRaces } from "./ai-race-fixture.ts";
 
 it("omits absent additions but validates every supplied switch and all original ones", () => {
   const { import_disclosure, features, ...settings } = view();
-  const { import_matching, first_week_suggestions, ...original } = features;
+  const {
+    import_matching,
+    first_week_suggestions,
+    approver_brief,
+    ...original
+  } = features;
   const read = (flags: unknown) =>
     parseAiSettingsView({ ...settings, features: flags });
   const old = read(original);
@@ -37,9 +43,11 @@ it("omits absent additions but validates every supplied switch and all original 
     Object.keys(original),
   );
   assert.equal(Object.keys(original).length, 10);
+  const additions = { import_matching, first_week_suggestions, approver_brief };
   for (const feature of [
     "import_matching",
     "first_week_suggestions",
+    "approver_brief",
   ] as const) {
     for (const on of [true, false]) {
       const supplied = { ...original, [feature]: on };
@@ -48,8 +56,22 @@ it("omits absent additions but validates every supplied switch and all original 
     for (const invalid of [null, 0, "false", undefined])
       assert.throws(
         () => read({ ...original, [feature]: invalid }),
-        new RegExp(`features\\.${feature}`),
+        new RegExp(`features[.]${feature}`),
       );
+  }
+  // A server of any age may know any of the additions.
+  for (let known = 1; known < 8; known++) {
+    const flags = {
+      ...original,
+      ...Object.fromEntries(
+        Object.entries(additions).filter((_, i) => (known >> i) & 1),
+      ),
+    };
+    assert.deepEqual(read(flags).features, flags);
+    assert.deepEqual(
+      aiFeatureRows(read(flags)).map((row) => row.feature),
+      aiFeatures.filter((f) => Object.hasOwn(flags, f)),
+    );
   }
   const { ask_hum, ...incomplete } = original;
   assert.throws(() => read(incomplete), /features.ask_hum/);
@@ -91,6 +113,22 @@ function view(overrides: Partial<AiSettingsView> = {}): AiSettingsView {
 }
 
 describe("AI settings overview (#164)", () => {
+  it("describes the same limited brief data to Admins and Managers (#1492)", () => {
+    const feature = "approver_brief";
+    const disclosure =
+      "Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.";
+    const manager = (on: boolean) =>
+      aiAcceptanceRows({
+        features: [{ feature, on, kept: null, proposals: null }],
+      })[0];
+    assert.equal(manager(true)?.where, disclosure);
+    assert.equal(manager(false)?.where, null);
+    assert.equal(
+      aiFeatureRows(view()).find((row) => row.feature === feature)?.detail,
+      disclosure,
+    );
+  });
+
   it("turns a site back on with its last mode, even when it has an older saved key", () => {
     assert.deepEqual(siteToggleRequest(view(), false), {
       version: 3,

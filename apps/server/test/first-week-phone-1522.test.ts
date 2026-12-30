@@ -370,7 +370,7 @@ describe("the first week on a phone, against Hum (#1522)", () => {
       const since = calls.slice(reads);
       return (
         since.includes(
-          `GET /api/sites/${site}/ai-acceptance?features=import_matching,first_week_suggestions`,
+          `GET /api/sites/${site}/ai-acceptance?features=import_matching,first_week_suggestions,approver_brief`,
         ) && since.includes("GET /api/first-week")
       );
     });

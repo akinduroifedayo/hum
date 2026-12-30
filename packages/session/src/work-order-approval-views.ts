@@ -55,6 +55,11 @@ export const approvalPaths = {
   item: (approval: string) => `/api/work-order-approvals/${approval}`,
   decision: (approval: string) =>
     `/api/work-order-approvals/${approval}/decision`,
+  /** Similar past fixes, with what each took and cost (#1492). */
+  pastWork: (approval: string) =>
+    `/api/work-order-approvals/${approval}/similar-fixes`,
+  /** GET what is written, or POST to have the AI write it. */
+  brief: (approval: string) => `/api/work-order-approvals/${approval}/brief`,
   reassign: (approval: string) =>
     `/api/work-order-approvals/${approval}/reassign`,
   submitAgain: (workOrder: string) =>

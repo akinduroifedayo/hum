@@ -21,6 +21,7 @@ export const aiFeatures = [
   "report_drafts",
   "similar_fixes",
   "first_week_suggestions",
+  "approver_brief",
 ] as const;
 
 export type AiFeature = (typeof aiFeatures)[number];
@@ -30,6 +31,7 @@ export type AiFeature = (typeof aiFeatures)[number];
 export const additionalAiFeatures = [
   "import_matching",
   "first_week_suggestions",
+  "approver_brief",
 ] as const satisfies readonly AiFeature[];
 type AdditionalFeature = (typeof additionalAiFeatures)[number];
 export const isAdditionalAiFeature = (feature: AiFeature) =>
@@ -273,6 +275,15 @@ export const AI_FEATURES: Record<
       { field: "step", label: t("session.ai.firstWeekSuggestions.step") },
       { field: "counts", label: t("session.ai.firstWeekSuggestions.counts") },
       { field: "facts", label: t("session.ai.firstWeekSuggestions.facts") },
+    ],
+  },
+  approver_brief: {
+    label: t("session.ai.approverBrief.label"),
+    sends: [
+      { field: "work_type", label: t("session.ai.approverBrief.workType") },
+      // The first slot carries the action and later slots carry fault words.
+      { field: "sentences", label: t("session.ai.approverBrief.titleAction") },
+      { field: "sentences", label: t("session.ai.approverBrief.faultWords") },
     ],
   },
 }));

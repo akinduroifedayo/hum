@@ -57,6 +57,7 @@ import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
 import { AiFeaturesScreen } from "./ai/AiFeaturesScreen";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { useApprovals } from "./approvals/useApprovals.ts";
+import { trackWholeSites } from "./approvals/whole-sites.ts";
 import { useAskHum } from "./ask/AskHum";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -154,6 +155,7 @@ import { phoneFlagTip } from "./flags/tip-storage.ts";
 import type { PhoneHome } from "./home/phone-home.ts";
 import { homePinsApi } from "./home/pins-api.ts";
 import { type HomeOpeners, usePhoneHome } from "./home/usePhoneHome.ts";
+import type { InboxActions } from "./inbox/InboxTab";
 import {
   clashesOf,
   decisionFields,
@@ -281,6 +283,7 @@ import {
   syncLane,
 } from "./sync/lane.ts";
 import type { TokenLoss } from "./sync/person-store.ts";
+import { correctsWork } from "./work-orders/approval.ts";
 import {
   approvalsApi,
   approvalsReader,
@@ -337,7 +340,6 @@ import {
   crewsOf,
   discardRefusal,
   dismissCloseOutDraft,
-  editWorkOrder,
   eventsOf,
   holdReasonsOf,
   labourSettingOf,
@@ -475,6 +477,7 @@ export function SignedIn({
   const resetApprovals = useRef<
     ((sites: readonly string[]) => void) | undefined
   >(undefined);
+  const [wholeSites, setWholeSites] = useState<readonly string[]>([]);
   /** Bumped after every local write and sync, so screens read the store again. */
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
@@ -518,6 +521,7 @@ export function SignedIn({
       return;
     }
     store.current = opened;
+    const whole = trackWholeSites(opened, setWholeSites);
     const stopHearing = humReplies.subscribe(server, () =>
       opened.heardFromHum(),
     );
@@ -592,6 +596,7 @@ export function SignedIn({
         setRevision((r) => r + 1);
       },
       onSynced: () => {
+        whole.synced();
         similarSync.synced();
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
@@ -1128,6 +1133,9 @@ export function SignedIn({
     recountApprovals.current();
   }, [approvals]);
   const workApprovals = useApprovals({
+    device: ready ? store.current : null,
+    revision,
+    wholeSites,
     notifications,
     refreshOrders,
     server,
@@ -2193,6 +2201,11 @@ export function SignedIn({
       assets: assetNodes,
       approvals: () => approvals?.known(),
     });
+  const correctedOnWeb: InboxActions["correctedOnWeb"] = (change) =>
+    opened !== null &&
+    change.table === "work_order" &&
+    correctsWork(Object.keys(change.fields)) &&
+    starts(opened).correctedOnWeb(change.record_id);
   const meterContext =
     siteId && opened && meterApi
       ? (notify: MetersContext["notify"]): MetersContext => {
@@ -2403,7 +2416,8 @@ export function SignedIn({
             written(
               createWorkOrder(opened, currentSite(session).id, input, override),
             ),
-          edit: (id, changes) => written(editWorkOrder(opened, id, changes)),
+          edit: (id, changes) => written(starts(opened).edit(id, changes)),
+          correctedOnWeb: (id) => starts(opened).correctedOnWeb(id),
           move: (id, move) => written(starts(opened).move(id, move)),
           overridePriority: (id, change) =>
             written(overridePriority(opened, id, change)),
@@ -3151,8 +3165,14 @@ export function SignedIn({
                   opened?.discard(changeId);
                   onLocalWrite();
                 },
+                correctedOnWeb,
                 resend: (changeId, fields) => {
-                  opened?.resend(changeId, fields);
+                  if (!opened) return;
+                  const refused = opened
+                    .outbox()
+                    .find(({ change }) => change.change_id === changeId);
+                  if (refused && correctedOnWeb(refused.change)) return;
+                  opened.resend(changeId, fields);
                   onLocalWrite();
                 },
                 partRechargeAssets: assetNodes.filter(

@@ -210,7 +210,7 @@ describe("AI settings before the first restored list (#1522)", () => {
     it(`waits for the restored Hum with suggestions ${enabled ? "on" : "off"}`, async () => {
       const server = hum(onPms());
       const list = "/api/first-week";
-      const settings = `/api/sites/${SITE}/ai-acceptance?features=import_matching,first_week_suggestions`;
+      const settings = `/api/sites/${SITE}/ai-acceptance?features=import_matching,first_week_suggestions,approver_brief`;
       const calls: string[] = [];
       const restored = Promise.withResolvers<Response>();
       const old = Promise.withResolvers<Response>();

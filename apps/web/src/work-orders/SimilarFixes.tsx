@@ -1,6 +1,12 @@
 import { t } from "@hum/i18n/web";
 import type { SimilarFix } from "@hum/session";
-import { type MouseEvent, useEffect, useId, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { workOrderAddress } from "../links.ts";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { AiMark } from "../pms/pm-drafts/AiMark.tsx";
@@ -22,9 +28,9 @@ type SimilarApi = Pick<
   WorkOrdersApi,
   "similarFixes" | "similarFixSummary" | "writeSimilarFixSummary"
 >;
-type Load =
+export type SimilarLoad<Fix extends SimilarFix = SimilarFix> =
   | { kind: "loading" }
-  | { kind: "loaded"; fixes: SimilarFix[] }
+  | { kind: "loaded"; fixes: Fix[] }
   | { kind: "failed" };
 
 /** A press the browser gives no meaning of its own, such as a new tab. */
@@ -32,8 +38,8 @@ const isPlainClick = (event: MouseEvent) =>
   event.button === 0 &&
   !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
-function fixLink(
-  fix: SimilarFix,
+export function fixLink(
+  fix: Pick<SimilarFix, "id" | "code">,
   siteId: string,
   onOpen: (id: string) => void,
 ) {
@@ -124,7 +130,7 @@ export function SimilarFixes({
   onOpen: (id: string) => void;
 }) {
   const headingId = useId();
-  const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const [load, setLoad] = useState<SimilarLoad>({ kind: "loading" });
   const [tries, setTries] = useState(0);
   useEffect(() => {
     void tries;
@@ -143,14 +149,72 @@ export function SimilarFixes({
   }, [api, workOrderId, tries]);
 
   const fixes = load.kind === "loaded" ? load.fixes : [];
+  return similarPanel({
+    headingId,
+    load,
+    scope,
+    siteId,
+    timeZone,
+    online,
+    onOpen,
+    onRetry: () => {
+      setLoad({ kind: "loading" });
+      setTries((n) => n + 1);
+    },
+    summary: (
+      <SimilarSummary
+        key={workOrderId}
+        api={api}
+        workOrderId={workOrderId}
+        siteId={siteId}
+        fixes={fixes}
+        timeZone={timeZone}
+        onOpen={onOpen}
+      />
+    ),
+  });
+}
+
+/** The list in each of its states, on a work order and on an approval (#1492). */
+export function similarPanel<Fix extends SimilarFix>({
+  headingId,
+  load,
+  scope,
+  siteId,
+  timeZone,
+  online,
+  onOpen,
+  onRetry,
+  summary = null,
+  took,
+  className = "nq-similar",
+  level = 2,
+}: {
+  headingId: string;
+  load: SimilarLoad<Fix>;
+  scope: SimilarScope;
+  siteId: string;
+  timeZone: string;
+  online: boolean;
+  onOpen: (id: string) => void;
+  onRetry: () => void;
+  summary?: ReactNode;
+  /** What each took, where that says more than its time. */
+  took?: (fix: Fix) => string | null;
+  className?: string;
+  level?: 2 | 3;
+}) {
+  const [Heading, FixHeading] =
+    level === 2 ? (["h2", "h3"] as const) : (["h3", "h4"] as const);
+  const fixes = load.kind === "loaded" ? load.fixes : [];
   return (
     <section
-      className="nq-similar"
+      className={className}
       aria-labelledby={headingId}
       aria-busy={load.kind === "loading" || undefined}
     >
       <div className="wo-plan-head">
-        <h2 id={headingId}>{t("web.similarFixes.title")}</h2>
+        <Heading id={headingId}>{t("web.similarFixes.title")}</Heading>
         {fixes.length > 0 ? (
           <span className="nq-count">{fixes.length}</span>
         ) : null}
@@ -166,10 +230,7 @@ export function SimilarFixes({
           body={statesCopy.serverBody}
           offlineBody={t("web.similarFixes.offline")}
           offline={!online}
-          onRetry={() => {
-            setLoad({ kind: "loading" });
-            setTries((n) => n + 1);
-          }}
+          onRetry={onRetry}
         />
       ) : fixes.length === 0 ? (
         <div className="nq-similar-none">
@@ -178,20 +239,12 @@ export function SimilarFixes({
         </div>
       ) : (
         <>
-          <SimilarSummary
-            key={workOrderId}
-            api={api}
-            workOrderId={workOrderId}
-            siteId={siteId}
-            fixes={fixes}
-            timeZone={timeZone}
-            onOpen={onOpen}
-          />
+          {summary}
           <ul>
             {fixes.map((fix) => (
               <li key={fix.id}>
                 <div className="nq-similar-head">
-                  <h3>{fix.problem}</h3>
+                  <FixHeading>{fix.problem}</FixHeading>
                   <WordsBy by={fix.problem_by} />
                   {fixLink(fix, siteId, onOpen)}
                   <time dateTime={fix.completed_at}>
@@ -202,12 +255,14 @@ export function SimilarFixes({
                   <p>{t("web.similarFixes.noNotes")}</p>
                 ) : null}
                 <dl>
-                  {similarFixRows(fix, scope).map(({ label, value }) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
+                  {similarFixRows(fix, scope, took?.(fix)).map(
+                    ({ label, value }) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>{value}</dd>
+                      </div>
+                    ),
+                  )}
                 </dl>
               </li>
             ))}

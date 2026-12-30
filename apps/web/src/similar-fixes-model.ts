@@ -48,6 +48,8 @@ function whereOf(fix: SimilarFix, scope: SimilarScope): string {
 export function similarFixRows(
   fix: SimilarFix,
   scope: SimilarScope,
+  /** What it took, where that says more than the time (#1492). */
+  took = fix.worked_ms > 0 ? formatDuration(fix.worked_ms) : null,
 ): { label: string; value: string }[] {
   const parts = fix.parts
     .map((part) => t("web.similarFixes.part", { ...part }))
@@ -57,8 +59,9 @@ export function similarFixRows(
     { label: t("web.similarFixes.remedy"), value: fix.remedy },
     { label: t("web.similarFixes.parts"), value: parts },
     {
-      label: t("web.similarFixes.time"),
-      value: fix.worked_ms > 0 ? formatDuration(fix.worked_ms) : null,
+      label:
+        fix.worked_ms > 0 ? t("web.similarFixes.time") : t("web.cost.title"),
+      value: took,
     },
     { label: t("web.similarFixes.where"), value: whereOf(fix, scope) },
   ].filter((row): row is { label: string; value: string } => !!row.value);
