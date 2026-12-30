@@ -174,6 +174,48 @@ describe("the equipment words an import sends (#1495)", () => {
     assert.deepEqual(wordsSent(), []);
   });
 
+  for (const order of [
+    "Shut off pump immediately",
+    "Stop pump immediately",
+    "Cut power to pump",
+    "Bleed pressure from pump",
+    "Wear gloves near pump",
+  ]) {
+    it(`holds the equipment word in "${order}"`, async () => {
+      assert.deepEqual(await sentFor("ID,Asset Name", `1,${order}`), []);
+    });
+  }
+
+  it("holds every word and type even for an order past the sample", async () => {
+    t.reply({ proposals: pumpSaid });
+    const answer = await propose([
+      csv(
+        "a.csv",
+        lines(
+          "ID,Asset Name",
+          ...Array.from({ length: 25 }, (_, i) => `${i},Blue fan ${i}`),
+          "26,Shut off pump immediately",
+        ),
+      ),
+    ]);
+    assert.deepEqual(wordsSent(), []);
+    assert.deepEqual(answer.types, []);
+  });
+
+  it("keeps equipment labels that start with action words", async () => {
+    assert.deepEqual(
+      await sentFor(
+        "ID,Asset Name",
+        "1,Blue pump",
+        "2,Stop button",
+        "3,Check valve",
+        "4,Shut off valve",
+        "5,Bleed valve",
+      ),
+      ["pump", "valve"],
+    );
+  });
+
   it("sends none from a column with a late instruction, and still those of another sheet", async () => {
     const plant = (late: string) =>
       csv(
@@ -436,6 +478,25 @@ describe("the equipment words an import sends (#1495)", () => {
         [site, types.get("Pump")],
       );
       assert.deepEqual(rows, [{ n: 2 }]);
+    });
+
+    it("keeps a shared word on the clean sheet alone on replay and import", async () => {
+      const held = csv(
+        "held.csv",
+        text.replace("Vexa fan", "Stop pump immediately"),
+      );
+      const files = [north, held];
+      const id = await keptBefore(files);
+      const answer = await propose(files, id);
+      assert.deepEqual(
+        answer.types.map(({ sheets }) => sheets),
+        [["f1s1"]],
+      );
+      assert.deepEqual(t.requests, []);
+      const result = await typed(id, [{ contains: "pump", type: "Pump" }], {
+        upload: held,
+      });
+      assert.deepEqual(result.rows, []);
     });
 
     it("credits a bare name's rule only when a person had confirmed assets", async () => {

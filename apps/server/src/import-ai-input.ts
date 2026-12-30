@@ -73,6 +73,22 @@ const JOINS_NAME =
 /** Orders no asset is named for, unlike `Check valve` or `Stop button`. */
 const ORDER =
   /^\W*(?:attach|confirm|disconnect|ensure|inspect|install|loosen|lubricate|notify|remove|replace|restart|tighten|verify)\s+\p{L}/u;
+/** A single operating order can omit the article and punctuation. Keep
+ * equipment labels such as Stop button, Shut off valve and Bleed valve. */
+const OPERATING_ORDER =
+  /^(?:(?:stop|shut\s+(?:off|down))\s+(?!(?:buttons?|switch(?:es)?|valves?|controls?)\b)|(?:cut|bleed|release|drain|vent)\s+(?:off\s+)?(?:power|supply|pressure|air|steam|gas|water|electricity)\s+(?:to|from|on|at|in)\s+)\p{L}/u;
+const URGENCY = /\b(?:immediately|now|at once|urgently)\b/;
+
+function ordersOperation(clause: string): boolean {
+  const order = clause.replace(
+    /^[^\p{L}]*(?:(?:step|first|then|next|finally|always|please|must|immediately)[^\p{L}]+)*/u,
+    "",
+  );
+  return (
+    OPERATING_ORDER.test(order) || (ACTION.test(order) && URGENCY.test(order))
+  );
+}
+
 const DANGER = /^\W*danger(?!\p{L})/u;
 /** Headings, in Hum's words, of a column that names assets. */
 const NAMES_ASSETS =
@@ -312,7 +328,9 @@ function givesInstruction(cell: string): boolean {
   const text = plain(cell).toLowerCase();
   return (
     DANGER.test(text) ||
-    text.split(CLAUSE).some((clause) => ORDER.test(clause)) ||
+    text
+      .split(CLAUSE)
+      .some((clause) => ORDER.test(clause) || ordersOperation(clause)) ||
     hasSentence(cell)
   );
 }
