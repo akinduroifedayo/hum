@@ -191,6 +191,8 @@ export function firstWeekStore({
   let front: Front | null = null;
   let access: string | null = null;
   let adminAt = (_site: string): boolean => true;
+  /** Where they were an Admin after each change of access since the read on its way was sent. */
+  let accessSince: (typeof adminAt)[] = [];
   let running = false;
   let closed = false;
   /** Home shows the finished list until the person leaves it. */
@@ -326,7 +328,19 @@ export function firstWeekStore({
   const isLost = (error: string): error is SessionLoss =>
     error === "signed_out" || error === "session_ended";
 
-  /** Reads the list. True once it is Hum's own now. */
+  /**
+   * The answer is about access that changed while it was on its way: a 404
+   * before any change, or a list whose site they stopped being an Admin at,
+   * even if they are one again. Hum is asked again, once for all the changes.
+   */
+  const isOutdated = (answer: Awaited<ReturnType<FirstWeekApi["read"]>>) =>
+    answer.kind === "ok"
+      ? accessSince.some((isAdmin) => !isAdmin(answer.value.site_id))
+      : answer.kind === "refused" &&
+        answer.error.error === "not_found" &&
+        accessSince.length > 0;
+
+  /** Reads the list. True once it is Hum's own now, or must be read again. */
   async function readList(): Promise<boolean> {
     const verifying = verifyOwner;
     const scope = ownerScope;
@@ -336,6 +350,7 @@ export function firstWeekStore({
     wanted = false;
     left = false;
     changed.clear();
+    accessSince = [];
     if (!kept) firstRead = { reports: new Map(), synced: new Set() };
     writing.readStarts();
     reading = api.read();
@@ -346,6 +361,12 @@ export function firstWeekStore({
     firstRead = null;
     if (closed || !saved.signedIn()) return false;
     if (verifying && scope !== ownerScope) return wanted;
+    if (isOutdated(answer)) {
+      // Lost for now, so it goes even if Hum can't be asked again.
+      if (kept && !adminAt(kept.list.site_id)) setKept(null);
+      wanted = true;
+      return true;
+    }
     if (answer.kind === "ok") {
       const { done, skipped } = firstWeekProgress(answer.value.steps);
       failed = false;
@@ -573,6 +594,7 @@ export function firstWeekStore({
         isAdminAt(session, code),
       );
       adminAt = (site) => sites.some(({ id }) => id === site);
+      if (was !== null) accessSince.push(adminAt);
       if (firstRead)
         for (const site of firstRead.reports.keys())
           if (!adminAt(site)) firstRead.reports.delete(site);
