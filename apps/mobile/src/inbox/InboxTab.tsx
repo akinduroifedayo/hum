@@ -1994,7 +1994,8 @@ function NotAppliedSheet({
   const [correcting, setCorrecting] = useState(false);
   // What the screen said a corrected component would do when it was agreed to.
   const [agreed, setAgreed] = useState(false);
-  const [component, setComponent] = useState<string | null>(null);
+  // Here, not in its form: what is picked outlives the form when the job moves.
+  const [component, setComponent] = useState<ComponentDraft | null>(null);
   const [jobMoved, setJobMoved] = useState(false);
   const [openedAt] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -2005,7 +2006,12 @@ function NotAppliedSheet({
     ),
   );
   const [drafts, setDrafts] = useState(openedAt);
-  useFormChanged(useSentDraft(drafts).changed, onChanged);
+  const typed = useSentDraft(drafts).changed;
+  const picked =
+    correction !== null &&
+    component !== null &&
+    component.picked !== component.openedAt;
+  useFormChanged(typed || picked, onChanged);
   const [problem, setProblem] = useState<{
     field: string;
     text: string;
@@ -2156,17 +2162,19 @@ function NotAppliedSheet({
           />
         </View>
       ) : null}
-      {correcting && choices.correct && correction ? (
+      {correcting && choices.correct && correction && component ? (
         <CorrectComponent
           change={change}
           correction={correction}
           agreed={agreed}
-          kept={component}
+          picked={component.picked}
+          onPick={(key) => setComponent({ ...component, picked: key })}
           send={actions.correctComponent}
-          onChanged={onChanged}
-          onDone={onDone}
-          onMoved={(picked) => {
-            setComponent(picked);
+          onDone={() => {
+            setComponent(null);
+            onDone();
+          }}
+          onMoved={() => {
             setJobMoved(true);
             setCorrecting(false);
           }}
@@ -2255,7 +2263,9 @@ function NotAppliedSheet({
                 correction
                   ? correction.completes
                     ? copy.correctComponentCompletes
-                    : copy.correctComponentHelp
+                    : correction.review
+                      ? copy.correctComponentReview
+                      : copy.correctComponentHelp
                   : copy.correctHelp
               }
             >
@@ -2263,7 +2273,12 @@ function NotAppliedSheet({
                 tone="primary"
                 label={copy.correctAndResend}
                 onPress={() => {
-                  setAgreed(correction?.completes ?? false);
+                  if (correction) {
+                    setAgreed(correction.completes);
+                    setComponent(
+                      (was) => was ?? componentDraft(change, correction),
+                    );
+                  }
                   setJobMoved(false);
                   setCorrecting(true);
                 }}
@@ -2290,6 +2305,23 @@ function NotAppliedSheet({
 
 const LEFT_OUT = "left-out";
 
+/** The component picked for a refused close-out, and what was picked as it opened. */
+interface ComponentDraft {
+  openedAt: string | null;
+  picked: string | null;
+}
+
+/** What was entered starts chosen only when Hum would take it now. */
+function componentDraft(
+  change: Change,
+  { options }: ComponentCorrection,
+): ComponentDraft {
+  const entered = componentEntered(change);
+  const key =
+    options.find((o) => entered && o.key === componentId(entered))?.key ?? null;
+  return { openedAt: key, picked: key };
+}
+
 /**
  * Another failed component, or none, for a close-out Hum refused (#1725).
  * When sending would no longer do what was agreed to, nothing goes and the
@@ -2299,9 +2331,9 @@ function CorrectComponent({
   change,
   correction,
   agreed,
-  kept,
+  picked,
+  onPick,
   send,
-  onChanged,
   onDone,
   onMoved,
   onCancel,
@@ -2309,33 +2341,23 @@ function CorrectComponent({
   change: Change;
   correction: ComponentCorrection;
   agreed: boolean;
-  /** What was chosen before the job moved, still chosen. */
-  kept: string | null;
+  picked: string | null;
+  onPick: (key: string) => void;
   send: InboxActions["correctComponent"];
-  onChanged: (changed: boolean) => void;
   onDone: () => void;
-  onMoved: (picked: string | null) => void;
+  onMoved: () => void;
   onCancel: () => void;
 }) {
   const { colors, type } = useShell();
   const { options, intro, known } = correction;
-  // What was entered starts chosen only when Hum would take it now.
-  const entered = componentEntered(change);
-  const [openedAt] = useState(
-    () =>
-      options.find((o) => entered && o.key === componentId(entered))?.key ??
-      null,
-  );
-  const [picked, setPicked] = useState(kept ?? openedAt);
   const [problem, setProblem] = useState<string | null>(null);
-  useFormChanged(picked !== openedAt, onChanged);
   const pick = (key: string) => {
-    setPicked(key);
+    onPick(key);
     setProblem(null);
   };
   const label = conflictFieldLabel(change.table, "component");
   const resend = () => {
-    if (correction.completes !== agreed) return onMoved(picked);
+    if (correction.completes !== agreed) return onMoved();
     const option = options.find((o) => o.key === picked);
     if (!option && picked !== LEFT_OUT)
       return setProblem(copy.componentNotPicked);
@@ -2344,7 +2366,7 @@ function CorrectComponent({
       null;
     if (stopped === null) onDone();
     else if (typeof stopped === "string") setProblem(stopped);
-    else onMoved(picked);
+    else onMoved();
   };
   return (
     <View style={styles.form}>

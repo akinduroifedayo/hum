@@ -1273,16 +1273,18 @@ for (const screen of ["in_progress", "complete"])
     assert.equal(phone.store.recordSyncState("work_order", order.id), "synced");
   });
 
-/** Marco writes the job up with another cause, confirms and completes it. */
+/** Marco writes the job up, with another cause unless told, confirms and completes it. */
 async function colleagueCompletes(
   s: Awaited<ReturnType<typeof setUp>>,
   id: string,
+  over: Partial<typeof answers> = {},
 ) {
   const theirs = {
     problem: answers.problem,
     cause: { key: "wear", text: "Wear" },
     remedy: answers.remedy,
     parts_used: [],
+    ...over,
   };
   const done = async (change: Change) => {
     const receipt = await s.push("marco", change);
@@ -1292,7 +1294,7 @@ async function colleagueCompletes(
   await done(
     s.phoneChange(id, "command", {
       kind: "confirm",
-      seen: { ...theirs, note: null },
+      seen: { note: null, ...theirs },
     }),
   );
   await done({
@@ -1569,18 +1571,10 @@ test("the correction completes the job only while the screen shows it In progres
   }
 });
 
-test("a job moved back since is completed again only once that is agreed to", async (t) => {
-  const s = await setUp();
-  t.after(() => s.h.close());
-  const phone = await s.h.device(s.people.dana, "dana");
-  const { order } = await movedJaw(s, phone);
-  await colleagueCompletes(s, order.id);
-  await phone.engine.syncUntilDrained();
-  const reviewed = offered(s, phone.store, order);
-  assert.equal(reviewed?.completes, false);
-
+/** Sam finds it still leaking and moves the job back to In progress. */
+async function reopened(s: Awaited<ReturnType<typeof setUp>>, id: string) {
   const back = await s.push("sam", {
-    ...s.phoneChange(order.id, "command", {
+    ...s.phoneChange(id, "command", {
       kind: "back",
       from: "complete",
       reason: "Still leaking",
@@ -1588,6 +1582,19 @@ test("a job moved back since is completed again only once that is agreed to", as
     table: "work_order",
   });
   assert.equal(back.outcome, "applied", JSON.stringify(back));
+}
+
+test("a job moved back since is completed again only once that is agreed to", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order } = await movedJaw(s, phone);
+  // Marco wrote what Dana had confirmed, so she has seen all Hum will hold.
+  await colleagueCompletes(s, order.id, { cause: answers.cause });
+  await phone.engine.syncUntilDrained();
+  const reviewed = offered(s, phone.store, order);
+  assert.equal(reviewed?.completes, false);
+  await reopened(s, order.id);
   await phone.engine.syncUntilDrained();
   const before = phone.store.outbox();
   assert.deepEqual(fix(phone.store, order, null, reviewed?.completes), {
@@ -1600,11 +1607,11 @@ test("a job moved back since is completed again only once that is agreed to", as
   assert.equal(again?.completes, true);
   assert.equal(fix(phone.store, order, null, again?.completes).ok, true);
   await phone.engine.syncUntilDrained();
-  assert.ok(
-    moves(phone.store, order.id).every(
-      (m) => m === "complete from in_progress",
-    ),
-  );
+  assert.equal(await statusOf(s, order.id), "complete");
+  const saved = await s.row(order.id);
+  assert.equal(saved.note, answers.note);
+  assert.equal(saved.confirmed_by, s.people.dana);
+  assert.deepEqual(waiting(phone.store), []);
 });
 
 test("a colleague completes the job after the correction is queued: it is completed once, and the refusal stays in plain words", async (t) => {
@@ -1648,4 +1655,324 @@ test("a colleague completes the job after the correction is queued: it is comple
   await phone.engine.syncUntilDrained();
   assert.deepEqual(waiting(phone.store), []);
   assert.equal(await statusOf(s, order.id), "complete");
+});
+
+const { stage } = (await import(`${PHONE}/../test/draw-part.ts`)) as {
+  stage: (
+    file: string,
+    name: string,
+    look: object,
+  ) => (props: object) => unknown;
+};
+const { files, phone: standIns } = (await import(
+  `${PHONE}/../test/inbox-1352.ts`
+)) as { files: string[]; phone: object };
+const { button, screen, tap } = (await import(
+  `${PHONE}/../test/inbox-screen.ts`
+)) as {
+  button: (drawn: unknown, label: string) => unknown;
+  screen: (drawn: unknown) => string[];
+  tap: (part: unknown) => void;
+};
+const { inboxOf, settleFields } = (await import(`${PHONE}/inbox/model.ts`)) as {
+  inboxOf: (
+    store: DeviceStore,
+    site: string,
+    roles: string[],
+  ) => { items: { kind: string; id: string; conflict: { field: string } }[] };
+  settleFields: (
+    item: object,
+    keep: "device" | "server",
+  ) => Record<string, Json>;
+};
+
+const REVIEW =
+  /Someone else changed this close-out too, so check it on the work order before you complete the job\./;
+
+type Phone = Awaited<
+  ReturnType<Awaited<ReturnType<typeof setUp>>["h"]["device"]>
+>;
+
+/** Settle open on Dana's refused close-out, on her real store as SignedIn wires it. */
+function settleSheet(
+  s: Awaited<ReturnType<typeof setUp>>,
+  phone: Phone,
+  order: Order,
+) {
+  const refusal = phone.store
+    .notApplied()
+    .find((r) => r.change.fields.component);
+  assert.ok(refusal);
+  let closed = false;
+  const draw = stage("inbox/InboxTab.tsx", "NotAppliedSheet", {
+    extra: standIns,
+    more: files,
+  });
+  const props = {
+    item: { kind: "not_applied", id: "r", refusal, record: null },
+    discardOnly: false,
+    show: String,
+    onChanged: () => {},
+    leave: (onLeave: () => void) => onLeave(),
+    onDone: () => {
+      closed = true;
+    },
+    actions: {
+      componentCorrection: () => offered(s, phone.store, order),
+      correctComponent: (
+        _: Change,
+        component: FailedComponent | null,
+        agreed: { known: ComponentsKnown; completes: boolean },
+      ) => {
+        const sent = correctCloseOut(
+          phone.store,
+          order,
+          component,
+          [],
+          new Date().toISOString(),
+          agreed.known,
+          agreed.completes,
+        );
+        return sent.ok ? null : sent.moved ? { moved: true } : "stopped";
+      },
+    },
+  };
+  return {
+    words: () => screen(draw(props)).join(" | "),
+    tap: (label: string) => tap(button(draw(props), label)),
+    closed: () => closed,
+  };
+}
+
+/**
+ * What a person does when Hum holds two answers: settles the clash as they
+ * choose, reads the close-out Hum then has, and completes it from the job.
+ */
+async function settleAndComplete(
+  s: Awaited<ReturnType<typeof setUp>>,
+  phone: Phone,
+  order: Order,
+  keep: "device" | "server",
+) {
+  const clash = inboxOf(phone.store, s.site.id, ["Technician"]).items.find(
+    (i) => i.kind === "clash",
+  );
+  assert.equal(clash?.conflict.field, "cause");
+  phone.store.command("sync_conflict", clash.id, settleFields(clash, keep));
+  await phone.engine.syncUntilDrained();
+  phone.restart();
+  const cause = keep === "device" ? "unknown" : "wear";
+  const seen = phone.store.record("work_order_closeout", order.id)?.data;
+  assert.equal((seen?.cause as { key: string } | undefined)?.key, cause);
+  const done = completeWithCloseOut(
+    phone.store,
+    order,
+    {},
+    [],
+    new Date().toISOString(),
+  );
+  assert.equal(done.ok, true, JSON.stringify(done));
+  await phone.engine.syncUntilDrained();
+  phone.restart();
+  assert.equal(await statusOf(s, order.id), "complete");
+  const saved = await s.row(order.id);
+  assert.equal(saved.cause.key, cause);
+  assert.equal(saved.note, answers.note);
+  assert.equal(saved.component, null);
+  assert.equal(saved.confirmed_by, s.people.dana);
+  // The corrections were linked, so nothing is left to settle or discard.
+  assert.deepEqual(waiting(phone.store), []);
+  assert.deepEqual(await discards(s, order.id), []);
+}
+
+const clashesOn = async (s: Awaited<ReturnType<typeof setUp>>, id: string) =>
+  (
+    await s.h.pool.query(
+      `SELECT field, client_value ->> 'key' AS mine, server_value ->> 'key' AS theirs
+       FROM sync_conflict WHERE record_id = $1 AND status = 'open'`,
+      [id],
+    )
+  ).rows;
+
+for (const [timing, keep] of [
+  ["a refresh", "server"],
+  ["a refresh", "device"],
+  ["the send", "server"],
+  ["the send", "device"],
+] as const)
+  test(`a colleague's other cause, then reopened, found by ${timing}: both are kept, nothing unseen is confirmed, and keeping the ${keep} one completes the job`, async (t) => {
+    const s = await setUp();
+    t.after(() => s.h.close());
+    const phone = await s.h.device(s.people.dana, "dana");
+    const { order } = await movedJaw(s, phone);
+    const sheet = settleSheet(s, phone, order);
+    const old = phone.store.notApplied().map((r) => r.change.change_id);
+    const hear = async () => {
+      await colleagueCompletes(s, order.id);
+      await reopened(s, order.id);
+      await phone.engine.syncUntilDrained();
+    };
+    if (timing === "a refresh") await hear();
+    else assert.match(sheet.words(), /and the job is completed\./);
+    sheet.tap("Correct and resend");
+    sheet.tap("Leave out");
+    if (timing === "the send") {
+      await hear();
+      const before = phone.store.outbox();
+      sheet.tap("Send again");
+      assert.deepEqual(phone.store.outbox(), before, "nothing is written");
+      assert.match(sheet.words(), /nothing was sent/);
+      assert.match(sheet.words(), REVIEW);
+      sheet.tap("Correct and resend");
+    }
+    const sent = phone.store.outbox().length;
+    sheet.tap("Send again");
+    assert.equal(sheet.closed(), true);
+    // Only what she entered goes: no confirm, and no Complete it couldn't keep.
+    const line = phone.store.outbox().slice(sent);
+    assert.deepEqual(
+      line.map((e) => [e.change.op, e.change.resends]),
+      [["create", old[0]]],
+    );
+    await phone.engine.syncUntilDrained();
+    phone.restart();
+
+    const receipt = phone.store
+      .outbox()
+      .find((e) => e.change.change_id === line[0]?.change.change_id)?.receipt;
+    assert.equal(receipt?.outcome ?? "merged", "merged");
+    assert.equal(await statusOf(s, order.id), "in_progress");
+    assert.deepEqual(await clashesOn(s, order.id), [
+      { field: "cause", mine: "unknown", theirs: "wear" },
+    ]);
+    const saved = await s.row(order.id);
+    assert.equal(saved.cause.key, "wear");
+    assert.equal(saved.note, answers.note);
+    assert.equal(saved.confirmed_at, null, "the edit asks for a new confirm");
+    // Hum refused nothing new; her first confirm and Complete still wait.
+    assert.deepEqual(
+      phone.store.notApplied().map((r) => r.change.change_id),
+      old.slice(1),
+    );
+    await settleAndComplete(s, phone, order, keep);
+  });
+
+test("a colleague's other cause and a reopening after the correction is queued: Hum refuses the confirm of what she hadn't seen, and she completes it after a look", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order } = await movedJaw(s, phone);
+  const old = phone.store.notApplied().map((r) => r.change.change_id);
+  const sheet = settleSheet(s, phone, order);
+  sheet.tap("Correct and resend");
+  sheet.tap("Leave out");
+  sheet.tap("Send again");
+  assert.equal(sheet.closed(), true);
+  await colleagueCompletes(s, order.id);
+  await reopened(s, order.id);
+  await phone.engine.syncUntilDrained();
+  phone.restart();
+  assert.equal(await statusOf(s, order.id), "in_progress");
+  assert.equal((await s.row(order.id)).cause.key, "wear");
+  assert.deepEqual(await clashesOn(s, order.id), [
+    { field: "cause", mine: "unknown", theirs: "wear" },
+  ]);
+  assert.deepEqual(
+    phone.store
+      .notApplied()
+      .map((r) => [r.detail, r.change.resends, notAppliedReason(r)]),
+    [
+      [
+        "work_order_closeout_changed",
+        old[1],
+        "The close-out in Hum wasn’t the one you confirmed.",
+      ],
+      [
+        "work_order_closeout_unconfirmed",
+        old[2],
+        "Hum didn’t have its confirmed close-out yet.",
+      ],
+    ],
+  );
+  await settleAndComplete(s, phone, order, "server");
+});
+
+for (const [what, theirs, completes] of [
+  ["the same answers", {}, true],
+  ["another component", { component: true }, false],
+  ["another part", { parts_used: [{ name: "Belt", quantity: 1 }] }, false],
+] as const)
+  test(`with ${what} from a colleague, the correction ${completes ? "completes the job" : "waits for a look at the work order"}`, async (t) => {
+    const s = await setUp();
+    t.after(() => s.h.close());
+    const casing = await s.listCasing();
+    const phone = await s.h.device(s.people.dana, "dana");
+    const { order } = await movedJaw(s, phone);
+    const saved = await s.push(
+      "marco",
+      s.phoneChange(order.id, "create", {
+        problem: answers.problem,
+        cause: answers.cause,
+        ...theirs,
+        ...("component" in theirs && {
+          component: { kind: "entry", key: casing, text: "Casing" },
+        }),
+      }),
+    );
+    assert.equal(saved.outcome, "applied", JSON.stringify(saved));
+    await phone.engine.syncUntilDrained();
+    assert.equal(offered(s, phone.store, order)?.completes, completes);
+    assert.equal(fix(phone.store, order, null, completes).ok, true);
+    await phone.engine.syncUntilDrained();
+    assert.equal(
+      await statusOf(s, order.id),
+      completes ? "complete" : "in_progress",
+    );
+    const row = await s.row(order.id);
+    assert.equal(row.note, answers.note);
+    if ("component" in theirs) assert.equal(row.component.key, casing);
+    assert.equal((await clashesOn(s, order.id)).length, completes ? 0 : 1);
+    assert.equal(waiting(phone.store).length, completes ? 0 : 2);
+  });
+
+test("a value a colleague wrote in a field she left alone isn't confirmed for her", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order } = await movedJaw(s, phone);
+  // The same refusal from a phone that sent no remedy: Marco's is new to her.
+  const seen = { ...answers, remedy: null, component: jawOf(s.assets.jaw) };
+  for (const { change } of phone.store.notApplied())
+    phone.store.discard(change.change_id);
+  const { remedy: _, ...typed } = answers;
+  phone.store.create(
+    "work_order_closeout",
+    s.site.id,
+    { ...typed, component: jawOf(s.assets.jaw) as unknown as Json },
+    undefined,
+    order.id,
+  );
+  phone.store.command("work_order_closeout", order.id, {
+    kind: "confirm",
+    seen: seen as unknown as Json,
+  });
+  phone.store.command("work_order", order.id, {
+    kind: "complete",
+    from: "in_progress",
+  });
+  await phone.engine.syncUntilDrained();
+  assert.equal(waiting(phone.store).length, 3);
+  const theirs = await s.push(
+    "marco",
+    s.phoneChange(order.id, "create", { remedy: answers.remedy }),
+  );
+  assert.equal(theirs.outcome, "applied", JSON.stringify(theirs));
+  await phone.engine.syncUntilDrained();
+  assert.equal(offered(s, phone.store, order)?.completes, false);
+  assert.equal(fix(phone.store, order, null).ok, true);
+  await phone.engine.syncUntilDrained();
+  assert.equal(await statusOf(s, order.id), "in_progress");
+  const row = await s.row(order.id);
+  assert.equal(row.confirmed_at, null);
+  assert.equal(row.remedy.key, answers.remedy.key);
 });

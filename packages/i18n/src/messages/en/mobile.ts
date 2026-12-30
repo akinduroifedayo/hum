@@ -2161,6 +2161,8 @@ export const mobile = {
     "Choose another component or leave it out. Everything else you entered goes again with it.",
   "mobile.inbox.copy.inboxCopy.correctComponentCompletes":
     "Choose another component or leave it out. Everything else you entered goes again with it, and the job is completed.",
+  "mobile.inbox.copy.inboxCopy.correctComponentReview":
+    "Choose another component or leave it out. Everything else you entered goes again with it. Someone else changed this close-out too, so check it on the work order before you complete the job.",
   "mobile.inbox.copy.inboxCopy.correctComponentChanged":
     "This job changed while you were here, so nothing was sent. Check what happens now, then try again.",
   "mobile.inbox.copy.inboxCopy.correctComponentGone":

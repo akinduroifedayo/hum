@@ -1763,7 +1763,8 @@ export function completeWithCloseOut(
  * A refused Complete says nothing about the job now. Once it's complete, or
  * anywhere else Complete doesn't fit, only the close-out goes, with its
  * confirm while Hum's copy has none; the refused Complete waits for its own
- * Discard. `promised` is what the screen said would happen: when that no
+ * Discard. The same goes while Hum's close-out holds something they haven't
+ * seen (`holdsUnseen`). `promised` is what the screen said would happen: when that no
  * longer holds, nothing goes and the person decides again.
  */
 export function correctCloseOut(
@@ -1788,7 +1789,7 @@ export function correctCloseOut(
     store.record(CLOSE_OUT_TABLE, order.id)?.data.confirmed_at,
   );
   const saved = saveCloseOut(store, order, { component }, known);
-  if (!saved.ok || !again) return saved;
+  if (!saved.ok || !again || again === "review") return saved;
   if (again === "confirm") {
     if (!confirmed || mayComplete(status)) confirmCloseOut(store, order.id);
     return saved;
@@ -1799,13 +1800,52 @@ export function correctCloseOut(
 }
 
 /**
+ * Whether Hum's close-out, once the refused fields go again, would hold
+ * anything this person hasn't seen: a value someone else filled that theirs
+ * clashes with (`closeOutEdit` on the server keeps Hum's), or one in a field
+ * they left alone. What they saw is what their refused confirm says, and what
+ * they typed. A confirm never speaks for the rest.
+ */
+function holdsUnseen(store: DeviceStore, workOrderId: string): boolean {
+  const shown = closeOutShown(store, workOrderId);
+  if (!shown) return false;
+  const hum = store
+    .confirmedRecords(CLOSE_OUT_TABLE)
+    .find(({ id }) => id === workOrderId);
+  const confirmed = store
+    .refusedChanges(CLOSE_OUT_TABLE, workOrderId)
+    .findLast(({ change }) => change.fields.kind === "confirm");
+  const none = valuesOf(emptyCloseOut(workOrderId, shown.site_id));
+  const confirm = parseCloseOutCommand(confirmed?.change.fields);
+  const seen: CloseOutValues = {
+    ...none,
+    ...(confirm?.kind === "confirm" ? confirm.seen : null),
+  };
+  const will = valuesOf(shown);
+  for (const change of refusedEdits(store, workOrderId))
+    for (const field of Object.keys(change.fields)) {
+      const typed = { [field]: shown[field as CloseOutValueField] ?? null };
+      Object.assign(seen, typed);
+      const filled = hum?.data[field] ?? null;
+      const newer =
+        change.op === "create" || change.before_restore
+          ? filled !== null
+          : (hum?.field_versions[field] ?? 0) > (change.base[field] ?? 0);
+      if (newer) Object.assign(will, { [field]: filled });
+    }
+  return !seenMatches(seen, will);
+}
+
+/**
  * What goes again with the close-out's fields: the confirm Hum refused with
- * them, or completing the job while it can still be completed.
+ * them, or completing the job while it can still be completed. `review` when
+ * the job could be, but Hum's close-out would hold something this person
+ * hasn't seen: they read it on the work order and complete it there.
  */
 export function refusedWithCloseOut(
   store: DeviceStore,
   order: { id: string; site_id: string; status: string },
-): "confirm" | "complete" | null {
+): "confirm" | "complete" | "review" | null {
   const refused = (table: string) =>
     store
       .refusedChanges(table, order.id)
@@ -1818,8 +1858,10 @@ export function refusedWithCloseOut(
     refused(TABLE).includes("complete") &&
     mayComplete(statusNow(store, order))
   )
-    return "complete";
-  return confirms.includes("confirm") ? "confirm" : null;
+    return holdsUnseen(store, order.id) ? "review" : "complete";
+  return confirms.includes("confirm") && !holdsUnseen(store, order.id)
+    ? "confirm"
+    : null;
 }
 
 /** Part names typed earlier at the site as the phone has them (Q11). */

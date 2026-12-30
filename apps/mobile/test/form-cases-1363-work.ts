@@ -269,6 +269,87 @@ const note = {
   refusal: { error: "forbidden", reason: "You can’t add notes here.", at: "" },
 };
 
+/**
+ * A close-out Hum refused for its failed component (#1725), open in the
+ * Inbox. `job.completes` is what sending it again does now, null once it
+ * can't go; `job.onSend` runs as a send looks at the job again.
+ */
+export const refusedComponent = (
+  job: { completes: boolean | null; onSend?: () => void } = {
+    completes: true,
+  },
+  did: unknown[][] = [],
+): FormCase => {
+  const form = inbox(
+    {
+      items: [
+        notApplied(
+          { reason: "invalid", detail: "work_order_closeout_entry_invalid" },
+          {
+            table: "work_order_closeout",
+            record_id: "5a1e0000-0000-4000-8000-000000001725",
+            site_id: "5a1e0000-0000-4000-8000-000000000001",
+            op: "create",
+            fields: {
+              component: {
+                kind: "asset",
+                asset_id: "5a1e0000-0000-4000-8000-0000000000a2",
+                text: "Seal jaw",
+              },
+              note: "Seal split along the jaw.",
+            },
+          },
+        ),
+      ],
+    },
+    "r1",
+  );
+  const heater = {
+    kind: "asset",
+    asset_id: "5a1e0000-0000-4000-8000-0000000000a4",
+    text: "Jaw heater",
+  };
+  return {
+    ...form,
+    props: (onClose) => ({
+      ...form.props(onClose),
+      onOpen: (id: string | null) => did.push(["open", id]),
+      actions: {
+        discard: () => did.push(["discard"]),
+        openRecord: nothing,
+        componentCorrection: () =>
+          job.completes === null
+            ? null
+            : {
+                options: [
+                  {
+                    key: "asset:5a1e0000-0000-4000-8000-0000000000a4",
+                    name: "Jaw heater",
+                    value: heater,
+                  },
+                ],
+                intro: "",
+                known: {},
+                completes: job.completes,
+              },
+        correctComponent: (
+          _: unknown,
+          component: { text: string } | null,
+          agreed: { completes: boolean },
+        ) => {
+          job.onSend?.();
+          if (job.completes !== agreed.completes) return { moved: true };
+          did.push(["sent", component?.text ?? null, agreed.completes]);
+          return null;
+        },
+      },
+    }),
+    start: tap("Correct and resend"),
+    change: tap("Leave out"),
+    body: NEW,
+  };
+};
+
 export const workForms: Record<string, FormCase> = {
   "Cancel a work order": {
     ...page(press("Change status", "Cancel work order")),

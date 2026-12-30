@@ -20,6 +20,8 @@ export interface ComponentCorrection {
   known: ComponentsKnown;
   /** Sending it again completes the job too. */
   completes: boolean;
+  /** Someone else changed the close-out too, so completing it waits for a look at the work order. */
+  review: boolean;
 }
 
 /**
@@ -50,6 +52,7 @@ export function componentCorrectionOf<W extends WorkOrder>(
   });
   if (closeOutRole(order.status, may) !== "edit") return null;
   const known = componentsKnownOf(store, order, from.viewer.guest);
+  const again = refusedWithCloseOut(store, order);
   const options = componentOptionsOf(known, null) ?? [];
   const machine = options.some((o) => o.value.kind === "asset");
   return {
@@ -64,6 +67,7 @@ export function componentCorrectionOf<W extends WorkOrder>(
             from.siteName,
           ),
     known,
-    completes: refusedWithCloseOut(store, order) === "complete",
+    completes: again === "complete",
+    review: again === "review",
   };
 }

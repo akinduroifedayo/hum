@@ -73,6 +73,9 @@ export const inboxCopy = {
   correctComponentCompletes: t(
     "mobile.inbox.copy.inboxCopy.correctComponentCompletes",
   ),
+  correctComponentReview: t(
+    "mobile.inbox.copy.inboxCopy.correctComponentReview",
+  ),
   correctComponentChanged: t(
     "mobile.inbox.copy.inboxCopy.correctComponentChanged",
   ),
