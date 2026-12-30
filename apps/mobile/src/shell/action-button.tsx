@@ -1,7 +1,8 @@
 import { iconSize, phoneSizes, phoneType, spacing } from "@hum/tokens";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import {
   ActivityIndicator,
+  type HostInstance,
   type StyleProp,
   StyleSheet,
   View,
@@ -30,6 +31,7 @@ export function ActionButton({
   expanded,
   capped = false,
   style,
+  ref,
   onPress,
 }: {
   label: string;
@@ -59,6 +61,8 @@ export function ActionButton({
    */
   capped?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** For moving screen reader focus to the button. */
+  ref?: Ref<HostInstance>;
   onPress: (() => void) | undefined;
 }) {
   const { colors, platform, scheme, motion } = useShell();
@@ -80,6 +84,7 @@ export function ActionButton({
   const fold = expanded === undefined ? undefined : { expanded };
   return (
     <Press
+      ref={ref}
       label={spoken}
       largeContentTitle={oneLine ? label : undefined}
       state={off || busy ? { disabled: true, busy, ...fold } : fold}

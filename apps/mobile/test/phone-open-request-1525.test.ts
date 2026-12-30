@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { NativePlatform } from "@hum/tokens";
 import { emptyQueue } from "../src/agent-proposals/model.ts";
+import type { FirstWeekStore } from "../src/first-week/store.ts";
 import { platforms } from "./draw-part.ts";
+import {
+  hum as humWith,
+  open,
+  SERVER,
+  week,
+} from "./first-week-samples-1517.ts";
 import { openForm } from "./form-exits-1363.ts";
 import { request, inbox as triage } from "./phone-requests-1358-samples.ts";
 import { answer, asked } from "./phone-settings-1361-draw.ts";
@@ -52,7 +59,11 @@ const proposal = (id: string) =>
   });
 
 /** The shell once a Planner pressed Confirm on M-304's request, before Hum answers. */
-async function confirming(platform: NativePlatform, onPhone: boolean) {
+async function confirming(
+  platform: NativePlatform,
+  onPhone: boolean,
+  { roles = ["Planner"], firstWeek = null as FirstWeekStore | null } = {},
+) {
   let hum: (answer: unknown) => void = nothing;
   let requests = triage(onPhone ? [made] : []);
   const inbox = () => ({
@@ -126,7 +137,7 @@ async function confirming(platform: NativePlatform, onPhone: boolean) {
         session: {
           sites: [site],
           currentSiteCode: site.code,
-          rolesAt: { [site.code]: ["Planner"] },
+          rolesAt: { [site.code]: roles },
           person: { id: "p-1", name: "Priya Nair" },
           guest: null,
         },
@@ -154,6 +165,7 @@ async function confirming(platform: NativePlatform, onPhone: boolean) {
         onRetrySync: nothing,
         onSiteChange: nothing,
         accessibilityHidden: false,
+        firstWeek: firstWeek && { store: firstWeek, server: SERVER },
         inbox: inbox(),
       }),
       names: {
@@ -178,6 +190,8 @@ async function confirming(platform: NativePlatform, onPhone: boolean) {
         BarInPlaceOfTabs: { current: nothing, Provider: within },
         RevealField: { current: nothing, Provider: within },
         requestItemId: (id: string) => `request:${id}`,
+        useFirstWeekState: (store: FirstWeekStore | null) =>
+          store?.state() ?? null,
         AppState: {
           currentState: "active",
           addEventListener: () => ({ remove: nothing }),
@@ -254,6 +268,25 @@ describe("Open request, after Confirm", () => {
         assert.deepEqual(asked, []);
         await shell.press("Back");
         assert.ok(!shell.shows(REQUEST));
+        assert.ok(shell.shows("Waiting for you"), "Back shows the Inbox");
+      });
+
+      it(`shows a request ${which}, from the first week's page (#1517)`, async () => {
+        const week1 = open(humWith(week({}, { site_id: site.id })));
+        await week1.sync();
+        const shell = await confirming(platform, onPhone, {
+          roles: ["Admin"],
+          firstWeek: week1.store,
+        });
+        await shell.press("More");
+        await shell.press("Your first week");
+        assert.ok(shell.shows("Bring in your data"), "the page is open");
+        await shell.answered();
+        await shell.press("Open request");
+        assert.ok(!shell.shows("Bring in your data"), "the page has gone");
+        if (!onPhone) await shell.arrives();
+        assert.ok(shell.shows(REQUEST), "the request shows");
+        await shell.press("Back");
         assert.ok(shell.shows("Waiting for you"), "Back shows the Inbox");
       });
 

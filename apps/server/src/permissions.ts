@@ -917,6 +917,7 @@ export const ROUTE_RULES = {
   "PUT /api/first-week/visibility": ownFirstWeek,
   "PUT /api/first-week/completion-seen": ownFirstWeek,
   "POST /api/first-week/report-opened": ownFirstWeek,
+  "POST /api/first-week/suggestion": ownFirstWeek,
   "GET /api/notification-settings": ownNotificationSettings,
   "PUT /api/notification-settings": ownNotificationSettings,
   "GET /api/sites/:siteId/notification-defaults": read,
