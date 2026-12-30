@@ -1,0 +1,179 @@
+{
+ "inspection": "857f1ca7-873a-4b2e-a111-d1849e59183e",
+ "route": "782008d4-70fb-4112-8d35-afb8ee077094",
+ "repair": "54c01672-c0e2-4683-87f6-674af21ce113",
+ "log": [
+  {
+   "what": "offline: waiting on the phone",
+   "v": [
+    "checklist_result",
+    "checklist_result",
+    "checklist_result",
+    "checkpoint_result",
+    "checkpoint_result",
+    "checklist_signoff",
+    "work_order_time",
+    "work_order"
+   ]
+  },
+  {
+   "what": "synced twice: refused",
+   "v": []
+  },
+  {
+   "what": "still queued",
+   "v": 0
+  },
+  {
+   "what": "inspection",
+   "v": {
+    "status": "complete",
+    "outcomes": [
+     {
+      "id": "13161e59-138b-431d-85db-d2f0d21d3053",
+      "cycle_index": 1,
+      "due_on": "2027-01-02",
+      "ended_on": "2026-12-30",
+      "outcome": "early",
+      "reason": null,
+      "switched_off_by": null,
+      "switched_off_by_name": null,
+      "switched_off_at": null,
+      "work_order_id": "857f1ca7-873a-4b2e-a111-d1849e59183e",
+      "work_order_code": "WO-0005",
+      "checkpoints": [
+       {
+        "outcome": "early",
+        "asset_id": "10153f5a-520b-40d8-bab4-20c451cf1312"
+       },
+       {
+        "outcome": "early",
+        "asset_id": "203f6522-db17-4784-93e8-4938315ad29f"
+       }
+      ],
+      "skipped_by": null,
+      "skipped_by_name": null,
+      "counts": {
+       "on_time": 0,
+       "early": 2,
+       "late": 0,
+       "skipped": 0,
+       "overdue": 0,
+       "left_out": 0,
+       "switched_off": 0,
+       "total": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "what": "findings after the inspection is finished",
+   "v": [
+    {
+     "kind": "failed_step",
+     "status": "needs_action",
+     "open": true,
+     "work": null,
+     "responsible": null,
+     "reason": null
+    },
+    {
+     "kind": "reading",
+     "status": "needs_action",
+     "open": true,
+     "work": null,
+     "responsible": null,
+     "reason": null
+    }
+   ]
+  },
+  {
+   "what": "pressed again offline",
+   "v": true
+  },
+  {
+   "what": "answers refused",
+   "v": 0
+  },
+  {
+   "what": "findings, read by Sam",
+   "v": [
+    {
+     "kind": "failed_step",
+     "status": "no_action",
+     "open": false,
+     "work": null,
+     "responsible": null,
+     "reason": "Guard was off for cleaning and is back on"
+    },
+    {
+     "kind": "reading",
+     "status": "linked",
+     "open": true,
+     "work": "repair",
+     "responsible": "dana",
+     "reason": null
+    }
+   ]
+  },
+  {
+   "what": "results, sign-off, stops, PM outcome and status unchanged",
+   "v": true
+  },
+  {
+   "what": "Priya links the same work again",
+   "v": [
+    201,
+    [
+     {
+      "kind": "reading",
+      "status": "linked",
+      "open": true,
+      "work": "repair",
+      "responsible": "dana",
+      "reason": null
+     }
+    ]
+   ]
+  },
+  {
+   "what": "a second job from the reading",
+   "v": [
+    409,
+    "checklist_finding_linked"
+   ]
+  },
+  {
+   "what": "no action on the linked reading",
+   "v": [
+    409,
+    "checklist_finding_linked"
+   ]
+  },
+  {
+   "what": "audit",
+   "v": [
+    {
+     "action": "Finding needs no action",
+     "actor": null,
+     "fields": [
+      "Decided: 10:18",
+      "Why no action is needed: Guard was off for cleaning and is back on",
+      "Step: Coupling guard in place"
+     ]
+    },
+    {
+     "action": "Work order linked to finding",
+     "actor": null,
+     "fields": [
+      "Decided: 10:18",
+      "Linked work order: WO-0006 Repack discharge gland",
+      "Step: Discharge pressure"
+     ]
+    }
+   ]
+  }
+ ],
+ "site": "b25284fc-cd4b-4544-a266-3bc2e4b284f8"
+}

@@ -1,0 +1,31 @@
+Tab 11 times: focus on "WO-0006 · Repack discharge gland WO-0006, Repack discharge gland "
+Enter opens: Repack discharge gland false
+Priya cancels WO-0006: 200 
+- region "Checklist":
+  - heading "Checklist" [level=2]
+  - paragraph: 3 of 3 done
+  - paragraph: Signed off by Dana Reyes, 10:18
+  - list:
+    - listitem:
+      - paragraph: Checkpoint 1, Drive Motor M-304, AST-0001
+      - paragraph: "Step 1: Coupling guard in place , Required"
+      - paragraph: Pass / Fail
+      - paragraph: Fail
+      - paragraph: Dana Reyes, 10:18
+      - paragraph: No action needed, Guard was off for cleaning and is back on
+      - paragraph: Dana Reyes, Wed 30 Dec, 10:18
+    - listitem:
+      - paragraph: Checkpoint 1, Drive Motor M-304, AST-0001
+      - paragraph: "Step 2: Discharge pressure , Required"
+      - paragraph: Reading, Limits 2 to 6 bar
+      - paragraph: Outside limits , 7.4 bar, 1.4 over the 6.0 limit
+      - paragraph: Dana Reyes, 10:18
+      - paragraph: Unassigned
+      - button "Raise a follow-up"
+      - text: Prefilled with WO-0005 and step 2
+    - listitem:
+      - paragraph: Checkpoint 2, Palletizer PZ-1, AST-0003
+      - paragraph: "Step 3: Belt in place , Required"
+      - paragraph: Pass / Fail
+      - paragraph: Pass
+      - paragraph: Dana Reyes, 10:18
