@@ -383,6 +383,7 @@ export type ShellPage =
   | "hold-reasons"
   | "purchase-approval-settings"
   | "approval-rules"
+  | "automation-rules"
   | "close-out"
   | "request-links"
   | "crews"
@@ -441,6 +442,7 @@ export const pageSection: Record<ShellPage, NavSection | null> = {
   "close-out": "manage",
   "purchase-approval-settings": "manage",
   "approval-rules": "manage",
+  "automation-rules": "manage",
   "request-links": "manage",
   crews: "manage",
   "mail-service": "manage",

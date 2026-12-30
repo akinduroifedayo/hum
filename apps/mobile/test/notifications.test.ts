@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  countUnread,
   type NotificationView,
   notificationWhat,
   parseNotificationPage,
@@ -447,6 +448,31 @@ describe("the feed", () => {
     );
   });
 
+  it("says what an automation rule's notice is about and opens its record (#1494)", () => {
+    const notice = row({
+      kind: "automation_rule_notice",
+      record_table: "location",
+      record_id: "l1",
+      code: "LOC-0001",
+      title: "Line 3",
+      what: {
+        kind: "automation_rule_notice",
+        key: "session.notifications.what.byAutomationRule",
+        params: { rule: "Line 3 changes", started_by: "location_changed" },
+      },
+      actor: null,
+    });
+    const text = rowText(notice, new Date(NOW), UTC);
+    assert.equal(text.icon, "source-automation");
+    assert.equal(text.what, "Location changed · rule “Line 3 changes”");
+    assert.equal(text.who, "Hum");
+    for (const record_table of ["location", "pm"])
+      assert.equal(
+        rowTarget({ ...notice, record_table }, () => true).kind,
+        "open",
+      );
+  });
+
   it("folds updates to one record into `N updates`, opened in place", () => {
     const grouped = row({
       update_count: 3,
@@ -812,18 +838,24 @@ it("hides cached purchase alerts immediately when the current site loses purchas
   const work = row();
   const order = row({ id: "po", record_table: "purchase_order" });
   const request = row({ id: "pr", record_table: "purchase_request" });
+  const suggested = row({ id: "run", record_table: "automation_rule_run" });
   const saved = {
     siteId: "s1",
     savedAt: NOW,
-    rows: [work, order, request],
+    rows: [work, order, request, suggested],
     pendingRead: ["po"],
   };
-  assert.equal(visibleNotifications(saved, true, false), saved);
-  assert.deepEqual(visibleNotifications(saved, false, true), {
+  assert.equal(visibleNotifications(saved, true, true, false, false), saved);
+  assert.deepEqual(visibleNotifications(saved, false, false, true, false), {
     ...saved,
     rows: [work],
   });
-  assert.deepEqual(saved.rows, [work, order, request]);
+  // A Storekeeper who is now only a Manager: the badge counts what is left.
+  const manager =
+    visibleNotifications(saved, true, false, true, false)?.rows ?? [];
+  assert.deepEqual(manager, [work, order, request]);
+  assert.equal(countUnread(saved.rows) - countUnread(manager), 1);
+  assert.deepEqual(saved.rows, [work, order, request, suggested]);
 });
 
 it("hides a cached webhook notice from whoever can't set webhooks up, and nothing else (#1499)", () => {
@@ -848,11 +880,14 @@ it("hides a cached webhook notice from whoever can't set webhooks up, and nothin
     [false, true, [off, work]],
     [false, false, [work]],
   ] as const)
-    assert.deepEqual(visibleNotifications(saved, purchases, webhooks), {
-      ...saved,
-      rows,
-    });
-  assert.equal(visibleNotifications(null, false, false), null);
+    assert.deepEqual(
+      visibleNotifications(saved, purchases, true, webhooks, false),
+      {
+        ...saved,
+        rows,
+      },
+    );
+  assert.equal(visibleNotifications(null, false, false, false, false), null);
   assert.deepEqual(saved.rows, [off, work, order]);
 });
 
@@ -890,4 +925,29 @@ it("keeps the target comment on an order mention, and drops one that isn't a com
       commentId: comment,
     },
   );
+});
+
+it("hides a cached pause from whoever can't build rules, and nothing else (#1760)", () => {
+  const kind = "automation_rule_paused" as const;
+  const work = row();
+  const pause = row({
+    id: "pause",
+    kind,
+    what: { kind, key: "automationRulePaused", params: {} },
+    record_table: "automation_rule",
+    record_id: "rule-1",
+  });
+  // A rule's notice is about the work order it ran on.
+  const told = row({ id: "told", kind: "automation_rule_notice" });
+  const saved = {
+    siteId: "s1",
+    savedAt: NOW,
+    rows: [pause, work, told],
+    pendingRead: ["pause"],
+  };
+  assert.equal(visibleNotifications(saved, true, true, true, true), saved);
+  assert.deepEqual(visibleNotifications(saved, true, true, true, false), {
+    ...saved,
+    rows: [work, told],
+  });
 });

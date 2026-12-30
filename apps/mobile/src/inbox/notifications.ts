@@ -49,7 +49,8 @@ export type NotificationIcon =
   | "status-closed"
   | "clock"
   | "inbox"
-  | "source-agent";
+  | "source-agent"
+  | "source-automation";
 
 // ---------------------------------------------------------------------------
 // Waiting for you
@@ -305,6 +306,10 @@ export function kindIcon(
       return "today";
     case "pm_work_orders_summary":
       return "clock";
+    case "automation_rule_notice":
+    case "automation_rule_paused":
+    case "purchase_suggested":
+      return "source-automation";
     default:
       return "inbox";
   }
@@ -479,22 +484,27 @@ export function showEmpty(input: {
 // The copy kept on the phone
 
 /**
- * Cached purchase and webhook notices follow what the person may do now at
- * the site they were saved for, as Hum's own list does.
+ * Cached purchase, webhook and paused-rule notices follow what the person may
+ * do now at the site they were saved for, as Hum's own list does: a rule's
+ * suggestion is for whoever prepares purchases.
  */
 export function visibleNotifications(
   saved: SavedNotifications | null,
   mayReadPurchases: boolean,
+  mayPreparePurchases: boolean,
   maySetUpWebhooks: boolean,
+  mayBuildRules: boolean,
 ): SavedNotifications | null {
   if (!saved) return saved;
-  const rows = saved.rows.filter(
-    (row) =>
-      (mayReadPurchases ||
-        (row.record_table !== "purchase_order" &&
-          row.record_table !== "purchase_request")) &&
-      (maySetUpWebhooks || row.kind !== "webhook_switched_off"),
-  );
+  const rows = saved.rows.filter(({ kind, record_table: table }) => {
+    if (kind === "webhook_switched_off") return maySetUpWebhooks;
+    if (table === "automation_rule") return mayBuildRules;
+    if (table === "automation_rule_run") return mayPreparePurchases;
+    return (
+      mayReadPurchases ||
+      (table !== "purchase_order" && table !== "purchase_request")
+    );
+  });
   return rows.length === saved.rows.length ? saved : { ...saved, rows };
 }
 
@@ -537,7 +547,7 @@ export function summaryRows(
 }
 
 export type RowTarget =
-  /** The record is on this phone: open it. */
+  /** The record is on this phone, or its page reads it from Hum: open it. */
   | {
       kind: "open";
       table: string;
@@ -559,11 +569,14 @@ export type RowTarget =
   /** The phone has no page for it by itself (a document). */
   | { kind: "none" };
 
-/** The records a phone opens by id: work orders, equipment flags and assets. */
+/** The records a phone opens by id. */
 export const OPENS_BY_ID: readonly string[] = [
   "work_order",
   "equipment_flag",
   "asset",
+  "location",
+  "pm",
+  "automation_rule",
 ];
 
 export function rowTarget(
@@ -582,6 +595,8 @@ export function rowTarget(
   if (
     row.record_table === "part_transfer_site" ||
     row.record_table === "part_stock_alert" ||
+    row.record_table === "automation_rule" ||
+    row.record_table === "automation_rule_run" ||
     row.record_table === "purchase_order" ||
     row.record_table === "purchase_request"
   )

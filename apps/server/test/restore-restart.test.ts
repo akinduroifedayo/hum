@@ -76,7 +76,7 @@ for (const point of ["stage", "load", "migrate", "job", "before", "after"]) {
       assert.ok(status.ok && status.state === "finalized");
       claimId = await upload.claim();
       const tables = await h.owner.query<{ tablename: string }>(
-        "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('schema_migration','sync_epoch')",
+        "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('schema_migration','sync_epoch','hum_event_reader')",
       );
       for (const { tablename } of tables.rows)
         assert.equal(

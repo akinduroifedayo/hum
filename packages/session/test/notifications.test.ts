@@ -6,6 +6,7 @@ import {
   makesNotification,
   NOTIFICATION_EVENTS,
   type NotificationKind,
+  notificationPushBody,
   notificationWhat,
   permissions,
 } from "../src/index.ts";
@@ -47,6 +48,7 @@ describe("notification events (#413)", () => {
       "approval_rejected",
       "approval_upgrade_summary",
       "approval_waiting",
+      "automation_rule_notice",
       "breakdown_on_the_spot",
       "mentioned",
       "priority_one_created",
@@ -90,6 +92,7 @@ describe("notification events (#413)", () => {
       "mentioned",
       "part_fit_linked",
       "part_fit_removed",
+      "automation_rule_notice",
     ]);
     for (const kind of ["part_fit_linked", "part_fit_removed"] as const) {
       assert.deepEqual(NOTIFICATION_EVENTS[kind].record, ["asset", "part"]);
@@ -101,7 +104,26 @@ describe("notification events (#413)", () => {
       "asset",
       "purchase_order",
     ]);
+    assert.deepEqual(NOTIFICATION_EVENTS.automation_rule_notice.record, [
+      "work_order",
+      "asset",
+      "location",
+      "pm",
+    ]);
     assert.equal(NOTIFICATION_EVENTS.work_commented.record, "work_order");
+  });
+
+  it("pushes why Hum paused a rule, and never a rejection's reason (#1504)", () => {
+    const params = { rule: "Seal watch", reason: "too_many_runs" };
+    const paused = notificationPushBody("automation_rule_paused", params);
+    assert.equal(paused, notificationWhat("automation_rule_paused", params));
+    assert.notEqual(paused, notificationWhat("automation_rule_paused"));
+    assert.ok(
+      !notificationPushBody("approval_rejected", {
+        by: "Ada Sample",
+        reason: "Too dear",
+      }).includes("Too dear"),
+    );
   });
 
   it("says what happened in plain words", () => {

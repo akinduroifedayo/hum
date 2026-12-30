@@ -29,6 +29,11 @@ import { loadRestore } from "../src/restore-load.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { exported, readArchive, server } from "./restore-fixture.ts";
 import {
+  AUTOMATION_FAULTS,
+  LEFT_LIVE,
+  seedAutomation,
+} from "./restore-proof/automation.ts";
+import {
   assertCarriedSafety,
   carriedSafetyRefusals,
 } from "./restore-proof/carried.ts";
@@ -43,6 +48,7 @@ import {
   fill,
   inCopy,
   problemsAfter,
+  problemsOf,
 } from "./restore-proof/faults.ts";
 import { reportEvidence } from "./restore-proof/import-ask.ts";
 import { mockProvider, seedLoom } from "./restore-proof/loom.ts";
@@ -137,10 +143,12 @@ const MID_SEND = `(SELECT id FROM mail_delivery
 
 // `$id` is the record a fault changed; every line the comparison may say is listed.
 const FAULTS: [name: string, sql: string, problems: string[]][] = [
+  ...AUTOMATION_FAULTS,
   [
     "a restored delivery still leased",
     `UPDATE webhook_delivery SET claim=gen_random_uuid(), claimed_until=now()
-     WHERE stopped_by='restore' AND attempts=1 RETURNING id`,
+     WHERE stopped_by='restore' AND attempts=1
+       AND webhook_id=(SELECT id FROM webhook WHERE name='Line board') RETURNING id`,
     ["webhook_delivery id=$id: claim, claimed_until"],
   ],
   [
@@ -315,7 +323,7 @@ const FAULTS: [name: string, sql: string, problems: string[]][] = [
   [
     "an event reader registered at another time",
     `UPDATE hum_event_reader SET created_at = created_at - interval '1 microsecond'
-     RETURNING name`,
+     WHERE name = '${OWN_READER}' RETURNING name`,
     ["hum_event_reader name=$name: created_at"],
   ],
   [
@@ -329,6 +337,7 @@ const FAULTS: [name: string, sql: string, problems: string[]][] = [
 describe("an invented plant, exported and restored", () => {
   let dir = "";
   let hooks: Awaited<ReturnType<typeof seedWebhooks>>;
+  let automation: Awaited<ReturnType<typeof seedAutomation>>;
   let week: FirstWeek;
   let checkReplay: (pool: pg.Pool) => Promise<void>;
   let h: Awaited<ReturnType<typeof startSyncHarness>>;
@@ -408,6 +417,8 @@ describe("an invented plant, exported and restored", () => {
       5,
     );
     hooks = await seedWebhooks(h);
+    automation = await seedAutomation(h);
+    await hooks.raise();
     server.migrations = migrationFiles();
     const check = await exported(h.pool, h.admin, join(dir, "plant.zip"));
     const client = await target.owner.connect();
@@ -427,6 +438,7 @@ describe("an invented plant, exported and restored", () => {
     await verifyOldWork(target.app, walk);
     await verifySix(target.app);
     await loom.verify(target.app);
+    await automation.verify(target.app);
     assert.deepEqual(await reportEvidence(target.app), evidence);
     quiet();
     assert.deepEqual(
@@ -469,21 +481,65 @@ describe("an invented plant, exported and restored", () => {
 
   it("still matches after the faults", matches);
 
-  it("repeated worker passes send no old webhooks and duplicate no switch-off notices", () =>
+  it("repeated worker passes send no old webhooks, run no old rules and duplicate no notices, and new work acts once", () =>
     inCopy(target, async (_, connectionString) => {
       const pool = new pg.Pool({ connectionString });
       try {
+        await automation.replay(pool);
+        await hooks.quiet(pool);
+        await automation.resume(pool);
         await hooks.quiet(pool);
       } finally {
         await pool.end();
       }
     }));
 
+  for (const [name, sql] of LEFT_LIVE)
+    it(`the worker passes would notice ${name}`, () =>
+      inCopy(target, async (owner, connectionString) => {
+        const editor = new pg.Client({ connectionString: owner });
+        await editor.connect();
+        try {
+          await editor.query("SET session_replication_role = replica");
+          assert.equal((await editor.query(sql)).rowCount, 1);
+        } finally {
+          await editor.end();
+        }
+        const pool = new pg.Pool({ connectionString });
+        try {
+          await assert.rejects(automation.replay(pool), assert.AssertionError);
+        } finally {
+          await pool.end();
+        }
+      }));
+
   it("replays proposals and imports silently and sends only a freshly requested Summary", () =>
     inCopy(target, async (_, connectionString) => {
       const pool = new pg.Pool({ connectionString });
       try {
         await checkReplay(pool);
+      } finally {
+        await pool.end();
+      }
+    }));
+
+  it("differs once someone signs in, so the comparison comes first", () =>
+    inCopy(target, async (_, connectionString) => {
+      const pool = new pg.Pool({ connectionString });
+      try {
+        assert.deepEqual(await problemsOf(h.pool, pool, readers), []);
+        const signed = await services(pool).auth.signIn({
+          email: "ada@example.test",
+          password: PASSWORD,
+          client: "web",
+          device_id: randomUUID(),
+        });
+        assert.ok(signed.ok);
+        assert.ok(
+          (await problemsOf(h.pool, pool, readers)).includes(
+            "auth_session: a restored install starts with none",
+          ),
+        );
       } finally {
         await pool.end();
       }
@@ -596,6 +652,10 @@ describe("an invented plant, exported and restored", () => {
     ]);
 
     for (const lost of [
+      "audit_entry.source=automation_rule",
+      "audit_entry.source_by_role=Manager",
+      "automation_rule.hum_reason=author_gone",
+      "automation_rule_draft_decision.decision=edited",
       "webhook_delivery.state=retry",
       "webhook_try.outcome=refused",
       "import_batch_refresh.kind=meter",
@@ -763,12 +823,12 @@ describe("an invented plant, exported and restored", () => {
     await disconnect(target.app);
   });
 
-  it("keeps only this install's event reader, and gives it only new events", async () => {
+  it("keeps only this install's event readers, and gives them only new events", async () => {
     // Nothing in the package names the plant's reader.
     for (const [path, bytes] of await readArchive(join(dir, "plant.zip"))) {
       assert.doesNotMatch(path, /event_read/);
       assert.doesNotMatch(path, /webhook_(secret|command|event)/);
-      for (const value of hooks.hidden)
+      for (const value of [...hooks.hidden, ...automation.hidden])
         assert.ok(!Buffer.from(bytes).includes(value), path);
       assert.ok(!Buffer.from(bytes).includes(SOURCE_READER), path);
     }
@@ -781,7 +841,10 @@ describe("an invented plant, exported and restored", () => {
     );
     // Hum marks the approvals summary read for every reader but its own sender.
     assert.deepEqual(kept, [{ read: 5, never_its: 1, more: true }]);
-    assert.deepEqual([...readers.keys()], [`name=${OWN_READER}`]);
+    assert.deepEqual([...readers.keys()].sort(), [
+      "name=automation_rules",
+      `name=${OWN_READER}`,
+    ]);
     await inCopy(target, async (_owner, connectionString) => {
       const copy = new pg.Pool({ connectionString });
       try {

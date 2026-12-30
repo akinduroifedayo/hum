@@ -52,6 +52,9 @@ const subTypes = [
   ["improvement", "Energy saving"],
 ];
 
+if (process.env.HUM_FIXTURE === "automation")
+  (await import("./dev-fixture-automation.mjs")).refuseUnlessLocal();
+
 const setup = await fetch(`${server}/api/setup`).then((r) => r.json());
 if (emptyCompany && setup.state !== "new")
   throw new Error(
@@ -467,7 +470,8 @@ try {
 // (scripts/dev-fixture-batch.mjs); HUM_FIXTURE=demo: the #179 work check
 // demo (scripts/dev-fixture-demo.mjs); HUM_FIXTURE=pms: the #518 PMs
 // (scripts/dev-fixture-pms.mjs); HUM_FIXTURE=meter-pms: the #519 meter PMs
-// (scripts/dev-fixture-meter-pms.mjs). Each runs after the base fixture.
+// (scripts/dev-fixture-meter-pms.mjs); HUM_FIXTURE=automation: automation rules
+// (scripts/dev-fixture-automation.mjs). Each runs after the base fixture.
 const extra = process.env.HUM_FIXTURE;
 if (extra === "demo") {
   const { runDemo } = await import("./dev-fixture-demo.mjs");
@@ -478,11 +482,14 @@ if (extra === "demo") {
 } else if (extra === "meter-pms") {
   const { runMeterPms } = await import("./dev-fixture-meter-pms.mjs");
   await runMeterPms();
+} else if (extra === "automation") {
+  const { runAutomation } = await import("./dev-fixture-automation.mjs");
+  await runAutomation();
 } else if (extra !== undefined) {
   const step = { batch: "seed", "empty-audit": "empty-audit" }[extra];
   if (!step)
     throw new Error(
-      `HUM_FIXTURE=${extra}: use batch, empty-audit, demo, pms or meter-pms`,
+      `HUM_FIXTURE=${extra}: use batch, empty-audit, demo, pms, meter-pms or automation`,
     );
   const { runStep } = await import("./dev-fixture-batch.mjs");
   await runStep(step);

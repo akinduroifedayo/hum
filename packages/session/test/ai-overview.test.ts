@@ -29,6 +29,7 @@ it("omits absent additions but validates every supplied switch and all original 
   const { import_disclosure, features, ...settings } = view();
   const {
     import_matching,
+    rule_drafts,
     first_week_suggestions,
     approver_brief,
     ...original
@@ -43,15 +44,25 @@ it("omits absent additions but validates every supplied switch and all original 
     Object.keys(original),
   );
   assert.equal(Object.keys(original).length, 10);
-  const additions = { import_matching, first_week_suggestions, approver_brief };
+  const additions = {
+    import_matching,
+    rule_drafts,
+    first_week_suggestions,
+    approver_brief,
+  };
   for (const feature of [
     "import_matching",
+    "rule_drafts",
     "first_week_suggestions",
     "approver_brief",
   ] as const) {
     for (const on of [true, false]) {
       const supplied = { ...original, [feature]: on };
       assert.deepEqual(read(supplied).features, supplied);
+      assert.deepEqual(
+        aiFeatureRows(read(supplied)).map((row) => row.feature),
+        aiFeatures.filter((name) => name in supplied),
+      );
     }
     for (const invalid of [null, 0, "false", undefined])
       assert.throws(
@@ -60,7 +71,7 @@ it("omits absent additions but validates every supplied switch and all original 
       );
   }
   // A server of any age may know any of the additions.
-  for (let known = 1; known < 8; known++) {
+  for (let known = 1; known < 16; known++) {
     const flags = {
       ...original,
       ...Object.fromEntries(

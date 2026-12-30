@@ -19,7 +19,7 @@ import { PASSWORD } from "./sync-harness.ts";
 
 /** A later migration that registers a reader, as #1504's will. */
 const READER_MIGRATION = "9999_reader.sql";
-const NAMES = ["at_start", "by_function", "by_migration"];
+const NAMES = ["at_start", "automation_rules", "by_function", "by_migration"];
 
 function addReaderMigration() {
   const { readdirSync, readFileSync } = fs;
@@ -46,7 +46,7 @@ async function count(pool: Pool, table: "hum_event" | "hum_event_read") {
   return (await pool.query(`SELECT FROM ${table}`)).rowCount;
 }
 
-/** An empty install whose three readers were registered in the three ways. */
+/** An empty install with Hum's own reader and three registered in the three ways. */
 async function target(t: TestContext) {
   const h = await restoreDatabase();
   const client = await h.owner.connect();
@@ -194,7 +194,7 @@ describe("event readers through a restore (#1487)", () => {
         beforeCommit: async (c) => {
           assert.equal(
             (await c.query("SELECT FROM hum_event_reader")).rowCount,
-            3,
+            NAMES.length,
           );
           throw stop;
         },
