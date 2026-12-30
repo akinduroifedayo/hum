@@ -550,7 +550,7 @@ export function reportScene({
     // The DetentSheet's transparent Modal fills the window. Told to go, an
     // iPhone's stays until `windowGone`; Android's goes at once.
     Modal: more.Modal ?? Modal,
-    NativeModal: Modal,
+    NativeModal: more.NativeModal ?? Modal,
     // on-the-spot-scene.ts's ScrollView (#930), as there: a vertical
     // ScrollView around a content view drawn `offset` up; scrollTo clamps
     // and sends onScroll; iOS keeps its offset when it shrinks, and pulls it

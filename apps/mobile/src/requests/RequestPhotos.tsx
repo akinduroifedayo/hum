@@ -20,30 +20,79 @@ import { scheduleOnRN } from "react-native-worklets";
 import { FullScreenTask } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
+import { useWindowTurn } from "../shell/window-leave.ts";
 
 type Source = { uri: string; headers?: Record<string, string> };
 export type PhotoSource = (id: string) => Source | null;
 
-export function RequestPhotos({
-  ids,
-  content,
-  online,
-}: {
+interface Photos {
   ids: readonly string[];
   content: PhotoSource;
   online: boolean;
-}) {
-  const { colors, type } = useShell();
+}
+
+export function RequestPhotos(photos: Photos) {
+  const viewer = usePhotoViewer(photos);
+  return (
+    <>
+      <PhotoLine {...photos} viewer={viewer} />
+      {viewer.window}
+    </>
+  );
+}
+
+/**
+ * The photo opened at full size, apart from the line that opens it: a page
+ * that closes under the photo keeps `window` until it is no longer `up`.
+ */
+export function usePhotoViewer({ ids, content, online }: Photos) {
   const [active, setActive] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [last, setLast] = useState<string | null>(null);
   const index = active ? Math.max(0, ids.indexOf(active)) : 0;
   const id = ids[index];
-  if (!id) return null;
+  const open = active !== null && id !== undefined && online && !!content(id);
+  const { up, modal } = useWindowTurn(open);
+  // As it was while it goes, for as long as it may still be seen.
+  const shown = open ? id : last !== null && ids.includes(last) ? last : null;
+  const source = shown !== null && online ? content(shown) : null;
+  const show = (id: string) => {
+    setLast(id);
+    setActive(id);
+  };
+  return {
+    index,
+    show,
+    up,
+    window: up ? (
+      <PhotoWindow
+        modal={modal}
+        photo={source && shown !== null ? { id: shown, source } : null}
+        ids={ids}
+        onShow={show}
+        onClose={() => setActive(null)}
+      />
+    ) : null,
+  };
+}
+
+const photoLabel = (ids: readonly string[], index: number) => {
   const title = t("mobile.requests.evidence.title");
-  const label =
-    ids.length > 1 ? `${title} · ${index + 1} / ${ids.length}` : title;
+  return ids.length > 1 ? `${title} · ${index + 1} / ${ids.length}` : title;
+};
+
+/** The photo in its page, which opens it. */
+export function PhotoLine({
+  ids,
+  content,
+  online,
+  viewer: { index, show },
+}: Photos & { viewer: ReturnType<typeof usePhotoViewer> }) {
+  const { colors, type } = useShell();
+  const [failed, setFailed] = useState<string | null>(null);
+  const id = ids[index];
+  if (!id) return null;
+  const label = photoLabel(ids, index);
   const source = online ? content(id) : null;
-  const close = () => setActive(null);
   const blocked = !source || failed === id;
   const status = !online
     ? t("mobile.requests.evidence.offline")
@@ -53,141 +102,160 @@ export function RequestPhotos({
         ? t("mobile.work-orders.copy.checklistCopy.tryAgain")
         : t("mobile.requests.evidence.open");
   return (
-    <>
-      <Press
-        label={`${label}. ${status}`}
-        onPress={
-          !source
-            ? undefined
-            : () => {
-                setFailed(null);
-                setActive(id);
-              }
-        }
-        state={{ disabled: !source }}
-        style={[
-          styles.preview,
-          { backgroundColor: colors.surface, borderColor: colors.hairline },
-        ]}
+    <Press
+      label={`${label}. ${status}`}
+      onPress={
+        !source
+          ? undefined
+          : () => {
+              setFailed(null);
+              show(id);
+            }
+      }
+      state={{ disabled: !source }}
+      style={[
+        styles.preview,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      {blocked ? (
+        <Icon
+          name="image-off"
+          size={iconSize.standard}
+          color={colors.textMuted}
+        />
+      ) : (
+        <Image
+          key={id}
+          accessible={false}
+          source={source}
+          resizeMode="contain"
+          onError={() => setFailed(id)}
+          style={[styles.thumb, { backgroundColor: colors.surfaceSubtle }]}
+        />
+      )}
+      <View style={styles.flex}>
+        <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
+          {label}
+        </HumText>
+        <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+          {status}
+        </HumText>
+      </View>
+      {source && (
+        <Icon
+          name="eye"
+          size={iconSize.standard}
+          color={colors.textSecondary}
+        />
+      )}
+    </Press>
+  );
+}
+
+function PhotoWindow({
+  modal,
+  photo,
+  ids,
+  onShow,
+  onClose,
+}: {
+  modal: ReturnType<typeof useWindowTurn>["modal"];
+  /** Null once it may no longer be seen: an empty window, until it has gone. */
+  photo: { id: string; source: Source } | null;
+  ids: readonly string[];
+  onShow: (id: string) => void;
+  onClose: () => void;
+}) {
+  const { colors } = useShell();
+  const index = photo ? ids.indexOf(photo.id) : 0;
+  const label = photoLabel(ids, index);
+  return (
+    <FullScreenTask {...modal} animationType="fade" onRequestClose={onClose}>
+      <GestureHandlerRootView
+        style={[styles.flex, { backgroundColor: colors.canvas }]}
       >
-        {blocked ? (
-          <Icon
-            name="image-off"
-            size={iconSize.standard}
-            color={colors.textMuted}
-          />
-        ) : (
-          <Image
-            key={id}
-            accessible={false}
-            source={source}
-            resizeMode="contain"
-            onError={() => setFailed(id)}
-            style={[styles.thumb, { backgroundColor: colors.surfaceSubtle }]}
-          />
-        )}
-        <View style={styles.flex}>
-          <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
-            {label}
-          </HumText>
-          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
-            {status}
-          </HumText>
-        </View>
-        {source && (
-          <Icon
-            name="eye"
-            size={iconSize.standard}
-            color={colors.textSecondary}
-          />
-        )}
-      </Press>
-      {active && source ? (
-        <FullScreenTask animationType="fade" onRequestClose={close}>
-          <GestureHandlerRootView
-            style={[styles.flex, { backgroundColor: colors.canvas }]}
-          >
-            <SafeAreaProvider>
-              <SafeAreaView
-                style={styles.flex}
-                accessibilityViewIsModal
-                onAccessibilityEscape={close}
-              >
-                <View style={styles.header}>
-                  <HumText
-                    type="title-section"
-                    color={colors.textPrimary}
-                    accessibilityLiveRegion="polite"
-                    accessibilityRole="header"
-                  >
-                    {label}
-                  </HumText>
-                </View>
-                <PhotoDetail key={id} label={label} source={source} />
-                <View style={styles.actions}>
-                  {ids.length > 1 ? (
-                    <>
-                      <Press
-                        label={t("mobile.requests.evidence.previous")}
-                        style={styles.control}
-                        state={{ disabled: index === 0 }}
-                        onPress={
-                          index > 0
-                            ? () => setActive(ids[index - 1] ?? id)
-                            : undefined
+        {photo ? (
+          <SafeAreaProvider>
+            <SafeAreaView
+              style={styles.flex}
+              accessibilityViewIsModal
+              onAccessibilityEscape={onClose}
+            >
+              <View style={styles.header}>
+                <HumText
+                  type="title-section"
+                  color={colors.textPrimary}
+                  accessibilityLiveRegion="polite"
+                  accessibilityRole="header"
+                >
+                  {label}
+                </HumText>
+              </View>
+              <PhotoDetail key={photo.id} label={label} source={photo.source} />
+              <View style={styles.actions}>
+                {ids.length > 1 ? (
+                  <>
+                    <Press
+                      label={t("mobile.requests.evidence.previous")}
+                      style={styles.control}
+                      state={{ disabled: index === 0 }}
+                      onPress={
+                        index > 0
+                          ? () => onShow(ids[index - 1] ?? photo.id)
+                          : undefined
+                      }
+                    >
+                      <Icon
+                        name="chevron-left"
+                        size={22}
+                        color={
+                          index > 0 ? colors.textPrimary : colors.textMuted
                         }
-                      >
-                        <Icon
-                          name="chevron-left"
-                          size={22}
-                          color={
-                            index > 0 ? colors.textPrimary : colors.textMuted
-                          }
-                        />
-                      </Press>
-                      <Press
-                        label={t("mobile.requests.evidence.next")}
-                        style={styles.control}
-                        state={{ disabled: index === ids.length - 1 }}
-                        onPress={
+                      />
+                    </Press>
+                    <Press
+                      label={t("mobile.requests.evidence.next")}
+                      style={styles.control}
+                      state={{ disabled: index === ids.length - 1 }}
+                      onPress={
+                        index < ids.length - 1
+                          ? () => onShow(ids[index + 1] ?? photo.id)
+                          : undefined
+                      }
+                    >
+                      <Icon
+                        name="chevron-right"
+                        size={22}
+                        color={
                           index < ids.length - 1
-                            ? () => setActive(ids[index + 1] ?? id)
-                            : undefined
+                            ? colors.textPrimary
+                            : colors.textMuted
                         }
-                      >
-                        <Icon
-                          name="chevron-right"
-                          size={22}
-                          color={
-                            index < ids.length - 1
-                              ? colors.textPrimary
-                              : colors.textMuted
-                          }
-                        />
-                      </Press>
-                    </>
-                  ) : null}
-                  <Press
-                    label={t("mobile.work-orders.copy.workOrderCopy.close")}
-                    onPress={close}
-                    style={[
-                      styles.control,
-                      styles.close,
-                      { backgroundColor: colors.inverseBg },
-                    ]}
-                  >
-                    <Icon name="close" size={18} color={colors.textOnFill} />
-                    <HumText type="body" color={colors.textOnFill}>
-                      {t("mobile.work-orders.copy.workOrderCopy.close")}
-                    </HumText>
-                  </Press>
-                </View>
-              </SafeAreaView>
-            </SafeAreaProvider>
-          </GestureHandlerRootView>
-        </FullScreenTask>
-      ) : null}
-    </>
+                      />
+                    </Press>
+                  </>
+                ) : null}
+                <Press
+                  label={t("mobile.work-orders.copy.workOrderCopy.close")}
+                  onPress={onClose}
+                  style={[
+                    styles.control,
+                    styles.close,
+                    { backgroundColor: colors.inverseBg },
+                  ]}
+                >
+                  <Icon name="close" size={18} color={colors.textOnFill} />
+                  <HumText type="body" color={colors.textOnFill}>
+                    {t("mobile.work-orders.copy.workOrderCopy.close")}
+                  </HumText>
+                </Press>
+              </View>
+            </SafeAreaView>
+          </SafeAreaProvider>
+        ) : null}
+      </GestureHandlerRootView>
+    </FullScreenTask>
   );
 }
 

@@ -1,4 +1,10 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { AppState } from "react-native";
 import { leaveOpenForms, lostInForms } from "../sites/leave-form.ts";
 import { systemWindows } from "./system-window.ts";
@@ -48,6 +54,47 @@ export function useWindowLeave(onClose: () => void) {
       if (ios) setAway(true);
       else gone();
       return true;
+    },
+  };
+}
+
+/**
+ * For a window that may have to go at any moment, as when access ends. An
+ * iPhone makes one change at a time: told to close a window that is still
+ * coming up, or that has another over it, it closes others than the one meant.
+ * So this one goes once it has shown and nothing is left `over` it, and opens
+ * again only once it has gone. Draw it for as long as `up`, with `modal` on
+ * it, and empty what may no longer be seen. `onGone` runs once it has gone.
+ * Android opens and closes a window at once.
+ */
+export function useWindowTurn(
+  open: boolean,
+  { over = false, onGone }: { over?: boolean; onGone?: () => void } = {},
+) {
+  const ios = useShell().platform === "ios";
+  const [was, setNow] = useState<"away" | "coming" | "shown" | "going">("away");
+  const now =
+    was === "away" && open
+      ? "coming"
+      : was === "shown" && !open && !over
+        ? "going"
+        : was;
+  useLayoutEffect(() => setNow(now), [now]);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (ios) return;
+    if (opened.current && !open) onGone?.();
+    opened.current = open;
+  });
+  return {
+    up: ios ? now !== "away" : open,
+    modal: {
+      visible: ios ? now !== "going" : open,
+      onShow: () => setNow((is) => (is === "coming" ? "shown" : is)),
+      onDismiss: () => {
+        setNow("away");
+        onGone?.();
+      },
     },
   };
 }

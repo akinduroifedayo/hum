@@ -33,10 +33,11 @@ import { FullScreenTask, Screen, useBottomInset } from "../shell/frame";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
+import { useWindowTurn } from "../shell/window-leave.ts";
 import { NoConnectionBanner, ScreenBar } from "../sites/ui";
 import { ListRow, Panel } from "../work-orders/blocks";
 import { RequestStateLine } from "./MyRequests";
-import { type PhotoSource, RequestPhotos } from "./RequestPhotos";
+import { PhotoLine, type PhotoSource, usePhotoViewer } from "./RequestPhotos";
 
 /** What a staff member's report needs to find and show requests like it (#1693). */
 export interface SimilarAccess {
@@ -184,19 +185,13 @@ export function SimilarHelp({
   // The window outlives access: only one still drawn hears that it has gone.
   const [up, setUp] = useState(false);
   const link = useRef<HostInstance>(null);
-  const back = useRef(() => {});
-  back.current = () => {
-    if (!up) return;
+  const back = () => {
     setUp(false);
     setLeft(null);
     // Once, as the page goes: an answer that comes later moves nothing.
     const to = found ? link.current : field.current;
     if (to) AccessibilityInfo.sendAccessibilityEvent(to, "focus");
   };
-  // Android never says that a window has gone: it goes at once.
-  useEffect(() => {
-    if (up && !open && platform === "android") back.current();
-  }, [up, open, platform]);
   return (
     <>
       {access ? (
@@ -221,6 +216,8 @@ export function SimilarHelp({
                 align="start"
                 disabled={disabled}
                 onPress={() => {
+                  // One still on its way out is still over the link.
+                  if (up) return;
                   Keyboard.dismiss();
                   setUp(true);
                   similar.open();
@@ -234,8 +231,8 @@ export function SimilarHelp({
         <SimilarTask
           // As it was while it slides away, and empty once access has gone.
           view={view ?? viewIn(left)}
-          visible={open}
-          onDismiss={() => back.current()}
+          open={open}
+          onGone={back}
           access={access}
           place={place}
           onRead={similar.read}
@@ -269,8 +266,8 @@ const off = { opacity: 0 };
 
 function SimilarTask({
   view,
-  visible,
-  onDismiss,
+  open,
+  onGone,
   access,
   place,
   onRead,
@@ -280,9 +277,9 @@ function SimilarTask({
 }: {
   /** Null once access has gone: an empty page, until its window has too. */
   view: SimilarView<SiteRequest> | null;
-  visible: boolean;
-  /** An iPhone's window has gone: focus moved before then is lost with it. */
-  onDismiss: () => void;
+  open: boolean;
+  /** Its window has gone: focus moved before then is lost with it. */
+  onGone: () => void;
   access: SimilarAccess | undefined;
   place: RequestForm["place"] | null;
   onRead: (id: string) => void;
@@ -293,6 +290,17 @@ function SimilarTask({
   const { colors, type } = useShell();
   const bottom = useBottomInset();
   const online = access?.online ?? false;
+  const photos = {
+    ids:
+      view?.at === "request" && view.load.kind === "ready"
+        ? view.load.value.photos.flatMap((p) => (p.verified_at ? [p.id] : []))
+        : [],
+    content: access?.content ?? (() => null),
+    online,
+  };
+  const viewer = usePhotoViewer(photos);
+  // A request's photo stands over this page, and goes before it.
+  const { modal } = useWindowTurn(open, { over: viewer.up, onGone });
   const list = view?.at !== "request";
   const leave = list ? onClose : onBack;
   // Loaded by itself once the connection is back, as every saved page is.
@@ -303,12 +311,7 @@ function SimilarTask({
     waited.current = offline;
   }, [offline, online, onRetry]);
   return (
-    <FullScreenTask
-      measured
-      visible={visible}
-      onDismiss={onDismiss}
-      onRequestClose={leave}
-    >
+    <FullScreenTask measured {...modal} onRequestClose={leave}>
       <Screen
         accessibilityViewIsModal
         onAccessibilityEscape={leave}
@@ -380,6 +383,7 @@ function SimilarTask({
               ) : (
                 <OpenedRequest
                   request={view.load.value as SiteRequest}
+                  photo={<PhotoLine {...photos} viewer={viewer} />}
                   access={access}
                   place={place}
                 />
@@ -387,6 +391,7 @@ function SimilarTask({
             </ScrollView>
           </>
         ) : null}
+        {viewer.window}
       </Screen>
     </FullScreenTask>
   );
@@ -395,10 +400,12 @@ function SimilarTask({
 /** What was reported, to compare with the draft: read only, for everyone. */
 function OpenedRequest({
   request,
+  photo,
   access,
   place,
 }: {
   request: SiteRequest;
+  photo: ReactNode;
   access: SimilarAccess;
   place: RequestForm["place"] | null;
 }) {
@@ -414,11 +421,7 @@ function OpenedRequest({
       >
         {request.description}
       </HumText>
-      <RequestPhotos
-        ids={request.photos.flatMap((p) => (p.verified_at ? [p.id] : []))}
-        content={access.content}
-        online={access.online}
-      />
+      {photo}
       {place ? (
         <HumText {...quiet} color={colors.textSecondary}>
           {place.name}

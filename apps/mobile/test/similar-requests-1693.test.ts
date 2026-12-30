@@ -6,7 +6,7 @@ import { type SiteRequest, similarRequestsCopy as words } from "@hum/session";
 import type { SimilarAccess } from "../src/requests/SimilarRequests.tsx";
 import * as statesModel from "../src/shell/states-model.ts";
 import { bar, noConnection } from "../src/sites/copy.ts";
-import { asShipped, type Drawn } from "./render-bar.ts";
+import { asShipped, type Drawn, h } from "./render-bar.ts";
 import {
   context,
   fieldLabel,
@@ -48,6 +48,86 @@ const full: SiteRequest = {
   photos: [],
 };
 const refused = { kind: "refused", error: { error: "not_found" } } as const;
+
+interface Window {
+  path: string;
+  /** On its way in or out: an iPhone takes no other change meanwhile. */
+  moving: "in" | "out" | null;
+  props: Record<string, unknown>;
+}
+
+/**
+ * An iPhone's windows, one over the other, as UIKit and React Native's
+ * `RCTModalHostViewComponentView` keep them. One that is drawn no longer is
+ * told to go too, and has nobody left to say so to. Told while another stands
+ * over it, or while any is moving, an iPhone closes other windows than the one
+ * meant, or none: `trouble` names each time Hum asked for that.
+ */
+function phoneWindows() {
+  const stack: Window[] = [];
+  const trouble: string[] = [];
+  const seen = new Set<string>();
+  const top = () => stack[stack.length - 1];
+  const steady = (what: string) => {
+    if (stack.some((w) => w.moving)) trouble.push(`${what} while one moves`);
+  };
+  const go = (window: Window) => {
+    steady(`window ${stack.indexOf(window)} told to go`);
+    if (window !== top())
+      trouble.push(`window ${stack.indexOf(window)} told to go under another`);
+    const last = top();
+    if (last) last.moving = "out";
+  };
+  return {
+    trouble,
+    up: () => stack.length,
+    moving: () => top()?.moving ?? null,
+    commit(drawn: Drawn) {
+      const now = drawn.parts.filter(
+        ({ type }) => typeof type === "function" && type.name === "PhoneWindow",
+      );
+      // As Fabric mounts: what changed, then what went, then what came.
+      for (const window of [...stack]) {
+        const props = now.find((p) => p.path === window.path)?.props;
+        if (!props) continue;
+        const told = window.props.visible !== false && props.visible === false;
+        if (window.moving === "out" && props.visible !== false)
+          trouble.push(`window ${stack.indexOf(window)} opened as it goes`);
+        window.props = props;
+        if (told) go(window);
+      }
+      for (const window of [...stack].reverse())
+        if (
+          !now.some((p) => p.path === window.path) &&
+          window.props.visible !== false
+        ) {
+          window.props = { visible: false };
+          go(window);
+        }
+      for (const { path, props } of now) {
+        if (props.visible === false || stack.some((w) => w.path === path)) {
+          continue;
+        }
+        steady(`window ${stack.length} opened`);
+        stack.push({ path, moving: "in", props });
+        // The sheet itself is up before a test starts.
+        if (seen.size === 0) stack[0]!.moving = null;
+        seen.add(path);
+      }
+    },
+    /** The window on its way is there, or gone, and says so. */
+    settle() {
+      const window = top();
+      const was = window?.moving;
+      if (!window || !was) return false;
+      window.moving = null;
+      if (was === "out") stack.pop();
+      const say = was === "in" ? window.props.onShow : window.props.onDismiss;
+      (say as (() => void) | undefined)?.();
+      return true;
+    },
+  };
+}
 
 /** What a person or a screen reader can find: not lines that only hold room. */
 const reachable = (drawn: Drawn) => {
@@ -97,6 +177,7 @@ function sheet(
     },
   };
   let last: Drawn | null = null;
+  const windows = phoneWindows();
   const scene = reportScene({
     platform,
     fontScale,
@@ -109,8 +190,25 @@ function sheet(
       "locations/LocationRow.tsx",
       "shell/states.tsx",
       "shell/window.tsx",
+      "shell/window-leave.ts",
     ],
     more: {
+      NativeModal: function PhoneWindow(props: Record<string, unknown>) {
+        if (props.visible === false && platform === "android") return null;
+        return h("View", {
+          style: {
+            width: phone?.width ?? 402,
+            height: phone?.height ?? 874,
+          },
+          children: props.children,
+        });
+      },
+      SafeAreaView: (props: Record<string, unknown>) => h("View", props),
+      usePinchGesture: () => null,
+      useSimultaneousGestures: () => null,
+      Animated: {
+        Image: (props: Record<string, unknown>) => h("View", props),
+      },
       ...session,
       ...statesModel,
       windowsOver: new Map(),
@@ -137,10 +235,13 @@ function sheet(
   const { show } = scene;
   scene.show = () => {
     last = show();
+    if (platform === "ios") windows.commit(last);
     return last;
   };
+  phones.set(scene, windows);
   return {
     scene,
+    windows,
     similar,
     announced,
     focused,
@@ -153,9 +254,13 @@ function sheet(
   };
 }
 
+const phones = new WeakMap<Scene, ReturnType<typeof phoneWindows>>();
 const drawn = async (scene: Scene) => {
   scene.show();
   await settle();
+  const windows = phones.get(scene);
+  scene.show();
+  if (windows?.moving() === "in") windows.settle();
   return scene.show();
 };
 
@@ -177,28 +282,17 @@ const held = {
   },
 } satisfies Record<"ios" | "android", Phone>;
 
+/** Every iPhone window on its way out goes, one after the other. */
+const windowsGone = (scene: Scene) => {
+  scene.show();
+  const windows = phones.get(scene);
+  while (windows?.moving() === "out" && windows.settle()) scene.show();
+  return scene.show();
+};
 /** Back to the report: an iPhone's window slides away before it is gone. */
 const backToReport = (scene: Scene) => {
   scene.press(bar.backTo(words.report));
-  return scene.platform === "ios" ? scene.windowGone() : scene.show();
-};
-
-/**
- * What each iPhone window still drawn, and told to go, says once it has gone.
- * One no longer drawn has nobody to say it to.
- */
-const leavingWindows = (drawn: Drawn) =>
-  drawn.parts.flatMap(({ type, props }) =>
-    typeof type === "function" &&
-    type.name === "Modal" &&
-    props.visible === false &&
-    typeof props.onDismiss === "function"
-      ? [props.onDismiss as () => void]
-      : [],
-  );
-const windowsGone = (scene: Scene) => {
-  // The shipped Modal and the native one in it are one window.
-  if (scene.platform === "ios") leavingWindows(scene.show())[0]?.();
+  return windowsGone(scene);
 };
 
 const type = (scene: Scene, text: string) => {
@@ -427,7 +521,7 @@ for (const platform of ["ios", "android"] as const)
         for (const visit of [1, 2]) {
           scene.press(words.view);
           await drawn(scene);
-          scene.press(match.description + ", " + sentAt);
+          scene.press(`${match.description}, ${sentAt}`);
           await drawn(scene);
           scene.press(bar.backTo(words.title));
           await drawn(scene);
@@ -439,7 +533,7 @@ for (const platform of ["ios", "android"] as const)
           // An iPhone drops focus moved before its window has gone.
           if (platform === "ios") {
             assert.equal(focused.length, visit - 1);
-            scene.windowGone();
+            windowsGone(scene);
           }
           const back = await drawn(scene);
           assert.ok(!said(back).includes(words.title));
@@ -554,15 +648,188 @@ for (const platform of ["ios", "android"] as const)
           }
         });
 
+    // A request's photo stands over the page that is over the sheet.
+    const seal = "00000000-0000-4000-8000-0000000000f1";
+    const mine = "file:///photo.jpg";
+    const photoLabel = t("mobile.requests.evidence.title");
+    const openPhoto = `${photoLabel}. ${t("mobile.requests.evidence.open")}`;
+    const theirs = (on: Drawn) =>
+      on.parts.filter(
+        ({ props }) =>
+          (props.source as { uri?: string } | undefined)?.uri?.includes(seal) ||
+          props.label === openPhoto ||
+          [
+            match.description,
+            full.description,
+            words.title,
+            photoLabel,
+          ].includes(props.children as string),
+      ).length;
+    /** The sheet with a draft and a photo, and a request open in its page. */
+    const opened = async () => {
+      const on = sheet(platform, {
+        request: async () => ({
+          kind: "ok",
+          value: {
+            ...full,
+            photos: [{ id: seal, verified_at: match.sent_at }],
+          } as unknown as SiteRequest,
+        }),
+        content: (id) => ({ uri: `https://photos.example/${id}` }),
+      });
+      await type(on.scene, "Seal leaking");
+      on.scene.press("Add photo");
+      on.photo(mine);
+      await drawn(on.scene);
+      // The camera has its own page, which goes with its photo.
+      windowsGone(on.scene);
+      on.windows.trouble.length = 0;
+      on.scene.press(words.view);
+      await drawn(on.scene);
+      on.scene.press(`${match.description}, ${sentAt}`);
+      await drawn(on.scene);
+      return on;
+    };
+    /** The report is all there is, whole, and works. */
+    const works = async ({
+      scene,
+      windows,
+      focused,
+      sent,
+      to,
+    }: Awaited<ReturnType<typeof opened>> & { to: string }) => {
+      windowsGone(scene);
+      await drawn(scene);
+      assert.deepEqual(windows.trouble, []);
+      if (platform === "ios") assert.equal(windows.up(), 1, "only the sheet");
+      assert.deepEqual(focused, [to]);
+      assert.equal(theirs(scene.show()), 0);
+      await type(scene, "Seal leaking badly");
+      const send = partsOf(scene.show()).button.props.onPress as () => void;
+      send();
+      await settle();
+      assert.deepEqual(sent, [["Seal leaking badly", [mine]]]);
+    };
+
+    for (const [when, restored] of [
+      ["", "never"],
+      [", back as the photo leaves", "photo"],
+      [", back as the page leaves", "page"],
+      [", gone, back and gone at once", "flips"],
+    ] as const)
+      it(`leaves the report whole as access goes with a request's photo open${when}`, async () => {
+        const on = await opened();
+        const { scene, staff, windows, focused } = on;
+        try {
+          scene.press(openPhoto);
+          await drawn(scene);
+          if (platform === "ios") assert.equal(windows.up(), 3);
+          assert.ok(theirs(scene.show()) > 0);
+          staff(false);
+          assert.equal(theirs(scene.show()), 0);
+          if (restored === "photo") staff(true);
+          if (restored === "flips")
+            for (const is of [true, false, true, false]) {
+              staff(is);
+              assert.equal(theirs(await drawn(scene)), 0);
+            }
+          assert.equal(theirs(await drawn(scene)), 0);
+          if (platform === "ios") {
+            assert.deepEqual(focused, []);
+            assert.equal(windows.settle(), true, "the photo goes");
+            assert.equal(theirs(await drawn(scene)), 0);
+            assert.equal(windows.up(), 2);
+            assert.equal(windows.moving(), "out", "then the page");
+            if (restored === "page") staff(true);
+            assert.equal(theirs(await drawn(scene)), 0);
+          }
+          const link =
+            platform === "ios" && ["photo", "page"].includes(restored);
+          await works({ ...on, to: link ? words.view : fieldLabel });
+          // Access is back: the same request opens again, its photo closed.
+          staff(true);
+          await type(scene, "Seal leaking");
+          scene.press(words.view);
+          await drawn(scene);
+          scene.press(`${match.description}, ${sentAt}`);
+          await drawn(scene);
+          if (platform === "ios") assert.equal(windows.up(), 2);
+          assert.deepEqual(windows.trouble, []);
+          scene.press(openPhoto);
+          await drawn(scene);
+          if (platform === "ios") assert.equal(windows.up(), 3);
+        } finally {
+          scene.unmount();
+        }
+      });
+
+    for (const [when, at] of [
+      ["the page still coming up", "page"],
+      ["the photo still coming up", "photo"],
+      ["the photo on its way out", "closed"],
+    ] as const)
+      it(`leaves the report whole as access goes with ${when}`, async () => {
+        const on = await opened();
+        const { scene, staff, windows } = on;
+        try {
+          if (at === "page") {
+            scene.press(bar.backTo(words.title));
+            backToReport(scene);
+            await drawn(scene);
+            on.focused.length = 0;
+            scene.press(words.view);
+          } else {
+            scene.press(openPhoto);
+            if (at === "closed") {
+              await drawn(scene);
+              scene.press(t("mobile.work-orders.copy.workOrderCopy.close"));
+            }
+          }
+          scene.show();
+          staff(false);
+          assert.equal(theirs(scene.show()), 0);
+          assert.deepEqual(windows.trouble, []);
+          await drawn(scene);
+          await works({ ...on, to: fieldLabel });
+        } finally {
+          scene.unmount();
+        }
+      });
+
+    it("opens a photo again only once its window has gone, as the connection flickers", async () => {
+      const { scene, similar, windows } = await opened();
+      try {
+        scene.press(openPhoto);
+        await drawn(scene);
+        similar.online = false;
+        scene.show();
+        similar.online = true;
+        await drawn(scene);
+        windowsGone(scene);
+        await drawn(scene);
+        assert.deepEqual(windows.trouble, []);
+        if (platform === "ios") assert.equal(windows.up(), 3);
+        scene.press(t("mobile.work-orders.copy.workOrderCopy.close"));
+        windowsGone(scene);
+        await drawn(scene);
+        assert.deepEqual(windows.trouble, []);
+        if (platform === "ios") assert.equal(windows.up(), 2);
+        assert.ok(said(scene.show()).includes(full.description));
+      } finally {
+        scene.unmount();
+      }
+    });
+
     it("sends a screen reader nowhere once the form has closed", async () => {
-      const { scene, focused } = sheet(platform);
+      const { scene, windows, focused } = sheet(platform);
       await type(scene, "Seal leaking");
       scene.press(words.view);
       await drawn(scene);
       if (platform === "ios") scene.press(bar.backTo(words.report));
-      const gone = leavingWindows(scene.show());
+      scene.show();
+      if (platform === "ios") assert.equal(windows.moving(), "out");
       scene.unmount();
-      for (const says of gone) says();
+      windows.settle();
       await settle();
       assert.deepEqual(focused, []);
     });
@@ -596,7 +863,7 @@ for (const platform of ["ios", "android"] as const)
         scene.press(words.view);
         await drawn(scene);
         assert.equal(starts(words.report), top);
-        scene.press(match.description + ", " + sentAt);
+        scene.press(`${match.description}, ${sentAt}`);
         await drawn(scene);
         assert.equal(starts(words.title), top);
       } finally {
