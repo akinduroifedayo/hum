@@ -130,7 +130,7 @@ const READABLE_PROPOSALS = `FROM agent_proposal p
      LEFT JOIN request q ON q.id = p.request_id
      LEFT JOIN person d ON d.id = p.decided_by
      WHERE p.agent_id = $1 AND s.deleted_at IS NULL
-       AND (p.work_order_id IS NULL OR w.deleted_at IS NULL)
+       AND (p.work_order_id IS NULL OR w.undone_at IS NULL)
        AND (p.asset_id IS NULL OR a.deleted_at IS NULL)
        AND (p.location_id IS NULL OR l.deleted_at IS NULL)
        AND (p.request_id IS NULL OR q.deleted_at IS NULL)
@@ -228,7 +228,7 @@ export async function agentActivity(
          AND e.table_name = ANY ($4::text[])
          AND ($5::boolean OR NOT ('moveWorkOrderStatus' = ANY(e.grant_actions)))
          AND ($6::boolean OR e.table_name <> 'request' OR e.action <> 'create')
-         AND coalesce(w.deleted_at, a.deleted_at, l.deleted_at, q.deleted_at) IS NULL
+         AND coalesce(w.undone_at, a.deleted_at, l.deleted_at, q.deleted_at) IS NULL
          AND s.deleted_at IS NULL
          AND ($2::boolean OR s.id = ANY($3::uuid[]))
        GROUP BY e.sync_txid, hum_sync_era(e.sync_seq), e.table_name, e.record_id, m.asset_id,

@@ -39,6 +39,7 @@ import {
 type PmAnswer<T> = Answer<T, PmApiError>;
 
 export interface PmDetail {
+  install_id?: string;
   pm: PmRow;
   /** The PM's newest version. */
   version: PmVersionEntry | null;
@@ -121,6 +122,7 @@ export function parsePmDetail(body: unknown): PmDetail {
   const pm = readPmRow(raw.pm);
   if (!pm) throw new Error("not a PM");
   return {
+    ...(typeof raw.install_id === "string" && { install_id: raw.install_id }),
     pm,
     version: readPmVersionEntry(raw.version),
     instructions: readPmIssuedInstructions(raw.instructions),

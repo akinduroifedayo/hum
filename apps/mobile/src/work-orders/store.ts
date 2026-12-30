@@ -153,6 +153,18 @@ export function prioritySettingOf(
   );
 }
 
+const removed = ({ data }: { data: Record<string, unknown> }) =>
+  data.deleted_at != null;
+
+/**
+ * Whether undoing its import took this work order out (#1489). Its row stays
+ * on the phone, marked, and no list or page shows it.
+ */
+export function workOrderRemoved(store: DeviceStore, id: string): boolean {
+  const record = store.record(TABLE, id);
+  return record !== undefined && removed(record);
+}
+
 /**
  * `assets` is the site's assets as this phone shows them (`assetsOf`), so a
  * queued work order gets the priority its form showed, even from a score not
@@ -182,7 +194,7 @@ export function workOrdersOf(
   for (const { record, sync, refusal: latest, media } of store.recordsWithSync(
     TABLE,
   )) {
-    if (record.site_id !== siteId || record.data.deleted_at) continue;
+    if (record.site_id !== siteId || removed(record)) continue;
     const refusal = latest && refusalShown(store, record.id, latest);
     const create = made.get(record.id);
     const at = create?.made_at ?? new Date(0).toISOString();

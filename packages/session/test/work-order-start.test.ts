@@ -129,9 +129,23 @@ const OTHER_STATUSES = [
 
 /** Writes the guard can't read, each examined: none can put work In progress. */
 const EXAMINED = {
-  "an import refreshes, and its undo restores, only locations and assets": [
+  "Undo restores only the work order fields saved by refreshDetails": [
+    "apps/server/src/import-undo.ts values",
+  ],
+  "the remaining Undo writes exclude work orders and PMs": [
     "apps/server/src/import-undo.ts Object.fromEntries( Object.entries(values).map(([field, value]) => [ isLink(field) ? columnOf[field] : field, value, ]), )",
+  ],
+  "an imported work order's priority and target dates": [
+    "apps/server/src/import-work-order-store.ts given = await givenPriority( tx.client, batch.site_id, order.asset_id, order.urgency, created_on ? new Date(siteDayBoundary(created_on, zone)) : null, )",
+  ],
+  "an import refreshes only locations and assets": [
     "apps/server/src/imports.ts Object.fromEntries( fields.map((field) => isLink(field) ? [columnOf[field], links[field]] : [field, record[field]], ), )",
+  ],
+  "only parts and meters reach this detail refresh": [
+    "apps/server/src/imports.ts detail.changes",
+  ],
+  "refreshDetails only writes title, description, hours and finish date": [
+    "apps/server/src/imports.ts changes",
   ],
   "the table is one of the report tables": [
     "apps/server/src/report-builder.ts fixed",

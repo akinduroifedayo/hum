@@ -226,6 +226,7 @@ export function services(
     firstWeek: createFirstWeekService({ pool }),
     imports: createImportsService({
       pool,
+      now,
       ...(ai && {
         gateway: createAiGateway({ pool, ...ai }),
         limitMs: ai.limitMs,

@@ -55,7 +55,6 @@ import {
   type SitePerson,
   siteClock,
   siteDayTime,
-  sitePhotoTime,
   siteToday,
   spokenText,
   startMoveNotice,
@@ -273,6 +272,7 @@ import {
   phoneTimersWarning,
   phoneTimeStripOf,
 } from "./hold-model.ts";
+import { lockedWhen } from "./imported-days.ts";
 import { siteDayText } from "./list.ts";
 import { MetaLine } from "./MetaLine";
 import { mediaWaiting, workOrderPill } from "./media.ts";
@@ -291,6 +291,7 @@ import {
   humGave,
   type MoveRow,
   mayReopen,
+  moveMetaOf,
   moveRows,
   newPriorityOf,
   newWorkOrderOf,
@@ -445,6 +446,8 @@ export interface PhoneWorkOrders {
     lastSyncedAt: number | null;
   } | null;
   orders: readonly WorkOrderNode[];
+  /** Undoing its import took it out (#1489). */
+  removed: (id: string) => boolean;
   subTypes: readonly WorkSubType[];
   eventsOf: (id: string) => WorkOrderEvent[];
   /** The work order's Cost readout, when this person may read money (#416). */
@@ -3144,11 +3147,7 @@ function WorkOrderPage({
       {step.kind === "reason" ? (
         <ReasonScreen
           code={code}
-          meta={words.moveMeta(
-            code,
-            order.status,
-            siteClock(order.status_since, data.timeZone),
-          )}
+          meta={moveMetaOf(order, data.timeZone)}
           move={step.move}
           to={step.to}
           offDay={
@@ -3355,12 +3354,12 @@ function StatusHistory({
         color={colors.textMuted}
         maxScale={recordTextMaxScale}
       >
-        {historyLine(events, timeZone)}
+        {historyLine(events, timeZone, order.imported)}
       </HumText>
     </View>
   ) : (
     <View style={[styles.history, styles.historyBox]}>
-      {stepRows(order.status, events, timeZone).map((s) => {
+      {stepRows(order.status, events, timeZone, order.imported).map((s) => {
         const dot = stepDots[s.state];
         const future = s.state === "future";
         return (
@@ -3739,11 +3738,7 @@ function MoveSheet({
               <>
                 {ios ? null : (
                   <HumText type="meta" tabular color={colors.textSecondary}>
-                    {words.moveMeta(
-                      code,
-                      order.status,
-                      siteClock(order.status_since, timeZone),
-                    )}
+                    {moveMetaOf(order, timeZone)}
                   </HumText>
                 )}
                 <Group>
@@ -5039,7 +5034,7 @@ export function AssetWorkSection({
         .join(" · ");
       const locked = isLocked(w.status);
       const plan = locked ? null : planMeta(w, data.schedule, large);
-      const date = locked ? sitePhotoTime(w.status_since, data.timeZone) : null;
+      const date = locked ? lockedWhen(w, data.timeZone) : null;
       const approval = approvalStateOf(w);
       const waitingFor = hasUnmetChecks(w) ? startReadiness(w.readiness) : null;
       return (

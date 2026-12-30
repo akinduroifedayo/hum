@@ -267,34 +267,37 @@ describe("work instruction rows", () => {
   });
 
   it("says which version Hum issues and what waits for approval", () => {
-    const rows = pmInstructionItems({
-      documents: [
-        {
-          id: "b",
-          title: "Compressor intake isolation",
-          newest: file(3),
-          open_notes: 0,
-          archived_at: null,
-          keep_on_phones: false,
-        } as unknown as DocumentSummary,
-      ],
-      instructions: [
-        row("a", "Lubrication guide", false, {
-          kind: "issued",
-          issued: file(3),
-          waiting: null,
-        }),
-        row("b", "Compressor intake isolation", true, {
-          kind: "issued",
-          issued: file(2),
-          waiting: waiting(3),
-        }),
-        row("c", "Lockout steps", true, {
-          kind: "unapproved",
-          waiting: waiting(1),
-        }),
-      ],
-    });
+    const rows = pmInstructionItems(
+      {
+        documents: [
+          {
+            id: "b",
+            title: "Compressor intake isolation",
+            newest: file(3),
+            open_notes: 0,
+            archived_at: null,
+            keep_on_phones: false,
+          } as unknown as DocumentSummary,
+        ],
+        instructions: [
+          row("a", "Lubrication guide", false, {
+            kind: "issued",
+            issued: file(3),
+            waiting: null,
+          }),
+          row("b", "Compressor intake isolation", true, {
+            kind: "issued",
+            issued: file(2),
+            waiting: waiting(3),
+          }),
+          row("c", "Lockout steps", true, {
+            kind: "unapproved",
+            waiting: waiting(1),
+          }),
+        ],
+      },
+      "America/Chicago",
+    );
     assert.deepEqual(
       rows.map((r) => [r.issued, r.waiting, r.newest.number]),
       [
@@ -304,6 +307,10 @@ describe("work instruction rows", () => {
       ],
     );
     assert.match(rows[1]?.line ?? "", /Version 3 waiting for approval$/);
+    assert.equal(
+      rows[1]?.file,
+      "isolation.pdf · Priya Nair · 8 Dec 2026, 04:00",
+    );
   });
 });
 

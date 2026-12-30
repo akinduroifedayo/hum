@@ -18,7 +18,12 @@ import {
 import { type ReactNode, useEffect, useRef } from "react";
 import { checklistCopy } from "../checklist-copy.ts";
 import { kindIcons } from "../checklist-model.ts";
-import { pmSavedAt, pmVersionStamp } from "../pm-contents-model.ts";
+import { words as documentWords } from "../documents-copy.ts";
+import {
+  type pendingPmInstructions,
+  pmSavedAt,
+  pmVersionStamp,
+} from "../pm-contents-model.ts";
 import { snapshotMeterRows } from "../pm-meter-copy.ts";
 import { pmSnapshotMeter } from "../pm-meter-model.ts";
 import { daysText, hoursText, toleranceText } from "../pms-copy.ts";
@@ -91,7 +96,7 @@ function CarryRow({
   number?: number;
   icon: IconId;
   title: ReactNode;
-  meta: string | null;
+  meta: ReactNode;
 }) {
   return (
     <li className="pm-carry-row">
@@ -127,12 +132,16 @@ export function PmCarries({
   checklist,
   instructions,
   parts,
+  instructionStatus,
+  pending = [],
   instructionsHeading = t("web.pm-contents.instructions"),
   onEdit,
 }: {
   checklist: readonly ChecklistStepFields[];
   instructions: readonly PmIssuedInstruction[];
   parts: readonly PartUsed[];
+  instructionStatus?: string | null;
+  pending?: ReturnType<typeof pendingPmInstructions>;
   instructionsHeading?: string;
   onEdit?: (section: PmContentRow) => void;
 }) {
@@ -207,10 +216,10 @@ export function PmCarries({
         "instructions",
         "doc",
         instructionsHeading,
-        instructions.length,
-        t("web.pm-contents.noInstructions"),
+        instructions.length + pending.length,
+        instructionStatus ?? t("web.pm-contents.noInstructions"),
       )}
-      {instructions.length === 0 ? null : (
+      {instructions.length === 0 && pending.length === 0 ? null : (
         <ul className="pm-carry-list">
           {instructions.map((i) => (
             <CarryRow
@@ -218,6 +227,30 @@ export function PmCarries({
               icon="doc"
               title={i.title}
               meta={pmInstructionState(i)}
+            />
+          ))}
+          {pending.map((row) => (
+            <CarryRow
+              key={row.id}
+              icon="approval"
+              title={row.title}
+              meta={
+                <>
+                  {row.status}
+                  {onEdit && row.review !== null ? (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        className="audit-link"
+                        onClick={() => onEdit("instructions")}
+                      >
+                        {documentWords.reviewVersion(row.review)}
+                      </button>
+                    </>
+                  ) : null}
+                </>
+              }
             />
           ))}
         </ul>

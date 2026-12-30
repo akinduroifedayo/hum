@@ -1,5 +1,6 @@
 import {
   type AssetRow,
+  documentPowersIn,
   type LocationRow,
   type PmAfterSave,
   type PmStateFilter,
@@ -9,7 +10,14 @@ import {
   type SiteCrew,
   type WorkSubType,
 } from "@hum/session";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Result } from "../api-call.ts";
 import type { AssetsApi } from "../assets-api.ts";
 import type { DocumentsApi } from "../documents-api.ts";
@@ -36,6 +44,8 @@ interface ReadAccess {
 
 interface SavedRead<T> extends Saved<T> {
   access?: ReadAccess;
+  /** The key's `change` when this answer was asked for. */
+  change?: number;
 }
 
 /** Online evidence must come from this opening; offline copies stay in their access scope. */
@@ -71,8 +81,16 @@ export function usePmRead<T>(
     key: string;
     error: string;
     access: ReadAccess | undefined;
+    change: number;
   } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // How often each key was changed by a write whose answer didn't hold it. Only
+  // a read asked for after the latest change confirms the key.
+  const [changes, setChanges] = useState<ReadonlyMap<string, number>>(
+    new Map(),
+  );
+  const latest = useRef(changes);
+  const change = changes.get(key) ?? 0;
   const access = useMemo(() => {
     void attempt;
     return opening && { cache: opening.cache };
@@ -82,6 +100,28 @@ export function usePmRead<T>(
     setFailed(null);
     setAttempt((n) => n + 1);
   }, []);
+
+  // What is open now, for a callback that answers after its own key or access was left.
+  const current = useRef({ key, opening });
+  useLayoutEffect(() => {
+    current.current = { key, opening };
+  }, [key, opening]);
+  const isCurrent = useCallback(
+    () => current.current.key === key && current.current.opening === opening,
+    [key, opening],
+  );
+  /** `reload`, unless another key or access has opened since. */
+  const reloadCurrent = useCallback(() => {
+    if (isCurrent()) reload();
+  }, [isCurrent, reload]);
+
+  const invalidate = useCallback(() => {
+    latest.current = new Map(latest.current).set(
+      key,
+      (latest.current.get(key) ?? 0) + 1,
+    );
+    setChanges(latest.current);
+  }, [key]);
 
   useEffect(() => {
     void attempt;
@@ -97,6 +137,7 @@ export function usePmRead<T>(
           new Map(was).set(key, {
             value: result.value,
             at: new Date().toISOString(),
+            change,
             ...(access && { access }),
           }),
         );
@@ -112,28 +153,52 @@ export function usePmRead<T>(
           next.delete(key);
           return next;
         });
-      setFailed({ key, error, access });
+      setFailed({ key, error, access, change });
     });
     return () => {
       live = false;
     };
-  }, [access, attempt, enabled, key, load, online, onSignedOut]);
+  }, [access, attempt, change, enabled, key, load, online, onSignedOut]);
 
+  /**
+   * Keeps an answer asked for while this `put` was current, unless a later
+   * change is already confirmed. If the key changed since and is still open, it
+   * waits for a new read.
+   */
   const put = useCallback(
-    (value: T) =>
+    (value: T) => {
+      if (current.current.opening !== opening) return;
       setSaved((was) =>
-        new Map(was).set(key, { value, at: new Date().toISOString() }),
-      ),
-    [key],
+        (was.get(key)?.change ?? 0) > change
+          ? was
+          : new Map(was).set(key, {
+              value,
+              at: new Date().toISOString(),
+              change,
+            }),
+      );
+      if (isCurrent() && (latest.current.get(key) ?? 0) !== change)
+        invalidate();
+    },
+    [key, opening, change, isCurrent, invalidate],
   );
 
   return {
     saved: enabled ? savedPmRead(saved.get(key), access, online) : undefined,
     failed:
-      failed?.key === key && failed.access === access ? failed.error : null,
+      failed?.key === key &&
+      failed.access === access &&
+      failed.change === change
+        ? failed.error
+        : null,
     busy: enabled && online && busy,
     reload,
+    reloadCurrent,
     put,
+    change,
+    /** The `change` the saved answer was asked for after. */
+    confirmed: saved.get(key)?.change ?? 0,
+    invalidate,
   };
 }
 
@@ -403,6 +468,7 @@ export function usePms({
     api,
     workOrdersApi,
     documentsApi,
+    mayApproveSafety: documentPowersIn(session, "pm").approve,
     siteId,
     intervalEvidenceReturn,
     setIntervalEvidenceReturn,
@@ -437,7 +503,7 @@ export function usePms({
     list: { ...pmRows, reload: reloadList },
     routes,
     /** The opened PM, when it is an asset's; `route` holds it when it is a route. */
-    detail: { ...answer, saved: detail },
+    detail: { ...answer, saved: detail, reload: answer.reloadCurrent },
     route,
     siteShare: share.saved?.value ?? null,
     reloadShare: share.reload,

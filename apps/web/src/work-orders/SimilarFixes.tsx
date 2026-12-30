@@ -234,7 +234,7 @@ export function similarPanel<Fix extends SimilarFix>({
         />
       ) : fixes.length === 0 ? (
         <div className="nq-similar-none">
-          <p>{t("web.similarFixes.none")}</p>
+          <p>{t("web.similarFixes.noEarlier")}</p>
           <p>{noSimilarFixes(scope)}</p>
         </div>
       ) : (

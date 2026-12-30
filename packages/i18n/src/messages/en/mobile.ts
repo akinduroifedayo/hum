@@ -418,6 +418,10 @@ export const mobile = {
   "mobile.work-orders.record.setBackSpoken": "Set back to not met, {check}",
   "mobile.work-orders.record.markSpoken": "Mark met, {check}",
   "mobile.work-orders.record.timerRunning": "Timer running, {elapsed}",
+  // The phone's words for imported work's days, as the web gives them.
+  "mobile.imported.completedOn": "Completed {day}",
+  "mobile.imported.noClosedDay": "No closing date",
+  "mobile.imported.notInFile": "Not in the file",
   "mobile.work-orders.record.late": "Late, finish by {when}",
   "mobile.work-orders.record.with": "With {names}",
   "mobile.work-orders.record.unplanned": "Unplanned",
@@ -5740,8 +5744,16 @@ export const mobile = {
   "mobile.pms.copy.instructionsOffline":
     "Connect to add or approve work instructions.",
   "mobile.pms.copy.waitingLine": "{state} · Version {n} waiting for approval",
+  "mobile.pms.copy.instructionsWaiting": {
+    one: "{count} waiting for approval",
+    other: "{count} waiting for approval",
+  },
   "mobile.pms.copy.instructionAdded": "Work instruction added.",
   "mobile.pms.copy.instructionApproved": "Version {n} approved.",
+  "mobile.pms.copy.replacesImported":
+    "v{n} replaces safety text imported with this PM. Approving it switches the PM off until someone switches it on again.",
+  "mobile.pms.copy.replacesImportedNotPdf":
+    "Only a PDF can replace safety text imported with this PM. If you approve v{n}, this PM can’t make work orders.",
   "mobile.pms.copy.issuedNone":
     "No work instructions were issued with this version.",
   "mobile.pms.copy.currentVersion": "Current version",

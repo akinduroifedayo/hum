@@ -37,6 +37,7 @@ import {
   switchReason,
   syncMark,
   withAnswers,
+  withCurrentStatus,
 } from "../src/pms/state-controls.ts";
 import type { PmNode } from "../src/pms/store.ts";
 
@@ -83,6 +84,38 @@ const node = (p: Pm): PmNode => ({
   sync: "synced",
   skip: null,
   refusal: null,
+});
+
+it("cannot raise from an attention list behind the approval or a newer pull", () => {
+  const old = pm({ version: 4, needs_attention: true });
+  const status = {
+    id: PM_ID,
+    site_id: SITE,
+    install_id: "epoch",
+    switched_off: true,
+    version: 5,
+  };
+  const other = pm({ id: "another", needs_attention: true });
+  const rows = pmStaleRows([old, other], {
+    may: { apply: true },
+    online: true,
+  });
+  const shown = withCurrentStatus(rows, [
+    { ...node(pm({ version: 3 })), status },
+  ]);
+  assert.equal(
+    withCurrentStatus(rows, [{ ...node(old), statusPending: "waiting" }])[0]
+      ?.action.kind,
+    "none",
+  );
+  assert.equal(shown[0]?.state, "switched_off");
+  assert.equal(shown[0]?.action.kind, "none");
+  assert.equal(shown[1]?.action.kind, "raise");
+  const enabled = pm({ version: 6 });
+  assert.equal(
+    withCurrentStatus(rows, [node(enabled)])[0]?.action.kind,
+    "none",
+  );
 });
 
 function entryOf(

@@ -126,6 +126,7 @@ import { AssetCostRollup } from "./cost/AssetCostRollup";
 import { costApi } from "./cost/api.ts";
 import { CostPanel } from "./cost/CostPanel";
 import { timeApi } from "./cost/time-api.ts";
+import { documentsApi } from "./documents/api.ts";
 import { DocumentsAccess } from "./documents/DocumentsEntry";
 import { documentKeeper } from "./documents/document-shelf.ts";
 import {
@@ -216,6 +217,7 @@ import {
   discardSkip,
   pmNodesOf,
   pmOutcomesOf,
+  pmStatusReader,
   sitePmShare,
   skipPmCycle,
   withdrawSkip,
@@ -350,6 +352,7 @@ import {
   subTypesOf,
   timeSheetOf,
   undoHold,
+  workOrderRemoved,
   workOrdersOf,
 } from "./work-orders/store.ts";
 import {
@@ -1164,6 +1167,7 @@ export function SignedIn({
     return ready && mayReadRecords && siteId && store.current
       ? {
           held: siteId in store.current.cursors(),
+          origin: store.current.siteOrigin(siteId),
           nodes: pmNodesOf(store.current, siteId),
           outcomes: pmOutcomesOf(store.current, siteId),
           siteShare: sitePmShare(store.current, siteId),
@@ -1204,7 +1208,15 @@ export function SignedIn({
     () => (siteId ? pmsApi(server, token, siteId) : null),
     [server, token, siteId],
   );
-  const pmReads = useMemo(() => (pmApi ? pmReadCache() : null), [pmApi]);
+  const pmDocumentDetail = useMemo(
+    () => documentsApi(server, token).detail,
+    [server, token],
+  );
+  const pmOrigin = pmRecords?.origin;
+  const pmReads = useMemo(
+    () => (pmApi ? pmReadCache(pmOrigin) : null),
+    [pmApi, pmOrigin],
+  );
   const draftsApi = useMemo(
     () => (siteId ? pmDraftsApi(server, token, siteId) : null),
     [server, token, siteId],
@@ -2200,6 +2212,18 @@ export function SignedIn({
         }
       : null;
   const pmMay = pmCapabilities(workRoles, guest);
+  const statusReader =
+    opened &&
+    siteId &&
+    pmApi &&
+    pmStatusReader(
+      () => (store.current === opened ? opened : null),
+      siteId,
+      pmOrigin,
+      pmApi.detail,
+      () => setRevision((r) => r + 1),
+      pmDocumentDetail,
+    );
   const pms: PhonePms | undefined =
     opened &&
     pmRecords &&
@@ -2208,7 +2232,8 @@ export function SignedIn({
     draftsApi &&
     pmReads &&
     siteId &&
-    pmMay.read
+    pmMay.read &&
+    statusReader
       ? {
           siteId,
           siteName: currentSite(shown).name,
@@ -2222,11 +2247,17 @@ export function SignedIn({
           may: pmMay,
           crews: schedule.crews.filter((crew) => crew.archived_at === null),
           subTypes: subTypesFor(subTypes, "preventive"),
-          api: pmApi,
+          api: { ...pmApi, detail: statusReader.detail },
+          origin: pmOrigin,
+          beginApproval: statusReader.beginApproval,
           drafts: draftsApi,
           partsApi,
           me: shown.person.name,
           reads: pmReads,
+          rememberStatus: (status, command, pending) => {
+            if (store.current === opened && status.site_id === siteId)
+              opened.rememberPmStatus(status, command, pending);
+          },
           audit: recordAudit,
           skip: (pmId, target, reason, becausePaused) =>
             written(skipPmCycle(opened, pmId, target, reason, becausePaused)),
@@ -2447,6 +2478,7 @@ export function SignedIn({
             discardRefusal(opened, order.refusal);
             onLocalWrite();
           },
+          removed: (id) => workOrderRemoved(opened, id),
           review: (table, id) => reviewOf(opened, inbox, table, id),
           late: (table, id) => lateOf(opened, inbox, table, id),
           audit: recordAudit,

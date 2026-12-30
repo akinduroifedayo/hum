@@ -38,6 +38,7 @@ import {
   before0200,
   editArchive,
   exported,
+  exportsBefore0226,
   limits,
   readArchive,
   replace,
@@ -526,8 +527,9 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
       const omitted = new Set<string>(missing);
       // Every release before the current one is from before webhooks.
       if (omitted.size > 0) for (const n of WEBHOOK_MIGRATIONS) omitted.add(n);
-      // 0209 checks 0172/0173 links and 0210 follows it. 0212, 0213 and 0217
-      // extend 0171's row format, and 0224 replaces its link guard.
+      // 0209 checks 0172/0173 links and 0210 follows it. 0212, 0213, 0214, 0217
+      // and 0228 extend 0171's row format, and 0224 replaces its link guard. No
+      // release from before 0171 has 0226, 0227 or 0231.
       if (omitted.has(COMMENTS)) {
         omitted.add("0209_work_order_status_from_keys.sql");
         omitted.add("0210_requests_from_keys.sql");
@@ -535,9 +537,16 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
       if (omitted.has(SOURCES)) {
         omitted.add("0212_import_parts.sql");
         omitted.add("0213_import_people.sql");
+        omitted.add("0214_import_meters_and_pms.sql");
         omitted.add("0217_import_refresh.sql");
         omitted.add("0224_import_refresh_undo.sql");
+        omitted.add("0226_work_order_import.sql");
+        omitted.add("0227_work_order_import_undo.sql");
+        omitted.add("0228_import_work_orders.sql");
+        omitted.add("0231_reimport_cancelled_work_orders.sql");
         omitted.add("0236_import_part_refresh.sql");
+        omitted.add("0238_import_equipment_refresh.sql");
+        omitted.add("0239_import_work_order_refresh.sql");
       }
       const has = (n: string) => !omitted.has(n);
       const old = join(dir, name);
@@ -614,6 +623,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
           back.push(
             without(EXPORT_RECORDS, "import_batch_refresh"),
             without(EXPORT_RECORDS, "import_batch_missing"),
+            exportsBefore0226(),
           );
         }
         let path = join(dir, `${name}.zip`);
