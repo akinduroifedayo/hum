@@ -1,0 +1,36 @@
+Sorter SR-1 390 ov0 dur-next-line / ov0 same-line / ov0 same-line | page ok
+   text200 390 ov0 dur-next-line / ov0 dur-next-line / ov0 dur-next-line | page ok
+
+AX roles {"table":1,"rowgroup":1,"row":4,"cell":10,"columnheader":4}
+tab order BUTTON|Open stop, Before Wed 30 Dec, 14:24 > BUTTON|Open stop, Sun 27 Dec, 15:44 > BUTTON|Open stop, Before Thu 24 Dec, 15:44 > BUTTON|WO-0011 · Investigate intermittent under > BUTTON|Open WO-0011 Priority 3 To plan Investig
+Sorter SR-1 375 ov0 dur-next-line / ov0 same-line / ov0 same-line | page ok
+Sorter SR-1 360 ov0 dur-next-line / ov0 same-line / ov0 same-line | page ok
+Sorter SR-1 320 ov0 dur-next-line / ov0 same-line / ov0 dur-next-line | page ok
+   text200 320 ov0 dur-next-line / ov0 dur-next-line / ov0 dur-next-line | page ok
+Sorter SR-2 390 ov0 dur-next-line | page ok
+   text200 390 ov0 dur-next-line | page ok
+Sorter SR-2 375 ov0 dur-next-line | page ok
+Sorter SR-2 360 ov0 dur-next-line | page ok
+Sorter SR-2 320 ov0 dur-next-line | page ok
+   text200 320 ov0 dur-next-line | page ok
+Sorter SR-3 390 ov0 dur-next-line | page ok
+   text200 390 ov0 dur-next-line | page ok
+Sorter SR-3 375 ov0 dur-next-line | page ok
+Sorter SR-3 360 ov0 dur-next-line | page ok
+Sorter SR-3 320 ov0 dur-next-line | page ok
+   text200 320 ov0 dur-next-line | page ok
+Sorter SR-4 390 ov0 same-line | page ok
+   text200 390 ov0 dur-next-line | page ok
+Sorter SR-4 375 ov0 same-line | page ok
+Sorter SR-4 360 ov0 same-line | page ok
+Sorter SR-4 320 ov0 same-line | page ok
+   text200 320 ov0 dur-next-line | page ok
+
+Sorter SR-1 768 ov0 same-line / ov0 same-line / ov0 same-line | page ok
+Sorter SR-1 1440 ov0 same-line / ov0 same-line / ov0 same-line | page ok
+Sorter SR-2 768 ov0 same-line | page ok
+Sorter SR-2 1440 ov0 same-line | page ok
+Sorter SR-3 768 ov0 same-line | page ok
+Sorter SR-3 1440 ov0 same-line | page ok
+Sorter SR-4 768 ov0 same-line | page ok
+Sorter SR-4 1440 ov0 same-line | page ok
