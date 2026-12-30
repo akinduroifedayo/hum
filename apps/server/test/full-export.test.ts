@@ -3177,19 +3177,50 @@ test("an export holds what an import of every kind brought in, safety text to th
       "7",
       steps,
     ),
+    upload(
+      csv("orders.csv", [
+        ["ID", "Title", "Asset", "Status", "Priority", "Type"],
+        ["W1", "Inspect the drive", "A1", "Open", "Routine", "Fix"],
+      ]),
+      {
+        kind: "work_order",
+        heads: {
+          Title: "name",
+          Asset: "asset",
+          Status: "status",
+          Priority: "priority",
+          Type: "work_type",
+        },
+        words: {
+          Status: { Open: "approved" },
+          Priority: { Routine: "normal" },
+          Type: { Fix: "corrective" },
+        },
+      },
+    ),
   );
-  assert.equal(report.counts.new, 6);
+  assert.equal(report.counts.new, 7);
+  const order = onlyId(report, "work_order");
   const exported = async (gone: boolean) => {
     const page = await make(h, token);
     const { bytes } = await downloaded(h, token, page.latest?.id as string);
     const made = unpack(bytes);
     t.after(made.remove);
     for (const kind of importKinds) {
-      const row = (await sameAsStored(h, made, kind)).find(
-        (r) => r.id === onlyId(report, kind),
-      );
-      assert.equal(!!row?.deleted_at, gone, kind);
+      const id = onlyId(report, kind);
+      const row = (await sameAsStored(h, made, kind)).find((r) => r.id === id);
+      assert.ok(row, kind);
+      assert.equal(!!row.deleted_at, gone, kind);
     }
+    const [origin] = await sameAsStored(h, made, "work_order_import");
+    assert.equal(origin?.work_order_id, order);
+    assert.equal(origin.batch_id, report.id);
+    assert.equal(origin.source_id, "W1");
+    const undo = await sameAsStored(h, made, "work_order_import_undo");
+    assert.deepEqual(
+      undo.map((r) => [r.batch_id, r.removed]),
+      gone ? [[report.id, [order]]] : [],
+    );
     for (const table of [
       "import_batch",
       "import_batch_row",
