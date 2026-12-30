@@ -63,6 +63,7 @@ import {
 } from "./restore-proof/first-week.ts";
 import { reportEvidence } from "./restore-proof/import-ask.ts";
 import { mockProvider, seedLoom } from "./restore-proof/loom.ts";
+import { seedMachines } from "./restore-proof/machines.ts";
 import {
   seedOldWork,
   verifyOldWork,
@@ -350,6 +351,7 @@ const FAULTS: [name: string, sql: string, problems: string[]][] = [
 describe("an invented plant, exported and restored", () => {
   let dir = "";
   let hooks: Awaited<ReturnType<typeof seedWebhooks>>;
+  let machineKeys: string[] = [];
   let automation: Awaited<ReturnType<typeof seedAutomation>>;
   let week: FirstWeek;
   let firstWeek: Awaited<ReturnType<typeof seedFirstWeek>>;
@@ -453,6 +455,7 @@ describe("an invented plant, exported and restored", () => {
     );
     hooks = await seedWebhooks(h);
     automation = await seedAutomation(h);
+    machineKeys = await seedMachines(h);
     await hooks.raise();
     server.migrations = migrationFiles();
     const check = await exported(h.pool, h.admin, join(dir, "plant.zip"));
@@ -869,6 +872,7 @@ describe("an invented plant, exported and restored", () => {
       assert.doesNotMatch(path, /webhook_(secret|command|event)/);
       for (const value of [
         ...hooks.hidden,
+        ...machineKeys,
         ...automation.hidden,
         ...firstWeek.hidden,
         ...briefs.hidden,

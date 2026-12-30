@@ -34,6 +34,8 @@ const EMPTY = [
   "full_export_part",
   "hum_event_read",
   "import_proposal_claim",
+  // Tests stay apart, for 7 days (#1735).
+  "machine_test",
   "mail_queue",
   "push_device",
   "push_wake",
