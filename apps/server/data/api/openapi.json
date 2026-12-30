@@ -49550,6 +49550,18 @@
       ]
      },
      "downtime": {
+      "description": "The latest stop with a work order this reader can open, a running one first: what version 1 of the API promised.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/LinkedDowntime"
+       }
+      ]
+     },
+     "latest_stop": {
+      "description": "The latest stop of all, a running one first, with or without a work order.",
       "anyOf": [
        {
         "type": "null"
@@ -50096,6 +50108,18 @@
       ]
      },
      "downtime": {
+      "description": "The latest stop with a work order this reader can open, a running one first: what version 1 of the API promised.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/LinkedDowntime"
+       }
+      ]
+     },
+     "latest_stop": {
+      "description": "The latest stop of all, a running one first, with or without a work order.",
       "anyOf": [
        {
         "type": "null"
@@ -58596,6 +58620,60 @@
      "kind",
      "expires_at",
      "expired"
+    ]
+   },
+   "LinkedDowntime": {
+    "description": "A stop with a work order its reader can open.",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "asset_id": {
+      "type": "string"
+     },
+     "work_order_id": {
+      "description": "Null for a stop with no work order, or with one this reader can't open.",
+      "type": "string"
+     },
+     "stopped_at": {
+      "type": "string"
+     },
+     "restarted_at": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "planned": {
+      "type": "string",
+      "enum": [
+       "planned",
+       "unknown",
+       "unplanned"
+      ]
+     },
+     "start_uncertain": {
+      "description": "It was already stopped: `stopped_at` is when it was seen, not when it stopped.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "site_id",
+     "version",
+     "asset_id",
+     "work_order_id",
+     "stopped_at",
+     "restarted_at",
+     "planned",
+     "start_uncertain"
     ]
    },
    "LinkedPlannedPart": {
@@ -80305,7 +80383,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "An asset's `downtime` can now be a stop with no work order: its `work_order_id` is then null. It is also null when the key can't open that work order. Each stop now says whether it was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "An asset now has `latest_stop`: its running stop, or its latest, including one with no work order. Its `work_order_id` is null then, and also when the key can't open that work order. `downtime` keeps its meaning, the latest stop with a work order, so read `latest_stop` to know whether the machine is stopped now. Both say whether the stop was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }

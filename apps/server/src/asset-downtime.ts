@@ -513,6 +513,15 @@ export async function applyDowntimeCommand(
   }
   if (row.version !== command.from_version)
     return { error: "downtime_changed" };
+  if (command.kind === "downtime_correct" && command.restarted_at === null) {
+    // A machine has one running stop, so this one can't run again beside it.
+    const running = await tx.client.query(
+      `SELECT 1 FROM asset_downtime WHERE asset_id = $1 AND id <> $2
+         AND restarted_at IS NULL AND deleted_at IS NULL`,
+      [asset, row.id],
+    );
+    if (running.rowCount) return { error: "downtime_already_stopped" };
+  }
   await act(needs);
   if (command.kind === "downtime_unlink")
     return row.open_order

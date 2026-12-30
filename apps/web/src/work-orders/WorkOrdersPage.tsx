@@ -900,7 +900,7 @@ export function WorkOrdersPage({
   );
   const isStopped = (work: WorkOrder) =>
     work.asset_id !== null &&
-    assetById.get(work.asset_id)?.downtime?.restarted_at === null;
+    assetById.get(work.asset_id)?.latest_stop?.restarted_at === null;
   const placeById = useMemo(
     () => new Map(places.map((p) => [p.id, p])),
     [places],
@@ -1840,11 +1840,11 @@ export function WorkOrdersPage({
             detail,
             viewerId: personId,
             downtime:
-              asset?.downtime && asset.downtime.work_order_id === order.id
+              asset?.latest_stop && asset.latest_stop.work_order_id === order.id
                 ? {
                     asset: asset.code ?? asset.name,
-                    stopped_at: asset.downtime.stopped_at,
-                    restarted_at: asset.downtime.restarted_at,
+                    stopped_at: asset.latest_stop.stopped_at,
+                    restarted_at: asset.latest_stop.restarted_at,
                   }
                 : null,
             timeZone: site.time_zone,
@@ -2549,7 +2549,7 @@ export function WorkOrdersPage({
                       <AssetDowntimePanel
                         key={order.id}
                         asset={asset}
-                        interval={asset.downtime}
+                        interval={asset.latest_stop}
                         siteId={site.id}
                         timeZone={site.time_zone}
                         workOrderId={order.id}

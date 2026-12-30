@@ -104,6 +104,49 @@ describe("stops this phone holds", () => {
     store.close();
   });
 
+  it("ends a stop Hum already held under this person's own report of it", () => {
+    const held = "aaaaaaaa-0000-4000-8000-000000000001";
+    const running = row(held, {
+      work_order_id: "44444444-4444-4444-8444-444444444444",
+      restarted_at: null,
+    });
+    const store = openStore([running]);
+    record(store, { work_order_id: ORDER });
+    const own = store.outbox()[0]?.change;
+    assert.ok(own);
+    store.applyReceipts([
+      {
+        change_id: own.change_id,
+        outcome: "applied",
+        record_version: 1,
+        field_versions: {},
+        conflicts: [],
+        downtime_id: held,
+      },
+    ]);
+    store.applyPull({
+      sites: [SITE],
+      pages: [
+        { site_id: SITE, cursor: "d", more: false, rows: [running] as never },
+      ],
+    });
+    const [stop, ...more] = stopsOf(store);
+    assert.ok(stop);
+    assert.deepEqual(more, []);
+    assert.equal(stop.id, held);
+    const ana = reader(["linkAssetDowntime"], ["Technician"], "ana");
+    assert.equal(stopRights(ana, pump).on(stop).restart, true);
+    const cy = reader(["linkAssetDowntime"], ["Technician"], "cy");
+    assert.equal(stopRights(cy, pump).on(stop).restart, false);
+    changeAssetDowntime(store, held, {
+      kind: "downtime_restart",
+      restarted_at: minutes(5),
+    });
+    assert.equal(store.outbox().at(-1)?.change.record_id, own.record_id);
+    assert.equal(stopsOf(store)[0]?.restarted_at, minutes(5));
+    store.close();
+  });
+
   it("shows a link and a correction waiting to send", () => {
     const id = "aaaaaaaa-0000-4000-8000-000000000001";
     const store = openStore([row(id)]);

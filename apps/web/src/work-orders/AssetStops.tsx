@@ -95,7 +95,7 @@ export function AssetStops({
   onChanged: () => void;
   onOpenOrder: (id: string) => void;
 }) {
-  const latest = asset.downtime;
+  const latest = asset.latest_stop;
   const { stops, reload } = useStops(
     asset.id,
     `${asset.version} ${latest?.id} ${latest?.version}`,

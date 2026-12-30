@@ -30,6 +30,9 @@ export interface AssetDowntime extends NewAssetDowntime {
   version: number;
 }
 
+/** A stop with a work order its reader can open. */
+export type LinkedDowntime = AssetDowntime & { work_order_id: string };
+
 export type DowntimeCommand =
   | { kind: "downtime_restart"; restarted_at: string }
   | ({
@@ -155,6 +158,13 @@ export function assetDowntimeOf(value: unknown): AssetDowntime | null {
     Number.isInteger(value.version) &&
     value.version >= 0
     ? { id, site_id, ...input, version: value.version }
+    : null;
+}
+
+export function linkedDowntimeOf(value: unknown): LinkedDowntime | null {
+  const stop = assetDowntimeOf(value);
+  return stop?.work_order_id
+    ? { ...stop, work_order_id: stop.work_order_id }
     : null;
 }
 

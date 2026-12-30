@@ -40,6 +40,7 @@ import {
   creatableAssetStates,
   isAssetState,
   isMainPhoto,
+  linkedDowntimeOf,
   type MainPhotoKind,
   MOVED_OUT_MS,
   mainPhotoOf,
@@ -143,14 +144,20 @@ type Db = Pool | PoolClient;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const ROW_COLUMNS = `a.id, a.site_id, a.location_id, a.parent_id, a.name, a.code,
-  a.state, a.asset_type_id, a.version, a.criticality, a.main_photo,
-  (SELECT jsonb_build_object('id', d.id, 'site_id', d.site_id,
+/** SQL: the running stop of asset `a`, or its latest, among those `which` keeps. */
+const latestStop = (which: string) =>
+  // i18n-ignore: SQL syntax
+  `(SELECT jsonb_build_object('id', d.id, 'site_id', d.site_id,
       'asset_id', d.asset_id, 'work_order_id', ${openStopOrder("d")},
       'stopped_at', d.stopped_at, 'restarted_at', d.restarted_at,
       'planned', d.planned, 'start_uncertain', d.start_uncertain, 'version', d.version)
-    FROM asset_downtime d WHERE d.asset_id = a.id AND d.site_id = a.site_id
-    ORDER BY (d.restarted_at IS NULL) DESC, d.stopped_at DESC, d.id LIMIT 1) AS downtime`;
+    FROM asset_downtime d WHERE d.asset_id = a.id AND d.site_id = a.site_id AND ${which}
+    ORDER BY (d.restarted_at IS NULL) DESC, d.stopped_at DESC, d.id LIMIT 1)`;
+
+const ROW_COLUMNS = `a.id, a.site_id, a.location_id, a.parent_id, a.name, a.code,
+  a.state, a.asset_type_id, a.version, a.criticality, a.main_photo,
+${latestStop("true")} AS latest_stop,
+  ${latestStop(`${openStopOrder("d")} IS NOT NULL`)} AS downtime`;
 
 const DETAIL_COLUMNS = `${ROW_COLUMNS}, a.make, a.model, a.serial_number,
   a.installed_on::text AS installed_on, a.field_values, a.field_versions,
@@ -199,7 +206,8 @@ function toRow(row: AssetRow): AssetRow {
     asset_type_id: row.asset_type_id,
     version: row.version,
     criticality: row.criticality,
-    downtime: assetDowntimeOf(row.downtime),
+    downtime: linkedDowntimeOf(row.downtime),
+    latest_stop: assetDowntimeOf(row.latest_stop),
     main_photo: mainPhotoOf(row.main_photo),
   };
 }

@@ -174,7 +174,7 @@ export function AssetWork({
       />
     );
   };
-  const stopped = asset.downtime?.restarted_at === null;
+  const stopped = asset.latest_stop?.restarted_at === null;
   const orders = lists ? [...lists.open, ...lists.closed] : [];
   const among = (ids: readonly string[] = []) =>
     orders.filter((order) => ids.includes(order.id));

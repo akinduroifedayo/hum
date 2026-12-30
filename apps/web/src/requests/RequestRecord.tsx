@@ -203,7 +203,7 @@ function AssetFacts({ asset }: { asset: WorkAsset }) {
           ? t("web.requests.TriagePage.RequestAssetMeta", { level })
           : t("web.requests.TriagePage.RequestAssetMeta.2")}
       </span>
-      {asset.downtime?.restarted_at === null ? <StoppedSignal /> : null}
+      {asset.latest_stop?.restarted_at === null ? <StoppedSignal /> : null}
     </>
   );
 }

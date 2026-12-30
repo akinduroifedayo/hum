@@ -16,6 +16,8 @@ export interface PhoneStop extends AssetDowntime {
   /** When Hum first held it; null until then. */
   reached_at: string | null;
   sync: SyncState;
+  /** The work order this person's own report of it named, when Hum already held the stop. */
+  reported_on?: string | null;
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value : null);
@@ -57,11 +59,20 @@ export function stopsByAsset(
         sync,
       });
   }
-  for (const [mine, held] of shared) if (rows.has(held)) rows.delete(mine);
+  for (const [mine, { stop, work_order_id }] of shared) {
+    const held = rows.get(stop);
+    if (!held) continue;
+    rows.delete(mine);
+    rows.set(stop, { ...held, reported_on: work_order_id });
+  }
   for (const change of store.onTheSpotStarts()) {
     const asset = change.fields.asset_id;
     const id = change.shared_downtime_id ?? change.record_id;
-    if (change.shared_downtime_id) shared.set(change.record_id, id);
+    if (change.shared_downtime_id)
+      shared.set(change.record_id, {
+        stop: id,
+        work_order_id: change.record_id,
+      });
     if (
       change.site_id !== siteId ||
       !change.on_the_spot?.machine_stopped ||
@@ -89,7 +100,7 @@ export function stopsByAsset(
   }
   for (const pending of store.commandsShown(table)) {
     const existing = rows.get(
-      shared.get(pending.record_id) ?? pending.record_id,
+      shared.get(pending.record_id)?.stop ?? pending.record_id,
     );
     const command = existing && parseDowntimeCommand(pending.fields);
     if (existing && command)
@@ -151,9 +162,15 @@ export function changeAssetDowntime(
         (change.record_id === id || change.shared_downtime_id === id) &&
         change.on_the_spot.machine_stopped,
     );
+  // Hum knows this person's own report of a shared stop by the ID it was sent
+  // under, and lets them end the stop on the strength of it.
+  const told =
+    input.kind === "downtime_restart"
+      ? [...store.sharedStops()].find(([, { stop }]) => stop === id)?.[0]
+      : undefined;
   store.command(
     table,
-    pending?.record_id ?? id,
+    pending?.record_id ?? told ?? id,
     { ...input },
     pending?.site_id,
   );

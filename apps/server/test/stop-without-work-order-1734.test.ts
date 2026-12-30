@@ -530,6 +530,51 @@ describe("linking, correcting and unlinking", () => {
     assert.equal(rows[2]?.after_value.correction_reason, unlink.reason);
   });
 
+  it("won't correct a stop into running beside another one", async () => {
+    const p = await plant();
+    await p.grant("viewer");
+    const over = p.stop({ stopped_at: ago(60), restarted_at: ago(50) });
+    const made = await p.record("viewer", over);
+    await p.record("viewer", p.stop());
+    const res = await p.command("supervisor", over.id, {
+      kind: "downtime_correct",
+      from_version: made.body.downtime.version,
+      stopped_at: over.stopped_at,
+      restarted_at: null,
+      reason: "It never restarted",
+    });
+    assert.equal(res.status, 409, res.text);
+    assert.equal(res.body.error, "downtime_already_stopped");
+  });
+
+  it("keeps the asset's published downtime to stops with a work order", async () => {
+    const p = await plant();
+    await p.grant("viewer");
+    const order = await p.order("tech");
+    const linked = p.stop({
+      work_order_id: order,
+      stopped_at: ago(60),
+      restarted_at: ago(50),
+    });
+    await p.record("tech", linked);
+    const alone = p.stop();
+    await p.record("viewer", alone);
+    const list = await p.as("viewer", "GET", `/api/sites/${p.site.id}/assets`);
+    const one = await p.as("viewer", "GET", `/api/assets/${p.packer.id}`);
+    for (const asset of [
+      list.body.assets.find((a: Answer) => a.id === p.packer.id),
+      one.body.asset,
+    ]) {
+      assert.equal(asset.downtime.id, linked.id);
+      assert.equal(asset.downtime.work_order_id, order);
+      assert.equal(asset.latest_stop.id, alone.id);
+      assert.equal(asset.latest_stop.work_order_id, null);
+    }
+    await hide(order);
+    const hidden = await p.as("viewer", "GET", `/api/assets/${p.packer.id}`);
+    assert.equal(hidden.body.asset.downtime, null);
+  });
+
   it("refuses a job on another machine or one they can't open in the same words as one that isn't there", async () => {
     const p = await plant();
     const elsewhere = await plant();
@@ -664,8 +709,7 @@ describe("recorded with no signal", () => {
     await sync(mine);
     await sync(theirs);
     assert.equal((await p.stops()).length, 1);
-    assert.equal(theirs.store.sharedStops().get(again) ?? first, first);
-    assert.equal(theirs.store.record("asset_downtime", again), undefined);
+    assert.equal(theirs.store.sharedStops().get(again)?.stop, first);
     assert.ok(theirs.store.record("asset_downtime", first));
     const told = await h.pool.query<Answer>(
       "SELECT * FROM stop_observation WHERE id = $1",
@@ -684,6 +728,40 @@ describe("recorded with no signal", () => {
     assert.deepEqual(more, []);
     assert.equal(only?.restarted_at.toISOString(), end);
     assert.equal(only?.created_by, p.people.viewer.id);
+  });
+
+  it("lets a second Technician end the shared stop from their own work order", async () => {
+    const p = await plant();
+    const [one, two] = [await p.order("tech"), await p.order("other")];
+    const mine = await p.device("tech");
+    const theirs = await p.device("other");
+    await sync(mine);
+    await sync(theirs);
+    const first = queue(p, mine.store, {
+      stopped_at: ago(20),
+      work_order_id: one,
+    });
+    const again = queue(p, theirs.store, {
+      stopped_at: ago(18),
+      work_order_id: two,
+    });
+    await sync(mine);
+    for (let i = 0; i < 3; i++) await sync(theirs);
+    // Their own report stays on the phone for as long as the stop runs.
+    assert.deepEqual(theirs.store.sharedStops().get(again), {
+      stop: first,
+      work_order_id: two,
+    });
+    const end = ago(2);
+    restartOn(p, theirs.store, again, end);
+    for (let i = 0; i < 3; i++) await sync(theirs);
+    assert.deepEqual(theirs.store.notApplied(), []);
+    const [only, ...more] = await p.stops();
+    assert.deepEqual(more, []);
+    assert.equal(only?.restarted_at.toISOString(), end);
+    assert.equal(only?.work_order_id, one);
+    assert.equal(theirs.store.sharedStops().size, 0);
+    assert.deepEqual(theirs.store.outbox(), []);
   });
 
   it("keeps a second person's own restart when the two disagree", async () => {

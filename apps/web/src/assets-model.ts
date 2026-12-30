@@ -93,7 +93,7 @@ export function assetRegister(
     counts.all++;
     counts[row.state]++;
     const work = (row.open_work_count ?? 0) > 0;
-    const stopped = row.downtime?.restarted_at === null;
+    const stopped = row.latest_stop?.restarted_at === null;
     if (work) counts.work++;
     if (stopped) counts.stopped++;
     if (row.has_reading_to_check) counts.readings++;

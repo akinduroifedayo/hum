@@ -1805,18 +1805,24 @@ export class DeviceStore {
 
   /**
    * Stops this device recorded that Hum filed under one it already held: the
-   * device's own ID for each, and the stop to show and act on (#1734).
+   * device's own ID for each, the stop to show and act on, and the work order
+   * this person's own report named (#1734).
    */
-  sharedStops(): Map<string, string> {
+  sharedStops(): Map<string, { stop: string; work_order_id: string | null }> {
     return new Map(
       this.db
-        .all<{ record_id: string; shared: string }>(
-          `SELECT record_id, json_extract(receipt, '$.downtime_id') AS shared
+        .all<{
+          record_id: string;
+          stop: string;
+          work_order_id: string | null;
+        }>(
+          `SELECT record_id, json_extract(receipt, '$.downtime_id') AS stop,
+             json_extract(change, '$.fields.work_order_id') AS work_order_id
            FROM outbox WHERE table_name = 'asset_downtime' AND state = 'sent'
              AND json_extract(change, '$.op') = 'create'
              AND json_extract(receipt, '$.downtime_id') IS NOT NULL`,
         )
-        .map((row) => [row.record_id, row.shared]),
+        .map(({ record_id, ...shared }) => [record_id, shared]),
     );
   }
 
@@ -2398,12 +2404,20 @@ export class DeviceStore {
         ) || this.serverRecord("media", change.record_id) !== undefined
       );
     }
-    // A stop filed under another is held once that one is here.
-    const held =
+    // A stop filed under another is held once that one is here. This person's
+    // report of it stays while the stop runs: it is what lets them end it.
+    const shared =
       (change.table === "asset_downtime" &&
         receipt?.outcome === "applied" &&
         receipt.downtime_id) ||
-      change.record_id;
+      null;
+    const held = shared ?? change.record_id;
+    if (
+      shared &&
+      change.op === "create" &&
+      this.serverRecord(change.table, shared)?.row.restarted_at == null
+    )
+      return false;
     return (
       receipt !== null &&
       receipt.outcome !== "refused" &&

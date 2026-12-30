@@ -62,6 +62,7 @@ export function stopRights<O extends Order>(
         restart:
           stop.restarted_at === null &&
           (granted ||
+            mine.some(({ id }) => id === stop.reported_on) ||
             (order
               ? mine.includes(order)
               : !stop.work_order_id && mine.length > 0)),
