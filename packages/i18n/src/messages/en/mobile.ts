@@ -5855,6 +5855,10 @@ export const mobile = {
   "mobile.pms.copy.instructionsOffline":
     "Connect to add or approve work instructions.",
   "mobile.pms.copy.waitingLine": "{state} · Version {n} waiting for approval",
+  "mobile.pms.copy.instructionsWaiting": {
+    one: "{count} waiting for approval",
+    other: "{count} waiting for approval",
+  },
   "mobile.pms.copy.instructionAdded": "Work instruction added.",
   "mobile.pms.copy.instructionApproved": "Version {n} approved.",
   "mobile.pms.copy.replacesImported":

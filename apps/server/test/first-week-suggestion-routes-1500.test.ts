@@ -465,6 +465,36 @@ describe("the first week suggestion's route (#1500)", () => {
       assert.ok(!JSON.stringify(seen).includes(secret));
   });
 
+  it("sends no file for an import page with old words, and still answers the first week (#1495)", async () => {
+    app = combined();
+    await feature("import_matching", true);
+    const [, view] = await call(ada, "GET", `/sites/${home}/ai`);
+    assert.ok(view && typeof view === "object" && "import_disclosure" in view);
+    const files = [await asked(csv("Synthetic.csv", "ID,Name\n1,Quench fan"))];
+    const said = saidToSend("import_matching");
+    for (const old of [{}, { sends: said.slice(1) }]) {
+      const [status, body] = await call(
+        ada,
+        "POST",
+        `/sites/${home}/imports/proposals`,
+        {
+          id: randomUUID(),
+          disclosure: view.import_disclosure,
+          ...old,
+          files,
+        },
+      );
+      assert.equal(status, 200, JSON.stringify(body));
+      assert.ok(body && typeof body === "object" && "outcome" in body);
+      assert.ok("why" in body);
+      assert.deepEqual([body.outcome, body.why], ["by_hand", "changed"]);
+    }
+    assert.deepEqual(seen, []);
+    const [, body] = await suggest();
+    assert.equal(parseFirstWeekSuggestion(body)?.fact, PICK.fact);
+    assert.equal(seen.length, 1);
+  });
+
   it("asks the provider the same question once, and again when the records change", async () => {
     const first = await suggest();
     assert.deepEqual(await suggest(), first);

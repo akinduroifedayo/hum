@@ -34,6 +34,50 @@ import { type RenderedCopy, shownCopy } from "./work-order-documents.ts";
 
 const pdfAsset: number = require("./pdf-viewer.html");
 
+/**
+ * Says a picture's or PDF's page is on screen. A frame that has loaded can
+ * still be blank: on a cold start iOS paints it seconds later. The first
+ * animation frame comes before its paint and the second after it.
+ */
+const reportShown =
+  "requestAnimationFrame(()=>requestAnimationFrame(()=>window.ReactNativeWebView.postMessage(JSON.stringify({shown:true}))));";
+
+/**
+ * Says imported text is on screen, from a page whose scripts are off. WebKit
+ * runs this script there but not its timers or events, nor, from WebKit 2.54,
+ * its animation frames. Observers still report, so it waits for WebKit's own
+ * record of painting the words, then for the two frames that put them on the
+ * glass. Words made only of spaces leave no such record.
+ *
+ * A frame counts only with some of the words in the page's view. Until then
+ * the observer keeps watching, and both frames count afresh. The second
+ * threshold makes it speak again when words go from touching the view's edge
+ * to being in it.
+ */
+const reportWordsShown = `(() => {
+  const words = document.querySelector('main');
+  if (!words) return;
+  const afterFrames = (left) => {
+    if (!left) return window.ReactNativeWebView.postMessage(JSON.stringify({ shown: true }));
+    const frame = new IntersectionObserver((entries) => {
+      const { isIntersecting, intersectionRect: seen } = entries[entries.length - 1];
+      if (!isIntersecting || !(seen.width > 0 && seen.height > 0)) {
+        left = 2;
+        return;
+      }
+      frame.disconnect();
+      afterFrames(left - 1);
+    }, { threshold: [0, Number.EPSILON] });
+    frame.observe(words);
+  };
+  if (!/\\S/.test(words.textContent)) return afterFrames(2);
+  new PerformanceObserver((entries, painting) => {
+    if (!entries.getEntriesByName('first-contentful-paint').length) return;
+    painting.disconnect();
+    afterFrames(2);
+  }).observe({ type: 'paint', buffered: true });
+})();true;`;
+
 function folder() {
   return new Directory(Paths.cache, `hum-document-${newDeviceId()}`);
 }
@@ -84,6 +128,7 @@ export function DocumentViewer({
   const view = fileViewOf(file);
   const web = useRef<WebView<object>>(null);
   const [preview, setPreview] = useState<{
+    versionId: string;
     uri: string;
     root: string;
     digest: string | null;
@@ -98,8 +143,14 @@ export function DocumentViewer({
   const [error, setError] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
-  const [loadedUri, setLoadedUri] = useState<string | null>(null);
-  const loaded = preview !== null && loadedUri === preview.uri;
+  // One WebView: Fit gives a picture a new one, which starts blank again.
+  const frame = preview ? `${preview.uri}:${reset}` : null;
+  const [shownFrame, setShownFrame] = useState<string | null>(null);
+  const loaded =
+    frame !== null && shownFrame === frame && preview?.versionId === file.id;
+  // A frame that was replaced can still report. Only the one on screen counts.
+  const currentFrame = useRef(frame);
+  currentFrame.current = frame;
   const text = preview?.text;
   const textSize =
     nativeTextStyle(platform, "body").fontSize * fontScale * textZoom;
@@ -113,21 +164,26 @@ export function DocumentViewer({
 
   useEffect(() => {
     const copy = preview?.digest
-      ? { versionId: file.id, uri: preview.uri, digest: preview.digest }
+      ? {
+          versionId: preview.versionId,
+          uri: preview.uri,
+          digest: preview.digest,
+        }
       : null;
     onShown?.(shownCopy({ reachable, loaded, error, copy }));
-  }, [preview, file.id, error, loaded, onShown, reachable]);
+  }, [preview, error, loaded, onShown, reachable]);
 
   useEffect(() => {
-    if (!reachable || view === "download") return;
-    const abort = new AbortController();
-    const directory = folder();
-    const source = local === null ? api.content(file.id) : null;
+    // Before the check below: a connection that returns finds nothing shown.
     setPreview(null);
     setPages(null);
     setPageRatio(null);
     setError(false);
-    setLoadedUri(null);
+    setShownFrame(null);
+    if (!reachable || view === "download") return;
+    const abort = new AbortController();
+    const directory = folder();
+    const source = local === null ? api.content(file.id) : null;
 
     async function open() {
       if (!source && local === null) throw new Error("Connection needed");
@@ -151,7 +207,14 @@ export function DocumentViewer({
         if (digest !== file.digest) throw new Error("Not Hum's copy");
         const text = importedTextOf(bytes);
         if (!abort.signal.aborted)
-          setPreview({ uri: data.uri, root: directory.uri, digest, text });
+          setPreview({
+            versionId: file.id,
+            uri: data.uri,
+            root: directory.uri,
+            // Only an approver's words wait for their paint before they count.
+            digest: approving ? digest : null,
+            text,
+          });
         return;
       }
       const hashed = approving
@@ -174,11 +237,14 @@ export function DocumentViewer({
           <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
           <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src file:">
           <style>body{margin:0;background:${colors.canvas}}img{display:block;width:100%;height:auto}</style>
-          <img alt="${t("mobile.documents.DocumentViewer.imageAlt").replace(/"/g, "&quot;")}">
+          <img decoding="sync" alt="${t("mobile.documents.DocumentViewer.imageAlt").replace(/"/g, "&quot;")}">
           <script>
             const image = document.querySelector('img');
             const report = (state) => window.ReactNativeWebView.postMessage(JSON.stringify(state));
-            image.onload = () => report({ image: true, ratio: image.naturalHeight / image.naturalWidth });
+            image.onload = () => {
+              report({ ratio: image.naturalHeight / image.naturalWidth });
+              ${reportShown}
+            };
             image.onerror = () => report({ error: true });
             image.src = "./${filename}";
           </script>
@@ -186,7 +252,12 @@ export function DocumentViewer({
         uri = html.uri;
       }
       if (abort.signal.aborted) return;
-      setPreview({ uri, root: directory.uri, digest: hashed });
+      setPreview({
+        versionId: file.id,
+        uri,
+        root: directory.uri,
+        digest: hashed,
+      });
     }
 
     void open()
@@ -251,6 +322,34 @@ export function DocumentViewer({
     } finally {
       clear(directory);
       setSharing(false);
+    }
+  }
+
+  function frameShown() {
+    if (currentFrame.current === frame) setShownFrame(frame);
+  }
+
+  function frameFailed() {
+    if (currentFrame.current === frame) setError(true);
+  }
+
+  function frameSaid(data: string) {
+    if (currentFrame.current !== frame) return;
+    try {
+      const state = JSON.parse(data);
+      if (state.error) setError(true);
+      if (Number.isFinite(state.ratio) && state.ratio > 0)
+        setPageRatio(state.ratio);
+      if (Number.isInteger(state.page) && Number.isInteger(state.pages)) {
+        setPages({ page: state.page, pages: state.pages });
+        // pdf.js has drawn the page, which the phone has yet to paint.
+        web.current?.injectJavaScript(
+          `var pageCanvas=document.querySelector('canvas');if(pageCanvas?.width){window.ReactNativeWebView.postMessage(JSON.stringify({ratio:pageCanvas.height/pageCanvas.width}));}${reportShown}true;`,
+        );
+      }
+      if (state.shown === true) setShownFrame(frame);
+    } catch {
+      setError(true);
     }
   }
 
@@ -385,15 +484,23 @@ export function DocumentViewer({
               textZoom={100}
               nestedScrollEnabled
               automaticallyAdjustContentInsets={false}
-              onLoad={() => setLoadedUri(preview.uri)}
-              onError={() => setError(true)}
-              onRenderProcessGone={() => setError(true)}
-              onContentProcessDidTerminate={() => setError(true)}
+              // The page's own scripts stay off. iOS still runs this one, which
+              // is Hum's, for the approver. Android runs none, so its load is
+              // all it can report. A reader's text never waits on a script.
+              {...(platform === "ios" && approving
+                ? {
+                    injectedJavaScript: reportWordsShown,
+                    onMessage: ({ nativeEvent }) => frameSaid(nativeEvent.data),
+                  }
+                : { onLoad: frameShown })}
+              onError={frameFailed}
+              onRenderProcessGone={frameFailed}
+              onContentProcessDidTerminate={frameFailed}
               style={{ backgroundColor: colors.surface }}
             />
           ) : preview ? (
             <WebView<object>
-              key={`${preview.uri}:${reset}`}
+              key={frame}
               ref={web}
               accessibilityLabel={spokenText(
                 view === "image"
@@ -421,28 +528,10 @@ export function DocumentViewer({
               setBuiltInZoomControls
               setDisplayZoomControls={false}
               nestedScrollEnabled
-              onError={() => setError(true)}
-              onMessage={({ nativeEvent }) => {
-                try {
-                  const state = JSON.parse(nativeEvent.data);
-                  if (state.error) setError(true);
-                  if (Number.isFinite(state.ratio) && state.ratio > 0)
-                    setPageRatio(state.ratio);
-                  if (state.image === true) setLoadedUri(preview.uri);
-                  if (
-                    Number.isInteger(state.page) &&
-                    Number.isInteger(state.pages)
-                  ) {
-                    setPages({ page: state.page, pages: state.pages });
-                    web.current?.injectJavaScript(
-                      "var pageCanvas=document.querySelector('canvas');if(pageCanvas?.width){window.ReactNativeWebView.postMessage(JSON.stringify({ratio:pageCanvas.height/pageCanvas.width}));}true;",
-                    );
-                    setLoadedUri(preview.uri);
-                  }
-                } catch {
-                  setError(true);
-                }
-              }}
+              onError={frameFailed}
+              onRenderProcessGone={frameFailed}
+              onContentProcessDidTerminate={frameFailed}
+              onMessage={({ nativeEvent }) => frameSaid(nativeEvent.data)}
               style={{ backgroundColor: colors.canvas }}
             />
           ) : null}
