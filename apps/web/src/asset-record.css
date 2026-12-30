@@ -398,6 +398,16 @@
   padding-inline: var(--record-pad);
 }
 
+/* Large text on a narrow desktop: the start wraps so the row keeps every
+   column. At normal size this is wider than any start, so nothing moves. */
+@media (min-width: 768px) and (max-width: 899px) {
+  .asset-page .stops-table td:first-child .wo-link {
+    width: max-content;
+    max-width: calc(680px - 20em);
+    white-space: normal;
+  }
+}
+
 @media (max-width: 767px) {
   /* Stacked, the column heads are for screen readers, so the row says what
      its bare "Unknown" is about. How long it lasted ends the first line, or

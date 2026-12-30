@@ -1,7 +1,9 @@
 import { t } from "@hum/i18n/web";
 import {
   type AssetDowntime,
+  type AssetStop,
   assetDowntimeOf,
+  assetStopOf,
   type DowntimeCommand,
   type DowntimeTimes,
   MAX_WORK_ORDER_REASON_LENGTH,
@@ -10,7 +12,6 @@ import {
   type Planned,
   plannedChoices,
   plannedLabel,
-  readStopDraft,
   restartedAt,
   type StopDraft,
   siteClock,
@@ -19,7 +20,7 @@ import {
   stopLine,
   stopStart,
 } from "@hum/session";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import {
   SegmentedControl,
@@ -31,7 +32,17 @@ import { createCaller, humFetch } from "../api-call.ts";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { FieldValue } from "../shell/FieldValue.tsx";
 import { Icon } from "../shell/Icon.tsx";
-import { type OrderChoice, offeredOrders } from "../stop-form.ts";
+import { TryAgain } from "../shell/States.tsx";
+import {
+  type OrderChoice,
+  offeredOrders,
+  readStopForm,
+  type SaveHold,
+  type StopMode,
+  type StopsRead,
+  stopInForm,
+} from "../stop-form.ts";
+import { workOrdersCopy } from "../work-orders-copy.ts";
 
 export const callDowntime = createCaller(humFetch, (body) =>
   typeof body === "object" &&
@@ -76,6 +87,68 @@ const problems: Readonly<Record<string, string>> = {
   no_connection: t("web.work-orders.AssetDowntime.problems.no_connection"),
 };
 
+const holds: Readonly<Record<SaveHold, string>> = {
+  offline: workOrdersCopy.noConnectionNote,
+  reading: t("web.stops.loading"),
+  failed: t("web.stops.failed"),
+  gone: t("web.stops.problem.notFound"),
+  restarted: t(
+    "web.work-orders.AssetDowntime.problems.downtime_already_restarted",
+  ),
+  linked: t("web.stops.problem.linked"),
+  changed: t("web.work-orders.AssetDowntime.problems.downtime_changed"),
+};
+
+function readStops(body: unknown): AssetStop[] {
+  const rows =
+    typeof body === "object" && body !== null && "stops" in body
+      ? body.stops
+      : null;
+  if (!Array.isArray(rows)) throw new Error("Stops answer has no list");
+  return rows.flatMap((row) => assetStopOf(row) ?? []);
+}
+
+/** A machine's stops, and whether they are as new as the last thing that changed. */
+export interface StopsNow {
+  stops: AssetStop[] | "loading" | "failed";
+  read: StopsRead;
+  reload: () => void;
+}
+
+/** Every stop of one machine, read again when `changed` does and on reconnect. */
+export function useStops(
+  assetId: string,
+  changed: string,
+  online = true,
+): StopsNow {
+  const [stops, setStops] = useState<StopsNow["stops"]>("loading");
+  const [tries, setTries] = useState(0);
+  const ask = `${assetId} ${changed} ${online} ${tries}`;
+  const [answered, setAnswered] = useState({ ask: "", ok: false });
+  useEffect(() => {
+    let live = true;
+    void callDowntime(
+      `/api/assets/${encodeURIComponent(assetId)}/downtime`,
+      { method: "GET" },
+      readStops,
+    ).then((answer) => {
+      if (!live) return;
+      setAnswered({ ask, ok: answer.ok });
+      setStops((was) =>
+        answer.ok ? answer.value : Array.isArray(was) ? was : "failed",
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [assetId, ask]);
+  return {
+    stops,
+    read: answered.ask !== ask ? "reading" : answered.ok ? "read" : "failed",
+    reload: () => setTries((n) => n + 1),
+  };
+}
+
 export function StoppedSignal() {
   return (
     <span className="asset-stopped">
@@ -84,8 +157,6 @@ export function StoppedSignal() {
     </span>
   );
 }
-
-export type StopMode = "stop" | "restart" | "correct" | "link" | "unlink";
 
 /** A stop in one line, its dash said in words. */
 function StopLine({
@@ -172,7 +243,7 @@ export function AssetDowntimePanel({
         ) : null}
       </div>
       {mode ? (
-        <DowntimeDialog
+        <PanelDialog
           mode={mode}
           asset={asset}
           interval={interval ?? null}
@@ -180,7 +251,10 @@ export function AssetDowntimePanel({
           timeZone={timeZone}
           workOrderId={workOrderId}
           online={online}
-          onClose={() => setMode(null)}
+          onClose={(changed) => {
+            setMode(null);
+            if (changed) onChanged(changed);
+          }}
           onChanged={(saved) => {
             setMode(null);
             onChanged(saved);
@@ -188,6 +262,35 @@ export function AssetDowntimePanel({
         />
       ) : null}
     </div>
+  );
+}
+
+/** The form on a work order's page, which knows only the machine's newest stop. */
+function PanelDialog({
+  onClose,
+  ...form
+}: Omit<Parameters<typeof DowntimeDialog>[0], "now" | "onClose"> & {
+  /** With the stop, when it is no longer the one the page shows. */
+  onClose: (changed: AssetDowntime | null) => void;
+}) {
+  const { interval, asset, online } = form;
+  const now = useStops(
+    asset.id,
+    `${interval?.id} ${interval?.version}`,
+    online,
+  );
+  return (
+    <DowntimeDialog
+      {...form}
+      now={now}
+      onClose={() => {
+        const stop = Array.isArray(now.stops)
+          ? now.stops.find(({ id }) => id === interval?.id)
+          : interval;
+        const same = now.read !== "read" || stop?.version === interval?.version;
+        onClose(same ? null : (stop ?? interval));
+      }}
+    />
   );
 }
 
@@ -204,6 +307,7 @@ export function DowntimeDialog({
   workOrderId: openedOn,
   orders = [],
   online,
+  now,
   onClose,
   onChanged,
 }: {
@@ -217,17 +321,18 @@ export function DowntimeDialog({
   /** Else the ones this person may add it to: none shows no field. */
   orders?: readonly OrderChoice[];
   online: boolean;
+  now: StopsNow;
   onClose: () => void;
   onChanged: (row: AssetDowntime) => void;
 }) {
   const [id] = useState(() => crypto.randomUUID());
-  // Both as they were when the form opened: a stop somebody changed since, or
-  // rights that did, must not turn this draft into another one.
-  const [interval] = useState(opened);
+  // Both as they were when the form opened, so neither another stop nor other
+  // rights turn this draft into another one.
+  const [first] = useState(opened);
   const [workOrderId] = useState(openedOn);
   const [exact, setExact] = useState<DowntimeTimes>(() =>
-    interval && mode !== "stop"
-      ? interval
+    first && mode !== "stop"
+      ? first
       : { stopped_at: new Date().toISOString(), restarted_at: null },
   );
   const [draft, setDraft] = useState(() => openStopDraft(exact, timeZone));
@@ -236,9 +341,21 @@ export function DowntimeDialog({
   const offered = offeredOrders(orders, chosen);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  /** They pressed Save with no connection. */
-  const [held, setHeld] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { stop: interval, hold } = stopInForm({
+    mode,
+    opened: mode === "stop" ? null : first,
+    stops: Array.isArray(now.stops) ? now.stops : [],
+    read: now.read,
+    online,
+    order,
+    sent,
+  });
+  useEffect(() => {
+    if (online)
+      setProblem((was) => (was === problems.no_connection ? null : was));
+  }, [online]);
   const plannedId = useId();
   const today = siteToday(new Date(), timeZone);
   const reasoned = mode === "correct" || mode === "unlink";
@@ -246,10 +363,10 @@ export function DowntimeDialog({
   const timed = facts || mode === "restart";
   const set = (next: Partial<StopDraft>) =>
     setDraft((was) => ({ ...was, ...next }));
-  const command = (read: ReturnType<typeof readStopDraft>) => {
+  const command = (read: ReturnType<typeof readStopForm>) => {
     const from_version = interval?.version ?? 0;
     const at = read?.restarted_at;
-    const sent: Record<StopMode, DowntimeCommand | null> = {
+    const commands: Record<StopMode, DowntimeCommand | null> = {
       stop: null,
       restart: at ? { kind: "downtime_restart", restarted_at: at } : null,
       correct: read && {
@@ -261,15 +378,11 @@ export function DowntimeDialog({
       link: { kind: "downtime_link", work_order_id: order },
       unlink: { kind: "downtime_unlink", from_version, reason },
     };
-    return sent[mode];
+    return commands[mode];
   };
   const submit = async () => {
-    setHeld(!online);
-    if (!online) {
-      setProblem(null);
-      return;
-    }
-    const read = readStopDraft(draft, timeZone, exact);
+    if (hold) return;
+    const read = readStopForm(mode, draft, exact, interval, timeZone);
     if (timed && (!read || (mode === "restart" && !read.restarted_at))) {
       setProblem(t("web.work-orders.AssetDowntime.DowntimeDialog.submit"));
       return;
@@ -288,6 +401,7 @@ export function DowntimeDialog({
     }
     setProblem(null);
     setBusy(true);
+    if (mode === "restart") setSent(read?.restarted_at ?? null);
     const change = command(read);
     const answer =
       mode === "stop"
@@ -316,12 +430,16 @@ export function DowntimeDialog({
       return;
     }
     setBusy(false);
+    // Hum refused it, so the stop may not be what the form shows.
+    if (mode !== "stop" && answer?.error.error !== "no_connection")
+      now.reload();
     setProblem(
       problems[answer?.error.error ?? ""] ??
         t("web.work-orders.AssetDowntime.DowntimeDialog.submit.3"),
     );
   };
-  const said = held && !online ? problems.no_connection : problem;
+  // What Hum answered stays while the stop is read again.
+  const said = hold && !(hold === "reading" && problem) ? holds[hold] : problem;
   const orderField = (label: string, none: string) => (
     <Row label={label}>
       {(control) => (
@@ -510,7 +628,9 @@ export function DowntimeDialog({
       }
       note={
         said ? (
-          <span role="alert">{said}</span>
+          <span role={problem || hold === "failed" ? "alert" : undefined}>
+            {said}
+          </span>
         ) : timed && !draft.restartTime ? (
           <span className="asset-stopped">
             {t("web.work-orders.AssetDowntime.DowntimeDialog.note", {
@@ -529,20 +649,26 @@ export function DowntimeDialog({
           >
             {t("web.work-orders.AssetDowntime.DowntimeDialog.actions")}
           </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            disabled={busy}
-            aria-busy={busy || undefined}
-          >
-            {busy
-              ? t("web.work-orders.AssetDowntime.DowntimeDialog.actions.2")
-              : mode === "link"
-                ? t("web.stops.link")
-                : mode === "unlink"
-                  ? t("web.stops.unlink")
-                  : t("web.work-orders.AssetDowntime.DowntimeDialog.actions.3")}
-          </button>
+          {hold === "failed" ? (
+            <TryAgain onClick={now.reload} />
+          ) : (
+            <button
+              type="submit"
+              className="hum-btn hum-btn--primary"
+              disabled={busy || hold !== null}
+              aria-busy={busy || undefined}
+            >
+              {busy
+                ? t("web.work-orders.AssetDowntime.DowntimeDialog.actions.2")
+                : mode === "link"
+                  ? t("web.stops.link")
+                  : mode === "unlink"
+                    ? t("web.stops.unlink")
+                    : t(
+                        "web.work-orders.AssetDowntime.DowntimeDialog.actions.3",
+                      )}
+            </button>
+          )}
         </>
       }
     />

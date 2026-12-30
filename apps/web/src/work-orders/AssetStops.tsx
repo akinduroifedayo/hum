@@ -2,7 +2,6 @@ import { t } from "@hum/i18n/web";
 import {
   type AssetRow,
   type AssetStop,
-  assetStopOf,
   creditedWords,
   plannedLabel,
   siteDayTime,
@@ -11,56 +10,16 @@ import {
   stopStart,
   type WorkOrder,
 } from "@hum/session";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
-import { stopRights } from "../stop-form.ts";
+import { type StopMode, stopRights } from "../stop-form.ts";
 import { codeOf } from "../work-orders-model.ts";
-import {
-  callDowntime,
-  DowntimeDialog,
-  type StopMode,
-  StoppedSignal,
-} from "./AssetDowntime.tsx";
-
-function readStops(body: unknown): AssetStop[] {
-  const rows =
-    typeof body === "object" && body !== null && "stops" in body
-      ? body.stops
-      : null;
-  if (!Array.isArray(rows)) throw new Error("Stops answer has no list");
-  return rows.flatMap((row) => assetStopOf(row) ?? []);
-}
-
-type Stops = AssetStop[] | "loading" | "failed";
-
-/** Every stop of one machine, read again when `changed` does. */
-function useStops(assetId: string, changed: string) {
-  const [stops, setStops] = useState<Stops>("loading");
-  const [tries, setTries] = useState(0);
-  // `changed` and `tries` ask again.
-  useEffect(() => {
-    let live = true;
-    void callDowntime(
-      `/api/assets/${encodeURIComponent(assetId)}/downtime`,
-      { method: "GET" },
-      readStops,
-    ).then((answer) => {
-      if (live)
-        setStops((was) =>
-          answer.ok ? answer.value : Array.isArray(was) ? was : "failed",
-        );
-    });
-    return () => {
-      live = false;
-    };
-  }, [assetId, changed, tries]);
-  return { stops, reload: () => setTries((n) => n + 1) };
-}
+import { DowntimeDialog, StoppedSignal, useStops } from "./AssetDowntime.tsx";
 
 type Open =
   | { kind: "stop"; id: string }
-  /** The stop as it was when the form opened, so a later one can't be changed unseen. */
+  /** The stop the form opened on. It never moves to another. */
   | { kind: "form"; mode: StopMode; stop: AssetStop | null };
 
 const orderName = (order: { code: string | null; title: string }) =>
@@ -98,10 +57,12 @@ export function AssetStops({
   onOpenOrder: (id: string) => void;
 }) {
   const latest = asset.latest_stop;
-  const { stops, reload } = useStops(
+  const now = useStops(
     asset.id,
     `${asset.version} ${latest?.id} ${latest?.version}`,
+    online,
   );
+  const { stops, reload } = now;
   const [open, setOpen] = useState<Open | null>(null);
   const [all, setAll] = useState(false);
   const rows = Array.isArray(stops) ? stops : [];
@@ -250,6 +211,7 @@ export function AssetStops({
             label: `${codeOf(order)} · ${creditedWords(order.title, order.title_by)}`,
           }))}
           online={online}
+          now={now}
           onClose={() => {
             setOpen(null);
             // A save whose answer was lost may have landed.
