@@ -52,6 +52,7 @@ import {
   optionalText,
   type PartKitCommand,
   type PartReservationCommand,
+  type PartShortageFill,
   type PlanChanges,
   PmScheduleError,
   type Priority,
@@ -144,6 +145,7 @@ import {
 import {
   applyPartKitCommand,
   applyPartReservationCommand,
+  applyPartShortageFill,
   lockPartReservations,
   readPartKit,
   readPartReservations,
@@ -272,6 +274,12 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
       { error: "wrong_site" }
     >
   >;
+  fillPartShortage(
+    personId: string,
+    id: string,
+    fill: PartShortageFill,
+    preview?: boolean,
+  ): ReturnType<typeof applyPartShortageFill>;
   partKit(personId: string, id: string): ReturnType<typeof readPartKit>;
   sitePickList(
     personId: string,
@@ -1878,6 +1886,12 @@ export function createWorkOrdersService({
       return "error" in result && result.error === "wrong_site"
         ? { error: "not_found" }
         : result;
+    },
+
+    fillPartShortage(personId, id, fill, preview) {
+      return write(personId, (tx) =>
+        applyPartShortageFill(tx, personId, id, fill, preview),
+      );
     },
 
     partKit(personId, id) {

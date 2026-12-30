@@ -129,6 +129,7 @@ import { workspaceMaySend } from "./webhook-seams.ts";
 import { createWebhookPoster, createWebhookSaveCheck } from "./webhook-send.ts";
 import { createWebhookSetup } from "./webhook-setup.ts";
 import { startWebhookWorker } from "./webhook-worker.ts";
+import { createWeekConflictsService } from "./week-conflicts.ts";
 import { createWeekDrafts } from "./week-draft.ts";
 import { createWeekPmsService } from "./week-pms.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
@@ -460,6 +461,7 @@ const services = databaseUrl
         }),
       }),
       weekPms: createWeekPmsService({ pool }),
+      weekConflicts: createWeekConflictsService({ pool }),
       backlog,
       backlogViews: createBacklogViewsService({ pool }),
       homePins: createHomePinsService({ pool }),

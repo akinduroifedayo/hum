@@ -831,6 +831,14 @@ export const ROUTE_RULES = {
   "GET /api/work-orders/:id/part-reservations": read,
   "POST /api/work-orders/:id/part-reservations": reservationCommand,
   "POST /api/work-orders/:id/part-reservations/preview": reservationCommand,
+  "POST /api/work-orders/:id/part-shortage-fills": {
+    kind: "action",
+    action: "movePartReservations",
+  },
+  "POST /api/work-orders/:id/part-shortage-fills/preview": {
+    kind: "action",
+    action: "movePartReservations",
+  },
   "GET /api/work-orders/:id/part-kit": read,
   "POST /api/work-orders/:id/part-kit/picks": kitParts,
   "POST /api/work-orders/:id/part-kit/ready": kitParts,
@@ -854,6 +862,7 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/schedule-setup": read,
   "GET /api/sites/:siteId/weeks/:weekStart": read,
   "GET /api/sites/:siteId/weeks/:weekStart/pms": read,
+  "GET /api/sites/:siteId/weeks/:weekStart/conflicts": read,
   "POST /api/sites/:siteId/weeks/:weekStart/lock": {
     kind: "action",
     action: "lockWeek",

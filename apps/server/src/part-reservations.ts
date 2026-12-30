@@ -172,6 +172,52 @@ export function movePartReservation(
   };
 }
 
+/**
+ * Give part or all of an unpicked hold to a need already waiting in the same
+ * bin. Unlike a move it adds no demand: both needs keep what they asked for
+ * and their place in the queue, and the source shows what it now lacks.
+ */
+export function fillShortage(
+  allocation: PartReservationAllocation,
+  fill: {
+    readonly source_id: string;
+    readonly demand_id: string;
+    readonly quantity: number;
+  },
+): PartReservationAllocation {
+  const { reservations } = allocation;
+  const source = reservations.find((row) => row.id === fill.source_id);
+  const demand = reservations.find((row) => row.id === fill.demand_id);
+  if (!source) throw new RangeError("source reservation");
+  if (!demand || demand.work_order_id === source.work_order_id)
+    throw new RangeError("destination reservation");
+  const quantity = checkedMillis(fill.quantity, "quantity");
+  if (quantity <= 0 || quantity > quantityMillis(source.reserved))
+    throw new RangeError("unpicked reserved quantity");
+  if (quantity > quantityMillis(demand.shortage))
+    throw new RangeError("missing quantity");
+
+  const change = (row: AllocatedPartReservation, by: number) =>
+    inStockUnits(
+      withShortage({
+        ...row,
+        requested: quantityMillis(row.requested),
+        picked: quantityMillis(row.picked),
+        reserved: quantityMillis(row.reserved) + by,
+      }),
+    );
+  return {
+    ...allocation,
+    reservations: reservations.map((row) =>
+      row === source
+        ? change(row, -quantity)
+        : row === demand
+          ? change(row, quantity)
+          : row,
+    ),
+  };
+}
+
 /** Transfer held shelf stock to this job's kit. Neither free stock nor need changes. */
 export function pickPartReservation(
   allocation: PartReservationAllocation,

@@ -96,6 +96,7 @@ import {
   parseOtherCostInput,
   parsePartKitCommand,
   parsePartReservationCommand,
+  parsePartShortageFill,
   parsePriorityChange,
   parsePrioritySetting,
   parseQuietHours,
@@ -397,6 +398,7 @@ import type {
 import { isAssetPath, type WebApp, type WebAppFile } from "./web-app.ts";
 import { mountWebhookRoutes, webhookNoStore } from "./webhook-routes.ts";
 import type { WebhookSetup } from "./webhook-setup.ts";
+import type { WeekConflictsService } from "./week-conflicts.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import type { WeekLockError } from "./week-lock.ts";
 import type { WeekPmsService } from "./week-pms.ts";
@@ -1221,6 +1223,7 @@ export function createApp({
     weekDrafts?: WeekDraftsService;
     /** Without it, the week's PMs route doesn't exist (#533). */
     weekPms?: WeekPmsService;
+    weekConflicts?: WeekConflictsService;
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
     firstWeek?: FirstWeekService;
@@ -1329,6 +1332,7 @@ export function createApp({
     requestSuggestions,
     weekDrafts,
     weekPms,
+    weekConflicts,
     backlog,
     backlogViews,
     homePins,
@@ -3698,6 +3702,26 @@ export function createApp({
       reservationCommand(c, true),
     );
 
+    const shortageFill = async (c: Context, preview: boolean) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const fill = parsePartShortageFill(await readBody(c));
+      if (!fill) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.fillPartShortage(
+        req.personId,
+        req.id,
+        fill,
+        preview,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    };
+    app.post("/api/work-orders/:id/part-shortage-fills", (c) =>
+      shortageFill(c, false),
+    );
+    app.post("/api/work-orders/:id/part-shortage-fills/preview", (c) =>
+      shortageFill(c, true),
+    );
+
     app.get("/api/work-orders/:id/part-kit", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -4262,6 +4286,19 @@ export function createApp({
       const req = await weekPathRequest(c);
       if ("answer" in req) return req.answer;
       const result = await weekPms.weekPms(
+        req.personId,
+        req.siteId,
+        req.weekStart,
+      );
+      return "error" in result ? c.json(result, 404) : c.json(result);
+    });
+  }
+
+  if (weekConflicts) {
+    app.get("/api/sites/:siteId/weeks/:weekStart/conflicts", async (c) => {
+      const req = await weekPathRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await weekConflicts.conflicts(
         req.personId,
         req.siteId,
         req.weekStart,

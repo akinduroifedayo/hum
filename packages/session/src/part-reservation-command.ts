@@ -69,6 +69,49 @@ export function parsePartReservationCommand(
   return null;
 }
 
+/**
+ * Give another job's unpicked hold to a need this work order already has
+ * (#1704). Online only: it is confirmed against figures just reviewed, so it
+ * isn't one of the commands a phone may send later.
+ */
+export interface PartShortageFill {
+  /** Made by the client. A retry sends it again. */
+  fill_id: string;
+  demand_id: string;
+  source_id: string;
+  quantity: number;
+  review_token?: string;
+}
+
+export function parsePartShortageFill(value: unknown): PartShortageFill | null {
+  if (!isObject(value)) return null;
+  const { review_token, quantity, ...ids } = value;
+  const { fill_id, demand_id, source_id, ...rest } = ids;
+  if (
+    Object.keys(rest).length > 0 ||
+    typeof quantity !== "number" ||
+    !(quantity > 0 && quantity < 1e11) ||
+    Math.round(quantity * 1000) / 1000 !== quantity ||
+    (review_token !== undefined &&
+      (typeof review_token !== "string" ||
+        !/^[a-f0-9]{64}$/.test(review_token)))
+  )
+    return null;
+  const uuid = (v: unknown) =>
+    typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null;
+  const fill = uuid(fill_id);
+  const demand = uuid(demand_id);
+  const source = uuid(source_id);
+  if (!fill || !demand || !source || demand === source) return null;
+  return {
+    fill_id: fill,
+    demand_id: demand,
+    source_id: source,
+    quantity,
+    ...(review_token === undefined ? {} : { review_token }),
+  };
+}
+
 export const MAX_STAGING_SPOT_LENGTH = 120;
 
 export type PartKitCommand =

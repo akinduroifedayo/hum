@@ -220,7 +220,7 @@ site_notification_setting site_other_cost_setting site_priority_setting site_shi
 storeroom storeroom_bin sync_change sync_era time_category_multiplier vendor work_order
 work_order_approval work_order_approval_decision work_order_approval_told
 work_order_bin_count_assignment work_order_checkpoint work_order_closeout
-work_order_event work_order_hold work_order_import work_order_import_undo work_order_other_cost work_order_part_pick
+work_order_event work_order_hold work_order_import work_order_import_undo work_order_other_cost work_order_part_fill work_order_part_pick
 work_order_part_reservation work_order_time work_order_time_cost work_sub_type`;
   assert.deepEqual(
     [...settled.split(/\s+/), ...history.split(/\s+/)].sort(),
@@ -237,7 +237,7 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "933", tables: "171" }],
+    [{ triggers: "939", tables: "172" }],
   );
   for (const name of [
     "hum_undone_link()",

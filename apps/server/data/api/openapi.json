@@ -28171,6 +28171,171 @@
     ]
    }
   },
+  "/api/sites/{siteId}/weeks/{weekStart}/conflicts": {
+   "get": {
+    "operationId": "get-api-sites-siteid-weeks-weekstart-conflicts",
+    "tags": [
+     "Planning and performance"
+    ],
+    "summary": "People planned on two jobs at once in a week, or who may be, and parts that several jobs want and free stock doesn't cover.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "weekStart",
+      "in": "path",
+      "required": true,
+      "description": "The Monday the week starts on, as `YYYY-MM-DD`.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/WeekConflicts"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    },
+    "x-hum-mcp-tools": [
+     "list_week_conflicts"
+    ]
+   }
+  },
   "/api/sites/{siteId}/weeks/{weekStart}/draft": {
    "get": {
     "operationId": "get-api-sites-siteid-weeks-weekstart-draft",
@@ -58924,6 +59089,45 @@
      "on_order"
     ]
    },
+   "PartClaim": {
+    "type": "object",
+    "properties": {
+     "reservation_id": {
+      "type": "string"
+     },
+     "work_order_id": {
+      "type": "string"
+     },
+     "part_id": {
+      "type": "string"
+     },
+     "part_bin_id": {
+      "type": "string"
+     },
+     "requested": {
+      "type": "number"
+     },
+     "picked": {
+      "type": "number"
+     },
+     "reserved": {
+      "type": "number"
+     },
+     "shortage": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "reservation_id",
+     "work_order_id",
+     "part_id",
+     "part_bin_id",
+     "requested",
+     "picked",
+     "reserved",
+     "shortage"
+    ]
+   },
    "PartDocumentRef": {
     "type": "object",
     "properties": {
@@ -68798,6 +69002,94 @@
      "retired_by"
     ]
    },
+   "TimeConflict": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "overlap"
+        ]
+       },
+       "person_id": {
+        "type": "string"
+       },
+       "work_order_ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "from": {
+        "type": "string"
+       },
+       "to": {
+        "type": [
+         "null",
+         "string"
+        ]
+       }
+      },
+      "required": [
+       "kind",
+       "person_id",
+       "work_order_ids",
+       "from",
+       "to"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "uncertain"
+        ]
+       },
+       "person_id": {
+        "type": "string"
+       },
+       "work_order_ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "unknown": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "work_order_id": {
+           "type": "string"
+          },
+          "start": {
+           "type": "boolean"
+          },
+          "estimate": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "work_order_id",
+          "start",
+          "estimate"
+         ]
+        }
+       }
+      },
+      "required": [
+       "kind",
+       "person_id",
+       "work_order_ids",
+       "unknown"
+      ]
+     }
+    ]
+   },
    "TimeSheetExportPeople": {
     "anyOf": [
      {
@@ -69390,6 +69682,140 @@
      "crew_id",
      "lead_id",
      "hours"
+    ]
+   },
+   "WeekConflicts": {
+    "type": "object",
+    "properties": {
+     "time": {
+      "description": "People planned on two jobs at once, or who may be.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TimeConflict"
+      }
+     },
+     "parts": {
+      "description": "Parts more than one job wants, with a job of this week among them.",
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "part_id": {
+         "type": "string"
+        },
+        "short": {
+         "description": "Units the claims lack together, and units nobody holds at the site.",
+         "type": "number"
+        },
+        "available": {
+         "type": "number"
+        },
+        "claims": {
+         "description": "Every job short of the part or holding it unpicked, in the order given.",
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/PartClaim"
+         }
+        },
+        "code": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "name": {
+         "type": "string"
+        },
+        "stock_unit": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "part_id",
+        "short",
+        "available",
+        "claims",
+        "code",
+        "name",
+        "stock_unit"
+       ]
+      }
+     },
+     "work_orders": {
+      "description": "Every job named above, so each conflict can link to its source.",
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "code": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "title": {
+         "type": "string"
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "cancelled",
+          "closed",
+          "complete",
+          "in_progress",
+          "on_hold",
+          "planned",
+          "requested",
+          "scheduled",
+          "to_plan"
+         ]
+        },
+        "scheduled_day": {
+         "type": [
+          "null",
+          "string"
+         ]
+        },
+        "title_by": {
+         "$ref": "#/components/schemas/WordsBy"
+        }
+       },
+       "required": [
+        "id",
+        "code",
+        "title",
+        "status",
+        "scheduled_day"
+       ]
+      }
+     },
+     "people": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "name"
+       ]
+      }
+     }
+    },
+    "required": [
+     "time",
+     "parts",
+     "work_orders",
+     "people"
     ]
    },
    "WeekLockEvent": {
@@ -73611,6 +74037,38 @@
    "title": "List week pms",
    "description": "List week pms.",
    "call": "GET /api/sites/:siteId/weeks/:weekStart/pms",
+   "input": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "week_start": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "site_id",
+     "week_start"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "list_week_conflicts",
+   "title": "List week conflicts",
+   "description": "List week conflicts.",
+   "call": "GET /api/sites/:siteId/weeks/:weekStart/conflicts",
    "input": {
     "type": "object",
     "properties": {

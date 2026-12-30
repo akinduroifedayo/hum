@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 933 user triggers on 171 public tables through migration 0239. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 939 user triggers on 172 public tables through migration 0256. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -36,7 +36,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 0191, 0214 and 0225 bring in PMs and meters by import (#1484). Their three triggers read the audit trail to hold an imported PM to its approved safety texts. Replay keeps the texts, approvals, issued copies, switch state and audit entries as stored, so a switch-on or work order that already happened is not judged again. After handoff the same checks answer from the restored audit trail.
 
-0227 adds `hum_undone_work_order` to the 35 tables that can refer to a work order. Restore keeps links that existed before Undo. Once the site is live the guard refuses new links to hidden orders. 0231 allows a later import to bring back the same cancelled order.
+0227 adds `hum_undone_work_order` to the 35 tables that could then refer to a work order, and 0256 adds it to `work_order_part_fill`. Restore keeps links that existed before Undo. Once the site is live the guard refuses new links to hidden orders. 0231 allows a later import to bring back the same cancelled order.
 
 After the last migration the loader holds open work from before approvals as an upgrade does (`holdRestoredWork`), with live triggers on and in quiet mode.
 
@@ -218,6 +218,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `work_order_import` | Append, `hum_a_work_order_import_rules` | Keep original dates, people, source and history even if the order has changed since import. |
 | `work_order_import_undo` | Append, `hum_a_work_order_import_undo_rules`, `hum_work_order_import_undo_apply` | Keep the batch’s removed and kept IDs. Reapplying Undo would hide orders that later imports brought back. |
 | `work_order_other_cost` | Append, `hum_a_work_order_other_cost_rules`, `hum_work_order_other_cost_audit` | Keep booked costs, category, assignment, time and audit, including on closed work. Recalculating at current rates or requiring the original worker would change history. |
+| `work_order_part_fill` | Record, `hum_a_part_fill_rules`, `hum_undone_work_order` | Keep each receipt with its two needs and quantity. The reservation rows already hold the result, so filling again would take the hold twice. |
 | `work_order_part_pick` | Record, `hum_a_part_pick_rules` | Preserve allocations and issue coverage. Do not pick or reserve twice. Monotonicity compares successive writes and cannot be reconstructed from a single balance. |
 | `work_order_part_reservation` | Record, `hum_a_part_reservation_rules`, `hum_b_part_reservation_picked_exclusive`, `hum_c_part_reservation_issue_coverage` | Preserve allocations and issue coverage. Do not pick or reserve twice. Monotonicity compares successive writes and cannot be reconstructed from a single balance. |
 | `work_order_time` | Record, `hum_a_work_order_time_rules`, `hum_z_work_order_time_cost` | Keep booked costs, category, assignment, time and audit, including on closed work. Recalculating at current rates or requiring the original worker would change history. |

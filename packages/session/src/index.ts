@@ -190,6 +190,7 @@ export {
   type SaveView,
 } from "./saved-view.ts";
 export * from "./schedule.ts";
+export * from "./schedule-conflicts.ts";
 export * from "./serial-spares.ts";
 export * from "./session-status.ts";
 export * from "./shift-instants.ts";

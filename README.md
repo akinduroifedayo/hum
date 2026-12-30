@@ -1014,7 +1014,7 @@ Its tools, each one API call that returns its JSON answer word for word:
 - Reports and performance: `get_backlog`, `get_backlog_change`, `get_backlog_limits`, `get_metric_targets`, `get_performance`, `get_performance_measure`, `get_pm_compliance`, `list_pm_cycles`, `get_pm_recovery`, `list_reports`, `get_report`, `get_report_numbers`.
 - People and agents: `list_people`, `get_person`, `get_agent`, `list_guests`.
 - Activity and flags: `list_asset_photos`, `get_asset_activity`, `get_location_activity`, `list_conflicts`, `list_flags`, `list_asset_flags`.
-- Scheduling: `get_week`, `get_week_draft`, `get_recovery_plan`, `list_week_pms`, `get_bin_count_assignment`, `get_work_order_close_out_settings`.
+- Scheduling: `get_week`, `get_week_draft`, `get_recovery_plan`, `list_week_pms`, `list_week_conflicts`, `get_bin_count_assignment`, `get_work_order_close_out_settings`.
 - Proposals and checklists: `get_proposal`, `list_work_order_proposals`, `list_asset_proposals`, `list_location_proposals`, `list_request_proposals`, `get_checklist`, `list_checklist_templates`, `get_close_out_settings`, `list_part_suggestions`, `list_hold_reasons`.
 - Time and costs: `list_time_categories`, `get_site_labour`, `get_work_order_cost`, `list_time_sheet_people`, `list_other_cost_categories`, `list_other_costs`, `get_asset_cost`, `list_asset_cost_lines`, `get_location_cost`.
 - Kitting and planning: `get_part_kitting`, `get_pick_list`, `list_part_reservations`, `get_part_kit`, `get_priority_setting`, `get_schedule_setup`, `list_asset_work_orders`.
