@@ -53,6 +53,7 @@ import {
   activeStockAlertSuggestion,
   byRule,
   initStockAlert,
+  keepsOpenDraft,
   leaveStockAlert,
   openPurchaseRow,
   type PurchaseProblem,
@@ -217,7 +218,12 @@ export function LivePurchases({
   const stockAlertAbort = useRef<AbortController | null>(null);
   const activeAlert = activeStockAlertId(stockAlertState);
   const suggestion = activeStockAlertSuggestion(stockAlertState);
-  const [suggestionReads, readSuggestionAgain] = useState(0);
+  const [suggestionReads, countSuggestionRead] = useState(0);
+  const readSuggestionAgain = () => countSuggestionRead((n) => n + 1);
+  // Whether Hum still offers the suggestion, asked again on each reconnect.
+  const [suggestionRead, setSuggestionRead] = useState<
+    "reading" | "failed" | "done"
+  >("reading");
   function clearStockAlert() {
     stockAlertAbort.current?.abort();
     stockAlertAbort.current = null;
@@ -225,6 +231,7 @@ export function LivePurchases({
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: a refused submit reads the suggestion again.
   useEffect(() => {
+    setSuggestionRead("reading");
     if (!activeAlert || !online || !prepare) return;
     const controller = new AbortController();
     stockAlertAbort.current = controller;
@@ -242,6 +249,11 @@ export function LivePurchases({
         onOpenRequest?.(result.value.request_id);
         return;
       }
+      if (!result.ok && keepsOpenDraft(stockAlertState, result.error)) {
+        setSuggestionRead("failed");
+        return;
+      }
+      setSuggestionRead("done");
       setStockAlertState((current) =>
         resolveStockAlert(
           current,
@@ -412,7 +424,6 @@ export function LivePurchases({
   useEffect(() => {
     if (!online) {
       setQueue(undefined);
-      edit(null);
       setConfirmedVersion(undefined);
       return;
     }
@@ -497,6 +508,12 @@ export function LivePurchases({
     allocatedRefresh,
     sourceRequest,
   ]);
+  // Offline the list has gone, and an edit of one of its rows with it. A form
+  // opened on a suggestion has all it needs, so what was typed in it stays.
+  const heldOffline = Boolean(suggestion);
+  useEffect(() => {
+    if (!online && !heldOffline) edit(null);
+  }, [online, heldOffline]);
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
@@ -1142,10 +1159,13 @@ export function LivePurchases({
             {...(suggestion && byRule(suggestion)
               ? {
                   fromRule: suggestion,
-                  onRefused: () => readSuggestionAgain((n) => n + 1),
+                  onRefused: readSuggestionAgain,
                 }
               : { suggestion: suggestion ?? undefined, alertId: activeAlert })}
             offline={!online}
+            {...(activeAlert && {
+              source: { state: suggestionRead, readAgain: readSuggestionAgain },
+            })}
             onOpenRequest={onOpenRequest}
             onOpenJob={onOpenJob}
             onCancel={

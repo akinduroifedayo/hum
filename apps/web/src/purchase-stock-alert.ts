@@ -44,6 +44,15 @@ export function activeStockAlertSuggestion(
   return state.kind === "unavailable" ? null : undefined;
 }
 
+/**
+ * Whether a form already open on the suggestion stays when reading it again
+ * fails. What was typed waits for another try, unless Hum refuses the reader.
+ */
+export const keepsOpenDraft = (
+  state: StockAlertState,
+  error: Failure<null>,
+): boolean => state.kind === "ready" && purchaseProblem(error) === "failed";
+
 export const byRule = (
   suggestion: OpenedSuggestion,
 ): suggestion is PurchaseSuggestion => "suggested_by" in suggestion;

@@ -146,6 +146,7 @@ export function LivePurchaseDraft({
   onRefused,
   renderAddBin,
   offline = false,
+  source,
   onOpenRequest,
   onOpenJob,
 }: {
@@ -165,6 +166,10 @@ export function LivePurchaseDraft({
   onRefused?: () => void;
   renderAddBin?: (part: PartSummary, refresh: () => void) => ReactNode;
   offline?: boolean;
+  /** Hum's last answer about what this was opened from. It is sent only once that is in. */
+  source?:
+    | { state: "reading" | "failed" | "done"; readAgain: () => void }
+    | undefined;
   onOpenRequest?: ((id: string) => void) | undefined;
   onOpenJob?: ((id: string) => void) | undefined;
 }) {
@@ -245,8 +250,13 @@ export function LivePurchaseDraft({
   // The covered draft sent last, while nobody knows whether it was saved.
   const [unanswered, setUnanswered] = useState<NewPurchaseRequest>();
   useEffect(() => () => write?.abort(), [write]);
+  // Once the connection is back, what it kept from loading is read again.
   useEffect(() => {
-    if (before) return;
+    if (!offline)
+      setFailed((current) => (current === "read" ? undefined : current));
+  }, [offline]);
+  useEffect(() => {
+    if (before || offline) return;
     let current = true;
     const read = shortage
       ? parts
@@ -270,9 +280,9 @@ export function LivePurchaseDraft({
     return () => {
       current = false;
     };
-  }, [site.id, parts, jobs, before, shortage, attempt]);
+  }, [site.id, parts, jobs, before, shortage, attempt, offline]);
   useEffect(() => {
-    if (!part) return;
+    if (!part || offline) return;
     const abort = new AbortController();
     void webPartVendorApi(site.id, part)
       .offers(abort.signal)
@@ -282,7 +292,7 @@ export function LivePurchaseDraft({
         else setFailed("read");
       });
     return () => abort.abort();
-  }, [site.id, part, attempt]);
+  }, [site.id, part, attempt, offline]);
 
   function choosePart(id: string | null, placement = "") {
     setPart(id ?? "");
@@ -356,6 +366,9 @@ export function LivePurchaseDraft({
     offline,
   ]);
   useEffect(() => {
+    // Dropped, not kept for its key: after a reconnect the key matches again,
+    // and the price may have changed since.
+    setLivePreview(undefined);
     if (
       before ||
       offline ||
@@ -452,6 +465,7 @@ export function LivePurchaseDraft({
   const ready =
     !offline &&
     !busy &&
+    (!source || source.state === "done") &&
     Boolean(
       resend ||
         (preview &&
@@ -511,6 +525,8 @@ export function LivePurchaseDraft({
     }
   }
 
+  const problem =
+    failed ?? (source?.state === "failed" && !offline ? "read" : undefined);
   const incomplete =
     !before && (!hasDestination || !vendor || (!coveredDraft && units === ""));
   const shownUnits = reviewed
@@ -966,23 +982,24 @@ export function LivePurchaseDraft({
                 )}
               </div>
             </div>
-            {failed && (
+            {problem && (
               <div className="purchase-problem" role="alert">
                 <p>
                   {t(
-                    failed === "save"
+                    problem === "save"
                       ? "web.purchases.changeFailed"
                       : "web.purchases.optionsFailed",
                   )}
                 </p>
                 <TryAgain
-                  disabled={busy}
+                  disabled={busy || offline}
                   onClick={() => {
                     // Through the form, so a send again meets the same checks.
                     if (failed === "save" && ready)
                       return form.current?.requestSubmit();
                     setFailed(undefined);
                     retry((n) => n + 1);
+                    if (source?.state === "failed") source.readAgain();
                   }}
                 />
               </div>
