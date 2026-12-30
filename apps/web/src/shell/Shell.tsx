@@ -86,6 +86,8 @@ import { useAuditExport } from "../audit/useAuditExport.ts";
 import type { AuditApi, AuditEntryView } from "../audit-api.ts";
 import { auditCopy } from "../audit-copy.ts";
 import { mayOpenTrail, type RecordRef, trailScope } from "../audit-model.ts";
+import { AutomationRulesPage } from "../automation-rules/AutomationRulesPage.tsx";
+import { rulesAccess } from "../automation-rules-model.ts";
 import { CloseOutSettingsPage } from "../close-out/CloseOutSettingsPage.tsx";
 import {
   type CommandId,
@@ -421,6 +423,7 @@ export type ShellSites = Omit<
   | "onNotificationDefaults"
   | "onPurchasing"
   | "onApprovalRules"
+  | "onAutomationRules"
 > & {
   onSwitchSite: (siteId: string) => void;
   /** Reads the person's roles again. True once the server has confirmed them. */
@@ -531,6 +534,7 @@ export function Shell({
     id: string;
     allocatedId?: string;
     stockAlert?: boolean;
+    fromRule?: boolean;
     sourceRequest?: boolean;
     openKey?: number;
   } | null>(null);
@@ -805,6 +809,17 @@ export function Shell({
     (actor: string) => {
       setTrailRecord((was) => ({ record: null, actor, visit: was.visit + 1 }));
       setPage("audit");
+    },
+    [setPage],
+  );
+  const [ruleOpening, setRuleOpening] = useState<{
+    rule: string | null;
+    visit: number;
+  }>({ rule: null, visit: 0 });
+  const openAutomationRules = useCallback(
+    (rule: string | null) => {
+      setRuleOpening((was) => ({ rule, visit: was.visit + (rule ? 1 : 0) }));
+      setPage("automation-rules");
     },
     [setPage],
   );
@@ -1222,6 +1237,7 @@ export function Shell({
     ? () => guard(() => setPage("purchase-approval-settings"))
     : undefined;
   const mayApprovalRules = mayHere(session, "setUpApprovalRules");
+  const automation = rulesAccess(session);
   const [firstWeek] = useState(() =>
     createFirstWeekStore({
       api: createFirstWeekApi(),
@@ -1249,6 +1265,9 @@ export function Shell({
       ? () => guard(() => setPage("approval-rules"))
       : undefined,
     onPurchasing: openPurchaseSettings,
+    onAutomationRules: automation.builds
+      ? () => guard(() => openAutomationRules(null))
+      : undefined,
     onSites: managesSites(session)
       ? () => guard(() => setPage("sites"))
       : undefined,
@@ -1288,10 +1307,14 @@ export function Shell({
   } | null>(null);
   const leftAt = (kind: LeftAtSite) =>
     restored.list && siteToSettle(session, restored.list.sites[kind]);
-  const showLeft = (kind: LeftAtSite) =>
-    kind === "ai"
-      ? openLeft("ai", "ai")
-      : openLeft(kind === "mail" ? "mail-service" : "webhooks", null);
+  const showLeft = (kind: LeftAtSite) => {
+    if (kind === "ai") return openLeft("ai", "ai");
+    if (kind === "mail") return openLeft("mail-service", null);
+    if (kind === "webhooks") return openLeft("webhooks", null);
+    // The list, not a rule opened from a notice before.
+    setRuleOpening((was) => ({ ...was, rule: null }));
+    openLeft("automation-rules", null);
+  };
   const openLeftAtSite = (kind: LeftAtSite) => {
     const siteId = leftAt(kind);
     if (siteId === null) return;
@@ -1320,6 +1343,9 @@ export function Shell({
     ...(leftAt("webhooks") && { webhooks: openLeftGuarded("webhooks") }),
     ...(leftAt("mail") && { mail: openLeftGuarded("mail") }),
     ...(ai && leftAt("ai") && { ai: openLeftGuarded("ai") }),
+    ...(leftAt("automations") && {
+      automations: openLeftGuarded("automations"),
+    }),
   };
   const settings = requestView
     ? ("request" as const)
@@ -1379,6 +1405,7 @@ export function Shell({
       settings === "hold-reasons" ||
       settings === "close-out" ||
       settings === "approval-rules" ||
+      settings === "automation-rules" ||
       settings === "request-links" ||
       settings === "import" ||
       settings === "webhooks" ||
@@ -1829,6 +1856,13 @@ export function Shell({
         setPage("assets");
         setPendingAsset({ siteId: site.id, id: target.id });
         return;
+      case "location":
+        setPage("assets");
+        assets.recheckPlace(target.id);
+        return;
+      case "pm":
+        openPm(target.id);
+        return;
       case "equipment_flag":
         openFlagById(target.id, target.list);
         return;
@@ -1865,6 +1899,7 @@ export function Shell({
         setTransferOpening({ siteId: target.siteId, id: target.id });
         return;
       case "part_stock_alert":
+      case "purchase_suggestion":
         if (
           target.siteId !== site.id ||
           !mayHere(session, "preparePurchases")
@@ -1877,6 +1912,7 @@ export function Shell({
           siteId: site.id,
           id: target.id,
           stockAlert: true,
+          fromRule: target.kind === "purchase_suggestion",
           openKey: ++stockAlertOpens.current,
         });
         return;
@@ -1934,6 +1970,13 @@ export function Shell({
         }
         setWebhooksArrive({ row: target.id });
         setPage("webhooks");
+        return;
+      case "automation_rule":
+        if (target.siteId !== site.id || !automation.builds) {
+          showNotifications();
+          return;
+        }
+        openAutomationRules(target.id);
         return;
       case "conflicts":
         openInbox(null);
@@ -1996,7 +2039,11 @@ export function Shell({
     },
     showSource: (source) => {
       if (source.table === "work_order") replayWorkOrder(source.recordId);
-      else {
+      else if (source.table === "location") {
+        setPage("assets");
+        assets.recheckPlace(source.recordId);
+        assets.setRailTab("activity");
+      } else {
         reopenAsset(source.recordId);
         assets.setRailTab("activity");
       }
@@ -2020,12 +2067,16 @@ export function Shell({
         assets.recheckPlace(screen.id || null);
       } else if (screen?.kind === "request")
         openTarget({ kind: "request", id: screen.id });
-      else if (
+      else if (screen?.kind === "automation_rule") {
+        openAutomationRules(screen.id);
+        setLanding(document.body);
+      } else if (
         screen?.kind === "page" &&
         screen.page !== "request" &&
         Object.hasOwn(pageSection, screen.page)
       )
         setPage(screen.page as ShellPage);
+      if (shows === "automation-rules") setLanding(document.body);
       if (
         (screen?.kind === "work_order" && fromAsset?.orderId === screen.id) ||
         (screen?.kind === "asset" && fromAsset?.assetId === screen.id)
@@ -2061,7 +2112,9 @@ export function Shell({
             : `location:${locations.state.selected ?? ""}`
           : page === "parts" && activePartActivitySource
             ? "part-activity"
-            : page,
+            : page === "automation-rules" && ruleOpening.rule
+              ? `automation_rule:${ruleOpening.rule}`
+              : page,
     settling:
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
     order:
@@ -2072,7 +2125,7 @@ export function Shell({
         ? workOrderAddress(site.id, orderShown)
         : null,
   });
-  const { opened: openedFromActivity } = activityHistory;
+  const { opened: openedFromActivity, openedScreens } = activityHistory;
   /** Opens a record or Reports from Home, so its Back and the browser's both return. */
   const openFromHome = (opened: string, open: () => void, pickList = false) => {
     const stamped = activityHistory.openedScreens("home", opened);
@@ -2354,7 +2407,11 @@ export function Shell({
   ) => {
     if (from) requestFromRef.current = from;
     const target = recordTarget(row);
-    if (target.kind === "part_stock_alert" && target.siteId)
+    if (
+      (target.kind === "part_stock_alert" ||
+        target.kind === "purchase_suggestion") &&
+      target.siteId
+    )
       stockAlertOrigin.current = {
         page,
         siteId: target.siteId,
@@ -2982,6 +3039,20 @@ export function Shell({
                     });
                   })
               : undefined,
+            onOpenRule: automation.builds
+              ? (rule, from) =>
+                  guard(() => {
+                    if (from)
+                      openedScreens(
+                        `${from.source.table}:${from.source.recordId}`,
+                        `automation_rule:${rule}`,
+                        undefined,
+                        from,
+                      );
+                    openAutomationRules(rule);
+                    setLanding(document.body);
+                  })
+              : undefined,
             returning: activityHistory.returning,
             onReturned: activityHistory.returned,
           }
@@ -2989,6 +3060,7 @@ export function Shell({
     [
       guard,
       openedFromActivity,
+      openedScreens,
       activityHistory.returning,
       activityHistory.returned,
       hasRequestView,
@@ -3001,6 +3073,8 @@ export function Shell({
       sites.onSitesChanged,
       mayTrail,
       openTrail,
+      automation.builds,
+      openAutomationRules,
     ],
   );
 
@@ -3543,7 +3617,7 @@ export function Shell({
         fullExportTray={fullExportTrayRow}
       >
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "webhooks" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "webhooks" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" || settings === "automation-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -4097,6 +4171,7 @@ export function Shell({
                   ? purchaseInitial.id
                   : undefined
               }
+              fromRule={purchaseInitial?.fromRule}
               onStockAlertUnavailable={setStockAlertUnavailable}
               onReturnToInbox={returnToStockAlertInbox}
               onHome={fromHome?.opened === "purchases" ? returnHome : undefined}
@@ -4706,6 +4781,42 @@ export function Shell({
               }}
               onRefused={sites.onSitesChanged}
             />
+          ) : settings === "automation-rules" ? (
+            <AutomationRulesPage
+              key={`automation-rules:${site.id}:${ruleOpening.visit}`}
+              site={site}
+              access={automation}
+              initialRule={ruleOpening.rule}
+              onOpenRecord={(
+                { record_table: kind, record_id: recordId },
+                rule,
+              ) => {
+                if (
+                  kind !== "work_order" &&
+                  kind !== "asset" &&
+                  kind !== "location" &&
+                  kind !== "pm"
+                )
+                  return;
+                // Browser Back returns to the rule (#768).
+                openedScreens(
+                  `automation_rule:${rule}`,
+                  kind === "pm" ? "pms" : `${kind}:${recordId}`,
+                );
+                openTarget({ kind, id: recordId });
+              }}
+              online={sites.online}
+              compact={layout === "compact"}
+              notify={notify}
+              tray={{
+                ...settingsLinks,
+                organisation: sites.organisation,
+                siteName: site.name,
+                count: null,
+              }}
+              onDirty={dirtyFor["automation-rules"]}
+              onRefused={sites.onSitesChanged}
+            />
           ) : settings === "purchase-approval-settings" ? (
             <PurchaseApprovalSettingsPage
               key={`purchase-approval-settings:${site.id}`}
@@ -4739,6 +4850,9 @@ export function Shell({
               }
               onApprovalRules={
                 mayApprovalRules ? () => setPage("approval-rules") : undefined
+              }
+              onAutomationRules={
+                automation.builds ? () => openAutomationRules(null) : undefined
               }
               onPriority={mayPriority ? () => setPage("priority") : undefined}
               onHoldReasons={
@@ -4828,7 +4942,9 @@ export function Shell({
                     ? () => openTrail(null)
                     : mayLabour
                       ? () => setPage("labour")
-                      : undefined
+                      : automation.builds
+                        ? () => openAutomationRules(null)
+                        : undefined
               }
             />
           ) : restrictedAssets ? (

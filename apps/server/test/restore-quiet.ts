@@ -190,7 +190,9 @@ export async function assertQuiet(pool: Pool, realGateway?: AiGateway) {
     "SELECT FROM time_sheet_export WHERE state<>'failed'",
     "SELECT FROM report_run WHERE state<>'cancelled'",
     "SELECT FROM report_export WHERE state<>'cancelled'",
-    "SELECT FROM hum_event_read",
+    // What happens after the restore waits for its readers as usual.
+    `SELECT FROM hum_event_read r JOIN hum_event e ON e.id=r.event_id
+       WHERE e.created_at <= (SELECT max(restored_at) FROM restore_completion)`,
     "SELECT FROM api_request",
     "SELECT FROM push_device",
     "SELECT FROM site_ai_setting WHERE secret IS NOT NULL OR secret_last4 IS NOT NULL",

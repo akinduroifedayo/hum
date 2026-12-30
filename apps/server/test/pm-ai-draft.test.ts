@@ -928,22 +928,27 @@ describe("deciding a PM draft (#525)", () => {
       "similar_fixes",
     ]);
     for (const role of ["admin", "manager"] as const) {
-      const current = await api(
-        role,
-        "GET",
-        `${path}?features=unknown,import_matching`,
-      );
-      assert.deepEqual(
-        current.features.filter(
-          (row: Body) => row.feature !== "import_matching",
-        ),
-        features,
-      );
-      assert.equal(names(current.features).includes("import_matching"), true);
-      assert.deepEqual(
-        (await api(role, "GET", `${path}?features=unknown`)).features,
-        features,
-      );
+      for (const requested of [
+        [],
+        ["import_matching"],
+        ["rule_drafts"],
+        ["import_matching", "rule_drafts"],
+      ]) {
+        const query = ["unknown", ...requested, ...requested].join(",");
+        const answer = await api(role, "GET", `${path}?features=${query}`);
+        assert.deepEqual(
+          names(answer.features).filter(
+            (name) => !names(features).includes(name),
+          ),
+          requested,
+        );
+        assert.deepEqual(
+          answer.features.filter(
+            (row: Body) => !requested.includes(row.feature),
+          ),
+          features,
+        );
+      }
     }
     const of = (name: string) => features.find((f: Body) => f.feature === name);
     assert.deepEqual(of("pm_drafts"), {

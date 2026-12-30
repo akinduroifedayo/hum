@@ -116,6 +116,7 @@ import {
   wasRecordingOffline,
 } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import { AutomationScreen } from "./automation/AutomationScreen.tsx";
 import { backlogApi } from "./backlog/api.ts";
 import { backlogChangeStore } from "./backlog/change-store.ts";
 import { backlogScope, backlogStore } from "./backlog/store.ts";
@@ -263,7 +264,7 @@ import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
 import { PhoneShell } from "./shell/PhoneShell";
 import { previewAs } from "./shell/session";
-import { type ManageOverlay, sheetGroups } from "./shell/sheet.ts";
+import { type ManageOverlay, screenLost, sheetGroups } from "./shell/sheet.ts";
 import { liveStatus, type Preview, previewStatuses } from "./shell/sync";
 import { ShellProvider, ShellStatusProvider } from "./shell/ui";
 import { notOnDevice } from "./sites/copy.ts";
@@ -701,21 +702,15 @@ export function SignedIn({
     session !== null && (guest || mayHere(session, "readSiteRecords"));
   // A screen the refreshed roles (or the development preview) no longer
   // offer at this site closes (#67).
+  const previewed =
+    __DEV__ && role && session ? previewAs(role, session) : session;
   const offered =
-    session === null
+    previewed === null
       ? []
-      : sheetGroups(
-          __DEV__ && role ? previewAs(role, session) : session,
-        ).flatMap((g) =>
+      : sheetGroups(previewed).flatMap((g) =>
           g.rows.flatMap((r) => (r.kind === "screen" ? [r.id] : [])),
         );
-  const lostScreen =
-    screen !== null &&
-    (screen === "purchase-approval-settings"
-      ? session === null || !mayHere(session, "configurePurchaseAuthority")
-      : !offered.some(
-          (id) => id === (screen === "notifications" ? "settings" : screen),
-        ));
+  const lostScreen = screen !== null && screenLost(screen, session, previewed);
   useEffect(() => {
     if (lostScreen) setScreen(null);
   }, [lostScreen]);
@@ -786,6 +781,8 @@ export function SignedIn({
     personId,
     siteId,
     mayReadPurchases: !guest && held.some((role) => can(role, "readPurchases")),
+    mayPreparePurchases:
+      !guest && held.some((role) => can(role, "preparePurchases")),
     maySetUpWebhooks: !guest && held.some((role) => can(role, "setUpWebhooks")),
     enabled: session !== null && !guest && hasInbox(held),
     online: connection === "online" && !networkDown,
@@ -3349,6 +3346,23 @@ export function SignedIn({
               token={token}
               connection={networkDown ? "offline" : connection}
               onChanged={() => refresh.current()}
+              onLost={onLost}
+              onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "automation" ? (
+            <AutomationScreen
+              key={JSON.stringify([
+                server,
+                personId,
+                currentSite(session).id,
+                held,
+              ])}
+              site={currentSite(session)}
+              admin={held.includes("Admin")}
+              server={server}
+              token={token}
+              online={connection === "online" && !networkDown}
               onLost={onLost}
               onClose={() => setScreen(null)}
             />

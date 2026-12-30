@@ -159,6 +159,10 @@ export function parseWebhook(v: unknown): SiteWebhook {
     address: orNull(row.address, text),
     events: list(row.events, text),
     account: { ...parseAccount(account), dedicated: flag(account.dedicated) },
+    called_by: list(row.called_by, (rule) => {
+      const { id, name } = object(rule);
+      return { id: text(id), name: text(name) };
+    }),
     ...parseSending(row),
     secret_issued_at: orNull(row.secret_issued_at, time),
     old_secret_works_until: orNull(row.old_secret_works_until, time),

@@ -164,6 +164,7 @@ export const web = {
   "web.purchases.allStates": "All statuses",
   "web.purchases.shown": "{count} shown",
   "web.purchases.shownLoaded": "{count} in loaded results",
+  "web.purchases.openingSuggestion": "Opening the suggestion…",
   "web.purchases.chooseOrder": "Select a purchase order",
   "web.purchases.noOrders": "No purchase orders yet",
   "web.purchases.noRequests": "No purchase requests yet",
@@ -719,6 +720,7 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
   "web.ai-copy.aiCopy.useFeature.similar_fixes":
     "Use AI to sum up similar past fixes",
+  "web.ai-copy.aiCopy.useFeature.rule_drafts": "Use AI for rule drafts",
   "web.ai-copy.aiCopy.dataSent": "Data sent to {provider}",
   "web.ai-copy.aiCopy.saveFeature": "Save feature setting",
   "web.ai-copy.aiCopy.proposalNote":
@@ -3918,6 +3920,8 @@ export const web = {
     "Your changes to labour and cost at {site} aren’t saved. Leaving discards them.",
   "web.leave-guard.intro.mail-service":
     "Your changes to mail service at {site} aren’t saved. Leaving discards them.",
+  "web.leave-guard.intro.automation-rules":
+    "Your changes to this automation rule at {site} aren’t saved. Leaving discards them.",
   "web.leave-guard.intro.reports":
     "Your changes to the report layout at {site} aren’t saved. Leaving discards them.",
   "web.leave-guard.intro.pms":
@@ -4756,6 +4760,7 @@ export const web = {
   "web.week-copy.weekCopy.changesDuring":
     "Changes during baseline {number} · {countText}",
   "web.week-copy.weekCopy.backlog": "Backlog",
+  "web.week-copy.weekCopy.byRule": "Automation rule · {name} · {at}",
   "web.week-copy.weekCopy.reasonLine": "Reason: {reason}",
   "web.week-copy.weekCopy.noChanges": "No changes since the lock.",
   "web.week-copy.weekCopy.changesFailed": "Couldn’t load schedule changes.",
@@ -12129,6 +12134,532 @@ export const web = {
     one: "{count} person has this role.",
     other: "{count} people. The first to decide settles it.",
   },
+  "web.automationRules.title": "Automation rules",
+  "web.automationRules.introGaps":
+    "Hum follows these by itself at {site}. They fill gaps and tell people. They never overwrite what a person set.",
+  "web.automationRules.list": "Rules, run from the top",
+  "web.automationRules.listOrder":
+    "Every rule that matches runs. If two fill the same field, the higher one does.",
+  "web.automationRules.add": "Add rule",
+  "web.automationRules.addFirst": "Add the first rule",
+  "web.automationRules.none": "No automation rules yet",
+  "web.automationRules.noneExample":
+    "A rule does a small job by itself. For example, give every breakdown on Line 3 to Crew B.",
+  "web.automationRules.loading": "Loading automation rules",
+  "web.automationRules.loadFailed": "Couldn’t load the automation rules",
+  "web.automationRules.loadOffline":
+    "Connect to Hum to load the automation rules.",
+  "web.automationRules.offline": "No connection",
+  "web.automationRules.offlineHelp":
+    "Changing automation rules needs a connection; the web keeps nothing on this computer.",
+  "web.automationRules.noAccess": "You can’t build rules here",
+  "web.automationRules.noAccessHelp":
+    "A Planner, a Manager or an Admin at {site} builds and changes automation rules.",
+  "web.automationRules.restored":
+    "Every rule came back switched off after the restore. Look through each one, then switch it on.",
+  "web.automationRules.restoredOn":
+    "Every rule came back switched off after the restore on {day}. Look through each one, then switch it on.",
+  "web.automationRules.author": "By {name}",
+  "web.automationRules.ranThisWeek": {
+    one: "ran once this week, last {when}",
+    other: "ran {count} times this week, last {when}",
+  },
+  "web.automationRules.ranToday": "today {time}",
+  "web.automationRules.lastRan": "last ran {day}",
+  "web.automationRules.off": "Off",
+  "web.automationRules.offRestored": "Off since the restore",
+  "web.automationRules.offRestoredOn": "Off since the restore on {day}",
+  "web.automationRules.pausedBy": "Paused by {name}, {when}",
+  "web.automationRules.pausedByHum": "Paused by Hum",
+  "web.automationRules.pausedByHumAt": "Paused by Hum at {time}",
+  "web.automationRules.pausedByHumOn": "Paused by Hum on {day}",
+  "web.automationRules.tooManyRuns": "It ran more than 100 times in an hour.",
+  "web.automationRules.authorGone":
+    "{name} can’t build rules here any more. You become its author when it resumes.",
+  "web.automationRules.reviewOn": "Review and switch on",
+  "web.automationRules.reviewOnFor": "Review and switch on {name}",
+  "web.automationRules.reviewResume": "Review and resume",
+  "web.automationRules.reviewResumeFor": "Review and resume {name}",
+  "web.automationRules.adminOnly": "An Admin can switch it on.",
+  "web.automationRules.switchedOn": "{name}, on",
+  "web.automationRules.switchedOff": "{name}, paused",
+  "web.automationRules.up": "Move {name} up",
+  "web.automationRules.down": "Move {name} down",
+  "web.automationRules.moveUp": "Move up",
+  "web.automationRules.moveDown": "Move down",
+  "web.automationRules.moved": "{name} is now {number} of {count}",
+  "web.automationRules.more": "More for {name}",
+  "web.automationRules.edit": "Edit",
+  "web.automationRules.did": "Show what it did",
+  "web.automationRules.did.title": "What “{name}” did",
+  "web.automationRules.did.none": "This rule hasn’t done anything yet.",
+  "web.automationRules.did.loading": "Loading what it did",
+  "web.automationRules.did.loadFailed": "Couldn’t load what it did",
+  "web.automationRules.did.loadOffline": "Connect to Hum to see what it did.",
+  "web.automationRules.did.more": "Show more",
+  "web.automationRules.did.moreFailed": "Couldn’t load more.",
+  "web.automationRules.remove": "Remove",
+  "web.automationRules.unreadable": "Hum can’t read this rule",
+  "web.automationRules.removeTitle": "Remove “{name}”?",
+  "web.automationRules.removeHelp":
+    "It stops now. What it already did stays on the records.",
+  "web.automationRules.keep": "Keep it",
+  "web.automationRules.removeRule": "Remove rule",
+  "web.automationRules.removing": "Removing…",
+  "web.automationRules.removed": "{name} removed.",
+  "web.automationRules.open": "Open {name}",
+  "web.automationRules.onNow": "{name} is on from now.",
+  "web.automationRules.paused": "{name} is paused.",
+  "web.automationRules.saved": "{name} saved.",
+  "web.automationRules.newTitle": "Add rule",
+  "web.automationRules.name": "Rule name",
+  "web.automationRules.when": "When",
+  "web.automationRules.whenHelp":
+    "A change made by a rule, an import or a restore doesn’t start a rule.",
+  "web.automationRules.event": "Event",
+  "web.automationRules.event.readingConfirmed": "A meter reading is confirmed",
+  "web.automationRules.chooseEvent": "Choose an event",
+  "web.automationRules.if": "If all of these match",
+  "web.automationRules.every.time": "Every time this happens at this site",
+  "web.automationRules.or": "For “or”, make a second rule.",
+  "web.automationRules.condition": "Condition",
+  "web.automationRules.chooseCondition": "Choose a condition",
+  "web.automationRules.addCondition": "Add condition",
+  "web.automationRules.removeCondition": "Remove this condition",
+  "web.automationRules.removeKind": "Remove condition: {kind}",
+  "web.automationRules.placeHelp": "With anything under it",
+  "web.automationRules.wordsHelp": "Every word, in any order",
+  "web.automationRules.misfit":
+    "This doesn’t fit the event. Remove it, or choose another event.",
+  "web.automationRules.misfitFoot": "A condition doesn’t fit the event.",
+  "web.automationRules.misfitAction": "An action doesn’t fit the event.",
+  "web.automationRules.then": "Then",
+  "web.automationRules.addAction": "Add action",
+  "web.automationRules.tell": "Tell people",
+  "web.automationRules.tellHelp":
+    "They are told as they have chosen in Notifications.",
+  "web.automationRules.removeAction": "Remove action: {action}",
+  "web.automationRules.fill": "Fill in the lead, crew or sub-type",
+  "web.automationRules.fillHelp":
+    "Only when it is blank, on work that is To plan or Planned. Never on on-the-spot work.",
+  "web.automationRules.fill.lead": "Lead",
+  "web.automationRules.fill.crew": "Crew",
+  "web.automationRules.fill.subType": "Sub-type",
+  "web.automationRules.fill.none": "Leave as it is",
+  "web.automationRules.readiness": "Choose readiness checks",
+  "web.automationRules.readinessHelp": "It never marks one as met.",
+  "web.automationRules.checks": "Readiness checks",
+  "web.automationRules.checklist": "Use a checklist",
+  "web.automationRules.checklistHelp":
+    "Only while no result has been recorded.",
+  "web.automationRules.checklist.template": "Checklist",
+  "web.automationRules.checklist.hint": "Choose a checklist",
+  "web.automationRules.raise": "Raise a work order",
+  "web.automationRules.raiseHelp":
+    "It is raised on that asset, one open work order at a time. Priority comes from the priority table, and approval rules still apply.",
+  "web.automationRules.raise.title": "Title",
+  "web.automationRules.noTitle": "Give the work order a title.",
+  "web.automationRules.badTitle": "Use 200 characters or fewer.",
+  "web.automationRules.overlap.lead":
+    "Fills Lead on the same work as rule {number}. Rule {number} is higher, so its lead is used.",
+  "web.automationRules.overlap.crew":
+    "Fills Crew on the same work as rule {number}. Rule {number} is higher, so its crew is used.",
+  "web.automationRules.overlap.subType":
+    "Fills Sub-type on the same work as rule {number}. Rule {number} is higher, so its sub-type is used.",
+  "web.automationRules.overlap.readiness":
+    "Chooses the same readiness check as rule {number} on the same work. Rule {number} is higher, so it does it.",
+  "web.automationRules.overlap.checklist":
+    "Uses a checklist on the same work as rule {number}. Rule {number} is higher, so its checklist is used.",
+  "web.automationRules.purchase": "Suggest a purchase request",
+  "web.automationRules.purchaseHelp": "A person approves it.",
+  "web.automationRules.part": "Part",
+  "web.automationRules.choosePart": "Choose a part",
+  "web.automationRules.noPart": "Choose a part.",
+  "web.automationRules.quantity": "Quantity",
+  "web.automationRules.quantityHelp": "In stock units",
+  "web.automationRules.badQuantity": "Use a whole number of 1 or more.",
+  "web.automationRules.roles": "Roles",
+  "web.automationRules.crews": "Crews",
+  "web.automationRules.people": "People",
+  "web.automationRules.addPerson": "Add a person",
+  "web.automationRules.removePerson": "Remove {name}",
+  "web.automationRules.webhook": "Call a webhook",
+  "web.automationRules.webhookLabel": "Webhook",
+  "web.automationRules.webhookHelp": "An Admin sets these up.",
+  "web.automationRules.noWebhooks": "No webhooks at this site yet.",
+  "web.automationRules.chooseWebhook": "Choose a webhook.",
+  "web.automationRules.webhookState.on": "{name}, on",
+  "web.automationRules.webhookState.paused": "{name}, paused",
+  "web.automationRules.webhookState.off": "{name}, switched off",
+  "web.automationRules.webhookPaused":
+    "{name} is paused, so this rule’s call sends nothing.",
+  "web.automationRules.webhookOff":
+    "{name} is switched off, so this rule’s call sends nothing.",
+  "web.automationRules.removeWebhook": "Remove action: Call a webhook",
+  "web.automationRules.removeNamedWebhook": "Remove action: Call {name}",
+  "web.automationRules.readBack": "What this rule does",
+  "web.automationRules.group.workOrders": "Work orders",
+  "web.automationRules.group.assets": "Assets",
+  "web.automationRules.group.locations": "Locations",
+  "web.automationRules.group.pms": "PMs",
+  "web.automationRules.group.readings": "Meter readings",
+  "web.automationRules.kind.workType": "Work type",
+  "web.automationRules.kind.subType": "Work sub-type",
+  "web.automationRules.kind.priority": "Priority",
+  "web.automationRules.kind.urgency": "Urgency",
+  "web.automationRules.kind.asset": "Asset",
+  "web.automationRules.kind.assetType": "Asset type",
+  "web.automationRules.kind.location": "Location",
+  "web.automationRules.kind.criticality": "Criticality",
+  "web.automationRules.kind.crew": "Crew",
+  "web.automationRules.kind.shift": "Shift",
+  "web.automationRules.kind.raisedBy": "Raised by",
+  "web.automationRules.kind.titleWords": "Words in the title",
+  "web.automationRules.kind.reading": "Reading",
+  "web.automationRules.readingHelp": "Only confirmed readings count.",
+  "web.automationRules.meter": "Meter or kind of meter",
+  "web.automationRules.meterOn": "{meter} on {asset}",
+  "web.automationRules.anyHours": "Any hours meter",
+  "web.automationRules.anyCounter": "Any counter",
+  "web.automationRules.is": "Over or under",
+  "web.automationRules.over": "is over",
+  "web.automationRules.under": "is under",
+  "web.automationRules.limit": "Limit",
+  "web.automationRules.badLimit": "Use numbers only, like 14,298.",
+  "web.automationRules.choose.meter": "Choose a meter, or a kind of meter.",
+  "web.automationRules.choose.workType": "Choose a work type.",
+  "web.automationRules.choose.subType": "Choose a sub-type.",
+  "web.automationRules.choose.priority": "Choose a priority.",
+  "web.automationRules.choose.urgency": "Choose an urgency.",
+  "web.automationRules.choose.asset": "Choose an asset.",
+  "web.automationRules.choose.assetType": "Choose an asset type.",
+  "web.automationRules.choose.location": "Choose a location.",
+  "web.automationRules.choose.criticality": "Choose a criticality.",
+  "web.automationRules.choose.crew": "Choose a crew.",
+  "web.automationRules.choose.shift": "Choose a shift.",
+  "web.automationRules.choose.raisedBy": "Choose a person.",
+  "web.automationRules.choose.titleWords":
+    "Type the words to look for, in 200 characters or fewer.",
+  "web.automationRules.when.workOrderCreated": "a work order is created",
+  "web.automationRules.when.workOrderStatusMoved":
+    "a work order’s status moves",
+  "web.automationRules.when.assetCreated": "an asset is created",
+  "web.automationRules.when.assetChanged": "an asset is changed",
+  "web.automationRules.when.locationCreated": "a location is created",
+  "web.automationRules.when.locationChanged": "a location is changed",
+  "web.automationRules.when.pmCreated": "a PM is created",
+  "web.automationRules.when.pmChanged": "a PM is changed",
+  "web.automationRules.when.approvalWaiting": "a work order waits for approval",
+  "web.automationRules.when.approvalApproved": "a work order is approved",
+  "web.automationRules.when.approvalRejected": "a work order is rejected",
+  "web.automationRules.when.approvalReassigned":
+    "a work order’s approval is reassigned",
+  "web.automationRules.when.workOnHold": "a work order is put on hold",
+  "web.automationRules.when.workMovedBack": "a work order is moved back",
+  "web.automationRules.when.workCancelled": "a work order is cancelled",
+  "web.automationRules.when.workReopened": "a work order is reopened",
+  "web.automationRules.when.breakdownOnTheSpot":
+    "a Breakdown is raised on the spot",
+  "web.automationRules.when.safetyOnTheSpot":
+    "Safety work is raised on the spot",
+  "web.automationRules.when.priorityOneCreated":
+    "a Priority 1 work order is created",
+  "web.automationRules.when.workCommented": "someone comments on a work order",
+  "web.automationRules.when.pmWorkOrderCreated": "a PM work order is created",
+  "web.automationRules.when.pmCycleOutcomeRecorded":
+    "a PM cycle outcome is recorded",
+  "web.automationRules.when.workAssigned":
+    "a work order is assigned to someone or to a crew",
+  "web.automationRules.when.workRescheduled":
+    "a work order’s day or shift changes",
+  "web.automationRules.when.workDueOrOverdue":
+    "a work order is due today or overdue",
+  "web.automationRules.when.partsMoved":
+    "reserved parts are moved to another work order",
+  "web.automationRules.when.partsShort":
+    "there are not enough parts for a work order",
+  "web.automationRules.when.partsIssued": "parts are issued to a work order",
+  "web.automationRules.when.partsReturned":
+    "parts from a work order are returned to stock",
+  "web.automationRules.when.partsPicked": "parts for a work order are picked",
+  "web.automationRules.when.partsKitReady":
+    "a work order’s parts are ready to collect",
+  "web.automationRules.when.readingConfirmed": "a meter reading is confirmed",
+  "web.automationRules.on": "on {names}",
+  "web.automationRules.with": "with {details}",
+  "web.automationRules.with.workType": "work type {value}",
+  "web.automationRules.with.subType": "sub-type {name}",
+  "web.automationRules.with.priority": "priority {value}",
+  "web.automationRules.with.urgency": "urgency {value}",
+  "web.automationRules.with.assetType": "asset type {name}",
+  "web.automationRules.with.criticality": "criticality {value}",
+  "web.automationRules.with.crew": "crew {name}",
+  "web.automationRules.with.shift": "shift {name}",
+  "web.automationRules.with.titleWords": "“{words}” in the title",
+  "web.automationRules.with.anyHours": "any hours meter",
+  "web.automationRules.with.anyCounter": "any counter",
+  "web.automationRules.with.over": "{name} over {limit}",
+  "web.automationRules.with.under": "{name} under {limit}",
+  "web.automationRules.every": "every {role}",
+  "web.automationRules.does.lead": "{name} as lead",
+  "web.automationRules.does.fill": "fill in {names}",
+  "web.automationRules.does.readiness": {
+    one: "choose the readiness check {checks}",
+    other: "choose the readiness checks {checks}",
+  },
+  "web.automationRules.does.checklist": "use the checklist {name}",
+  "web.automationRules.does.raise":
+    "raise the work order “{title}” with work type {type} and urgency {urgency}",
+  "web.automationRules.does.tell": "tell {who}",
+  "web.automationRules.sentenceDoes": "When {start}, {does}.",
+  "web.automationRules.sentenceDoesRaisedBy":
+    "When {start}, raised by {name}, {does}.",
+  "web.automationRules.does.asked": "{quantity} × {part}",
+  "web.automationRules.does.purchase": "suggest a purchase request for {asked}",
+  "web.automationRules.does.call": "call {webhooks}",
+  "web.automationRules.unnamed": "something without a name",
+  "web.automationRules.plain": "{label}: {value}",
+  "web.automationRules.unsaved":
+    "Your changes weren’t saved. You can still copy them from here.",
+  "web.automationRules.gone.crew": "{name} was archived. Choose another crew.",
+  "web.automationRules.gone.shift":
+    "{name} was archived. Choose another shift.",
+  "web.automationRules.gone.subType":
+    "{name} was removed. Choose another sub-type.",
+  "web.automationRules.gone.asset":
+    "{name} was retired or removed. Choose another asset.",
+  "web.automationRules.gone.assetType":
+    "{name} was removed. Choose another asset type.",
+  "web.automationRules.gone.location":
+    "{name} was removed. Choose another location.",
+  "web.automationRules.gone.part": "{name} was removed. Choose another part.",
+  "web.automationRules.gone.person":
+    "{name} has no access here any more. Choose someone else.",
+  "web.automationRules.gone.lead":
+    "{name} can’t lead work here any more. Choose another lead.",
+  "web.automationRules.gone.checklist":
+    "{name} was removed. Choose another checklist.",
+  "web.automationRules.gone.meter":
+    "{name} was removed, or its asset was retired. Choose another meter.",
+  "web.automationRules.gone.meterUnit":
+    "{name} counts in {unit} now. Choose it again, then check the limit.",
+  "web.automationRules.gone.hours":
+    "There is no hours meter here any more. Choose another meter.",
+  "web.automationRules.gone.counter":
+    "There is no counter in {unit} here any more. Choose another meter.",
+  "web.automationRules.gone.webhook":
+    "{name} was removed. Choose another webhook.",
+  "web.automationRules.noName": "Give the rule a name.",
+  "web.automationRules.badName": "Use 100 characters or fewer.",
+  "web.automationRules.noEvent": "Choose an event.",
+  "web.automationRules.noKind": "Choose a condition.",
+  "web.automationRules.noAction": "Add at least one action.",
+  "web.automationRules.noRecipient": "Choose who to tell.",
+  "web.automationRules.noFill": "Choose a lead, a crew or a sub-type.",
+  "web.automationRules.otherWorkType":
+    "This isn’t a sub-type of the rule’s work type. Choose another.",
+  "web.automationRules.noChecks": "Choose at least one check.",
+  "web.automationRules.noChecklist": "Choose a checklist.",
+  "web.automationRules.notHere":
+    "Something chosen here can’t be used any more. Choose again.",
+  "web.automationRules.preview": "The last 30 days",
+  "web.automationRules.preview.working": "Working it out…",
+  "web.automationRules.preview.waits": "Not worked out yet",
+  "web.automationRules.preview.matched": {
+    one: "Would have matched once",
+    other: "Would have matched {count} times",
+  },
+  "web.automationRules.preview.suggested": {
+    one: "Would have suggested {count} purchase request. Nothing was requested.",
+    other:
+      "Would have suggested {count} purchase requests. Nothing was requested.",
+  },
+  "web.automationRules.preview.none":
+    "Would not have matched anything. Check the conditions, or switch it on for what comes next.",
+  "web.automationRules.preview.called": {
+    one: "Would have called {name} once. Nothing was sent.",
+    other: "Would have called {name} {count} times. Nothing was sent.",
+  },
+  "web.automationRules.preview.skipped.paused":
+    "Wouldn’t have called {name}: it is paused.",
+  "web.automationRules.preview.skipped.off":
+    "Wouldn’t have called {name}: it is switched off.",
+  "web.automationRules.preview.skipped.removed":
+    "Wouldn’t have called {name}: it was removed.",
+  "web.automationRules.preview.skipped.noAccess":
+    "Wouldn’t have called {name}: its account has no role here.",
+  "web.automationRules.preview.days": {
+    one: "Hum has kept events for {count} day, so this covers {count} day.",
+    other: "Hum has kept events for {count} days, so this covers {count} days.",
+  },
+  "web.automationRules.preview.tooOften":
+    "Would have run {count} times in one hour on {day}. Hum pauses a rule at {most}.",
+  "web.automationRules.preview.unknown": {
+    one: "{count} more event can’t be judged. Hum didn’t record enough about it.",
+    other:
+      "{count} more events can’t be judged. Hum didn’t record enough about them.",
+  },
+  "web.automationRules.preview.showAll": "Show all {count}",
+  "web.automationRules.preview.showFewer": "Show fewer",
+  "web.automationRules.preview.judgedOnly":
+    "Judged on the records as they were then. Nobody was told, and nothing was changed.",
+  "web.automationRules.preview.nothingToFill": "Nothing to fill in",
+  "web.automationRules.preview.tells": "tells {who}",
+  "web.automationRules.preview.raised": {
+    one: "Would have raised at least {count} work order. None was raised.",
+    other: "Would have raised at least {count} work orders. None was raised.",
+  },
+  "web.automationRules.preview.raisedNone": "Would have raised no work order.",
+  "web.automationRules.preview.didRaise": "work order raised",
+  "web.automationRules.preview.didMatchAgain": "matched again",
+  "web.automationRules.preview.noAsset":
+    "no work order raised: there is no asset on this",
+  "web.automationRules.preview.assetRetired":
+    "no work order raised: its asset is retired",
+  "web.automationRules.preview.voided": "voided since",
+  "web.automationRules.raised.by": "Raised by rule “{rule}”, by {author}",
+  "web.automationRules.raised.reading":
+    "{meter} {value}, limit {limit}, {when}",
+  "web.automationRules.raised.readingOnly": "{meter} {value}, {when}",
+  "web.automationRules.raised.today": "today {time}",
+  "web.automationRules.raised.againAt": "Matched again at {value}, {when}",
+  "web.automationRules.raised.again": "Matched again, {when}",
+  "web.automationRules.raised.count": {
+    one: "Matched {count} more time. {newest}",
+    other: "Matched {count} more times. {newest}",
+  },
+  "web.automationRules.raised.newest": "The newest {count} are shown.",
+  "web.automationRules.preview.failed": "Couldn’t work this out",
+  "web.automationRules.preview.offline":
+    "Connect to Hum to see how often it would have matched.",
+  "web.automationRules.cancel": "Cancel",
+  "web.automationRules.close": "Close",
+  "web.automationRules.save": "Save rule",
+  "web.automationRules.saving": "Saving…",
+  "web.automationRules.switchOn": "Switch on",
+  "web.automationRules.switchingOn": "Switching on…",
+  "web.automationRules.resume": "Resume",
+  "web.automationRules.resuming": "Resuming…",
+  "web.automationRules.waits": "This waits for the preview.",
+  "web.automationRules.becomeAuthor": "You become its author when it resumes.",
+  "web.automationRules.hum": "Hum",
+  "web.automationRules.changedBy": "{name} changed this rule at {time}.",
+  "web.automationRules.showTheirs": "Show their version",
+  "web.automationRules.ruleGone":
+    "This rule isn’t here any more. This is the list now.",
+  "web.automationRules.alreadyAdded":
+    "Hum already added this rule, without your last changes. Save again to make them.",
+  "web.automationRules.previewNeeded":
+    "This rule changed since you looked. Look at the preview again, then switch it on.",
+  "web.automationRules.orderChanged":
+    "Someone else changed the order. This is the list now.",
+  "web.automationRules.noAnswer": "Couldn’t reach Hum. Try again.",
+  "web.automationRules.failed": "Couldn’t save that. Try again.",
+  "web.ruleDraft.describe": "Describe a rule",
+  "web.ruleDraft.withAi": ", drafted with AI",
+  "web.ruleDraft.say": "Say what should happen, in your own words.",
+  "web.ruleDraft.limit": "Up to {max} characters.",
+  "web.ruleDraft.tooLong": "Use {max} characters or fewer.",
+  "web.ruleDraft.draftIt": "Draft it",
+  "web.ruleDraft.drafting": "Drafting…",
+  "web.ruleDraft.decideFirst":
+    "Confirm or reject this draft before you draft again.",
+  "web.ruleDraft.rejectFirst": "Reject this draft before you draft again.",
+  "web.ruleDraft.working": "Hum is drafting this from your words.",
+  "web.ruleDraft.ai": "AI",
+  "web.ruleDraft.byHum": ", drafted by Hum",
+  "web.ruleDraft.fieldByHum": "{field}, drafted by Hum",
+  "web.ruleDraft.drafted":
+    "Hum drafted this from your words. Check what is marked AI. Nothing is saved until you confirm.",
+  "web.ruleDraft.draftedPartly":
+    "Hum drafted what it could. The rest is left for you. Nothing is saved until you confirm.",
+  "web.ruleDraft.emptied": "Draft rejected. Your words are still here.",
+  "web.ruleDraft.ended":
+    "There was nothing left to reject, so the fields are empty. Your words are still here.",
+  "web.ruleDraft.confirm": "Confirm draft",
+  "web.ruleDraft.confirming": "Confirming…",
+  "web.ruleDraft.reject": "Reject",
+  "web.ruleDraft.rejecting": "Rejecting…",
+  "web.ruleDraft.savedOff":
+    "{name} is saved. It is off until you switch it on.",
+  "web.ruleDraft.savedOffAlready":
+    "This rule was already saved. It is off until you switch it on.",
+  "web.ruleDraft.confirmedAlready":
+    "This draft was already confirmed, so the rule is saved. You can remove it from the list.",
+  "web.ruleDraft.savedThenRemoved":
+    "The rule was saved, and has been removed since.",
+  "web.ruleDraft.replaceTitle": "Replace what’s in the rule?",
+  "web.ruleDraft.replaceHelp":
+    "If Hum can draft your words, the draft takes the place of everything in the fields below.",
+  "web.ruleDraft.replaceKeep": "Keep my fields",
+  "web.ruleDraft.why.notFound": "Hum found no match for “{said}”.",
+  "web.ruleDraft.why.ambiguous": "“{said}” could be more than one.",
+  "web.ruleDraft.why.unconfirmed": "Hum isn’t sure about “{said}”.",
+  "web.ruleDraft.why.doesNotFit": "“{said}” doesn’t fit the event.",
+  "web.ruleDraft.why.moreThanOne": "Your words name more than one.",
+  "web.ruleDraft.why.anyStatus":
+    "A rule starts on any change of status, not on “{said}” alone.",
+  "web.ruleDraft.why.notUsed": "The draft leaves out “{said}”.",
+  "web.ruleDraft.ask.role": "Choose a role.",
+  "web.ruleDraft.ask.anotherEvent":
+    "Choose an event it fits, then add the condition.",
+  "web.ruleDraft.ask.redo":
+    "Reject this draft, change your words, then draft it again.",
+  "web.ruleDraft.left.webhook": "Add the webhook yourself, under Then.",
+  "web.ruleDraft.preview.missing": "Waiting for you",
+  "web.ruleDraft.preview.typing": "This starts when you leave the field.",
+  "web.ruleDraft.preview.tryAgain":
+    "The preview couldn’t be worked out. Press Try again there.",
+  "web.ruleDraft.previewOld":
+    "The preview is out of date. Look at it again, then confirm.",
+  "web.ruleDraft.stillOpen":
+    "Hum didn’t save this. Something the draft left open still needs you.",
+  "web.ruleDraft.cantConfirm":
+    "This draft can’t be confirmed. Reject it, then draft it again.",
+  "web.ruleDraft.unknown":
+    "Hum can’t confirm this draft any more. Reject it, then draft it again. Your words stay in the box.",
+  "web.ruleDraft.decidedBefore":
+    "This draft was decided already, and no rule from it is in the list. Reject it, then draft it again.",
+  "web.ruleDraft.declined.stockV2":
+    "A rule can’t change stock. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.purchasingV2":
+    "A rule can’t order, buy or receive parts. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.request_decisionV2":
+    "A rule can’t decide a request. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.statusV3":
+    "A rule can’t close work orders or change their status. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.priorityV2":
+    "A rule can’t set a priority. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.readiness_metV2":
+    "A rule can’t mark a readiness check as met. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.safety":
+    "Hum doesn’t draft rules about safety. A person decides those.",
+  "web.ruleDraft.declined.deleteV2":
+    "A rule can’t delete, remove or archive anything. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.overwriteV2":
+    "A rule can’t replace what a person set. It can tell someone, fill in blanks or raise a work order.",
+  "web.ruleDraft.declined.secret":
+    "Hum didn’t send this. It looks like it holds a link, a password or a key. Take that out, then draft it again.",
+  "web.ruleDraft.declined.not_a_rule":
+    "Hum couldn’t find a rule in this. Say when it starts and who to tell.",
+  "web.ruleDraft.unavailable":
+    "Hum couldn’t draft this. Build it below, or try again.",
+  "web.ruleDraft.aiOff":
+    "AI drafting was turned off at this site, so nothing was drafted. Build the rule below.",
+  "web.ruleDraft.unreadable":
+    "Hum couldn’t read that. Use plain words, up to {max} characters.",
+  "web.ruleDraft.noAnswer":
+    "Couldn’t reach Hum, so nothing was drafted. Your words are still here. Try again.",
+  "web.ruleDraft.rejectUncertain":
+    "Hum couldn’t confirm whether the draft was rejected. Press Reject again.",
+  "web.ruleDraft.rejectUnsent":
+    "Couldn’t reach Hum. Nothing here has changed. Press Reject to try again.",
+  "web.ruleDraft.rejectFailed":
+    "Something went wrong at Hum. Nothing here has changed. Press Reject to try again.",
+  "web.ruleDraft.rejectUnread":
+    "Couldn’t read the list to see whether this draft became a rule. Nothing here has changed. Press Reject to try again.",
+  "web.ruleDraft.confirmUnsent":
+    "No answer from Hum. The rule may be saved already. Press Confirm draft again; it won’t be saved twice.",
   "web.similarFixes.title": "Similar past fixes",
   "web.similarFixes.cause": "Cause",
   "web.similarFixes.remedy": "Remedy",
@@ -12355,6 +12886,7 @@ export const web = {
   "web.webhooks.removeTitle": "Remove {name}?",
   "web.webhooks.removeBody":
     "Hum stops sending to it now. Its deliveries stay in the log until they are 30 days old.",
+  "web.webhooks.removeCalledBy": "“{rule}” calls it and will send nothing.",
   "web.webhooks.removeKeep": "Keep it",
   "web.webhooks.removeConfirm": "Remove webhook",
   "web.webhooks.group.workOrders": "Work orders",

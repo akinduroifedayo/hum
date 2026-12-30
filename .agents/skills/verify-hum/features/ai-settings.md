@@ -23,7 +23,7 @@ Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off j
 
 ## Mixed versions
 
-With a server from before import matching, check that Web and phone still show the original features to Admins and Managers. Admins see no import matching switch or disclosure. Save an original feature and reopen settings. With an older client on the new server, check the same list and confirm the save preserves any import matching choice. With both updated, verify import matching returns on both lists.
+With a server from before import matching, check that Web and phone still show the original features to Admins and Managers. Admins see no import matching switch or disclosure. Save an original feature and reopen settings. With an older client on the new server, check the same list and confirm the save preserves any import matching choice. With both updated, verify import matching returns on both lists. Repeat for rule drafts. Check the ten original rows, eleven with import matching and twelve with both features. A client that knows only import matching must preserve the rule draft switch when saving another feature.
 
 ## Driving it on a phone
 

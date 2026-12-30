@@ -3,6 +3,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, it } from "node:test";
 import {
+  NOTIFICATION_EVENTS,
+  type NotificationKind,
+  peopleOnly,
   type Role,
   roles,
   sampleSession,
@@ -68,6 +71,7 @@ const webhook = (patch: Partial<SiteWebhook> = {}): SiteWebhook => ({
   events: ["work_due", "asset_created"],
   account: { ...planner, dedicated: false },
   off: null,
+  called_by: [],
   resendable_count: 0,
   secret_issued_at: "2026-12-20T15:00:00.000Z",
   old_secret_works_until: null,
@@ -162,6 +166,9 @@ function fakeHum(first: SiteWebhook[] = []) {
       return ok({ replayed: false });
     }
     if (method === "PUT") {
+      const asked = body.events as NotificationKind[];
+      if (asked.some((kind) => peopleOnly.has(kind)))
+        return no({ error: "invalid", field: "events", problem: "unknown" });
       if (done.get(intent) === settings(body))
         return ok({ webhook: found, replayed: true });
       if (body.version !== found.version)
@@ -785,6 +792,77 @@ describe("changing one", () => {
     assert.deepEqual(desk.get().land, { row: null });
   });
 
+  const calls = (...names: string[]) =>
+    names.map((name, i) => ({ id: `rule-${i}`, name }));
+  const asked = () => {
+    const { ask } = desk.get();
+    return ask?.kind === "remove"
+      ? ask.webhook.called_by.map(({ name }) => name)
+      : null;
+  };
+
+  it("asks again which rules call it, and names those there are now", async () => {
+    await openDesk([webhook({ called_by: calls("Line 3 breakdowns") })]);
+    hum.webhooks.set(
+      id,
+      webhook({ called_by: calls("Line 3 breakdowns", "Hot bearings") }),
+    );
+    const before = hum.sent.length;
+    desk.askTo("remove", id);
+    assert.deepEqual(asked(), ["Line 3 breakdowns"], "at once, as last read");
+    await settle();
+    assert.deepEqual(asked(), ["Line 3 breakdowns", "Hot bearings"]);
+    assert.equal(hum.sent.length, before + 1);
+    desk.dismiss();
+    hum.webhooks.set(id, webhook());
+    desk.askTo("remove", id);
+    await settle();
+    assert.deepEqual(asked(), [], "a rule removed since isn't named");
+    await Promise.all([desk.confirm(), desk.confirm()]);
+    assert.deepEqual(
+      hum.writes().map(({ method }) => method),
+      ["DELETE"],
+    );
+  });
+
+  it("drops an answer about its rules that comes once it is closed or removed", async () => {
+    for (const end of ["dismiss", "confirm"] as const) {
+      await openDesk([webhook()]);
+      let arrive = () => {};
+      hum.next.set(`GET /${id}`, {
+        wait: new Promise<void>((done) => {
+          arrive = done;
+        }),
+      });
+      desk.askTo("remove", id);
+      await desk[end]();
+      const after = desk.get();
+      assert.equal(after.webhooks.length, end === "dismiss" ? 1 : 0);
+      arrive();
+      await settle();
+      assert.equal(desk.get(), after, end);
+    }
+  });
+
+  it("closes the question when the role is taken away, and keeps it when nothing answers", async () => {
+    await openDesk([webhook({ called_by: calls("Line 3 breakdowns") })]);
+    hum.next.set(`GET /${id}`, { lose: true });
+    desk.askTo("remove", id);
+    await settle();
+    assert.deepEqual(asked(), ["Line 3 breakdowns"]);
+    desk.dismiss();
+    hum.next.set(`GET /${id}`, {
+      instead: { status: 403, body: { error: "role_refused" } },
+    });
+    desk.askTo("remove", id);
+    await settle();
+    assert.equal(desk.get().load, "refused");
+    assert.equal(desk.get().ask, null);
+    assert.doesNotMatch(everything(), /breakdowns/);
+    assert.equal(refusals, 1);
+    assert.deepEqual(hum.writes(), []);
+  });
+
   it("names what will fail, and turns private addresses off only for those", async () => {
     await openDesk([webhook({ address: "https://10.0.0.8/hum" })]);
     await desk.allow("https");
@@ -1034,6 +1112,90 @@ describe("sending a test, pausing and resuming", () => {
     const [first, , last] = hum.writes();
     assert.equal(last?.body.version, 2);
     assert.notEqual(first?.body.intent, last?.body.intent);
+  });
+});
+
+// Saved before Hum refused the three notices only people get (Event rules 1).
+describe("changing one that still holds a notice only people get", () => {
+  const { id } = webhook();
+  const inert = [...peopleOnly];
+  const own = ["work_due", "asset_created", "approval_upgrade_summary"];
+  const mixed = webhook({ events: [...inert, ...own] });
+  const open = async (saved: SiteWebhook) => {
+    await openDesk([saved]);
+    desk.edit(id);
+  };
+  const saves = async () => {
+    await desk.save();
+    assert.equal(desk.get().sheet, null);
+    const [write, ...more] = hum.writes();
+    assert.equal(more.length, 0);
+    return write;
+  };
+
+  it("saves a new name, and loses nothing else it asks for", async () => {
+    await open(mixed);
+    assert.deepEqual(sheet().draft?.events, own);
+    desk.type({ name: "Board" });
+    const write = await saves();
+    assert.equal(write?.path, `/${id}`);
+    const { intent: _, ...sent } = write?.body ?? {};
+    assert.deepEqual(sent, {
+      name: "Board",
+      address: mixed.address,
+      account: { id: planner.id },
+      events: [...own].sort(),
+      version: 1,
+    });
+  });
+
+  it("saves events taken away, added or put in another order", async () => {
+    for (const [kind, on, left] of [
+      ["work_due", false, ["asset_created", "approval_upgrade_summary"]],
+      ["work_order_created", true, [...own, "work_order_created"]],
+      ["work_due", true, own],
+    ] as const) {
+      await open(mixed);
+      const events = pickEvents(sheet().draft?.events ?? [], [kind], on);
+      desk.type({ events, address: "https://board.example.test/new" });
+      assert.deepEqual((await saves())?.body.events, [...left].sort());
+    }
+  });
+
+  it("has nothing to save or lose until something is typed, and writes nothing on Cancel", async () => {
+    await open(mixed);
+    assert.equal(holdsWork(desk.get()), false);
+    desk.type({ name: "Board" });
+    assert.equal(holdsWork(desk.get()), true);
+    desk.close();
+    assert.equal(desk.get().sheet, null);
+    assert.equal(hum.writes().length, 0);
+    assert.deepEqual(desk.get().webhooks[0]?.events, mixed.events);
+  });
+
+  it("opens with nothing chosen when it holds only those, and takes any event or none", async () => {
+    const everyEvent = webhookEventGroups().flatMap(({ events }) =>
+      events.map(({ kind }) => kind),
+    );
+    for (const events of [[], ["work_due"], everyEvent]) {
+      await open(webhook({ events: inert }));
+      assert.deepEqual(sheet().draft?.events, []);
+      desk.type({ name: "Board", events });
+      assert.deepEqual((await saves())?.body.events, [...events].sort());
+    }
+  });
+
+  it("shows someone else's version without them", async () => {
+    await open(mixed);
+    desk.type({ name: "Mine" });
+    hum.webhooks.set(id, { ...mixed, version: 2, name: "Theirs" });
+    await desk.save();
+    assert.equal(sheet().note?.theirs, true);
+    await desk.showTheirs();
+    assert.deepEqual(sheet().draft?.events, own);
+    desk.type({ name: "Agreed" });
+    await desk.save();
+    assert.equal(hum.webhooks.get(id)?.name, "Agreed");
   });
 });
 
@@ -1290,6 +1452,19 @@ describe("choosing events", () => {
     assert.ok(groups.every(({ events }) => events.length > 0));
     for (const { label } of groups.flatMap(({ events }) => events))
       assert.doesNotMatch(label, /\b(you|your|I)\b|I’m/i, label);
+  });
+
+  it("offers every event but the upgrade's summary and the three notices only people get", () => {
+    const offered = new Set<string>(kinds);
+    assert.deepEqual(
+      Object.keys(NOTIFICATION_EVENTS).filter((kind) => !offered.has(kind)),
+      [
+        "approval_upgrade_summary",
+        "automation_rule_notice",
+        "automation_rule_paused",
+        "purchase_suggested",
+      ],
+    );
   });
 
   it("finds a group by its name and an event by its words", () => {

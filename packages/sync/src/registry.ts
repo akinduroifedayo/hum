@@ -611,6 +611,8 @@ const REGISTRY = [
     scope: "site_id",
     ops: ["create"],
     writable: ["meter_id", "work_order_id", "value", "source", "recorded_at"],
+    // Hum's own note of an event still to tell (#1502).
+    hidden: ["recorded_owed"],
     needs: "recordMeterReading",
     addOnly: true,
   },

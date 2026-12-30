@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 933 user triggers on 171 public tables through migration 0239. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 948 user triggers on 174 public tables through migration 0239. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -44,9 +44,9 @@ After the last migration the loader holds open work from before approvals as an 
 
 There are no new triggers. The loader fills `restore_off` as the owner. The app can read it and settle an open row, and row security stops anything else. `hum_close_restored_list` runs with a fixed search path and only sets `closed_at` on the receipt it is given the ID of.
 
-## Webhooks (0183, 0194, 0196 and 0206)
+## Webhooks (0183, 0194, 0196, 0206 and 0233)
 
-`webhook_secret`, `webhook_event` and `webhook_command` aren't exported. A webhook comes back off, with no address or secret, and a delivery that was still to go reads as skipped by the restore. The loader checks what the triggers would have: a webhook's account is in the same organisation, acts for nobody, belongs to that webhook alone when it was made for it, and has no key or grant. An event that has a delivery gets a `webhook_event` row with no subscribers, so nothing offers it to a webhook again. No event loaded from a package registers the `webhooks` reader. The first new event does.
+`webhook_secret`, `webhook_event` and `webhook_command` aren't exported. A webhook comes back off, with no address or secret, and a delivery that was still to go reads as skipped by the restore. The loader checks what the triggers would have: a webhook's account is in the same organisation, acts for nobody, belongs to that webhook alone when it was made for it, and has no key or grant. An event that has a delivery gets a `webhook_event` row with no subscribers, so nothing offers it to a webhook again. No event loaded from a package registers the `webhooks` reader. The first new event does. Whether an automation rule asked for a delivery, and which runs did (`by_rule`, `rule_runs`), isn’t exported either. For one with no try written down, the settling step finds those runs again: the ones of its event whose `did` still says they called that webhook. It may have been sent just before the export, whatever its state says. So the webhook worker, which knows it by its event’s epoch, corrects them to `restore`, never to a reason that says it wasn’t called. That tells nobody and sends nothing.
 
 ## By table
 
@@ -66,6 +66,9 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `audit_entry` | Append, `hum_audit_context`, `hum_audit_organisation`, `hum_record_event` | Keep the original actor, source and source ID. Replay disables the deferred event trigger from 0164. Its function turns selected live changes into events. The migration step sets transaction-local quiet mode, so `hum_is_quiet()` also suppresses events during forward migration and settlement. The restore entry is outside the trigger’s record kinds. Set fresh Admin and person context for it after migrations, with no named source or device. |
 | `audit_export` | Record | Only the common rules apply. |
 | `auth_session` | Record | Sessions are excluded. No original token or session is installed. |
+| `automation_rule` | Record, `hum_a_automation_rule_site` | Keep the rule as it was left. The single organisation covers its author. The fixed-site update guard has no previous row to compare. Its `state_seq` is at or below the new `base_seq`, so it reads as off until an Admin switches it on. |
+| `automation_rule_draft_decision` | Record | Only the common rules apply. |
+| `automation_rule_run` | Record | Only the common rules apply. |
 | `backlog_insight_dismissal` | Record | Only the common rules apply. |
 | `backlog_view` | Record, `hum_a_backlog_view_rules` | Personal views and dismissals keep their owner. No interactive actor edits them or gains underlying report access here. |
 | `chart_insight_dismissal` | Record, `hum_a_report_rules` | Personal views and dismissals keep their owner. No interactive actor edits them or gains underlying report access here. |
@@ -92,7 +95,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `home_pin` | Record, `hum_a_home_pin_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_start_choice` | Record, `hum_a_home_start_choice_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
 | `home_starting_layout` | Record, `hum_a_home_starting_layout_rules` | Keep saved views, audience and preferences. They do not themselves authorize reading records. Current ownership and open-report tests apply when editing. |
-| `hum_event` | `hum_event_to_readers`, `hum_webhook_subscribers` | The package’s readers aren’t restored, and this install’s own come back only after settlement, so no loaded event waits for one. Mark old events dispatched without queuing deliveries. |
+| `hum_event` | `hum_event_seen`, `hum_event_to_readers`, `hum_webhook_subscribers` | Keep `rules_on` and `facts` as stored: working them out again would judge an old event by today's records. The package’s readers aren’t restored, and this install’s own come back only after settlement, so no loaded event waits for one. Mark old events dispatched without queuing deliveries. |
 | `import_proposal_set` | Append | Keep the original answer and digests. Restore never asks a provider to answer again. |
 | `import_proposal_decision` | Append, `hum_import_proposal_decision_audit` | Keep the recorded decision, person and row count. The original audit entry returns with it. |
 | `import_matches` | Record | Keep each saved mapping and its version without applying it to a file. |

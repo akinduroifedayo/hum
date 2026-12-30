@@ -25,7 +25,7 @@ export function RecordPicker({
   onType,
   onChange,
 }: {
-  label: string;
+  label: ReactNode;
   hint?: ReactNode;
   placeholder: string;
   disabled: boolean;

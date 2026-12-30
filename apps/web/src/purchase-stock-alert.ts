@@ -1,12 +1,14 @@
-import type { ReplenishmentSuggestion } from "@hum/session";
+import type { PurchaseSuggestion, ReplenishmentSuggestion } from "@hum/session";
 import type { Failure } from "./api-call.ts";
 
 // A stock alert opened from Inbox (#1121). Purchases leaves it as soon as the
 // reader opens anything else, and an answer for an alert it left is dropped.
+// What an automation rule suggested (#1502) opens and leaves the same way.
+export type OpenedSuggestion = ReplenishmentSuggestion | PurchaseSuggestion;
 export type StockAlertState =
   | { kind: "none" }
   | { kind: "loading"; alertId: string }
-  | { kind: "ready"; alertId: string; suggestion: ReplenishmentSuggestion }
+  | { kind: "ready"; alertId: string; suggestion: OpenedSuggestion }
   | { kind: "unavailable"; alertId: string };
 
 export function initStockAlert(stockAlert?: string): StockAlertState {
@@ -22,7 +24,7 @@ export function leaveStockAlert(): StockAlertState {
 export function resolveStockAlert(
   state: StockAlertState,
   alertId: string,
-  suggestion: ReplenishmentSuggestion | null,
+  suggestion: OpenedSuggestion | null,
 ): StockAlertState {
   if (state.kind === "none" || state.alertId !== alertId) return state;
   return suggestion
@@ -37,10 +39,14 @@ export function activeStockAlertId(state: StockAlertState): string | undefined {
 // undefined while loading or with no alert; null once the alert is unavailable.
 export function activeStockAlertSuggestion(
   state: StockAlertState,
-): ReplenishmentSuggestion | null | undefined {
+): OpenedSuggestion | null | undefined {
   if (state.kind === "ready") return state.suggestion;
   return state.kind === "unavailable" ? null : undefined;
 }
+
+export const byRule = (
+  suggestion: OpenedSuggestion,
+): suggestion is PurchaseSuggestion => "suggested_by" in suggestion;
 
 export type PurchasesPane =
   | "allocated"

@@ -26,7 +26,7 @@ import { aiRaces } from "./ai-race-fixture.ts";
 
 it("omits absent additions but validates every supplied switch and all original ones", () => {
   const { import_disclosure, features, ...settings } = view();
-  const { import_matching, ...original } = features;
+  const { import_matching, rule_drafts, ...original } = features;
   const read = (flags: unknown) =>
     parseAiSettingsView({ ...settings, features: flags });
   const old = read(original);
@@ -40,6 +40,23 @@ it("omits absent additions but validates every supplied switch and all original 
     assert.throws(
       () => read({ ...original, import_matching: invalid }),
       /features.import_matching/,
+    );
+  for (const extra of [
+    { import_matching },
+    { rule_drafts },
+    { import_matching, rule_drafts },
+  ]) {
+    const flags = { ...original, ...extra };
+    assert.deepEqual(read(flags).features, flags);
+    assert.deepEqual(
+      aiFeatureRows(read(flags)).map((row) => row.feature),
+      aiFeatures.filter((f) => Object.hasOwn(flags, f)),
+    );
+  }
+  for (const invalid of [null, 0, "false", undefined])
+    assert.throws(
+      () => read({ ...original, rule_drafts: invalid }),
+      /features.rule_drafts/,
     );
   const { ask_hum, ...incomplete } = original;
   assert.throws(() => read(incomplete), /features.ask_hum/);

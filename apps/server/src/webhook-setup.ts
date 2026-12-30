@@ -16,6 +16,7 @@ import {
   type PrivateAddressesAnswer,
   type PrivateAddressesChange,
   type PrivateAddressesSaved,
+  peopleOnly,
   type Role,
   sameRoles,
   type WebhookAccount,
@@ -53,6 +54,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import type { InstallStatement } from "./ai.ts";
+import { rulesCalling } from "./automation-rules.ts";
 import { refreshSitePartReadiness } from "./part-reservation-store.ts";
 import {
   changeSiteRoles,
@@ -208,7 +210,9 @@ function draftOf(settings: WebhookSettings): Draft {
   if (/[\s\p{Cc}]/u.test(address))
     refuse({ error: "address_refused", reason: "invalid_address" });
   const events = [...new Set(settings.events)].sort();
-  if (!events.every(isNotificationKind))
+  const mayAskFor = (kind: string): kind is NotificationKind =>
+    isNotificationKind(kind) && !peopleOnly.has(kind);
+  if (!events.every(mayAskFor))
     refuse({ error: "invalid", field: "events", problem: "unknown" });
   const { account } = settings;
   if ("id" in account)
@@ -419,6 +423,11 @@ export function createWebhookSetup({
       db,
       rows.map((row) => row.account_id),
     );
+    const callers = await rulesCalling(
+      db,
+      siteId,
+      rows.map((row) => row.id),
+    );
     return rows.map((row) => {
       const account = roles.get(row.account_id);
       return {
@@ -446,6 +455,7 @@ export function createWebhookSetup({
         ...(row.off_reason || row.skipped_count
           ? { skipped_count: row.skipped_count }
           : {}),
+        called_by: callers.get(row.id) ?? [],
         resendable_count: row.resendable_count,
         off: offOf(row),
         secret_issued_at: row.secret_issued_at?.toISOString() ?? null,

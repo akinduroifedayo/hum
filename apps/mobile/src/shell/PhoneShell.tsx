@@ -167,11 +167,12 @@ import {
   PurchaseHarness,
 } from "../parts/PurchaseFixtureScreen";
 import { PurchaseOrderLinkContext } from "../parts/PurchaseOrderLink.tsx";
-import {
-  PurchaseOrderNotice,
-  type PurchaseTarget,
-} from "../parts/PurchaseOrderNotice.tsx";
+import { PurchaseOrderNotice } from "../parts/PurchaseOrderNotice.tsx";
 import type { PhonePurchases } from "../parts/purchase-order-api.ts";
+import {
+  type PurchaseTarget,
+  purchaseTargetOf,
+} from "../parts/purchase-target.ts";
 import { ShortagePurchaseScreen } from "../parts/ShortagePurchaseScreen.tsx";
 import { AssetSparePartsSection } from "../parts/SparePartsSection";
 import { StockScreen } from "../parts/StockScreen";
@@ -1077,7 +1078,7 @@ type Message =
   | ({ kind: "later"; body: string | null } & Later)
   | { kind: "sync-error"; queued: number };
 
-function MessageCard({
+export function MessageCard({
   message,
   onAction,
 }: {
@@ -2006,26 +2007,11 @@ function Frame({
 
   /** `leave` closes the form it is opened from: a pressed notification has. */
   const openInboxRecord = (record: RecordRef, leave = leaveInbox) => {
-    if (
-      record.table === "purchase_order" ||
-      record.table === "purchase_request" ||
-      record.table === "part_stock_alert" ||
-      record.table === "purchase_allocated_order"
-    ) {
+    const purchase = purchaseTargetOf(record);
+    if (purchase) {
       if (orderScope && purchaseOrder)
         setPurchaseNotice({
-          target: {
-            id: record.id,
-            kind:
-              record.table === "part_stock_alert"
-                ? "stockAlert"
-                : record.table === "purchase_allocated_order"
-                  ? "allocation"
-                  : record.table === "purchase_order"
-                    ? "order"
-                    : "request",
-            ...(record.commentId && { commentId: record.commentId }),
-          },
+          target: purchase,
           scope: orderScope,
           api: purchaseOrder,
         });
@@ -2046,6 +2032,14 @@ function Frame({
     }
     if (record.table === "request") {
       setInboxDetail(requestItemId(record.id));
+      return;
+    }
+    if (record.table === "pm") {
+      if (pms)
+        setPmTrailIn({
+          siteId: site.id,
+          pms: [{ pmId: record.id, order: null, back: tabLabels.inbox }],
+        });
       return;
     }
     leave(() => {
