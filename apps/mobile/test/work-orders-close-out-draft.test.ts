@@ -19,6 +19,7 @@ import {
   saveCloseOut,
   workOrdersOf,
 } from "../src/work-orders/store.ts";
+import { jobOn } from "./close-out-race-1725.ts";
 
 // Close-out from a photo and a spoken note on the phone (#165; WO rules 10,
 // 11). Offline with AI on, Dana records the note and marks Complete with
@@ -208,6 +209,7 @@ describe("close-out from a note on the phone (#165)", () => {
     const done = completeWithCloseOut(
       store,
       { ...WO, status: "in_progress" },
+      closeOutShown(store, WO.id),
       {},
       holds(store),
       now(),
@@ -318,6 +320,47 @@ describe("close-out from a note on the phone (#165)", () => {
           ),
         ),
       false,
+    );
+  });
+
+  it("confirms Hum's draft beside the close-out that was read, not one a sync put there since", async () => {
+    const closeOut = (note: string, version: number) =>
+      row("work_order_closeout", { id: ORDER, site_id: SITE, note }, version);
+    const store = phone(
+      [SITE],
+      [draft("ready"), closeOut("Hose leaks at the clamp.", 1)],
+    );
+    const job = await jobOn({ store }, ORDER, {
+      site: { id: SITE, code: "DAL2", name: "Dallas Plant 02" },
+      person: { id: DANA, name: "Dana Reyes" },
+      people: [{ id: DANA, name: "Dana Reyes" }],
+      roles: ["Technician"],
+    });
+    await job.press("Continue");
+    store.applyPull({
+      sites: [SITE],
+      pages: [
+        {
+          site_id: SITE,
+          cursor: "c2",
+          more: false,
+          rows: [closeOut("Marco: hose was cut.", 2)],
+        },
+      ],
+      close_out_drafting: [SITE],
+    });
+    const sent = () =>
+      store.outbox().filter((e) => e.change.table === "work_order_closeout");
+    await job.refresh();
+    await job.press("Confirm all");
+    assert.deepEqual(sent(), []);
+    assert.ok(job.says().some((said) => said.includes("since you opened it")));
+    await job.press("Confirm all");
+    const [confirm] = sent();
+    assert.equal(confirm?.change.fields.kind, "confirm_draft");
+    assert.equal(
+      (confirm?.change.fields.seen as { note?: string } | undefined)?.note,
+      "Marco: hose was cut.",
     );
   });
 

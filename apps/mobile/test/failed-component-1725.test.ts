@@ -204,12 +204,12 @@ describe("the failed component on the phone (#1725)", () => {
   it("confirms the component it showed, and sends none when there is none", () => {
     const { store } = phone();
     saveCloseOut(store, WO, { note: "Seal glazed" });
-    confirmCloseOut(store, ORDER);
+    confirmCloseOut(store, ORDER, closeOutShown(store, ORDER));
     const seen = () =>
       queued(store).at(-1)?.change.fields.seen as Record<string, Json>;
     assert.equal("component" in seen(), false, "an older Hum reads it");
     saveCloseOut(store, WO, { component: jaw });
-    confirmCloseOut(store, ORDER);
+    confirmCloseOut(store, ORDER, closeOutShown(store, ORDER));
     assert.deepEqual(seen().component, jaw as unknown as Json);
     const shown = closeOutShown(store, ORDER);
     assert.ok(shown);

@@ -562,6 +562,7 @@ const PHONE = "../../mobile/src";
 type Order = { id: string; site_id: string; work_type: string; status: string };
 type Done = { ok: boolean; field?: string; moved?: true };
 const {
+  closeOutShown,
   completeWithCloseOut,
   componentsKnownOf,
   correctCloseOut,
@@ -582,9 +583,11 @@ const {
     actor: object,
     assets: [],
   ) => { orders: Order[] };
+  closeOutShown: (store: DeviceStore, id: string) => object | null;
   completeWithCloseOut: (
     store: DeviceStore,
     order: Order,
+    reviewed: object | null,
     changes: object,
     holds: [],
     now: string,
@@ -635,6 +638,7 @@ async function movedJaw(
   const typed = completeWithCloseOut(
     phone.store,
     order,
+    closeOutShown(phone.store, order.id),
     { ...answers, component: jawOf(s.assets.jaw) },
     [],
     new Date().toISOString(),
@@ -795,6 +799,7 @@ test("completing again without fixing the component stops on the phone; what a c
   const stuck = completeWithCloseOut(
     phone.store,
     order,
+    closeOutShown(phone.store, order.id),
     {},
     [],
     new Date().toISOString(),
@@ -869,6 +874,7 @@ test("leaving it out on the reopened job completes it and clears only its own ol
   const done = completeWithCloseOut(
     phone.store,
     order,
+    closeOutShown(phone.store, order.id),
     { component: null },
     [],
     new Date().toISOString(),
@@ -1768,6 +1774,7 @@ async function settleAndComplete(
   const done = completeWithCloseOut(
     phone.store,
     order,
+    closeOutShown(phone.store, order.id),
     {},
     [],
     new Date().toISOString(),
@@ -2011,6 +2018,7 @@ async function prefilledJaw(
   const typed = completeWithCloseOut(
     phone.store,
     order,
+    closeOutShown(phone.store, order.id),
     { component: jawOf(s.assets.jaw) },
     [],
     new Date().toISOString(),
@@ -2093,6 +2101,7 @@ for (const path of ["In progress", "a Resume unsent", "reopened since"])
         const done = completeWithCloseOut(
           phone.store,
           screenOf(s, phone.store, order.id),
+          closeOutShown(phone.store, order.id),
           { component: null },
           [],
           new Date().toISOString(),
@@ -2214,6 +2223,7 @@ test("a prefilled close-out a colleague changed since is still theirs to read be
   const done = completeWithCloseOut(
     phone.store,
     order,
+    closeOutShown(phone.store, order.id),
     {},
     [],
     new Date().toISOString(),
@@ -2307,6 +2317,7 @@ for (const platform of platforms)
       const done = completeWithCloseOut(
         phone.store,
         screenOf(s, phone.store, order.id),
+        closeOutShown(phone.store, order.id),
         {},
         [],
         new Date().toISOString(),
@@ -2320,3 +2331,243 @@ for (const platform of platforms)
       assert.equal(saved.component.key, casing);
       assert.deepEqual(waiting(phone.store), []);
     });
+
+// Someone else's close-out lands between reading this one and confirming it.
+// Drawn from the shipped page over the real store, and settled by Hum.
+const { jobOn } = (await import(`${PHONE}/../test/close-out-race-1725.ts`)) as {
+  jobOn: (
+    phone: Phone,
+    id: string,
+    who: {
+      site: object;
+      person: { id: string; name: string };
+      people: { id: string; name: string }[];
+      roles: string[];
+    },
+    platform?: string,
+  ) => Promise<{
+    says: () => string[];
+    press: (words: string) => Promise<void>;
+    refresh: () => Promise<void>;
+    answer: (words: string) => void;
+    asked: () => number;
+  }>;
+};
+const CHANGED = "The close-out changed since you opened it";
+
+/** Dana's phone holds a close-out ready to confirm, naming the jaw, and shows its job. */
+async function onScreen(
+  s: Awaited<ReturnType<typeof setUp>>,
+  {
+    who = "dana",
+    complete = false,
+    platform,
+  }: { who?: "dana" | "ana"; complete?: boolean; platform?: string } = {},
+) {
+  const id = await s.job();
+  await withActor(s.h.pool, s.people.dana, (tx) =>
+    createRecord(tx, "work_order_time", {
+      site_id: s.site.id,
+      work_order_id: id,
+      person_id: s.people.dana,
+      kind: "manual",
+      started_at: new Date(Date.now() - 7_200_000).toISOString(),
+      ended_at: new Date(Date.now() - 3_600_000).toISOString(),
+    }),
+  );
+  const typed = { ...answers, component: jawOf(s.assets.jaw) };
+  const saved = await s.push("dana", s.phoneChange(id, "create", typed));
+  assert.equal(saved.outcome, "applied", JSON.stringify(saved));
+  if (complete) {
+    for (const [table, fields] of [
+      ["work_order_closeout", { kind: "confirm", seen: typed }],
+      ["work_order", { kind: "complete", from: "in_progress" }],
+    ] as const) {
+      const done = await s.push("dana", {
+        ...s.phoneChange(id, "command", fields),
+        table,
+      });
+      assert.equal(done.outcome, "applied", JSON.stringify(done));
+    }
+    // Edited since, so it waits for a confirm again.
+    await colleague(s, id, { note: "Seal split at the corner." });
+  }
+  const phone = await s.h.device(s.people[who], who);
+  await phone.engine.syncUntilDrained();
+  const names = { dana: "Dana Reyes", ana: "Ana Admin" };
+  const job = await jobOn(
+    phone,
+    id,
+    {
+      site: s.site,
+      person: { id: s.people[who], name: names[who] },
+      people: [
+        { id: s.people.dana, name: names.dana },
+        { id: s.people.ana, name: names.ana },
+      ],
+      roles: [who === "dana" ? "Technician" : "Admin"],
+    },
+    platform,
+  );
+  return { id, phone, job };
+}
+
+/** Marco edits the same close-out from his own phone. */
+async function colleague(
+  s: Awaited<ReturnType<typeof setUp>>,
+  id: string,
+  fields: Record<string, unknown>,
+) {
+  const { field_versions } = await s.row(id);
+  const receipt = await s.push(
+    "marco",
+    s.phoneChange(id, "update", fields, field_versions),
+  );
+  assert.equal(receipt.outcome, "applied", JSON.stringify(receipt));
+}
+
+const wear = { cause: { key: "wear", text: "Wear" } };
+const theirs = {
+  cause: wear,
+  problem: { problem: { key: "noise", text: "Noise or vibration" } },
+  remedy: { remedy: { key: "adjusted", text: "Adjusted or aligned" } },
+  parts: { parts_used: [{ name: "Seal", quantity: 1 }] },
+  note: { note: "Marco: corner seal split." },
+  component: { component: null },
+};
+const changedOn = (job: { says: () => string[] }) =>
+  job.says().some((said) => said.includes(CHANGED));
+
+for (const platform of platforms)
+  for (const redrawn of [true, false])
+    test(`Complete accepted from a prompt opened before a colleague's change ${redrawn ? "reached the screen" : "was drawn"} writes nothing, then completes what is read again, ${platform}`, async (t) => {
+      const s = await setUp();
+      t.after(() => s.h.close());
+      const { id, phone, job } = await onScreen(s, { platform });
+      await job.press("Continue");
+      await job.press("Failed component");
+      await job.press("Leave out");
+      await job.press("Complete");
+      assert.equal(job.asked(), 1);
+      await colleague(s, id, wear);
+      await phone.engine.syncUntilDrained();
+      if (redrawn) await job.refresh();
+      const before = phone.store.outbox();
+      job.answer("Complete");
+      assert.deepEqual(phone.store.outbox(), before, "nothing is queued");
+      await job.refresh();
+      assert.ok(changedOn(job), job.says().join(" | "));
+      await phone.engine.syncUntilDrained();
+      let saved = await s.row(id);
+      assert.equal(saved.confirmed_by, null);
+      assert.deepEqual(saved.component, jawOf(s.assets.jaw));
+      assert.equal(await statusOf(s, id), "in_progress");
+
+      // Hers is still typed, his is on screen, and the same press goes.
+      assert.ok(job.says().some((said) => said.includes("Wear")));
+      await job.press("Complete");
+      job.answer("Complete");
+      await job.refresh();
+      await phone.engine.syncUntilDrained();
+      saved = await s.row(id);
+      assert.equal(saved.component, null);
+      assert.equal(saved.cause.key, "wear");
+      assert.equal(saved.confirmed_by, s.people.dana);
+      assert.equal(await statusOf(s, id), "complete");
+      assert.deepEqual(waiting(phone.store), []);
+    });
+
+for (const [field, change] of Object.entries(theirs))
+  for (const step of ["Slide", "Confirm"])
+    test(`${step} on what was on screen is refused once a colleague changes the ${field}`, async (t) => {
+      const s = await setUp();
+      t.after(() => s.h.close());
+      const complete = step === "Confirm";
+      const { id, phone, job } = await onScreen(s, { complete });
+      await job.press(complete ? "Review" : "Continue");
+      await colleague(s, id, change);
+      await phone.engine.syncUntilDrained();
+      // Drawn under them already: they have not read it.
+      await job.refresh();
+      const before = phone.store.outbox();
+      await job.press(step);
+      assert.deepEqual(phone.store.outbox(), before, "nothing is queued");
+      await job.refresh();
+      assert.ok(changedOn(job), job.says().join(" | "));
+      await phone.engine.syncUntilDrained();
+      assert.equal((await s.row(id)).confirmed_by, null);
+
+      await job.press(step);
+      await phone.engine.syncUntilDrained();
+      const saved = await s.row(id);
+      assert.equal(saved.confirmed_by, s.people.dana);
+      for (const [name, value] of Object.entries(change))
+        assert.deepEqual(saved[name], value);
+      assert.equal(await statusOf(s, id), "complete");
+      assert.deepEqual(waiting(phone.store), []);
+    });
+
+test("confirming for someone speaks for the close-out read before the reason was asked", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { id, phone, job } = await onScreen(s, { who: "ana", complete: true });
+  await job.press("Confirm for Dana");
+  await colleague(s, id, wear);
+  await phone.engine.syncUntilDrained();
+  await job.refresh();
+  await job.press("Has left");
+  const before = phone.store.outbox();
+  await job.press("Confirm for Dana");
+  assert.deepEqual(phone.store.outbox(), before, "nothing is queued");
+  assert.ok(changedOn(job), job.says().join(" | "));
+  await job.press("Cancel");
+  job.answer("Discard");
+  await job.press("Confirm for Dana");
+  await job.press("Has left");
+  await job.press("Confirm for Dana");
+  await phone.engine.syncUntilDrained();
+  const saved = await s.row(id);
+  assert.deepEqual(
+    [saved.confirmed_by, saved.confirmed_for, saved.cause.key],
+    [s.people.ana, s.people.dana, "wear"],
+  );
+});
+
+test("what this person saves in the sheet is theirs to confirm, with no second reading", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { id, phone, job } = await onScreen(s);
+  await job.press("Continue");
+  await job.press("No parts used");
+  // Saved with the parts still to say, and Hum has it before they go on.
+  await job.press("Slide");
+  await phone.engine.syncUntilDrained();
+  assert.equal((await s.row(id)).parts_used, null);
+  await job.refresh();
+  await job.press("No parts used");
+  await job.press("Slide");
+  await phone.engine.syncUntilDrained();
+  assert.equal((await s.row(id)).confirmed_by, s.people.dana);
+  assert.equal(await statusOf(s, id), "complete");
+});
+
+test("Complete with no signal, nothing changed since, goes in one press and is hers", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { id, phone, job } = await onScreen(s);
+  await job.press("Continue");
+  await job.press("Failed component");
+  await job.press("Leave out");
+  await job.press("Complete");
+  // The page draws again under the prompt with the same close-out.
+  await job.refresh();
+  job.answer("Complete");
+  assert.equal(phone.store.outbox().filter((e) => !e.receipt).length, 3);
+  phone.restart();
+  await phone.engine.syncUntilDrained();
+  const saved = await s.row(id);
+  assert.equal(saved.component, null);
+  assert.equal(saved.confirmed_by, s.people.dana);
+  assert.equal(await statusOf(s, id), "complete");
+  assert.deepEqual(waiting(phone.store), []);
+});

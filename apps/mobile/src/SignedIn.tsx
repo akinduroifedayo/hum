@@ -335,12 +335,13 @@ import {
   closeOutSettingOf,
   closeOutShown,
   closeOutStateOf,
+  closeOutUnchanged,
   completeWithCloseOut,
   componentsKnownOf,
-  confirmCloseOut,
   confirmCloseOutDraft,
   confirmCloseOutFor,
   confirmedCrewTime,
+  confirmWithCloseOut,
   correctCloseOut,
   createWorkOrder,
   crewsOf,
@@ -2188,6 +2189,12 @@ export function SignedIn({
     if (result.ok) onLocalWrite();
     return result;
   };
+  // A close-out that stops may have saved what was typed: draw what the phone
+  // holds now either way.
+  const drawn = <R,>(result: R): R => {
+    onLocalWrite();
+    return result;
+  };
   // Doc rule 9: the open site's largest file, from its synced row.
   const fileLimit = (on: DeviceStore) => ({
     name: currentSite(session).name,
@@ -2670,10 +2677,30 @@ export function SignedIn({
                   new Date().toISOString(),
                 ),
               ),
-            confirmTyped: (id) => written(confirmCloseOut(opened, id)),
-            confirmDraft: (order, expected, edits, standIn) =>
+            unchanged: (id, reviewed) =>
+              closeOutUnchanged(opened, id, reviewed),
+            confirmTyped: (order, reviewed, changes, nowIso, known) =>
+              drawn(
+                confirmWithCloseOut(
+                  opened,
+                  order,
+                  reviewed,
+                  changes,
+                  workOrderData.holds,
+                  nowIso,
+                  known,
+                ),
+              ),
+            confirmDraft: (order, expected, reviewed, edits, standIn) =>
               written(
-                confirmCloseOutDraft(opened, order, edits, standIn, expected),
+                confirmCloseOutDraft(
+                  opened,
+                  order,
+                  edits,
+                  standIn,
+                  expected,
+                  reviewed,
+                ),
               ),
             dismissDraft: (id, expected) =>
               written(dismissCloseOutDraft(opened, id, expected)),
@@ -2716,19 +2743,20 @@ export function SignedIn({
             lateOf: (id) => lateCloseOutShown(opened, id),
             save: (order, changes, known) =>
               written(saveCloseOut(opened, order, changes, known)),
-            complete: (order, changes, nowIso, known) =>
-              written(
+            complete: (order, reviewed, changes, nowIso, known) =>
+              drawn(
                 completeWithCloseOut(
                   opened,
                   order,
+                  reviewed,
                   changes,
                   workOrderData.holds,
                   nowIso,
                   known,
                 ),
               ),
-            confirmFor: (id, input) =>
-              written(confirmCloseOutFor(opened, id, input)),
+            confirmFor: (id, input, reviewed) =>
+              written(confirmCloseOutFor(opened, id, input, reviewed)),
           },
           week: {
             breakIn: weekRecords?.breakIn,

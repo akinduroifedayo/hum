@@ -584,7 +584,14 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
       started_at: at("08:00"),
       ended_at: at("09:40"),
     });
-    const done = completeWithCloseOut(store, WO, typed, holds(store), now());
+    const done = completeWithCloseOut(
+      store,
+      WO,
+      closeOutShown(store, WO.id),
+      typed,
+      holds(store),
+      now(),
+    );
     assert.deepEqual(done, { ok: true, id: ORDER });
     const queued = store
       .outbox()
@@ -616,7 +623,14 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
       started_at: at("08:00"),
       ended_at: at("09:40"),
     });
-    const done = completeWithCloseOut(store, WO, typed, holds(store), now());
+    const done = completeWithCloseOut(
+      store,
+      WO,
+      closeOutShown(store, WO.id),
+      typed,
+      holds(store),
+      now(),
+    );
     assert.deepEqual(done, { ok: true, id: ORDER });
     const noConnection: Transport = {
       push: () => Promise.reject(new TransportError("push failed: offline")),
@@ -670,7 +684,16 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
     };
     const engine = new SyncEngine(store, replyLost);
     const pushing = engine.push();
-    assert.ok(completeWithCloseOut(store, WO, typed, holds(store), now()).ok);
+    assert.ok(
+      completeWithCloseOut(
+        store,
+        WO,
+        closeOutShown(store, WO.id),
+        typed,
+        holds(store),
+        now(),
+      ).ok,
+    );
     assert.equal(await engine.pull(), true);
     loseReply();
     assert.equal(await pushing, false);
@@ -704,7 +727,16 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
       started_at: at("08:00"),
       ended_at: at("09:40"),
     });
-    assert.ok(completeWithCloseOut(store, WO, typed, holds(store), now()).ok);
+    assert.ok(
+      completeWithCloseOut(
+        store,
+        WO,
+        closeOutShown(store, WO.id),
+        typed,
+        holds(store),
+        now(),
+      ).ok,
+    );
     const pulls: Transport = {
       push: () => Promise.reject(new TransportError("not needed")),
       pull: async () => ({
@@ -760,7 +792,16 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
         started_at: at("08:00"),
         ended_at: at("09:40"),
       });
-      assert.ok(completeWithCloseOut(store, WO, typed, holds(store), now()).ok);
+      assert.ok(
+        completeWithCloseOut(
+          store,
+          WO,
+          closeOutShown(store, WO.id),
+          typed,
+          holds(store),
+          now(),
+        ).ok,
+      );
       mock.timers.setTime(start - 60_000);
       const pulls: Transport = {
         push: () => Promise.reject(new TransportError("push failed: offline")),
@@ -811,7 +852,16 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
       started_at: at("08:00"),
       ended_at: at("09:40"),
     });
-    assert.ok(completeWithCloseOut(store, WO, typed, holds(store), now()).ok);
+    assert.ok(
+      completeWithCloseOut(
+        store,
+        WO,
+        closeOutShown(store, WO.id),
+        typed,
+        holds(store),
+        now(),
+      ).ok,
+    );
     store.close();
     // An earlier build pulled the site but kept no mark of Hum's answers.
     const raw = new DatabaseSync(file);
@@ -858,7 +908,16 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
       started_at: at("08:00"),
       ended_at: at("09:40"),
     });
-    assert.ok(completeWithCloseOut(store, WO, typed, holds(store), now()).ok);
+    assert.ok(
+      completeWithCloseOut(
+        store,
+        WO,
+        closeOutShown(store, WO.id),
+        typed,
+        holds(store),
+        now(),
+      ).ok,
+    );
     const sent: boolean[] = [];
     const online: Transport = {
       async push({ changes }) {
@@ -885,6 +944,7 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
     const result = completeWithCloseOut(
       store,
       WO,
+      closeOutShown(store, WO.id),
       { problem: typed.problem },
       holds(store),
       now(),

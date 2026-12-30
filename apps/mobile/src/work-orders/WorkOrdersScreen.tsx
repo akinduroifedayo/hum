@@ -5,6 +5,7 @@ import {
   assetWorkScope,
   awaitsSubmitAgain,
   type ChecklistFollowUp,
+  type CloseOut,
   type CriticalityAnswers,
   calculatedLabourText,
   creditedWords,
@@ -870,6 +871,8 @@ type Step =
   | {
       kind: "confirmFor";
       who: WaitingFor;
+      /** The close-out as it was read before this opened over it. */
+      reviewed: CloseOut | null;
       draft?: { identity: DraftIdentity; edits: DraftEdits };
     };
 
@@ -1381,9 +1384,10 @@ function WorkOrderPage({
   });
   const openDraftStandIn =
     draftDecision.kind === "standIn" && aiDraft
-      ? (edits: DraftEdits) =>
+      ? (edits: DraftEdits, reviewed: CloseOut | null) =>
           setStep({
             kind: "confirmFor",
+            reviewed,
             who: draftDecision.who,
             draft: {
               identity: {
@@ -2045,7 +2049,9 @@ function WorkOrderPage({
           timeZone={data.timeZone}
           onContinue={() => setStep({ kind: "closeOut" })}
           draftOpen={closing.view.state.draftOpen}
-          onConfirmFor={(who) => setStep({ kind: "confirmFor", who })}
+          onConfirmFor={(who) =>
+            setStep({ kind: "confirmFor", who, reviewed: closing.shown })
+          }
         />
       ) : null}
       {data.closeOut &&
@@ -2060,6 +2066,8 @@ function WorkOrderPage({
           order={order}
           draft={aiDraft}
           values={closing?.shown ?? null}
+          reviewed={closing?.shown ?? null}
+          onChanged={() => onMessage(closeOutCopy.confirmChanged)}
           source={draftSource}
           siteName={data.siteName}
           timeZone={data.timeZone}
@@ -3119,11 +3127,12 @@ function WorkOrderPage({
                 ? closeOutData.confirmDraft(
                     order,
                     step.draft.identity,
+                    step.reviewed,
                     step.draft.edits,
                     input,
                   )
                 : { ok: false as const, problem: "draft_changed" as const }
-              : closeOutData.confirmFor(order.id, input);
+              : closeOutData.confirmFor(order.id, input, step.reviewed);
             if (result.ok) {
               setStep({ kind: "page" });
               onMessage(closeOutCopy.confirmedFor(step.who.name));

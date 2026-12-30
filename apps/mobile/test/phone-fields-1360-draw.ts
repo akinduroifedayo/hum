@@ -241,6 +241,7 @@ const store = (did: unknown[], answers: Answers = {}) => ({
   siteCode: "NW01",
   draft: () => null,
   shown: () => null,
+  unchanged: () => true,
   offlineRecording: () => false,
   recordingOf: () => null,
   ledger: () => [],
@@ -255,7 +256,7 @@ const store = (did: unknown[], answers: Answers = {}) => ({
     did.push({ save: changes });
     return answers.save?.() ?? { ok: true };
   },
-  complete: (_: unknown, changes: unknown) => {
+  complete: (_: unknown, _reviewed: unknown, changes: unknown) => {
     did.push({ complete: changes });
     return answers.complete?.() ?? { ok: true };
   },

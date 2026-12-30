@@ -200,7 +200,11 @@ describe("close-out on the phone, with no signal (#162)", () => {
       checklist: { attached: false },
       checklistGap: null,
     });
-    const confirmed = confirmCloseOut(store, ORDER);
+    const confirmed = confirmCloseOut(
+      store,
+      ORDER,
+      closeOutShown(store, ORDER),
+    );
     assert.equal(confirmed.ok, true);
     const command = store
       .outbox()
@@ -218,7 +222,7 @@ describe("close-out on the phone, with no signal (#162)", () => {
     assert.equal(state(store).ready, true);
     saveCloseOut(store, WO, { note: "Fitting was cracked" });
     assert.equal(state(store).unconfirmed, true);
-    confirmCloseOut(store, ORDER);
+    confirmCloseOut(store, ORDER, closeOutShown(store, ORDER));
     assert.deepEqual(
       moveWithCloseOut(store, WO, complete, holds(store), now()),
       { ok: true, id: ORDER },
@@ -365,20 +369,30 @@ describe("close-out on the phone, with no signal (#162)", () => {
     const store = phone();
     saveCloseOut(store, WO, filled);
     assert.deepEqual(
-      confirmCloseOutFor(store, ORDER, {
-        for: DANA,
-        reason: "other",
-        note: " ",
-      }),
+      confirmCloseOutFor(
+        store,
+        ORDER,
+        {
+          for: DANA,
+          reason: "other",
+          note: " ",
+        },
+        closeOutShown(store, ORDER),
+      ),
       { ok: false, field: "note", problem: "blank" },
     );
-    const done = confirmCloseOutFor(store, ORDER, {
-      for: DANA,
-      reason: "has_left",
-      note: null,
-    });
+    const done = confirmCloseOutFor(
+      store,
+      ORDER,
+      {
+        for: DANA,
+        reason: "has_left",
+        note: null,
+      },
+      closeOutShown(store, ORDER),
+    );
     assert.equal(done.ok, true);
-    assert.deepEqual(confirmCloseOut(phone(), ORDER), {
+    assert.deepEqual(confirmCloseOut(phone(), ORDER, null), {
       ok: false,
       problem: "nothing_to_confirm",
     });
@@ -435,7 +449,7 @@ describe("close-out on the phone, with no signal (#162)", () => {
     assert.equal(state(store).unconfirmed, true);
     const blocked = moveWithCloseOut(store, WO, complete, holds(store), now());
     assert.equal(blocked.ok, false);
-    confirmCloseOut(store, ORDER);
+    confirmCloseOut(store, ORDER, closeOutShown(store, ORDER));
     assert.equal(state(store).ready, true);
     assert.deepEqual(
       moveWithCloseOut(store, WO, complete, holds(store), now()),

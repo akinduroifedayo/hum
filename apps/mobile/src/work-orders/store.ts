@@ -1375,16 +1375,40 @@ const valuesOf = (c: CloseOut): CloseOutValues => ({
   ...(c.component ? { component: c.component } : {}),
 });
 
+/** Hum's close-out changed under the person: nothing was written, and they read it again. */
+type CloseOutChanged = { ok: false; problem: "closeout_changed" };
+
+/**
+ * Whether the close-out still says what this person had on screen
+ * (`reviewed`, null for none). A sync can land between reading it and
+ * confirming it, and a confirm speaks only for what was read (#1725).
+ */
+export function closeOutUnchanged(
+  store: DeviceStore,
+  workOrderId: string,
+  reviewed: CloseOut | null,
+): boolean {
+  const now = closeOutShown(store, workOrderId);
+  return seenMatches(
+    valuesOf(reviewed ?? emptyCloseOut(workOrderId, "")),
+    now && valuesOf(now),
+  );
+}
+
 export type ConfirmResult =
   | { ok: true; change_id: string }
   | { ok: false; problem: "nothing_to_confirm" }
+  | CloseOutChanged
   | { ok: false; field: "note"; problem: ReasonProblem };
 
 function queueConfirm(
   store: DeviceStore,
   workOrderId: string,
   extra: Record<string, Json>,
+  reviewed: CloseOut | null,
 ): ConfirmResult {
+  if (!closeOutUnchanged(store, workOrderId, reviewed))
+    return { ok: false, problem: "closeout_changed" };
   const shown = closeOutShown(store, workOrderId);
   if (!shown) return { ok: false, problem: "nothing_to_confirm" };
   const change_id = commandAgain(store, CLOSE_OUT_TABLE, workOrderId, {
@@ -1395,14 +1419,15 @@ function queueConfirm(
 }
 
 /**
- * Queues the technician's confirm of the close-out as the phone shows it.
- * Hum refuses it if the close-out changed from what they saw.
+ * Queues the technician's confirm of the close-out they `reviewed`. Hum
+ * refuses it if the close-out changed there from what they saw.
  */
 export function confirmCloseOut(
   store: DeviceStore,
   workOrderId: string,
+  reviewed: CloseOut | null,
 ): ConfirmResult {
-  return queueConfirm(store, workOrderId, { kind: "confirm" });
+  return queueConfirm(store, workOrderId, { kind: "confirm" }, reviewed);
 }
 
 /** Queues confirming in place of a technician who can't (Q8). */
@@ -1410,6 +1435,7 @@ export function confirmCloseOutFor(
   store: DeviceStore,
   workOrderId: string,
   input: { for: string; reason: ConfirmReason; note: string | null },
+  reviewed: CloseOut | null,
 ): ConfirmResult {
   const problem = confirmProblem({
     kind: "confirm_for",
@@ -1424,12 +1450,12 @@ export function confirmCloseOutFor(
   });
   if (problem) return { ok: false, field: "note", problem };
   const note = input.note?.trim() ? input.note.trim() : null;
-  return queueConfirm(store, workOrderId, {
-    kind: "confirm_for",
-    for: input.for,
-    reason: input.reason,
-    note,
-  });
+  return queueConfirm(
+    store,
+    workOrderId,
+    { kind: "confirm_for", for: input.for, reason: input.reason, note },
+    reviewed,
+  );
 }
 
 export type DraftIdentity = Pick<CloseOutDraft, "source_digest" | "version">;
@@ -1452,6 +1478,7 @@ export type DraftCommandResult =
  * with the person's edits by field (a value of their own, or null to leave
  * Hum's out), checked against the site's lists now. Hum writes only into
  * fields still empty and refuses it if the close-out or the draft changed.
+ * So does the phone, from the draft `expected` and the close-out `reviewed`.
  */
 export function confirmCloseOutDraft(
   store: DeviceStore,
@@ -1459,9 +1486,13 @@ export function confirmCloseOutDraft(
   edits: DraftEdits,
   standIn?: { for: string; reason: ConfirmReason; note: string | null },
   expected?: DraftIdentity,
+  reviewed?: CloseOut | null,
 ): DraftCommandResult {
   const draft = closeOutDraftShown(store, order.id);
-  if (expected && !sameDraft(draft, expected))
+  if (
+    (expected && !sameDraft(draft, expected)) ||
+    (reviewed !== undefined && !closeOutUnchanged(store, order.id, reviewed))
+  )
     return { ok: false, problem: "draft_changed" };
   if (!draft) return { ok: false, problem: "no_draft" };
   if (draft.state !== "ready" || !draft.proposal)
@@ -1715,6 +1746,7 @@ export type CompleteResult =
   | MoveResult
   | { ok: false; closeout: CloseOutState }
   | { ok: false; problem: "nothing_to_confirm" }
+  | CloseOutChanged
   /** The job's status changed since, so nothing was moved. */
   | { ok: false; moved: true };
 
@@ -1722,16 +1754,20 @@ export type CompleteResult =
  * Complete from the close-out sheet, with or without signal: saves what the
  * person typed, stops while a required field is empty (saved, so nothing
  * typed is lost), confirms it as theirs (the technician typing it confirms
- * it) and queues the move to Complete.
+ * it) and queues the move to Complete. `reviewed` is the close-out they had
+ * on screen, before `changes`: once it says something else, nothing goes.
  */
 export function completeWithCloseOut(
   store: DeviceStore,
   order: { id: string; site_id: string; work_type: string; status: string },
+  reviewed: CloseOut | null,
   changes: CloseOutChanges,
   holds: readonly WorkOrderHold[],
   now: string,
   known?: ComponentsKnown,
 ): CompleteResult | CloseOutResult {
+  if (!closeOutUnchanged(store, order.id, reviewed))
+    return { ok: false, problem: "closeout_changed" };
   if (
     Object.keys(changes).length > 0 ||
     refusedEdits(store, order.id).length > 0
@@ -1748,7 +1784,12 @@ export function completeWithCloseOut(
   // fields still empty, an AI draft on its way fills them (#165) and the
   // confirm waits for it.
   if (state.complete.unconfirmed && state.missing.length === 0) {
-    const confirmed = confirmCloseOut(store, order.id);
+    // Theirs now: what they reviewed, with what they typed on it.
+    const confirmed = confirmCloseOut(
+      store,
+      order.id,
+      closeOutShown(store, order.id),
+    );
     if (!confirmed.ok) return { ok: false, problem: "nothing_to_confirm" };
   }
   return moveWithCloseOut(
@@ -1758,6 +1799,35 @@ export function completeWithCloseOut(
     holds,
     now,
   );
+}
+
+/**
+ * Confirm or Done on a completed job: saves what the person typed and, when
+ * that leaves the close-out unconfirmed with every field there, confirms it
+ * as theirs. `reviewed` as in `completeWithCloseOut`.
+ */
+export function confirmWithCloseOut(
+  store: DeviceStore,
+  order: { id: string; site_id: string; work_type: string },
+  reviewed: CloseOut | null,
+  changes: CloseOutChanges,
+  holds: readonly WorkOrderHold[],
+  now: string,
+  known?: ComponentsKnown,
+):
+  | { ok: true }
+  | { ok: false; closeout: CloseOutState }
+  | Exclude<CloseOutResult | ConfirmResult, { ok: true }> {
+  if (!closeOutUnchanged(store, order.id, reviewed))
+    return { ok: false, problem: "closeout_changed" };
+  if (Object.keys(changes).length > 0) {
+    const saved = saveCloseOut(store, order, changes, known);
+    if (!saved.ok) return saved;
+  }
+  const state = closeOutStateOf(store, order, holds, now);
+  if (state.draftOpen || !state.unconfirmed) return { ok: true };
+  if (state.missing.length > 0) return { ok: false, closeout: state };
+  return confirmCloseOut(store, order.id, closeOutShown(store, order.id));
 }
 
 /**
@@ -1797,10 +1867,20 @@ export function correctCloseOut(
   const saved = saveCloseOut(store, order, { component }, known);
   if (!saved.ok || !again || again === "review") return saved;
   if (again === "confirm") {
-    if (!confirmed || mayComplete(status)) confirmCloseOut(store, order.id);
+    if (!confirmed || mayComplete(status))
+      confirmCloseOut(store, order.id, closeOutShown(store, order.id));
     return saved;
   }
-  const completed = completeWithCloseOut(store, order, {}, holds, now, known);
+  // `refusedWithCloseOut` found nothing in it they haven't seen.
+  const completed = completeWithCloseOut(
+    store,
+    order,
+    closeOutShown(store, order.id),
+    {},
+    holds,
+    now,
+    known,
+  );
   // Work moved on since keeps its refusal; the corrected fields still go.
   return completed.ok ? completed : saved;
 }

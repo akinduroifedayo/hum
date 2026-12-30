@@ -1,0 +1,168 @@
+import { mock } from "node:test";
+import { defaultCloseOutSetting, type Role } from "@hum/session";
+import type { DeviceStore } from "@hum/sync/device";
+import type { NativePlatform } from "@hum/tokens";
+import * as store from "../src/work-orders/store.ts";
+import { jobs, page, closeOut as sheet } from "./form-cases-1363-work.ts";
+import { openForm } from "./form-exits-1363.ts";
+import { heard } from "./phone-requests-1358-draw.ts";
+import { answer, asked } from "./phone-settings-1361-draw.ts";
+import { h } from "./render-bar.ts";
+
+// The shipped work order page and Close out over one phone's own store, as
+// SignedIn hands them to it (#1725). A sync redraws it only when told to, so
+// a test can press what was on screen before.
+
+// The samples stop the clock as they load, and a real Hum answers this phone.
+// The page's own tick stays stopped, or the tests never end.
+mock.timers.reset();
+mock.timers.enable({ apis: ["setInterval"] });
+
+export async function jobOn(
+  phone: { store: DeviceStore },
+  id: string,
+  who: {
+    site: { id: string; code: string; name: string };
+    person: { id: string; name: string };
+    people: { id: string; name: string }[];
+    roles: Role[];
+  },
+  platform: NativePlatform = "ios",
+) {
+  const actor = { ...who.person, role: who.roles[0] ?? null };
+  const work = () => store.workOrdersOf(phone.store, who.site.id, actor, []);
+  type Write<K extends keyof typeof store> = (typeof store)[K] extends (
+    device: DeviceStore,
+    ...rest: infer Rest
+  ) => unknown
+    ? Rest
+    : never;
+  const closeOut = {
+    ...(jobs.closeOut as object),
+    listsKnown: true,
+    setting: defaultCloseOutSetting,
+    lateOf: () => false,
+    ledger: () => [],
+    components: (...a: Write<"componentsKnownOf">) =>
+      store.componentsKnownOf(phone.store, ...a),
+    shown: (order: string) => store.closeOutShown(phone.store, order),
+    unchanged: (...a: Write<"closeOutUnchanged">) =>
+      store.closeOutUnchanged(phone.store, ...a),
+    recordingOf: () => ({
+      speaker: who.person.id,
+      durationMs: 42_000,
+      verifiedAt: null,
+    }),
+    draft: (order: string) => store.closeOutDraftShown(phone.store, order),
+    confirmDraft: (
+      order: Write<"confirmCloseOutDraft">[0],
+      expected: Write<"confirmCloseOutDraft">[3],
+      reviewed: Write<"confirmCloseOutDraft">[4],
+      edits: Write<"confirmCloseOutDraft">[1],
+      standIn: Write<"confirmCloseOutDraft">[2],
+    ) =>
+      store.confirmCloseOutDraft(
+        phone.store,
+        order,
+        edits,
+        standIn,
+        expected,
+        reviewed,
+      ),
+    state: (order: Write<"closeOutStateOf">[0], now: string) =>
+      store.closeOutStateOf(phone.store, order, [], now),
+    save: (...a: Write<"saveCloseOut">) =>
+      store.saveCloseOut(phone.store, ...a),
+    complete: (
+      order: Write<"completeWithCloseOut">[0],
+      reviewed: Write<"completeWithCloseOut">[1],
+      changes: Write<"completeWithCloseOut">[2],
+      now: string,
+      known: Write<"completeWithCloseOut">[5],
+    ) =>
+      store.completeWithCloseOut(
+        phone.store,
+        order,
+        reviewed,
+        changes,
+        [],
+        now,
+        known,
+      ),
+    confirmTyped: (
+      order: Write<"confirmWithCloseOut">[0],
+      reviewed: Write<"confirmWithCloseOut">[1],
+      changes: Write<"confirmWithCloseOut">[2],
+      now: string,
+      known: Write<"confirmWithCloseOut">[5],
+    ) =>
+      store.confirmWithCloseOut(
+        phone.store,
+        order,
+        reviewed,
+        changes,
+        [],
+        now,
+        known,
+      ),
+    confirmFor: (...a: Write<"confirmCloseOutFor">) =>
+      store.confirmCloseOutFor(phone.store, ...a),
+  };
+  const drawn = page(undefined);
+  const { CloseOutBlock: _, closeOutViewFor: __, ...names } = drawn.names;
+  const props = () => ({
+    ...drawn.props(() => {}),
+    order: work().orders.find((order) => order.id === id),
+    data: {
+      ...jobs,
+      orders: work().orders,
+      holds: work().holds,
+      personId: who.person.id,
+      personName: who.person.name,
+      roles: who.roles,
+      timeSheetOf: (order: string, now: string) =>
+        store.timeSheetOf(phone.store, order, [], now),
+      schedule: {
+        ...jobs.schedule,
+        people: who.people.map((p) => ({ ...p, roles: [], active: true })),
+      },
+      closeOut,
+    },
+  });
+  const { screen } = await openForm(
+    {
+      ...drawn,
+      change: async () => {},
+      body: "",
+      props,
+      names: {
+        ...names,
+        ...sheet.names,
+        CompleteBar: (bar: {
+          onComplete: () => void;
+          onButton: () => void;
+        }) => [
+          h("Press", { label: "Slide", onPress: bar.onComplete }),
+          h("Press", { label: "Complete", onPress: bar.onButton }),
+        ],
+      },
+    },
+    { platform },
+  );
+  const says = () => heard(screen.drawn());
+  const find = (words: string) => {
+    const line = says().find((said) => said.startsWith(`[${words}`));
+    if (!line) throw new Error(`no ${words} in ${says().join(" | ")}`);
+    return line.slice(1, line.lastIndexOf("]"));
+  };
+  return {
+    says,
+    /** Presses what is on screen, before the page hears of any sync. */
+    press: (words: string) => screen.tap(find(words)),
+    /** The page draws what the phone holds now. */
+    refresh: () => screen.with(props()),
+    /** Answers the dialog that is open, as it was when it opened. */
+    answer,
+    asked: () => asked.length,
+  };
+}
