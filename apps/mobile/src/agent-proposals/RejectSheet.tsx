@@ -18,18 +18,21 @@ import { REJECT_COUNTER_FROM } from "./model.ts";
  */
 export function RejectSheet({
   agent,
+  initial = "",
   busy,
   onReject,
   onClose,
 }: {
   agent: string;
+  /** The reason typed before, when Hum asked for another look at the card. */
+  initial?: string;
   busy: boolean;
   onReject: (reason: string) => void;
   onClose: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(initial);
   const empty = reason.trim() === "";
   const leaveForm = useLeaveForm(!busy && !empty, null);
   const motion = useSheetMotion();

@@ -198,12 +198,28 @@ export const files = [
   "work-orders/step-blocks.tsx",
   "work-orders/WorkOrdersScreen.tsx",
   "work-orders/HoldSection.tsx",
+  "work-orders/blocks.tsx",
+  "work-orders/StatusChip.tsx",
+  "comments/Thread.tsx",
   "agent-proposals/RejectSheet.tsx",
   "agent-proposals/ProposalsList.tsx",
   "agent-proposals/WorkOrderProposals.tsx",
   "agent-proposals/CreatePreview.tsx",
   "agent-proposals/ProposalBlock.tsx",
+  "agent-proposals/CommentEdit.tsx",
+  "agent-proposals/MoveEdit.tsx",
 ];
+
+/** The lost choices a record's page keeps, on a list a test holds itself. */
+export function withLost<T extends object>(state: T) {
+  const held = Object.assign(state, {
+    lost: [] as unknown[],
+    setLost: (update: (lost: unknown[]) => unknown[]) => {
+      held.lost = update(held.lost);
+    },
+  });
+  return held;
+}
 
 /**
  * A page of proposals that a person can leave, on a phone whose Hum answers
@@ -214,6 +230,8 @@ export function proposalPage(
   name: string,
   api: Record<string, unknown>,
   props: Record<string, unknown>,
+  platform: "ios" | "android" = "ios",
+  width = 390,
 ) {
   const colors = humTheme.light;
   const told: { text: string; action?: { onPress: () => void } }[] = [];
@@ -228,9 +246,9 @@ export function proposalPage(
   };
   const mounted = mount(
     {
-      platform: "ios",
+      platform,
       fontScale: 1,
-      width: 390,
+      width,
       sync: { kind: "synced", ago: "just-now" },
       mayBeEmpty: true,
     },
@@ -239,12 +257,12 @@ export function proposalPage(
     {
       ...stands,
       useShell: () => ({
-        platform: "ios",
+        platform,
         scheme: "light",
         fontScale: 1,
         motion: { pressScale: 0.97 },
         colors,
-        type: phoneType.ios,
+        type: phoneType[platform],
       }),
     },
     files,
@@ -261,7 +279,7 @@ export function proposalPage(
   const page = {
     told,
     calls,
-    show: () => mounted.show(() => given).at(-1) as Drawn,
+    show: () => mounted.show(() => ({ ...given, ...props })).at(-1) as Drawn,
     /** Lets an answer from Hum arrive. */
     settle: () => new Promise((done) => setImmediate(done)),
     press: (label: string) => tap(button(page.show(), label)),

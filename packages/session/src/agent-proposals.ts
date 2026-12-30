@@ -524,6 +524,12 @@ export interface AgentProposalComment {
   tells: string[];
   /** Until when an edit can be confirmed; null for a new comment. */
   confirm_until: string | null;
+  /**
+   * The proposal's version when a decision was last made, taken back or
+   * returned; 0 before any. A reject may send it as `seen_decision`. A server
+   * that doesn't send it refuses that field (#1525).
+   */
+  decision_version?: number;
 }
 
 /**
@@ -586,11 +592,13 @@ export interface AgentProposalView {
   decided: AgentProposalDecided | null;
   /** The Undo deadline, to the person who decided only. */
   undo_until: string | null;
+  /** Server time left including transit, only for the decider. Older servers omit it. */
+  undo_remaining_ms?: number;
   /** The reject reason, once rejected. */
   reject_reason: string | null;
   /** Set when closed: the record was Closed, Cancelled or Retired, or the request decided another way. */
   closed_as: AgentProposalClosedAs | null;
-  /** The record's field versions the reader saw, sent back on confirm. */
+  /** The versions the reader saw, sent back whole on confirm: the record's fields, and `decision` once a comment's confirm or reject was taken back or returned. */
   seen: Record<string, number>;
   /** A work order create's or triage approve's urgency choice; null otherwise. */
   urgency: AgentProposalUrgency | null;
@@ -1330,7 +1338,8 @@ export function withDecided(
   decided: AgentProposalDecided,
   closedAs: AgentProposalClosedAs | null = view.closed_as,
 ): AgentProposalView {
-  return { ...view, state, decided, closed_as: closedAs, undo_until: null };
+  const { undo_remaining_ms: _, ...rest } = view;
+  return { ...rest, state, decided, closed_as: closedAs, undo_until: null };
 }
 
 /** A confirm where any field ended other than as proposed reads Edited. */
@@ -1552,19 +1561,54 @@ export function parseConfirmRequest(
   return out;
 }
 
+/** A reject's body. */
+export interface AgentProposalReject {
+  reason: string;
+  /** Only for a comment or an edit of one: the `decision_version` on the card the person is rejecting. */
+  seen_decision?: number;
+}
+
+/**
+ * Whether a reject was refused because of the card it was sent from: the
+ * proposal was decided and taken back since, or the server no longer takes
+ * `seen_decision`. The person then decides again on the card as it is now;
+ * nothing is sent again for them (#1525).
+ */
+export function rejectNeedsNewLook(
+  error: { error: string },
+  seenDecision: number | undefined,
+): boolean {
+  return (
+    error.error === "proposal_changed" ||
+    (error.error === "bad_request" && seenDecision !== undefined)
+  );
+}
+
 /** Reads a reject's body at the server boundary: a reason is required, up to 500 characters. */
 export function parseRejectRequest(
   body: unknown,
 ):
-  | { reason: string }
+  | AgentProposalReject
   | { error: "bad_request" }
   | { error: "invalid"; field: "reason"; problem: ReasonProblem } {
-  if (!isObject(body) || Object.keys(body).some((k) => k !== "reason"))
+  if (
+    !isObject(body) ||
+    Object.keys(body).some((k) => k !== "reason" && k !== "seen_decision")
+  )
     return { error: "bad_request" };
   if (typeof body.reason !== "string") return { error: "bad_request" };
+  const seen = body.seen_decision;
+  if (
+    seen !== undefined &&
+    (typeof seen !== "number" || !Number.isSafeInteger(seen) || seen < 0)
+  )
+    return { error: "bad_request" };
   const problem = rejectReasonProblem(body.reason);
   if (problem) return { error: "invalid", field: "reason", problem };
-  return { reason: body.reason.trim() };
+  return {
+    reason: body.reason.trim(),
+    ...(seen === undefined ? {} : { seen_decision: seen }),
+  };
 }
 
 function object(value: unknown, path: string): Record<string, unknown> {
@@ -1814,6 +1858,14 @@ export function parseAgentProposalView(
     final: bool(body.final, `${path}.final`),
     decided: nullable(body.decided, (v) => decided(v, `${path}.decided`)),
     undo_until: nullable(body.undo_until, (v) => str(v, `${path}.undo_until`)),
+    ...(body.undo_remaining_ms === undefined
+      ? {}
+      : {
+          undo_remaining_ms: count(
+            body.undo_remaining_ms,
+            `${path}.undo_remaining_ms`,
+          ),
+        }),
     reject_reason: nullable(body.reject_reason, (v) =>
       str(v, `${path}.reject_reason`),
     ),
@@ -1952,6 +2004,14 @@ function proposedComment(value: unknown, path: string): AgentProposalComment {
     confirm_until: nullable(body.confirm_until, (v) =>
       str(v, `${path}.confirm_until`),
     ),
+    ...(body.decision_version === undefined
+      ? {}
+      : {
+          decision_version: count(
+            body.decision_version,
+            `${path}.decision_version`,
+          ),
+        }),
   };
 }
 

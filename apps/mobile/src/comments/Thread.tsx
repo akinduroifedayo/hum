@@ -351,6 +351,37 @@ function CommentRecording({
   );
 }
 
+/** A comment's words, with whom they mention set apart. */
+export function CommentWords({
+  body,
+  mentions,
+}: {
+  body: string;
+  mentions: readonly CommentMention[];
+}) {
+  const { colors, platform } = useShell();
+  const text = phoneType[platform].fact;
+  return (
+    <HumText type="body" text={text} color={colors.textPrimary}>
+      {mentionSegments(body, mentions).map((segment) =>
+        segment.mention ? (
+          <HumText
+            type="body"
+            text={text}
+            key={segment.mention.at}
+            color={colors.textPrimary}
+            style={styles.mention}
+          >
+            {segment.text}
+          </HumText>
+        ) : (
+          segment.text
+        ),
+      )}
+    </HumText>
+  );
+}
+
 export function PhoneCommentRow({
   thread,
   comment,
@@ -362,8 +393,7 @@ export function PhoneCommentRow({
   controls: Controls;
   focused?: boolean;
 }) {
-  const { colors, platform } = useShell();
-  const text = phoneType[platform].fact;
+  const { colors } = useShell();
   const own = comment.author.id === thread.viewer.id && thread.mayWrite;
   const mayEdit =
     own && comment.mayEdit && (!comment.toRequester || thread.mayMessage);
@@ -401,23 +431,7 @@ export function PhoneCommentRow({
       : null;
   const align = "start";
   const words = (
-    <HumText type="body" text={text} color={colors.textPrimary}>
-      {mentionSegments(comment.body ?? "", comment.mentions).map((segment) =>
-        segment.mention ? (
-          <HumText
-            type="body"
-            text={text}
-            key={segment.mention.at}
-            color={colors.textPrimary}
-            style={styles.mention}
-          >
-            {segment.text}
-          </HumText>
-        ) : (
-          segment.text
-        ),
-      )}
-    </HumText>
+    <CommentWords body={comment.body ?? ""} mentions={comment.mentions} />
   );
   const media = comment.photos.length ? (
     <View style={styles.photos}>
@@ -686,6 +700,85 @@ const commentDrafts = sheetDrafts<{
   mentions: CommentMention[];
 }>();
 
+/** Who can be mentioned with what is typed after an `@`. */
+export function MentionPicks({
+  people,
+  body,
+  caret,
+  mentions,
+  heading,
+  onPick,
+}: {
+  people: PhoneThread["people"];
+  body: string;
+  caret: number;
+  mentions: readonly CommentMention[];
+  heading: string;
+  onPick: (next: {
+    body: string;
+    caret: number;
+    mentions: CommentMention[];
+  }) => void;
+}) {
+  const { colors, type } = useShell();
+  const query = commentMentionQuery(body, caret);
+  if (!query || mentions.some((m) => m.at === query.start)) return null;
+  const typed = query.query.toLocaleLowerCase();
+  const picks = people
+    .filter((m) => m.name.toLocaleLowerCase().includes(typed))
+    .slice(0, 5);
+  if (!picks.length) return null;
+  return (
+    <View style={styles.picks}>
+      <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+        {heading}
+      </HumText>
+      <Panel>
+        {picks.map((pick) => (
+          <PanelRow
+            key={pick.id}
+            label={`${pick.name} · ${pick.detail}`}
+            onPress={() => {
+              const word = `@${pick.name} `;
+              const text =
+                body.slice(0, query.start) + word + body.slice(caret);
+              onPick({
+                body: text,
+                caret: query.start + word.length,
+                mentions: [
+                  ...moveCommentMentions(body, text, mentions),
+                  {
+                    kind: pick.kind,
+                    id: pick.id,
+                    label: pick.name,
+                    at: query.start,
+                  },
+                ],
+              });
+            }}
+          >
+            <HumText
+              type="body-large"
+              text={type.fact}
+              color={colors.textPrimary}
+              style={styles.name}
+            >
+              {pick.name}
+            </HumText>
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              color={colors.textSecondary}
+            >
+              {pick.detail}
+            </HumText>
+          </PanelRow>
+        ))}
+      </Panel>
+    </View>
+  );
+}
+
 function ComposerSheet({
   thread,
   active,
@@ -697,7 +790,7 @@ function ComposerSheet({
   close: () => void;
   label: string;
 }) {
-  const { colors, type } = useShell();
+  const { colors } = useShell();
   const edit = active.comment;
   const draftKey = `${thread.ref.table} ${thread.ref.id} ${edit?.id ?? "new"}`;
   const [kept] = useState(() => commentDrafts.get(draftKey));
@@ -726,17 +819,6 @@ function ComposerSheet({
   }, []);
   const purchasePhoto =
     thread.ref.table === "purchase_order" && thread.queuePurchasePhoto;
-  const query = commentMentionQuery(body, caret);
-  const picks =
-    query && !mentions.some((m) => m.at === query.start)
-      ? thread.people
-          .filter((m) =>
-            m.name
-              .toLocaleLowerCase()
-              .includes(query.query.toLocaleLowerCase()),
-          )
-          .slice(0, 5)
-      : [];
   const draft = trimCommentDraft(body, mentions);
   const fields = {
     [`${thread.ref.table}_id`]: thread.ref.id,
@@ -887,59 +969,22 @@ function ComposerSheet({
                 setCaret(event.nativeEvent.selection.end)
               }
             />
-            {query && picks.length ? (
-              <View style={styles.picks}>
-                <HumText
-                  type="body"
-                  text={type.rowMeta}
-                  color={colors.textSecondary}
-                >
-                  {thread.ref.table === "request"
-                    ? t("mobile.comments.canReadRequest")
-                    : t("mobile.comments.canRead", { record: label })}
-                </HumText>
-                <Panel>
-                  {picks.map((pick) => (
-                    <PanelRow
-                      key={pick.id}
-                      label={`${pick.name} · ${pick.detail}`}
-                      onPress={() => {
-                        const word = `@${pick.name} `;
-                        const text =
-                          body.slice(0, query.start) + word + body.slice(caret);
-                        setMentions([
-                          ...moveCommentMentions(body, text, mentions),
-                          {
-                            kind: pick.kind,
-                            id: pick.id,
-                            label: pick.name,
-                            at: query.start,
-                          },
-                        ]);
-                        setCaret(query.start + word.length);
-                        setBody(text);
-                      }}
-                    >
-                      <HumText
-                        type="body-large"
-                        text={type.fact}
-                        color={colors.textPrimary}
-                        style={styles.name}
-                      >
-                        {pick.name}
-                      </HumText>
-                      <HumText
-                        type="body"
-                        text={type.rowMeta}
-                        color={colors.textSecondary}
-                      >
-                        {pick.detail}
-                      </HumText>
-                    </PanelRow>
-                  ))}
-                </Panel>
-              </View>
-            ) : null}
+            <MentionPicks
+              people={thread.people}
+              body={body}
+              caret={caret}
+              mentions={mentions}
+              heading={
+                thread.ref.table === "request"
+                  ? t("mobile.comments.canReadRequest")
+                  : t("mobile.comments.canRead", { record: label })
+              }
+              onPick={(next) => {
+                setMentions(next.mentions);
+                setCaret(next.caret);
+                setBody(next.body);
+              }}
+            />
             {recording ? (
               <View style={styles.photos}>
                 <CommentRecording source={recording} />

@@ -2,6 +2,7 @@ import {
   type AgentProposalSource,
   type AgentProposalView,
   type ProposalTarget,
+  rejectNeedsNewLook,
   siteClock,
   type WorkOrder,
   type WorkOrdersView,
@@ -22,14 +23,15 @@ import {
   type ProposalAct,
   type ProposalPick,
   refusalOf,
+  staleCommentDecision,
   startUndo,
   undoLine,
   withDecided,
 } from "../agent-proposals-model.ts";
 import { writeSignal } from "../api-call.ts";
 import { LoadFailed } from "../shell/States.tsx";
-import type { ToastAction } from "../shell/Toast.tsx";
-import { ProposalBlock } from "./ProposalBlock.tsx";
+import type { NotifyStaleProposal, ToastAction } from "../shell/Toast.tsx";
+import { type DecideAnswer, ProposalBlock } from "./ProposalBlock.tsx";
 import { UndoToast } from "./UndoToast.tsx";
 import { useProposalUndo } from "./useProposalUndo.ts";
 
@@ -57,6 +59,9 @@ export function RecordProposals({
   options,
   orders,
   notify,
+  notifyStale = () => (_saved, text) => {
+    if (text) notify(text);
+  },
   onChanged,
   onCountsChanged,
   onOpenSource,
@@ -74,6 +79,7 @@ export function RecordProposals({
   options: WorkOrdersView | null;
   /** The site's work orders, when the page has them: a merge target's priority. */
   orders?: readonly Pick<WorkOrder, "id" | "priority">[] | undefined;
+  notifyStale?: NotifyStaleProposal | undefined;
   notify: (text: string, done?: boolean, action?: ToastAction) => void;
   /** The record's fields moved: read it again. */
   onChanged: () => void;
@@ -155,12 +161,14 @@ export function RecordProposals({
     },
   });
 
-  const put = (view: AgentProposalView) =>
+  const put = (view: AgentProposalView, expected?: AgentProposalView) =>
     setLoad((was) =>
       was.kind === "loaded"
         ? {
             ...was,
-            proposals: was.proposals.map((p) => (p.id === view.id ? view : p)),
+            proposals: was.proposals.map((p) =>
+              p.id === view.id && (!expected || p === expected) ? view : p,
+            ),
           }
         : was,
     );
@@ -201,27 +209,45 @@ export function RecordProposals({
     view: AgentProposalView,
     decision:
       | { kind: "confirm"; pick: ProposalPick }
-      | { kind: "reject"; reason: string },
-  ): Promise<boolean> => {
-    if (busy || !online) return false;
+      | { kind: "reject"; reason: string; seen: number | undefined },
+  ): Promise<DecideAnswer> => {
+    if (busy || !online) return "unsaved";
     setBusy(true);
     setUnsaved(null);
     const say = (text: string) => setUnsaved({ id: view.id, text });
+    const finish = notifyStale(view.id);
     const result =
       decision.kind === "confirm"
         ? await api.confirm(view.id, confirmBody(view, decision.pick))
-        : await api.reject(view.id, decision.reason);
+        : await api.reject(view.id, decision.reason, decision.seen);
     setBusy(false);
     if (!result.ok) {
-      if (!here.current) {
+      const stale = staleCommentDecision(view, result.error, decision.kind);
+      const visible =
+        here.current && shown.current.some((p) => p.id === view.id);
+      const warning = stale ? lateLine(view, result.error) : undefined;
+      finish(false, visible ? undefined : warning);
+      if (stale) {
+        if (visible && warning) setUnsaved({ id: view.id, text: warning });
+        if (here.current) {
+          put(stale, view);
+          reload();
+          changed.current();
+          onCountsChanged?.();
+        }
+      } else if (!here.current) {
         notify(lateLine(view, result.error));
         onCountsChanged?.();
       } else if (result.error.error === "no_connection") say(offlineLine());
       else refused(view, result.error, decision.kind, say);
-      return false;
+      return decision.kind === "reject" &&
+        rejectNeedsNewLook(result.error, decision.seen)
+        ? "look"
+        : "unsaved";
     }
     put(result.value.proposal);
     onCountsChanged?.();
+    finish(true);
     const made = madeRecord(result.value);
     const text = decisionToast(view, decision, made ?? undefined);
     if (decision.kind === "confirm" && makesRecord(view) && made) {
@@ -238,14 +264,16 @@ export function RecordProposals({
       changed.current();
     } else if (here.current) undoing.start(startUndo(view, text, Date.now()));
     else notify(text, true);
-    return true;
+    return "done";
   };
 
   const undo = async () => {
     const u = undoing.take();
     if (!u || busy) return;
     setBusy(true);
+    const finish = notifyStale(u.id);
     const result = await api.undo(u.id);
+    finish(result.ok);
     setBusy(false);
     if (result.ok) {
       put(result.value.proposal);
@@ -293,8 +321,12 @@ export function RecordProposals({
           problem={unsaved?.id === view.id ? unsaved.text : null}
           options={options}
           orders={orders}
-          onConfirm={(pick) => decide(view, { kind: "confirm", pick })}
-          onReject={(reason) => decide(view, { kind: "reject", reason })}
+          onConfirm={async (pick) =>
+            (await decide(view, { kind: "confirm", pick })) === "done"
+          }
+          onReject={(reason, seen) =>
+            decide(view, { kind: "reject", reason, seen })
+          }
           onOpenSource={onOpenSource}
           canOpen={canOpen}
         />

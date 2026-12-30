@@ -845,7 +845,9 @@ describe("outside agents' proposals (#572)", () => {
     const pending = parseAgentProposalDecision(confirmed.body).proposal;
     assert.deepEqual([pending.state, pending.final], ["confirmed", false]);
     assert.ok(pending.undo_until, "the decider sees the Undo deadline");
+    assert.equal(pending.undo_remaining_ms, 11_000);
     const other = await viewOf("Lena", proposal);
+    assert.ok(!("undo_remaining_ms" in other));
     assert.deepEqual(
       [other.state, other.final, other.decided?.by_name, other.undo_until],
       ["confirmed", false, "Priya Nair", null],
@@ -874,6 +876,7 @@ describe("outside agents' proposals (#572)", () => {
       ["already_decided", "confirmed", "Priya Nair"],
     );
     clock += REVIEW_UNDO_GRACE_MS - 1_000;
+    assert.equal((await viewOf("Priya", proposal)).undo_remaining_ms, 1000);
     const undone = await call(
       as("Priya"),
       "POST",
@@ -889,6 +892,17 @@ describe("outside agents' proposals (#572)", () => {
     assert.deepEqual(await stored(wo), was, "nothing was written");
 
     assert.equal((await confirm("Priya", proposal)).status, 200);
+    // The deadline passes between the due scan and rendering the detail.
+    let scanned = false;
+    const crossing = services(h.appPool, undefined, undefined, () => {
+      if (scanned) return clock + REVIEW_UNDO_GRACE_MS;
+      scanned = true;
+      return clock;
+    }).agentProposals;
+    const due = await crossing.detail(id("Priya"), proposal);
+    assert.ok("proposal" in due);
+    assert.equal(due.proposal.final, false);
+    assert.equal(due.proposal.undo_remaining_ms, 0);
     clock += REVIEW_UNDO_GRACE_MS;
     const late = await call(
       as("Priya"),
@@ -898,6 +912,7 @@ describe("outside agents' proposals (#572)", () => {
     assert.deepEqual(late, { status: 409, body: { error: "undo_too_late" } });
     assert.equal(await proposals.finalizeDue(), 1);
     assert.equal((await stored(wo)).estimated_hours, 1.5);
+    assert.ok(!("undo_remaining_ms" in (await viewOf("Priya", proposal))));
     const kept = (await viewOf("Lena", proposal)).rows[0];
     assert.deepEqual(
       [kept?.now, kept?.changed_since],
@@ -947,6 +962,7 @@ describe("outside agents' proposals (#572)", () => {
       "still inside the held Undo",
     );
     assert.equal((await stored(wo)).estimated_hours, 2);
+    assert.equal((await viewOf("Priya", proposal)).undo_remaining_ms, 11_000);
     const released = await call(
       as("Priya"),
       "POST",
@@ -1491,6 +1507,17 @@ describe("outside agents' proposals (#572)", () => {
     );
     assert.equal(blank.status, 400);
     assert.equal(blank.body.field, "reason");
+    // Only a comment's reject checks this (#1525), so it is refused, not ignored.
+    const unchecked = await call(
+      as("Priya"),
+      "POST",
+      `/api/agent-proposals/${proposal}/reject`,
+      { reason: "Weights were checked on Monday", seen_decision: 0 },
+    );
+    assert.deepEqual(unchecked, {
+      status: 400,
+      body: { error: "bad_request" },
+    });
     const rejected = await call(
       as("Priya"),
       "POST",

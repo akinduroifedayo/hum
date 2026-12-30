@@ -8,6 +8,7 @@ import {
   agentWrites,
   can,
   type LaterWrite,
+  parseAgentProposalDecision,
   parseAgentProposalDetail,
   parseAgentProposalQueue,
   parseAgentWithKey,
@@ -704,7 +705,8 @@ describe("what a person sees, counts and may confirm (#1473)", () => {
         );
 
         // What a client reads is what it is shown, never what its person may do.
-        for (const [id, { place, kind, seen }] of proposals) {
+        for (const [id, waiting] of proposals) {
+          const { place, kind, seen } = waiting;
           const at = `/api/agent-proposals/${id}`;
           const confirm = await p.call(headers, "POST", `${at}/confirm`, {
             seen,
@@ -715,11 +717,15 @@ describe("what a person sees, counts and may confirm (#1473)", () => {
             may ? "confirmed" : person.other[place],
             `${label} confirms ${kind} at ${place}`,
           );
-          if (may)
-            assert.equal(
-              (await p.call(headers, "POST", `${at}/undo`)).status,
-              200,
-            );
+          if (may) {
+            // The next confirm is a new one, so it sends what this Undo gave.
+            const undone = await p.call(headers, "POST", `${at}/undo`);
+            assert.equal(undone.status, 200);
+            waiting.seen = read(
+              undone,
+              parseAgentProposalDecision,
+            ).proposal.seen;
+          }
         }
       }
     });

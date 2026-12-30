@@ -164,7 +164,7 @@ import {
   QuietLine,
   TryAgain,
 } from "../shell/States.tsx";
-import type { ToastAction } from "../shell/Toast.tsx";
+import type { NotifyStaleProposal, ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
 import { similarScopeOf } from "../similar-fixes-model.ts";
 import { statesCopy } from "../states-copy.ts";
@@ -395,6 +395,7 @@ export interface WorkOrdersPageProps {
   documents?: DocumentsApi;
   /** Outside agents' waiting proposals, shown on the record (#572). */
   proposals?: AgentProposalsApi;
+  notifyStaleProposal?: NotifyStaleProposal;
   onProposalCountsChanged?: () => void;
   /** Ask Hum's checked draft, open in the create form until closed or saved (M5). */
   review?: { draft: AskDraft; saved: () => void; onClose: () => void };
@@ -449,6 +450,7 @@ export function WorkOrdersPage({
   onCrews,
   documents,
   proposals,
+  notifyStaleProposal,
   onProposalCountsChanged,
   review,
   onAsk,
@@ -1594,6 +1596,7 @@ export function WorkOrdersPage({
                     orders={orders}
                     notify={notify}
                     onChanged={refresh}
+                    notifyStale={notifyStaleProposal}
                     onCountsChanged={onProposalCountsChanged}
                     onOpenSource={(s) =>
                       s.kind === "asset"
@@ -2506,6 +2509,7 @@ export function WorkOrdersPage({
                         options={view}
                         notify={notify}
                         onChanged={() => loadDetail(order.id)}
+                        notifyStale={notifyStaleProposal}
                         onCountsChanged={onProposalCountsChanged}
                         onOpenSource={(s) =>
                           s.kind === "asset" ? onOpenAsset(s.id) : open(s.id)

@@ -83,7 +83,7 @@ import { onChoice } from "../segments.ts";
 import { focusFirstWrong } from "../shell/field-check.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, QuietLine } from "../shell/States.tsx";
-import type { ToastAction } from "../shell/Toast.tsx";
+import type { NotifyStaleProposal, ToastAction } from "../shell/Toast.tsx";
 import { useFieldCheck } from "../shell/useFieldCheck.ts";
 import { useInlineForm } from "../shell/useInlineForm.ts";
 import { useSender } from "../shell/useSender.ts";
@@ -190,6 +190,7 @@ export function ConflictInboxPage({
     count: number | null;
     siteId: string;
     workOrders?: Pick<WorkOrdersApi, "list">;
+    notifyStale?: NotifyStaleProposal;
     onCountsChanged: () => void;
   };
 }) {
@@ -1006,6 +1007,7 @@ export function ConflictInboxPage({
         segments={segments}
         notify={notify}
         onOpenRecord={onOpenRecord}
+        notifyStale={proposals.notifyStale}
         waiting={proposals.count}
         onCountsChanged={proposals.onCountsChanged}
       />

@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import type { AgentProposalReturnedAs } from "@hum/session";
 
 /**
  * The phone's words for outside agents' proposals (#572, DESIGN *Outside
@@ -16,6 +17,8 @@ export const queueCopy = {
     t("mobile.agent-proposals.copy.queue.newAsset", { place }),
   newLocation: (place: string) =>
     t("mobile.agent-proposals.copy.queue.newLocation", { place }),
+  newRequest: (place: string) =>
+    t("mobile.agent-proposals.copy.queue.newRequest", { place }),
   meta: (agent: string, age: string) =>
     t("mobile.agent-proposals.copy.queue.meta", { agent, age }),
   emptyTitle: t("mobile.agent-proposals.copy.queue.emptyTitle"),
@@ -23,6 +26,38 @@ export const queueCopy = {
   failed: t("mobile.agent-proposals.copy.queue.failed"),
   snackbar: t("mobile.agent-proposals.copy.queue.snackbar"),
   tryAgain: t("mobile.agent-proposals.copy.queue.tryAgain"),
+};
+
+/** What a proposed status move does, by its action. */
+export const moveCopy: Readonly<Record<string, string>> = {
+  plan: t("mobile.agent-proposals.copy.move.plan"),
+  schedule: t("mobile.agent-proposals.copy.move.schedule"),
+  start: t("mobile.agent-proposals.copy.move.start"),
+  hold: t("mobile.agent-proposals.copy.move.hold"),
+  resume: t("mobile.agent-proposals.copy.move.resume"),
+  complete: t("mobile.agent-proposals.copy.move.complete"),
+  close: t("mobile.agent-proposals.copy.move.close"),
+  reopen: t("mobile.agent-proposals.copy.move.reopen"),
+  back: t("mobile.agent-proposals.copy.move.back"),
+  cancel: t("mobile.agent-proposals.copy.move.cancel"),
+};
+
+/** What a status move waits for, beside the buttons. */
+export const waitCopy = {
+  permit: t("mobile.agent-proposals.copy.wait.permit"),
+  approval: t("mobile.agent-proposals.copy.wait.approval"),
+  newApproval: t("mobile.agent-proposals.copy.wait.newApproval"),
+  signoff: t("mobile.agent-proposals.copy.wait.signoff"),
+  closeout: t("mobile.agent-proposals.copy.wait.closeout"),
+  schedule: t("mobile.agent-proposals.copy.wait.schedule"),
+  media: t("mobile.agent-proposals.copy.wait.media"),
+  assignment: t("mobile.agent-proposals.copy.wait.assignment"),
+  checkpoints: t("mobile.agent-proposals.copy.wait.checkpoints"),
+  access: t("mobile.agent-proposals.copy.wait.access"),
+  changed: t("mobile.agent-proposals.copy.wait.changed"),
+  hold: t("mobile.agent-proposals.copy.wait.hold"),
+  reason: t("mobile.agent-proposals.copy.wait.reason"),
+  review: t("mobile.agent-proposals.copy.wait.review"),
 };
 
 export const blockCopy = {
@@ -38,6 +73,41 @@ export const blockCopy = {
     t("mobile.agent-proposals.copy.block.keepNow", { value }),
   keepProposed: (value: string) =>
     t("mobile.agent-proposals.copy.block.keepProposed", { value }),
+  on: t("mobile.agent-proposals.copy.block.on"),
+  meter: t("mobile.agent-proposals.copy.block.meter"),
+  lastReading: t("mobile.agent-proposals.copy.block.lastReading"),
+  newReading: t("mobile.agent-proposals.copy.block.newReading"),
+  noConfirmedReading: t("mobile.meters.noConfirmed"),
+  numberProblem: t("mobile.meters.numberError"),
+  requestWordsProblem: (max: string) =>
+    t("mobile.agent-proposals.copy.block.requestWordsProblem", { max }),
+  ifFlagged: (flag: string, mayDecide: boolean) =>
+    mayDecide
+      ? t("mobile.agent-proposals.copy.block.ifFlagged", { flag })
+      : t("mobile.agent-proposals.copy.block.ifFlaggedReader", { flag }),
+  chooseStatus: t("mobile.agent-proposals.copy.block.chooseStatus"),
+  chooseHold: t("mobile.agent-proposals.copy.block.chooseHold"),
+  spokenMove: (field: string, now: string, proposed: string) =>
+    t("mobile.agent-proposals.copy.block.spokenMove", { field, now, proposed }),
+  canConfirm: t("mobile.agent-proposals.copy.block.canConfirm"),
+  tells: t("mobile.agent-proposals.copy.block.tells"),
+  tellsYou: (names: string) =>
+    t("mobile.agent-proposals.copy.block.tellsYou", { names }),
+  tellsOnce: (names: string) =>
+    t("mobile.agent-proposals.copy.block.tellsOnce", { names }),
+  confirmUntil: (time: string) =>
+    t("mobile.agent-proposals.copy.block.confirmUntil", { time }),
+  editedComment: t("mobile.agent-proposals.copy.block.editedComment"),
+  commentBlank: t("mobile.agent-proposals.copy.block.commentBlank"),
+  commentTooLong: t("mobile.agent-proposals.copy.block.commentTooLong"),
+  noteTooLong: t("mobile.work-orders.HoldSection.PutOnHoldSheet.confirm.2"),
+  noteLabel: t("mobile.work-orders.HoldSection.PutOnHoldSheet.5"),
+  returned: {
+    role_refused: t("mobile.agent-proposals.copy.block.returned.role"),
+    mention_refused: t("mobile.agent-proposals.copy.block.returned.mention"),
+    flag_changed: t("mobile.agent-proposals.copy.block.returned.flag"),
+    not_saved: t("mobile.agent-proposals.copy.block.returned.notSaved"),
+  } satisfies Record<AgentProposalReturnedAs, string>,
   why: t("mobile.agent-proposals.copy.block.why"),
   sources: (count: number, list: string) =>
     t("mobile.agent-proposals.copy.block.sources", { count, list }),
@@ -79,6 +149,47 @@ export const blockCopy = {
 export const decisionCopy = {
   confirmed: (count: number, code: string) =>
     t("mobile.agent-proposals.copy.decision.confirmed", { count, code }),
+  confirmedReading: (meter: string, code: string) =>
+    t("mobile.agent-proposals.copy.decision.confirmedReading", { meter, code }),
+  confirmedComment: (agent: string, code: string) =>
+    t("mobile.agent-proposals.copy.decision.confirmedComment", { agent, code }),
+  confirmedCommentEdit: (agent: string, code: string) =>
+    t("mobile.agent-proposals.copy.decision.confirmedCommentEdit", {
+      agent,
+      code,
+    }),
+  mentionRefused: t("mobile.agent-proposals.copy.decision.mentionRefused"),
+  notSigned: t("mobile.agent-proposals.copy.decision.notSigned"),
+  waitingApproval: t("mobile.agent-proposals.copy.decision.waitingApproval"),
+  approvalRejected: t("mobile.agent-proposals.copy.decision.approvalRejected"),
+  requestSent: t("mobile.agent-proposals.copy.decision.requestSent"),
+  openRequest: t("mobile.agent-proposals.copy.decision.openRequest"),
+  requestPaused: t("mobile.agent-proposals.copy.decision.requestPaused"),
+  requestPlaceGone: t("mobile.agent-proposals.copy.decision.requestPlaceGone"),
+  returned: (reason: AgentProposalReturnedAs, name: string, agent: string) => {
+    switch (reason) {
+      case "role_refused":
+        return t("mobile.agent-proposals.copy.decision.returned.role", {
+          name,
+          agent,
+        });
+      case "flag_changed":
+        return t("mobile.agent-proposals.copy.decision.returned.flag", {
+          name,
+          agent,
+        });
+      case "mention_refused":
+        return t("mobile.agent-proposals.copy.decision.returned.mention", {
+          name,
+          agent,
+        });
+      case "not_saved":
+        return t("mobile.agent-proposals.copy.decision.returned.notSaved", {
+          name,
+          agent,
+        });
+    }
+  },
   rejected: (agent: string) =>
     t("mobile.agent-proposals.copy.decision.rejected", { agent }),
   created: (code: string, agent: string) =>
@@ -89,6 +200,7 @@ export const decisionCopy = {
   newWorkOrder: t("mobile.agent-proposals.copy.decision.newWorkOrder"),
   newAsset: t("mobile.agent-proposals.copy.decision.newAsset"),
   newLocation: t("mobile.agent-proposals.copy.decision.newLocation"),
+  newRequest: t("mobile.agent-proposals.copy.decision.newRequest"),
   /** Said once the proposal has left the screen, so each names it. */
   lateNotSaved: (name: string, agent: string) =>
     t("mobile.agent-proposals.copy.decision.lateNotSaved", { name, agent }),
