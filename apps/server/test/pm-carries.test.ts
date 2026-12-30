@@ -275,7 +275,11 @@ before(async () => {
     "Planner",
     "Supervisor",
     "Admin",
+    "Manager",
+    "Storekeeper",
+    "Team lead",
     "Technician",
+    "Viewer",
     "Requester",
   ] as const) {
     const id = await h.person(`Sample Carry ${role}`);
@@ -902,6 +906,346 @@ it("lists a PM's work instructions as its next work order issues them", async ()
     ["Seal change"],
     "an unapproved safety procedure isn't issued",
   );
+});
+
+it("names no file waiting for approval to someone who can't see it, in any part of a PM's documents", async () => {
+  clock = date(6);
+  const { pm } = await make("Waiting files");
+  const add = async (
+    url: string,
+    name: string,
+    wrap: (file: unknown) => unknown,
+  ) => {
+    const file = fileOf(name);
+    const made = await api("Planner", "POST", url, wrap(file.meta), 201);
+    await upload(made.version_id, file);
+    return {
+      document: made.document_id as string,
+      id: made.version_id as string,
+      digest: file.meta.digest,
+    };
+  };
+  const procedure = (title: string, name: string, safety = true) =>
+    add("/api/documents", name, (file) => ({
+      owner: { kind: "pm", id: pm.id },
+      kind: "instruction",
+      title,
+      safety,
+      file,
+    }));
+  const replace = (document: string, name: string) =>
+    add(`/api/documents/${document}/versions`, name, (file) => file);
+  const approve = (version: { id: string; digest: string }) =>
+    api("Supervisor", "POST", `/api/document-versions/${version.id}/approve`, {
+      digest: version.digest,
+    });
+
+  const first = await procedure("Guard check", "first.pdf");
+  const approved = await procedure("Isolate the drive", "approved-v1.pdf");
+  await approve(approved);
+  const waiting = await replace(approved.document, "waiting-v2.pdf");
+  const guide = await procedure("Seal change", "guide-v1.pdf", false);
+  const newer = await replace(guide.document, "guide-v2.pdf");
+
+  const url = `/api/pms/${pm.id}/documents`;
+  const newest = (body: Answer) =>
+    body.documents.map((d: Answer) => [
+      d.title,
+      d.newest.id,
+      d.newest.number,
+      d.newest.file_name,
+    ]);
+  const drive = ["Isolate the drive", approved.id, 1, "approved-v1.pdf"];
+  const seal = ["Seal change", newer.id, 2, "guide-v2.pdf"];
+
+  const manager = await api("Planner", "GET", url);
+  // A Storekeeper edits other documents, but a PM's need the right to build PMs.
+  for (const role of [
+    "Technician",
+    "Team lead",
+    "Storekeeper",
+    "Viewer",
+  ] as const) {
+    const body = await api(role, "GET", url);
+    assert.deepEqual(newest(body), [drive, seal], role);
+    const said = JSON.stringify(body);
+    for (const hidden of [
+      first.id,
+      first.digest,
+      "first.pdf",
+      waiting.id,
+      waiting.digest,
+      "waiting-v2.pdf",
+    ])
+      assert.ok(!said.includes(hidden), `${role} is told ${hidden}`);
+    // The same summary, field for field, as someone who manages them gets.
+    assert.deepEqual(
+      body.documents.map((d: Answer) => [
+        Object.keys(d).sort(),
+        Object.keys(d.newest).sort(),
+      ]),
+      manager.documents
+        .slice(1)
+        .map((d: Answer) => [
+          Object.keys(d).sort(),
+          Object.keys(d.newest).sort(),
+        ]),
+    );
+    assert.deepEqual(
+      body.instructions.map((r: Answer) => r.open.id),
+      [approved.id, newer.id],
+    );
+    const content = (id: string) =>
+      call(role, "GET", `/api/document-versions/${id}/content`);
+    assert.equal((await content(approved.id)).body.bytes, PART + 10);
+    assert.equal((await content(first.id)).status, 404);
+    assert.equal((await content(waiting.id)).status, 404);
+  }
+
+  for (const role of ["Planner", "Supervisor", "Manager", "Admin"] as const)
+    assert.deepEqual(
+      newest(await api(role, "GET", url)),
+      [
+        ["Guard check", first.id, 1, "first.pdf"],
+        ["Isolate the drive", waiting.id, 2, "waiting-v2.pdf"],
+        seal,
+      ],
+      role,
+    );
+
+  // Approval publishes it to everyone.
+  await approve(waiting);
+  assert.deepEqual(newest(await api("Technician", "GET", url)), [
+    ["Isolate the drive", waiting.id, 2, "waiting-v2.pdf"],
+    seal,
+  ]);
+});
+
+it("opens a PM's waiting safety file only to someone who builds PMs at its site, on every read", async () => {
+  clock = date(6);
+  const { pm } = await make("Waiting file access");
+  type Added = { document: string; id: string; bytes: Buffer };
+  const send = async (url: string, name: string, extra?: object) => {
+    const file = fileOf(name);
+    const made = await api(
+      "Planner",
+      "POST",
+      url,
+      extra ? { ...extra, file: file.meta } : file.meta,
+      201,
+    );
+    await upload(made.version_id, file);
+    return {
+      document: made.document_id,
+      id: made.version_id,
+      bytes: Buffer.concat(file.chunks),
+      digest: file.meta.digest,
+    } as Added & { digest: string };
+  };
+  const instruction = (owner: object, title: string, safety: boolean) =>
+    send("/api/documents", `${title}-v1.pdf`, {
+      owner,
+      kind: "instruction",
+      title,
+      safety,
+    });
+  const replace = (of: Added, name: string) =>
+    send(`/api/documents/${of.document}/versions`, name);
+  const approve = (of: Added & { digest: string }) =>
+    api("Supervisor", "POST", `/api/document-versions/${of.id}/approve`, {
+      digest: of.digest,
+    });
+
+  const owner = { kind: "pm", id: pm.id };
+  const first = await instruction(owner, "Guard check", true);
+  const approved = await instruction(owner, "Isolate the drive", true);
+  await approve(approved);
+  const waiting = await replace(approved, "waiting-v2.pdf");
+  const guide = await instruction(owner, "Seal change", false);
+  const newer = await replace(guide, "guide-v2.pdf");
+  const part = await withActor(h.appPool, h.admin, async (tx) => {
+    const site_row = await tx.client.query<{ organisation_id: string }>(
+      "SELECT organisation_id FROM site WHERE id = $1",
+      [site],
+    );
+    return createRecord(tx, "part", {
+      organisation_id: site_row.rows[0]?.organisation_id ?? "",
+      site_id: site,
+      name: "Sample seal",
+      stock_unit: "each",
+    });
+  });
+  const drawing = await send("/api/documents", "drawing-v1.pdf", {
+    owner: { kind: "part", id: part.id },
+    title: "Seal drawing",
+  });
+  const redrawn = await replace(drawing, "drawing-v2.pdf");
+
+  const elsewhere = (await h.createSite("Sample Annex", [])).id;
+  const someone = async (
+    name: string,
+    roles: Record<string, Role[]>,
+    company?: Role,
+  ) => {
+    const id = await h.person(`Sample Access ${name}`, company);
+    await withActor(h.appPool, h.admin, async (tx) => {
+      for (const [site_id, held] of Object.entries(roles))
+        await createRecord(tx, "site_member", {
+          site_id,
+          person_id: id,
+          roles: held,
+        });
+    });
+    return (await h.signIn(id)).token;
+  };
+  const own = (role: Role) => people.get(role)?.token ?? "";
+  const get = (token: string, url: string) =>
+    h.app.request(url, { headers: h.bearer(token) });
+  const opens = async (token: string, of: Added, who: string) => {
+    const res = await get(token, `/api/document-versions/${of.id}/content`);
+    if (res.status !== 200) return res.status;
+    assert.ok(of.bytes.equals(Buffer.from(await res.arrayBuffer())), who);
+    return 200;
+  };
+  const versions = async (token: string, of: Added) =>
+    (
+      (await (
+        await get(token, `/api/documents/${of.document}`)
+      ).json()) as Answer
+    ).versions.map((v: Answer) => v.id);
+  const listed = async (token: string) => {
+    const body = (await (
+      await get(token, `/api/pms/${pm.id}/documents`)
+    ).json()) as Answer;
+    return [
+      body.documents.map((d: Answer) => d.newest.id),
+      body.instructions.map((r: Answer) => r.open.id),
+    ];
+  };
+
+  const readers: [string, string][] = [
+    ["Storekeeper", own("Storekeeper")],
+    ["Technician", own("Technician")],
+    ["Team lead", own("Team lead")],
+    ["Viewer", own("Viewer")],
+    [
+      "Storekeeper and Technician",
+      await someone("Two field roles", {
+        [site]: ["Storekeeper", "Technician"],
+      }),
+    ],
+    [
+      "Storekeeper here, Planner at another site",
+      await someone("Two sites", {
+        [site]: ["Storekeeper"],
+        [elsewhere]: ["Planner"],
+      }),
+    ],
+    [
+      "Storekeeper of the company",
+      await someone("Company stores", {}, "Storekeeper"),
+    ],
+  ];
+  const builders: [string, string][] = [
+    ["Planner", own("Planner")],
+    ["Supervisor", own("Supervisor")],
+    ["Manager", own("Manager")],
+    ["Admin", own("Admin")],
+    [
+      "Storekeeper and Planner",
+      await someone("Stores and plans", { [site]: ["Storekeeper", "Planner"] }),
+    ],
+    [
+      "Storekeeper here, Manager of the company",
+      await someone("Company manager", { [site]: ["Storekeeper"] }, "Manager"),
+    ],
+  ];
+
+  for (const [who, token] of [...readers, ...builders]) {
+    // What everyone at the site may open, whoever may see a waiting file.
+    for (const file of [approved, guide, newer, drawing, redrawn])
+      assert.equal(await opens(token, file, who), 200, who);
+    assert.deepEqual(await versions(token, guide), [newer.id, guide.id], who);
+    assert.deepEqual(
+      await versions(token, drawing),
+      [redrawn.id, drawing.id],
+      who,
+    );
+  }
+  for (const [who, token] of readers) {
+    assert.deepEqual(
+      await listed(token),
+      [
+        [approved.id, newer.id],
+        [approved.id, newer.id],
+      ],
+      who,
+    );
+    assert.deepEqual(await versions(token, first), [], who);
+    assert.deepEqual(await versions(token, approved), [approved.id], who);
+    assert.equal(await opens(token, first, who), 404, `${who}: first`);
+    assert.equal(await opens(token, waiting, who), 404, `${who}: waiting`);
+    const part_of_it = await h.app.request(
+      `/api/document-versions/${waiting.id}/content?download`,
+      { headers: { ...h.bearer(token), range: "bytes=0-9" } },
+    );
+    assert.equal(part_of_it.status, 404, `${who}: a range of it`);
+  }
+  for (const [who, token] of builders) {
+    assert.deepEqual(
+      (await listed(token))[0],
+      [first.id, waiting.id, newer.id],
+      who,
+    );
+    assert.deepEqual(
+      await versions(token, approved),
+      [waiting.id, approved.id],
+      who,
+    );
+    assert.equal(await opens(token, first, who), 200, who);
+    assert.equal(await opens(token, waiting, who), 200, who);
+  }
+
+  // No role at the PM's site: nothing, approved or not.
+  const outsider = await someone("Annex planner", {
+    [elsewhere]: ["Planner", "Storekeeper", "Admin"],
+  });
+  for (const file of [first, approved, waiting, guide, newer, drawing])
+    assert.equal(await opens(outsider, file, "outsider"), 404);
+  for (const url of [
+    `/api/pms/${pm.id}/documents`,
+    `/api/documents/${approved.document}`,
+  ])
+    assert.equal((await get(outsider, url)).status, 404);
+
+  // A work order's own procedure isn't the PM's: a Storekeeper edits it.
+  await sweep(6);
+  const order = await h.pool.query<{ id: string }>(
+    "SELECT id FROM work_order WHERE pm_id = $1",
+    [pm.id],
+  );
+  const added = await instruction(
+    { kind: "work_order", id: order.rows[0]?.id },
+    "Added on the job",
+    true,
+  );
+  assert.equal(await opens(own("Storekeeper"), added, "Storekeeper"), 200);
+  assert.equal(await opens(own("Technician"), added, "Technician"), 404);
+
+  // Approval replaces the file for readers, and a third version waits in its
+  // turn; builders keep every one.
+  await approve(waiting);
+  const third = await replace(approved, "waiting-v3.pdf");
+  for (const [who, token] of readers) {
+    assert.equal(await opens(token, waiting, who), 200, who);
+    assert.equal(await opens(token, approved, who), 404, who);
+    assert.equal(await opens(token, third, who), 404, who);
+    assert.deepEqual((await listed(token))[0], [waiting.id, newer.id], who);
+    assert.deepEqual(await versions(token, approved), [waiting.id], who);
+  }
+  for (const [who, token] of builders)
+    for (const file of [approved, waiting, third])
+      assert.equal(await opens(token, file, who), 200, who);
 });
 
 it("leaves an archived instruction out of a PM's list and the work order it updates, and keeps it in history", async () => {

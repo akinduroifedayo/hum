@@ -14,8 +14,16 @@ import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
 import { importChoiceName, importCopy as words } from "../import-copy.ts";
 import { answerOf, coveredRecords, type Matching } from "../import-model.ts";
+import type { ValueAsk } from "../import-proposals-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { ChoiceQuestion } from "./ImportParts.tsx";
+import { AiReason } from "./ProposalNotes.tsx";
+import {
+  Answers,
+  type AskPlace,
+  askHeader,
+  pressed,
+} from "./ProposalQuestion.tsx";
 
 const keepOriginalValue = Symbol("keepOriginalValue");
 const format = new Intl.DateTimeFormat("en-GB", {
@@ -69,9 +77,21 @@ export function ValueQuestion({
   matching,
   column,
   online,
+  proposal,
   onClose,
   onConfirm,
-}: Question) {
+}: {
+  table: ImportTable;
+  matching: Matching;
+  column: number;
+  online: boolean;
+  /** What the AI says these values mean, until the person answers. */
+  proposal?:
+    | (Omit<AskPlace, "onClose"> & { ask: ValueAsk; onReject: () => void })
+    | undefined;
+  onClose: () => void;
+  onConfirm: (rule: ColumnRule) => void;
+}) {
   const title = useRef<HTMLHeadingElement>(null);
   const id = useId();
   useEffect(() => title.current?.focus(), []);
@@ -100,9 +120,14 @@ export function ValueQuestion({
               from,
               from === to && !offered ? keepOriginalValue : to,
             ])
-          : offered?.map(({ value }) => [value, value]),
+          : [
+              ...(offered ?? []).map(({ value }) => [value, value] as const),
+              ...(proposal?.ask.to ?? []),
+            ],
       ),
   );
+  const [editing, setEditing] = useState(false);
+  const looking = !!proposal && !editing;
   const [examples] = useState(
     () =>
       columnExamples(
@@ -129,47 +154,71 @@ export function ValueQuestion({
     value: string,
     to: string | null | typeof keepOriginalValue,
   ) => setTargets(new Map(targets).set(value, to));
+  const confirm = () => {
+    if (!ready || !online) return;
+    onConfirm(
+      dates
+        ? { column, order }
+        : {
+            column,
+            matches: Array.from(targets, ([from, to]) => ({
+              from,
+              to: to === keepOriginalValue ? from : (to?.trim() ?? null),
+            })),
+          },
+    );
+  };
+  const heading = `${words.columnName(table.headers, column)} · ${t(
+    dates ? "web.import.dates" : "web.import.values",
+  )}`;
   return (
     <form
-      className="import-question"
+      className={`import-question${proposal ? " import-ai" : ""}`}
       aria-labelledby={id}
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          onClose();
-        }
+        const key = pressed(event);
+        if (key === "escape") onClose();
+        else if (!proposal) return;
+        else if (key === "c") confirm();
+        else if (key === "e") setEditing(true);
+        else if (key === "r") proposal.onReject();
+        else return;
+        event.preventDefault();
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && online)
-          onConfirm(
-            dates
-              ? { column, order }
-              : {
-                  column,
-                  matches: Array.from(targets, ([from, to]) => ({
-                    from,
-                    to: to === keepOriginalValue ? from : (to?.trim() ?? null),
-                  })),
-                },
-          );
+        confirm();
       }}
     >
-      <header>
-        <h2 id={id} ref={title} tabIndex={-1}>
-          {words.columnName(table.headers, column)} ·{" "}
-          {t(dates ? "web.import.dates" : "web.import.values")}
-        </h2>
-        <button
-          type="button"
-          className="site-form-close"
-          aria-label={t("web.import.close")}
-          onClick={onClose}
-        >
-          <Icon id="close" size={16} />
-        </button>
-      </header>
+      {proposal ? (
+        askHeader({
+          id,
+          title,
+          group: "needs_a_look",
+          position: proposal.position,
+          onMove: proposal.onMove,
+          onClose,
+          children: heading,
+        })
+      ) : (
+        <header>
+          <h2 id={id} ref={title} tabIndex={-1}>
+            {heading}
+          </h2>
+          <button
+            type="button"
+            className="site-form-close"
+            aria-label={t("web.import.close")}
+            onClick={onClose}
+          >
+            <Icon id="close" size={16} />
+          </button>
+        </header>
+      )}
       <div className="import-question-body">
+        {proposal?.ask.reasons.map((reason) => (
+          <AiReason key={reason}>{reason}</AiReason>
+        ))}
         <table
           className={`import-table import-values import-answers${dates ? " is-dates" : ""}`}
         >
@@ -177,7 +226,9 @@ export function ValueQuestion({
             <tr>
               <th>{t("web.import.inFile")}</th>
               <th>{t("web.import.records")}</th>
-              <th>{t("web.import.target")}</th>
+              <th>
+                {t(proposal ? "web.import.ai.proposed" : "web.import.target")}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -236,6 +287,15 @@ export function ValueQuestion({
                         display(iso)
                       ) : (
                         t("web.import.noMatch")
+                      )
+                    ) : looking && proposal.ask.to.has(value) ? (
+                      isChoiceField(field) ? (
+                        importChoiceName(
+                          field,
+                          proposal.ask.to.get(value) ?? "",
+                        )
+                      ) : (
+                        proposal.ask.to.get(value)
                       )
                     ) : (
                       <>
@@ -297,15 +357,32 @@ export function ValueQuestion({
           </tbody>
         </table>
       </div>
-      <footer>
-        <button
-          type="submit"
-          className="hum-btn hum-btn--primary"
-          disabled={!ready || !online}
-        >
-          {words.confirmValues(matching.kind, count)}
-        </button>
-      </footer>
+      {proposal ? (
+        <Answers
+          confirm={words.confirmValues(matching.kind, count)}
+          ready={ready && online}
+          onEdit={
+            looking
+              ? () => {
+                  // Edit goes away once pressed, so the focus moves off it first.
+                  title.current?.focus({ preventScroll: true });
+                  setEditing(true);
+                }
+              : undefined
+          }
+          onReject={proposal.onReject}
+        />
+      ) : (
+        <footer>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            disabled={!ready || !online}
+          >
+            {words.confirmValues(matching.kind, count)}
+          </button>
+        </footer>
+      )}
     </form>
   );
 }
