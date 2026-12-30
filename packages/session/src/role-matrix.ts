@@ -59,6 +59,7 @@ export const roleMatrixGroups = perLanguage(
           "connectAgents",
           "importRecords",
           "setUpWebhooks",
+          "setUpMachineFeeds",
           "setUpApprovalRules",
           "buildAutomationRules",
         ],

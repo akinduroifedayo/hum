@@ -1781,6 +1781,8 @@ export const server = {
     "A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces.",
   "server.key-errors.requestIdReused":
     "This request ID was already used for a different request. Send a new ID.",
+  "server.key-errors.feedOff":
+    "This machine feed isn’t turned on. An Admin at the site turns it on in Settings, Machine feeds. Until then, send to its test address.",
   "server.key-errors.grantEnded":
     "The direct-write grant this request used has ended, so Hum won’t repeat its answer.",
   "server.key-errors.pageLimitInvalid":

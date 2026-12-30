@@ -2067,7 +2067,36 @@ export const session = {
     "Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only",
   "session.roles.permissions.importRecords.specLabel":
     "Import records and undo an import batch",
+  "session.machine-feeds.reason.qualityMissing":
+    "It didn’t say if the reading was good.",
+  "session.machine-feeds.reason.qualityUncertain": "Quality uncertain.",
+  "session.machine-feeds.reason.qualityBad": "Quality bad.",
+  "session.machine-feeds.reason.unitMissing": "It didn’t say the unit.",
+  "session.machine-feeds.reason.unitUncertain":
+    "Hum doesn’t know the unit {unit}.",
+  "session.machine-feeds.reason.unknownSignal": "No signal with this name.",
+  "session.machine-feeds.reason.assetUnavailable":
+    "The machine is retired or removed.",
+  "session.machine-feeds.reason.timeInvalid":
+    "The time is missing, or isn’t a full date and time with its offset.",
+  "session.machine-feeds.reason.timeAhead":
+    "The time is more than 5 minutes ahead.",
+  "session.machine-feeds.reason.valueInvalid":
+    "The value doesn’t fit what the signal means.",
+  "session.machine-feeds.reason.valueNotSetUp": "The value isn’t set up.",
+  "session.machine-feeds.reason.unitWrong":
+    "Set up in {setUp}, sent in {sent}.",
+  "session.machine-feeds.reason.unitNotExpected":
+    "Set up with no unit, sent in {sent}.",
+  "session.machine-feeds.reason.eventInvalid":
+    "Not saved. An event needs an event_id and a signal, and only the fields the API reference lists.",
+  "session.machine-feeds.reason.eventIdReused":
+    "Not saved. This event_id was already sent with other values.",
+  "session.machine-feeds.reason.signalNotApproved":
+    "Not saved. This signal changed, and an Admin hasn’t turned the change on yet.",
   "session.roles.permissions.setUpWebhooks.specLabel": "Set up webhooks",
+  "session.roles.permissions.setUpMachineFeeds.specLabel":
+    "Set up machine feeds: test one, turn it on or off, approve a changed signal, see what arrived",
   "session.roles.permissions.setUpApprovalRules.specLabel":
     "Set up approval rules and reassign a waiting approval",
   "session.roles.permissions.decideWorkOrderApproval.specLabel":

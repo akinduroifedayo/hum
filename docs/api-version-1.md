@@ -197,6 +197,7 @@ On a status proposal, `move.blocked` gives the current reason Confirm is unavail
 | `request_id_required` | Every write needs your own request ID: send X-Hum-Request-Id, or call_id in an MCP tool call. |
 | `request_id_invalid` | A request ID is 1 to 128 letters, digits or punctuation marks, with no spaces. |
 | `request_id_reused` | This request ID was already used for a different request. Send a new ID. |
+| `feed_off` | This machine feed isn’t turned on. An Admin at the site turns it on in Settings, Machine feeds. Until then, send to its test address. |
 | `grant_ended` | The direct-write grant this request used has ended, so Hum won’t repeat its answer. |
 | `page_limit_invalid` | limit is a whole number from 1 to 500. |
 | `cursor_invalid` | This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters. |

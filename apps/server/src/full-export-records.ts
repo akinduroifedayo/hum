@@ -65,6 +65,11 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "import_proposal_set",
     "label_print",
     "labour_rate",
+    "machine_event",
+    "machine_event_repeat",
+    "machine_feed",
+    "machine_mapping",
+    "machine_signal",
     "mail_delivery",
     "notification",
     "notification_item",
@@ -303,6 +308,9 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
   webhook_secret: {
     why: "a restored webhook needs a new signing secret",
     secrets: ["secret_ciphertext"],
+  },
+  machine_test: {
+    why: "machine events sent as tests, which never reach a machine's records and are deleted after 7 days",
   },
   auth_session: {
     why: "sign-in sessions; the audit trail keeps when each began and ended, and whose it was",

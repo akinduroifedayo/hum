@@ -38,6 +38,7 @@ import {
   editArchive,
   exported,
   limits,
+  MACHINE_TABLES,
   readArchive,
   replace,
   server,
@@ -1360,6 +1361,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   assert.deepEqual([...older.missingTables].sort(), [
     "import_proposal_decision",
     "import_proposal_set",
+    ...[...MACHINE_TABLES].sort(),
   ]);
 
   await withActor(source.app, admin, async ({ client }) => {

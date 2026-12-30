@@ -1,0 +1,1086 @@
+import { t } from "@hum/i18n/web";
+import type {
+  MachineFeedView,
+  MachineSender,
+  MachineSignalView,
+  Site,
+} from "@hum/session";
+import {
+  type ComponentProps,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { MenuItem } from "@/menu.tsx";
+import { Select } from "@/select.tsx";
+import { automaticFetch } from "../api-call.ts";
+import { RowMore } from "../asset-types/RowMore.tsx";
+import { Modal, Primary, Row, Secondary } from "../asset-types/TypeDialogs.tsx";
+import { createAssetsApi } from "../assets-api.ts";
+import { SheetNote } from "../auth/Field.tsx";
+import { pageHeading } from "../focus-return.ts";
+import { useMinute } from "../home/useHome.ts";
+import { createLocationsApi } from "../locations-api.ts";
+import {
+  createMachineFeedsApi,
+  type MachineFailure,
+} from "../machine-feeds-api.ts";
+import {
+  createMachineFeedsDesk,
+  type MachineFeedsDesk,
+} from "../machine-feeds-desk.ts";
+import {
+  factsText,
+  failureText,
+  feedAddress,
+  keysText,
+  mappingLine,
+  meaningText,
+  minuteTime,
+  readingValue,
+  seenSignals,
+  senderProblemText,
+  stateLine,
+  stateWord,
+  turnOnWords,
+  waitingSignals,
+} from "../machine-feeds-model.ts";
+import { CopyButton, copyText } from "../people/CopyLink.tsx";
+import { ProgramName } from "../people/ProgramBadge.tsx";
+import { Icon } from "../shell/Icon.tsx";
+import { EmptyView, LoadFailed, SkeletonLines } from "../shell/States.tsx";
+import { copy } from "../shell-model.ts";
+import { SettingsTray } from "../sites/SitesPage.tsx";
+import { sitesCopy } from "../sites-copy.ts";
+import { statesCopy } from "../states-copy.ts";
+import { EventsPanel } from "./EventsPanel.tsx";
+import { type Machine, SignalSheet } from "./SignalSheet.tsx";
+import { TestDialog } from "./TestDialog.tsx";
+
+/** What is open over the page. A feed or a signal is held by id, so it always shows as last read. */
+type Over =
+  | { kind: "add" | "rename" | "test" | "turn-on" | "turn-off" | "remove" }
+  | { kind: "signal"; signal: string | null }
+  | { kind: "remove-signal"; signal: string };
+
+/** Settings › Machine feeds (#1735). The Shell mounts one for each site, and only for its Admins. */
+export function MachineFeedsPage({
+  site,
+  online,
+  compact,
+  tray,
+  notify,
+  onDirty,
+  onMachine,
+  onRefused,
+}: {
+  site: Pick<Site, "id" | "name" | "time_zone">;
+  online: boolean;
+  compact: boolean;
+  tray: Omit<
+    ComponentProps<typeof SettingsTray>,
+    "current" | "notify" | "onClose"
+  >;
+  notify: (message: string) => void;
+  onDirty: (dirty: boolean) => void;
+  onMachine: (assetId: string) => void;
+  /** The session or the role has ended. */
+  onRefused: () => void;
+}) {
+  const id = useId();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const refused = useRef(onRefused);
+  refused.current = onRefused;
+  const [{ api, quiet, desk }] = useState(() => {
+    const api = createMachineFeedsApi(site.id);
+    return {
+      api,
+      quiet: createMachineFeedsApi(site.id, automaticFetch),
+      desk: createMachineFeedsDesk({ api, onRefused: () => refused.current() }),
+    };
+  });
+  const { load, feeds, busy } = useSyncExternalStore(desk.subscribe, desk.get);
+  const now = useMinute();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [over, setOver] = useState<Over | null>(null);
+  const [land, setLand] = useState<string | null>(null);
+  const feed = feeds.find((one) => one.id === openId) ?? null;
+  const timeZone = site.time_zone;
+
+  useEffect(() => {
+    desk.start();
+    return desk.stop;
+  }, [desk]);
+  useEffect(() => {
+    if (online && desk.get().load === "failed") void desk.load();
+  }, [online, desk]);
+  // After a dialog has closed and given focus back, or a feed opened or closed.
+  useEffect(() => {
+    if (land === null) return;
+    (document.getElementById(`${id}-${land}`) ?? pageHeading())?.focus();
+    setLand(null);
+  }, [land, id]);
+
+  const closeDrawer = () => {
+    setDrawerOpen(false);
+    trigger.current?.focus();
+  };
+  const show = (feedId: string | null) => {
+    const was = openId;
+    setOpenId(feedId);
+    setLand(feedId ? "title" : (was ?? "title"));
+  };
+  const saved = (message: string, to?: string) => {
+    setOver(null);
+    notify(message);
+    if (to) setLand(to);
+  };
+  const close = () => setOver(null);
+
+  const page = t("web.machineFeeds.title");
+  const title = feed?.name ?? page;
+  const locked = !online || busy;
+  const add = (
+    <button
+      type="button"
+      className="hum-btn hum-btn--primary"
+      disabled={locked}
+      onClick={() => setOver({ kind: "add" })}
+    >
+      <Icon id="plus" size={16} />
+      {t("web.machineFeeds.add")}
+    </button>
+  );
+
+  return (
+    <>
+      {compact ? (
+        <div
+          className={`tray-scrim${drawerOpen ? " is-open" : ""}`}
+          aria-hidden="true"
+          onClick={closeDrawer}
+        />
+      ) : null}
+      {!compact || drawerOpen ? (
+        <aside
+          id={`${id}-drawer`}
+          className={`shell-tray settings-tray${compact ? " is-drawer is-open" : ""}`}
+          aria-label={sitesCopy.settings}
+          onKeyDown={(event) => {
+            if (compact && event.key === "Escape") closeDrawer();
+          }}
+        >
+          <SettingsTray
+            {...tray}
+            notify={notify}
+            current="machine-feeds"
+            onClose={compact ? closeDrawer : undefined}
+          />
+        </aside>
+      ) : null}
+
+      <main className="shell-sheet sites-sheet" aria-label={title}>
+        <header className="sheet-head">
+          {compact ? (
+            <button
+              ref={trigger}
+              type="button"
+              className="hum-btn hum-btn--secondary sites-tray-button"
+              aria-label={sitesCopy.openSettingsTray}
+              aria-expanded={drawerOpen}
+              aria-controls={drawerOpen ? `${id}-drawer` : undefined}
+              onClick={() => setDrawerOpen(true)}
+            >
+              <Icon id="sidebar" size={16} />
+            </button>
+          ) : null}
+          <nav aria-label={copy.breadcrumb}>
+            <ol className="sheet-crumbs is-chevron">
+              <li>{site.name}</li>
+              {feed ? (
+                <>
+                  <li>
+                    <button
+                      type="button"
+                      className="at-link"
+                      onClick={() => show(null)}
+                    >
+                      {page}
+                    </button>
+                  </li>
+                  <li aria-current="page">{feed.name}</li>
+                </>
+              ) : (
+                <li aria-current="page">{page}</li>
+              )}
+            </ol>
+          </nav>
+        </header>
+
+        <div className="sites-body">
+          {feed ? null : (
+            <div className="sites-title">
+              <h1
+                id={`${id}-title`}
+                tabIndex={-1}
+                className="hum-type-title-page"
+              >
+                {page}
+              </h1>
+              <p className="hum-type-body">
+                {t("web.machineFeeds.lede", { site: site.name })}
+              </p>
+            </div>
+          )}
+
+          <div className="settings-page mf-page">
+            {!online && load === "ready" ? (
+              <SheetNote
+                tone="neutral"
+                icon="wifi-off"
+                title={t("web.machineFeeds.offline")}
+                body={t("web.machineFeeds.offlineHelp")}
+              />
+            ) : null}
+            {load === "refused" ? (
+              <SheetNote
+                tone="neutral"
+                icon="lock"
+                body={t("web.machineFeeds.onlyAdmin", { site: site.name })}
+              />
+            ) : load === "failed" ? (
+              <section className="form-panel">
+                <LoadFailed
+                  title={t("web.machineFeeds.loadFailed")}
+                  body={
+                    online
+                      ? statesCopy.serverBody
+                      : t("web.machineFeeds.loadOffline")
+                  }
+                  offline={!online}
+                  onRetry={() => void desk.load()}
+                />
+              </section>
+            ) : load === "loading" ? (
+              <section className="form-panel">
+                <SkeletonLines rows={6} label={t("web.machineFeeds.loading")} />
+              </section>
+            ) : feed ? (
+              <>
+                <FeedHead
+                  id={id}
+                  feed={feed}
+                  siteId={site.id}
+                  timeZone={timeZone}
+                  locked={locked}
+                  onOver={setOver}
+                />
+                <SignalsPanel
+                  id={id}
+                  feed={feed}
+                  timeZone={timeZone}
+                  locked={locked}
+                  onOver={setOver}
+                />
+                <EventsPanel
+                  key={feed.id}
+                  feedId={feed.id}
+                  timeZone={timeZone}
+                  now={now}
+                  api={api}
+                  quiet={quiet}
+                  online={online}
+                  onFailure={desk.heard}
+                  onMachine={onMachine}
+                />
+              </>
+            ) : (
+              <section className="form-panel" aria-label={page}>
+                {feeds.length === 0 ? (
+                  <EmptyView
+                    className="webhooks-none"
+                    art={{ icon: "source-sensor" }}
+                    title={t("web.machineFeeds.none")}
+                    body={t("web.machineFeeds.noneHelp")}
+                    actions={add}
+                  />
+                ) : (
+                  <>
+                    <div className="form-panel-head webhooks-head">
+                      <div className="webhook-actions">{add}</div>
+                    </div>
+                    <ul className="webhooks-list">
+                      {feeds.map((one) => (
+                        <li key={one.id} className="webhook-row">
+                          <FeedRow
+                            id={`${id}-${one.id}`}
+                            feed={one}
+                            onOpen={() => show(one.id)}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </section>
+            )}
+          </div>
+        </div>
+      </main>
+
+      {over?.kind === "add" ? (
+        <FeedDialog
+          desk={desk}
+          loadSenders={api.senders}
+          busy={busy}
+          online={online}
+          onDirty={onDirty}
+          onClose={close}
+          onSaved={(name, feedId) => {
+            saved(t("web.machineFeeds.said.saved", { name }));
+            show(feedId);
+          }}
+        />
+      ) : null}
+      {over && feed ? (
+        <FeedOver
+          over={over}
+          feed={feed}
+          site={site}
+          desk={desk}
+          api={api}
+          quiet={quiet}
+          busy={busy}
+          online={online}
+          onDirty={onDirty}
+          onClose={close}
+          onSaved={saved}
+          onRemoved={(name) => {
+            saved(t("web.machineFeeds.said.removed", { name }));
+            show(null);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The dialogs and the sheet that need an open feed. */
+function FeedOver({
+  over,
+  feed,
+  site,
+  desk,
+  api,
+  quiet,
+  busy,
+  online,
+  onDirty,
+  onClose,
+  onSaved,
+  onRemoved,
+}: {
+  over: Over;
+  feed: MachineFeedView;
+  site: Pick<Site, "id" | "name" | "time_zone">;
+  desk: MachineFeedsDesk;
+  api: ReturnType<typeof createMachineFeedsApi>;
+  quiet: ReturnType<typeof createMachineFeedsApi>;
+  busy: boolean;
+  online: boolean;
+  onDirty: (dirty: boolean) => void;
+  onClose: () => void;
+  onSaved: (message: string, land?: string) => void;
+  onRemoved: (name: string) => void;
+}) {
+  const machines = useMachines(site.id, over.kind === "signal");
+  const { name } = feed;
+  const ask = { desk, busy, online, onClose };
+  switch (over.kind) {
+    case "add":
+      return null;
+    case "rename":
+      return (
+        <FeedDialog
+          feed={feed}
+          desk={desk}
+          loadSenders={api.senders}
+          busy={busy}
+          online={online}
+          onDirty={onDirty}
+          onClose={onClose}
+          onSaved={(to) =>
+            onSaved(t("web.machineFeeds.said.saved", { name: to }))
+          }
+        />
+      );
+    case "test":
+      return (
+        <TestDialog
+          feed={feed}
+          siteId={site.id}
+          timeZone={site.time_zone}
+          api={api}
+          quiet={quiet}
+          online={online}
+          onFailure={desk.heard}
+          onClose={onClose}
+        />
+      );
+    case "signal": {
+      const signal = feed.signals.find(({ id }) => id === over.signal) ?? null;
+      if (over.signal && !signal) return null;
+      return (
+        <SignalSheet
+          // Someone else's change shows, rather than being saved over.
+          key={`${over.signal}:${signal?.mapping}`}
+          feed={feed}
+          signal={signal}
+          machines={machines}
+          desk={desk}
+          busy={busy}
+          online={online}
+          onDirty={onDirty}
+          onSaved={(saved) =>
+            onSaved(t("web.machineFeeds.said.saved", { name: saved }))
+          }
+          onClose={onClose}
+        />
+      );
+    }
+    case "turn-on": {
+      const words = turnOnWords(feed, site.name);
+      return (
+        <Ask
+          {...ask}
+          title={words.title}
+          intro={words.body}
+          keep={words.keep}
+          go={t("web.machineFeeds.on.go")}
+          body={
+            <>
+              {words.lines.length > 0 ? (
+                <ul className="webhook-callers">
+                  {words.lines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              ) : null}
+              <p>{t("web.machineFeeds.on.cannot")}</p>
+              <p className="mf-quiet">{t("web.machineFeeds.on.recorded")}</p>
+            </>
+          }
+          send={() =>
+            desk.change((api) => api.turnOn(feed.id, seenSignals(feed)))
+          }
+          onDone={() =>
+            onSaved(t("web.machineFeeds.said.on", { name }), "main")
+          }
+        />
+      );
+    }
+    case "turn-off":
+      return (
+        <Ask
+          {...ask}
+          title={t("web.machineFeeds.off.title", { name, site: site.name })}
+          intro={t("web.machineFeeds.off.body")}
+          keep={t("web.machineFeeds.off.keep")}
+          go={t("web.machineFeeds.off.go")}
+          body={<p className="mf-quiet">{t("web.machineFeeds.on.recorded")}</p>}
+          send={() => desk.change((api) => api.turnOff(feed.id))}
+          onDone={() =>
+            onSaved(t("web.machineFeeds.said.off", { name }), "main")
+          }
+        />
+      );
+    case "remove":
+      return (
+        <Ask
+          {...ask}
+          destructive
+          title={t("web.machineFeeds.remove.title", { name })}
+          intro={t("web.machineFeeds.remove.body")}
+          keep={t("web.machineFeeds.remove.keep")}
+          go={t("web.machineFeeds.remove.go")}
+          send={() => desk.remove(feed)}
+          onDone={() => onRemoved(name)}
+        />
+      );
+    case "remove-signal": {
+      const signal = feed.signals.find(({ id }) => id === over.signal);
+      if (!signal) return null;
+      return (
+        <Ask
+          {...ask}
+          destructive
+          title={t("web.machineFeeds.remove.title", { name: signal.name })}
+          intro={t("web.machineFeeds.remove.signalBody")}
+          keep={t("web.machineFeeds.remove.keep")}
+          go={t("web.machineFeeds.remove.go")}
+          send={() =>
+            desk.change((api) =>
+              api.removeSignal(feed.id, signal.id, signal.mapping),
+            )
+          }
+          onDone={() =>
+            onSaved(
+              t("web.machineFeeds.said.removed", { name: signal.name }),
+              "signals",
+            )
+          }
+        />
+      );
+    }
+  }
+}
+
+/** The site's machines with where each is, read when a form needs them. */
+function useMachines(siteId: string, wanted: boolean) {
+  const [machines, setMachines] = useState<
+    readonly Machine[] | "failed" | null
+  >(null);
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    void Promise.all([
+      createAssetsApi().list(siteId),
+      createLocationsApi().list(siteId),
+    ]).then(([assets, locations]) => {
+      if (!live) return;
+      if (!assets.ok) return setMachines("failed");
+      const places = new Map(
+        locations.ok
+          ? locations.value.locations.map(({ id, name }) => [id, name])
+          : [],
+      );
+      setMachines(
+        assets.value.assets.map(({ id, code, name, location_id }) => {
+          const detail = places.get(location_id);
+          return { id, code, name, ...(detail ? { detail } : {}) };
+        }),
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [siteId, wanted]);
+  return machines;
+}
+
+function Amber({ text }: { text: string }) {
+  return (
+    <p className="webhook-amber">
+      <Icon id="warning" size={14} />
+      <span>{text}</span>
+    </p>
+  );
+}
+function Warnings({ feed }: { feed: MachineFeedView }) {
+  const problem = senderProblemText(feed);
+  const waiting = waitingSignals(feed).length;
+  return (
+    <>
+      {problem ? <Amber text={problem} /> : null}
+      {waiting > 0 ? (
+        <Amber text={t("web.machineFeeds.changed", { count: waiting })} />
+      ) : null}
+    </>
+  );
+}
+
+function FeedRow({
+  id,
+  feed,
+  onOpen,
+}: {
+  id: string;
+  feed: MachineFeedView;
+  onOpen: () => void;
+}) {
+  return (
+    <div className="webhook-text">
+      <p className="webhook-name">
+        <button
+          id={id}
+          type="button"
+          className="mf-open"
+          aria-label={t("web.machineFeeds.open", { name: feed.name })}
+          onClick={onOpen}
+        >
+          {feed.name}
+        </button>
+        <span>{stateWord(feed.state)}</span>
+      </p>
+      <p className="webhook-quiet">{factsText(feed)}</p>
+      <Warnings feed={feed} />
+    </div>
+  );
+}
+
+function FeedHead({
+  id,
+  feed,
+  siteId,
+  timeZone,
+  locked,
+  onOver,
+}: {
+  id: string;
+  feed: MachineFeedView;
+  siteId: string;
+  timeZone: string;
+  locked: boolean;
+  onOver: (over: Over) => void;
+}) {
+  const { name, state, sender, signals } = feed;
+  const on = state === "on";
+  const waiting = waitingSignals(feed).length > 0;
+  const keys = keysText(sender.keys);
+  const address = feedAddress(window.location.origin, siteId, feed.id, false);
+  return (
+    <section className="form-panel mf-feed" aria-labelledby={`${id}-title`}>
+      <div className="mf-feed-top">
+        <div className="mf-feed-text">
+          <h1 id={`${id}-title`} tabIndex={-1} className="hum-type-title-page">
+            {name}
+          </h1>
+          <p className="mf-quiet">{stateLine(feed, timeZone)}</p>
+          <p className="mf-sender">
+            <span className="mf-quiet">{t("web.machineFeeds.sendsAs")}</span>
+            <ProgramName kind="integration" name={sender.name} />
+            {keys ? <span className="webhook-mono mf-key">{keys}</span> : null}
+          </p>
+          <Warnings feed={feed} />
+        </div>
+        <div className="webhook-actions">
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={() => onOver({ kind: "test" })}
+          >
+            {t("web.machineFeeds.testEvent")}
+          </button>
+          {on && !waiting ? (
+            <button
+              id={`${id}-main`}
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={locked}
+              onClick={() => onOver({ kind: "turn-off" })}
+            >
+              {t("web.machineFeeds.turnOff")}
+            </button>
+          ) : (
+            <button
+              id={`${id}-main`}
+              type="button"
+              className="hum-btn hum-btn--primary"
+              disabled={locked || signals.length === 0}
+              aria-describedby={
+                signals.length === 0 ? `${id}-needs` : undefined
+              }
+              onClick={() => onOver({ kind: "turn-on" })}
+            >
+              {on
+                ? t("web.machineFeeds.turnOnChanges")
+                : t("web.machineFeeds.turnOn")}
+            </button>
+          )}
+          <RowMore label={t("web.machineFeeds.more", { name })}>
+            {on && waiting ? (
+              <MenuItem
+                isDisabled={locked}
+                onAction={() => onOver({ kind: "turn-off" })}
+              >
+                {t("web.machineFeeds.turnOff")}
+              </MenuItem>
+            ) : null}
+            <MenuItem
+              isDisabled={locked}
+              onAction={() => onOver({ kind: "rename" })}
+            >
+              {t("web.machineFeeds.rename")}
+            </MenuItem>
+            <MenuItem
+              isDisabled={locked}
+              onAction={() => onOver({ kind: "remove" })}
+            >
+              {t("web.machineFeeds.remove")}
+            </MenuItem>
+          </RowMore>
+        </div>
+      </div>
+      {signals.length === 0 ? (
+        <p id={`${id}-needs`} className="mf-quiet">
+          {t("web.machineFeeds.needsSignal")}
+        </p>
+      ) : null}
+      <div className="mf-address">
+        <span className="mf-quiet">{t("web.machineFeeds.address")}</span>
+        <code>{address}</code>
+        <CopyButton
+          text
+          label={t("web.machineFeeds.copyAddress")}
+          onCopy={() => copyText(Promise.resolve(address))}
+        />
+      </div>
+    </section>
+  );
+}
+
+function SignalsPanel({
+  id,
+  feed,
+  timeZone,
+  locked,
+  onOver,
+}: {
+  id: string;
+  feed: MachineFeedView;
+  timeZone: string;
+  locked: boolean;
+  onOver: (over: Over) => void;
+}) {
+  const { signals } = feed;
+  return (
+    <section
+      className="form-panel mf-signals"
+      aria-labelledby={`${id}-signals`}
+    >
+      <div className="form-panel-head mf-head">
+        <h2 id={`${id}-signals`} tabIndex={-1}>
+          {t("web.machineFeeds.signals")}{" "}
+          <span className="at-count">{signals.length}</span>
+        </h2>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={locked}
+          onClick={() => onOver({ kind: "signal", signal: null })}
+        >
+          <Icon id="plus" size={14} />
+          {t("web.machineFeeds.signal.add")}
+        </button>
+      </div>
+      {signals.length === 0 ? (
+        <p className="mf-quiet">{t("web.machineFeeds.signals.none")}</p>
+      ) : (
+        <table className="loc-table mf-table mf-signal-table">
+          <thead>
+            <tr>
+              <th scope="col">{t("web.machineFeeds.signal.name")}</th>
+              <th scope="col">{t("web.machineFeeds.signal.machine")}</th>
+              <th scope="col">{t("web.machineFeeds.signal.meaningColumn")}</th>
+              <th scope="col">{t("web.machineFeeds.signal.unit")}</th>
+              <th scope="col">{t("web.machineFeeds.signal.lastGood")}</th>
+              <th scope="col">
+                <span className="sr-only">{t("web.meters.actions")}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {signals.map((signal) => (
+              <tr key={signal.id}>
+                <td className="mf-lead">
+                  <button
+                    type="button"
+                    className="mf-open webhook-mono"
+                    onClick={() =>
+                      onOver({ kind: "signal", signal: signal.id })
+                    }
+                  >
+                    {signal.name}
+                  </button>
+                  <SignalState feed={feed} signal={signal} />
+                </td>
+                <td data-label={t("web.machineFeeds.signal.machine")}>
+                  {signal.asset_name} {signal.asset_code}
+                </td>
+                <td data-label={t("web.machineFeeds.signal.meaningColumn")}>
+                  {meaningText(signal.meaning)}
+                  <small className="mf-quiet">{mappingLine(signal)}</small>
+                </td>
+                <td data-label={t("web.machineFeeds.signal.unit")}>
+                  {signal.unit ?? t("web.machineFeeds.signal.noUnit")}
+                </td>
+                <td data-label={t("web.machineFeeds.signal.lastGood")}>
+                  {signal.last_good ? (
+                    <>
+                      {readingValue(signal.last_good.reading)}
+                      <small className="mf-quiet">
+                        {minuteTime(signal.last_good.observed_at, timeZone)}
+                      </small>
+                    </>
+                  ) : (
+                    t("web.machineFeeds.signal.noneYet")
+                  )}
+                </td>
+                <td className="mf-more">
+                  <RowMore
+                    label={t("web.machineFeeds.more", { name: signal.name })}
+                  >
+                    <MenuItem
+                      isDisabled={locked}
+                      onAction={() =>
+                        onOver({ kind: "remove-signal", signal: signal.id })
+                      }
+                    >
+                      {t("web.machineFeeds.remove")}
+                    </MenuItem>
+                  </RowMore>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function SignalState({
+  feed,
+  signal,
+}: {
+  feed: MachineFeedView;
+  signal: MachineSignalView;
+}) {
+  if (feed.state !== "on" || signal.approved) return null;
+  return (
+    <small className="mf-amber">
+      {signal.mapping === 1
+        ? t("web.machineFeeds.signal.new")
+        : t("web.machineFeeds.signal.changed")}
+    </small>
+  );
+}
+
+/** One question, and what came of it when Hum said no. */
+function Ask({
+  title,
+  intro,
+  body = null,
+  keep,
+  go,
+  destructive = false,
+  desk,
+  busy,
+  online,
+  send,
+  onDone,
+  onClose,
+}: {
+  title: string;
+  intro: string;
+  body?: ComponentProps<typeof Modal>["body"];
+  keep: string;
+  go: string;
+  destructive?: boolean;
+  desk: MachineFeedsDesk;
+  busy: boolean;
+  online: boolean;
+  send: () => Promise<MachineFailure | null>;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  const [note, setNote] = useState<string | null>(null);
+  async function confirm() {
+    setNote(null);
+    const failure = await send();
+    // Leaving meanwhile drops the page's feeds, and the answer with them.
+    if (desk.get().load === "loading") return;
+    if (failure) setNote(failureText(failure));
+    else onDone();
+  }
+  return (
+    <Modal
+      width={480}
+      className="at-confirm-sheet mf-ask"
+      title={title}
+      intro={intro}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void confirm()}
+      body={body}
+      bodyDescribes
+      note={note ?? (online ? null : t("web.machineFeeds.offline"))}
+      actions={
+        <>
+          <Secondary busy={busy} label={keep} onClick={onClose} />
+          <Primary
+            busy={busy}
+            online={online}
+            destructive={destructive}
+            label={go}
+            busyLabel={go}
+          />
+        </>
+      }
+    />
+  );
+}
+
+/** Adding a feed, or giving one another name. Who sends is chosen once. */
+function FeedDialog({
+  feed,
+  desk,
+  loadSenders,
+  busy,
+  online,
+  onDirty,
+  onSaved,
+  onClose,
+}: {
+  feed?: MachineFeedView;
+  desk: MachineFeedsDesk;
+  loadSenders: ReturnType<typeof createMachineFeedsApi>["senders"];
+  busy: boolean;
+  online: boolean;
+  onDirty: (dirty: boolean) => void;
+  onSaved: (name: string, id: string) => void;
+  onClose: () => void;
+}) {
+  const [newId] = useState(() => crypto.randomUUID());
+  const [name, setName] = useState(feed?.name ?? "");
+  const [sender, setSender] = useState("");
+  const [senders, setSenders] = useState<readonly MachineSender[] | null>(null);
+  const [problems, setProblems] = useState<{ name?: string; sender?: string }>(
+    {},
+  );
+  const [note, setNote] = useState<string | null>(null);
+  const dirty = name !== (feed?.name ?? "") || sender !== "";
+  useEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [dirty, onDirty]);
+  const adding = feed === undefined;
+  const readSenders = useCallback(async () => {
+    setNote(null);
+    const answer = await loadSenders();
+    if (answer.ok) setSenders(answer.value);
+    else {
+      setNote(failureText(answer.error));
+      desk.heard(answer.error);
+    }
+  }, [loadSenders, desk]);
+  useEffect(() => {
+    if (adding && online) void readSenders();
+  }, [adding, online, readSenders]);
+
+  async function save() {
+    const wrong = {
+      ...(name.trim() ? {} : { name: t("web.machineFeeds.problem.blank") }),
+      ...(!adding || sender
+        ? {}
+        : { sender: t("web.machineFeeds.problem.choose") }),
+    };
+    setProblems(wrong);
+    if (Object.keys(wrong).length > 0) return;
+    setNote(null);
+    const failure = await desk.change((api) =>
+      feed
+        ? api.rename(feed.id, { version: feed.version, name: name.trim() })
+        : api.create({ id: newId, name: name.trim(), sender_id: sender }),
+    );
+    if (!failure) return onSaved(name.trim(), feed?.id ?? newId);
+    const text = failureText(failure);
+    if (
+      failure.error === "name_taken" ||
+      (failure.error === "invalid" && failure.field === "name")
+    )
+      setProblems({ name: text });
+    else if (failure.error === "sender_unavailable")
+      setProblems({ sender: text });
+    else setNote(text);
+  }
+  const none = adding && senders?.length === 0;
+  return (
+    <Modal
+      width={480}
+      title={
+        feed
+          ? t("web.machineFeeds.rename.title", { name: feed.name })
+          : t("web.machineFeeds.add")
+      }
+      intro=""
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void save()}
+      note={note ?? (online ? null : t("web.machineFeeds.offline"))}
+      body={
+        <div className="webhook-form">
+          <Row label={t("web.machineFeeds.field.name")} error={problems.name}>
+            {(control) => (
+              <input
+                {...control}
+                className="hum-input"
+                autoComplete="off"
+                value={name}
+                readOnly={busy}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setProblems((was) => ({ ...was, name: undefined }));
+                }}
+              />
+            )}
+          </Row>
+          {adding ? (
+            <Row
+              label={t("web.machineFeeds.field.sender")}
+              error={problems.sender}
+              help={
+                none
+                  ? t("web.machineFeeds.senderNone")
+                  : t("web.machineFeeds.senderHelp")
+              }
+            >
+              {(control) => (
+                <Select
+                  {...control}
+                  className="hum-input"
+                  value={sender}
+                  disabled={busy || !senders?.length}
+                  onChange={(e) => {
+                    setSender(e.target.value);
+                    setProblems((was) => ({ ...was, sender: undefined }));
+                  }}
+                >
+                  {sender ? null : (
+                    <option value="">{t("web.machineFeeds.choose")}</option>
+                  )}
+                  {(senders ?? []).map((one) => (
+                    <option key={one.id} value={one.id}>
+                      {one.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Row>
+          ) : null}
+        </div>
+      }
+      actions={
+        <>
+          <Secondary
+            busy={busy}
+            label={t("web.machineFeeds.cancel")}
+            onClick={onClose}
+          />
+          <Primary
+            busy={busy}
+            online={online}
+            disabled={none}
+            label={t("web.machineFeeds.save")}
+            busyLabel={t("web.machineFeeds.save")}
+          />
+        </>
+      }
+    />
+  );
+}

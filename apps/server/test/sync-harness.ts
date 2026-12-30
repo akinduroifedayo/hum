@@ -60,6 +60,8 @@ import { createImportsService } from "../src/imports.ts";
 import { createLabelsService } from "../src/labels.ts";
 import { createLabourService } from "../src/labour.ts";
 import { createLocationsService } from "../src/locations.ts";
+import { createMachineFeeds } from "../src/machine-feeds.ts";
+import { createMachineIngest } from "../src/machine-ingest.ts";
 import { createMediaService } from "../src/media.ts";
 import { createMetersService } from "../src/meters.ts";
 import { createNameplateService } from "../src/nameplate.ts";
@@ -271,6 +273,8 @@ export function services(
     people: createPeopleService({ pool, auth }),
     agents: createAgentsService({ pool }),
     agentProposals: createAgentProposalsService({ pool, now }),
+    machineFeeds: createMachineFeeds({ pool }),
+    machineIngest: createMachineIngest({ pool }),
     labels: createLabelsService({ pool, fonts: nodeLabelFonts }),
     flags: createFlagsService({ pool }),
     workOrders: createWorkOrdersService({

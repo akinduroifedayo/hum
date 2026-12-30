@@ -17,6 +17,7 @@ export const LEAVE_GUARDED_PAGES = [
   "labour",
   "mail-service",
   "webhooks",
+  "machine-feeds",
   "import",
   "pms",
   "reports",
@@ -69,6 +70,8 @@ export function leaveIntro(page: LeaveGuardedPage, site: string): string {
       return t("web.leave-guard.intro.mail-service", { site });
     case "webhooks":
       return t("web.webhooks.leave", { site });
+    case "machine-feeds":
+      return t("web.machineFeeds.leave", { site });
     case "import":
       return t("web.import.leave", { site });
     case "pms":

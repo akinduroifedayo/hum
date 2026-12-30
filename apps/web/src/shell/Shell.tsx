@@ -190,6 +190,9 @@ import { useAssets } from "../locations/useAssets.ts";
 import { useLocations } from "../locations/useLocations.ts";
 import type { LocationsApi } from "../locations-api.ts";
 import { locationsCopy } from "../locations-copy.ts";
+import { MachineFeedsPage } from "../machine-feeds/MachineFeedsPage.tsx";
+import { MachineFeedsTrayContext } from "../machine-feeds/MachineFeedsTray.tsx";
+import { maySetUpMachineFeeds } from "../machine-feeds-model.ts";
 import { MailServicePage } from "../mail-service/MailServicePage.tsx";
 import { MailServiceTrayContext } from "../mail-service/MailServiceTray.tsx";
 import {
@@ -1104,6 +1107,18 @@ export function Shell({
     }
     webhooksSiteWas.current = site.id;
   }, [lostWebhooks, notify, page, session, site.id, site.name, setPage]);
+  // Settings › Machine feeds (#1735) too.
+  const mayMachineFeeds = maySetUpMachineFeeds(session);
+  const lostMachineFeeds = page === "machine-feeds" && !mayMachineFeeds;
+  const machineFeedsSiteWas = useRef(site.id);
+  useEffect(() => {
+    if (lostMachineFeeds) {
+      if (machineFeedsSiteWas.current === site.id)
+        notify(t("web.machineFeeds.onlyAdmin", { site: site.name }));
+      setPage(managesSites(session) ? "sites" : "assets");
+    }
+    machineFeedsSiteWas.current = site.id;
+  }, [lostMachineFeeds, notify, session, site.id, site.name, setPage]);
   const [webhookLog, setWebhookLog] = useState<{
     siteId: string;
     filters: WebhookLogFilters;
@@ -1374,6 +1389,7 @@ export function Shell({
                       (page === "import" && !mayImport) ||
                       ((page === "webhooks" || page === "webhook-log") &&
                         !mayWebhooks) ||
+                      (page === "machine-feeds" && !mayMachineFeeds) ||
                       (page === "full-export" && !mayFullExport) ||
                       (page === "priority" && !mayPriority) ||
                       (page === "hold-reasons" && !mayPriority) ||
@@ -1412,6 +1428,7 @@ export function Shell({
       settings === "request-links" ||
       settings === "import" ||
       settings === "webhooks" ||
+      settings === "machine-feeds" ||
       settings === "crews");
   useEffect(() => {
     if (!readsMailTray) return;
@@ -3613,6 +3630,13 @@ export function Shell({
       mayWebhooks ? { onOpen: () => guard(() => setPage("webhooks")) } : null,
     [mayWebhooks, guard, setPage],
   );
+  const machineFeedsTrayRow = useMemo(
+    () =>
+      mayMachineFeeds
+        ? { onOpen: () => guard(() => setPage("machine-feeds")) }
+        : null,
+    [mayMachineFeeds, guard, setPage],
+  );
   const agentsTrayRow = useMemo(
     () =>
       mayPeople
@@ -3634,12 +3658,13 @@ export function Shell({
         review={reviewContext}
         mailTray={mailTrayRow}
         webhooksTray={webhooksTrayRow}
+        machineFeedsTray={machineFeedsTrayRow}
         agentsTray={agentsTrayRow}
         importTray={importTrayRow}
         fullExportTray={fullExportTrayRow}
       >
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "webhooks" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" || settings === "automation-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "import" || settings === "full-export" || settings === "webhooks" || settings === "machine-feeds" || settings === "crews" || settings === "labour" || settings === "purchase-approval-settings" || settings === "approval-rules" || settings === "automation-rules" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -4622,6 +4647,23 @@ export function Shell({
               onDirty={dirtyFor.webhooks}
               onRefused={sites.onSitesChanged}
             />
+          ) : settings === "machine-feeds" ? (
+            <MachineFeedsPage
+              key={site.id}
+              site={site}
+              online={sites.online}
+              compact={layout === "compact"}
+              notify={notify}
+              tray={{
+                ...settingsLinks,
+                organisation: sites.organisation,
+                siteName: site.name,
+                count: null,
+              }}
+              onDirty={dirtyFor["machine-feeds"]}
+              onMachine={(id) => guard(() => reopenAsset(id))}
+              onRefused={sites.onSitesChanged}
+            />
           ) : settings === "webhook-log" ? (
             <WebhookDeliveryLogPage
               siteId={site.id}
@@ -5454,6 +5496,7 @@ function ShellContexts({
   review,
   mailTray,
   webhooksTray,
+  machineFeedsTray,
   agentsTray,
   importTray,
   fullExportTray,
@@ -5467,6 +5510,7 @@ function ShellContexts({
   review: ReviewContextValue;
   mailTray: ContextType<typeof MailServiceTrayContext>;
   webhooksTray: ContextType<typeof WebhooksTrayContext>;
+  machineFeedsTray: ContextType<typeof MachineFeedsTrayContext>;
   agentsTray: ContextType<typeof AgentsTrayContext>;
   importTray: ContextType<typeof ImportTrayContext>;
   fullExportTray: ContextType<typeof FullExportTrayContext>;
@@ -5479,7 +5523,9 @@ function ShellContexts({
           <ImportTrayContext.Provider value={importTray}>
             <FullExportTrayContext.Provider value={fullExportTray}>
               <WebhooksTrayContext.Provider value={webhooksTray}>
-                <ProfileProvider {...account}>{children}</ProfileProvider>
+                <MachineFeedsTrayContext.Provider value={machineFeedsTray}>
+                  <ProfileProvider {...account}>{children}</ProfileProvider>
+                </MachineFeedsTrayContext.Provider>
               </WebhooksTrayContext.Provider>
             </FullExportTrayContext.Provider>
           </ImportTrayContext.Provider>
