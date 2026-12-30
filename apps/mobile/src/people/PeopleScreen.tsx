@@ -106,6 +106,7 @@ export function PeopleScreen({
   initialPersonId,
   initialAgentId,
   initialKind = "people",
+  back = peopleScreen.manage,
 }: {
   view: SessionView;
   /** The open site, whose people the list shows. */
@@ -126,6 +127,8 @@ export function PeopleScreen({
   initialAgentId?: string;
   /** Manage › Agents opens the list with Kind set to Agents (#552). */
   initialKind?: Kind;
+  /** What Back returns to, where that isn't Manage. */
+  back?: string | undefined;
 }) {
   const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
@@ -382,7 +385,7 @@ export function PeopleScreen({
       <PageLayer covered={top !== undefined}>
         <PeopleHeader
           title={ios ? null : peopleScreen.title}
-          backLabel={peopleScreen.manage}
+          backLabel={back}
           onBack={onClose}
         />
         <PinnedBarScope
