@@ -119,6 +119,10 @@ describe("the write signal (api-call.ts)", () => {
     assert.equal(await post(move), 1);
     assert.equal(await post(move, 409), 1);
     assert.equal(await post(`${move}/preview`, 200, "PATCH"), 1);
+    // A review that moved the signal would reload the job and end itself (#1704).
+    const fill = `/api/work-orders/${ORDER}/part-shortage-fills`;
+    assert.equal(await post(`${fill}/preview`), 0);
+    assert.equal(await post(fill), 1);
     for (const near of [
       `${move}/preview/x`,
       `/api/work-orders/a/b/part-reservations/preview`,
