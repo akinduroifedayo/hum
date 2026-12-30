@@ -5,14 +5,23 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, beforeEach, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
-import { can, type Role, type SimilarFix } from "@hum/session";
+import { after, before, beforeEach, it, type TestContext } from "node:test";
+import { createRecord, migrationFiles, withActor } from "@hum/db";
+import {
+  can,
+  type Role,
+  type SessionView,
+  type SimilarFix,
+} from "@hum/session";
 import { DeviceStore, httpTransport, SyncEngine } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { createAiGateway, parseAiConfig } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
+import { hashPassword } from "../src/passwords.ts";
+import { loadRestore } from "../src/restore-load.ts";
 import { createSimilarFixSummaries } from "../src/similar-fixes-summary.ts";
+import { restoreDatabase } from "./restore-db.ts";
+import { exported, server as humHere } from "./restore-fixture.ts";
 import {
   noonZone,
   PASSWORD,
@@ -32,6 +41,11 @@ const phoneStore = await import(`${phoneSource}/work-orders/store.ts`);
 const { storeFileName } = await import(`${phoneSource}/sync/person-store.ts`);
 const stock = await import(`${phoneSource}/parts/part-issue-queue.ts`);
 const { syncLane } = await import(`${phoneSource}/sync/lane.ts`);
+const { authApi } = await import(`${phoneSource}/auth/api.ts`);
+const signInStates = await import(`${phoneSource}/auth/machine.ts`);
+const { newProfile } = await import(`${phoneSource}/auth/profile.ts`);
+const { phoneStorage } = await import(`${phoneSource}/auth/saved.ts`);
+const sessionLoss = await import(`${phoneSource}/auth/session-loss.ts`);
 const phoneTest = "../../mobile/test";
 const { mount } = await import(`${phoneTest}/render-bar.ts`);
 const { similarSources, similarStandIns } = await import(
@@ -58,6 +72,10 @@ interface Reader {
 let h: SyncHarness;
 let stub: Server;
 let app: ReturnType<typeof createApp>;
+/** Hum's app on a database, with the lines written by the stub. */
+let humOn: (pool: SyncHarness["appPool"]) => typeof app;
+/** Holds what Hum answers on its way to the phone, while a test sets it. */
+let delivery: Promise<void> | undefined;
 let aiStatus = 200;
 let show: string[] = [];
 const received: string[] = [];
@@ -305,18 +323,21 @@ before(async () => {
     },
     { HUM_AI_SECRET_KEY: Buffer.alloc(32, 7).toString("base64") },
   );
-  const { relay: _, ...all } = services(h.appPool);
-  app = createApp({
-    checkDatabase: async () => ({ version: "test" }),
-    services: {
-      ...all,
-      similarFixSummaries: createSimilarFixSummaries({
-        pool: h.appPool,
-        gateway: createAiGateway({ pool: h.appPool, config }),
-        similarFixes: all.workOrders.similarFixes,
-      }),
-    },
-  });
+  humOn = (pool) => {
+    const { relay: _, ...all } = services(pool);
+    return createApp({
+      checkDatabase: async () => ({ version: "test" }),
+      services: {
+        ...all,
+        similarFixSummaries: createSimilarFixSummaries({
+          pool,
+          gateway: createAiGateway({ pool, config }),
+          similarFixes: all.workOrders.similarFixes,
+        }),
+      },
+    });
+  };
+  app = humOn(h.appPool);
   site = (await h.createSite("Lakeside Plant", [], [], noonZone())).id;
   line = await act(
     async (tx) =>
@@ -379,7 +400,12 @@ function phone(who: Reader, id: string) {
 }
 
 const options = {
-  fetch: async (url: string, init: RequestInit) => app.request(url, init),
+  fetch: async (url: string, init: RequestInit) => {
+    const held = delivery;
+    const answer = await app.request(url, init);
+    await held;
+    return answer;
+  },
 };
 const summariesOf = (who: Reader) => ({
   api: summary.summaryApi(SERVER, who.token, options),
@@ -1363,6 +1389,296 @@ it("forgets them once Hum was restored", async () => {
     `${SAME_CAUSE_2} ${TOOK_40_MIN}`,
     "and keeps the restored Hum's own",
   );
+});
+
+interface SignedInProps {
+  profile: { view: SessionView };
+  token: string;
+  onLost: (error: unknown) => Promise<void>;
+}
+
+interface SignInProps {
+  state: { kind: string; profile?: { ended: string | null } };
+  onSignedIn: (server: string, answer: unknown) => Promise<void>;
+}
+
+/**
+ * The shipped App on one phone, over what its disk keeps. Its signed-in screen
+ * is the phone's own sync, and what it forgets besides the lines is left out.
+ */
+function appOn(folder: string) {
+  const secure = new Map<string, string>();
+  let profile: string | null = null;
+  const storage = phoneStorage(
+    {
+      get: async (key: string) => secure.get(key) ?? null,
+      set: async (key: string, value: string) => void secure.set(key, value),
+      delete: async (key: string) => void secure.delete(key),
+    },
+    {
+      get: () => profile,
+      set: (text: string) => {
+        profile = text;
+      },
+    },
+  );
+  const screen: {
+    signedIn?: SignedInProps | undefined;
+    signIn?: SignInProps | undefined;
+  } = {};
+  const nothing = { clear: () => {}, forgetList: () => {} };
+  const within = ({ children }: { children: unknown }) => children;
+  const start = () => {
+    shelf = openShelf();
+    return mount(
+      {
+        platform: "ios",
+        fontScale: 1,
+        width: 320,
+        sync: { kind: "synced", ago: "just-now" },
+        mayBeEmpty: true,
+      },
+      "../App.tsx",
+      "App",
+      {
+        ...signInStates,
+        ...sessionLoss,
+        ...storage,
+        loadSaved: storage.load,
+        newProfile,
+        authApi: (server: string) => authApi(server, options),
+        phoneSummaries: shelf,
+        phonePeople: nothing,
+        phoneCompliance: nothing,
+        phoneWeekPms: nothing,
+        phoneFirstWeek: nothing,
+        phoneApprovals: nothing,
+        clearPushAccess: async () => {},
+        // The sync alone finds the session gone here.
+        observeSession: () => ({ wake: () => {}, stop: () => {} }),
+        credentialFetch: () => options.fetch,
+        devBuild: false,
+        openPhoneStore: () => ({ close: () => {} }),
+        pendingOf: () => 0,
+        humCloudUrl: SERVER,
+        deviceId: storage.deviceId,
+        Platform: { OS: "ios" },
+        useFonts: () => [true, null],
+        useHumAppearance: () => ({ scheme: "light", colors: {} }),
+        Geist_400Regular: "",
+        Geist_500Medium: "",
+        Geist_600SemiBold: "",
+        Geist_700Bold: "",
+        GestureHandlerRootView: "View",
+        SafeAreaProvider: within,
+        ShellProvider: within,
+        StatusBar: () => null,
+        CheckingSignIn: () => null,
+        SignInScreen: (props: SignInProps) => {
+          screen.signIn = props;
+          return null;
+        },
+        SignedIn: (props: SignedInProps) => {
+          screen.signedIn = props;
+          return null;
+        },
+      },
+    );
+  };
+  let view = start();
+  /** Draws until App shows the screen a test needs. */
+  async function shows<K extends keyof typeof screen>(name: K) {
+    for (let i = 0; i < 100; i++) {
+      delete screen.signIn;
+      delete screen.signedIn;
+      view.show(() => ({}));
+      const props = screen[name];
+      if (props) return props as NonNullable<(typeof screen)[K]>;
+      await new Promise((done) => setTimeout(done, 5));
+    }
+    return assert.fail(`App never showed ${name}`);
+  }
+  const openStore = (id: string) =>
+    DeviceStore.open(
+      nodeSqliteDriver(join(folder, storeFileName(SERVER, id))),
+      () => true,
+    );
+  return {
+    async signIn(answer: { kind: string; value: { session: SessionView } }) {
+      assert.equal(answer.kind, "ok");
+      await (await shows("signIn")).onSignedIn(SERVER, answer.value);
+    },
+    signedOut: () => shows("signIn"),
+    openStore,
+    /** Stops the app and opens it again. */
+    restart(who: Reader) {
+      who.device.store.close();
+      view.unmount();
+      view.unmount();
+      view = start();
+      who.device.store = openStore(who.id);
+    },
+    /** One sync as `SignedIn` runs it: done, or the session was lost and App has settled why. */
+    async sync(who: Reader): Promise<"synced" | "lost"> {
+      const { profile, token, onLost } = await shows("signedIn");
+      who.token = token;
+      const syncIdentity = profile.view.sync_identity;
+      assert.ok(syncIdentity);
+      return new Promise((done, failed) => {
+        const transport = httpTransport({
+          baseUrl: SERVER,
+          token: () => token,
+          fetch: options.fetch,
+          syncIdentity,
+        });
+        const lane = syncLane({
+          syncIdentity,
+          store: who.device.store,
+          transport: summary.onCursorRefused(transport, () =>
+            shelf.clear(SERVER, who.id),
+          ),
+          linkUp: true,
+          active: true,
+          onStatus: ({ failureId }: { failureId: number | null }) => {
+            if (failureId !== null) failed(new Error("the sync failed"));
+          },
+          onSynced: () => {
+            lane.retire();
+            done("synced");
+          },
+          onLost: (error: unknown) =>
+            onLost(error).then(() => done("lost"), failed),
+        });
+        lane.sync();
+      });
+    },
+  };
+}
+
+/** A new Hum with this one's export restored into it, as an owner would. */
+async function restoreElsewhere(t: TestContext, path: string) {
+  humHere.migrations = migrationFiles();
+  const check = await exported(h.appPool, h.admin, path);
+  const target = await restoreDatabase();
+  t.after(() => target.close());
+  const client = await target.owner.connect();
+  try {
+    const result = await loadRestore({
+      client,
+      check,
+      admin: { personId: h.admin, passwordHash: await hashPassword(PASSWORD) },
+      restoreId: randomUUID(),
+    });
+    assert.ok(result.ok, JSON.stringify(result));
+  } finally {
+    client.release(true);
+  }
+  return target.app;
+}
+
+it("keeps them through a restart, and none from before once an export is restored at the same address (#1508)", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "hum-phone-1508-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const { id: order } = await history();
+  const { id } = await member("Technician");
+  const { rows } = await h.pool.query(
+    "SELECT email FROM login WHERE person_id = $1",
+    [id],
+  );
+  const device_id = randomUUID();
+  const phoneApp = appOn(folder);
+  await phoneApp.signIn(
+    await authApi(SERVER, options).signIn({
+      email: rows[0].email,
+      password: PASSWORD,
+      client: "phone",
+      device_id,
+    }),
+  );
+  const store = phoneApp.openStore(id);
+  // Its syncs go through App's lane, not an engine of its own.
+  const who: Reader = {
+    ...tech,
+    id,
+    device: { ...tech.device, store },
+  };
+  t.after(() => who.device.store.close());
+  const LINES = `${SAME_CAUSE_3} ${TOOK_40_MIN}`;
+  const onDisk = () =>
+    JSON.stringify([...(files.get(summary.summaryFileName(SERVER, id)) ?? [])]);
+
+  assert.equal(await phoneApp.sync(who), "synced");
+  const { fixes, text } = await online(order, who);
+  assert.equal(text, LINES);
+  phoneApp.restart(who);
+  assert.equal(offline(order, who), LINES, "an ordinary restart keeps them");
+
+  // Stock that `move` issued from no bin, which a restore rightly refuses.
+  await act((tx) => tx.client.query("DELETE FROM part_movement"));
+  const restored = await restoreElsewhere(t, join(folder, "export.zip"));
+  const original = app;
+  t.after(() => {
+    app = original;
+  });
+  // The old Hum answers once more, and the answer is still on its way. The
+  // sheet's own wait never ends, so only what it may keep can stop it.
+  let deliver = () => {};
+  delivery = new Promise((done) => {
+    deliver = done;
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const late = follow(who, order, fixes);
+  t.mock.timers.reset();
+  delivery = undefined;
+
+  app = humOn(restored);
+  const asked = received.length;
+  const untouched = () => assert.equal(received.length, asked, "no AI call");
+  assert.equal(await phoneApp.sync(who), "lost");
+  const { state } = await phoneApp.signedOut();
+  assert.equal(state.kind, "session-ended");
+  assert.equal(state.profile?.ended, "restored");
+  assert.doesNotMatch(onDisk(), /same cause/);
+  assert.equal(offline(order, who), null);
+  const { signal } = new AbortController();
+  const refused = await summary
+    .summaryApi(SERVER, who.token, options)
+    .write(order, signal);
+  assert.notEqual(refused.kind, "ok", "the old session has none written");
+  untouched();
+
+  // The same person, on the same phone, by the link their Admin gives them.
+  const issued = await services(restored).people.issueLink(h.admin, id);
+  assert.ok("link" in issued);
+  const { token, ...session } = (await post(
+    `/api/links/${issued.link.token}`,
+    "",
+    { password: PASSWORD, client: "phone", device_id },
+  )) as SessionView & { token: string };
+  await phoneApp.signIn({
+    kind: "ok",
+    value: { session, token } as { session: SessionView },
+  });
+  assert.equal(await phoneApp.sync(who), "synced");
+  assert.equal(offline(order, who), null);
+  deliver();
+  assert.equal((await late).text, LINES, "the old answer landed");
+  assert.equal(offline(order, who), null);
+  phoneApp.restart(who);
+  assert.equal(offline(order, who), null, "nor after a restart with no signal");
+  assert.doesNotMatch(onDisk(), /same cause/);
+  const unwritten = await summary
+    .summaryApi(SERVER, who.token, options)
+    .read(order, signal);
+  assert.deepEqual(unwritten, {
+    kind: "ok",
+    value: { ai_on: true, ready: true, summary: null },
+  });
+  untouched();
+
+  assert.equal((await online(order, who)).text, LINES);
+  assert.equal(received.length, asked + 1, "written again once they ask");
+  assert.equal(offline(order, who), LINES);
 });
 
 /** A work order with one before it, which is no pattern. */
