@@ -85,7 +85,7 @@ describe("work orders on the import screen (#1489)", () => {
         [5, 1],
       ],
     );
-    assert.deepEqual(blankChoices(matching(), table), [
+    assert.deepEqual(blankChoices(matching(), table).fields, [
       { field: "status", count: 1 },
       { field: "priority", count: 3 },
       { field: "work_type", count: 3 },
@@ -102,13 +102,51 @@ describe("work orders on the import screen (#1489)", () => {
     );
   });
 
+  it("counts one order once for three defaults and sends every answer", () => {
+    const single = { ...table, rows: table.rows.slice(2) };
+    const blanks = blankChoices(answered, single);
+    assert.equal(blanks.records, 1);
+    assert.equal(blanks.fields.length, 3);
+    assert.deepEqual(
+      sourceQuestions({ ...draft(answered), table: single }),
+      [],
+    );
+    assert.deepEqual(mappingOf(answered)?.blanks, {
+      status: "planned",
+      priority: "normal",
+      work_type: null,
+    });
+  });
+
+  it("counts overlapping blanks once per ID and keeps unnamed rows distinct", () => {
+    const m = matching({
+      columns: ["left_out", "status", "priority", "work_type"],
+    });
+    const rows = [
+      ["W1", "", "", "Repair"],
+      [" W1 ", "", "", ""],
+      ["W2", "Open", "", ""],
+      ["W3", "Open", "Normal", "Repair"],
+      ["", "", "Normal", "Repair"],
+      ["", "", "Normal", "Repair"],
+    ].map((cells, i) => ({ row: i + 2, cells }));
+    assert.deepEqual(blankChoices(m, { ...table, rows }), {
+      records: 4,
+      fields: [
+        { field: "status", count: 3 },
+        { field: "priority", count: 2 },
+        { field: "work_type", count: 1 },
+      ],
+    });
+  });
+
   it("asks nothing about blanks where one row of an order gives the value", () => {
     const rows = [
       ...table.rows.slice(0, 2),
       { row: 4, cells: ["W1", "", "", "", "", ""] },
     ];
     assert.deepEqual(
-      blankChoices(matching(), { ...table, rows }).map((b) => b.field),
+      blankChoices(matching(), { ...table, rows }).fields.map((b) => b.field),
       ["priority", "work_type"],
     );
   });

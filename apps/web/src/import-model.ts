@@ -1086,7 +1086,7 @@ export function sourceQuestions(draft: Draft): SourceQuestion[] {
       ),
       ...(table && decisionsLeft(m) === 0
         ? blankChoices(m, table)
-            .filter(({ field }) => m.blanks?.[field] === undefined)
+            .fields.filter(({ field }) => m.blanks?.[field] === undefined)
             .slice(0, 1)
             .map(() => ({ kind: m.kind, target: "blanks" as const, values: 1 }))
         : []),
@@ -1098,9 +1098,10 @@ export function sourceQuestions(draft: Draft): SourceQuestion[] {
 export function blankChoices(
   { kind, columns, identify }: Matching,
   table: ImportTable,
-): { field: ImportChoiceField; count: number }[] {
-  if (kind !== "work_order") return [];
-  return importChoiceFields.flatMap((field) => {
+): { fields: { field: ImportChoiceField; count: number }[]; records: number } {
+  if (kind !== "work_order") return { fields: [], records: 0 };
+  const affected = new Set<string | number>();
+  const fields = importChoiceFields.flatMap((field) => {
     const column = columns.indexOf(field);
     // Rows of one old number are one record, and one of them saying is enough.
     const records = new Map<string | number, boolean>();
@@ -1108,9 +1109,15 @@ export function blankChoices(
       const id = identify == null ? row : cells[identify]?.trim() || row;
       records.set(id, records.get(id) || !!cells[column]?.trim());
     }
-    const count = [...records.values()].filter((said) => !said).length;
+    let count = 0;
+    for (const [id, said] of records) {
+      if (said) continue;
+      affected.add(id);
+      count++;
+    }
     return count > 0 ? [{ field, count }] : [];
   });
+  return { fields, records: affected.size };
 }
 
 /** What only a check can ask: bins and stock units that parts in the files don't name. */

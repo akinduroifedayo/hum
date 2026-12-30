@@ -791,3 +791,105 @@ describe("an answer to a PM setup that was left (#1484)", () => {
       untouched();
     });
 });
+
+describe("PM detail work instructions", async () => {
+  const { PmCarries } = await import("../src/pms/PmVersions.tsx");
+  const { pendingPmInstructions } = await import("../src/pm-contents-model.ts");
+  const { pmCapabilities, documentPowers, pmInstructionRows } = await import(
+    "@hum/session"
+  );
+  const render = (
+    role: Parameters<typeof pmCapabilities>[0][number],
+    state: "pending" | "empty" | "approved",
+    online = true,
+  ) => {
+    const approval =
+      state === "approved"
+        ? {
+            at: "2026-12-26T00:00:00Z",
+            by_name: "River",
+            role: "Supervisor" as const,
+          }
+        : null;
+    const file = {
+      id: "file",
+      number: 1,
+      file_name: "steps.txt",
+      mime_type: "text/plain",
+      imported_text: true as const,
+      byte_size: 12,
+      verified_at: "2026-12-25T00:00:00Z",
+      created_by_name: "Lake",
+      digest: "a".repeat(64),
+      part_size: 1048576,
+      approval,
+    };
+    const record = {
+      id: "doc",
+      title: "Isolate the drive",
+      safety: true,
+      archived_at: null,
+      issued_version_id: null,
+      versions: [file],
+    };
+    const may = pmCapabilities([role]);
+    const rows = pmInstructionRows(
+      state === "empty" ? [] : [record],
+      documentPowers("site", [role], null),
+    );
+    return renderToStaticMarkup(
+      createElement(PmCarries, {
+        checklist: [],
+        parts: [],
+        instructions: approval
+          ? [
+              {
+                ...file,
+                document_id: record.id,
+                title: record.title,
+                safety: true,
+                version_id: file.id,
+                approved_at: approval.at,
+                approved_by_name: approval.by_name,
+              },
+            ]
+          : [],
+        pending: pendingPmInstructions(may.build, rows, online),
+        onEdit: may.build && online ? () => {} : undefined,
+      }),
+    );
+  };
+  it("points approvers to review without offering approval on the summary", () => {
+    for (const role of ["Supervisor", "Manager", "Admin"] as const) {
+      const html = render(role, "pending");
+      assert.match(html, /Waiting for approval/);
+      assert.match(html, /Review v1/);
+      assert.doesNotMatch(html, /No work instructions|Approve v1|steps.txt/);
+    }
+    assert.doesNotMatch(render("Admin", "pending", false), /Review v1/);
+  });
+  it("keeps the Planner status only and omits drafts outside PM management", () => {
+    assert.match(render("Planner", "pending"), /Waiting for approval/);
+    assert.doesNotMatch(render("Planner", "pending"), /Review v1/);
+    for (const role of [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Storekeeper",
+      "Requester",
+    ] as const)
+      assert.doesNotMatch(
+        render(role, "pending"),
+        /Isolate the drive|Waiting for approval|Review v1/,
+      );
+  });
+  it("keeps empty and issued summaries distinct", () => {
+    assert.match(render("Admin", "empty"), /No work instructions/);
+    const html = render("Admin", "approved");
+    assert.equal(html.match(/Isolate the drive/g)?.length, 1);
+    assert.doesNotMatch(
+      html,
+      /Waiting for approval|Review v1|No work instructions/,
+    );
+  });
+});
