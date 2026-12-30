@@ -119,7 +119,12 @@ describe("PM drafts API client", () => {
     assert.equal(result.ok && result.value.features[0]?.kept?.confirmed, 7);
     assert.deepEqual(
       seen.map((s) => [s.method, s.url]),
-      [["GET", "/api/sites/site%201/ai-acceptance?features=import_matching"]],
+      [
+        [
+          "GET",
+          "/api/sites/site%201/ai-acceptance?features=import_matching,first_week_suggestions,approver_brief",
+        ],
+      ],
     );
   });
 

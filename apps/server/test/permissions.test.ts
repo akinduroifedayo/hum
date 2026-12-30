@@ -47,6 +47,7 @@ const everyService: Record<keyof Services, never> = {
   flags: unused,
   workOrders: unused,
   similarFixSummaries: unused,
+  approvalBriefs: unused,
   media: unused,
   documents: unused,
   requests: unused,
@@ -98,6 +99,7 @@ const everyService: Record<keyof Services, never> = {
   push: unused,
   agents: unused,
   firstWeek: unused,
+  firstWeekSuggestions: unused,
   imports: unused,
   agentProposals: unused,
   restoreSetup: unused,
@@ -119,6 +121,7 @@ const WRITES_WITHOUT_A_ROLE = new Set([
   "PUT /api/first-week/visibility",
   "PUT /api/first-week/completion-seen",
   "POST /api/first-week/report-opened",
+  "POST /api/first-week/suggestion",
   "POST /api/push/device",
   "DELETE /api/push/device",
   // First run, before anyone has a role: refused once Hum is set up, and held

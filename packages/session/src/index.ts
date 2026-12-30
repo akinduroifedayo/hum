@@ -9,6 +9,7 @@ export {
   type ApprovalWorkSeen,
   askedAgainOf,
 } from "./approval-asked-again.ts";
+export * from "./approval-past-work.ts";
 export * from "./approval-rules.ts";
 export * from "./ask.ts";
 export * from "./ask-conversation.ts";
@@ -46,6 +47,7 @@ export * from "./default-pm-form.ts";
 export * from "./default-pm-text.ts";
 export * from "./documents.ts";
 export * from "./first-week.ts";
+export * from "./first-week-suggestion.ts";
 export * from "./flags.ts";
 export * from "./full-export.ts";
 export * from "./guests.ts";

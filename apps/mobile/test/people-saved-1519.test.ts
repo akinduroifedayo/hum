@@ -11,6 +11,7 @@ import {
   type SessionView,
 } from "@hum/session";
 import ts from "typescript";
+import { trackWholeSites } from "../src/approvals/whole-sites.ts";
 import type { Answer, PhoneSignIn } from "../src/auth/api.ts";
 import * as authCopy from "../src/auth/copy.ts";
 import { look } from "../src/auth/look.ts";
@@ -1033,6 +1034,7 @@ function appOwner(
       phonePeople: shelf,
       phoneCompliance: unusedShelf,
       phoneWeekPms: unusedShelf,
+      phoneFirstWeek: { forgetList() {} },
       phoneApprovals: unusedShelf,
       openPhoneStore: () => ({ close() {} }),
       pendingOf: () => 0,
@@ -1580,6 +1582,8 @@ function signedInSession() {
       store: { current: null },
       offlineAtEdit: { current: false },
       humReplies: { subscribe: () => nothing },
+      trackWholeSites,
+      setWholeSites: nothing,
       setStoreStatus: nothing,
       pendingOf: () => 0,
       pictureKeeper: () => nothing,

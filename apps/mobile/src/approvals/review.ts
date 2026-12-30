@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { orderAtRest } from "../shell/pm-trail.ts";
 import type { TabId } from "../shell/tabs.ts";
 import type { WorkOrderOpen } from "../work-orders/WorkOrdersScreen";
@@ -49,4 +50,20 @@ export function backFromReview(
   if (origin.store.state().id !== origin.id) return;
   origin.store.open(null);
   restore(origin.page, origin.tab);
+}
+
+export const approvalDestination = () =>
+  t("mobile.work-orders.approval.check.label");
+
+/** Use the screen still underneath the record, including after a fetch. */
+export function orderWithApprovalBack(
+  open: WorkOrderOpen,
+  approvalId: string | null,
+): WorkOrderOpen {
+  return approvalId &&
+    open.kind === "page" &&
+    open.fromInbox &&
+    !open.returnLabel
+    ? { ...open, returnLabel: approvalDestination() }
+    : open;
 }

@@ -1013,14 +1013,14 @@ export const AREAS = {
       is: "The site's table of priorities.",
     },
     "GET /api/sites/:siteId/ai": {
-      is: "The site's AI settings. A provider's key is never shown.",
+      is: "The site's AI settings. A provider's key is never shown. Older servers may omit `import_matching`, `first_week_suggestions` or `approver_brief`. Show a switch only for a feature the client recognises and the server returns in `features`. A missing switch differs from a switch set to false.",
     },
     "GET /api/sites/:siteId/ai-acceptance": {
       is: "How often people keep each AI feature's drafts as they are.",
       query: {
         features: may(
           text,
-          "Additional features to include, separated by commas. Request `import_matching` for import matching. Hum ignores unknown names.",
+          "Additional features to include, separated by commas. Request `import_matching` for import matching, `first_week_suggestions` for first week suggestions and `approver_brief` for the approver’s brief. Without this parameter Hum returns the original ten features. Hum ignores unknown names.",
         ),
       },
     },

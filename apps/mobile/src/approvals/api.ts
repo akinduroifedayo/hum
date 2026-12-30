@@ -3,9 +3,11 @@ import {
   type ApprovalQueue,
   type ApprovalReassignInput,
   approvalPaths,
+  parseApprovalBrief,
   parseApprovalChanges,
   parseApprovalDecision,
   parseApprovalItem,
+  parseApprovalPastWork,
   parseApprovalQueue,
   parseApprovalReassigned,
 } from "@hum/session";
@@ -62,14 +64,30 @@ export function approvalApi(
   const get = { method: "GET", secret: true, token } as const;
   const post = (body: unknown) => ({ ...get, method: "POST", body }) as const;
   return {
-    queue: (site: string, scope: ApprovalQueue["scope"]) =>
-      call(approvalPaths.queue(site, scope), get, parseApprovalQueue),
+    queue: (site: string, scope: ApprovalQueue["scope"], automatic = false) =>
+      (automatic ? again : call)(
+        approvalPaths.queue(site, scope),
+        get,
+        parseApprovalQueue,
+      ),
     /** `automatic` when no person asked, so it tells them of no rejection. */
     item: (id: string, automatic = false) =>
       (automatic ? again : call)(
         approvalPaths.item(id),
         get,
         parseApprovalItem,
+      ),
+    pastWork: (id: string, signal: AbortSignal) =>
+      again(
+        approvalPaths.pastWork(encodeURIComponent(id)),
+        { ...get, signal },
+        parseApprovalPastWork,
+      ),
+    brief: (id: string, signal: AbortSignal, write = false) =>
+      again(
+        approvalPaths.brief(encodeURIComponent(id)),
+        { ...get, method: write ? "POST" : "GET", signal },
+        parseApprovalBrief,
       ),
     decide: (id: string, input: ApprovalDecisionInput) =>
       call(approvalPaths.decision(id), post(input), (body) =>

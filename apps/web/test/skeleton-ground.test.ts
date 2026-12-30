@@ -382,6 +382,16 @@ const hosts: Record<string, Host[]> = {
       grounds: ["bg-sheet"],
     },
   ],
+  "conflicts/ApprovalPastWork.tsx": [
+    own(
+      "Brief and Similar past fixes on an approval",
+      [
+        ["approvals.css", /\.apv-panel \{[^}]*background: var\(--bg-sheet\)/],
+        ["conflicts/ApprovalPastWork.tsx", /apv-panel apv-brief/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "conflicts/ApprovalsInbox.tsx": [
     {
       name: "Approval sheet",
@@ -503,6 +513,22 @@ const hosts: Record<string, Host[]> = {
         ],
       ],
       ["bg-sheet"],
+    ),
+    own(
+      "The next step while its suggestion is written",
+      [
+        cssPaint(
+          "home/first-week.css",
+          ".fw-step[data-next]",
+          "signal-focus-bg",
+        ),
+        [
+          "home/FirstWeek.tsx",
+          /suggestion === "waiting" \? \(\s*<div className="fw-suggestion" aria-hidden="true">\s*<span className="hum-skeleton"/,
+        ],
+      ],
+      ["signal-focus-bg"],
+      [fill("home/first-week.css", ".fw-suggestion > .hum-skeleton")],
     ),
   ],
   "home/HomeBar.tsx": [

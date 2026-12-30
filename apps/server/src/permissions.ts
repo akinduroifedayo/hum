@@ -268,6 +268,10 @@ export const ROUTE_RULES = {
   "DELETE /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "GET /api/sites/:siteId/work-order-approvals": read,
   "GET /api/work-order-approvals/:id": decideApproval,
+  "GET /api/work-order-approvals/:id/similar-fixes": decideApproval,
+  "GET /api/work-order-approvals/:id/brief": decideApproval,
+  // Its AI writes no record: it only reads the approval.
+  "POST /api/work-order-approvals/:id/brief": decideApproval,
   "POST /api/work-order-approvals/:id/seen": read,
   "POST /api/work-order-approvals/:id/decision": decideApproval,
   "POST /api/work-order-approvals/:id/reassign": approvalRules,
@@ -913,6 +917,7 @@ export const ROUTE_RULES = {
   "PUT /api/first-week/visibility": ownFirstWeek,
   "PUT /api/first-week/completion-seen": ownFirstWeek,
   "POST /api/first-week/report-opened": ownFirstWeek,
+  "POST /api/first-week/suggestion": ownFirstWeek,
   "GET /api/notification-settings": ownNotificationSettings,
   "PUT /api/notification-settings": ownNotificationSettings,
   "GET /api/sites/:siteId/notification-defaults": read,

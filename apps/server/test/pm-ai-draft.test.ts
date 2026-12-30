@@ -940,6 +940,31 @@ describe("deciding a PM draft (#525)", () => {
         features,
       );
       assert.equal(names(current.features).includes("import_matching"), true);
+      // A client of any age asks for the additions it knows, each on its own.
+      for (const requested of [
+        ["import_matching"],
+        ["first_week_suggestions"],
+        ["approver_brief"],
+        ["import_matching", "first_week_suggestions"],
+        ["import_matching", "approver_brief"],
+        ["first_week_suggestions", "approver_brief"],
+        ["import_matching", "first_week_suggestions", "approver_brief"],
+      ]) {
+        const query = ["unknown", ...requested, ...requested].join(",");
+        const reply = await api(role, "GET", `${path}?features=${query}`);
+        assert.deepEqual(
+          names(reply.features).filter(
+            (name) => !names(features).includes(name),
+          ),
+          requested,
+        );
+        assert.deepEqual(
+          reply.features.filter(
+            (row: Body) => !requested.includes(row.feature),
+          ),
+          features,
+        );
+      }
       assert.deepEqual(
         (await api(role, "GET", `${path}?features=unknown`)).features,
         features,

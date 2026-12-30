@@ -28,6 +28,7 @@ const SERVICES = [
   "flags",
   "workOrders",
   "similarFixSummaries",
+  "approvalBriefs",
   "media",
   "documents",
   "requests",
@@ -39,6 +40,7 @@ const SERVICES = [
   "backlogViews",
   "imports",
   "firstWeek",
+  "firstWeekSuggestions",
   "homePins",
   "homeReportPins",
   "homeFilters",
@@ -225,6 +227,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/comments/:id/versions",
         "POST /api/document-versions/:id/approve",
         "POST /api/first-week/report-opened",
+        "POST /api/first-week/suggestion",
         "POST /api/links/:token",
         "POST /api/notifications/read",
         "POST /api/people",
@@ -275,6 +278,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
         "POST /api/sites/:siteId/webhooks/:id/test",
         "POST /api/sites/:siteId/webhooks/deliveries/resend",
         "POST /api/sync/ended-guest",
+        "POST /api/work-order-approvals/:id/brief",
         "POST /api/work-order-approvals/:id/decision",
         "POST /api/work-order-approvals/:id/reassign",
         "POST /api/work-order-approvals/:id/seen",
@@ -437,6 +441,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/work-orders/:id/estimated-cost-suggestion": "person_only",
       "/api/sites/:siteId/work-order-approvals": "person_only",
       "/api/work-order-approvals/:id": "person_only",
+      "/api/work-order-approvals/:id/brief": "person_only",
+      "/api/work-order-approvals/:id/similar-fixes": "person_only",
     });
     // The work order itself, its estimated cost included, stays readable (#1469).
     assert.equal(agentCall("GET", "/api/work-orders/:id"), "read");

@@ -8,9 +8,11 @@ Read the site mode, inspect per-feature data use, enable or disable a feature wh
 
 ## How to get to it (user POV)
 
-Web: Ada opens `Manage` → `AI settings` at D02.
+Web: Ada opens `Manage` → `AI settings` at D02. If a Manager lands on `Labour and cost`, choose `Manage` in the breadcrumb to reach the read-only AI settings.
 
-Phone (#407): an Admin opens the site sheet, then `Manage` → `AI settings` (the last Manage row, Admin only; no other role sees it). It is a pushed screen with a `Manage` back button on iPhone and a back arrow on Pixel. Provider setup stays on the web.
+Phone (#407): an Admin or Manager opens the site sheet, then `Manage` → `AI settings`. It is a pushed screen with a `Manage` back button on iPhone and a back arrow on Pixel. Provider setup stays on the web.
+
+On Web, iPhone and Pixel, check the Admin’s feature list and the Manager’s read-only list with a loopback provider and `Approver’s brief` on. Both lists and the Admin’s Web feature page say `Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.` Check that the sentence wraps in full at 200% text. Compare the [approval request](conflict-inbox.md) with the stub’s received data.
 
 ## Driving it with the browser
 
@@ -23,7 +25,9 @@ Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off j
 
 ## Mixed versions
 
-With a server from before import matching, check that Web and phone still show the original features to Admins and Managers. Admins see no import matching switch or disclosure. Save an original feature and reopen settings. With an older client on the new server, check the same list and confirm the save preserves any import matching choice. With both updated, verify import matching returns on both lists.
+On Web and phone, try each client against each server. Check AI settings as an Admin and AI features as a Manager. Expect the ten original features, plus one row for each of import matching, first week suggestions and approver’s brief that both sides support, each on its own: thirteen when both support all three. Check the disclosures above. Check the acceptance request with no query, with each of `import_matching`, `first_week_suggestions` and `approver_brief` alone in `?features=`, then with all three. Unknown names add no rows. An older server leaves the switches it doesn't support, and their disclosures, out of the page.
+
+Save an original switch, reopen settings and check the stored choices. Confirm the save changed only that switch. A save leaves absent switches absent and preserves choices the client cannot see: a client that knows only import matching keeps the other two. Import matching starts off and explains what turning it on would send. With AI ready, first week suggestions starts on and discloses only the step and counts. With an older server the phone list still works without a suggestion. Check that a Manager can read the list but cannot change the switches.
 
 ## Driving it on a phone
 

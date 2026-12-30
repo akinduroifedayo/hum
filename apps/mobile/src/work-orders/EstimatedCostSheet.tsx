@@ -31,6 +31,7 @@ export function EstimatedCostSheet({
   estimate,
   currency,
   timeZone,
+  webOnly = false,
   onSave,
   onClose,
 }: {
@@ -38,6 +39,8 @@ export function EstimatedCostSheet({
   estimate: PhoneEstimate;
   currency: string;
   timeZone: string;
+  /** Rejected before any start: the web changes it. What was typed stays. */
+  webOnly?: boolean;
   onSave: (amount: number | null) => void;
   onClose: () => void;
 }) {
@@ -68,7 +71,8 @@ export function EstimatedCostSheet({
   const suggestion = saved && suggestionLines(saved.value, currency, order);
   const useAmount = suggestion?.use;
   const clock = (at: number) => siteClock(new Date(at), timeZone);
-  const disabled = stale || amount === undefined || amount === initial;
+  const disabled =
+    webOnly || stale || amount === undefined || amount === initial;
   return (
     <Modal
       animationType={reduceMotion ? "fade" : "slide"}
@@ -114,12 +118,15 @@ export function EstimatedCostSheet({
               keyboardDismissMode={ios ? "interactive" : "on-drag"}
               keyboardShouldPersistTaps="handled"
             >
+              {webOnly ? (
+                <StepNote>{t("mobile.approvals.planner")}</StepNote>
+              ) : null}
               {offline && syncedAt !== null ? (
                 <StepNote>
                   {t("mobile.estimate.offline", { time: clock(syncedAt) })}
                 </StepNote>
               ) : null}
-              {offline ? (
+              {offline && !webOnly ? (
                 <StepNote>{t("mobile.estimate.wait")}</StepNote>
               ) : null}
               {saved === null ? (
@@ -133,7 +140,7 @@ export function EstimatedCostSheet({
                   {t("mobile.estimate.asOf", { time: clock(saved.at) })}
                 </StepNote>
               ) : null}
-              {useAmount != null && !stale ? (
+              {useAmount != null && !stale && !webOnly ? (
                 <StepButton
                   label={t("mobile.estimate.use")}
                   onPress={() => setText(useAmount)}
@@ -144,7 +151,7 @@ export function EstimatedCostSheet({
                 value={text}
                 keyboard="decimal-pad"
                 onChange={setText}
-                editable={!stale}
+                editable={!stale && !webOnly}
                 error={
                   stale
                     ? t("mobile.estimate.changed")

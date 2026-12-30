@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { after, afterEach, before, describe, it } from "node:test";
+import {
+  after,
+  afterEach,
+  before,
+  describe,
+  it,
+  type TestContext,
+} from "node:test";
 import type { ApprovalItem } from "@hum/session";
 import type { ApprovalResult, ApprovalsApi } from "../src/approvals-api.ts";
 import type { Approvals } from "../src/conflicts/useApprovals.ts";
@@ -38,6 +45,12 @@ after(() => {
 
 const fail = (error: object) =>
   ({ ok: false, error: { status: 409, ...error } }) as never;
+const NO_PAST_WORK = {
+  currency: "USD",
+  excludes_labour: true,
+  asset_type: null,
+  fixes: [],
+};
 const good = <T>(value: T) => ({ ok: true, value }) as never;
 /** An answer the test gives when it chooses. */
 function later<T>() {
@@ -67,6 +80,9 @@ function inbox(over: Partial<ApprovalsApi> = {}, props: Props = {}) {
         }),
       ),
     reassign: async () => good({ version: 2, approver: SAM }),
+    pastWork: async () => good(NO_PAST_WORK),
+    brief: async () => fail({ error: "no_connection" }),
+    writeBrief: async () => fail({ error: "no_connection" }),
     ...over,
   };
   const count =
@@ -335,6 +351,145 @@ describe("a rejection", () => {
     assert.equal(at.find("ApprovalAside"), undefined);
     assert.equal(at.find("UnsentReason")?.props.reason, "Wait for spring.");
     assert.equal(at.held.at(-1), true, "the queue stays to copy it from");
+  });
+});
+
+describe("past work and the brief once the approval itself is refused (#1492)", () => {
+  const PAST = {
+    ...NO_PAST_WORK,
+    excludes_labour: false,
+    fixes: [{ id: "b1", cost: "412.00" }],
+  };
+  const DOWN = { error: "no_connection" };
+  const REFUSED = { error: "role_refused" };
+  /** Open with its history and brief, over answers the test changes. */
+  async function opened(over: Partial<ApprovalsApi> = {}, props: Props = {}) {
+    const says = {
+      item: null as object | null,
+      past: null as object | null,
+    };
+    const at = await ready(
+      {
+        item: async (id) => (says.item ? fail(says.item) : good(item(id))),
+        pastWork: async () => (says.past ? fail(says.past) : good(PAST)),
+        brief: async () =>
+          good({
+            ai_on: true,
+            ready: true,
+            brief: {
+              lines: [],
+              written_at: "2026-12-22T09:00:00.000Z",
+              facts_version: "1",
+              past: structuredClone(PAST),
+            },
+          }),
+        ...over,
+      },
+      props,
+    );
+    const seen = () => {
+      const past = at.find("ApprovalSimilar")?.props.past;
+      return past && [past.load.kind, past.brief !== null];
+    };
+    return { ...at, says, seen };
+  }
+  const poll = async (t: TestContext, at: { settled(): Promise<void> }) => {
+    t.mock.timers.tick(15_000);
+    await at.settled();
+  };
+
+  it("ends them with the item, and a later read of the item alone brings neither back", async (t) => {
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    const at = await opened();
+    assert.deepEqual(at.seen(), ["loaded", true]);
+    at.says.item = REFUSED;
+    await poll(t, at);
+    assert.equal(at.shown(), undefined);
+    at.says.item = null;
+    at.says.past = DOWN;
+    await poll(t, at);
+    assert.equal(at.shown(), "a1");
+    assert.deepEqual(at.seen(), ["failed", false]);
+    at.says.past = null;
+    await poll(t, at);
+    assert.deepEqual(at.seen(), ["loaded", true], "Hum allows both again");
+  });
+
+  it("ends them when an answer is refused, also when the item is read again at once", async () => {
+    for (const sent of ["decide", "reassign"] as const) {
+      let refuse = () => {};
+      const at = await opened({
+        item: async (id) =>
+          good(item(id, { reassign: { people: [SAM], rule: null } as never })),
+        [sent]: async () => {
+          refuse();
+          return fail(REFUSED);
+        },
+      });
+      refuse = () => {
+        at.says.past = DOWN;
+      };
+      assert.deepEqual(at.seen(), ["loaded", true]);
+      if (sent === "decide") at.foot().onApprove();
+      else {
+        at.foot().onReassign();
+        one(at.tree(), "ReassignApproval").props.onReassign(SAM.id);
+      }
+      await at.settled();
+      assert.equal(at.shown(), "a1");
+      assert.deepEqual(at.seen(), ["failed", false], sent);
+      unmountAll();
+    }
+  });
+
+  it("ends them on a refusal that a newer read overtook", async (t) => {
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    for (const newer of [fail(DOWN), good(item("a1"))]) {
+      const reads: ((answer: never) => void)[] = [];
+      let hold = false;
+      const at = await opened({
+        item: (id) =>
+          hold
+            ? new Promise<never>((give) => reads.push(give))
+            : Promise.resolve(good(item(id))),
+      });
+      hold = true;
+      await poll(t, at);
+      await poll(t, at);
+      at.says.past = DOWN;
+      reads[0]?.(fail(REFUSED));
+      await at.settled();
+      reads[1]?.(newer);
+      await at.settled();
+      assert.equal(at.shown(), "a1");
+      assert.deepEqual(at.seen(), ["failed", false]);
+      unmountAll();
+    }
+  });
+
+  it("ends them on Back, so reopening needs its own read", async () => {
+    const at = await opened({}, { layout: "compact", opening: { id: "a1" } });
+    at.update({ opening: null });
+    await at.settled();
+    assert.deepEqual(at.seen(), ["loaded", true]);
+    one(at.tree(), "SheetHead").props.back.onBack();
+    await at.settled();
+    assert.equal(at.shown(), undefined);
+    at.says.past = DOWN;
+    at.row("a1").onOpen("a1", false);
+    await at.settled();
+    assert.deepEqual(at.seen(), ["failed", false]);
+  });
+
+  it("keeps them while Hum can't be reached", async (t) => {
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    const at = await opened();
+    at.says.past = DOWN;
+    await poll(t, at);
+    assert.deepEqual(at.seen(), ["loaded", true]);
+    at.says.item = DOWN;
+    await poll(t, at);
+    assert.deepEqual(at.seen(), ["loaded", true]);
   });
 });
 
@@ -1050,6 +1205,7 @@ describe("the heading outline", () => {
       "2 Why it’s needed",
       "2 Why you’re asked",
       "2 Before it can start",
+      "2 Similar past fixes",
     ]);
   });
 
@@ -1058,6 +1214,7 @@ describe("the heading outline", () => {
       "1 Approvals",
       "2 Job a1",
       "3 Why it’s needed",
+      "3 Similar past fixes",
       "3 Why you’re asked",
       "3 Before it can start",
     ]);

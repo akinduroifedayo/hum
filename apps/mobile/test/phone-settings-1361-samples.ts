@@ -3,6 +3,7 @@ import {
   type AgentDetail,
   type AgentRow,
   type AiSettingsView,
+  aiAcceptancePath,
   aiFeatures,
   DEFAULT_SITE_MEDIA,
   DEFAULT_SITE_REQUESTS,
@@ -360,8 +361,7 @@ const KEPT = {
 };
 export const aiRoutes = (routes: Routes = {}): Routes => ({
   [`GET ${AI}`]: ok(ai()),
-  [`GET /api/sites/${SITE.id}/ai-acceptance?features=import_matching`]:
-    ok(KEPT),
+  [`GET /api/sites/${SITE.id}${aiAcceptancePath}`]: ok(KEPT),
   "GET /api/sites": ok({ sites: [site()], may_create: true }),
   ...routes,
 });
@@ -377,6 +377,7 @@ export const showAi = async (
     server: SERVER,
     token: "fixture-token",
     connection: "online",
+    onRead: () => {},
     onChanged: () => {},
     onLost: () => {},
     onClose: () => {},
@@ -384,6 +385,18 @@ export const showAi = async (
   });
   return screen.with({});
 };
+/** Each set of settings the screen reports, with one feature then switched. */
+export async function aiSaid(look: Look): Promise<AiSettingsView[]> {
+  const said: AiSettingsView[] = [];
+  const off = ai({ features: { ...ai().features, ask_hum: false } });
+  const screen = await showAi(
+    look,
+    { [`PATCH ${AI}/features`]: ok(off) },
+    { onRead: (view: AiSettingsView) => said.push(view) },
+  );
+  await screen.tap("Ask Hum");
+  return said;
+}
 const aiShown =
   (routes?: Routes, props?: Record<string, unknown>): Show =>
   async (look) =>
