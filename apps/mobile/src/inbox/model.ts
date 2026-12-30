@@ -731,6 +731,12 @@ export function notAppliedChoices(
     (change.op !== "create" && change.op !== "update")
   )
     return { correct: false };
+  // Of a close-out, only a failed component is corrected here (#1725).
+  if (change.table === "work_order_closeout")
+    return refusal.detail === "work_order_closeout_entry_invalid" &&
+      change.fields.component
+      ? { correct: true, fields: ["component"] }
+      : { correct: false };
   // A checkpoint is done or skipped again on its work order (#522).
   if (change.table === "checkpoint_result") return { correct: false };
   if (change.table === "checklist_result") {
@@ -838,12 +844,20 @@ export function reviewOf(
         c.record_id === id,
     )
     .map((c) => c?.field ?? "");
-  const item = inbox.items.find(
+  const waiting = inbox.items.filter(
     (i) =>
       i.record?.table === table &&
       i.record.id === id &&
       ((i.kind === "clash" && i.choice === null) || i.kind === "not_applied"),
   );
+  // One that can be corrected leads: what was refused after it needed it.
+  const item =
+    waiting.find(
+      (i) =>
+        i.kind === "not_applied" &&
+        i.refusal.change.table === "work_order_closeout" &&
+        notAppliedChoices(i.refusal).correct,
+    ) ?? waiting[0];
   if (fields.length === 0 && !item) return null;
   return { fields: [...new Set(fields)], itemId: item?.id ?? null };
 }

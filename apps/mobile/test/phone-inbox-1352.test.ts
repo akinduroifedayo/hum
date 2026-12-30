@@ -3,6 +3,7 @@ import { describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { humTheme } from "@hum/tokens";
+import { reviewOf } from "../src/inbox/model.ts";
 import { type Look, platforms, stage, styleOf } from "./draw-part.ts";
 import {
   choice,
@@ -684,5 +685,172 @@ describe("a program's words in the Inbox (#1475)", () => {
         uncredited(drawn(name, { ...props, item: { ...item, record } }));
       }
     }
+  });
+});
+
+describe("a close-out Hum refused for its failed component (#1725)", () => {
+  const refused = (over: object, change: object) =>
+    notApplied(over, change) as Extract<
+      ReturnType<typeof notApplied>,
+      { kind: "not_applied" }
+    >;
+  const jaw = {
+    kind: "asset",
+    asset_id: "5a1e0000-0000-4000-8000-0000000000a2",
+    text: "Seal jaw",
+  };
+  const item = refused(
+    { reason: "invalid", detail: "work_order_closeout_entry_invalid" },
+    {
+      table: "work_order_closeout",
+      record_id: "5a1e0000-0000-4000-8000-000000001725",
+      site_id: "5a1e0000-0000-4000-8000-000000000001",
+      op: "create",
+      fields: {
+        component: jaw,
+        cause: { key: "unknown", text: "Cause unknown" },
+        parts_used: [{ name: "Seal strip", quantity: 2 }],
+        note: null,
+      },
+    },
+  );
+  const known = {};
+  const correction = {
+    options: [
+      {
+        key: "asset:a-heater",
+        name: "Jaw heater",
+        hint: "FW-02-JH",
+        value: {
+          kind: "asset",
+          asset_id: "5a1e0000-0000-4000-8000-0000000000a4",
+          text: "Jaw heater",
+        },
+      },
+    ],
+    intro: "Components inside Flow Wrapper.",
+    known,
+    completes: true,
+  };
+  const sheet = (over: object = {}, props: object = {}) => {
+    const sent: unknown[][] = [];
+    const drawn = open("NotAppliedSheet", {
+      item,
+      discardOnly: false,
+      onDone: () => sent.push(["done"]),
+      actions: {
+        discard: (id: unknown) => sent.push(["discard", id]),
+        resend: () => sent.push(["resend"]),
+        openRecord: () => {},
+        componentCorrection: () => correction,
+        correctComponent: (_: unknown, ...rest: unknown[]) => {
+          sent.push(["correct", ...rest]);
+          return null;
+        },
+        ...over,
+      },
+      ...props,
+    });
+    return { sent, show: drawn.show };
+  };
+
+  it("names what was entered and why, never a key or an id", () => {
+    const shown = screen(sheet().show());
+    for (const line of [
+      "Your close-out wasn’t applied",
+      "Seal jaw is no longer part of this machine or on the site’s list.",
+      "Failed component, Seal jaw",
+      "Cause, Cause unknown",
+      "Parts, Seal strip × 2",
+      "[Correct and resend]",
+      "[Discard]",
+    ])
+      assert.ok(shown.includes(line), `${line} in ${shown.join(" | ")}`);
+    assert.doesNotMatch(shown.join(" | "), /asset_id|5a1e0000|kind|key/);
+  });
+
+  it("corrects it in place: another component or none, and never sends nothing chosen", () => {
+    for (const [choice, value] of [
+      ["Jaw heater, FW-02-JH", correction.options[0]?.value],
+      ["Leave out", null],
+    ] as const) {
+      const { sent, show } = sheet();
+      tap(button(show(), "Correct and resend"));
+      tap(button(show(), "Send again"));
+      assert.ok(
+        screen(show()).includes("Choose a component, or leave it out."),
+      );
+      assert.deepEqual(sent, []);
+      tap(button(show(), choice));
+      tap(button(show(), "Send again"));
+      assert.deepEqual(sent, [["correct", value, known], ["done"]]);
+    }
+  });
+
+  it("stays open with the reason when it can't go", () => {
+    const { sent, show } = sheet({ correctComponent: () => "Pick again." });
+    tap(button(show(), "Correct and resend"));
+    tap(button(show(), "Leave out"));
+    tap(button(show(), "Send again"));
+    assert.ok(screen(show()).includes("Pick again."));
+    assert.deepEqual(sent, []);
+  });
+
+  it("offers only Discard once the person may not type it, or may only discard", () => {
+    for (const { show } of [
+      sheet({ componentCorrection: () => null }),
+      sheet({}, { discardOnly: true }),
+    ]) {
+      const shown = screen(show());
+      assert.ok(!shown.includes("[Correct and resend]"));
+      assert.ok(shown.includes("[Discard]"));
+      assert.ok(shown.includes("Failed component, Seal jaw"));
+    }
+  });
+
+  it("says what its refused confirm and Complete were, in the record's words", () => {
+    const shownFor = (detail: string, change: object) =>
+      screen(
+        sheet(
+          {},
+          { item: notApplied({ reason: "invalid", detail }, change) },
+        ).show(),
+      ).join(" | ");
+    const confirm = shownFor("work_order_closeout_changed", {
+      ...item.refusal.change,
+      op: "command",
+      fields: { kind: "confirm", seen: item.refusal.change.fields },
+    });
+    assert.match(confirm, /Your close-out wasn’t confirmed/);
+    assert.match(confirm, /Failed component, Seal jaw/);
+    const complete = shownFor("work_order_closeout_incomplete", {
+      table: "work_order",
+      op: "command",
+      fields: { kind: "complete", from: "in_progress" },
+    });
+    assert.match(complete, /Hum didn’t have its confirmed close-out yet\./);
+    assert.match(complete, /Status, Complete/);
+    for (const shown of [confirm, complete]) {
+      assert.doesNotMatch(shown, /kind|seen|in_progress|asset_id|Correct and/);
+      assert.match(shown, /\[Discard\]/);
+    }
+  });
+
+  it("leads the work order's Settle to the one that can be corrected", () => {
+    const record = { table: "work_order", id: "w1", code: null, name: "" };
+    const complete = {
+      ...notApplied(
+        { reason: "invalid", detail: "work_order_closeout_incomplete" },
+        { table: "work_order", op: "command", fields: { kind: "complete" } },
+      ),
+      id: "complete",
+      record,
+    };
+    const inbox = { items: [complete, { ...item, id: "typed", record }] };
+    assert.equal(
+      reviewOf({ records: () => [] }, inbox as never, "work_order", "w1")
+        ?.itemId,
+      "typed",
+    );
   });
 });

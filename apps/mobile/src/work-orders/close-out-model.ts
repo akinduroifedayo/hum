@@ -12,6 +12,8 @@ import {
   type ComponentChoice,
   type ComponentsKnown,
   type ConfirmReason,
+  closeOutOf,
+  closeOutValueFields,
   componentChoices,
   componentId,
   confirmReasonLabels,
@@ -37,6 +39,7 @@ import {
   workTypeLabels,
   workTypes,
 } from "@hum/session";
+import type { Change } from "@hum/sync";
 import type { SyncState } from "@hum/sync/device";
 import { provenanceOf } from "./close-out-draft-model.ts";
 import { closeOutCopy as words } from "./copy.ts";
@@ -272,6 +275,9 @@ export function gapText(gap: CloseOutGap): string {
     ? words.otherBlank
     : words.fieldError[gap.field];
 }
+
+export const isValueField = (field: unknown): field is CloseOutValueField =>
+  (closeOutValueFields as readonly unknown[]).includes(field);
 
 /** Words for a refusal `saveCloseOut` gives. */
 export function problemText(
@@ -532,6 +538,48 @@ export function summaryRowsOf(
     });
   if (closeOut.note) rows.push({ label: words.note, value: closeOut.note });
   return rows;
+}
+
+/**
+ * Whether a work order lists its catalogue parts. Hum keeps part movements
+ * to a site's own people, so a guest types parts by hand and is shown no
+ * list that can only fail to load (#1725).
+ */
+export function listsPartMovements(input: {
+  accessSiteId: string | undefined;
+  siteId: string;
+  guest: boolean;
+  mayRead: boolean;
+}): boolean {
+  return input.accessSiteId === input.siteId && !input.guest && input.mayRead;
+}
+
+/** The component typed in a refused close-out change, or null. */
+export function componentEntered(
+  change: Pick<Change, "record_id" | "site_id" | "fields">,
+): FailedComponent | null {
+  return enteredCloseOut(change, change.fields)?.component ?? null;
+}
+
+const enteredCloseOut = (
+  change: Pick<Change, "record_id" | "site_id">,
+  values: unknown,
+) =>
+  closeOutOf({
+    ...(typeof values === "object" ? values : null),
+    id: change.record_id,
+    site_id: change.site_id,
+  });
+
+/** What was typed or confirmed in a refused close-out change, in the words the close-out shows. */
+export function closeOutEntered(
+  change: Pick<Change, "record_id" | "site_id" | "op" | "fields">,
+): SummaryRow[] {
+  const typed = enteredCloseOut(
+    change,
+    change.op === "command" ? change.fields.seen : change.fields,
+  );
+  return typed ? summaryRowsOf(typed) : [];
 }
 
 const hasValues = (c: CloseOut | null): c is CloseOut =>

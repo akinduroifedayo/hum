@@ -15,6 +15,7 @@ import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { formLook } from "../src/auth/look.ts";
 import {
   deviceLabel,
+  enteredRows,
   inboxCopy,
   notAppliedReason,
   notAppliedTitle,
@@ -448,6 +449,7 @@ describe("the phone's Conflict Inbox (#76)", () => {
       {
         copy: inboxCopy,
         conflictFieldLabel,
+        enteredRows,
         formLook,
         notAppliedChoices,
         notAppliedReason,

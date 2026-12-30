@@ -50,6 +50,7 @@ export type RefusalReasonText =
   | "notAssigned"
   | "stepRemoved"
   | "signedOff"
+  | "closeOut"
   | "noChecklist";
 
 export const workOrderCopy = {
@@ -188,6 +189,7 @@ export const workOrderCopy = {
     notAssigned: t("mobile.work-orders.copy.workOrderCopy.why.notAssigned"),
     stepRemoved: t("mobile.work-orders.copy.workOrderCopy.why.stepRemoved"),
     signedOff: t("mobile.work-orders.copy.workOrderCopy.why.signedOff"),
+    closeOut: t("mobile.work-orders.copy.workOrderCopy.why.closeOut"),
     // `noChecklist` names the work type: `closeOutCopy.needsChecklist` (#400).
   } satisfies Record<Exclude<RefusalReasonText, "noChecklist">, string>,
 

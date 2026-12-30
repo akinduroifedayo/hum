@@ -2157,6 +2157,12 @@ export const mobile = {
   "mobile.inbox.copy.inboxCopy.correctAndResend": "Correct and resend",
   "mobile.inbox.copy.inboxCopy.correctHelp":
     "Fix what you entered and send it again.",
+  "mobile.inbox.copy.inboxCopy.correctComponentHelp":
+    "Choose another component or leave it out. Everything else you entered goes again with it.",
+  "mobile.inbox.copy.inboxCopy.correctComponentCompletes":
+    "Choose another component or leave it out. Everything else you entered goes again with it, and the job is completed.",
+  "mobile.inbox.copy.inboxCopy.componentNotPicked":
+    "Choose a component, or leave it out.",
   "mobile.inbox.copy.inboxCopy.discard": "Discard",
   "mobile.inbox.copy.inboxCopy.discardHelp":
     "Drop your change. Hum keeps what it has.",
@@ -2315,6 +2321,9 @@ export const mobile = {
   "mobile.inbox.copy.notAppliedTitle.4":
     "Your change to {toLowerCase} wasn’t applied",
   "mobile.inbox.copy.notAppliedTitle.5": "Your change wasn’t applied",
+  "mobile.inbox.copy.notAppliedTitle.closeOut": "Your close-out wasn’t applied",
+  "mobile.inbox.copy.notAppliedTitle.closeOutConfirm":
+    "Your close-out wasn’t confirmed",
   "mobile.inbox.copy.DECIDED_WORDS.approved": "approved it into a work order",
   "mobile.inbox.copy.DECIDED_WORDS.merged": "merged it into a work order",
   "mobile.inbox.copy.DECIDED_WORDS.rejected": "rejected it",
@@ -2343,6 +2352,10 @@ export const mobile = {
   "mobile.inbox.copy.notAppliedReason.3":
     "Your role doesn’t allow settling this conflict.",
   "mobile.inbox.copy.notAppliedReason.4": "Hum couldn’t apply this choice.",
+  "mobile.inbox.copy.notAppliedReason.component":
+    "{name} is no longer part of this machine or on the site’s list.",
+  "mobile.inbox.copy.notAppliedReason.closeOutChanged":
+    "The close-out in Hum wasn’t the one you confirmed.",
   "mobile.inbox.copy.notAppliedReason.gone":
     "This record is no longer available at this site.",
   "mobile.inbox.copy.settledFirstTitle": "Someone",
@@ -3497,6 +3510,8 @@ export const mobile = {
     "That step was taken off the checklist.",
   "mobile.work-orders.copy.workOrderCopy.why.signedOff":
     "The checklist was already signed off.",
+  "mobile.work-orders.copy.workOrderCopy.why.closeOut":
+    "Hum didn’t have its confirmed close-out yet.",
   "mobile.work-orders.copy.workOrderCopy.readiness": "Readiness",
   "mobile.work-orders.copy.workOrderCopy.ready": "Ready",
   "mobile.work-orders.copy.workOrderCopy.notReady": "Not ready",

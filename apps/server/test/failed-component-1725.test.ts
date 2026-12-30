@@ -5,10 +5,12 @@ import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import type {
   CloseOut,
   CloseOutSetting,
+  ComponentsKnown,
   FailedComponent,
   WorkOrderDetail,
 } from "@hum/session";
 import type { Change, Json, Receipt } from "@hum/sync";
+import type { DeviceStore } from "@hum/sync/device";
 import { PASSWORD, readyToSchedule, startSyncHarness } from "./sync-harness.ts";
 
 // The failed component and an unknown cause (#1725). Sample: Flow Wrapper
@@ -394,6 +396,14 @@ test("a contractor names only what the site lists", async (t) => {
       assignee_ids: JSON.stringify([invited.guest.id]),
     }),
   );
+  // Catalogue part movements are the site's own people's, so their phone
+  // shows a guest no list to retry.
+  const { token } = (await joined.json()) as { token: string };
+  const parts = await s.h.app.request(
+    `http://hum.test/api/sites/${s.site.id}/part-issues?work_order_id=${wo}`,
+    { headers: s.h.bearer(token) },
+  );
+  assert.equal(parts.status, 404);
   const name = async (component: unknown) =>
     (
       await s.h.sync.push(
@@ -541,5 +551,310 @@ test("a setting saved by an older web keeps the component list; a dropped name i
   assert.equal(
     (await s.call("dana", "PUT", path, settingInput(saved.body))).status,
     403,
+  );
+});
+
+// The real phone store and engine against Hum: what an offline technician
+// named, moved out of the machine before the phone reconnected. The phone
+// checks its types with its own globals, so the server's leave them out.
+const PHONE = "../../mobile/src";
+type Order = { id: string; site_id: string; work_type: string; status: string };
+type Done = { ok: boolean; field?: string };
+const { completeWithCloseOut, componentsKnownOf, correctCloseOut } =
+  (await import(`${PHONE}/work-orders/store.ts`)) as {
+    completeWithCloseOut: (
+      store: DeviceStore,
+      order: Order,
+      changes: object,
+      holds: [],
+      now: string,
+    ) => Done;
+    componentsKnownOf: (store: DeviceStore, order: Order) => ComponentsKnown;
+    correctCloseOut: (
+      store: DeviceStore,
+      order: Order,
+      component: FailedComponent | null,
+      holds: [],
+      now: string,
+      known: ComponentsKnown,
+    ) => Done;
+  };
+
+const answers = {
+  problem: { key: "leaking", text: "Leaking" },
+  cause: { key: "unknown", text: "Cause unknown" },
+  remedy: { key: "replaced", text: "Replaced part" },
+  parts_used: [],
+  note: "Seal split along the jaw.",
+};
+
+/** Dana's phone completed the job naming the jaw, which has since left the wrapper. */
+async function movedJaw(
+  s: Awaited<ReturnType<typeof setUp>>,
+  phone: Awaited<ReturnType<typeof s.h.device>>,
+) {
+  const id = await s.job();
+  const order: Order = {
+    id,
+    site_id: s.site.id,
+    work_type: "breakdown",
+    status: "in_progress",
+  };
+  await withActor(s.h.pool, s.people.dana, (tx) =>
+    createRecord(tx, "work_order_time", {
+      site_id: s.site.id,
+      work_order_id: id,
+      person_id: s.people.dana,
+      kind: "manual",
+      started_at: new Date(Date.now() - 7_200_000).toISOString(),
+      ended_at: new Date(Date.now() - 3_600_000).toISOString(),
+    }),
+  );
+  await phone.engine.syncUntilDrained();
+  const typed = completeWithCloseOut(
+    phone.store,
+    order,
+    { ...answers, component: jawOf(s.assets.jaw) },
+    [],
+    new Date().toISOString(),
+  );
+  assert.equal(typed.ok, true, JSON.stringify(typed));
+  const place = (parent: string | null) =>
+    withActor(s.h.pool, s.people.ana, (tx) =>
+      updateRecord(tx, "asset", s.assets.jaw, { parent_id: parent }),
+    );
+  await place(s.assets.packer);
+  await phone.engine.syncUntilDrained();
+  return { order, place };
+}
+
+const waiting = (store: DeviceStore) =>
+  store
+    .notApplied()
+    .map(({ change, detail }) => [
+      change.table,
+      change.op === "command" ? change.fields.kind : change.op,
+      detail,
+    ]);
+
+const statusOf = async (s: Awaited<ReturnType<typeof setUp>>, id: string) =>
+  (await s.h.pool.query("SELECT status FROM work_order WHERE id = $1", [id]))
+    .rows[0].status;
+
+const fix = (
+  store: DeviceStore,
+  order: Order,
+  component: FailedComponent | null,
+) =>
+  correctCloseOut(
+    store,
+    order,
+    component,
+    [],
+    new Date().toISOString(),
+    componentsKnownOf(store, order),
+  );
+
+test("a component moved before the phone reconnected: correcting it once sends everything typed and completes the job", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  let drop = false;
+  const phone = await s.h.device(s.people.dana, "dana", (inner) => ({
+    ...inner,
+    async push(changes) {
+      const answer = await inner.push(changes);
+      if (drop) {
+        drop = false;
+        throw new Error("the reply was lost");
+      }
+      return answer;
+    },
+  }));
+  const { order } = await movedJaw(s, phone);
+  assert.deepEqual(waiting(phone.store), [
+    ["work_order_closeout", "create", "work_order_closeout_entry_invalid"],
+    ["work_order_closeout", "confirm", "work_order_closeout_changed"],
+    ["work_order", "complete", "work_order_closeout_incomplete"],
+  ]);
+  assert.equal(await s.row(order.id), undefined);
+  assert.equal(await statusOf(s, order.id), "in_progress");
+
+  // The refusal outlives the app, and so does the correction.
+  phone.restart();
+  assert.equal(waiting(phone.store).length, 3);
+  const heater: FailedComponent = {
+    kind: "asset",
+    asset_id: s.assets.wrapper,
+    text: "Flow Wrapper FW-02",
+  };
+  assert.equal(fix(phone.store, order, heater).ok, false);
+  assert.equal(waiting(phone.store).length, 3, "a bad pick clears nothing");
+  assert.equal(fix(phone.store, order, null).ok, true);
+  assert.deepEqual(waiting(phone.store), []);
+  phone.restart();
+  assert.deepEqual(waiting(phone.store), []);
+
+  drop = true;
+  await phone.engine.syncUntilDrained().catch(() => {});
+  phone.restart();
+  await phone.engine.syncUntilDrained();
+  await phone.engine.syncUntilDrained();
+  const saved = await s.row(order.id);
+  assert.deepEqual(
+    {
+      problem: saved.problem,
+      cause: saved.cause,
+      remedy: saved.remedy,
+      parts_used: saved.parts_used,
+      note: saved.note,
+      component: saved.component,
+    },
+    { ...answers, component: null },
+  );
+  assert.equal(saved.confirmed_by, s.people.dana);
+  assert.equal(await statusOf(s, order.id), "complete");
+  assert.deepEqual(waiting(phone.store), []);
+  assert.equal(
+    phone.store.recordSyncState("work_order", order.id),
+    "synced",
+    "no old refusal beside Complete",
+  );
+  phone.restart();
+  assert.deepEqual(waiting(phone.store), []);
+  const events = await s.h.pool.query(
+    "SELECT 1 FROM work_order_event WHERE work_order_id = $1 AND to_status = 'complete'",
+    [order.id],
+  );
+  assert.equal(events.rowCount, 1);
+  // Hum keeps the refused ones, and which the correction answers.
+  const kept = await s.h.pool.query<{ outcome: string; resends: boolean }>(
+    `SELECT outcome, payload ? 'resends' AS resends FROM sync_change
+     WHERE record_id = $1 ORDER BY sync_seq`,
+    [order.id],
+  );
+  assert.deepEqual(
+    [
+      kept.rows.filter((r) => r.outcome === "refused").length,
+      kept.rows.filter((r) => r.outcome === "applied" && r.resends).length,
+    ],
+    [3, 1],
+  );
+});
+
+test("a correction refused again shows only the new refusal, and still holds what was typed", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order, place } = await movedJaw(s, phone);
+  const first = phone.store.notApplied().map((r) => r.change.change_id);
+  await place(s.assets.wrapper);
+  await phone.engine.syncUntilDrained();
+  assert.equal(fix(phone.store, order, jawOf(s.assets.jaw)).ok, true);
+  await place(s.assets.packer);
+  await phone.engine.syncUntilDrained();
+  const again = phone.store.notApplied();
+  assert.deepEqual(waiting(phone.store), [
+    ["work_order_closeout", "create", "work_order_closeout_entry_invalid"],
+    ["work_order_closeout", "confirm", "work_order_closeout_changed"],
+    ["work_order", "complete", "work_order_closeout_incomplete"],
+  ]);
+  assert.ok(again.every((r) => !first.includes(r.change.change_id)));
+  assert.equal(again[0]?.change.fields.note, answers.note);
+});
+
+test("completing again without fixing the component stops on the phone; what a colleague saved meanwhile is never overwritten", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order } = await movedJaw(s, phone);
+  const stuck = completeWithCloseOut(
+    phone.store,
+    order,
+    {},
+    [],
+    new Date().toISOString(),
+  );
+  assert.deepEqual([stuck.ok, stuck.field], [false, "component"]);
+  assert.equal(waiting(phone.store).length, 3);
+
+  const other = await s.push(
+    "marco",
+    s.phoneChange(order.id, "create", {
+      cause: { key: "wear", text: "Wear" },
+    }),
+  );
+  assert.equal(other.outcome, "applied");
+  assert.equal(fix(phone.store, order, null).ok, true);
+  await phone.engine.syncUntilDrained();
+  const saved = await s.row(order.id);
+  assert.equal(saved.cause.key, "wear");
+  assert.equal(saved.note, answers.note);
+  const clash = await s.h.pool.query(
+    "SELECT field FROM sync_conflict WHERE record_id = $1 AND status = 'open'",
+    [order.id],
+  );
+  assert.deepEqual(clash.rows, [{ field: "cause" }]);
+  // The confirm saw the other cause, so it and Complete are the current refusals.
+  assert.deepEqual(
+    waiting(phone.store).map(([, kind]) => kind),
+    ["confirm", "complete"],
+  );
+  assert.equal(await statusOf(s, order.id), "in_progress");
+});
+
+test("a correction made after access ended changes nothing on Hum", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order } = await movedJaw(s, phone);
+  assert.equal(fix(phone.store, order, null).ok, true);
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    const member = await tx.client.query<{ id: string }>(
+      "SELECT id FROM site_member WHERE person_id = $1 AND site_id = $2",
+      [s.people.dana, s.site.id],
+    );
+    await updateRecord(tx, "site_member", member.rows[0]?.id as string, {
+      roles: ["Viewer"],
+    });
+  });
+  await phone.engine.syncUntilDrained();
+  assert.equal(await s.row(order.id), undefined);
+  assert.equal(await statusOf(s, order.id), "in_progress");
+  assert.ok(phone.store.notApplied().every((r) => r.reason === "not_allowed"));
+  assert.equal(phone.store.notApplied()[0]?.change.fields.note, answers.note);
+});
+
+test("leaving it out on the reopened job completes it and clears only its own old refusals", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order } = await movedJaw(s, phone);
+  // Refused for a reason of its own: a Technician can't change the priority.
+  phone.store.command("work_order", order.id, {
+    kind: "priority",
+    from: 1,
+    to: 3,
+    reason: "Running again",
+  });
+  await phone.engine.syncUntilDrained();
+  const own = phone.store
+    .notApplied()
+    .filter((r) => r.change.fields.kind === "priority");
+  assert.equal(own.length, 1);
+  const done = completeWithCloseOut(
+    phone.store,
+    order,
+    { component: null },
+    [],
+    new Date().toISOString(),
+  );
+  assert.equal(done.ok, true, JSON.stringify(done));
+  await phone.engine.syncUntilDrained();
+  phone.restart();
+  assert.equal(await statusOf(s, order.id), "complete");
+  assert.equal((await s.row(order.id)).note, answers.note);
+  assert.deepEqual(
+    phone.store.notApplied().map((r) => r.change.change_id),
+    own.map((r) => r.change.change_id),
   );
 });

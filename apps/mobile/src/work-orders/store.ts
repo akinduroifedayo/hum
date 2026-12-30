@@ -33,6 +33,7 @@ import {
   draftConfirmation,
   draftPendingFor,
   emptyCloseOut,
+  type FailedComponent,
   finishBy,
   type HoldableStatus,
   type HoldReasons,
@@ -1249,11 +1250,69 @@ export type CloseOutResult =
   | { ok: true; change_id: string }
   | { ok: false; field: CloseOutValueField; problem: CloseOutProblem };
 
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Close-out fields Hum refused that nobody has corrected or discarded, oldest first. */
+function refusedEdits(store: DeviceStore, workOrderId: string): Change[] {
+  return store
+    .refusedChanges(CLOSE_OUT_TABLE, workOrderId)
+    .map(({ change }) => change)
+    .filter(({ op }) => op === "create" || op === "update");
+}
+
+/**
+ * Drops this work order's refused commands of these kinds, once the same
+ * command is queued again: the new one answers for them, and Hum's audit
+ * trail keeps each as discarded. Every other refusal stays (#1725).
+ */
+function dropRefusedCommands(
+  store: DeviceStore,
+  table: string,
+  id: string,
+  kinds: readonly string[],
+): void {
+  for (const { change } of store.refusedChanges(table, id))
+    if (change.op === "command" && kinds.includes(String(change.fields.kind)))
+      store.discard(change.change_id);
+}
+
+/**
+ * Sends refused close-out fields again with `fields` over them (#1725), so
+ * nothing typed with them is lost and Hum ties the correction to what it
+ * refused. A value changed since goes as it shows now. Returns the last
+ * change queued.
+ */
+function resendEdits(
+  store: DeviceStore,
+  order: { id: string; site_id: string },
+  refused: readonly Change[],
+  shown: Readonly<Record<string, Json>>,
+  fields: Readonly<Record<string, Json>>,
+): string {
+  const left = { ...fields };
+  let queued = "";
+  for (const change of refused) {
+    const corrected: Record<string, Json> = {};
+    for (const [field, entered] of Object.entries(change.fields)) {
+      const now = (field in fields ? fields[field] : shown[field]) ?? null;
+      if (!same(now, entered)) corrected[field] = now;
+      delete left[field];
+    }
+    queued = store.resend(change.change_id, corrected);
+  }
+  return Object.keys(left).length > 0
+    ? store.update(CLOSE_OUT_TABLE, order.id, left)
+    : queued;
+}
+
 /**
  * Queues close-out fields typed on the phone: the first save creates the
  * close-out under the work order's id, later ones edit it. A pick is from
  * the work type's list on the site, or Other in words. `known` is what the
  * sheet offered as components, so a save doesn't read every asset again.
+ * Fields Hum refused go again with it, checked against the lists as they
+ * are now.
  */
 export function saveCloseOut(
   store: DeviceStore,
@@ -1264,16 +1323,31 @@ export function saveCloseOut(
   const lists = closeOutSettingOf(store, order.site_id).lists;
   const forType =
     lists[order.work_type as keyof typeof lists] ?? lists.corrective;
-  const components = changes.component
+  const refused = refusedEdits(store, order.id);
+  const shown = store.record(CLOSE_OUT_TABLE, order.id)?.data ?? {};
+  const sent = {
+    ...Object.fromEntries(
+      refused
+        .flatMap((change) => Object.keys(change.fields))
+        .map((field) => [field, shown[field] ?? null]),
+    ),
+    ...changes,
+  } as CloseOutChanges;
+  const components = sent.component
     ? (known ?? componentsKnownOf(store, order))
     : undefined;
-  const problem = closeOutChangesProblem(changes, forType, components);
+  const problem = closeOutChangesProblem(sent, forType, components);
   if (problem) return { ok: false, ...problem };
   const fields = normaliseCloseOutChanges(
     changes,
     forType,
     components,
   ) as Record<string, Json>;
+  if (refused.length > 0)
+    return {
+      ok: true,
+      change_id: resendEdits(store, order, refused, shown, fields),
+    };
   const change_id = store.record(CLOSE_OUT_TABLE, order.id)
     ? store.update(CLOSE_OUT_TABLE, order.id, fields)
     : store.create(CLOSE_OUT_TABLE, order.site_id, fields, undefined, order.id)
@@ -1317,7 +1391,13 @@ export function confirmCloseOut(
   store: DeviceStore,
   workOrderId: string,
 ): ConfirmResult {
-  return queueConfirm(store, workOrderId, { kind: "confirm" });
+  const confirmed = queueConfirm(store, workOrderId, { kind: "confirm" });
+  if (confirmed.ok)
+    dropRefusedCommands(store, CLOSE_OUT_TABLE, workOrderId, [
+      "confirm",
+      "confirm_for",
+    ]);
+  return confirmed;
 }
 
 /** Queues confirming in place of a technician who can't (Q8). */
@@ -1339,12 +1419,18 @@ export function confirmCloseOutFor(
   });
   if (problem) return { ok: false, field: "note", problem };
   const note = input.note?.trim() ? input.note.trim() : null;
-  return queueConfirm(store, workOrderId, {
+  const confirmed = queueConfirm(store, workOrderId, {
     kind: "confirm_for",
     for: input.for,
     reason: input.reason,
     note,
   });
+  if (confirmed.ok)
+    dropRefusedCommands(store, CLOSE_OUT_TABLE, workOrderId, [
+      "confirm",
+      "confirm_for",
+    ]);
+  return confirmed;
 }
 
 export type DraftIdentity = Pick<CloseOutDraft, "source_digest" | "version">;
@@ -1554,7 +1640,10 @@ export function moveWithCloseOut(
     if (!(to === "complete" ? closeout.complete.ready : closeout.ready))
       return { ok: false, closeout };
   }
-  return moveWorkOrder(store, order.id, move);
+  const moved = moveWorkOrder(store, order.id, move);
+  if (moved.ok && (to === "complete" || to === "closed"))
+    dropRefusedCommands(store, TABLE, order.id, [move.kind]);
+  return moved;
 }
 
 /**
@@ -1623,7 +1712,10 @@ export function completeWithCloseOut(
   now: string,
   known?: ComponentsKnown,
 ): CompleteResult | CloseOutResult {
-  if (Object.keys(changes).length > 0) {
+  if (
+    Object.keys(changes).length > 0 ||
+    refusedEdits(store, order.id).length > 0
+  ) {
     const saved = saveCloseOut(store, order, changes, known);
     if (!saved.ok) return saved;
   }
@@ -1643,6 +1735,49 @@ export function completeWithCloseOut(
     holds,
     now,
   );
+}
+
+/**
+ * Correct and resend for a failed component Hum refused (#1725): the
+ * close-out goes again whole with another component, or none. The person had
+ * confirmed and completed it, so those go again with it when Hum refused
+ * them too. A confirm made for someone else is theirs to make again.
+ */
+export function correctCloseOut(
+  store: DeviceStore,
+  order: { id: string; site_id: string; work_type: string; status: string },
+  component: FailedComponent | null,
+  holds: readonly WorkOrderHold[],
+  now: string,
+  known?: ComponentsKnown,
+): CompleteResult | CloseOutResult {
+  const again = refusedWithCloseOut(store, order.id);
+  const saved = saveCloseOut(store, order, { component }, known);
+  if (!saved.ok || !again) return saved;
+  if (again === "confirm") {
+    confirmCloseOut(store, order.id);
+    return saved;
+  }
+  const completed = completeWithCloseOut(store, order, {}, holds, now, known);
+  // Work moved on since keeps its refusal; the corrected fields still go.
+  return completed.ok ? completed : saved;
+}
+
+/** What Hum refused along with the close-out's fields: its confirm, or completing the job with it. */
+export function refusedWithCloseOut(
+  store: DeviceStore,
+  workOrderId: string,
+): "confirm" | "complete" | null {
+  const refused = (table: string) =>
+    store
+      .refusedChanges(table, workOrderId)
+      .flatMap(({ change }) =>
+        change.op === "command" ? [change.fields.kind] : [],
+      );
+  const confirms = refused(CLOSE_OUT_TABLE);
+  if (confirms.includes("confirm_for")) return null;
+  if (refused(TABLE).includes("complete")) return "complete";
+  return confirms.includes("confirm") ? "confirm" : null;
 }
 
 /** Part names typed earlier at the site as the phone has them (Q11). */

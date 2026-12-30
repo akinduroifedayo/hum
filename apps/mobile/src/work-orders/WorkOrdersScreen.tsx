@@ -241,7 +241,7 @@ import {
   draftDecisionOf,
   standInNeedsFollowUpOmission,
 } from "./close-out-draft-model.ts";
-import type { WaitingFor } from "./close-out-model.ts";
+import { listsPartMovements, type WaitingFor } from "./close-out-model.ts";
 import {
   checklistCopy,
   closeOutCopy,
@@ -1165,7 +1165,13 @@ function WorkOrderPage({
   const access = data.partIssueAccess;
   const [cataloguePresence, setCataloguePresence] = useState(false);
   const partMovements =
-    access && access.siteId === order.site_id && data.may("readSiteRecords") ? (
+    access &&
+    listsPartMovements({
+      accessSiteId: access.siteId,
+      siteId: order.site_id,
+      guest: data.guest === true,
+      mayRead: data.may("readSiteRecords"),
+    }) ? (
       <PhonePartIssues
         key={`${access.siteId}/${data.personId}/${order.id}`}
         access={access}

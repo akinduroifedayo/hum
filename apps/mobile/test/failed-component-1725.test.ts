@@ -3,10 +3,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
-import { type FailedComponent, seenMatches } from "@hum/session";
+import {
+  type FailedComponent,
+  type Role,
+  seenMatches,
+  workOrderOf,
+} from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { shownValue } from "../src/inbox/copy.ts";
+import { componentCorrectionOf } from "../src/work-orders/close-out-correction.ts";
 import {
   closeOutPanelOf,
   componentOptionsOf,
@@ -15,6 +22,7 @@ import {
   draftOf,
   draftOnLatest,
   listOptionsOf,
+  listsPartMovements,
   summaryRowsOf,
 } from "../src/work-orders/close-out-model.ts";
 import {
@@ -289,5 +297,98 @@ describe("the failed component on the phone (#1725)", () => {
     assert.deepEqual(summaryRowsOf(shown as NonNullable<typeof shown>), [
       { label: "Problem", value: "Leaking" },
     ]);
+  });
+});
+
+describe("a refused failed component on the phone (#1725)", () => {
+  const LEO = "da0a0000-0000-4000-8000-000000000002";
+  const order = (over: object = {}) =>
+    workOrderOf({
+      id: ORDER,
+      site_id: SITE,
+      version: 1,
+      code: "WO-1725",
+      asset_id: WRAPPER,
+      location_id: LINE,
+      title: "Seal not holding on the flow wrapper",
+      work_type: "breakdown",
+      status: "in_progress",
+      status_since: "2026-12-22T12:00:00.000Z",
+      urgency: "high",
+      priority: 1,
+      priority_overridden: false,
+      target_from: "2026-12-22T12:00:00.000Z",
+      finish_by: "2026-12-22T16:00:00.000Z",
+      created_by: DANA,
+      created_at: "2026-12-22T12:00:00.000Z",
+      lead_id: DANA,
+      assignee_ids: [],
+      crew_id: null,
+      ...over,
+    });
+  const ask = (
+    store: DeviceStore,
+    orders: ReturnType<typeof order>[],
+    viewer: { id: string; roles: Role[]; guest?: boolean } = {
+      id: DANA,
+      roles: ["Technician"],
+    },
+  ) =>
+    componentCorrectionOf(
+      store,
+      { table: "work_order_closeout", record_id: ORDER },
+      {
+        orders: orders.filter((o) => o !== null),
+        crews: [],
+        viewer,
+        assetName: () => "Flow Wrapper",
+        siteName: "Dallas Plant 02",
+      },
+    );
+
+  it("can be corrected by whoever may type the close-out, from what they may name", () => {
+    const { store } = phone();
+    assert.deepEqual(
+      ask(store, [order()])?.options.map((o) => o.name),
+      ["Seal jaw", "Casing"],
+    );
+    assert.deepEqual(
+      ask(store, [order()], { id: DANA, roles: [], guest: true })?.options.map(
+        (o) => o.name,
+      ),
+      ["Casing"],
+    );
+  });
+
+  it("can only be discarded without the role, the job, or an open work order", () => {
+    const { store } = phone();
+    assert.equal(ask(store, [order()], { id: DANA, roles: ["Viewer"] }), null);
+    assert.equal(
+      ask(store, [order()], { id: LEO, roles: ["Technician"] }),
+      null,
+      "it's assigned to someone else",
+    );
+    assert.equal(ask(store, []), null, "this phone no longer holds it");
+    assert.equal(ask(store, [order({ status: "closed" })]), null);
+    assert.equal(ask(store, [order({ status: "cancelled" })]), null);
+  });
+
+  it("reads a pick, component or part by name in any value", () => {
+    const show = (value: unknown) => shownValue(value, () => undefined);
+    assert.equal(show(jaw), "Seal jaw");
+    assert.equal(show({ key: "wear", text: "Wear" }), "Wear");
+    assert.equal(show([{ name: "Seal strip", quantity: 2 }]), "Seal strip × 2");
+  });
+
+  it("lists no catalogue parts to a guest, whom Hum refuses them", () => {
+    const given = {
+      accessSiteId: SITE,
+      siteId: SITE,
+      guest: false,
+      mayRead: true,
+    };
+    assert.equal(listsPartMovements(given), true);
+    assert.equal(listsPartMovements({ ...given, guest: true }), false);
+    assert.equal(listsPartMovements({ ...given, mayRead: false }), false);
   });
 });

@@ -5,6 +5,7 @@ import {
   appRequestSender,
   assetCommandAction,
   buildAssetTree,
+  type CloseOutProblem,
   CODE_MESSAGES,
   can,
   currentRole,
@@ -294,8 +295,10 @@ import {
   recordResult,
   signOffChecklist,
 } from "./work-orders/checklist.ts";
+import { componentCorrectionOf } from "./work-orders/close-out-correction.ts";
 import { draftRefusal } from "./work-orders/close-out-draft-model.ts";
-import { workOrderCopy } from "./work-orders/copy.ts";
+import { isValueField, problemText } from "./work-orders/close-out-model.ts";
+import { closeOutCopy, workOrderCopy } from "./work-orders/copy.ts";
 import { estimateSource } from "./work-orders/estimated-cost.ts";
 import {
   guestInviteOutcome,
@@ -337,6 +340,7 @@ import {
   confirmCloseOutDraft,
   confirmCloseOutFor,
   confirmedCrewTime,
+  correctCloseOut,
   createWorkOrder,
   crewsOf,
   discardRefusal,
@@ -3169,6 +3173,42 @@ export function SignedIn({
                   onLocalWrite();
                 },
                 correctedOnWeb,
+                componentCorrection: (change) =>
+                  opened
+                    ? componentCorrectionOf(opened, change, {
+                        orders: workOrderData.orders,
+                        crews: schedule.crews,
+                        viewer: {
+                          id: flagActor.id,
+                          roles: workRoles,
+                          guest,
+                        },
+                        assetName: (id) =>
+                          assetNodes.find((a) => a.id === id)?.name,
+                        siteName: currentSite(session).name,
+                      })
+                    : null,
+                correctComponent: (change, component, known) => {
+                  const order = workOrderData.orders.find(
+                    ({ id }) => id === change.record_id,
+                  );
+                  if (!opened || !order) return closeOutCopy.completeFailed;
+                  const sent = written(
+                    correctCloseOut(
+                      opened,
+                      order,
+                      component,
+                      workOrderData.holds,
+                      new Date().toISOString(),
+                      known,
+                    ),
+                  );
+                  return sent.ok
+                    ? null
+                    : "field" in sent && isValueField(sent.field)
+                      ? problemText(sent.field, sent.problem as CloseOutProblem)
+                      : closeOutCopy.completeFailed;
+                },
                 resend: (changeId, fields) => {
                   if (!opened) return;
                   const refused = opened

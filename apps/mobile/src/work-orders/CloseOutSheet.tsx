@@ -17,7 +17,6 @@ import {
   checklistCountLine,
   closeOutChangesProblem,
   closeOutRuleFor,
-  closeOutValueFields,
   closeOutView,
   componentId,
   confirmReasonLabels,
@@ -104,6 +103,7 @@ import {
   gapSummaryOf,
   gapsFromMissing,
   gapText,
+  isValueField,
   listIntroOf,
   listOptionsOf,
   type PickField,
@@ -221,9 +221,6 @@ export function closeOutViewFor(input: {
 
 const typeLabel = (workType: string) =>
   isWorkType(workType) ? workTypeLabels[workType] : workType;
-
-const isValueField = (field: unknown): field is CloseOutValueField =>
-  (closeOutValueFields as readonly unknown[]).includes(field);
 
 /**
  * The close-out sheet (#145 capture-first sheet A, #162 boards P1 to P11):
