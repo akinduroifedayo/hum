@@ -14,9 +14,13 @@ import {
   type AiFeature,
   openingBacklogView,
   parseAskReply,
+  parseAssetsView,
   parseFirstWeek,
   parseFirstWeekSuggestion,
   parseImportAsk,
+  parseImportPreview,
+  parseImportReport,
+  parseImportUndo,
   saidToSend,
 } from "@hum/session";
 import { createAiGateway, createAiService, parseAiConfig } from "../src/ai.ts";
@@ -25,6 +29,7 @@ import { createAskService } from "../src/ask.ts";
 import { createFirstWeekSuggestions } from "../src/first-week-suggestion.ts";
 import { readClosedBody } from "./import-ai-closed-set.ts";
 import { asked, csv, NO_DISCLOSURE } from "./import-ai-harness.ts";
+import { takingSuggestions } from "./import-answers.ts";
 import {
   callHeaders,
   type SyncHarness,
@@ -924,6 +929,262 @@ describe("the first week suggestion's route (#1500)", () => {
       respond = json(PICK);
       assert.ok(parseFirstWeekSuggestion((await suggest())[1]));
       assert.equal(seen.length, 5, "opening Home tries at once");
+    });
+  });
+
+  describe("assets an undone import keeps hidden (#1756)", () => {
+    const LABELS = { fact: "assets_unlabelled" };
+    const FILE = {
+      file_name: "assets.csv",
+      file: Buffer.from(
+        "ID,Name,Location,Parent\nA1,Coil press,Utilities,\nA2,Coil pump,Utilities,Coil press\nA3,Quench fan,Utilities,\n",
+      ).toString("base64"),
+      mapping: {
+        kind: "asset",
+        columns: [null, "name", "location", "parent"],
+        identify: 0,
+      },
+    };
+    const imports = () => `/sites/${home}/imports`;
+
+    async function bringIn() {
+      const answers = takingSuggestions(async (body) => {
+        const [status, seen] = await call(
+          ada,
+          "POST",
+          `${imports()}/preview`,
+          body,
+        );
+        return { status, body: seen };
+      });
+      const { status, body } = await answers.preview(FILE);
+      assert.equal(status, 200, JSON.stringify(body));
+      const [made, report] = await call(ada, "POST", imports(), {
+        ...answers.sent(FILE),
+        id: randomUUID(),
+        digest: parseImportPreview(body).digest,
+      });
+      assert.equal(made, 201, JSON.stringify(report));
+      const { id, outcomes } = parseImportReport(report);
+      const [press, pump, fan] = ["A1", "A2", "A3"].map((source) => {
+        const found = outcomes.find((each) => each.source_id === source);
+        assert.ok(found?.record_id, source);
+        return found.record_id;
+      });
+      assert.ok(press && pump && fan);
+      return { id, press, pump, fan };
+    }
+    const retire = async (id: string) => {
+      const [status, body] = await call(ada, "POST", `/assets/${id}/retire`, {
+        reason: "Scrapped",
+        children: "move_up",
+        child_ids: [],
+      });
+      assert.equal(status, 200, JSON.stringify(body));
+    };
+    const undo = async ({ id }: { id: string }) => {
+      const path = `${imports()}/${id}/undo`;
+      const ready = parseImportUndo((await call(ada, "GET", path))[1]);
+      assert.ok(ready.state === "ready", JSON.stringify(ready));
+      const [status, body] = await call(ada, "POST", path, {
+        digest: ready.digest,
+      });
+      assert.equal(status, 200, JSON.stringify(body));
+      return parseImportReport(body);
+    };
+    /** What the list counts, and what the asset register shows. */
+    const counted = async () => {
+      const list = parseFirstWeek((await call(ada, "GET", "/first-week"))[1]);
+      const [data, labels] = list.steps;
+      assert.ok(data?.known && data.step === "data");
+      assert.ok(labels?.known && labels.step === "labels");
+      const [, view] = await call(ada, "GET", `/sites/${home}/assets`);
+      const { assets } = parseAssetsView(view);
+      return {
+        data: data.counts.assets,
+        labels: labels.counts,
+        register: assets.filter(({ state }) => state !== "retired").length,
+      };
+    };
+    const linked = async (who = ada) => {
+      const suggestion = parseFirstWeekSuggestion((await suggest(who))[1]);
+      assert.ok(suggestion);
+      assert.equal(suggestion.fact, LABELS.fact);
+      for (const { id } of [...suggestion.sources, ...suggestion.assets])
+        assert.equal((await call(ada, "GET", `/assets/${id}`))[0], 200, id);
+      return {
+        total: suggestion.total,
+        sources: suggestion.sources.map(({ id }) => id).sort(),
+      };
+    };
+
+    beforeEach(async () => {
+      const list = parseFirstWeek((await call(ada, "GET", "/first-week"))[1]);
+      const [status] = await call(ada, "PUT", "/first-week/steps/labels", {
+        install: list.install,
+        skipped: false,
+      });
+      assert.equal(status, 200);
+      respond = json(LABELS);
+    });
+
+    it("leaves them out of the counts, the suggestion and its links until they come back", async () => {
+      const batch = await bringIn();
+      const { press, pump, fan } = batch;
+      assert.deepEqual(await counted(), {
+        data: 4,
+        labels: { assets: 4, labelled: 0 },
+        register: 4,
+      });
+      assert.equal((await linked()).total, 4);
+      await retire(pump);
+      assert.deepEqual(await linked(), {
+        total: 3,
+        sources: [boiler, press, fan].sort(),
+      });
+      assert.equal(seen.length, 2);
+
+      const { kept } = await undo(batch);
+      assert.deepEqual(kept.map(({ reason }) => reason).sort(), [
+        "linked",
+        "retired",
+      ]);
+      assert.equal((await call(ada, "GET", `/assets/${press}`))[0], 404);
+      assert.deepEqual(await counted(), {
+        data: 1,
+        labels: { assets: 1, labelled: 0 },
+        register: 1,
+      });
+      const alone = { total: 1, sources: [boiler] };
+      assert.deepEqual(await linked(), alone);
+      assert.deepEqual(await linked(), alone);
+      assert.equal(seen.length, 3, "asked once about the records as they are");
+      assert.deepEqual(
+        (seen.at(-1)?.body as { data: unknown } | undefined)?.data,
+        {
+          step: "labels",
+          counts: '{"assets":1,"labelled":0}',
+          facts: ['{"fact":"assets_unlabelled","total":1,"critical":1}'],
+        },
+      );
+
+      // The same file brings the press back as the record it was.
+      const again = await bringIn();
+      assert.equal(again.press, press);
+      assert.notEqual(again.fan, fan);
+      assert.deepEqual(await counted(), {
+        data: 3,
+        labels: { assets: 3, labelled: 0 },
+        register: 3,
+      });
+      const back = { total: 3, sources: [boiler, press, again.fan].sort() };
+      assert.deepEqual(await linked(), back);
+      assert.deepEqual(await linked(), back);
+      assert.equal(seen.length, 4);
+    });
+
+    it("counts no label printed for one", async () => {
+      const batch = await bringIn();
+      await retire(batch.pump);
+      const printed = await app.request(
+        `http://hum.test/api/sites/${home}/labels`,
+        {
+          method: "POST",
+          headers: callHeaders(ada),
+          body: JSON.stringify({
+            entries: [boiler, batch.press].map((id) => ({
+              kind: "asset",
+              id,
+              copies: 1,
+            })),
+            options: {
+              size: "standard",
+              stock: "avery_5163",
+              cut_guides: false,
+            },
+            handoff: "print",
+          }),
+        },
+      );
+      assert.equal(printed.status, 200);
+      assert.deepEqual((await counted()).labels, { assets: 3, labelled: 2 });
+      await undo(batch);
+      assert.deepEqual((await counted()).labels, { assets: 1, labelled: 1 });
+    });
+
+    // An undo waits while a PM names the asset, so the state is set here.
+    it("counts no PM on one, and names none at a route's stop", async () => {
+      const { press } = await bringIn();
+      const pms = async () => {
+        const list = parseFirstWeek((await call(ada, "GET", "/first-week"))[1]);
+        const step = list.steps[3];
+        assert.ok(step?.known && step.step === "pms");
+        return step.counts;
+      };
+      const hide = (id: string) =>
+        withActor(h.pool, h.admin, (tx) =>
+          updateRecord(tx, "asset", id, { undone_at: new Date() }),
+        );
+      const {
+        rows: [own],
+      } = await h.pool.query("SELECT * FROM asset WHERE id = $1", [boiler]);
+      await withActor(h.pool, h.admin, async (tx) => {
+        await updateRecord(tx, "asset", press, {
+          criticality: JSON.stringify(own.criticality),
+        });
+        await setAuditContext(tx, { source: "import" });
+        await createRecord(tx, "pm", {
+          site_id: home,
+          kind: "route",
+          location_id: own.location_id,
+          checkpoints: JSON.stringify([
+            { asset_id: press, checklist: [], readings: [] },
+          ]),
+          title: "Walk the line",
+          interval_days: 30,
+          start_on: "2099-01-05",
+          lead_days: 2,
+        });
+      });
+      const list = parseFirstWeek((await call(ada, "GET", "/first-week"))[1]);
+      await call(ada, "PUT", "/first-week/steps/labels", {
+        install: list.install,
+        skipped: true,
+      });
+      respond = json(PICK);
+      const read = async () => {
+        const said = parseFirstWeekSuggestion((await suggest())[1]);
+        assert.ok(said);
+        return [said.total, said.assets.map(({ id }) => id).sort()];
+      };
+      const before = await pms();
+      assert.deepEqual(await read(), [2, [boiler, press].sort()]);
+      await hide(press);
+      assert.deepEqual(await pms(), before);
+      assert.deepEqual(await read(), [2, [boiler]]);
+      await hide(boiler);
+      assert.deepEqual(await pms(), {
+        ...before,
+        pms: before.pms - 1,
+        imported_off: before.imported_off - 1,
+      });
+      const sent = seen.length;
+      assert.equal(parseFirstWeekSuggestion((await suggest())[1]), null);
+      assert.equal(seen.length, sent, "nothing critical is left to ask about");
+    });
+
+    it("gives no answer written before the undo, and none about them after it", async () => {
+      const batch = await bringIn();
+      await retire(batch.pump);
+      const provider = held(LABELS);
+      const waiting = suggest();
+      await provider.came;
+      await undo(batch);
+      respond = json(LABELS);
+      provider.release();
+      await waiting;
+      assert.deepEqual(await linked(), { total: 1, sources: [boiler] });
+      assert.equal(seen.length, 2);
     });
   });
 });

@@ -436,7 +436,8 @@ export function createFirstWeekService({
           "data",
           `SELECT
              (SELECT count(*)::int FROM asset WHERE site_id = $1
-                AND deleted_at IS NULL AND state <> 'retired') AS assets,
+                AND deleted_at IS NULL AND undone_at IS NULL
+                AND state <> 'retired') AS assets,
              (SELECT count(*)::int FROM part WHERE deleted_at IS NULL
                 AND organisation_id = (SELECT organisation_id FROM site WHERE id = $1)
                 AND (site_id IS NULL OR site_id = $1)) AS parts,
@@ -451,7 +452,8 @@ export function createFirstWeekService({
                   jsonb_array_elements(l.entries) entry
                 WHERE l.site_id = $1 AND entry ->> 'kind' = 'asset')))::int AS labelled
            FROM asset a
-           WHERE a.site_id = $1 AND a.deleted_at IS NULL AND a.state <> 'retired'`,
+           WHERE a.site_id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL
+             AND a.state <> 'retired'`,
         ),
         await stateOf(
           "people",
@@ -490,7 +492,7 @@ export function createFirstWeekService({
            FROM pm p LEFT JOIN asset a ON a.id = p.asset_id
            WHERE p.site_id = $1 AND p.deleted_at IS NULL
              AND NOT coalesce((p.schedule ->> 'ended')::boolean, false)
-             AND a.state IS DISTINCT FROM 'retired'`,
+             AND a.state IS DISTINCT FROM 'retired' AND a.undone_at IS NULL`,
         ),
         await stateOf(
           "close",

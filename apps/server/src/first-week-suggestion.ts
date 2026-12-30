@@ -68,11 +68,12 @@ const pmsWhere = (holds: string) =>
      WHERE a.id = ANY (ARRAY(
          SELECT p.asset_id UNION ALL
          SELECT (stop ->> 'asset_id')::uuid FROM jsonb_array_elements(p.checkpoints) stop))
-       AND a.site_id = p.site_id AND a.deleted_at IS NULL AND a.state <> 'retired'
+       AND a.site_id = p.site_id AND a.deleted_at IS NULL AND a.undone_at IS NULL
+       AND a.state <> 'retired'
        AND ${CRITICAL}) on_critical ON true
    WHERE p.site_id = $1 AND p.deleted_at IS NULL AND p.switched_off AND ${holds}
      AND NOT coalesce((p.schedule ->> 'ended')::boolean, false)
-     AND own.state IS DISTINCT FROM 'retired'`;
+     AND own.state IS DISTINCT FROM 'retired' AND own.undone_at IS NULL`;
 
 /** The records of each fact, over the same ones the list counts, and whether their number fits its counts. */
 const FACTS: Record<
@@ -88,7 +89,8 @@ const FACTS: Record<
     records: `SELECT a.id, a.code,
         CASE WHEN ${CRITICAL} THEN jsonb_build_array(${NAMED}) ELSE '[]' END AS critical
       FROM asset a
-      WHERE a.site_id = $1 AND a.deleted_at IS NULL AND a.state <> 'retired'
+      WHERE a.site_id = $1 AND a.deleted_at IS NULL AND a.undone_at IS NULL
+        AND a.state <> 'retired'
         AND (a.id::text IN (
           SELECT entry ->> 'id' FROM label_print l, jsonb_array_elements(l.entries) entry
           WHERE l.site_id = $1 AND entry ->> 'kind' = 'asset')) IS NOT TRUE`,
