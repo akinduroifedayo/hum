@@ -74,7 +74,10 @@ export type PmComplianceChange =
 
 export function pmComplianceChange(
   site: Pick<PmComplianceTotals, "rate">,
-  { previous, recorded_from }: PmComplianceComparison,
+  {
+    previous,
+    recorded_from,
+  }: Pick<PmComplianceComparison, "previous" | "recorded_from">,
 ): PmComplianceChange {
   if (recorded_from === null || recorded_from > previous.to)
     return { kind: "no_history", recorded_from };

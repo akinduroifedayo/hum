@@ -1,5 +1,4 @@
 import {
-  addDays,
   type Backlog,
   type BacklogAnswer,
   type BacklogFilters,
@@ -20,18 +19,25 @@ import {
   pmComplianceScopeCycles,
   pmComplianceTotals,
   priorities,
-  siteDayBoundary,
   siteToday,
 } from "@hum/session";
+import {
+  DEFAULT_OVERVIEW_PERIOD,
+  overviewPmFilters,
+  type ReportOverviewDates,
+  type ReportOverviewMoment,
+  reportOverviewDates,
+} from "@hum/session/report-overview-dates";
+import {
+  parseReportPeriod,
+  type ReportPeriod,
+} from "@hum/session/report-period";
 import {
   backlogSiteReading,
   pmSiteReading,
   siteExceptions,
 } from "@hum/session/site-performance";
 import type { Slot } from "../pm-compliance/store.ts";
-
-export const overviewWeeks = ["4", "8", "12"] as const;
-export type OverviewWeeks = (typeof overviewWeeks)[number];
 
 export const overviewSections = [
   "measures",
@@ -51,17 +57,36 @@ export const openingArrangement: Arrangement = {
   hidden: [],
 };
 
-/** A week's reading: the start of a site day, or the live Backlog with no `at`. */
-export interface TrendMoment {
-  readonly day: string;
-  readonly at: string | null;
+export type TrendMoment = ReportOverviewMoment;
+
+/** The dates as the person chose them, kept on this phone. */
+export interface ChosenDates {
+  readonly period: ReportPeriod;
+  readonly compare: boolean;
 }
+
+export const openingDates: ChosenDates = {
+  period: DEFAULT_OVERVIEW_PERIOD,
+  compare: true,
+};
+
+export const periodChoices: readonly { id: string; period: ReportPeriod }[] = [
+  { id: "today", period: { kind: "rolling", days: 1 } },
+  { id: "week", period: { kind: "to_date", unit: "week" } },
+  { id: "month", period: { kind: "to_date", unit: "month" } },
+  { id: "days", period: DEFAULT_OVERVIEW_PERIOD },
+  { id: "weeks", period: { kind: "rolling", days: 84 } },
+];
 
 export interface OverviewPeriod {
   readonly from: string;
   readonly to: string;
+  readonly dates: ReportOverviewDates;
   readonly current: readonly TrendMoment[];
-  readonly previous: readonly TrendMoment[];
+  /** Beside each current moment; null where the earlier period has no such day. */
+  readonly previous: readonly (TrendMoment | null)[];
+  /** What now compares with: nothing once the period has ended. */
+  readonly earlier: TrendMoment | null;
 }
 
 export type Reading =
@@ -75,44 +100,45 @@ export interface TrendPoint extends TrendMoment {
 }
 
 export function overviewPeriod(
-  weeks: OverviewWeeks,
+  { period, compare }: ChosenDates,
   now: Date,
   timeZone: string,
 ): OverviewPeriod {
-  const today = siteToday(now, timeZone);
-  const count = Number(weeks);
-  const line = (behind: number): TrendMoment[] =>
-    Array.from({ length: count + 1 }, (_, i) => {
-      const back = behind + count - i;
-      const day = addDays(today, -7 * back);
-      return { day, at: back === 0 ? null : siteDayBoundary(day, timeZone) };
-    });
+  const dates = reportOverviewDates(period, compare, {
+    time_zone: timeZone,
+    now,
+  });
+  const { from, to, ended } = dates.current;
+  const previous = dates.points.map((point) => point.previous);
   return {
-    from: addDays(today, 1 - 7 * count),
-    to: today,
-    current: line(0),
-    previous: line(count),
+    from,
+    to,
+    dates,
+    current: dates.points.map((point) => point.current),
+    previous,
+    earlier: ended ? null : (previous.at(-1) ?? null),
   };
 }
 
-/** The dated readings a period needs, its first day before the rest. */
-export function readingsFor(
-  { current, previous }: OverviewPeriod,
-  compare: boolean,
-): string[] {
-  const moments = compare ? [...current, ...previous] : current;
-  return [...new Set(moments.flatMap(({ at }) => (at === null ? [] : [at])))];
+/** The dated readings a period needs, the one now compares with before the rest. */
+export function readingsFor({
+  current,
+  previous,
+  earlier,
+}: OverviewPeriod): string[] {
+  const moments = [earlier, ...current, ...previous];
+  return [...new Set(moments.flatMap((each) => each?.at ?? []))];
 }
 
-/** With the trend hidden, only the start the measures compare with. */
-export function readingsShown(
+/** With the trend hidden, only the one the measures compare with. */
+export const readingsShown = (
   period: OverviewPeriod,
-  compare: boolean,
   trend: boolean,
-): string[] {
-  if (trend) return readingsFor(period, compare);
-  return compare ? readingsFor(period, false).slice(0, 1) : [];
-}
+): string[] => {
+  if (trend) return readingsFor(period);
+  const at = period.earlier?.at;
+  return at ? [at] : [];
+};
 
 export function readingOf(slot: Slot<BacklogAnswer>, online: boolean): Reading {
   if (slot.saved)
@@ -190,7 +216,7 @@ export function daysOpen(
 export interface PriorityPair {
   readonly priority: Priority;
   readonly orders: readonly BacklogOrder[];
-  /** The work orders at the period's start; null while Hum has no reading. */
+  /** The work orders at the earlier moment; null while Hum has no reading. */
   readonly before: readonly BacklogOrder[] | null;
 }
 
@@ -218,14 +244,9 @@ export function narrowRecords(
   );
 }
 
-/** PM compliance can follow only an asset or location. */
-export const pmFiltersOf = ({
-  asset,
-  location,
-}: BacklogFilters): PmComplianceFilters | undefined =>
-  asset === null && location === null
-    ? undefined
-    : { asset, location, crew: null, plan: null };
+export const pmFiltersOf: (
+  filters: BacklogFilters,
+) => PmComplianceFilters | undefined = overviewPmFilters;
 
 /** One cycle request takes one group, so with an asset its location waits for `pmDueCycles`. */
 export function pmScopeOf({
@@ -259,9 +280,6 @@ export function pmDueCycles(
     : null;
 }
 
-export const pmIgnores = ({ priority, assignee }: BacklogFilters): boolean =>
-  priority !== null || assignee !== null;
-
 export function moveSection(
   arrangement: Arrangement,
   section: OverviewSection,
@@ -291,6 +309,22 @@ export function toggleSection(
 
 const isSection = (value: unknown): value is OverviewSection =>
   overviewSections.some((section) => section === value);
+
+/** The dates beside a saved arrangement; ones Hum can't read open the default. */
+export function parseChosenDates(saved: string | null): ChosenDates {
+  if (saved === null) return openingDates;
+  try {
+    const value: unknown = JSON.parse(saved);
+    if (typeof value !== "object" || value === null) return openingDates;
+    const { period, compare } = value as Record<string, unknown>;
+    return {
+      period: parseReportPeriod(period),
+      compare: typeof compare === "boolean" ? compare : openingDates.compare,
+    };
+  } catch {
+    return openingDates;
+  }
+}
 
 export function parseArrangement(saved: string | null): Arrangement {
   if (saved === null) return openingArrangement;

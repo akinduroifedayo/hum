@@ -11,40 +11,40 @@ import {
   pointDate,
   pointText,
   pointValue,
-  previousText,
   sectionNames,
   showAllText,
 } from "./overview-copy.ts";
-import type { OverviewWeeks, TrendPoint } from "./overview-model.ts";
+import type { TrendPoint } from "./overview-model.ts";
 
 interface TrendChartProps {
   current: readonly TrendPoint[];
-  previous: readonly TrendPoint[] | null;
-  weeks: OverviewWeeks;
+  previous: readonly (TrendPoint | null)[] | null;
   limit: number | null;
   measure: BacklogMeasure;
   picked: number;
   onPick: (index: number) => void;
 }
 
-/** Backlog week by week. A drag, a tap, the arrows or a screen reader picks a date. */
+/** Backlog over the period. A drag, a tap, the arrows or a screen reader picks a date. */
 export function TrendChart({
   current,
   previous,
-  weeks,
   limit,
   measure,
   picked,
   onPick,
 }: TrendChartProps) {
   const now = current.map(({ value }) => value);
-  const then = previous?.map(({ value }) => value) ?? null;
+  const then = previous?.map((point) => point?.value ?? null) ?? null;
   const last = now.findLast((value) => value !== null) ?? null;
   return (
     <View style={styles.part}>
       <LineChart
         label={sectionNames.trend}
-        names={{ current: overviewCopy.current, previous: previousText(weeks) }}
+        names={{
+          current: overviewCopy.current,
+          previous: overviewCopy.previous,
+        }}
         days={current.map((point) => pointDate(point, false))}
         current={now}
         previous={then}
@@ -99,7 +99,9 @@ export function TrendFigures({
               chosen: at === picked,
               figures: [
                 pointValue(point, measure),
-                ...(before ? [pointValue(before, measure)] : []),
+                ...(previous
+                  ? [before ? pointValue(before, measure) : overviewCopy.noDay]
+                  : []),
               ],
               ...(point.at !== null &&
                 point.state === "known" && { onPress: () => onOpen(point) }),

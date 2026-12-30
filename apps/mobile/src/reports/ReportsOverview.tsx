@@ -31,8 +31,16 @@ import {
   type PmComplianceAnswer,
   pmComplianceCycleId,
   pmComplianceCycleLine,
+  sitePhotoTime,
+  siteToday,
   spokenText,
 } from "@hum/session";
+import {
+  overviewPmComparison,
+  overviewPmReportRange,
+  overviewPmUnfollowed,
+} from "@hum/session/report-overview-dates";
+import type { ReportPeriod } from "@hum/session/report-period";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import {
   Fragment,
@@ -68,8 +76,10 @@ import {
   targetText,
 } from "../pm-compliance/copy.ts";
 import {
+  DatesSheet,
   LoadFailed,
   OfflineLines,
+  RangeButton,
   useComplianceStore,
 } from "../pm-compliance/PmComplianceScreens";
 import type { ComplianceStore, Slot } from "../pm-compliance/store.ts";
@@ -88,6 +98,7 @@ import type { ReportLibraryApi } from "./library-api.ts";
 import {
   averageText,
   changeText,
+  chosenPeriodText,
   comparedText,
   daysOpenText,
   exportEndText,
@@ -95,10 +106,13 @@ import {
   filterText,
   labourText,
   measureText,
+  nowText,
   ofOpenText,
   overviewCopy,
+  periodDatesText,
   pmChangeText,
   pmCountText,
+  pmDatesText,
   priorityText,
   removeText,
   sectionNames,
@@ -108,7 +122,7 @@ import {
   sortText,
   stepText,
   trendRangeText,
-  weeksText,
+  unfollowedText,
 } from "./overview-copy.ts";
 import {
   daysOpen,
@@ -119,11 +133,10 @@ import {
   type OverviewSection,
   overviewLead,
   overviewPeriod,
-  overviewWeeks,
   type PriorityPair,
+  periodChoices,
   pmDueCycles,
   pmFiltersOf,
-  pmIgnores,
   pmScopeOf,
   priorityPairs,
   type Reading,
@@ -133,7 +146,7 @@ import {
   type TrendMoment,
   trendPoints,
 } from "./overview-model.ts";
-import { type OverviewStore, openingOverviewView } from "./overview-store.ts";
+import type { OverviewStore } from "./overview-store.ts";
 import { ReportLibrarySection } from "./ReportLibrarySection";
 import { FilterChips, NothingRow, ReportFigure } from "./ReportParts";
 import { TrendChart, TrendFigures } from "./TrendChart";
@@ -167,7 +180,14 @@ export interface ReportsOverviewProps {
   onLost: (error: "signed_out" | "session_ended") => void;
 }
 
-type Sheet = "views" | "export" | "arrange" | "sort" | BacklogFilterField;
+type Sheet =
+  | "period"
+  | "dates"
+  | "views"
+  | "export"
+  | "arrange"
+  | "sort"
+  | BacklogFilterField;
 
 /** Reports on the phone: the overview itself, under the tab's own title. */
 export function ReportsOverview(props: ReportsOverviewProps) {
@@ -179,11 +199,26 @@ export function ReportsOverview(props: ReportsOverviewProps) {
   useComplianceStore(compliance);
   const { colors, platform } = useShell();
   const pad = usePad();
-  const { weeks, compare } = overview.view();
-  const period = overviewPeriod(weeks, new Date(overview.now()), timeZone);
+  const { period: chosen, compare } = overview.view();
+  const { saved, status } = backlog.read();
+  // One clock for every figure: the live reading's, or the phone's before it.
+  const day = siteToday(
+    new Date(saved?.value.as_of ?? overview.now()),
+    timeZone,
+  );
+  const clock = useRef({ day: "", at: 0 });
+  if (clock.current.day !== day)
+    clock.current = {
+      day,
+      at: saved ? Date.parse(saved.value.as_of) : overview.now(),
+    };
+  const period = overviewPeriod(
+    { period: chosen, compare },
+    new Date(clock.current.at),
+    timeZone,
+  );
   const wanted = readingsShown(
     period,
-    compare,
     !overview.arrangement().hidden.includes("trend"),
   ).join(" ");
   const { asset, location } = backlog.view().filters;
@@ -192,7 +227,6 @@ export function ReportsOverview(props: ReportsOverviewProps) {
   useEffect(() => {
     if (asks) void backlog.load();
   }, [backlog, asks]);
-  const { saved, status } = backlog.read();
   const refused = status === "gone";
   useEffect(() => {
     if (asks && !refused) overview.want(wanted ? wanted.split(" ") : []);
@@ -203,16 +237,40 @@ export function ReportsOverview(props: ReportsOverviewProps) {
     return () => overview.want([]);
   }, [overview, asks]);
   const { from, to } = period;
+  const before = period.dates.previous;
+  const earlierFrom = before?.from;
+  const earlierTo = before?.to;
   useEffect(() => {
     if (!asks || !compliance) return;
+    let live = true;
     const filters = pmFiltersOf({
       asset,
       location,
       priority: null,
       assignee: null,
     });
-    void compliance.loadSummary({ kind: "dates", from, to }, filters);
-  }, [compliance, asks, from, to, asset, location]);
+    void (async () => {
+      const range = { kind: "dates", from, to } as const;
+      if ((await compliance.loadSummary(range, filters)) !== "ok") return;
+      const own = compliance.summary(range, filters).saved?.value.comparison;
+      if (
+        !live ||
+        !earlierFrom ||
+        !earlierTo ||
+        !own ||
+        (own.previous.from === earlierFrom && own.previous.to === earlierTo)
+      )
+        return;
+      // Hum compares with the days just before; dates so far go further back.
+      void compliance.loadSummary(
+        { kind: "dates", from: earlierFrom, to: earlierTo },
+        filters,
+      );
+    })();
+    return () => {
+      live = false;
+    };
+  }, [compliance, asks, from, to, earlierFrom, earlierTo, asset, location]);
 
   const gone = overview.gone();
   useEffect(() => {
@@ -241,7 +299,7 @@ export function ReportsOverview(props: ReportsOverviewProps) {
     <>
       <View style={pad}>
         <HumText type="body" color={colors.textSecondary}>
-          {dayText(period.to)}
+          {dayText(day)}
         </HumText>
       </View>
       {!online && saved ? (
@@ -403,14 +461,42 @@ function Report({
       ? { state: "known", orders: matchingOrders(reading.orders, view) }
       : reading;
   };
-  const start = period.current[0];
-  const startReading: Reading = start ? readAt(start) : { state: "missing" };
-  const startOrders =
-    startReading.state === "known" ? startReading.orders : null;
+  const { dates, earlier } = period;
+  const earlierReading = earlier && readAt(earlier);
+  const earlierOrders =
+    earlierReading?.state === "known" ? earlierReading.orders : null;
+  const compared = comparedText(dates, timeZone);
+  const answer = pm?.saved?.value ?? null;
+  const pmEarlier =
+    dates.previous &&
+    complianceStore?.summary(
+      {
+        kind: "dates",
+        from: dates.previous.from,
+        to: dates.previous.to,
+      },
+      pmFiltersOf(filters),
+    ).saved?.value;
+  const pmMeasure = {
+    dates: pmDatesText(dates),
+    comparison:
+      answer && overviewPmComparison(answer, dates, pmEarlier ?? null),
+    onOpen: () =>
+      onOpenComplianceView({
+        ...openingPmComplianceView,
+        range: overviewPmReportRange(dates),
+        filters: pmFiltersOf(filters) ?? openingPmComplianceView.filters,
+      }),
+  };
+  /** What PM compliance can't be narrowed by, so it leaves the filtered report. */
+  const apart = overviewPmUnfollowed(filters);
+  const withPmRecords = compliance !== null && apart.length === 0;
   const amountOf = (each: readonly BacklogOrder[]) =>
     measuredValue(each, measure);
 
   const show = (next: BacklogView) => backlog.show(next);
+  const choosePeriod = (next: ReportPeriod) =>
+    overview.show({ period: next, day: null, since: null });
   const sections: Record<OverviewSection, () => ReactNode> = {
     measures: () => (
       <View style={[pad, styles.measures]}>
@@ -418,32 +504,27 @@ function Report({
           orders={orders}
           live={live}
           scope={scope}
-          start={shown.compare ? startReading : null}
-          pm={compliance ? pm : null}
-          pmPartial={pmIgnores(filters)}
+          start={earlierReading}
+          pm={withPmRecords ? pm : null}
+          pmMeasure={pmMeasure}
+          comparing={shown.compare}
+          asOf={nowText(sitePhotoTime(live.as_of, timeZone))}
           online={online}
           onOpenBacklog={onOpenBacklog}
-          onOpenCompliance={() =>
-            onOpenComplianceView({
-              ...openingPmComplianceView,
-              range: { kind: "dates", from: period.from, to: period.to },
-              filters: pmFiltersOf(filters) ?? openingPmComplianceView.filters,
-            })
-          }
         />
-        {shown.compare && start ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {comparedText(start.day)}
-          </HumText>
-        ) : null}
       </View>
     ),
     trend: () => {
       const current = trendPoints(period.current, readAt, amountOf);
       const previous = shown.compare
-        ? trendPoints(period.previous, readAt, amountOf)
+        ? period.previous.map(
+            (moment) =>
+              (moment && trendPoints([moment], readAt, amountOf)[0]) ?? null,
+          )
         : null;
-      const points = [...current, ...(previous ?? [])];
+      const points = [...current, ...(previous ?? [])].filter(
+        (point) => point !== null,
+      );
       const found = current.findIndex(({ day }) => day === shown.day);
       const picked = found < 0 ? current.length - 1 : found;
       const point = current[picked];
@@ -453,9 +534,10 @@ function Report({
         <>
           <Section
             title={sectionNames.trend}
-            note={trendRangeText(start?.day ?? period.from, period.to)}
+            note={trendRangeText(period.from, period.to)}
             foot={[
               overviewCopy.trendBasis,
+              ...(dates.current.ended ? [] : [overviewCopy.trendNow]),
               ...(missing ? [overviewCopy.trendGaps] : []),
               ...(filtered ? [backlogReportCopy.targetSubset] : []),
             ].join(" ")}
@@ -478,7 +560,6 @@ function Report({
               <TrendChart
                 current={current}
                 previous={previous}
-                weeks={shown.weeks}
                 limit={limit}
                 measure={measure}
                 picked={picked}
@@ -505,9 +586,7 @@ function Report({
               <InfoRow
                 label={overviewCopy.trendFailed}
                 detail={complianceCopy.tryAgain}
-                onPress={() =>
-                  overview.want(readingsFor(period, shown.compare))
-                }
+                onPress={() => overview.want(readingsFor(period))}
               />
             ) : null}
             <TrendFigures
@@ -525,7 +604,7 @@ function Report({
       );
     },
     priority: () => {
-      const pairs = priorityPairs(orders, shown.compare ? startOrders : null);
+      const pairs = priorityPairs(orders, earlierOrders);
       const max = Math.max(
         1,
         ...pairs.flatMap((pair) => [
@@ -536,13 +615,13 @@ function Report({
       return (
         <Section
           title={sectionNames.priority}
-          note={shown.compare && start ? comparedText(start.day) : undefined}
+          note={nowText(sitePhotoTime(live.as_of, timeZone))}
         >
           {pairs.map((pair) => (
             <PriorityRow
               key={pair.priority}
               pair={pair}
-              day={start?.day ?? period.from}
+              day={earlier?.day ?? period.from}
               max={max}
               measure={measure}
               open={shown.priority === pair.priority}
@@ -571,7 +650,7 @@ function Report({
       );
       return (
         <>
-          {compliance ? (
+          {withPmRecords ? (
             <View style={pad}>
               <Segments
                 label={sectionNames.records}
@@ -587,7 +666,7 @@ function Report({
               />
             </View>
           ) : null}
-          {compliance && shown.tab === "pms" ? (
+          {withPmRecords && shown.tab === "pms" ? (
             <PmRecords
               store={compliance}
               period={period}
@@ -700,23 +779,17 @@ function Report({
       {exporter.state().kind === "idle" ? null : (
         <ExportStatus exporter={exporter} covered={covered} />
       )}
+      <RangeButton
+        label={chosenPeriodText(shown.period)}
+        detail={periodDatesText(dates)}
+        onPress={() => setSheet("period")}
+      />
       <View style={[pad, styles.controls]}>
-        <Segments
-          label={overviewCopy.period}
-          choices={overviewWeeks.map((value) => ({
-            value,
-            label: weeksText(value),
-          }))}
-          value={shown.weeks}
-          onChange={(weeks) =>
-            overview.show({
-              weeks,
-              day: openingOverviewView.day,
-              since: openingOverviewView.since,
-            })
-          }
-          stackLarge
-        />
+        {compared ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {compared}
+          </HumText>
+        ) : null}
         <FilterChips
           chips={chips}
           clear={
@@ -734,6 +807,51 @@ function Report({
         .map((id) => (
           <Fragment key={id}>{sections[id]()}</Fragment>
         ))}
+      {compliance && pm && apart.length > 0 ? (
+        <Section title={unfollowedText(apart)} foot={pmMeasure.dates}>
+          <PmMeasure
+            slot={pm}
+            measure={pmMeasure}
+            comparing={shown.compare}
+            online={online}
+            amber={false}
+          />
+        </Section>
+      ) : null}
+      {sheet === "period" ? (
+        <OptionSheet
+          title={complianceCopy.rangeTitle}
+          selected={
+            periodChoices.find(({ period }) => samePeriod(period, shown.period))
+              ?.id ?? "fixed"
+          }
+          options={[
+            ...periodChoices.map(({ id, period }) => ({
+              id,
+              label: chosenPeriodText(period),
+            })),
+            { id: "fixed", label: complianceCopy.chooseDates },
+          ]}
+          onPick={(id) => {
+            const picked = periodChoices.find((each) => each.id === id);
+            if (!picked) return setSheet("dates");
+            setSheet(null);
+            choosePeriod(picked.period);
+          }}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
+      {sheet === "dates" ? (
+        <DatesSheet
+          start={{ from: period.from, to: period.to }}
+          today={siteToday(new Date(live.as_of), timeZone)}
+          onClose={() => setSheet(null)}
+          onApply={(from, to) => {
+            setSheet(null);
+            choosePeriod({ kind: "fixed", from, to });
+          }}
+        />
+      ) : null}
       {field ? (
         <OptionSheet
           title={backlogReportCopy.fields[field]}
@@ -806,7 +924,6 @@ function Report({
       {sheet === "arrange" ? (
         <ArrangeSheet
           arrangement={arrangement}
-          weeks={shown.weeks}
           compare={shown.compare}
           onCompare={(compare) => overview.show({ compare })}
           onChange={overview.arrange}
@@ -842,27 +959,92 @@ function Report({
   );
 }
 
+const samePeriod = (a: ReportPeriod, b: ReportPeriod): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+interface PmMeasureRead {
+  dates: string;
+  comparison: ReturnType<typeof overviewPmComparison>;
+  onOpen: () => void;
+}
+
+function PmMeasure({
+  slot,
+  measure: { comparison, onOpen },
+  comparing,
+  online,
+  amber,
+}: {
+  slot: Slot<PmComplianceAnswer>;
+  measure: PmMeasureRead;
+  comparing: boolean;
+  online: boolean;
+  amber: boolean;
+}) {
+  const answer = slot.saved?.value ?? null;
+  const judged = answer && judgePmCompliance(answer);
+  const pmState = judged ? stateText(judged.state) : null;
+  return (
+    <Measure
+      label={complianceCopy.title}
+      value={
+        !answer
+          ? slot.status === "failed" || !online
+            ? overviewCopy.pmFailed
+            : overviewCopy.loading
+          : answer.site.rate === null
+            ? complianceCopy.nothingDue
+            : rateText(answer.site.rate)
+      }
+      plain={!answer || answer.site.rate === null}
+      note={
+        answer && answer.site.rate !== null ? pmCountText(answer) : undefined
+      }
+      lines={answer && comparing ? [pmChangeText(answer, comparison)] : []}
+      state={
+        answer
+          ? judged
+            ? {
+                text: [
+                  judged.target === null ? null : targetText(judged.target),
+                  pmState,
+                ]
+                  .filter((part) => part !== null)
+                  .join(" · "),
+                amber,
+              }
+            : { text: backlogReportCopy.targetSubset, amber: false }
+          : undefined
+      }
+      onPress={onOpen}
+    />
+  );
+}
+
 function Measures({
   orders,
   live,
   scope,
   start,
   pm,
-  pmPartial,
+  pmMeasure,
+  comparing,
+  asOf,
   online,
   onOpenBacklog,
-  onOpenCompliance,
 }: {
   orders: readonly BacklogOrder[];
   live: Backlog;
   scope: "site" | "subset";
   /** Null while nothing is compared. */
   start: Reading | null;
+  /** Null when PM compliance isn't among the filtered figures. */
   pm: Slot<PmComplianceAnswer> | null;
-  pmPartial: boolean;
+  pmMeasure: PmMeasureRead;
+  comparing: boolean;
+  asOf: string;
   online: boolean;
   onOpenBacklog: () => void;
-  onOpenCompliance: () => void;
 }) {
   const { colors, fontScale } = useShell();
   const judgement = judgeBacklogSelection({ scope, orders }, live.limits);
@@ -880,8 +1062,6 @@ function Measures({
   const labour = labourText(measuredValue(urgent, "hours"));
   const average = averageText(orders);
   const noHours = measuredValue(orders, "hours") === null;
-  const judged = answer && judgePmCompliance(answer);
-  const pmState = judged ? stateText(judged.state) : null;
   const cells = [
     <Measure
       key="backlog"
@@ -899,49 +1079,6 @@ function Measures({
       note={ofOpenText(orders.length)}
       lines={labour ? [labour] : []}
     />,
-    pm ? (
-      <Measure
-        key="pm"
-        label={complianceCopy.title}
-        value={
-          !answer
-            ? pm.status === "failed" || !online
-              ? overviewCopy.pmFailed
-              : overviewCopy.loading
-            : answer.site.rate === null
-              ? complianceCopy.nothingDue
-              : rateText(answer.site.rate)
-        }
-        plain={!answer || answer.site.rate === null}
-        note={
-          answer && answer.site.rate !== null ? pmCountText(answer) : undefined
-        }
-        lines={
-          answer
-            ? [
-                ...(start ? [pmChangeText(answer)] : []),
-                ...(pmPartial ? [overviewCopy.pmIgnores] : []),
-              ]
-            : []
-        }
-        state={
-          answer
-            ? judged
-              ? {
-                  text: [
-                    judged.target === null ? null : targetText(judged.target),
-                    pmState,
-                  ]
-                    .filter((part) => part !== null)
-                    .join(" · "),
-                  amber: lead === "pm",
-                }
-              : { text: backlogReportCopy.targetSubset, amber: false }
-            : undefined
-        }
-        onPress={onOpenCompliance}
-      />
-    ) : null,
     <Measure
       key="labour"
       label={overviewCopy.labour}
@@ -951,30 +1088,54 @@ function Measures({
       lines={[...(average ? [average] : []), backlogMissingText(orders)]}
       state={target("hours")}
     />,
-  ].filter((cell) => cell !== null);
+  ];
   const across = fontScale >= largeTextScale ? 1 : 2;
+  const caption = (words: string) => (
+    <HumText type="meta" color={colors.textSecondary}>
+      {words}
+    </HumText>
+  );
   return (
-    <Panel>
-      {cells
-        .filter((_, at) => at % across === 0)
-        .map((cell, row) => (
-          <View key={cell.key} style={styles.cells}>
-            {cells.slice(row * across, (row + 1) * across).map((each, at) => (
-              <Fragment key={each.key}>
-                {at > 0 ? (
-                  <View
-                    style={[
-                      styles.beside,
-                      { backgroundColor: colors.hairline },
-                    ]}
-                  />
-                ) : null}
-                {each}
-              </Fragment>
-            ))}
-          </View>
-        ))}
-    </Panel>
+    <>
+      {caption(asOf)}
+      <Panel>
+        {cells
+          .filter((_, at) => at % across === 0)
+          .map((cell, row) => (
+            <View key={cell.key} style={styles.cells}>
+              {cells.slice(row * across, (row + 1) * across).map((each, at) => (
+                <Fragment key={each.key}>
+                  {at > 0 ? (
+                    <View
+                      style={[
+                        styles.beside,
+                        { backgroundColor: colors.hairline },
+                      ]}
+                    />
+                  ) : null}
+                  {each}
+                </Fragment>
+              ))}
+            </View>
+          ))}
+      </Panel>
+      {pm ? (
+        <>
+          {caption(pmMeasure.dates)}
+          <Panel>
+            <View style={styles.cells}>
+              <PmMeasure
+                slot={pm}
+                measure={pmMeasure}
+                comparing={comparing}
+                online={online}
+                amber={lead === "pm"}
+              />
+            </View>
+          </Panel>
+        </>
+      ) : null}
+    </>
   );
 }
 
@@ -1357,10 +1518,6 @@ function PmRecords({
       />
     ) : null;
   if (!rows) return <Section title={overviewCopy.pmsDue}>{failure}</Section>;
-  const basis = [
-    datesText(from, to),
-    ...(pmIgnores(filters) ? [overviewCopy.pmIgnores] : []),
-  ].join(" · ");
   const drawn = shownRows(rows, all);
   return (
     <>
@@ -1402,7 +1559,7 @@ function PmRecords({
                 ? complianceCopy.nothingDue
                 : cyclesText(rows.length)
             }
-            detail={basis}
+            detail={datesText(from, to)}
           />
           {rows.length > shownRows(rows, false).length ? (
             <TextAction

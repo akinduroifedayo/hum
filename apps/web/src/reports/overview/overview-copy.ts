@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  addDays,
   type BacklogMeasure,
   type BacklogOrder,
   type BacklogTarget,
@@ -16,11 +17,23 @@ import {
   type PmComplianceAnswer,
   type PmComplianceCycle,
   type Priority,
+  pmComplianceChange,
   pmComplianceCycleLine,
   type ReportOverviewBreakdown,
   type ReportOverviewSettings,
+  siteClock,
+  siteDayBoundary,
 } from "@hum/session";
-import { pmComplianceJudgement } from "../../pm-compliance-copy.ts";
+import type {
+  overviewPmUnfollowed,
+  ReportOverviewDates,
+} from "@hum/session/report-overview-dates";
+import type { ReportPeriod } from "@hum/session/report-period";
+import { pmComparisonChangeText } from "../../pm-comparison-copy.ts";
+import {
+  pmComplianceDatesText,
+  pmComplianceJudgement,
+} from "../../pm-compliance-copy.ts";
 import { pmDayText } from "../../pms-model.ts";
 import {
   type OverviewDay,
@@ -30,6 +43,75 @@ import {
   type OverviewView,
   overviewAges,
 } from "./overview-model.ts";
+
+/** The period as it was chosen, on the button that changes it. */
+export function overviewPeriodText(period: ReportPeriod): string {
+  switch (period.kind) {
+    case "rolling":
+      if (period.days === 1) return t("web.reports-overview.today");
+      return period.days === 84
+        ? t("web.reports-overview.lastWeeks", { count: period.days / 7 })
+        : t("web.reports-overview.lastDays", { count: period.days });
+    case "to_date":
+      switch (period.unit) {
+        case "week":
+          return t("web.reports-overview.thisWeek");
+        case "month":
+          return t("web.reports-overview.thisMonth");
+        case "quarter":
+          return t("web.reports-overview.thisQuarter");
+        case "year":
+          return t("web.reports-overview.thisYear");
+      }
+      break;
+    case "fixed":
+      return pmComplianceDatesText(period.from, period.to);
+  }
+}
+
+/** The site days it covers now, and whether the last one is still going. */
+export function overviewDatesText({
+  current: { from, to, ended },
+}: Pick<ReportOverviewDates, "current">): string {
+  const dates = pmComplianceDatesText(from, to);
+  return ended ? dates : t("web.reports-overview.datesSoFar", { dates });
+}
+
+/** The earlier days, and the time their last one is read up to when it isn't whole. */
+export function overviewComparedText(
+  { previous }: Pick<ReportOverviewDates, "previous">,
+  timeZone: string,
+): string | null {
+  if (!previous) return null;
+  const dates = pmComplianceDatesText(previous.from, previous.to);
+  return previous.end === siteDayBoundary(addDays(previous.to, 1), timeZone)
+    ? t("web.reports-overview.comparedDates", { dates })
+    : t("web.reports-overview.comparedDatesTo", {
+        dates,
+        time: siteClock(previous.end, timeZone),
+      });
+}
+
+type Unfollowed = ReturnType<typeof overviewPmUnfollowed>;
+
+export function overviewUnfollowedText(fields: Unfollowed): string {
+  if (fields.length > 1) return t("web.reports-overview.notByEither");
+  return fields[0] === "priority"
+    ? t("web.reports-overview.notByPriority")
+    : t("web.reports-overview.notByAssignee");
+}
+
+export function overviewPmChangeText({
+  value,
+  comparison,
+}: {
+  value: Pick<PmComplianceAnswer, "site"> | null;
+  comparison: Parameters<typeof pmComplianceChange>[1] | null;
+}): string | null {
+  return value && comparison
+    ? pmComparisonChangeText(pmComplianceChange(value.site, comparison))
+    : null;
+}
 
 export function overviewReadingText(reading: OverviewReading): string {
   switch (reading.kind) {

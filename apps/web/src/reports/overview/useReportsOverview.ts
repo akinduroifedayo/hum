@@ -1,4 +1,14 @@
-import { type PmComplianceScope, siteToday } from "@hum/session";
+import {
+  type PmComplianceScope,
+  type ReportOverviewSettings,
+  siteToday,
+} from "@hum/session";
+import {
+  overviewPmComparison,
+  overviewPmFilters,
+  reportOverviewDates,
+  reportOverviewInstants,
+} from "@hum/session/report-overview-dates";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBacklogApi } from "../../backlog-api.ts";
 import { createPmComplianceApi } from "../../pm-compliance-api.ts";
@@ -19,14 +29,14 @@ import {
   type HeldOverviewRead,
   type OverviewView,
   openingOverviewView,
-  overviewInstants,
   overviewOpened,
   overviewPeriodRead,
-  overviewPmRange,
 } from "./overview-model.ts";
+import { useOverviewDates } from "./useOverviewDates.ts";
 import { useOverviewLayout } from "./useOverviewLayout.ts";
 
 const SIGNED_OUT = ["signed_out", "session_ended", "access_ended"];
+const NO_RANGE = { kind: "dates", from: "", to: "" } as const;
 const DUE: PmComplianceScope = { number: "due", group: { kind: "site" } };
 
 interface Reading {
@@ -75,6 +85,19 @@ export function useReportsOverview({
     onSignedOut,
   });
 
+  const chosenDates = useOverviewDates({ siteId, online, layout });
+  const { choose } = chosenDates;
+  // The inspector's draft, so its preview has something to compare with.
+  const [previewed, preview] = useState<boolean | null>(null);
+  // A choice says the same once it is saved, so nothing is drawn again for it.
+  const settings = useSame<ReportOverviewSettings>({
+    ...layout.settings,
+    period: chosenDates.period,
+    compare: chosenDates.compare,
+  });
+  const { period } = settings;
+  const comparing = previewed ?? settings.compare;
+
   const opened = useMemo(
     () => overviewOpened(backlog?.orders ?? [], timeZone),
     [backlog, timeZone],
@@ -95,50 +118,95 @@ export function useReportsOverview({
   }, [backlog, siteId, today]);
   const anchor =
     kept?.siteId === siteId && kept.today === today ? kept.at : null;
+  // Read before the saved dates are in, the wrong days would load first.
+  const dated = reading && !layout.waiting;
+  const at = anchor ?? backlog?.as_of ?? null;
+  const dates = useMemo(
+    () =>
+      at === null
+        ? null
+        : reportOverviewDates(period, comparing, {
+            time_zone: timeZone,
+            now: new Date(at),
+          }),
+    [at, period, comparing, timeZone],
+  );
 
   const history = useOverviewHistory({
     siteId,
     instants: useMemo(
-      () => (anchor === null ? [] : overviewInstants(anchor, view.weeks)),
-      [anchor, view.weeks],
+      () => (anchor && dates ? reportOverviewInstants(dates) : []),
+      [anchor, dates],
     ),
-    active: reading,
+    active: dated,
     online,
     onSignedOut,
   });
 
   const pmApi = useMemo(() => createPmComplianceApi(), []);
-  const range = useMemo(
-    () => (today === null ? null : overviewPmRange(today, view.weeks)),
-    [today, view.weeks],
-  );
-  const rangeKey = range ? `${siteId}/${pmComplianceRangeKey(range)}` : "";
-  const loadPm = useCallback(
+  const { asset, location } = view.backlog.filters;
+  const pmFilters = useMemo(
     () =>
-      range
-        ? pmApi.summary(siteId, range)
-        : Promise.reject(new Error("no range")),
-    [pmApi, siteId, range],
+      overviewPmFilters({ priority: null, assignee: null, asset, location }),
+    [asset, location],
+  );
+  const from = dates?.current.from;
+  const to = dates?.current.to;
+  const range = useMemo(
+    () => (from && to ? ({ kind: "dates", from, to } as const) : NO_RANGE),
+    [from, to],
+  );
+  const keyOf = (days: typeof range) =>
+    `${siteId}/${pmComplianceRangeKey(days)}/${asset ?? ""}/${location ?? ""}`;
+  const rangeKey = keyOf(range);
+  const loadPm = useCallback(
+    () => pmApi.summary(siteId, range, pmFilters),
+    [pmApi, siteId, range, pmFilters],
   );
   const pm = usePmRead(
     rangeKey,
-    reading && range !== null,
+    dated && range !== NO_RANGE,
     online,
     loadPm,
     onSignedOut,
   );
   const loadCycles = useCallback(
-    () =>
-      range
-        ? pmApi.cycles(siteId, range, DUE)
-        : Promise.reject(new Error("no range")),
-    [pmApi, siteId, range],
+    () => pmApi.cycles(siteId, range, DUE, pmFilters),
+    [pmApi, siteId, range, pmFilters],
   );
   const cycles = usePmRead(
     `${rangeKey}/due`,
-    reading && range !== null && view.records === "pm",
+    dated && range !== NO_RANGE && view.records === "pm",
     online,
     loadCycles,
+    onSignedOut,
+  );
+
+  // Hum compares with the days just before; dates so far compare further back.
+  const before = dates?.previous ?? null;
+  const own = pm.saved?.value.comparison?.previous;
+  const apart =
+    before !== null &&
+    own !== undefined &&
+    (own.from !== before.from || own.to !== before.to);
+  const earlierFrom = apart ? before.from : null;
+  const earlierTo = apart ? before.to : null;
+  const earlierRange = useMemo(
+    () =>
+      earlierFrom && earlierTo
+        ? ({ kind: "dates", from: earlierFrom, to: earlierTo } as const)
+        : NO_RANGE,
+    [earlierFrom, earlierTo],
+  );
+  const loadEarlier = useCallback(
+    () => pmApi.summary(siteId, earlierRange, pmFilters),
+    [pmApi, siteId, earlierRange, pmFilters],
+  );
+  const earlierPm = usePmRead(
+    keyOf(earlierRange),
+    dated && earlierRange !== NO_RANGE,
+    online,
+    loadEarlier,
     onSignedOut,
   );
 
@@ -154,31 +222,64 @@ export function useReportsOverview({
   const reloadHistory = history.reload;
   const reloadPm = pm.reload;
   const reloadCycles = cycles.reload;
+  const reloadEarlier = earlierPm.reload;
   const retry = useCallback(() => {
     reloadCurrent();
     reloadHistory();
     reloadPm();
     reloadCycles();
-  }, [reloadCurrent, reloadHistory, reloadPm, reloadCycles]);
+    reloadEarlier();
+  }, [reloadCurrent, reloadHistory, reloadPm, reloadCycles, reloadEarlier]);
+
+  const chooseDates = useCallback(
+    (next: Pick<ReportOverviewSettings, "period" | "compare">) => {
+      choose(next);
+      show({ ...view, openedBy: null });
+    },
+    [choose, show, view],
+  );
 
   return {
     may:
       may &&
-      ![current.failed, history.failed, pm.failed, cycles.failed].some(
-        pmComplianceRefused,
-      ),
+      ![
+        current.failed,
+        history.failed,
+        pm.failed,
+        cycles.failed,
+        earlierPm.failed,
+      ].some(pmComplianceRefused),
     online,
     view,
     show,
     backlog,
     failed: current.failed,
     loading: current.busy,
-    anchor,
+    dates,
     history,
     layout,
+    settings,
+    chooseDates,
+    preview,
+    settleDates: chosenDates.settle,
+    datesUnsaved: chosenDates.unsaved,
+    retryDates: chosenDates.retry,
     opened,
-    range,
-    pm: { ...pmShown, failed: pm.failed, busy: pm.busy },
+    pmFilters,
+    pm: {
+      ...pmShown,
+      failed: pm.failed,
+      busy: pm.busy,
+      /** Null with comparison off, or until the earlier period is in. */
+      comparison:
+        dates && pmShown.value && !pmShown.stale
+          ? overviewPmComparison(
+              pmShown.value,
+              dates,
+              earlierPm.saved?.value ?? null,
+            )
+          : null,
+    },
     cycles: {
       ...cyclesShown,
       failed: cycles.failed,
@@ -191,6 +292,15 @@ export function useReportsOverview({
 }
 
 export type ReportsOverviewRead = ReturnType<typeof useReportsOverview>;
+
+/** The last value for as long as the next ones say the same. */
+function useSame<T>(value: T): T {
+  const [held, setHeld] = useState(value);
+  if (held === value || JSON.stringify(held) === JSON.stringify(value))
+    return held;
+  setHeld(value);
+  return value;
+}
 
 function useHeldRead<T>(
   siteId: string,

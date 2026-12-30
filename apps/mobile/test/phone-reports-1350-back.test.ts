@@ -15,6 +15,7 @@ import {
 import { scrolls } from "./phone-reports-1350-draw.ts";
 import {
   backlog,
+  choosesPeriod,
   crewView,
   goOffline,
   type Net,
@@ -100,7 +101,8 @@ describe("back from a record", () => {
         "ReportsOverview",
         props,
         [
-          "8 weeks",
+          choosesPeriod,
+          "Last 12 weeks",
           "Labour hours",
           "All priorities",
           ({ drawn }) => tap(drawn, "P2"),
@@ -117,7 +119,7 @@ describe("back from a record", () => {
       assert.deepEqual(opened, [uuid(106)]);
       assert.deepEqual(now, left[0]);
       for (const line of [
-        "[8 weeks] chosen",
+        "[Range: Last 12 weeks, 30 Sept to 22 Dec 2026, today so far]",
         "[Labour hours] chosen",
         "[Priority: P2] chosen",
         "[Sort: Asset, ascending]",
@@ -134,7 +136,8 @@ describe("back from a record", () => {
         "ReportsOverview",
         props,
         [
-          "8 weeks",
+          choosesPeriod,
+          "Last 12 weeks",
           "Labour hours",
           ({ drawn }) => void before.push(heard(drawn)),
           open,
@@ -145,7 +148,10 @@ describe("back from a record", () => {
         look,
       );
       const now = heard(page.drawn);
-      for (const line of ["[8 weeks] chosen", "[Labour hours] chosen"])
+      for (const line of [
+        "[Range: Last 12 weeks, 30 Sept to 22 Dec 2026, today so far]",
+        "[Labour hours] chosen",
+      ])
         assert.ok(now.includes(line), line);
       const rows = (lines: readonly string[]) =>
         lines.filter((line) => /WO-26\d\d/.test(line));

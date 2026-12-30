@@ -21,6 +21,7 @@ import {
   labourEstimateText,
   labourTotal,
   type PmComplianceCycle,
+  type PmComplianceFilters,
   type PmComplianceRange,
   pmComplianceCycleId,
   pmComplianceCycleLine,
@@ -28,6 +29,10 @@ import {
   type ReportOverviewSettings,
   siteToday,
 } from "@hum/session";
+import {
+  overviewPmReportRange,
+  overviewPmUnfollowed,
+} from "@hum/session/report-overview-dates";
 import { Bookmark, Layers, SlidersHorizontal } from "lucide-react";
 import {
   type FC,
@@ -36,7 +41,9 @@ import {
   type ReactNode,
   type Ref,
   Suspense,
+  useCallback,
   useId,
+  useMemo,
   useRef,
 } from "react";
 import {
@@ -46,6 +53,7 @@ import {
 import { Select } from "@/select.tsx";
 import { WordsBy } from "../../people/WordsBy.tsx";
 import {
+  pmComplianceAtText,
   pmComplianceGroupLine,
   pmComplianceOfflineText,
   pmComplianceRateText,
@@ -63,11 +71,14 @@ import {
 } from "../../shell/States.tsx";
 import { codeOf } from "../../work-orders-model.ts";
 import { recordPlace, useRecordReturn } from "../record-place.ts";
+import { OverviewPeriodMenu } from "./OverviewPeriodMenu.tsx";
 import type { BreakdownPlotProps, TrendPlotProps } from "./OverviewPlots.tsx";
 import {
   overviewAgeText,
   overviewBreakdownTitle,
   overviewChangeText,
+  overviewComparedText,
+  overviewDatesText,
   overviewDaysOpenText,
   overviewDueText,
   overviewFilterChips,
@@ -78,14 +89,15 @@ import {
   overviewLimitText,
   overviewOpenedDayText,
   overviewOpenedLineText,
+  overviewPmChangeText,
   overviewPmText,
   overviewReadingText,
   overviewSharedTarget,
   overviewTrendTitle,
+  overviewUnfollowedText,
 } from "./overview-copy.ts";
 import {
   chooseOverviewOpenedBy,
-  chooseOverviewWeeks,
   clearOverviewFilters,
   nextPmSort,
   type OverviewExport,
@@ -97,10 +109,9 @@ import {
   type OverviewSort,
   type OverviewSource,
   type OverviewView,
-  type OverviewWeeks,
   overviewChosen,
   overviewCycles,
-  overviewDay,
+  overviewEarlier,
   overviewGap,
   overviewGroups,
   overviewLead,
@@ -109,7 +120,6 @@ import {
   overviewOpenRecords,
   overviewSort,
   overviewTrend,
-  overviewWeeks,
   sortOverview,
   toggleOverviewFilter,
 } from "./overview-model.ts";
@@ -144,7 +154,10 @@ export interface ReportsOverviewProps {
   onExport?: (rows: OverviewExport) => void;
   onEdit?: () => void;
   onOpenBacklog?: (view: BacklogView) => void;
-  onOpenPmCompliance?: (range: PmComplianceRange) => void;
+  onOpenPmCompliance?: (
+    range: PmComplianceRange,
+    filters: PmComplianceFilters | undefined,
+  ) => void;
   onOpenOrder?: (id: string) => void;
 }
 
@@ -152,7 +165,7 @@ export function ReportsOverview({
   report,
   siteName,
   timeZone,
-  settings = report.layout.settings,
+  settings = report.settings,
   views,
   inspector,
   editButton,
@@ -169,6 +182,16 @@ export function ReportsOverview({
 
   useRecordReturn(page, heading, place);
 
+  const { dates } = report;
+  const { opened } = report;
+  const { readings } = report.history;
+  const source = useMemo<OverviewSource | null>(
+    () =>
+      backlog && dates
+        ? { backlog, dates, readings, opened, view, timeZone }
+        : null,
+    [backlog, dates, readings, opened, view, timeZone],
+  );
   if (!report.may)
     return (
       <main className="shell-sheet pmc-sheet is-washed">
@@ -180,16 +203,6 @@ export function ReportsOverview({
       </main>
     );
 
-  const source: OverviewSource | null = backlog
-    ? {
-        backlog,
-        anchor: report.anchor ?? backlog.as_of,
-        readings: report.history.readings,
-        opened: report.opened,
-        view,
-        timeZone,
-      }
-    : null;
   const today = siteToday(
     backlog ? new Date(backlog.as_of) : new Date(),
     timeZone,
@@ -299,9 +312,23 @@ export function ReportsOverview({
             <Filters
               source={source}
               report={report}
-              compare={settings.compare && !layout.waiting}
+              settings={settings}
+              today={today}
+              timeZone={timeZone}
             />
           )}
+          {source && report.datesUnsaved ? (
+            <div className="rov-notice" role="status">
+              <p>
+                {report.datesUnsaved === "offline"
+                  ? t("web.reports-overview.datesOffline")
+                  : t("web.reports-overview.datesNotSaved")}
+              </p>
+              {report.datesUnsaved === "failed" ? (
+                <TryAgain onClick={report.retryDates} />
+              ) : null}
+            </div>
+          ) : null}
           {source && !layout.waiting ? (
             <Overview
               source={source}
@@ -324,43 +351,43 @@ export function ReportsOverview({
 /** The period, what it is compared with and every active filter, in one row. */
 function Filters({
   source,
-  report: { view, show },
-  compare,
+  report: { view, show, chooseDates, layout },
+  settings: { period, compare },
+  today,
+  timeZone,
 }: {
   source: OverviewSource | null;
   report: ReportsOverviewRead;
-  compare: boolean;
+  settings: ReportOverviewSettings;
+  today: string;
+  timeZone: string;
 }) {
   const priority = useRef<HTMLButtonElement>(null);
-  const past = source
-    ? overviewTrend(source)
-        .filter(({ ago }) => ago > 0)
-        .reverse()
-    : [];
   const lift = (next: OverviewView) => {
     priority.current?.focus();
     show(next);
   };
+  const dates = source && !layout.waiting ? source.dates : null;
   return (
     <div className="rov-filters">
-      <SegmentedControl
-        aria-label={t("web.reports-overview.period")}
-        selectedKeys={[String(view.weeks)]}
-        onSelectionChange={onChoice((weeks) =>
-          show(chooseOverviewWeeks(view, Number(weeks) as OverviewWeeks)),
-        )}
+      <OverviewPeriodMenu
+        period={period}
+        dates={source?.dates.current ?? null}
+        today={today}
+        onChoose={(chosen) => chooseDates({ period: chosen, compare })}
+      />
+      <Choice
+        label={t("web.reports-overview.comparison")}
+        value={compare ? "previous" : ""}
+        onChange={(chosen) =>
+          chooseDates({ period, compare: chosen === "previous" })
+        }
       >
-        {overviewWeeks.map((weeks) => (
-          <SegmentedControlItem key={weeks} id={String(weeks)}>
-            {t("web.reports-overview.weeks", { count: weeks })}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
-      {compare ? (
-        <p className="rov-compared">
-          {t("web.reports-overview.comparedWith", { count: view.weeks })}
-        </p>
-      ) : null}
+        <option value="previous">
+          {t("web.reports-overview.comparePrevious")}
+        </option>
+        <option value="">{t("web.reports-overview.compareNothing")}</option>
+      </Choice>
       <Choice
         label={backlogReportCopy.fields.priority}
         value={view.backlog.filters.priority ?? ""}
@@ -380,26 +407,7 @@ function Filters({
           </option>
         ))}
       </Choice>
-      <Choice
-        label={t("web.reports-overview.opened")}
-        value={view.openedBy === null ? "" : String(view.openedBy)}
-        onChange={(ago) =>
-          show({
-            ...view,
-            records: "open",
-            openedBy: ago === "" ? null : Number(ago),
-          })
-        }
-      >
-        <option value="">{t("web.reports-overview.openedAny")}</option>
-        {past.map(({ ago, current }) => (
-          <option key={ago} value={ago}>
-            {t("web.reports-overview.openedBy", {
-              date: pmDayText(current.day),
-            })}
-          </option>
-        ))}
-      </Choice>
+      <OpenedChoice source={source} view={view} onChange={show} />
       {source
         ? overviewFilterChips(view, source.backlog.orders).map(
             ({ key, text, without }) => (
@@ -427,7 +435,52 @@ function Filters({
           {backlogReportCopy.clearFilters}
         </button>
       ) : null}
+      {dates ? (
+        <p className="rov-dates" role="status">
+          {[
+            overviewDatesText(dates),
+            compare ? overviewComparedText(dates, timeZone) : null,
+          ]
+            .filter(Boolean)
+            .join(". ")}
+        </p>
+      ) : null}
     </div>
+  );
+}
+
+/** Narrows the open work by the days the trend shows. */
+export function OpenedChoice({
+  source,
+  view,
+  onChange,
+}: {
+  source: OverviewSource | null;
+  view: OverviewView;
+  onChange: (view: OverviewView) => void;
+}) {
+  const past = (source?.dates.points ?? [])
+    .flatMap(({ current }) => (current.at === null ? [] : [current.day]))
+    .reverse();
+  return (
+    <Choice
+      label={t("web.reports-overview.opened")}
+      value={view.openedBy ?? ""}
+      onChange={(day) =>
+        onChange({
+          ...view,
+          records: "open",
+          openedBy: day === "" ? null : day,
+        })
+      }
+    >
+      <option value="">{t("web.reports-overview.openedAny")}</option>
+      {past.map((day) => (
+        <option key={day} value={day}>
+          {t("web.reports-overview.openedBy", { date: pmDayText(day) })}
+        </option>
+      ))}
+    </Choice>
   );
 }
 
@@ -442,10 +495,19 @@ function OverviewLoading() {
   return (
     <div className="rov-loading" role="status" aria-busy="true">
       <span className="sr-only">{backlogCopy.loading}</span>
-      <div className="rov-stats wash-card" aria-hidden="true">
-        {["backlog", "priority", "pm", "labour"].map((figure) => (
-          <div key={figure} className="rov-stat">
-            <Bars widths={["56%", "32%", "72%"]} />
+      <div className="rov-readings" aria-hidden="true">
+        {[["backlog", "priority", "labour"], ["pm"]].map((figures) => (
+          <div key={figures.join()}>
+            <div className="rov-caption">
+              <Bars widths={["40%"]} />
+            </div>
+            <div className="rov-stats wash-card">
+              {figures.map((figure) => (
+                <div key={figure} className="rov-stat">
+                  <Bars widths={["56%", "32%", "72%"]} />
+                </div>
+              ))}
+            </div>
           </div>
         ))}
       </div>
@@ -483,7 +545,8 @@ function Overview({
 }) {
   const ledger = useRef<HTMLElement>(null);
   const { view, show, online } = report;
-  const points = overviewTrend(source);
+  const points = useMemo(() => overviewTrend(source), [source]);
+  const apart = overviewPmUnfollowed(view.backlog.filters);
   const showRecords = (next: OverviewView) => {
     show(next);
     requestAnimationFrame(() =>
@@ -504,14 +567,12 @@ function Overview({
       <Readings
         source={source}
         report={report}
+        withPms={apart.length === 0}
         onClear={clear}
         onShowRecords={showRecords}
       />
-      {online && report.pm.failed ? (
-        <div className="rov-notice" role="alert">
-          <p>{t("web.reports-overview.pmFailed")}</p>
-          <TryAgain onClick={report.retry} busy={report.pm.busy} />
-        </div>
+      {online && report.pm.failed && apart.length === 0 ? (
+        <PmFailed report={report} />
       ) : null}
       <div className="rov-charts">
         <TrendCard
@@ -526,131 +587,259 @@ function Overview({
         source={source}
         report={report}
         section={ledger}
+        withPms={apart.length === 0}
         onClear={clear}
         onOpenBacklog={onOpenBacklog}
         onOpenPmCompliance={onOpenPmCompliance}
         onOpenRecord={onOpenRecord}
       />
+      {apart.length > 0 ? (
+        <Unfiltered
+          title={overviewUnfollowedText(apart)}
+          source={source}
+          report={report}
+          onOpenPmCompliance={onOpenPmCompliance}
+          onOpenRecord={onOpenRecord}
+        />
+      ) : null}
     </>
+  );
+}
+
+function PmFailed({ report }: { report: ReportsOverviewRead }) {
+  return (
+    <div className="rov-notice" role="alert">
+      <p>{t("web.reports-overview.pmFailed")}</p>
+      <TryAgain onClick={report.retry} busy={report.pm.busy} />
+    </div>
+  );
+}
+
+/** What the active filters can't narrow, below everything they do. */
+function Unfiltered({
+  title,
+  source,
+  report,
+  onOpenPmCompliance,
+  onOpenRecord,
+}: {
+  title: string;
+  source: OverviewSource;
+  report: ReportsOverviewRead;
+  onOpenPmCompliance: ReportsOverviewProps["onOpenPmCompliance"];
+  onOpenRecord: OpenRecord;
+}) {
+  const id = useId();
+  const { view, show, online, pm } = report;
+  const open = view.records === "pm";
+  return (
+    <section className="rov-apart" aria-labelledby={id}>
+      <h2 className="hum-type-title-section" id={id}>
+        {title}
+      </h2>
+      <p className="rov-caption">
+        {t("web.reports-overview.pmDates", {
+          dates: overviewDatesText(source.dates),
+        })}
+      </p>
+      <div className="rov-stats wash-card" data-figures="1">
+        <PmReading
+          report={report}
+          note={pm.value && overviewPmText(pm.value)}
+          expanded={open}
+          onClick={() => show({ ...view, records: open ? "open" : "pm" })}
+        />
+      </div>
+      {online && pm.failed ? <PmFailed report={report} /> : null}
+      {open ? (
+        <div className="rov-ledger wash-card">
+          <PmRecordList
+            source={source}
+            report={report}
+            onOpenPmCompliance={onOpenPmCompliance}
+            onOpenRecord={onOpenRecord}
+          />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function PmReading({
+  report: { pm, online },
+  note,
+  shared,
+  amber,
+  expanded,
+  onClick,
+}: {
+  report: ReportsOverviewRead;
+  note: string | null;
+  shared?: boolean;
+  amber?: boolean;
+  expanded?: boolean;
+  onClick: () => void;
+}) {
+  const site = pm.value?.site ?? null;
+  return (
+    <Reading
+      icon={<Icon id="status-scheduled" size={16} />}
+      label={t("web.reports-overview.pm")}
+      value={
+        site && site.rate !== null ? pmComplianceRateText(site.rate) : null
+      }
+      aside={
+        site
+          ? site.rate === null
+            ? pmComplianceGroupLine(site)
+            : t("web.reports-overview.pmOnTime", {
+                onTime: site.counts.on_time,
+                due: site.due,
+              })
+          : pm.failed || !online
+            ? t("web.reports-overview.readFailed")
+            : t("web.reports-overview.reading")
+      }
+      change={overviewPmChangeText(pm)}
+      note={note}
+      shared={shared}
+      missed={
+        pm.value !== null &&
+        judgePmCompliance(pm.value)?.state === "below_target"
+      }
+      amber={amber}
+      expanded={expanded}
+      onClick={onClick}
+    />
   );
 }
 
 function Readings({
   source,
   report,
+  withPms,
   onClear,
   onShowRecords,
 }: {
   source: OverviewSource;
   report: ReportsOverviewRead;
+  /** Whether PM compliance follows every active filter. */
+  withPms: boolean;
   onClear: () => void;
   onShowRecords: (view: OverviewView) => void;
 }) {
-  const { backlog, view } = source;
+  const id = useId();
+  const { backlog, dates, timeZone, view } = source;
   const { online, show, pm } = report;
   const shown = backlogReport(backlog.orders, view.backlog);
   const judged = judgeBacklogSelection(shown, backlog.limits);
-  const top = backlog.orders.filter((order) => order.priority === 1);
-  const site = pm.value?.site ?? null;
+  const any = backlogReport(
+    backlog.orders,
+    filterBacklog(view.backlog, "priority", null),
+  ).orders;
+  const top = any.filter((order) => order.priority === 1);
   const judgedPm = pm.value && judgePmCompliance(pm.value);
   const lead = overviewLead(
     shown.orders,
     online && !report.failed ? judged : null,
-    online && !pm.failed && judgedPm ? pm.value : null,
+    withPms && online && !pm.failed && judgedPm ? pm.value : null,
   );
   const targets = {
     count: overviewLimitText("count", shown.orders, judged?.count),
     pm: pm.value && overviewPmText(pm.value),
     hours: overviewLimitText("hours", shown.orders, judged?.hours),
   };
-  const target = overviewSharedTarget(Object.values(targets));
+  const target = overviewSharedTarget(
+    withPms ? Object.values(targets) : [targets.count, targets.hours],
+  );
+  const earlier = overviewEarlier(source);
+  const targetLine =
+    target === null ? null : (
+      <p className="rov-stats-note" aria-hidden="true">
+        {target}
+      </p>
+    );
   return (
-    <section
-      className="rov-stats wash-card"
-      aria-label={t("web.reports-overview.readings")}
-    >
-      <Reading
-        icon={<Layers size={16} aria-hidden="true" />}
-        label={t("web.reports-overview.backlog")}
-        value={String(shown.orders.length)}
-        aside={overviewChangeText(
-          shown.orders.length,
-          overviewDay(source, view.weeks),
-        )}
-        note={targets.count}
-        shared={target !== null}
-        missed={judged?.count.state === "off_target"}
-        amber={lead === "count"}
-        onClick={onClear}
-      />
-      <Reading
-        icon={<Icon id="flag" size={16} />}
-        label={t("web.reports-overview.topPriority", { priority: 1 })}
-        value={String(top.length)}
-        aside={t("web.reports-overview.ofOpen", {
-          count: backlog.orders.length,
-        })}
-        note={t("web.reports-overview.labourOf", {
-          hours: backlogHoursText(top),
-        })}
-        pressed={view.backlog.filters.priority === "1"}
-        onClick={() => show(toggleOverviewFilter(view, "priority", "1"))}
-      />
-      <Reading
-        icon={<Icon id="status-scheduled" size={16} />}
-        label={t("web.reports-overview.pm")}
-        value={
-          site && site.rate !== null ? pmComplianceRateText(site.rate) : null
-        }
-        aside={
-          site
-            ? site.rate === null
-              ? pmComplianceGroupLine(site)
-              : t("web.reports-overview.pmOnTime", {
-                  onTime: site.counts.on_time,
-                  due: site.due,
-                })
-            : pm.failed || !online
-              ? t("web.reports-overview.readFailed")
-              : t("web.reports-overview.reading")
-        }
-        note={targets.pm}
-        shared={target !== null}
-        missed={judgedPm?.state === "below_target"}
-        amber={lead === "pm"}
-        onClick={() => onShowRecords({ ...view, records: "pm" })}
-      />
-      <Reading
-        icon={<Icon id="clock" size={16} />}
-        label={t("web.reports-overview.labour")}
-        value={backlogHoursText(shown.orders)}
-        plain={
-          shown.orders.length > 0 &&
-          labourTotal(shown.orders).missing === shown.orders.length
-        }
-        aside={overviewLabourText(shown.orders)}
-        note={targets.hours}
-        shared={target !== null}
-        missed={judged?.hours.state === "off_target"}
-        amber={lead === "hours"}
-        onClick={() =>
-          onShowRecords({
-            ...view,
-            records: "open",
-            openedSort: null,
-            backlog: {
-              ...view.backlog,
-              sort: { field: "labour", direction: "desc" },
-            },
-          })
-        }
-      />
-      {target === null ? null : (
-        <p className="rov-stats-note" aria-hidden="true">
-          {target}
-        </p>
-      )}
-    </section>
+    <div className="rov-readings" data-alone={withPms ? undefined : "true"}>
+      <section aria-labelledby={`${id}-now`}>
+        <h2 className="rov-caption" id={`${id}-now`}>
+          {t("web.reports-overview.nowAt", {
+            at: pmComplianceAtText(backlog.as_of, timeZone),
+          })}
+        </h2>
+        <div className="rov-stats wash-card">
+          <Reading
+            icon={<Layers size={16} aria-hidden="true" />}
+            label={t("web.reports-overview.backlog")}
+            value={String(shown.orders.length)}
+            aside={earlier && overviewChangeText(shown.orders.length, earlier)}
+            note={targets.count}
+            shared={target !== null}
+            missed={judged?.count.state === "off_target"}
+            amber={lead === "count"}
+            onClick={onClear}
+          />
+          <Reading
+            icon={<Icon id="flag" size={16} />}
+            label={t("web.reports-overview.topPriority", { priority: 1 })}
+            value={String(top.length)}
+            aside={t("web.reports-overview.ofOpen", {
+              count: any.length,
+            })}
+            note={t("web.reports-overview.labourOf", {
+              hours: backlogHoursText(top),
+            })}
+            pressed={view.backlog.filters.priority === "1"}
+            onClick={() => show(toggleOverviewFilter(view, "priority", "1"))}
+          />
+          <Reading
+            icon={<Icon id="clock" size={16} />}
+            label={t("web.reports-overview.labour")}
+            value={backlogHoursText(shown.orders)}
+            plain={
+              shown.orders.length > 0 &&
+              labourTotal(shown.orders).missing === shown.orders.length
+            }
+            aside={overviewLabourText(shown.orders)}
+            note={targets.hours}
+            shared={target !== null}
+            missed={judged?.hours.state === "off_target"}
+            amber={lead === "hours"}
+            onClick={() =>
+              onShowRecords({
+                ...view,
+                records: "open",
+                openedSort: null,
+                backlog: {
+                  ...view.backlog,
+                  sort: { field: "labour", direction: "desc" },
+                },
+              })
+            }
+          />
+          {targetLine}
+        </div>
+      </section>
+      {withPms ? (
+        <section aria-labelledby={`${id}-period`}>
+          <h2 className="rov-caption" id={`${id}-period`}>
+            {t("web.reports-overview.pmDates", {
+              dates: overviewDatesText(dates),
+            })}
+          </h2>
+          <div className="rov-stats wash-card" data-figures="1">
+            <PmReading
+              report={report}
+              note={targets.pm}
+              shared={target !== null}
+              amber={lead === "pm"}
+              onClick={() => onShowRecords({ ...view, records: "pm" })}
+            />
+            {targetLine}
+          </div>
+        </section>
+      ) : null}
+    </div>
   );
 }
 
@@ -660,11 +849,13 @@ function Reading({
   value,
   plain = false,
   aside,
+  change = null,
   note,
   shared = false,
   missed = false,
   amber = false,
   pressed,
+  expanded,
   onClick,
 }: {
   icon: ReactNode;
@@ -673,12 +864,14 @@ function Reading({
   /** Words in place of a figure, drawn as text. */
   plain?: boolean;
   aside: string | null;
+  change?: string | null;
   note: string | null;
   /** The panel says it once for every figure; the note is only read out. */
   shared?: boolean;
   missed?: boolean;
   amber?: boolean;
   pressed?: boolean;
+  expanded?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -686,6 +879,7 @@ function Reading({
       type="button"
       className="rov-stat"
       aria-pressed={pressed}
+      aria-expanded={expanded}
       onClick={onClick}
     >
       <span className="rov-stat-label">
@@ -694,7 +888,8 @@ function Reading({
       </span>{" "}
       <span className="rov-stat-value" data-plain={plain || undefined}>
         {value === null ? null : <strong>{value}</strong>}{" "}
-        {aside === null ? null : <small>{aside}</small>}
+        {aside === null ? null : <small>{aside}</small>}{" "}
+        {change === null ? null : <small>{change}</small>}
       </span>{" "}
       {note === null ? null : (
         <span
@@ -752,11 +947,26 @@ function TrendCard({
   const { scope } = backlogReport(backlog.orders, view.backlog);
   const limit =
     settings.limit && scope === "site" ? backlog.limits.count : null;
-  const first = points[0]?.current.day ?? "";
-  const last = points.at(-1)?.current.day ?? "";
-  const dates = { from: pmDayText(first), to: pmDayText(last) };
-  const select = (ago: number) =>
-    report.show(chooseOverviewOpenedBy(view, ago));
+  const { from, to } = source.dates.current;
+  const dates = { from: pmDayText(from), to: pmDayText(to) };
+  const { show } = report;
+  const select = useCallback(
+    (day: string) => show(chooseOverviewOpenedBy(view, day)),
+    [show, view],
+  );
+  // Drawing a chart is most of the page's work, so it waits for a real change.
+  const plot = useMemo(
+    () => (
+      <TrendPlot
+        points={points}
+        settings={settings}
+        limit={limit}
+        selected={view.openedBy}
+        onSelect={select}
+      />
+    ),
+    [points, settings, limit, view.openedBy, select],
+  );
   return (
     <section
       className="rov-card wash-card"
@@ -782,7 +992,7 @@ function TrendCard({
           {settings.compare ? (
             <li>
               <i className="rov-key is-previous" />
-              {t("web.reports-overview.previous", { count: view.weeks })}
+              {t("web.reports-overview.previousPeriod")}
             </li>
           ) : null}
           {limit === null ? null : (
@@ -794,15 +1004,7 @@ function TrendCard({
         </ul>
       </header>
       <div className="rov-plot" data-height={settings.height}>
-        <Suspense fallback={null}>
-          <TrendPlot
-            points={points}
-            settings={settings}
-            limit={limit}
-            selected={view.openedBy}
-            onSelect={select}
-          />
-        </Suspense>
+        <Suspense fallback={null}>{plot}</Suspense>
       </div>
       <TrendTable
         points={points}
@@ -822,7 +1024,7 @@ export function TrendTable({
   selected,
   onSelect,
 }: Pick<TrendPlotProps, "points" | "settings" | "selected"> & {
-  onSelect: (ago: number) => void;
+  onSelect: (day: string) => void;
 }) {
   const figure = (reading: OverviewReading) =>
     reading.kind === "count" ? "is-number" : "is-number is-words";
@@ -837,35 +1039,43 @@ export function TrendTable({
           </th>
           {settings.compare ? (
             <th scope="col" className="is-number">
-              {t("web.reports-overview.previous", { count: points.length })}
+              {t("web.reports-overview.previousPeriod")}
             </th>
           ) : null}
         </tr>
       </thead>
       <tbody>
-        {points.toReversed().map(({ ago, current, previous }) => (
-          <tr key={ago}>
+        {points.toReversed().map(({ current, previous }) => (
+          <tr key={current.day}>
             <th scope="row">
-              {ago > 0 ? (
+              {current.now ? (
+                t("web.reports-overview.nowOn", {
+                  date: pmDayText(current.day),
+                })
+              ) : (
                 <button
                   type="button"
-                  aria-pressed={selected === ago}
-                  onClick={() => onSelect(ago)}
+                  aria-pressed={selected === current.day}
+                  onClick={() => onSelect(current.day)}
                 >
                   {pmDayText(current.day)}
                 </button>
-              ) : (
-                pmDayText(current.day)
               )}
             </th>
             <td className={figure(current.reading)}>
               {overviewReadingText(current.reading)}
             </td>
             {settings.compare ? (
-              <td className={figure(previous.reading)}>
-                <small>{pmDayText(previous.day)}</small>{" "}
-                {overviewReadingText(previous.reading)}
-              </td>
+              previous ? (
+                <td className={figure(previous.reading)}>
+                  <small>{pmDayText(previous.day)}</small>{" "}
+                  {overviewReadingText(previous.reading)}
+                </td>
+              ) : (
+                <td className="is-number is-words">
+                  {t("web.reports-overview.noMatchingDay")}
+                </td>
+              )
             ) : null}
           </tr>
         ))}
@@ -901,7 +1111,7 @@ function HistoryNote({
     overviewTrend(source).some(
       ({ current, previous }) =>
         current.reading.kind === "unread" ||
-        (compare && previous.reading.kind === "unread"),
+        (compare && previous?.reading.kind === "unread"),
     )
   )
     return (
@@ -931,19 +1141,49 @@ function BreakdownCard({
 }) {
   const title = useId();
   const { view } = source;
-  const groups = overviewGroups(source, by);
+  const groups = useMemo(() => overviewGroups(source, by), [source, by]);
   const chosen = overviewChosen(view, by);
-  const compared = compare && groups.some(({ before }) => before !== null);
-  const before = overviewDay(source, view.weeks).day;
-  const date = pmDayText(overviewDay(source, 0).day);
-  const rows = groups.map((group) => ({
-    key: group.id ?? "none",
-    group,
-    name: overviewGroupName(by, group),
-    selectable:
-      group.id !== null && (group.orders.length > 0 || group.id === chosen),
-  }));
-  const choose = (id: string) => show(toggleOverviewFilter(view, by, id));
+  const before = overviewEarlier(source)?.day;
+  const compared =
+    compare &&
+    before !== undefined &&
+    groups.some((group) => group.before !== null);
+  const now = pmComplianceAtText(source.backlog.as_of, source.timeZone);
+  const date = pmDayText(
+    siteToday(new Date(source.backlog.as_of), source.timeZone),
+  );
+  const rows = useMemo(
+    () =>
+      groups.map((group) => ({
+        key: group.id ?? "none",
+        group,
+        name: overviewGroupName(by, group),
+        selectable:
+          group.id !== null && (group.orders.length > 0 || group.id === chosen),
+      })),
+    [groups, by, chosen],
+  );
+  const choose = useCallback(
+    (id: string) => show(toggleOverviewFilter(view, by, id)),
+    [show, view, by],
+  );
+  const plot = useMemo(
+    () => (
+      <BreakdownPlot
+        rows={rows.map(({ key, group, selectable }) => ({
+          key,
+          name: overviewGroupMark(by, group),
+          count: group.orders.length,
+          before: group.before,
+          chosen: chosen === key,
+          selectable,
+        }))}
+        compare={compared}
+        onSelect={choose}
+      />
+    ),
+    [rows, by, chosen, compared, choose],
+  );
   return (
     <section
       className="rov-card wash-card"
@@ -957,11 +1197,11 @@ function BreakdownCard({
           </h2>
           <p>
             {compared
-              ? t("web.reports-overview.compared", {
-                  date,
+              ? t("web.reports-overview.nowCompared", {
+                  at: now,
                   before: pmDayText(before),
                 })
-              : t("web.reports-overview.openOn", { date })}
+              : t("web.reports-overview.nowAt", { at: now })}
           </p>
         </div>
         {compared ? (
@@ -978,20 +1218,7 @@ function BreakdownCard({
         ) : null}
       </header>
       <div className="rov-plot">
-        <Suspense fallback={null}>
-          <BreakdownPlot
-            rows={rows.map(({ key, group, selectable }) => ({
-              key,
-              name: overviewGroupMark(by, group),
-              count: group.orders.length,
-              before: group.before,
-              chosen: chosen === key,
-              selectable,
-            }))}
-            compare={compared}
-            onSelect={choose}
-          />
-        </Suspense>
+        <Suspense fallback={null}>{plot}</Suspense>
       </div>
       <ul className="rov-groups" onKeyDown={moveBetweenGroups}>
         {rows.map(({ key, group, name, selectable }) => {
@@ -1011,7 +1238,7 @@ function BreakdownCard({
                   aria-label={overviewGroupSpoken(
                     name,
                     { ...group, before: compared ? group.before : null },
-                    before,
+                    before ?? "",
                   )}
                   aria-pressed={chosen === key}
                   onClick={() => choose(key)}
@@ -1052,6 +1279,7 @@ function Ledger({
   source,
   report,
   section,
+  withPms,
   onClear,
   onOpenBacklog,
   onOpenPmCompliance,
@@ -1060,18 +1288,20 @@ function Ledger({
   source: OverviewSource;
   report: ReportsOverviewRead;
   section: Ref<HTMLElement>;
+  withPms: boolean;
   onClear: () => void;
   onOpenBacklog: ReportsOverviewProps["onOpenBacklog"];
   onOpenPmCompliance: ReportsOverviewProps["onOpenPmCompliance"];
   onOpenRecord: OpenRecord;
 }) {
   const { view } = source;
-  const { show, range } = report;
+  const { show } = report;
   const { orders, undated } = overviewOpenRecords(source);
   const filtered = overviewNarrowed(view);
   const sort = overviewSort(view);
   const due = report.pm.value?.site.due;
-  const open = view.records === "open";
+  const open = !withPms || view.records === "open";
+  const openName = t("web.reports-overview.openTab", { count: orders.length });
   return (
     <section
       className="rov-ledger wash-card"
@@ -1080,22 +1310,24 @@ function Ledger({
       ref={section}
     >
       <div className="rov-ledger-head">
-        <SegmentedControl
-          aria-label={t("web.reports-overview.records")}
-          selectedKeys={[view.records]}
-          onSelectionChange={onChoice((records: OverviewRecords) =>
-            show({ ...view, records }),
-          )}
-        >
-          <SegmentedControlItem id="open">
-            {t("web.reports-overview.openTab", { count: orders.length })}
-          </SegmentedControlItem>
-          <SegmentedControlItem id="pm">
-            {due === undefined
-              ? t("web.reports-overview.pmTabPlain")
-              : t("web.reports-overview.pmTab", { count: due })}
-          </SegmentedControlItem>
-        </SegmentedControl>
+        {withPms ? (
+          <SegmentedControl
+            aria-label={t("web.reports-overview.records")}
+            selectedKeys={[view.records]}
+            onSelectionChange={onChoice((records: OverviewRecords) =>
+              show({ ...view, records }),
+            )}
+          >
+            <SegmentedControlItem id="open">{openName}</SegmentedControlItem>
+            <SegmentedControlItem id="pm">
+              {due === undefined
+                ? t("web.reports-overview.pmTabPlain")
+                : t("web.reports-overview.pmTab", { count: due })}
+            </SegmentedControlItem>
+          </SegmentedControl>
+        ) : (
+          <h2 className="hum-type-title-section">{openName}</h2>
+        )}
       </div>
       {open ? (
         <>
@@ -1150,21 +1382,40 @@ function Ledger({
           ) : null}
         </>
       ) : (
-        <>
-          <PmRecords
-            report={report}
-            timeZone={source.timeZone}
-            onOpen={onOpenRecord}
-          />
-          {onOpenPmCompliance && range ? (
-            <ReportLink
-              label={t("web.reports-overview.openPmReport")}
-              onClick={() => onOpenPmCompliance(range)}
-            />
-          ) : null}
-        </>
+        <PmRecordList
+          source={source}
+          report={report}
+          onOpenPmCompliance={onOpenPmCompliance}
+          onOpenRecord={onOpenRecord}
+        />
       )}
     </section>
+  );
+}
+
+function PmRecordList({
+  source: { dates, timeZone },
+  report,
+  onOpenPmCompliance,
+  onOpenRecord,
+}: {
+  source: OverviewSource;
+  report: ReportsOverviewRead;
+  onOpenPmCompliance: ReportsOverviewProps["onOpenPmCompliance"];
+  onOpenRecord: OpenRecord;
+}) {
+  return (
+    <>
+      <PmRecords report={report} timeZone={timeZone} onOpen={onOpenRecord} />
+      {onOpenPmCompliance ? (
+        <ReportLink
+          label={t("web.reports-overview.openPmReport")}
+          onClick={() =>
+            onOpenPmCompliance(overviewPmReportRange(dates), report.pmFilters)
+          }
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -1183,7 +1434,7 @@ function RecordsNote({
   const notes = [
     view.openedBy !== null
       ? t("web.reports-overview.openedNote", {
-          date: pmDayText(overviewDay(source, view.openedBy).day),
+          date: pmDayText(view.openedBy),
         })
       : null,
     undated > 0 ? t("web.reports-overview.undated", { count: undated }) : null,
@@ -1518,7 +1769,10 @@ function exportRows(
   day: string,
 ): OverviewExport | null {
   const { view } = source;
-  if (view.records === "open")
+  if (
+    view.records === "open" ||
+    overviewPmUnfollowed(view.backlog.filters).length > 0
+  )
     return {
       records: "open",
       orders: overviewOpenRecords(source).orders,

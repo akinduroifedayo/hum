@@ -26,7 +26,7 @@ Launch a scratch checkout, wait for `HUM_VERIFY_READY` and pass `doctor` as [SKI
 
 Sign in as Priya and open **Reports**. The tabs are **Overview**, **PM compliance** and **Backlog**. **Back to Home** shows only when Reports was opened from Home.
 
-1. **Overview.** Record **Open backlog**, **Priority 1**, **PM compliance** and **Labour to clear**. Change the weeks and the priority, and check that the charts and the **Open work** and **PM cycles due** records follow. Open a row, then press **Reports** to go back. The same row, position and focus return.
+1. **Overview.** Record **Open backlog**, **Priority 1**, **PM compliance** and **Labour to clear**. It opens on **Last 30 days** beside the 30 before, with **Now** and its time apart from **PM cycles due** and its dates. Choose **Last 12 weeks**, then an asset, and check that the charts and the **Open work** and **PM cycles due** records follow. Press **Choose dates**, turn the comparison off and reload: both stay. A Home pin or saved view still opens its own dates. Choose a priority: PM compliance moves to the end under **Not filtered by priority**, and the figures left show no site target. Open a row, then press **Reports** to go back. The same row, position and focus return.
 2. **Missing history.** On a fresh fixture, expect "Backlog records start on {date}. Earlier dates are left blank, not counted as zero." A blank must not read as zero or as no change.
 3. **Edit the overview.** Press **Edit report**, change a chart and leave Reports. Hum asks first. **Save changes** says "Layout saved" and survives a reload. The layout belongs to one person at one site, so Sam's is unchanged. Save from two windows: the second says the layout "was saved somewhere else", and saving again replaces it.
 4. **Backlog.** Use **Filter Backlog**, then **Headline**, **Priority bars** and **Table**. Check the count, known hours and **Show missing estimates** against the readback. With a filter on, the site judgement gives way to "Targets apply to the whole site". Set limits with the [Sites recipe](sites.md). Open an order and return with **Backlog**.
@@ -174,8 +174,8 @@ Wiring: [role-today.ts](../../../../apps/mobile/src/home/role-today.ts), [MyRequ
 
 Open **Reports** from the tab bar or **More**. It opens on the overview.
 
-1. Compare **Open backlog**, **Top priority (P1)**, **PM compliance** and **Labour to clear** with web, using the same weeks and filters. Step **Backlog trend** with **Earlier date** and **Later date**.
-2. Open an order from **Open work** and go back with **Reports**. Press **Open Backlog**, open an order and go back with **Backlog**. With the PM fixture, select an asset, a location and four weeks. Check that **PMs due** lists the cycles behind the compliance figure, including finished work. Change the period and verify the old results disappear. Open and leave **Open PM compliance**.
+1. Compare **Open backlog**, **Top priority (P1)**, **PM compliance** and **Labour to clear** with web, using the same dates and filters. The phone keeps its own dates: choose some, turn off **Compare with previous period** under **Edit report**, close Hum and open it again. Step **Backlog trend** with **Earlier date** and **Later date**.
+2. Open an order from **Open work** and go back with **Reports**. Press **Open Backlog**, open an order and go back with **Backlog**. With the PM fixture, select an asset, a location and **Last 12 weeks**. Check that **PMs due** lists the cycles behind the compliance figure, including finished work. Change the period and verify the old results disappear. Open and leave **Open PM compliance**.
 3. **Edit report** reorders sections on this phone only.
 4. **Export CSV**: choose **Summary** or **Records**, try **Cancel export**, then finish one with **Share CSV**.
 5. Go offline after loading. The saved figures show their time. **Views** and **Export CSV** need a connection. With nothing saved, expect "Connect to Hum to load Backlog."

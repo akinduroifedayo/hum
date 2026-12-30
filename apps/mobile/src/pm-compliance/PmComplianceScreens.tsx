@@ -771,8 +771,12 @@ function ReportPage({
         )}
         {online && slot.status !== "gone" ? (
           <RangeButton
-            range={pick.shown}
-            dates={copy?.range ?? null}
+            label={rangeText(pick.shown)}
+            detail={
+              pick.shown.kind === "days" && copy
+                ? datesText(copy.range.from, copy.range.to)
+                : null
+            }
             onPress={() => setSheet("menu")}
           />
         ) : null}
@@ -1009,20 +1013,18 @@ function ReportFilters({
   );
 }
 
-function RangeButton({
-  range,
-  dates,
+/** The dates a report covers. A tap changes them. */
+export function RangeButton({
+  label,
+  detail,
   onPress,
 }: {
-  range: PmComplianceRange;
-  dates: { from: string; to: string } | null;
+  label: string;
+  detail: string | null;
   onPress: () => void;
 }) {
   const { colors, platform, type } = useShell();
   const pad = usePad();
-  const label = rangeText(range);
-  const detail =
-    range.kind === "days" && dates ? datesText(dates.from, dates.to) : null;
   return (
     <Press
       label={complianceCopy.rangeLabel(detail ? `${label}, ${detail}` : label)}
@@ -1048,7 +1050,7 @@ function RangeButton({
   );
 }
 
-function DatesSheet({
+export function DatesSheet({
   start,
   today,
   onClose,

@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  addDays,
   type BacklogMeasure,
   type BacklogOrder,
   type BacklogSort,
@@ -12,14 +13,21 @@ import {
   labourTotal,
   type PmComplianceAnswer,
   pmComplianceChange,
+  siteClock,
+  siteDayBoundary,
 } from "@hum/session";
-import { dayText, rangeText } from "../pm-compliance/copy.ts";
+import type {
+  overviewPmComparison,
+  overviewPmUnfollowed,
+  ReportOverviewDates,
+} from "@hum/session/report-overview-dates";
+import type { ReportPeriod } from "@hum/session/report-period";
+import { datesText, dayText, rangeText } from "../pm-compliance/copy.ts";
 import type { ExportStep } from "./export-report.ts";
 import type { ExportState } from "./export-store.ts";
 import {
   measuredValue,
   type OverviewSection,
-  type OverviewWeeks,
   type Reading,
   type TrendPoint,
 } from "./overview-model.ts";
@@ -30,20 +38,21 @@ export const overviewCopy = {
   views: t("mobile.reportsOverview.views"),
   exportCsv: t("mobile.reportsOverview.exportCsv"),
   edit: t("mobile.reportsOverview.edit"),
-  period: t("mobile.reportsOverview.period"),
   openBacklog: t("mobile.reportsOverview.openBacklog"),
   topPriority: t("mobile.reportsOverview.topPriority"),
   labour: t("mobile.reportsOverview.labour"),
-  pmIgnores: t("mobile.reportsOverview.pmIgnores"),
   pmFailed: t("mobile.reportsOverview.pmFailed"),
   loading: t("mobile.reportsOverview.loading"),
   now: t("mobile.reportsOverview.now"),
   current: t("mobile.reportsOverview.current"),
   previous: t("mobile.reportsOverview.previous"),
   noRecord: t("mobile.reportsOverview.noRecord"),
+  noDay: t("mobile.reportsOverview.noMatchingDay"),
   earlier: t("mobile.reportsOverview.earlier"),
   later: t("mobile.reportsOverview.later"),
-  trendBasis: t("mobile.reportsOverview.trendBasis"),
+  compare: t("mobile.reportsOverview.comparePrevious"),
+  trendBasis: t("mobile.reportsOverview.trendDayEnds"),
+  trendNow: t("mobile.reportsOverview.trendEndsNow"),
   trendGaps: t("mobile.reportsOverview.trendGaps"),
   trendFailed: t("mobile.reportsOverview.trendFailed"),
   openThen: t("mobile.reportsOverview.openThen"),
@@ -68,17 +77,70 @@ export const sectionNames: Record<OverviewSection, string> = {
   records: t("mobile.reportsOverview.records"),
 };
 
-export const weeksText = (weeks: OverviewWeeks): string =>
-  t("mobile.reportsOverview.weeks", { count: Number(weeks) });
+/** The period as it was chosen, on the button that changes it. */
+export function chosenPeriodText(period: ReportPeriod): string {
+  switch (period.kind) {
+    case "rolling":
+      if (period.days === 1) return t("mobile.reportsOverview.today");
+      return period.days === 84
+        ? t("mobile.reportsOverview.lastWeeks", { count: period.days / 7 })
+        : t("mobile.reportsOverview.lastDays", { count: period.days });
+    case "to_date":
+      switch (period.unit) {
+        case "week":
+          return t("mobile.reportsOverview.thisWeek");
+        case "month":
+          return t("mobile.reportsOverview.thisMonth");
+        case "quarter":
+          return t("mobile.reportsOverview.thisQuarter");
+        case "year":
+          return t("mobile.reportsOverview.thisYear");
+      }
+      break;
+    case "fixed":
+      return datesText(period.from, period.to);
+  }
+}
 
-export const compareText = (weeks: OverviewWeeks): string =>
-  t("mobile.reportsOverview.compare", { count: Number(weeks) });
+/** The site days it covers now, and whether the last one is still going. */
+export function periodDatesText({
+  current: { from, to, ended },
+}: Pick<ReportOverviewDates, "current">): string {
+  const dates = datesText(from, to);
+  return ended ? dates : t("mobile.reportsOverview.datesSoFar", { dates });
+}
 
-export const previousText = (weeks: OverviewWeeks): string =>
-  t("mobile.reportsOverview.previousWeeks", { count: Number(weeks) });
+/** The earlier days, and the time their last one is read up to when it isn't whole. */
+export function comparedText(
+  { previous }: Pick<ReportOverviewDates, "previous">,
+  timeZone: string,
+): string | null {
+  if (!previous) return null;
+  const dates = datesText(previous.from, previous.to);
+  return previous.end === siteDayBoundary(addDays(previous.to, 1), timeZone)
+    ? t("mobile.reportsOverview.comparedDates", { dates })
+    : t("mobile.reportsOverview.comparedDatesTo", {
+        dates,
+        time: siteClock(previous.end, timeZone),
+      });
+}
 
-export const comparedText = (day: string): string =>
-  t("mobile.reportsOverview.compared", { date: dayText(day) });
+export const nowText = (at: string): string =>
+  t("mobile.reportsOverview.nowAt", { at });
+
+export const pmDatesText = (
+  dates: Pick<ReportOverviewDates, "current">,
+): string =>
+  t("mobile.reportsOverview.pmDates", { dates: periodDatesText(dates) });
+
+export function unfollowedText(
+  fields: ReturnType<typeof overviewPmUnfollowed>,
+): string {
+  if (fields.length > 1) return t("mobile.reportsOverview.notByEither");
+  return fields[0] === "priority"
+    ? t("mobile.reportsOverview.notByPriority")
+    : t("mobile.reportsOverview.notByPerson");
+}
 
 export const trendRangeText = (from: string, to: string): string =>
   t("mobile.reportsOverview.trendRange", {
@@ -165,9 +227,11 @@ export function pmCountText({ site }: PmComplianceAnswer): string {
   });
 }
 
-export function pmChangeText(answer: PmComplianceAnswer): string {
-  const change =
-    answer.comparison && pmComplianceChange(answer.site, answer.comparison);
+export function pmChangeText(
+  answer: Pick<PmComplianceAnswer, "site">,
+  comparison: ReturnType<typeof overviewPmComparison>,
+): string {
+  const change = comparison && pmComplianceChange(answer.site, comparison);
   if (change?.kind !== "points") return t("mobile.reportsOverview.pmNoCompare");
   const count = Math.abs(change.points);
   if (count === 0) return t("mobile.reportsOverview.pmSame");

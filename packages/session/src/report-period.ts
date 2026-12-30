@@ -274,7 +274,7 @@ function daysOf(value: unknown, field: "period" | "comparison"): ReportDays {
   return { from, to };
 }
 
-function periodOf(value: unknown): ReportPeriod {
+export function parseReportPeriod(value: unknown): ReportPeriod {
   switch (kindOf(value)) {
     case "rolling": {
       const { days } = exactly(value, ["kind", "days"], "period");
@@ -317,7 +317,7 @@ export function parseReportComparison(value: unknown): ReportComparison {
 export function parseReportDates(value: unknown): ReportDates {
   const given = exactly(value, ["period", "comparison"], "dates");
   return {
-    period: periodOf(given.period),
+    period: parseReportPeriod(given.period),
     comparison: parseReportComparison(given.comparison),
   };
 }

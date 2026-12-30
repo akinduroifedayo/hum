@@ -40,6 +40,7 @@ const settings = (
   compare: false,
   limit: true,
   by: "age",
+  period: { kind: "to_date", unit: "month" },
   ...over,
 });
 const path = (id = "", at = site) =>
@@ -110,6 +111,7 @@ it("refuses a layout it can't keep whole", async () => {
     { ...settings(), style: "pie" },
     { ...settings(), compare: "yes" },
     { ...settings(), extra: true },
+    { ...settings(), period: { kind: "rolling", days: 0 } },
   ]) {
     const res = await save(
       randomUUID(),
@@ -121,6 +123,38 @@ it("refuses a layout it can't keep whole", async () => {
     assert.deepEqual(res.body, { error: "bad_request", field: "settings" });
   }
   assert.deepEqual(await layouts(phone, otherSite), []);
+});
+
+it("opens a layout saved before the overview kept dates, and keeps the dates chosen next", async () => {
+  const person = await h.person("Sample Earlier Owner");
+  const { id: at } = await h.createSite("Example Bottling 3", [person]);
+  const { token } = await h.signIn(person);
+  const { period, ...before } = settings();
+  assert.ok(period);
+  const { id } = await withActor(h.appPool, person, (tx) =>
+    createRecord(tx, "report_overview_view", {
+      site_id: at,
+      person_id: person,
+      name: REPORT_OVERVIEW_LAYOUT,
+      settings: JSON.stringify(before),
+    }),
+  );
+  const [found] = await layouts(token, at);
+  assert.deepEqual(found?.settings, {
+    ...before,
+    period: { kind: "rolling", days: 30 },
+  });
+  const fixed = settings({
+    period: { kind: "fixed", from: "2026-11-01", to: "2026-11-30" },
+  });
+  const saved = await save(
+    id,
+    { revision: found?.revision, settings: fixed },
+    token,
+    at,
+  );
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual((await layouts(token, at))[0]?.settings, fixed);
 });
 
 it("has the database hold a layout to its owner and site", async () => {
