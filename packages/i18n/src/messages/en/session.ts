@@ -752,6 +752,12 @@ export const session = {
   "session.ai.ruleDrafts.matchedPlaces": "places",
   "session.ai.ruleDrafts.matchedAssets":
     "assets at the site that those words match",
+  "session.ai.approverBrief.label": "Approver’s brief",
+  "session.ai.approverBrief.workType": "the work type",
+  "session.ai.approverBrief.titleAction":
+    "any action word Hum recognises at the start of the title",
+  "session.ai.approverBrief.faultWords":
+    "fault words it recognises in the description",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",

@@ -8,9 +8,11 @@ Read the site mode, inspect per-feature data use, enable or disable a feature wh
 
 ## How to get to it (user POV)
 
-Web: Ada opens `Manage` → `AI settings` at D02.
+Web: Ada opens `Manage` → `AI settings` at D02. If a Manager lands on `Labour and cost`, choose `Manage` in the breadcrumb to reach the read-only AI settings.
 
-Phone (#407): an Admin opens the site sheet, then `Manage` → `AI settings` (the last Manage row, Admin only; no other role sees it). It is a pushed screen with a `Manage` back button on iPhone and a back arrow on Pixel. Provider setup stays on the web.
+Phone (#407): an Admin or Manager opens the site sheet, then `Manage` → `AI settings`. It is a pushed screen with a `Manage` back button on iPhone and a back arrow on Pixel. Provider setup stays on the web.
+
+On Web, iPhone and Pixel, check the Admin’s feature list and the Manager’s read-only list with a loopback provider and `Approver’s brief` on. Both lists and the Admin’s Web feature page say `Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.` Check that the sentence wraps in full at 200% text. Compare the [approval request](conflict-inbox.md) with the stub’s received data.
 
 ## Driving it with the browser
 
@@ -23,7 +25,9 @@ Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off j
 
 ## Mixed versions
 
-With a server from before import matching, check that Web and phone still show the original features to Admins and Managers. Admins see no import matching switch or disclosure. Save an original feature and reopen settings. With an older client on the new server, check the same list and confirm the save preserves any import matching choice. With both updated, verify import matching returns on both lists. Repeat for rule drafts. Check the ten original rows, eleven with import matching and twelve with both features. A client that knows only import matching must preserve the rule draft switch when saving another feature.
+On Web and phone, try each client against each server. Check AI settings as an Admin and AI features as a Manager. Both lists show the original ten features. Import matching appears only when both sides support it. The same applies independently to Rule drafts and to Approver’s brief. With all three additions supported, check all thirteen rows and the disclosures above.
+
+Save an original switch and reopen settings. Confirm the save changed only that switch. An older client must preserve the server’s choices for newer features: one that knows only import matching must preserve the Rule drafts and Approver’s brief switches. An older server must leave unsupported controls and their disclosures out of the page. Check that a Manager can read the list but cannot change the switches.
 
 ## Driving it on a phone
 

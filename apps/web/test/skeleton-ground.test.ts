@@ -399,6 +399,16 @@ const hosts: Record<string, Host[]> = {
       grounds: ["bg-sheet"],
     },
   ],
+  "conflicts/ApprovalPastWork.tsx": [
+    own(
+      "Brief and Similar past fixes on an approval",
+      [
+        ["approvals.css", /\.apv-panel \{[^}]*background: var\(--bg-sheet\)/],
+        ["conflicts/ApprovalPastWork.tsx", /apv-panel apv-brief/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "conflicts/ApprovalsInbox.tsx": [
     {
       name: "Approval sheet",

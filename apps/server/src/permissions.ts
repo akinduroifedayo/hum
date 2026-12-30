@@ -272,6 +272,10 @@ export const ROUTE_RULES = {
   "DELETE /api/sites/:siteId/approval-rules/:ruleId": approvalRules,
   "GET /api/sites/:siteId/work-order-approvals": read,
   "GET /api/work-order-approvals/:id": decideApproval,
+  "GET /api/work-order-approvals/:id/similar-fixes": decideApproval,
+  "GET /api/work-order-approvals/:id/brief": decideApproval,
+  // Its AI writes no record: it only reads the approval.
+  "POST /api/work-order-approvals/:id/brief": decideApproval,
   "POST /api/work-order-approvals/:id/seen": read,
   "POST /api/work-order-approvals/:id/decision": decideApproval,
   "POST /api/work-order-approvals/:id/reassign": approvalRules,

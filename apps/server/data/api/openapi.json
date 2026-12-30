@@ -44421,7 +44421,7 @@
     "tags": [
      "Site settings and notifications"
     ],
-    "summary": "The site's AI settings. A provider's key is never shown.",
+    "summary": "The site's AI settings. A provider's key is never shown. Older servers may omit `import_matching` or `approver_brief`. Show a switch only for a feature the client recognises and the server returns. A missing switch differs from a switch set to false.",
     "parameters": [
      {
       "name": "siteId",
@@ -44602,7 +44602,7 @@
       "name": "features",
       "in": "query",
       "required": false,
-      "description": "Additional features to include, separated by commas. Request `import_matching` for import matching. Hum ignores unknown names.",
+      "description": "Additional features to include, separated by commas. Request `import_matching` for import matching and `approver_brief` for the approver’s brief. Hum ignores unknown names and returns only the original features when this parameter is absent.",
       "schema": {
        "type": "string"
       }
@@ -44647,6 +44647,7 @@
                "feature": {
                 "type": "string",
                 "enum": [
+                 "approver_brief",
                  "ask_hum",
                  "import_matching",
                  "nameplate_reading",
@@ -48607,6 +48608,9 @@
         "type": "boolean"
        },
        "rule_drafts": {
+        "type": "boolean"
+       },
+       "approver_brief": {
         "type": "boolean"
        }
       },
@@ -59610,10 +59614,10 @@
        "description": {
         "type": "string"
        },
-       "category_key": {
+       "amount": {
         "type": "string"
        },
-       "amount": {
+       "category_key": {
         "type": "string"
        },
        "category_name": {
@@ -59628,8 +59632,8 @@
       },
       "required": [
        "description",
-       "category_key",
        "amount",
+       "category_key",
        "category_name",
        "receipt_media_id"
       ]

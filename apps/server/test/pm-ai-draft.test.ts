@@ -928,11 +928,43 @@ describe("deciding a PM draft (#525)", () => {
       "similar_fixes",
     ]);
     for (const role of ["admin", "manager"] as const) {
+      const current = await api(
+        role,
+        "GET",
+        `${path}?features=unknown,import_matching`,
+      );
+      assert.deepEqual(
+        current.features.filter(
+          (row: Body) => row.feature !== "import_matching",
+        ),
+        features,
+      );
+      assert.equal(names(current.features).includes("import_matching"), true);
+      for (const requested of [
+        "approver_brief",
+        "import_matching,approver_brief",
+      ]) {
+        const reply = await api(role, "GET", `${path}?features=${requested}`);
+        assert.deepEqual(
+          names(reply.features).filter(
+            (name) => !names(features).includes(name),
+          ),
+          requested.split(","),
+        );
+      }
+      assert.deepEqual(
+        (await api(role, "GET", `${path}?features=unknown`)).features,
+        features,
+      );
       for (const requested of [
         [],
         ["import_matching"],
         ["rule_drafts"],
         ["import_matching", "rule_drafts"],
+        ["approver_brief"],
+        ["import_matching", "approver_brief"],
+        ["rule_drafts", "approver_brief"],
+        ["import_matching", "rule_drafts", "approver_brief"],
       ]) {
         const query = ["unknown", ...requested, ...requested].join(",");
         const answer = await api(role, "GET", `${path}?features=${query}`);
