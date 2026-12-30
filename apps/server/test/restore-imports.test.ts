@@ -35,6 +35,7 @@ import { files as sixKinds } from "./import-six-kinds.ts";
 import { copyDatabase, restoreDatabase } from "./restore-db.ts";
 import {
   before0230,
+  before0257,
   editArchive,
   exported,
   limits,
@@ -1353,6 +1354,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   await exported(source.app, admin, now);
   const path = await editArchive(await readArchive(now), dir, (m, files) => {
     before0230(m, files);
+    before0257(m, files);
     m.hum.migrations = m.hum.migrations.filter((name) => name < "0230_");
   });
   const older = await checkRestore(path, server, limits);

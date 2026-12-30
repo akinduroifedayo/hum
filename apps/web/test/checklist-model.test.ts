@@ -330,7 +330,6 @@ it("shows a finding's linked work, who has it and a reason, and offers a follow-
               id: "repair",
               code: "WO-1060",
               title: "Repack gland",
-              title_by: null,
               status,
               approval: null,
               follow_up_step_id: null,
