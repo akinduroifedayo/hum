@@ -31,6 +31,7 @@ import { createCaller, humFetch } from "../api-call.ts";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { FieldValue } from "../shell/FieldValue.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { type OrderChoice, offeredOrders } from "../stop-form.ts";
 
 export const callDowntime = createCaller(humFetch, (body) =>
   typeof body === "object" &&
@@ -58,6 +59,10 @@ const problems: Readonly<Record<string, string>> = {
     "web.work-orders.AssetDowntime.problems.downtime_already_restarted",
   ),
   downtime_changed: t(
+    "web.work-orders.AssetDowntime.problems.downtime_changed",
+  ),
+  // The first save landed, its answer was lost, and the draft changed since.
+  downtime_id_taken: t(
     "web.work-orders.AssetDowntime.problems.downtime_changed",
   ),
   downtime_not_assigned: t(
@@ -174,6 +179,7 @@ export function AssetDowntimePanel({
           siteId={siteId}
           timeZone={timeZone}
           workOrderId={workOrderId}
+          online={online}
           onClose={() => setMode(null)}
           onChanged={(saved) => {
             setMode(null);
@@ -192,11 +198,12 @@ const joined = (day: string, time: string) =>
 export function DowntimeDialog({
   mode,
   asset,
-  interval,
+  interval: opened,
   siteId,
   timeZone,
-  workOrderId,
+  workOrderId: openedOn,
   orders = [],
+  online,
   onClose,
   onChanged,
 }: {
@@ -208,20 +215,29 @@ export function DowntimeDialog({
   /** The work order it is recorded on, from that work order's own page. */
   workOrderId?: string | undefined;
   /** Else the ones this person may add it to: none shows no field. */
-  orders?: readonly { id: string; label: string }[];
+  orders?: readonly OrderChoice[];
+  online: boolean;
   onClose: () => void;
   onChanged: (row: AssetDowntime) => void;
 }) {
   const [id] = useState(() => crypto.randomUUID());
+  // Both as they were when the form opened: a stop somebody changed since, or
+  // rights that did, must not turn this draft into another one.
+  const [interval] = useState(opened);
+  const [workOrderId] = useState(openedOn);
   const [exact, setExact] = useState<DowntimeTimes>(() =>
     interval && mode !== "stop"
       ? interval
       : { stopped_at: new Date().toISOString(), restarted_at: null },
   );
   const [draft, setDraft] = useState(() => openStopDraft(exact, timeZone));
-  const [order, setOrder] = useState("");
+  const [chosen, setChosen] = useState<OrderChoice | null>(null);
+  const order = chosen?.id ?? "";
+  const offered = offeredOrders(orders, chosen);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  /** They pressed Save with no connection. */
+  const [held, setHeld] = useState(false);
   const [busy, setBusy] = useState(false);
   const plannedId = useId();
   const today = siteToday(new Date(), timeZone);
@@ -248,6 +264,11 @@ export function DowntimeDialog({
     return sent[mode];
   };
   const submit = async () => {
+    setHeld(!online);
+    if (!online) {
+      setProblem(null);
+      return;
+    }
     const read = readStopDraft(draft, timeZone, exact);
     if (timed && (!read || (mode === "restart" && !read.restarted_at))) {
       setProblem(t("web.work-orders.AssetDowntime.DowntimeDialog.submit"));
@@ -300,6 +321,7 @@ export function DowntimeDialog({
         t("web.work-orders.AssetDowntime.DowntimeDialog.submit.3"),
     );
   };
+  const said = held && !online ? problems.no_connection : problem;
   const orderField = (label: string, none: string) => (
     <Row label={label}>
       {(control) => (
@@ -307,10 +329,14 @@ export function DowntimeDialog({
           {...control}
           disabled={busy}
           value={order}
-          onChange={(event) => setOrder(event.target.value)}
+          onChange={(event) =>
+            setChosen(
+              offered.find((each) => each.id === event.target.value) ?? null,
+            )
+          }
         >
           <option value="">{none}</option>
-          {orders.map((each) => (
+          {offered.map((each) => (
             <option key={each.id} value={each.id}>
               {each.label}
             </option>
@@ -452,7 +478,7 @@ export function DowntimeDialog({
               </SegmentedControl>
             </div>
           ) : null}
-          {mode === "stop" && !workOrderId && orders.length > 0
+          {mode === "stop" && !workOrderId && offered.length > 0
             ? orderField(t("web.stops.workOrder"), t("web.stops.noWorkOrder"))
             : null}
           {mode === "link"
@@ -483,8 +509,8 @@ export function DowntimeDialog({
         </>
       }
       note={
-        problem ? (
-          <span role="alert">{problem}</span>
+        said ? (
+          <span role="alert">{said}</span>
         ) : timed && !draft.restartTime ? (
           <span className="asset-stopped">
             {t("web.work-orders.AssetDowntime.DowntimeDialog.note", {

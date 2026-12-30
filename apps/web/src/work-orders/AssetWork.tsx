@@ -73,7 +73,8 @@ export function AssetWork({
   const [state, setState] = useState<
     | { kind: "loading" }
     | { kind: "loaded"; view: AssetWorkView }
-    | { kind: "failed" }
+    /** The last answer, for a downtime form still open. */
+    | { kind: "failed"; view: AssetWorkView | null }
   >({ kind: "loading" });
   const [tries, setTries] = useState(0);
   const asked = useRef("");
@@ -86,10 +87,13 @@ export function AssetWork({
     void api.forAsset(assetId, automatic).then((result) => {
       if (live && result.ok) asked.current = ask;
       if (live)
-        setState(
+        setState((was) =>
           result.ok
             ? { kind: "loaded", view: result.value }
-            : { kind: "failed" },
+            : {
+                kind: "failed",
+                view: was.kind === "loading" ? null : was.view,
+              },
         );
     });
     return () => {
@@ -125,17 +129,7 @@ export function AssetWork({
     placeLink(target, offset);
   }, [state]);
 
-  if (state.kind === "failed")
-    return (
-      <SectionLoadFailed
-        title={words.workLoadFailedTitle}
-        body={statesCopy.serverBody}
-        offlineBody={t("web.work-orders.AssetWork.offlineBody")}
-        offline={!online}
-        onRetry={() => setTries((n) => n + 1)}
-      />
-    );
-  const view = state.kind === "loaded" ? state.view : null;
+  const view = state.kind === "loading" ? null : state.view;
   const lists = view ? workOrderLists(view.work_orders) : null;
   const children = view?.child_assets ?? 0;
   const onlyHere = direct && children > 0;
@@ -178,19 +172,36 @@ export function AssetWork({
   const orders = lists ? [...lists.open, ...lists.closed] : [];
   const among = (ids: readonly string[] = []) =>
     orders.filter((order) => ids.includes(order.id));
+  const downtime = (
+    <AssetStops
+      asset={asset}
+      timeZone={timeZone}
+      recordable={among(view?.downtime_work_order_ids)}
+      linkable={among(view?.downtime_link_work_order_ids)}
+      mayRecordHere={mayRecordStops}
+      mayCorrect={mayCorrect}
+      online={online}
+      onChanged={onDowntimeChanged}
+      onOpenOrder={onOpen}
+    />
+  );
+  // Downtime keeps its place, so a form open in it outlives a failed read.
+  if (state.kind === "failed")
+    return (
+      <>
+        {downtime}
+        <SectionLoadFailed
+          title={words.workLoadFailedTitle}
+          body={statesCopy.serverBody}
+          offlineBody={t("web.work-orders.AssetWork.offlineBody")}
+          offline={!online}
+          onRetry={() => setTries((n) => n + 1)}
+        />
+      </>
+    );
   return (
     <>
-      <AssetStops
-        asset={asset}
-        timeZone={timeZone}
-        recordable={among(view?.downtime_work_order_ids)}
-        linkable={among(view?.downtime_link_work_order_ids)}
-        mayRecordHere={mayRecordStops}
-        mayCorrect={mayCorrect}
-        online={online}
-        onChanged={onDowntimeChanged}
-        onOpenOrder={onOpen}
-      />
+      {downtime}
       <section className="asset-section wo-asset-work">
         <div className="asset-section-title">
           <h2 className="hum-type-title-section">

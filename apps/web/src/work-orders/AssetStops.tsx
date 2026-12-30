@@ -14,6 +14,7 @@ import {
 import { useEffect, useState } from "react";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { SkeletonLines, TryAgain } from "../shell/States.tsx";
+import { stopRights } from "../stop-form.ts";
 import { codeOf } from "../work-orders-model.ts";
 import {
   callDowntime,
@@ -59,7 +60,8 @@ function useStops(assetId: string, changed: string) {
 
 type Open =
   | { kind: "stop"; id: string }
-  | { kind: "form"; mode: StopMode; id: string | null };
+  /** The stop as it was when the form opened, so a later one can't be changed unseen. */
+  | { kind: "form"; mode: StopMode; stop: AssetStop | null };
 
 const orderName = (order: { code: string | null; title: string }) =>
   `${codeOf(order)} · ${order.title}`;
@@ -102,46 +104,49 @@ export function AssetStops({
   );
   const [open, setOpen] = useState<Open | null>(null);
   const [all, setAll] = useState(false);
-  const live = asset.state !== "retired" && online;
   const rows = Array.isArray(stops) ? stops : [];
   const listed = all ? rows : rows.slice(0, ROWS_FIRST);
-  const running = rows.find((stop) => stop.restarted_at === null) ?? null;
   const [only] = recordable;
-  const mayRecord =
-    live && !running && (mayRecordHere || recordable.length === 1);
-  const several = live && !running && !mayRecordHere && recordable.length > 1;
-  const mayRestart = (stop: AssetStop) =>
-    live &&
-    stop.restarted_at === null &&
-    (mayRecordHere ||
-      (stop.work_order_id
-        ? recordable.some(({ id }) => id === stop.work_order_id)
-        : recordable.length > 0));
-  if (stops === "loading" && !latest && !mayRecord) return null;
-  if (Array.isArray(stops) && rows.length === 0 && !mayRecord && !several)
-    return null;
+  const may = stopRights({
+    state: asset.state,
+    stops: rows,
+    recordable,
+    mayRecordHere,
+  });
+  const { running, several } = may;
+  const live = may.active && online;
+  const form = open?.kind === "form" ? open : null;
+  // What is typed stays until the person saves or cancels, whatever they may
+  // still do here: Hum checks that again when they save.
+  if (!form) {
+    if (stops === "loading" && !latest && !may.record) return null;
+    if (Array.isArray(stops) && rows.length === 0 && !may.record && !several)
+      return null;
+  }
   const shown =
-    open?.id != null ? (rows.find(({ id }) => id === open.id) ?? null) : null;
+    open?.kind === "stop"
+      ? (rows.find(({ id }) => id === open.id) ?? null)
+      : null;
   return (
     <section className="asset-section">
       <div className="asset-section-title">
         <h2 className="hum-type-title-section">{t("web.stops.title")}</h2>
         {running ? <StoppedSignal /> : null}
-        {running && mayRestart(running) ? (
+        {online && running && may.restart(running) ? (
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
             onClick={() =>
-              setOpen({ kind: "form", mode: "restart", id: running.id })
+              setOpen({ kind: "form", mode: "restart", stop: running })
             }
           >
             {t("web.work-orders.AssetDowntime.AssetDowntimePanel.3")}
           </button>
-        ) : mayRecord ? (
+        ) : online && may.record ? (
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
-            onClick={() => setOpen({ kind: "form", mode: "stop", id: null })}
+            onClick={() => setOpen({ kind: "form", mode: "stop", stop: null })}
           >
             {t("web.work-orders.AssetDowntime.AssetDowntimePanel.4")}
           </button>
@@ -212,7 +217,7 @@ export function AssetStops({
           ))}
         </div>
       ) : null}
-      {open?.kind === "stop" && shown ? (
+      {shown ? (
         <StopDialog
           name={asset.name}
           stop={shown}
@@ -220,7 +225,7 @@ export function AssetStops({
           onOpenOrder={onOpenOrder}
           onClose={() => setOpen(null)}
           actions={[
-            ...(mayRestart(shown) ? (["restart"] as const) : []),
+            ...(live && may.restart(shown) ? (["restart"] as const) : []),
             ...(live && !shown.work_order_id && linkable.length > 0
               ? (["link"] as const)
               : []),
@@ -229,14 +234,14 @@ export function AssetStops({
               ? (["unlink"] as const)
               : []),
           ]}
-          onAction={(mode) => setOpen({ kind: "form", mode, id: shown.id })}
+          onAction={(mode) => setOpen({ kind: "form", mode, stop: shown })}
         />
       ) : null}
-      {open?.kind === "form" && (open.mode === "stop" || shown) ? (
+      {form ? (
         <DowntimeDialog
-          mode={open.mode}
+          mode={form.mode}
           asset={asset}
-          interval={shown}
+          interval={form.stop}
           siteId={asset.site_id}
           timeZone={timeZone}
           workOrderId={mayRecordHere ? undefined : only?.id}
@@ -244,7 +249,12 @@ export function AssetStops({
             id: order.id,
             label: `${codeOf(order)} · ${creditedWords(order.title, order.title_by)}`,
           }))}
-          onClose={() => setOpen(null)}
+          online={online}
+          onClose={() => {
+            setOpen(null);
+            // A save whose answer was lost may have landed.
+            reload();
+          }}
           onChanged={() => {
             setOpen(null);
             reload();

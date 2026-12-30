@@ -400,33 +400,41 @@
 
 @media (max-width: 767px) {
   /* Stacked, the column heads are for screen readers, so the row says what
-     its bare "Unknown" is about. */
+     its bare "Unknown" is about. How long it lasted ends the first line, or
+     takes the next one when an unsure start leaves it no room. */
   .asset-page .stops-table tbody tr {
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     gap: 2px var(--space-lg);
     padding-inline: var(--record-pad);
   }
   .asset-page .stops-table td {
+    order: 1;
+    flex: 0 0 100%;
+    min-width: 0;
     padding-inline: 0;
   }
+  .asset-page .stops-table td:is(:first-child, :last-child) {
+    order: 0;
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+  .asset-page .stops-table td:first-child .wo-link {
+    white-space: normal;
+    text-align: start;
+  }
   .asset-page .stops-table td:nth-child(2) {
-    grid-row: 2;
-    grid-column: 1 / -1;
     color: var(--text-secondary);
   }
   .asset-page .stops-table td:nth-child(2)::before {
     content: attr(data-label) " ";
   }
-  .asset-page .stops-table td:nth-child(3) {
-    grid-column: 1 / -1;
+  .asset-page .stops-table td:last-child {
+    margin-inline-start: auto;
+    text-align: end;
   }
   .asset-page .stops-table td:nth-child(3):empty {
     display: none;
-  }
-  .asset-page .stops-table td:last-child {
-    grid-row: 1;
-    grid-column: 2;
-    text-align: end;
   }
 }
 
