@@ -121,11 +121,12 @@ const isSignal = only<MachineSignalCreate>({
 });
 const isSignalEdit = only<MachineSignalEdit>({ ...mapping, mapping: count });
 const isTurnOn = only<MachineTurnOn>({
+  version: count,
   signals: listOf(
     only<{ id: string; mapping: number }>({ id: uuid, mapping: count }),
   ),
 });
-const isNothing = only<Record<never, never>>({});
+const isTurnOff = only<{ version: number }>({ version: count });
 const anything = (_: unknown): _ is unknown => true;
 
 /** One delivery of 100 events, each at its longest, fits. */
@@ -247,7 +248,7 @@ export function mountMachineRoutes(
   gate.post(`${FEED}/turn-off`, (c, { actor, siteId }) => {
     const [id] = ids(c, "id") ?? [];
     return id
-      ? withBody(c, isNothing, () => feeds.turnOff(actor, siteId, id))
+      ? withBody(c, isTurnOff, (body) => feeds.turnOff(actor, siteId, id, body))
       : gone(c);
   });
   gate.get(`${FEED}/events`, async (c, { actor, siteId }) => {

@@ -615,7 +615,10 @@ export function createMachineFeeds({
         return viewOf(tx.client, siteId, feedId);
       }),
 
-    /** Turns it on for exactly the signals the Admin saw, and approves each as it is. */
+    /**
+     * Turns it on for exactly the feed and signals the Admin saw, and approves
+     * each as it is. Sent again while all of it still stands, it writes nothing.
+     */
     turnOn: (
       actorId: string,
       siteId: string,
@@ -636,11 +639,14 @@ export function createMachineFeeds({
         )
           return refuse({ error: "changed" });
         if (live.length === 0) return refuse({ error: "no_signals" });
-        for (const signal of live)
-          if (signal.approved !== signal.mapping)
-            await updateRecord(tx, "machine_signal", signal.id, {
-              approved: signal.mapping,
-            });
+        const waiting = live.filter((s) => s.approved !== s.mapping);
+        if (feed.state === "on" && waiting.length === 0)
+          return viewOf(tx.client, siteId, feedId);
+        if (feed.version !== body.version) return refuse({ error: "changed" });
+        for (const signal of waiting)
+          await updateRecord(tx, "machine_signal", signal.id, {
+            approved: signal.mapping,
+          });
         if (feed.state !== "on")
           await updateRecord(tx, "machine_feed", feed.id, {
             state: "on",
@@ -650,15 +656,24 @@ export function createMachineFeeds({
         return viewOf(tx.client, siteId, feedId);
       }),
 
-    turnOff: (actorId: string, siteId: string, feedId: string) =>
+    /** Turns off the feed the Admin saw. One that isn't on is left as it is. */
+    turnOff: (
+      actorId: string,
+      siteId: string,
+      feedId: string,
+      body: { version: number },
+    ) =>
       change(actorId, siteId, async (tx) => {
         const feed = await held(tx.client, siteId, feedId);
-        if (feed.state === "on")
+        if (feed.state === "on") {
+          if (feed.version !== body.version)
+            return refuse({ error: "changed" });
           await updateRecord(tx, "machine_feed", feed.id, {
             state: "off",
             state_since: now(),
             state_by: actorId,
           });
+        }
         return viewOf(tx.client, siteId, feedId);
       }),
 

@@ -1,6 +1,7 @@
 import type { MachineFeedView } from "@hum/session";
 import type { Result } from "./api-call.ts";
 import type { MachineFailure, MachineFeedsApi } from "./machine-feeds-api.ts";
+import { seenFeed } from "./machine-feeds-model.ts";
 
 export interface MachineFeedsState {
   load: "loading" | "ready" | "failed" | "refused";
@@ -26,6 +27,15 @@ export interface MachineFeedsDesk {
       api: MachineFeedsApi,
     ) => Promise<Result<MachineFeedView, MachineFailure>>,
   ): Promise<MachineFailure | null>;
+  /**
+   * Turns on or off the feed as the Admin `read` it in the open dialog. The
+   * answer's `read` is what the dialog shows next: the same look, until Hum
+   * refuses it as old and the dialog says so.
+   */
+  turn(
+    to: "on" | "off",
+    read: MachineFeedView,
+  ): Promise<{ failure: MachineFailure | null; read: MachineFeedView }>;
   remove(feed: MachineFeedView): Promise<MachineFailure | null>;
   /** An answer elsewhere on the page: a role or a session that ended closes it. */
   heard(failure: MachineFailure): void;
@@ -100,6 +110,15 @@ export function createMachineFeedsDesk({
     return answer.error;
   }
 
+  const change: MachineFeedsDesk["change"] = (send) =>
+    run(
+      () => send(api),
+      (feed) =>
+        state.feeds.some(({ id }) => id === feed.id)
+          ? state.feeds.map((old) => (old.id === feed.id ? feed : old))
+          : [...state.feeds, feed],
+    );
+
   return {
     get: () => state,
     subscribe(listener) {
@@ -115,14 +134,19 @@ export function createMachineFeedsDesk({
     },
     load,
     heard,
-    change: (send) =>
-      run(
-        () => send(api),
-        (feed) =>
-          state.feeds.some(({ id }) => id === feed.id)
-            ? state.feeds.map((old) => (old.id === feed.id ? feed : old))
-            : [...state.feeds, feed],
-      ),
+    change,
+    async turn(to, read) {
+      const failure = await change((api) =>
+        to === "on"
+          ? api.turnOn(read.id, seenFeed(read))
+          : api.turnOff(read.id, read.version),
+      );
+      const latest = state.feeds.find(({ id }) => id === read.id);
+      return {
+        failure,
+        read: failure?.error === "changed" && latest ? latest : read,
+      };
+    },
     remove: (feed) =>
       run(
         () => api.remove(feed.id, feed.version),

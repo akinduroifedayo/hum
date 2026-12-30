@@ -161,10 +161,14 @@ describe("machine feeds", () => {
     return feed;
   }
   const seen = (feed: MachineFeedView) => ({
+    version: feed.version,
     signals: feed.signals.map(({ id, mapping }) => ({ id, mapping })),
   });
   const turnOn = (feed: MachineFeedView, site = home) =>
     ok<MachineFeedView>("POST", at(`/${feed.id}/turn-on`, site), seen(feed));
+  const offOf = ({ version }: MachineFeedView) => ({ version });
+  const turnOff = (feed: MachineFeedView, who = ada) =>
+    ok<MachineFeedView>("POST", at(`/${feed.id}/turn-off`), offOf(feed), who);
 
   const event = (id: string, over: Partial<MachineSent> = {}): Event => ({
     event_id: id,
@@ -273,7 +277,7 @@ describe("machine feeds", () => {
         { mapping: 1, ...temperature({ unit: "°F" }) },
       ],
       ["POST", at(`/${feed.id}/turn-on`, site), seen(feed)],
-      ["POST", at(`/${feed.id}/turn-off`, site)],
+      ["POST", at(`/${feed.id}/turn-off`, site), offOf(feed)],
       ["GET", at(`/${feed.id}/events`, site)],
       ["GET", at(`/${feed.id}/events/${randomUUID()}`, site)],
       ["GET", at(`/${feed.id}/tests`, site)],
@@ -437,7 +441,7 @@ describe("machine feeds", () => {
       "accepted",
     );
 
-    const off = await ok<MachineFeedView>("POST", at(`/${feed.id}/turn-off`));
+    const off = await turnOff(on);
     assert.equal(off.state, "off");
     assert.equal(
       (await send(bridge, feed.id, [event("later")])).body.error,
@@ -487,6 +491,139 @@ describe("machine feeds", () => {
       ).body.error,
       "no_signals",
     );
+  });
+
+  describe("a turn on or off made on an older look", () => {
+    const asked = (
+      who: Headers,
+      feed: MachineFeedView,
+      turn: "on" | "off",
+      body: unknown = turn === "on" ? seen(feed) : offOf(feed),
+    ) =>
+      ask<MachineFeedView & { error?: string }>(
+        who,
+        "POST",
+        at(`/${feed.id}/turn-${turn}`),
+        body,
+      );
+    const second = async (name: string) =>
+      signedIn(await personWith(name, home, ["Admin"]));
+    /** The feed, its signals with their approvals, and their audit trail. */
+    const kept = async (feed: MachineFeedView) =>
+      (
+        await h.pool.query(
+          `SELECT to_jsonb(f) AS feed,
+             (SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM machine_signal s WHERE s.feed_id = f.id) AS signals,
+             (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM audit_entry e
+              WHERE e.record_id = f.id OR e.record_id IN (SELECT id FROM machine_signal WHERE feed_id = f.id)) AS trail
+           FROM machine_feed f WHERE f.id = $1`,
+          [feed.id],
+        )
+      ).rows[0];
+
+    it("leaves a feed off that another Admin turned off, when the first turn on arrives again", async () => {
+      const feed = await feedWith(bridge);
+      const first = seen(feed);
+      assert.equal((await asked(ada, feed, "on", first)).body.state, "on");
+      const on = await ok<MachineFeedView>("GET", at(`/${feed.id}`));
+      const ben = await second("Ben Second");
+      assert.equal((await turnOff(on, ben)).state, "off");
+      const before = await kept(feed);
+
+      const again = await asked(ada, feed, "on", first);
+      const now = await ok<MachineFeedView>("GET", at(`/${feed.id}`));
+      const live = await send(bridge, feed.id, [event("after-off")]);
+      assert.deepEqual(
+        {
+          again: [again.status, again.body.error],
+          state: [now.state, now.state_by],
+          live: [live.status, live.body.error],
+          saved: await saved(feed.id),
+        },
+        {
+          again: [409, "changed"],
+          state: ["off", "Ben Second"],
+          live: [403, "feed_off"],
+          saved: 0,
+        },
+      );
+      assert.deepEqual(await kept(feed), before, "nothing was written");
+    });
+
+    it("leaves a feed on that was turned off and on again, when the first turn off arrives again", async () => {
+      const on = await turnOn(await feedWith(bridge));
+      const off = await turnOff(on);
+      await turnOn(off);
+      const before = await kept(on);
+      const again = await asked(ada, on, "off");
+      assert.deepEqual([again.status, again.body.error], [409, "changed"]);
+      assert.deepEqual(await kept(on), before, "nothing was written");
+      assert.equal(
+        (await sent(bridge, on.id, event("still-on"))).result,
+        "accepted",
+      );
+    });
+
+    it("approves no changed signal from an older look", async () => {
+      const on = await turnOn(await feedWith(bridge));
+      const [signal] = on.signals;
+      assert.ok(signal);
+      const edited = await ok<MachineFeedView>(
+        "PUT",
+        at(`/${on.id}/signals/${signal.id}`),
+        { mapping: 1, ...temperature({ unit: "°F" }) },
+      );
+      await turnOff(edited);
+      const before = await kept(on);
+      const late = await asked(ada, edited, "on");
+      assert.deepEqual([late.status, late.body.error], [409, "changed"]);
+      assert.deepEqual(await kept(on), before, "nothing was written");
+    });
+
+    it("answers a repeat as the first, and writes nothing, while the feed is still as it asked", async () => {
+      const feed = await feedWith(bridge);
+      const on = await turnOn(feed);
+      let before = await kept(feed);
+      assert.deepEqual(await turnOn(feed), on);
+      assert.deepEqual(await kept(feed), before);
+      const off = await turnOff(on);
+      before = await kept(feed);
+      assert.deepEqual(await turnOff(on), off);
+      assert.deepEqual(await kept(feed), before);
+    });
+
+    it("lets one of a turn on and a turn off sent at once change the feed", async () => {
+      const ben = await second("Ben At Once");
+      const from = {
+        off: async () => turnOff(await turnOn(await feedWith(bridge))),
+        on: async () => turnOn(await feedWith(bridge)),
+      };
+      // From off only the turn on has something to do, and from on only the turn off.
+      for (const [start, end] of [
+        ["off", "on"],
+        ["on", "off"],
+      ] as const)
+        for (let n = 0; n < 4; n += 1) {
+          const feed = await from[start]();
+          const answers = await Promise.all([
+            asked(ada, feed, "on"),
+            asked(ben, feed, "off"),
+          ]);
+          for (const { status, body } of answers)
+            assert.ok(
+              status === 200 || (status === 409 && body.error === "changed"),
+              JSON.stringify(body),
+            );
+          const { feed: now } = await kept(feed);
+          assert.deepEqual(
+            [now.state, now.version],
+            [end, feed.version + 1],
+            "one change, and the feed is as it left it",
+          );
+          const live = await send(bridge, feed.id, [event(`once-${n}`)]);
+          assert.equal(live.status, end === "on" ? 200 : 403);
+        }
+    });
   });
 
   it("stops a changed signal until it is approved again, and keeps the mapping each event had", async () => {
@@ -694,7 +831,8 @@ describe("machine feeds", () => {
       ],
       [
         "the feed",
-        (_, feed) => ok("POST", at(`/${feed}/turn-off`)),
+        async (_, feed) =>
+          turnOff(await ok<MachineFeedView>("GET", at(`/${feed}`))),
         403,
         "feed_off",
       ],
@@ -1161,8 +1299,7 @@ describe("machine feeds", () => {
       ...temperature({ measures: "Winding temperature" }),
       mapping: signal.mapping,
     });
-    await turnOn(feed);
-    await ok("POST", at(`/${feed.id}/turn-off`));
+    await turnOff(await turnOn(feed));
     const trail = async (who: Headers) => {
       const res = await h.app.request(
         `http://hum.test/api/sites/${home}/audit?kind=Settings`,

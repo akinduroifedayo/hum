@@ -304,7 +304,8 @@ export function turnOnWords(feed: MachineFeedView, site: string) {
   };
 }
 /** What the Admin sees, so nothing changed since is turned on with it. */
-export const seenSignals = ({ signals }: MachineFeedView) => ({
+export const seenFeed = ({ version, signals }: MachineFeedView) => ({
+  version,
   signals: signals.map(({ id, mapping }) => ({ id, mapping })),
 });
 

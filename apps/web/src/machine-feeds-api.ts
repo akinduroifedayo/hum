@@ -50,7 +50,7 @@ export interface MachineFeedsApi {
     mapping: number,
   ): Answer<MachineFeedView>;
   turnOn(id: string, body: MachineTurnOn): Answer<MachineFeedView>;
-  turnOff(id: string): Answer<MachineFeedView>;
+  turnOff(id: string, version: number): Answer<MachineFeedView>;
   events(
     id: string,
     ask: { result: MachineResult | null; before: string | null },
@@ -322,7 +322,12 @@ export function createMachineFeedsApi(
       ),
     turnOn: (id, body) =>
       call(at(id, "/turn-on"), { method: "POST", body }, parseFeed),
-    turnOff: (id) => call(at(id, "/turn-off"), { method: "POST" }, parseFeed),
+    turnOff: (id, version) =>
+      call(
+        at(id, "/turn-off"),
+        { method: "POST", body: { version } },
+        parseFeed,
+      ),
     events(id, ask, signal) {
       const query = new URLSearchParams();
       if (ask.result) query.set("result", ask.result);

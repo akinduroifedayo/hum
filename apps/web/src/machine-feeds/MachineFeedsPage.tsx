@@ -41,7 +41,6 @@ import {
   meaningText,
   minuteTime,
   readingValue,
-  seenSignals,
   senderProblemText,
   stateLine,
   stateWord,
@@ -456,51 +455,11 @@ function FeedOver({
         />
       );
     }
-    case "turn-on": {
-      const words = turnOnWords(feed, site.name);
-      return (
-        <Ask
-          {...ask}
-          title={words.title}
-          intro={words.body}
-          keep={words.keep}
-          go={t("web.machineFeeds.on.go")}
-          body={
-            <>
-              {words.lines.length > 0 ? (
-                <ul className="webhook-callers">
-                  {words.lines.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              ) : null}
-              <p>{t("web.machineFeeds.on.cannot")}</p>
-              <p className="mf-quiet">{t("web.machineFeeds.on.recorded")}</p>
-            </>
-          }
-          send={() =>
-            desk.change((api) => api.turnOn(feed.id, seenSignals(feed)))
-          }
-          onDone={() =>
-            onSaved(t("web.machineFeeds.said.on", { name }), "main")
-          }
-        />
-      );
-    }
+    case "turn-on":
+      return <TurnAsk key="on" {...ask} to="on" {...{ feed, site, onSaved }} />;
     case "turn-off":
       return (
-        <Ask
-          {...ask}
-          title={t("web.machineFeeds.off.title", { name, site: site.name })}
-          intro={t("web.machineFeeds.off.body")}
-          keep={t("web.machineFeeds.off.keep")}
-          go={t("web.machineFeeds.off.go")}
-          body={<p className="mf-quiet">{t("web.machineFeeds.on.recorded")}</p>}
-          send={() => desk.change((api) => api.turnOff(feed.id))}
-          onDone={() =>
-            onSaved(t("web.machineFeeds.said.off", { name }), "main")
-          }
-        />
+        <TurnAsk key="off" {...ask} to="off" {...{ feed, site, onSaved }} />
       );
     case "remove":
       return (
@@ -864,6 +823,67 @@ function SignalState({
         ? t("web.machineFeeds.signal.new")
         : t("web.machineFeeds.signal.changed")}
     </small>
+  );
+}
+
+/** Turning a feed on or off, as it was read when this opened. */
+function TurnAsk({
+  to,
+  feed,
+  site,
+  onSaved,
+  ...ask
+}: {
+  to: "on" | "off";
+  feed: MachineFeedView;
+  site: Pick<Site, "name">;
+  onSaved: (message: string, land?: string) => void;
+} & Pick<ComponentProps<typeof Ask>, "desk" | "busy" | "online" | "onClose">) {
+  // A read that lands while this is open doesn't replace what the Admin is answering.
+  const [read, setRead] = useState(feed);
+  const { name } = read;
+  const send = async () => {
+    const answer = await ask.desk.turn(to, read);
+    setRead(answer.read);
+    return answer.failure;
+  };
+  if (to === "off")
+    return (
+      <Ask
+        {...ask}
+        title={t("web.machineFeeds.off.title", { name, site: site.name })}
+        intro={t("web.machineFeeds.off.body")}
+        keep={t("web.machineFeeds.off.keep")}
+        go={t("web.machineFeeds.off.go")}
+        body={<p className="mf-quiet">{t("web.machineFeeds.on.recorded")}</p>}
+        send={send}
+        onDone={() => onSaved(t("web.machineFeeds.said.off", { name }), "main")}
+      />
+    );
+  const words = turnOnWords(read, site.name);
+  return (
+    <Ask
+      {...ask}
+      title={words.title}
+      intro={words.body}
+      keep={words.keep}
+      go={t("web.machineFeeds.on.go")}
+      body={
+        <>
+          {words.lines.length > 0 ? (
+            <ul className="webhook-callers">
+              {words.lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          ) : null}
+          <p>{t("web.machineFeeds.on.cannot")}</p>
+          <p className="mf-quiet">{t("web.machineFeeds.on.recorded")}</p>
+        </>
+      }
+      send={send}
+      onDone={() => onSaved(t("web.machineFeeds.said.on", { name }), "main")}
+    />
   );
 }
 

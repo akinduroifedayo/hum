@@ -309,6 +309,8 @@ export interface MachineSignalEdit extends MachineMapping {
 }
 /** What the Admin saw when they turned the feed on, or approved its changes. */
 export interface MachineTurnOn {
+  /** The feed's version then: a turn on or off since makes this one old. */
+  version: number;
   signals: { id: string; mapping: number }[];
 }
 

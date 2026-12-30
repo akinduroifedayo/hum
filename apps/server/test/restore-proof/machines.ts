@@ -94,13 +94,14 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
         ...signals[signal],
       });
     return ask<MachineFeedView>(admin, `${base}/${feed.id}/turn-on`, {
+      version: feed.version,
       signals: feed.signals.map(({ id, mapping }) => ({ id, mapping })),
     });
   }
 
   await add("Being tested");
   const off = await turnedOn("Turned off", ["run"]);
-  await ask(admin, `${base}/${off.id}/turn-off`, {});
+  await ask(admin, `${base}/${off.id}/turn-off`, { version: off.version });
   const before = await turnedOn("Restored before", ["run"]);
   await change((tx) =>
     updateRecord(tx, "machine_feed", before.id, {

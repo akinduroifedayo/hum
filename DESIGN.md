@@ -6167,7 +6167,7 @@ The foot has `Cancel` and a filled `Save webhook`. A missing part is named under
 
 ### Machine feeds (#1735)
 
-A machine feed is what one integration sends from machines at a site. This section covers setting one up, testing it, turning it on, what arrived, and where an asset shows it. Layout approved by Ife on #1735. Terms: GLOSSARY *Machine feed*, *Machine signal*, *Machine event*. No new tokens: it uses the settings page, the `440px` side sheet, the dialogs, the ledger from *Webhooks (#1459)* and the integration badge from *Integrations (#1462)*. All names and numbers are invented.
+A machine feed is what one integration sends from machines at a site. This section covers setting one up, testing it, turning it on, what arrived, and where an asset shows it. Layout approved by Ife on #1735. Ife also approved these parts as built (2026-12-30): the feed list for site Admins, `Add feed`, `Rename…`, `Remove…`, `Turn off…`, `Turn on changes…`, the sending address on the page, the inputs for a state’s values and a fault’s codes, and the `480px` confirmation dialog. Terms: GLOSSARY *Machine feed*, *Machine signal*, *Machine event*. No new tokens: it uses the settings page, the `440px` side sheet, the dialogs, the ledger from *Webhooks (#1459)* and the integration badge from *Integrations (#1462)*. All names and numbers are invented.
 
 **Where it is.** `Settings › Machine feeds`, after `Webhooks`, on the web, for the site’s Admins. Everyone else doesn’t see it. Phones have no entry.
 
@@ -6192,7 +6192,7 @@ A machine feed is what one integration sends from machines at a site. This secti
 
 **Testing** is a `720px` dialog: the event as text, `Start from` a signal, the test address, and what Hum made of each test, newest first: `Received`, `Hum reads it as`, `Would be accepted`, `Would be held` or `Would be rejected`, and why. `Tests are kept apart for 7 days. They never reach a machine, meter, PM, report, notification or export.`
 
-**Turning on** asks `Turn on Line 3 gateway at Dallas Plant 02?` and says how many signals and machines it covers, that earlier tests stay out, and `It can’t record a stop, change a meter or PM, or raise work.` Turning a change on lists each changed signal as it will be read.
+**Turning on** asks `Turn on Line 3 gateway at Dallas Plant 02?` and says how many signals and machines it covers, that earlier tests stay out, and `It can’t record a stop, change a meter or PM, or raise work.` Turning a change on lists each changed signal as it will be read. Turning on or off answers the feed as the dialog opened on it: if someone changed it since, nothing is saved, and the dialog says so and shows it as it is.
 
 **One event** is a side sheet of facts: the result and why, `Happened` and `Reached Hum` with their seconds, the machine, the signal, what was received, `Version 1, 2 Dec` of the signal’s setup, the event’s ID, and how often it was sent.
 

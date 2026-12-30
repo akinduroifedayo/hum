@@ -23,7 +23,7 @@ import {
   readDraft,
   reasonText,
   rowTime,
-  seenSignals,
+  seenFeed,
   sentInFull,
   signalFailure,
   stateLine,
@@ -197,7 +197,8 @@ describe("machine feeds, in words", () => {
     assert.deepEqual(turnOnWords(changed, "Dallas Plant 02").lines, [
       "m304.temp: Drive Motor M-304, Condition, Bearing temperature, °C",
     ]);
-    assert.deepEqual(seenSignals(changed), {
+    assert.deepEqual(seenFeed(changed), {
+      version: 1,
       signals: [
         { id: "s1", mapping: 2 },
         { id: "s2", mapping: 1 },
@@ -276,9 +277,12 @@ describe("the signal form", () => {
 
 describe("the machine feeds desk", () => {
   type Answer<T> = Result<T, MachineFailure>;
-  function open(list: () => Promise<Answer<MachineFeedView[]>>) {
+  function open(
+    list: () => Promise<Answer<MachineFeedView[]>>,
+    more: Partial<MachineFeedsApi> = {},
+  ) {
     let refused = 0;
-    const api = { list } as MachineFeedsApi;
+    const api = { list, ...more } as MachineFeedsApi;
     const desk = createMachineFeedsDesk({
       api,
       onRefused: () => {
@@ -339,6 +343,50 @@ describe("the machine feeds desk", () => {
     assert.deepEqual(desk.get().feeds, [], "nothing stays on screen");
   });
 
+  it("turns on or off the feed the dialog opened on, whatever a read brings meanwhile", async () => {
+    const off = { ...feed, state: "off" as const, version: 4 };
+    const now = { ...off, version: 6 };
+    let list = [off];
+    const sent: unknown[] = [];
+    const answers: MachineFailure[] = [
+      { error: "no_connection" },
+      { error: "changed" },
+      { error: "changed" },
+    ];
+    const answer = async (...args: unknown[]) => {
+      sent.push(args);
+      const error = answers.shift();
+      return error ? { ok: false as const, error } : ok(now);
+    };
+    const { desk } = open(async () => ok(list), {
+      turnOn: answer,
+      turnOff: answer,
+    });
+    desk.start();
+    await settle();
+
+    // Another Admin's change lands while the dialog is open.
+    list = [now];
+    await desk.load();
+    const lost = await desk.turn("on", off);
+    assert.deepEqual([lost.failure?.error, lost.read], ["no_connection", off]);
+    const stale = await desk.turn("on", lost.read);
+    assert.deepEqual([stale.failure?.error, stale.read], ["changed", now]);
+    const { signals } = seenFeed(feed);
+    assert.deepEqual(sent.splice(0), [
+      ["f1", { version: 4, signals }],
+      ["f1", { version: 4, signals }],
+    ]);
+
+    // The dialog said so and shows it as it is, so the next answer is about that.
+    assert.deepEqual((await desk.turn("off", off)).read, now);
+    assert.equal((await desk.turn("off", now)).failure, null);
+    assert.deepEqual(sent, [
+      ["f1", 4],
+      ["f1", 6],
+    ]);
+  });
+
   it("drops an answer that comes after leaving", async () => {
     let answer: ((a: Answer<MachineFeedView[]>) => void) | undefined;
     const { desk } = open(
@@ -374,5 +422,20 @@ describe("the machine feeds API client", () => {
     ]);
     const bad = await api.events("f1", { result: null, before: null });
     assert.equal(bad.ok, false);
+  });
+
+  it("sends the version the Admin saw with a turn on and a turn off", async () => {
+    const asked: unknown[] = [];
+    const api = createMachineFeedsApi("site 1", async (input, init) => {
+      asked.push([String(input), JSON.parse(String(init?.body))]);
+      return Response.json(feed);
+    });
+    assert.ok((await api.turnOn("f1", { version: 3, signals: [] })).ok);
+    assert.ok((await api.turnOff("f1", 4)).ok);
+    const path = "/api/sites/site%201/machine-feeds/f1";
+    assert.deepEqual(asked, [
+      [`${path}/turn-on`, { version: 3, signals: [] }],
+      [`${path}/turn-off`, { version: 4 }],
+    ]);
   });
 });
