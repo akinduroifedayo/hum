@@ -77,9 +77,19 @@ export const inboxCopy = {
         : whole
           ? t("mobile.inbox.copy.inboxCopy.moveHelp.whole", { name: job.name })
           : t("mobile.inbox.copy.inboxCopy.moveHelp", { name: job.name }),
-  noMove: {
-    linked: t("mobile.inbox.copy.inboxCopy.noMove"),
-    decided: t("mobile.inbox.copy.inboxCopy.noMove.decided"),
+  noMove: t("mobile.inbox.copy.inboxCopy.noMove"),
+  /** Moving to a job the person chooses, when a reason answered the step (#1701). */
+  chooseWork: t("mobile.inbox.copy.inboxCopy.chooseWork"),
+  chooseWorkHelp: (whole: boolean) =>
+    whole
+      ? t("mobile.inbox.copy.inboxCopy.chooseWorkHelp.whole")
+      : t("mobile.inbox.copy.inboxCopy.chooseWorkHelp"),
+  moveToChosen: {
+    title: t("mobile.inbox.copy.inboxCopy.moveToChosen.title"),
+    intro: t("mobile.inbox.copy.inboxCopy.moveToChosen.intro"),
+    confirm: t("mobile.inbox.copy.inboxCopy.moveToChosen.confirm"),
+    gone: (work: string) =>
+      t("mobile.inbox.copy.inboxCopy.moveToChosen.gone", { work }),
   },
   /** Where what was recorded on a refused follow-up went. */
   movedTo: (code: string) =>

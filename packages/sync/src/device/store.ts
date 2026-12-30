@@ -703,7 +703,9 @@ export class DeviceStore {
       });
     rememberMoveOrigins(db);
     requeueInterruptedUploads(db);
-    return new DeviceStore(db, isOffline);
+    const store = new DeviceStore(db, isOffline);
+    store.rememberEarlierRefusals();
+    return store;
   }
 
   close(): void {
@@ -1105,6 +1107,22 @@ export class DeviceStore {
       accepted_id: receipt.accepted_id ?? null,
       moved: [],
     });
+  }
+
+  /** Finds the follow-ups a build that kept fewer of these refusals left in the queue. */
+  private rememberEarlierRefusals(): void {
+    const known = new Set(this.storedRecoveries().map((r) => r.order_id));
+    for (const row of this.db.all<OutboxRow>(
+      `${OUTBOX} WHERE outbox.table_name = 'work_order'
+         AND json_extract(outbox.receipt, '$.outcome') = 'refused'
+         AND json_extract(outbox.receipt, '$.detail') IN (SELECT value FROM json_each(?))
+       ORDER BY seq`,
+      [JSON.stringify(Object.keys(FOLLOW_UP_ANSWERED))],
+    )) {
+      const { change, receipt } = toEntry(row);
+      if (receipt && !known.has(change.record_id))
+        this.rememberRefusedFollowUp(change, receipt);
+    }
   }
 
   private rememberMoved(

@@ -6421,8 +6421,17 @@ export const mobile = {
     "Hum kept this step’s other follow-up, {name}. It’s Cancelled, so a Supervisor or Manager reviews what you move.",
   "mobile.inbox.copy.inboxCopy.noMove":
     "This phone doesn’t have this step’s other follow-up. What you recorded stays here.",
-  "mobile.inbox.copy.inboxCopy.noMove.decided":
-    "This step was marked as needing no action, so there’s no follow-up to move this to. What you recorded stays here.",
+  "mobile.inbox.copy.inboxCopy.chooseWork": "Choose a work order",
+  "mobile.inbox.copy.inboxCopy.chooseWorkHelp":
+    "Choose the work order this belongs to. It stays here until Hum has it.",
+  "mobile.inbox.copy.inboxCopy.chooseWorkHelp.whole":
+    "Choose the work order that what you recorded belongs to. It stays here until Hum has it.",
+  "mobile.inbox.copy.inboxCopy.moveToChosen.title": "Move what you recorded",
+  "mobile.inbox.copy.inboxCopy.moveToChosen.intro":
+    "Choose the work order this belongs to. The step stays marked as needing no action.",
+  "mobile.inbox.copy.inboxCopy.moveToChosen.confirm": "Move",
+  "mobile.inbox.copy.inboxCopy.moveToChosen.gone":
+    "{work} can’t be used now. It was closed, cancelled or removed, or you can’t open it. Choose another.",
   "mobile.inbox.copy.inboxCopy.discardFollowUpHelp":
     "Drop this follow-up only. What you recorded on it stays here until you move or discard it.",
   "mobile.inbox.copy.inboxCopy.discardRecordedHelp":

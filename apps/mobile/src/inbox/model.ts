@@ -12,6 +12,7 @@ import {
   isNoteEffect,
   type Keep,
   type LateReason,
+  linkableWork,
   MAX_CHECKLIST_NOTE,
   type MovementReviewDecision,
   type WordsBy as Program,
@@ -203,15 +204,57 @@ export interface FollowUpMove {
   entries: RefusedChange[];
   /** Jobs that answer the step and this phone holds; a cancelled one only when there is no other. */
   destinations: (RecordRef & { locked: "closed" | "cancelled" | null })[];
-  /** What answered the step first: other work, or a reason it needs none. */
-  answer: FollowUpRecovery["answer"];
+  /**
+   * Set when a reason, not other work, answered the step: the person chooses
+   * a job from `jobsToChoose` (Ife, 2026-12-30). It never answers the step.
+   */
+  choose: ChooseFrom | null;
+}
+
+/** The refused follow-up whose entries go to a job the person chooses. */
+export type ChooseFrom = Pick<
+  FollowUpRecovery,
+  "order_id" | "site_id" | "source_id" | "step_id"
+>;
+
+/**
+ * The jobs a person can choose for what was recorded on a refused follow-up:
+ * those a finding can be linked to, in the same order, without the inspection
+ * and the follow-up itself. `orders` are what this phone holds at the site.
+ */
+export function jobsToChoose<
+  W extends Parameters<typeof linkableWork>[0][number],
+>(
+  store: Pick<InboxStore, "record">,
+  orders: readonly W[],
+  { order_id, site_id, source_id, step_id }: ChooseFrom,
+): W[] {
+  const inspection = source_id ? store.record("work_order", source_id) : null;
+  // On a route the step is about its checkpoint's asset.
+  const checkpoint = store.record("checklist_step", step_id)?.data
+    .checkpoint_id;
+  const asset =
+    (typeof checkpoint === "string"
+      ? store.record("work_order_checkpoint", checkpoint)?.data.asset_id
+      : null) ?? inspection?.data.asset_id;
+  return linkableWork(
+    orders,
+    {
+      id: source_id ?? "",
+      site_id,
+      location_id: String(inspection?.data.location_id ?? ""),
+    },
+    typeof asset === "string" ? asset : null,
+  ).filter((w) => w.id !== order_id);
 }
 
 /**
- * The jobs a refused follow-up's entries can move to: the one Hum named and
- * any other this phone has pulled for the step, so a person who lost and
- * regained access, or whose job was cancelled and raised again, still finds
- * one. Only a job this phone holds shows, so nothing unreadable is named.
+ * The jobs that answer a refused follow-up's step, for its entries to move
+ * to: the one Hum named and any other this phone has pulled for the step, so
+ * a person who lost and regained access, or whose job was cancelled and
+ * raised again, still finds one. Only a job this phone holds shows, so
+ * nothing unreadable is named. A cancelled one shows only where work answered
+ * the step first: beside a reason, it was cancelled before.
  */
 function destinationsOf(
   store: InboxStore,
@@ -221,8 +264,9 @@ function destinationsOf(
   if (recovery.accepted_id) ids.add(recovery.accepted_id);
   for (const { id, data } of store.records("work_order"))
     if (data.follow_up_step_id === recovery.step_id) ids.add(id);
-  for (const { data } of store.records("checklist_finding_response"))
+  for (const { data, version } of store.records("checklist_finding_response"))
     if (
+      version > 0 &&
       data.step_id === recovery.step_id &&
       typeof data.linked_work_order_id === "string"
     )
@@ -241,7 +285,7 @@ function destinationsOf(
     return [{ ref: { ...ref, locked }, at: String(created_at ?? "") }];
   });
   const live = found.filter(({ ref }) => ref.locked !== "cancelled");
-  return (live.length > 0 ? live : found)
+  return (live.length > 0 || recovery.answer === "decided" ? live : found)
     .sort((a, b) => a.at.localeCompare(b.at))
     .map(({ ref }) => ref);
 }
@@ -275,12 +319,17 @@ function followUpMove(
         : recovery.entries.some((e) => e.change.change_id === change.change_id)
           ? together(recovery.entries, refusal)
           : [];
-    if (entries.length > 0)
-      return {
-        entries,
-        destinations: destinationsOf(store, recovery),
-        answer: recovery.answer,
-      };
+    if (entries.length === 0) continue;
+    const destinations = destinationsOf(store, recovery);
+    const { answer, order_id, site_id, source_id, step_id } = recovery;
+    return {
+      entries,
+      destinations,
+      choose:
+        answer === "decided" && destinations.length === 0
+          ? { order_id, site_id, source_id, step_id }
+          : null,
+    };
   }
   return undefined;
 }

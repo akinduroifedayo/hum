@@ -26,6 +26,7 @@ import {
   suggestionLines,
   typedEstimate,
 } from "../src/work-orders/estimated-cost.ts";
+import { refusalWhy, whyText } from "../src/work-orders/model.ts";
 import { routeRunCopy } from "../src/work-orders/route-copy.ts";
 import type { RouteCheckpoint } from "../src/work-orders/route-run.ts";
 import * as routeRunView from "../src/work-orders/route-run-view.ts";
@@ -261,6 +262,8 @@ describe("the checklist", () => {
     words: checklistCopy,
     closeOutCopy,
     findingRefusal,
+    refusalWhy,
+    whyText,
     routeRunCopy,
     selectionAsync: async () => {},
     AccessibilityInfo: {
@@ -893,6 +896,72 @@ describe("the checklist", () => {
             assert.equal(head.props.numberOfLines, undefined);
           }
         }
+  });
+
+  it("shows what stands beside a refused follow-up, and offers answers only when nothing does (#1701)", () => {
+    record(seal, { outcome: "fail" });
+    const failed = list().results[0]?.id as string;
+    const step = list().results[0]?.step_id as string;
+    const draft = {
+      ...jobs[0],
+      id: "draft",
+      code: null,
+      follow_up_of: order.id,
+      follow_up_step_id: step,
+      refused_create: true,
+      refusal: { change_id: "c", reason: "invalid", detail: null },
+    };
+    const kept = {
+      ...jobs[0],
+      follow_up_of: order.id,
+      follow_up_step_id: step,
+      status: "in_progress",
+      lead_id: "marco",
+    };
+    const drawn = (orders: unknown[]) => {
+      const over = {
+        order: { ...order, status: "complete" },
+        orders,
+        canFollowUp: true,
+        nameOf: () => "Marco Silva",
+      };
+      return [section(over)(), checkpoint(over)];
+    };
+    const refusal = /^Hum didn’t take this work order/;
+    const saysRefused = (d: Drawn) =>
+      texts(d).some((p) => refusal.test(words(p.props.children)));
+    const raise = (d: Drawn) =>
+      d.parts.some(
+        (p) =>
+          p.type === "Press" &&
+          /follow-up/i.test(String(p.props.label ?? "")) &&
+          !/^Hum/.test(String(p.props.label)),
+      );
+    for (const d of drawn([draft])) {
+      assert.equal(offered(d).length, 2, "link and no action");
+      assert.ok(raise(d));
+      assert.ok(saysRefused(d));
+    }
+    for (const d of drawn([draft, kept])) {
+      assert.deepEqual(offered(d), []);
+      assert.ok(!raise(d));
+      assert.ok(saysRefused(d));
+      assert.ok(says(d, "Responsible: Marco Silva"));
+      button(d, `WO-1060, ${session.workOrderStatusLabels.in_progress}`);
+    }
+    store.create("checklist_finding_response", site, {
+      work_order_id: order.id,
+      result_id: failed,
+      kind: "no_action",
+      reason: "Seal was replaced",
+      decided_at: when,
+    });
+    for (const d of drawn([draft])) {
+      assert.deepEqual(offered(d), []);
+      assert.ok(!raise(d));
+      assert.ok(saysRefused(d));
+      assert.ok(says(d, "No action needed · Seal was replaced"));
+    }
   });
 
   it("links the work chosen and shows it at the step (#1701)", () => {

@@ -493,6 +493,8 @@ export function ChecklistStepList({
     <>
       {rows.map((row, i) => {
         const linked = work.get(row.step.id) ?? [];
+        // A follow-up Hum refused shows here and answers nothing.
+        const accepted = linked.filter((other) => !other.refused_create);
         const finding = findings.get(row.step.id);
         const lines = finding
           ? findingLines(finding, { finished, timeZone, nameOf })
@@ -501,7 +503,7 @@ export function ChecklistStepList({
         const unanswered =
           !finding?.work_order_id &&
           !finding?.decision &&
-          linked.every((other) => other.status === "cancelled");
+          accepted.every((other) => other.status === "cancelled");
         const offer =
           canFollowUp && unanswered ? followUpFor(order, assetCode, row) : null;
         const answers =
@@ -536,7 +538,7 @@ export function ChecklistStepList({
               !signoff &&
               (!row.counted ||
                 (row.step.kind === "pass_fail" &&
-                  linked.length === 0 &&
+                  accepted.length === 0 &&
                   editableResults.has(row.counted.id)))
                 ? (input) => data.record(order, row.step, input)
                 : undefined
@@ -553,7 +555,11 @@ export function ChecklistStepList({
                 {linked.map((other) => (
                   <View key={other.id}>
                     <Press
-                      ref={other.status === "cancelled" ? undefined : landed}
+                      ref={
+                        other.status === "cancelled" || other.refused_create
+                          ? undefined
+                          : landed
+                      }
                       label={spokenParts([
                         other.code ?? workOrderCopy.codeOnUpload,
                         ...(other.refusal

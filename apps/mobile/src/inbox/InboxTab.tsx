@@ -28,8 +28,13 @@ import {
 } from "@hum/session";
 import type { Change, Json } from "@hum/sync";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  type HostInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { CreatePreview } from "../agent-proposals/CreatePreview";
 import {
   proposalsWaiting,
@@ -70,18 +75,21 @@ import {
   RequestsSection,
   requestItemId,
 } from "../requests/RequestsSection";
+import { afterKeyboard } from "../shell/after-keyboard.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { QuietLine } from "../shell/parts";
 import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
 import { useFormChanged, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Notice, Panel, PanelRow } from "../work-orders/blocks";
+import { WorkSheet } from "../work-orders/FindingSheet";
 import { StatusChip } from "../work-orders/StatusChip";
 import {
   ChoiceCard,
   ChoiceRow,
   FieldWithButton,
 } from "../work-orders/step-blocks";
+import type { WorkOrderNode } from "../work-orders/store.ts";
 import {
   clashTitle,
   inboxCopy as copy,
@@ -99,6 +107,7 @@ import {
   acceptEffectOf,
   acceptsAsNote,
   type Choice,
+  type ChooseFrom,
   correctedChecklistValue,
   type Decision,
   decisionEffect,
@@ -240,6 +249,8 @@ export interface InboxActions {
   resend: (changeId: string, fields: Record<string, Json>) => void;
   /** Sends what was recorded on a refused follow-up to the job the person chose (#1701). */
   move: (changeIds: string[], workOrderId: string) => void;
+  /** The jobs the person can choose for them, nearest first, as this phone holds them now. */
+  jobsToChoose: (from: ChooseFrom) => readonly WorkOrderNode[];
   /** Whether a change corrects rejected work, which only the web does (#1523). */
   correctedOnWeb?: (
     change: Pick<Change, "table" | "record_id" | "fields">,
@@ -2000,6 +2011,8 @@ function NotAppliedSheet({
   const readingUnavailable =
     Boolean(change.nameplate) && refusal.detail === "nameplate_read_not_found";
   const [correcting, setCorrecting] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const chooser = useRef<HostInstance>(null);
   const [openedAt] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       Object.entries(change.fields).map(([k, v]) => [
@@ -2278,11 +2291,18 @@ function NotAppliedSheet({
                 </Choose>
               ))
             : null}
-          {move && move.destinations.length === 0 ? (
-            <Notice
-              color={colors.textPrimary}
-              title={copy.noMove[move.answer]}
-            />
+          {move?.choose && !discardOnly ? (
+            <Choose help={copy.chooseWorkHelp(followUp)}>
+              <ItemButton
+                ref={chooser}
+                tone="primary"
+                label={copy.chooseWork}
+                onPress={() => setChoosing(true)}
+              />
+            </Choose>
+          ) : null}
+          {move && !move.choose && move.destinations.length === 0 ? (
+            <Notice color={colors.textPrimary} title={copy.noMove} />
           ) : null}
           <Choose
             help={
@@ -2306,6 +2326,33 @@ function NotAppliedSheet({
         </>
       )}
       <Footer text={copy.notAppliedFooter} />
+      {choosing && move?.choose && !discardOnly ? (
+        <WorkSheet
+          title={copy.moveToChosen.title}
+          intro={copy.moveToChosen.intro}
+          confirm={copy.moveToChosen.confirm}
+          gone={copy.moveToChosen.gone}
+          work={actions.jobsToChoose(move.choose)}
+          onConfirm={(jobId) => {
+            actions.move(
+              move.entries.map((e) => e.change.change_id),
+              jobId,
+            );
+            onDone();
+            return null;
+          }}
+          onClose={() => {
+            setChoosing(false);
+            afterKeyboard(platform === "ios", () => {
+              if (chooser.current)
+                AccessibilityInfo.sendAccessibilityEvent(
+                  chooser.current,
+                  "focus",
+                );
+            });
+          }}
+        />
+      ) : null}
     </View>
   );
 }

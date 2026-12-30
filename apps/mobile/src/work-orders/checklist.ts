@@ -563,12 +563,17 @@ function answersOf(
 type StepWork = Pick<
   ChecklistFindingWork,
   "id" | "status" | "lead_id" | "follow_up_step_id"
-> & { follow_up_of?: string | null; created_at?: string | null };
+> & {
+  follow_up_of?: string | null;
+  created_at?: string | null;
+  refused_create?: true;
+};
 
 /**
- * Per step id, its finding (#1701) and the work that answers it: follow-ups
- * raised from the step, then work linked to it. Both include what is waiting
- * to sync from this phone.
+ * Per step id, its finding (#1701) and the work shown at it: follow-ups
+ * raised from the step, then work linked to it, then follow-ups Hum refused.
+ * Work waiting to sync from this phone answers the finding; a refused
+ * follow-up only shows, and never decides which answer stands.
  */
 export function stepAnswers<W extends StepWork>(
   checklist: Pick<
@@ -593,12 +598,23 @@ export function stepAnswers<W extends StepWork>(
     const shown = work.get(step) ?? [];
     if (!shown.includes(linked)) work.set(step, [...shown, linked]);
   }
+  for (const [step, shown] of work)
+    work.set(step, [
+      ...shown.filter((w) => !w.refused_create),
+      ...shown.filter((w) => w.refused_create),
+    ]);
   const findings = checklistFindings({
     ...checklist,
-    orders: [...near].map((w) => ({
-      ...w,
-      created_at: checklist.raisedAt.get(w.id) ?? w.created_at ?? null,
-    })),
+    orders: [...near].flatMap((w) =>
+      w.refused_create
+        ? []
+        : [
+            {
+              ...w,
+              created_at: checklist.raisedAt.get(w.id) ?? w.created_at ?? null,
+            },
+          ],
+    ),
   });
   return { findings: new Map(findings.map((f) => [f.step_id, f])), work };
 }

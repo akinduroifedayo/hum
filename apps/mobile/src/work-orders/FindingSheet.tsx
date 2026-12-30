@@ -33,82 +33,106 @@ export function FindingSheet({
   onSave: (answer: FindingResponseInput) => string | null;
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
-  // An iPhone's bar cuts a long title; an Android one wraps it.
+  return kind === "link" ? (
+    <WorkSheet
+      title={words.linkTitle(number)}
+      intro={words.linkIntro}
+      confirm={words.link}
+      gone={words.workGone}
+      work={work}
+      onConfirm={(id) => onSave({ kind, linked_work_order_id: id })}
+      onClose={onClose}
+    />
+  ) : (
+    <ReasonSheet
+      title={words.noActionTitle(number)}
+      onSave={(reason) => onSave({ kind, reason })}
+      onClose={onClose}
+    />
+  );
+}
+
+/** A title an iPhone's bar would cut, whole in the body; an Android bar wraps it. */
+function BodyTitle({ children }: { children: string }) {
+  const { colors } = useShell();
+  return (
+    <HumText
+      type="title-section"
+      color={colors.textPrimary}
+      accessibilityRole="header"
+    >
+      {children}
+    </HumText>
+  );
+}
+
+/**
+ * Chooses one work order for something: a link to a finding, or what was
+ * recorded on a follow-up Hum refused. Nothing is chosen to start with.
+ */
+export function WorkSheet({
+  title,
+  intro,
+  confirm,
+  gone: goneWords,
+  work,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  intro: string;
+  confirm: string;
+  /** Why the chosen one can't be used any more, by its code. */
+  gone: (code: string) => string;
+  /** What can be chosen now, nearest first. */
+  work: readonly WorkOrderNode[];
+  /** The problem to show, or null once it is kept. */
+  onConfirm: (id: string) => string | null;
+  onClose: () => void;
+}) {
+  const { colors, platform } = useShell();
   const titleInBody = platform === "ios";
   const [chosen, setChosen] = useState<WorkOrderNode | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const links = kind === "link";
   // Closed, cancelled or gone while the sheet was open: it stays in view, and
-  // only another choice can be linked.
+  // only another choice can be confirmed.
   const gone = chosen !== null && !work.some((w) => w.id === chosen.id);
   // A job that is gone is no longer theirs to lose.
-  const leaveForm = useLeaveForm(
-    (chosen !== null && !gone) || reason !== "",
-    null,
-  );
-  const answer = links
-    ? ({ kind, linked_work_order_id: chosen?.id ?? null } as const)
-    : ({ kind, reason } as const);
-  const problem =
-    gone && chosen
-      ? words.workGone(chosen.code ?? t("mobile.finding.thisWork"))
-      : findingAnswerProblem(answer);
-  const nothing = links && work.length === 0 && chosen === null;
+  const leaveForm = useLeaveForm(chosen !== null && !gone, null);
+  const nothing = work.length === 0 && chosen === null;
   const nameOf = (w: WorkOrderNode) =>
     `${w.code} · ${creditedWords(w.title, w.title_by)}`;
-  const title = links ? words.linkTitle(number) : words.noActionTitle(number);
   return (
     <FormSheet
       title={title}
       titleInBody={titleInBody}
       confirm={{
-        label: links ? words.link : words.saveReason,
-        disabled: problem !== null,
+        label: confirm,
+        disabled: chosen === null || gone,
         busy: false,
-        onPress: () => setError(onSave(answer as FindingResponseInput)),
+        onPress: () => {
+          if (chosen && !gone) setError(onConfirm(chosen.id));
+        },
       }}
       onClose={() => leaveForm(onClose)}
     >
-      {titleInBody ? (
-        <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-        >
-          {title}
-        </HumText>
-      ) : null}
+      {titleInBody ? <BodyTitle>{title}</BodyTitle> : null}
       <HumText type="body" color={colors.textPrimary}>
-        {nothing ? words.noWork : links ? words.linkIntro : words.noActionIntro}
+        {nothing ? words.noWork : intro}
       </HumText>
       {nothing ? null : (
         <FieldGroup>
-          {links ? (
-            <ChoiceField
-              label={words.work}
-              value={chosen ? nameOf(chosen) : t("mobile.option.find")}
-              error={(gone ? problem : error) ?? undefined}
-              onPress={() => setChoosing(true)}
-            />
-          ) : (
-            <Field
-              label={words.reason}
-              value={reason}
-              onChangeText={(value) => {
-                setReason(value);
-                setError(null);
-              }}
-              error={
-                (reason.trim() === "" ? null : problem) ?? error ?? undefined
-              }
-              multiline
-              // At large text the keyboard would cover the field it opens for.
-              autoFocus={fontScale < largeTextScale}
-            />
-          )}
+          <ChoiceField
+            label={words.work}
+            value={chosen ? nameOf(chosen) : t("mobile.option.find")}
+            error={
+              (gone && chosen
+                ? goneWords(chosen.code ?? t("mobile.finding.thisWork"))
+                : error) ?? undefined
+            }
+            onPress={() => setChoosing(true)}
+          />
         </FieldGroup>
       )}
       {choosing ? (
@@ -128,6 +152,55 @@ export function FindingSheet({
           onClose={() => setChoosing(false)}
         />
       ) : null}
+    </FormSheet>
+  );
+}
+
+function ReasonSheet({
+  title,
+  onSave,
+  onClose,
+}: {
+  title: string;
+  onSave: (reason: string) => string | null;
+  onClose: () => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const titleInBody = platform === "ios";
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const leaveForm = useLeaveForm(reason !== "", null);
+  const problem = findingAnswerProblem({ kind: "no_action", reason });
+  return (
+    <FormSheet
+      title={title}
+      titleInBody={titleInBody}
+      confirm={{
+        label: words.saveReason,
+        disabled: problem !== null,
+        busy: false,
+        onPress: () => setError(onSave(reason)),
+      }}
+      onClose={() => leaveForm(onClose)}
+    >
+      {titleInBody ? <BodyTitle>{title}</BodyTitle> : null}
+      <HumText type="body" color={colors.textPrimary}>
+        {words.noActionIntro}
+      </HumText>
+      <FieldGroup>
+        <Field
+          label={words.reason}
+          value={reason}
+          onChangeText={(value) => {
+            setReason(value);
+            setError(null);
+          }}
+          error={(reason.trim() === "" ? null : problem) ?? error ?? undefined}
+          multiline
+          // At large text the keyboard would cover the field it opens for.
+          autoFocus={fontScale < largeTextScale}
+        />
+      </FieldGroup>
     </FormSheet>
   );
 }

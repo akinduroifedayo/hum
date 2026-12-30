@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { it } from "node:test";
 import type { Json, Receipt, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
@@ -13,9 +16,11 @@ import {
   discardedWith,
   type InboxItem,
   inboxOf,
+  jobsToChoose,
   notAppliedChoices,
   recordedLines,
 } from "../src/inbox/model.ts";
+import { workOrdersOf } from "../src/work-orders/store.ts";
 
 // The Inbox after Hum refused a second follow-up from one step (#1701).
 // Sample: WO-1056 Inspect drive motor failed its guard step. Hum kept
@@ -213,26 +218,237 @@ it("offers the job raised again once the first is cancelled, else says who revie
   );
 });
 
-it("keeps the entries when the step was marked as needing no action, and says so", () => {
-  const { store } = refusedFollowUp(undefined, "checklist_finding_decided");
-  const job = itemFor(store, "work_order");
+/** A job as Hum numbers it, whole enough for this phone's own list. */
+const numbered = (
+  record: string,
+  code: string,
+  more: Record<string, unknown>,
+) =>
+  work(record, code, {
+    location_id: id(41),
+    work_type: "corrective",
+    urgency: "normal",
+    priority: 3,
+    target_from: at,
+    finish_by: at,
+    status_since: at,
+    created_by: alex,
+    lead_id: null,
+    assignee_ids: [],
+    ...more,
+  });
+const decided = "checklist_finding_decided";
+const jobsFor = (store: DeviceStore, item: NotApplied) => {
+  assert.ok(item.move?.choose, item.refusal.change.table);
+  return jobsToChoose(
+    store,
+    workOrdersOf(
+      store,
+      site,
+      { id: alex, name: "Alex", role: "Technician" },
+      [],
+    ).orders,
+    item.move.choose,
+  ).map((w) => w.code);
+};
+const applied = (change_id: string): Receipt => ({
+  change_id,
+  outcome: "applied",
+  record_version: 1,
+  field_versions: {},
+  conflicts: [],
+});
+
+it("lets the person choose a job when a reason answered the step, on the follow-up and on each entry", () => {
+  const { store } = refusedFollowUp(undefined, decided);
   assert.equal(
-    notAppliedReason(job.refusal),
+    notAppliedReason(job(store).refusal),
     "This step was marked as needing no action first.",
   );
-  assert.deepEqual(notAppliedChoices(job.refusal), { correct: false });
-  assert.deepEqual(discardedWith(job), [job.id]);
-  store.discard(job.id);
+  assert.deepEqual(notAppliedChoices(job(store).refusal), { correct: false });
+  const [pump, motor] = [id(50), id(51)];
+  const place = id(42);
+  pull(
+    store,
+    numbered(inspection, "WO-1056", {
+      asset_id: pump,
+      location_id: place,
+      version: 2,
+    }),
+    numbered(id(60), "WO-1060", { created_at: "2026-12-07T10:00:00.000Z" }),
+    numbered(id(61), "WO-1061", { created_at: "2026-12-08T10:00:00.000Z" }),
+    numbered(id(62), "WO-1062", { location_id: place, status: "complete" }),
+    numbered(id(63), "WO-1063", { asset_id: pump }),
+    numbered(id(64), "WO-1064", { asset_id: pump, status: "closed" }),
+    numbered(id(65), "WO-1065", { asset_id: pump, status: "cancelled" }),
+    numbered(id(66), "WO-1066", { asset_id: pump, deleted_at: at }),
+  );
+  store.create("work_order", site, { title: "Mine", location_id: place });
+  const near = ["WO-1063", "WO-1062", "WO-1061", "WO-1060"];
+  assert.equal(itemsOf(store).length, 4);
   for (const item of itemsOf(store)) {
     assert.deepEqual(item.move?.destinations, []);
-    assert.ok(item.move && item.move.entries.length > 0);
-    assert.match(
-      inboxCopy.noMove[item.move.answer],
-      /marked as needing no action.*What you recorded stays here/,
-    );
+    assert.deepEqual(jobsFor(store, item), near);
   }
-  const left = store.recoveries()[0];
-  assert.deepEqual([left?.answer, left?.entries.length], ["decided", 4]);
+  // On a route, the step is about its checkpoint's asset.
+  pull(
+    store,
+    {
+      table: "checklist_step",
+      row: { id: step, site_id: site, checkpoint_id: id(70), version: 1 },
+    } as unknown as SyncedRow,
+    {
+      table: "work_order_checkpoint",
+      row: { id: id(70), site_id: site, asset_id: motor, version: 1 },
+    } as unknown as SyncedRow,
+    numbered(id(67), "WO-1067", { asset_id: motor }),
+  );
+  assert.equal(jobsFor(store, job(store))[0], "WO-1067");
+  // One that ends, or leaves this phone, goes from the list.
+  pull(store, numbered(id(67), "WO-1067", { status: "closed", version: 2 }));
+  assert.ok(!jobsFor(store, job(store)).includes("WO-1067"));
+});
+
+it("offers no job a reason came after, nor one Hum refused to link, as the job it kept", () => {
+  const { store } = refusedFollowUp(undefined, decided);
+  pull(
+    store,
+    numbered(kept, "WO-1060", { follow_up_step_id: step, status: "cancelled" }),
+  );
+  assert.deepEqual(job(store).move?.destinations, []);
+  assert.deepEqual(jobsFor(store, job(store)), []);
+  const other = refusedFollowUp().store;
+  pull(other, numbered(kept, "WO-1060", {}));
+  const link = other.create("checklist_finding_response", site, {
+    step_id: step,
+    result_id: id(80),
+    kind: "link",
+    linked_work_order_id: kept,
+  });
+  other.applyReceipts([
+    {
+      change_id: link.change_id,
+      outcome: "refused",
+      reason: "invalid",
+      detail: "checklist_finding_linked",
+    },
+  ]);
+  assert.deepEqual(job(other).move?.destinations, []);
+});
+
+it("still offers the choice after Discard, a restart, lost access and an older build", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hum-recovery-"));
+  const file = join(dir, "phone.sqlite");
+  let db = nodeSqliteDriver(file);
+  let { store } = refusedFollowUp(undefined, decided, db);
+  const restart = () => {
+    store.close();
+    db = nodeSqliteDriver(file);
+    store = DeviceStore.open(db, () => true);
+  };
+  const offered = (when: string, count: number) => {
+    const items = itemsOf(store).filter((i) => i.move);
+    assert.equal(items.length, count, when);
+    for (const item of items)
+      assert.deepEqual(jobsFor(store, item), ["WO-1061"], when);
+  };
+  const jobs = [
+    numbered(inspection, "WO-1056", { version: 2 }),
+    numbered(id(61), "WO-1061", {}),
+  ];
+  try {
+    pull(store, ...jobs);
+    offered("refused", 4);
+    const order_id = job(store).refusal.change.record_id;
+    // As 9aa1b92 wrote it.
+    const own = {
+      order_id,
+      site_id: site,
+      source_id: inspection,
+      step_id: step,
+      answer: "decided",
+      accepted_id: null,
+      moved: [],
+    };
+    db.run("UPDATE sync_meta SET value = ? WHERE key = ?", [
+      JSON.stringify(own),
+      `follow-up:${order_id}`,
+    ]);
+    restart();
+    offered("kept by 9aa1b92", 4);
+    // 7fae632 kept nothing for a reason: only the refusal, in the queue.
+    db.run("DELETE FROM sync_meta WHERE key = ?", [`follow-up:${order_id}`]);
+    restart();
+    offered("refused under 7fae632", 4);
+    store.applyPull({ sites: [], pages: [] });
+    restart();
+    assert.equal(store.recoveries()[0]?.entries.length, 4, "access lost");
+    pull(store, ...jobs);
+    offered("access back", 4);
+    const discarded = job(store);
+    assert.deepEqual(discardedWith(discarded), [discarded.id]);
+    store.discard(discarded.id);
+    hears(store, unanswered(store));
+    restart();
+    offered("discarded", 3);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("sends one entry to one job and the refused one to another, each once, and never says one has it all", () => {
+  const { store } = refusedFollowUp(undefined, decided);
+  pull(store, numbered(id(61), "WO-1061", {}), numbered(id(62), "WO-1062", {}));
+  const hour = itemFor(store, "work_order_time");
+  const ids = job(store).move?.entries.map((e) => e.change.change_id) ?? [];
+  const press = (to: string, changes = ids) => store.moveEntries(changes, to);
+  assert.equal(press(id(61)).length, 4);
+  assert.deepEqual(press(id(61)), [], "pressed twice");
+  assert.deepEqual(press(id(62)), [], "nor to another while on its way");
+  const sent = unanswered(store);
+  assert.deepEqual(
+    sent.map((c) => c.record_id).sort(),
+    [...new Set(sent.map((c) => c.record_id))].sort(),
+  );
+  const time = sent.find((c) => c.table === "work_order_time");
+  assert.ok(time);
+  assert.equal(time.made_at, hour.refusal.change.made_at);
+  assert.equal(time.made_offline, true);
+  assert.equal(time.fields.person_id, alex);
+  store.applyReceipts(
+    sent.map(({ change_id }) =>
+      change_id === time.change_id
+        ? {
+            change_id,
+            outcome: "refused",
+            reason: "invalid",
+            detail: "work_order_not_assigned",
+          }
+        : applied(change_id),
+    ),
+  );
+  bytesIn(store, id(61));
+  const left = job(store).move;
+  assert.deepEqual(
+    left?.entries.map((e) => e.change.record_id),
+    [time.record_id],
+  );
+  assert.ok(left?.choose, "it can go to a different job");
+  assert.equal(job(store).movedTo, undefined);
+  press(id(62), [
+    ...ids,
+    ...(left?.entries.map((e) => e.change.change_id) ?? []),
+  ]);
+  const again = unanswered(store);
+  assert.deepEqual(
+    again.map((c) => [c.record_id, c.fields.work_order_id]),
+    [[time.record_id, id(62)]],
+    "what landed is not sent again",
+  );
+  hears(store, again);
+  assert.equal(job(store).move, undefined);
+  assert.equal(job(store).movedTo, undefined, "two jobs have it");
 });
 
 /** The lines an item shows of what the person entered. */
@@ -532,7 +748,7 @@ it("reads what a build before this one kept as refused for other work, and guide
   for (const { move } of itemsOf(store)) {
     assert.ok(move);
     assert.deepEqual(move.destinations, []);
-    assert.equal(inboxCopy.noMove[move.answer], inboxCopy.noMove.linked);
+    assert.equal(move.choose, null);
   }
   // It didn't keep what Hum answered, so nothing says where that went.
   db.run("UPDATE sync_meta SET value = ? WHERE key = ?", [

@@ -505,3 +505,172 @@ it("names the step of a refused answer and what was answered, only while the ins
     store.close();
   }
 });
+
+/** What Hum said of a reason saved before this phone's follow-up reached it. */
+const reasonFirst = (failed: string) =>
+  row("checklist_finding_response", {
+    id: "0a000000-0000-4000-8000-000000000052",
+    work_order_id: inspection,
+    result_id: failed,
+    step_id: guard,
+    kind: "no_action",
+    linked_work_order_id: null,
+    reason: "Guard is out of use",
+    decided_at: at,
+    decided_by_name: "Marco Velez",
+    created_by: marco,
+    created_at: "2026-12-07T15:52:00.123456+00:00",
+    sync_seq: 6,
+  });
+
+/** A follow-up raised from the guard step, with an hour logged on it. */
+function raised(store: DeviceStore) {
+  const draft = store.create("work_order", site, {
+    title: "Refit guard",
+    location_id: "0a000000-0000-4000-8000-000000000041",
+    work_type: "corrective",
+    urgency: "normal",
+    follow_up_of: inspection,
+    follow_up_step_id: guard,
+  });
+  const hour = store.create("work_order_time", site, {
+    work_order_id: draft.record_id,
+    person_id: dana.id,
+    kind: "manual",
+    started_at: "2026-12-07T14:00:00.000Z",
+    ended_at: "2026-12-07T15:00:00.000Z",
+  });
+  return { draft, hour };
+}
+const refuse = (store: DeviceStore, change_id: string, detail?: string) =>
+  store.applyReceipts([
+    {
+      change_id,
+      outcome: "refused",
+      reason: detail ? "invalid" : "not_allowed",
+      ...(detail && { detail }),
+    },
+  ]);
+const standing = (store: DeviceStore) => {
+  const f = read(store).findings.get(guard);
+  return [f?.status, f?.work_order_id, f?.responsible_id, f?.decision?.reason];
+};
+const mayFollowUp = (store: DeviceStore) =>
+  followUpProblem(checklistOf(store, order, dana), ordersOf(store), {
+    follow_up_of: inspection,
+    follow_up_step_id: guard,
+  });
+
+it("a refused follow-up never displaces the reason that stands, moved, discarded or restarted", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hum-findings-"));
+  const db = join(dir, "phone.sqlite");
+  const phone = inspected(db);
+  let { store } = phone;
+  try {
+    const { draft, hour } = raised(store);
+    assert.deepEqual(
+      standing(store).slice(0, 2),
+      ["linked", draft.record_id],
+      "waiting for Hum, it is this phone's answer",
+    );
+    assert.equal(mayFollowUp(store), "stepLinked");
+    refuse(store, draft.change_id, "checklist_finding_decided");
+    refuse(store, hour.change_id);
+    pull(store, [reasonFirst(phone.failed)]);
+    const stands = (when: string) => {
+      assert.deepEqual(
+        standing(store),
+        ["no_action", null, null, "Guard is out of use"],
+        when,
+      );
+      assert.equal(mayFollowUp(store), "stepDecided", when);
+      const again = answer(store, phone.failed, {
+        kind: "link",
+        linked_work_order_id: repair,
+      });
+      assert.deepEqual(again, { ok: false, problem: "decided" }, when);
+    };
+    stands("refused");
+    const shown = () => read(store).work.get(guard) ?? [];
+    assert.deepEqual(
+      shown().map((w) => [w.id, w.refusal?.detail]),
+      [[draft.record_id, "checklist_finding_decided"]],
+      "still at its step",
+    );
+    store.moveEntries([hour.change_id], repair);
+    stands("moving");
+    const moved = store.outbox().at(-1)?.change.change_id as string;
+    store.applyReceipts([
+      {
+        change_id: moved,
+        outcome: "applied",
+        record_version: 1,
+        field_versions: {},
+        conflicts: [],
+      },
+    ]);
+    assert.equal(store.followUpMovedTo(draft.record_id), repair);
+    stands("moved");
+    assert.ok(!shown().some((w) => w.id === repair), "not the step's work");
+    store.close();
+    store = open(db);
+    stands("restarted");
+    store.discard(draft.change_id);
+    stands("discarded");
+    assert.deepEqual(shown(), []);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("a refused follow-up leaves the job Hum kept standing, whatever else was refused on it", () => {
+  const { store } = inspected();
+  try {
+    const { draft } = raised(store);
+    const plan = store.command("work_order", draft.record_id, {
+      kind: "plan",
+      from: "approved",
+    });
+    refuse(store, draft.change_id, "checklist_finding_linked");
+    refuse(store, plan as string);
+    pull(store, [
+      work(spare, {
+        status: "complete",
+        follow_up_of: inspection,
+        follow_up_step_id: guard,
+      }),
+    ]);
+    assert.deepEqual(standing(store), ["work_done", spare, marco, undefined]);
+    assert.deepEqual(
+      read(store)
+        .work.get(guard)
+        ?.map((w) => w.id),
+      [spare, draft.record_id],
+      "the job that stands comes first",
+    );
+    assert.equal(mayFollowUp(store), "stepLinked");
+  } finally {
+    store.close();
+  }
+});
+
+it("needs action again when a follow-up was refused and nobody else answered", () => {
+  const { store, failed } = inspected();
+  try {
+    const { draft } = raised(store);
+    refuse(store, draft.change_id);
+    assert.deepEqual(standing(store), ["needs_action", null, null, undefined]);
+    assert.equal(mayFollowUp(store), null);
+    // Corrected and sent again, it is this phone's answer once more.
+    store.resend(draft.change_id, { title: "Refit the guard" });
+    assert.deepEqual(standing(store).slice(0, 2), ["linked", draft.record_id]);
+    refuse(store, store.outbox().at(-1)?.change.change_id as string);
+    assert.ok(
+      answer(store, failed, { kind: "link", linked_work_order_id: repair }).ok,
+    );
+    assert.deepEqual(standing(store).slice(0, 2), ["linked", repair]);
+  } finally {
+    store.close();
+  }
+});

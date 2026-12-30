@@ -162,6 +162,7 @@ import {
   decisionFields,
   hasInbox,
   inboxOf,
+  jobsToChoose,
   lateOf,
   type RecentChoices,
   rememberChoice,
@@ -3230,6 +3231,10 @@ export function SignedIn({
                   opened.resend(changeId, fields);
                   onLocalWrite();
                 },
+                jobsToChoose: (from) =>
+                  opened
+                    ? jobsToChoose(opened, workOrderData.orders, from)
+                    : [],
                 move: (changeIds, workOrderId) => {
                   opened?.moveEntries(changeIds, workOrderId);
                   onLocalWrite();
