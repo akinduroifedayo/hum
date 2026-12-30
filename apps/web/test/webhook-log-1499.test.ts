@@ -9,6 +9,7 @@ import {
 } from "../src/webhooks/delivery/api.ts";
 import {
   allSkipped,
+  emptyTriesText,
   eventText,
   happenedText,
   initialWebhookLog,
@@ -154,6 +155,34 @@ describe("webhook delivery log rows", () => {
     const view = resultView(row(over), install);
     return [view.word, view.detail, view.tried].filter(Boolean).join(" | ");
   };
+  it("distinguishes missing answers from deliveries that never started", async () => {
+    const waiting = row({
+      result: "retry",
+      attempts: 0,
+      status: null,
+      outcome: null,
+    });
+    assert.equal(emptyTriesText(waiting), "Not tried yet.");
+    for (const result of ["retry", "skipped"] as const) {
+      const delivery = {
+        ...waiting,
+        result,
+        possible_dispatch: true,
+        next_try: result === "retry" ? waiting.created_at : null,
+        skipped: result === "skipped" ? "paused" : null,
+      };
+      const detail = await answers({ delivery, tries: [] }).api.detail(
+        "s",
+        "d1",
+      );
+      assert.ok(detail.ok);
+      assert.equal(emptyTriesText(detail.value.delivery), "Not recorded");
+      assert.equal(
+        said(detail.value.delivery),
+        result === "retry" ? "No outcome yet" : "Skipped | Webhook was paused",
+      );
+    }
+  });
   it("words each result", () => {
     assert.equal(said({}), "Accepted | 200");
     assert.equal(said({ attempts: 3 }), "Accepted | 200 | Tried 3 times.");

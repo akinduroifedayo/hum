@@ -5,10 +5,10 @@ import {
 } from "./notifications.ts";
 import { type Action, can, type Role } from "./roles.ts";
 
-/** The kinds of record a webhook's events are picked by. A grant is part of its agent. */
+/** The kinds of record a webhook's events are picked by. A grant is part of its agent, and a run of its rule. */
 export type WebhookEventGroupId = Exclude<
   NotificationEventRecord,
-  "agent_grant"
+  "agent_grant" | "automation_rule_run"
 >;
 
 /** An event about more than one kind of record goes under the first. */
@@ -16,12 +16,14 @@ export function webhookEventGroup(kind: NotificationKind): WebhookEventGroupId {
   const { record } = notificationEvent(kind);
   const first = typeof record === "string" ? record : record[0];
   if (first === undefined) throw new Error("an event with no record");
+  if (first === "automation_rule_run") return "automation_rule";
   return first === "agent_grant" ? "agent" : first;
 }
 
 /**
  * What a role needs before `webhookPayload` on the server sends it a record.
- * Null: only the person who asked for it reads it, so no webhook does.
+ * Null: only the person who asked for it, or whom it names, reads it, so no
+ * webhook does.
  * `apps/server/test/webhook-roles.test.ts` compares each with what is sent.
  */
 const needed: Record<WebhookEventGroupId, Action | null> = {
@@ -49,6 +51,8 @@ const needed: Record<WebhookEventGroupId, Action | null> = {
   // One about a record goes to who reads that record. One to make a record
   // needs more, so a role that sees some may not see all.
   agent_proposal: "readSiteRecords",
+  // Hum tells people itself that it paused a rule, or what a rule suggests.
+  automation_rule: null,
 };
 
 /** What a role needs to read the ones it made itself, where it can't read the rest. */
@@ -58,11 +62,23 @@ const ownNeeded: Partial<Record<WebhookEventGroupId, Action>> = {
 };
 
 /**
- * Made once, at the upgrade that also brought webhooks, so none can be sent it
- * and the picker doesn't offer it.
+ * How Hum tells people about an automation rule. No webhook may ask for them
+ * (Event rules 1): a rule calls a webhook with the event that started it
+ * instead, and what a rule changes is an ordinary event.
+ */
+export const peopleOnly: ReadonlySet<NotificationKind> = new Set([
+  "automation_rule_notice",
+  "automation_rule_paused",
+  "purchase_suggested",
+]);
+
+/**
+ * None is sent these, so the picker doesn't offer them. The first is made once,
+ * at the upgrade that also brought webhooks.
  */
 export const notOffered: ReadonlySet<NotificationKind> = new Set([
   "approval_upgrade_summary",
+  ...peopleOnly,
 ]);
 
 /** No role is sent these. */

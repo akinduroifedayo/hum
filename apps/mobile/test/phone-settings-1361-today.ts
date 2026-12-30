@@ -247,6 +247,7 @@ Nameplate reading, On
 Import matching, On
 Report drafts, On
 Similar past fixes, On
+Rule drafts, On
 First week suggestions, On
 Approver’s brief, On, Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 Dallas Plant 02 · seen by Managers and Admins
@@ -2825,6 +2826,9 @@ Agents and integrations are added on the web.
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
@@ -2873,6 +2877,8 @@ Report drafts
 [Report drafts] dimmed
 Similar past fixes
 [Similar past fixes] dimmed
+Rule drafts
+[Rule drafts] dimmed
 First week suggestions
 [First week suggestions] dimmed
 Approver’s brief
@@ -2929,6 +2935,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
@@ -2988,6 +2997,9 @@ Sends nothing while the provider is unavailable.
 Similar past fixes
 Sends nothing while the provider is unavailable.
 [Similar past fixes] chosen
+Rule drafts
+Sends nothing while the provider is unavailable.
+[Rule drafts] chosen
 First week suggestions
 Sends nothing while the provider is unavailable.
 [First week suggestions] chosen
@@ -3030,6 +3042,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen dimmed
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen dimmed
@@ -3056,6 +3071,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen dimmed
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen dimmed
@@ -3070,6 +3088,9 @@ Dallas Plant 02 · seen by Managers and Admins
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
@@ -3086,6 +3107,9 @@ Dallas Plant 02 · seen by Managers and Admins
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
@@ -3145,6 +3169,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
@@ -3167,6 +3194,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen dimmed
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen dimmed
@@ -3216,6 +3246,8 @@ Report drafts
 [Report drafts] dimmed
 Similar past fixes
 [Similar past fixes] dimmed
+Rule drafts
+[Rule drafts] dimmed
 First week suggestions
 [First week suggestions] dimmed
 Approver’s brief
@@ -3236,6 +3268,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen dimmed
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen dimmed
@@ -3252,6 +3287,9 @@ Dallas Plant 02 · seen by Managers and Admins
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
@@ -3276,6 +3314,9 @@ Hum drafts close-out fields in this language. People can speak in any language; 
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
@@ -3300,6 +3341,9 @@ Hum drafts close-out fields in this language. People can speak in any language; 
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
@@ -3331,6 +3375,9 @@ Sends the words typed for the chart, what was asked earlier about it, the chart�
 Similar past fixes
 Sends the number of earlier work orders, how many share a cause, how many share a remedy, how many share a part, how many are on the same asset, and their usual time.
 [Similar past fixes] chosen dimmed
+Rule drafts
+Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
+[Rule drafts] chosen dimmed
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen dimmed

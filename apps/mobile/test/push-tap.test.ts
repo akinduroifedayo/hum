@@ -129,4 +129,29 @@ describe("tapPlan", () => {
       inboxTop,
     );
   });
+
+  it("opens the rule Hum paused, at its own site (#1760)", () => {
+    const pause = record({
+      table: "automation_rule",
+      id: "rule-1",
+      code: null,
+    });
+    assert.deepEqual(tapPlan(pause, place({ siteId: TULSA.id })), {
+      switchSite: DALLAS.code,
+      tab: "inbox",
+      scrollToTop: false,
+      open: null,
+    });
+    // Hum has the rule and the phone never does, so nothing waits for a sync.
+    assert.deepEqual(tapPlan(pause, place()).open, {
+      kind: "open",
+      table: "automation_rule",
+      id: "rule-1",
+      code: null,
+      name: "",
+    });
+    // Hum would look for it at the open site, where it isn't.
+    for (const siteId of ["0f0e0d0c-0000-4000-8000-000000000000", null])
+      assert.deepEqual(tapPlan({ ...pause, siteId }, place()), inboxTop);
+  });
 });

@@ -1127,7 +1127,7 @@ describe("the suggestion's words and links (#1522)", () => {
     });
     assert.equal(
       path,
-      `/api/sites/${SITE}/ai-acceptance?features=import_matching,first_week_suggestions,approver_brief`,
+      `/api/sites/${SITE}/ai-acceptance?features=import_matching,rule_drafts,first_week_suggestions,approver_brief`,
     );
   });
 

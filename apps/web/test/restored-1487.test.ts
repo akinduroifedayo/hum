@@ -44,6 +44,11 @@ const restored = (
     ai: siteIds("ai", remaining.ai),
     // One site can have several.
     webhooks: siteIds("webhooks", Math.min(remaining.webhooks ?? 0, 1)),
+    // One site can hold several of the rules counted.
+    automations: siteIds(
+      "automations",
+      Math.min(remaining.automations ?? 0, 2),
+    ),
   },
   ...over,
 });
@@ -204,8 +209,19 @@ describe("the answers Hum gives", () => {
         { mail: ["a", "b"], ai: ["c"], webhooks: ["d", "d"] },
         { mail: ["a", "b"], ai: ["c"], webhooks: ["d", "e", "f"] },
       ].map((sites) => ({
-        restored: { ...restored(ALL), sites: { webhooks: ["d"], ...sites } },
+        restored: {
+          ...restored(ALL),
+          sites: { webhooks: ["d"], automations: ["r"], ...sites },
+        },
       })),
+      ...[undefined, [], ["r", "r"], [""], ["1", "2", "3", "4", "5"]].map(
+        (automations) => ({
+          restored: {
+            ...restored(ALL),
+            sites: { ...restored(ALL).sites, automations },
+          },
+        }),
+      ),
     ])
       assert.equal((await api(bad).read("person")).ok, false);
   });

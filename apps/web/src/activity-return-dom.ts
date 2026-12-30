@@ -25,6 +25,17 @@ export function activityLinks(head: HTMLElement): HTMLElement[] {
   );
 }
 
+/** The rule's name in one entry's title, for someone who may open the rules. */
+export function ruleLink(
+  head: HTMLElement,
+  entryId: string,
+): HTMLElement | undefined {
+  return [
+    ...(head.parentElement?.querySelectorAll<HTMLElement>(".rule-way-in") ??
+      []),
+  ].find((link) => link.dataset.entry === entryId);
+}
+
 const scrolls = (el: Element) =>
   /(auto|scroll|overlay)/.test(getComputedStyle(el).overflowY) &&
   el.scrollHeight > el.clientHeight;
@@ -151,6 +162,10 @@ function activityEntries(head: HTMLElement): HTMLElement[] {
       head.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING,
   );
 }
+
+/** Which entry of this Activity has focus, in reading order; -1 when none does. */
+export const focusedEntry = (head: HTMLElement): number =>
+  activityEntries(head).findIndex((e) => e.contains(document.activeElement));
 
 const focusOn = (el: HTMLElement) => {
   if (!el.matches("a[href], button, [tabindex]")) el.tabIndex = -1;

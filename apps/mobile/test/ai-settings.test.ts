@@ -177,11 +177,15 @@ describe("Manage › AI settings", () => {
       ),
     );
 
-  it("is the last Manage row for an Admin", () => {
+  it("is the last Manage row for an Admin but for Automation rules (#412)", () => {
     const manage = sheetGroups(previewAs("Admin")).find(
       (g) => g.id === "manage",
     );
-    const last = manage?.rows.at(-1);
+    const [last, automation] = manage?.rows.slice(-2) ?? [];
+    assert.equal(
+      automation?.kind === "screen" ? automation.id : null,
+      "automation",
+    );
     assert.equal(last?.kind, "screen");
     assert.equal(last?.kind === "screen" ? last.id : null, "ai");
     assert.equal(last?.label, "AI settings");

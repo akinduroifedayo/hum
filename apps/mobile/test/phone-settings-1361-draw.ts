@@ -30,7 +30,7 @@ import * as states from "../src/shell/states-model.ts";
 import { sitesApi } from "../src/sites/api.ts";
 import * as sitesCopy from "../src/sites/copy.ts";
 import { RETRY_MS, sitesStatus } from "../src/sites/list.ts";
-import { type Look, stage } from "./draw-part.ts";
+import { type Look, mountPart } from "./draw-part.ts";
 import { heard, isPress, tap, typeIn } from "./phone-requests-1358-draw.ts";
 import { type Drawn, h, sheetLeaving } from "./render-bar.ts";
 
@@ -435,13 +435,17 @@ const without = (file: string) => {
 const near = (one: string, other: string) =>
   one.split("/")[0] === other.split("/")[0];
 
-export const at = (
+export const at = (...part: Parameters<typeof mountAt>) =>
+  mountAt(...part).draw;
+
+/** `at`, for a test that also closes the screen. */
+export const mountAt = (
   file: string,
   name: string,
   look: Look = {},
   extra: Record<string, unknown> = {},
-): ((props: Record<string, unknown>) => Drawn) =>
-  stage(file, name, {
+) =>
+  mountPart(file, name, {
     ...look,
     more: [
       ...(look.more ?? []),

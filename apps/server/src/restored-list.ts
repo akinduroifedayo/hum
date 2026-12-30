@@ -40,6 +40,15 @@ const WEBHOOKS_LEFT = `SELECT 'webhook' AS kind, sum(n)::bigint AS n,
         GROUP BY s.id, s.code) at_site
   HAVING count(*) > 0`;
 
+/**
+ * The rules each live site's list shows as off since the restore, as `set_here`
+ * in `automation-rules.ts` tells it. They have no `restore_off` row.
+ */
+const RULES_LEFT = `SELECT s.id AS site_id, s.code, count(*) AS n
+  FROM automation_rule r JOIN site s ON s.id = r.site_id AND s.deleted_at IS NULL
+  WHERE r.deleted_at IS NULL AND r.state_seq <= (SELECT base_seq FROM sync_epoch)
+  GROUP BY s.id`;
+
 /** The list a company-level Admin works through; null once it is closed or nothing is left. */
 export async function restoredList(db: Db): Promise<RestoredList | null> {
   const { rows } = await db.query<{
@@ -52,6 +61,7 @@ export async function restoredList(db: Db): Promise<RestoredList | null> {
     left: Partial<
       Record<OffKind | "webhook", { n: number; sites: string[] }>
     > | null;
+    rules: { n: number; sites: string[] } | null;
   }>(
     `SELECT r.restore_id::text AS id, o.name AS organisation, r.package_at AS made_at,
        r.restored_at AS finished_at, r.records::text, r.files::text,
@@ -60,17 +70,20 @@ export async function restoredList(db: Db): Promise<RestoredList | null> {
                 array_agg(site_id ORDER BY code, site_id)
                   FILTER (WHERE kind IN ('mail', 'ai')) AS sites
               FROM (${LEFT}) l GROUP BY kind
-              UNION ALL ${WEBHOOKS_LEFT}) k) AS left
+              UNION ALL ${WEBHOOKS_LEFT}) k) AS left,
+       (SELECT jsonb_build_object('n', sum(n), 'sites', array_agg(site_id ORDER BY code, site_id))
+        FROM (${RULES_LEFT}) x HAVING count(*) > 0) AS rules
      FROM restore_completion r CROSS JOIN organisation o
      WHERE r.closed_at IS NULL`,
   );
   const row = rows[0];
-  if (!row?.left) return null;
-  const { left } = row;
+  if (!row || (!row.left && !row.rules)) return null;
+  const left = row.left ?? {};
   const sites = {
     mail: left.mail?.sites ?? [],
     ai: left.ai?.sites ?? [],
     webhooks: left.webhook?.sites ?? [],
+    automations: row.rules?.sites ?? [],
   };
   return {
     id: row.id,
@@ -86,8 +99,7 @@ export async function restoredList(db: Db): Promise<RestoredList | null> {
       passwords: left.password?.n ?? 0,
       ai: sites.ai.length,
       webhooks: left.webhook?.n ?? 0,
-      // None exist yet. They count here when they do.
-      automations: 0,
+      automations: row.rules?.n ?? 0,
     },
     sites,
   };

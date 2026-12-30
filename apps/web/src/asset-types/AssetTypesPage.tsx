@@ -427,7 +427,7 @@ export function AssetTypesPage({
           ) : null}
           <nav aria-label={words.breadcrumb} className="at-crumbs-nav">
             <ol className="sheet-crumbs is-chevron at-crumbs">
-              <li>
+              <li className={onManage ? "at-manage" : undefined}>
                 {onManage ? (
                   <button type="button" className="at-crumb" onClick={onManage}>
                     {words.manage}
