@@ -32,6 +32,10 @@ import { type LoadResult, loadRestore } from "../src/restore-load.ts";
 import { checkRestore } from "../src/restore-reader.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/undo-time.ts";
 import { type Answer, objectOf, proposalIn, read } from "./answers.ts";
+import {
+  dropStopPermission,
+  standInStopPermission,
+} from "./before-stop-permission.ts";
 import { type ProgramComments, programComments } from "./program-comments.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import {
@@ -558,6 +562,8 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
       const back: (() => unknown)[] = [];
       let into: Awaited<ReturnType<typeof restoreInto>> | undefined;
       try {
+        const stops = has("0258_stop_without_work_order.sql");
+        if (!stops) await standInStopPermission(from.owner);
         const setup = await services(from.app).auth.setup({
           organisation: { name: "Mill", units: "metric" },
           admin: {
@@ -626,6 +632,10 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
             without(EXPORT_RECORDS, "import_batch_missing"),
             exportsBefore0226(),
           );
+        }
+        if (!stops) {
+          await dropStopPermission(from.owner);
+          back.push(without(EXPORT_RECORDS, "stop_observation"));
         }
         let path = join(dir, `${name}.zip`);
         await exported(from.app, admin, path);

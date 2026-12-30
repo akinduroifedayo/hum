@@ -29,6 +29,7 @@ import {
 import { restoreDatabase } from "./restore-db.ts";
 import {
   before0226,
+  before0258,
   beforeWebhooks,
   editArchive,
   exported,
@@ -45,7 +46,7 @@ import {
 
 /** The migrations that brought them. Include both sets of import migrations through their refresh receipts. */
 const SINCE =
-  /^0(177|182|186|191|197|210|213|214|225|226|227|228|231|238|239)_/;
+  /^0(177|182|186|191|197|210|213|214|225|226|227|228|231|238|239|258)_/;
 const ORDER = {
   work_type: "corrective",
   urgency: "normal",
@@ -142,6 +143,7 @@ before(async () => {
     ])
       omitEmpty(m, files, table);
     before0226(m, files);
+    before0258(m, files);
     beforeWebhooks(m, files);
     m.hum.migrations = m.hum.migrations.filter((n) => !SINCE.test(n));
   });
