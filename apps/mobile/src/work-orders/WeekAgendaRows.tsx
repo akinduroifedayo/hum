@@ -156,7 +156,7 @@ export function AgendaRow({
             ...(approval ? [approval.label] : []),
             ...notReadySpoken(tile),
             ...(breakIn ? [t("mobile.week-pm.breakInSpoken")] : []),
-            ...(mark === "conflict" ? conflictSpoken(conflicts) : []),
+            ...conflictWordsOf(conflicts),
           ],
         })}
         onPress={onOpen}
@@ -231,7 +231,7 @@ export function AgendaGroupRow({
           more: [
             ...(approval ? [approval.label] : []),
             ...notReadySpoken(tile),
-            ...(mark === "conflict" ? conflictSpoken(conflicts) : []),
+            ...conflictWordsOf(conflicts),
           ],
         })}
         onPress={onOpen}
@@ -292,8 +292,10 @@ function RowMark({
   ) : null;
 }
 
-const conflictSpoken = (of: readonly JobConflict[]) =>
-  of[0] ? [conflictWord(of[0].kind)] : [];
+/** Each kind of conflict once, for the row's label, whatever mark it draws. */
+const conflictWordsOf = (of: readonly JobConflict[]) => [
+  ...new Set(of.map(({ kind }) => conflictWord(kind))),
+];
 
 /** What isn't ready, for the row's label. */
 function notReadySpoken(tile: WeekSingleTile | WeekGroupedPmTile): string[] {

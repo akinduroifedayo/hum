@@ -48,6 +48,44 @@ const conflicts: panel.WeekConflicts = {
   work_orders: [FILTER, LEAK, PAIR].map(named),
   people: [{ id: "dana", name: "Dana Reyes" }],
 };
+/** All three kinds on `of`, with two overlaps, each listed out of order. */
+const mixed = (of: string): panel.WeekConflicts => ({
+  ...conflicts,
+  time: [
+    {
+      kind: "uncertain",
+      person_id: "dana",
+      work_order_ids: [of, FILTER],
+      unknown: [{ work_order_id: FILTER, start: true, estimate: false }],
+    },
+    overlap(of, FILTER),
+    { ...overlap(of, FILTER), from: "2026-12-16T17:00:00.000Z" },
+  ],
+  parts: [
+    {
+      part_id: "seal",
+      code: "MS-40",
+      name: "Mechanical seal",
+      stock_unit: "each",
+      short: 1,
+      available: 0,
+      claims: [of, FILTER].map((job, i) => ({
+        reservation_id: `hold-${job}`,
+        work_order_id: job,
+        part_id: "seal",
+        part_bin_id: "bin",
+        requested: 1,
+        picked: 0,
+        reserved: i,
+        shortage: 1 - i,
+      })),
+    },
+  ],
+});
+/** The conflict words a row speaks, in its order. */
+const spoken = (label: string) =>
+  label.match(/Possible overlap|Overlap|Part contested/g) ?? [];
+const EVERY = ["Overlap", "Part contested", "Possible overlap"];
 const THU = "Thu 17 Dec, 4 / 16 h";
 
 for (const platform of ["ios", "android"] as const) {
@@ -72,7 +110,8 @@ for (const platform of ["ios", "android"] as const) {
       const row = heard(at.drawn).find(
         (l) => l.includes("Fix the leak") && !l.includes("conflict"),
       );
-      assert.ok(row && !row.includes("Overlap"), row);
+      assert.ok(row);
+      assert.match(row, /not ready: .*Overlap/);
       await at.tap("Show 1 conflict, WO-1004");
       assert.match(heard(at.drawn).join("\n"), /Dana Reyes is planned on both/);
     });
@@ -85,22 +124,22 @@ for (const platform of ["ios", "android"] as const) {
         waits_for: { kind: "nobody" },
       } as never;
       const MARKS =
-        /^(Break-in|Approved|Waiting for approval|Not ready.*|Overlap|On time|Late here.*)$/;
+        /^(Break-in|Approved|Waiting for approval|Not ready.*|Overlap|Part contested|Possible overlap|.*on time|On time|Late here.*)$/;
       const rowOf = async (
         of: string,
         change: Partial<panel.WorkOrder>,
         over: Over = {},
+        name = placed.find((o) => o.id === of)?.title ?? "",
       ) => {
         const at = await week({
           conflicts,
           orders: placed.map((o) => (o.id === of ? { ...o, ...change } : o)),
           ...over,
         });
-        const title = placed.find((o) => o.id === of)?.title ?? "";
         const row = pressable(at.drawn).find((p) =>
-          String(p.props.label).includes(title),
+          String(p.props.label).includes(name),
         );
-        assert.ok(row, title);
+        assert.ok(row, name);
         return {
           marks: texts(at.drawn)
             .filter((p) => has(row, p))
@@ -130,6 +169,73 @@ for (const platform of ["ios", "android"] as const) {
         );
         assert.deepEqual(marks, ["Break-in"]);
         assert.match(label, /not ready: .*break-in/);
+      });
+      describe("and its label still says each kind of conflict once", () => {
+        const say = { conflicts: mixed(LEAK) };
+        for (const [name, change, over, mark, warned] of [
+          ["alone", { readiness: [] }, {}, "Overlap", /./],
+          [
+            "beside a quiet approval",
+            { readiness: [], approval: approved },
+            {},
+            "Overlap",
+            /Approved/,
+          ],
+          ["behind not ready", {}, {}, /^Not ready/, /not ready: Parts/],
+          [
+            "behind an approval, not ready too",
+            { approval: waits },
+            {},
+            "Waiting for approval",
+            /Waiting for approval.*not ready: Parts/,
+          ],
+          [
+            "behind a break-in, an approval and not ready",
+            { approval: waits },
+            { rows: lockedRows },
+            "Break-in",
+            /Waiting for approval.*not ready: Parts.*break-in/,
+          ],
+        ] as [
+          string,
+          Partial<panel.WorkOrder>,
+          Over,
+          string | RegExp,
+          RegExp,
+        ][])
+          it(name, async () => {
+            const { marks, label } = await rowOf(LEAK, change, {
+              ...say,
+              ...over,
+            });
+            assert.equal(marks.length, 1, marks.join());
+            assert.match(String(marks[0]), new RegExp(mark));
+            assert.match(label, warned);
+            assert.deepEqual(spoken(label), EVERY);
+          });
+      });
+      describe("and so does a PM group's", () => {
+        const missing = placed.find((o) => o.id === LEAK)?.readiness ?? [];
+        for (const [name, change, mark] of [
+          ["alone", {}, "Overlap"],
+          ["behind not ready", { readiness: missing }, /^Not ready/],
+          [
+            "behind an approval, not ready too",
+            { readiness: missing, approval: waits },
+            "Waiting for approval",
+          ],
+        ] as [string, Partial<panel.WorkOrder>, string | RegExp][])
+          it(name, async () => {
+            const { marks, label } = await rowOf(
+              PAIR,
+              change,
+              { conflicts: mixed(PAIR) },
+              "2 PMs on one asset",
+            );
+            assert.equal(marks.length, 1, marks.join());
+            assert.match(String(marks[0]), new RegExp(mark));
+            assert.deepEqual(spoken(label), EVERY);
+          });
       });
       it("still says Approved when nothing else applies", async () => {
         const { marks } = await rowOf(
