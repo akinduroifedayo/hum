@@ -1360,6 +1360,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   assert.deepEqual([...older.missingTables].sort(), [
     "import_proposal_decision",
     "import_proposal_set",
+    "work_order_part_fill",
   ]);
 
   await withActor(source.app, admin, async ({ client }) => {

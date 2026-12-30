@@ -45,7 +45,7 @@ import {
 
 /** The migrations that brought them. Include both sets of import migrations through their refresh receipts. */
 const SINCE =
-  /^0(177|182|186|191|197|210|213|214|225|226|227|228|231|238|239)_/;
+  /^0(177|182|186|191|197|210|213|214|225|226|227|228|231|238|239|256)_/;
 const ORDER = {
   work_type: "corrective",
   urgency: "normal",

@@ -291,8 +291,15 @@ export function withoutWebhooks(): () => void {
   };
 }
 
+/** An archive from before 0256 holds no receipt for a filled shortage. */
+export function before0256(m: About, files: Map<string, Uint8Array>) {
+  if (m.records[PART_FILL]) omitEmpty(m, files, PART_FILL);
+}
+const PART_FILL = "work_order_part_fill";
+
 /** An archive from before 0230 cannot contain what the AI proposed for an import. */
 export function before0230(m: About, files: Map<string, Uint8Array>) {
+  before0256(m, files);
   omitEmpty(m, files, "import_proposal_decision");
   omitEmpty(m, files, "import_proposal_set");
 }
@@ -306,6 +313,7 @@ export function before0217(m: About, files: Map<string, Uint8Array>) {
 
 /** An archive from before 0226 and 0227 holds no work order an import brought, and no mark that one was undone. */
 export function before0226(m: About, files: Map<string, Uint8Array>) {
+  before0256(m, files);
   for (const table of WORK_ORDER_IMPORTS) omitEmpty(m, files, table);
   const path = m.records.work_order?.path;
   assert.ok(path);
@@ -322,7 +330,7 @@ export function exportsBefore0226() {
   const copy = CSV_COPIES.find((c) => c.table === "work_order");
   assert.ok(copy?.joins);
   const { columns, joins } = copy;
-  const records = WORK_ORDER_IMPORTS.map((name) => {
+  const records = [...WORK_ORDER_IMPORTS, PART_FILL].map((name) => {
     const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
     assert.ok(entry);
     Reflect.deleteProperty(EXPORT_RECORDS, name);

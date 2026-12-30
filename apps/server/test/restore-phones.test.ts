@@ -94,6 +94,8 @@ const LATER_IMPORTS = [
   "0236_import_part_refresh.sql",
   "0238_import_equipment_refresh.sql",
   "0239_import_work_order_refresh.sql",
+  // Guards its table with a function 0227 makes.
+  "0256_part_shortage_fill.sql",
 ];
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";
@@ -708,6 +710,7 @@ for (const kind of [
         "import_batch_kept",
         ...LATER_TABLES,
         ...ORDER_TABLES,
+        "work_order_part_fill",
         ...WEBHOOK_TABLES,
       ]);
     if (kind === "undo")
@@ -715,6 +718,7 @@ for (const kind of [
         "restore_off",
         ...LATER_TABLES,
         ...ORDER_TABLES,
+        "work_order_part_fill",
         ...WEBHOOK_TABLES,
       ]);
     const client = await h.owner.connect();

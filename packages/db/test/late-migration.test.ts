@@ -158,6 +158,7 @@ const ORDERS = {
     ORDERS_BATCH,
     ORDERS_BACK,
     "0239_import_work_order_refresh.sql",
+    "0256_part_shortage_fill.sql",
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -181,6 +182,7 @@ const ORDERS = {
     "0236_import_part_refresh.sql",
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    "0256_part_shortage_fill.sql",
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -207,6 +209,7 @@ const ORDERS = {
     "0236_import_part_refresh.sql",
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    "0256_part_shortage_fill.sql",
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -240,6 +243,7 @@ const ORDERS = {
     "0236_import_part_refresh.sql",
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    "0256_part_shortage_fill.sql",
   ],
 };
 
@@ -265,6 +269,7 @@ describe("every order the restore's files can land in ends the same", () => {
         ORDERS_BACK,
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
+        "0256_part_shortage_fill.sql",
       ],
     },
     {
@@ -292,6 +297,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0236_import_part_refresh.sql",
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
+        "0256_part_shortage_fill.sql",
       ],
     },
   ];
