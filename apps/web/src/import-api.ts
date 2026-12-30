@@ -1,4 +1,6 @@
 import {
+  type ImportAskRead,
+  type ImportAskRequest,
   type ImportBatch,
   type ImportError,
   type ImportFileProblem,
@@ -15,6 +17,7 @@ import {
   type ImportUpload,
   importKinds,
   importSupplyProblems,
+  parseImportAsk,
   parseImportBatches,
   parseImportFile,
   parseImportFileSent,
@@ -188,6 +191,19 @@ export interface ImportApi {
     request: ImportProposalsRequest,
     signal: AbortSignal,
   ): Promise<api.Result<ImportProposalsRead, ProposalsCallError>>;
+  /** Asks about files not imported yet. Every call may ask the AI once, and none is sent again by itself. */
+  ask(
+    siteId: string,
+    request: ImportAskRequest,
+    signal: AbortSignal,
+  ): Promise<ImportResultOf<ImportAskRead>>;
+  /** Asks for a summary of an import that ran, as `ask` does. */
+  summary(
+    siteId: string,
+    id: string,
+    disclosure: string,
+    signal: AbortSignal,
+  ): Promise<ImportResultOf<ImportAskRead>>;
   run(
     siteId: string,
     request:
@@ -252,6 +268,18 @@ export function createImportApi(
         `${at(siteId)}/preview`,
         { method: "POST", body, ...(signal && { signal }) },
         parseImportPreview,
+      ),
+    ask: (siteId, body, signal) =>
+      call(
+        `${at(siteId)}/ask`,
+        { method: "POST", body, signal },
+        parseImportAsk,
+      ),
+    summary: (siteId, id, disclosure, signal) =>
+      call(
+        `${batch(siteId, id)}/summary`,
+        { method: "POST", body: { disclosure }, signal },
+        parseImportAsk,
       ),
     propose: (siteId, body, signal) =>
       askAi(

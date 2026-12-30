@@ -71,7 +71,11 @@ async function readBody(c: Context): Promise<{ body: unknown } | Response> {
   return refused ?? { body };
 }
 
-export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
+export function mountImportRoutes(
+  gate: RouteGate,
+  imports: ImportsService,
+  recheckSession: (c: Context) => Promise<Response | null>,
+) {
   gate.get("/api/sites/:siteId/import-matches", async (c, auth) => {
     c.header("Cache-Control", "no-store");
     return c.json(await imports.matches(auth.siteId));
@@ -148,6 +152,39 @@ export function mountImportRoutes(gate: RouteGate, imports: ImportsService) {
     return "error" in result
       ? c.json(result, STATUS[result.error])
       : c.json(result);
+  });
+
+  gate.post("/api/sites/:siteId/imports/ask", async (c, auth) => {
+    c.header("Cache-Control", "no-store");
+    const read = await readBody(c);
+    if (read instanceof Response) return read;
+    const result = await imports.ask(
+      auth.actor,
+      auth.siteId,
+      read.body,
+      c.req.raw.signal,
+      c.get("permit").identity.session_id,
+    );
+    const denied = await recheckSession(c);
+    if (denied) return denied;
+    return "error" in result ? importRefusal(c, result) : c.json(result);
+  });
+
+  gate.post("/api/sites/:siteId/imports/:id/summary", async (c, auth) => {
+    c.header("Cache-Control", "no-store");
+    const read = await readBody(c);
+    if (read instanceof Response) return read;
+    const result = await imports.summarise(
+      auth.actor,
+      auth.siteId,
+      c.req.param("id") ?? "",
+      read.body,
+      c.req.raw.signal,
+      c.get("permit").identity.session_id,
+    );
+    const denied = await recheckSession(c);
+    if (denied) return denied;
+    return "error" in result ? importRefusal(c, result) : c.json(result);
   });
 
   gate.post("/api/sites/:siteId/imports", async (c, auth) => {

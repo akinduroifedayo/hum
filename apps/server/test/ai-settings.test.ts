@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import {
+  type AiFeature,
   aiFeatures,
   parseAiSettingsError,
   parseAiSettingsView,
@@ -24,6 +25,7 @@ import {
 } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
 import { createAuditService } from "../src/audit.ts";
+import { disclosureAt, NO_DISCLOSURE } from "./import-ai-harness.ts";
 import {
   type SyncHarness,
   services,
@@ -626,6 +628,78 @@ describe("AI settings (#164, AI rules 8 and 11)", () => {
       feature: "triage_suggestions",
       data: { request_text: "Pump 4 is loud", place: "Pump 4 · Line 2" },
     });
+  });
+
+  it("sends a request that rests on a further feature only when both are on and its person may use both (#1498)", async () => {
+    const cloud = parseAiConfig(
+      {
+        install: "cloud",
+        managed: profile(
+          "managed",
+          "Managed sample",
+          "https://managed.example.test",
+        ),
+      },
+      { HUM_AI_MANAGED_KEY: "managed-sample-key" },
+    );
+    const planner = await h.person("Pia Planner");
+    const { id: site } = await h.createSite(
+      "Both Plant",
+      [planner],
+      ["Planner"],
+    );
+    const bodies: string[] = [];
+    const ai = createAiGateway({
+      pool: h.appPool,
+      config: cloud,
+      fetch: async (_, init) => {
+        bodies.push(String(init?.body));
+        return Response.json({});
+      },
+    });
+    const switchTo = (feature: AiFeature, on: boolean) =>
+      createAiService({ pool: h.appPool, config: cloud }).setFeature(
+        h.admin,
+        site,
+        feature,
+        on,
+      );
+    const question = { question: "Why?" };
+    const both = async (person?: string, disclosure?: string) =>
+      ai.send(
+        site,
+        "ask_hum",
+        question,
+        undefined,
+        person,
+        disclosure ?? (await disclosureAt(h.appPool, cloud, h.admin, site)),
+        ["import_matching"],
+      );
+    const off = { sent: false, reason: "feature_off" };
+    assert.deepEqual(await both(h.admin), off, "never stored");
+    await switchTo("import_matching", true);
+    await switchTo("ask_hum", false);
+    assert.deepEqual(await both(h.admin), off, "only the further one on");
+    await switchTo("ask_hum", true);
+    for (const person of [undefined, planner, randomUUID()])
+      assert.deepEqual(await both(person), {
+        sent: false,
+        reason: "not_allowed",
+      });
+    assert.deepEqual(await both(h.admin, NO_DISCLOSURE), {
+      sent: false,
+      reason: "changed",
+    });
+    assert.deepEqual(bodies, []);
+    assert.equal((await both(h.admin)).sent, true);
+    await switchTo("import_matching", false);
+    assert.deepEqual(await both(h.admin), off, "switched off");
+    assert.equal(bodies.length, 1);
+
+    // Ask Hum anywhere else needs neither the other switch nor a person.
+    assert.equal((await ai.send(site, "ask_hum", question)).sent, true);
+    const sent = JSON.stringify({ feature: "ask_hum", data: question });
+    assert.deepEqual(bodies, [sent, sent]);
   });
 
   it("turning the site Off keeps its destination and switches, and On again reuses them", async () => {

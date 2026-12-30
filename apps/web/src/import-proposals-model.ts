@@ -65,6 +65,12 @@ export function disclosureOf(view: AiSettingsView): Disclosure | null {
   };
 }
 
+/** Whether Ask Hum answers about an import here. It follows import matching's disclosure too. */
+export const asksAboutImports = (view: AiSettingsView): boolean =>
+  disclosureOf(view) !== null &&
+  !!aiFeatureRows(view).find((r) => r.feature === "ask_hum")?.on &&
+  aiFeatureSends(view, "ask_hum").length > 0;
+
 /** Why nothing is sent although matching is on: its provider can't be used now. */
 export function matchingDown(view: AiSettingsView): string | null {
   const row = aiFeatureRows(view).find((r) => r.feature === "import_matching");

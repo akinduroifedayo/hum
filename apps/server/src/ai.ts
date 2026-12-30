@@ -606,6 +606,13 @@ export interface AiGateway {
     /** The settings' disclosure they were shown. Needed wherever `person` is. */
     disclosure?: string,
     /**
+     * Further features this request rests on. Each must be on, and allowed and
+     * disclosed to `person`, as `feature` is.
+     */
+    also?: readonly AiFeature[],
+    /** Recheck the requesting session after waiting for settings and roles. */
+    sessionId?: string,
+    /**
      * Asked last, while the site's AI settings can't change: false sends
      * nothing, because what `input` was made from has changed.
      */
@@ -645,7 +652,18 @@ export function createAiGateway({
       );
     },
 
-    async send(siteId, feature, input, signal, person, disclosure, still) {
+    async send(
+      siteId,
+      feature,
+      input,
+      signal,
+      person,
+      disclosure,
+      also = [],
+      sessionId,
+      still,
+    ) {
+      const features = [feature, ...also];
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
       const answered = await withActor<
         | { response: Response; receipt: AiReceipt }
@@ -660,7 +678,8 @@ export function createAiGateway({
         const row = await readRow(client, siteId);
         const policy = policyFor(config, siteId, row);
         if (policy.kind === "off") return { sent: false, reason: "site_off" };
-        if (!featuresOf(row)[feature])
+        const on = featuresOf(row);
+        if (!features.every((each) => on[each]))
           return { sent: false, reason: "feature_off" };
         if (policy.kind === "unavailable")
           return { sent: false, reason: "unavailable" };
@@ -672,16 +691,28 @@ export function createAiGateway({
             field: payload.field,
           };
         const sent = JSON.stringify({ feature, data: payload.data });
-        const needs = SENDER_NEEDS[feature];
-        if (needs) {
+        const guarded = features.flatMap((each) => {
+          const action = SENDER_NEEDS[each];
+          return action ? [{ each, action }] : [];
+        });
+        if (guarded.length > 0) {
           if (!person) return { sent: false, reason: "not_allowed" };
           await client.query("SAVEPOINT sender");
           await holdRoles(client, person);
-          if (!(await mayStill(client, person, siteId, needs)))
-            return { sent: false, reason: "not_allowed" };
+          for (const { action } of guarded)
+            if (!(await mayStill(client, person, siteId, action)))
+              return { sent: false, reason: "not_allowed" };
           // Of the same row and policy the request below uses.
-          if (disclosure !== disclosureId(config, siteId, row, feature))
-            return { sent: false, reason: "changed" };
+          for (const { each } of guarded)
+            if (disclosure !== disclosureId(config, siteId, row, each))
+              return { sent: false, reason: "changed" };
+        }
+        if (sessionId) {
+          const active = await client.query(
+            "SELECT 1 FROM auth_session WHERE id = $1 AND person_id = $2 AND deleted_at IS NULL",
+            [sessionId, person],
+          );
+          if (!active.rowCount) return { sent: false, reason: "not_allowed" };
         }
         if (still && !(await still(client)))
           return { sent: false, reason: "changed" };
@@ -702,7 +733,7 @@ export function createAiGateway({
           // Their roles are held until the request has started, never for its answer.
           const [response] = await Promise.all([
             started,
-            needs && client.query("ROLLBACK TO SAVEPOINT sender"),
+            guarded.length > 0 && client.query("ROLLBACK TO SAVEPOINT sender"),
           ]);
           return {
             response,

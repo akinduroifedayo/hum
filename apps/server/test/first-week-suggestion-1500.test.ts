@@ -56,6 +56,8 @@ describe("the first week's AI suggestion (#1500)", () => {
           _,
           _person,
           _disclosure,
+          _also,
+          _session,
           still,
         ) => {
           assert.equal(feature, "first_week_suggestions");

@@ -269,6 +269,8 @@ export function createFirstWeekSuggestions({
       AbortSignal.timeout(timeoutMs),
       undefined,
       undefined,
+      undefined,
+      undefined,
       async (client) => isDeepStrictEqual(await find(client, caller), asked),
     );
     // Never sent, so the AI failed at nothing.

@@ -157,7 +157,7 @@ import type { PinReport } from "../home/home-model.ts";
 import { siteVisitKey } from "../home/site-visit.ts";
 import { createHomeVisits, useStore } from "../home/useHome.ts";
 import { webHomeDestinations } from "../home-shortcuts.ts";
-import { ImportPage } from "../import/ImportPage.tsx";
+import { type ImportAskSlot, ImportPage } from "../import/ImportPage.tsx";
 import { ImportTrayContext } from "../import/ImportTray.tsx";
 import { createImportApi } from "../import-api.ts";
 import { QrCard } from "../labels/QrCard.tsx";
@@ -3082,6 +3082,7 @@ export function Shell({
       : null;
   const mayDraft =
     workOrders !== undefined && mayHere(session, "planWorkOrders");
+  const [importAsk, setImportAsk] = useState<ImportAskSlot | null>(null);
   const ask = useAskHum({
     session,
     personId: assetTypes.identity.personId,
@@ -3504,7 +3505,7 @@ export function Shell({
           trigger: commandRef.current,
         })
       }
-      ask={<AskHumTrigger ask={ask} />}
+      ask={<AskHumTrigger ask={ask} instead={importAsk} />}
     />
   );
 
@@ -4575,6 +4576,8 @@ export function Shell({
               narrow={nav === "bar"}
               notify={notify}
               nav={settingsLinks}
+              askSheet={sheet}
+              onAsk={setImportAsk}
               onDirty={dirtyFor.import}
               onImported={() => {
                 assets.reload();
@@ -5132,30 +5135,34 @@ export function Shell({
               onOpenSettings={openNotificationSettings}
             />
           ) : null}
-          <AskHumPanel
-            ask={ask}
-            siteName={site.name}
-            timeZone={site.time_zone}
-            sheet={sheet}
-            mayDraft={mayDraft}
-            nextStep={
-              firstWeekState.list?.site_id === site.id
-                ? firstWeekProgress(firstWeekState.list.steps).next
-                : null
-            }
-            onOpenSource={(id, kind) => askRunsRef.current.openSource(id, kind)}
-            onOpenOrder={(id) => askRunsRef.current.openOrder(id)}
-            onReviewDraft={
-              mayDraft
-                ? (draft, saved) =>
-                    askRunsRef.current.reviewDraft({
-                      talk: ask.talk,
-                      draft,
-                      saved,
-                    })
-                : undefined
-            }
-          />
+          {importAsk ? null : (
+            <AskHumPanel
+              ask={ask}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              sheet={sheet}
+              mayDraft={mayDraft}
+              nextStep={
+                firstWeekState.list?.site_id === site.id
+                  ? firstWeekProgress(firstWeekState.list.steps).next
+                  : null
+              }
+              onOpenSource={(id, kind) =>
+                askRunsRef.current.openSource(id, kind)
+              }
+              onOpenOrder={(id) => askRunsRef.current.openOrder(id)}
+              onReviewDraft={
+                mayDraft
+                  ? (draft, saved) =>
+                      askRunsRef.current.reviewDraft({
+                        talk: ask.talk,
+                        draft,
+                        saved,
+                      })
+                  : undefined
+              }
+            />
+          )}
           {openDocument && documents ? (
             <DocumentDialog
               api={documents.api}
