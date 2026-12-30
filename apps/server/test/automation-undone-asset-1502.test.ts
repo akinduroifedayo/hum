@@ -136,7 +136,7 @@ const changed = async (asset: string) => {
   );
   return latest(asset, "asset_changed");
 };
-/** A PM on the asset, removed again so it doesn't stop the undo, and its event. */
+/** The event of a PM made on the asset, then moved to the fan so it doesn't stop the undo. */
 const passingPm = async (at: Plant, asset_id: string) => {
   const id = await make("pm", {
     site_id: at.site,
@@ -147,7 +147,7 @@ const passingPm = async (at: Plant, asset_id: string) => {
     lead_days: 4,
     start_on: siteToday(new Date(), "America/Chicago"),
   });
-  await as(h.admin, (tx) => removeRecord(tx, "pm", id));
+  await as(h.admin, (tx) => updateRecord(tx, "pm", id, { asset_id: at.fan }));
   return latest(id, "pm_created");
 };
 /** Takes the oven's meter off, then undoes the import; Hum hides or removes the oven. */
