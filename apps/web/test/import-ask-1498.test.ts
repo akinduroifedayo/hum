@@ -29,6 +29,7 @@ import {
 import { asksAboutImports, readAs } from "../src/import-proposals-model.ts";
 import { type Drawn, elements, mount, unmountAll } from "./drive-component.ts";
 
+const { askRoom } = await import("../src/ask/ask-room.ts");
 const { AnswerLines, ImportAskPanel, saidFor } = await import(
   "../src/import/ImportAskPanel.tsx"
 );
@@ -173,6 +174,89 @@ describe("where Ask Hum is offered (#1498)", () => {
     assert.match(
       read("import/OpenImport.tsx"),
       /className="import-narrow-foot">\s*<div ref=\{onReview\?\.pillHost\}[^>]*\/>[\s\S]*?\{actions\}/,
+    );
+  });
+
+  it("keeps both import bottom bars clear of an Ask Hum bar that floats", () => {
+    const room = new Map<string, string>();
+    const shell = {
+      style: {
+        setProperty: (name: string, value: string) => room.set(name, value),
+        removeProperty: (name: string) => room.delete(name),
+      },
+    };
+    const pill = { offsetWidth: 181, offsetHeight: 42, closest: () => shell };
+    const before = globalThis.ResizeObserver;
+    let grown = () => {};
+    globalThis.ResizeObserver = class {
+      constructor(measure: () => void) {
+        grown = measure;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const letGo = askRoom(pill as unknown as HTMLElement);
+      assert.equal(room.get("--ask-pill-width"), "181px");
+      Object.assign(pill, { offsetWidth: 360, offsetHeight: 60 });
+      grown();
+      assert.deepEqual(Object.fromEntries(room), {
+        "--ask-pill-width": "360px",
+        "--ask-pill-height": "60px",
+      });
+      letGo?.();
+      assert.equal(room.size, 0);
+    } finally {
+      globalThis.ResizeObserver = before;
+    }
+
+    const read = (file: string) =>
+      readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+    // The shell's own bar stays up on the report, where the import's has gone.
+    assert.equal(
+      read("ask/AskHum.tsx").match(
+        /<div ref=\{askRoom\} className="ask-pill">/g,
+      )?.length,
+      2,
+    );
+    // A docked bar is in the flow, so it must not be reserved for twice.
+    const refOf = (sheet: boolean) =>
+      elements(
+        mount(ImportAskPanel as Drawn["type"], {
+          ask: { view: "minimized", turns: [] },
+          sheet,
+          pillHost: null,
+        }).tree(),
+      ).find((e) => e.props.className === "ask-pill")?.props.ref;
+    assert.equal(refOf(false), askRoom);
+    assert.equal(refOf(true), null);
+
+    const css = read("import.css").replace(/\s+/g, " ");
+    const floats = ".shell:has(.ask-frame:not(.is-docked) > .ask-pill)";
+    const rule = (bar: string) =>
+      css.split(`${floats} ${bar} {`)[1]?.split("}")[0] ?? "";
+    assert.match(
+      rule(".import-foot"),
+      /--import-ask-room: calc\(var\(--ask-pill-width[\s\S]*padding-inline-end: var\(--import-ask-room\)/,
+    );
+    // With more in it than fits beside the bar, it takes another row. Running on
+    // under the bar instead would leave a button there until it is scrolled.
+    assert.match(rule(".import-foot"), /flex-wrap: wrap;/);
+    assert.match(rule(".import-foot"), /[^-]height: auto;/);
+    assert.match(rule(".import-foot > *"), /flex-shrink: 1;/);
+    assert.match(rule(".import-foot > .import-filters"), /flex-wrap: wrap;/);
+    // The rows it adds lift the toast that says an import is done, too.
+    assert.match(
+      read("import/ImportSheet.tsx"),
+      /<footer ref=\{liftToast\} className="import-foot">/,
+    );
+    assert.match(
+      css.split(".shell:has(.import-foot) .shell-toast-region {")[1] ?? "",
+      /^ bottom: calc\([^;]*var\(--toast-action-bar-height, 48px\)/,
+    );
+    assert.match(
+      rule(".import-narrow-foot"),
+      /padding-block-end: calc\(var\(--ask-pill-height/,
     );
   });
 
