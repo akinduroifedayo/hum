@@ -34,7 +34,9 @@ import {
   type MachineFeedsDesk,
 } from "../machine-feeds-desk.ts";
 import {
+  type ChangeFailure,
   factsText,
+  failureNote,
   failureText,
   feedAddress,
   keysText,
@@ -61,6 +63,7 @@ import { statesCopy } from "../states-copy.ts";
 import { EventsPanel } from "./EventsPanel.tsx";
 import { type Machine, SignalSheet } from "./SignalSheet.tsx";
 import { TestDialog } from "./TestDialog.tsx";
+import { keepToastClear } from "./toast-clear.ts";
 import { useWhileOpen } from "./useWhileOpen.ts";
 
 /** What is open over the page. A feed or a signal is held by id, so it always shows as last read. */
@@ -123,6 +126,7 @@ export function MachineFeedsPage({
     desk.start();
     return desk.stop;
   }, [desk]);
+  useEffect(keepToastClear, []);
   useEffect(() => {
     if (online && desk.get().load === "failed") void desk.load();
   }, [online, desk]);
@@ -149,7 +153,7 @@ export function MachineFeedsPage({
     const lost = feeds.find(({ id }) => id === openId);
     if (!lost) return;
     setOver(null);
-    notify(t("web.machineFeeds.said.gone", { name: lost.name }));
+    notify(t("web.machineFeeds.said.wasRemoved", { name: lost.name }));
     show(null);
   };
   const saved = (message: string, to?: string) => {
@@ -950,12 +954,12 @@ function Ask({
   busy: boolean;
   online: boolean;
   /** `shown`: the question itself now says what happened. */
-  send: () => Promise<MachineFailure | "shown" | null>;
+  send: () => Promise<ChangeFailure | "shown" | null>;
   onDone: () => void;
   onClose: () => void;
 }) {
   const id = useId();
-  const [note, setNote] = useState<string | null>(null);
+  const [failed, setFailed] = useState<ChangeFailure | null>(null);
   const noticed = useRef<HTMLDivElement>(null);
   const closer = useRef<HTMLButtonElement>(null);
   // A press meant for the old question must not answer the new one.
@@ -963,11 +967,11 @@ function Ask({
     if (turns > 0) (closer.current ?? noticed.current)?.focus();
   }, [turns]);
   async function confirm() {
-    setNote(null);
+    setFailed(null);
     const failure = await send();
     // Leaving meanwhile drops the page's feeds, and the answer with them.
     if (desk.get().load === "loading" || failure === "shown") return;
-    if (failure) setNote(failureText(failure));
+    if (failure) setFailed(failure);
     else onDone();
   }
   return (
@@ -1003,7 +1007,11 @@ function Ask({
         )
       }
       bodyDescribes
-      note={note ?? (online ? null : t("web.machineFeeds.offline"))}
+      note={failureNote(
+        failed,
+        { online, offline: !navigator.onLine },
+        destructive ? "removal" : "change",
+      )}
       actions={
         go === null ? (
           <button
@@ -1069,6 +1077,7 @@ function FeedDialog({
     {},
   );
   const [note, setNote] = useState<string | null>(null);
+  const [failed, setFailed] = useState<MachineFailure | null>(null);
   const dirty = name !== (feed?.name ?? "") || sender !== "";
   useEffect(() => {
     onDirty(dirty);
@@ -1080,7 +1089,7 @@ function FeedDialog({
     const answer = await loadSenders();
     if (answer.ok) setSenders(answer.value);
     else {
-      setNote(failureText(answer.error));
+      setNote(t("web.machineFeeds.failure.senders"));
       desk.heard(answer.error);
     }
   }, [loadSenders, desk]);
@@ -1098,6 +1107,7 @@ function FeedDialog({
     setProblems(wrong);
     if (Object.keys(wrong).length > 0) return;
     setNote(null);
+    setFailed(null);
     const failure = await desk.change((api) =>
       feed
         ? api.rename(feed.id, { version: feed.version, name: name.trim() })
@@ -1112,7 +1122,7 @@ function FeedDialog({
       setProblems({ name: text });
     else if (failure.error === "sender_unavailable")
       setProblems({ sender: text });
-    else setNote(text);
+    else setFailed(failure);
   }
   const none = adding && senders?.length === 0;
   return (
@@ -1127,7 +1137,7 @@ function FeedDialog({
       busy={busy}
       onClose={onClose}
       onSubmit={() => void save()}
-      note={note ?? (online ? null : t("web.machineFeeds.offline"))}
+      note={note ?? failureNote(failed, { online, offline: !navigator.onLine })}
       body={
         <div className="webhook-form">
           <Row label={t("web.machineFeeds.field.name")} error={problems.name}>

@@ -330,6 +330,19 @@ export const nothingToTurn = (to: "on" | "off", feed: MachineFeedView) =>
     : feed.signals.length === 0 ||
       (feed.state === "on" && waitingSignals(feed).length === 0);
 
+/** Nothing the Admin can see has changed since: not the feed, a signal's setup, or what is turned on. */
+export const sameFeed = (seen: MachineFeedView, now: MachineFeedView) =>
+  seen.version === now.version &&
+  seen.signals.length === now.signals.length &&
+  seen.signals.every((signal) =>
+    now.signals.some(
+      ({ id, mapping, approved }) =>
+        id === signal.id &&
+        mapping === signal.mapping &&
+        approved === signal.approved,
+    ),
+  );
+
 /**
  * What the open dialog is about: `opened`, the feed as it was then; `changed`,
  * the feed as it is now, after Hum found it had changed; or `unread`, changed
@@ -593,11 +606,30 @@ export function typedEvent(typed: string): { event: unknown } | null {
   }
 }
 
-/** Why a change didn't save, in words, and the field it is about. */
-export function failureText(failure: MachineFailure): string {
+/** `not_yet`: no answer came, and the read after it shows the change isn't there so far. */
+export type ChangeFailure = MachineFailure | { error: "not_yet" };
+
+/** Hum may have made the change all the same: no answer came, or one that can't tell. */
+export const maybeSaved = (failure: MachineFailure) =>
+  failure.error === "no_connection" ||
+  (failure.error === "server_error" &&
+    (failure.status < 400 || failure.status === 408 || failure.status >= 500));
+
+/** Why a change didn't save, in words. */
+export function failureText(
+  failure: ChangeFailure,
+  what: "change" | "removal" = "change",
+): string {
+  const removal = what === "removal";
+  if (failure.error === "not_yet")
+    return removal
+      ? t("web.machineFeeds.failure.notRemovedYet")
+      : t("web.machineFeeds.failure.notYet");
+  if (maybeSaved(failure))
+    return removal
+      ? t("web.machineFeeds.failure.unsureRemoved")
+      : t("web.machineFeeds.failure.unsure");
   switch (failure.error) {
-    case "no_connection":
-      return t("web.machineFeeds.failure.no_connection");
     case "name_taken":
       return t("web.machineFeeds.failure.name_taken");
     case "changed":
@@ -613,6 +645,19 @@ export function failureText(failure: MachineFailure): string {
     default:
       return t("web.machineFeeds.failure.server");
   }
+}
+/** A dialog's own note. `offline` is what the browser says; `online` is false when only Hum is out of reach too. */
+export function failureNote(
+  failure: ChangeFailure | null,
+  { online, offline }: { online: boolean; offline: boolean },
+  what: "change" | "removal" = "change",
+): string | null {
+  if (failure === null) return online ? null : t("web.machineFeeds.offline");
+  if (offline && failure.error !== "not_yet" && maybeSaved(failure))
+    return what === "removal"
+      ? t("web.machineFeeds.failure.unsureRemovedOffline")
+      : t("web.machineFeeds.failure.unsureOffline");
+  return failureText(failure, what);
 }
 /** A refused signal goes on its field; anything else is the form's own note. */
 export function signalFailure(failure: MachineFailure): {

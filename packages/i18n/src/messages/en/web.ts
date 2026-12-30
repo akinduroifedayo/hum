@@ -12851,7 +12851,22 @@ export const web = {
   "web.machineFeeds.problem.asset":
     "This machine is retired or no longer here. Choose another.",
   "web.machineFeeds.problem.unknown": "Choose one from the list.",
-  "web.machineFeeds.failure.no_connection": "Not saved. You’re offline.",
+  "web.machineFeeds.failure.unsure":
+    "Hum couldn’t confirm whether this was saved. Try again. Nothing is saved twice.",
+  "web.machineFeeds.failure.unsureOffline":
+    "You’re offline. Hum couldn’t confirm whether this was saved. Try again when you’re connected. Nothing is saved twice.",
+  "web.machineFeeds.failure.notYet":
+    "Hum couldn’t confirm this. It wasn’t saved when Hum checked right after, but it may still be. You can try again.",
+  "web.machineFeeds.failure.unsureRemoved":
+    "Hum couldn’t confirm whether this was removed. Try again.",
+  "web.machineFeeds.failure.unsureRemovedOffline":
+    "You’re offline. Hum couldn’t confirm whether this was removed. Try again when you’re connected.",
+  "web.machineFeeds.failure.notRemovedYet":
+    "Hum couldn’t confirm this. It wasn’t removed when Hum checked right after, but it may still be. You can try again.",
+  "web.machineFeeds.failure.unsureTest":
+    "Hum couldn’t confirm this test. If it arrived, it shows below.",
+  "web.machineFeeds.failure.senders":
+    "Hum couldn’t load the integrations. Close this, then open it again.",
   "web.machineFeeds.failure.server": "Hum couldn’t do that. Try again.",
   "web.machineFeeds.failure.name_taken":
     "Another feed at this site has this name.",
@@ -12969,7 +12984,7 @@ export const web = {
   "web.machineFeeds.said.on": "{name} is on.",
   "web.machineFeeds.said.off": "{name} is off.",
   "web.machineFeeds.said.removed": "{name} removed.",
-  "web.machineFeeds.said.gone": "Someone removed {name}.",
+  "web.machineFeeds.said.wasRemoved": "{name} was removed.",
   "web.machineFeeds.said.tested": "{result}. {reason}",
   "web.machineFeeds.audit.state": "State",
   "web.machineFeeds.audit.words": "Values",

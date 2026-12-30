@@ -8,6 +8,7 @@ import {
   exampleEvent,
   failureText,
   feedAddress,
+  maybeSaved,
   reasonText,
   sentText,
   testReadAs,
@@ -73,7 +74,12 @@ export function TestDialog({
     if (!answer.ok) {
       if (answer.error.error === "bad_request")
         setProblem(t("web.machineFeeds.failure.test_invalid"));
-      else setNote(failureText(answer.error));
+      else
+        setNote(
+          maybeSaved(answer.error)
+            ? t("web.machineFeeds.failure.unsureTest")
+            : failureText(answer.error),
+        );
       return onFailure(answer.error);
     }
     setTests(answer.value);

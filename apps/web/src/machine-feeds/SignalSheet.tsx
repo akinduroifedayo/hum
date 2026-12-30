@@ -160,7 +160,7 @@ export function SignalSheet({
       footer={
         <div className="webhook-foot">
           {note ? <SheetNote tone="redline" icon="alert" body={note} /> : null}
-          {online ? null : (
+          {online || (note && navigator.onLine) ? null : (
             <SheetNote
               tone="neutral"
               icon="wifi-off"

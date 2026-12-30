@@ -232,6 +232,19 @@ small.mf-meaning,
   display: grid;
   gap: var(--space-sm);
 }
+/* A toast stays off a dialog's buttons and its Close (toast-clear.ts). A longer
+   message scrolls inside it. */
+.shell dialog[data-toast-clear] > .shell-toast-region {
+  bottom: var(--toast-low);
+  max-height: var(--toast-most);
+}
+.shell dialog[data-toast-clear] > .shell-toast-region > .shell-toast {
+  overflow-y: auto;
+}
+.shell dialog[data-toast-clear] .shell-toast-dismiss {
+  position: sticky;
+  top: 0;
+}
 .mf-ask .at-dialog-body {
   display: grid;
   gap: var(--space-sm);

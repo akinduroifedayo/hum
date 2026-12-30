@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { t } from "@hum/i18n/web";
 import type {
   MachineEventView,
   MachineFeedView,
   MachineSignalView,
 } from "@hum/session";
 import type { Result } from "../src/api-call.ts";
+import { toastPlace } from "../src/machine-feeds/toast-clear.ts";
 import {
   createMachineFeedsApi,
   type MachineFailure,
@@ -17,6 +19,7 @@ import {
   draftOf,
   eventTitle,
   exampleEvent,
+  failureNote,
   keysText,
   mappingLine,
   meaningPatch,
@@ -378,6 +381,90 @@ describe("the dialog that turns a feed on or off", () => {
   });
 });
 
+describe("a change whose answer was lost", () => {
+  const here = { online: true, offline: false };
+  const lost: MachineFailure[] = [
+    { error: "no_connection" },
+    { error: "server_error", status: 500 },
+    { error: "server_error", status: 200 },
+  ];
+
+  it("doesn't say it was or wasn't saved, or that the person is offline", () => {
+    for (const failure of lost)
+      for (const what of ["change", "removal"] as const) {
+        const note = failureNote(failure, here, what) ?? "";
+        assert.match(note, /couldn’t confirm whether this was (saved|removed)/);
+        assert.doesNotMatch(note, /Not saved|offline/i);
+        // Hum out of reach is not the browser offline.
+        assert.equal(
+          failureNote(failure, { ...here, online: false }, what),
+          note,
+        );
+        assert.match(
+          failureNote(failure, { online: false, offline: true }, what) ?? "",
+          /^You’re offline\. Hum couldn’t confirm whether/,
+        );
+      }
+    assert.equal(
+      signalFailure({ error: "no_connection" }).note,
+      failureNote({ error: "no_connection" }, here),
+    );
+  });
+
+  it("says it may still arrive when it isn't there yet", () => {
+    assert.match(
+      failureNote({ error: "not_yet" }, here) ?? "",
+      /wasn’t saved when Hum checked right after, but it may still be/,
+    );
+    assert.match(
+      failureNote({ error: "not_yet" }, here, "removal") ?? "",
+      /wasn’t removed when Hum checked right after, but it may still be/,
+    );
+  });
+
+  it("still says so when Hum refused it", () => {
+    assert.equal(
+      failureNote({ error: "server_error", status: 400 }, here),
+      "Hum couldn’t do that. Try again.",
+    );
+    assert.equal(
+      failureNote(null, { online: false, offline: true }),
+      "You’re offline",
+    );
+  });
+
+  it("names no one when a feed is gone", () => {
+    assert.equal(
+      t("web.machineFeeds.said.wasRemoved", { name: "Line 3 gateway" }),
+      "Line 3 gateway was removed.",
+    );
+  });
+});
+
+describe("a toast over a dialog on this page", () => {
+  it("goes above a dialog with room over it", () => {
+    assert.deepEqual(
+      toastPlace({ window: 844, top: 565, head: 663, foot: 723, toast: 60 }),
+      { low: 844 - 565 + 8, most: 549 },
+    );
+  });
+
+  it("else lies between its head and its buttons, and never covers either", () => {
+    for (const toast of [44, 120, 400]) {
+      const { low, most } = toastPlace({
+        window: 568,
+        top: 32,
+        head: 203,
+        foot: 427,
+        toast,
+      });
+      const bottom = 568 - low;
+      assert.ok(bottom <= 427);
+      assert.ok(bottom - Math.min(toast, most) >= 203);
+    }
+  });
+});
+
 describe("the machine feeds desk", () => {
   type Answer<T> = Result<T, MachineFailure>;
   function open(
@@ -450,10 +537,17 @@ describe("the machine feeds desk", () => {
 
   /** A desk with one feed as Hum has it, which another Admin can change, and what was sent. */
   async function shared(first: MachineFeedView) {
-    const hum = { feeds: [first], lists: true, answers: [] as unknown[] };
+    const hum = {
+      feeds: [first],
+      lists: true,
+      answers: [] as unknown[],
+      /** What the next send leaves Hum with, whatever it answers. */
+      saves: null as MachineFeedView[] | null,
+    };
     const sent: unknown[] = [];
     const answer = async (...args: unknown[]) => {
       sent.push(args);
+      hum.feeds = hum.saves ?? hum.feeds;
       const error = hum.answers.shift() as MachineFailure | undefined;
       return error ? { ok: false as const, error } : ok(first);
     };
@@ -462,7 +556,14 @@ describe("the machine feeds desk", () => {
         hum.lists
           ? ok(hum.feeds)
           : { ok: false, error: { error: "no_connection" } },
-      { turnOn: answer, turnOff: answer },
+      {
+        turnOn: answer,
+        turnOff: answer,
+        remove: async () => {
+          const { ok, ...rest } = await answer();
+          return ok ? { ok, value: null } : { ok, ...rest };
+        },
+      } as Partial<MachineFeedsApi>,
     );
     opened.desk.start();
     await settle();
@@ -555,7 +656,90 @@ describe("the machine feeds desk", () => {
     }
   });
 
-  it("says which feeds someone else removed, and not the ones removed here", async () => {
+  it("settles a turn whose answer was lost by what the feed shows after it", async () => {
+    const on = { ...feed, state: "on" as const, version: 5 };
+    const waiting = { ...on, signals: fahrenheit.signals };
+    const cases: ["on" | "off", MachineFeedView, MachineFeedView][] = [
+      ["on", off, on],
+      ["off", on, { ...off, version: 6 }],
+      [
+        "on",
+        waiting,
+        {
+          ...on,
+          signals: [{ ...temperature, unit: "°F", mapping: 2 }, running],
+        },
+      ],
+    ];
+    const lost: MachineFailure[] = [
+      { error: "no_connection" },
+      { error: "server_error", status: 502 },
+      { error: "server_error", status: 200 },
+    ];
+    for (const failure of lost)
+      for (const [to, seen, saved] of cases) {
+        // Hum saved it, and only the answer was lost.
+        const after = await shared(seen);
+        after.hum.answers = [failure];
+        after.hum.saves = [saved];
+        assert.deepEqual(await after.desk.turn(to, seen), {
+          failure: null,
+          read: saved,
+          look: "changed",
+        });
+        // It never reached Hum. Sending it again asks for the same look.
+        const before = await shared(seen);
+        before.hum.answers = [failure];
+        const { failure: said, read, look } = await before.desk.turn(to, seen);
+        assert.deepEqual(
+          [said?.error, read, look],
+          ["not_yet", seen, "opened"],
+        );
+        await before.desk.turn(to, seen);
+        assert.deepEqual(before.sent[0], before.sent[1]);
+        // Neither the answer nor the read after it came.
+        const blind = await shared(seen);
+        blind.hum.answers = [failure];
+        blind.hum.lists = false;
+        assert.deepEqual(await blind.desk.turn(to, seen), {
+          failure,
+          read: seen,
+          look: "opened",
+        });
+      }
+  });
+
+  it("never sends a setup the Admin wasn't shown after a lost answer", async () => {
+    const { desk, hum, sent } = await shared(off);
+    hum.answers = [{ error: "no_connection" }];
+    hum.saves = [{ ...fahrenheit, state: "on", version: 5 }];
+    const lost = await desk.turn("on", off);
+    assert.deepEqual(
+      [lost.failure?.error, lost.read, lost.look],
+      ["no_connection", off, "opened"],
+    );
+    hum.answers = [changed];
+    await desk.turn("on", lost.read);
+    assert.deepEqual(sent[1], ["f1", seenFeed(off)]);
+  });
+
+  it("settles a removal whose answer was lost the same way", async () => {
+    const lost: MachineFailure = { error: "no_connection" };
+    for (const [saves, lists, said, went] of [
+      [[], true, "no_connection", ["Line 3 gateway"]],
+      [null, true, "not_yet", []],
+      [null, false, "no_connection", []],
+    ] as const) {
+      const { desk, gone, hum } = await shared(off);
+      hum.answers = [lost];
+      hum.lists = lists;
+      if (saves) hum.saves = [...saves];
+      assert.equal((await desk.remove(off))?.error, said);
+      assert.deepEqual(gone, went);
+    }
+  });
+
+  it("says which feeds are gone, and not the ones removed here", async () => {
     const { desk, gone, hum } = await shared(off);
     hum.answers = [{ error: "not_found" }];
     hum.feeds = [];

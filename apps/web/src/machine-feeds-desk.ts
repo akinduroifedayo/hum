@@ -2,7 +2,10 @@ import type { MachineFeedView } from "@hum/session";
 import type { Result } from "./api-call.ts";
 import type { MachineFailure, MachineFeedsApi } from "./machine-feeds-api.ts";
 import {
+  type ChangeFailure,
+  maybeSaved,
   nothingToTurn,
+  sameFeed,
   seenFeed,
   type TurnLook,
 } from "./machine-feeds-model.ts";
@@ -36,16 +39,17 @@ export interface MachineFeedsDesk {
    * answer's `read` is what the dialog shows next, and `look` says how it came
    * by it. It is done only when nothing failed and the look is still `opened`:
    * a feed that has nothing left to turn is `changed`, and nothing is sent.
+   * When no answer came, the read after it says which of these it is.
    */
   turn(
     to: "on" | "off",
     read: MachineFeedView,
   ): Promise<{
-    failure: MachineFailure | null;
+    failure: ChangeFailure | null;
     read: MachineFeedView;
     look: TurnLook;
   }>;
-  remove(feed: MachineFeedView): Promise<MachineFailure | null>;
+  remove(feed: MachineFeedView): Promise<ChangeFailure | null>;
   /** An answer elsewhere on the page: a role or a session that ended closes it. */
   heard(failure: MachineFailure): void;
 }
@@ -61,7 +65,7 @@ export function createMachineFeedsDesk({
   api: MachineFeedsApi;
   /** The session or the role has ended. */
   onRefused: () => void;
-  /** Feeds that were shown and that someone else has removed. */
+  /** Feeds that were shown and are no longer there. Hum doesn't say who removed them. */
   onGone: (feeds: readonly MachineFeedView[]) => void;
 }): MachineFeedsDesk {
   let state = empty;
@@ -182,19 +186,30 @@ export function createMachineFeedsDesk({
           ? api.turnOn(seen.id, seenFeed(seen))
           : api.turnOff(seen.id, seen.version),
       );
+      const latest = fresh && state.feeds.find(({ id }) => id === seen.id);
+      if (failure && latest && maybeSaved(failure)) {
+        if (nothingToTurn(to, latest))
+          return { failure: null, read: latest, look: "changed" };
+        if (sameFeed(seen, latest))
+          return { failure: { error: "not_yet" }, read: seen, look: "opened" };
+      }
       if (failure?.error !== "changed")
         return { failure, read: seen, look: "opened" };
-      const latest = fresh && state.feeds.find(({ id }) => id === seen.id);
       return latest
         ? { failure, read: latest, look: "changed" }
         : { failure, read: seen, look: "unread" };
     },
-    remove: async (feed) =>
-      (
-        await run(
-          () => api.remove(feed.id, feed.version),
-          () => state.feeds.filter(({ id }) => id !== feed.id),
-        )
-      ).failure,
+    async remove(feed) {
+      const { failure, fresh } = await run(
+        () => api.remove(feed.id, feed.version),
+        () => state.feeds.filter(({ id }) => id !== feed.id),
+      );
+      return failure &&
+        maybeSaved(failure) &&
+        fresh &&
+        state.feeds.some(({ id }) => id === feed.id)
+        ? { error: "not_yet" }
+        : failure;
+    },
   };
 }
