@@ -48,13 +48,26 @@ const reportShown =
  * its animation frames. Observers still report, so it waits for WebKit's own
  * record of painting the words, then for the two frames that put them on the
  * glass. Words made only of spaces leave no such record.
+ *
+ * A frame counts only with some of the words in the page's view. Until then
+ * the observer keeps watching, and both frames count afresh. The second
+ * threshold makes it speak again when words go from touching the view's edge
+ * to being in it.
  */
 const reportWordsShown = `(() => {
   const words = document.querySelector('main');
   if (!words) return;
   const afterFrames = (left) => {
     if (!left) return window.ReactNativeWebView.postMessage(JSON.stringify({ shown: true }));
-    const frame = new IntersectionObserver(() => { frame.disconnect(); afterFrames(left - 1); });
+    const frame = new IntersectionObserver((entries) => {
+      const { isIntersecting, intersectionRect: seen } = entries[entries.length - 1];
+      if (!isIntersecting || !(seen.width > 0 && seen.height > 0)) {
+        left = 2;
+        return;
+      }
+      frame.disconnect();
+      afterFrames(left - 1);
+    }, { threshold: [0, Number.EPSILON] });
     frame.observe(words);
   };
   if (!/\\S/.test(words.textContent)) return afterFrames(2);

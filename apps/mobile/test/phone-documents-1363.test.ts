@@ -109,6 +109,10 @@ const viewer = (
   let frames: (() => void)[] = [];
   /** Who hears that the words were painted, once they are. */
   let paints: (() => void)[] = [];
+  /** Where the words are: out of the page's view, touching its edge, or in it. */
+  let place: "out" | "edge" | "in" = "in";
+  /** Each observer and what it last said: it speaks once, then on a change. */
+  const watching = new Map<object, () => void>();
   /**
    * Runs a script the app ships, as the page in the frame `into` would. As in
    * WebKit 2.54, a page with its scripts off gets no animation frame.
@@ -137,12 +141,38 @@ const viewer = (
         if (into.javaScriptEnabled !== false) frames.push(next);
       },
       class {
-        next: () => void;
-        constructor(next: () => void) {
-          this.next = next;
+        hear: (entries: unknown[]) => void;
+        thresholds: number[];
+        said: number | null = null;
+        constructor(
+          hear: (entries: unknown[]) => void,
+          { threshold = [0] }: { threshold?: number[] } = {},
+        ) {
+          this.hear = hear;
+          this.thresholds = threshold;
         }
-        observe = () => frames.push(this.next);
-        disconnect = press;
+        observe = () => {
+          watching.set(this, () => {
+            const ratio = place === "in" ? 0.5 : 0;
+            const passed =
+              place === "out"
+                ? 0
+                : this.thresholds.filter((at) => at <= ratio).length;
+            if (passed === this.said) return;
+            this.said = passed;
+            this.hear([
+              {
+                isIntersecting: place !== "out",
+                intersectionRatio: ratio,
+                intersectionRect: {
+                  width: place === "out" ? 0 : 300,
+                  height: place === "in" ? 200 : 0,
+                },
+              },
+            ]);
+          });
+        };
+        disconnect = () => watching.delete(this);
       },
       class {
         heard: (entries: unknown, observer: unknown) => void;
@@ -246,7 +276,7 @@ const viewer = (
   };
   /** One frame: what the page asked for runs, then it paints. */
   const paint = () => {
-    const due = frames;
+    const due = [...frames, ...watching.values()];
     const heard = paints;
     frames = [];
     paints = [];
@@ -298,6 +328,9 @@ const viewer = (
     report,
     paint,
     painted,
+    place: (where: typeof place) => {
+      place = where;
+    },
     tell,
     load,
     props,
@@ -857,6 +890,55 @@ describe("the copy an approver may approve", () => {
     mock.timers.tick(45_000);
     assert.ok(at.view());
     assert.ok(!screen(at.show()).includes("Couldn’t open file."));
+  });
+
+  for (const from of ["out", "edge"] as const) {
+    it(`is not words ${from === "out" ? "out of view" : "with only an edge in view"}, until they come into it`, async () => {
+      const at = await ready("imported text");
+      at.place(from);
+      at.load();
+      for (let frame = 0; frame < 10; frame++) at.paint();
+      assert.equal(at.copies.at(-1), null);
+      at.place("in");
+      at.paint();
+      assert.equal(at.copies.at(-1), null, "the first frame has yet to paint");
+      at.paint();
+      assert.ok(at.copies.at(-1));
+    });
+  }
+
+  it("counts two frames again when the words leave view between them", async () => {
+    const at = await ready("imported text");
+    at.load();
+    at.paint();
+    at.paint();
+    at.place("out");
+    at.paint();
+    at.paint();
+    assert.equal(at.copies.at(-1), null);
+    at.place("in");
+    at.paint();
+    assert.equal(at.copies.at(-1), null);
+    at.paint();
+    assert.ok(at.copies.at(-1));
+  });
+
+  it("offers Try again for words that never come into view, and ignores them after", async () => {
+    const at = await ready("imported text");
+    at.place("out");
+    at.load();
+    at.painted();
+    at.painted();
+    mock.timers.tick(45_000);
+    tap(button(at.show(), "Try again"));
+    await fetched(at);
+    // The replaced page's words come into view before the new page has loaded.
+    at.place("in");
+    at.painted();
+    assert.equal(at.copies.at(-1), null);
+    at.load();
+    at.painted();
+    assert.ok(at.copies.at(-1));
   });
 
   it("is words made only of spaces, which leave no record of a paint", async () => {
