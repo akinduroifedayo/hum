@@ -1391,7 +1391,7 @@ Import is one sheet from file to result (Ife, 2026-12-24, picked from the [#1424
 | Question | `424px` wide, radius `10px`, `--shadow-float`, `6px` under the column head |
 | List of what is left | `384px` wide, at most `600px` high, rows `36px` |
 
-**Start.** The page is titled `Import` and names the one site the records go to. A drop area takes every file at once, CSV or Excel, with a filled `Choose files`. Beside it are what is sent to the AI provider, with a link to the full list column by column, and past imports. Below 1024 these go under the drop area. `Add photos and documents` is outlined, under the drop area (*Photos and documents*, below).
+**Start.** The page is titled `Import` and names the one site the records go to. A drop area takes every file at once, CSV or Excel, with a filled `Choose files`. When import matching is on, what is sent to the AI provider and the link to the full list column by column come before the drop area at every width. Past imports and the notice when nothing is sent sit beside the drop area, below it under 1024. `Add photos and documents` is outlined, under the drop area (*Photos and documents*, below).
 
 **Records, not rows.** Every count of what comes in is records, as in the spec. Several lines that describe one purchase order are one record. They stand together in the sheet and share one `On import`. The same row in two files is one record and shows once. If the rows differ, both are errors. Rows are counted in two places only: while Hum reads the files, because it can't tell the records yet, and under `Empty` and `Repeated` for the identifying column.
 
