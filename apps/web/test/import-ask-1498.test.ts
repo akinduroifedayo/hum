@@ -245,6 +245,15 @@ describe("where Ask Hum is offered (#1498)", () => {
     assert.match(rule(".import-foot"), /[^-]height: auto;/);
     assert.match(rule(".import-foot > *"), /flex-shrink: 1;/);
     assert.match(rule(".import-foot > .import-filters"), /flex-wrap: wrap;/);
+    // The rows it adds lift the toast that says an import is done, too.
+    assert.match(
+      read("import/ImportSheet.tsx"),
+      /<footer ref=\{liftToast\} className="import-foot">/,
+    );
+    assert.match(
+      css.split(".shell:has(.import-foot) .shell-toast-region {")[1] ?? "",
+      /^ bottom: calc\([^;]*var\(--toast-action-bar-height, 48px\)/,
+    );
     assert.match(
       rule(".import-narrow-foot"),
       /padding-block-end: calc\(var\(--ask-pill-height/,

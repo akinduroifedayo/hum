@@ -523,6 +523,15 @@
   flex-wrap: wrap;
   margin-inline-end: auto;
 }
+/* A toast keeps its place above one row, and rises with any more. */
+.shell:has(.import-foot) .shell-toast-region {
+  bottom: calc(
+    var(--status-height, 0px) +
+    var(--space-2xl) +
+    var(--toast-action-bar-height, 48px) -
+    48px
+  );
+}
 .import-foot > [role="status"] {
   margin-inline-start: auto;
 }
