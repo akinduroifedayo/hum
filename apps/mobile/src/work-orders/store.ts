@@ -1271,14 +1271,23 @@ function refusedEdits(store: DeviceStore, workOrderId: string): Change[] {
 const CLOSE_OUT_REFUSALS: readonly string[] = [
   "work_order_closeout_changed",
   "work_order_closeout_incomplete",
+  "work_order_closeout_unconfirmed",
 ];
 
 /**
+ * Whether correcting the close-out can answer this refused command: Hum
+ * refused it for its close-out, or it is already a correction itself. One
+ * kept from before a restore is never sent again: Hum may not hold it.
+ */
+const correctable = ({ change, detail }: RefusedChange) =>
+  change.op === "command" &&
+  !change.before_restore &&
+  (change.resends !== undefined || CLOSE_OUT_REFUSALS.includes(detail ?? ""));
+
+/**
  * The one refused command that doing `fields` again corrects (#1725): the
- * latest with the same kind and person confirmed for, refused for its
- * close-out or already a correction itself. Any other refusal, of the same
- * kind too, waits for its own Discard. One kept from before a restore is
- * never sent again: Hum may not hold it.
+ * latest `correctable` one with the same kind and person confirmed for. Any
+ * other refusal, of the same kind too, waits for its own Discard.
  */
 function correctedBy(
   store: DeviceStore,
@@ -1289,12 +1298,9 @@ function correctedBy(
   return store
     .refusedChanges(table, id)
     .findLast(
-      ({ change, detail }) =>
-        change.op === "command" &&
-        sameCommandAgain(table, change.fields, fields) &&
-        !change.before_restore &&
-        (change.resends !== undefined ||
-          CLOSE_OUT_REFUSALS.includes(detail ?? "")),
+      (refusal) =>
+        correctable(refusal) &&
+        sameCommandAgain(table, refusal.change.fields, fields),
     )?.change.change_id;
 }
 
@@ -1764,8 +1770,8 @@ export function completeWithCloseOut(
  * anywhere else Complete doesn't fit, only the close-out goes, with its
  * confirm while Hum's copy has none; the refused Complete waits for its own
  * Discard. The same goes while Hum's close-out holds something they haven't
- * seen (`holdsUnseen`). `promised` is what the screen said would happen: when that no
- * longer holds, nothing goes and the person decides again.
+ * seen (`holdsUnseen`). `promised` is what the screen said would happen: when
+ * that no longer holds, nothing goes and the person decides again.
  */
 export function correctCloseOut(
   store: DeviceStore,
@@ -1840,26 +1846,26 @@ function holdsUnseen(store: DeviceStore, workOrderId: string): boolean {
  * What goes again with the close-out's fields: the confirm Hum refused with
  * them, or completing the job while it can still be completed. `review` when
  * the job could be, but Hum's close-out would hold something this person
- * hasn't seen: they read it on the work order and complete it there.
+ * hasn't seen: they read it on the work order and complete it there. Only a
+ * refusal the correction answers counts (`correctable`), so none it promised
+ * to settle is left behind.
  */
 export function refusedWithCloseOut(
   store: DeviceStore,
   order: { id: string; site_id: string; status: string },
 ): "confirm" | "complete" | "review" | null {
-  const refused = (table: string) =>
+  const refused = (table: string, kind: string) =>
     store
       .refusedChanges(table, order.id)
-      .flatMap(({ change }) =>
-        change.op === "command" ? [change.fields.kind] : [],
-      );
-  const confirms = refused(CLOSE_OUT_TABLE);
-  if (confirms.includes("confirm_for")) return null;
+      .filter(({ change }) => change.fields.kind === kind);
+  if (refused(CLOSE_OUT_TABLE, "confirm_for").length > 0) return null;
   if (
-    refused(TABLE).includes("complete") &&
+    refused(TABLE, "complete").some(correctable) &&
     mayComplete(statusNow(store, order))
   )
     return holdsUnseen(store, order.id) ? "review" : "complete";
-  return confirms.includes("confirm") && !holdsUnseen(store, order.id)
+  return refused(CLOSE_OUT_TABLE, "confirm").some(correctable) &&
+    !holdsUnseen(store, order.id)
     ? "confirm"
     : null;
 }

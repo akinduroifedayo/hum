@@ -122,6 +122,71 @@ function storeWith(rows: Array<[string, ServerRow]>): DeviceStore {
 }
 
 describe("the phone's Conflict Inbox (#76)", () => {
+  it("names the work order a close-out's clash is on, settled or not, and lists none for one this phone doesn't hold (#1725)", () => {
+    const job = {
+      ...location,
+      name: null,
+      code: "WO-0022",
+      title: "Seal leaking",
+    };
+    const closeOut = {
+      id: PUMP,
+      site_id: SITE,
+      deleted_at: null,
+      version: 4,
+      cause: { key: "wear", text: "Wear" },
+      field_versions: { cause: 2 },
+    };
+    const clash = {
+      ...conflict(true),
+      table_name: "work_order_closeout",
+      field: "cause",
+    };
+    const store = storeWith([
+      ["work_order", job],
+      ["work_order_closeout", closeOut],
+      ["sync_conflict", clash],
+    ]);
+    const owner = {
+      table: "work_order",
+      id: PUMP,
+      code: "WO-0022",
+      name: "Seal leaking",
+    };
+    const inbox = inboxOf(store, SITE, ["Technician"]);
+    const [item] = inbox.items;
+    assert.ok(item?.kind === "clash");
+    assert.deepEqual(item.record, owner);
+    // What it settles is still the close-out's own value.
+    assert.deepEqual(item.now, { value: closeOut.cause, version: 2 });
+    assert.equal(reviewOf(store, inbox, "work_order", PUMP)?.itemId, CONFLICT);
+    for (const reason of ["settled_first", "not_allowed"] as const) {
+      const at = storeWith([
+        ["work_order", job],
+        ["work_order_closeout", closeOut],
+        ["sync_conflict", clash],
+      ]);
+      const id = at.command(
+        "sync_conflict",
+        CONFLICT,
+        settleFields(item, "device"),
+      );
+      at.applyReceipts([{ change_id: id, outcome: "refused", reason }]);
+      const refused = inboxOf(at, SITE, ["Technician"]).items.find(
+        (i) => i.kind !== "clash",
+      );
+      assert.deepEqual(refused?.record, owner, reason);
+    }
+
+    const without = storeWith([
+      ["work_order_closeout", closeOut],
+      ["sync_conflict", clash],
+    ]);
+    const none = inboxOf(without, SITE, ["Technician"]);
+    assert.deepEqual(none.items, []);
+    assert.equal(none.needsReview, 0);
+  });
+
   it("lists a clash the person may see, and nothing for a Viewer", () => {
     const store = storeWith([
       ["location", location],

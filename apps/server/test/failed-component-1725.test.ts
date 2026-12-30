@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import type {
@@ -1976,3 +1977,346 @@ test("a value a colleague wrote in a field she left alone isn't confirmed for he
   assert.equal(row.confirmed_at, null);
   assert.equal(row.remedy.key, answers.remedy.key);
 });
+
+/**
+ * A close-out saved with its time but not confirmed, then finished offline
+ * naming the jaw, which left the machine before the phone reconnected: an
+ * update of what Hum holds, where `movedJaw` makes the close-out.
+ */
+async function prefilledJaw(
+  s: Awaited<ReturnType<typeof setUp>>,
+  phone: Phone,
+) {
+  const id = await s.job();
+  const order: Order = {
+    id,
+    site_id: s.site.id,
+    work_type: "breakdown",
+    status: "in_progress",
+  };
+  await withActor(s.h.pool, s.people.dana, (tx) =>
+    createRecord(tx, "work_order_time", {
+      site_id: s.site.id,
+      work_order_id: id,
+      person_id: s.people.dana,
+      kind: "manual",
+      started_at: new Date(Date.now() - 7_200_000).toISOString(),
+      ended_at: new Date(Date.now() - 3_600_000).toISOString(),
+    }),
+  );
+  const { note: _, ...prefilled } = answers;
+  const saved = await s.push("dana", s.phoneChange(id, "create", prefilled));
+  assert.equal(saved.outcome, "applied", JSON.stringify(saved));
+  await phone.engine.syncUntilDrained();
+  const typed = completeWithCloseOut(
+    phone.store,
+    order,
+    { component: jawOf(s.assets.jaw) },
+    [],
+    new Date().toISOString(),
+  );
+  assert.equal(typed.ok, true, JSON.stringify(typed));
+  await withActor(s.h.pool, s.people.ana, (tx) =>
+    updateRecord(tx, "asset", s.assets.jaw, { parent_id: s.assets.packer }),
+  );
+  await phone.engine.syncUntilDrained();
+  assert.deepEqual(waiting(phone.store), PREFILLED);
+  return order;
+}
+
+const PREFILLED = [
+  ["work_order_closeout", "update", "work_order_closeout_entry_invalid"],
+  ["work_order_closeout", "confirm", "work_order_closeout_changed"],
+  ["work_order", "complete", "work_order_closeout_unconfirmed"],
+];
+
+/** What Hum recorded for each change that answers a refused one. */
+const answeredBy = async (s: Awaited<ReturnType<typeof setUp>>, id: string) =>
+  (
+    await s.h.pool.query<{ of: string; outcome: string; by: string }>(
+      `SELECT after_value ->> 'resends' AS of, after_value ->> 'outcome' AS outcome,
+              created_by AS by
+       FROM audit_entry WHERE table_name = 'sync_change' AND record_id = $1
+         AND after_value ->> 'resends' IS NOT NULL ORDER BY sync_seq`,
+      [id],
+    )
+  ).rows;
+
+for (const path of ["In progress", "a Resume unsent", "reopened since"])
+  for (const from of ["the Inbox", "the work order"])
+    test(`a prefilled close-out corrected from ${from}, ${path}: Complete answers the refused one and no refusal is left`, async (t) => {
+      const s = await setUp();
+      t.after(() => s.h.close());
+      const phone = await s.h.device(s.people.dana, "dana");
+      const order = await prefilledJaw(s, phone);
+      const old = phone.store.notApplied().map((r) => r.change.change_id);
+      // A Complete made from a status the job never had: its own to discard.
+      phone.store.command("work_order", order.id, {
+        kind: "complete",
+        from: "scheduled",
+      });
+      await phone.engine.syncUntilDrained();
+      const other = phone.store.notApplied().at(-1)?.change.change_id;
+      if (path === "a Resume unsent") {
+        const held = putOnHold(phone.store, order, "parts", null);
+        await phone.engine.syncUntilDrained();
+        assert.equal(await statusOf(s, order.id), "on_hold");
+        resumeWork(phone.store, order.id, held.hold_id);
+      }
+      if (path === "reopened since") {
+        const { note: _, ...prefilled } = answers;
+        for (const [table, fields] of [
+          [
+            "work_order_closeout",
+            { kind: "confirm", seen: { ...prefilled, note: null } },
+          ],
+          ["work_order", { kind: "complete", from: "in_progress" }],
+        ] as const) {
+          const done = await s.push("marco", {
+            ...s.phoneChange(order.id, "command", fields),
+            table,
+          });
+          assert.equal(done.outcome, "applied", JSON.stringify(done));
+        }
+        await reopened(s, order.id);
+        await phone.engine.syncUntilDrained();
+      }
+
+      if (from === "the Inbox") {
+        const sheet = settleSheet(s, phone, order);
+        assert.match(sheet.words(), /and the job is completed\./);
+        sheet.tap("Correct and resend");
+        sheet.tap("Leave out");
+        sheet.tap("Send again");
+        assert.equal(sheet.closed(), true);
+      } else {
+        const done = completeWithCloseOut(
+          phone.store,
+          screenOf(s, phone.store, order.id),
+          { component: null },
+          [],
+          new Date().toISOString(),
+        );
+        assert.equal(done.ok, true, JSON.stringify(done));
+      }
+      phone.restart();
+      const queued = phone.store
+        .outbox()
+        .filter((e) => e.state !== "sent" && e.change.fields.kind !== "resume");
+      assert.deepEqual(
+        queued.map((e) => [
+          e.change.fields.kind ?? e.change.op,
+          e.change.resends,
+        ]),
+        [
+          ["update", old[0]],
+          ["confirm", old[1]],
+          ["complete", old[2]],
+        ],
+      );
+      for (const id of old)
+        assert.ok(
+          phone.store.outbox().some((e) => e.change.change_id === id),
+          "kept until Hum answers",
+        );
+
+      await phone.engine.syncUntilDrained();
+      phone.restart();
+      assert.equal(await statusOf(s, order.id), "complete");
+      const saved = await s.row(order.id);
+      assert.equal(saved.component, null);
+      assert.equal(saved.confirmed_by, s.people.dana);
+      assert.deepEqual(
+        await answeredBy(s, order.id),
+        old.map((of) => ({ of, outcome: "applied", by: s.people.dana })),
+      );
+      // Only the unrelated one is left, and only her Discard clears it.
+      assert.deepEqual(
+        phone.store.notApplied().map((r) => r.change.change_id),
+        [other],
+      );
+      phone.store.discard(other as string);
+      await phone.engine.syncUntilDrained();
+      phone.restart();
+      assert.deepEqual(waiting(phone.store), []);
+      assert.equal(
+        phone.store.recordSyncState("work_order", order.id),
+        "synced",
+      );
+      assert.deepEqual(await discards(s, order.id), [other]);
+    });
+
+test("a refused Complete the correction can't answer promises nothing and is never doubled", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const order = await prefilledJaw(s, phone);
+  phone.store.command("work_order", order.id, {
+    kind: "complete",
+    from: "scheduled",
+  });
+  await phone.engine.syncUntilDrained();
+  const [, , complete, other] = phone.store.notApplied();
+  phone.store.discard(complete?.change.change_id as string);
+  assert.equal(offered(s, phone.store, order)?.completes, false);
+  const made = moves(phone.store, order.id).length;
+  assert.equal(fix(phone.store, order, null, false).ok, true);
+  assert.equal(moves(phone.store, order.id).length, made);
+  await phone.engine.syncUntilDrained();
+  assert.equal(await statusOf(s, order.id), "in_progress");
+  assert.deepEqual(
+    phone.store.notApplied().map((r) => r.change.change_id),
+    [other?.change.change_id],
+  );
+});
+
+test("refusals from before a restore are not answered, nor the job completed behind them", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const order = await prefilledJaw(s, phone);
+  const old = phone.store.notApplied().map((r) => r.change.change_id);
+  const db = new DatabaseSync(phone.dbPath);
+  db.exec(
+    "UPDATE outbox SET change = json_set(change, '$.before_restore', json('true')) WHERE json_extract(change, '$.op') = 'command'",
+  );
+  db.close();
+  phone.restart();
+  assert.equal(offered(s, phone.store, order)?.completes, false);
+  assert.equal(fix(phone.store, order, null, false).ok, true);
+  await phone.engine.syncUntilDrained();
+  assert.equal(await statusOf(s, order.id), "in_progress");
+  assert.deepEqual(
+    phone.store.notApplied().map((r) => r.change.change_id),
+    old.slice(1),
+  );
+});
+
+test("a prefilled close-out a colleague changed since is still theirs to read before the job is completed", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const order = await prefilledJaw(s, phone);
+  const theirs = await s.push(
+    "marco",
+    s.phoneChange(order.id, "update", { cause: { key: "wear", text: "Wear" } }),
+  );
+  assert.equal(theirs.outcome, "applied", JSON.stringify(theirs));
+  await phone.engine.syncUntilDrained();
+  assert.equal(offered(s, phone.store, order)?.completes, false);
+  assert.equal(fix(phone.store, order, null, false).ok, true);
+  await phone.engine.syncUntilDrained();
+  assert.equal(await statusOf(s, order.id), "in_progress");
+  assert.deepEqual(waiting(phone.store), PREFILLED.slice(1));
+  // She reads Hum's close-out on the work order, and completes it there.
+  const seen = phone.store.record("work_order_closeout", order.id)?.data;
+  assert.deepEqual(seen?.cause, { key: "wear", text: "Wear" });
+  const done = completeWithCloseOut(
+    phone.store,
+    order,
+    {},
+    [],
+    new Date().toISOString(),
+  );
+  assert.equal(done.ok, true, JSON.stringify(done));
+  await phone.engine.syncUntilDrained();
+  phone.restart();
+  assert.equal(await statusOf(s, order.id), "complete");
+  assert.deepEqual(waiting(phone.store), []);
+});
+
+const { platforms } = (await import(`${PHONE}/../test/draw-part.ts`)) as {
+  platforms: string[];
+};
+const { shellOn } = (await import(`${PHONE}/../test/shell-inbox-1725.ts`)) as {
+  shellOn: (
+    phone: Phone,
+    who: {
+      site: object;
+      person: { id: string; name: string };
+      roles: string[];
+    },
+    platform: string,
+  ) => Promise<{
+    press: (words: string) => Promise<void>;
+    synced: () => Promise<void>;
+    says: () => string[];
+  }>;
+};
+
+for (const platform of platforms)
+  for (const keep of ["device", "server"] as const)
+    test(`the clash a corrected close-out makes names its job in the Inbox, opens it and comes Back, and keeping the ${keep} one completes it, ${platform}`, async (t) => {
+      const s = await setUp();
+      t.after(() => s.h.close());
+      const casing = await s.listCasing();
+      const phone = await s.h.device(s.people.dana, "dana");
+      const { order } = await movedJaw(s, phone);
+      await colleagueCompletes(s, order.id);
+      await reopened(s, order.id);
+      await phone.engine.syncUntilDrained();
+      assert.equal(
+        fix(phone.store, order, { kind: "entry", key: casing, text: "Casing" })
+          .ok,
+        true,
+      );
+      await phone.engine.syncUntilDrained();
+      phone.restart();
+      assert.deepEqual(await clashesOn(s, order.id), [
+        { field: "cause", mine: "unknown", theirs: "wear" },
+      ]);
+
+      const job = phone.store.record("work_order", order.id)?.data;
+      const code = String(job?.code);
+      const title = String(job?.title);
+      assert.match(code, /^WO-/);
+      const shell = await shellOn(
+        phone,
+        {
+          site: s.site,
+          person: { id: s.people.dana, name: "Dana Reyes" },
+          roles: ["Technician"],
+        },
+        platform,
+      );
+      const shows = (words: string) =>
+        assert.ok(
+          shell.says().some((said) => said.includes(words)),
+          `no ${words} in ${shell.says().join(" | ")}`,
+        );
+      await shell.press("More");
+      await shell.press("Inbox");
+      await shell.press("Conflicts and review");
+      // The row's own words, as a screen reader says them.
+      await shell.press(`${code}, ${title}, Cause · `);
+      shows("[Keep device]");
+      shows(code);
+      shows(title);
+      await shell.press("Open work order");
+      shows("Settle in Conflict Inbox");
+      shows(title);
+      assert.ok(!shell.says().some((said) => said.includes("Assets list")));
+      await shell.press("Back to Inbox");
+      shows("[Keep device]");
+      await shell.press(`Keep ${keep}`);
+      await phone.engine.syncUntilDrained();
+      phone.restart();
+      await shell.synced();
+      assert.deepEqual(await clashesOn(s, order.id), []);
+
+      const done = completeWithCloseOut(
+        phone.store,
+        screenOf(s, phone.store, order.id),
+        {},
+        [],
+        new Date().toISOString(),
+      );
+      assert.equal(done.ok, true, JSON.stringify(done));
+      await phone.engine.syncUntilDrained();
+      phone.restart();
+      assert.equal(await statusOf(s, order.id), "complete");
+      const saved = await s.row(order.id);
+      assert.equal(saved.cause.key, keep === "device" ? "unknown" : "wear");
+      assert.equal(saved.component.key, casing);
+      assert.deepEqual(waiting(phone.store), []);
+    });

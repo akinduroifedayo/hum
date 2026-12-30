@@ -219,6 +219,8 @@ type Answers = {
   online?: boolean;
   /** What is recorded on the job already. */
   shown?: Props;
+  /** What the failed component can be; none unless told. */
+  components?: object;
   save?: () => unknown;
   complete?: () => unknown;
 };
@@ -233,6 +235,7 @@ const store = (did: unknown[], answers: Answers = {}) => ({
     assetId: null,
     assets: [],
     entries: [],
+    ...answers.components,
   }),
   voice: "off",
   siteCode: "NW01",

@@ -49,7 +49,8 @@ export const press =
     }
   };
 const kept = () => ({ ok: true });
-const jobs = {
+/** A site's work as its pages take it. */
+export const jobs = {
   orders: [order],
   assets: [],
   assetTypes: [],
@@ -101,7 +102,7 @@ const CloseOutBlock = ({
     onPress: () => onConfirmFor(reasonProps([]).who),
   });
 /** The work order's own page, which holds the screens drawn over it. */
-const page = (start: FormCase["start"], record: object = order) =>
+export const page = (start: FormCase["start"], record: object = order) =>
   ({
     file: "work-orders/WorkOrdersScreen.tsx",
     name: "WorkOrderPage",
