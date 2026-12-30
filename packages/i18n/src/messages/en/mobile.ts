@@ -2161,6 +2161,8 @@ export const mobile = {
     "Choose another component or leave it out. Everything else you entered goes again with it.",
   "mobile.inbox.copy.inboxCopy.correctComponentCompletes":
     "Choose another component or leave it out. Everything else you entered goes again with it, and the job is completed.",
+  "mobile.inbox.copy.inboxCopy.correctComponentMoved":
+    "This job changed while you were here, so nothing was sent. Check the job, then try again.",
   "mobile.inbox.copy.inboxCopy.componentNotPicked":
     "Choose a component, or leave it out.",
   "mobile.inbox.copy.inboxCopy.discard": "Discard",
@@ -2356,6 +2358,8 @@ export const mobile = {
     "{name} is no longer part of this machine or on the site’s list.",
   "mobile.inbox.copy.notAppliedReason.closeOutChanged":
     "The close-out in Hum wasn’t the one you confirmed.",
+  "mobile.inbox.copy.notAppliedReason.jobMoved":
+    "The job’s status had already changed, so this step no longer fits.",
   "mobile.inbox.copy.notAppliedReason.gone":
     "This record is no longer available at this site.",
   "mobile.inbox.copy.settledFirstTitle": "Someone",

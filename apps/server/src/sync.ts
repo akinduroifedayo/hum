@@ -60,6 +60,7 @@ import {
   type ServerRow,
   SYNC_REGISTRY,
   type SyncedTable,
+  sameCommandAgain,
 } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
@@ -1792,9 +1793,9 @@ export function createSyncService({
       )
         return false;
     }
-    const original = await tx.client.query<{ op: string; kind: string | null }>(
+    const original = await tx.client.query<{ op: string; fields: JsonRow }>(
       `SELECT refused.payload ->> 'op' AS op,
-              refused.payload -> 'fields' ->> 'kind' AS kind
+              refused.payload -> 'fields' AS fields
        FROM sync_change refused
        WHERE refused.change_id = $1 AND refused.person_id = $2 AND refused.site_id = $3
          AND refused.table_name = $4 AND refused.record_id = $5
@@ -1827,7 +1828,10 @@ export function createSyncService({
     if (!refused) return false;
     if (change.op !== "discard" && change.op !== refused.op) return false;
     // A command is answered only by the same command sent again (#1725).
-    if (change.op === "command" && change.fields.kind !== refused.kind)
+    if (
+      change.op === "command" &&
+      !sameCommandAgain(change.table, refused.fields, change.fields)
+    )
       return false;
     const completed = await tx.client.query(
       `SELECT 1 FROM sync_change ch

@@ -179,6 +179,11 @@ const MUTANTS = {
     mutant: "auto_discard",
     breaks: ["RefusalNeverLost"],
   },
+  // The phone deletes the refusal once its correction is queued, before Hum answers.
+  drop_when_queued: {
+    instance: "resend",
+    breaks: ["RefusalKeptUntilAnswered"],
+  },
   banner_stays: { instance: "resend", breaks: ["CorrectedNotShown"] },
   resend_any: { instance: "resend", breaks: ["OneAnswerPerRefusal"] },
   admit_legacy: { instance: "restore", breaks: ["LegacyCannotWrite"] },

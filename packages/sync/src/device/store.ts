@@ -16,6 +16,7 @@ import {
   type RefusalReason,
   reasonProblem,
   type ServerRow,
+  sameCommandAgain,
 } from "../protocol.ts";
 import type { SqlDriver } from "./driver.ts";
 
@@ -892,7 +893,10 @@ export class DeviceStore {
   resendCommand(changeId: string, fields: Record<string, Json>): string {
     return this.db.transaction(() => {
       const { change } = this.refusedEntry(changeId);
-      if (change.op !== "command" || change.fields.kind !== fields.kind)
+      if (
+        change.op !== "command" ||
+        !sameCommandAgain(change.table, change.fields, fields)
+      )
         throw new Error("only the same command answers a refused one");
       return this.enqueue(
         "command",

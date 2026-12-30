@@ -10,6 +10,7 @@ import {
   parseWorkOrderMove,
   partKitRefusal,
   partMovementRefusal,
+  workOrderStatuses,
   workOrderStatusLabels,
 } from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
@@ -72,6 +73,7 @@ export const inboxCopy = {
   correctComponentCompletes: t(
     "mobile.inbox.copy.inboxCopy.correctComponentCompletes",
   ),
+  correctComponentMoved: t("mobile.inbox.copy.inboxCopy.correctComponentMoved"),
   componentNotPicked: t("mobile.inbox.copy.inboxCopy.componentNotPicked"),
   leaveComponentOut: closeOutCopy.ai.leaveOut,
   discard: t("mobile.inbox.copy.inboxCopy.discard"),
@@ -418,6 +420,8 @@ export function notAppliedReason(
     if (refusal.detail === "work_order_not_assigned")
       return workOrderCopy.why.notAssigned;
   }
+  if (refusal.detail === "work_order_move_invalid")
+    return t("mobile.inbox.copy.notAppliedReason.jobMoved");
   const closeOut = closeOutReason(refusal);
   if (closeOut) return closeOut;
   if (refusal.change.table === "checkpoint_result")
@@ -490,7 +494,12 @@ export function enteredRows(
     change.table === "work_order" && change.op === "command"
       ? parseWorkOrderMove(change.fields)
       : null;
-  const to = move && nextStatus(move.from, move.kind)?.to;
+  // A move that never fit where it started still names where it was going.
+  const to =
+    move &&
+    [move.from, ...workOrderStatuses]
+      .map((from) => nextStatus(from, move.kind)?.to)
+      .find(Boolean);
   return to
     ? [
         {

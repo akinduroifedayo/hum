@@ -64,6 +64,6 @@ export function componentCorrectionOf<W extends WorkOrder>(
             from.siteName,
           ),
     known,
-    completes: refusedWithCloseOut(store, order.id) === "complete",
+    completes: refusedWithCloseOut(store, order) === "complete",
   };
 }

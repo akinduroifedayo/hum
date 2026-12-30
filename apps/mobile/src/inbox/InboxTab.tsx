@@ -2,7 +2,6 @@ import { t } from "@hum/i18n/mobile";
 import { t as partText } from "@hum/i18n/session";
 import {
   auditMonoValue,
-  type ComponentsKnown,
   checklistValueOf,
   codeDifference,
   componentId,
@@ -251,7 +250,7 @@ export interface InboxActions {
   correctComponent?: (
     change: Change,
     component: FailedComponent | null,
-    known: ComponentsKnown,
+    offered: ComponentCorrection,
   ) => string | null;
   openRecord: (record: RecordRef) => void;
   partRechargeAssets?: readonly { id: string; name: string }[];
@@ -2277,7 +2276,7 @@ function CorrectComponent({
   onCancel: () => void;
 }) {
   const { colors, type } = useShell();
-  const { options, intro, known } = correction;
+  const { options, intro } = correction;
   // What was entered starts chosen only when Hum would take it now.
   const entered = componentEntered(change);
   const [openedAt] = useState(
@@ -2297,7 +2296,7 @@ function CorrectComponent({
     const option = options.find((o) => o.key === picked);
     if (!option && picked !== LEFT_OUT)
       return setProblem(copy.componentNotPicked);
-    const stopped = send?.(change, option?.value ?? null, known) ?? null;
+    const stopped = send?.(change, option?.value ?? null, correction) ?? null;
     if (stopped) setProblem(stopped);
     else onDone();
   };

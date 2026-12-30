@@ -644,17 +644,28 @@ describe("device store: receipts and pulls", () => {
 
   it("a refused command goes again only as the same command, and stays held until Hum answers", async () => {
     const store = seededStore();
+    const JOB = "5a1e0000-0000-4000-8000-000000001725";
     const server = new ScriptedServer();
     server.answer = ({ changes }) => changes.map((c) => refused(c, "invalid"));
     const engine = new SyncEngine(store, server);
     const shown = () =>
-      store.refusedChanges("site", SITE).map((r) => r.change.change_id);
+      store.refusedChanges("work_order", JOB).map((r) => r.change.change_id);
     const held = () => store.outbox().map((e) => e.change.change_id);
-    const first = store.command("site", SITE, { kind: "finish", from: "a" });
-    const other = store.command("site", SITE, { kind: "finish", from: "b" });
+    const first = store.command(
+      "work_order",
+      JOB,
+      { kind: "complete", from: "a" },
+      SITE,
+    );
+    const other = store.command(
+      "work_order",
+      JOB,
+      { kind: "complete", from: "b" },
+      SITE,
+    );
     await engine.syncUntilDrained();
-    assert.throws(() => store.resendCommand(first, { kind: "stop" }));
-    const again = store.resendCommand(first, { kind: "finish", from: "c" });
+    assert.throws(() => store.resendCommand(first, { kind: "close" }));
+    const again = store.resendCommand(first, { kind: "complete", from: "c" });
     assert.deepEqual(shown(), [other]);
     assert.ok(held().includes(first), "until the answer");
     await engine.syncUntilDrained();

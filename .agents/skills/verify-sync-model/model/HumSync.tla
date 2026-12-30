@@ -82,6 +82,8 @@ VARIABLES
   intakeBad,  \* history: the intake kept one not queued before the end, or from an earlier end's session
   dropped,    \* refused changes the phone deleted, their answer heard (dropSettledRefusal)
   unlinked,   \* resends and discards Hum refused as naming nothing that waits (not_resendable)
+  unheard,    \* history (resend slice): resends Hum had finished answering when the phone gave up on it
+  replayed,   \* history (resend slice): <<request, resend>> Hum answered with the receipt it had stored
   asked       \* history: refused changes the author chose to discard, here or in Hum's own inbox
 
 gi == <<closedBy, intake, intakeBad>>
@@ -89,7 +91,7 @@ hum == <<gen, ended, session, role, resolvedBy, queuedAtEnd, gi>>
 rec == <<stored, storedBy, applied, appliedAs, review, storedWhileEnded, discarded>>
 net == <<reqs, pushes>>
 phone == <<signedIn, meta, outbox, st, rcpt, stamp, sending, answering, heard, phase, waitReq, pulled>>
-fix == <<dropped, unlinked, asked>>
+fix == <<dropped, unlinked, replayed, unheard, asked>>
 vars == <<legacy, downloading, hum, rec, net, phone, fix>>
 
 Init ==
@@ -112,7 +114,7 @@ Init ==
   /\ heard = [d \in Devices |-> FALSE] /\ phase = [d \in Devices |-> "idle"]
   /\ waitReq = [d \in Devices |-> 0] /\ pulled = [c \in Changes |-> FALSE]
   /\ closedBy = [d \in Devices |-> 0] /\ intake = {} /\ intakeBad = FALSE
-  /\ dropped = {} /\ unlinked = {} /\ asked = {}
+  /\ dropped = {} /\ unlinked = {} /\ replayed = {} /\ unheard = {} /\ asked = {}
 
 (* --- What the code checks, with the mutant that removes each check --- *)
 
@@ -135,7 +137,8 @@ Answers(t) == {c \in Resends : Names(c) = t /\ stored[c] # "none" /\ c \notin un
 Waiting(t) == stored[t] = "refused" /\ ~discarded[t] /\ Answers(t) = {}
 \* decide: a resend is judged only while the refusal it names waits.
 Linked(c) == IF Names(c) = "none" \/ Mutant = "resend_any" THEN TRUE ELSE Waiting(Names(c))
-\* settledRefusals: a queued answer hides the refusal it names; a refused discard shows it again.
+\* What shows and what is kept are apart. Hides is the screen alone; `dropped` is the outbox row
+\* itself, which goes only in PushAnswered. settledRefusals: a queued answer hides the refusal it names; a refused discard shows it again.
 Hides(x, c) ==
   /\ Names(x) = c /\ st[x] # "none"
   /\ x \in Discards => rcpt[x] # "refused"
@@ -168,7 +171,8 @@ HumSignsOutPush == \E r \in 1..Len(reqs) :
 HumReplaysReceipt == \E r \in 1..Len(reqs) :
   /\ Working(r) /\ ~AccessGone(Dev(r)) /\ Seen(Cur(r))
   /\ Advance(r)
-  /\ UNCHANGED <<hum, rec, pushes, phone>>
+  /\ replayed' = IF Cur(r) \in Resends THEN replayed \cup {<<r, Cur(r)>>} ELSE replayed
+  /\ UNCHANGED <<hum, rec, pushes, phone, dropped, unlinked, unheard, asked>>
 
 \* Without the receipt check, a second copy fails the insert: the whole transaction rolls back and the push answers 500.
 HumRollsBackDuplicate == \E r \in 1..Len(reqs) :
@@ -199,7 +203,7 @@ HumRefusesUnlinked == \E r \in 1..Len(reqs) :
   /\ c \in Resends \cup Discards /\ ~Linked(c)
   /\ Store(r, "refused")
   /\ unlinked' = unlinked \cup {c}
-  /\ UNCHANGED <<hum, applied, appliedAs, review, discarded, pushes, phone, dropped, asked>>
+  /\ UNCHANGED <<hum, applied, appliedAs, review, discarded, pushes, phone, dropped, replayed, unheard, asked>>
 
 \* A discard queued on the phone reaches Hum: the refusal it names ends, written nowhere.
 HumStoresDiscard == \E r \in 1..Len(reqs) :
@@ -249,7 +253,7 @@ HumDiscardsRefusal(c) ==
   /\ storedWhileEnded' = (storedWhileEnded \/ ended \/ session[d] # "live")
   /\ IF Mutant = "discard_applies_edit" THEN Write(c) ELSE UNCHANGED <<applied, appliedAs>>
   /\ asked' = asked \cup {c}
-  /\ UNCHANGED <<hum, stored, storedBy, review, net, phone, dropped, unlinked>>
+  /\ UNCHANGED <<hum, stored, storedBy, review, net, phone, dropped, unlinked, replayed, unheard>>
 
 (* --- The ended guest intake (#177): POST /api/sync/ended-guest --- *)
 
@@ -380,8 +384,9 @@ YouSave == \E c \in Changes :
      /\ stamp' = [x \in Changes |-> IF x \in Range(new) THEN meta[d] ELSE stamp[x]]
      /\ outbox' = [outbox EXCEPT ![d] = @ \o new]
   /\ asked' = IF c \in Discards THEN asked \cup {Corrects(c)} ELSE asked
+  /\ dropped' = IF Mutant = "drop_when_queued" /\ c \in Resends THEN dropped \cup {Corrects(c)} ELSE dropped
   /\ UNCHANGED <<hum, rec, net, signedIn, meta, rcpt, sending, answering, heard, phase, waitReq, pulled,
-                 dropped, unlinked>>
+                 unlinked, replayed, unheard>>
 
 \* lane queueSavedSoon -> DeviceStore.queueSaved, SAVED_MS after a save.
 SavedTimerFires == \E d \in Devices :
@@ -435,7 +440,7 @@ PushAnswered == \E d \in Devices :
        /\ Names(x) = t
        /\ x \in Discards => stored[x] # "refused"
        /\ x \in Resends => Mutant # "banner_stays"}
-  /\ UNCHANGED <<hum, rec, net, signedIn, meta, outbox, stamp, answering, pulled, unlinked, asked>>
+  /\ UNCHANGED <<hum, rec, net, signedIn, meta, outbox, stamp, answering, pulled, unlinked, replayed, unheard, asked>>
 
 \* watchSession onLost: the lane retires, the app signs out and closes the store.
 PushSignedOut == \E d \in Devices :
@@ -459,7 +464,8 @@ PushGetsNoAnswer == \E d \in Devices :
   /\ heard' = [heard EXCEPT ![d] = FALSE]
   /\ phase' = [phase EXCEPT ![d] = "idle"]
   /\ waitReq' = [waitReq EXCEPT ![d] = 0]
-  /\ UNCHANGED <<hum, rec, net, signedIn, meta, outbox, rcpt, stamp, pulled>>
+  /\ unheard' = IF q.st = "done" THEN unheard \cup (Range(q.batch) \cap Resends) ELSE unheard
+  /\ UNCHANGED <<hum, rec, net, signedIn, meta, outbox, rcpt, stamp, pulled, dropped, unlinked, replayed, asked>>
 
 \* SyncEngine.pull: applyPull keeps the access generation and Hum's copies.
 LanePulls == \E d \in Devices :
@@ -501,9 +507,9 @@ YouSignIn == \E d \in Devices :
 
 NormalStep ==
   \/ SavedTimerFires \/ LaneStarts \/ LaneSendsBatch \/ LaneEndsPush
-  \/ PushSignedOut \/ PushGetsNoAnswer
+  \/ PushSignedOut
   \/ PullSignedOut \/ PullGetsNoAnswer \/ AppRestarts \/ YouSignIn
-  \/ HumSignsOutPush \/ HumReplaysReceipt \/ HumRollsBackDuplicate \/ HumAppliesEdit \/ HumRefusesEdit
+  \/ HumSignsOutPush \/ HumRollsBackDuplicate \/ HumAppliesEdit \/ HumRefusesEdit
   \/ HumQueuesLateEntry \/ HumSettlesClash \/ HumRefusesSettledFirst \/ HumAnswersPush
   \/ ReviewerAccepts \/ ReviewerRejects \/ ReviewerUndoes
   \/ HumFinalizesAccept \/ HumReopensEntry \/ HumFinalizesReject
@@ -512,7 +518,7 @@ NormalStep ==
 
 \* The steps that move a refusal's own life on (#1725).
 RefusalStep ==
-  \/ YouSave \/ PushAnswered \/ HumRefusesUnlinked \/ HumStoresDiscard
+  \/ YouSave \/ PushAnswered \/ PushGetsNoAnswer \/ HumReplaysReceipt \/ HumRefusesUnlinked \/ HumStoresDiscard
   \/ \E c \in Changes : HumDiscardsRefusal(c)
 
 \* The complete download commits before the next push. A timeout or
@@ -583,6 +589,12 @@ RefusalNeverLost ==
     \/ ShownRefused(c)
     \/ c \in asked
     \/ \E x \in Resends : Names(x) = c /\ st[x] # "none"
+\* The phone keeps a refused change until it hears Hum's own answer to what names it: a correction
+\* queued, sent or stored with its reply lost is not one. A restart reads what is kept.
+RefusalKeptUntilAnswered ==
+  \A c \in dropped : \E x \in Changes :
+    /\ Names(x) = c /\ st[x] = "sent" /\ stored[x] # "none" /\ rcpt[x] = stored[x]
+    /\ x \in Discards => rcpt[x] = "applied"
 \* Once Hum took a correction, the refusal it answers shows no more, after a restart too.
 CorrectedNotShown ==
   \A x \in Resends : rcpt[x] \in {"applied", "late"} => ~ShownRefused(Corrects(x))
@@ -624,10 +636,15 @@ NeverDiscardedAsViewer == ~\E c \in Edits : discarded[c] /\ role = "none"
 NeverCorrectedTwice == ~(Instance = "resend" /\ rcpt["r2"] = "applied")
 \* Hum refused the correction, its answer was lost, and the phone still holds both.
 NeverRefusedAgainUnheard == ~(Instance = "resend" /\ stored["r1"] = "refused"
-  /\ st["r1"] = "queued" /\ "e1" \notin dropped /\ Len(reqs) = 2)
+  /\ st["r1"] = "queued" /\ "r1" \in unheard /\ "e1" \notin dropped)
 \* ... then the same correction is sent again and Hum replays its answer.
 NeverRefusedAgainReplayed == ~(Instance = "resend" /\ ShownRefused("r1") /\ "r1" \notin unlinked
-  /\ Cardinality({r \in 1..Len(reqs) : "r1" \in Range(reqs[r].batch)}) = 2)
+  /\ \E last \in 1..Len(reqs) :
+       \* An earlier request had stored the refusal and answered; that reply was lost, and the
+       \* request the phone heard replayed the stored receipt.
+       /\ "r1" \in unheard
+       /\ <<last, "r1">> \in replayed
+       /\ \A r \in (last + 1)..Len(reqs) : "r1" \notin Range(reqs[r].batch))
 \* The phone's correction finds the refusal discarded in Hum's own inbox.
 NeverCorrectedAfterDiscard == ~(Instance = "resend" /\ "r1" \in unlinked /\ rcpt["r1"] = "refused")
 NeverDiscardedFromPhone == ~(Instance = "resend" /\ rcpt["x1"] = "applied" /\ "e1" \in dropped)

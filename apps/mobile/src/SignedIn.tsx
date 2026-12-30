@@ -156,6 +156,7 @@ import { phoneFlagTip } from "./flags/tip-storage.ts";
 import type { PhoneHome } from "./home/phone-home.ts";
 import { homePinsApi } from "./home/pins-api.ts";
 import { type HomeOpeners, usePhoneHome } from "./home/usePhoneHome.ts";
+import { inboxCopy } from "./inbox/copy.ts";
 import type { InboxActions } from "./inbox/InboxTab";
 import {
   clashesOf,
@@ -3188,7 +3189,7 @@ export function SignedIn({
                         siteName: currentSite(session).name,
                       })
                     : null,
-                correctComponent: (change, component, known) => {
+                correctComponent: (change, component, { known, completes }) => {
                   const order = workOrderData.orders.find(
                     ({ id }) => id === change.record_id,
                   );
@@ -3201,13 +3202,21 @@ export function SignedIn({
                       workOrderData.holds,
                       new Date().toISOString(),
                       known,
+                      completes,
                     ),
                   );
+                  // The sheet reads the job again before the next try.
+                  if (!sent.ok) onLocalWrite();
                   return sent.ok
                     ? null
-                    : "field" in sent && isValueField(sent.field)
-                      ? problemText(sent.field, sent.problem as CloseOutProblem)
-                      : closeOutCopy.completeFailed;
+                    : "moved" in sent
+                      ? inboxCopy.correctComponentMoved
+                      : "field" in sent && isValueField(sent.field)
+                        ? problemText(
+                            sent.field,
+                            sent.problem as CloseOutProblem,
+                          )
+                        : closeOutCopy.completeFailed;
                 },
                 resend: (changeId, fields) => {
                   if (!opened) return;

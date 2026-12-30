@@ -39,6 +39,7 @@ import {
   type HoldReasons,
   holdNoteProblem,
   isHoldable,
+  isLocked,
   isUrgency,
   type LabourSetting,
   liveHoldReasons,
@@ -91,6 +92,7 @@ import {
   type WorkOrderHold,
   type WorkOrderMove,
   type WorkOrderProblem,
+  type WorkOrderStatus,
   type WorkOrderTime,
   type WorkSubType,
   workOrderEventOf,
@@ -101,7 +103,12 @@ import {
   workOrderTimeOf,
   workSubTypeOf,
 } from "@hum/session";
-import type { Change, Json, RefusalReason } from "@hum/sync";
+import {
+  type Change,
+  type Json,
+  type RefusalReason,
+  sameCommandAgain,
+} from "@hum/sync";
 import type { DeviceStore, RefusedChange, SyncState } from "@hum/sync/device";
 import { assetsOf } from "../assets/store.ts";
 import { newDeviceId } from "../auth/device-id.ts";
@@ -1284,8 +1291,7 @@ function correctedBy(
     .findLast(
       ({ change, detail }) =>
         change.op === "command" &&
-        change.fields.kind === fields.kind &&
-        change.fields.for === fields.for &&
+        sameCommandAgain(table, change.fields, fields) &&
         !change.before_restore &&
         (change.resends !== undefined ||
           CLOSE_OUT_REFUSALS.includes(detail ?? "")),
@@ -1609,6 +1615,31 @@ function hasLiveRecording(store: DeviceStore, workOrderId: string): boolean {
 }
 
 /**
+ * A work order's status as the phone has it now, its own unsent moves
+ * included. A screen's copy can be older than the last pull.
+ */
+function statusNow(
+  store: DeviceStore,
+  order: { id: string; status: string },
+): WorkOrderStatus {
+  const held = store.record(TABLE, order.id)?.data.status;
+  let status = (held ?? order.status) as WorkOrderStatus;
+  for (const { record_id, fields } of store.commandsShown(TABLE)) {
+    if (record_id !== order.id) continue;
+    const move = parseWorkOrderMove(fields);
+    const to = move?.from === status && nextStatus(status, move.kind)?.to;
+    if (to) status = to;
+  }
+  return status;
+}
+
+/** Whether the job can still be completed, whatever Hum refused before (#1725). */
+const mayStillComplete = (
+  store: DeviceStore,
+  order: { id: string; status: string },
+) => nextStatus(statusNow(store, order), "complete")?.to === "complete";
+
+/**
  * A move with the close-out checked first: Complete and Close are queued
  * only once the close-out is ready (WO rule 11); other moves go as
  * `moveWorkOrder`.
@@ -1680,7 +1711,9 @@ export function lateCloseOutShown(
 export type CompleteResult =
   | MoveResult
   | { ok: false; closeout: CloseOutState }
-  | { ok: false; problem: "nothing_to_confirm" };
+  | { ok: false; problem: "nothing_to_confirm" }
+  /** The job's status changed since, so nothing was moved. */
+  | { ok: false; moved: true };
 
 /**
  * Complete from the close-out sheet, with or without signal: saves what the
@@ -1703,6 +1736,7 @@ export function completeWithCloseOut(
     const saved = saveCloseOut(store, order, changes, known);
     if (!saved.ok) return saved;
   }
+  if (!mayStillComplete(store, order)) return { ok: false, moved: true };
   const state = closeOutStateOf(store, order, holds, now);
   if (state.complete.missing.length > 0) return { ok: false, closeout: state };
   // The technician typing it confirms it once every field is there; with
@@ -1715,7 +1749,7 @@ export function completeWithCloseOut(
   return moveWithCloseOut(
     store,
     order,
-    { kind: "complete", from: order.status as WorkOrderMove["from"] },
+    { kind: "complete", from: statusNow(store, order) },
     holds,
     now,
   );
@@ -1726,6 +1760,12 @@ export function completeWithCloseOut(
  * close-out goes again whole with another component, or none. The person had
  * confirmed and completed it, so those go again with it when Hum refused
  * them too. A confirm made for someone else is theirs to make again.
+ *
+ * A refused Complete says nothing about the job now. Once it's complete, or
+ * anywhere else Complete doesn't fit, only the close-out goes, with its
+ * confirm while Hum's copy has none; the refused Complete waits for its own
+ * Discard. `promised` is what the screen said would happen: when that no
+ * longer holds, nothing goes and the person decides again.
  */
 export function correctCloseOut(
   store: DeviceStore,
@@ -1734,12 +1774,23 @@ export function correctCloseOut(
   holds: readonly WorkOrderHold[],
   now: string,
   known?: ComponentsKnown,
+  promised?: boolean,
 ): CompleteResult | CloseOutResult {
-  const again = refusedWithCloseOut(store, order.id);
+  const again = refusedWithCloseOut(store, order);
+  const completes = again === "complete";
+  if (
+    isLocked(statusNow(store, order)) ||
+    (promised !== undefined && promised !== completes)
+  )
+    return { ok: false, moved: true };
+  const confirmed = Boolean(
+    store.record(CLOSE_OUT_TABLE, order.id)?.data.confirmed_at,
+  );
   const saved = saveCloseOut(store, order, { component }, known);
   if (!saved.ok || !again) return saved;
   if (again === "confirm") {
-    confirmCloseOut(store, order.id);
+    if (!confirmed || mayStillComplete(store, order))
+      confirmCloseOut(store, order.id);
     return saved;
   }
   const completed = completeWithCloseOut(store, order, {}, holds, now, known);
@@ -1747,20 +1798,24 @@ export function correctCloseOut(
   return completed.ok ? completed : saved;
 }
 
-/** What Hum refused along with the close-out's fields: its confirm, or completing the job with it. */
+/**
+ * What goes again with the close-out's fields: the confirm Hum refused with
+ * them, or completing the job while it can still be completed.
+ */
 export function refusedWithCloseOut(
   store: DeviceStore,
-  workOrderId: string,
+  order: { id: string; status: string },
 ): "confirm" | "complete" | null {
   const refused = (table: string) =>
     store
-      .refusedChanges(table, workOrderId)
+      .refusedChanges(table, order.id)
       .flatMap(({ change }) =>
         change.op === "command" ? [change.fields.kind] : [],
       );
   const confirms = refused(CLOSE_OUT_TABLE);
   if (confirms.includes("confirm_for")) return null;
-  if (refused(TABLE).includes("complete")) return "complete";
+  if (refused(TABLE).includes("complete") && mayStillComplete(store, order))
+    return "complete";
   return confirms.includes("confirm") ? "confirm" : null;
 }
 

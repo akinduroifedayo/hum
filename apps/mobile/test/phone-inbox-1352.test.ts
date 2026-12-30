@@ -783,7 +783,7 @@ describe("a close-out Hum refused for its failed component (#1725)", () => {
       assert.deepEqual(sent, []);
       tap(button(show(), choice));
       tap(button(show(), "Send again"));
-      assert.deepEqual(sent, [["correct", value, known], ["done"]]);
+      assert.deepEqual(sent, [["correct", value, correction], ["done"]]);
     }
   });
 
@@ -806,6 +806,44 @@ describe("a close-out Hum refused for its failed component (#1725)", () => {
       assert.ok(shown.includes("[Discard]"));
       assert.ok(shown.includes("Failed component, Seal jaw"));
     }
+  });
+
+  it("promises the job is completed only while it can be", () => {
+    const words = (completes: boolean) =>
+      screen(
+        sheet({
+          componentCorrection: () => ({ ...correction, completes }),
+        }).show(),
+      ).join(" | ");
+    assert.match(words(true), /and the job is completed\./);
+    assert.doesNotMatch(words(false), /completed/);
+    assert.match(words(false), /Everything else you entered goes again/);
+  });
+
+  it("names a move that never fit, and why, in words", () => {
+    const shown = screen(
+      sheet(
+        {},
+        {
+          item: notApplied(
+            { reason: "invalid", detail: "work_order_move_invalid" },
+            {
+              table: "work_order",
+              op: "command",
+              fields: { kind: "complete", from: "complete" },
+            },
+          ),
+        },
+      ).show(),
+    );
+    assert.ok(shown.includes("Status, Complete"), shown.join(" | "));
+    assert.ok(
+      shown.includes(
+        "The job’s status had already changed, so this step no longer fits.",
+      ),
+    );
+    assert.ok(shown.includes("[Discard]"));
+    assert.doesNotMatch(shown.join(" | "), /kind|from/);
   });
 
   it("says what its refused confirm and Complete were, in the record's words", () => {
