@@ -115,16 +115,27 @@ export interface StopsNow {
   reload: () => void;
 }
 
-/** Every stop of one machine, read again when `changed` does and on reconnect. */
+/**
+ * Every stop of one machine, read again when `changed` does and on reconnect.
+ * Each read has a number that is never used twice, so inputs that come back to
+ * earlier values still wait for a new answer.
+ */
 export function useStops(
   assetId: string,
   changed: string,
   online = true,
 ): StopsNow {
-  const [stops, setStops] = useState<StopsNow["stops"]>("loading");
-  const [tries, setTries] = useState(0);
-  const ask = `${assetId} ${changed} ${online} ${tries}`;
-  const [answered, setAnswered] = useState({ ask: "", ok: false });
+  const inputs = `${assetId} ${changed} ${online}`;
+  const [kept, setKept] = useState<
+    Omit<StopsNow, "reload"> & { inputs: string; id: number }
+  >({ inputs, id: 0, stops: "loading", read: "reading" });
+  let now = kept;
+  // While rendering, so no render shows the last answer as the new one.
+  if (kept.inputs !== inputs) {
+    now = { ...kept, inputs, id: kept.id + 1, read: "reading" };
+    setKept(now);
+  }
+  const { id, stops, read } = now;
   useEffect(() => {
     let live = true;
     void callDowntime(
@@ -133,19 +144,22 @@ export function useStops(
       readStops,
     ).then((answer) => {
       if (!live) return;
-      setAnswered({ ask, ok: answer.ok });
-      setStops((was) =>
-        answer.ok ? answer.value : Array.isArray(was) ? was : "failed",
-      );
+      setKept((was) => {
+        if (was.id !== id) return was;
+        if (answer.ok) return { ...was, stops: answer.value, read: "read" };
+        const stops = Array.isArray(was.stops) ? was.stops : "failed";
+        return { ...was, stops, read: "failed" };
+      });
     });
     return () => {
       live = false;
     };
-  }, [assetId, ask]);
+  }, [assetId, id]);
   return {
     stops,
-    read: answered.ask !== ask ? "reading" : answered.ok ? "read" : "failed",
-    reload: () => setTries((n) => n + 1),
+    read,
+    reload: () =>
+      setKept((was) => ({ ...was, id: was.id + 1, read: "reading" })),
   };
 }
 
