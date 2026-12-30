@@ -7,6 +7,7 @@
 /** What can be aimed at. */
 const TARGET = "button, a, input, select, textarea, [tabindex]";
 /** The boxes that grow and shrink; room goes in front of the innermost. */
+// i18n-ignore: a CSS selector.
 const BLOCK = ".pw-conflicts > li, .pw-tile-set";
 
 interface Spot {

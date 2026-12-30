@@ -173,6 +173,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    "0256_part_shortage_fill.sql",
   ],
   "main before webhooks": [
     WEBHOOKS,
