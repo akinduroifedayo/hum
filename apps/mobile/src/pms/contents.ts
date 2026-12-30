@@ -20,6 +20,7 @@ import {
   type PmVersionEntry,
   pmContentsOf,
   pmInstructionState,
+  pmInstructionsLine,
   pmVersionIntervalNote,
   sitePhotoTime,
   workOrderStatusLabels,
@@ -209,11 +210,14 @@ export interface PmInstructionItem {
   /** A safety procedure whose newest version waits for approval. */
   waiting: boolean;
   line: string;
+  /** The newest file's name, who added it and when: titles can repeat. */
+  file: string;
 }
 
 /** Hum's instruction rows, each with the file the viewer opens here. */
 export function pmInstructionItems(
   list: Pick<OwnerDocuments<"pm">, "documents" | "instructions">,
+  timeZone: string,
 ): PmInstructionItem[] {
   return (list.instructions ?? []).map((row) => {
     const { state } = row;
@@ -223,10 +227,14 @@ export function pmInstructionItems(
       safety: row.safety,
       number,
     });
+    const newest =
+      list.documents.find((d) => d.id === row.id)?.newest ?? row.open;
+    const { created_by_name, verified_at: created_at } = newest;
     return {
       id: row.id,
       title: row.title,
-      newest: list.documents.find((d) => d.id === row.id)?.newest ?? row.open,
+      newest,
+      file: `${newest.file_name} · ${versionByLine({ created_at, created_by_name }, timeZone)}`,
       issued: number,
       waiting: state.waiting !== null,
       line:
@@ -235,6 +243,43 @@ export function pmInstructionItems(
           : line,
     };
   });
+}
+
+/**
+ * What Edit PM says of the instructions behind its row: the issued ones, then
+ * how many wait for approval. The PM's detail lists only what is issued, so
+ * without its documents this never says there are none.
+ */
+export function pmInstructionsSummary(
+  documents: RemoteView<Pick<OwnerDocuments<"pm">, "instructions">>,
+  detail: Pick<PmDetail, "instructions" | "linked_procedures"> | null,
+): string | undefined {
+  if (documents.kind !== "ready" && documents.kind !== "cached") {
+    if (detail?.instructions.length)
+      return pmInstructionsLine(detail.instructions);
+    if (documents.kind === "loading") return undefined;
+    return documents.kind === "needs_connection"
+      ? pmCopy.noConnection
+      : pmCopy.loadFailedTitle;
+  }
+  const rows = documents.value.instructions ?? [];
+  const issued = [
+    ...rows.flatMap(({ title, safety, state }) =>
+      state.kind === "issued"
+        ? [{ title, safety, number: state.issued.number }]
+        : [],
+    ),
+    ...(detail ? linkedPmInstructions(detail) : []),
+  ];
+  const waiting = rows.filter(({ state }) => state.waiting !== null).length;
+  if (issued.length === 0 && waiting === 0)
+    return detail ? pmInstructionsLine([]) : undefined;
+  return [
+    issued.length > 0 && pmInstructionsLine(issued),
+    waiting > 0 && pmCopy.instructionsWaiting(waiting),
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /**

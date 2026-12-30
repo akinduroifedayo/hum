@@ -488,6 +488,19 @@ export function InstructionsSetup({
   );
 }
 
+/** A PM's own instructions, waiting ones included where Hum shows them. */
+export function usePmDocuments(data: PhonePms, pmId: string | null) {
+  const api = useDocumentsAccess()?.api;
+  return useRemote<OwnerDocuments<"pm">>(
+    data,
+    api && pmId ? `pm-documents:${pmId}` : "",
+    () =>
+      api && pmId
+        ? api.pm(pmId)
+        : Promise.resolve({ kind: "unreachable" as const }),
+  );
+}
+
 function SavedInstructions({
   data,
   pmId,
@@ -506,17 +519,12 @@ function SavedInstructions({
   const [busy, setBusy] = useState(false);
   const [typed, setTyped] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const documents = useRemote<OwnerDocuments<"pm">>(
-    data,
-    api ? `pm-documents:${pmId}` : "",
-    () =>
-      api ? api.pm(pmId) : Promise.resolve({ kind: "unreachable" as const }),
-  );
+  const documents = usePmDocuments(data, pmId);
   const detail = useRemote<PmDetail>(data, `detail:${pmId}`, () =>
     data.api.detail(pmId),
   );
   const list = shown(documents.view);
-  const rows = list ? pmInstructionItems(list) : [];
+  const rows = list ? pmInstructionItems(list, data.timeZone) : [];
   const pm = shown(detail.view);
   const retry = data.facts.nodes.find(
     (node) => node.pm.id === pmId,
@@ -580,7 +588,7 @@ function SavedInstructions({
                 <InfoRow
                   key={row.id}
                   label={row.title}
-                  detail={row.line}
+                  detail={`${row.line}\n${row.file}`}
                   onPress={() => {
                     setMessage(null);
                     setRoute({ kind: "view", id: row.id });
