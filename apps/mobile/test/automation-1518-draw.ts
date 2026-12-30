@@ -4,7 +4,7 @@ import * as model from "../src/automation/model.ts";
 import { sheet, tabLabels } from "../src/shell/copy.ts";
 import { largeTextScale, screenMargin } from "../src/shell/layout.ts";
 import type { platforms } from "./draw-part.ts";
-import { at } from "./phone-settings-1361-draw.ts";
+import { mountAt } from "./phone-settings-1361-draw.ts";
 import { h } from "./render-bar.ts";
 
 // Draws the phone's automation screen from its shipped source, over its real
@@ -27,7 +27,7 @@ export function drawAutomation(
 ) {
   const lost: string[] = [];
   const closed: string[] = [];
-  const draw = at(
+  const { draw, unmount } = mountAt(
     "automation/AutomationScreen.tsx",
     "AutomationScreen",
     {
@@ -52,5 +52,5 @@ export function drawAutomation(
     onClose: () => closed.push("closed"),
     onLost: (why: string) => lost.push(why),
   };
-  return { props, lost, closed, show: () => draw(props) };
+  return { props, lost, closed, show: () => draw(props), unmount };
 }

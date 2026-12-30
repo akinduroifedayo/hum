@@ -177,13 +177,22 @@ export function sheetGroups(
 /**
  * Whether an open screen closes because the refreshed roles no longer offer it
  * at this site (#67). `shown` is the session under the development preview.
+ * `noticeSite` is the site of the rule a pause notice opened: Automation rules
+ * closes with it, and doesn't become another site's list (#1760).
  */
 export function screenLost(
   screen: ManageOverlay,
   session: Session | null,
   shown: Session | null = session,
+  noticeSite?: string,
 ): boolean {
   if (!session || !shown) return true;
+  if (
+    screen === "automation" &&
+    noticeSite !== undefined &&
+    noticeSite !== currentSite(session).id
+  )
+    return true;
   if (screen === "purchase-approval-settings")
     return !mayHere(session, "configurePurchaseAuthority");
   if (screen === "automation" && !mayManageAutomation(session)) return true;
