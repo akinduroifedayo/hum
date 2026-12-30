@@ -176,6 +176,8 @@ function appOnPhone() {
     waits,
     /** Whose kept approvals App forgot, in order (#1523). */
     approvalsCleared: [] as string[][],
+    /** Whose first week list App forgot, in order (#1756). */
+    firstWeeksForgotten: [] as string[][],
     /** Changes still to upload. */
     queued: 0,
     /** What Hum says when App asks once more why a session ended. */
@@ -207,6 +209,9 @@ function appOnPhone() {
         phonePeople: { clear: () => {} },
         phoneCompliance: { clear: () => {} },
         phoneWeekPms: { clear: () => {} },
+        phoneFirstWeek: {
+          forgetList: (...who: string[]) => phone.firstWeeksForgotten.push(who),
+        },
         phoneApprovals: {
           clear: (...who: string[]) => phone.approvalsCleared.push(who),
         },
@@ -1729,6 +1734,7 @@ describe("inside the shipped app", () => {
     p.props.online = false;
     assert.match(p.text(), /^Sign in$/);
     assert.deepEqual(app.approvalsCleared.at(-1), [SERVER, who.person.id]);
+    assert.deepEqual(app.firstWeeksForgotten.at(-1), [SERVER, who.person.id]);
     assert.doesNotMatch(onDisk(it), /same cause/);
     await signIn(it, who);
     if (who.sites.length > 1) {
