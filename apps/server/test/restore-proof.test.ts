@@ -29,6 +29,11 @@ import { loadRestore } from "../src/restore-load.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { exported, readArchive, server } from "./restore-fixture.ts";
 import {
+  BRIEF_FAULTS,
+  pickFor,
+  seedBriefs,
+} from "./restore-proof/approval-briefs.ts";
+import {
   AUTOMATION_FAULTS,
   LEFT_LIVE,
   seedAutomation,
@@ -151,6 +156,7 @@ const MID_SEND = `(SELECT id FROM mail_delivery
 const FAULTS: [name: string, sql: string, problems: string[]][] = [
   ...AUTOMATION_FAULTS,
   ...FIRST_WEEK_FAULTS,
+  ...BRIEF_FAULTS,
   [
     "a restored delivery still leased",
     `UPDATE webhook_delivery SET claim=gen_random_uuid(), claimed_until=now()
@@ -347,7 +353,8 @@ describe("an invented plant, exported and restored", () => {
   let automation: Awaited<ReturnType<typeof seedAutomation>>;
   let week: FirstWeek;
   let firstWeek: Awaited<ReturnType<typeof seedFirstWeek>>;
-  /** The AI of the plant and of the restored install, for the first week alone. */
+  let briefs: Awaited<ReturnType<typeof seedBriefs>>;
+  /** The AI of the plant and of the restored install, for the first week and then for the approvals. */
   let providers: LoopbackProvider[] = [];
   let checkReplay: (pool: pg.Pool) => Promise<void>;
   let h: Awaited<ReturnType<typeof startSyncHarness>>;
@@ -387,13 +394,16 @@ describe("an invented plant, exported and restored", () => {
     const evidence = await reportEvidence(h.appPool);
     assert.equal(evidence.length, 26);
     const restored = mockProvider();
-    const [plantAi, restoredAi] = await Promise.all([
+    const [plantAi, restoredAi, briefAi, restoredBriefAi] = await Promise.all([
       loopbackProvider(),
       loopbackProvider(),
+      loopbackProvider(pickFor),
+      loopbackProvider(pickFor),
     ]);
-    providers = [plantAi, restoredAi];
+    providers = [plantAi, restoredAi, briefAi, restoredBriefAi];
     const quiet = () => {
       assert.equal(restoredAi.calls(), 0);
+      assert.equal(restoredBriefAi.calls(), 0);
       assert.equal(model.requests.length, 1);
       assert.equal(source.sent.length, 1);
       assert.equal(restored.sent.length, 0);
@@ -409,6 +419,10 @@ describe("an invented plant, exported and restored", () => {
       assert.equal(source.sent.length, 1);
       assert.equal(model.requests.length, 1);
       firstWeek.quiet();
+      briefs.quiet();
+      assert.equal(restoredAi.calls(), 0);
+      assert.equal(restoredBriefAi.calls(), 0);
+      await briefs.replay(pool, PASSWORD, restoredBriefAi);
       assert.equal(restoredAi.calls(), 0);
       await firstWeek.replay(pool, PASSWORD, restoredAi);
       assert.deepEqual(await reportEvidence(pool), evidence);
@@ -416,6 +430,8 @@ describe("an invented plant, exported and restored", () => {
     await verifyProposals(h.appPool);
     await verifyOldWork(h.appPool, walk);
     await verifySix(h.appPool);
+    briefs = await seedBriefs(h, briefAi);
+    await briefs.verify(h.appPool);
     // Export finds earned steps while the original sessions still exist.
     // The seed reads them first, so even the stored done field must match exactly.
     firstWeek = await seedFirstWeek(h, plantAi);
@@ -449,6 +465,7 @@ describe("an invented plant, exported and restored", () => {
     await loom.verify(target.app);
     await automation.verify(target.app);
     await firstWeek.verify(target.app);
+    await briefs.verify(target.app);
     assert.deepEqual(await reportEvidence(target.app), evidence);
     quiet();
     assert.deepEqual(
@@ -524,7 +541,7 @@ describe("an invented plant, exported and restored", () => {
         }
       }));
 
-  it("replays proposals, imports and the first week silently, and sends only a freshly requested Summary and suggestion", () =>
+  it("replays proposals, imports, approvals and the first week silently, and asks an AI only what a person asks for anew", () =>
     inCopy(target, async (_, connectionString) => {
       const pool = new pg.Pool({ connectionString });
       try {
@@ -843,6 +860,7 @@ describe("an invented plant, exported and restored", () => {
         ...hooks.hidden,
         ...automation.hidden,
         ...firstWeek.hidden,
+        ...briefs.hidden,
       ])
         assert.ok(!Buffer.from(bytes).includes(value), path);
       assert.ok(!Buffer.from(bytes).includes(SOURCE_READER), path);

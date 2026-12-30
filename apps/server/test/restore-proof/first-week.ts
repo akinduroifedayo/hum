@@ -67,11 +67,14 @@ export const FIRST_WEEK_FAULTS: [
 
 interface Request {
   feature: string;
-  data: { step: string; counts: string; facts: string[] };
+  data: { [name: string]: unknown; facts?: string[] };
 }
+const firstFact = ({ data }: Request): object => ({
+  fact: JSON.parse(data.facts?.[0] ?? "").fact,
+});
 
-/** A provider on loopback that picks the first fact it is offered and keeps every request. */
-export async function loopbackProvider() {
+/** A provider on loopback that answers with `pick`, or the first fact it is offered, and keeps every request. */
+export async function loopbackProvider(pick = firstFact) {
   const sent: Request[] = [];
   let checks = 0;
   const server = http.createServer(async (req, res) => {
@@ -86,9 +89,7 @@ export async function loopbackProvider() {
     sent.push(request);
     res
       .writeHead(200, { "content-type": "application/json" })
-      .end(
-        JSON.stringify({ fact: JSON.parse(request.data.facts[0] ?? "").fact }),
-      );
+      .end(JSON.stringify(pick(request)));
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const ai: HarnessAi = {
