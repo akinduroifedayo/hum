@@ -41,7 +41,7 @@ export function useClearFocus(
       const { top, bottom } = main.getBoundingClientRect();
       const clear =
         box &&
-        box.top >= top + main.clientTop + (head?.offsetHeight ?? 0) &&
+        box.top >= top + (head?.offsetHeight ?? 0) &&
         box.bottom <= bottom - (foot?.offsetHeight ?? 0);
       inView = clear ? at : null;
     };

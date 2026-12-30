@@ -22,6 +22,7 @@ import {
 import {
   type FormEvent,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -37,7 +38,7 @@ import { codeOf } from "../work-orders-model.ts";
 import { AskWindow } from "./AskWindow.tsx";
 import "./ask.css";
 import { WordsBy } from "../people/WordsBy.tsx";
-import { dockNow, onDock } from "./ask-dock.ts";
+import { carryFocus, dockNow, onDock } from "./ask-dock.ts";
 import {
   ASK_PANEL_ID,
   type AskStarter,
@@ -128,6 +129,27 @@ export function AskHumPanel(props: AskHumPanelProps) {
   );
 }
 
+/** The page's row for the minimized bar, or null. Focus on the bar moves with it. */
+function useAskDock(bar: RefObject<HTMLDivElement | null>) {
+  const [focus] = useState(() =>
+    carryFocus(() => [...(bar.current?.querySelectorAll("button") ?? [])]),
+  );
+  const subscribe = useCallback(
+    (hear: () => void) =>
+      onDock(() => {
+        focus.leave();
+        hear();
+      }),
+    [focus],
+  );
+  const dock = useSyncExternalStore(subscribe, dockNow, dockNow);
+  useLayoutEffect(() => {
+    void dock;
+    focus.arrive();
+  }, [dock, focus]);
+  return dock;
+}
+
 function Conversation({
   ask,
   siteName,
@@ -152,7 +174,8 @@ function Conversation({
   const body = useRef<HTMLDivElement>(null);
   const restore = useRef<HTMLButtonElement>(null);
   const noteId = useId();
-  const dock = useSyncExternalStore(onDock, dockNow, dockNow);
+  const bar = useRef<HTMLDivElement>(null);
+  const dock = useAskDock(bar);
 
   // An ended conversation keeps the shape it had: a minimized one stays small.
   const lastView = useRef<AskView>("open");
@@ -167,12 +190,12 @@ function Conversation({
   }, [minimized, dock, triggerRef]);
 
   if (minimized) {
-    const bar = (
-      <div className={dock ? "ask-frame is-docked" : "ask-frame"}>
+    const small = (
+      <div ref={bar} className={dock ? "ask-frame is-docked" : "ask-frame"}>
         <Minimized state={state} ask={ask} restore={restore} />
       </div>
     );
-    return dock ? createPortal(bar, dock) : bar;
+    return dock ? createPortal(small, dock) : small;
   }
 
   const ready = state.kind === "ready" ? state : null;

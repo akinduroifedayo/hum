@@ -3,126 +3,210 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { toastRoom } from "../src/shell/toast-room.ts";
 
-// An approval's sheet gives up as much of its top as the toasts there take
-// (#1492). The boxes are stand-ins; a browser proves the layout.
+// A toast on an approval lies over what scrolls, and off the controls of
+// whatever is in front (#1492). The boxes are stand-ins; a browser proves the
+// layout.
 
+const globals = [
+  "ResizeObserver",
+  "MutationObserver",
+  "getComputedStyle",
+  "innerHeight",
+  "requestAnimationFrame",
+  "cancelAnimationFrame",
+];
 let resized = () => {};
+let opened = () => {};
 let watched: unknown[] = [];
-/** Whether the browser holds a scrolled page still by itself. */
-let anchors = false;
+let frames: (() => void)[] = [];
 beforeEach(() => {
-  anchors = false;
-  Object.assign(globalThis, { CSS: { supports: () => anchors } });
-  globalThis.ResizeObserver = class {
-    constructor(tell: () => void) {
-      resized = tell;
-    }
-    observe(node: unknown) {
-      watched.push(node);
-    }
-    disconnect() {
-      watched = [];
-    }
-  } as unknown as typeof ResizeObserver;
+  watched = [];
+  frames = [];
+  Object.assign(globalThis, {
+    ResizeObserver: class {
+      constructor(tell: () => void) {
+        resized = tell;
+      }
+      observe(node: unknown) {
+        watched.push(node);
+      }
+      disconnect() {
+        watched = [];
+      }
+    },
+    MutationObserver: class {
+      constructor(tell: () => void) {
+        opened = tell;
+      }
+      observe() {}
+      disconnect() {
+        opened = () => {};
+      }
+    },
+    getComputedStyle: (node: { position?: string }) => node,
+    requestAnimationFrame: (run: () => void) => frames.push(run),
+    cancelAnimationFrame: () => {},
+  });
 });
 afterEach(() => {
-  watched = [];
-  Reflect.deleteProperty(globalThis, "ResizeObserver");
-  Reflect.deleteProperty(globalThis, "CSS");
+  for (const name of globals) Reflect.deleteProperty(globalThis, name);
 });
 
-/** A sheet from 52 to 337, whose top edge is the strip, 8px over the toasts. */
-function page() {
+type Box = Record<string, unknown>;
+const box = (top: number, bottom: number, more: Box = {}): Box => ({
+  offsetTop: top,
+  offsetHeight: bottom - top,
+  offsetParent: null,
+  matches: () => false,
+  contains: () => false,
+  getBoundingClientRect: () => ({
+    top,
+    bottom,
+    left: 0,
+    right: 360,
+    height: bottom - top,
+  }),
+  ...more,
+});
+/** Something in front, with its own parts. */
+const front = (top: number, bottom: number, dialog: boolean, parts: Box) =>
+  box(top, bottom, {
+    matches: () => dialog,
+    querySelector: (name: string) => parts[name] ?? null,
+  });
+
+/** An approval between the 52px bar above and the 53px bar below. */
+function page(height: number, parts: Record<string, Box | null>) {
+  Object.assign(globalThis, { innerHeight: height });
   const vars = new Map<string, string>();
-  const region = { offsetHeight: 0 };
-  const focus = {
-    top: 0,
-    scrolls: [] as unknown[],
-    getBoundingClientRect() {
-      return { top: this.top, bottom: this.top + 32 };
-    },
-    scrollIntoView(how: unknown) {
-      this.scrolls.push(how);
+  const px = (name: string) => Number.parseFloat(vars.get(name) ?? "NaN");
+  const region = {
+    offsetHeight: 0,
+    getBoundingClientRect: () => {
+      const bottom = height - px("--toast-low");
+      return {
+        top: bottom - region.offsetHeight,
+        bottom,
+        left: 16,
+        right: 344,
+      };
     },
   };
+  let focus = () => {};
   const shell = {
     style: {
       setProperty: (name: string, value: string) => vars.set(name, value),
       removeProperty: (name: string) => vars.delete(name),
     },
     querySelector: (name: string) =>
-      name === ":scope > .shell-toast-region" ? region : null,
+      name === ":scope > .shell-toast-region" ? region : (parts[name] ?? null),
   };
   const sheet = {
     scrollTop: 0,
-    focused: null as typeof focus | null,
-    get clientTop() {
-      const room = Number.parseFloat(vars.get("--toast-room") ?? "0");
-      return room ? room + 8 : 0;
-    },
+    focused: null as Box | null,
     closest: () => shell,
     querySelector: () => sheet.focused,
-    getBoundingClientRect: () => ({ top: 52, bottom: 337 }),
+    getBoundingClientRect: () => ({ top: 52, bottom: height - 53 }),
+    addEventListener: (_: string, tell: () => void) => {
+      focus = tell;
+    },
+    removeEventListener: () => {
+      focus = () => {};
+    },
   };
-  const toast = (height: number) => {
-    region.offsetHeight = height;
-    resized();
+  return {
+    vars,
+    parts,
+    region,
+    sheet,
+    /** The room a toast may fill, down the window. */
+    room: () => {
+      const bottom = height - px("--toast-low");
+      return [bottom - px("--toast-most"), bottom];
+    },
+    toast(tall: number) {
+      region.offsetHeight = tall;
+      resized();
+    },
+    focus() {
+      focus();
+      for (const run of frames.splice(0)) run();
+    },
+    letGo: toastRoom(sheet as unknown as HTMLElement),
   };
-  return { vars, region, sheet, focus, toast };
 }
-const open = (sheet: object) => toastRoom(sheet as HTMLElement);
+const pinned = { position: "sticky" };
+const tall = () =>
+  page(844, {
+    ".inbox-pushed-head": box(52, 112, pinned),
+    ".apv-foot": box(682, 791, pinned),
+  });
 
-describe("room for a toast on an approval", () => {
-  it("is as tall as the toasts are now, however long their words", () => {
-    const { vars, region, sheet, toast } = page();
-    const letGo = open(sheet);
-    assert.deepEqual(watched, [region]);
-    assert.equal(vars.get("--toast-room"), "0px");
-    for (const height of [96, 236, 0]) {
-      toast(height);
-      assert.equal(vars.get("--toast-room"), `${height}px`);
-    }
+describe("a toast's place on an approval", () => {
+  it("is over the page, above its buttons, with a row left in view", () => {
+    const { room, vars, toast } = tall();
+    assert.deepEqual(room(), [160, 678]);
+    toast(96);
+    assert.equal(vars.get("--toast-work"), "104px");
+    assert.equal(vars.get("--toast-end"), "0px");
+    toast(0);
+    assert.equal(vars.get("--toast-work"), "0px");
+  });
+
+  it("is above Ask Hum's bar too, where that stands beside the buttons", () => {
+    const { room } = page(844, {
+      ".inbox-pushed-head": box(52, 112, pinned),
+      ".apv-foot": box(682, 791, pinned),
+      ".ask-frame:not(.is-docked) > .ask-pill": box(640, 694),
+    });
+    assert.equal(room()[1], 636);
+  });
+
+  it("keeps off the head on a page too short, whose buttons can scroll clear", () => {
+    const { room, vars, toast } = page(225, {
+      ".inbox-pushed-head": box(52, 112),
+      ".apv-foot": box(900, 1009),
+      ".apv-foot-actions": box(940, 996),
+    });
+    assert.deepEqual(room(), [116, 168]);
+    toast(51);
+    assert.equal(vars.get("--toast-end"), "59px");
+    assert.equal(vars.get("--toast-work"), "0px");
+  });
+
+  it("is between Ask Hum's head and its question while that is open", () => {
+    const at = tall();
+    at.parts[".ask-panel"] = front(112, 791, false, {
+      ".ask-head": box(113, 182),
+      ".ask-form": box(684, 791),
+    });
+    opened();
+    assert.deepEqual(at.room(), [186, 680]);
+    assert.ok(watched.includes(at.parts[".ask-panel"]));
+    at.parts[".ask-panel"] = null;
+    opened();
+    assert.deepEqual(at.room(), [160, 678]);
+  });
+
+  it("is above the Reject dialog, or under its Close on a short window", () => {
+    const dialog = (top: number, bottom: number) =>
+      front(top, bottom, true, {
+        ".site-form-close": box(top + 9, top + 49),
+        ".at-dialog-head": box(top + 1, top + 120),
+      });
+    const at = tall();
+    at.parts["dialog[open]"] = dialog(437, 844);
+    opened();
+    assert.deepEqual(at.room(), [4, 433]);
+    const short = page(390, { "dialog[open]": dialog(32, 390) });
+    assert.deepEqual(short.room(), [85, 148]);
+  });
+
+  it("lets go when the approval does", () => {
+    const { vars, letGo } = tall();
     letGo?.();
     assert.deepEqual([...vars], []);
     assert.deepEqual(watched, []);
-  });
-
-  it("moves nothing on screen as a toast comes and goes", () => {
-    const { sheet, toast } = page();
-    open(sheet);
-    sheet.scrollTop = 400;
-    toast(96);
-    assert.equal(sheet.scrollTop, 504);
-    toast(0);
-    assert.equal(sheet.scrollTop, 400);
-  });
-
-  it("leaves that to a browser that does it already", () => {
-    anchors = true;
-    const { sheet, toast } = page();
-    open(sheet);
-    sheet.scrollTop = 400;
-    toast(96);
-    assert.equal(sheet.scrollTop, 400);
-  });
-
-  it("leaves the top of the page in view", () => {
-    const { sheet, toast } = page();
-    open(sheet);
-    toast(96);
-    assert.equal(sheet.scrollTop, 0);
-  });
-
-  it("brings focus back into view, unless it was scrolled away", () => {
-    const { sheet, focus, toast } = page();
-    open(sheet);
-    sheet.focused = focus;
-    focus.top = 60;
-    toast(96);
-    assert.deepEqual(focus.scrolls, [{ block: "nearest" }]);
-    focus.top = 500;
-    toast(0);
-    assert.equal(focus.scrolls.length, 1);
   });
 
   it("is kept while an approval has its answer on screen", () => {
@@ -131,5 +215,27 @@ describe("room for a toast on an approval", () => {
       "utf8",
     );
     assert.match(inbox, /answers \? toastRoom\(mainRef\.current\) : undefined/);
+  });
+});
+
+describe("the page under a toast", () => {
+  it("does not move as one comes and goes", () => {
+    const { sheet, toast } = tall();
+    sheet.scrollTop = 400;
+    toast(96);
+    toast(0);
+    assert.equal(sheet.scrollTop, 400);
+  });
+
+  it("scrolls keyboard focus out from under it, and no other", () => {
+    const { sheet, toast, focus } = tall();
+    sheet.scrollTop = 400;
+    sheet.focused = box(300, 332);
+    toast(96);
+    assert.equal(sheet.scrollTop, 400);
+    // The toast is from 582 to 678.
+    sheet.focused = box(600, 632);
+    focus();
+    assert.equal(sheet.scrollTop, 454);
   });
 });

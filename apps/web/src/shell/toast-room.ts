@@ -1,34 +1,159 @@
+/** The least a toast needs (DESIGN.md), and the gap it keeps on each side. */
+const LEAST = 44;
+const GAP = 4;
+/** A row of the page that stays in view between a pinned head and foot. */
+const ROW = 44;
+
 /**
- * Gives toasts a strip of their own at the top of a page's sheet, as tall as
- * they are now, so they cover nothing there. The page's CSS places them and
- * takes `--toast-room` from the sheet. A toast's words can be any length, so no
- * fixed gap would do. What the person was reading or about to press stays where
- * it is on screen, and keyboard focus comes back out if the strip takes its place.
+ * Finds a toast its place on an approval, for approvals.css. It lies over what
+ * scrolls, between the head and the buttons, so it moves nothing and hides no
+ * control. A toast's words can be any length, so it takes at most that room and
+ * they scroll inside it. Where a window has no such room the head still stays
+ * clear, and the page can scroll its buttons out from under the toast.
+ *
+ * What opens over the page has its own such place: Ask Hum between its head and
+ * its question, a dialog above itself or, on a short window, under its Close.
  */
 export function toastRoom(sheet: HTMLElement | null) {
   const shell = sheet?.closest<HTMLElement>(".shell");
-  // A dialog has a region of its own, over what it opened on.
-  const region = shell?.querySelector<HTMLElement>(
+  const page = shell?.querySelector<HTMLElement>(
     ":scope > .shell-toast-region",
   );
-  if (!sheet || !shell || !region) return;
-  const measure = () => {
-    const at = sheet.querySelector<HTMLElement>(":focus-visible");
-    const box = at?.getBoundingClientRect();
-    const { top, bottom } = sheet.getBoundingClientRect();
-    const was = sheet.clientTop;
-    const seen = box && box.bottom > top + was && box.top < bottom;
-    shell.style.setProperty("--toast-room", `${region.offsetHeight}px`);
-    // Most browsers hold a scrolled page still themselves. Twice would move it.
-    if (sheet.scrollTop > 0 && !CSS.supports("overflow-anchor", "auto"))
-      sheet.scrollTop += sheet.clientTop - was;
-    if (seen) at?.scrollIntoView({ block: "nearest" });
+  if (!sheet || !shell || !page) return;
+  const part = (name: string) => shell.querySelector<HTMLElement>(name);
+
+  /** Where what is in front keeps its head and its buttons, down the window. */
+  const between = () => {
+    const area = sheet.getBoundingClientRect();
+    const front = part("dialog[open]") ?? part(".ask-panel");
+    if (front) {
+      // It may still be sliding in, so its own offsets say where it will be.
+      const frame = front.offsetParent as HTMLElement | null;
+      const top = front.offsetTop + (frame?.offsetTop ?? 0);
+      const from = front.getBoundingClientRect().top;
+      const edge = (name: string, side: "top" | "bottom") => {
+        const box = front.querySelector(name)?.getBoundingClientRect();
+        return box && top + box[side] - from;
+      };
+      const dialog = front.matches("dialog");
+      if (dialog && top >= LEAST + 2 * GAP)
+        return { head: 0, foot: top, end: top, pinned: false };
+      const end = dialog ? innerHeight : area.bottom;
+      return {
+        head: edge(dialog ? ".site-form-close" : ".ask-head", "bottom") ?? top,
+        foot:
+          (dialog
+            ? edge(".at-dialog-head", "bottom")
+            : edge(".ask-form", "top")) ?? end,
+        end,
+        pinned: false,
+      };
+    }
+    const foot = part(".apv-foot");
+    const dock = part(".apv-ask-dock");
+    const bar = part(".ask-frame:not(.is-docked) > .ask-pill");
+    const pinned = !!foot && getComputedStyle(foot).position === "sticky";
+    // Unpinned, only its buttons count, from where they are at the page's end.
+    const from = (pinned ? null : part(".apv-foot-actions")) ?? foot;
+    const last = dock?.offsetHeight ? dock : foot;
+    const under =
+      from && last
+        ? last.getBoundingClientRect().bottom - from.getBoundingClientRect().top
+        : 0;
+    // Ask Hum's bar floats over the page, beside its buttons or under them.
+    const end = bar ? bar.getBoundingClientRect().top : area.bottom;
+    return {
+      head: area.top + (part(".inbox-pushed-head")?.offsetHeight ?? 0),
+      foot: Math.min(area.bottom - under, end),
+      end,
+      pinned,
+    };
   };
-  const resize = new ResizeObserver(measure);
-  resize.observe(region);
-  measure();
-  return () => {
+
+  const set = (name: string, px: number) =>
+    shell.style.setProperty(name, `${Math.round(px)}px`);
+  const names = [
+    "--toast-room",
+    "--toast-low",
+    "--toast-most",
+    "--toast-work",
+    "--toast-end",
+  ];
+  /** Where the room under the toast ends, down the window. */
+  let limit = 0;
+  const place = () => {
+    const { head, foot, end, pinned } = between();
+    limit = end;
+    const fits = foot - head >= LEAST + 2 * GAP;
+    const low = (fits ? foot : end) - GAP;
+    set("--toast-low", innerHeight - low);
+    set("--toast-most", Math.max(LEAST, low - head - GAP - (pinned ? ROW : 0)));
+    const height = page.offsetHeight;
+    const room = height && height + 2 * GAP;
+    set("--toast-room", height);
+    set("--toast-work", pinned ? room : 0);
+    set("--toast-end", fits ? 0 : room);
+    clear();
+  };
+
+  /** Scrolls keyboard focus out from under the toast, the nearest way. */
+  const clear = () => {
+    const at = sheet.querySelector<HTMLElement>(":focus-visible");
+    if (!at || !page.offsetHeight) return;
+    const box = at.getBoundingClientRect();
+    const over = page.getBoundingClientRect();
+    if (
+      box.bottom <= over.top ||
+      box.top >= over.bottom ||
+      box.right <= over.left ||
+      box.left >= over.right
+    )
+      return;
+    const area = sheet.getBoundingClientRect();
+    const head = part(".inbox-pushed-head");
+    const top =
+      area.top +
+      (head &&
+      !head.contains(at) &&
+      getComputedStyle(head).position === "sticky"
+        ? head.offsetHeight
+        : 0);
+    const up = box.bottom + GAP - over.top;
+    const down = over.bottom + GAP - box.top;
+    const below = over.bottom + GAP + box.height <= limit;
+    if (box.top - up < top && below && down <= sheet.scrollTop)
+      sheet.scrollTop -= down;
+    else sheet.scrollTop += Math.min(up, box.top - top);
+  };
+  // The browser scrolls to a new focus itself first.
+  let frame = 0;
+  const onFocus = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(clear);
+  };
+
+  const resize = new ResizeObserver(place);
+  // Ask Hum and a dialog open and close beside the page.
+  const front = new MutationObserver(() => watch());
+  const watch = () => {
     resize.disconnect();
-    shell.style.removeProperty("--toast-room");
+    for (const node of [
+      page,
+      sheet,
+      part(".apv-foot"),
+      part("dialog[open]") ?? part(".ask-panel"),
+    ])
+      if (node) resize.observe(node);
+    place();
+  };
+  front.observe(shell, { childList: true });
+  sheet.addEventListener("focusin", onFocus);
+  watch();
+  return () => {
+    cancelAnimationFrame(frame);
+    front.disconnect();
+    resize.disconnect();
+    sheet.removeEventListener("focusin", onFocus);
+    for (const name of names) shell.style.removeProperty(name);
   };
 }

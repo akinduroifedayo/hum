@@ -34,3 +34,26 @@ export function askDock(row: HTMLElement | null) {
     if (dock === row) setDock(null);
   };
 }
+
+/**
+ * The bar is drawn again wherever it moves, which drops focus on one of its
+ * buttons, so the same button in the new place takes it back. Focus anywhere
+ * else stays, and only keyboard focus scrolls the page.
+ */
+export function carryFocus(buttons: () => HTMLElement[]) {
+  let had: { at: number; keys: boolean } | null = null;
+  return {
+    leave() {
+      const on = document.activeElement as HTMLElement | null;
+      const at = on ? buttons().indexOf(on) : -1;
+      // One row can leave and the next come before the bar is drawn again.
+      if (on && at >= 0) had = { at, keys: on.matches(":focus-visible") };
+    },
+    arrive() {
+      const was = had;
+      had = null;
+      if (was && document.activeElement === document.body)
+        buttons()[was.at]?.focus({ preventScroll: !was.keys });
+    },
+  };
+}

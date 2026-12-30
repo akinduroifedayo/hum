@@ -9,7 +9,6 @@ import { type Drawn, elements } from "./drive-component.ts";
 
 const { ApprovalFoot } = await import("../src/conflicts/ApprovalItemView.tsx");
 const { liftToast } = await import("../src/shell/lift-toast.ts");
-const { SHORT_PAGE } = await import("../src/ask/ask-dock.ts");
 
 const css = readFileSync(
   new URL("../src/approvals.css", import.meta.url),
@@ -25,7 +24,7 @@ const after = (media: string) => css.split(`@media ${media} {`)[1] ?? "";
 const beside = css.split("@media (max-width: 599px) {")[0] ?? "";
 const above = after("(max-width: 599px)");
 const short = after("(max-width: 599px) and (max-height: 479px)");
-const shortest = after(SHORT_PAGE);
+const low = after("(max-width: 767px) and (max-height: 379px)");
 
 describe("an approval's buttons beside a minimized Ask Hum", () => {
   it("stop short of it, and count only what reaches past the side column", () => {
@@ -64,15 +63,11 @@ describe("an approval's buttons beside a minimized Ask Hum", () => {
     );
   });
 
-  // Under 320px tall, a toast, Ask Hum and one button need more than the page has.
-  it("scroll with Ask Hum's own row on the shortest pages, with or without it", () => {
+  // A pinned head and foot would leave a toast no page to lie over.
+  it("scroll on a page that short, and Ask Hum's own row with them", () => {
     assert.match(
-      rule(shortest, ".apv-sheet > :is(.inbox-pushed-head, .apv-foot)"),
+      rule(low, ".apv-sheet > :is(.inbox-pushed-head, .apv-foot)"),
       /position: static;/,
-    );
-    assert.match(
-      rule(shortest, ".shell.is-narrow:has(.apv-foot) > .shell-toast-region"),
-      /--apv-toast-under: 0px;/,
     );
     assert.match(
       rule(css, ".apv-ask-dock > .ask-frame.is-docked"),
@@ -113,49 +108,31 @@ describe("a toast over an approval", () => {
       assert.equal(drawn(over)?.props.ref, liftToast);
   });
 
-  // Laid over a narrow page, a toast hid whatever it stood on: the buttons, then
-  // Ask Hum and the focus on it. Its words can be any length.
-  it("has a strip of its own on a narrow page, which the sheet gives up", () => {
-    const region = ".shell.is-narrow:has(.apv-foot) > .shell-toast-region";
-    const strip = rule(beside, region);
-    assert.match(strip, /top: calc\(var\(--sheet-head-height\)/);
-    assert.match(strip, /bottom: auto;/);
-    assert.match(
-      rule(
-        beside,
-        ".shell.is-narrow:has(> .shell-toast-region > .shell-toast) .apv-sheet:has(> .apv-foot)",
-      ),
-      /border-block-start: calc\(var\(--toast-room, 0px\)/,
-    );
+  // A strip of its own at the top moved Previous and Next from under a pointer.
+  it("lies over a narrow page where toast-room.ts says, and moves nothing", () => {
+    // Over Ask Hum and the Reject dialog too.
+    const region = ".shell.is-narrow:has(.apv-foot) .shell-toast-region";
+    assert.match(rule(css, region), /bottom: var\(--toast-low, 0px\);/);
+    assert.match(rule(css, region), /max-height: var\(--toast-most, none\);/);
+    assert.doesNotMatch(css, /apv-sheet[^{}]*\{[^{}]*border-block-start/);
     // Too many words scroll inside it, and Dismiss stays in view.
-    assert.match(strip, /max-height: max\( 44px, 100dvh - /);
-    assert.match(strip, /- var\(--apv-toast-under\) - 52px/);
-    const any = region.replace("> .shell-toast-region", ".shell-toast-region");
-    assert.match(rule(beside, `${any} > .shell-toast`), /overflow-y: auto;/);
+    assert.match(rule(css, `${region} > .shell-toast`), /overflow-y: auto;/);
     assert.match(
-      rule(beside, ".shell.is-narrow:has(.apv-foot) .shell-toast-dismiss"),
+      rule(css, ".shell.is-narrow:has(.apv-foot) .shell-toast-dismiss"),
       /position: sticky;/,
-    );
-    // Ask Hum keeps its room under the strip.
-    assert.match(
-      rule(
-        short,
-        `.shell.is-narrow:has(.apv-foot)${floats} > .shell-toast-region`,
-      ),
-      /--apv-toast-under: calc\(var\(--ask-pill-height, 0px\)/,
     );
   });
 
-  it("never leaves the window over the Reject dialog, however long", () => {
-    const over = rule(
-      beside,
-      ".shell.is-narrow:has(.apv-foot) dialog .shell-toast-region",
+  it("gives the end of a narrow page room to come out from under it", () => {
+    const sheet = ".shell.is-narrow .apv-sheet:has(> .apv-foot)";
+    assert.match(
+      rule(css, sheet),
+      /padding-block-end: var\(--toast-end, 0px\)/,
     );
     assert.match(
-      over,
-      /max-height: max\( ?44px, 100dvh - var\(--apv-toast-rise/,
+      rule(css, `${sheet} > .inbox-work`),
+      /padding-block-end: calc\( ?var\(--space-lg\) \+ var\(--toast-work, 0px\)/,
     );
-    assert.match(over, /bottom: min\( ?var\(--apv-toast-rise\), 100dvh - 44px/);
   });
 
   it("stands above the foot, off its buttons", () => {
