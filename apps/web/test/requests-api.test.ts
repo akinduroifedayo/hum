@@ -228,6 +228,36 @@ describe("reporting a problem from an asset page (#905)", () => {
     assert.deepEqual(found.value.form.place.path, ["Line 3"]);
   });
 
+  it("asks for open requests like the draft with its words in the body, never the URL (#1693)", async () => {
+    const draftId = "00000000-0000-4000-8000-000000000001";
+    const match = {
+      id: "00000000-0000-4000-8000-000000000009",
+      description: "Water leaking from the seal",
+      sent_at: "2026-12-30T14:00:00.000Z",
+    };
+    const api = createRequestsApi(async (input, init) => {
+      assert.equal(
+        String(input),
+        `/api/requester/labels/${assetLabel}/matches`,
+      );
+      assert.equal(init?.method, "POST");
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        description: "Seal leaking",
+        draft_id: draftId,
+      });
+      return Response.json({ matches: [match] });
+    });
+    assert.deepEqual(await api.matches(assetLabel, "Seal leaking", draftId), {
+      ok: true,
+      value: [match],
+    });
+    const refused = createRequestsApi(async () =>
+      Response.json({ error: "not_found" }, { status: 404 }),
+    );
+    const answer = await refused.matches(assetLabel, "Seal leaking", draftId);
+    assert.equal(answer.ok, false);
+  });
+
   it("reads a label the person can't send from as its outcome, with no form", async () => {
     for (const outcome of ["no_access", "unknown", "public_form"] as const) {
       const api = createRequestsApi(async () => Response.json({ outcome }));

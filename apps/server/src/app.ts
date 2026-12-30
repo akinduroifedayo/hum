@@ -89,6 +89,7 @@ import {
   parseLabelToken,
   parseLabourRateInput,
   parseLabourSettingInput,
+  parseMatchDraft,
   parseNewRequest,
   parseNotificationChoices,
   parseOtherCostCategoriesInput,
@@ -4567,6 +4568,25 @@ export function createApp({
     if (!ref) return c.json({ outcome: "unknown" });
     return c.json(await requests.appLabel(who.identity.person_id, ref));
   });
+
+  // A POST, so the words a person typed never land in a URL or its logs.
+  app.post(
+    "/api/requester/labels/:token/matches",
+    requestBodyLimit,
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const ref = parseLabelToken(c.req.param("token"));
+      if (!requests || !ref) return c.json({ error: "not_found" }, 404);
+      const draft = parseMatchDraft(await readBody(c));
+      if (!draft) return c.json({ error: "bad_request" }, 400);
+      const result = await requests.matches(who.identity.person_id, ref, draft);
+      return "error" in result
+        ? c.json(result, 404)
+        : c.json({ matches: result });
+    },
+  );
 
   app.post("/api/requester/requests", requestBodyLimit, async (c) => {
     c.header("Cache-Control", "no-store");

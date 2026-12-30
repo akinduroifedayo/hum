@@ -11,9 +11,11 @@ import {
   parseRequestStatus,
   parseStopEmails,
   type RequestForm,
+  type RequestMatch,
   type RequestSendError,
   type RequestSent,
   type RequestStatus,
+  requestMatchesOf,
 } from "@hum/session";
 import * as api from "./api-call.ts";
 import {
@@ -118,6 +120,15 @@ export interface RequestsApi {
   send(body: NewRequest): Promise<api.Result<RequestSent, RequestSendError>>;
   /** The label's form for the signed-in person (#905). */
   appLabel(token: string): Promise<api.Result<AppLabel, PublicError>>;
+  /**
+   * Open requests like a staff member's draft (#1693). An error for anyone
+   * else, who must see no hint that there was anything to refuse.
+   */
+  matches(
+    token: string,
+    description: string,
+    draftId: string,
+  ): Promise<api.Result<RequestMatch[], PublicError>>;
   /** A signed-in sender's request: straight to Request Triage (#905). */
   sendApp(body: NewRequest): Promise<api.Result<RequestSent, RequestSendError>>;
   putPart(
@@ -248,6 +259,12 @@ export function createRequestsApi(
     appLabel: (token) =>
       call(`/api/requester/labels/${enc(token)}`, { method: "GET" }, (body) =>
         required(parseAppLabel(body)),
+      ),
+    matches: (token, description, draftId) =>
+      call(
+        `/api/requester/labels/${enc(token)}/matches`,
+        { method: "POST", body: { description, draft_id: draftId } },
+        requestMatchesOf,
       ),
     sendApp: (body) =>
       sendCall(

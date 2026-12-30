@@ -8,6 +8,7 @@ import {
   parseRequestSendError,
   parseRequestSent,
   type RequestForm,
+  requestMatchesOf,
 } from "@hum/session";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
 import { humFetch } from "../auth/server.ts";
@@ -74,6 +75,18 @@ export function requesterReportApi(
         `/api/requester/labels/${encodeURIComponent(labelToken(ref))}`,
         { method: "GET", secret: true, token },
         reportLookupOf,
+      ),
+    /** Open requests like a staff member's draft (#1693); refused for anyone else. */
+    matches: (ref: LabelRef, description: string, draftId: string) =>
+      call(
+        `/api/requester/labels/${encodeURIComponent(labelToken(ref))}/matches`,
+        {
+          method: "POST",
+          secret: true,
+          token,
+          body: { description, draft_id: draftId },
+        },
+        requestMatchesOf,
       ),
     send: (report: NewRequest, signal?: AbortSignal) => {
       const post = signal

@@ -70,3 +70,40 @@ test("a gateway 503 leaves the outcome of the POST unknown", async () => {
     { kind: "unreachable" },
   );
 });
+
+test("open requests like a staff draft come from the authenticated route (#1693)", async () => {
+  const draftId = randomUUID();
+  const match = {
+    id: randomUUID(),
+    description: "Water leaking from the seal",
+    sent_at: "2026-12-30T14:00:00.000Z",
+  };
+  const api = requesterReportApi(server, "test-session", {
+    fetch: async (url, init) => {
+      assert.equal(
+        url,
+        `${server}/api/requester/labels/${labelToken(label)}/matches`,
+      );
+      assert.equal(
+        new Headers(init.headers).get("authorization"),
+        "Bearer test-session",
+      );
+      assert.deepEqual(JSON.parse(String(init.body)), {
+        description: "Seal leaking",
+        draft_id: draftId,
+      });
+      return Response.json({ matches: [match] });
+    },
+  });
+  assert.deepEqual(await api.matches(label, "Seal leaking", draftId), {
+    kind: "ok",
+    value: [match],
+  });
+  const refused = requesterReportApi(server, "test-session", {
+    fetch: async () => Response.json({ error: "not_found" }, { status: 404 }),
+  });
+  assert.notEqual(
+    (await refused.matches(label, "Seal leaking", draftId)).kind,
+    "ok",
+  );
+});
