@@ -80,6 +80,26 @@ describe("the dates a person chose on the overview", () => {
     assert.deepEqual(sent, [chosen, chosen]);
   });
 
+  it("says when the save was refused, so the report checks access again", async () => {
+    for (const [error, refused] of [
+      ["not_found", true],
+      ["role_refused", true],
+      ["server_error", false],
+    ] as const) {
+      const { now } = opened([{ state: "failed", error }]);
+      assert.equal(now().refused, false);
+      now().choose(chosen);
+      now();
+      await settle();
+      assert.equal(now().refused, refused, error);
+      now().retry();
+      now();
+      await settle();
+      assert.equal(now().refused, false);
+      unmountAll();
+    }
+  });
+
   it("waits offline, then saves when the connection is back", async () => {
     const { now, sent, update } = opened([]);
     update({ online: false });

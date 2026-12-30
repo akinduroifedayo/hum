@@ -231,6 +231,13 @@ export function useReportsOverview({
     reloadEarlier();
   }, [reloadCurrent, reloadHistory, reloadPm, reloadCycles, reloadEarlier]);
 
+  // Dates already read ask for nothing but the save, so a refused save is the
+  // first sign of lost access. The reads then say so.
+  const { refused } = chosenDates;
+  useEffect(() => {
+    if (refused) retry();
+  }, [refused, retry]);
+
   const chooseDates = useCallback(
     (next: Pick<ReportOverviewSettings, "period" | "compare">) => {
       choose(next);

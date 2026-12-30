@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { pmComplianceRefused } from "../../pm-compliance-model.ts";
 import type {
   OverviewChosenDates,
   OverviewLayoutSave,
@@ -8,6 +9,8 @@ interface Chosen {
   siteId: string;
   dates: OverviewChosenDates;
   failed: boolean;
+  /** Why it failed, when Hum said. */
+  error?: string;
 }
 
 /**
@@ -40,13 +43,22 @@ export function useOverviewDates({
         // The report was left before its turn to save came.
         if (result.state === "failed" && result.error === "not_loaded")
           return was;
-        return { ...pending, failed: true };
+        return {
+          ...pending,
+          failed: true,
+          ...(result.state === "failed" && { error: result.error }),
+        };
       });
     });
   }, [pending, online, loaded, saveDates]);
 
   const retry = useCallback(
-    () => setChosen((was) => (was?.failed ? { ...was, failed: false } : was)),
+    () =>
+      setChosen((was) =>
+        was?.failed
+          ? { siteId: was.siteId, dates: was.dates, failed: false }
+          : was,
+      ),
     [],
   );
   useEffect(() => {
@@ -72,6 +84,8 @@ export function useOverviewDates({
           ? null
           : ("offline" as const)
       : null,
+    /** Hum refused the save because the person can no longer read the site. */
+    refused: pmComplianceRefused(pending?.error ?? null),
     retry,
   };
 }
