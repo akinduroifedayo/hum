@@ -58,8 +58,9 @@ const pull = (store: DeviceStore, ...rows: SyncedRow[]) =>
 function refusedFollowUp(
   accepted?: string,
   detail = "checklist_finding_linked",
+  db = nodeSqliteDriver(":memory:"),
 ) {
-  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+  const store = DeviceStore.open(db, () => true);
   pull(store, work(inspection, "WO-1056", { title: "Inspect drive motor" }));
   const order = store.create("work_order", site, {
     title: "Guard loose",
@@ -364,38 +365,186 @@ it("names each thing recorded on a refused follow-up on its own row", () => {
   );
 });
 
-it("says where what was recorded went, once it moved, and keeps Discard to the person", () => {
-  const { store, order } = refusedFollowUp(kept);
-  pull(store, work(kept, "WO-1060", { follow_up_step_id: step }));
-  assert.equal(itemFor(store, "work_order").movedTo, undefined);
-  store.moveEntries(
-    itemFor(store, "work_order").move?.entries.map((e) => e.change.change_id) ??
-      [],
-    kept,
+const job = (store: DeviceStore) => itemFor(store, "work_order");
+const entriesOf = (store: DeviceStore) =>
+  store.recoveries()[0]?.entries.map((e) => e.change) ?? [];
+const unanswered = (store: DeviceStore) =>
+  store.outbox().flatMap((e) => (e.receipt ? [] : [e.change]));
+type Said = "applied" | "late" | "refused";
+/** Hum answers these changes. */
+const hears = (
+  store: DeviceStore,
+  changes: readonly { change_id: string }[],
+  outcome: Said = "applied",
+) =>
+  store.applyReceipts(
+    changes.map(
+      ({ change_id }): Receipt =>
+        outcome === "applied"
+          ? {
+              change_id,
+              outcome,
+              record_version: 1,
+              field_versions: {},
+              conflicts: [],
+            }
+          : outcome === "late"
+            ? {
+                change_id,
+                outcome,
+                review_id: id(90),
+                record_version: 0,
+                field_versions: {},
+                conflicts: [],
+              }
+            : { change_id, outcome, reason: "not_a_member" },
+    ),
   );
-  const left = itemsOf(store);
+/** Hum holds every photo's bytes. */
+const bytesIn = (store: DeviceStore, order = kept) => {
+  for (const { data } of [
+    ...store.mediaOn("work_order", order),
+    ...store.records("comment").flatMap((c) => store.mediaOn("comment", c.id)),
+  ])
+    store.mediaAnswered(String(data.id), { received: 1, verified: true });
+};
+/** A refused follow-up whose kept job, and another, this phone holds. */
+function movable() {
+  const made = refusedFollowUp(kept);
+  pull(
+    made.store,
+    work(kept, "WO-1060", { follow_up_step_id: step }),
+    work(raisedAgain, "WO-1071", { follow_up_step_id: step }),
+  );
+  const move = (changes = entriesOf(made.store), to = kept) =>
+    made.store.moveEntries(
+      changes.map((c) => c.change_id),
+      to,
+    );
+  return { ...made, move };
+}
+
+it("says where what was recorded went only once Hum has it all, and keeps Discard to the person", () => {
+  const { store, order, move } = movable();
+  const said = () => [job(store).movedTo, job(store).move?.entries.length];
+  assert.deepEqual(said(), [undefined, 4]);
+  move();
+  assert.deepEqual(said(), [undefined, undefined], "only queued");
+  for (const { change_id } of unanswered(store))
+    store.markUploading([change_id]);
+  assert.deepEqual(said(), [undefined, undefined], "sent, no reply");
+  const sent = unanswered(store);
+  hears(store, sent.slice(0, 2));
+  assert.deepEqual(said(), [undefined, undefined], "some of it");
+  hears(store, sent.slice(2));
+  assert.deepEqual(said(), [undefined, undefined], "a photo still to send");
+  bytesIn(store);
   assert.deepEqual(
-    left.map((i) => [i.refusal.change.record_id, i.movedTo, i.move]),
+    itemsOf(store).map((i) => [i.refusal.change.record_id, i.movedTo, i.move]),
     [[order, "WO-1060", undefined]],
   );
   assert.equal(
     inboxCopy.movedTo("WO-1060"),
     "What you recorded on it moved to WO-1060.",
   );
-  assert.deepEqual(notAppliedChoices((left[0] as NotApplied).refusal), {
-    correct: false,
-  });
+  assert.deepEqual(notAppliedChoices(job(store).refusal), { correct: false });
   // The person lost that job: it isn't named.
-  store.applyPull({
-    sites: [site],
-    pages: [
-      {
-        site_id: site,
-        cursor: "later",
-        more: false,
-        rows: [work(kept, "WO-1060", { deleted_at: at, version: 2 })],
-      },
-    ],
-  });
-  assert.equal(itemFor(store, "work_order").movedTo, undefined);
+  pull(store, work(kept, "WO-1060", { deleted_at: at, version: 2 }));
+  assert.equal(job(store).movedTo, undefined);
+});
+
+it("says nothing moved while an entry is refused, discarded or held for review", () => {
+  for (const [name, outcome] of [
+    ["refused", "refused"],
+    ["held for review", "late"],
+  ] as const) {
+    const { store, move } = movable();
+    move();
+    const [first, ...rest] = unanswered(store);
+    assert.ok(first);
+    hears(store, rest);
+    bytesIn(store);
+    hears(store, [first], outcome);
+    assert.equal(job(store).movedTo, undefined, name);
+    if (outcome === "late") continue;
+    // Refused there, it is offered again.
+    assert.equal(job(store).move?.entries.length, 1);
+    store.discard(first.change_id);
+    assert.equal(job(store).movedTo, undefined, "discarded, not sent yet");
+    hears(store, unanswered(store));
+    assert.equal(job(store).move, undefined);
+    assert.equal(job(store).movedTo, undefined, "then discarded");
+  }
+  // One thing moved and the rest was discarded without ever moving.
+  const { store, move } = movable();
+  const [time, ...others] = entriesOf(store);
+  assert.ok(time);
+  move([time]);
+  hears(store, unanswered(store));
+  for (const { change_id } of others) store.discard(change_id);
+  hears(store, unanswered(store));
+  assert.equal(job(store).move, undefined);
+  assert.equal(job(store).movedTo, undefined, "not all of it moved");
+});
+
+it("counts an entry moved again after a refusal once Hum has it, and names no job for two", () => {
+  const again = movable();
+  again.move();
+  const [first, ...rest] = unanswered(again.store);
+  assert.ok(first);
+  hears(again.store, rest);
+  hears(again.store, [first], "refused");
+  again.move();
+  assert.equal(job(again.store).movedTo, undefined);
+  hears(again.store, unanswered(again.store));
+  bytesIn(again.store);
+  assert.equal(job(again.store).movedTo, "WO-1060");
+
+  const { store, move } = movable();
+  const [time, ...others] = entriesOf(store);
+  assert.ok(time);
+  move([time], raisedAgain);
+  hears(store, unanswered(store));
+  move(others);
+  hears(store, unanswered(store));
+  bytesIn(store);
+  assert.equal(job(store).move, undefined);
+  assert.equal(job(store).movedTo, undefined);
+});
+
+it("reads what a build before this one kept as refused for other work, and guides by it", () => {
+  const db = nodeSqliteDriver(":memory:");
+  const { store, order } = refusedFollowUp(undefined, undefined, db);
+  // As that build wrote it: no answer, and only what it moved.
+  const old = {
+    order_id: order,
+    site_id: site,
+    source_id: inspection,
+    step_id: step,
+    accepted_id: null,
+    moved: [],
+  };
+  db.run("UPDATE sync_meta SET value = ? WHERE key = ?", [
+    JSON.stringify(old),
+    `follow-up:${order}`,
+  ]);
+  assert.equal(store.recoveries()[0]?.answer, "linked");
+  for (const { move } of itemsOf(store)) {
+    assert.ok(move);
+    assert.deepEqual(move.destinations, []);
+    assert.equal(inboxCopy.noMove[move.answer], inboxCopy.noMove.linked);
+  }
+  // It didn't keep what Hum answered, so nothing says where that went.
+  db.run("UPDATE sync_meta SET value = ? WHERE key = ?", [
+    JSON.stringify({ ...old, moved: [id(80)] }),
+    `follow-up:${order}`,
+  ]);
+  pull(store, work(kept, "WO-1060", { follow_up_step_id: step }));
+  store.moveEntries(
+    entriesOf(store).map((c) => c.change_id),
+    kept,
+  );
+  hears(store, unanswered(store));
+  bytesIn(store);
+  assert.equal(job(store).movedTo, undefined);
 });

@@ -98,6 +98,7 @@ const LATER_IMPORTS = [
   "0239_import_work_order_refresh.sql",
   // Reads what 0227 adds to a work order.
   "0257_checklist_findings.sql",
+  "0260_checklist_first_answer.sql",
 ];
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";

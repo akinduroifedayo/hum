@@ -88,8 +88,16 @@ export interface ChecklistOnPhone {
   signoffIssue: { changeId: string | null; text: string } | null;
   /** What people decided about its findings (#1701), but for a refused one. */
   responses: readonly FindingResponse[];
-  /** Per result id, this phone's latest answer to its finding that Hum refused. */
-  refusedAnswers: ReadonlyMap<string, RefusedAnswer>;
+  /**
+   * Beside a reason, when each follow-up from here reached Hum, to the
+   * microsecond: a work order's own `created_at` stops at the millisecond.
+   */
+  raisedAt: ReadonlyMap<string, string>;
+  /**
+   * Per step id, this phone's answers that Hum refused, oldest first. By step,
+   * as another person's result can be the finding they were not taken for.
+   */
+  refusedAnswers: ReadonlyMap<string, readonly RefusedAnswer[]>;
 }
 
 const withSync = (store: DeviceStore, table: string, workOrderId: string) =>
@@ -199,9 +207,18 @@ export function checklistOf(
     const step = stepById.get(r.step_id);
     return step !== undefined && findingIn(step, r) !== null;
   });
-  const answers = found
-    ? answersOf(store, order, me)
-    : { responses: [], refused: new Map<string, RefusedAnswer>(), pending: [] };
+  const answered = outbox.some(
+    ({ change }) =>
+      change.table === RESPONSE && change.fields.work_order_id === order.id,
+  );
+  const answers =
+    found || answered
+      ? answersOf(store, order, me)
+      : {
+          responses: [],
+          refused: new Map<string, RefusedAnswer[]>(),
+          pending: [],
+        };
   for (const [id, sync] of answers.pending) pending.set(id, sync);
   const state = checklistState({
     steps: stepsHoldingComplete(steps, route.checkpoints, route.results),
@@ -231,6 +248,18 @@ export function checklistOf(
     ),
     late,
     responses: answers.responses,
+    raisedAt: new Map(
+      answers.responses.some((r) => r.kind === "no_action")
+        ? store
+            .records("work_order")
+            .flatMap(({ id, data }) =>
+              data.follow_up_of === order.id &&
+              typeof data.created_at === "string"
+                ? [[id, data.created_at] as const]
+                : [],
+            )
+        : [],
+    ),
     refusedAnswers: answers.refused,
     signoffIssue: failedSignoff
       ? {
@@ -489,19 +518,26 @@ function answersOf(
   me: Person,
 ): {
   responses: FindingResponse[];
-  refused: Map<string, RefusedAnswer>;
+  refused: Map<string, RefusedAnswer[]>;
   pending: [string, SyncState][];
 } {
   const rows = withSync(store, RESPONSE, order.id);
-  const refused = new Map<string, RefusedAnswer>();
-  for (const { record, refusal } of rows)
-    if (refusal)
-      refused.set(String(record.data.result_id), {
+  const refused = new Map<string, RefusedAnswer[]>();
+  for (const { record, refusal } of rows) {
+    const step =
+      refusal &&
+      store.record(RESULT, String(record.data.result_id))?.data.step_id;
+    if (!refusal || typeof step !== "string") continue;
+    refused.set(step, [
+      ...(refused.get(step) ?? []),
+      {
         change_id: refusal.change.change_id,
         reason: refusal.reason,
         detail: refusal.detail ?? null,
         kind: typeof record.data.reason === "string" ? "no_action" : "link",
-      });
+      },
+    ]);
+  }
   const kept = rows.filter((r) => r.refusal === null);
   return {
     refused,
@@ -535,7 +571,10 @@ type StepWork = Pick<
  * to sync from this phone.
  */
 export function stepAnswers<W extends StepWork>(
-  checklist: Pick<ChecklistOnPhone, "steps" | "results" | "responses">,
+  checklist: Pick<
+    ChecklistOnPhone,
+    "steps" | "results" | "responses" | "raisedAt"
+  >,
   orders: readonly W[],
   workOrderId: string,
 ): {
@@ -556,7 +595,10 @@ export function stepAnswers<W extends StepWork>(
   }
   const findings = checklistFindings({
     ...checklist,
-    orders: [...near].map((w) => ({ ...w, created_at: w.created_at ?? null })),
+    orders: [...near].map((w) => ({
+      ...w,
+      created_at: checklist.raisedAt.get(w.id) ?? w.created_at ?? null,
+    })),
   });
   return { findings: new Map(findings.map((f) => [f.step_id, f])), work };
 }
@@ -566,7 +608,10 @@ export function stepAnswers<W extends StepWork>(
  * may have learned of its answer while the form was open.
  */
 export function followUpProblem<W extends StepWork>(
-  checklist: Pick<ChecklistOnPhone, "steps" | "results" | "responses">,
+  checklist: Pick<
+    ChecklistOnPhone,
+    "steps" | "results" | "responses" | "raisedAt"
+  >,
   orders: readonly W[],
   raised: { follow_up_of: string; follow_up_step_id: string },
 ): "stepLinked" | "stepDecided" | null {

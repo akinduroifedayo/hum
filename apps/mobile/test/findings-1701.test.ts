@@ -308,6 +308,136 @@ it("drops an answer Hum refused and says why, with only Discard left", () => {
   }
 });
 
+it("keeps every refused answer at its step, whoever's result the finding is", () => {
+  const { store, failed } = inspected();
+  const refuse = () =>
+    store.applyReceipts(
+      store
+        .outbox()
+        .filter((e) => !e.receipt)
+        .map(({ change: { change_id, table } }) =>
+          table === "checklist_finding_response"
+            ? {
+                change_id,
+                outcome: "refused",
+                reason: "invalid",
+                detail: "checklist_finding_decided",
+              }
+            : {
+                change_id,
+                outcome: "applied",
+                record_version: 1,
+                field_versions: {},
+                conflicts: [],
+              },
+        ),
+    );
+  const refusedAt = (step: string) =>
+    (checklistOf(store, order, dana).refusedAnswers.get(step) ?? []).map(
+      (r) => r.kind,
+    );
+  try {
+    const link = { kind: "link", linked_work_order_id: repair } as const;
+    assert.ok(answer(store, failed, link).ok);
+    refuse();
+    // Marco failed the step too, and that reached Hum first with a reason.
+    const theirs = "0a000000-0000-4000-8000-000000000051";
+    const result = (id: string, sync_seq: number, created_by: string) =>
+      row("checklist_result", {
+        id,
+        work_order_id: inspection,
+        step_id: guard,
+        outcome: "fail",
+        reading: null,
+        note: null,
+        recorded_at: at,
+        recorded_by_name: "Marco Velez",
+        made_offline: false,
+        created_by,
+        sync_seq,
+      });
+    pull(store, [
+      result(theirs, 5, marco),
+      result(failed, 8, dana.id),
+      row("checklist_finding_response", {
+        id: "0a000000-0000-4000-8000-000000000052",
+        work_order_id: inspection,
+        result_id: theirs,
+        step_id: guard,
+        kind: "no_action",
+        linked_work_order_id: null,
+        reason: "Guard is out of use",
+        decided_at: at,
+        decided_by_name: "Marco Velez",
+        created_by: marco,
+        created_at: at,
+        sync_seq: 6,
+      }),
+    ]);
+    const stands = () => read(store).findings.get(guard);
+    assert.equal(stands()?.id, theirs);
+    assert.equal(stands()?.status, "no_action");
+    assert.deepEqual(refusedAt(guard), ["link"]);
+    assert.deepEqual(refusedAt(pressure), []);
+    // A second one, sent from an older screen, stays beside it.
+    store.create("checklist_finding_response", site, {
+      work_order_id: inspection,
+      result_id: theirs,
+      kind: "no_action",
+      reason: "Fine",
+      decided_at: at,
+    });
+    refuse();
+    assert.deepEqual(refusedAt(guard), ["link", "no_action"]);
+    const [first] = store.notApplied();
+    assert.ok(first);
+    store.discard(first.change.change_id);
+    assert.deepEqual(refusedAt(guard), ["no_action"], "only that one goes");
+    assert.equal(stands()?.status, "no_action");
+  } finally {
+    store.close();
+  }
+});
+
+it("orders a reason and a cancelled follow-up by Hum's whole time", () => {
+  const { store, failed } = inspected();
+  try {
+    pull(store, [
+      row("checklist_finding_response", {
+        id: "0a000000-0000-4000-8000-000000000052",
+        work_order_id: inspection,
+        result_id: failed,
+        step_id: guard,
+        kind: "no_action",
+        linked_work_order_id: null,
+        reason: "Guard is out of use",
+        decided_at: at,
+        decided_by_name: "Marco Velez",
+        created_by: marco,
+        created_at: "2026-12-07T15:52:00.123456+00:00",
+        sync_seq: 6,
+      }),
+    ]);
+    for (const [created_at, status] of [
+      ["2026-12-07T15:52:00.1239+00:00", "needs_action"],
+      ["2026-12-07T15:52:00.1231+00:00", "no_action"],
+    ] as const) {
+      pull(store, [
+        work(spare, {
+          status: "cancelled",
+          follow_up_of: inspection,
+          follow_up_step_id: guard,
+          created_at,
+          version: status === "no_action" ? 3 : 2,
+        }),
+      ]);
+      assert.equal(read(store).findings.get(guard)?.status, status);
+    }
+  } finally {
+    store.close();
+  }
+});
+
 it("names the step of a refused answer and what was answered, only while the inspection is readable", () => {
   const { store, failed, high } = inspected();
   try {

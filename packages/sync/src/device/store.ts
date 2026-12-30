@@ -82,12 +82,21 @@ const FOLLOW_UP_ANSWERED: Readonly<
   checklist_finding_decided: "decided",
 };
 
-type StoredRecovery = Omit<FollowUpRecovery, "entries"> & {
+type StoredRecovery = Omit<FollowUpRecovery, "entries" | "answer"> & {
+  /** Missing in a record from before a reason could refuse a follow-up: other work did. */
+  answer?: FollowUpRecovery["answer"];
   /** Entries already sent on to another job, by record. */
   moved: string[];
-  /** The jobs they went to. */
-  moved_to?: string[];
+  /** The job each move went to, by its change, until Hum takes it there. */
+  moves?: Record<string, string>;
+  /** The job that has each entry, by record, since Hum took it. */
+  taken?: Record<string, string>;
+  /** Something recorded on it was discarded, so not all of it can have moved. */
+  dropped?: boolean;
 };
+
+const landed = (receipt: Receipt | null) =>
+  receipt?.outcome === "applied" || receipt?.outcome === "merged";
 
 const RECOVERY = "follow-up:";
 
@@ -875,6 +884,7 @@ export class DeviceStore {
           [change.record_id, change.site_id],
         );
       }
+      this.rememberDropped(changeId);
       return this.enqueue(
         "discard",
         change.table,
@@ -956,23 +966,55 @@ export class DeviceStore {
     if (stored.length === 0) return [];
     const outbox = this.outbox();
     const settled = settledRefusals(outbox);
-    return stored.flatMap(({ moved, moved_to: _, ...recovery }) => {
-      const entries = hangingOn(outbox, { ...recovery, moved }).flatMap(
-        (entry) => {
-          const refusal = refusalOf(entry);
-          return refusal && !settled.has(entry.change.change_id)
-            ? [refusal]
-            : [];
-        },
-      );
-      return entries.length > 0 ? [{ ...recovery, entries }] : [];
+    return stored.flatMap((recovery) => {
+      const entries = hangingOn(outbox, recovery).flatMap((entry) => {
+        const refusal = refusalOf(entry);
+        return refusal && !settled.has(entry.change.change_id) ? [refusal] : [];
+      });
+      const { order_id, site_id, source_id, step_id, accepted_id } = recovery;
+      return entries.length > 0
+        ? [
+            {
+              order_id,
+              site_id,
+              source_id,
+              step_id,
+              answer: recovery.answer ?? "linked",
+              accepted_id,
+              entries,
+            },
+          ]
+        : [];
     });
   }
 
-  /** The jobs that took what was recorded on a refused follow-up (#1701). */
-  followUpMovedTo(orderId: string): string[] {
-    const stored = this.storedRecoveries().find((r) => r.order_id === orderId);
-    return stored?.moved_to ?? [];
+  /**
+   * The one job that has everything recorded on a refused follow-up (#1701).
+   * Null while Hum hasn't taken all of it there, photos' bytes included, and
+   * for good once some of it was discarded or went to another job.
+   */
+  followUpMovedTo(orderId: string): string | null {
+    const recovery = this.storedRecoveries().find(
+      (r) => r.order_id === orderId,
+    );
+    const { moved = [], moves = {}, taken = {}, dropped } = recovery ?? {};
+    const [job, another] = new Set(Object.values(taken));
+    if (
+      !recovery ||
+      !job ||
+      another ||
+      dropped ||
+      Object.keys(moves).length > 0 ||
+      moved.some((id) => !(id in taken)) ||
+      hangingOn(this.outbox(), recovery).some((e) => !landed(e.receipt)) ||
+      this.db.get(
+        `SELECT 1 FROM media_file WHERE state <> 'verified'
+           AND media_id IN (SELECT value FROM json_each(?))`,
+        [JSON.stringify(moved)],
+      )
+    )
+      return null;
+    return job;
   }
 
   /**
@@ -990,12 +1032,7 @@ export class DeviceStore {
           asked.has(change.change_id),
         );
         if (moving.length === 0) return [];
-        this.rememberMoved(
-          recovery.order_id,
-          moving.map(({ change }) => change.record_id),
-          orderId,
-        );
-        return moving.map(({ change }) => {
+        const sent = moving.map(({ change }) => {
           const fields = { ...change.fields };
           for (const field of WORK_FIELDS)
             if (typeof fields[field] === "string") fields[field] = orderId;
@@ -1021,6 +1058,12 @@ export class DeviceStore {
             },
           );
         });
+        this.rememberMoved(
+          recovery.order_id,
+          moving.map(({ change }, i) => ({ change, by: sent[i] as string })),
+          orderId,
+        );
+        return sent;
       });
     });
   }
@@ -1064,14 +1107,53 @@ export class DeviceStore {
     });
   }
 
-  private rememberMoved(orderId: string, records: string[], to: string): void {
+  private rememberMoved(
+    orderId: string,
+    entries: readonly { change: Change; by: string }[],
+    to: string,
+  ): void {
     const stored = this.storedRecoveries().find((r) => r.order_id === orderId);
-    if (stored)
-      this.saveRecovery({
-        ...stored,
-        moved: [...new Set([...stored.moved, ...records])],
-        moved_to: [...new Set([...(stored.moved_to ?? []), to])],
-      });
+    if (!stored) return;
+    const moves = { ...stored.moves };
+    for (const { change, by } of entries) {
+      delete moves[change.change_id];
+      moves[by] = to;
+    }
+    this.saveRecovery({
+      ...stored,
+      moved: [
+        ...new Set([
+          ...stored.moved,
+          ...entries.map(({ change }) => change.record_id),
+        ]),
+      ],
+      moves,
+    });
+  }
+
+  /** Hum took a moved entry on its new job. One held for review isn't there yet. */
+  private rememberTaken(change: Change, receipt: Receipt): void {
+    if (!change.resends || !landed(receipt)) return;
+    for (const recovery of this.storedRecoveries()) {
+      const { [change.change_id]: job, ...moves } = recovery.moves ?? {};
+      if (job)
+        this.saveRecovery({
+          ...recovery,
+          moves,
+          taken: { ...recovery.taken, [change.record_id]: job },
+        });
+    }
+  }
+
+  private rememberDropped(changeId: string): void {
+    const stored = this.storedRecoveries();
+    if (stored.length === 0) return;
+    const outbox = this.outbox();
+    for (const recovery of stored)
+      if (
+        hangingOn(outbox, recovery).some((e) => e.change.change_id === changeId)
+      )
+        this.saveRecovery({ ...recovery, dropped: true });
   }
 
   /** Forgets a refused follow-up once it and every entry on it are settled. */
@@ -2249,6 +2331,7 @@ export class DeviceStore {
         this.keepAcceptedReportCopy(entry.change, receipt);
         this.dropSettledRefusal(entry.change, receipt);
         this.rememberRefusedFollowUp(entry.change, receipt);
+        this.rememberTaken(entry.change, receipt);
       }
       this.forgetSettledRecoveries();
     });
@@ -2300,6 +2383,7 @@ export class DeviceStore {
             AND json_extract(receipt, '$.outcome') IN ('applied','merged','late')
             AND record_id IN (SELECT media_id FROM media_file WHERE state = 'sending');
         DELETE FROM sync_meta WHERE key = 'close_out_drafting';
+        UPDATE sync_meta SET value = json_remove(value, '$.taken') WHERE key LIKE '${RECOVERY}%';
         DELETE FROM outbox WHERE state = 'sent' AND json_extract(receipt, '$.outcome') <> 'refused';
         UPDATE outbox SET change = json_set(change, '$.before_restore', json('true'));
         UPDATE media_file SET acked = 0 WHERE state = 'sending';

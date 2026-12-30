@@ -415,6 +415,7 @@ export function ChecklistStepList({
     | "steps"
     | "results"
     | "responses"
+    | "raisedAt"
     | "refusedAnswers"
   >;
   /** At a checkpoint, the work order with that checkpoint's asset. */
@@ -508,7 +509,7 @@ export function ChecklistStepList({
             ? findingAnswers(finding.kind)
             : [];
         // Until it is discarded, whatever answers the step now.
-        const lost = finding && refusedAnswers.get(finding.id);
+        const lost = refusedAnswers.get(row.step.id) ?? [];
         const landed = row.step.id === answeredStep ? landing : undefined;
         const waiting = finding?.decision
           ? pending.get(finding.decision.id)
@@ -546,7 +547,7 @@ export function ChecklistStepList({
             {linked.length > 0 ||
             lines.length > 0 ||
             offer ||
-            lost ||
+            lost.length > 0 ||
             answers.length > 0 ? (
               <View style={styles.followUp}>
                 {linked.map((other) => (
@@ -605,14 +606,15 @@ export function ChecklistStepList({
                   </View>
                 ) : null}
                 <Pending state={waiting} />
-                {lost ? (
+                {lost.map((refusal) => (
                   <RefusedFeedback
-                    refusal={lost}
-                    what={lost.kind}
+                    key={refusal.change_id}
+                    refusal={refusal}
+                    what={refusal.kind}
                     onOpen={onOpenInbox}
                     hasInboxItem={data.hasInboxItem}
                   />
-                ) : null}
+                ))}
                 {offer ? (
                   <>
                     {checkpoint ? (

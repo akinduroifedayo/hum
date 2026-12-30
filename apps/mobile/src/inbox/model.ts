@@ -291,8 +291,8 @@ function movedToOf(
   { table, record_id }: RefusedChange["change"],
 ): string | null {
   if (table !== "work_order") return null;
-  const [id, another] = store.followUpMovedTo(record_id);
-  const job = id && !another ? store.record("work_order", id) : undefined;
+  const id = store.followUpMovedTo(record_id);
+  const job = id ? store.record("work_order", id) : undefined;
   return typeof job?.data.code === "string" && !job.data.deleted_at
     ? job.data.code
     : null;

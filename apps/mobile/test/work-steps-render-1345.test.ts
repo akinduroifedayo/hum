@@ -629,6 +629,76 @@ describe("the checklist", () => {
     );
   });
 
+  it("shows each refused answer at its step when another person's result won, on a checkpoint too (#1701)", () => {
+    const standsFirst = refusedAnswer("link", "checklist_finding_decided");
+    const theirs = "00000000-0000-4000-8000-000000000072";
+    const mine = list().results[0]?.id as string;
+    const result = (id: string, sync_seq: number) =>
+      row("checklist_result", {
+        id,
+        work_order_id: order.id,
+        step_id: list().results[0]?.step_id as string,
+        outcome: "fail",
+        reading: null,
+        note: null,
+        recorded_at: when,
+        created_by: "00000000-0000-4000-8000-000000000006",
+        recorded_by_name: "Marco Silva",
+        made_offline: false,
+        sync_seq,
+      });
+    store.applyPull({
+      sites: [site],
+      pages: [
+        {
+          site_id: site,
+          cursor: "both",
+          more: false,
+          rows: [result(theirs, 5), result(mine, 7)],
+        },
+      ],
+    });
+    standsFirst({
+      kind: "no_action",
+      reason: "Seal was replaced",
+      result_id: theirs,
+      decided_at: when,
+    });
+    const second = store.create("checklist_finding_response", site, {
+      work_order_id: order.id,
+      result_id: theirs,
+      kind: "no_action",
+      reason: "Seal is on order",
+      decided_at: when,
+    });
+    store.applyReceipts([
+      {
+        change_id: second.change_id,
+        outcome: "refused",
+        reason: "invalid",
+        detail: "checklist_finding_decided",
+      },
+    ]);
+    const why =
+      "This step was marked as needing no action first. It’s kept on this phone.";
+    const link = `Hum didn’t take this link. ${why}`;
+    const reason = `Hum didn’t take this reason. ${why}`;
+    for (const draw of [() => section()(), () => checkpoint()]) {
+      const drawn = draw();
+      assert.ok(says(drawn, "No action needed · Seal was replaced"));
+      assert.ok(says(drawn, link));
+      assert.ok(says(drawn, reason));
+    }
+    const first = store.notApplied()[0];
+    assert.ok(first);
+    store.discard(first.change.change_id);
+    for (const draw of [() => section()(), () => checkpoint()]) {
+      const drawn = draw();
+      assert.ok(!says(drawn, link));
+      assert.ok(says(drawn, reason), "the other stays");
+    }
+  });
+
   it("says who may answer once access is gone, at the step (#1701)", () => {
     refusedAnswer("link", null, "not_allowed");
     assert.ok(

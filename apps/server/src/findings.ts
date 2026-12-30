@@ -35,16 +35,24 @@ import { crewsOf } from "./schedule.ts";
 // lock, from the API and from a phone alike, and a follow-up raised from a
 // step asks `stepFollowUpRefusal` under the same lock, so one finding never
 // gets two answers. None of it writes the result, the sign-off or the
-// inspection's status. The database keeps the rules too (`0257`).
+// inspection's status. The database keeps the rules too (`0257`,
+// `0260`).
 
 type Db = Pool | PoolClient;
+
+/** A time as the database keeps it, which `Date` would cut to milliseconds. */
+const wholeTime = (column: string) =>
+  `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+// i18n-ignore: SQL, never shown
+const RESPONSE = `r.*, ${wholeTime("r.created_at")} AS created_at`;
 
 async function responsesOf(
   db: Db,
   workOrderId: string,
 ): Promise<FindingResponse[]> {
   const { rows } = await db.query(
-    "SELECT * FROM checklist_finding_response WHERE work_order_id = $1 ORDER BY sync_seq",
+    `SELECT ${RESPONSE} FROM checklist_finding_response r
+     WHERE r.work_order_id = $1 ORDER BY r.sync_seq`,
     [workOrderId],
   );
   return rows
@@ -75,7 +83,7 @@ export async function findingsOf(
   const orders = await db.query<ChecklistFindingWork>(
     `SELECT w.id, CASE WHEN w.undone_at IS NULL AND w.deleted_at IS NULL
               THEN w.status ELSE 'cancelled' END AS status, w.lead_id, w.follow_up_step_id,
-            to_char(w.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+            ${wholeTime("w.created_at")} AS created_at
      FROM work_order w
      WHERE w.id = ANY ($2::uuid[])
        OR (w.follow_up_of = $1 AND w.follow_up_step_id IS NOT NULL
@@ -186,7 +194,7 @@ export async function applyFindingResponse(
   const linked = input.kind === "link" ? input.linked_work_order_id : null;
   const reason = input.kind === "no_action" ? input.reason : null;
   const earlier = await tx.client.query(
-    "SELECT * FROM checklist_finding_response WHERE id = $1",
+    `SELECT ${RESPONSE} FROM checklist_finding_response r WHERE r.id = $1`,
     [input.id],
   );
   if (earlier.rows[0]) {
@@ -228,9 +236,9 @@ export async function applyFindingResponse(
     madeAt: options.madeAt ?? null,
   });
   const made = await tx.client.query(
-    `INSERT INTO checklist_finding_response (id, site_id, work_order_id, result_id,
+    `INSERT INTO checklist_finding_response AS r (id, site_id, work_order_id, result_id,
        step_id, kind, linked_work_order_id, reason, decided_at, made_offline)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${RESPONSE}`,
     [
       input.id,
       order.site_id,

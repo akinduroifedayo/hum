@@ -779,6 +779,83 @@ describe("answering a finding (#1701)", () => {
     assert.equal((await none()).status, 201);
   });
 
+  it("orders a reason and what came after it by more than the millisecond, as the database does", async () => {
+    const day = "2026-12-29 12:01:00";
+    for (const [name, reason, later, after, stands] of [
+      ["a later link", `${day}.123456Z`, "link", `${day}.123789Z`, false],
+      [
+        "a link at one instant",
+        `${day}.123456Z`,
+        "link",
+        `${day}.123456Z`,
+        false,
+      ],
+      [
+        "a later follow-up",
+        `${day}.123456Z`,
+        "raised",
+        `${day}.123789Z`,
+        false,
+      ],
+      [
+        "an earlier follow-up",
+        `${day}.123789Z`,
+        "raised",
+        `${day}.123456Z`,
+        true,
+      ],
+    ] as const) {
+      const w = await walked();
+      const job = await repair(w);
+      const client = await h.pool.connect();
+      try {
+        await client.query("SELECT set_config('hum.actor', $1, false)", [
+          person("Planner"),
+        ]);
+        await client.query("SET session_replication_role = replica");
+        const add = (at: string, link: string | null) =>
+          client.query(
+            `INSERT INTO checklist_finding_response (site_id, work_order_id, result_id,
+               step_id, kind, linked_work_order_id, reason, decided_at, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, now(), $8)`,
+            [
+              site,
+              w.order,
+              w.guard,
+              w.guardStep,
+              link ? "link" : "no_action",
+              link,
+              link ? null : "Cleaned and refitted",
+              at,
+            ],
+          );
+        await add(reason, null);
+        if (later === "link") await add(after, job);
+        else
+          await client.query(
+            `UPDATE work_order SET follow_up_of = $2, follow_up_step_id = $3, created_at = $4
+             WHERE id = $1`,
+            [job, w.order, w.guardStep, after],
+          );
+      } finally {
+        await client.query("RESET session_replication_role; RESET hum.actor");
+        client.release();
+      }
+      await cancel(job);
+      assert.equal(
+        byStep(await findings(w.order), w.guardStep).status,
+        stands ? "no_action" : "needs_action",
+        name,
+      );
+      // What Hum shows is what it accepts.
+      const raised = await raise("Technician", w, "Refit guard", {
+        follow_up_of: w.order,
+        follow_up_step_id: w.guardStep,
+      });
+      assert.equal(raised.status, stands ? 409 : 201, name);
+    }
+  });
+
   it("tells a Planner of another site nothing about the step", async () => {
     const w = await walked();
     await member("Mill planner", ["Planner"], otherSite);

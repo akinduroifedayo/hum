@@ -109,14 +109,24 @@ export function findingIn(
   return check.within ? null : { kind: "reading", outside: check };
 }
 
-const at = (time: string | null) =>
-  time === null ? Number.POSITIVE_INFINITY : Date.parse(time);
+/**
+ * When something reached Hum, in microseconds as the database keeps it: two
+ * answers can share a millisecond, and `Date` drops the rest.
+ */
+function at(time: string | null): number {
+  if (time === null) return Number.POSITIVE_INFINITY;
+  const finer = /\.\d{3}(\d{1,3})/.exec(time)?.[1] ?? "";
+  return (
+    Date.parse(time.replace(/(\.\d{3})\d+/, "$1")) * 1000 +
+    Number(finer.padEnd(3, "0"))
+  );
+}
 
 /**
  * An inspection's findings in step order: one per step, from the first failed
  * or out-of-range result to reach Hum. A Fail beside another person's Pass
  * still shows. `orders` are the work orders the reader holds: those raised
- * from its steps and those its responses link.
+ * from its steps and those its responses link. `responses` come in the order Hum stored them.
  */
 export function checklistFindings({
   steps,
@@ -174,17 +184,11 @@ function answerTo(
   | "answer_id"
 > {
   const links = [
-    ...raised.map((w) => ({ id: w.id, at: at(w.created_at), response: null })),
+    ...raised.map((w) => ({ id: w.id, response: null })),
     ...responses.flatMap((r) =>
       r.linked_work_order_id === null
         ? []
-        : [
-            {
-              id: r.linked_work_order_id,
-              at: at(r.created_at),
-              response: r.id,
-            },
-          ],
+        : [{ id: r.linked_work_order_id, response: r.id }],
     ),
   ];
   // Work this reader doesn't hold still answers it: only a known Cancelled doesn't.
@@ -207,13 +211,12 @@ function answerTo(
       answer_id: link.response,
     };
   }
+  // The last response, unless a link: as `hum_checklist_finding_decision` does.
+  const last = kind === "failed_step" ? responses.at(-1) : undefined;
   const decision =
-    kind === "failed_step"
-      ? responses.findLast(
-          (r) =>
-            r.kind === "no_action" &&
-            links.every((l) => l.at <= at(r.created_at)),
-        )
+    last?.kind === "no_action" &&
+    raised.every((w) => at(w.created_at) <= at(last.created_at))
+      ? last
       : undefined;
   return {
     status: decision ? "no_action" : "needs_action",

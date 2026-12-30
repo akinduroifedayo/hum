@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 954 user triggers on 175 public tables through migration 0257. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 954 user triggers on 175 public tables through migration 0260. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -36,7 +36,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 0191, 0214 and 0225 bring in PMs and meters by import (#1484). Their three triggers read the audit trail to hold an imported PM to its approved safety texts. Replay keeps the texts, approvals, issued copies, switch state and audit entries as stored, so a switch-on or work order that already happened is not judged again. After handoff the same checks answer from the restored audit trail.
 
-0227 adds `hum_undone_work_order` to the 35 tables that can refer to a work order. Restore keeps links that existed before Undo. Once the site is live the guard refuses new links to hidden orders. 0231 allows a later import to bring back the same cancelled order. 0257 adds the same guard to `checklist_finding_response`.
+0227 adds `hum_undone_work_order` to the 35 tables that can refer to a work order. Restore keeps links that existed before Undo. Once the site is live the guard refuses new links to hidden orders. 0231 allows a later import to bring back the same cancelled order. 0257 adds the same guard to `checklist_finding_response`. 0260 adds no trigger. It changes the function behind `hum_a_checklist_finding_response_rules`, so no later answer takes over from a reason. Keep the answers as stored, also a link that took over before 0260.
 
 After the last migration the loader holds open work from before approvals as an upgrade does (`holdRestoredWork`), with live triggers on and in quiet mode.
 

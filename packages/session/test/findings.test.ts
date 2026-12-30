@@ -198,6 +198,38 @@ describe("findings on an inspection (#1701)", () => {
     );
   });
 
+  it("tells a reason from the answer after it, however close together they reached Hum", () => {
+    const cancelled = work(400, { status: "cancelled" });
+    const link = (created_at: string) => response(1, { created_at });
+    const reason = (created_at: string) =>
+      response(2, {
+        kind: "no_action",
+        linked_work_order_id: null,
+        reason: "Guard is out of use",
+        created_at,
+      });
+    const raised = (created_at: string) =>
+      work(401, {
+        status: "cancelled",
+        follow_up_step_id: guard.id,
+        created_at,
+      });
+    const first = "2026-12-29T12:01:00.123456Z";
+    // As Hum's rows reach a phone: another zone's form, no zeros at the end.
+    const next = "2026-12-29T12:01:00.1239+00:00";
+    const status = (
+      responses: FindingResponse[],
+      orders: ChecklistFindingWork[] = [cancelled],
+    ) => find(responses, orders)[0]?.status;
+    assert.equal(status([reason(first), link(next)]), "needs_action");
+    assert.equal(status([link(first), reason(next)]), "no_action");
+    // Even the same instant, in the order Hum stored them.
+    assert.equal(status([reason(first), link(first)]), "needs_action");
+    assert.equal(status([link(first), reason(first)]), "no_action");
+    assert.equal(status([reason(first)], [raised(next)]), "needs_action");
+    assert.equal(status([reason(next)], [raised(first)]), "no_action");
+  });
+
   it("documents no action on a failed step only", () => {
     const decided = response(1, {
       kind: "no_action",

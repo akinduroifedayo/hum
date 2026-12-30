@@ -252,7 +252,7 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     title: "Refit the transfer guard",
     work_type: "corrective",
     follow_up_of: belt,
-    follow_up_step_id: beltSteps.guard,
+    follow_up_step_id: beltSteps.clips,
   });
   await move("fitter", burner, "complete", "in_progress");
   await move("supervisor", burner, "close", "complete");
@@ -486,13 +486,14 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       title: "Anything else",
       required: false,
     });
+    const clips = await addStep(belt, { title: "Guard clips tight" });
     const extra = await addStep(belt, { title: "Paint the frame" });
     await api("planner", "PATCH", on(belt, `checklist/steps/${tension}`), {
       reading_max: 50,
     });
     await api("planner", "POST", on(belt, `checklist/steps/${extra}/remove`));
     await api("planner", "PUT", on(belt, "checklist/order"), {
-      order: [guard, remark, tension],
+      order: [guard, remark, tension, clips],
     });
 
     const save = async (name: string) =>
@@ -511,7 +512,7 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     await api("planner", "PATCH", `/api/checklist-templates/${retired}`, {
       retired: true,
     });
-    return { beltSteps: { guard, tension, remark } };
+    return { beltSteps: { guard, tension, remark, clips } };
   }
 
   async function walkChecklists() {
@@ -544,7 +545,9 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       },
       made_offline: true,
     });
-    // Both findings answered: a reason, and work linked with no signal.
+    // Its own follow-up answers this one.
+    await record("fitter", belt, beltSteps.clips, { outcome: "fail" });
+    // Both other findings answered: a reason, and work linked with no signal.
     await api(
       "planner",
       "POST",

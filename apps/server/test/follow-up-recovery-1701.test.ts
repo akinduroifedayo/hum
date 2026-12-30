@@ -350,12 +350,28 @@ describe("a refused second follow-up", () => {
 
   it("still knows where they went after a restart, until its author discards the follow-up", async () => {
     const d = await duplicated();
-    await moveAll(d.alex, d.kept);
+    assert.equal(d.alex.store.followUpMovedTo(d.refused), null);
+    d.alex.store.moveEntries(
+      d.alex.store
+        .recoveries()
+        .flatMap((r) => r.entries.map((e) => e.change.change_id)),
+      d.kept,
+    );
+    assert.equal(d.alex.store.followUpMovedTo(d.refused), null, "only queued");
+    // Hum has them, but its answer is lost: the phone can't know yet.
+    d.alex.net.setProfile({ dropReplyRate: 1 });
+    await d.alex.engine.push();
+    assert.deepEqual(await onJob("work_order_time", d.kept), [d.time]);
+    assert.equal(d.alex.store.followUpMovedTo(d.refused), null, "no reply");
+    d.alex.net.setProfile({ dropReplyRate: 0 });
     d.alex.restart();
+    assert.equal(d.alex.store.followUpMovedTo(d.refused), null, "restarted");
     await d.alex.engine.syncUntilDrained();
+    assert.equal(d.alex.store.followUpMovedTo(d.refused), d.kept, "replayed");
+    d.alex.restart();
     const { store } = d.alex;
     assert.deepEqual(store.recoveries(), []);
-    assert.deepEqual(store.followUpMovedTo(d.refused), [d.kept]);
+    assert.equal(store.followUpMovedTo(d.refused), d.kept);
     const left = store.notApplied();
     assert.deepEqual(
       left.map((r) => r.change.record_id),
@@ -404,6 +420,7 @@ describe("a refused second follow-up", () => {
       assert.equal(waiting.length, 2, `${end}: both wait for a Supervisor`);
       assert.ok(fs.existsSync(d.shot.file));
       assert.equal(d.alex.store.verifiedCopies().length, 0);
+      assert.equal(d.alex.store.followUpMovedTo(d.refused), null, end);
       assert.deepEqual(d.alex.store.notApplied().length, 1, "the follow-up");
     }
   });
