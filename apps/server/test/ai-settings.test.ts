@@ -17,6 +17,7 @@ import {
   AiConfigError,
   createAiGateway,
   createAiService,
+  loadAiConfig,
   openSecret,
   parseAiConfig,
   projectPayload,
@@ -826,6 +827,21 @@ describe("AI catalog and sealed secrets", () => {
     "Sample AI",
     "https://provider.example.test",
   );
+
+  it("tells an install the file states from the default", () => {
+    for (const [raw, install, stated] of [
+      [{}, "self_host", null],
+      [{ install: "self_host" }, "self_host", "self_host"],
+      [{ install: "cloud" }, "cloud", "cloud"],
+    ] as const) {
+      const config = parseAiConfig(raw, {});
+      assert.deepEqual(
+        [config.install, config.statement],
+        [install, { stated }],
+      );
+    }
+    assert.deepEqual(loadAiConfig({}).statement, { stated: null });
+  });
 
   it("loads only no-training destinations at addresses the operator set", () => {
     const refused = [

@@ -473,6 +473,10 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.importRecords.specLabel"),
         allowed: ["Admin"],
       },
+      setUpWebhooks: {
+        specLabel: t("session.roles.permissions.setUpWebhooks.specLabel"),
+        allowed: ["Admin"],
+      },
       setUpApprovalRules: {
         specLabel: t("session.roles.permissions.setUpApprovalRules.specLabel"),
         allowed: ["Admin"],

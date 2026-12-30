@@ -210,7 +210,11 @@ describe("restoring at first run with the server and the owner's process", {
       for (const entry of ["index", "restore-owner"] as const) {
         const bad = run(entry, env);
         assert.equal(await bad.exited, 1);
-        assert.match(bad.output(), /^HUM_RESTORE_\w+ must be [^\n]+\n$/);
+        // This install doesn't say what it is, so the server mentions webhooks first.
+        const said = bad
+          .output()
+          .replace(/^Webhooks: private addresses are refused [^\n]+\n/, "");
+        assert.match(said, /^HUM_RESTORE_\w+ must be [^\n]+\n$/);
       }
   });
 

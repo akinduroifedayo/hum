@@ -171,6 +171,65 @@ describe("rows", () => {
     assert.deepEqual(recordTarget(link), { kind: "work_order", id: "wo2" });
   });
 
+  it("tells a program's mention and comment, a person's comment and a switched-off webhook apart in one inbox", () => {
+    const program = { name: "Line Watch", kind: "integration" as const };
+    const line = {
+      name: "Integration Line Watch",
+      role: "Technician",
+      program,
+    };
+    const tess = { name: "Tess Sample", role: "Technician" };
+    const inbox = (
+      [
+        ["mentioned", line, "15:41"],
+        ["work_commented", line, "15:42"],
+        ["work_commented", tess, "15:43"],
+        ["webhook_switched_off", null, "15:44"],
+      ] as const
+    ).map(([kind, actor, clock]) =>
+      row({
+        kind,
+        what: { kind, key: kind, params: {} },
+        actor,
+        at: `2026-12-08T${clock}:00Z`,
+        ...(kind === "webhook_switched_off" && {
+          record_table: "webhook",
+          code: null,
+          title: "Line board",
+        }),
+      }),
+    );
+    const shown = inbox.map((one) => {
+      const text = rowText(one, NOW, TZ);
+      return [
+        text.icon,
+        text.what,
+        text.who,
+        text.mention?.program ?? null,
+        text.when.text,
+      ];
+    });
+    // A mention's own sentence holds the program's name and badge.
+    assert.deepEqual(shown, [
+      ["at", "Mentioned you", null, program, "09:41"],
+      [
+        "comment",
+        "Commented",
+        "Integration Line Watch, Technician",
+        null,
+        "09:42",
+      ],
+      ["comment", "Commented", "Tess Sample, Technician", null, "09:43"],
+      [
+        "alert",
+        "Webhook switched off after 3 days of failed deliveries",
+        "Hum",
+        null,
+        "09:44",
+      ],
+    ]);
+  });
+
   it("groups updates to one record as N updates", () => {
     const text = rowText(row({ update_count: 3 }), NOW, TZ);
     assert.equal(text.grouped, true);
@@ -326,6 +385,41 @@ describe("Waiting for you", () => {
 });
 
 describe("opening the record", () => {
+  it("says that a webhook was switched off, from Hum, with the alert icon", () => {
+    const what = {
+      kind: "webhook_switched_off" as const,
+      key: "webhookSwitchedOff",
+      params: {},
+    };
+    const text = rowText(
+      row({
+        kind: what.kind,
+        what,
+        code: null,
+        title: "Line board",
+        actor: null,
+      }),
+      NOW,
+      TZ,
+    );
+    assert.deepEqual(
+      [text.icon, text.title, text.what, text.who],
+      [
+        "alert",
+        "Line board",
+        "Webhook switched off after 3 days of failed deliveries",
+        "Hum",
+      ],
+    );
+  });
+
+  it("opens a webhook that was switched off at its own row", () => {
+    assert.deepEqual(
+      recordTarget(row({ record_table: "webhook", record_id: "w1" })),
+      { kind: "webhook", id: "w1" },
+    );
+  });
+
   it("opens work orders, documents, assets, flags and requests", () => {
     assert.deepEqual(recordTarget(row()), { kind: "work_order", id: "wo-1" });
     assert.deepEqual(
