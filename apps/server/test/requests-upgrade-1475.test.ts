@@ -341,9 +341,11 @@ async function upgrades(t: TestContext, had: string[]) {
   // The starting install can already have the approval and import migrations.
   // The restore's three change nothing a key does (#1487).
   // Fresh installs apply the imports after 0210.
+  include("0196_webhook_admin.sql");
   include("0197_work_order_approval_answers.sql");
   include("0199_restore_jobs.sql");
   include("0200_after_restore.sql");
+  include("0206_webhook_restore.sql");
   include("0211_restore_job_runner.sql");
   include("0212_import_parts.sql");
   include("0213_import_people.sql");

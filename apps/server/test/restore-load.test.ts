@@ -42,6 +42,8 @@ import {
   server,
   standInFirstWeek,
   standInRestoreOff,
+  WEBHOOK_MIGRATIONS,
+  withoutWebhooks,
 } from "./restore-fixture.ts";
 import { assertQuiet, seedQuiet } from "./restore-quiet.ts";
 import { PASSWORD } from "./sync-harness.ts";
@@ -519,7 +521,8 @@ describe("owner restore", () => {
     const old = join(dir, "old");
     await mkdir(old);
     for (const name of migrationFiles().filter(
-      (n) => !/^0(162|179|181|200|218)_/.test(n),
+      (n) =>
+        !/^0(162|179|181|200|218)_/.test(n) && !WEBHOOK_MIGRATIONS.includes(n),
     ))
       await copyFile(join(migrationsDir, name), join(old, name));
     const earlier = await restoreDatabase(old);
@@ -531,7 +534,12 @@ describe("owner restore", () => {
     await earlier.owner.query("DELETE FROM first_week_list");
     await standInRestoreOff(earlier.owner);
     const packed = join(dir, "old.zip");
-    await exported(earlier.app, id, packed);
+    const putBack = withoutWebhooks();
+    try {
+      await exported(earlier.app, id, packed);
+    } finally {
+      putBack();
+    }
     const check = await checkRestore(
       await editArchive(await readArchive(packed), dir, (m, files) => {
         before0200(m, files);

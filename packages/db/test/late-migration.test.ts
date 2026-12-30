@@ -11,6 +11,21 @@ import { freshDatabase } from "../src/testing.ts";
 // exists. The next start applies 0163 by itself.
 const LATE_FILES = ["0163_full_export.sql", "0182_import_person.sql"];
 
+// The webhooks landed after every file above them on main (#1490, #1499), and
+// replace functions 0182 makes, so an install without that lacks these too.
+const WEBHOOKS = "0183_webhooks.sql";
+const WEBHOOK_DELIVERY = "0194_webhook_delivery.sql";
+const WEBHOOK_ADMIN = "0196_webhook_admin.sql";
+const WEBHOOK_RESTORE = "0206_webhook_restore.sql";
+const ALSO_LATE: Record<string, string[]> = {
+  "0182_import_person.sql": [
+    WEBHOOKS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
+    WEBHOOK_RESTORE,
+  ],
+};
+
 /** Everything migrations make, by name and text, and who may use it. */
 async function shape(pool: pg.Pool) {
   const { rows } = await pool.query<{ what: string }>(
@@ -52,10 +67,11 @@ async function shape(pool: pg.Pool) {
 
 for (const LATE of LATE_FILES)
   it(`applies ${LATE} after a higher number, and ends the same`, async (t) => {
+    const missing = [LATE, ...(ALSO_LATE[LATE] ?? [])];
     const before = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
     t.after(() => fs.rmSync(before, { recursive: true, force: true }));
     for (const file of fs.readdirSync(migrationsDir))
-      if (file !== LATE)
+      if (!missing.includes(file))
         fs.copyFileSync(
           path.join(migrationsDir, file),
           path.join(before, file),
@@ -70,7 +86,7 @@ for (const LATE of LATE_FILES)
     );
     assert.ok((applied.rows[0]?.last ?? "") > LATE);
 
-    assert.deepEqual(await migrate(older.pool), [LATE]);
+    assert.deepEqual(await migrate(older.pool), missing);
     assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
     assert.deepEqual(await migrate(older.pool), []);
   });
@@ -100,14 +116,24 @@ const REFRESH_UNDO = "0224_import_refresh_undo.sql";
 const FIRST_WEEK = "0181_first_week.sql";
 const FIRST_WEEK_CHECKS = "0218_first_week_own_reports.sql";
 const ORDERS = {
+  "main before webhooks": [
+    WEBHOOKS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
+    WEBHOOK_RESTORE,
+  ],
   "main before the first week list": [FIRST_WEEK, FIRST_WEEK_CHECKS],
   "a Hum with the first week list as first published": [FIRST_WEEK_CHECKS],
   "main before the restore": [COMPLETION, UPLOAD, JOBS, LIST, RUNNER],
   "the restore from before approvals and imported people": [
     APPROVALS,
     PEOPLE,
+    WEBHOOKS,
     DECISIONS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
     ANSWERS,
+    WEBHOOK_RESTORE,
     REQUESTS,
     PEOPLE_BATCH,
   ],
@@ -115,9 +141,13 @@ const ORDERS = {
     SOURCES,
     APPROVALS,
     PEOPLE,
+    WEBHOOKS,
     DECISIONS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
     ANSWERS,
     LIST,
+    WEBHOOK_RESTORE,
     REQUESTS,
     "0212_import_parts.sql",
     PEOPLE_BATCH,
@@ -130,9 +160,13 @@ const ORDERS = {
     ...FROM_KEYS,
     APPROVALS,
     PEOPLE,
+    WEBHOOKS,
     DECISIONS,
+    WEBHOOK_DELIVERY,
+    WEBHOOK_ADMIN,
     ANSWERS,
     JOBS,
+    WEBHOOK_RESTORE,
     STATUS,
     REQUESTS,
     RUNNER,
@@ -151,12 +185,16 @@ const ORDERS = {
     COMPLETION,
     UPLOAD,
     PEOPLE,
+    WEBHOOKS,
     "0185_sync_era.sql",
     DECISIONS,
+    WEBHOOK_DELIVERY,
     "0195_checks_survive_restore.sql",
+    WEBHOOK_ADMIN,
     ANSWERS,
     JOBS,
     LIST,
+    WEBHOOK_RESTORE,
     STATUS,
     REQUESTS,
     RUNNER,

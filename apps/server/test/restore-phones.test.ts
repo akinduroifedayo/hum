@@ -37,6 +37,7 @@ import {
   before0182,
   before0200,
   before0217,
+  beforeWebhooks,
   editArchive,
   exported,
   limits,
@@ -47,6 +48,9 @@ import {
   standInFirstWeek,
   standInImportPerson,
   standInRestoreOff,
+  WEBHOOK_MIGRATIONS,
+  WEBHOOK_TABLES,
+  withoutWebhooks,
 } from "./restore-fixture.ts";
 import { PASSWORD, services } from "./sync-harness.ts";
 
@@ -283,6 +287,7 @@ before(async () => {
       !n.startsWith("0169_") &&
       n !== SOURCES &&
       !LATER_IMPORTS.includes(n) &&
+      !WEBHOOK_MIGRATIONS.includes(n) &&
       !RESTORES.includes(n),
   ))
     await copyFile(join(migrationsDir, name), join(main, name));
@@ -310,6 +315,7 @@ before(async () => {
   const place = Object.getOwnPropertyDescriptor(places, "undone_at");
   assert.ok(receipt && kept && undone && place);
   Reflect.deleteProperty(LEFT_OUT, "restore_completion");
+  const putWebhooksBack = withoutWebhooks();
   Reflect.deleteProperty(places, "undone_at");
   try {
     Reflect.deleteProperty(EXPORT_RECORDS, "import_batch_kept");
@@ -338,15 +344,15 @@ before(async () => {
       );
   } finally {
     for (const put of refresh) put();
+    putWebhooksBack();
     Object.defineProperty(LEFT_OUT, "restore_completion", receipt);
     Object.defineProperty(places, "undone_at", place);
   }
   await source.owner.query("DROP TABLE restore_off");
-  assert.deepEqual(await migrate(source.owner), [
-    SOURCES,
-    ...RESTORES,
-    ...LATER_IMPORTS,
-  ]);
+  assert.deepEqual(
+    await migrate(source.owner),
+    [SOURCES, ...RESTORES, ...LATER_IMPORTS, ...WEBHOOK_MIGRATIONS].sort(),
+  );
   await exported(source.app, admin, current);
   const api = phone(source.app);
   for (const role of roles) {
@@ -365,6 +371,7 @@ before(async () => {
       before0181(m, files);
       before0182(m, files);
       before0217(m, files);
+      beforeWebhooks(m, files);
       m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
       delete m.left_out.restore_completion;
     }),
@@ -373,6 +380,7 @@ before(async () => {
   earlier = await editArchive(archive, dir, (m, files) => {
     m.hum.migrations = m.hum.migrations.filter((n) => existsSync(join(old, n)));
     delete m.left_out.restore_completion;
+    beforeWebhooks(m, files);
     before0181(m, files);
     for (const table of [
       "import_batch",
@@ -682,9 +690,14 @@ for (const kind of [
         "restore_off",
         "import_batch_kept",
         ...LATER_TABLES,
+        ...WEBHOOK_TABLES,
       ]);
     if (kind === "undo")
-      assert.deepEqual(check.missingTables, ["restore_off", ...LATER_TABLES]);
+      assert.deepEqual(check.missingTables, [
+        "restore_off",
+        ...LATER_TABLES,
+        ...WEBHOOK_TABLES,
+      ]);
     const client = await h.owner.connect();
     try {
       const result = await loadRestore({

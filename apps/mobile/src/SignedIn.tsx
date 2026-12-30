@@ -783,6 +783,7 @@ export function SignedIn({
     personId,
     siteId,
     mayReadPurchases: !guest && held.some((role) => can(role, "readPurchases")),
+    maySetUpWebhooks: !guest && held.some((role) => can(role, "setUpWebhooks")),
     enabled: session !== null && !guest && hasInbox(held),
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,

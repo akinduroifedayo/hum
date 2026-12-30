@@ -4,6 +4,7 @@ import {
   auditDisplayFields,
   auditDisplayWords,
   auditEntryTitle,
+  auditNamedValue,
   creditedWords,
   mayHere,
   readinessCheckLabels,
@@ -549,6 +550,21 @@ export interface AuditFieldRow {
  */
 export function firstValue(field: AuditField): boolean {
   return valueText(field.before).empty;
+}
+
+export function showAuditFieldName(entry: AuditEntryView): boolean {
+  // Webhook secrets arrive as site settings, without the source table or raw action.
+  const [field] = entry.fields;
+  return (
+    auditNamedValue(entry) ||
+    (entry.table === "site" &&
+      entry.kind === "Settings" &&
+      entry.fields.length === 1 &&
+      field?.name === t("web.webhooks.secret.title") &&
+      field.before === null &&
+      field.after === entry.action &&
+      entry.action === t("web.audit.signingSecretAdded"))
+  );
 }
 
 /** Shapes each Was/Now field, including nameplate AI labels (`· confirmed as read`, `Hum`/`Now`, `Also added`). */

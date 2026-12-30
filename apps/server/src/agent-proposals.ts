@@ -33,6 +33,7 @@ import {
   type AssetError,
   type AssetFieldValue,
   type AssetState,
+  agentProposalKinds,
   agentProposeReason,
   agentTextFields,
   COMMENT_EDIT_MS,
@@ -1076,6 +1077,17 @@ function mayReadProposal(row: ProposalRow, access: Access): boolean {
   );
 }
 
+/** `accessTo`, for a proposal the person may read; else why not. */
+async function readerOf(
+  db: Db,
+  personId: string,
+  row: ProposalRow,
+): Promise<Access | { error: "not_found" | "role_refused" }> {
+  const access = await accessTo(db, personId, row);
+  if (!access) return { error: "not_found" };
+  return mayReadProposal(row, access) ? access : { error: "role_refused" };
+}
+
 /** The proposal column that links each kind of record. */
 const RECORD_LINK = {
   work_order: "work_order_id",
@@ -1104,6 +1116,62 @@ async function mayReadRecord(
   if (!row) return false;
   const held = heldAt(await personRoles(db, personId), row.site_id);
   return mayDo(held, "readSiteRecords");
+}
+
+/** What one audit entry says of a proposal: its site, its state and the records it links. */
+export type ProposalThen = Readonly<
+  Pick<
+    ProposalRow,
+    | "site_id"
+    | "kind"
+    | "status"
+    | "work_order_id"
+    | "asset_id"
+    | "location_id"
+    | "request_id"
+  >
+>;
+
+const STATUSES: Readonly<Record<Status, true>> = {
+  waiting: true,
+  confirmed: true,
+  rejected: true,
+  closed: true,
+};
+export const isProposalKind = (value: unknown): value is AgentProposalKind =>
+  (agentProposalKinds as readonly unknown[]).includes(value);
+export const isProposalStatus = (value: unknown): value is Status =>
+  typeof value === "string" && Object.hasOwn(STATUSES, value);
+
+/**
+ * Whether the person may now read a proposal as it was `then`, by the rules
+ * `detail` reads it by; `role_refused` is a create that made no record. Its one
+ * word is all it gives, and it only reads: the service's own reads first make
+ * decisions past their Undo final, which writes records as the person who
+ * decided. A location removed since is gone to it, as to the location's readers,
+ * and so is a kind or status Hum doesn't know: no rule says who reads that.
+ */
+export async function proposalReadable(
+  db: Db,
+  personId: string,
+  id: string,
+  then: ProposalThen,
+): Promise<"readable" | "not_found" | "role_refused"> {
+  const row = await readProposal(db, id);
+  if (
+    row?.site_id !== then.site_id ||
+    !isProposalKind(then.kind) ||
+    !isProposalStatus(then.status)
+  )
+    return "not_found";
+  const { location_id } = then;
+  if (
+    location_id &&
+    !(await mayReadRecord(db, personId, "location", location_id))
+  )
+    return "not_found";
+  const reader = await readerOf(db, personId, { ...row, ...then });
+  return "error" in reader ? reader.error : "readable";
 }
 
 /** One proposal as the person reads it; they may read the record (or, for a create, decide it). */
@@ -4654,10 +4722,11 @@ export function createAgentProposalsService({
     async detail(personId, id, reads = []) {
       await finalizeDue();
       const row = await readProposal(pool, id);
-      const access = row ? await accessTo(pool, personId, row) : null;
-      if (!row || !access || !readsProposalKind(reads, row.kind))
+      // A kind the client can't read is gone to it, whatever the person may read.
+      if (!row || !readsProposalKind(reads, row.kind))
         return { error: "not_found" };
-      if (!mayReadProposal(row, access)) return { error: "role_refused" };
+      const access = await readerOf(pool, personId, row);
+      if ("error" in access) return access;
       const decided = await queryProposals(
         pool,
         `${PROPOSAL_SQL}
@@ -4668,11 +4737,9 @@ export function createAgentProposalsService({
       const earlier: AgentProposalEarlier[] = [];
       for (const e of decided.rows) {
         if (earlier.length === EARLIER) break;
-        const read = await accessTo(pool, personId, e);
         if (
-          !read ||
-          !mayReadProposal(e, read) ||
-          !readsProposalKind(reads, e.kind)
+          !readsProposalKind(reads, e.kind) ||
+          "error" in (await readerOf(pool, personId, e))
         )
           continue;
         const record = recordOf(e);

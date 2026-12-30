@@ -90,6 +90,8 @@ export function useNotifications({
   const siteRef = useRef(siteId);
   siteRef.current = siteId;
   const [inbox, setInbox] = useState<NotificationInbox | null>(null);
+  // Refresh preserves older pages. Start fresh when the roles that allowed
+  // those rows change, retiring pending reads and actions with the old inbox.
   useLayoutEffect(() => {
     if (!api || !enabled) {
       setInbox(null);
@@ -101,7 +103,7 @@ export function useNotifications({
     });
     setInbox(made);
     return () => made.dispose();
-  }, [api, enabled, personId]);
+  }, [api, enabled, personId, roles]);
 
   // Another site's rows and counts never show here: clear them on a switch,
   // before the asks below go out for the new site.

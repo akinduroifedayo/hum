@@ -13,6 +13,8 @@ import type { FullExportGroup } from "@hum/session";
 export interface ExportRecord {
   /** The part of the package it counts toward on screen; null for settings and the like. */
   group: FullExportGroup | null;
+  /** For queue history, only these fields are records. Leases and scheduling stay local. */
+  history?: readonly string[];
   /** Columns the package never holds, each with why. */
   withheld?: Readonly<Record<string, string>>;
   /** Columns whose bytes are files in the package, each with where. */
@@ -102,11 +104,40 @@ export const EXPORT_RECORDS: Readonly<Record<string, ExportRecord>> = {
     "time_sheet_export",
     "work_sub_type",
   ),
+  webhook_delivery: {
+    group: null,
+    history: [
+      "id",
+      "webhook_id",
+      "event_id",
+      "created_at",
+      "attempts",
+      "state",
+      "skipped",
+      "stopped_by",
+    ],
+  },
+  webhook_try: {
+    group: null,
+    history: [
+      "delivery_id",
+      "attempt",
+      "tried_at",
+      "manual",
+      "outcome",
+      "status",
+      "person_id",
+      "refusal",
+    ],
+  },
   agent_key: { group: null, withheld: { key_hash: SECRET } },
   site_ai_setting: {
     group: null,
     withheld: { secret: SECRET, secret_last4: SECRET },
   },
+  site_webhook_setting: { group: null },
+  // Either can hold a token: the host in one of its labels.
+  webhook: { group: null, withheld: { address: SECRET, address_host: SECRET } },
   site_mail_setting: { group: null, withheld: { password_ciphertext: SECRET } },
   ...record(
     "people",
@@ -264,6 +295,10 @@ export interface LeftOut {
 /** What a package never holds, by table. */
 // i18n-ignore: written into about.json, which is in one language like its field names
 export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
+  webhook_secret: {
+    why: "a restored webhook needs a new signing secret",
+    secrets: ["secret_ciphertext"],
+  },
   auth_session: {
     why: "sign-in sessions; the audit trail keeps when each began and ended, and whose it was",
     secrets: ["token_hash"],
@@ -281,6 +316,12 @@ export const LEFT_OUT: Readonly<Record<string, LeftOut>> = {
   },
   hum_event_read: {
     why: "how far each part has read; hum_event has every event, and a restore sends none again",
+  },
+  webhook_command: {
+    why: "local reservations and replies to webhook commands",
+  },
+  webhook_event: {
+    why: "local subscriber snapshots and install identity for the webhook queue",
   },
   mail_queue: {
     why: "emails waiting to go, sealed with a key; mail_delivery has what became of each",
@@ -356,6 +397,8 @@ export const NOT_CREDENTIALS: Readonly<Record<string, string>> = {
   "site_closeout_setting.name_keys": "the names of Hum's own words",
   "site_hold_reasons.name_keys": "the names of Hum's own words",
   "site_labour_setting.name_keys": "the names of Hum's own words",
+  "site_webhook_setting.private_addresses":
+    "which private destinations the site permits",
   "site_mail_setting.password_generation": "a count",
   "site_other_cost_setting.name_keys": "the names of Hum's own words",
   "time_category_multiplier.category_key": "the name of a category",
@@ -374,8 +417,8 @@ const literal = (text: string) => `'${text.replace(/'/g, "''")}'`;
 const literals = (texts: readonly string[]) =>
   `ARRAY[${texts.map(literal).join(", ")}]::text[]`;
 
-/** The name `content` is a secret only on its own table; every other withheld name is one anywhere. */
-const ONLY_THERE: ReadonlySet<string> = new Set(["content"]);
+/** These names are sensitive only on their own tables; every other withheld name is one anywhere. */
+const ONLY_THERE: ReadonlySet<string> = new Set(["content", "address"]);
 
 const withheld = Object.entries(EXPORT_RECORDS).flatMap(([table, rule]) =>
   Object.keys(rule.withheld ?? {}).map((column) => ({ table, column })),
@@ -474,6 +517,17 @@ export interface ExportColumn {
   type: string;
 }
 
+/** Counts and files share the same snapshot cutoff, even if pruning is overdue. */
+export function exportFrom(table: string, snapshotAt: Date): string {
+  const source = `FROM ${ident(table)} r`;
+  const cutoff = `${literal(snapshotAt.toISOString())}::timestamptz - interval '720 hours'`;
+  if (table === "webhook_delivery")
+    return `${source} WHERE r.created_at > ${cutoff}`;
+  if (table === "webhook_try")
+    return `${source} JOIN webhook_delivery d ON d.id = r.delivery_id WHERE d.created_at > ${cutoff}`;
+  return source;
+}
+
 /**
  * One JSON object per row, every column exact, in primary key order. `worked`
  * has SQL for the columns this package works out for itself.
@@ -482,12 +536,15 @@ export function exportQuery(
   table: string,
   columns: readonly ExportColumn[],
   key: readonly string[],
+  snapshotAt: Date,
   worked: Readonly<Record<string, string>> = {},
 ): string {
   const rule: ExportRecord = EXPORT_RECORDS[table] ?? { group: null };
   const shown = columns.filter(
     ({ name }) =>
-      !(name in (rule.withheld ?? {})) && !(name in (rule.inFiles ?? {})),
+      (!rule.history || rule.history.includes(name)) &&
+      !(name in (rule.withheld ?? {})) &&
+      !(name in (rule.inFiles ?? {})),
   );
   const values = shown.map(({ name, type }) => {
     const column = `r.${ident(name)}`;
@@ -507,7 +564,7 @@ export function exportQuery(
   });
   // i18n-ignore: SQL syntax
   return `SELECT row_to_json(j)::text AS line
-    FROM (SELECT ${values.join(", ")} FROM ${ident(table)} r
+    FROM (SELECT ${values.join(", ")} ${exportFrom(table, snapshotAt)}
           ORDER BY ${key.map((k) => `r.${ident(k)}`).join(", ")}) j`;
 }
 
