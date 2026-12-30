@@ -29,7 +29,7 @@ describe("web titles in Barlow at their sizes (#821)", () => {
     assert.match(title, /font-size: min\(1\.5rem, 40px\);/);
     const page = read("planner/PlannerWeekPage.tsx");
     assert.equal(
-      [...page.matchAll(/<h1 className="hum-type-title-page pw-title">/g)]
+      [...page.matchAll(/<h1\b[^>]*className="hum-type-title-page pw-title"/g)]
         .length,
       3,
     );
