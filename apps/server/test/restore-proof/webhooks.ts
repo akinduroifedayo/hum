@@ -183,6 +183,8 @@ export async function seedWebhooks(h: SyncHarness) {
   assert.ok((await h.pool.query("SELECT FROM webhook_command")).rowCount);
   return {
     hidden,
+    /** One more event that no worker has read, for once the plant's others have been. */
+    raise,
     async quiet(pool: pg.Pool) {
       const restored = setup(pool);
       const history = async () =>
