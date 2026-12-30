@@ -239,6 +239,9 @@ small.mf-meaning,
 .mf-ask .at-dialog-body p {
   margin: 0;
 }
+.mf-ask .webhook-callers small {
+  display: block;
+}
 
 /* One event. */
 .mf-facts {
@@ -357,6 +360,10 @@ small.mf-meaning,
     content: attr(data-label) ": ";
     color: var(--text-secondary);
     font-family: var(--font-sans);
+  }
+  .mf-table td:has(> .dlog-outcome) {
+    display: flex;
+    gap: var(--space-unit);
   }
   .mf-table .mf-more {
     position: absolute;

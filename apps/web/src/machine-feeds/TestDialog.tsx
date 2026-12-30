@@ -196,8 +196,10 @@ export function TestDialog({
                     <td className="webhook-mono">
                       {test.sent.signal} {sentText(test.sent)}
                     </td>
-                    <td>{testReadAs(test, timeZone)}</td>
-                    <td>
+                    <td data-label={t("web.machineFeeds.test.readsAs")}>
+                      {testReadAs(test, timeZone)}
+                    </td>
+                    <td data-label={t("web.machineFeeds.test.result")}>
                       <Result
                         result={test.result}
                         word={testResultText(test.result)}

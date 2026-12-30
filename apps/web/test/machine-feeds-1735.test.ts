@@ -30,6 +30,7 @@ import {
   stateLine,
   testReadAs,
   turnOnWords,
+  turnWords,
   typedEvent,
   waitingSignals,
 } from "../src/machine-feeds-model.ts";
@@ -277,6 +278,106 @@ describe("the signal form", () => {
   });
 });
 
+describe("the dialog that turns a feed on or off", () => {
+  const site = "Dallas Plant 02";
+  const on = { ...feed, state: "on" as const, state_by: "Mei Tanaka" };
+  const changed = {
+    ...temperature,
+    unit: "°F",
+    mapping: 2,
+    approved: false,
+  };
+  const words = (
+    to: "on" | "off",
+    now: MachineFeedView,
+    look: "opened" | "changed" = "changed",
+  ) => turnWords(to, now, look, site, zone);
+
+  it("opens as it always has", () => {
+    const { title, lines, notice, go } = words("on", feed, "opened");
+    assert.deepEqual(
+      [title, lines, notice, go],
+      ["Turn on Line 3 gateway at Dallas Plant 02?", [], null, "Turn on"],
+    );
+    assert.deepEqual(
+      words("on", { ...on, signals: [changed, running] }, "opened").lines,
+      [
+        {
+          text: "m304.temp: Drive Motor M-304, Condition, Bearing temperature, °F",
+          waiting: null,
+        },
+      ],
+    );
+  });
+
+  it("shows every signal as it is now set up, whatever the feed's state", () => {
+    for (const state of ["testing", "off", "restored", "on"] as const)
+      for (const to of ["on", "off"] as const) {
+        if (to === "off" && state !== "on") continue;
+        const now = { ...feed, state, signals: [changed, running] };
+        const { lines, notice, go } = words(to, now);
+        assert.deepEqual(
+          lines.map(({ text }) => text),
+          [
+            "m304.temp: Drive Motor M-304 AST-0001, Condition, Bearing temperature, °F",
+            "cp04.run: Case Packer CP-04 AST-0002, State, 1 Running, 0 Stopped",
+          ],
+        );
+        assert.equal(lines[0]?.waiting !== null, state === "on");
+        assert.match(notice ?? "", /nothing was saved/);
+        assert.ok(go);
+      }
+  });
+
+  it("shows every code of a fault, not only the first", () => {
+    const fault: MachineSignalView = {
+      ...running,
+      meaning: "fault",
+      words: [
+        { value: "E12", text: "Jam" },
+        { value: "E13", text: "Door open" },
+      ],
+    };
+    const { lines } = words("on", { ...feed, signals: [fault] });
+    assert.match(lines[0]?.text ?? "", /E12 Jam, E13 Door open$/);
+  });
+
+  it("offers only a way to close when nothing is left to do", () => {
+    const cases: ["on" | "off", MachineFeedView, string][] = [
+      ["on", on, "Line 3 gateway is already on"],
+      ["on", { ...feed, signals: [] }, "Line 3 gateway has no signals"],
+      ["on", { ...on, signals: [] }, "Line 3 gateway has no signals"],
+      ["off", { ...on, state: "off" }, "Line 3 gateway is already off"],
+    ];
+    for (const [to, now, title] of cases) {
+      const said = words(to, now);
+      assert.deepEqual(
+        [said.title, said.go, said.keep],
+        [title, null, "Close"],
+      );
+      assert.match(said.notice ?? "", /othing/);
+    }
+    assert.match(words("on", on).intro, /turned on by Mei Tanaka/);
+  });
+
+  it("moves focus off the confirm button each time the question changes", () => {
+    const page = readFileSync(
+      new URL("../src/machine-feeds/MachineFeedsPage.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(
+      page,
+      /if \(turns > 0\) \(closer\.current \?\? noticed\.current\)\?\.focus\(\);\s+\}, \[turns\]\);/,
+    );
+    // The second half of a double click, and a key held down on Close.
+    assert.match(
+      page,
+      /if \(turns > 0 && event\.detail > 1\) event\.preventDefault/,
+    );
+    assert.match(page, /if \(event\.repeat\) event\.preventDefault/);
+  });
+});
+
 describe("the machine feeds desk", () => {
   type Answer<T> = Result<T, MachineFailure>;
   function open(
@@ -284,14 +385,16 @@ describe("the machine feeds desk", () => {
     more: Partial<MachineFeedsApi> = {},
   ) {
     let refused = 0;
+    const gone: string[] = [];
     const api = { list, ...more } as MachineFeedsApi;
     const desk = createMachineFeedsDesk({
       api,
       onRefused: () => {
         refused += 1;
       },
+      onGone: (feeds) => gone.push(...feeds.map(({ name }) => name)),
     });
-    return { desk, refused: () => refused };
+    return { desk, gone, refused: () => refused };
   }
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   const ok = <T>(value: T): Answer<T> => ({ ok: true, value });
@@ -345,48 +448,125 @@ describe("the machine feeds desk", () => {
     assert.deepEqual(desk.get().feeds, [], "nothing stays on screen");
   });
 
-  it("turns on or off the feed the dialog opened on, whatever a read brings meanwhile", async () => {
-    const off = { ...feed, state: "off" as const, version: 4 };
-    const now = { ...off, version: 6 };
-    let list = [off];
+  /** A desk with one feed as Hum has it, which another Admin can change, and what was sent. */
+  async function shared(first: MachineFeedView) {
+    const hum = { feeds: [first], lists: true, answers: [] as unknown[] };
     const sent: unknown[] = [];
-    const answers: MachineFailure[] = [
-      { error: "no_connection" },
-      { error: "changed" },
-      { error: "changed" },
-    ];
     const answer = async (...args: unknown[]) => {
       sent.push(args);
-      const error = answers.shift();
-      return error ? { ok: false as const, error } : ok(now);
+      const error = hum.answers.shift() as MachineFailure | undefined;
+      return error ? { ok: false as const, error } : ok(first);
     };
-    const { desk } = open(async () => ok(list), {
-      turnOn: answer,
-      turnOff: answer,
-    });
+    const opened = open(
+      async () =>
+        hum.lists
+          ? ok(hum.feeds)
+          : { ok: false, error: { error: "no_connection" } },
+      { turnOn: answer, turnOff: answer },
+    );
+    opened.desk.start();
+    await settle();
+    return { ...opened, hum, sent };
+  }
+  const changed: MachineFailure = { error: "changed" };
+  const off = { ...feed, state: "off" as const, version: 4 };
+  const fahrenheit = {
+    ...off,
+    signals: [
+      { ...temperature, unit: "°F", mapping: 2, approved: false },
+      running,
+    ],
+  };
+
+  it("turns on the feed the dialog opened on, whatever a read brings meanwhile", async () => {
+    const { desk, hum, sent } = await shared(off);
+    // Another Admin's change lands while the dialog is open.
+    const now = { ...off, version: 6 };
+    hum.feeds = [now];
+    await desk.load();
+    hum.answers = [{ error: "no_connection" }, changed];
+    const lost = await desk.turn("on", off);
+    assert.deepEqual(
+      [lost.failure?.error, lost.look, lost.read],
+      ["no_connection", "opened", off],
+    );
+    const stale = await desk.turn("on", lost.read);
+    assert.deepEqual([stale.look, stale.read], ["changed", now]);
+    // The dialog said so and shows it as it is, so the next answer is about that.
+    const done = await desk.turn("on", stale.read);
+    assert.deepEqual([done.failure, done.look], [null, "opened"]);
+    const { signals } = seenFeed(feed);
+    assert.deepEqual(sent, [
+      ["f1", { version: 4, signals }],
+      ["f1", { version: 4, signals }],
+      ["f1", { version: 6, signals }],
+    ]);
+  });
+
+  it("stays busy until the feed as it is now can be shown", async () => {
+    let list: ((a: Answer<MachineFeedView[]>) => void) | undefined;
+    const lists = [ok([off]), ok([off])];
+    const { desk } = open(
+      () =>
+        new Promise((resolve) => {
+          const next = lists.shift();
+          if (next) resolve(next);
+          else list = resolve;
+        }),
+      { turnOn: async () => ({ ok: false, error: changed }) },
+    );
     desk.start();
     await settle();
+    const turning = desk.turn("on", off);
+    await settle();
+    assert.equal(desk.get().busy, true, "a second press does nothing");
+    list?.(ok([fahrenheit]));
+    assert.deepEqual((await turning).read, fahrenheit);
+    assert.equal(desk.get().busy, false);
+  });
 
-    // Another Admin's change lands while the dialog is open.
-    list = [now];
-    await desk.load();
-    const lost = await desk.turn("on", off);
-    assert.deepEqual([lost.failure?.error, lost.read], ["no_connection", off]);
-    const stale = await desk.turn("on", lost.read);
-    assert.deepEqual([stale.failure?.error, stale.read], ["changed", now]);
-    const { signals } = seenFeed(feed);
-    assert.deepEqual(sent.splice(0), [
-      ["f1", { version: 4, signals }],
-      ["f1", { version: 4, signals }],
-    ]);
+  it("offers no approval when it can't load what changed", async () => {
+    const { desk, hum } = await shared(off);
+    hum.lists = false;
+    hum.answers = [changed];
+    const { look, read } = await desk.turn("on", off);
+    assert.equal(look, "unread");
+    const words = turnWords("on", read, look, "Dallas Plant 02", zone);
+    assert.equal(words.go, null);
+    assert.match(words.notice ?? "", /couldn’t load how it’s set up now/);
+    assert.deepEqual(words.lines, []);
+  });
 
-    // The dialog said so and shows it as it is, so the next answer is about that.
-    assert.deepEqual((await desk.turn("off", off)).read, now);
-    assert.equal((await desk.turn("off", now)).failure, null);
-    assert.deepEqual(sent, [
-      ["f1", 4],
-      ["f1", 6],
-    ]);
+  it("sends nothing when there is nothing left to turn on or off", async () => {
+    const on = { ...feed, state: "on" as const, version: 5 };
+    const cases: ["on" | "off", MachineFeedView, MachineFeedView][] = [
+      ["on", off, on],
+      ["on", off, { ...off, version: 5, signals: [] }],
+      ["on", { ...on, signals: fahrenheit.signals }, on],
+      ["off", on, { ...off, version: 6 }],
+    ];
+    for (const [to, seen, now] of cases) {
+      const { desk, hum, sent } = await shared(seen);
+      hum.feeds = [now];
+      const answer = await desk.turn(to, seen);
+      assert.deepEqual(answer, { failure: null, read: now, look: "changed" });
+      assert.deepEqual(sent, []);
+      assert.deepEqual([desk.get().busy, desk.get().feeds], [false, [now]]);
+    }
+  });
+
+  it("says which feeds someone else removed, and not the ones removed here", async () => {
+    const { desk, gone, hum } = await shared(off);
+    hum.answers = [{ error: "not_found" }];
+    hum.feeds = [];
+    await desk.turn("on", off);
+    assert.deepEqual([gone, desk.get().feeds], [["Line 3 gateway"], []]);
+
+    const mine = open(async () => ok([off]), { remove: async () => ok(null) });
+    mine.desk.start();
+    await settle();
+    assert.equal(await mine.desk.remove(off), null);
+    assert.deepEqual(mine.gone, []);
   });
 
   it("drops an answer that comes after leaving", async () => {
@@ -476,5 +656,25 @@ describe("machine feeds on a narrow window", () => {
       "padding-inline: var(--record-pad)",
     );
     assert.deepEqual(row.within, ["@container (max-width: 640px)"]);
+  });
+
+  it("puts its column's name before every value in a stacked row", () => {
+    for (const file of [
+      "AssetMachineSignals.tsx",
+      "EventsPanel.tsx",
+      "MachineFeedsPage.tsx",
+      "TestDialog.tsx",
+    ]) {
+      const cells = read(`machine-feeds/${file}`).match(/<td\b[^>]*>/g) ?? [];
+      // A row's first line is the signal itself, and its menu has no value.
+      const bare = cells.filter((cell) => !cell.includes("data-label="));
+      const allowed =
+        file === "TestDialog.tsx"
+          ? ['<td className="webhook-mono">']
+          : file === "MachineFeedsPage.tsx"
+            ? ['<td className="mf-lead">', '<td className="mf-more">']
+            : ['<td className="mf-lead">'];
+      assert.deepEqual(bare, allowed, file);
+    }
   });
 });

@@ -18,6 +18,7 @@ import {
 } from "@hum/session";
 import {
   type FormEvent,
+  type MouseEvent,
   type ReactNode,
   useId,
   useLayoutEffect,
@@ -282,11 +283,14 @@ export function Primary({
   busyLabel,
   disabled = false,
   destructive = false,
+  onClick,
 }: {
   busy: boolean;
   online: boolean;
   label: string;
   busyLabel: string;
+  /** Before it submits, which `preventDefault()` stops. */
+  onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
   /** Nothing to send, even with a connection. */
   disabled?: boolean;
   /** It takes something away for good. */
@@ -299,6 +303,7 @@ export function Primary({
       aria-busy={busy || undefined}
       aria-disabled={busy || undefined}
       disabled={!online || disabled}
+      onClick={onClick}
     >
       {busy ? (
         <>

@@ -215,6 +215,17 @@ export function testResultText(result: MachineResult): string {
 export const waitingSignals = (feed: MachineFeedView) =>
   feed.state === "on" ? feed.signals.filter((signal) => !signal.approved) : [];
 
+/** Why a signal on a feed that is on isn't saved yet. */
+export function waitingText(
+  feed: Pick<MachineFeedView, "state">,
+  signal: Pick<MachineSignalView, "approved" | "mapping">,
+): string | null {
+  if (feed.state !== "on" || signal.approved) return null;
+  return signal.mapping === 1
+    ? t("web.machineFeeds.signal.new")
+    : t("web.machineFeeds.signal.changed");
+}
+
 export function stateWord(state: MachineFeedView["state"]): string {
   switch (state) {
     case "testing":
@@ -292,9 +303,8 @@ export function turnOnWords(feed: MachineFeedView, site: string) {
           machines: machineCountText(signals),
         }),
     /** What is about to change, one line for each signal. */
-    lines: waitingSignals(feed).map(
-      (signal) =>
-        `${signal.name}: ${signal.asset_name}, ${meaningText(signal.meaning)}, ${[mappingLine(signal), signal.unit].filter(Boolean).join(", ")}`,
+    lines: waitingSignals(feed).map((signal) =>
+      signalLine(signal, signal.asset_name, mappingLine(signal)),
     ),
     keep: changes
       ? t("web.machineFeeds.on.keepAsIs")
@@ -303,6 +313,119 @@ export function turnOnWords(feed: MachineFeedView, site: string) {
         : t("web.machineFeeds.on.keepOff"),
   };
 }
+/** Every code, not only the first: what an Admin approves is shown whole. */
+const setupLine = (signal: MachineSignalView) =>
+  signal.meaning === "fault"
+    ? signal.words
+        .map((word) => ("text" in word ? `${word.value} ${word.text}` : ""))
+        .join(", ")
+    : mappingLine(signal);
+const signalLine = (signal: MachineSignalView, machine: string, how: string) =>
+  `${signal.name}: ${machine}, ${meaningText(signal.meaning)}, ${[how, signal.unit].filter(Boolean).join(", ")}`;
+
+/** Someone got there first, or no signal is left: there is nothing to ask. */
+export const nothingToTurn = (to: "on" | "off", feed: MachineFeedView) =>
+  to === "off"
+    ? feed.state !== "on"
+    : feed.signals.length === 0 ||
+      (feed.state === "on" && waitingSignals(feed).length === 0);
+
+/**
+ * What the open dialog is about: `opened`, the feed as it was then; `changed`,
+ * the feed as it is now, after Hum found it had changed; or `unread`, changed
+ * but not loaded, so there is nothing to approve.
+ */
+export type TurnLook = "opened" | "changed" | "unread";
+
+export interface TurnWords {
+  title: string;
+  intro: string;
+  /** Why the dialog is not as it opened. */
+  notice: string | null;
+  lines: { text: string; waiting: string | null }[];
+  keep: string;
+  /** Null when the only thing left is to close. */
+  go: string | null;
+}
+
+/** The dialog that turns a feed on or off, whatever became of the feed since. */
+export function turnWords(
+  to: "on" | "off",
+  feed: MachineFeedView,
+  look: TurnLook,
+  site: string,
+  timeZone: string,
+): TurnWords {
+  const { name } = feed;
+  const close = {
+    intro: "",
+    lines: [],
+    keep: t("web.machineFeeds.turn.close"),
+    go: null,
+  };
+  if (look === "unread")
+    return {
+      ...close,
+      title: t("web.machineFeeds.turn.unreadTitle", { name }),
+      notice: t("web.machineFeeds.turn.unread"),
+    };
+  const lines =
+    look === "changed"
+      ? feed.signals.map((signal) => ({
+          text: signalLine(
+            signal,
+            `${signal.asset_name} ${signal.asset_code}`,
+            setupLine(signal),
+          ),
+          waiting: waitingText(feed, signal),
+        }))
+      : [];
+  if (look === "changed" && nothingToTurn(to, feed)) {
+    if (to === "off")
+      return {
+        ...close,
+        title: t("web.machineFeeds.turn.alreadyOff", { name }),
+        intro: stateLine(feed, timeZone),
+        notice: t("web.machineFeeds.turn.nothingOff"),
+      };
+    if (feed.signals.length === 0)
+      return {
+        ...close,
+        title: t("web.machineFeeds.turn.noSignals", { name }),
+        intro: stateLine(feed, timeZone),
+        notice: t("web.machineFeeds.turn.nothingSignals"),
+      };
+    return {
+      ...close,
+      title: t("web.machineFeeds.turn.alreadyOn", { name }),
+      intro: stateLine(feed, timeZone),
+      notice: t("web.machineFeeds.turn.nothingOn"),
+      lines,
+    };
+  }
+  const notice = look === "changed" ? t("web.machineFeeds.turn.changed") : null;
+  if (to === "off")
+    return {
+      title: t("web.machineFeeds.off.title", { name, site }),
+      intro: t("web.machineFeeds.off.body"),
+      notice,
+      lines,
+      keep: t("web.machineFeeds.off.keep"),
+      go: t("web.machineFeeds.off.go"),
+    };
+  const asked = turnOnWords(feed, site);
+  return {
+    title: asked.title,
+    intro: asked.body,
+    notice,
+    lines: notice
+      ? lines
+      : asked.lines.map((text) => ({ text, waiting: null })),
+    keep: asked.keep,
+    go: t("web.machineFeeds.on.go"),
+  };
+}
+
 /** What the Admin sees, so nothing changed since is turned on with it. */
 export const seenFeed = ({ version, signals }: MachineFeedView) => ({
   version,

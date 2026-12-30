@@ -193,7 +193,7 @@ export function EventsPanel({
                   <td data-label={t("web.machineFeeds.events.readAs")}>
                     {readAs(event)}
                   </td>
-                  <td>
+                  <td data-label={t("web.machineFeeds.events.result")}>
                     <Result
                       result={event.result}
                       word={resultText(event.result)}

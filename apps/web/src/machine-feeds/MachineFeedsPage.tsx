@@ -10,6 +10,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -44,8 +45,10 @@ import {
   senderProblemText,
   stateLine,
   stateWord,
-  turnOnWords,
+  type TurnLook,
+  turnWords,
   waitingSignals,
+  waitingText,
 } from "../machine-feeds-model.ts";
 import { CopyButton, copyText } from "../people/CopyLink.tsx";
 import { ProgramName } from "../people/ProgramBadge.tsx";
@@ -95,12 +98,17 @@ export function MachineFeedsPage({
   const trigger = useRef<HTMLButtonElement>(null);
   const refused = useRef(onRefused);
   refused.current = onRefused;
+  const gone = useRef<(feeds: readonly MachineFeedView[]) => void>(() => {});
   const [{ api, quiet, desk }] = useState(() => {
     const api = createMachineFeedsApi(site.id);
     return {
       api,
       quiet: createMachineFeedsApi(site.id, automaticFetch),
-      desk: createMachineFeedsDesk({ api, onRefused: () => refused.current() }),
+      desk: createMachineFeedsDesk({
+        api,
+        onRefused: () => refused.current(),
+        onGone: (feeds) => gone.current(feeds),
+      }),
     };
   });
   const { load, feeds, busy } = useSyncExternalStore(desk.subscribe, desk.get);
@@ -137,12 +145,24 @@ export function MachineFeedsPage({
     setOpenId(feedId);
     setLand(feedId ? "title" : (was ?? "title"));
   };
+  gone.current = (feeds) => {
+    const lost = feeds.find(({ id }) => id === openId);
+    if (!lost) return;
+    setOver(null);
+    notify(t("web.machineFeeds.said.gone", { name: lost.name }));
+    show(null);
+  };
   const saved = (message: string, to?: string) => {
     setOver(null);
     notify(message);
     if (to) setLand(to);
   };
-  const close = () => setOver(null);
+  const close = () => {
+    setOver(null);
+    // With no signal left, the button that opened the dialog is off.
+    if (over?.kind === "turn-on" && feed?.signals.length === 0)
+      setLand("signals");
+  };
 
   const page = t("web.machineFeeds.title");
   const title = feed?.name ?? page;
@@ -824,14 +844,8 @@ function SignalState({
   feed: MachineFeedView;
   signal: MachineSignalView;
 }) {
-  if (feed.state !== "on" || signal.approved) return null;
-  return (
-    <small className="mf-amber">
-      {signal.mapping === 1
-        ? t("web.machineFeeds.signal.new")
-        : t("web.machineFeeds.signal.changed")}
-    </small>
-  );
+  const text = waitingText(feed, signal);
+  return text ? <small className="mf-amber">{text}</small> : null;
 }
 
 /** Turning a feed on or off, as it was read when this opened. */
@@ -844,53 +858,62 @@ function TurnAsk({
 }: {
   to: "on" | "off";
   feed: MachineFeedView;
-  site: Pick<Site, "name">;
+  site: Pick<Site, "name" | "time_zone">;
   onSaved: (message: string, land?: string) => void;
 } & Pick<ComponentProps<typeof Ask>, "desk" | "busy" | "online" | "onClose">) {
   // A read that lands while this is open doesn't replace what the Admin is answering.
-  const [read, setRead] = useState(feed);
+  const [{ read, look, turns }, setShown] = useState<{
+    read: MachineFeedView;
+    look: TurnLook;
+    turns: number;
+  }>({ read: feed, look: "opened", turns: 0 });
   const { name } = read;
-  const send = async () => {
-    const answer = await ask.desk.turn(to, read);
-    setRead(answer.read);
-    return answer.failure;
-  };
-  if (to === "off")
-    return (
-      <Ask
-        {...ask}
-        title={t("web.machineFeeds.off.title", { name, site: site.name })}
-        intro={t("web.machineFeeds.off.body")}
-        keep={t("web.machineFeeds.off.keep")}
-        go={t("web.machineFeeds.off.go")}
-        body={<p className="mf-quiet">{t("web.machineFeeds.on.recorded")}</p>}
-        send={send}
-        onDone={() => onSaved(t("web.machineFeeds.said.off", { name }), "main")}
-      />
-    );
-  const words = turnOnWords(read, site.name);
+  const words = turnWords(to, read, look, site.name, site.time_zone);
   return (
     <Ask
       {...ask}
       title={words.title}
-      intro={words.body}
+      intro={words.intro}
       keep={words.keep}
-      go={t("web.machineFeeds.on.go")}
+      go={words.go}
+      notice={words.notice}
+      turns={turns}
       body={
         <>
           {words.lines.length > 0 ? (
             <ul className="webhook-callers">
-              {words.lines.map((line) => (
-                <li key={line}>{line}</li>
+              {words.lines.map(({ text, waiting }) => (
+                <li key={text}>
+                  {text}
+                  {waiting ? (
+                    <small className="mf-amber">{waiting}</small>
+                  ) : null}
+                </li>
               ))}
             </ul>
           ) : null}
-          <p>{t("web.machineFeeds.on.cannot")}</p>
-          <p className="mf-quiet">{t("web.machineFeeds.on.recorded")}</p>
+          {words.go === null ? null : (
+            <>
+              {to === "on" ? <p>{t("web.machineFeeds.on.cannot")}</p> : null}
+              <p className="mf-quiet">{t("web.machineFeeds.on.recorded")}</p>
+            </>
+          )}
         </>
       }
-      send={send}
-      onDone={() => onSaved(t("web.machineFeeds.said.on", { name }), "main")}
+      send={async () => {
+        const answer = await ask.desk.turn(to, read);
+        if (answer.look === "opened") return answer.failure;
+        setShown({ read: answer.read, look: answer.look, turns: turns + 1 });
+        return "shown";
+      }}
+      onDone={() =>
+        onSaved(
+          to === "on"
+            ? t("web.machineFeeds.said.on", { name })
+            : t("web.machineFeeds.said.off", { name }),
+          "main",
+        )
+      }
     />
   );
 }
@@ -903,6 +926,8 @@ function Ask({
   keep,
   go,
   destructive = false,
+  notice = null,
+  turns = 0,
   desk,
   busy,
   online,
@@ -914,21 +939,34 @@ function Ask({
   intro: string;
   body?: ComponentProps<typeof Modal>["body"];
   keep: string;
-  go: string;
+  /** Null when there is nothing left to confirm. */
+  go: string | null;
   destructive?: boolean;
+  /** Why the question is not the one it opened with. */
+  notice?: string | null;
+  /** How often the question has changed. Each time, focus leaves the confirm button. */
+  turns?: number;
   desk: MachineFeedsDesk;
   busy: boolean;
   online: boolean;
-  send: () => Promise<MachineFailure | null>;
+  /** `shown`: the question itself now says what happened. */
+  send: () => Promise<MachineFailure | "shown" | null>;
   onDone: () => void;
   onClose: () => void;
 }) {
+  const id = useId();
   const [note, setNote] = useState<string | null>(null);
+  const noticed = useRef<HTMLDivElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
+  // A press meant for the old question must not answer the new one.
+  useLayoutEffect(() => {
+    if (turns > 0) (closer.current ?? noticed.current)?.focus();
+  }, [turns]);
   async function confirm() {
     setNote(null);
     const failure = await send();
     // Leaving meanwhile drops the page's feeds, and the answer with them.
-    if (desk.get().load === "loading") return;
+    if (desk.get().load === "loading" || failure === "shown") return;
     if (failure) setNote(failureText(failure));
     else onDone();
   }
@@ -940,21 +978,64 @@ function Ask({
       intro={intro}
       busy={busy}
       onClose={onClose}
-      onSubmit={() => void confirm()}
-      body={body}
+      onSubmit={() => {
+        if (go !== null) void confirm();
+      }}
+      body={
+        notice === null ? (
+          body
+        ) : (
+          <>
+            <div
+              ref={noticed}
+              id={`${id}-notice`}
+              tabIndex={-1}
+              className="webhook-lost"
+            >
+              <SheetNote
+                tone={go === null ? "neutral" : "redline"}
+                icon="alert"
+                body={notice}
+              />
+            </div>
+            {body}
+          </>
+        )
+      }
       bodyDescribes
       note={note ?? (online ? null : t("web.machineFeeds.offline"))}
       actions={
-        <>
-          <Secondary busy={busy} label={keep} onClick={onClose} />
-          <Primary
-            busy={busy}
-            online={online}
-            destructive={destructive}
-            label={go}
-            busyLabel={go}
-          />
-        </>
+        go === null ? (
+          <button
+            ref={closer}
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            aria-describedby={`${id}-notice`}
+            onKeyDown={(event) => {
+              if (event.repeat) event.preventDefault();
+            }}
+            onClick={(event) => {
+              if (event.detail < 2) onClose();
+            }}
+          >
+            {keep}
+          </button>
+        ) : (
+          <>
+            <Secondary busy={busy} label={keep} onClick={onClose} />
+            <Primary
+              busy={busy}
+              online={online}
+              destructive={destructive}
+              label={go}
+              busyLabel={go}
+              // The second half of a double click lands after the question changed.
+              onClick={(event) => {
+                if (turns > 0 && event.detail > 1) event.preventDefault();
+              }}
+            />
+          </>
+        )
       }
     />
   );

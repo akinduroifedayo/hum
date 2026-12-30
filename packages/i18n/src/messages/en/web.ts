@@ -12896,6 +12896,20 @@ export const web = {
   "web.machineFeeds.on.keepOff": "Keep off",
   "web.machineFeeds.on.keepAsIs": "Not now",
   "web.machineFeeds.on.go": "Turn on",
+  "web.machineFeeds.turn.changed":
+    "Someone changed this feed, so nothing was saved. This is how it’s set up now. Check it, then try again.",
+  "web.machineFeeds.turn.unreadTitle": "{name} has changed",
+  "web.machineFeeds.turn.unread":
+    "Someone changed this feed, so nothing was saved. Hum couldn’t load how it’s set up now. Close this, then open it again.",
+  "web.machineFeeds.turn.alreadyOn": "{name} is already on",
+  "web.machineFeeds.turn.nothingOn":
+    "No signal is waiting to be turned on. There’s nothing left to do.",
+  "web.machineFeeds.turn.noSignals": "{name} has no signals",
+  "web.machineFeeds.turn.nothingSignals":
+    "There’s nothing to turn on. Add a signal first.",
+  "web.machineFeeds.turn.alreadyOff": "{name} is already off",
+  "web.machineFeeds.turn.nothingOff": "There’s nothing left to turn off.",
+  "web.machineFeeds.turn.close": "Close",
   "web.machineFeeds.off.title": "Turn off {name} at {site}?",
   "web.machineFeeds.off.body":
     "Hum stops saving what it sends. Readings already saved stay.",
@@ -12955,6 +12969,7 @@ export const web = {
   "web.machineFeeds.said.on": "{name} is on.",
   "web.machineFeeds.said.off": "{name} is off.",
   "web.machineFeeds.said.removed": "{name} removed.",
+  "web.machineFeeds.said.gone": "Someone removed {name}.",
   "web.machineFeeds.said.tested": "{result}. {reason}",
   "web.machineFeeds.audit.state": "State",
   "web.machineFeeds.audit.words": "Values",

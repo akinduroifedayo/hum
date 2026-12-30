@@ -88,7 +88,7 @@ export function AssetMachineSignals({
                       {minuteTime(signal.observed_at, timeZone)}
                     </time>
                   </td>
-                  <td>
+                  <td data-label={t("web.machineFeeds.asset.from")}>
                     <ProgramName kind="integration" name={signal.sender_name} />
                   </td>
                 </tr>

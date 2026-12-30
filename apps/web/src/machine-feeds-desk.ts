@@ -1,7 +1,11 @@
 import type { MachineFeedView } from "@hum/session";
 import type { Result } from "./api-call.ts";
 import type { MachineFailure, MachineFeedsApi } from "./machine-feeds-api.ts";
-import { seenFeed } from "./machine-feeds-model.ts";
+import {
+  nothingToTurn,
+  seenFeed,
+  type TurnLook,
+} from "./machine-feeds-model.ts";
 
 export interface MachineFeedsState {
   load: "loading" | "ready" | "failed" | "refused";
@@ -29,13 +33,18 @@ export interface MachineFeedsDesk {
   ): Promise<MachineFailure | null>;
   /**
    * Turns on or off the feed as the Admin `read` it in the open dialog. The
-   * answer's `read` is what the dialog shows next: the same look, until Hum
-   * refuses it as old and the dialog says so.
+   * answer's `read` is what the dialog shows next, and `look` says how it came
+   * by it. It is done only when nothing failed and the look is still `opened`:
+   * a feed that has nothing left to turn is `changed`, and nothing is sent.
    */
   turn(
     to: "on" | "off",
     read: MachineFeedView,
-  ): Promise<{ failure: MachineFailure | null; read: MachineFeedView }>;
+  ): Promise<{
+    failure: MachineFailure | null;
+    read: MachineFeedView;
+    look: TurnLook;
+  }>;
   remove(feed: MachineFeedView): Promise<MachineFailure | null>;
   /** An answer elsewhere on the page: a role or a session that ended closes it. */
   heard(failure: MachineFailure): void;
@@ -47,10 +56,13 @@ const empty: MachineFeedsState = { load: "loading", feeds: [], busy: false };
 export function createMachineFeedsDesk({
   api,
   onRefused,
+  onGone,
 }: {
   api: MachineFeedsApi;
   /** The session or the role has ended. */
   onRefused: () => void;
+  /** Feeds that were shown and that someone else has removed. */
+  onGone: (feeds: readonly MachineFeedView[]) => void;
 }): MachineFeedsDesk {
   let state = empty;
   let visit = 0;
@@ -71,46 +83,60 @@ export function createMachineFeedsDesk({
     }
   };
 
-  async function load(
-    from: Pick<MachineFeedsApi, "list"> = api,
-  ): Promise<void> {
+  /** True once the feeds shown are the ones Hum has now. */
+  async function read(from: Pick<MachineFeedsApi, "list">): Promise<boolean> {
     const mine = visit;
     const seen = changes;
     if (state.load === "failed") set({ load: "loading" });
     const answer = await from.list();
-    if (mine !== visit) return;
-    if (seen !== changes) return load(from);
-    if (answer.ok) return set({ load: "ready", feeds: answer.value });
+    if (mine !== visit) return false;
+    if (seen !== changes) return read(from);
+    if (answer.ok) {
+      const gone = state.feeds.filter(
+        ({ id }) => !answer.value.some((feed) => feed.id === id),
+      );
+      set({ load: "ready", feeds: answer.value });
+      if (gone.length > 0) onGone(gone);
+      return true;
+    }
     heard(answer.error);
     if (state.load === "loading") set({ load: "failed" });
+    return false;
   }
+  const load: MachineFeedsDesk["load"] = async (from = api) => {
+    await read(from);
+  };
 
   async function run<T>(
     send: () => Promise<Result<T, MachineFailure>>,
     saved: (value: T) => readonly MachineFeedView[],
-  ): Promise<MachineFailure | null> {
+  ): Promise<{ failure: MachineFailure | null; fresh: boolean }> {
     const mine = visit;
     set({ busy: true });
     const answer = await send();
-    if (mine !== visit) return null;
+    if (mine !== visit) return { failure: null, fresh: false };
     changes += 1;
     if (answer.ok) {
       set({ busy: false, feeds: saved(answer.value) });
-      return null;
+      return { failure: null, fresh: true };
     }
-    set({ busy: false });
     heard(answer.error);
-    if (
+    // Busy until the feeds are in, so nobody answers the look Hum just refused.
+    const fresh =
       ["changed", "not_found", "no_connection", "server_error"].includes(
         answer.error.error,
       ) &&
-      state.load === "ready"
-    )
-      await load();
-    return answer.error;
+      state.load === "ready" &&
+      (await read(api));
+    if (mine === visit) set({ busy: false });
+    return { failure: answer.error, fresh };
   }
 
-  const change: MachineFeedsDesk["change"] = (send) =>
+  const send = (
+    send: (
+      api: MachineFeedsApi,
+    ) => Promise<Result<MachineFeedView, MachineFailure>>,
+  ) =>
     run(
       () => send(api),
       (feed) =>
@@ -134,23 +160,41 @@ export function createMachineFeedsDesk({
     },
     load,
     heard,
-    change,
-    async turn(to, read) {
-      const failure = await change((api) =>
+    change: async (sent) => (await send(sent)).failure,
+    async turn(to, seen) {
+      const mine = visit;
+      // Hum answers a turn that is done already as if this one did it, so look
+      // first. A look that fails decides nothing: the send does.
+      set({ busy: true });
+      const first = await api.list();
+      if (mine !== visit) return { failure: null, read: seen, look: "opened" };
+      const now = first.ok && first.value.find((feed) => feed.id === seen.id);
+      if (now && nothingToTurn(to, now)) {
+        changes += 1;
+        set({
+          busy: false,
+          feeds: state.feeds.map((old) => (old.id === now.id ? now : old)),
+        });
+        return { failure: null, read: now, look: "changed" };
+      }
+      const { failure, fresh } = await send((api) =>
         to === "on"
-          ? api.turnOn(read.id, seenFeed(read))
-          : api.turnOff(read.id, read.version),
+          ? api.turnOn(seen.id, seenFeed(seen))
+          : api.turnOff(seen.id, seen.version),
       );
-      const latest = state.feeds.find(({ id }) => id === read.id);
-      return {
-        failure,
-        read: failure?.error === "changed" && latest ? latest : read,
-      };
+      if (failure?.error !== "changed")
+        return { failure, read: seen, look: "opened" };
+      const latest = fresh && state.feeds.find(({ id }) => id === seen.id);
+      return latest
+        ? { failure, read: latest, look: "changed" }
+        : { failure, read: seen, look: "unread" };
     },
-    remove: (feed) =>
-      run(
-        () => api.remove(feed.id, feed.version),
-        () => state.feeds.filter(({ id }) => id !== feed.id),
-      ),
+    remove: async (feed) =>
+      (
+        await run(
+          () => api.remove(feed.id, feed.version),
+          () => state.feeds.filter(({ id }) => id !== feed.id),
+        )
+      ).failure,
   };
 }
