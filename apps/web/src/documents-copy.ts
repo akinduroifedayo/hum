@@ -121,6 +121,10 @@ export const words = {
   approveNeedsPdf: t("web.documents-copy.words.approveNeedsPdf"),
   approveNewer: (newer: number, n: number) =>
     t("web.documents-copy.words.approveNewer", { newer, n }),
+  replacesImported: (n: number) =>
+    t("web.documents-copy.words.replacesImported", { n }),
+  replacesImportedNotPdf: (n: number) =>
+    t("web.documents-copy.words.replacesImportedNotPdf", { n }),
   approvedToast: (n: number) =>
     t("web.documents-copy.words.approvedToast", { n }),
   versionSummary: (issued: number, newest: number | null) =>

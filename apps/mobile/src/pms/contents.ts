@@ -7,6 +7,7 @@ import {
   checklistStepProblem,
   type DocumentFile,
   dayLabel,
+  type InstructionRow,
   limitsLine,
   normaliseStepFields,
   type OwnerDocuments,
@@ -15,13 +16,18 @@ import {
   type PmApplyRefusal,
   type PmCarriesRefusal,
   type PmPartDraft,
+  type PmStatusReceipt,
   type PmVersionEntry,
   pmContentsOf,
   pmInstructionState,
+  pmInstructionsLine,
   pmVersionIntervalNote,
   sitePhotoTime,
   workOrderStatusLabels,
 } from "@hum/session";
+import type { Answer } from "../auth/api.ts";
+import type { DocumentsApi } from "../documents/api.ts";
+import { approveProblem } from "../documents/work-order-documents.ts";
 import type { PmDetail } from "./api.ts";
 import { pmCopy } from "./copy.ts";
 import type { PmSaveFailure } from "./model.ts";
@@ -199,17 +205,21 @@ export function linkedPmInstructions(
 export interface PmInstructionItem {
   id: string;
   title: string;
+  /** The version waiting for approval where Hum shows it, or the one to open. */
   newest: DocumentFile;
   /** The version a work order is issued, or null. */
   issued: number | null;
-  /** A safety procedure whose newest version waits for approval. */
+  /** `newest` is a safety procedure's version waiting for approval. */
   waiting: boolean;
   line: string;
+  /** The newest file's name, who added it and when: titles can repeat. */
+  file: string;
 }
 
 /** Hum's instruction rows, each with the file the viewer opens here. */
 export function pmInstructionItems(
   list: Pick<OwnerDocuments<"pm">, "documents" | "instructions">,
+  timeZone: string,
 ): PmInstructionItem[] {
   return (list.instructions ?? []).map((row) => {
     const { state } = row;
@@ -219,12 +229,21 @@ export function pmInstructionItems(
       safety: row.safety,
       number,
     });
+    // Hum names each document's newest file to every reader, but only the row
+    // says which versions this one may see.
+    const waits = [
+      row.open,
+      list.documents.find((d) => d.id === row.id)?.newest,
+    ].find((f) => f !== undefined && f.id === state.waiting?.version_id);
+    const newest = waits ?? row.open;
+    const { created_by_name, verified_at: created_at } = newest;
     return {
       id: row.id,
       title: row.title,
-      newest: list.documents.find((d) => d.id === row.id)?.newest ?? row.open,
+      newest,
+      file: `${newest.file_name} · ${versionByLine({ created_at, created_by_name }, timeZone)}`,
       issued: number,
-      waiting: state.waiting !== null,
+      waiting: waits !== undefined,
       line:
         state.waiting && number !== null
           ? pmCopy.waitingLine(line, state.waiting.number)
@@ -233,22 +252,260 @@ export function pmInstructionItems(
   });
 }
 
+/**
+ * What Edit PM says of the instructions behind its row: the issued ones, then
+ * how many wait for approval. The PM's detail lists only what is issued, so
+ * without its documents this never says there are none.
+ */
+export function pmInstructionsSummary(
+  documents: RemoteView<Pick<OwnerDocuments<"pm">, "instructions">>,
+  detail: Pick<PmDetail, "instructions" | "linked_procedures"> | null,
+): string | undefined {
+  if (documents.kind !== "ready" && documents.kind !== "cached") {
+    if (documents.kind !== "gone" && detail?.instructions.length)
+      return pmInstructionsLine(detail.instructions);
+    if (documents.kind === "loading") return undefined;
+    return documents.kind === "needs_connection"
+      ? pmCopy.noConnection
+      : pmCopy.loadFailedTitle;
+  }
+  const rows = documents.value.instructions ?? [];
+  const issued = [
+    ...rows.flatMap(({ title, safety, state }) =>
+      state.kind === "issued"
+        ? [{ title, safety, number: state.issued.number }]
+        : [],
+    ),
+    ...(detail ? linkedPmInstructions(detail) : []),
+  ];
+  const waiting = rows.filter(({ state }) => state.waiting !== null).length;
+  if (issued.length === 0 && waiting === 0)
+    return detail ? pmInstructionsLine([]) : undefined;
+  return [
+    issued.length > 0 && pmInstructionsLine(issued),
+    waiting > 0 && pmCopy.instructionsWaiting(waiting),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * What approving a version does to its PM when it replaces a safety text an
+ * import brought in (Import rule 25); null for any other.
+ */
+export function replacementWarning(
+  versions: readonly Pick<
+    DocumentFile,
+    "id" | "number" | "mime_type" | "imported_text"
+  >[],
+  versionId: string,
+) {
+  const version = versions.find((v) => v.id === versionId);
+  if (!version || !versions.some((v) => v.imported_text && v !== version))
+    return null;
+  const switchesOff = version.mime_type === "application/pdf";
+  return {
+    switchesOff,
+    note: switchesOff
+      ? pmCopy.replacesImported(version.number)
+      : pmCopy.replacesImportedNotPdf(version.number),
+  };
+}
+
+/**
+ * Approves a version on a PM. A lost answer can follow a saved approval, so
+ * Hum's rows settle it: only that exact file issued counts as approved, and
+ * Waiting can race a POST that has yet to acquire the PM lock. A legacy
+ * approval still needs a fresh PM read to establish the switch position.
+ */
+export async function approvePmInstruction(
+  api: Pick<DocumentsApi, "approvePm">,
+  version: { id: string; digest: string; document: string; pm: string },
+  reread: () => Promise<Pick<
+    OwnerDocuments<"pm">,
+    "instructions" | "pm_status" | "owner"
+  > | null>,
+): Promise<
+  | { kind: "approved"; status: PmStatusReceipt | "pending" | "unchanged" }
+  | { kind: "unknown"; status: "ambiguous" }
+  | {
+      kind: "refused";
+      text: string;
+      status: "unchanged" | "ambiguous";
+      waiting: boolean;
+    }
+> {
+  const answer = await api.approvePm(version.id, version.digest);
+  if (answer.kind === "ok") {
+    // POST returns document detail even on an idempotent retry. Before
+    // pm_status it proves approval, never the PM's current switch position.
+    const { pm_status, owner, id, versions } = answer.value;
+    const legacy =
+      pm_status === undefined &&
+      owner?.kind === "pm" &&
+      owner.id === version.pm &&
+      id === version.document &&
+      versions.some(
+        (file) => file.id === version.id && file.digest === version.digest,
+      ) &&
+      replacementWarning(versions, version.id)?.switchesOff;
+    return {
+      kind: "approved",
+      status: pm_status ?? (legacy ? "pending" : "unchanged"),
+    };
+  }
+  const documents = await reread();
+  const rows: readonly InstructionRow[] = documents?.instructions ?? [];
+  const refused = {
+    kind: "refused",
+    text: approveProblem(answer).text,
+    status: answer.kind === "unreachable" ? "ambiguous" : "unchanged",
+    waiting: false,
+  } as const;
+  if (
+    documents?.owner.kind === "pm" &&
+    documents.owner.id === version.pm &&
+    rows.some(
+      ({ id, state }) =>
+        id === version.document && state.waiting?.version_id === version.id,
+    )
+  ) {
+    return { ...refused, waiting: true };
+  }
+  const issued =
+    documents?.owner.kind === "pm" &&
+    documents.owner.id === version.pm &&
+    rows.some(
+      ({ id, state }) =>
+        id === version.document &&
+        state.kind === "issued" &&
+        state.issued.id === version.id &&
+        state.issued.digest === version.digest &&
+        state.issued.approval !== null,
+    );
+  if (issued)
+    return { kind: "approved", status: documents?.pm_status ?? "pending" };
+  return answer.kind === "unreachable"
+    ? { kind: "unknown", status: "ambiguous" }
+    : refused;
+}
+
 export interface Loaded<T> {
   value: T;
   /** ISO time it loaded. */
   at: string;
 }
 
-export interface PmReadCache {
-  get<T>(key: string): Loaded<T> | null;
-  put<T>(key: string, value: T, at: Date): void;
+/** One read that several places on screen show, so they never disagree. */
+export interface SharedRead<T> {
+  view(online: boolean): RemoteView<T>;
+  /** Asks Hum again: what it holds then, or null without an answer. */
+  read(
+    load: () => Promise<Answer<T, { error: string }>>,
+  ): Promise<{ value: T | null; lost: "session_ended" | "signed_out" | null }>;
+  /** Drops the copy and every answer still on its way. */
+  forget(): void;
+  /** Calls back on each change, until the function it returns is called. */
+  watch(changed: () => void): () => void;
 }
 
-export function pmReadCache(): PmReadCache {
+/**
+ * The answer to the latest question counts, whoever asked and whether or not
+ * they are still on screen. A refusal drops the copy, and only an answer asked
+ * for after it brings one back: one it overtook is asked for again.
+ */
+export function sharedRead<T>(): SharedRead<T> {
+  let kept: Loaded<T> | null = null;
+  let status: RemoteStatus = "loading";
+  let asked = 0;
+  /** The question the copy answers. */
+  let answered = 0;
+  /** Questions up to this one can't bring a copy back. */
+  let closed = 0;
+  const watching = new Set<() => void>();
+  const set = (next: RemoteStatus) => {
+    status = next;
+    for (const changed of watching) changed();
+  };
+  const none = { value: null, lost: null };
+  const shared: SharedRead<T> = {
+    view: (online) => remoteView(kept, status, online),
+    async read(load) {
+      const question = ++asked;
+      if (status !== "gone") set("loading");
+      const answer = await load();
+      const next = readStatus(answer);
+      if (next === "signed_out") {
+        const ended =
+          answer.kind === "refused" && answer.error.error === "session_ended";
+        return { value: null, lost: ended ? "session_ended" : "signed_out" };
+      }
+      if (next === "gone") {
+        const overtaken = answered > question;
+        kept = null;
+        closed = asked;
+        set("gone");
+        return overtaken ? shared.read(load) : none;
+      }
+      if (answer.kind !== "ok") {
+        if (question === asked && status !== "gone") set("failed");
+        return none;
+      }
+      if (question <= closed) return shared.read(load);
+      if (question > answered) {
+        answered = question;
+        kept = { value: answer.value, at: new Date().toISOString() };
+        set("ok");
+      }
+      return { value: kept?.value ?? null, lost: null };
+    },
+    forget() {
+      kept = null;
+      closed = asked;
+      set("loading");
+    },
+    watch(changed) {
+      watching.add(changed);
+      return () => watching.delete(changed);
+    },
+  };
+  return shared;
+}
+
+export interface PmReadCache {
+  accepts(detail: PmDetail): boolean;
+  get<T>(key: string): Loaded<T> | null;
+  put<T>(key: string, value: T, at: Date): void;
+  /** A PM's own documents: what waits in them shows only as Hum last allowed. */
+  documents(pmId: string): SharedRead<OwnerDocuments<"pm">>;
+  /** The role that could see what waits is gone. */
+  forgetDocuments(): void;
+}
+
+export function pmReadCache(origin?: string): PmReadCache {
+  const accepts = (detail: PmDetail) =>
+    !origin || !detail.install_id || detail.install_id === origin;
   const kept = new Map<string, Loaded<unknown>>();
+  const documents = new Map<string, SharedRead<OwnerDocuments<"pm">>>();
   return {
+    documents(pmId) {
+      const read = documents.get(pmId) ?? sharedRead();
+      documents.set(pmId, read);
+      return read;
+    },
+    forgetDocuments() {
+      for (const read of documents.values()) read.forget();
+    },
+    accepts,
     get: <T>(key: string) => (kept.get(key) as Loaded<T> | undefined) ?? null,
     put: (key, value, at) => {
+      // The form, instructions and PM page can finish their reads out of order.
+      if (key.startsWith("detail:")) {
+        if (!accepts(value as PmDetail)) return;
+        const previous = kept.get(key)?.value as PmDetail | undefined;
+        if (previous && previous.pm.version > (value as PmDetail).pm.version)
+          return;
+      }
       kept.set(key, { value, at: at.toISOString() });
     },
   };

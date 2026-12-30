@@ -178,6 +178,58 @@ describe("a row whose title is a program's words (#1475)", () => {
   });
 });
 
+describe("a History row of imported work with no due day (#1489)", () => {
+  const drawnRow = (due: string | null, look: Look) => {
+    const order = {
+      id: "w6",
+      code: "WO-0006",
+      title: "Inspect coupling",
+      status: "closed",
+      priority: 3,
+      asset_id: null,
+      location_id: null,
+      lead_id: null,
+      readiness: [],
+      finish_by: "2027-01-04T15:00:00Z",
+      imported: session.importedWorkOf({ closed_there: true, due }),
+      sync: "synced",
+      media: null,
+    } as unknown as Parameters<typeof list.workRowOf>[0];
+    const site = {
+      orders: [order],
+      assets: [],
+      places: [],
+      holds: [],
+      schedule: { shifts: [], crews: [], people: [] },
+      timeZone: "UTC",
+      personId: "p1",
+    };
+    const made = list.workRowOf(order, site, {
+      now: Date.parse("2026-12-29T12:00:00Z"),
+      plan: false,
+      large: (look.fontScale ?? 1) > 1,
+    });
+    const drawn = row(made, look);
+    return {
+      words: drawn.parts.filter((p) => p.type === "HumText").map(said),
+      label: String(drawn.parts.find((p) => p.type === "Press")?.props.label),
+    };
+  };
+
+  for (const platform of platforms)
+    for (const fontScale of [1, 3.1])
+      it(`${platform} at ${fontScale}: draws and announces only a day the file gave`, () => {
+        const none = drawnRow(null, { platform, fontScale });
+        assert.ok(none.words.includes("Inspect coupling"));
+        assert.ok(!none.words.some((w) => /\b(Jan|Dec)\b/.test(w)));
+        assert.match(none.label, /^WO.0006, Inspect coupling, Closed, /);
+        assert.doesNotMatch(none.label, /inish by/);
+        const due = drawnRow("2026-10-02", { platform, fontScale });
+        assert.ok(due.words.includes("Fri 2 Oct"));
+        assert.match(due.label, /, Finish by Fri 2 Oct, Closed, /);
+      });
+});
+
 describe("a Later today row on Home (#1351)", () => {
   const spoken = (
     over: Record<string, unknown>,

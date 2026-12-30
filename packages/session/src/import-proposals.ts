@@ -5,7 +5,6 @@ import {
   type ImportSplit,
   type ImportUpload,
   importFields,
-  importKinds,
 } from "./import.ts";
 import type { ImportFileProblem } from "./import-csv.ts";
 import {
@@ -17,6 +16,17 @@ import {
   strOrNull,
   unreadable,
 } from "./parse.ts";
+
+/** The reviewed provider vocabulary stays fixed when by-hand imports gain kinds. */
+export const importProposalFields = {
+  location: importFields.location,
+  asset: importFields.asset,
+  part: importFields.part,
+  person: importFields.person,
+};
+export const importProposalKinds = Object.keys(
+  importProposalFields,
+) as (keyof typeof importProposalFields)[];
 
 /** The systems a file may look like it came from (Import rules 9 and 23): the ones the spec names. */
 // i18n-ignore: product names, the same in every language
@@ -182,8 +192,10 @@ const oneOf = <T extends string>(
   path: string,
 ): T => known.find((word) => word === value) ?? unreadable(path);
 
-const fieldWords = importKinds.flatMap((kind) =>
-  importFields[kind].map((field) => `${kind}.${field}` as ImportFieldWord),
+const fieldWords = importProposalKinds.flatMap((kind) =>
+  importProposalFields[kind].map(
+    (field) => `${kind}.${field}` as ImportFieldWord,
+  ),
 );
 
 function proposalOf<T extends string>(
@@ -214,7 +226,7 @@ function splitOf(value: unknown): ImportProposedSplit | null {
       const { value: cell, kind } = object(choice, "split.choice");
       return {
         value: str(cell, "split.value"),
-        kind: oneOf(importKinds, kind, "split.kind"),
+        kind: oneOf(importProposalKinds, kind, "split.kind"),
       };
     }),
     blank: amount(blank, "split.blank"),
@@ -242,7 +254,7 @@ function sheetOf(value: unknown): ImportProposedSheet {
       sheet.state,
       "sheet.state",
     ),
-    kinds: proposalOf(sheet.kinds, importKinds, "sheet.kinds"),
+    kinds: proposalOf(sheet.kinds, importProposalKinds, "sheet.kinds"),
     split: splitOf(sheet.split),
     columns: list(sheet.columns, "sheet.columns").map((v) => {
       const column = object(v, "column");

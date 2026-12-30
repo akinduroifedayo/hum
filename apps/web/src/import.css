@@ -458,6 +458,18 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.import-grid td.is-why .quick-trigger {
+  width: 100%;
+  padding: 0;
+  text-align: start;
+}
+.import-grid td.is-why .quick-trigger > svg {
+  flex: none;
+}
+.import-grid td.is-why .quick-panel,
+.import-list .import-result {
+  overflow-wrap: anywhere;
+}
 .import-page .import-grid .is-tick {
   padding-inline: 13px;
 }

@@ -5,14 +5,17 @@ import {
   type DateOrder,
   dateHints,
   type ImportTable,
+  importChoices,
   importDate,
+  isChoiceField,
 } from "@hum/session";
 import { useEffect, useId, useRef, useState } from "react";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
-import { importCopy as words } from "../import-copy.ts";
-import { coveredRecords, type Matching } from "../import-model.ts";
+import { importChoiceName, importCopy as words } from "../import-copy.ts";
+import { answerOf, coveredRecords, type Matching } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { ChoiceQuestion } from "./ImportParts.tsx";
 
 const keepOriginalValue = Symbol("keepOriginalValue");
 const format = new Intl.DateTimeFormat("en-GB", {
@@ -23,6 +26,44 @@ const format = new Intl.DateTimeFormat("en-GB", {
 });
 const display = (iso: string) => format.format(new Date(iso));
 
+interface Question {
+  table: ImportTable;
+  matching: Matching;
+  column: number;
+  online: boolean;
+  onClose: () => void;
+  onConfirm: (rule: ColumnRule) => void;
+}
+
+/** What each word in a status, priority or work type column means in Hum. */
+export function ChoiceValues({
+  table,
+  matching,
+  column,
+  onClose,
+  onConfirm,
+}: Question) {
+  const field = matching.columns[column];
+  if (!isChoiceField(field)) return null;
+  const rule = matching.rules?.find((r) => r.column === column);
+  return (
+    <ChoiceQuestion
+      title={`${words.columnName(table.headers, column)} · ${t("web.import.values")}`}
+      field={field}
+      values={columnExamples(table, column, matching.identify) ?? []}
+      chosen={
+        new Map(
+          rule && "matches" in rule
+            ? rule.matches.map(({ from, to }) => [from, to])
+            : [],
+        )
+      }
+      onClose={onClose}
+      onConfirm={(matches) => onConfirm({ column, matches })}
+    />
+  );
+}
+
 export function ValueQuestion({
   table,
   matching,
@@ -30,14 +71,7 @@ export function ValueQuestion({
   online,
   onClose,
   onConfirm,
-}: {
-  table: ImportTable;
-  matching: Matching;
-  column: number;
-  online: boolean;
-  onClose: () => void;
-  onConfirm: (rule: ColumnRule) => void;
-}) {
+}: Question) {
   const title = useRef<HTMLHeadingElement>(null);
   const id = useId();
   useEffect(() => title.current?.focus(), []);
@@ -46,7 +80,14 @@ export function ValueQuestion({
     if (!online && document.activeElement?.matches(":disabled"))
       title.current?.focus();
   }, [online]);
-  const dates = matching.columns[column] === "installed_on";
+  const dates = answerOf(matching, column) === "order";
+  const field = matching.columns[column];
+  const offered = isChoiceField(field)
+    ? importChoices[field].map((value) => ({
+        value,
+        label: importChoiceName(field, value),
+      }))
+    : null;
   const rule = matching.rules?.find((r) => r.column === column);
   const [order, setOrder] = useState<DateOrder | null>(
     rule && "order" in rule ? rule.order : null,
@@ -57,9 +98,9 @@ export function ValueQuestion({
         rule && "matches" in rule
           ? rule.matches.map(({ from, to }) => [
               from,
-              from === to ? keepOriginalValue : to,
+              from === to && !offered ? keepOriginalValue : to,
             ])
-          : [],
+          : offered?.map(({ value }) => [value, value]),
       ),
   );
   const [examples] = useState(
@@ -148,9 +189,11 @@ export function ValueQuestion({
                   ? ""
                   : target === null
                     ? "omit"
-                    : target === keepOriginalValue
-                      ? "keep"
-                      : "replace";
+                    : offered && typeof target === "string"
+                      ? target
+                      : target === keepOriginalValue
+                        ? "keep"
+                        : "replace";
               return (
                 <tr key={value}>
                   <td className="import-file">{value}</td>
@@ -206,7 +249,9 @@ export function ValueQuestion({
                                 ? keepOriginalValue
                                 : event.target.value === "omit"
                                   ? null
-                                  : "",
+                                  : offered
+                                    ? event.target.value
+                                    : "",
                             )
                           }
                         >
@@ -215,12 +260,20 @@ export function ValueQuestion({
                               rule ? "web.import.noMatch" : "web.import.choose",
                             )}
                           </option>
-                          <option value="keep">
-                            {t("web.import.keepValue")}
-                          </option>
-                          <option value="replace">
-                            {t("web.import.replaceValue")}
-                          </option>
+                          {offered?.map(({ value, label }) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          )) ?? (
+                            <>
+                              <option value="keep">
+                                {t("web.import.keepValue")}
+                              </option>
+                              <option value="replace">
+                                {t("web.import.replaceValue")}
+                              </option>
+                            </>
+                          )}
                           <option value="omit">
                             {t("web.import.skipRecords")}
                           </option>

@@ -229,6 +229,7 @@ export * from "./work-order-approval.ts";
 export * from "./work-order-approval-decision.ts";
 export * from "./work-order-approval-views.ts";
 export * from "./work-order-documents.ts";
+export * from "./work-order-import.ts";
 export * from "./work-order-lifecycle.ts";
 export * from "./work-order-priority.ts";
 export * from "./work-order-readiness.ts";

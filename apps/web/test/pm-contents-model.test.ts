@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { ChecklistStepFields, InstructionRow } from "@hum/session";
 import {
+  type ChecklistStepFields,
+  type InstructionRow,
+  pmDraftOf,
+  pmPreview,
+  pmSaveBody,
+} from "@hum/session";
+import {
+  pmAfterInstructionChange,
   pmApplyRefusalText,
   pmContentsFailure,
   pmContentsProblemText,
@@ -9,6 +16,8 @@ import {
   pmTemplateOffered,
   pmVersionStamp,
 } from "../src/pm-contents-model.ts";
+
+import { pmDetail } from "./pm-state-samples.ts";
 
 const entry = (created_by_name: string | null) => ({
   id: "v3",
@@ -109,4 +118,44 @@ it("offers Save as template only for saved steps and a person who may", () => {
   assert.equal(pmTemplateOffered(steps, steps, { templates: false }), false);
   assert.equal(pmTemplateOffered([], [], may), false);
   assert.equal(pmTemplateOffered(steps, null, may), false);
+});
+
+it("refreshes the approved PM schedule and version without replacing unsaved fields", () => {
+  const before = pmDetail({ next_due_on: "2026-12-31", version: 7 });
+  const draft = { ...pmDraftOf(before.pm), title: "Unsaved guard check" };
+  const approved = {
+    ...pmDetail({ switched_off: true, next_due_on: "2026-12-31", version: 8 }),
+    version: { ...entry(null), number: 5 },
+  };
+  const preview = (current: typeof before.pm) =>
+    pmPreview(draft, {
+      today: "2026-12-27",
+      siteShare: 0.1,
+      assetState: "in_service",
+      current,
+    });
+  const prior = preview(before.pm);
+  assert.equal(prior.kind, "ready");
+  assert.deepEqual(prior.current, { kind: "date", due_on: "2026-12-31" });
+  const { snapshot, saveBase } = pmAfterInstructionChange(before, approved);
+  const after = preview(snapshot.pm);
+  assert.equal(after.kind, "ready");
+  assert.equal(after.current, null);
+  assert.equal(snapshot.version?.number, 5);
+  const body = pmSaveBody(draft, { editTolerance: true, current: saveBase.pm });
+  assert.equal(body.version, 8);
+  assert.equal(body.title, "Unsaved guard check");
+  assert.equal("switched_off" in body, false);
+});
+
+it("keeps the save conflict check when another editor also changed the PM", () => {
+  const before = pmDetail();
+  const latest = pmDetail({
+    version: 3,
+    title: "Changed elsewhere",
+    switched_off: true,
+  });
+  const { snapshot, saveBase } = pmAfterInstructionChange(before, latest);
+  assert.equal(snapshot, latest);
+  assert.equal(saveBase, before);
 });

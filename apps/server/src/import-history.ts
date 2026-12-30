@@ -983,7 +983,7 @@ export async function numbersAt(
      WHERE b.site_id = $1 AND r.record_id IS NOT NULL
        -- Even without a number, only the creating system can link by name.
        AND (r.source_id IS NOT NULL
-         OR r.result = 'new' AND coalesce(r.kind, b.kind) IN ('location', 'asset'))
+         OR r.result = 'new' AND coalesce(r.kind, b.kind) IN ('location', 'asset', 'meter'))
        AND (r.result = 'new'
          -- Hum matched by number alone before it kept what a file continues.
          OR b.continues IS NULL AND r.result IN ('no_change', 'skipped'))
@@ -1042,7 +1042,7 @@ export async function editsSince(
   >(
     `SELECT t.id, e.created_at AS at, coalesce(e.source_name, e.actor_name) AS name,
        CASE WHEN ${
-         kind === "part"
+         kind === "part" || kind === "meter" || kind === "pm"
            ? "false"
            : `EXISTS (
          SELECT 1 FROM agent_proposal p, jsonb_each_text(p.saved_versions) v
@@ -1056,7 +1056,7 @@ export async function editsSince(
        WHERE i.table_name = $2 AND i.record_id = t.id AND i.source = 'import'
          -- Hiding a record on undo writes none of its details.
          AND (i.before_value IS NULL OR i.before_value -> 'undone_at' <> 'null'
-           OR i.after_value -> 'undone_at' = 'null' OR $2 = 'part')
+           OR i.after_value -> 'undone_at' = 'null' OR $2 IN ('part','meter','pm'))
          -- A refresh and its undo leave the record, and its last edit, as before.
          AND NOT EXISTS (
            SELECT 1 FROM import_batch_refresh f JOIN import_batch b ON b.id = f.batch_id
@@ -1070,6 +1070,9 @@ export async function editsSince(
          AND EXISTS (
            SELECT 1 FROM jsonb_each(e.after_value) n
            WHERE n.key <> ALL (hum_system_columns() || 'undone_at'::text)
+             -- A scheduler sweep on an imported, still-off PM isn't an amendment.
+             AND NOT ($2='pm' AND n.key IN ('schedule','next_due_on','next_due_reading',
+                'next_check_on','cycle_index','meter_adjustment'))
              AND n.value IS DISTINCT FROM e.before_value -> n.key)
        ORDER BY e.id DESC LIMIT 1
      ) e`,
@@ -1108,6 +1111,7 @@ export async function lockImported(
        ORDER BY id FOR NO KEY UPDATE`,
       [siteId, kind],
     );
+  if (kinds.has("work_order")) await rows("work_order");
   if (kinds.has("asset")) {
     await tree("asset");
     // Archive clears a main photo in document-before-asset order. Take

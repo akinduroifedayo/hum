@@ -34,6 +34,7 @@ import {
   type ImportKind,
   type ImportPreview,
   type ImportReport,
+  importKinds,
   parseAgentWithKey,
   parseApprovalRules,
   parseImportPreview,
@@ -59,6 +60,7 @@ import { createWebhookSetup } from "../src/webhook-setup.ts";
 import { automationSteps } from "./automation-steps.ts";
 import { sha256, unpack } from "./full-export-package.ts";
 import { takingSuggestions } from "./import-answers.ts";
+import { csv, importRunner, onlyId, upload } from "./import-runner.ts";
 import {
   LIKE_A_KEY,
   type ProgramComments,
@@ -3125,6 +3127,144 @@ test("an export holds the people an import brought in, before and after its undo
   });
   assert.equal(undone.status, 200);
   assert.deepEqual(byId(await exported()), held(true));
+});
+
+test("an export holds what an import of every kind brought in, safety text to the byte, and what its undo took out", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const token = (await h.signIn(h.admin)).token;
+  const site = (await h.createSite("Dallas Plant 02", [])).id;
+  const steps = "  1. Isolate Ω\r\n\t2. Prove dead ";
+  const imports = importRunner(h, token, site);
+  const file = (
+    kind: ImportKind,
+    rows: Record<string, ImportField | null>,
+    ...cells: string[]
+  ) =>
+    upload(csv(`${kind}.csv`, [Object.keys(rows), cells]), {
+      kind,
+      heads: Object.fromEntries(
+        Object.entries(rows).flatMap(([head, field]) =>
+          field ? [[head, field] as const] : [],
+        ),
+      ),
+    });
+  const report = await imports.load(
+    file("location", { ID: null, Name: "name" }, "L1", "Bay 2"),
+    file(
+      "asset",
+      { ID: null, Name: "name", Place: "location" },
+      "A1",
+      "Press",
+      "L1",
+    ),
+    file(
+      "part",
+      { ID: null, Name: "name", Unit: "stock_unit" },
+      "S1",
+      "Belt",
+      "each",
+    ),
+    file(
+      "person",
+      { Name: "name", Email: "email", Rate: "rate" },
+      "Fern Lowe",
+      "fern@example.test",
+      "28",
+    ),
+    file(
+      "meter",
+      {
+        ID: null,
+        Name: "name",
+        Asset: "asset",
+        Kind: "meter_kind",
+        Unit: "unit",
+        Reads: "latest_reading",
+      },
+      "M1",
+      "Strokes",
+      "A1",
+      "counter",
+      "strokes",
+      "40",
+    ),
+    file(
+      "pm",
+      {
+        ID: null,
+        Title: "title",
+        Asset: "asset",
+        Every: "interval_days",
+        Steps: "steps",
+      },
+      "P1",
+      "Check guards",
+      "A1",
+      "7",
+      steps,
+    ),
+    upload(
+      csv("orders.csv", [
+        ["ID", "Title", "Asset", "Status", "Priority", "Type"],
+        ["W1", "Inspect the drive", "A1", "Open", "Routine", "Fix"],
+      ]),
+      {
+        kind: "work_order",
+        heads: {
+          Title: "name",
+          Asset: "asset",
+          Status: "status",
+          Priority: "priority",
+          Type: "work_type",
+        },
+        words: {
+          Status: { Open: "approved" },
+          Priority: { Routine: "normal" },
+          Type: { Fix: "corrective" },
+        },
+      },
+    ),
+  );
+  assert.equal(report.counts.new, 7);
+  const order = onlyId(report, "work_order");
+  const exported = async (gone: boolean) => {
+    const page = await make(h, token);
+    const { bytes } = await downloaded(h, token, page.latest?.id as string);
+    const made = unpack(bytes);
+    t.after(made.remove);
+    for (const kind of importKinds) {
+      const id = onlyId(report, kind);
+      const row = (await sameAsStored(h, made, kind)).find((r) => r.id === id);
+      assert.ok(row, kind);
+      assert.equal(!!row.deleted_at, gone, kind);
+    }
+    const [origin] = await sameAsStored(h, made, "work_order_import");
+    assert.equal(origin?.work_order_id, order);
+    assert.equal(origin.batch_id, report.id);
+    assert.equal(origin.source_id, "W1");
+    const undo = await sameAsStored(h, made, "work_order_import_undo");
+    assert.deepEqual(
+      undo.map((r) => [r.batch_id, r.removed]),
+      gone ? [[report.id, [order]]] : [],
+    );
+    for (const table of [
+      "import_batch",
+      "import_batch_row",
+      "import_person",
+      "document",
+      "document_version",
+    ])
+      await sameAsStored(h, made, table);
+    const [part] = made.records("document_part");
+    assert.deepEqual(
+      made.read(`files/documents/${part?.version_id}.txt`),
+      Buffer.from(steps),
+    );
+  };
+  await exported(false);
+  await imports.undo(report.id);
+  await exported(true);
 });
 
 test("a full export keeps saved value and kind choices and the retired asset kept by Undo", async (t) => {

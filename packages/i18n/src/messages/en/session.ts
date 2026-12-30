@@ -1802,6 +1802,10 @@ export const session = {
   "session.records.automaticClose": "Closed automatically",
   "session.records.assetRetired": "Asset retired",
   "session.records.routePaused": "Every asset on the route is paused",
+  "session.records.procedureGone":
+    "An imported safety procedure is missing or changed",
+  "session.records.procedureReplaced":
+    "A replacement for an imported safety procedure was approved",
   "session.review.LATE_ENTRY_REOPEN_REASON": "Late offline entry",
   "session.review.COMMAND_LABELS.state": "State",
   "session.review.COMMAND_LABELS.location_id": "Location",
@@ -3159,6 +3163,7 @@ export const session = {
   "session.pm-state.importTitle": "Imported switched off for review",
   "session.pm-state.offTitle": "Switched off",
   "session.pm-state.offBy": "Switched off by {name}",
+  "session.pm-state.hum": "Hum",
   "session.pm-state.offWhy": "{why}. {effect}",
   "session.pm-state.offEffect":
     "Hum creates no new work orders while this PM is switched off.",
@@ -3219,6 +3224,10 @@ export const session = {
     "This PM was done within its last interval, so there is nothing to raise early.",
   "session.pm-state.refused.already_off": "This PM is already switched off.",
   "session.pm-state.refused.already_on": "This PM is already switched on.",
+  "session.pm-state.refused.procedures_unapproved":
+    "A Supervisor, Manager or Admin must approve every safety procedure imported with this PM first. Then switch it on.",
+  "session.pm-state.refused.procedures_lost":
+    "A safety procedure imported with this PM is archived, missing, damaged or replaced by a file that isn’t a PDF, so this PM can’t make work orders. Make a new PM with approved procedures.",
   "session.pm-state.refused.retired":
     "The asset is retired, so this PM has ended.",
   "session.pm-state.stale.entry": "Last done > one interval",

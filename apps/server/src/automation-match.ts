@@ -162,8 +162,9 @@ interface StartingEvent {
 /**
  * The site's events of one kind that may start a rule, newest first. Imports
  * and other quiet changes raise no event, and one an automation rule caused
- * starts none (rule 6). Nor does one about an asset or a location, or a
- * reading of an asset, that an import's undo removed, or keeps hidden.
+ * starts none (rule 6). Nor does one about an asset, a location or a work
+ * order, or a reading of an asset, that an import's undo removed, or keeps
+ * hidden.
  */
 async function startingEvents(
   db: Pool | PoolClient,
@@ -184,6 +185,9 @@ async function startingEvents(
        AND NOT (record_table = 'location' AND EXISTS (
          SELECT 1 FROM location l WHERE l.id = record_id
            AND (l.deleted_at IS NOT NULL OR l.undone_at IS NOT NULL)))
+       AND NOT (record_table = 'work_order' AND EXISTS (
+         SELECT 1 FROM work_order w WHERE w.id = record_id
+           AND (w.deleted_at IS NOT NULL OR w.undone_at IS NOT NULL)))
      ORDER BY created_at DESC, id`,
     [siteId, kind, from, to],
   );

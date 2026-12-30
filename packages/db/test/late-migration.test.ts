@@ -8,13 +8,14 @@ import { migrate, migrationsDir } from "../src/migrate.ts";
 import { freshDatabase } from "../src/testing.ts";
 
 // Pull requests land in any order, so an install can have 0165 before 0163
-// exists. The next start applies 0163 by itself.
-const LATE_FILES = [
-  "0163_full_export.sql",
-  "0182_import_person.sql",
-  // Reached an automation install that already had 0229 and 0232 (#1505).
-  "0221_automation_rule_draft_decisions.sql",
-];
+// exists, or 0195 before 0191. The next start applies the late one by itself.
+// A migration that builds on the late one waits with it.
+// Main had every other file up to 0224 before it had these three (#1484).
+const PM_IMPORTS = [
+  "0191_imported_pm_procedures.sql",
+  "0214_import_meters_and_pms.sql",
+  "0225_imported_pm_replacements.sql",
+] as const;
 /** A rule calls a webhook (#1503): it needs the rules and the webhooks both. */
 const RULE_CALLS = "0233_automation_rule_webhook.sql";
 /** Automation rules (#1494), readings that start one (#1502), their reader (#1504) and decisions on drafted ones (#1505), which landed after 0224. */
@@ -40,8 +41,10 @@ const WEBHOOK_ADMIN = "0196_webhook_admin.sql";
 const WEBHOOK_RESTORE = "0206_webhook_restore.sql";
 const WEBHOOK_DISPATCH = "0235_webhook_dispatch.sql";
 const WEBHOOK_CLAIMS = "0237_webhook_claims.sql";
-const ALSO_LATE: Record<string, string[]> = {
-  "0182_import_person.sql": [
+const LATE = [
+  ["0163_full_export.sql"],
+  [
+    "0182_import_person.sql",
     WEBHOOKS,
     WEBHOOK_DELIVERY,
     WEBHOOK_ADMIN,
@@ -50,7 +53,10 @@ const ALSO_LATE: Record<string, string[]> = {
     WEBHOOK_DISPATCH,
     WEBHOOK_CLAIMS,
   ],
-};
+  // Reached an automation install that already had 0229 and 0232 (#1505).
+  ["0221_automation_rule_draft_decisions.sql"],
+  PM_IMPORTS,
+] as const;
 
 /** Everything migrations make, by name and text, and who may use it. */
 async function shape(pool: pg.Pool) {
@@ -114,9 +120,9 @@ async function landsLate(t: TestContext, late: readonly string[]) {
   return older.pool;
 }
 
-for (const LATE of LATE_FILES)
-  it(`applies ${LATE} after a higher number, and ends the same`, async (t) => {
-    await landsLate(t, [LATE, ...(ALSO_LATE[LATE] ?? [])]);
+for (const files of LATE)
+  it(`applies ${files[0]} when it lands after a higher number, and ends the same`, async (t) => {
+    await landsLate(t, files);
   });
 
 it("applies the automation migrations to an install that has 0224, and the engine's reader with them", async (t) => {
@@ -149,11 +155,24 @@ const REFRESH_UNDO = "0224_import_refresh_undo.sql";
 // 0218 changes functions 0181 makes, so it never lands before it (#1493).
 const FIRST_WEEK = "0181_first_week.sql";
 const FIRST_WEEK_CHECKS = "0218_first_week_own_reports.sql";
+// Guards every table that names a work order, the approval ones too.
+const ORDERS_UNDO = "0227_work_order_import_undo.sql";
+// Widens the kinds PEOPLE_BATCH sets.
+const ORDERS_BATCH = "0228_import_work_orders.sql";
+// Replaces a function of ORDERS_UNDO's.
+const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 const ORDERS = {
+  // 0236 landed before every file of #1750's, so an install without it has none.
   "an install missing 0218, 0236 and 0237": [
     FIRST_WEEK_CHECKS,
+    "0226_work_order_import.sql",
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
     "0236_import_part_refresh.sql",
     WEBHOOK_CLAIMS,
+    "0238_import_equipment_refresh.sql",
+    "0239_import_work_order_refresh.sql",
   ],
   "main before webhooks": [
     WEBHOOKS,
@@ -178,9 +197,13 @@ const ORDERS = {
     WEBHOOK_RESTORE,
     REQUESTS,
     PEOPLE_BATCH,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
     RULE_CALLS,
     WEBHOOK_DISPATCH,
     WEBHOOK_CLAIMS,
+    "0239_import_work_order_refresh.sql",
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -198,10 +221,15 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
     RULE_CALLS,
     WEBHOOK_DISPATCH,
     "0236_import_part_refresh.sql",
     WEBHOOK_CLAIMS,
+    "0238_import_equipment_refresh.sql",
+    "0239_import_work_order_refresh.sql",
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -222,10 +250,15 @@ const ORDERS = {
     PEOPLE_BATCH,
     "0217_import_refresh.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
+    ORDERS_BACK,
     RULE_CALLS,
     WEBHOOK_DISPATCH,
     "0236_import_part_refresh.sql",
     WEBHOOK_CLAIMS,
+    "0238_import_equipment_refresh.sql",
+    "0239_import_work_order_refresh.sql",
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -262,11 +295,16 @@ const ORDERS = {
     "0217_import_refresh.sql",
     "0221_automation_rule_draft_decisions.sql",
     REFRESH_UNDO,
+    ORDERS_UNDO,
+    ORDERS_BATCH,
     "0229_automation_rule_events.sql",
+    ORDERS_BACK,
     RULE_CALLS,
     WEBHOOK_DISPATCH,
     "0236_import_part_refresh.sql",
     WEBHOOK_CLAIMS,
+    "0238_import_equipment_refresh.sql",
+    "0239_import_work_order_refresh.sql",
   ],
 };
 
@@ -277,7 +315,39 @@ describe("every order the restore's files can land in ends the same", () => {
   });
   after(() => fresh?.close());
 
-  for (const [name, missing] of Object.entries(ORDERS))
+  const upgrades = [
+    ...Object.entries(ORDERS).map(([name, files]) => ({
+      name,
+      missing: [...files, ...PM_IMPORTS].sort(),
+    })),
+    {
+      name: "first week, proposals and part refresh before equipment and work orders",
+      missing: [
+        ...PM_IMPORTS,
+        "0226_work_order_import.sql",
+        ORDERS_UNDO,
+        ORDERS_BATCH,
+        ORDERS_BACK,
+        "0238_import_equipment_refresh.sql",
+        "0239_import_work_order_refresh.sql",
+      ],
+    },
+    {
+      name: "equipment and work order refresh before first week and proposals",
+      missing: [FIRST_WEEK, FIRST_WEEK_CHECKS, "0230_import_proposals.sql"],
+    },
+    {
+      name: "main with every import, before the automation rules",
+      missing: [
+        ...AUTOMATION,
+        ...PLANNING,
+        "0232_meter_reading_recorded_owed.sql",
+        WEBHOOK_DISPATCH,
+        WEBHOOK_CLAIMS,
+      ].sort(),
+    },
+  ];
+  for (const { name, missing } of upgrades) {
     it(name, async (t) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-orders-"));
       t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -290,6 +360,7 @@ describe("every order the restore's files can land in ends the same", () => {
       assert.deepEqual(await shape(older.pool), await shape(fresh.pool));
       assert.deepEqual(await migrate(older.pool), []);
     });
+  }
 });
 
 it("applies the planning migrations to an install that has 0205 already", async (t) => {

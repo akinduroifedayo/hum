@@ -32,7 +32,7 @@ import {
   documentPowers,
   documentScopeOf,
   documentTextProblem,
-  documentViewOf,
+  fileViewOf,
   groupAssetDocuments,
   type InstructionFile,
   type InstructionRecord,
@@ -49,6 +49,7 @@ import {
   type OwnerDocuments,
   type PhoneDocuments,
   type PhoneWorkOrder,
+  type PmStatusReceipt,
   partCountOf,
   partLengthOf,
   phoneDocumentsToKeep,
@@ -57,7 +58,7 @@ import {
   type WorkOrderDocumentsInput,
   workOrderDocumentsView,
 } from "@hum/session";
-import type { Change, Receipt } from "@hum/sync";
+import { type Change, mediaDigest, type Receipt } from "@hum/sync";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
   accessEndedAt,
@@ -73,6 +74,7 @@ import {
 import { wordsOfOrders } from "./agent-fields.ts";
 import type { Identity } from "./auth.ts";
 import { emitEvent } from "./events.ts";
+import { lockPmForReplacement } from "./pms.ts";
 
 type Db = Pool | PoolClient;
 
@@ -550,6 +552,7 @@ interface FileRow {
   created_by_name: string | null;
   digest: string;
   part_size: number;
+  imported_text: boolean;
 }
 
 const fileOf = (row: FileRow): DocumentFile => ({
@@ -562,9 +565,30 @@ const fileOf = (row: FileRow): DocumentFile => ({
   created_by_name: row.created_by_name ?? "",
   digest: row.digest,
   part_size: row.part_size,
+  ...(row.imported_text && { imported_text: true }),
 });
 
+/**
+ * Follow the same frozen version as the stored bytes, even after the PM
+ * replaces or archives its instruction. Only the import's creation audit
+ * entry can identify a PM safety text.
+ */
+const IMPORTED_TEXT = `(v.mime_type = 'text/plain' AND EXISTS (
+  SELECT 1 FROM document_version original
+  JOIN document made_for ON made_for.id = original.document_id
+  JOIN audit_entry made ON made.table_name = 'document_version' AND made.record_id = original.id
+    AND made.action = 'create' AND made.source = 'import'
+  JOIN import_batch batch ON batch.id = made.source_id AND batch.site_id = v.site_id
+  WHERE original.id = coalesce(v.copied_from_id, v.id)
+    AND made_for.pm_id IS NOT NULL AND made_for.safety
+    AND (v.copied_from_id IS NULL OR (
+      original.approved_at IS NOT NULL AND v.approved_at IS NOT NULL
+      AND original.site_id = v.site_id AND original.digest = v.digest
+      AND EXISTS (SELECT 1 FROM document copy WHERE copy.id = v.document_id
+        AND copy.work_order_id IS NOT NULL AND copy.kind = 'instruction' AND copy.safety))))) AS imported_text`;
+
 const FILE_COLUMNS = `v.id, v.number, v.file_name, v.mime_type, v.byte_size, v.verified_at, v.digest, v.part_size,
+  ${IMPORTED_TEXT},
   (SELECT p.name FROM person p WHERE p.id::text = v.created_by) AS created_by_name`;
 
 async function maxBytes(db: Db, scope: Scope): Promise<number> {
@@ -605,6 +629,7 @@ async function summaries(
       v_created_by_name: string | null;
       v_digest: string;
       v_part_size: number;
+      v_imported_text: boolean;
     }
   >(
     `SELECT d.id, d.organisation_id, d.site_id, d.title,d.title_message_key, d.archived_at, d.safety,
@@ -614,7 +639,8 @@ async function summaries(
             v.id AS v_id, v.number AS v_number, v.file_name AS v_file_name,
             v.mime_type AS v_mime_type, v.byte_size AS v_byte_size,
             v.verified_at AS v_verified_at, v.created_by_name AS v_created_by_name,
-            v.digest AS v_digest, v.part_size AS v_part_size
+            v.digest AS v_digest, v.part_size AS v_part_size,
+            v.imported_text AS v_imported_text
      FROM document d ${OWNER_JOINS}
      JOIN LATERAL (SELECT ${FILE_COLUMNS} FROM document_version v
                    WHERE v.document_id = d.id AND v.verified_at IS NOT NULL
@@ -647,6 +673,7 @@ async function summaries(
       created_by_name: r.v_created_by_name,
       digest: r.v_digest,
       part_size: r.v_part_size,
+      imported_text: r.v_imported_text,
     }),
     open_notes: notesFor(r) ? r.open_notes : null,
     archived_at: r.archived_at?.toISOString() ?? null,
@@ -731,6 +758,7 @@ interface VersionRow extends Scope {
   verified_at: Date | null;
   approved_at: Date | null;
   created_by: string;
+  imported_text: boolean;
 }
 
 async function versionRow(
@@ -741,7 +769,7 @@ async function versionRow(
   const res = await db.query<VersionRow>(
     `SELECT v.id, v.organisation_id, v.site_id, v.document_id, v.number, v.file_name, v.mime_type,
             v.byte_size, v.part_size, v.part_count, v.digest, v.verified_at, v.approved_at,
-            v.created_by
+            v.created_by, ${IMPORTED_TEXT}
      FROM document_version v WHERE v.id = $1 ${lock}`,
     [id],
   );
@@ -752,7 +780,8 @@ async function versionRow(
  * Why Hum won't approve this unapproved version, or null. A version waits
  * until it or a newer one is approved: the one a row offers always does,
  * and so does an older one an approver still has open (#173, 2A). Only a
- * PDF or image can be approved, and only as the file Hum holds.
+ * PDF, an image or a PM's imported safety text can be approved, and only as
+ * the file Hum holds.
  */
 async function approvalRefusal(
   db: Db,
@@ -765,11 +794,56 @@ async function approvalRefusal(
     [version.document_id, version.number],
   );
   if (newer.rows.length > 0) return "document_version_not_waiting";
-  if (documentViewOf(version.mime_type) === "download")
-    return "document_not_approvable";
+  if (fileViewOf(version) === "download") return "document_not_approvable";
   if (!version.verified_at) return "document_version_unverified";
   if (digest !== version.digest) return "document_digest_mismatch";
+  if (version.imported_text && !(await storedAsRecorded(db, version)))
+    return "document_digest_mismatch";
   return null;
+}
+
+// Read after the approval (or after observing the issued file on a lost
+// reply). An idempotent retry may already see a manual switch-on.
+async function pmStatus(db: Db, id: string) {
+  const { rows } = await db.query<PmStatusReceipt>(
+    `SELECT p.id, p.site_id, e.id AS install_id, p.version, p.switched_off
+     FROM pm p CROSS JOIN sync_epoch e WHERE p.id = $1 AND p.deleted_at IS NULL`,
+    [id],
+  );
+  return rows[0] ? { pm_status: rows[0] } : {};
+}
+
+/** Whether a version is a later one of a safety text the PM's import wrote. */
+async function replacesImported(
+  db: Db,
+  pmId: string,
+  version: VersionRow,
+): Promise<boolean> {
+  const { rows } = await db.query(
+    `SELECT 1 FROM hum_pm_import_originals($1)
+     WHERE document_id = $2 AND version_id IS DISTINCT FROM $3`,
+    [pmId, version.document_id, version.id],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Whether the bytes Hum holds now still match the digest and size it
+ * recorded. A work order's copy shares the bytes of the version it was
+ * issued from.
+ */
+async function storedAsRecorded(db: Db, version: VersionRow): Promise<boolean> {
+  const { rows } = await db.query<{ hash: Buffer; size: number }>(
+    `SELECT sha256(data) AS hash, length(data) AS size FROM document_part
+     WHERE version_id = (SELECT coalesce(copied_from_id, id) FROM document_version WHERE id = $1)
+     ORDER BY part_index`,
+    [version.id],
+  );
+  return (
+    mediaDigest(rows.map((part) => part.hash)) === version.digest &&
+    rows.reduce((total, part) => total + part.size, 0) ===
+      Number(version.byte_size)
+  );
 }
 
 async function partsOf(db: Db, row: VersionRow): Promise<MediaParts> {
@@ -877,7 +951,7 @@ async function ownerScope(
                  WHERE t.id = $1 AND t.deleted_at IS NULL`,
     work_order: `SELECT s.organisation_id, w.site_id, w.title AS name FROM work_order w
                  JOIN site s ON s.id = w.site_id
-                 WHERE w.id = $1 AND w.deleted_at IS NULL AND s.deleted_at IS NULL`,
+                 WHERE w.id = $1 AND w.undone_at IS NULL AND s.deleted_at IS NULL`,
     pm: `SELECT s.organisation_id, p.site_id, p.title AS name FROM pm p
          JOIN site s ON s.id = p.site_id
          WHERE p.id = $1 AND p.deleted_at IS NULL AND s.deleted_at IS NULL`,
@@ -977,7 +1051,7 @@ interface WorkOrderRow extends Scope {
 const WORK_ORDER_SQL = `SELECT w.id, w.site_id, s.organisation_id, w.asset_id, w.location_id, w.status,
   w.lead_id, w.assignee_ids, w.crew_id, hum_work_order_started(w.id) AS started
   FROM work_order w JOIN site s ON s.id = w.site_id
-  WHERE w.deleted_at IS NULL AND s.deleted_at IS NULL`;
+  WHERE w.undone_at IS NULL AND s.deleted_at IS NULL`;
 
 async function workOrderRow(db: Db, id: string): Promise<WorkOrderRow | null> {
   const res = await db.query<WorkOrderRow>(`${WORK_ORDER_SQL} AND w.id = $1`, [
@@ -1352,6 +1426,7 @@ export function createDocumentsService({
             await instructionsOf(pool, id, "pm_id"),
             access.powers,
           ),
+          ...(await pmStatus(pool, id)),
         }),
         powers: access.powers,
         max_file_bytes: await maxBytes(pool, scope),
@@ -1533,6 +1608,14 @@ export function createDocumentsService({
         (!row.approved_at || document.issued_version_id !== row.id)
       )
         return { error: "not_found" };
+      // A reader can't tell altered safety text from the real one, so Hum
+      // gives out the exact file or none.
+      if (
+        document?.safety &&
+        row.mime_type === "text/plain" &&
+        !(await storedAsRecorded(pool, row))
+      )
+        return { error: "document_digest_mismatch" };
       return {
         id: row.id,
         file_name: row.file_name,
@@ -1700,6 +1783,22 @@ export function createDocumentsService({
     async approve(personId, versionId, digest) {
       return refusing(() =>
         withActor(pool, personId, async (tx) => {
+          const unlocked = await versionRow(tx.client, versionId);
+          const seen =
+            unlocked &&
+            (await opened(tx.client, personId, unlocked.document_id));
+          const switchOff =
+            unlocked &&
+            seen?.access.powers.approve &&
+            seen.row.owner_kind === "pm" &&
+            seen.row.site_id &&
+            (await replacesImported(tx.client, seen.row.owner_id, unlocked))
+              ? await lockPmForReplacement(
+                  tx,
+                  seen.row.site_id,
+                  seen.row.owner_id,
+                )
+              : null;
           const version = await versionRow(tx.client, versionId, "FOR UPDATE");
           if (!version) return { error: "not_found" } as const;
           // Approvals of different versions and upload verification share this document lock.
@@ -1725,14 +1824,18 @@ export function createDocumentsService({
               : null;
           if (!order && !pm) return { error: "document_not_safety" } as const;
           if (!version.approved_at) {
+            await switchOff?.();
             await actAs(tx, found.access.held, "approveSafetyProcedure");
             await updateRecord(tx, "document_version", versionId, {
               approved_at: new Date(),
             });
           }
-          return order
-            ? workOrderAnswer(tx.client, personId, order, found.access)
-            : readDetail(tx.client, found.row, found.access);
+          if (order)
+            return workOrderAnswer(tx.client, personId, order, found.access);
+          const detail = await readDetail(tx.client, found.row, found.access);
+          return switchOff
+            ? { ...detail, ...(await pmStatus(tx.client, found.row.owner_id)) }
+            : detail;
         }),
       );
     },

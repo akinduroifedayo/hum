@@ -15997,6 +15997,9 @@
               "$ref": "#/components/schemas/InstructionRow"
              }
             },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
+            },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
             },
@@ -17871,6 +17874,9 @@
               "$ref": "#/components/schemas/InstructionRow"
              }
             },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
+            },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
             },
@@ -18354,7 +18360,7 @@
       }
      },
      "400": {
-      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`meter_input_invalid`: Send only a number in value, and the date, time and time zone it was read in recorded_at.\n\n`invalid`: The value of undefined isn’t allowed.\n\n`comment_input_invalid`: Send only the comment’s text in body, and each mention’s kind, id, label and place in the text.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "description": "`invalid`: The value of undefined isn’t allowed.\n\n`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`meter_input_invalid`: Send only a number in value, and the date, time and time zone it was read in recorded_at.\n\n`comment_input_invalid`: Send only the comment’s text in body, and each mention’s kind, id, label and place in the text.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
       "content": {
        "application/json": {
         "schema": {
@@ -18369,18 +18375,18 @@
       },
       "x-hum-errors": [
        {
-        "code": "bad_request"
-       },
-       {
-        "code": "meter_input_invalid"
-       },
-       {
         "code": "invalid",
         "fields": [
          "field",
          "problem",
          "problems"
         ]
+       },
+       {
+        "code": "bad_request"
+       },
+       {
+        "code": "meter_input_invalid"
        },
        {
         "code": "comment_input_invalid"
@@ -20279,18 +20285,6 @@
                  "string"
                 ]
                },
-               "lead_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
-               "meter_id": {
-                "type": [
-                 "null",
-                 "string"
-                ]
-               },
                "mode": {
                 "type": "string",
                 "enum": [
@@ -20304,16 +20298,28 @@
                  "number"
                 ]
                },
-               "start_on": {
+               "meter_interval": {
+                "type": [
+                 "null",
+                 "number"
+                ]
+               },
+               "lead_days": {
+                "type": [
+                 "null",
+                 "number"
+                ]
+               },
+               "meter_id": {
                 "type": [
                  "null",
                  "string"
                 ]
                },
-               "meter_interval": {
+               "start_on": {
                 "type": [
                  "null",
-                 "number"
+                 "string"
                 ]
                },
                "start_reading": {
@@ -20378,12 +20384,12 @@
                "urgency",
                "estimated_hours",
                "sub_type_id",
-               "lead_days",
-               "meter_id",
                "mode",
                "interval_days",
-               "start_on",
                "meter_interval",
+               "lead_days",
+               "meter_id",
+               "start_on",
                "start_reading",
                "meter_lead_percent",
                "default_crew_id",
@@ -20798,6 +20804,9 @@
               ]
              }
             },
+            "install_id": {
+             "type": "string"
+            },
             "pm": {
              "type": "object",
              "properties": {
@@ -21028,18 +21037,6 @@
                 "string"
                ]
               },
-              "lead_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
-              "meter_id": {
-               "type": [
-                "null",
-                "string"
-               ]
-              },
               "mode": {
                "type": "string",
                "enum": [
@@ -21053,16 +21050,28 @@
                 "number"
                ]
               },
-              "start_on": {
+              "meter_interval": {
+               "type": [
+                "null",
+                "number"
+               ]
+              },
+              "lead_days": {
+               "type": [
+                "null",
+                "number"
+               ]
+              },
+              "meter_id": {
                "type": [
                 "null",
                 "string"
                ]
               },
-              "meter_interval": {
+              "start_on": {
                "type": [
                 "null",
-                "number"
+                "string"
                ]
               },
               "start_reading": {
@@ -21125,12 +21134,12 @@
               "urgency",
               "estimated_hours",
               "sub_type_id",
-              "lead_days",
-              "meter_id",
               "mode",
               "interval_days",
-              "start_on",
               "meter_interval",
+              "lead_days",
+              "meter_id",
+              "start_on",
               "start_reading",
               "meter_lead_percent",
               "default_crew_id",
@@ -22222,6 +22231,9 @@
              "items": {
               "$ref": "#/components/schemas/InstructionRow"
              }
+            },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
             },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
@@ -23758,18 +23770,6 @@
                  "string"
                 ]
                },
-               "lead_days": {
-                "type": [
-                 "null",
-                 "number"
-                ]
-               },
-               "meter_id": {
-                "type": [
-                 "null",
-                 "string"
-                ]
-               },
                "mode": {
                 "type": "string",
                 "enum": [
@@ -23783,16 +23783,28 @@
                  "number"
                 ]
                },
-               "start_on": {
+               "meter_interval": {
+                "type": [
+                 "null",
+                 "number"
+                ]
+               },
+               "lead_days": {
+                "type": [
+                 "null",
+                 "number"
+                ]
+               },
+               "meter_id": {
                 "type": [
                  "null",
                  "string"
                 ]
                },
-               "meter_interval": {
+               "start_on": {
                 "type": [
                  "null",
-                 "number"
+                 "string"
                 ]
                },
                "start_reading": {
@@ -23859,12 +23871,12 @@
                "urgency",
                "estimated_hours",
                "sub_type_id",
-               "lead_days",
-               "meter_id",
                "mode",
                "interval_days",
-               "start_on",
                "meter_interval",
+               "lead_days",
+               "meter_id",
+               "start_on",
                "start_reading",
                "meter_lead_percent",
                "default_crew_id",
@@ -24279,6 +24291,9 @@
               ]
              }
             },
+            "install_id": {
+             "type": "string"
+            },
             "pm": {
              "type": "object",
              "properties": {
@@ -24509,18 +24524,6 @@
                 "string"
                ]
               },
-              "lead_days": {
-               "type": [
-                "null",
-                "number"
-               ]
-              },
-              "meter_id": {
-               "type": [
-                "null",
-                "string"
-               ]
-              },
               "mode": {
                "type": "string",
                "enum": [
@@ -24534,16 +24537,28 @@
                 "number"
                ]
               },
-              "start_on": {
+              "meter_interval": {
+               "type": [
+                "null",
+                "number"
+               ]
+              },
+              "lead_days": {
+               "type": [
+                "null",
+                "number"
+               ]
+              },
+              "meter_id": {
                "type": [
                 "null",
                 "string"
                ]
               },
-              "meter_interval": {
+              "start_on": {
                "type": [
                 "null",
-                "number"
+                "string"
                ]
               },
               "start_reading": {
@@ -24606,12 +24621,12 @@
               "urgency",
               "estimated_hours",
               "sub_type_id",
-              "lead_days",
-              "meter_id",
               "mode",
               "interval_days",
-              "start_on",
               "meter_interval",
+              "lead_days",
+              "meter_id",
+              "start_on",
               "start_reading",
               "meter_lead_percent",
               "default_crew_id",
@@ -32585,6 +32600,85 @@
                 "rejected"
                ]
               },
+              "site_id": {
+               "type": "string"
+              },
+              "history": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "order_id": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "version": {
+                  "type": "number"
+                 },
+                 "action": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "created",
+                   "dispatched",
+                   "edited",
+                   "rejected",
+                   "submitted"
+                  ]
+                 },
+                 "status": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "dispatched",
+                   "pending",
+                   "rejected"
+                  ]
+                 },
+                 "at": {
+                  "type": "string",
+                  "format": "date-time"
+                 },
+                 "actor_id": {
+                  "type": "string"
+                 },
+                 "reason": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "limits_enabled": {
+                  "type": [
+                   "boolean",
+                   "null"
+                  ]
+                 },
+                 "ceiling_minor": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "terms": {
+                  "$ref": "#/components/schemas/SavedTerms"
+                 }
+                },
+                "required": [
+                 "order_id",
+                 "version",
+                 "action",
+                 "status",
+                 "at",
+                 "actor_id",
+                 "reason",
+                 "limits_enabled",
+                 "ceiling_minor"
+                ]
+               }
+              },
               "jobs": {
                "type": "array",
                "items": {
@@ -32593,9 +32687,6 @@
               },
               "terms": {
                "$ref": "#/components/schemas/SavedTerms"
-              },
-              "site_id": {
-               "type": "string"
               },
               "version": {
                "type": "number"
@@ -32711,82 +32802,6 @@
               "requested_units": {
                "type": "number"
               },
-              "history": {
-               "type": "array",
-               "items": {
-                "type": "object",
-                "properties": {
-                 "order_id": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "version": {
-                  "type": "number"
-                 },
-                 "action": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "created",
-                   "dispatched",
-                   "edited",
-                   "rejected",
-                   "submitted"
-                  ]
-                 },
-                 "status": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "dispatched",
-                   "pending",
-                   "rejected"
-                  ]
-                 },
-                 "at": {
-                  "type": "string",
-                  "format": "date-time"
-                 },
-                 "actor_id": {
-                  "type": "string"
-                 },
-                 "reason": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "limits_enabled": {
-                  "type": [
-                   "boolean",
-                   "null"
-                  ]
-                 },
-                 "ceiling_minor": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "terms": {
-                  "$ref": "#/components/schemas/SavedTerms"
-                 }
-                },
-                "required": [
-                 "order_id",
-                 "version",
-                 "action",
-                 "status",
-                 "at",
-                 "actor_id",
-                 "reason",
-                 "limits_enabled",
-                 "ceiling_minor"
-                ]
-               }
-              },
               "destination": {
                "type": "object",
                "properties": {
@@ -32872,8 +32887,9 @@
               "id",
               "code",
               "status",
-              "jobs",
               "site_id",
+              "history",
+              "jobs",
               "version",
               "part_id",
               "available_actions",
@@ -32884,7 +32900,6 @@
               "part_name",
               "requester_id",
               "requested_units",
-              "history",
               "part_bin_id",
               "order"
              ]
@@ -33565,6 +33580,85 @@
                 "rejected"
                ]
               },
+              "site_id": {
+               "type": "string"
+              },
+              "history": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "order_id": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "version": {
+                  "type": "number"
+                 },
+                 "action": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "created",
+                   "dispatched",
+                   "edited",
+                   "rejected",
+                   "submitted"
+                  ]
+                 },
+                 "status": {
+                  "type": "string",
+                  "enum": [
+                   "approved",
+                   "dispatched",
+                   "pending",
+                   "rejected"
+                  ]
+                 },
+                 "at": {
+                  "type": "string",
+                  "format": "date-time"
+                 },
+                 "actor_id": {
+                  "type": "string"
+                 },
+                 "reason": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "limits_enabled": {
+                  "type": [
+                   "boolean",
+                   "null"
+                  ]
+                 },
+                 "ceiling_minor": {
+                  "type": [
+                   "null",
+                   "string"
+                  ]
+                 },
+                 "terms": {
+                  "$ref": "#/components/schemas/SavedTerms"
+                 }
+                },
+                "required": [
+                 "order_id",
+                 "version",
+                 "action",
+                 "status",
+                 "at",
+                 "actor_id",
+                 "reason",
+                 "limits_enabled",
+                 "ceiling_minor"
+                ]
+               }
+              },
               "jobs": {
                "type": "array",
                "items": {
@@ -33573,9 +33667,6 @@
               },
               "terms": {
                "$ref": "#/components/schemas/SavedTerms"
-              },
-              "site_id": {
-               "type": "string"
               },
               "version": {
                "type": "number"
@@ -33691,82 +33782,6 @@
               "requested_units": {
                "type": "number"
               },
-              "history": {
-               "type": "array",
-               "items": {
-                "type": "object",
-                "properties": {
-                 "order_id": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "version": {
-                  "type": "number"
-                 },
-                 "action": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "created",
-                   "dispatched",
-                   "edited",
-                   "rejected",
-                   "submitted"
-                  ]
-                 },
-                 "status": {
-                  "type": "string",
-                  "enum": [
-                   "approved",
-                   "dispatched",
-                   "pending",
-                   "rejected"
-                  ]
-                 },
-                 "at": {
-                  "type": "string",
-                  "format": "date-time"
-                 },
-                 "actor_id": {
-                  "type": "string"
-                 },
-                 "reason": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "limits_enabled": {
-                  "type": [
-                   "boolean",
-                   "null"
-                  ]
-                 },
-                 "ceiling_minor": {
-                  "type": [
-                   "null",
-                   "string"
-                  ]
-                 },
-                 "terms": {
-                  "$ref": "#/components/schemas/SavedTerms"
-                 }
-                },
-                "required": [
-                 "order_id",
-                 "version",
-                 "action",
-                 "status",
-                 "at",
-                 "actor_id",
-                 "reason",
-                 "limits_enabled",
-                 "ceiling_minor"
-                ]
-               }
-              },
               "destination": {
                "type": "object",
                "properties": {
@@ -33852,8 +33867,9 @@
               "id",
               "code",
               "status",
-              "jobs",
               "site_id",
+              "history",
+              "jobs",
               "version",
               "part_id",
               "available_actions",
@@ -33864,7 +33880,6 @@
               "part_name",
               "requester_id",
               "requested_units",
-              "history",
               "part_bin_id",
               "order"
              ]
@@ -33990,6 +34005,9 @@
                    "held": {
                     "type": "number"
                    },
+                   "due": {
+                    "type": "number"
+                   },
                    "held_source_receipt_id": {
                     "type": [
                      "null",
@@ -33997,9 +34015,6 @@
                     ]
                    },
                    "accepted": {
-                    "type": "number"
-                   },
-                   "due": {
                     "type": "number"
                    },
                    "operation_id": {
@@ -34066,8 +34081,8 @@
                    "received_at",
                    "id",
                    "held",
-                   "accepted",
                    "due",
+                   "accepted",
                    "operation_id",
                    "damaged"
                   ]
@@ -34894,6 +34909,9 @@
                     "held": {
                      "type": "number"
                     },
+                    "due": {
+                     "type": "number"
+                    },
                     "held_source_receipt_id": {
                      "type": [
                       "null",
@@ -34901,9 +34919,6 @@
                      ]
                     },
                     "accepted": {
-                     "type": "number"
-                    },
-                    "due": {
                      "type": "number"
                     },
                     "operation_id": {
@@ -34970,8 +34985,8 @@
                     "received_at",
                     "id",
                     "held",
-                    "accepted",
                     "due",
+                    "accepted",
                     "operation_id",
                     "damaged"
                    ]
@@ -37720,6 +37735,9 @@
              "items": {
               "$ref": "#/components/schemas/InstructionRow"
              }
+            },
+            "pm_status": {
+             "$ref": "#/components/schemas/PmStatusReceipt"
             },
             "powers": {
              "$ref": "#/components/schemas/DocumentPowers"
@@ -40910,6 +40928,29 @@
        }
       ]
      },
+     "409": {
+      "description": "`conflict`: This doesn’t fit what Hum holds now. Read the record again, then decide.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "conflict",
+        "fields": [
+         "max_file_bytes"
+        ]
+       }
+      ]
+     },
      "416": {
       "description": "`range_not_satisfiable`: The file has no bytes in that range.",
       "content": {
@@ -40927,6 +40968,29 @@
       "x-hum-errors": [
        {
         "code": "range_not_satisfiable"
+       }
+      ]
+     },
+     "422": {
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "bad_request",
+        "fields": [
+         "max_file_bytes"
+        ]
        }
       ]
      },
@@ -54416,6 +54480,9 @@
     "description": "`GET /api/documents/:id`.",
     "type": "object",
     "properties": {
+     "pm_status": {
+      "$ref": "#/components/schemas/PmStatusReceipt"
+     },
      "id": {
       "type": "string"
      },
@@ -54535,6 +54602,13 @@
      "part_size": {
       "description": "The size of the parts the digest was taken over.",
       "type": "number"
+     },
+     "imported_text": {
+      "description": "A PM's safety text as an import brought it in, by Hum's own record of the import.",
+      "type": "boolean",
+      "enum": [
+       true
+      ]
      }
     },
     "required": [
@@ -56930,6 +57004,145 @@
      }
     ]
    },
+   "ImportedHistory": {
+    "description": "The rest of the old record. A guest reads no names and no time.",
+    "type": "object",
+    "properties": {
+     "people": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "field": {
+         "type": "string",
+         "enum": [
+          "assigned_to",
+          "completed_by",
+          "contractors",
+          "primary_user"
+         ]
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "field",
+        "name"
+       ]
+      }
+     },
+     "lines": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ImportedLine"
+      }
+     }
+    },
+    "required": [
+     "people",
+     "lines"
+    ]
+   },
+   "ImportedLine": {
+    "description": "One line of the old record, each value as its file wrote it.",
+    "type": "object",
+    "properties": {
+     "problem": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "cause": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "remedy": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "time_taken": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "parts_used": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "problem",
+     "cause",
+     "remedy",
+     "time_taken",
+     "parts_used"
+    ]
+   },
+   "ImportedWork": {
+    "description": "What the old system said of work an import brought in. A day its file lacked is null, and never guessed.",
+    "type": "object",
+    "properties": {
+     "source_id": {
+      "description": "The old system's number.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "created_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "due": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "started_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "completed_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "closed_on": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "closed_there": {
+      "description": "It came Closed and hasn't been reopened, so only these days say when it closed.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "source_id",
+     "created_on",
+     "due",
+     "started_on",
+     "completed_on",
+     "closed_on",
+     "closed_there"
+    ]
+   },
    "InboxConflict": {
     "description": "A conflict row as `hum_conflict_view` projects it, with the record as it is now.",
     "type": "object",
@@ -57102,6 +57315,13 @@
      "part_size": {
       "description": "The size of the parts the digest was taken over.",
       "type": "number"
+     },
+     "imported_text": {
+      "description": "A PM's safety text as an import brought it in, by Hum's own record of the import.",
+      "type": "boolean",
+      "enum": [
+       true
+      ]
      }
     },
     "required": [
@@ -62188,6 +62408,34 @@
      "checklist",
      "parts",
      "instructions"
+    ]
+   },
+   "PmStatusReceipt": {
+    "description": "PM state observed after reading its instructions or approving a replacement.",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "install_id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "switched_off": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "site_id",
+     "install_id",
+     "version",
+     "switched_off"
     ]
    },
    "PmTimeFacts": {
@@ -70791,6 +71039,13 @@
       "description": "Its MIME type. Older phone answers and saved views can omit this field.",
       "type": "string"
      },
+     "imported_text": {
+      "description": "As on its file: a PM's imported safety text.",
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
      "approve": {
       "description": "The viewer may approve it now.",
       "type": "boolean"
@@ -71840,6 +72095,10 @@
        "string"
       ]
      },
+     "imported": {
+      "description": "Set on work an import brought in.",
+      "$ref": "#/components/schemas/ImportedWork"
+     },
      "created_by": {
       "type": "string"
      },
@@ -72211,6 +72470,10 @@
      "raised_by_rule": {
       "description": "The automation rule that raised it. Only the site reader's detail GET includes it.",
       "$ref": "#/components/schemas/RaisedByRule"
+     },
+     "imported_history": {
+      "description": "Set on work an import brought in: the rest of the old record.",
+      "$ref": "#/components/schemas/ImportedHistory"
      }
     },
     "required": [

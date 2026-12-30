@@ -108,18 +108,19 @@ async function notify(
 }
 
 /**
- * Whether the asset or location a rule would act on is gone: only an import's undo
- * removes one, or keeps it hidden. The undo holds what it takes FOR UPDATE
- * before it plans, so it lands wholly before this or after the run. A
+ * Whether the asset, location or work order a rule would act on is gone: only an
+ * import's undo removes one, or keeps it hidden. The undo holds what it takes
+ * FOR UPDATE before it plans, so it lands wholly before this or after the run. A
  * location's first, weaker lock lets this pass. The undo never waits for the
  * site or a rule's author, so neither waits for the other in a circle. It
- * locks assets before locations, as a run does.
+ * locks work orders before assets, and assets before locations, as a run does.
  */
 async function recordGone(
   client: PoolClient,
   { record_table: table, record_id: id }: Subject,
 ): Promise<boolean> {
-  if (table !== "asset" && table !== "location") return false;
+  if (table !== "asset" && table !== "location" && table !== "work_order")
+    return false;
   const { rows } = await client.query(
     `SELECT 1 FROM ${table}
      WHERE id = $1 AND deleted_at IS NULL AND undone_at IS NULL FOR KEY SHARE`,
