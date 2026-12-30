@@ -2233,7 +2233,7 @@ test("a proposal goes as the audit trail shows it, to whoever the trail shows it
   const rejected = await proposalsAt(Date.now() - 3_600_000).reject(
     id("Planner"),
     proposal,
-    "Raised by hand",
+    { reason: "Raised by hand" },
   );
   assert.ok(!("error" in rejected), JSON.stringify(rejected));
   const row = async () =>
@@ -2679,7 +2679,7 @@ test("each kind of proposal goes to the roles the trail shows it to, in the trai
     const answer = await proposalsAt(Date.now() - 3_600_000).reject(
       id("Planner"),
       proposal,
-      "Not this week",
+      { reason: "Not this week" },
     );
     assert.ok(!("error" in answer), JSON.stringify(answer));
   }
@@ -2841,11 +2841,9 @@ test("a proposal sent late says what its own change said, and nothing once its r
 
   // Decided: the made event still tells of the making, never of the decision.
   const planner = proposalsAt(Date.now() - 3_600_000);
-  const refused = await planner.reject(
-    id("Planner"),
-    asked.change.id,
-    "Too long",
-  );
+  const refused = await planner.reject(id("Planner"), asked.change.id, {
+    reason: "Too long",
+  });
   assert.ok(!("error" in refused), JSON.stringify(refused));
   for (const name of [
     "create",
@@ -2976,7 +2974,9 @@ test("reading a proposal writes nothing, with an Undo overdue, and needs no more
   for (const { name, proposal, seen } of shown) {
     const answer =
       name === "change" || name === "triage"
-        ? await planner.reject(id("Planner"), proposal, "Kept to ourselves")
+        ? await planner.reject(id("Planner"), proposal, {
+            reason: "Kept to ourselves",
+          })
         : await planner.confirm(id("Planner"), proposal, {
             seen,
             ...(name === "create" && { urgency: "normal", priority: 3 }),
