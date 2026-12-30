@@ -21,7 +21,7 @@ function answered(body: unknown) {
 
 /** Ask about the six files in review, then summarise their actual batch. */
 export async function askSix(h: SyncHarness, site: string, files: Upload[]) {
-  const { ai, sent } = mockProvider();
+  const { ai, sent, checks } = mockProvider();
   const disclosure = await enableMatching(h, site, ai);
   const source = await importsAt(
     h.appPool,
@@ -75,6 +75,7 @@ export async function askSix(h: SyncHarness, site: string, files: Upload[]) {
   }
   const quiet = () => {
     assert.equal(sent.length, 2);
+    assert.equal(checks(), 1, "health checks");
     for (const text of sent)
       assert.doesNotMatch(
         text,

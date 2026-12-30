@@ -72,11 +72,17 @@ const PROPOSALS = [
   says("f3s1:parents", "f3s1c1"),
 ];
 
-/** A provider that answers with those proposals and keeps every request it gets. */
-export function mockProvider(): { ai: HarnessAi; sent: string[] } {
+/** A provider that answers with those proposals, keeps every request it gets and counts its health checks. */
+export function mockProvider(): {
+  ai: HarnessAi;
+  sent: string[];
+  checks: () => number;
+} {
   const sent: string[] = [];
+  let checks = 0;
   return {
     sent,
+    checks: () => checks,
     ai: {
       config: parseAiConfig(
         {
@@ -94,7 +100,10 @@ export function mockProvider(): { ai: HarnessAi; sent: string[] } {
         { HUM_AI_SECRET_KEY: randomBytes(32).toString("base64") },
       ),
       fetch: async (_url, init) => {
-        if (init?.method !== "POST") return new Response();
+        if (init?.method !== "POST") {
+          checks++;
+          return new Response();
+        }
         sent.push(String(init.body));
         const { data } = JSON.parse(String(init.body));
         if (data.sources)
