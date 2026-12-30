@@ -307,7 +307,23 @@
 .shell.is-wide:has(.ask-frame:not(.is-docked) > .ask-pill) .apv-foot {
   --apv-ask-column: var(--rail-width);
 }
-/* A toast stands above the foot, never on its buttons. */
+/* A toast stands above the foot, never on its buttons. On a short page with no
+   room left up there, it starts under the page's head and grows down. */
+.shell.is-narrow:has(.apv-foot) .shell-toast-region {
+  --apv-toast-rise: calc(var(--toast-action-bar-height, 0px) + var(--space-lg));
+  --apv-toast-top: calc(var(--sheet-head-height) + var(--space-sm));
+  top: var(--apv-toast-top);
+  bottom: auto;
+  min-height: max(
+    0px,
+    calc(
+      100dvh -
+      var(--apv-toast-top) -
+      var(--status-height) -
+      var(--apv-toast-rise)
+    )
+  );
+}
 .shell:is(.is-compact, :has(.ask-frame:not(.is-docked) > .ask-pill)):not(
     .is-narrow
   ):has(.apv-foot)
@@ -362,13 +378,27 @@
   }
 }
 /* Too short as well: what stays in view would hide the approval, so its head and
-   foot scroll with it, still clear of Ask Hum. */
+   foot scroll with it. A toast has no room above Ask Hum here, so it stands over
+   that bar while it shows. The buttons end clear of both, a toast of six lines
+   being 136px, or as far up as leaves one row of them in view. */
 @media (max-width: 599px) and (max-height: 479px) {
-  .shell:has(.ask-frame:not(.is-docked) > .ask-pill) .apv-sheet {
-    scroll-padding-block-end: calc(
+  .shell:has(.ask-frame:not(.is-docked) > .ask-pill)
+    :is(.apv-sheet, .apv-foot) {
+    --apv-ask-rise: max(
       var(--ask-pill-height, 0px) +
-      var(--space-md)
+      2 *
+      var(--space-md),
+      min(
+        136px +
+        2 *
+        var(--space-md),
+        100dvh -
+        var(--sheet-head-height) -
+        var(--status-height) -
+        36px
+      )
     );
+    scroll-padding-block-end: var(--apv-ask-rise);
   }
   .shell:has(.ask-frame:not(.is-docked) > .ask-pill)
     .apv-sheet
@@ -383,12 +413,7 @@
   }
   .shell.is-narrow:has(.apv-foot):has(.ask-frame:not(.is-docked) > .ask-pill)
     .shell-toast-region {
-    bottom: calc(
-      var(--status-height) +
-      var(--ask-pill-height, 0px) +
-      2 *
-      var(--space-md)
-    );
+    --apv-toast-rise: var(--space-md);
   }
 }
 
