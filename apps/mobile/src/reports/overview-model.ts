@@ -99,6 +99,22 @@ export interface TrendPoint extends TrendMoment {
   readonly value: number | null;
 }
 
+/**
+ * The moment every figure follows: the live reading's own, so a refresh moves
+ * now and what it compares with together. Before one, the phone's, held for
+ * the site day so a redraw asks for nothing new.
+ */
+export function overviewClock(
+  asOf: string | null,
+  held: number,
+  now: number,
+  timeZone: string,
+): Date {
+  if (asOf !== null) return new Date(asOf);
+  const dayOf = (at: number) => siteToday(new Date(at), timeZone);
+  return new Date(dayOf(held) === dayOf(now) ? held : now);
+}
+
 export function overviewPeriod(
   { period, compare }: ChosenDates,
   now: Date,

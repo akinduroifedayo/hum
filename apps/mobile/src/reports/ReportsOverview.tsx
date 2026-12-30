@@ -29,6 +29,7 @@ import {
   measureBacklogBy,
   openingPmComplianceView,
   type PmComplianceAnswer,
+  type PmComplianceRange,
   pmComplianceCycleId,
   pmComplianceCycleLine,
   sitePhotoTime,
@@ -37,6 +38,7 @@ import {
 } from "@hum/session";
 import {
   overviewPmComparison,
+  overviewPmRange,
   overviewPmReportRange,
   overviewPmUnfollowed,
 } from "@hum/session/report-overview-dates";
@@ -131,6 +133,7 @@ import {
   narrowRecords,
   type OverviewPeriod,
   type OverviewSection,
+  overviewClock,
   overviewLead,
   overviewPeriod,
   type PriorityPair,
@@ -202,21 +205,16 @@ export function ReportsOverview(props: ReportsOverviewProps) {
   const { period: chosen, compare } = overview.view();
   const { saved, status } = backlog.read();
   // One clock for every figure: the live reading's, or the phone's before it.
-  const day = siteToday(
-    new Date(saved?.value.as_of ?? overview.now()),
+  const opened = useRef(overview.now());
+  const at = overviewClock(
+    saved?.value.as_of ?? null,
+    opened.current,
+    overview.now(),
     timeZone,
   );
-  const clock = useRef({ day: "", at: 0 });
-  if (clock.current.day !== day)
-    clock.current = {
-      day,
-      at: saved ? Date.parse(saved.value.as_of) : overview.now(),
-    };
-  const period = overviewPeriod(
-    { period: chosen, compare },
-    new Date(clock.current.at),
-    timeZone,
-  );
+  if (!saved) opened.current = at.getTime();
+  const day = siteToday(at, timeZone);
+  const period = overviewPeriod({ period: chosen, compare }, at, timeZone);
   const wanted = readingsShown(
     period,
     !overview.arrangement().hidden.includes("trend"),
@@ -228,49 +226,25 @@ export function ReportsOverview(props: ReportsOverviewProps) {
     if (asks) void backlog.load();
   }, [backlog, asks]);
   const refused = status === "gone";
+  const known = saved !== null;
   useEffect(() => {
-    if (asks && !refused) overview.want(wanted ? wanted.split(" ") : []);
-  }, [overview, asks, refused, wanted]);
+    // The earlier moment follows the live reading, so it waits for one.
+    if (asks && !refused && known)
+      overview.want(wanted ? wanted.split(" ") : []);
+  }, [overview, asks, refused, known, wanted]);
   // Under another page or gone, the report stops the requests it had running.
   useEffect(() => {
     if (!asks) return;
     return () => overview.want([]);
   }, [overview, asks]);
-  const { from, to } = period;
-  const before = period.dates.previous;
-  const earlierFrom = before?.from;
-  const earlierTo = before?.to;
+  const pmRange = JSON.stringify(overviewPmRange(period.dates));
   useEffect(() => {
     if (!asks || !compliance) return;
-    let live = true;
-    const filters = pmFiltersOf({
-      asset,
-      location,
-      priority: null,
-      assignee: null,
-    });
-    void (async () => {
-      const range = { kind: "dates", from, to } as const;
-      if ((await compliance.loadSummary(range, filters)) !== "ok") return;
-      const own = compliance.summary(range, filters).saved?.value.comparison;
-      if (
-        !live ||
-        !earlierFrom ||
-        !earlierTo ||
-        !own ||
-        (own.previous.from === earlierFrom && own.previous.to === earlierTo)
-      )
-        return;
-      // Hum compares with the days just before; dates so far go further back.
-      void compliance.loadSummary(
-        { kind: "dates", from: earlierFrom, to: earlierTo },
-        filters,
-      );
-    })();
-    return () => {
-      live = false;
-    };
-  }, [compliance, asks, from, to, earlierFrom, earlierTo, asset, location]);
+    void compliance.loadSummary(
+      JSON.parse(pmRange) as PmComplianceRange,
+      pmFiltersOf({ asset, location, priority: null, assignee: null }),
+    );
+  }, [compliance, asks, pmRange, asset, location]);
 
   const gone = overview.gone();
   useEffect(() => {
@@ -424,7 +398,7 @@ function Report({
   const { filters, measure } = view;
   const pm =
     complianceStore?.summary(
-      { kind: "dates", from: period.from, to: period.to },
+      overviewPmRange(period.dates),
       pmFiltersOf(filters),
     ) ?? null;
   // Hum can refuse PM compliance to someone who still reads Backlog.
@@ -467,20 +441,9 @@ function Report({
     earlierReading?.state === "known" ? earlierReading.orders : null;
   const compared = comparedText(dates, timeZone);
   const answer = pm?.saved?.value ?? null;
-  const pmEarlier =
-    dates.previous &&
-    complianceStore?.summary(
-      {
-        kind: "dates",
-        from: dates.previous.from,
-        to: dates.previous.to,
-      },
-      pmFiltersOf(filters),
-    ).saved?.value;
   const pmMeasure = {
     dates: pmDatesText(dates),
-    comparison:
-      answer && overviewPmComparison(answer, dates, pmEarlier ?? null),
+    comparison: answer && overviewPmComparison(answer, dates),
     onOpen: () =>
       onOpenComplianceView({
         ...openingPmComplianceView,
@@ -1427,7 +1390,7 @@ function WorkRecords({
 
 function PmRecords({
   store,
-  period: { from, to },
+  period: { from, to, dates },
   filters,
   timeZone,
   online,
@@ -1452,9 +1415,10 @@ function PmRecords({
   const { asset, location } = filters;
   const [attempt, setAttempt] = useState(0);
   const asks = online && !covered;
+  const pmRange = JSON.stringify(overviewPmRange(dates));
   const check = useMemo(
-    () => ({ store, asks, from, to, asset, location, attempt }),
-    [store, asks, from, to, asset, location, attempt],
+    () => ({ store, asks, from, to, pmRange, asset, location, attempt }),
+    [store, asks, from, to, pmRange, asset, location, attempt],
   );
   const [answered, setAnswered] = useState<typeof check | null>(null);
   // The rows wait until Hum answers again. Meanwhile the list stays as long as
@@ -1462,12 +1426,15 @@ function PmRecords({
   const left = useRef({ rows: 5, height: 0 });
   useEffect(() => {
     if (!check.asks) return;
-    const { store, from, to, asset, location } = check;
+    const { store, from, to, pmRange, asset, location } = check;
     const range = { kind: "dates", from, to } as const;
     const kept = { asset, location, priority: null, assignee: null };
     let current = true;
     void Promise.all([
-      store.loadSummary(range, pmFiltersOf(kept)),
+      store.loadSummary(
+        JSON.parse(pmRange) as PmComplianceRange,
+        pmFiltersOf(kept),
+      ),
       store.loadCycles(range, pmScopeOf(kept)),
     ]).then(() => {
       if (current) setAnswered(check);
@@ -1478,7 +1445,7 @@ function PmRecords({
   }, [check]);
 
   const range = { kind: "dates", from, to } as const;
-  const summary = store.summary(range, pmFiltersOf(filters));
+  const summary = store.summary(overviewPmRange(dates), pmFiltersOf(filters));
   const cycles = store.cycles(range, pmScopeOf(filters));
   if (summary.status === "gone" || cycles.status === "gone")
     return (

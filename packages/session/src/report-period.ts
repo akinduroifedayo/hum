@@ -151,6 +151,16 @@ function effectivePeriod(
   };
 }
 
+/** As far into the site day `day` as now is into today, and never past its end. */
+export function matchedInstant(
+  day: string,
+  { time_zone, now }: ReportClock,
+): Date {
+  const at = (of: string) => Date.parse(siteDayBoundary(of, time_zone));
+  const elapsed = now.getTime() - at(siteToday(now, time_zone));
+  return new Date(Math.min(at(day) + elapsed, at(addDays(day, 1))));
+}
+
 function matchedPeriod(
   { previous }: ReportSpan,
   current: ReportEffectivePeriod,
@@ -162,13 +172,9 @@ function matchedPeriod(
   if (endedWithItsMonth || to > previous.to)
     return effectivePeriod(previous, clock);
   const matched = effectivePeriod({ from: previous.from, to }, clock);
-  if (current.ended) return matched;
-  const at = (day: string) => Date.parse(siteDayBoundary(day, clock.time_zone));
-  const end = at(to) + clock.now.getTime() - at(current.to);
-  return {
-    ...matched,
-    end: new Date(Math.min(end, Date.parse(matched.end))).toISOString(),
-  };
+  return current.ended
+    ? matched
+    : { ...matched, end: matchedInstant(to, clock).toISOString() };
 }
 
 export function resolveReportDates(

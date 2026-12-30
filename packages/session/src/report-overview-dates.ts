@@ -8,7 +8,6 @@ import type {
 import {
   DEFAULT_REPORT_COMPARISON,
   type ReportClock,
-  type ReportDays,
   type ReportEffectivePeriod,
   type ReportPeriod,
   resolveReportDates,
@@ -141,27 +140,26 @@ export function overviewPmReportRange({
 
 type EarlierPms = Pick<PmComplianceComparison, "previous" | "recorded_from">;
 
-/** The earlier PM cycles, only when they cover the previous period the report names. */
+/** The days a PM compliance summary covers and compares with. */
+export const overviewPmRange = ({
+  current,
+  previous,
+}: Pick<ReportOverviewDates, "current" | "previous">): PmComplianceRange => ({
+  kind: "dates",
+  from: current.from,
+  to: current.to,
+  ...(previous && { compare: { from: previous.from, to: previous.to } }),
+});
+
+/** The earlier PM cycles, only when they are measured as the report says. */
 export function overviewPmComparison(
-  answer: Pick<PmComplianceAnswer, "comparison">,
+  { comparison }: Pick<PmComplianceAnswer, "comparison">,
   { previous }: Pick<ReportOverviewDates, "previous">,
-  earlier: {
-    range: ReportDays;
-    site: Pick<PmComplianceAnswer["site"], "due" | "left_out"> & {
-      counts: { on_time: number };
-    };
-  } | null,
 ): EarlierPms | null {
-  const { comparison } = answer;
   if (!previous || !comparison) return null;
-  const covers = ({ from, to }: ReportDays) =>
-    from === previous.from && to === previous.to;
-  if (covers(comparison.previous)) return comparison;
-  if (!earlier || !covers(earlier.range)) return null;
-  const { from, to } = earlier.range;
-  const { due, left_out, counts } = earlier.site;
-  return {
-    previous: { from, to, due, on_time: counts.on_time, left_out },
-    recorded_from: comparison.recorded_from,
-  };
+  const { from, to, until } = comparison.previous;
+  // An older Hum measures whole days and says nothing of the moment.
+  return until !== undefined && from === previous.from && to === previous.to
+    ? comparison
+    : null;
 }

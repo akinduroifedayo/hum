@@ -1911,6 +1911,8 @@ describe("the overview on the phone", () => {
       live,
       past: { kind: "refused", error: { error: "not_found" } },
     });
+    // The earlier readings wait for the live one, so their refusal comes after it.
+    await page.show();
     const drawn = await page.show();
     assert.equal(named(drawn, "Measure").length, 0);
     assert.equal(
@@ -1919,6 +1921,13 @@ describe("the overview on the phone", () => {
     );
   });
 });
+
+/** The earlier days a summary asks to compare with. */
+const comparedIn = (period: ReportPeriod) => {
+  const { previous } = periodOf(period).dates;
+  assert.ok(previous);
+  return `compare_from=${previous.from}&compare_to=${previous.to}`;
+};
 
 const pmCycle = (
   n: number,
@@ -2062,7 +2071,7 @@ describe("the overview's due PM cycles", () => {
     const dates = `from=${from}&to=${to}`;
     assert.deepEqual([...new Set(site.asked)].sort(), [
       `cycles ${dates}`,
-      `summary ${dates}`,
+      `summary ${dates}&${comparedIn(month)}`,
     ]);
 
     for (const [filters, rows, note] of [
@@ -2088,7 +2097,11 @@ describe("the overview's due PM cycles", () => {
     page.overview.show({ period: weeks12 });
     await page.show();
     const { from, to } = periodOf(weeks12);
-    assert.ok(site.asked.includes(`summary from=${from}&to=${to}`));
+    assert.ok(
+      site.asked.includes(
+        `summary from=${from}&to=${to}&${comparedIn(weeks12)}`,
+      ),
+    );
     assert.ok(site.asked.includes(`cycles from=${from}&to=${to}`));
   });
 
@@ -2287,5 +2300,30 @@ describe("the overview in the signed-in app", () => {
       shell,
       /onHomeChanged=\{\(\) => void phoneHome\?\.layoutChanged\(\)\}/,
     );
+  });
+});
+
+describe("the moment the phone's figures follow (#1731)", () => {
+  const zone = "America/Chicago";
+  const morning = Date.parse("2026-12-30T14:00:00.000Z");
+  const evening = Date.parse("2026-12-30T23:00:00.000Z");
+  it("moves with the live reading, so now and the earlier moment agree", () => {
+    const at = model.overviewClock(
+      new Date(evening).toISOString(),
+      morning,
+      morning,
+      zone,
+    );
+    const period = model.overviewPeriod(model.openingDates, at, zone);
+    assert.equal(period.earlier?.at, "2026-11-30T23:00:00.000Z");
+  });
+
+  it("holds the phone's clock within a site day before a reading", () => {
+    const held = (now: number) =>
+      model.overviewClock(null, morning, now, zone).getTime();
+    assert.equal(held(evening), morning);
+    const midnight = Date.parse("2026-12-31T06:00:00.000Z");
+    assert.equal(held(midnight - 1), morning);
+    assert.equal(held(midnight), midnight);
   });
 });

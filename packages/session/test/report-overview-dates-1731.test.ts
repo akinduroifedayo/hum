@@ -9,6 +9,7 @@ import {
 import {
   overviewPmComparison,
   overviewPmFilters,
+  overviewPmRange,
   overviewPmReportRange,
   overviewPmUnfollowed,
   reportOverviewDates,
@@ -214,42 +215,64 @@ describe("PM compliance beside work order filters", () => {
     );
   });
 
-  it("compares with the period the report names, or none", () => {
-    const comparison = {
-      previous: {
-        from: "2026-10-24",
-        to: "2026-11-22",
-        due: 2,
-        on_time: 1,
-        left_out: 0,
+  it("asks for the exact days the report compares with", () => {
+    assert.deepEqual(
+      overviewPmRange(dates({ kind: "to_date", unit: "month" })),
+      {
+        kind: "dates",
+        from: "2026-12-01",
+        to: "2026-12-22",
+        compare: { from: "2026-11-01", to: "2026-11-22" },
       },
-      recorded_from: "2026-01-01",
-      trend: { current: [], previous: [] },
-    };
-    const answer = { comparison };
-    assert.equal(overviewPmComparison(answer, dates(last30), null), comparison);
+    );
+    assert.deepEqual(overviewPmRange(dates(last30, false)), {
+      kind: "dates",
+      from: "2026-11-23",
+      to: "2026-12-22",
+    });
+  });
+
+  it("compares only with days measured as the report says", () => {
+    const answer = (previous: {
+      from: string;
+      to: string;
+      until?: string;
+    }) => ({
+      comparison: {
+        previous: { due: 2, on_time: 1, left_out: 0, ...previous },
+        recorded_from: "2026-01-01",
+        trend: { current: [], previous: [] },
+      },
+    });
+    const days = { from: "2026-10-24", to: "2026-11-22" };
+    const until = "2026-11-22T18:00:00.000Z";
+    const known = answer({ ...days, until });
+    assert.equal(overviewPmComparison(known, dates(last30)), known.comparison);
+    assert.equal(overviewPmComparison(known, dates(last30, false)), null);
     assert.equal(
-      overviewPmComparison(answer, dates(last30, false), null),
+      overviewPmComparison(known, dates({ kind: "to_date", unit: "month" })),
       null,
     );
-    const month = dates({ kind: "to_date", unit: "month" });
-    assert.equal(overviewPmComparison(answer, month, null), null);
-    const site = { due: 4, left_out: 1, counts: { on_time: 3 } };
+    // An older Hum ignores the days asked for and measures them whole.
+    assert.equal(overviewPmComparison(answer(days), dates(last30)), null);
+  });
+});
+
+describe("a refresh later the same day", () => {
+  const at = (now: string) =>
+    reportOverviewDates(last30, true, {
+      time_zone: "America/Chicago",
+      now: new Date(now),
+    });
+  it("moves now and what it compares with together, and no day's end", () => {
+    const morning = at("2026-12-30T14:00:00.000Z");
+    const evening = at("2026-12-30T23:00:00.000Z");
+    assert.equal(morning.previous?.end, "2026-11-30T14:00:00.000Z");
+    assert.equal(evening.previous?.end, "2026-11-30T23:00:00.000Z");
+    const [before, after] = [morning, evening].map(reportOverviewInstants);
     assert.deepEqual(
-      overviewPmComparison(answer, month, {
-        range: { from: "2026-11-01", to: "2026-11-22" },
-        site,
-      }),
-      {
-        previous: {
-          from: "2026-11-01",
-          to: "2026-11-22",
-          due: 4,
-          on_time: 3,
-          left_out: 1,
-        },
-        recorded_from: "2026-01-01",
-      },
+      after?.filter((instant) => !before?.includes(instant)),
+      ["2026-11-30T23:00:00.000Z"],
     );
   });
 });

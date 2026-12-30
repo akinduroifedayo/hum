@@ -1,11 +1,8 @@
-import {
-  type PmComplianceScope,
-  type ReportOverviewSettings,
-  siteToday,
-} from "@hum/session";
+import type { PmComplianceScope, ReportOverviewSettings } from "@hum/session";
 import {
   overviewPmComparison,
   overviewPmFilters,
+  overviewPmRange,
   reportOverviewDates,
   reportOverviewInstants,
 } from "@hum/session/report-overview-dates";
@@ -76,7 +73,6 @@ export function useReportsOverview({
   );
   const current = usePmRead(siteId, reading, online, loadBacklog, onSignedOut);
   const backlog = current.saved?.value ?? null;
-  const today = backlog ? siteToday(new Date(backlog.as_of), timeZone) : null;
 
   const layout = useOverviewLayout({
     siteId,
@@ -103,24 +99,11 @@ export function useReportsOverview({
     [backlog, timeZone],
   );
 
-  const [kept, setKept] = useState<{
-    siteId: string;
-    today: string;
-    at: string;
-  } | null>(null);
-  useEffect(() => {
-    if (!backlog || today === null) return;
-    setKept((was) =>
-      was?.siteId === siteId && was.today === today
-        ? was
-        : { siteId, today, at: backlog.as_of },
-    );
-  }, [backlog, siteId, today]);
-  const anchor =
-    kept?.siteId === siteId && kept.today === today ? kept.at : null;
   // Read before the saved dates are in, the wrong days would load first.
   const dated = reading && !layout.waiting;
-  const at = anchor ?? backlog?.as_of ?? null;
+  // Now and the moment it compares with come from the reading on screen, so a
+  // refresh moves both. Only that moment is asked for again: days end where they did.
+  const at = backlog?.as_of ?? null;
   const dates = useMemo(
     () =>
       at === null
@@ -135,8 +118,8 @@ export function useReportsOverview({
   const history = useOverviewHistory({
     siteId,
     instants: useMemo(
-      () => (anchor && dates ? reportOverviewInstants(dates) : []),
-      [anchor, dates],
+      () => (dates ? reportOverviewInstants(dates) : []),
+      [dates],
     ),
     active: dated,
     online,
@@ -156,15 +139,14 @@ export function useReportsOverview({
     () => (from && to ? ({ kind: "dates", from, to } as const) : NO_RANGE),
     [from, to],
   );
-  const keyOf = (days: typeof range) =>
-    `${siteId}/${pmComplianceRangeKey(days)}/${asset ?? ""}/${location ?? ""}`;
-  const rangeKey = keyOf(range);
+  const rangeKey = `${siteId}/${pmComplianceRangeKey(range)}/${asset ?? ""}/${location ?? ""}`;
+  const compared = useSame(dates && overviewPmRange(dates));
   const loadPm = useCallback(
-    () => pmApi.summary(siteId, range, pmFilters),
-    [pmApi, siteId, range, pmFilters],
+    () => pmApi.summary(siteId, compared ?? NO_RANGE, pmFilters),
+    [pmApi, siteId, compared, pmFilters],
   );
   const pm = usePmRead(
-    rangeKey,
+    `${rangeKey}/${JSON.stringify(compared)}`,
     dated && range !== NO_RANGE,
     online,
     loadPm,
@@ -182,34 +164,6 @@ export function useReportsOverview({
     onSignedOut,
   );
 
-  // Hum compares with the days just before; dates so far compare further back.
-  const before = dates?.previous ?? null;
-  const own = pm.saved?.value.comparison?.previous;
-  const apart =
-    before !== null &&
-    own !== undefined &&
-    (own.from !== before.from || own.to !== before.to);
-  const earlierFrom = apart ? before.from : null;
-  const earlierTo = apart ? before.to : null;
-  const earlierRange = useMemo(
-    () =>
-      earlierFrom && earlierTo
-        ? ({ kind: "dates", from: earlierFrom, to: earlierTo } as const)
-        : NO_RANGE,
-    [earlierFrom, earlierTo],
-  );
-  const loadEarlier = useCallback(
-    () => pmApi.summary(siteId, earlierRange, pmFilters),
-    [pmApi, siteId, earlierRange, pmFilters],
-  );
-  const earlierPm = usePmRead(
-    keyOf(earlierRange),
-    dated && earlierRange !== NO_RANGE,
-    online,
-    loadEarlier,
-    onSignedOut,
-  );
-
   const pmShown = useHeldRead(siteId, pm, reading && online);
   const cyclesShown = useHeldRead(
     siteId,
@@ -222,14 +176,12 @@ export function useReportsOverview({
   const reloadHistory = history.reload;
   const reloadPm = pm.reload;
   const reloadCycles = cycles.reload;
-  const reloadEarlier = earlierPm.reload;
   const retry = useCallback(() => {
     reloadCurrent();
     reloadHistory();
     reloadPm();
     reloadCycles();
-    reloadEarlier();
-  }, [reloadCurrent, reloadHistory, reloadPm, reloadCycles, reloadEarlier]);
+  }, [reloadCurrent, reloadHistory, reloadPm, reloadCycles]);
 
   // Dates already read ask for nothing but the save, so a refused save is the
   // first sign of lost access. The reads then say so.
@@ -249,13 +201,9 @@ export function useReportsOverview({
   return {
     may:
       may &&
-      ![
-        current.failed,
-        history.failed,
-        pm.failed,
-        cycles.failed,
-        earlierPm.failed,
-      ].some(pmComplianceRefused),
+      ![current.failed, history.failed, pm.failed, cycles.failed].some(
+        pmComplianceRefused,
+      ),
     online,
     view,
     show,
@@ -268,7 +216,7 @@ export function useReportsOverview({
     settings,
     chooseDates,
     preview,
-    settleDates: chosenDates.settle,
+    settlingDates: chosenDates.settling,
     datesUnsaved: chosenDates.unsaved,
     retryDates: chosenDates.retry,
     opened,
@@ -280,11 +228,7 @@ export function useReportsOverview({
       /** Null with comparison off, or until the earlier period is in. */
       comparison:
         dates && pmShown.value && !pmShown.stale
-          ? overviewPmComparison(
-              pmShown.value,
-              dates,
-              earlierPm.saved?.value ?? null,
-            )
+          ? overviewPmComparison(pmShown.value, dates)
           : null,
     },
     cycles: {

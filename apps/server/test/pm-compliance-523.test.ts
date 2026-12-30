@@ -62,6 +62,7 @@ async function madeOn(at: Date) {
       "UPDATE pm_version SET created_at = $1 WHERE created_at > $2",
       "UPDATE pm SET switched_off_at = $1 WHERE switched_off_at > $2",
       "UPDATE pm_cycle_outcome SET created_at = $1 WHERE created_at > $2",
+      "UPDATE work_order_event SET created_at = $1 WHERE created_at > $2",
       "UPDATE pm_cycle_outcome SET switched_off_at = $1 WHERE switched_off_at > $2",
       `UPDATE audit_entry SET created_at = $1,
          after_value = CASE WHEN (after_value->>'switched_off_at')::timestamptz > $2
@@ -877,6 +878,95 @@ it("exports the screen's own cycles and totals for a location and a PM, and only
       status: 404,
       data: { error: "not_found" },
     });
+});
+
+it("#1731: compares with the earlier days only as far in as now, at the site's clock", async () => {
+  await newSite("Example Bottling 13", "America/Chicago");
+  const dallas = (local: string) => new Date(`${local}-06:00`);
+  clock = new Date("2025-10-31T17:00:00.000Z");
+  const pm = await makePm(await makeAsset("Filler F-13"), {
+    interval_days: 30,
+    start_on: "2025-10-31",
+    mode: "fixed",
+  });
+  clock = dallas("2025-11-28T08:00:00");
+  await runPmSweep(h.appPool, clock);
+  await madeOn(clock);
+  const order = await orderOf(pm);
+  clock = dallas("2025-11-30T16:00:00");
+  await started(order);
+  await move(order, "complete", "in_progress", "Technician");
+
+  const asked = {
+    from: "2025-12-01",
+    to: "2025-12-30",
+    compare_from: "2025-11-01",
+    compare_to: "2025-11-30",
+  };
+  const before = async (local: string) => {
+    clock = dallas(local);
+    const { due, on_time, until } = (await summary(asked)).comparison.previous;
+    return { due, on_time, until };
+  };
+  assert.deepEqual(await before("2025-12-30T01:00:00"), {
+    due: 0,
+    on_time: 0,
+    until: "2025-11-30T07:00:00.000Z",
+  });
+  assert.deepEqual(await before("2025-12-30T15:59:59.999"), {
+    due: 0,
+    on_time: 0,
+    until: "2025-11-30T21:59:59.999Z",
+  });
+  assert.deepEqual(await before("2025-12-30T16:00:00"), {
+    due: 1,
+    on_time: 1,
+    until: "2025-11-30T22:00:00.000Z",
+  });
+
+  // Finished offline at 16:00 and heard of two days on: it still happened then.
+  await h.pool.query(
+    "BEGIN; SET LOCAL session_replication_role = replica; " +
+      "UPDATE work_order_event SET made_at = created_at, created_at = '2025-12-02T15:00:00Z' " +
+      `WHERE work_order_id = '${order}' AND to_status = 'complete'; ` +
+      "UPDATE pm_cycle_outcome SET created_at = '2025-12-02T15:00:00Z' " +
+      `WHERE work_order_id = '${order}'; COMMIT`,
+  );
+  assert.equal((await before("2025-12-30T15:00:00")).due, 0);
+  assert.equal((await before("2025-12-30T17:00:00")).due, 1);
+
+  // Whole days once the period has ended, or beside a longer one.
+  clock = dallas("2025-12-31T01:00:00");
+  assert.partialDeepStrictEqual((await summary(asked)).comparison.previous, {
+    due: 1,
+    until: null,
+  });
+  assert.partialDeepStrictEqual(
+    (await summary({ ...asked, to: "2025-12-31" })).comparison.previous,
+    { due: 1, until: null },
+  );
+  // Without days asked for, the PM compliance report compares as it did.
+  clock = dallas("2025-12-30T01:00:00");
+  const { previous } = (await summary({ from: asked.from, to: asked.to }))
+    .comparison;
+  assert.equal(previous.due, 1);
+  assert.equal("until" in previous, false);
+
+  for (const [over, field, problem] of [
+    [{ compare_to: "2025-12-01" }, "compare_to", "not_before_range"],
+    [{ compare_from: "soon" }, "compare_from", "not_a_date"],
+    [{ compare_from: "2025-12-01" }, "compare_from", "after_to"],
+  ] as const) {
+    const res = await call(
+      "Viewer",
+      "GET",
+      `/api/sites/${site}/pm-compliance${query({ ...asked, ...over })}`,
+    );
+    assert.deepEqual(
+      [res.status, res.data.field, res.data.problem],
+      [400, field, problem],
+    );
+  }
 });
 
 it("#1260: compares a range with the same number of site days before it, from the same cycles, and says how far back records go", async () => {

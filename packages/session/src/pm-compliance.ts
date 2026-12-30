@@ -104,8 +104,9 @@ export function pmComplianceTargetProblem(
 export const PM_COMPLIANCE_DAYS = [7, 30, 90] as const;
 
 export interface PmComplianceRangeError {
-  field: "days" | "from" | "to";
+  field: "days" | "from" | "to" | "compare_from" | "compare_to";
   problem:
+    | "not_before_range"
     | "two_ranges"
     | "not_allowed"
     | "missing"
@@ -148,6 +149,23 @@ export function pmComplianceRange(
   return { from: ends[0], to: ends[1] };
 }
 
+/** The earlier days asked for, or undefined with none. They end before `range` starts. */
+export function pmComplianceCompareRange(
+  { from, to }: { from?: string; to?: string },
+  range: { from: number; to: number },
+): { from: number; to: number } | PmComplianceRangeError | undefined {
+  if (from === undefined && to === undefined) return undefined;
+  const asked = pmComplianceRange({ from, to }, range.to);
+  if ("problem" in asked)
+    return {
+      ...asked,
+      field: asked.field === "from" ? "compare_from" : "compare_to",
+    };
+  return asked.to < range.from
+    ? asked
+    : { field: "compare_to", problem: "not_before_range" };
+}
+
 export interface PmCompliancePerson {
   name: string;
   /** Their role when they did it, as Hum recorded it. */
@@ -185,6 +203,8 @@ export interface PmComplianceEnded extends PmComplianceAct {
   /** Switched-off cycles: when the switch-off they were recorded under was made. */
   switched_off_at: string | null;
   imported?: boolean | null;
+  /** When it ended by the device that ended it; `at` is when Hum recorded it. */
+  happened_at?: string | null;
 }
 
 export interface PmComplianceOpen {
@@ -427,7 +447,7 @@ function placingDay(
   return governing !== "meter" && dueDay !== null ? dueDay : endedDay;
 }
 
-function windowClose(
+export function windowClose(
   dueDay: number | null,
   governing: PmTrigger | null,
   order: PmComplianceOrder | null,
