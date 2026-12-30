@@ -50,6 +50,12 @@ import {
   problemsAfter,
   problemsOf,
 } from "./restore-proof/faults.ts";
+import {
+  FIRST_WEEK_FAULTS,
+  type LoopbackProvider,
+  loopbackProvider,
+  seedFirstWeek,
+} from "./restore-proof/first-week.ts";
 import { reportEvidence } from "./restore-proof/import-ask.ts";
 import { mockProvider, seedLoom } from "./restore-proof/loom.ts";
 import {
@@ -144,6 +150,7 @@ const MID_SEND = `(SELECT id FROM mail_delivery
 // `$id` is the record a fault changed; every line the comparison may say is listed.
 const FAULTS: [name: string, sql: string, problems: string[]][] = [
   ...AUTOMATION_FAULTS,
+  ...FIRST_WEEK_FAULTS,
   [
     "a restored delivery still leased",
     `UPDATE webhook_delivery SET claim=gen_random_uuid(), claimed_until=now()
@@ -339,6 +346,9 @@ describe("an invented plant, exported and restored", () => {
   let hooks: Awaited<ReturnType<typeof seedWebhooks>>;
   let automation: Awaited<ReturnType<typeof seedAutomation>>;
   let week: FirstWeek;
+  let firstWeek: Awaited<ReturnType<typeof seedFirstWeek>>;
+  /** The AI of the plant and of the restored install, for the first week alone. */
+  let providers: LoopbackProvider[] = [];
   let checkReplay: (pool: pg.Pool) => Promise<void>;
   let h: Awaited<ReturnType<typeof startSyncHarness>>;
   let target: Awaited<ReturnType<typeof restoreDatabase>>;
@@ -377,7 +387,13 @@ describe("an invented plant, exported and restored", () => {
     const evidence = await reportEvidence(h.appPool);
     assert.equal(evidence.length, 26);
     const restored = mockProvider();
+    const [plantAi, restoredAi] = await Promise.all([
+      loopbackProvider(),
+      loopbackProvider(),
+    ]);
+    providers = [plantAi, restoredAi];
     const quiet = () => {
+      assert.equal(restoredAi.calls(), 0);
       assert.equal(model.requests.length, 1);
       assert.equal(source.sent.length, 1);
       assert.equal(restored.sent.length, 0);
@@ -392,26 +408,19 @@ describe("an invented plant, exported and restored", () => {
       assert.deepEqual(await reportEvidence(pool), evidence);
       assert.equal(source.sent.length, 1);
       assert.equal(model.requests.length, 1);
+      firstWeek.quiet();
+      assert.equal(restoredAi.calls(), 0);
+      await firstWeek.replay(pool, PASSWORD, restoredAi);
+      assert.deepEqual(await reportEvidence(pool), evidence);
     };
     await verifyProposals(h.appPool);
     await verifyOldWork(h.appPool, walk);
     await verifySix(h.appPool);
     // Export finds earned steps while the original sessions still exist.
-    // Read them first so even the stored done field must match exactly.
-    const { firstWeek } = services(h.appPool);
-    const list = await firstWeek.read(h.admin);
-    assert.ok(list);
-    assert.deepEqual(await firstWeek.skip(h.admin, list.install, "data"), {
-      saved: true,
-    });
-    assert.deepEqual(await firstWeek.hide(h.admin, list.install), {
-      saved: true,
-    });
-    const hidden = await firstWeek.read(h.admin);
-    assert.ok(hidden?.hidden);
-    const { done, skipped, next } = firstWeekProgress(hidden.steps);
-    assert.deepEqual([done, skipped, next], [1, 1, "labels"]);
-    week = hidden;
+    // The seed reads them first, so even the stored done field must match exactly.
+    firstWeek = await seedFirstWeek(h, plantAi);
+    week = firstWeek.week;
+    await firstWeek.verify(h.appPool);
     assert.equal(
       await readEvents(h.appPool, SOURCE_READER, async () => {}, { limit: 5 }),
       5,
@@ -439,6 +448,7 @@ describe("an invented plant, exported and restored", () => {
     await verifySix(target.app);
     await loom.verify(target.app);
     await automation.verify(target.app);
+    await firstWeek.verify(target.app);
     assert.deepEqual(await reportEvidence(target.app), evidence);
     quiet();
     assert.deepEqual(
@@ -455,6 +465,7 @@ describe("an invented plant, exported and restored", () => {
     await small;
     await target?.close();
     await h?.close();
+    for (const provider of providers) provider.close();
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -513,7 +524,7 @@ describe("an invented plant, exported and restored", () => {
         }
       }));
 
-  it("replays proposals and imports silently and sends only a freshly requested Summary", () =>
+  it("replays proposals, imports and the first week silently, and sends only a freshly requested Summary and suggestion", () =>
     inCopy(target, async (_, connectionString) => {
       const pool = new pg.Pool({ connectionString });
       try {
@@ -828,7 +839,11 @@ describe("an invented plant, exported and restored", () => {
     for (const [path, bytes] of await readArchive(join(dir, "plant.zip"))) {
       assert.doesNotMatch(path, /event_read/);
       assert.doesNotMatch(path, /webhook_(secret|command|event)/);
-      for (const value of [...hooks.hidden, ...automation.hidden])
+      for (const value of [
+        ...hooks.hidden,
+        ...automation.hidden,
+        ...firstWeek.hidden,
+      ])
         assert.ok(!Buffer.from(bytes).includes(value), path);
       assert.ok(!Buffer.from(bytes).includes(SOURCE_READER), path);
     }
