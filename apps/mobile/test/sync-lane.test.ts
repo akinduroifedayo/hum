@@ -331,6 +331,52 @@ describe("phone sync lane", () => {
     assert.equal(latest.events.synced, 1);
   });
 
+  it("confirms a requested sync after a restore only once the download and the push are in (#1520)", async () => {
+    const store = openStore();
+    store.beginSession("original");
+    const id = add(store, "West");
+    const server = hum();
+    const initial = start(store, server, { syncIdentity: "original" });
+    initial.lane.sync();
+    await settle();
+    initial.lane.retire();
+    store.update("location", id, { name: "East" });
+    server.requests.length = 0;
+    const next = start(store, server, { syncIdentity: "second" });
+    const results: [boolean, string][] = [];
+    const ask = () =>
+      next.lane.sync("sync", (ok, kind) => results.push([ok, kind]));
+    // A site with no page: the download isn't whole, and nothing was refused.
+    mock.method(
+      server,
+      "fetch",
+      async () => Response.json({ sites: [SITE], pages: [] }),
+      { times: 1 },
+    );
+    ask();
+    await settle();
+    assert.deepEqual(results, [[false, "no-answer"]]);
+    assert.ok(store.restorePending());
+    assert.equal(server.pushes().length, 0);
+    // Hum refuses the edit made before the restore: a failure of this run.
+    const send = server.fetch;
+    let refusals = 1;
+    server.fetch = async (url, init) =>
+      url.endsWith("/push") && refusals-- > 0
+        ? Response.json({ error: "phone_update_required" }, { status: 409 })
+        : send(url, init);
+    ask();
+    await settle();
+    assert.equal(store.restorePending(), false);
+    assert.equal(store.pendingCount(), 1);
+    assert.deepEqual(results.at(-1), [false, "failed"]);
+    ask();
+    await settle();
+    assert.deepEqual(results.at(-1), [true, "synced"]);
+    assert.equal(results.length, 3);
+    assert.equal(store.pendingCount(), 0);
+  });
+
   it("uploads queued work on its own once the server answers again, while the link stays up", async () => {
     const store = openStore();
     add(store, "Packaging Hall");
@@ -901,6 +947,79 @@ describe("phone sync lane", () => {
     assert.equal(store.pendingCount(), 0);
   });
 
+  it("reports the requested rerun even when its rejection ID is already recorded", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    server.mode = { status: 409 };
+    const { lane, last } = start(store, server);
+    lane.sync();
+    await settle();
+    const failure = last()?.failureId;
+    assert.ok(failure);
+
+    server.hold = true;
+    lane.sync();
+    const results: boolean[] = [];
+    const finished = (ok: boolean) => results.push(ok);
+    lane.sync("sync", finished);
+    lane.sync("sync", finished);
+    assert.deepEqual(results, [], "a recorded failure settles no new request");
+    server.release();
+    await settle();
+    assert.deepEqual(results, [], "the earlier run settles neither caller");
+    assert.equal(server.pushes().length, 3, "one push for the queued callers");
+    server.release();
+    await settle();
+    assert.deepEqual(results, [false, false]);
+    assert.equal(last()?.failureId, failure);
+    assert.equal(server.maxInFlight, 1);
+  });
+
+  it("marks retired in-flight and queued syncs as skipped", async () => {
+    const store = openStore();
+    const server = hum();
+    server.hold = true;
+    const { lane } = start(store, server);
+    const results: [boolean, string][] = [];
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
+    await settle();
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
+    lane.retire();
+    await settle();
+    assert.deepEqual(results, [
+      [false, "skipped"],
+      [false, "skipped"],
+    ]);
+    server.release();
+    await settle();
+    assert.equal(results.length, 2);
+  });
+
+  it("waits for the requested pull, even if the previous pull succeeded", async () => {
+    const store = openStore();
+    const server = hum();
+    server.hold = true;
+    const { lane } = start(store, server);
+    lane.sync();
+    await settle();
+    const results: boolean[] = [];
+    lane.sync("sync", (ok) => results.push(ok));
+    server.mode = { status: 503 };
+    server.release();
+    await settle();
+    assert.deepEqual(results, []);
+    assert.equal(server.requests.length, 2);
+    server.release();
+    await settle();
+    assert.deepEqual(results, [false]);
+    server.hold = false;
+    server.mode = "up";
+    await wait(RETRY_MS);
+    assert.equal(server.requests.length, 3, "automatic retry still runs");
+    assert.deepEqual(results, [false], "it doesn't repeat the sheet result");
+  });
+
   it("shows an answered 5xx as the sync error, online, and recovers on its own", async () => {
     const store = openStore();
     add(store, "Line 3");
@@ -972,6 +1091,38 @@ describe("phone sync lane", () => {
     assert.equal(again.queued, 1);
   });
 
+  it("reports missing receipts as unanswered and still retries the queued edit", async () => {
+    const store = openStore();
+    add(store, "Line 3");
+    const server = hum();
+    mock.method(server, "fetch", async () => Response.json({ receipts: [] }), {
+      times: 1,
+    });
+    const { lane, last } = start(store, server);
+    const results: [boolean, string][] = [];
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
+    await settle();
+    assert.deepEqual(results, [[false, "no-answer"]]);
+    assert.equal(last()?.connection, "online");
+    assert.ok(last()?.failureId);
+    assert.equal(store.pendingCount(), 1);
+    await wait(RETRY_MS);
+    assert.equal(store.pendingCount(), 0);
+    assert.equal(results.length, 1);
+  });
+
+  it("reports a device error applying the pull as a confirmed failure", async () => {
+    const store = openStore();
+    mock.method(store, "applyPull", () => {
+      throw new Error("device storage full");
+    });
+    const { lane } = start(store, hum());
+    const results: [boolean, string][] = [];
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
+    await settle();
+    assert.deepEqual(results, [[false, "failed"]]);
+  });
+
   it("downloads a refused cursor again once, and shows the error when refused twice", async () => {
     const store = openStore();
     const server = hum();
@@ -979,13 +1130,18 @@ describe("phone sync lane", () => {
     lane.sync();
     await settle();
     server.refuseCursors = 1;
-    lane.sync();
+    const results: [boolean, string][] = [];
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
     await settle();
     assert.equal(last()?.failureId, null);
     server.refuseCursors = 2;
-    lane.sync();
+    lane.sync("sync", (ok, kind) => results.push([ok, kind]));
     await settle();
     assert.equal(typeof last()?.failureId, "number");
+    assert.deepEqual(results, [
+      [true, "synced"],
+      [false, "failed"],
+    ]);
   });
 
   it("retires on a refused session: reports it once, shows no error and never calls again", async () => {

@@ -380,7 +380,8 @@ import {
 } from "./route-run-view.ts";
 import { useSimilarFixes } from "./SimilarFixes";
 import { ReadinessPreview, StatusChip } from "./StatusChip";
-import type { similarReader } from "./similar-fixes.ts";
+import type { fixSync, similarReader } from "./similar-fixes.ts";
+import type { Summaries } from "./similar-summary.ts";
 import { FieldLabel, StepButton, StepInput, StepNote } from "./step-blocks";
 import type {
   CrewTime,
@@ -425,7 +426,8 @@ export interface PhoneWorkOrders {
   seenRejection?: ((order: string, approval: string) => void) | undefined;
   similar?: {
     reader: ReturnType<typeof similarReader>;
-    sync?: (signal: AbortSignal) => Promise<boolean>;
+    summaries?: Summaries;
+    sync?: ReturnType<typeof fixSync>;
     completions: () => Map<string, string>;
   };
   partIssueAccess?: PhonePartIssueAccess;

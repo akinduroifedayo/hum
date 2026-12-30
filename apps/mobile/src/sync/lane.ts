@@ -32,8 +32,14 @@ export interface LaneStatus {
 
 export type Trigger = "sync" | "try-again";
 
+type SyncFinished = (
+  synced: boolean,
+  kind: Outcome["kind"] | "skipped",
+) => void;
+
 export interface SyncLane {
-  sync(trigger?: Trigger): void;
+  /** Reports the run requested here, including a run queued behind another. */
+  sync(trigger?: Trigger, finished?: SyncFinished): void;
   setLink(up: boolean): void;
   setActive(active: boolean): void;
 
@@ -102,6 +108,7 @@ export function syncLane(options: {
   const { signal } = lifetime;
   let running = false;
   let again: Trigger | null = null;
+  let queued: SyncFinished[] = [];
   let answered: Connection = "online";
   let uploading: LaneStatus["uploading"] = null;
   let heard = false;
@@ -290,11 +297,12 @@ export function syncLane(options: {
     }, SAVED_MS);
   };
 
-  const run = async (trigger: Trigger) => {
+  const run = async (trigger: Trigger, finished: SyncFinished[]) => {
     clearTimeout(retryTimer);
     queueSavedSoon();
     if (!linkUp || !active) {
       emit();
+      for (const done of finished) done(false, "skipped");
       return;
     }
     running = true;
@@ -316,7 +324,10 @@ export function syncLane(options: {
       outcome = outcomeOf(err);
     }
     running = false;
-    if (signal.aborted) return;
+    if (signal.aborted) {
+      for (const done of finished) done(false, "skipped");
+      return;
+    }
     queueSavedSoon();
     uploading = null;
     heard = false;
@@ -332,10 +343,18 @@ export function syncLane(options: {
     }
     emit();
     if (outcome.kind === "synced") options.onSynced();
+    // Missing receipts keep the lane's retry policy, but confirm no refusal.
+    const kind =
+      outcome.kind === "failed" && outcome.cause === "unanswered"
+        ? "no-answer"
+        : outcome.kind;
+    for (const done of finished) done(kind === "synced", kind);
     if (again) {
       const next = again;
+      const waiting = queued;
       again = null;
-      run(next);
+      queued = [];
+      run(next, waiting);
     } else if (
       linkUp &&
       active &&
@@ -345,12 +364,16 @@ export function syncLane(options: {
       retryTimer = setTimeout(() => sync(), RETRY_MS);
   };
 
-  const sync = (trigger: Trigger = "sync") => {
-    if (signal.aborted) return;
+  const sync = (trigger: Trigger = "sync", finished?: SyncFinished) => {
+    if (signal.aborted) {
+      finished?.(false, "skipped");
+      return;
+    }
     if (running) {
       again = again === "try-again" ? "try-again" : trigger;
+      if (finished) queued.push(finished);
       emit();
-    } else run(trigger);
+    } else run(trigger, finished ? [finished] : []);
   };
 
   const retire = () => {
@@ -359,6 +382,8 @@ export function syncLane(options: {
     clearTimeout(savedTimer);
     cancelRequest?.();
     store.releaseInterruptedUploads();
+    for (const done of queued) done(false, "skipped");
+    queued = [];
   };
 
   return {
