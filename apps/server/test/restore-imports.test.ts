@@ -1360,6 +1360,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   const older = await checkRestore(path, server, limits);
   assert.ok(older.ok);
   assert.deepEqual([...older.missingTables].sort(), [
+    "checklist_finding_response",
     "import_proposal_decision",
     "import_proposal_set",
   ]);

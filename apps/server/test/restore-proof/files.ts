@@ -515,22 +515,53 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
   }
 
   async function walkChecklists() {
-    const record = (who: Who, order: string, step_id: string, value: object) =>
-      api(who, "POST", on(order, "checklist/results"), {
-        id: randomUUID(),
+    const record = async (
+      who: Who,
+      order: string,
+      step_id: string,
+      value: object,
+    ) => {
+      const id = randomUUID();
+      await api(who, "POST", on(order, "checklist/results"), {
+        id,
         step_id,
         ...value,
       });
+      return id;
+    };
     // Still open: a failed step answered twice, and a reading outside its
     // limits that a phone kept while it had no signal.
-    await record("fitter", belt, beltSteps.guard, { outcome: "fail" });
+    const failed = await record("fitter", belt, beltSteps.guard, {
+      outcome: "fail",
+    });
     await record("lead", belt, beltSteps.guard, { outcome: "pass" });
-    await push("fitter", {
+    const high = await push("fitter", {
       table: "checklist_result",
       fields: {
         work_order_id: belt,
         step_id: beltSteps.tension,
         reading: 52.5,
+      },
+      made_offline: true,
+    });
+    // Both findings answered: a reason, and work linked with no signal.
+    await api(
+      "planner",
+      "POST",
+      on(belt, `checklist/findings/${failed}/responses`),
+      {
+        id: randomUUID(),
+        kind: "no_action",
+        reason: "Guard was off for cleaning.",
+      },
+    );
+    await push("fitter", {
+      table: "checklist_finding_response",
+      fields: {
+        work_order_id: belt,
+        result_id: high,
+        kind: "link",
+        linked_work_order_id: burner,
       },
       made_offline: true,
     });
@@ -957,6 +988,8 @@ async function assertStates(h: SyncHarness, site: string) {
     "checklist_step.from_template_id IS NOT NULL": some,
     "checklist_result.outcome": ["fail", "pass", null],
     "checklist_result.made_offline": some,
+    "checklist_finding_response.kind": ["link", "no_action"],
+    "checklist_finding_response.made_offline": some,
     "checklist_signoff.made_offline": ["false"],
     "comment.CASE WHEN work_order_id IS NOT NULL THEN 'work_order' WHEN request_id IS NOT NULL THEN 'request' WHEN asset_id IS NOT NULL THEN 'asset' ELSE 'purchase_order' END":
       ["asset", "purchase_order", "request", "work_order"],
