@@ -500,20 +500,55 @@ it("hides kept lines once a source changes, and takes the new ones", async () =>
   assert.equal(offline(), `${SAME_CAUSE_2} ${TOOK_40_MIN}`);
 });
 
+interface Stocked {
+  part: string;
+  bin: string;
+}
+/** A part in a bin of its own storeroom, so an export with its movements restores. */
+const stocked = (name: string): Promise<Stocked> =>
+  withActor(h.pool, h.admin, async (tx) => {
+    const { rows } = await tx.client.query<{ organisation_id: string }>(
+      "SELECT organisation_id FROM site WHERE id = $1",
+      [site],
+    );
+    const part = await createRecord(tx, "part", {
+      organisation_id: rows[0]?.organisation_id,
+      code: `P-${++codes}`,
+      name,
+      stock_unit: "each",
+    });
+    const storeroom = await createRecord(tx, "storeroom", {
+      site_id: site,
+      name: `Store ${++codes}`,
+    });
+    const place = await createRecord(tx, "storeroom_bin", {
+      site_id: site,
+      storeroom_id: storeroom.id,
+      name: "A-1",
+    });
+    const bin = await createRecord(tx, "part_bin", {
+      site_id: site,
+      part_id: part.id,
+      storeroom_id: storeroom.id,
+      bin_id: place.id,
+    });
+    return { part: part.id, bin: bin.id };
+  });
+
 /** Stock issued to a work order, or returned from an issue; the close-out names no part. */
-const move = (order: Job, part: string, issue: string | null = null) =>
+const move = (order: Job, from: Stocked, issue: string | null = null) =>
   act(async (tx) => {
     const id = randomUUID();
     await tx.client.query(
       `INSERT INTO part_movement (id, site_id, part_id, part_bin_id, issue_id, work_order_id,
          quantity, unit_cost, amount, receipt_unit_cost, currency, no_cost, made_at)
-       VALUES ($1, $2, $3, $3, $4, $5, 1, 1, 1, $6, 'EUR', false, now())`,
-      [id, site, part, issue, order.id, issue && 1],
+       VALUES ($1, $2, $3, $4, $5, $6, 1, 1, 1, $7, 'EUR', false, now())`,
+      [id, site, from.part, from.bin, issue, order.id, issue && 1],
     );
     await stamp(tx, "part_movement", id);
     return id;
   });
-const seal = randomUUID();
+let seal: Stocked;
 let sealIssued = "";
 
 for (const [what, of, pick, was, change, is] of [
@@ -547,13 +582,7 @@ for (const [what, of, pick, was, change, is] of [
   it(`keeps no lines over its own list until it has synced ${what}`, async () => {
     const { id, done } = await history(of);
     if ("used" in of) {
-      await act((tx) =>
-        tx.client.query(
-          `INSERT INTO part (id, organisation_id, name, stock_unit)
-           SELECT $1, organisation_id, 'Shaft seal', 'each' FROM site WHERE id = $2`,
-          [seal, site],
-        ),
-      );
+      seal = await stocked("Shaft seal");
       for (const job of done.toReversed()) sealIssued = await move(job, seal);
     }
     show = [pick];
@@ -1090,7 +1119,7 @@ it("keeps lines back while time or parts added here wait to reach Hum", async ()
   const { id, done } = await history();
   await stillComplete(done.slice(0, 2));
   const [first, second] = done as [Job, Job];
-  const issued = await move(second, randomUUID());
+  const issued = await move(second, await stocked("Shaft seal"));
   await pull(who);
   const was = `${SAME_CAUSE_3} ${TOOK_40_MIN}`;
   assert.equal((await online(id, who)).text, was);
@@ -1613,8 +1642,6 @@ it("keeps them through a restart, and none from before once an export is restore
   phoneApp.restart(who);
   assert.equal(offline(order, who), LINES, "an ordinary restart keeps them");
 
-  // Stock that `move` issued from no bin, which a restore rightly refuses.
-  await act((tx) => tx.client.query("DELETE FROM part_movement"));
   const restored = await restoreElsewhere(t, join(folder, "export.zip"));
   const original = app;
   t.after(() => {
