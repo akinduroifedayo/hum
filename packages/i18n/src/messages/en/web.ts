@@ -11332,6 +11332,10 @@ export const web = {
     one: "{n} meter",
     other: "{n} meters",
   },
+  "web.import.undo.made.machine_signal": {
+    one: "{n} machine signal",
+    other: "{n} machine signals",
+  },
   "web.import.undo.made.meter_reading": {
     one: "{n} meter reading",
     other: "{n} meter readings",

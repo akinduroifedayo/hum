@@ -209,6 +209,14 @@ $$;
 SELECT hum_attach_record_table('machine_feed');
 SELECT hum_attach_record_table('machine_signal');
 
+-- As every other link to an asset (0169): none may name one an import undo took.
+CREATE TRIGGER hum_undone_link BEFORE INSERT OR UPDATE OF asset_id ON machine_signal
+  FOR EACH ROW EXECUTE FUNCTION hum_undone_link(
+    'asset_id', 'asset', 'machine_signal_asset_missing');
+CREATE TRIGGER hum_undone_link BEFORE INSERT ON machine_mapping
+  FOR EACH ROW EXECUTE FUNCTION hum_undone_link(
+    'asset_id', 'asset', 'machine_signal_asset_missing');
+
 -- The app may not delete, so this does: tests past their 7 days, and all but
 -- the latest 500 of one feed, so a gateway left on the test address can't fill
 -- the disk.

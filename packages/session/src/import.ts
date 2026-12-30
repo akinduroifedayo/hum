@@ -896,6 +896,7 @@ export const importDependentKinds = [
   "serial_spare_repair",
   /** A role, crew, labour rate or work at another site. It counts and names the people. */
   "person_use",
+  "machine_signal",
   "meter_reading",
   "meter_decision",
   "pm_cycle_outcome",
