@@ -1,9 +1,11 @@
 import {
+  AGENT_WRITES_HEADER,
   type AgentProposalConfirm,
   type AgentProposalDecision,
   type AgentProposalDetail,
   type AgentProposalError,
   type AgentProposalQueue,
+  type LaterWrite,
   type ProposalTarget,
   parseAgentProposalDecision,
   parseAgentProposalDetail,
@@ -19,6 +21,18 @@ import {
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import { automaticReads, humFetch } from "../auth/server.ts";
+
+/**
+ * The later kinds of proposal this phone draws and decides. Hum leaves out
+ * any other, so add a kind here only with its rows, words and actions.
+ */
+export const phoneAgentWrites: readonly LaterWrite[] = [
+  "meter_reading",
+  "comment",
+  "comment_edit",
+  "status_move",
+  "request_create",
+];
 
 export type ProposalsAnswer<T> = Answer<T, AgentProposalError>;
 
@@ -55,9 +69,11 @@ export interface AgentProposalsApi {
     id: string,
     body: AgentProposalConfirm,
   ): Promise<ProposalsAnswer<AgentProposalDecision>>;
+  /** `seenDecision`: the `decision_version` on the card the form opened on, where Hum sent one. */
   reject(
     id: string,
     reason: string,
+    seenDecision?: number,
   ): Promise<ProposalsAnswer<AgentProposalDecision>>;
   undo(id: string): Promise<ProposalsAnswer<AgentProposalDecision>>;
   /** Holds the Undo open while the person touches it; Hum keeps it at most a while. */
@@ -93,10 +109,14 @@ export function agentProposalsApi(
   token: string,
   options: ApiOptions = {},
 ): AgentProposalsApi {
-  const call = apiCaller(baseUrl, parseAgentProposalError, options);
+  const reads = {
+    ...options,
+    headers: { [AGENT_WRITES_HEADER]: phoneAgentWrites.join(",") },
+  };
+  const call = apiCaller(baseUrl, parseAgentProposalError, reads);
   // Reads one field, showing nothing of the approval, so Hum takes it for no look at it.
   const callQuietly = apiCaller(baseUrl, parseAgentProposalError, {
-    ...options,
+    ...reads,
     fetch: automaticReads(options.fetch ?? humFetch),
   });
   const proposal = (id: string, action = "") =>
@@ -159,10 +179,10 @@ export function agentProposalsApi(
       ),
     confirm: (id, body) =>
       call(proposal(id, "/confirm"), post(body), parseAgentProposalDecision),
-    reject: (id, reason) =>
+    reject: (id, reason, seen_decision) =>
       call(
         proposal(id, "/reject"),
-        post({ reason }),
+        post({ reason, seen_decision }),
         parseAgentProposalDecision,
       ),
     undo: (id) =>

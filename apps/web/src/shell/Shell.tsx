@@ -342,6 +342,8 @@ import { Rail } from "./Rail.tsx";
 import { EmptyView } from "./States.tsx";
 import { StatusBar } from "./StatusBar.tsx";
 import {
+  proposalFeedback,
+  staleProposalToast,
   Toast,
   type ToastAction,
   type ToastMessage,
@@ -3400,6 +3402,21 @@ export function Shell({
     />
   );
 
+  // A late refusal names a record. Keep it in the visit that sent the choice,
+  // without displacing another viewer's toast.
+  const proposalVisit = useMemo(() => ({ access: visitKey }), [visitKey]);
+  const currentVisit = useRef(proposalVisit);
+  currentVisit.current = proposalVisit;
+  const notifyStaleProposal = useMemo(
+    () =>
+      proposalFeedback((id, text, order) => {
+        if (currentVisit.current !== proposalVisit) return;
+        setToast((current) =>
+          staleProposalToast(current, proposalVisit.access, id, text, order),
+        );
+      }),
+    [proposalVisit],
+  );
   const proposalsApi = mayReadProposals(session)
     ? workOrders?.proposals
     : undefined;
@@ -4006,6 +4023,7 @@ export function Shell({
               {...(proposalsApi
                 ? {
                     proposals: proposalsApi,
+                    notifyStaleProposal,
                     onProposalCountsChanged: notifications.reloadCounts,
                   }
                 : {})}
@@ -4357,6 +4375,7 @@ export function Shell({
                 ? {
                     proposals: {
                       api: workOrders.proposals,
+                      notifyStale: notifyStaleProposal,
                       count: proposalCount,
                       siteId: site.id,
                       workOrders: workOrders.api,

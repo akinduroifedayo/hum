@@ -47,6 +47,63 @@ const { RecordProposals } = await import(
 );
 const { TriagePage } = await import("../src/requests/TriagePage.tsx");
 
+const { staleProposalToast, proposalFeedback, toastFor } = await import(
+  "../src/shell/Toast.tsx"
+);
+
+it("clears only the delayed warning for the saved or undone proposal (#1525)", () => {
+  const other = { id: 1, text: "Same words", access: "here" };
+  const late = staleProposalToast(other, "here", "a", other.text, 2);
+  assert.ok(late);
+  assert.equal(toastFor(late, "another account"), null);
+  assert.equal(staleProposalToast(late, "here", "b", null, 3), late);
+  assert.equal(staleProposalToast(late, "away", "a", null, 3), late);
+  assert.equal(staleProposalToast(other, "here", "a", null, 3), other);
+  assert.equal(staleProposalToast(late, "here", "a", null, 1), late);
+  assert.equal(staleProposalToast(late, "here", "a", "older", 1), late);
+  assert.equal(staleProposalToast(late, "here", "a", null, 3), null);
+});
+
+describe("a decision answered after leaving and reopening a proposal (#1525)", () => {
+  for (const undo of [false, true])
+    it(`drops the old refusal after a newer success${undo ? " and Undo" : ""}`, () => {
+      const notices: unknown[] = [];
+      const start = proposalFeedback((...notice) => notices.push(notice));
+      const release = start("a");
+      start("a")(true);
+      if (undo) start("a")(true);
+      const before = notices.length;
+      assert.equal(before, undo ? 2 : 1);
+      release(false, "old refusal");
+      assert.equal(notices.length, before);
+    });
+
+  it("keeps an unanswered refusal across a failed retry, another proposal or another visit", () => {
+    const notices: string[] = [];
+    const start = proposalFeedback((_id, text) => {
+      if (text) notices.push(text);
+    });
+    const release = start("a");
+    start("b")(true);
+    start("a")(false);
+    proposalFeedback(noop)("a")(true);
+    release(false, "still waiting");
+    assert.deepEqual(notices, ["still waiting"]);
+  });
+
+  it("an earlier success cannot silence a later send", () => {
+    const notices: string[] = [];
+    const start = proposalFeedback((_id, text) => {
+      if (text) notices.push(text);
+    });
+    const earlier = start("a");
+    const later = start("a");
+    earlier(true);
+    later(false, "new refusal");
+    assert.deepEqual(notices, ["new refusal"]);
+  });
+});
+
 const SITE = "6f1c2a52-0d0e-4b65-9a57-1f0d7c3b9a01";
 const ME = "11111111-2222-4333-8444-555555555555";
 const noop = () => {};
@@ -471,6 +528,201 @@ describe("an agent proposal Hum couldn't save", () => {
     assert.deepEqual(said(block.tree()), [null]);
   });
 
+  const commentAt = (
+    decision_version?: number,
+    kind: "comment" | "comment_edit" = "comment",
+  ): AgentProposalView => ({
+    ...proposal,
+    kind,
+    seen: {
+      ...(kind === "comment_edit" ? { comment: 1 } : {}),
+      ...(decision_version ? { decision: decision_version } : {}),
+    },
+    rows: [
+      {
+        field: "comment",
+        base: null,
+        now: null,
+        proposed: { value: "Belt worn", names: [] },
+        changed_since: null,
+        saved: null,
+        outcome: null,
+      },
+    ],
+    comment: {
+      mentions: [],
+      now_mentions: null,
+      tells: [],
+      confirm_until: null,
+      ...(decision_version === undefined ? {} : { decision_version }),
+    },
+  });
+  const STALE =
+    "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.";
+  const formReason = (dialog: Drawn) =>
+    reasonField(mount(dialog.type, dialog.props).tree()).props.value;
+
+  for (const [what, page] of [
+    ["the Agent proposals tab", "inbox"],
+    ["its record", "record"],
+  ] as const)
+    for (const [act, why, error, kind, version] of [
+      [
+        "reject",
+        "a comment was confirmed and undone since",
+        "proposal_changed",
+        "comment",
+        4,
+      ],
+      [
+        "reject",
+        "an edit was confirmed and undone since",
+        "proposal_changed",
+        "comment_edit",
+        4,
+      ],
+      [
+        "confirm",
+        "a comment was confirmed and undone since",
+        "proposal_changed",
+        "comment",
+        4,
+      ],
+      [
+        "confirm",
+        "an edit was confirmed and undone since",
+        "proposal_changed",
+        "comment_edit",
+        4,
+      ],
+      [
+        "reject",
+        "an older Hum takes no version",
+        "bad_request",
+        "comment",
+        undefined,
+      ],
+    ] as const)
+      it(`on ${what}, has the person ${act} again on the card as it is once ${why} (#1525)`, async () => {
+        const { proposalsCopy } = await import(
+          "../src/agent-proposals-copy.ts"
+        );
+        const after = commentAt(version, kind);
+        let now = commentAt(0, kind);
+        const asked: unknown[][] = [];
+        const toasts: string[] = [];
+        const decide = async (...args: unknown[]) => {
+          asked.push(args);
+          if (asked.length > 1) return { ok: true, value: { proposal: now } };
+          now = act === "confirm" ? commentAt(6, kind) : after;
+          return { ok: false, error: { error, proposal: after } };
+        };
+        const api = {
+          queue: async () => ({
+            ok: true,
+            value: { proposals: [{ ...now, fields: ["comment"] }] },
+          }),
+          detail: async () => ({
+            ok: true,
+            value: { proposal: now, activity: [] },
+          }),
+          onRecord: async () => ({ ok: true, value: { proposals: [now] } }),
+          reject: decide,
+          confirm: decide,
+          undo: never,
+          holdUndo: never,
+        };
+        const shared = {
+          api,
+          timeZone: "America/Chicago",
+          online: true,
+          notify: (text: string) => toasts.push(text),
+          onCountsChanged: noop,
+        };
+        const mounted =
+          page === "inbox"
+            ? mount(AgentProposalsInbox as Drawn["type"], {
+                ...shared,
+                siteId: SITE,
+                siteName: "North plant",
+                layout: "wide",
+                segments: null,
+                onOpenRecord: noop,
+              })
+            : mount(RecordProposals as Drawn["type"], {
+                ...shared,
+                target: "work_order",
+                recordId: proposal.record?.id,
+                record: null,
+                code: "WO-1042",
+                options: null,
+                onChanged: noop,
+                onOpenSource: noop,
+              });
+        const drain = async () => {
+          for (let k = 0; k < 3; k += 1) {
+            mounted.tree();
+            await settle();
+          }
+        };
+        await drain();
+        const props = () => one(mounted.tree(), "ProposalBlock").props;
+        const checkCleared = () => {
+          assert.deepEqual(toasts, []);
+          assert.ok(
+            elements(mounted.tree()).every(
+              (e) => nameOf(e) !== "ProposalBlock" || !e.props.problem,
+            ),
+          );
+        };
+        const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
+        if (act === "confirm") {
+          const pick = { choices: {} };
+          const first = now;
+          assert.equal(await props().onConfirm(pick), false);
+          await drain();
+          assert.deepEqual(toasts, []);
+          block.update(props());
+          assert.deepEqual(said(block.tree()), [STALE]);
+          assert.equal(asked.length, 1);
+          // A read can already be newer than the refusal.
+          assert.deepEqual(props().view, now);
+          assert.equal(await props().onConfirm(pick), true);
+          assert.deepEqual(asked, [
+            [proposal.id, { seen: first.seen }],
+            [proposal.id, { seen: now.seen }],
+          ]);
+          checkCleared();
+          return;
+        }
+        const form = () => one(block.tree(), "RejectProposalDialog");
+        button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
+        // The card behind the open form can be newer than what the person read.
+        block.update({ ...props(), view: after });
+        assert.equal(await form().props.onReject("Wrong belt"), false);
+        await drain();
+        block.update(props());
+        assert.equal(formOpen(block.tree()), false);
+        assert.deepEqual(props().view, after);
+        assert.equal(asked.length, 1, "nothing is sent again on its own");
+        // Said once, as the card can look just as it did.
+        assert.deepEqual(toasts, []);
+        if (error === "proposal_changed")
+          assert.deepEqual(said(block.tree()), [STALE]);
+        else assert.ok(props().problem);
+
+        button(block.tree(), proposalsCopy.reject).props.onClick(pressed());
+        assert.equal(formReason(form()), "Wrong belt");
+        assert.equal(await form().props.onReject("Wrong belt"), true);
+        const seen = (view: AgentProposalView) =>
+          view.comment?.decision_version;
+        assert.deepEqual(asked, [
+          [proposal.id, "Wrong belt", 0],
+          [proposal.id, "Wrong belt", seen(after)],
+        ]);
+        checkCleared();
+      });
+
   const readAfter: [string, AgentProposalView | null][] = [
     [
       "and a new read says so",
@@ -532,8 +784,11 @@ describe("an agent proposal answered late", () => {
     created_at: "2026-12-09T09:12:00.000Z",
   };
 
-  /** Two proposals wait; the first is confirmed, and `land` gives the answer. */
-  const confirmFirst = async () => {
+  /** Two proposals wait; the first is decided, and `land` gives the answer. */
+  const confirmFirst = async (
+    act: "confirm" | "reject" = "confirm",
+    first = proposal,
+  ) => {
     const { proposalsCopy } = await import("../src/agent-proposals-copy.ts");
     const toasts: string[] = [];
     const reads: string[] = [];
@@ -560,7 +815,7 @@ describe("an agent proposal answered late", () => {
           return {
             ok: true,
             value: {
-              proposal: id === other.id ? other : proposal,
+              proposal: id === other.id ? other : first,
               activity: [],
             },
           };
@@ -592,7 +847,8 @@ describe("an agent proposal answered late", () => {
     const props = () => one(mounted.tree(), "ProposalBlock").props;
     assert.equal(props().view.id, proposal.id);
     const block = mount(one(mounted.tree(), "ProposalBlock").type, props());
-    button(block.tree(), proposalsCopy.confirm).props.onClick(pressed());
+    if (act === "reject") void props().onReject("Wrong machine", 0);
+    else button(block.tree(), proposalsCopy.confirm).props.onClick(pressed());
     return {
       proposalsCopy,
       toasts,
@@ -657,6 +913,53 @@ describe("an agent proposal answered late", () => {
       assert.deepEqual(toasts, [says]);
     });
   }
+
+  const stale = {
+    ok: false,
+    error: { error: "proposal_changed", proposal },
+  };
+  it("says once which proposal a stale reject was for, and leaves the open one alone (#1525)", async () => {
+    const { toasts, props, openOther, land } = await confirmFirst("reject");
+    await openOther();
+    await land(stale);
+    assert.deepEqual(toasts, [notSaved]);
+    assert.equal(props().view.id, other.id);
+    assert.equal(props().problem, null);
+  });
+
+  it("says a stale reject once when the page is gone before the answer (#1525)", async () => {
+    const { toasts, land } = await confirmFirst("reject");
+    unmountAll();
+    await land(stale);
+    assert.deepEqual(toasts, [notSaved]);
+  });
+
+  for (const act of ["confirm", "reject"] as const)
+    it(`names the original comment once on a late ${act} without refreshing a different card (#1525)`, async () => {
+      const first = { ...proposal, kind: "comment" as const, seen: {} };
+      const { toasts, props, reads, openOther, land } = await confirmFirst(
+        act,
+        first,
+      );
+      await openOther();
+      const before = reads.length;
+      await land({
+        ok: false,
+        error: {
+          error: "proposal_changed",
+          proposal: { ...first, seen: { decision: 4 } },
+        },
+      });
+      assert.deepEqual(toasts, [notSaved]);
+      assert.equal(props().view.id, other.id);
+      assert.equal(reads.length, before);
+    });
+
+  it("still silently refreshes a changed schedule on confirm", async () => {
+    const { toasts, land } = await confirmFirst();
+    await land(stale);
+    assert.deepEqual(toasts, []);
+  });
 
   it("lets the open proposal finish loading after a late refusal", async () => {
     const { reads, props, openOther, holdReads, land } = await confirmFirst();
@@ -735,7 +1038,7 @@ describe("an agent proposal on its record's page", () => {
         reject: async (_id: string, reason: string) => {
           reasons.push(reason);
           return error
-            ? { ok: false, error: { error } }
+            ? { ok: false, error: { error, proposal } }
             : { ok: true, value: { proposal } };
         },
         undo: async () => ({ ok: false, error: { error: "no_connection" } }),
@@ -772,6 +1075,16 @@ describe("an agent proposal on its record's page", () => {
       reasons,
     };
   };
+
+  it("says a stale reject once, by its record, when the page is gone before the answer (#1525)", async () => {
+    const { toasts, dialog } = await onRecord("proposal_changed");
+    const answered = dialog.props.onReject("Wrong machine");
+    unmountAll();
+    assert.equal(await answered, false);
+    assert.deepEqual(toasts, [
+      "WO-1042: Hum didn’t save your choice on Plant Copilot’s proposal. If it’s still waiting, try again.",
+    ]);
+  });
 
   it("keeps a failed Reject open, with why inside it", async () => {
     const { proposalsCopy, toasts, props, block, dialog } =
