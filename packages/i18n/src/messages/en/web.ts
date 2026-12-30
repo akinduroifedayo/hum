@@ -5404,6 +5404,7 @@ export const web = {
   "web.stops.recordedBy": "Recorded by",
   "web.stops.reachedHum": "Reached Hum",
   "web.stops.open": "Open stop",
+  "web.stops.showAll": "Show all {count} stops",
   "web.stops.openStop": "Open stop, {start}",
   "web.stops.close": "Close",
   "web.stops.link": "Link work order",

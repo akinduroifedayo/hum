@@ -389,6 +389,14 @@
 .asset-page .stops-table :is(th, td) {
   padding-inline: var(--record-pad);
 }
+.asset-page .stops-table:has(+ .stops-show-all) {
+  margin-bottom: 0;
+}
+.asset-page .stops-show-all {
+  width: calc(100% + 2 * var(--record-pad));
+  margin: 0 calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+  padding-inline: var(--record-pad);
+}
 
 @media (max-width: 767px) {
   /* Stacked, the column heads are for screen readers, so the row says what

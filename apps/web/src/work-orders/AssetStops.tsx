@@ -64,6 +64,9 @@ type Open =
 const orderName = (order: { code: string | null; title: string }) =>
   `${codeOf(order)} · ${order.title}`;
 
+/** Rows before `Show all`, so a long history leaves the open work in reach. */
+const ROWS_FIRST = 5;
+
 /**
  * A machine's stops, on or off a work order (#1734). A work order this person
  * can't open leaves its cell empty: the page says nothing about it.
@@ -98,8 +101,10 @@ export function AssetStops({
     `${asset.version} ${latest?.id} ${latest?.version}`,
   );
   const [open, setOpen] = useState<Open | null>(null);
+  const [all, setAll] = useState(false);
   const live = asset.state !== "retired" && online;
   const rows = Array.isArray(stops) ? stops : [];
+  const listed = all ? rows : rows.slice(0, ROWS_FIRST);
   const running = rows.find((stop) => stop.restarted_at === null) ?? null;
   const [only] = recordable;
   const mayRecord =
@@ -160,7 +165,7 @@ export function AssetStops({
             </tr>
           </thead>
           <tbody>
-            {rows.map((stop) => (
+            {listed.map((stop) => (
               <tr key={stop.id}>
                 <td>
                   <button
@@ -190,6 +195,15 @@ export function AssetStops({
       ) : (
         <p className="asset-empty">{t("web.stops.none")}</p>
       )}
+      {rows.length > listed.length ? (
+        <button
+          type="button"
+          className="route-show-all stops-show-all"
+          onClick={() => setAll(true)}
+        >
+          {t("web.stops.showAll", { count: rows.length })}
+        </button>
+      ) : null}
       {several ? (
         <div className="asset-downtime-actions">
           <p>{t("web.work-orders.AssetWork.AssetWork.3")}</p>
