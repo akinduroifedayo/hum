@@ -26,7 +26,7 @@ import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type pg from "pg";
 import { createAgentProposalsService } from "../src/agent-proposals.ts";
 import { createAgentsService } from "../src/agents.ts";
-import { type AiConfig, createAiGateway } from "../src/ai.ts";
+import { type AiConfig, createAiGateway, createAiService } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
 import { createAskService } from "../src/ask.ts";
 import { createAssetsService } from "../src/assets.ts";
@@ -168,6 +168,8 @@ export interface Device {
 export interface HarnessAi {
   config: AiConfig;
   fetch: typeof fetch;
+  /** How long an import waits for its proposals (#1486). */
+  limitMs?: number;
 }
 
 export function services(
@@ -222,7 +224,13 @@ export function services(
       ...(now && { now: () => new Date(now()) }),
     }),
     firstWeek: createFirstWeekService({ pool }),
-    imports: createImportsService({ pool }),
+    imports: createImportsService({
+      pool,
+      ...(ai && {
+        gateway: createAiGateway({ pool, ...ai }),
+        limitMs: ai.limitMs,
+      }),
+    }),
     parts: createPartsService({ pool }),
     partMovements: createPartMovementsService(pool),
     serialSpareInspection: createSerialSpareInspectionService(pool),
@@ -241,6 +249,7 @@ export function services(
       readablePurchaseCommentOrders: purchasing?.readableCommentOrders,
     }),
     audit: createAuditService({ pool }),
+    ...(ai && { ai: createAiService({ pool, ...ai }) }),
     people: createPeopleService({ pool, auth }),
     agents: createAgentsService({ pool }),
     agentProposals: createAgentProposalsService({ pool, now }),

@@ -180,6 +180,20 @@ export async function rolesAt(
   return heldAt(await personRoles(db, personId), siteId);
 }
 
+/**
+ * Keeps a person's access and roles as they are until this transaction ends or
+ * rolls back to an earlier savepoint. A change being saved is waited for: each
+ * one takes `lockPerson` first.
+ */
+export async function holdRoles(
+  client: PoolClient,
+  personId: string,
+): Promise<void> {
+  await client.query("SELECT 1 FROM person WHERE id = $1::uuid FOR SHARE", [
+    personId,
+  ]);
+}
+
 export function heldList(held: HeldRoles): Role[] {
   const all = held.company ? [...held.site, held.company] : [...held.site];
   return [...new Set(all)];

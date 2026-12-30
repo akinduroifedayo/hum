@@ -71,7 +71,7 @@ From the team's side: Hum Cloud runs the same open-source server self-hosters ru
 3. As a cloud customer, I want my own web address, so that my team can bookmark it and links in emails open my Hum.
 4. As a cloud Admin, I want invites, password resets and notification emails to work from day one, so that I don't need a mail server.
 5. As a cloud Admin who prefers our own mail server, I want to set it up the same way a self-hoster does.
-6. As a cloud Admin, I want AI on from the start without any key, and to switch it off or use our own key, so that AI works in my first hour and our data rules are respected.
+6. As a cloud Admin, I want AI on from the start without any key (except import matching, which stays off until a site Admin switches it on; `main` Import rule 23), and to switch it off or use our own key, so that AI works in my first hour and our data rules are respected.
 7. As a cloud customer, I want my data backed up and restorable, so that a mistake or outage never loses my records.
 8. As a cloud owner, I want to export everything at any time, including after the trial ends, so that I can leave for self-host or anywhere else.
 9. As a cloud owner who hasn't paid by day 30, I want my Hum to stay readable and exportable, a clear written warning before anything is deleted, and the same workspace back if I pay.

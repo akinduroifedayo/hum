@@ -1,4 +1,5 @@
 import {
+  aiAcceptancePath,
   type PmDraftError,
   parseAiAcceptance,
   parsePmDraftCreated,
@@ -68,7 +69,7 @@ export function createPmDraftsApi(fetchImpl: Fetch = humFetch) {
     /** Each AI feature, on or off, and how often its drafts were kept. */
     acceptance: (siteId: string) =>
       call(
-        `${site(siteId)}/ai-acceptance`,
+        `${site(siteId)}${aiAcceptancePath}`,
         { method: "GET" },
         parseAiAcceptance,
       ),

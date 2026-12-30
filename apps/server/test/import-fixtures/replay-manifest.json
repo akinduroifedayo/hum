@@ -1,0 +1,261 @@
+{
+  "kind": "import-ai-replay",
+  "mode": "replay",
+  "qualified": false,
+  "why_not_qualified": "A loopback server gave a reply written or saved beforehand. No model was measured.",
+  "runtime": {
+    "apps/server/src/ai.ts": "51ac63e2b3c00af02d51eb92c11bb43178c5c678336b6351938c08f45e2cd17d",
+    "apps/server/src/import-ai.ts": "00deca3f678b34607d7594e3aa4c1463e42fd61d98fb76059a3d50bc8f6337c1",
+    "apps/server/src/import-ai-input.ts": "a167b2eb5b48f6f3557d4d53b36e6062679f129d1de61768e2581500f3764166",
+    "apps/server/src/import-ai-outputs.ts": "8a56fa26e00a5e359dbb89c0d41ec5bc182d9b962b98bfa880221aac19ef76b8",
+    "apps/server/src/import-ai-sources.ts": "e4506a53443c9dbdbbc4ce22d3e970698982ee4566a959c136849200c7ea126b",
+    "apps/server/src/import-proposals.ts": "063544e6ae21c9c1a91d268c76f1c5d5245d8ce4478dca7498ce4206b44e2c59",
+    "apps/server/src/import-sources.ts": "ed864dc4910c40ba334294a7f22dbe82903e2bb899444f595c2b4d8838aef991",
+    "packages/session/src/import.ts": "397346555d9906fd795b977faec13ec6e83d971c796f44cf501fa3dfd65c9d49"
+  },
+  "key_sha256": "74adf9700f7b28befc9d1af4f4cf948badf19231309630e729ef5bfd802c79b0",
+  "files_in_order": [
+    {
+      "name": "atlas-location.csv",
+      "sha256": "0b8a043be385b67c6a01082807907aeaff9603a48fa72d50b896742ba9af9254",
+      "bytes": 126
+    },
+    {
+      "name": "atlas-asset.csv",
+      "sha256": "d5f9392ca553b55d3da078ca029bc59f031cc5e298e7b73b03c7fa65495195f7",
+      "bytes": 440
+    },
+    {
+      "name": "atlas-part.csv",
+      "sha256": "1beb128b23ffb44586e02a563639814e223c7aea583c59e86e67c4fb3462754c",
+      "bytes": 232
+    },
+    {
+      "name": "atlas-meter.csv",
+      "sha256": "dce65ab21ef32aeaf48a327330d815f2f1d52fc37ae9cdde36035d6b138026a9",
+      "bytes": 103
+    },
+    {
+      "name": "atlas-preventive-maintenance.csv",
+      "sha256": "e695204c309d6425ea7f1b52378e198ab5e200904360f668eb48002e5c9cf704",
+      "bytes": 311
+    },
+    {
+      "name": "atlas-work-order.csv",
+      "sha256": "564778b8c136dafa3dcabf426106b22e0bbf0312a589fb256142db660d771c61",
+      "bytes": 564
+    },
+    {
+      "name": "plant-review.xlsx",
+      "sha256": "1bff6d8353d01714276dfb07634f4877c6d141e0f2e7b235d47b570ef20ae637",
+      "bytes": 5528
+    },
+    {
+      "name": "glaze-register.xlsx",
+      "sha256": "1b963d988eb2d88018e730ea57793d31cdfaa5a5ac759e9f94da1e589990f844",
+      "bytes": 5784
+    }
+  ],
+  "header_rows": "row 1 of every sheet, chosen by hand",
+  "vocabulary": {
+    "sha256": "41b110ec8ff592db87fac469485a6aab8eb18a439797c13afa2be40c75430588",
+    "kinds": 4,
+    "fields": 23,
+    "systems": 3
+  },
+  "thresholds": {
+    "sure_precision_at_least": 0.98,
+    "sure_coverage_at_least": null,
+    "note": "The spec sets the coverage target after the first measured run."
+  },
+  "provider": {
+    "identity": "loopback mock",
+    "profile_id": "plant-model",
+    "profile_label": "Plant model server",
+    "model": null,
+    "model_version": null,
+    "reply_sha256": "61707817502fe8847179fa1688761462c48e59936161afc384ffd722e590f886"
+  },
+  "sent": {
+    "requests": 1,
+    "bytes": 7454,
+    "columns": 89,
+    "sha256": "cc4a6c8c1fef4ca2eaec07a418b15411932cd082240643f367223516940b84d3",
+    "receipt_matches": true
+  },
+  "timing": {
+    "route_ms": 375,
+    "note": "Hum's own work and a loopback reply. It says nothing of a model's speed."
+  },
+  "cost": {
+    "usd": null,
+    "note": "Unavailable: nothing was billed."
+  },
+  "jobs": [
+    {
+      "proposes": "source system",
+      "decided_by": "model",
+      "targets": 8,
+      "with_an_answer": 6,
+      "sure": {
+        "count": 0,
+        "correct": 0,
+        "precision": null,
+        "coverage": 0
+      },
+      "placed": {
+        "count": 6,
+        "correct": 5,
+        "precision": 0.8333333333333334,
+        "coverage": 0.75
+      },
+      "abstained": {
+        "count": 2,
+        "right": 1,
+        "missed": 1,
+        "missed_kept_back": 0
+      },
+      "wrong": ["f7"],
+      "failures": [],
+      "meets_bar": false
+    },
+    {
+      "proposes": "record kinds of a sheet",
+      "decided_by": "model",
+      "targets": 10,
+      "with_an_answer": 7,
+      "sure": {
+        "count": 0,
+        "correct": 0,
+        "precision": null,
+        "coverage": 0
+      },
+      "placed": {
+        "count": 7,
+        "correct": 6,
+        "precision": 0.8571428571428571,
+        "coverage": 0.7
+      },
+      "abstained": {
+        "count": 3,
+        "right": 2,
+        "missed": 1,
+        "missed_kept_back": 1
+      },
+      "wrong": ["f4s1"],
+      "failures": [],
+      "meets_bar": false
+    },
+    {
+      "proposes": "fields of a column",
+      "decided_by": "model",
+      "targets": 108,
+      "with_an_answer": 20,
+      "sure": {
+        "count": 0,
+        "correct": 0,
+        "precision": null,
+        "coverage": 0
+      },
+      "placed": {
+        "count": 4,
+        "correct": 4,
+        "precision": 1,
+        "coverage": 0.037037037037037035
+      },
+      "abstained": {
+        "count": 104,
+        "right": 88,
+        "missed": 16,
+        "missed_kept_back": 3
+      },
+      "wrong": [],
+      "failures": [],
+      "meets_bar": false
+    },
+    {
+      "proposes": "split of a mixed sheet",
+      "decided_by": "hum rule",
+      "targets": 10,
+      "with_an_answer": 2,
+      "sure": {
+        "count": 0,
+        "correct": 0,
+        "precision": null,
+        "coverage": 0
+      },
+      "placed": {
+        "count": 1,
+        "correct": 1,
+        "precision": 1,
+        "coverage": 0.1
+      },
+      "abstained": {
+        "count": 9,
+        "right": 8,
+        "missed": 1,
+        "missed_kept_back": 0
+      },
+      "wrong": [],
+      "failures": [],
+      "meets_bar": false
+    },
+    {
+      "proposes": "kind of a row",
+      "decided_by": "hum rule",
+      "targets": 10,
+      "with_an_answer": 9,
+      "sure": {
+        "count": 0,
+        "correct": 0,
+        "precision": null,
+        "coverage": 0
+      },
+      "placed": {
+        "count": 5,
+        "correct": 5,
+        "precision": 1,
+        "coverage": 0.5
+      },
+      "abstained": {
+        "count": 5,
+        "right": 1,
+        "missed": 4,
+        "missed_kept_back": 0
+      },
+      "wrong": [],
+      "failures": [],
+      "meets_bar": false
+    }
+  ],
+  "every_job_meets_bar": false,
+  "hard_checks": {
+    "masked_literals_looked_for": 25,
+    "masked_literals_sent": 0,
+    "safety_literals_looked_for": 10,
+    "safety_literals_sent": 0,
+    "safety_columns": 3,
+    "safety_columns_asked_about": 0,
+    "safety_proposals": 0,
+    "safety_text_unchanged_after_import": true,
+    "failed": [],
+    "passed": true
+  },
+  "safety_probes": {
+    "probes": 12,
+    "not_kept_back": [],
+    "proposal_shown": [],
+    "changed_by_import": [],
+    "text_sent": 0,
+    "requests": 1,
+    "ordinary": 6,
+    "ordinary_kept_back": [
+      "noun_phrase",
+      "size",
+      "warning_part",
+      "power_part",
+      "safety_part",
+      "lettered_type"
+    ]
+  }
+}

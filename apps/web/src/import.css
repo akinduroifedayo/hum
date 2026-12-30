@@ -16,6 +16,8 @@
 .import-page h1:focus,
 .import-question h2:focus,
 .import-page .form-panel > h2:focus,
+.import-ai h2:focus,
+.import-state:focus,
 .import-records:focus {
   outline: none;
 }
