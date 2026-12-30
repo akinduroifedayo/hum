@@ -576,7 +576,7 @@ describe("after a restore (#1487)", () => {
           webhooks: 0,
           automations: 0,
         },
-        sites,
+        sites: { ...sites, webhooks: [] },
       },
     );
     return found;
@@ -612,6 +612,7 @@ describe("after a restore (#1487)", () => {
         sites: {
           mail: [from.site],
           ai: await byCode(r.pool, [from.site, from.shed]),
+          webhooks: [],
         },
       });
       const off = await r.off();
@@ -1047,7 +1048,7 @@ describe("after a restore (#1487)", () => {
       const { alder, birch } = at;
       const expect = async (mail: string[], ai: string[]) => {
         const list = await r.list();
-        assert.deepEqual(list?.sites, { mail, ai });
+        assert.deepEqual(list?.sites, { mail, ai, webhooks: [] });
         assert.equal(list.remaining.mail, mail.length);
         assert.equal(list.remaining.ai, ai.length);
       };
