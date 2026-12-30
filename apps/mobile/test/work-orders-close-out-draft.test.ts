@@ -436,3 +436,232 @@ describe("close-out from a note on the phone (#165)", () => {
     }
   });
 });
+
+/** Hum's draft and the close-out beside it, on the page of a completed job. */
+describe("deciding Hum's draft on the work order page (#1725)", () => {
+  const OTHER = "5a1e0000-0000-4000-8000-000000001049";
+  const note = (text: string, version: number, id = ORDER) =>
+    row("work_order_closeout", { id, site_id: SITE, note: text }, version);
+  const completed = (id = ORDER, code = "WO-1048"): SyncedRow => ({
+    ...order,
+    row: { ...order.row, id, code, status: "complete", version: 2 },
+  });
+  const redrafted = (title: string, version: number): SyncedRow => {
+    const { row: ready, table } = draft("ready", version);
+    return {
+      table,
+      row: { ...ready, proposal: { ...PROPOSAL, follow_up: { title } } },
+    };
+  };
+  const CLOSE_OUT = /^The close-out changed since you opened it/;
+  const DRAFT = /^Hum’s voice proposal changed/;
+  const DANA_R = { id: DANA, name: "Dana Reyes" };
+  const MARCO_V = { id: MARCO, name: "Marco Velez" };
+
+  async function open(by: "Dana" | "an Admin" = "Dana", drafted = true) {
+    const store = phone(
+      [SITE],
+      [
+        completed(),
+        note("Hose leaks at the clamp.", 1),
+        ...(drafted ? [draft("ready")] : []),
+      ],
+    );
+    const job = await jobOn({ store }, ORDER, {
+      site: { id: SITE, code: "DAL2", name: "Dallas Plant 02" },
+      person: by === "Dana" ? DANA_R : { id: OTHER, name: "Ana Admin" },
+      people: [DANA_R, MARCO_V],
+      roles: [by === "Dana" ? "Technician" : "Admin"],
+      speaker: DANA,
+    });
+    let pulls = 1;
+    /** Hum's rows land and the page draws them by itself. */
+    const synced = async (...rows: SyncedRow[]) => {
+      pulls += 1;
+      store.applyPull({
+        sites: [SITE],
+        pages: [{ site_id: SITE, cursor: `c${pulls}`, more: false, rows }],
+        close_out_drafting: [SITE],
+      });
+      await job.refresh();
+    };
+    const sent = () =>
+      store
+        .outbox()
+        .filter((e) => e.change.table === "work_order_closeout")
+        .map(({ change }) => change);
+    /** The press wrote nothing, and the page said why in one line. */
+    const refused = async (press: string, why: RegExp) => {
+      await job.press(press);
+      assert.deepEqual(sent(), []);
+      const told = job.told();
+      assert.equal(told.length, 1, told.join(" | "));
+      assert.match(told[0] ?? "", why);
+    };
+    const seen = () =>
+      (sent()[0]?.fields.seen as { note?: string } | undefined)?.note;
+    return { store, job, synced, sent, refused, seen };
+  }
+
+  it("counts no redraw as reading: each sync since asks again, then the note read is the one confirmed", async () => {
+    const { job, synced, sent, refused, seen } = await open();
+    await synced(note("Marco: hose was cut.", 2));
+    await refused("Confirm all", CLOSE_OUT);
+    await synced(note("Marco: hose and clamp replaced.", 3));
+    await synced(note("Marco: hose and clamp replaced twice.", 4));
+    await refused("Confirm all", CLOSE_OUT);
+    await job.press("Confirm all");
+    assert.equal(sent()[0]?.fields.kind, "confirm_draft");
+    assert.equal(seen(), "Marco: hose and clamp replaced twice.");
+  });
+
+  it("asks again when the draft itself was replaced on screen, to confirm it or dismiss it", async () => {
+    for (const [press, kind] of [
+      ["Confirm all", "confirm_draft"],
+      ["Dismiss and type instead", "dismiss_draft"],
+    ] as const) {
+      const { job, synced, sent, refused } = await open();
+      await synced(redrafted("Check the spare manifold", 3));
+      await refused(press, DRAFT);
+      await job.press(press);
+      assert.equal(sent()[0]?.fields.kind, kind);
+    }
+  });
+
+  it("asks again for a draft made from a newer note, though it was drawn as drafting between", async () => {
+    const { job, synced, sent, refused } = await open();
+    await synced(draft("drafting", 3));
+    const next = redrafted("Check the spare manifold", 4);
+    await synced({
+      ...next,
+      row: { ...next.row, source_digest: "cd".repeat(32) },
+    });
+    await refused("Confirm all", DRAFT);
+    await job.press("Confirm all");
+    assert.equal(sent().length, 1);
+  });
+
+  it("doesn't take dismissing Hum's draft as reading the note that came with it", async () => {
+    const { store, job, synced } = await open();
+    await synced(note("Marco: hose was cut.", 2));
+    await job.press("Dismiss and type instead");
+    store.applyReceipts(
+      store.outbox().map(({ change }) => ({
+        change_id: change.change_id,
+        outcome: "applied" as const,
+        record_version: 3,
+        field_versions: {},
+        conflicts: [],
+      })),
+    );
+    await synced(note("Marco: hose was cut.", 3), {
+      ...draft("ready"),
+      row: { ...draft("ready").row, state: "dismissed", version: 3 },
+    });
+    await synced(redrafted("Check the spare manifold", 5));
+    const before = store.outbox().length;
+    await job.press("Confirm all");
+    assert.equal(store.outbox().length, before);
+    assert.match(job.told()[0] ?? "", CLOSE_OUT);
+  });
+
+  it("names the close-out, then the draft, when both changed", async () => {
+    const { job, synced, sent, refused } = await open();
+    await synced(
+      note("Marco: hose was cut.", 2),
+      redrafted("Check the spare manifold", 3),
+    );
+    await refused("Confirm all", CLOSE_OUT);
+    await refused("Confirm all", DRAFT);
+    await job.press("Confirm all");
+    assert.equal(sent().length, 1);
+  });
+
+  for (const drafted of [true, false])
+    it(`opens and sends a stand-in's confirm only for what was read, ${drafted ? "with" : "without"} a draft`, async () => {
+      const { job, synced, sent, refused, seen } = await open(
+        "an Admin",
+        drafted,
+      );
+      const start = async () => {
+        if (drafted) await leaveOutFollowUp(job);
+        await job.press("Confirm for Dana");
+      };
+      if (drafted) await leaveOutFollowUp(job);
+      await synced(note("Marco: hose was cut.", 2));
+      await refused("Confirm for Dana", CLOSE_OUT);
+      await job.press("Confirm for Dana");
+      // Another one lands behind the reason.
+      await job.press("Has left");
+      await synced(note("Marco: clamp replaced.", 3));
+      const submit = drafted ? "Confirm all for Dana" : "Confirm for Dana";
+      await job.press(submit);
+      await job.press(submit);
+      assert.deepEqual(sent(), [], "the same reason is not a second reading");
+      await job.press("Cancel");
+      job.answer("Discard");
+      await start();
+      await job.press("Has left");
+      await job.press(submit);
+      assert.equal(
+        sent()[0]?.fields.kind,
+        drafted ? "confirm_draft_for" : "confirm_for",
+      );
+      assert.equal(seen(), "Marco: clamp replaced.");
+    });
+
+  it("takes Review close-out and what is saved there as reading it", async () => {
+    const { job, synced, sent, seen } = await open();
+    await synced(note("Marco: hose was cut.", 2));
+    await job.press("Review close-out");
+    await job.press("Cancel");
+    await job.press("Confirm all");
+    assert.equal(seen(), "Marco: hose was cut.");
+    assert.equal(sent().length, 1);
+    assert.deepEqual(job.told(), []);
+
+    // One that lands while the sheet is up is not read by leaving it.
+    const late = await open();
+    await late.job.press("Review close-out");
+    await late.synced(note("Marco: hose was cut.", 2));
+    await late.job.press("Cancel");
+    await late.refused("Confirm all", CLOSE_OUT);
+  });
+
+  it("goes in one press with no signal, through redraws and pulls that change nothing", async () => {
+    const { job, synced, sent, seen } = await open();
+    await job.refresh();
+    await synced(note("Hose leaks at the clamp.", 2));
+    await job.press("Confirm all");
+    assert.deepEqual(job.told(), []);
+    assert.equal(sent().length, 1);
+    assert.equal(seen(), "Hose leaks at the clamp.");
+  });
+
+  it("starts over for another job on the same page", async () => {
+    const { store, job, synced, sent } = await open();
+    await synced(
+      completed(OTHER, "WO-1049"),
+      note("Belt frayed.", 1, OTHER),
+      { ...draft("ready"), row: { ...draft("ready").row, id: OTHER } },
+      note("Marco: hose was cut.", 2),
+    );
+    await job.show(OTHER);
+    await job.press("Confirm all");
+    assert.deepEqual(job.told(), []);
+    assert.deepEqual(
+      sent().map((c) => [
+        c.record_id,
+        (c.fields.seen as { note?: string }).note,
+      ]),
+      [[OTHER, "Belt frayed."]],
+    );
+    assert.equal(closeOutDraftShown(store, ORDER)?.state, "ready");
+  });
+});
+
+/** A stand-in who can't plan work leaves Hum's follow-up out first. */
+async function leaveOutFollowUp(job: Awaited<ReturnType<typeof jobOn>>) {
+  if (job.says().some((said) => said.startsWith("[Leave out follow-up")))
+    await job.press("Leave out follow-up");
+}

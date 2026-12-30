@@ -26,6 +26,8 @@ export async function jobOn(
     person: { id: string; name: string };
     people: { id: string; name: string }[];
     roles: Role[];
+    /** Whose voice note Hum drafted from; this person's unless told. */
+    speaker?: string;
   },
   platform: NativePlatform = "ios",
 ) {
@@ -49,11 +51,13 @@ export async function jobOn(
     unchanged: (...a: Write<"closeOutUnchanged">) =>
       store.closeOutUnchanged(phone.store, ...a),
     recordingOf: () => ({
-      speaker: who.person.id,
+      speaker: who.speaker ?? who.person.id,
       durationMs: 42_000,
       verifiedAt: null,
     }),
     draft: (order: string) => store.closeOutDraftShown(phone.store, order),
+    dismissDraft: (...a: Write<"dismissCloseOutDraft">) =>
+      store.dismissCloseOutDraft(phone.store, ...a),
     confirmDraft: (
       order: Write<"confirmCloseOutDraft">[0],
       expected: Write<"confirmCloseOutDraft">[3],
@@ -108,11 +112,14 @@ export async function jobOn(
     confirmFor: (...a: Write<"confirmCloseOutFor">) =>
       store.confirmCloseOutFor(phone.store, ...a),
   };
+  const told: string[] = [];
+  let onScreen = id;
   const drawn = page(undefined);
   const { CloseOutBlock: _, closeOutViewFor: __, ...names } = drawn.names;
   const props = () => ({
     ...drawn.props(() => {}),
-    order: work().orders.find((order) => order.id === id),
+    order: work().orders.find((order) => order.id === onScreen),
+    onMessage: (text: string) => told.push(text),
     data: {
       ...jobs,
       orders: work().orders,
@@ -161,6 +168,13 @@ export async function jobOn(
     press: (words: string) => screen.tap(find(words)),
     /** The page draws what the phone holds now. */
     refresh: () => screen.with(props()),
+    /** The same page draws another job. */
+    show: (order: string) => {
+      onScreen = order;
+      return screen.with(props());
+    },
+    /** What the page said since the last time this was asked. */
+    told: () => told.splice(0),
     /** Answers the dialog that is open, as it was when it opened. */
     answer,
     asked: () => asked.length,

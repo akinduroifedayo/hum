@@ -283,6 +283,13 @@ export const sheetProps = (
     workedMs: 3_600_000,
   }),
   shown: answers.shown ?? null,
+  read: {
+    closeOut: answers.shown ?? null,
+    draft: null,
+    stands: () => true,
+    again: () => {},
+    decided: () => {},
+  },
   sheet: {
     ...session.timeSheet([], [], "2026-12-12T15:00:00Z"),
     worked_ms: 3_600_000,

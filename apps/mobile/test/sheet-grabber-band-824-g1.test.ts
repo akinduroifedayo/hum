@@ -208,6 +208,13 @@ const closeOut = (platform: Platform, fontScale: number) =>
         workedMs: 0,
       }),
       shown: null,
+      read: {
+        closeOut: null,
+        draft: null,
+        stands: () => true,
+        again: () => {},
+        decided: () => {},
+      },
       sheet: session.timeSheet([], [], "2026-12-12T15:00:00Z"),
       personId: MARCO,
       source: "typed",

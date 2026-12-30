@@ -41,7 +41,7 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -120,6 +120,7 @@ import {
   toggleNoParts,
   type WaitingFor,
 } from "./close-out-model.ts";
+import type { CloseOutRead } from "./close-out-read.ts";
 import { checklistCopy, closeOutCopy as words } from "./copy.ts";
 import { codeOf } from "./model.ts";
 import { CompleteBar } from "./SlideToComplete";
@@ -247,6 +248,7 @@ export function CloseOutSheet({
   rule,
   view,
   shown,
+  read,
   sheet,
   personId,
   source,
@@ -272,6 +274,7 @@ export function CloseOutSheet({
   rule: CloseOutRule;
   view: CloseOutView;
   shown: CloseOut | null;
+  read: CloseOutRead;
   sheet: TimeSheet;
   personId: string;
   source: DraftSource;
@@ -306,9 +309,11 @@ export function CloseOutSheet({
   };
   const [tried, setTried] = useState(false);
   const [draftChanged, setDraftChanged] = useState(false);
-  // What a confirm here speaks for: the close-out as this opened, then each one
-  // saved here or read again. One a sync puts on screen since isn't (#1725).
-  const [reviewed, setReviewed] = useState(shown);
+  // Opening this is reading it.
+  useEffect(() => {
+    read.again("closeOut");
+    read.again("draft");
+  }, []);
   const [stale, setStale] = useState(false);
   const [hubGaps, setHubGaps] = useState<CloseOutGap[]>([]);
   const [saveError, setSaveError] = useState<{
@@ -389,7 +394,7 @@ export function CloseOutSheet({
   const keepTyped = () => {
     const keep = draftChanges(draft, shown, true);
     if (Object.keys(keep).length === 0) return true;
-    const same = closeOut.unchanged(order.id, reviewed);
+    const same = read.stands("closeOut");
     const saved = closeOut.save(order, keep, known);
     if (!saved.ok) {
       setSaveError({
@@ -398,7 +403,7 @@ export function CloseOutSheet({
       });
       return false;
     }
-    if (same) setReviewed(closeOut.shown(order.id));
+    if (same) read.again("closeOut");
     return true;
   };
   const cancel = () => {
@@ -471,14 +476,14 @@ export function CloseOutSheet({
 
   /** What was confirmed isn't what Hum holds now: read it again (#1725). */
   const readAgain = () => {
-    setReviewed(closeOut.shown(order.id));
+    read.again("closeOut");
     setStale(true);
     toTop(words.confirmChanged);
   };
   /** Completes, or shows what stops it; answers whether it completed. */
   const attempt = (): boolean => {
     if (voiceBusy.current) return false;
-    if (!closeOut.unchanged(order.id, reviewed)) {
+    if (!read.stands("closeOut")) {
       readAgain();
       return false;
     }
@@ -508,7 +513,7 @@ export function CloseOutSheet({
     }
     const result = closeOut.complete(
       order,
-      reviewed,
+      read.closeOut,
       draftChanges(draft, shown),
       new Date().toISOString(),
       known,
@@ -518,7 +523,7 @@ export function CloseOutSheet({
       return true;
     }
     // It may have saved what was typed before it stopped.
-    setReviewed(closeOut.shown(order.id));
+    read.again("closeOut");
     if ("closeout" in result) {
       const gate = result.closeout.checklist;
       if (gate?.attached && gate.required_left > 0) {
@@ -637,16 +642,20 @@ export function CloseOutSheet({
                   }
                   disabled={voiceBusy.current}
                   onPress={() => {
+                    if (!read.stands("closeOut")) {
+                      readAgain();
+                      return;
+                    }
                     const result = closeOut.confirmTyped(
                       order,
-                      reviewed,
+                      read.closeOut,
                       draftChanges(draft, shown, true),
                       new Date().toISOString(),
                       known,
                     );
                     if (result.ok) onClose();
                     else if ("closeout" in result) {
-                      setReviewed(closeOut.shown(order.id));
+                      read.again("closeOut");
                       setTried(true);
                       const found = gapsFromMissing(result.closeout.missing);
                       setHubGaps(found);
@@ -833,7 +842,7 @@ export function CloseOutSheet({
                   order={order}
                   draft={aiDraft}
                   values={values}
-                  reviewed={reviewed}
+                  read={read}
                   onChanged={readAgain}
                   source={source}
                   siteName={siteName}
@@ -848,12 +857,14 @@ export function CloseOutSheet({
                   waitingFor={draftWaitingFor}
                   mayKeepFollowUp={mayKeepFollowUp}
                   beforeDecision={keepTyped}
-                  onDraftChanged={() => setDraftChanged(true)}
+                  onDraftChanged={() => {
+                    read.again("draft");
+                    setDraftChanged(true);
+                  }}
                   onDecided={() => {
                     setDraftChanged(false);
                     const shown = closeOut.shown(order.id);
                     setBase(shown);
-                    setReviewed(shown);
                     setDraft(draftOf(shown));
                     setHubGaps([]);
                   }}
@@ -2224,7 +2235,7 @@ export function CloseOutAiProposal({
   order,
   draft,
   values,
-  reviewed,
+  read,
   onChanged,
   source,
   siteName,
@@ -2242,8 +2253,7 @@ export function CloseOutAiProposal({
   order: WorkOrderNode;
   draft: AiDraft;
   values: CloseOutValues | null;
-  /** The close-out they read, before anything typed in the sheet. */
-  reviewed: CloseOut | null;
+  read: CloseOutRead;
   /** The close-out isn't the one they read, so nothing was decided. */
   onChanged: () => void;
   source: DraftSource;
@@ -2290,11 +2300,15 @@ export function CloseOutAiProposal({
   };
   /**
    * Saves what was typed around the proposal: the close-out now reviewed, or
-   * nothing when that isn't what was on screen or didn't save.
+   * nothing when that or the draft isn't what was read, or didn't save.
    */
   const settled = (): { reviewed: CloseOut | null } | null => {
-    if (!closeOut.unchanged(order.id, reviewed)) {
+    if (!read.stands("closeOut")) {
       onChanged();
+      return null;
+    }
+    if (!read.stands("draft")) {
+      onDraftChanged();
       return null;
     }
     if (beforeDecision?.() === false) return null;
@@ -2302,6 +2316,10 @@ export function CloseOutAiProposal({
   };
   const decide = (confirm: boolean) => {
     if (proposal.kind !== "ready") return;
+    if (!confirm && !read.stands("draft")) {
+      onDraftChanged();
+      return;
+    }
     const now = confirm ? settled() : null;
     if (confirm ? !now : beforeDecision?.() === false) return;
     const result = now
@@ -2312,8 +2330,12 @@ export function CloseOutAiProposal({
           offeredEdits(proposal.offer, edits),
         )
       : closeOut.dismissDraft(order.id, draft);
-    if (result.ok) onDecided?.();
-    else if (result.problem === "draft_changed") onDraftChanged();
+    if (result.ok) {
+      // Dismissing says nothing of the close-out beside it.
+      if (confirm) read.again("closeOut");
+      read.decided();
+      onDecided?.();
+    } else if (result.problem === "draft_changed") onDraftChanged();
     else
       setError(
         "field" in result &&
