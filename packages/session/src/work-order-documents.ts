@@ -220,6 +220,25 @@ export function pmInstructionRows(
 }
 
 /**
+ * The same documents as summaries. Someone who manages documents gets each
+ * one's newest file; a field role gets only those with a row above, each with
+ * the file that row opens, so no name or ID of a waiting version reaches it.
+ */
+export function pmDocumentSummaries(
+  documents: readonly DocumentSummary[],
+  rows: readonly InstructionRow[],
+  viewer: DocumentsViewer,
+): DocumentSummary[] {
+  if (managesDocuments(viewer)) return [...documents];
+  return documents.flatMap((document) => {
+    const row = rows.find((r) => r.id === document.id);
+    if (!row) return [];
+    const { approval: _, ...newest } = row.open;
+    return [{ ...document, newest }];
+  });
+}
+
+/**
  * The work order's instructions first, archived ones included because the
  * work order used them, then its technical documents in source order, once
  * each and archived ones left out (DESIGN.md "Work order and source order",
