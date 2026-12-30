@@ -441,6 +441,7 @@ export function AutomationScreen({
       {rule && review && online ? (
         <WeekDialog
           title={t("mobile.automation.confirm", { name: rule.name })}
+          titleScrolls
           primary={{
             label: t("mobile.automation.resume"),
             busyLabel: t("mobile.automation.resume"),
@@ -469,5 +470,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing.sm,
   },
-  stacked: { flexDirection: "column" },
+  // A column that wraps is as wide as its longest line, or starts a second one.
+  stacked: { flexDirection: "column", flexWrap: "nowrap" },
 });

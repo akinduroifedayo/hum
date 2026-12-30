@@ -23,7 +23,12 @@ export interface AutomationProps extends Record<string, unknown> {
 export function drawAutomation(
   fetch: Fetch,
   start: AutomationProps,
-  look: { platform: (typeof platforms)[number]; fontScale?: number },
+  look: {
+    platform: (typeof platforms)[number];
+    fontScale?: number;
+    width?: number;
+  },
+  extra: Record<string, unknown> = {},
 ) {
   const lost: string[] = [];
   const closed: string[] = [];
@@ -45,6 +50,7 @@ export function drawAutomation(
         h("HumText", { type: "body", children: message.text }),
       apiCaller: (server: string, parse: (body: unknown) => string | null) =>
         apiCaller(server, parse, { fetch }),
+      ...extra,
     },
   );
   const props = {
