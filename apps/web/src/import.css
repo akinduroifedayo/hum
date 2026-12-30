@@ -870,6 +870,30 @@
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
 }
+@media (min-height: 600px) {
+  .import-narrow:has(.ask-pill) {
+    scroll-padding-block-end: calc(
+      var(--import-foot-height, 0px) +
+      var(--space-sm)
+    );
+  }
+}
+.import-pill-host:empty {
+  display: none;
+}
+.import-page .ask-frame.is-docked {
+  position: static;
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.import-page > .ask-frame.is-docked {
+  padding: var(--space-md);
+}
+.import-page .ask-frame.is-docked .ask-pill {
+  position: static;
+}
 .import-narrow-foot {
   position: sticky;
   z-index: 1;

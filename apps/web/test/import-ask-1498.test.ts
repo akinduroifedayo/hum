@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 import type {
   AiSettingsView,
@@ -28,7 +29,7 @@ import {
 import { asksAboutImports, readAs } from "../src/import-proposals-model.ts";
 import { type Drawn, elements, mount, unmountAll } from "./drive-component.ts";
 
-const { AnswerLines, saidFor } = await import(
+const { AnswerLines, ImportAskPanel, saidFor } = await import(
   "../src/import/ImportAskPanel.tsx"
 );
 const { AiMark } = await import("../src/pms/pm-drafts/AiMark.tsx");
@@ -144,6 +145,37 @@ describe("where Ask Hum is offered (#1498)", () => {
     ])
       assert.equal(asksAboutImports(off), false);
   });
+  it("reserves a row above narrow import actions for both minimized Ask controls", () => {
+    const read = (file: string) =>
+      readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+    const css = read("import.css");
+    // Neither the full-screen frame nor its absolute pill can reserve space.
+    for (const selector of [
+      ".ask-frame.is-docked",
+      ".ask-frame.is-docked .ask-pill",
+    ]) {
+      const rule = css.split(`.import-page ${selector} {`)[1]?.split("}")[0];
+      assert.match(rule ?? "", /position: static;/);
+    }
+    const minimized = (sheet: boolean, pillHost: object | null = null) =>
+      mount(ImportAskPanel as Drawn["type"], {
+        ask: { view: "minimized", turns: [] },
+        sheet,
+        pillHost,
+      }).tree() as Drawn;
+    const frame = minimized(true);
+    assert.equal(frame.props.className, "ask-frame is-docked");
+    assert.equal(elements(frame).filter((e) => e.type === "button").length, 2);
+    assert.equal(minimized(false).props.className, "ask-frame");
+    const host = { nodeType: 1, closest: () => null };
+    const portal = minimized(true, host);
+    assert.equal(Reflect.get(portal, "containerInfo"), host);
+    assert.match(
+      read("import/OpenImport.tsx"),
+      /className="import-narrow-foot">\s*<div ref=\{onReview\?\.pillHost\}[^>]*\/>[\s\S]*?\{actions\}/,
+    );
+  });
+
   it("takes the bar's button while files are open, and gives it back", () => {
     const pressed: string[] = [];
     const ask = {

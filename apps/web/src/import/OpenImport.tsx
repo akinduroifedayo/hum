@@ -334,6 +334,7 @@ export function OpenImport({
   /** Where Ask Hum is offered: what it is asked about, and the way back from its links. */
   onReview?: {
     sheets: Sheets;
+    pillHost: (node: HTMLDivElement | null) => void;
     show: (review: AskedReview | null) => void;
     follow: RefObject<((target: AnswerTarget) => void) | null>;
   };
@@ -2852,6 +2853,7 @@ export function OpenImport({
               </>
             )}
             <div className="import-narrow-foot">
+              <div ref={onReview?.pillHost} className="import-pill-host" />
               {listed ? mergeAction : null}
               {listed ? peopleDone : null}
               {tab === "whole" ? null : lastAnswer}

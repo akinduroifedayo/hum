@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { AskWindow } from "../ask/AskWindow.tsx";
 import {
   ASK_PANEL_ID,
@@ -114,6 +115,7 @@ export function ImportAskPanel({
   siteName,
   online,
   sheet,
+  pillHost,
   onFollow,
 }: {
   ask: ImportAsk;
@@ -124,6 +126,7 @@ export function ImportAskPanel({
   online: boolean;
   /** The shell's full-width sheet: below 768px and at 200% text. */
   sheet: boolean;
+  pillHost: HTMLDivElement | null;
   onFollow: (target: AnswerTarget) => void;
 }) {
   const place = useRef<PanelPlace>(openingPlace);
@@ -138,16 +141,38 @@ export function ImportAskPanel({
   const { view, turns, waiting } = ask;
   const last = turns.at(-1);
 
+  // A wrapped label or an Undo line can make the sticky footer taller
+  // than the space the review normally leaves for keyboard focus.
+  useLayoutEffect(() => {
+    const foot = pillHost?.closest<HTMLElement>(".import-narrow-foot");
+    const list = foot?.closest<HTMLElement>(".import-narrow");
+    if (view !== "minimized" || !foot || !list) return;
+    const measure = () =>
+      list.style.setProperty("--import-foot-height", `${foot.offsetHeight}px`);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(foot);
+    return () => {
+      watch.disconnect();
+      list.style.removeProperty("--import-foot-height");
+    };
+  }, [view, pillHost]);
+
   const was = useRef(view);
   useEffect(() => {
     if (was.current === "open" && view !== "open") {
       const { activeElement, body } = document;
       const back = view === "minimized" ? restore.current : opener.current;
-      if ((!activeElement || activeElement === body) && back?.isConnected)
-        back.focus({ preventScroll: true });
+      if ((!activeElement || activeElement === body) && back?.isConnected) {
+        // Only a short window needs to scroll the footer into view.
+        const foot = view === "minimized" && pillHost?.parentElement;
+        back.focus({
+          preventScroll: !foot || getComputedStyle(foot).position === "sticky",
+        });
+      }
     }
     was.current = view;
-  }, [view]);
+  }, [view, pillHost]);
   const shown = `${last?.id} ${last?.read === null}`;
   // The newest question comes to the top once it is asked, and once it is answered.
   useLayoutEffect(() => {
@@ -167,9 +192,9 @@ export function ImportAskPanel({
       <Icon id="close" size={18} />
     </button>
   );
-  if (view === "minimized")
-    return (
-      <div className="ask-frame">
+  if (view === "minimized") {
+    const pill = (
+      <div className={sheet ? "ask-frame is-docked" : "ask-frame"}>
         <div className="ask-pill">
           <button
             ref={restore}
@@ -186,6 +211,11 @@ export function ImportAskPanel({
         </div>
       </div>
     );
+
+    // The footer sizes itself around the pill. During a question the
+    // footer is absent, so the pill takes its own row below the scroll area.
+    return pillHost ? createPortal(pill, pillHost) : pill;
+  }
 
   const can = online && !waiting;
   const send = (question: string, instead?: number): boolean => {

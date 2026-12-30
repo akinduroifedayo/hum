@@ -146,6 +146,7 @@ Make the stand-in answer `ask_hum` with `{ "facts": [...] }`: every id marked `r
 5. Import. Verify one more request, `Summary` marked AI and `Written by Hum` above the counts, and that its rows open the report's lists. Undo. Verify that the summary is gone. Open an older import. Verify no summary and no request.
 6. Answer 500. Verify `No answer came back.` with `Try again` in the window and on the report, one request for each press, and the counts under it. Turn Ask Hum off in another tab, then ask. Verify that nothing is sent. Open Import again. Verify that the button asks about the Backlog, or is gone with AI off, and that an import shows only its counts.
 7. At 1280 px the window covers no column. At 1024 px it covers part of the sheet. At 390 px a line minimizes the window to show what it opened. Escape minimizes it and focus goes to `Ask Hum: This import`.
+8. At 320 and 390 px, try one PM and a mix of PMs and work orders. Follow a work order answer, then repeat with Escape. Check that the minimized bar leaves the question and its buttons clear. Tap the centre of Import, then Not yet. Both should work without reopening Ask. Enlarge the text and tab through the columns, the bar and the actions. Each focused control should stay visible above or inside the footer.
 
 ### Values, asset types and hierarchy (#1495)
 

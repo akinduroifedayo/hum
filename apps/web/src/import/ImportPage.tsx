@@ -224,6 +224,7 @@ export function ImportPage({
 
   const ask = useImportAsk({ api, siteId: site.id, onLost: refuse });
   const summary = useImportSummary({ api, siteId: site.id, onLost: refuse });
+  const [pillHost, setPillHost] = useState<HTMLDivElement | null>(null);
   const [review, setReview] = useState<AskedReview | null>(null);
   const follow = useRef<((target: AnswerTarget) => void) | null>(null);
   const asking =
@@ -597,7 +598,12 @@ export function ImportPage({
               }
               onReview={
                 asking
-                  ? { sheets: asking.sheets, show: setReview, follow }
+                  ? {
+                      sheets: asking.sheets,
+                      show: setReview,
+                      follow,
+                      pillHost: setPillHost,
+                    }
                   : undefined
               }
               onDone={(report, singleKind) => {
@@ -683,22 +689,23 @@ export function ImportPage({
             onNext={start}
           />
         )}
+        {asking && review ? (
+          <ImportAskPanel
+            ask={ask}
+            review={review}
+            disclosure={asking.disclosed.id}
+            provider={asking.disclosed.provider}
+            siteName={site.name}
+            online={online}
+            pillHost={pillHost}
+            sheet={askSheet}
+            onFollow={(target) => {
+              if (askSheet) ask.setView("minimized");
+              follow.current?.(target);
+            }}
+          />
+        ) : null}
       </main>
-      {asking && review ? (
-        <ImportAskPanel
-          ask={ask}
-          review={review}
-          disclosure={asking.disclosed.id}
-          provider={asking.disclosed.provider}
-          siteName={site.name}
-          online={online}
-          sheet={askSheet}
-          onFollow={(target) => {
-            if (askSheet) ask.setView("minimized");
-            follow.current?.(target);
-          }}
-        />
-      ) : null}
       {leave.question}
     </>
   );
