@@ -2120,6 +2120,9 @@ function Frame({
     leaveOpenForms(
       () => {
         // The toast holds the `tab` of its Confirm, so this can't ask which one shows.
+        setFirstWeekIn(null);
+        setReadyWork(null);
+        setLinkedAsset(null);
         setTab("inbox");
         if (feed && !feed.recordOnPhone("request", id)) {
           setFetching(request);
