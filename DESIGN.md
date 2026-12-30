@@ -6200,7 +6200,7 @@ A machine feed is what one integration sends from machines at a site. This secti
 
 **On the asset.** Its `Meters` tab ends with `Machine signals`, on the web, for everyone who can read the asset: `Signal`, `Last good reading`, `Happened`, `From`. It shows only accepted readings. With none the section isn’t there. Held and rejected events stay with the site’s Admins.
 
-**Narrow and offline.** Under `640px` a table’s rows stack under the signal, each value after its column’s name. Offline, what was read stays, changes are off, and a note says so.
+**Narrow and offline.** Under `640px` a table’s rows stack under the signal, each value after its column’s name. The breadcrumb stays on one line: a long feed name is shortened, and a narrow window drops the site but keeps `Machine feeds`. Offline, what was read stays, changes are off, and a note says so.
 
 ### Automation rules (#412)
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type {
   MachineEventView,
@@ -32,6 +33,7 @@ import {
   typedEvent,
   waitingSignals,
 } from "../src/machine-feeds-model.ts";
+import { compareWeight, cssRules, weight } from "./css-rules.ts";
 
 // Settings › Machine feeds (#1735). Invented data: Dallas Plant 02.
 
@@ -437,5 +439,42 @@ describe("the machine feeds API client", () => {
       [`${path}/turn-on`, { version: 3, signals: [] }],
       [`${path}/turn-off`, { version: 4 }],
     ]);
+  });
+});
+
+describe("machine feeds on a narrow window", () => {
+  const src = new URL("../src/", import.meta.url);
+  const read = (file: string) => readFileSync(new URL(file, src), "utf8");
+  const setting = (file: string, selector: string, declared: string) =>
+    cssRules(read(file)).find(
+      (rule) =>
+        rule.selectors.includes(selector) &&
+        rule.declarations.some((pair) => pair.join(": ") === declared),
+    ) ?? assert.fail(`${file} has no ${selector} { ${declared} }`);
+
+  it("shortens a long feed name on one line, and keeps the way back to the list", () => {
+    const page = read("machine-feeds/MachineFeedsPage.tsx");
+    assert.match(page, /<nav className="at-crumbs-nav"/);
+    assert.match(page, /\$\{feed \? " at-crumbs mf-crumbs" : ""\}/);
+    assert.match(page, /<li className="mf-back">/);
+    assert.match(page, /<span className="at-crumb" title=\{feed\.name\}>/);
+    setting("asset-types.css", ".at-crumb", "white-space: nowrap");
+    setting("asset-types.css", ".at-crumb", "text-overflow: ellipsis");
+    // What hides the earlier crumbs on a phone weighs less than what keeps this one.
+    const hides = ".sheet-crumbs.at-crumbs li:not(:last-child)";
+    const keeps = ".sheet-crumbs.at-crumbs.mf-crumbs > .mf-back";
+    setting("asset-types.css", hides, "display: none");
+    const kept = setting("machine-feeds.css", keeps, "display: flex");
+    assert.deepEqual(kept.within, []);
+    assert.ok(compareWeight(weight(keeps), weight(hides)) > 0);
+  });
+
+  it("keeps an asset's stacked signals off the edge of their card", () => {
+    const row = setting(
+      "machine-feeds.css",
+      ".asset-page .mf-asset > .mf-table tbody tr",
+      "padding-inline: var(--record-pad)",
+    );
+    assert.deepEqual(row.within, ["@container (max-width: 640px)"]);
   });
 });

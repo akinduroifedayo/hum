@@ -6,6 +6,25 @@
 .sites-body > .mf-page:first-child {
   padding-block-start: var(--space-lg);
 }
+/* One line: a long name gives way, never the way back to the list. A narrow
+   window drops the site alone, as `.at-manage` does on Asset types (#1494). */
+.mf-crumbs > li:not(:last-child) {
+  flex-shrink: 0;
+}
+.mf-crumbs > li:first-child {
+  max-width: 40%;
+}
+.sheet-crumbs.at-crumbs.mf-crumbs > .mf-back {
+  display: flex;
+}
+.sheet-crumbs.at-crumbs.mf-crumbs > li:last-child::before {
+  display: inline;
+}
+@media (max-width: 640px) {
+  .sheet-crumbs.at-crumbs.mf-crumbs > .mf-back::before {
+    display: none;
+  }
+}
 .mf-page h1:focus,
 .mf-page h2:focus {
   outline: none;
@@ -319,6 +338,9 @@ small.mf-meaning,
   }
   .form-panel > .mf-table tbody tr {
     padding-inline: var(--space-lg);
+  }
+  .asset-page .mf-asset > .mf-table tbody tr {
+    padding-inline: var(--record-pad);
   }
   .mf-table tbody td,
   .mf-table tbody td:is(:first-child, :last-child) {

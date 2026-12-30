@@ -201,12 +201,16 @@ export function MachineFeedsPage({
               <Icon id="sidebar" size={16} />
             </button>
           ) : null}
-          <nav aria-label={copy.breadcrumb}>
-            <ol className="sheet-crumbs is-chevron">
-              <li>{site.name}</li>
+          <nav className="at-crumbs-nav" aria-label={copy.breadcrumb}>
+            <ol
+              className={`sheet-crumbs is-chevron${feed ? " at-crumbs mf-crumbs" : ""}`}
+            >
+              <li>
+                <span className="at-crumb">{site.name}</span>
+              </li>
               {feed ? (
                 <>
-                  <li>
+                  <li className="mf-back">
                     <button
                       type="button"
                       className="at-link"
@@ -215,7 +219,11 @@ export function MachineFeedsPage({
                       {page}
                     </button>
                   </li>
-                  <li aria-current="page">{feed.name}</li>
+                  <li aria-current="page">
+                    <span className="at-crumb" title={feed.name}>
+                      {feed.name}
+                    </span>
+                  </li>
                 </>
               ) : (
                 <li aria-current="page">{page}</li>
