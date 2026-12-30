@@ -1211,7 +1211,8 @@ export interface PhoneShellProps {
   onSiteChange: (siteCode: string) => boolean;
   screen?: ManageOverlay | null;
   accessibilityHidden: boolean;
-  onOpenScreen: (id: ManageOverlay) => void;
+  /** `back` names what is under it, where that isn't Manage. */
+  onOpenScreen: (id: ManageOverlay, back?: string) => void;
   auditPlace?: RecordPick | null;
   onAuditPlaceOpened?: () => void;
   /** A tapped push waiting to open (#414). */
@@ -2931,13 +2932,13 @@ function Frame({
       ) : null,
   };
   const badges = tabBadges(layout, tabBadge);
-  const openScreen = (id: ScreenId) => {
+  const openScreen = (id: ScreenId, back?: string) => {
     if (id === "locations") {
       setSheetOpen(false);
       assets.open(null);
       selectTab("assets");
     } else {
-      onOpenScreen(id);
+      onOpenScreen(id, back);
     }
   };
   const editHome = (alone: boolean) =>
@@ -3172,7 +3173,7 @@ function Frame({
     openStep(state, {
       addAsset: () => openTab("assets", () => runAdd("asset")),
       printLabels: () => locations.labels?.print?.([]),
-      people: () => openScreen("people"),
+      people: () => openScreen("people", weekBack),
       pms: () => openWeekPm(null),
       tab: (id) => openTab(id),
       ready: () =>

@@ -418,6 +418,11 @@ export function SignedIn({
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [screen, setScreen] = useState<ManageOverlay | null>(null);
+  /** What People & roles goes back to, when a first-week step opened it. */
+  const [peopleBack, setPeopleBack] = useState<string>();
+  useEffect(() => {
+    if (screen === null) setPeopleBack(undefined);
+  }, [screen]);
   const [notificationBack, setNotificationBack] = useState<"settings" | null>(
     null,
   );
@@ -2859,8 +2864,9 @@ export function SignedIn({
             accessibilityHidden={
               visibleManageScreen !== null || labelScreen !== null
             }
-            onOpenScreen={(next) => {
+            onOpenScreen={(next, back) => {
               setAuditRecord(null);
+              setPeopleBack(back);
               setScreen(next);
             }}
             auditPlace={
@@ -3256,6 +3262,7 @@ export function SignedIn({
                 thisDevice,
               ])}
               initialKind={visibleManageScreen}
+              back={peopleBack}
               view={profile.view}
               site={currentSite(session)}
               server={server}
