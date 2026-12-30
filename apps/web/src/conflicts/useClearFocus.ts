@@ -2,6 +2,8 @@ import { type RefObject, useLayoutEffect } from "react";
 
 /** How long one push of a wheel, a finger or a key can keep a page moving. */
 const SCROLLING_MS = 250;
+/** A zoomed page scrolls to fractions of a pixel, so it can stop this far out. */
+const ROUNDING = 1;
 
 /**
  * The foot, and a pushed item's head, lie over the approval, as tall as their
@@ -49,8 +51,8 @@ export function useClearFocus(
       const clear =
         at &&
         box &&
-        box.top >= top + over(head, at) &&
-        box.bottom <= bottom - over(foot, at);
+        box.top >= top + over(head, at) - ROUNDING &&
+        box.bottom <= bottom - over(foot, at) + ROUNDING;
       inView = clear ? at : null;
     };
     const onFocus = () => {

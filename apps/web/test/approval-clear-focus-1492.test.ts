@@ -130,6 +130,30 @@ describe("keyboard focus on an approval", () => {
     assert.equal(link.scrolls.length, 1, "not once the person scrolled away");
   });
 
+  // Zoomed, the browser can bring it back to a fraction of a pixel past the edge.
+  it("comes back at every step of a zoom", () => {
+    for (const edge of [868.06, 109.94]) {
+      const { main, link, page, foot } = sheet();
+      foot.position = "static";
+      open(main);
+      page.focused = link;
+      main.dispatchEvent(new Event("focusin"));
+      for (const step of [1, 2, 3]) {
+        link.top = 1500;
+        resized();
+        assert.equal(link.scrolls.length, step);
+        link.top = edge;
+        main.dispatchEvent(new Event("scroll"));
+      }
+      // Two pixels is the person's own scrolling.
+      link.top = 870;
+      main.dispatchEvent(new Event("scroll"));
+      resized();
+      assert.equal(link.scrolls.length, 3);
+      unmountAll();
+    }
+  });
+
   it("counts as in view beside a foot that scrolls with the page", () => {
     const { main, link, page, foot } = sheet();
     foot.position = "static";

@@ -142,6 +142,20 @@ describe("a toast over an approval", () => {
     );
   });
 
+  it("lets a short Ask Hum scroll its question out from under it", () => {
+    const asked =
+      ".shell.is-narrow:has(.apv-foot):has(> .shell-toast-region > .shell-toast)";
+    assert.match(rule(css, `${asked} .ask-panel`), /overflow-y: auto;/);
+    // A bar that came with the toast would move the question sideways.
+    assert.match(rule(css, `${asked} .ask-panel`), /scrollbar-width: none;/);
+    // The answer passes on what it can't scroll itself.
+    assert.match(rule(css, `${asked} .ask-body`), /overscroll-behavior: auto;/);
+    // Outside the layout, so nothing moves to make the room.
+    const room = rule(css, `${asked} .ask-form::after`);
+    assert.match(room, /position: absolute;/);
+    assert.match(room, /height: var\(--toast-end, 0px\);/);
+  });
+
   it("stands above the foot, off its buttons", () => {
     assert.match(
       css,

@@ -54,6 +54,7 @@ afterEach(() => {
 
 type Box = Record<string, unknown>;
 const box = (top: number, bottom: number, more: Box = {}): Box => ({
+  scrollTop: 0,
   offsetTop: top,
   offsetHeight: bottom - top,
   offsetParent: null,
@@ -198,23 +199,34 @@ describe("a toast's place on an approval", () => {
     assert.deepEqual(at.room(), [160, 678]);
   });
 
-  // 360 by 225 has 16px of answer, and the note under the question has no control.
-  it("is over the note under the question where the answer has no room", () => {
-    const short = (question: number, foot: number) =>
-      page(225, {
-        ".ask-panel": front(0, 172, false, {
+  // The note under the question has no control, and the tabs below the panel do.
+  it("is over the end of a short Ask Hum, which scrolls, and never the tabs", () => {
+    const short = (height: number, question: number, foot = question - 65) =>
+      page(height, {
+        ".ask-panel": front(height - 253 > 0 ? 47 : 0, height - 53, false, {
           ".ask-head": box(1, 56),
-          ".ask-form": box(foot, 177),
+          ".ask-form": box(foot, question + 40),
           ".ask-composer": box(foot + 9, question),
         }),
       });
-    const at = short(137, 72);
-    assert.deepEqual(at.room(), [141, 185]);
-    // A longer question can make the room, or take it, with the panel as it was.
+    // Under the question where that much of the panel is left.
+    const at = short(300, 197, 120);
+    assert.deepEqual(at.room(), [201, 245]);
+    at.toast(44);
+    assert.equal(at.vars.get("--toast-end"), "0px");
     const panel = at.parts[".ask-panel"] as { querySelector(n: string): Box };
     assert.ok(watched.includes(panel.querySelector(".ask-form")));
-    // What the panel cuts off is no part of the question a person can press.
-    assert.deepEqual(short(195, 64).room(), [176, 220]);
+    // 360 by 225, 320 by 180, and a long question the panel cuts off.
+    for (const [height, question] of [
+      [225, 137],
+      [180, 137],
+      [225, 195],
+    ] as const) {
+      const low = short(height, question, 72);
+      assert.deepEqual(low.room(), [height - 97, height - 53]);
+      low.toast(44);
+      assert.equal(low.vars.get("--toast-end"), "52px");
+    }
   });
 
   it("is above the Reject dialog, or under its Close on a short window", () => {

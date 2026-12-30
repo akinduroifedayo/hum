@@ -12,8 +12,9 @@ const ROW = 44;
  * clear, and the page can scroll its buttons out from under the toast.
  *
  * What opens over the page has its own such place: Ask Hum between its head and
- * its question or, on a short window, over the note under that question; a dialog
- * above itself or, on a short window, under its Close.
+ * its question or, on a short window, over the note under that question. Never
+ * past its end, where the tabs are: it scrolls the question clear instead. A
+ * dialog has it above itself or, on a short window, under its Close.
  */
 export function toastRoom(sheet: HTMLElement | null) {
   const shell = sheet?.closest<HTMLElement>(".shell");
@@ -31,12 +32,14 @@ export function toastRoom(sheet: HTMLElement | null) {
       // It may still be sliding in, so its own offsets say where it will be.
       const frame = front.offsetParent as HTMLElement | null;
       const top = front.offsetTop + (frame?.offsetTop ?? 0);
-      const from = front.getBoundingClientRect().top;
+      const dialog = front.matches("dialog");
+      // A short Ask Hum may be scrolled.
+      const from =
+        front.getBoundingClientRect().top - (dialog ? 0 : front.scrollTop);
       const edge = (name: string, side: "top" | "bottom") => {
         const box = front.querySelector(name)?.getBoundingClientRect();
         return box && top + box[side] - from;
       };
-      const dialog = front.matches("dialog");
       if (dialog && top >= LEAST + 2 * GAP)
         return { head: 0, foot: top, end: top, pinned: false };
       const end = dialog ? innerHeight : area.bottom;
@@ -48,9 +51,14 @@ export function toastRoom(sheet: HTMLElement | null) {
           : edge(".ask-form", "top")) ?? end;
       const question = edge(".ask-composer", "bottom");
       if (question && foot - head < LEAST + 2 * GAP + ROW) {
-        const under = Math.min(question, end);
-        const low = under + LEAST + 2 * GAP;
-        return { head: under, foot: low, end: low, pinned: false };
+        const low = Math.min(question + LEAST + GAP, end);
+        return {
+          head: low - LEAST - GAP,
+          foot: low + GAP,
+          end: low + GAP,
+          pinned: false,
+          scrolls: question + LEAST > low,
+        };
       }
       return { head, foot, end, pinned: !!question };
     }
@@ -87,7 +95,7 @@ export function toastRoom(sheet: HTMLElement | null) {
   /** Where the room under the toast ends, down the window. */
   let limit = 0;
   const place = () => {
-    const { head, foot, end, pinned } = between();
+    const { head, foot, end, pinned, scrolls } = between();
     limit = end;
     const fits = foot - head >= LEAST + 2 * GAP;
     const low = (fits ? foot : end) - GAP;
@@ -97,13 +105,15 @@ export function toastRoom(sheet: HTMLElement | null) {
     const room = height && height + 2 * GAP;
     set("--toast-room", height);
     set("--toast-work", pinned ? room : 0);
-    set("--toast-end", fits ? 0 : room);
+    set("--toast-end", fits && !scrolls ? 0 : room);
     clear();
   };
 
   /** Scrolls keyboard focus out from under the toast, the nearest way. */
   const clear = () => {
-    const at = sheet.querySelector<HTMLElement>(":focus-visible");
+    const panel = part(".ask-panel");
+    const front = panel ?? sheet;
+    const at = front.querySelector<HTMLElement>(":focus-visible");
     if (!at || !page.offsetHeight) return;
     const box = at.getBoundingClientRect();
     const over = page.getBoundingClientRect();
@@ -114,8 +124,10 @@ export function toastRoom(sheet: HTMLElement | null) {
       box.left >= over.right
     )
       return;
-    const area = sheet.getBoundingClientRect();
-    const head = part(".inbox-pushed-head");
+    // Half a question is enough to go on typing in, and its head stays put.
+    if (panel && over.top - box.top > box.height / 2) return;
+    const area = front.getBoundingClientRect();
+    const head = panel ? null : part(".inbox-pushed-head");
     const top =
       area.top +
       (head &&
@@ -126,9 +138,9 @@ export function toastRoom(sheet: HTMLElement | null) {
     const up = box.bottom + GAP - over.top;
     const down = over.bottom + GAP - box.top;
     const below = over.bottom + GAP + box.height <= limit;
-    if (box.top - up < top && below && down <= sheet.scrollTop)
-      sheet.scrollTop -= down;
-    else sheet.scrollTop += Math.min(up, box.top - top);
+    if (box.top - up < top && below && down <= front.scrollTop)
+      front.scrollTop -= down;
+    else front.scrollTop += Math.min(up, box.top - top);
   };
   // The browser scrolls to a new focus itself first.
   let frame = 0;
