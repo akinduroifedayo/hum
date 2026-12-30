@@ -683,6 +683,48 @@ describe("the PM compliance report on a phone", () => {
     assert.equal(named(await show(true), "OptionSheet").length, 0);
   });
 
+  it("tells the shell the range on show, not one still being read", async () => {
+    const heard: model.PmComplianceRange[] = [];
+    const { store, replies } = phone();
+    const show = opened(
+      store,
+      true,
+      "ios",
+      { AccessibilityInfo: { announceForAccessibility: () => {} } },
+      undefined,
+      null,
+      null,
+      undefined,
+      undefined,
+      null,
+      null,
+      { onRange: (range) => heard.push(range) },
+    );
+    const pick = async (id: string) => {
+      const button = named(await show(), "RangeButton")[0];
+      assert.ok(typeof button?.onPress === "function");
+      button.onPress();
+      const sheet = named(await show(), "OptionSheet")[0];
+      assert.ok(typeof sheet?.onPick === "function");
+      const option = (sheet.options as { id: string }[]).find(
+        (each) => each.id === id,
+      );
+      assert.ok(option, JSON.stringify(sheet.options));
+      sheet.onPick(id);
+      await show();
+      await show();
+    };
+    await show();
+    assert.deepEqual(heard, [PM_COMPLIANCE_START]);
+    replies.summary = { kind: "unreachable" };
+    await pick("d90");
+    assert.deepEqual(heard, [PM_COMPLIANCE_START]);
+    replies.summary = { kind: "ok", value: report };
+    await pick("d90");
+    assert.equal(heard.length, 2);
+    assert.notDeepEqual(heard[1], PM_COMPLIANCE_START);
+  });
+
   it("says a failed refresh in Android's Snackbar, and a failed first load on the page", async () => {
     const { store, replies } = phone();
     replies.summary = { kind: "unreachable" };

@@ -134,6 +134,10 @@ import {
   usePendingDocumentNotesCount,
   useRefusedDocumentNotes,
 } from "./documents/offline-notes.ts";
+import type { FirstWeekStore } from "./first-week/store.ts";
+import { aiNow } from "./first-week/suggestion.ts";
+import { pulledFrom } from "./first-week/sync.ts";
+import { useFirstWeek } from "./first-week/useFirstWeek.ts";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
 import type { PhoneFlags } from "./flags/FlagsScreen";
 import {
@@ -420,6 +424,11 @@ export function SignedIn({
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [screen, setScreen] = useState<ManageOverlay | null>(null);
+  /** What People & roles goes back to, when a first-week step opened it. */
+  const [peopleBack, setPeopleBack] = useState<string>();
+  useEffect(() => {
+    if (screen === null) setPeopleBack(undefined);
+  }, [screen]);
   const [notificationBack, setNotificationBack] = useState<"settings" | null>(
     null,
   );
@@ -492,6 +501,7 @@ export function SignedIn({
     wasOffline.current = networkDown;
   }, [networkDown]);
   const syncIdentity = profile.view.sync_identity;
+  const firstWeekNow = useRef<FirstWeekStore | null>(null);
   const callbacks = useRef({ onProfile, onLost });
   callbacks.current = { onProfile, onLost };
 
@@ -561,7 +571,9 @@ export function SignedIn({
         ...transport,
         async pull(request, signal) {
           try {
-            return await transport.pull(request, signal);
+            const answer = await transport.pull(request, signal);
+            firstWeekNow.current?.pulled(pulledFrom(answer));
+            return answer;
           } catch (error) {
             if (
               live &&
@@ -591,6 +603,7 @@ export function SignedIn({
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();
         if (live) {
+          firstWeekNow.current?.synced();
           keepPictures();
           keptDocuments.refresh();
           void reports
@@ -986,6 +999,15 @@ export function SignedIn({
     openers: homeOpeners,
   });
   homeInsight.current = phoneHome?.insight ?? null;
+  const firstWeek = useFirstWeek({
+    server,
+    token,
+    personId,
+    session,
+    online: connection === "online" && !networkDown,
+    onLost: (error) => callbacks.current.onLost(error),
+  });
+  firstWeekNow.current = firstWeek;
   const reportsOverview = useMemo(() => {
     if (!siteId || !backlogFor) return null;
     const api = overviewApi(server, token, siteId);
@@ -2891,8 +2913,9 @@ export function SignedIn({
             accessibilityHidden={
               visibleManageScreen !== null || labelScreen !== null
             }
-            onOpenScreen={(next) => {
+            onOpenScreen={(next, back) => {
               setAuditRecord(null);
+              setPeopleBack(back);
               setScreen(next);
             }}
             auditPlace={
@@ -2985,6 +3008,7 @@ export function SignedIn({
             homeOpeners={homeOpeners}
             reportsOverview={reportsOverview}
             purchaseOrder={purchaseOrder}
+            firstWeek={firstWeek && { store: firstWeek, server }}
             parts={{
               api: stockApi,
               openPartId,
@@ -3293,6 +3317,7 @@ export function SignedIn({
                 thisDevice,
               ])}
               initialKind={visibleManageScreen}
+              back={peopleBack}
               view={profile.view}
               site={currentSite(session)}
               server={server}
@@ -3371,6 +3396,7 @@ export function SignedIn({
               server={server}
               token={token}
               connection={networkDown ? "offline" : connection}
+              onRead={(view) => firstWeek?.aiRead(aiNow(view))}
               onChanged={() => refresh.current()}
               onLost={onLost}
               onClose={() => setScreen(null)}

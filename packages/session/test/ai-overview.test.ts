@@ -27,7 +27,12 @@ import { aiRaces } from "./ai-race-fixture.ts";
 
 it("omits absent additions but validates every supplied switch and all original ones", () => {
   const { import_disclosure, features, ...settings } = view();
-  const { import_matching, approver_brief, ...original } = features;
+  const {
+    import_matching,
+    first_week_suggestions,
+    approver_brief,
+    ...original
+  } = features;
   const read = (flags: unknown) =>
     parseAiSettingsView({ ...settings, features: flags });
   const old = read(original);
@@ -37,18 +42,36 @@ it("omits absent additions but validates every supplied switch and all original 
     aiFeatureRows(old).map((row) => row.feature),
     Object.keys(original),
   );
-  for (const feature of ["import_matching", "approver_brief"] as const) {
-    const supported = read({ ...original, [feature]: false });
-    assert.equal(supported.features[feature], false);
-    assert.deepEqual(
-      aiFeatureRows(supported).map((row) => row.feature),
-      aiFeatures.filter((name) => name in supported.features),
-    );
+  assert.equal(Object.keys(original).length, 10);
+  const additions = { import_matching, first_week_suggestions, approver_brief };
+  for (const feature of [
+    "import_matching",
+    "first_week_suggestions",
+    "approver_brief",
+  ] as const) {
+    for (const on of [true, false]) {
+      const supplied = { ...original, [feature]: on };
+      assert.deepEqual(read(supplied).features, supplied);
+    }
     for (const invalid of [null, 0, "false", undefined])
       assert.throws(
         () => read({ ...original, [feature]: invalid }),
         new RegExp(`features[.]${feature}`),
       );
+  }
+  // A server of any age may know any of the additions.
+  for (let known = 1; known < 8; known++) {
+    const flags = {
+      ...original,
+      ...Object.fromEntries(
+        Object.entries(additions).filter((_, i) => (known >> i) & 1),
+      ),
+    };
+    assert.deepEqual(read(flags).features, flags);
+    assert.deepEqual(
+      aiFeatureRows(read(flags)).map((row) => row.feature),
+      aiFeatures.filter((f) => Object.hasOwn(flags, f)),
+    );
   }
   const { ask_hum, ...incomplete } = original;
   assert.throws(() => read(incomplete), /features.ask_hum/);

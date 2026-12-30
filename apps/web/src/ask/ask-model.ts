@@ -12,7 +12,11 @@ import {
   askGroupFilter,
   type BacklogChangeAnswer,
   type BacklogFilters,
+  cites,
   currentSite,
+  type FirstWeekQuestion,
+  type FirstWeekStep,
+  firstWeekQuestions,
   type MonitorContext,
   type MonitorPin,
   openingBacklogView,
@@ -263,7 +267,12 @@ export function askStarters(
   scope: AskScope,
   mayDraft: boolean,
   asked?: string,
+  next?: FirstWeekStep | null,
 ): AskStarter[] {
+  if (scope.source === "first_week" && next === "pms")
+    return Object.values(firstWeekQuestions)
+      .filter((text) => text !== asked)
+      .map((text) => ({ text }));
   const starters: AskStarter[] =
     scope.source === "work_order"
       ? [
@@ -344,13 +353,15 @@ export function standingReview(
   return lost ? null : review;
 }
 
-/** A cited job, or a draft's source, that the person asked to open. */
-export interface Asked {
-  /** The conversation that checked it. */
-  talk: AskConversation;
-  orderId: string;
-  review: AskReview | null;
-}
+/** A checked citation or a draft's source, including across a leave prompt. */
+export type Asked = { talk: AskConversation } & (
+  | { orderId: string; review: AskReview | null; source?: never }
+  | {
+      orderId: null;
+      review: null;
+      source: { kind: FirstWeekQuestion; id: string };
+    }
+);
 
 /** What holds in the shell at this moment. */
 export interface AskNow {
@@ -375,12 +386,13 @@ export async function askedStillStands(
   now: () => AskNow,
 ): Promise<boolean> {
   if (!mayOpenAsked(asked, now())) return false;
-  const { orderId, review } = asked;
+  const { review } = asked;
   const supported = await asked.talk.confirm((answer) =>
     review
       ? answer.kind === "draft" && sameDraft(answer.draft, review.draft)
-      : answer.kind === "jobs" &&
-        answer.orders.some(({ id }) => id === orderId),
+      : asked.source
+        ? cites(answer, asked.source.id, asked.source.kind)
+        : cites(answer, asked.orderId),
   );
   return supported && mayOpenAsked(asked, now());
 }
@@ -392,6 +404,7 @@ export function askedRefusal(asked: Asked, now: AskNow): string | null {
     return state.ended ? askCopy.ended[state.ended] : null;
   if (now.talk !== asked.talk) return null;
   if (!now.online || state.kind !== "ready") return askCopy.unverified;
+  if (asked.source) return t("web.ask.sourceGone");
   return asked.review ? t("web.ask.draftGone") : t("web.ask.citationGone");
 }
 

@@ -122,7 +122,7 @@ describe("PM drafts API client", () => {
       [
         [
           "GET",
-          "/api/sites/site%201/ai-acceptance?features=import_matching,approver_brief",
+          "/api/sites/site%201/ai-acceptance?features=import_matching,first_week_suggestions,approver_brief",
         ],
       ],
     );
