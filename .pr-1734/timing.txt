@@ -1,0 +1,8 @@
+Web, scripted, 3 warm-up then 20 measured trials each, one after another on the same idle 4-core machine.
+
+                                                     save to Stopped shown     open form to Stopped shown
+main at 93ab97a83, assigned technician                p50 632  p95 773 ms       p50 782  p95 974 ms
+this branch, assigned technician                      p50 663  p95 807 ms       p50 830  p95 983 ms
+this branch, no work order                            p50 652  p95 734 ms       p50 815  p95 939 ms
+
+p95 save, assigned path: 1.04x base (flag is 1.20x). Dev server, so compare the ratio, not the absolute numbers.

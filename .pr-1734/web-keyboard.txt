@@ -1,0 +1,22 @@
+month, Stopped <spinbutton>
+day, Stopped <spinbutton>
+year, Stopped <spinbutton>
+Calendar <button>
+Stopped, time <input>
+Stopped, time <input>
+Stopped, time <input>
+Stopped, time <input>
+It was already stopped. I don’t know exactly when. <input>
+month, Restarted <spinbutton>
+day, Restarted <spinbutton>
+year, Restarted <spinbutton>
+Calendar <button>
+Restarted, time <input>
+Restarted, time <input>
+Restarted, time <input>
+Restarted, time <input>
+Restarted now? Set it to 13:33. <button>
+Planned <radio>
+Cancel <button>
+Save downtime <button>
+Escape -> focus on: Record downtime <button>

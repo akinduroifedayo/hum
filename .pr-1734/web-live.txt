@@ -1,0 +1,22 @@
+Running Hum, invented fixture data, web at a203b7711 plus the later web commits. Times are America/Chicago.
+
+Permission
+  off by default; granted on the person's page; audit: "Record downtime without a work order: No -> Yes"
+  Viewer with it: records a stop, restarts it, backdates one with an unsure start        ok
+  same person, naming a work order                                                     403 downtime_not_assigned
+  same person, link or correct                                                         403
+  Requester: record 403, read history 404
+  assigned Technician without it, no work order named                                  403 role_refused
+  permission taken away: record 403, button gone, history still listed
+  retired asset: 409 downtime_asset_retired, history kept
+  signed out: 401. Public scan page: no mention of downtime
+
+Linking and correcting
+  Planner links from the page; a new work order made and linked                         ok
+  order for another asset, and an order that doesn't exist: the same 404 not_found
+  Planner unlinks                                                                      403
+  Supervisor corrects or unlinks: refused without a reason; Activity shows was, now and reason
+
+Totals, two 20 min stops on one asset (one linked, one not)
+  report total 40 min; export rows 0.33 h each; the unlinked row has an empty work order
+  the unlinked stop opens from the report; linked later, link sent twice: still 40 min

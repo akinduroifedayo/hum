@@ -1,0 +1,14 @@
+Android 15 emulator (software rendering), release build, person is a Viewer with the permission.
+
+network off -> Record downtime -> Save            asset shows "Stopped, 1 min so far" and "Record restart"
+still off   -> Record restart -> Restarted now    row "12:55, 8 min, Unknown", "Uploading"
+                                                  "Sends when you have signal. No work order was made."
+network on  -> the first reply was lost: Hum already held the stop while the phone still said Uploading, and it sent again
+result      -> Hum holds 1 interval (version 2), work orders 5 before and 5 after; web shows the same stop
+unsure stop -> "Before Wed, 30 Dec, 10:10 to 10:30", "At least 20 min"
+network off -> Record downtime -> permission taken away on the web -> network on
+            -> refused, nothing stored, button gone, asset says "Your change wasn't applied"
+            -> Conflict Inbox: "You may no longer record downtime here. Ask a Supervisor to record it."
+
+After the last two phone fixes, on a rebuilt app: the Conflict Inbox gives back "Stopped / Planned?" in the form's words and the site's time,
+and one stop's facts line up with its heading. The other captures are from the build before those two fixes.
