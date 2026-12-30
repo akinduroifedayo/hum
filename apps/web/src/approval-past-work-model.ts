@@ -98,9 +98,47 @@ export function briefFor(
     : null;
 }
 
+/** What an answer from before Hum refused says now: it was read under access since lost. */
+const REFUSED = {
+  ok: false,
+  error: { error: "role_refused" },
+} as const satisfies ApprovalResult<never>;
+
+type PastApi = Pick<ApprovalsApi, "pastWork" | "brief" | "writeBrief">;
+
+/**
+ * The same reads, where a refusal of any one counts for them all. `refused` is
+ * told of each, also when nobody waits for that answer any more. What was
+ * asked for before it is refused too, so only a later read can show anything.
+ */
+export function heedRefusals(
+  api: PastApi,
+  refused: (approval: string) => void,
+): PastApi {
+  const refusals = new Map<string, number>();
+  const heed =
+    <T>(send: (approval: string) => Promise<ApprovalResult<T>>) =>
+    async (approval: string): Promise<ApprovalResult<T>> => {
+      const before = refusals.get(approval) ?? 0;
+      const result = await send(approval);
+      if ((refusals.get(approval) ?? 0) !== before) return REFUSED;
+      if (!result.ok && accessGone(result.error)) {
+        refusals.set(approval, before + 1);
+        refused(approval);
+      }
+      return result;
+    };
+  return {
+    pastWork: heed((approval) => api.pastWork(approval)),
+    brief: heed((approval) => api.brief(approval)),
+    writeBrief: heed((approval) => api.writeBrief(approval)),
+  };
+}
+
 /**
  * Follows the brief for the facts and the list on screen, until it is there or
  * three seconds pass. Returns what stops it, after which it shows nothing more.
+ * It has one written only if `mayWrite` says so.
  */
 export function followBrief(
   api: Pick<ApprovalsApi, "brief" | "writeBrief">,
@@ -108,6 +146,7 @@ export function followBrief(
   factsVersion: string,
   past: ApprovalPastWork,
   show: (shown: BriefShown) => void,
+  mayWrite: () => boolean = () => true,
 ): () => void {
   let live = true;
   const stop = () => {
@@ -122,7 +161,8 @@ export function followBrief(
   void (async () => {
     const found = await api.brief(approval);
     if (!live) return;
-    if (!found.ok || !found.value.ready || found.value.brief) return end(found);
+    if (!found.ok || !found.value.ready || found.value.brief || !mayWrite())
+      return end(found);
     show("writing");
     const written = await api.writeBrief(approval);
     if (live) end(written);

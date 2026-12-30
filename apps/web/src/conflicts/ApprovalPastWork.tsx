@@ -1,10 +1,11 @@
 import { t } from "@hum/i18n/web";
 import type { ApprovalItem, PastWorkFix } from "@hum/session";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   type BriefShown,
   briefFor,
   followBrief,
+  heedRefusals,
   type PastLoad,
   pastAfter,
   pastScope,
@@ -36,15 +37,18 @@ export function useApprovalPast(
   api: PastApi,
   item: ApprovalItem | null,
 ): ApprovalPast {
-  const [found, setFound] = useState<{ of: string; load: PastLoad } | null>(
-    null,
-  );
+  const [found, setFound] = useState<{
+    id: string;
+    of: string;
+    load: PastLoad;
+  } | null>(null);
   const [written, setWritten] = useState<{
     of: string;
     from: PastLoad;
     shown: BriefShown;
   } | null>(null);
   const [tries, setTries] = useState(0);
+  const [looks, setLooks] = useState(0);
   const id = item?.approval_id ?? null;
   const facts = item?.facts_version ?? null;
   const of = item && pastWorkOf(item);
@@ -54,15 +58,38 @@ export function useApprovalPast(
     written?.of === briefOf && written.from === load ? written.shown : null;
   const now = useRef({ load, brief });
   now.current = { load, brief };
+  const following = useRef(false);
+  /** What a brief was last asked to be written from: once each, unless AI was off since. */
+  const asked = useRef<{ of: string; from: PastLoad } | null>(null);
+
+  // A refusal of either takes both, also for an approval that was closed
+  // meanwhile. A brief goes with its list: it shows only from the one loaded.
+  const heeding = useMemo(() => {
+    const reads = heedRefusals(api, (refused) =>
+      setFound((was) =>
+        was?.id === refused ? { ...was, load: { kind: "failed" } } : was,
+      ),
+    );
+    return {
+      ...reads,
+      async brief(approval: string) {
+        const result = await reads.brief(approval);
+        if (result.ok && !result.value.ai_on) asked.current = null;
+        return result;
+      },
+    };
+  }, [api]);
 
   useEffect(() => {
     if (!item) return;
     void tries;
     let live = true;
+    const id = item.approval_id;
     const of = pastWorkOf(item);
-    void api.pastWork(item.approval_id).then((result) => {
+    void heeding.pastWork(id).then((result) => {
       if (live)
         setFound((was) => ({
+          id,
           of,
           load: pastAfter(was?.of === of ? was.load : LOADING, result),
         }));
@@ -70,22 +97,52 @@ export function useApprovalPast(
     return () => {
       live = false;
     };
-  }, [api, item, tries]);
+  }, [heeding, item, tries]);
+
+  // Opening one again may ask again.
+  useEffect(() => {
+    void id;
+    asked.current = null;
+  }, [id]);
 
   useEffect(() => {
     if (!id || !facts || load.kind !== "loaded") return;
-    const show = (shown: BriefShown) =>
-      setWritten({ of: `${id}/${facts}`, from: load, shown });
-    return followBrief(api, id, facts, load.past, show);
-  }, [api, id, facts, load]);
+    void looks;
+    const of = `${id}/${facts}`;
+    const mayWrite = () => {
+      if (asked.current?.of === of && asked.current.from === load) return false;
+      asked.current = { of, from: load };
+      return true;
+    };
+    following.current = true;
+    const stop = followBrief(
+      heeding,
+      id,
+      facts,
+      load.past,
+      (shown) => {
+        following.current = shown === "writing";
+        setWritten({ of, from: load, shown });
+      },
+      mayWrite,
+    );
+    return () => {
+      following.current = false;
+      stop();
+    };
+  }, [heeding, id, facts, load, looks]);
 
-  // One that shows goes once Hum wouldn't show it any more.
+  // With each read of the item, one that shows goes once Hum wouldn't show it
+  // any more, and one that doesn't is looked for: its AI may be on again.
   useEffect(() => {
     const { load, brief } = now.current;
-    if (!item || !brief || brief === "writing" || load.kind !== "loaded")
+    if (!item || load.kind !== "loaded" || following.current) return;
+    if (!brief || brief === "writing") {
+      setLooks((n) => n + 1);
       return;
+    }
     let live = true;
-    void api.brief(item.approval_id).then((result) => {
+    void heeding.brief(item.approval_id).then((result) => {
       const stays = result.ok
         ? briefFor(result.value, item.facts_version, load.past)
         : !accessGone(result.error);
@@ -97,7 +154,7 @@ export function useApprovalPast(
     return () => {
       live = false;
     };
-  }, [api, item]);
+  }, [heeding, item]);
 
   return { load, brief, retry: () => setTries((n) => n + 1) };
 }
