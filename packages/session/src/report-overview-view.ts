@@ -99,15 +99,52 @@ export function parseReportOverviewSettings(
   };
 }
 
+/**
+ * The settings as every Hum has sent and stored them, and the period beside
+ * them. A Hum or an open tab from before the period reads `settings` by its own
+ * exact list, so the period never goes inside.
+ */
+export function splitReportOverviewSettings({
+  period,
+  ...layout
+}: ReportOverviewSettings) {
+  return { layout, period };
+}
+
+function withPeriod(view: unknown): unknown {
+  if (!isObject(view) || !("period" in view)) return view;
+  const { period, settings, ...rest } = view;
+  return {
+    ...rest,
+    settings: isObject(settings) ? { ...settings, period } : settings,
+  };
+}
+
+/** A view without a period, from a Hum before it, opens on the default one. */
 export const parseSavedReportOverviewView = (
   value: unknown,
 ): SavedReportOverviewView =>
-  parseSavedView(value, parseReportOverviewSettings);
+  parseSavedView(withPeriod(value), parseReportOverviewSettings);
 
 export const parseSavedReportOverviewViews = (
   body: unknown,
 ): SavedReportOverviewView[] =>
-  parseSavedViews(body, parseReportOverviewSettings);
+  parseSavedViews(
+    isObject(body) && Array.isArray(body.views)
+      ? { ...body, views: body.views.map(withPeriod) }
+      : body,
+    parseReportOverviewSettings,
+  );
+
+/** The period a save sends as text; without one, the saved period stays. */
+export function parseSentPeriod(sent: string | undefined): ReportPeriod | null {
+  if (sent === undefined) return null;
+  try {
+    return parseReportPeriod(JSON.parse(sent));
+  } catch {
+    throw new SavedViewProblem("settings");
+  }
+}
 
 export const parseSaveReportOverviewView = (
   body: unknown,

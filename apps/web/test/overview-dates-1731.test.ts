@@ -130,4 +130,70 @@ describe("the dates a person chose on the overview", () => {
     assert.deepEqual(shown(now()), rolling);
     assert.equal(now().unsaved, null);
   });
+
+  it("keeps a newer choice when an older layout save finishes and the newer write fails", async () => {
+    const { now, sent } = opened([{ state: "failed", error: "server_error" }]);
+    const settleLayout = now().settling();
+    now().choose(chosen);
+    now();
+    settleLayout();
+    assert.deepEqual(shown(now()), chosen);
+    await settle();
+    assert.deepEqual(shown(now()), chosen);
+    assert.equal(now().unsaved, "failed");
+    now().retry();
+    now();
+    await settle();
+    assert.deepEqual(sent, [chosen, chosen]);
+    assert.equal(now().unsaved, null);
+  });
+
+  it("keeps the last of several choices whatever order their saves end in", async () => {
+    const newer = { ...chosen, compare: true };
+    const { now } = opened([
+      { state: "failed", error: "server_error" },
+      saved,
+      { state: "failed", error: "server_error" },
+    ]);
+    now().choose(chosen);
+    now();
+    const settleLayout = now().settling();
+    now().choose(newer);
+    now();
+    // The same dates again, after others: the layout save held the first of them.
+    now().choose({ ...chosen });
+    now();
+    settleLayout();
+    await settle();
+    assert.deepEqual(shown(now()), chosen);
+    assert.equal(now().unsaved, "failed");
+  });
+
+  it("settles the choice the layout was saved with", () => {
+    const { now, update } = opened([]);
+    update({ online: false });
+    now().choose(chosen);
+    now().settling()();
+    assert.deepEqual(shown(now()), rolling);
+    assert.equal(now().unsaved, null);
+  });
+
+  it("tries a refused choice again once the layout can be read again", async () => {
+    const { now, sent, update, layout } = opened([
+      { state: "failed", error: "not_found" },
+    ]);
+    now().choose(chosen);
+    now();
+    await settle();
+    assert.equal(now().refused, true);
+    update({ layout: { ...layout, loaded: false } });
+    now();
+    assert.deepEqual(shown(now()), chosen);
+    assert.equal(sent.length, 1);
+    update({ layout });
+    now();
+    await settle();
+    assert.deepEqual(sent, [chosen, chosen]);
+    assert.equal(now().unsaved, null);
+  });
 });

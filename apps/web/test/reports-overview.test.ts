@@ -10,7 +10,9 @@ import {
   judgeBacklogSelection,
   openingReportOverviewSettings,
   type PmComplianceAnswer,
+  type ReportOverviewSettings,
   type SavedReportOverviewView,
+  splitReportOverviewSettings,
 } from "@hum/session";
 import {
   reportOverviewDates,
@@ -29,7 +31,6 @@ import {
 import {
   chooseOverviewOpenedBy,
   type OverviewSource,
-  type OverviewView,
   openingOverviewView,
   overviewEarlier,
   overviewGap,
@@ -557,6 +558,9 @@ describe("the saved layout", () => {
     return { api, sent };
   };
 
+  const layoutOf = (settings: ReportOverviewSettings) =>
+    splitReportOverviewSettings(settings).layout;
+
   it("tells no saved layout from one that didn't load", async () => {
     const none = await readOverviewLayout(
       answering(200, { views: [] }).api,
@@ -587,7 +591,7 @@ describe("the saved layout", () => {
     await saveOverviewLayout(api, "site-1", { saved: null }, "new", draft);
     assert.deepEqual(
       sent.map(({ path, body }) => [
-        path,
+        path.split("?")[0],
         (body as { revision: number }).revision,
       ]),
       [
@@ -598,7 +602,7 @@ describe("the saved layout", () => {
     assert.deepEqual(sent[0]?.body, {
       name: "overview",
       revision: 3,
-      settings: { ...draft, title: "Line 3" },
+      settings: layoutOf({ ...draft, title: "Line 3" }),
     });
   });
 
@@ -657,7 +661,30 @@ describe("the saved layout", () => {
     };
     const { sent, save } = keeping([{ status: 200, body: view }]);
     assert.deepEqual(await save(), { state: "saved", view });
-    assert.deepEqual(sent[0]?.body?.settings, view.settings);
+    assert.deepEqual(sent[0]?.body?.settings, layoutOf(view.settings));
+  });
+
+  it("sends the period beside settings an older Hum can read", async () => {
+    const paths: string[] = [];
+    let settings: Record<string, unknown> = {};
+    const { period, ...older } = { ...mine.settings, ...kept };
+    const api = createReportOverviewViewsApi(async (path, init) => {
+      paths.push(String(path));
+      if (init?.body) settings = JSON.parse(String(init.body)).settings;
+      return new Response(JSON.stringify({ ...mine, settings: older }));
+    });
+    const result = await saveOverviewDates(
+      api,
+      "site-1",
+      { saved: mine },
+      () => "new",
+      kept,
+    );
+    assert.deepEqual(settings, older);
+    const { searchParams } = new URL(paths[0] ?? "", "http://hum.test");
+    assert.deepEqual(JSON.parse(searchParams.get("period") ?? ""), period);
+    // It answered without the period, so the choice stays unsaved on screen.
+    assert.deepEqual(result, { state: "failed", error: "dates_not_kept" });
   });
 
   it("takes another device's newer layout, and changes only its dates", async () => {
@@ -685,7 +712,7 @@ describe("the saved layout", () => {
         ["PUT", 7],
       ],
     );
-    assert.deepEqual(sent[2]?.body?.settings, both.settings);
+    assert.deepEqual(sent[2]?.body?.settings, layoutOf(both.settings));
   });
 
   it("says a choice isn't kept when Hum can't save it or access has ended", async () => {

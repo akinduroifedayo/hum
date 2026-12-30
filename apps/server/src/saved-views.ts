@@ -34,6 +34,7 @@ interface Row {
   version: number;
   name: string;
   settings: unknown;
+  apart?: unknown;
 }
 
 const sameContent = <S>(a: SaveView<S>, b: SaveView<S>) =>
@@ -49,11 +50,17 @@ const brokenConstraint = (err: unknown) =>
 export function createSavedViewsService<S, T extends SavedViewTable>({
   pool,
   table,
+  apart,
   parseSettings,
   refuseSettings,
 }: {
   pool: Pool;
   table: T;
+  /**
+   * A setting kept in its own column of the same name, so a Hum from before it
+   * still reads and saves the rest, and leaves it as it was.
+   */
+  apart?: keyof S & "period";
   parseSettings: (value: unknown) => S;
   /** Asked on each save, once the person may read the site and owns the view. */
   refuseSettings?: (
@@ -62,8 +69,22 @@ export function createSavedViewsService<S, T extends SavedViewTable>({
     settings: S,
   ) => Promise<SettingsRefusal | typeof NOT_FOUND | null>;
 }) {
-  const viewOf = ({ id, version, name, settings }: Row): SavedView<S> =>
-    parseSavedView({ id, revision: version, name, settings }, parseSettings);
+  const columns = `id, version, name, settings${apart ? `, ${apart} AS apart` : ""}`;
+  const viewOf = ({ id, version, name, ...row }: Row): SavedView<S> => {
+    const settings =
+      apart && row.apart != null
+        ? { ...(row.settings as object), [apart]: row.apart }
+        : row.settings;
+    return parseSavedView(
+      { id, revision: version, name, settings },
+      parseSettings,
+    );
+  };
+  const partsOf = (settings: S) => {
+    if (!apart) return { rest: settings };
+    const { [apart]: own, ...rest } = settings;
+    return { rest, own };
+  };
   const refuse = (why: "changed" | "name_taken"): SavedViewRefusal<T> =>
     why === "changed"
       ? { error: `${table}_changed` }
@@ -76,7 +97,7 @@ export function createSavedViewsService<S, T extends SavedViewTable>({
     ): Promise<{ views: SavedView<S>[] } | typeof NOT_FOUND> {
       if (!(await readablePmSite(pool, person, site))) return NOT_FOUND;
       const { rows } = await pool.query<Row>(
-        `SELECT id, version, name, settings FROM ${table}
+        `SELECT ${columns} FROM ${table}
          WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL
          ORDER BY lower(name), id`,
         [site, person],
@@ -84,12 +105,17 @@ export function createSavedViewsService<S, T extends SavedViewTable>({
       return { views: rows.map(viewOf) };
     },
 
-    /** A repeat of a save that already landed answers with the view as it is. */
+    /**
+     * A repeat of a save that already landed answers with the view as it is.
+     * `given` is false when the caller didn't send the setting kept apart: a
+     * saved view then keeps its own.
+     */
     async save(
       person: string,
       site: string,
       id: string,
-      input: SaveView<S>,
+      sent: SaveView<S>,
+      given = true,
     ): Promise<SavedView<S> | SaveRefusal<T>> {
       try {
         return await withActor<SavedView<S> | SaveRefusal<T>>(
@@ -99,27 +125,39 @@ export function createSavedViewsService<S, T extends SavedViewTable>({
             const held = await readablePmSite(tx.client, person, site);
             if (!held) return NOT_FOUND;
             const found = await tx.client.query<Row & { mine: boolean }>(
-              `SELECT id, version, name, settings,
+              `SELECT ${columns},
                  site_id = $2 AND person_id = $3 AND deleted_at IS NULL AS mine
                FROM ${table} WHERE id = $1 FOR UPDATE`,
               [id, site, person],
             );
             const row = found.rows[0];
-            if (row ? !row.mine : input.revision > 0) return NOT_FOUND;
+            if (row ? !row.mine : sent.revision > 0) return NOT_FOUND;
+            const current = row ? viewOf(row) : null;
+            const input =
+              apart && !given && current
+                ? {
+                    ...sent,
+                    settings: {
+                      ...sent.settings,
+                      [apart]: current.settings[apart],
+                    },
+                  }
+                : sent;
             const refused = await refuseSettings?.(
               tx.client,
               site,
               input.settings,
             );
             if (refused) return refused;
-            const current = row ? viewOf(row) : null;
             if (current && sameContent(current, input)) return current;
             if ((current?.revision ?? 0) !== input.revision)
               return refuse("changed");
             await actAs(tx, held, "readSiteRecords");
+            const { rest, own } = partsOf(input.settings);
             const fields = {
               name: input.name,
-              settings: JSON.stringify(input.settings),
+              settings: JSON.stringify(rest),
+              ...(apart && { period: JSON.stringify(own) }),
             };
             const { version } = current
               ? await updateRecord(tx, table, id, fields)

@@ -10,6 +10,7 @@ import {
   ReportsOverview,
   type ReportsOverviewProps,
 } from "./ReportsOverview.tsx";
+import { keptDates } from "./useOverviewLayout.ts";
 
 export interface ReportsOverviewPageProps
   extends Omit<
@@ -62,13 +63,15 @@ export function ReportsOverviewPage({
     if (draft === null) return;
     setSaving(true);
     setProblem(null);
-    const { state } = await layout.save({ ...draft, period: settings.period });
+    const wanted = { ...draft, period: settings.period };
+    const settle = report.settlingDates();
+    const result = await layout.save(wanted);
     setSaving(false);
-    if (state !== "saved") {
-      setProblem(state);
+    if (result.state !== "saved") {
+      setProblem(result.state);
       return;
     }
-    report.settleDates();
+    if (keptDates(result.view, wanted)) settle();
     close();
     notify(t("web.reports-overview.layoutSaved"), true);
   };

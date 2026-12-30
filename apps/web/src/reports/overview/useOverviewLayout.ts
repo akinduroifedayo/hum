@@ -22,6 +22,16 @@ export type OverviewLayoutSave =
   | { state: "changed" }
   | { state: "failed"; error: string };
 
+/** Hum saved the layout but answered without the dates, as one before them does. */
+const DATES_NOT_KEPT = "dates_not_kept";
+
+export const keptDates = (
+  { settings }: SavedReportOverviewView,
+  { period, compare }: OverviewChosenDates,
+): boolean =>
+  settings.compare === compare &&
+  JSON.stringify(settings.period) === JSON.stringify(period);
+
 const MOVED = [
   "report_overview_view_changed",
   "report_overview_view_name_taken",
@@ -83,11 +93,15 @@ export async function saveOverviewDates(
       period,
       compare,
     });
+  const checked = (result: OverviewLayoutSave): OverviewLayoutSave =>
+    result.state !== "saved" || keptDates(result.view, { period, compare })
+      ? result
+      : { state: "failed", error: DATES_NOT_KEPT };
   const first = await over(layout);
-  if (first.state !== "changed") return first;
+  if (first.state !== "changed") return checked(first);
   const read = await readOverviewLayout(api, siteId);
   return read.ok
-    ? over(read.value)
+    ? checked(await over(read.value))
     : { state: "failed", error: read.error.error };
 }
 

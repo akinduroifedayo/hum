@@ -61,9 +61,10 @@ export function useOverviewDates({
       ),
     [],
   );
+  // Back online, or with the layout readable again, a kept choice tries again.
   useEffect(() => {
-    if (online) retry();
-  }, [online, retry]);
+    if (online && loaded) retry();
+  }, [online, loaded, retry]);
 
   return {
     ...(pending?.dates ?? {
@@ -75,8 +76,14 @@ export function useOverviewDates({
         setChosen({ siteId, dates, failed: false }),
       [siteId],
     ),
-    /** Once the layout itself was saved with them. */
-    settle: useCallback(() => setChosen(null), []),
+    /**
+     * Call before saving the layout with these dates, and the result once it
+     * was. A choice made since stays: that save never held it.
+     */
+    settling: useCallback(
+      () => () => setChosen((was) => (was === pending ? null : was)),
+      [pending],
+    ),
     unsaved: pending
       ? pending.failed
         ? ("failed" as const)
