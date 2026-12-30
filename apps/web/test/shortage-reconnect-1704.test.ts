@@ -29,9 +29,15 @@ afterEach(unmountAll);
 function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
   const client = createPartsApi(observeWrites(hum.fetch)).reservations;
   assert.ok(client);
-  const now = { online: true, person: "priya", site: id(2), order: id(1) };
+  const now = {
+    online: true,
+    person: "priya",
+    site: id(2),
+    order: id(1),
+    may: mayMove,
+  };
   const orders = hum.host.source.accessibleOrders;
-  const may = (action: string) => mayMove || action === "readSiteRecords";
+  const may = (action: string) => now.may || action === "readSiteRecords";
   const live = mount(
     () =>
       useLiveReservations(
@@ -84,6 +90,13 @@ function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
       const form = elements(dialog.tree()).find((e) => e.type === "form");
       form?.props.onSubmit({ preventDefault() {} });
       await settle();
+    },
+    cancel: () => {
+      const cancel = elements(mount(sheetType(draw()), sheet() ?? {}).tree())
+        .filter((e) => e.type === "button")
+        .find((e) => e.props.children === "Cancel");
+      assert.equal(cancel?.props.disabled, false);
+      cancel?.props.onClick();
     },
     words: () => {
       const props = sheet();
@@ -247,5 +260,133 @@ describe("the look-up of who can give a part (#1704)", () => {
     assert.equal(page.open().rows.length, 1);
     assert.equal(hum.lookups().length, 0);
     assert.ok(!page.draw().some((e) => e.props.role === "alert"));
+  });
+});
+
+describe("two tries at once to see who can give a part (#1704)", () => {
+  const twice = async () => {
+    const hum = shortageHum();
+    hum.at.sourcesDown = true;
+    const page = panel(hum);
+    await page.settle();
+    hum.at.held = [];
+    const again = () => page.draw().find((e) => nameOf(e) === "TryAgain");
+    again()?.props.onClick();
+    again()?.props.onClick();
+    await page.settle();
+    const [first, second] = hum.at.held;
+    assert.ok(first && second, "both asked");
+    const shown = () => ({
+      fill: !!page.open().rows[0].fill,
+      failed: page.draw().some((e) => e.props.role === "alert"),
+    });
+    return { hum, page, first, second, shown };
+  };
+  for (const [last, stale, want] of [
+    ["found", "down", { fill: true, failed: false }],
+    ["down", "found", { fill: false, failed: true }],
+    ["none", "found", { fill: false, failed: false }],
+  ] as const)
+    for (const order of ["after", "before"] as const)
+      it(`shows the last one's answer (${last}), with the first (${stale}) ${order} it`, async () => {
+        const { page, first, second, shown } = await twice();
+        if (order === "before") first(stale);
+        else second(last);
+        await page.settle();
+        if (order === "before") second(last);
+        else first(stale);
+        await page.settle();
+        assert.deepEqual(shown(), want);
+      });
+
+  for (const change of ["person", "site", "order"] as const)
+    it(`gives another ${change} nothing of an answer still out`, async () => {
+      const { hum, page, second } = await twice();
+      page.now[change] = change === "person" ? "omar" : id(9);
+      await page.settle();
+      const before = JSON.stringify(page.draw().map((e) => nameOf(e)));
+      second("found");
+      await page.settle();
+      assert.equal(JSON.stringify(page.draw().map((e) => nameOf(e))), before);
+      assert.equal(hum.fills().length, 0);
+    });
+
+  it("doesn't let an answer from before a refresh replace the refreshed one", async () => {
+    const { hum, page, second, shown } = await twice();
+    hum.at.held = null;
+    hum.at.sourcesDown = false;
+    page.now.online = false;
+    await page.settle();
+    page.now.online = true;
+    await page.settle();
+    assert.deepEqual(shown(), { fill: true, failed: false });
+    second("down");
+    await page.settle();
+    assert.deepEqual(shown(), { fill: true, failed: false });
+  });
+});
+
+describe("while the connection is down after a fill was sent (#1704)", () => {
+  for (const answer of ["lost", "hangs"] as const)
+    it(`keeps the sheet, says why it waits, and checks the same fill after (${answer})`, async () => {
+      const { hum, page } = await sent(1, answer, false);
+      const fill = hum.fills()[0]?.body?.fill_id;
+      page.now.online = false;
+      await page.settle();
+      assert.ok(page.sheet(), "the sheet stays through the outage");
+      assert.equal(page.sheet()?.waiting, true);
+      assert.match(page.words(), /Check outcome/);
+      assert.match(page.words(), /once you’re connected/);
+      await page.press();
+      assert.equal(hum.previews().length + hum.fills().length, 2);
+      page.now.online = true;
+      await page.settle();
+      assert.equal(page.sheet()?.waiting, false);
+      await page.press();
+      assert.equal(page.sheet(), undefined);
+      assert.equal(hum.fills().length, 1);
+      assert.equal(hum.previews().at(-1)?.body?.fill_id, fill);
+    });
+
+  it("can be put away while it waits, and is back with the connection", async () => {
+    const { page } = await sent(1, "lost", false);
+    page.now.online = false;
+    await page.settle();
+    page.cancel();
+    await page.settle();
+    assert.equal(page.sheet(), undefined);
+    page.now.online = true;
+    await page.settle();
+    assert.match(page.words(), /Check outcome/);
+  });
+
+  for (const change of ["person", "site", "order"] as const)
+    it(`shows nothing of it to another ${change}`, async () => {
+      const { page } = await sent(1, "lost", false);
+      page.now.online = false;
+      await page.settle();
+      assert.ok(page.sheet());
+      page.now[change] = change === "person" ? "omar" : id(9);
+      await page.settle();
+      assert.equal(page.sheet(), undefined);
+    });
+
+  it("goes when the person may no longer move reservations", async () => {
+    const { page } = await sent(1, "lost", false);
+    page.now.online = false;
+    await page.settle();
+    page.now.may = false;
+    await page.settle();
+    assert.equal(page.sheet(), undefined);
+  });
+
+  it("doesn't keep a sheet that sent nothing", async () => {
+    const hum = shortageHum();
+    const page = panel(hum);
+    await page.settle();
+    page.open().onFill(id(6));
+    page.now.online = false;
+    await page.settle();
+    assert.equal(page.sheet(), undefined);
   });
 });

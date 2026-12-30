@@ -55,6 +55,8 @@ export function PartsRequired(
   const { colors } = useShell();
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // Put away, a sheet that waits for the connection comes back with it.
+  const [away, setAway] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const latest = useRef(host);
   latest.current = host;
@@ -94,6 +96,12 @@ export function PartsRequired(
   const recovered = draft?.recover(live);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
+  const ready =
+    !!editor &&
+    editor.host.source.revision === host.source.revision &&
+    editor.allowedBy(access);
+  const waiting = !!editor?.awaits(host) && !(ready && host.source.current());
+  if (away && !waiting) setAway(false);
   const failure = host.source.failed ? (
     <View>
       <StepNote icon="alert">{t("session.reservations.failed")}</StepNote>
@@ -175,26 +183,25 @@ export function PartsRequired(
       {saved && link ? (
         <TextButton label={link} onPress={() => host.open(saved)} />
       ) : null}
-      {editor &&
-        editor.host.source.revision === host.source.revision &&
-        editor.allowedBy(access) && (
-          <ReservationSheet
-            editor={editor}
-            webOnly={host.webOnly}
-            maySend={maySend}
-            close={() => setEditor(null)}
-            open={(id) => {
-              setEditor(null);
-              if (id !== host.order.id) host.open(id);
-            }}
-            saved={(id) => {
-              setSaved(id);
-              setEditor(null);
-              setMenu(null);
-              host.source.refresh();
-            }}
-          />
-        )}
+      {editor && (ready || waiting) && !away && (
+        <ReservationSheet
+          editor={editor}
+          webOnly={host.webOnly}
+          maySend={maySend}
+          waiting={waiting}
+          close={() => (waiting ? setAway(true) : setEditor(null))}
+          open={(id) => {
+            setEditor(null);
+            if (id !== host.order.id) host.open(id);
+          }}
+          saved={(id) => {
+            setSaved(id);
+            setEditor(null);
+            setMenu(null);
+            host.source.refresh();
+          }}
+        />
+      )}
       {purchase &&
         host.may("preparePurchases") &&
         host.renderPurchase?.(purchase, () => setPurchase(null))}
@@ -206,11 +213,14 @@ function ReservationSheet({
   editor,
   webOnly,
   maySend,
+  waiting,
   close,
   open,
   saved,
 }: {
   editor: ReservationEditor;
+  /** Its fill can't be checked until a new load arrives. */
+  waiting: boolean;
   webOnly: ReadonlySet<string> | undefined;
   maySend: (command: ReservationChange) => boolean;
   close: () => void;
@@ -223,6 +233,7 @@ function ReservationSheet({
   const view = editor.view;
   if (!view) return null;
   const locked = editor.busy || editor.uncertain;
+  const canLeave = !locked || waiting;
   // A write already on its way can still be checked.
   const changes = [editor.host.order.id, editor.otherJob];
   const stopped = !locked && changes.some((id) => webOnly?.has(id));
@@ -234,9 +245,10 @@ function ReservationSheet({
   // Said under the field, once something is typed.
   const wrong = !!view.unit && view.details.includes(invalid);
   const cancel = () => {
-    if (!locked) close();
+    if (canLeave) close();
   };
   const submit = async () => {
+    if (waiting) return;
     if (editor.stale) {
       const pending = editor.refreshReview();
       render();
@@ -278,12 +290,12 @@ function ReservationSheet({
                 label={
                   editor.stale
                     ? t("session.reservations.refresh")
-                    : editor.uncertain
+                    : editor.uncertain || waiting
                       ? t("session.reservations.check")
                       : view.action
                 }
                 loading={editor.busy}
-                disabled={!view.command || editor.busy || stopped}
+                disabled={!view.command || editor.busy || stopped || waiting}
                 onPress={() => void submit()}
               />
             </PinnedActionBar>
@@ -360,9 +372,11 @@ function ReservationSheet({
                     : view.refreshedText}
                 </HumText>
               )}
-              {editor.uncertain && (
+              {(editor.uncertain || waiting) && (
                 <HumText color={colors.textPrimary} type="body">
-                  {t("session.reservations.uncertain")}
+                  {waiting
+                    ? t("session.shortage-fill.waiting")
+                    : t("session.reservations.uncertain")}
                 </HumText>
               )}
             </ScrollView>
@@ -407,8 +421,11 @@ export function useLiveReservations(
     const refresh = () => reload();
     const read = () =>
       client(siteId, orderId, abort.signal, refresh, personId, mayFill);
+    // Only the newest look-up of who can give a part may be shown.
+    let lookUp = 0;
     const put = (source: ReservationSource) => {
       if (abort.signal.aborted) return;
+      lookUp++;
       // Refresh only the reservation data. A page reload would close the sheet.
       setLoaded({
         client,
@@ -419,8 +436,9 @@ export function useLiveReservations(
             put(await read());
           },
           async refreshFills() {
+            const mine = ++lookUp;
             const fills = await source.fills?.reread();
-            if (!fills || abort.signal.aborted) return;
+            if (!fills || abort.signal.aborted || mine !== lookUp) return;
             setLoaded(
               (previous) =>
                 previous && {

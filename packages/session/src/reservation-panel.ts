@@ -264,6 +264,22 @@ export class ReservationEditor {
   allowedBy(access: NonNullable<ReturnType<typeof reservationAccess>>) {
     return this.kind === "reserve" ? access.reserve : access.move;
   }
+  /**
+   * A fill left and its answer isn't known, for this same job, site and person.
+   * The sheet then stays through an outage or a reload that is still coming.
+   */
+  awaits({ order, source, may }: ReservationHost) {
+    return (
+      !!this.sentFill &&
+      order.id === this.host.order.id &&
+      order.site_id === this.host.order.site_id &&
+      source.siteId === this.host.source.siteId &&
+      source.viewerId === this.host.source.viewerId &&
+      !isLocked(order.status) &&
+      may("readSiteRecords") &&
+      may("movePartReservations")
+    );
+  }
   /** Filling a shortage: both jobs, what each holds before and after. */
   private fillView(access: NonNullable<ReturnType<typeof reservationAccess>>) {
     const { order } = this.host;

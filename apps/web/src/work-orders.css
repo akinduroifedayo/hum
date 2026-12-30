@@ -4018,6 +4018,9 @@ li[data-met="true"] .nq-check-state {
 .wo-kit > p:empty {
   display: none;
 }
+.wo-kit > .wo-needs-schedule {
+  white-space: normal;
+}
 /* The issue button shares its header's row. */
 .wo-record-left > .part-issues {
   display: grid;

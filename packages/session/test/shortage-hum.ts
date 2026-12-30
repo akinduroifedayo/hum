@@ -22,6 +22,8 @@ export function shortageHum(need = 1) {
     sourcesDown: false,
     /** A check of a saved fill waits until its connection goes. */
     checkHangs: false,
+    /** Each look-up of who can give waits here for the test to answer it. */
+    held: null as null | ((as: "found" | "down" | "none") => void)[],
   };
   const calls: { method: string; path: string; body?: { fill_id: string } }[] =
     [];
@@ -70,7 +72,11 @@ export function shortageHum(need = 1) {
     if (!path.startsWith(FILLS))
       return Response.json({ error: "not_found" }, { status: 404 });
     if (!body) {
-      if (at.sourcesDown)
+      const as = at.held
+        ? await new Promise<string>((answer) => at.held?.push(answer))
+        : null;
+      if (as === "none") return Response.json({ sources: [] });
+      if (as === "down" || (!as && at.sourcesDown))
         return Response.json({ error: "internal" }, { status: 500 });
       return Response.json({
         sources:

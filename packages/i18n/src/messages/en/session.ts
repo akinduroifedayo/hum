@@ -492,6 +492,8 @@ export const session = {
   "session.shortage-fill.option": "{job} · {count} reserved",
   "session.shortage-fill.giving": "Give {count} {unit} to this work order",
   "session.shortage-fill.review": "Review change",
+  "session.shortage-fill.waiting":
+    "Hum couldn’t confirm this change. Check the outcome once you’re connected.",
   "session.shortage-fill.sourcesFailed":
     "Couldn’t check which work orders can give these parts.",
   "session.shortage-fill.none":

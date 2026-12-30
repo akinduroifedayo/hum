@@ -61,6 +61,8 @@ export function PartsRequired(
     });
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // Put away, a sheet that waits for the connection comes back with it.
+  const [away, setAway] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const access = reservationAccess(host);
   if (!access) return null;
@@ -68,6 +70,12 @@ export function PartsRequired(
   const recovered = draft?.recover(host);
   const editor = recovered ?? draft;
   if (recovered) setEditor(recovered);
+  const ready =
+    !!editor &&
+    editor.host.source.revision === host.source.revision &&
+    editor.allowedBy(access);
+  const waiting = !!editor?.awaits(host) && !(ready && host.source.current());
+  if (away && !waiting) setAway(false);
   const failure = !host.source.failed ? null : (
     <div className="nq-panel-failed" role="alert">
       <p>{t("session.reservations.failed")}</p>
@@ -153,24 +161,23 @@ export function PartsRequired(
           )}
         </p>
       )}
-      {editor &&
-        editor.host.source.revision === host.source.revision &&
-        editor.allowedBy(access) && (
-          <ReservationDialog
-            editor={editor}
-            close={() => setEditor(null)}
-            open={(id) => {
-              setEditor(null);
-              if (id !== host.order.id) host.open(id);
-            }}
-            saved={(id) => {
-              setEditor(null);
-              setSaved(id);
-              host.source.refresh();
-              requestAnimationFrame(() => heading.current?.focus());
-            }}
-          />
-        )}
+      {editor && (ready || waiting) && !away && (
+        <ReservationDialog
+          editor={editor}
+          waiting={waiting}
+          close={() => (waiting ? setAway(true) : setEditor(null))}
+          open={(id) => {
+            setEditor(null);
+            if (id !== host.order.id) host.open(id);
+          }}
+          saved={(id) => {
+            setEditor(null);
+            setSaved(id);
+            host.source.refresh();
+            requestAnimationFrame(() => heading.current?.focus());
+          }}
+        />
+      )}
       {purchase &&
         host.may("preparePurchases") &&
         host.renderPurchase?.(purchase, () => setPurchase(null))}
@@ -308,11 +315,14 @@ function PartsTable({
 
 function ReservationDialog({
   editor,
+  waiting,
   close,
   open,
   saved,
 }: {
   editor: ReservationEditor;
+  /** Its fill can't be checked until a new load arrives. */
+  waiting: boolean;
   close: () => void;
   open: (id: string) => void;
   saved: (id: string) => void;
@@ -328,10 +338,14 @@ function ReservationDialog({
     dirty: changed(entered, opened),
     onClose: close,
   });
+  // A sheet that waits is kept, so there is nothing to ask about leaving.
+  const put = waiting ? close : leave.close;
   const view = editor.view;
   if (!view) return null;
   const locked = editor.busy || editor.uncertain;
+  const canLeave = !locked || waiting;
   const submit = async () => {
+    if (waiting) return;
     if (editor.stale) {
       const pending = editor.refreshReview();
       render();
@@ -353,7 +367,7 @@ function ReservationDialog({
         aria-labelledby="reserve-title"
         onCancel={(event) => {
           event.preventDefault();
-          if (!locked) leave.close();
+          if (canLeave) put();
         }}
       >
         <form
@@ -451,26 +465,32 @@ function ReservationDialog({
                     : view.refreshedText}
                 </p>
               )}
-              {editor.uncertain && <p>{t("session.reservations.uncertain")}</p>}
+              {(editor.uncertain || waiting) && (
+                <p>
+                  {waiting
+                    ? t("session.shortage-fill.waiting")
+                    : t("session.reservations.uncertain")}
+                </p>
+              )}
             </div>
           </div>
           <footer className="at-dialog-foot">
             <button
               className="hum-btn hum-btn--secondary"
               type="button"
-              disabled={locked}
-              onClick={leave.close}
+              disabled={!canLeave}
+              onClick={put}
             >
               {t("session.reservations.cancel")}
             </button>
             <button
               className="hum-btn hum-btn--primary"
               type="submit"
-              disabled={!view.command || editor.busy}
+              disabled={!view.command || editor.busy || waiting}
             >
               {editor.stale
                 ? t("session.reservations.refresh")
-                : editor.uncertain
+                : editor.uncertain || waiting
                   ? t("session.reservations.check")
                   : view.action}
             </button>
@@ -516,8 +536,11 @@ export function useLiveReservations(
     const refresh = () => reload();
     const read = () =>
       client(siteId, orderId, abort.signal, refresh, personId, mayFill);
+    // Only the newest look-up of who can give a part may be shown.
+    let lookUp = 0;
     const put = (source: ReservationSource) => {
       if (abort.signal.aborted) return;
+      lookUp++;
       // Refresh only the reservation data. A page reload would close the sheet.
       const screen = { signal, read, put, reload };
       setLoaded({
@@ -526,8 +549,9 @@ export function useLiveReservations(
         source: {
           ...liveSource(source, screen),
           async refreshFills() {
+            const mine = ++lookUp;
             const fills = await source.fills?.reread();
-            if (!fills || abort.signal.aborted) return;
+            if (!fills || abort.signal.aborted || mine !== lookUp) return;
             const live = liveSource({ ...source, fills }, screen).fills;
             setLoaded(
               (previous) =>

@@ -24,9 +24,15 @@ function phone(
   const client = partsApi("https://hum.invalid", "sample", {
     fetch: hum.fetch,
   }).reservations;
-  const now = { online: true, person: "priya", site: id(2), order: id(1) };
+  const now = {
+    online: true,
+    person: "priya",
+    site: id(2),
+    order: id(1),
+    may: mayMove,
+  };
   let sync = 0;
-  const may = (action: string) => mayMove || action === "readSiteRecords";
+  const may = (action: string) => now.may || action === "readSiteRecords";
   const tree = mount(
     {
       platform,
@@ -197,5 +203,55 @@ for (const platform of ["ios", "android"] as const)
       assert.match(page.words(), /Filter/);
       assert.doesNotMatch(page.words(), /load required parts|can give/);
       assert.equal(hum.lookups().length, 0);
+    });
+
+    for (const [last, stale] of [
+      ["found", "down"],
+      ["down", "found"],
+    ] as const)
+      it(`tried twice, shows the last answer (${last}) over a later ${stale}`, async () => {
+        const hum = shortageHum();
+        hum.at.sourcesDown = true;
+        const page = phone(platform, hum);
+        await page.settle();
+        hum.at.held = [];
+        await page.press("Try again");
+        await page.press("Try again");
+        const [first, second] = hum.at.held;
+        assert.ok(first && second, "both asked");
+        second(last);
+        await page.settle();
+        first(stale);
+        await page.settle();
+        assert.equal(!!page.button(FILL), last === "found");
+        assert.equal(
+          /which work orders can give/.test(page.words()),
+          last === "down",
+        );
+      });
+
+    it("keeps the sheet through the outage itself, and sends nothing", async () => {
+      const hum = shortageHum();
+      const page = phone(platform, hum);
+      await page.settle();
+      await page.press(FILL);
+      page.choose();
+      await page.press(REVIEW);
+      hum.at.answer = "lost";
+      await page.press(CONFIRM);
+      page.now.online = false;
+      await page.settle();
+      assert.ok(page.sheet(), "the sheet stays through the outage");
+      assert.ok(!page.button(CHECK), "and can't be pressed yet");
+      assert.match(page.words(), /once you’re connected/);
+      page.now.may = false;
+      await page.settle();
+      assert.ok(!page.sheet(), "but not past a lost permission");
+      page.now.may = true;
+      page.now.online = true;
+      await page.settle();
+      await page.press(CHECK);
+      assert.ok(!page.sheet());
+      assert.equal(hum.fills().length, 1);
     });
   });
