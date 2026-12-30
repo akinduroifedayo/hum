@@ -37,6 +37,7 @@ import {
   channelText,
   clockText,
   countText,
+  type DeliveryDay,
   deliveryDays,
   entryRecordView,
   eventText,
@@ -789,7 +790,7 @@ function RecipientCell({ entry }: { entry: DeliveryEntry }) {
 }
 
 interface ListProps {
-  days: ReturnType<typeof deliveryDays>;
+  days: DeliveryDay[];
   schedules: readonly DeliverySchedule[];
   siteName: string;
   timeZone: string;

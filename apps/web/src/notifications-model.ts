@@ -1,11 +1,11 @@
 import { t } from "@hum/i18n/web";
 import {
   type CommentProgram,
+  type InboxKind,
   isRole,
   type NotificationActor,
   type NotificationEntry,
   type NotificationEventRecord,
-  type NotificationKind,
   type NotificationView,
   type NotificationWhatParams,
   notificationWhat,
@@ -61,7 +61,7 @@ export function badgeText(unread: {
 
 /** What happened, in the reader's words, from the server's `what`. */
 export function whatText(what: {
-  kind: NotificationKind;
+  kind: InboxKind;
   params: NotificationWhatParams;
 }): string {
   return notificationWhat(what.kind, what.params);
@@ -161,7 +161,7 @@ export function groupByDay(
  * reason icons, `approval`, `requested` flags).
  */
 export function kindIcon(
-  kind: NotificationKind,
+  kind: InboxKind,
   params: NotificationWhatParams = {},
 ): IconId {
   switch (kind) {
@@ -181,6 +181,7 @@ export function kindIcon(
     case "safety_on_the_spot":
       return "downtime";
     case "priority_one_created":
+    case "webhook_switched_off":
       return "alert";
     case "safety_procedure_waiting":
     case "approval_waiting":
@@ -238,13 +239,14 @@ export function rowText(
     what: grouped ? words.updates(row.update_count) : whatText(row.what),
     mention,
     grouped,
-    // Due work and the summaries come from Hum: `Hum · 06:00`.
+    // Due work, the summaries and a switched-off webhook come from Hum: `Hum · 06:00`.
     who: mention
       ? null
       : (metaWho(row) ??
         (row.what.kind === "work_due" ||
         row.what.kind === "pm_work_orders_summary" ||
-        row.what.kind === "approval_upgrade_summary"
+        row.what.kind === "approval_upgrade_summary" ||
+        row.what.kind === "webhook_switched_off"
           ? words.hum
           : null)),
     when: whenText(row.at, now, timeZone),
@@ -358,6 +360,8 @@ export type RecordTarget =
   | { kind: "report_export"; run: string; siteId: string }
   /** This run itself: its figures, or why there are none and a way to retry. */
   | { kind: "report_run"; run: string; siteId: string }
+  /** Settings › Webhooks, at this one's row. */
+  | { kind: "webhook"; id: string }
   | { kind: "conflicts" }
   /** No web screen opens this record yet: the full notifications list. */
   | { kind: "notifications" };
@@ -471,6 +475,8 @@ function isNotificationEventRecord(
 }
 
 export function recordTarget(row: NotificationView): RecordTarget {
+  if (row.record_table === "webhook")
+    return { kind: "webhook", id: row.record_id };
   return isNotificationEventRecord(row.record_table)
     ? RECORD_TARGETS[row.record_table](row)
     : { kind: "notifications" };

@@ -3,7 +3,6 @@ import {
   auditDisplayFields,
   auditEntryTitle,
   auditMonoValue,
-  auditNamedValue,
   auditProposedBy,
   auditSourceName,
   auditUnderGrant,
@@ -22,6 +21,7 @@ import {
   isLongValue,
   isPerson,
   shortWhen,
+  showAuditFieldName,
   shownTime,
   valueText,
   whoLine,
@@ -156,7 +156,7 @@ export function AuditFields({
 }) {
   const fields = auditDisplayFields(entry);
   if (fields.length === 0) return null;
-  if (entry.intervalDismissed || auditNamedValue(entry))
+  if (entry.intervalDismissed || showAuditFieldName(entry))
     return (
       <div className="audit-wasnow">
         <dl className="audit-dismissal">
@@ -304,7 +304,7 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
   if (!field) return <span>{words.noChangeValues}</span>;
   const before = valueText(field.before);
   const after = valueText(field.after);
-  const named = auditNamedValue(entry);
+  const named = showAuditFieldName(entry);
   if (!entry.clash && before.empty && !after.empty)
     return (
       <span className={`audit-inline${named ? " is-whole" : ""}`}>
@@ -374,7 +374,7 @@ export function StackedChange({ entry }: { entry: AuditEntryView }) {
   });
   const row = field ? auditFieldRows([field], entry.clash)[0] : undefined;
   if (!row) return null;
-  const named = auditNamedValue(entry);
+  const named = showAuditFieldName(entry);
   const value = (
     text: string | null,
     by: Program | undefined,

@@ -585,14 +585,16 @@ it("lets staff hear of every approval event, and a key read none of them anywher
   }
   assert.ok(answered > 50, `${answered} of ${reads.length} answered`);
 
-  // A tool only makes one of those calls, and no event or tool names these.
+  // A tool only makes one of those calls, and no call or tool names these: only
+  // the list of what a webhook can pick, and the guide's words on it (#1490).
   for (const { name, call: one, calls } of reference["x-hum-mcp-tools"])
     for (const made of calls ?? [one]) {
       const [method = "", path = ""] = String(made).split(" ");
       const route = path.replace(/:(\w+)/g, "{$1}");
       assert.ok(method.toLowerCase() in (reference.paths[route] ?? {}), name);
     }
-  assert.doesNotMatch(JSON.stringify(reference), EVENTS_OF_APPROVALS);
+  const { info: _guide, "x-hum-events": _picked, ...forKeys } = reference;
+  assert.doesNotMatch(JSON.stringify(forKeys), EVENTS_OF_APPROVALS);
 });
 
 it("starts work at a site with no rules for a person, a key and a tool as before", async () => {

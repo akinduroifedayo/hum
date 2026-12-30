@@ -11,6 +11,7 @@ import {
   csvQuery,
   EXPORT_RECORDS,
   type ExportColumn,
+  exportFrom,
   exportQuery,
   LEFT_OUT,
 } from "./full-export-records.ts";
@@ -84,7 +85,10 @@ export function cellText(
 }
 
 /** Every stored table with its columns and key; refuses one nobody classified. */
-async function storedTables(db: PoolClient): Promise<Table[]> {
+async function storedTables(
+  db: PoolClient,
+  snapshotAt: Date,
+): Promise<Table[]> {
   const { rows } = await db.query<{
     name: string;
     columns: ExportColumn[];
@@ -119,7 +123,7 @@ async function storedTables(db: PoolClient): Promise<Table[]> {
   for (const { name, columns, key, bytes } of kept) {
     if (!key) throw new Error(`full export: ${name} has no primary key`);
     const count = await db.query<{ rows: string }>(
-      `SELECT count(*)::text AS rows FROM "${name}"`,
+      `SELECT count(*)::text AS rows ${exportFrom(name, snapshotAt)}`,
     );
     tables.push({
       name,
@@ -205,7 +209,7 @@ export async function writePackage(
   { db, snapshotAt, humVersion, madeBy, progress }: PackageSource,
   out: WritableStream<Uint8Array>,
 ): Promise<void> {
-  const tables = await storedTables(db);
+  const tables = await storedTables(db, snapshotAt);
   // The sessions that tell a phone's close from the web's are here to read
   // and aren't in the package, so the steps they decide are worked out now.
   const worked: Readonly<Record<string, Record<string, string>>> = {
@@ -282,6 +286,7 @@ export async function writePackage(
       table.name,
       table.columns,
       table.key,
+      snapshotAt,
       worked[table.name],
     );
     let written = 0;

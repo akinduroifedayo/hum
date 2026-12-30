@@ -1072,7 +1072,7 @@ export const AREAS = {
   },
 };
 
-/** What each event on Hum's one event list means. @type {Record<string, string>} */
+/** What each event a webhook can pick from Hum's one event list means. @type {Record<string, string>} */
 export const EVENTS = {
   work_assigned: "A work order was assigned to someone or to a crew.",
   work_on_hold: "A work order was put on hold.",
@@ -1083,6 +1083,11 @@ export const EVENTS = {
   breakdown_on_the_spot: "Someone raised a Breakdown work order on the spot.",
   safety_on_the_spot: "Someone raised a Safety work order on the spot.",
   priority_one_created: "A Priority 1 work order was created.",
+  approval_waiting: "A work order is waiting for approval.",
+  approval_approved: "A work order's approval was given.",
+  approval_rejected: "A work order's approval was rejected.",
+  approval_reassigned:
+    "A work order's waiting approval was given to another approver.",
   safety_procedure_waiting:
     "A safety procedure on a work order is waiting for approval.",
   document_needs_update: "A document was marked “Needs update”.",
