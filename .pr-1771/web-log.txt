@@ -1,0 +1,37 @@
+step, buttons {"failed":["Raise a follow-up","Link existing work order","No action needed"],"reading":["Raise a follow-up","Link existing work order"]}
+described by its step "Step 1:\nCoupling guard in place · Required\n, Required"
+focus opens on "TEXTAREA||"
+Escape returns focus to "BUTTON|No action needed|in step"
+blank reason ["Say why no action is needed."]
+invalid field "true"
+reply lost, says ["No connection. Nothing is saved until Hum answers; the web keeps nothing on this computer.","","Cancel","Save reason"]
+same id both times true
+after saving, focus "LI|1\n\nCheckpoint 1 · Drive Motor M-304 · AST-0001\nCheckpoint 1,|in step"
+step reads ["1","","Checkpoint 1 · Drive Motor M-304 · AST-0001","Checkpoint 1, Drive Motor M-304, AST-0001","","Step 1:","Coupling guard in place · Required",", Required","","Pass / Fail","","Fail","","Dana Reyes · 11:57","Dana Reyes, 11:57","","No action needed · Guard was off for cleaning and is back on","No action needed, Guard was off for cleaning and is back on","","Priya Nair · Wed 30 Dec, 11:57","Priya Nair, Wed 30 Dec, 11:57"]
+nothing chosen []
+dialog text ["Link work to step 2","","Choose the work order that fixes this. The result stays as recorded.","","Work order","Choose a work order.","","Cancel","Link existing work order","Reason saved.","Dismiss"]
+offers []
+chosen "WO-0050 · Repack discharge gland"
+link, press to dialog closed ms 273
+focus "LI|2\n\nCheckpoint 1 · Drive Motor M-304 · AST-0001\nCheckpoint 1,|in step"
+reading reads ["2","","Checkpoint 1 · Drive Motor M-304 · AST-0001","Checkpoint 1, Drive Motor M-304, AST-0001","","Step 2:","Discharge pressure · Required",", Required","","Reading · Limits 2–6 bar","Reading, Limits 2 to 6 bar","","Outside limits · 7.4 bar · 1.4 over the 6.0 limit",", 7.4 bar, 1.4 over the 6.0 limit","","Dana Reyes · 11:57","Dana Reyes, 11:57","","WO-0050 · Repack discharge gland","WO-0050, Repack discharge gland","To plan"]
+Dana links it first 201
+Priya sees ["No action needed on step 4","","The Fail stays on the record, with your reason under it.","","Why no action is needed","","Someone already has work for this step. Nothing was changed.","","Cancel","Save reason","Work order linked.","Dismiss"]
+input kept "Valve is meant to be open today"
+leave asks? 0
+focus after its button went "LI|4\n\nCheckpoint 2 · Palletizer PZ-1 · AST-0003\nCheckpoint 2, P|in step"
+step ["4","","Checkpoint 2 · Palletizer PZ-1 · AST-0003","Checkpoint 2, Palletizer PZ-1, AST-0003","","Step 4:","Drain valve closed · Required",", Required","","Pass / Fail","","Fail","","Dana Reyes · 11:57","Dana Reyes, 11:57","","WO-0048 · Replace drive belt","WO-0048, Replace drive belt","To plan"]
+offline: button disabled true
+offline: input kept "Belt is out for a planned swap"
+offline: note ["No action needed on step 3","","The Fail stays on the record, with your reason under it.","","Why no action is needed","","No connection. Nothing is saved until Hum answers; the web keeps nothing on this computer.","","Cancel","Save reason"]
+back online: can save true
+page errors []
+narrow-light {"over":false,"small":0,"heights":[44,44,44],"errs":[]}
+wide-dark {"over":false,"small":0,"heights":[32,32,32],"errs":[]}
+narrow-dark {"over":false,"small":0,"heights":[44,44,44],"errs":[]}
+200pc-light {"over":false,"small":0,"heights":[32,32,32],"errs":[]}
+Luis (Storekeeper) sees []
+new lead "Sam Kim"
+Priya takes Dana off 200
+Dana sees ["No action needed on step 1","The Fail stays on the record, with your reason under it.","Why no action is needed","Only the people on this work order, or a supervisor, start and complete it. Nothing was changed.","Cancel","Save reason"]
+nothing to link ["Link work to step 3","Choose the work order that fixes this. The result stays as recorded.","There’s no open work order to link at this site.","Cancel"]
