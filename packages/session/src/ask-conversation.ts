@@ -6,6 +6,7 @@ import {
   type AskScope,
   type AskSource,
   askAnswersScope,
+  type FirstWeekQuestion,
   MAX_ASK_QUESTION_LENGTH,
   MAX_ASK_QUESTIONS,
 } from "./ask.ts";
@@ -56,6 +57,16 @@ interface Thread {
   questions: string[];
   busy: boolean;
   verified: Verified | null;
+}
+
+export function cites(
+  answer: AskAnswer,
+  id: string,
+  kind?: FirstWeekQuestion,
+): boolean {
+  return kind
+    ? answer.kind === kind && answer.records.some((row) => row.id === id)
+    : answer.kind === "jobs" && answer.orders.some((row) => row.id === id);
 }
 
 export type AskConversation = ReturnType<typeof askConversation>;
@@ -229,17 +240,18 @@ export function askConversation({
       if (thread) void checkAs(thread, thread.view);
     },
 
-    /** Minimizes and answers true when the job may be opened: still cited, still readable. */
-    async followCitation(orderId: string): Promise<boolean> {
+    /** Minimizes and answers true when the record may be opened: still cited, still readable. */
+    async followCitation(
+      id: string,
+      kind?: FirstWeekQuestion,
+    ): Promise<boolean> {
       const current = thread;
       if (!current?.verified || current.busy || current.view !== "open")
         return false;
       if (!(await checkAs(current, "open"))) return false;
       const { verified } = current;
-      const cited = verified?.turns.some(
-        ({ answer }) =>
-          answer.kind === "jobs" &&
-          answer.orders.some((order) => order.id === orderId),
+      const cited = verified?.turns.some(({ answer }) =>
+        cites(answer, id, kind),
       );
       if (thread !== current || current.busy || !verified || !cited)
         return false;
