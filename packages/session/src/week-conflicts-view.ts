@@ -205,10 +205,19 @@ export function conflictsFor(
         detail: detail(job.id),
       }));
   const found: JobConflict[] = [];
-  for (const [at, conflict] of answer.time.entries())
+  // By who and which jobs, never by place: a refresh must not turn a link that
+  // has focus into a link to another job.
+  const seen = new Map<string, number>();
+  const timeKey = ({ person_id, work_order_ids }: TimeConflict) => {
+    const key = ["time", person_id, ...[...work_order_ids].sort()].join(":");
+    const again = seen.get(key) ?? 0;
+    seen.set(key, again + 1);
+    return again ? `${key}:${again}` : key;
+  };
+  for (const conflict of answer.time)
     if (touches(conflict.work_order_ids))
       found.push({
-        key: `time-${at}`,
+        key: timeKey(conflict),
         kind: conflict.kind,
         reason: timeReason(answer, conflict, timeZone),
         own: null,
@@ -258,6 +267,8 @@ export interface WeekConflictsHeld {
   slow?: boolean;
   /** The answer came after the week had been in use without it. */
   late?: boolean;
+  /** The answer is worth saying: it was waited for, or it changed. */
+  tell?: boolean;
 }
 
 /** A check this quick settles with the rest of the week, unsaid. */
@@ -269,6 +280,10 @@ export const weekConflictsStart = (key: string): WeekConflictsHeld => ({
   failed: false,
 });
 
+const changed = (was: WeekConflicts, now: WeekConflicts) =>
+  JSON.stringify([was.time, was.parts]) !==
+  JSON.stringify([now.time, now.parts]);
+
 /** Takes an answer asked for `askedKey`. A late one for another week changes nothing. */
 export function weekConflictsAnswered(
   held: WeekConflictsHeld,
@@ -278,12 +293,14 @@ export function weekConflictsAnswered(
 ): WeekConflictsHeld {
   if (askedKey !== shownKey) return held;
   const mine = held.key === shownKey ? held : weekConflictsStart(shownKey);
+  const waited = !!(mine.slow || mine.tell || mine.failed || mine.cutOff);
   return {
     key: shownKey,
     answer: answer ?? mine.answer,
     failed: !answer,
-    // Late once is late until another week: the room it took stays.
-    late: !!(mine.slow || mine.late || mine.failed || mine.cutOff),
+    // Late once is late until another week, and so is every later answer.
+    late: !!(mine.answer || waited),
+    tell: waited || (!!mine.answer && !!answer && changed(mine.answer, answer)),
   };
 }
 
@@ -313,16 +330,17 @@ export interface WeekConflictsShown {
   pending: boolean;
   /** A check, the first or a refresh, is slow enough to be said. */
   checking: boolean;
-  /** Keep what is on screen where it is: the answer came late. */
+  /** Keep what is on screen where it is: the week was in use before this. */
   late: boolean;
+  tell: boolean;
 }
 
 /** What a screen reader hears of a slow check: that it runs, then what it found. */
 export function weekConflictsSaid(
-  shown: Pick<WeekConflictsShown, "answer" | "note" | "checking" | "late">,
+  shown: Pick<WeekConflictsShown, "answer" | "note" | "checking" | "tell">,
 ): string {
   if (shown.checking) return weekConflictWords.checking();
-  if (!shown.late || shown.note || !shown.answer) return "";
+  if (!shown.tell || shown.note || !shown.answer) return "";
   const count = shown.answer.time.length + shown.answer.parts.length;
   return count
     ? t("session.week-conflicts.found", { count })
@@ -341,6 +359,7 @@ export function weekConflictsShown(
     pending: online && !mine.answer && !mine.failed,
     checking: online && !!mine.slow,
     late: !!mine.late,
+    tell: !!mine.tell,
     note: !online
       ? mine.answer && !mine.failed && !mine.cutOff
         ? null

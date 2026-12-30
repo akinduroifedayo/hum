@@ -14,9 +14,9 @@ export const ConflictCheck = createContext<
 >({ pending: false, late: false, note: null });
 
 /**
- * A tile's conflicts. One drawn before the week's first answer has a row that
- * says so. A late answer changes that row in place, and the list waits to be
- * opened, so nothing below it moves under a pointer (#1704).
+ * A tile's conflicts, always all of them. One drawn before the week's first
+ * answer says it is checking, then what came of that. `HoldsPlace` keeps the
+ * page still when the list changes (#1704).
  */
 export function ConflictList({
   conflicts,
@@ -27,38 +27,18 @@ export function ConflictList({
 }) {
   const { pending, late, note } = useContext(ConflictCheck);
   const [waited, setWaited] = useState(pending);
-  // Answered with the rest of the week: it lists its conflicts from now on.
+  // Answered with the rest of the week: it has nothing more to say.
   if (waited && !(pending || late || note)) setWaited(false);
-  const [open, setOpen] = useState(false);
-  if (!waited)
+  if (conflicts.length || !waited)
     return <ConflictItems conflicts={conflicts} onOpenOrder={onOpenOrder} />;
   return (
-    <>
-      <div className="pw-conflict-check">
-        {conflicts.length ? (
-          <button
-            type="button"
-            className="pw-card-action"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            {(open ? words.hide : words.show)(conflicts.length)}
-            <Icon id={open ? "chevron-down" : "chevron-right"} size={14} />
-          </button>
-        ) : (
-          <span className={pending ? "pw-check-wait" : undefined}>
-            {pending
-              ? words.checkingTile()
-              : note
-                ? words.unchecked(note)
-                : words.none()}
-          </span>
-        )}
-      </div>
-      {open ? (
-        <ConflictItems conflicts={conflicts} onOpenOrder={onOpenOrder} />
-      ) : null}
-    </>
+    <p className={`pw-conflict-check${pending ? " pw-check-wait" : ""}`}>
+      {pending
+        ? words.checkingTile()
+        : note
+          ? words.unchecked(note)
+          : words.none()}
+    </p>
   );
 }
 

@@ -109,6 +109,7 @@ import { codeOf, refusalText } from "../work-orders-model.ts";
 import { ProposalMark } from "./BreakIn.tsx";
 import { ConflictCheck } from "./Conflicts.tsx";
 import { DraftWeekRow, DraftWeekSheet, useDraftWeek } from "./DraftWeek.tsx";
+import { HoldsPlace } from "./HoldsPlace.tsx";
 import { MoveBackDialog, PmGroupSheet } from "./PmGroupSheet.tsx";
 import { ScheduleChangesSheet } from "./ScheduleChangesSheet.tsx";
 import { useWeekConflicts } from "./useWeekConflicts.ts";
@@ -324,6 +325,7 @@ export function PlannerWeekPage({
   });
   // Try again goes away once it worked: the page's title takes its focus.
   const title = useRef<HTMLHeadingElement>(null);
+  const page = useRef<HTMLElement>(null);
   const keepFocus = useCallback((button: HTMLButtonElement | null) => {
     if (!button) return;
     return () => {
@@ -1057,1341 +1059,1364 @@ export function PlannerWeekPage({
 
   return (
     <ConflictCheck.Provider value={tileCheck}>
-      <main className="pw-sheet">
-        <header className="pw-head">
-          <div className="pw-head-left">
-            <div className="pw-head-top">
-              <h1
-                ref={title}
-                tabIndex={-1}
-                className="hum-type-title-page pw-title"
-              >
-                {words.title}
-              </h1>
+      <HoldsPlace
+        page={page}
+        view={[
+          weekStart,
+          selectedDay,
+          board,
+          roomy,
+          narrow,
+          crewFilter,
+          shiftFilter,
+          openGroup?.tile.id,
+        ].join()}
+        answers={[online, loadedAt, conflicts, pending, late, conflictsNote]}
+      >
+        <main className="pw-sheet" ref={page}>
+          <header className="pw-head">
+            <div className="pw-head-left">
+              <div className="pw-head-top">
+                <h1
+                  ref={title}
+                  tabIndex={-1}
+                  className="hum-type-title-page pw-title"
+                >
+                  {words.title}
+                </h1>
+              </div>
+              <p className="hum-type-meta">
+                {words.siteTime(siteName, zoneName)}
+                {pmMeta ? ` · ${pmMeta}` : ""}
+              </p>
             </div>
-            <p className="hum-type-meta">
-              {words.siteTime(siteName, zoneName)}
-              {pmMeta ? ` · ${pmMeta}` : ""}
-            </p>
-          </div>
 
-          <div className="pw-head-controls">
-            <div className="pw-week-label">
-              <ButtonGroup
-                className="pw-week-stepper"
-                aria-label={week.rangeLabel}
-              >
-                <button
-                  type="button"
-                  className="pw-step-btn"
-                  aria-label={words.prevWeek}
-                  onClick={() => setWeekStart((w) => shiftWeek(w, -1))}
+            <div className="pw-head-controls">
+              <div className="pw-week-label">
+                <ButtonGroup
+                  className="pw-week-stepper"
+                  aria-label={week.rangeLabel}
                 >
-                  <Icon id="chevron-right" size={16} />
-                </button>
-                <QuickView
-                  label={t("web.planner.jump")}
-                  trigger={
-                    <>
-                      <Icon id="calendar" size={16} />
-                      <span className="pw-week-range" aria-live="polite">
-                        {week.rangeLabel}
-                      </span>
-                      <Icon id="chevron-down" size={14} />
-                    </>
-                  }
-                >
-                  {(close) => {
-                    const jump = (date: string) => {
-                      close();
-                      setWeekStart(weekStartOf(date));
-                      setSelectedDay(date);
-                      if (!narrow) setBoard("day");
-                    };
-                    return (
-                      <JumpForm
-                        from={selectedDay}
-                        today={today}
-                        onJump={jump}
-                      />
-                    );
-                  }}
-                </QuickView>
-                <button
-                  type="button"
-                  className="pw-step-btn"
-                  aria-label={words.nextWeek}
-                  onClick={() => setWeekStart((w) => shiftWeek(w, 1))}
-                >
-                  <Icon id="chevron-right" size={16} />
-                </button>
-              </ButtonGroup>
-              {weekStart !== weekStartOf(today) && (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() => {
-                    setWeekStart(weekStartOf(today));
-                    setSelectedDay(today);
-                  }}
-                >
-                  {words.today}
-                </button>
-              )}
-              {reportsInHeader && (
-                <div className="pw-insights">
+                  <button
+                    type="button"
+                    className="pw-step-btn"
+                    aria-label={words.prevWeek}
+                    onClick={() => setWeekStart((w) => shiftWeek(w, -1))}
+                  >
+                    <Icon id="chevron-right" size={16} />
+                  </button>
                   <QuickView
-                    label={weekCopy.bandLabel}
+                    label={t("web.planner.jump")}
                     trigger={
                       <>
-                        <Icon id="history" size={15} />
-                        {weekCopy.bandLabel}
+                        <Icon id="calendar" size={16} />
+                        <span className="pw-week-range" aria-live="polite">
+                          {week.rangeLabel}
+                        </span>
                         <Icon id="chevron-down" size={14} />
                       </>
                     }
                   >
-                    {() => (
-                      <WeekBand
-                        load={weekLock.load}
-                        timeZone={timeZone}
-                        online={online}
-                        onRetry={weekLock.retry}
-                      />
-                    )}
+                    {(close) => {
+                      const jump = (date: string) => {
+                        close();
+                        setWeekStart(weekStartOf(date));
+                        setSelectedDay(date);
+                        if (!narrow) setBoard("day");
+                      };
+                      return (
+                        <JumpForm
+                          from={selectedDay}
+                          today={today}
+                          onJump={jump}
+                        />
+                      );
+                    }}
                   </QuickView>
-                </div>
-              )}
-              {!online && loadedAt ? (
-                <span className="hum-type-meta">
-                  {words.asLoaded(
-                    dayLabel(siteToday(new Date(loadedAt), timeZone)),
-                    siteClock(loadedAt, timeZone),
-                  )}
-                </span>
-              ) : null}
-            </div>
-            {!online ? <TryAgain onClick={onReload} /> : null}
-            {headerItems.map((item) => {
-              if (item === "backlog")
-                return compact ? null : (
+                  <button
+                    type="button"
+                    className="pw-step-btn"
+                    aria-label={words.nextWeek}
+                    onClick={() => setWeekStart((w) => shiftWeek(w, 1))}
+                  >
+                    <Icon id="chevron-right" size={16} />
+                  </button>
+                </ButtonGroup>
+                {weekStart !== weekStartOf(today) && (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => {
+                      setWeekStart(weekStartOf(today));
+                      setSelectedDay(today);
+                    }}
+                  >
+                    {words.today}
+                  </button>
+                )}
+                {reportsInHeader && (
+                  <div className="pw-insights">
+                    <QuickView
+                      label={weekCopy.bandLabel}
+                      trigger={
+                        <>
+                          <Icon id="history" size={15} />
+                          {weekCopy.bandLabel}
+                          <Icon id="chevron-down" size={14} />
+                        </>
+                      }
+                    >
+                      {() => (
+                        <WeekBand
+                          load={weekLock.load}
+                          timeZone={timeZone}
+                          online={online}
+                          onRetry={weekLock.retry}
+                        />
+                      )}
+                    </QuickView>
+                  </div>
+                )}
+                {!online && loadedAt ? (
+                  <span className="hum-type-meta">
+                    {words.asLoaded(
+                      dayLabel(siteToday(new Date(loadedAt), timeZone)),
+                      siteClock(loadedAt, timeZone),
+                    )}
+                  </span>
+                ) : null}
+              </div>
+              {!online ? <TryAgain onClick={onReload} /> : null}
+              {headerItems.map((item) => {
+                if (item === "backlog")
+                  return compact ? null : (
+                    <button
+                      key={item}
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      aria-expanded={backlogOpen}
+                      onClick={() => setBacklogOpen((v) => !v)}
+                    >
+                      <Icon id="sidebar" size={16} />
+                      {words.backlogToggle(week.backlogAll.length)}
+                    </button>
+                  );
+                if (item === "locked")
+                  return (
+                    <Badge key={item} icon="lock">
+                      {weekCopy.locked}
+                    </Badge>
+                  );
+                // 768–1279px and narrower: the rest sit in Week options.
+                if (layout === "compact") return null;
+                const preparing =
+                  item === "draft" && draft.state.kind === "preparing";
+                return (
                   <button
                     key={item}
                     type="button"
                     className="hum-btn hum-btn--secondary"
-                    aria-expanded={backlogOpen}
-                    onClick={() => setBacklogOpen((v) => !v)}
+                    aria-disabled={preparing || undefined}
+                    aria-busy={preparing || undefined}
+                    onClick={preparing ? undefined : weekActions[item]}
                   >
-                    <Icon id="sidebar" size={16} />
-                    {words.backlogToggle(week.backlogAll.length)}
+                    {weekActionIcon(item)}
+                    {weekActionLabel(item)}
+                    {item === "draft" ? <ProposalMark /> : null}
                   </button>
                 );
-              if (item === "locked")
-                return (
-                  <Badge key={item} icon="lock">
-                    {weekCopy.locked}
-                  </Badge>
-                );
-              // 768–1279px and narrower: the rest sit in Week options.
-              if (layout === "compact") return null;
-              const preparing =
-                item === "draft" && draft.state.kind === "preparing";
-              return (
+              })}
+              {layout === "compact" && optionItems.length > 0 ? (
+                <WeekOptions
+                  items={optionItems}
+                  label={weekActionLabel}
+                  isDisabled={(item) =>
+                    item === "draft" && draft.state.kind === "preparing"
+                  }
+                  onAction={(item) => weekActions[item]()}
+                />
+              ) : null}
+            </div>
+          </header>
+
+          <DraftWeekRow
+            state={draft.state}
+            weekStart={weekStart}
+            onStop={draft.close}
+            onRetry={() => void draft.retry()}
+          />
+
+          {dropNotice ? (
+            <div className="pw-drop-notice" role="alert">
+              <div className="pw-notice-words">
+                <Icon id="alert" size={16} />
+                <div>
+                  <strong>{words.offShiftDropTitle}:</strong>{" "}
+                  {dropNotice.message}
+                </div>
+              </div>
+              <div className="pw-drop-actions">
+                {dropNotice.availableShifts.length > 0 ? (
+                  <>
+                    <span>{words.availableShiftsPrompt}</span>
+                    {dropNotice.availableShifts.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className="hum-btn hum-btn--secondary"
+                        onClick={() => {
+                          const o = orders.find(
+                            (x) => x.id === dropNotice.orderId,
+                          );
+                          if (!o) return;
+                          const matchedCrew = activeCrews.find(
+                            (c) => c.shift_id === s.id,
+                          );
+                          openPlacement(o, {
+                            day: dropNotice.day,
+                            shiftId: s.id,
+                            crewId: matchedCrew?.id ?? null,
+                          });
+                        }}
+                      >
+                        {words.pickWorkingShift(s.name, shiftHoursLabel(s))}
+                      </button>
+                    ))}
+                  </>
+                ) : null}
                 <button
-                  key={item}
                   type="button"
                   className="hum-btn hum-btn--secondary"
-                  aria-disabled={preparing || undefined}
-                  aria-busy={preparing || undefined}
-                  onClick={preparing ? undefined : weekActions[item]}
+                  onClick={() => setDropNotice(null)}
                 >
-                  {weekActionIcon(item)}
-                  {weekActionLabel(item)}
-                  {item === "draft" ? <ProposalMark /> : null}
+                  {words.dismiss}
                 </button>
-              );
-            })}
-            {layout === "compact" && optionItems.length > 0 ? (
-              <WeekOptions
-                items={optionItems}
-                label={weekActionLabel}
-                isDisabled={(item) =>
-                  item === "draft" && draft.state.kind === "preparing"
-                }
-                onAction={(item) => weekActions[item]()}
-              />
-            ) : null}
-          </div>
-        </header>
-
-        <DraftWeekRow
-          state={draft.state}
-          weekStart={weekStart}
-          onStop={draft.close}
-          onRetry={() => void draft.retry()}
-        />
-
-        {dropNotice ? (
-          <div className="pw-drop-notice" role="alert">
-            <div className="pw-notice-words">
-              <Icon id="alert" size={16} />
-              <div>
-                <strong>{words.offShiftDropTitle}:</strong> {dropNotice.message}
               </div>
             </div>
-            <div className="pw-drop-actions">
-              {dropNotice.availableShifts.length > 0 ? (
-                <>
-                  <span>{words.availableShiftsPrompt}</span>
-                  {dropNotice.availableShifts.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      className="hum-btn hum-btn--secondary"
-                      onClick={() => {
-                        const o = orders.find(
-                          (x) => x.id === dropNotice.orderId,
-                        );
-                        if (!o) return;
-                        const matchedCrew = activeCrews.find(
-                          (c) => c.shift_id === s.id,
-                        );
-                        openPlacement(o, {
-                          day: dropNotice.day,
-                          shiftId: s.id,
-                          crewId: matchedCrew?.id ?? null,
-                        });
-                      }}
-                    >
-                      {words.pickWorkingShift(s.name, shiftHoursLabel(s))}
-                    </button>
-                  ))}
-                </>
+          ) : null}
+
+          {!reportsInHeader && (
+            <WeekBand
+              load={weekLock.load}
+              timeZone={timeZone}
+              online={online}
+              onRetry={weekLock.retry}
+            />
+          )}
+          {!compact && !weekFailed ? (
+            <section
+              className="pw-summary-strip"
+              aria-label={t(
+                "web.planner.PlannerWeekPage.PlannerWeekPage.aria-label",
+              )}
+            >
+              <div className="pw-summary-total">
+                {projected && targetRow && target && (
+                  <div
+                    className="pw-projection"
+                    data-alert={projected.ok ? undefined : "refused"}
+                  >
+                    <strong>
+                      {targetRow.name} · {dayLabel(target.day)}
+                    </strong>
+                    {!projected.ok ? (
+                      <span>
+                        {target.working ? projected.message : words.offShift}
+                      </span>
+                    ) : projected.overloadedAfter ? (
+                      <LoadWarning>
+                        {`${projectedText} · ${excessDeltaText(projected.excessAfter)}`}
+                      </LoadWarning>
+                    ) : (
+                      <span>{projectedText}</span>
+                    )}
+                  </div>
+                )}
+                <span className="pw-ratio-hero">
+                  {capacityRatioText(
+                    shownLoad.plannedHours,
+                    shownLoad.availableHours,
+                  )}
+                </span>
+                {showsCheck ? (
+                  <span className="hum-type-meta pw-check" aria-hidden="true">
+                    {weekConflictWords.checking()}
+                  </span>
+                ) : (
+                  <span className="hum-type-meta">
+                    {words.plannedAvailable} ·{" "}
+                    {dayView
+                      ? agenda.day.label
+                      : words.crewsCount(week.crewCount)}
+                  </span>
+                )}
+                {unknownHours && (
+                  <span className="pw-estimates hum-type-meta">
+                    {unknownHours}
+                  </span>
+                )}
+              </div>
+
+              {primaryOverload ? (
+                <Badge color="amber" role="status">
+                  {primaryOverload.shortWeekday} {primaryOverload.dayNumber} ·{" "}
+                  {capacityRatioText(
+                    primaryOverload.plannedHours,
+                    primaryOverload.availableHours,
+                  )}{" "}
+                  · {overCapacityText(primaryOverload.excessHours)}
+                </Badge>
               ) : null}
+
+              <div className="pw-filters">
+                {!narrow && board === "week" && (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary pw-size"
+                    aria-pressed={roomy}
+                    onClick={() => setRoomy(!roomy)}
+                  >
+                    <Icon id="table" size={16} />
+                    {t("web.planner.wide")}
+                  </button>
+                )}
+                <SegmentedControl
+                  aria-label={words.view}
+                  selectedKeys={[board]}
+                  onSelectionChange={onChoice<typeof board>(setBoard)}
+                >
+                  <SegmentedControlItem id="week">
+                    {words.weekView}
+                  </SegmentedControlItem>
+                  <SegmentedControlItem id="capacity">
+                    {words.capacityView}
+                  </SegmentedControlItem>
+                  <SegmentedControlItem id="day">
+                    {words.dayView}
+                  </SegmentedControlItem>
+                </SegmentedControl>
+                <WeekFilter
+                  name={words.crewFilterLabel}
+                  all={words.allCrews}
+                  items={activeCrews}
+                  value={crewFilter}
+                  onChange={setCrewFilter}
+                />
+                <WeekFilter
+                  name={words.shiftFilterLabel}
+                  all={words.allShifts}
+                  items={activeShifts}
+                  value={shiftFilter}
+                  onChange={setShiftFilter}
+                />
+              </div>
+            </section>
+          ) : null}
+
+          {weekFailed ? (
+            <div className="pw-panel">
+              <LoadFailed
+                title={words.loadFailedTitle}
+                body={words.loadFailedBody}
+                offline={!online}
+                onRetry={retryPms}
+              />
+            </div>
+          ) : null}
+
+          {week.rows.length === 0 && !weekFailed ? (
+            <div className="pw-panel">
+              <div className="wo-empty">
+                <Icon id="calendar" size={24} />
+                <h2 className="hum-type-title-section">
+                  {words.emptyWeekTitle}
+                </h2>
+                <p className="hum-type-body">{words.emptyWeekBody}</p>
+                {onCrews ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={onCrews}
+                  >
+                    {words.openCrewsAndShifts}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {week.rows.length > 0 && !week.hasPlacedWork && !weekFailed ? (
+            <div className="pw-panel">
+              <h2 className="hum-type-title-section">{empty.title}</h2>
+              <p className="hum-type-body">{empty.body}</p>
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                onClick={() => setDropNotice(null)}
+                onClick={openBacklog}
               >
-                {words.dismiss}
+                {weekCopy.openBacklog}
               </button>
             </div>
-          </div>
-        ) : null}
+          ) : null}
 
-        {!reportsInHeader && (
-          <WeekBand
-            load={weekLock.load}
-            timeZone={timeZone}
-            online={online}
-            onRetry={weekLock.retry}
-          />
-        )}
-        {!compact && !weekFailed ? (
-          <section
-            className="pw-summary-strip"
-            aria-label={t(
-              "web.planner.PlannerWeekPage.PlannerWeekPage.aria-label",
-            )}
-          >
-            <div className="pw-summary-total">
-              {projected && targetRow && target && (
-                <div
-                  className="pw-projection"
-                  data-alert={projected.ok ? undefined : "refused"}
-                >
-                  <strong>
-                    {targetRow.name} · {dayLabel(target.day)}
-                  </strong>
-                  {!projected.ok ? (
-                    <span>
-                      {target.working ? projected.message : words.offShift}
-                    </span>
-                  ) : projected.overloadedAfter ? (
-                    <LoadWarning>
-                      {`${projectedText} · ${excessDeltaText(projected.excessAfter)}`}
-                    </LoadWarning>
-                  ) : (
-                    <span>{projectedText}</span>
-                  )}
-                </div>
+          {week.rows.length === 0 || weekFailed ? null : compact ? (
+            /* Narrow web (<768px) day agenda */
+            <section
+              className="pw-agenda"
+              aria-label={t(
+                "web.planner.PlannerWeekPage.PlannerWeekPage.aria-label.2",
               )}
-              <span className="pw-ratio-hero">
-                {capacityRatioText(
-                  shownLoad.plannedHours,
-                  shownLoad.availableHours,
-                )}
-              </span>
-              {showsCheck ? (
-                <span className="hum-type-meta pw-check" aria-hidden="true">
-                  {weekConflictWords.checking()}
-                </span>
-              ) : (
-                <span className="hum-type-meta">
-                  {words.plannedAvailable} ·{" "}
-                  {dayView
-                    ? agenda.day.label
-                    : words.crewsCount(week.crewCount)}
-                </span>
-              )}
-              {unknownHours && (
-                <span className="pw-estimates hum-type-meta">
-                  {unknownHours}
-                </span>
-              )}
-            </div>
-
-            {primaryOverload ? (
-              <Badge color="amber" role="status">
-                {primaryOverload.shortWeekday} {primaryOverload.dayNumber} ·{" "}
-                {capacityRatioText(
-                  primaryOverload.plannedHours,
-                  primaryOverload.availableHours,
-                )}{" "}
-                · {overCapacityText(primaryOverload.excessHours)}
-              </Badge>
-            ) : null}
-
-            <div className="pw-filters">
-              {!narrow && board === "week" && (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary pw-size"
-                  aria-pressed={roomy}
-                  onClick={() => setRoomy(!roomy)}
-                >
-                  <Icon id="table" size={16} />
-                  {t("web.planner.wide")}
-                </button>
-              )}
-              <SegmentedControl
-                aria-label={words.view}
-                selectedKeys={[board]}
-                onSelectionChange={onChoice<typeof board>(setBoard)}
-              >
-                <SegmentedControlItem id="week">
-                  {words.weekView}
-                </SegmentedControlItem>
-                <SegmentedControlItem id="capacity">
-                  {words.capacityView}
-                </SegmentedControlItem>
-                <SegmentedControlItem id="day">
-                  {words.dayView}
-                </SegmentedControlItem>
-              </SegmentedControl>
-              <WeekFilter
-                name={words.crewFilterLabel}
-                all={words.allCrews}
-                items={activeCrews}
-                value={crewFilter}
-                onChange={setCrewFilter}
-              />
-              <WeekFilter
-                name={words.shiftFilterLabel}
-                all={words.allShifts}
-                items={activeShifts}
-                value={shiftFilter}
-                onChange={setShiftFilter}
-              />
-            </div>
-          </section>
-        ) : null}
-
-        {weekFailed ? (
-          <div className="pw-panel">
-            <LoadFailed
-              title={words.loadFailedTitle}
-              body={words.loadFailedBody}
-              offline={!online}
-              onRetry={retryPms}
-            />
-          </div>
-        ) : null}
-
-        {week.rows.length === 0 && !weekFailed ? (
-          <div className="pw-panel">
-            <div className="wo-empty">
-              <Icon id="calendar" size={24} />
-              <h2 className="hum-type-title-section">{words.emptyWeekTitle}</h2>
-              <p className="hum-type-body">{words.emptyWeekBody}</p>
-              {onCrews ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={onCrews}
-                >
-                  {words.openCrewsAndShifts}
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
-        {week.rows.length > 0 && !week.hasPlacedWork && !weekFailed ? (
-          <div className="pw-panel">
-            <h2 className="hum-type-title-section">{empty.title}</h2>
-            <p className="hum-type-body">{empty.body}</p>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={openBacklog}
             >
-              {weekCopy.openBacklog}
-            </button>
-          </div>
-        ) : null}
-
-        {week.rows.length === 0 || weekFailed ? null : compact ? (
-          /* Narrow web (<768px) day agenda */
-          <section
-            className="pw-agenda"
-            aria-label={t(
-              "web.planner.PlannerWeekPage.PlannerWeekPage.aria-label.2",
-            )}
-          >
-            <fieldset className="pw-day-strip">
-              <legend className="sr-only">
-                {t("web.planner.PlannerWeekPage.PlannerWeekPage")}
-              </legend>
-              {week.days.map((d) => (
-                <button
-                  key={d.day}
-                  type="button"
-                  className="pw-day-chip"
-                  aria-pressed={selectedDay === d.day}
-                  aria-current={d.day === today ? "date" : undefined}
-                  aria-description={`${d.label}, ${capacityRatioText(d.plannedHours, d.availableHours)}${d.overloaded ? `, ${overCapacityText(d.excessHours)}` : ""}`}
-                  onClick={() => setSelectedDay(d.day)}
-                >
-                  <span className="pw-day-chip-wk">
-                    {d.shortWeekday}
-                    {d.overloaded ? (
-                      <Icon id="warning" size={iconSize.compact} />
-                    ) : null}
-                  </span>
-                  <span className="pw-day-chip-num">{d.dayNumber}</span>
-                </button>
-              ))}
-            </fieldset>
-
-            <div className="pw-agenda-day-head">
-              <div>
-                <h2 className="hum-type-title-section">{agenda.day.label}</h2>
-                {showsCheck ? (
-                  <p className="hum-type-meta pw-check" aria-hidden="true">
-                    {weekConflictWords.checking()}
-                  </p>
-                ) : (
-                  <p className="hum-type-meta">{words.plannedAvailable}</p>
-                )}
-                {unknownHours && (
-                  <span className="hum-type-meta">{unknownHours}</span>
-                )}
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <div className="pw-ratio-hero">
-                  {capacityRatioText(
-                    agenda.day.plannedHours,
-                    agenda.day.availableHours,
-                  )}
-                </div>
-                {agenda.day.overloaded ? (
-                  <div className="pw-cell-delta">
-                    <Icon id="warning" size={iconSize.compact} />
-                    <span>{overCapacityText(agenda.day.excessHours)}</span>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-
-            {agenda.workingCrews.map((crew) => (
-              <div key={crew.rowId} className="pw-agenda-crew">
-                <div className="pw-agenda-crew-head">
-                  <div>
-                    <div className="pw-crew-name">{crew.name}</div>
-                    <div className="pw-crew-meta">
-                      {crew.shiftLabel}
-                      {crew.hoursLabel ? ` · ${crew.hoursLabel}` : ""}
-                    </div>
-                  </div>
-                  <div style={{ textAlign: "right" }}>
-                    <div className="pw-cell-ratio">
-                      {capacityRatioText(
-                        crew.plannedHours,
-                        crew.availableHours,
-                      )}
-                    </div>
-                    {crew.overloaded ? (
-                      <div className="pw-cell-delta">
+              <fieldset className="pw-day-strip">
+                <legend className="sr-only">
+                  {t("web.planner.PlannerWeekPage.PlannerWeekPage")}
+                </legend>
+                {week.days.map((d) => (
+                  <button
+                    key={d.day}
+                    type="button"
+                    className="pw-day-chip"
+                    aria-pressed={selectedDay === d.day}
+                    aria-current={d.day === today ? "date" : undefined}
+                    aria-description={`${d.label}, ${capacityRatioText(d.plannedHours, d.availableHours)}${d.overloaded ? `, ${overCapacityText(d.excessHours)}` : ""}`}
+                    onClick={() => setSelectedDay(d.day)}
+                  >
+                    <span className="pw-day-chip-wk">
+                      {d.shortWeekday}
+                      {d.overloaded ? (
                         <Icon id="warning" size={iconSize.compact} />
-                        <span>{excessDeltaText(crew.excessHours)}</span>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="pw-cell-tiles">
-                  {crew.tiles.map((tile) =>
-                    tile.kind === "pm_group" ? (
-                      <WeekGroupTile
-                        key={tile.id}
-                        tile={tile}
-                        day={agenda.day.day}
-                        weekStart={weekStart}
-                        agenda
-                        conflicts={conflictsOf(tile)}
-                        onOpenOrder={onOpenOrder}
-                        onOpen={(trigger) =>
-                          openGroupSheet(tile, agenda.day.day, trigger)
-                        }
-                      />
-                    ) : (
-                      <WeekTile
-                        key={tile.id}
-                        tile={tile}
-                        day={agenda.day.day}
-                        weekStart={weekStart}
-                        breakInName={
-                          breakIn.has(tile.order.id)
-                            ? breakInTileName(tile)
-                            : null
-                        }
-                        conflicts={conflictsOf(tile)}
-                        onOpenOrder={onOpenOrder}
-                        onOpen={() => onOpenOrder(tile.order.id)}
-                      />
-                    ),
+                      ) : null}
+                    </span>
+                    <span className="pw-day-chip-num">{d.dayNumber}</span>
+                  </button>
+                ))}
+              </fieldset>
+
+              <div className="pw-agenda-day-head">
+                <div>
+                  <h2 className="hum-type-title-section">{agenda.day.label}</h2>
+                  {showsCheck ? (
+                    <p className="hum-type-meta pw-check" aria-hidden="true">
+                      {weekConflictWords.checking()}
+                    </p>
+                  ) : (
+                    <p className="hum-type-meta">{words.plannedAvailable}</p>
+                  )}
+                  {unknownHours && (
+                    <span className="hum-type-meta">{unknownHours}</span>
                   )}
                 </div>
+                <div style={{ textAlign: "right" }}>
+                  <div className="pw-ratio-hero">
+                    {capacityRatioText(
+                      agenda.day.plannedHours,
+                      agenda.day.availableHours,
+                    )}
+                  </div>
+                  {agenda.day.overloaded ? (
+                    <div className="pw-cell-delta">
+                      <Icon id="warning" size={iconSize.compact} />
+                      <span>{overCapacityText(agenda.day.excessHours)}</span>
+                    </div>
+                  ) : null}
+                </div>
               </div>
-            ))}
 
-            {agenda.offShiftLine ? (
-              <div className="pw-agenda-off-line">
-                <span>{agenda.offShiftLine}</span>
-                <span>{words.offShiftCrews}</span>
-              </div>
-            ) : null}
-
-            <button
-              ref={backlogButton}
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              aria-haspopup="dialog"
-              aria-expanded={backlogSheetOpen}
-              onClick={() => setBacklogSheetOpen(true)}
-            >
-              <span>
-                {t("web.planner.PlannerWeekPage.PlannerWeekPage.3", {
-                  backlogTitle: words.backlogTitle,
-                  length: week.backlogAll.length,
-                  formatHours: formatHours(week.backlogHours),
-                })}
-              </span>
-              {canSchedule && backlogPms ? (
-                <span className="pw-backlog-pms">{backlogPms}</span>
-              ) : null}
-            </button>
-
-            {backlogSheetOpen ? (
-              <dialog
-                ref={backlogSheet}
-                className="pw-backlog-sheet"
-                aria-labelledby="pw-backlog-title"
-                onCancel={(event) => {
-                  event.preventDefault();
-                  closeBacklogSheet();
-                }}
-              >
-                {backlogPanel}
-              </dialog>
-            ) : null}
-          </section>
-        ) : (
-          /* Wide (>=1280px) and Tablet (768-1279px) 7-day grid */
-          <div className="pw-body">
-            {backlogOpen ? backlogPanel : null}
-            <div className="pw-grid-wrap">
-              <table
-                className="pw-grid"
-                data-roomy={roomy && board === "week"}
-                data-day={dayView || undefined}
-                data-capacity={board === "capacity" || undefined}
-                aria-label={
-                  dayView ? `${words.title} · ${agenda.day.label}` : words.title
-                }
-              >
-                <thead>
-                  <tr>
-                    <th scope="col" className="pw-crew-col">
-                      <div className="pw-crew-name">
-                        {words.crewHeaderTitle}
+              {agenda.workingCrews.map((crew) => (
+                <div key={crew.rowId} className="pw-agenda-crew">
+                  <div className="pw-agenda-crew-head">
+                    <div>
+                      <div className="pw-crew-name">{crew.name}</div>
+                      <div className="pw-crew-meta">
+                        {crew.shiftLabel}
+                        {crew.hoursLabel ? ` · ${crew.hoursLabel}` : ""}
                       </div>
-                      <div className="pw-crew-meta">{words.crewHeaderSub}</div>
-                    </th>
-                    {week.days.map((d) => (
-                      <th
-                        key={d.day}
-                        id={`pw-${d.day}`}
-                        data-selected={
-                          (dayView && agenda.day.day === d.day) || undefined
-                        }
-                        scope="col"
-                        aria-current={d.day === today ? "date" : undefined}
-                      >
-                        <button
-                          type="button"
-                          className="pw-day-head"
-                          aria-description={d.label}
-                          title={
-                            dayView && agenda.day.day === d.day
-                              ? words.weekView
-                              : words.focusDay(d.label)
+                    </div>
+                    <div style={{ textAlign: "right" }}>
+                      <div className="pw-cell-ratio">
+                        {capacityRatioText(
+                          crew.plannedHours,
+                          crew.availableHours,
+                        )}
+                      </div>
+                      {crew.overloaded ? (
+                        <div className="pw-cell-delta">
+                          <Icon id="warning" size={iconSize.compact} />
+                          <span>{excessDeltaText(crew.excessHours)}</span>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="pw-cell-tiles">
+                    {crew.tiles.map((tile) =>
+                      tile.kind === "pm_group" ? (
+                        <WeekGroupTile
+                          key={tile.id}
+                          tile={tile}
+                          day={agenda.day.day}
+                          weekStart={weekStart}
+                          agenda
+                          conflicts={conflictsOf(tile)}
+                          onOpenOrder={onOpenOrder}
+                          onOpen={(trigger) =>
+                            openGroupSheet(tile, agenda.day.day, trigger)
                           }
-                          aria-pressed={dayView && agenda.day.day === d.day}
-                          onClick={() => {
-                            setSelectedDay(d.day);
-                            setBoard(
-                              dayView && agenda.day.day === d.day
-                                ? "week"
-                                : "day",
-                            );
-                          }}
-                        >
-                          <span className="pw-day-title">
-                            <span>{d.shortWeekday}</span>{" "}
-                            <strong>{d.dayNumber}</strong>
-                            {d.overloaded ? (
-                              <>
-                                <Icon id="warning" size={iconSize.compact} />
-                                <span className="sr-only">
-                                  {overCapacityText(d.excessHours)}
-                                </span>
-                              </>
-                            ) : null}
-                          </span>
-                          <span className="pw-day-ratio">
-                            {capacityRatioText(
-                              d.plannedHours,
-                              d.availableHours,
-                            )}
-                          </span>
-                          <LoadBar
-                            planned={d.plannedHours}
-                            available={d.availableHours}
-                          />
-                        </button>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {week.rows.map((row) => (
-                    <tr key={row.id}>
-                      <th
-                        scope="row"
-                        className="pw-crew-col"
-                        id={`pw-crew-${row.id}`}
-                      >
-                        <div className="pw-crew-name">{row.name}</div>
-                        <div className="pw-crew-meta">
-                          {row.shiftLabel}
-                          {row.hoursLabel ? ` · ${row.hoursLabel}` : ""}
-                        </div>
-                        <div
-                          className={`pw-crew-ratio${row.plannedHours > row.availableHours ? " is-over" : ""}`}
-                        >
-                          {row.plannedHours > row.availableHours ? (
-                            <Icon id="warning" size={iconSize.compact} />
-                          ) : null}
-                          {capacityRatioText(
-                            row.plannedHours,
-                            row.availableHours,
-                          )}
-                        </div>
-                        <LoadBar
-                          planned={row.plannedHours}
-                          available={row.availableHours}
                         />
+                      ) : (
+                        <WeekTile
+                          key={tile.id}
+                          tile={tile}
+                          day={agenda.day.day}
+                          weekStart={weekStart}
+                          breakInName={
+                            breakIn.has(tile.order.id)
+                              ? breakInTileName(tile)
+                              : null
+                          }
+                          conflicts={conflictsOf(tile)}
+                          onOpenOrder={onOpenOrder}
+                          onOpen={() => onOpenOrder(tile.order.id)}
+                        />
+                      ),
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {agenda.offShiftLine ? (
+                <div className="pw-agenda-off-line">
+                  <span>{agenda.offShiftLine}</span>
+                  <span>{words.offShiftCrews}</span>
+                </div>
+              ) : null}
+
+              <button
+                ref={backlogButton}
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                aria-haspopup="dialog"
+                aria-expanded={backlogSheetOpen}
+                onClick={() => setBacklogSheetOpen(true)}
+              >
+                <span>
+                  {t("web.planner.PlannerWeekPage.PlannerWeekPage.3", {
+                    backlogTitle: words.backlogTitle,
+                    length: week.backlogAll.length,
+                    formatHours: formatHours(week.backlogHours),
+                  })}
+                </span>
+                {canSchedule && backlogPms ? (
+                  <span className="pw-backlog-pms">{backlogPms}</span>
+                ) : null}
+              </button>
+
+              {backlogSheetOpen ? (
+                <dialog
+                  ref={backlogSheet}
+                  className="pw-backlog-sheet"
+                  aria-labelledby="pw-backlog-title"
+                  onCancel={(event) => {
+                    event.preventDefault();
+                    closeBacklogSheet();
+                  }}
+                >
+                  {backlogPanel}
+                </dialog>
+              ) : null}
+            </section>
+          ) : (
+            /* Wide (>=1280px) and Tablet (768-1279px) 7-day grid */
+            <div className="pw-body">
+              {backlogOpen ? backlogPanel : null}
+              <div className="pw-grid-wrap">
+                <table
+                  className="pw-grid"
+                  data-roomy={roomy && board === "week"}
+                  data-day={dayView || undefined}
+                  data-capacity={board === "capacity" || undefined}
+                  aria-label={
+                    dayView
+                      ? `${words.title} · ${agenda.day.label}`
+                      : words.title
+                  }
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col" className="pw-crew-col">
+                        <div className="pw-crew-name">
+                          {words.crewHeaderTitle}
+                        </div>
+                        <div className="pw-crew-meta">
+                          {words.crewHeaderSub}
+                        </div>
                       </th>
-                      {row.cells.map((cell) => {
-                        if (dayView && cell.day !== agenda.day.day) return null;
-                        const key = `${row.id}:${cell.day}`;
-                        const focusDay = () => {
-                          focusShift.current = key;
-                          setSelectedDay(cell.day);
-                          setBoard("day");
-                        };
-                        const tiles = (
-                          close?: () => HTMLButtonElement | null,
-                        ) => {
-                          const openOrder = (id: string) => {
-                            close?.();
-                            onOpenOrder(id);
+                      {week.days.map((d) => (
+                        <th
+                          key={d.day}
+                          id={`pw-${d.day}`}
+                          data-selected={
+                            (dayView && agenda.day.day === d.day) || undefined
+                          }
+                          scope="col"
+                          aria-current={d.day === today ? "date" : undefined}
+                        >
+                          <button
+                            type="button"
+                            className="pw-day-head"
+                            aria-description={d.label}
+                            title={
+                              dayView && agenda.day.day === d.day
+                                ? words.weekView
+                                : words.focusDay(d.label)
+                            }
+                            aria-pressed={dayView && agenda.day.day === d.day}
+                            onClick={() => {
+                              setSelectedDay(d.day);
+                              setBoard(
+                                dayView && agenda.day.day === d.day
+                                  ? "week"
+                                  : "day",
+                              );
+                            }}
+                          >
+                            <span className="pw-day-title">
+                              <span>{d.shortWeekday}</span>{" "}
+                              <strong>{d.dayNumber}</strong>
+                              {d.overloaded ? (
+                                <>
+                                  <Icon id="warning" size={iconSize.compact} />
+                                  <span className="sr-only">
+                                    {overCapacityText(d.excessHours)}
+                                  </span>
+                                </>
+                              ) : null}
+                            </span>
+                            <span className="pw-day-ratio">
+                              {capacityRatioText(
+                                d.plannedHours,
+                                d.availableHours,
+                              )}
+                            </span>
+                            <LoadBar
+                              planned={d.plannedHours}
+                              available={d.availableHours}
+                            />
+                          </button>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {week.rows.map((row) => (
+                      <tr key={row.id}>
+                        <th
+                          scope="row"
+                          className="pw-crew-col"
+                          id={`pw-crew-${row.id}`}
+                        >
+                          <div className="pw-crew-name">{row.name}</div>
+                          <div className="pw-crew-meta">
+                            {row.shiftLabel}
+                            {row.hoursLabel ? ` · ${row.hoursLabel}` : ""}
+                          </div>
+                          <div
+                            className={`pw-crew-ratio${row.plannedHours > row.availableHours ? " is-over" : ""}`}
+                          >
+                            {row.plannedHours > row.availableHours ? (
+                              <Icon id="warning" size={iconSize.compact} />
+                            ) : null}
+                            {capacityRatioText(
+                              row.plannedHours,
+                              row.availableHours,
+                            )}
+                          </div>
+                          <LoadBar
+                            planned={row.plannedHours}
+                            available={row.availableHours}
+                          />
+                        </th>
+                        {row.cells.map((cell) => {
+                          if (dayView && cell.day !== agenda.day.day)
+                            return null;
+                          const key = `${row.id}:${cell.day}`;
+                          const focusDay = () => {
+                            focusShift.current = key;
+                            setSelectedDay(cell.day);
+                            setBoard("day");
+                          };
+                          const tiles = (
+                            close?: () => HTMLButtonElement | null,
+                          ) => {
+                            const openOrder = (id: string) => {
+                              close?.();
+                              onOpenOrder(id);
+                            };
+                            return (
+                              <div className="pw-cell-tiles">
+                                {dayView && !cell.tiles.length && (
+                                  <span className="hum-type-meta">
+                                    {words.emptyShift}
+                                  </span>
+                                )}
+                                {cell.tiles.map((tile) =>
+                                  tile.kind === "pm_group" ? (
+                                    <WeekGroupTile
+                                      key={tile.id}
+                                      tile={tile}
+                                      day={cell.day}
+                                      weekStart={weekStart}
+                                      conflicts={conflictsOf(tile)}
+                                      onOpenOrder={openOrder}
+                                      onOpen={(trigger) => {
+                                        openGroupSheet(
+                                          tile,
+                                          cell.day,
+                                          close?.() ?? trigger,
+                                        );
+                                      }}
+                                    />
+                                  ) : (
+                                    <WeekTile
+                                      key={tile.id}
+                                      tile={tile}
+                                      day={cell.day}
+                                      weekStart={weekStart}
+                                      breakInName={
+                                        breakIn.has(tile.order.id)
+                                          ? breakInTileName(tile)
+                                          : null
+                                      }
+                                      hoverTitle
+                                      dragging={dragOrderId === tile.order.id}
+                                      drag={{
+                                        draggable: allowMutate,
+                                        onDragStart: (e) =>
+                                          handleDragStart(e, tile.order.id),
+                                        onDragEnd: handleDragEnd,
+                                      }}
+                                      conflicts={conflictsOf(tile)}
+                                      onOpenOrder={openOrder}
+                                      onOpen={() => openOrder(tile.order.id)}
+                                    />
+                                  ),
+                                )}
+                              </div>
+                            );
                           };
                           return (
-                            <div className="pw-cell-tiles">
-                              {dayView && !cell.tiles.length && (
-                                <span className="hum-type-meta">
-                                  {words.emptyShift}
+                            <td
+                              key={key}
+                              colSpan={dayView ? week.days.length : 1}
+                              headers={
+                                dayView
+                                  ? `pw-crew-${row.id} pw-${cell.day}`
+                                  : undefined
+                              }
+                              className={`pw-cell${cell.working ? "" : " is-off"}${dropCellKey === key ? " is-drop-target" : ""}`}
+                              aria-label={
+                                cell.working
+                                  ? `${row.name}, ${dayLabel(cell.day)}, ${capacityRatioText(cell.plannedHours, cell.availableHours)}`
+                                  : `${row.name}, ${dayLabel(cell.day)}, ${words.offShift}`
+                              }
+                              onDragEnter={
+                                allowMutate
+                                  ? () => setDropCellKey(key)
+                                  : undefined
+                              }
+                              onDragOver={
+                                allowMutate
+                                  ? (e) => {
+                                      e.preventDefault();
+                                      e.dataTransfer.dropEffect = "move";
+                                      setDropCellKey(key);
+                                    }
+                                  : undefined
+                              }
+                              onDragLeave={
+                                allowMutate
+                                  ? (event) => {
+                                      if (
+                                        event.relatedTarget instanceof Node &&
+                                        event.currentTarget.contains(
+                                          event.relatedTarget,
+                                        )
+                                      )
+                                        return;
+                                      setDropCellKey((cur) =>
+                                        cur === key ? null : cur,
+                                      );
+                                    }
+                                  : undefined
+                              }
+                              onDrop={
+                                allowMutate
+                                  ? (e) =>
+                                      handleCellDrop(
+                                        e,
+                                        cell.day,
+                                        cell.shiftId,
+                                        cell.crewId,
+                                        cell.working,
+                                      )
+                                  : undefined
+                              }
+                            >
+                              {board === "capacity" &&
+                              (cell.working || cell.orders.length > 0) ? (
+                                <CapacityCell
+                                  cell={cell}
+                                  name={row.name}
+                                  onOpen={focusDay}
+                                />
+                              ) : board === "week" &&
+                                !roomy &&
+                                cell.tiles.length > 0 ? (
+                                <QuickView
+                                  label={`${row.name} · ${dayLabel(cell.day)}`}
+                                  trigger={
+                                    <ShiftSummary
+                                      cell={cell}
+                                      weekStart={weekStart}
+                                      breakIn={breakIn}
+                                      conflictsOf={conflictsOf}
+                                    />
+                                  }
+                                >
+                                  {(close) => (
+                                    <>
+                                      <div className="pw-shift-tools">
+                                        <span>
+                                          {capacityRatioText(
+                                            cell.plannedHours,
+                                            cell.availableHours,
+                                          )}
+                                        </span>
+                                        <button
+                                          className="hum-btn hum-btn--secondary"
+                                          type="button"
+                                          onClick={() => {
+                                            close();
+                                            focusDay();
+                                          }}
+                                        >
+                                          {words.dayView}
+                                          <Icon id="chevron-right" size={16} />
+                                        </button>
+                                      </div>
+                                      {tiles(close)}
+                                    </>
+                                  )}
+                                </QuickView>
+                              ) : cell.working || cell.orders.length > 0 ? (
+                                <>
+                                  <div className="pw-cell-head">
+                                    <span
+                                      className="pw-cell-ratio"
+                                      tabIndex={dayView ? -1 : undefined}
+                                      ref={(node) => {
+                                        if (
+                                          node &&
+                                          dayView &&
+                                          focusShift.current === key
+                                        ) {
+                                          focusShift.current = null;
+                                          node.focus({ preventScroll: true });
+                                          node.scrollIntoView({
+                                            block: "center",
+                                            inline: "nearest",
+                                          });
+                                        }
+                                      }}
+                                    >
+                                      {dayView && (
+                                        <span className="sr-only">
+                                          {row.name} ·{" "}
+                                        </span>
+                                      )}
+                                      {dayView && (
+                                        <span className="pw-cell-label">
+                                          {agenda.day.label} ·{" "}
+                                        </span>
+                                      )}
+                                      {capacityRatioText(
+                                        cell.plannedHours,
+                                        cell.availableHours,
+                                      )}
+                                    </span>
+                                    {cell.overloaded ? (
+                                      <span className="pw-cell-delta">
+                                        <Icon
+                                          id="warning"
+                                          size={iconSize.compact}
+                                        />
+                                        <span>
+                                          {excessDeltaText(cell.excessHours)}
+                                        </span>
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  {tiles()}
+                                </>
+                              ) : (
+                                <span
+                                  className={
+                                    dayView ? "hum-type-meta" : "sr-only"
+                                  }
+                                >
+                                  {words.offShift}
                                 </span>
                               )}
-                              {cell.tiles.map((tile) =>
-                                tile.kind === "pm_group" ? (
-                                  <WeekGroupTile
-                                    key={tile.id}
-                                    tile={tile}
-                                    day={cell.day}
-                                    weekStart={weekStart}
-                                    conflicts={conflictsOf(tile)}
-                                    onOpenOrder={openOrder}
-                                    onOpen={(trigger) => {
-                                      openGroupSheet(
-                                        tile,
-                                        cell.day,
-                                        close?.() ?? trigger,
-                                      );
-                                    }}
-                                  />
-                                ) : (
-                                  <WeekTile
-                                    key={tile.id}
-                                    tile={tile}
-                                    day={cell.day}
-                                    weekStart={weekStart}
-                                    breakInName={
-                                      breakIn.has(tile.order.id)
-                                        ? breakInTileName(tile)
-                                        : null
-                                    }
-                                    hoverTitle
-                                    dragging={dragOrderId === tile.order.id}
-                                    drag={{
-                                      draggable: allowMutate,
-                                      onDragStart: (e) =>
-                                        handleDragStart(e, tile.order.id),
-                                      onDragEnd: handleDragEnd,
-                                    }}
-                                    conflicts={conflictsOf(tile)}
-                                    onOpenOrder={openOrder}
-                                    onOpen={() => openOrder(tile.order.id)}
-                                  />
-                                ),
-                              )}
-                            </div>
+                            </td>
                           );
-                        };
-                        return (
-                          <td
-                            key={key}
-                            colSpan={dayView ? week.days.length : 1}
-                            headers={
-                              dayView
-                                ? `pw-crew-${row.id} pw-${cell.day}`
-                                : undefined
-                            }
-                            className={`pw-cell${cell.working ? "" : " is-off"}${dropCellKey === key ? " is-drop-target" : ""}`}
-                            aria-label={
-                              cell.working
-                                ? `${row.name}, ${dayLabel(cell.day)}, ${capacityRatioText(cell.plannedHours, cell.availableHours)}`
-                                : `${row.name}, ${dayLabel(cell.day)}, ${words.offShift}`
-                            }
-                            onDragEnter={
-                              allowMutate
-                                ? () => setDropCellKey(key)
-                                : undefined
-                            }
-                            onDragOver={
-                              allowMutate
-                                ? (e) => {
-                                    e.preventDefault();
-                                    e.dataTransfer.dropEffect = "move";
-                                    setDropCellKey(key);
-                                  }
-                                : undefined
-                            }
-                            onDragLeave={
-                              allowMutate
-                                ? (event) => {
-                                    if (
-                                      event.relatedTarget instanceof Node &&
-                                      event.currentTarget.contains(
-                                        event.relatedTarget,
-                                      )
-                                    )
-                                      return;
-                                    setDropCellKey((cur) =>
-                                      cur === key ? null : cur,
-                                    );
-                                  }
-                                : undefined
-                            }
-                            onDrop={
-                              allowMutate
-                                ? (e) =>
-                                    handleCellDrop(
-                                      e,
-                                      cell.day,
-                                      cell.shiftId,
-                                      cell.crewId,
-                                      cell.working,
-                                    )
-                                : undefined
-                            }
-                          >
-                            {board === "capacity" &&
-                            (cell.working || cell.orders.length > 0) ? (
-                              <CapacityCell
-                                cell={cell}
-                                name={row.name}
-                                onOpen={focusDay}
-                              />
-                            ) : board === "week" &&
-                              !roomy &&
-                              cell.tiles.length > 0 ? (
-                              <QuickView
-                                label={`${row.name} · ${dayLabel(cell.day)}`}
-                                trigger={
-                                  <ShiftSummary
-                                    cell={cell}
-                                    weekStart={weekStart}
-                                    breakIn={breakIn}
-                                    conflictsOf={conflictsOf}
-                                  />
-                                }
-                              >
-                                {(close) => (
-                                  <>
-                                    <div className="pw-shift-tools">
-                                      <span>
-                                        {capacityRatioText(
-                                          cell.plannedHours,
-                                          cell.availableHours,
-                                        )}
-                                      </span>
-                                      <button
-                                        className="hum-btn hum-btn--secondary"
-                                        type="button"
-                                        onClick={() => {
-                                          close();
-                                          focusDay();
-                                        }}
-                                      >
-                                        {words.dayView}
-                                        <Icon id="chevron-right" size={16} />
-                                      </button>
-                                    </div>
-                                    {tiles(close)}
-                                  </>
-                                )}
-                              </QuickView>
-                            ) : cell.working || cell.orders.length > 0 ? (
-                              <>
-                                <div className="pw-cell-head">
-                                  <span
-                                    className="pw-cell-ratio"
-                                    tabIndex={dayView ? -1 : undefined}
-                                    ref={(node) => {
-                                      if (
-                                        node &&
-                                        dayView &&
-                                        focusShift.current === key
-                                      ) {
-                                        focusShift.current = null;
-                                        node.focus({ preventScroll: true });
-                                        node.scrollIntoView({
-                                          block: "center",
-                                          inline: "nearest",
-                                        });
-                                      }
-                                    }}
-                                  >
-                                    {dayView && (
-                                      <span className="sr-only">
-                                        {row.name} ·{" "}
-                                      </span>
-                                    )}
-                                    {dayView && (
-                                      <span className="pw-cell-label">
-                                        {agenda.day.label} ·{" "}
-                                      </span>
-                                    )}
-                                    {capacityRatioText(
-                                      cell.plannedHours,
-                                      cell.availableHours,
-                                    )}
-                                  </span>
-                                  {cell.overloaded ? (
-                                    <span className="pw-cell-delta">
-                                      <Icon
-                                        id="warning"
-                                        size={iconSize.compact}
-                                      />
-                                      <span>
-                                        {excessDeltaText(cell.excessHours)}
-                                      </span>
-                                    </span>
-                                  ) : null}
-                                </div>
-                                {tiles()}
-                              </>
-                            ) : (
-                              <span
-                                className={
-                                  dayView ? "hum-type-meta" : "sr-only"
-                                }
-                              >
-                                {words.offShift}
-                              </span>
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
 
-              <footer className="pw-grid-foot">
-                <span>
-                  {words.capacityLegend}
-                  {!canSchedule ? ` · ${words.readOnlyHint}` : ""}
-                </span>
-                <span className="pw-legend-off">
-                  <span className="pw-legend-swatch" aria-hidden="true" />
-                  <span>{words.offShift}</span>
-                </span>
-              </footer>
+                <footer className="pw-grid-foot">
+                  <span>
+                    {words.capacityLegend}
+                    {!canSchedule ? ` · ${words.readOnlyHint}` : ""}
+                  </span>
+                  <span className="pw-legend-off">
+                    <span className="pw-legend-swatch" aria-hidden="true" />
+                    <span>{words.offShift}</span>
+                  </span>
+                </footer>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Under the week, so nothing in it moves when a check fails. */}
-        {conflictsNote === "failed" && week.hasPlacedWork && !weekFailed ? (
-          <div className="pw-banner is-under" role="status">
-            <span className="pw-notice-words">
-              <Icon id="warning" size={16} />
-              {checking
-                ? weekConflictWords.checking()
-                : weekConflictWords.unchecked("failed")}
-            </span>
-            <button
-              ref={keepFocus}
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              aria-disabled={checking || undefined}
-              onClick={checking ? undefined : retryConflicts}
-            >
-              {weekConflictWords.tryAgain()}
-            </button>
-          </div>
-        ) : null}
-        <p className="sr-only" role="status">
-          {week.hasPlacedWork && !weekFailed && conflictsNote !== "failed"
-            ? weekConflictsSaid(conflictCheck)
-            : ""}
-        </p>
+          {/* Under the week, so nothing in it moves when a check fails. */}
+          {conflictsNote === "failed" && week.hasPlacedWork && !weekFailed ? (
+            <div className="pw-banner is-under" role="status">
+              <span className="pw-notice-words">
+                <Icon id="warning" size={16} />
+                {checking
+                  ? weekConflictWords.checking()
+                  : weekConflictWords.unchecked("failed")}
+              </span>
+              <button
+                ref={keepFocus}
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                aria-disabled={checking || undefined}
+                onClick={checking ? undefined : retryConflicts}
+              >
+                {weekConflictWords.tryAgain()}
+              </button>
+            </div>
+          ) : null}
+          <p className="sr-only" role="status">
+            {week.hasPlacedWork && !weekFailed && conflictsNote !== "failed"
+              ? weekConflictsSaid(conflictCheck)
+              : ""}
+          </p>
 
-        {!online ? (
-          <footer className="pw-offline-foot" role="status">
-            <Icon id="wifi-off" size={16} />
-            <strong>{words.offline}</strong>
-            {conflictsNote === "offline" ? (
-              <span>{weekConflictWords.unchecked("offline")}</span>
-            ) : null}
-            {showsConnectionNote(weekAccess) ? (
-              <span>{weekCopy.needsConnection}</span>
-            ) : null}
-          </footer>
-        ) : null}
+          {!online ? (
+            <footer className="pw-offline-foot" role="status">
+              <Icon id="wifi-off" size={16} />
+              <strong>{words.offline}</strong>
+              {conflictsNote === "offline" ? (
+                <span>{weekConflictWords.unchecked("offline")}</span>
+              ) : null}
+              {showsConnectionNote(weekAccess) ? (
+                <span>{weekCopy.needsConnection}</span>
+              ) : null}
+            </footer>
+          ) : null}
 
-        {/* Placement Review Dialog */}
-        {placement && placementOrder ? (
-          <Modal
-            width={480}
-            title={
-              placementPlansFirst
-                ? words.placementPlanTitle(
-                    codesText(placementApproved.map(codeOf)),
-                  )
-                : words.placementTitle(placementCodes)
-            }
-            intro={placementOrders
-              .map((o) => creditedWords(o.title, o.title_by))
-              .join(" · ")}
-            busy={saving}
-            onClose={closePlacement}
-            onSubmit={handleConfirmSchedule}
-            body={
-              <>
-                {placementPlansFirst ? (
-                  <div className="pw-banner" role="note">
-                    <span className="pw-notice-words">
-                      <Icon id="info" size={16} />
-                      {placementOrders.length === 1
-                        ? words.placementApprovedNote
-                        : words.placementGroupApprovedNote}
-                    </span>
-                  </div>
-                ) : null}
+          {/* Placement Review Dialog */}
+          {placement && placementOrder ? (
+            <Modal
+              width={480}
+              title={
+                placementPlansFirst
+                  ? words.placementPlanTitle(
+                      codesText(placementApproved.map(codeOf)),
+                    )
+                  : words.placementTitle(placementCodes)
+              }
+              intro={placementOrders
+                .map((o) => creditedWords(o.title, o.title_by))
+                .join(" · ")}
+              busy={saving}
+              onClose={closePlacement}
+              onSubmit={handleConfirmSchedule}
+              body={
+                <>
+                  {placementPlansFirst ? (
+                    <div className="pw-banner" role="note">
+                      <span className="pw-notice-words">
+                        <Icon id="info" size={16} />
+                        {placementOrders.length === 1
+                          ? words.placementApprovedNote
+                          : words.placementGroupApprovedNote}
+                      </span>
+                    </div>
+                  ) : null}
 
-                <label className="hum-field">
-                  <span className="hum-label">{words.dayLabel}</span>
-                  <DateField
-                    value={placement.day}
-                    today={today}
-                    onChange={(e) =>
-                      setPlacement((p) =>
-                        p ? { ...p, day: e.target.value } : p,
-                      )
-                    }
-                    required
-                    disabled={saving}
-                  />
-                </label>
+                  <label className="hum-field">
+                    <span className="hum-label">{words.dayLabel}</span>
+                    <DateField
+                      value={placement.day}
+                      today={today}
+                      onChange={(e) =>
+                        setPlacement((p) =>
+                          p ? { ...p, day: e.target.value } : p,
+                        )
+                      }
+                      required
+                      disabled={saving}
+                    />
+                  </label>
 
-                <label className="hum-field">
-                  <span className="hum-label">{words.shiftLabel}</span>
-                  <Select
-                    className="hum-input"
-                    disabled={saving}
-                    value={placement.shiftId}
-                    onChange={(e) =>
-                      setPlacement((p) =>
-                        p ? { ...p, shiftId: e.target.value } : p,
-                      )
-                    }
-                    required
-                  >
-                    {activeShifts.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({shiftHoursLabel(s)})
-                      </option>
-                    ))}
-                  </Select>
-                </label>
+                  <label className="hum-field">
+                    <span className="hum-label">{words.shiftLabel}</span>
+                    <Select
+                      className="hum-input"
+                      disabled={saving}
+                      value={placement.shiftId}
+                      onChange={(e) =>
+                        setPlacement((p) =>
+                          p ? { ...p, shiftId: e.target.value } : p,
+                        )
+                      }
+                      required
+                    >
+                      {activeShifts.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({shiftHoursLabel(s)})
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
 
-                <label className="hum-field">
-                  <span className="hum-label">{words.crewLabel}</span>
-                  <Select
-                    className="hum-input"
-                    disabled={saving}
-                    value={placement.crewId}
-                    onChange={(e) => {
-                      const nextCrewId = e.target.value;
-                      const c = activeCrews.find((x) => x.id === nextCrewId);
-                      setPlacement((p) =>
-                        p
-                          ? {
-                              ...p,
-                              crewId: nextCrewId,
-                              shiftId: c?.shift_id ?? p.shiftId,
-                            }
-                          : p,
-                      );
-                    }}
-                  >
-                    <option value="">{words.noCrew}</option>
-                    {activeCrews.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
+                  <label className="hum-field">
+                    <span className="hum-label">{words.crewLabel}</span>
+                    <Select
+                      className="hum-input"
+                      disabled={saving}
+                      value={placement.crewId}
+                      onChange={(e) => {
+                        const nextCrewId = e.target.value;
+                        const c = activeCrews.find((x) => x.id === nextCrewId);
+                        setPlacement((p) =>
+                          p
+                            ? {
+                                ...p,
+                                crewId: nextCrewId,
+                                shiftId: c?.shift_id ?? p.shiftId,
+                              }
+                            : p,
+                        );
+                      }}
+                    >
+                      <option value="">{words.noCrew}</option>
+                      {activeCrews.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
 
-                <label className="hum-field">
-                  <span className="hum-label">{words.leadLabel}</span>
-                  <Select
-                    className="hum-input"
-                    disabled={saving}
-                    value={placement.leadId}
-                    onChange={(e) =>
-                      setPlacement((p) =>
-                        p ? { ...p, leadId: e.target.value } : p,
-                      )
-                    }
-                  >
-                    <option value="">{words.noLead}</option>
-                    {workers.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
+                  <label className="hum-field">
+                    <span className="hum-label">{words.leadLabel}</span>
+                    <Select
+                      className="hum-input"
+                      disabled={saving}
+                      value={placement.leadId}
+                      onChange={(e) =>
+                        setPlacement((p) =>
+                          p ? { ...p, leadId: e.target.value } : p,
+                        )
+                      }
+                    >
+                      <option value="">{words.noLead}</option>
+                      {workers.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
 
-                <label className="hum-field">
-                  <span className="hum-label">{words.startTimeLabel}</span>
-                  <TimeField
-                    disabled={saving}
-                    value={placement.startTime}
-                    onChange={(e) =>
-                      setPlacement((p) =>
-                        p ? { ...p, startTime: e.target.value } : p,
-                      )
-                    }
-                  />
-                </label>
+                  <label className="hum-field">
+                    <span className="hum-label">{words.startTimeLabel}</span>
+                    <TimeField
+                      disabled={saving}
+                      value={placement.startTime}
+                      onChange={(e) =>
+                        setPlacement((p) =>
+                          p ? { ...p, startTime: e.target.value } : p,
+                        )
+                      }
+                    />
+                  </label>
 
-                {placementPreview ? (
-                  placementPreview.ok ? (
-                    <div className="pw-preview-box">
-                      <div className="pw-preview-row">
-                        <span>{words.capacityPreviewLabel}</span>
-                        <span
-                          className={`pw-preview-ratio${placementPreview.overloadedAfter ? " is-over" : ""}`}
-                        >
-                          {placementPreview.overloadedAfter ? (
-                            <Icon id="warning" size={iconSize.compact} />
-                          ) : null}
-                          {capacityRatioText(
-                            placementPreview.beforePlanned,
-                            placementPreview.availableHours,
-                          )}{" "}
-                          →{" "}
-                          {capacityRatioText(
-                            placementPreview.afterPlanned,
-                            placementPreview.availableHours,
-                          )}
-                          {placementPreview.overloadedAfter
-                            ? ` · ${excessDeltaText(placementPreview.excessAfter)}`
-                            : ""}
-                        </span>
-                      </div>
-                      {placementPreview.availableHours > 0 && (
-                        <div
-                          className="pw-forecast"
-                          data-over={
-                            placementPreview.overloadedAfter || undefined
-                          }
-                          aria-hidden="true"
-                        >
+                  {placementPreview ? (
+                    placementPreview.ok ? (
+                      <div className="pw-preview-box">
+                        <div className="pw-preview-row">
+                          <span>{words.capacityPreviewLabel}</span>
                           <span
-                            style={{
-                              width: `${Math.min(100, (placementPreview.afterPlanned * 100) / placementPreview.availableHours)}%`,
-                            }}
-                          />
-                          {placementPreview.overloadedAfter ? null : (
+                            className={`pw-preview-ratio${placementPreview.overloadedAfter ? " is-over" : ""}`}
+                          >
+                            {placementPreview.overloadedAfter ? (
+                              <Icon id="warning" size={iconSize.compact} />
+                            ) : null}
+                            {capacityRatioText(
+                              placementPreview.beforePlanned,
+                              placementPreview.availableHours,
+                            )}{" "}
+                            →{" "}
+                            {capacityRatioText(
+                              placementPreview.afterPlanned,
+                              placementPreview.availableHours,
+                            )}
+                            {placementPreview.overloadedAfter
+                              ? ` · ${excessDeltaText(placementPreview.excessAfter)}`
+                              : ""}
+                          </span>
+                        </div>
+                        {placementPreview.availableHours > 0 && (
+                          <div
+                            className="pw-forecast"
+                            data-over={
+                              placementPreview.overloadedAfter || undefined
+                            }
+                            aria-hidden="true"
+                          >
                             <span
-                              className="is-now"
                               style={{
-                                width: `${Math.min(100, (placementPreview.beforePlanned * 100) / placementPreview.availableHours)}%`,
+                                width: `${Math.min(100, (placementPreview.afterPlanned * 100) / placementPreview.availableHours)}%`,
                               }}
                             />
-                          )}
-                        </div>
-                      )}
-                      {placementReading ? (
-                        <PmReading {...placementReading} />
-                      ) : null}
-                      {!placementPreview.ready ? (
-                        <div className="pw-not-ready">
-                          <Icon id="warning" size={iconSize.compact} />
-                          <div>
+                            {placementPreview.overloadedAfter ? null : (
+                              <span
+                                className="is-now"
+                                style={{
+                                  width: `${Math.min(100, (placementPreview.beforePlanned * 100) / placementPreview.availableHours)}%`,
+                                }}
+                              />
+                            )}
+                          </div>
+                        )}
+                        {placementReading ? (
+                          <PmReading {...placementReading} />
+                        ) : null}
+                        {!placementPreview.ready ? (
+                          <div className="pw-not-ready">
+                            <Icon id="warning" size={iconSize.compact} />
                             <div>
-                              {words.readinessWarningTitle}:{" "}
-                              {placementPreview.unmetLabels.join(", ")}
-                            </div>
-                            <div className="hum-type-meta">
-                              {placementPreview.unmet.includes(
-                                "permit_or_lockout",
-                              )
-                                ? words.readinessPermitNote
-                                : words.readinessOtherNote}
+                              <div>
+                                {words.readinessWarningTitle}:{" "}
+                                {placementPreview.unmetLabels.join(", ")}
+                              </div>
+                              <div className="hum-type-meta">
+                                {placementPreview.unmet.includes(
+                                  "permit_or_lockout",
+                                )
+                                  ? words.readinessPermitNote
+                                  : words.readinessOtherNote}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ) : null}
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="pw-drop-notice" role="alert">
+                        <span className="pw-notice-words">
+                          <Icon id="alert" size={16} />
+                          {placementPreview.message}
+                        </span>
+                      </div>
+                    )
+                  ) : null}
+
+                  {placementPreview?.ok &&
+                  placementOrders.some((o) =>
+                    placesOutsideBaseline(weekView, o.id, placement.day),
+                  ) ? (
+                    <div className="wk-flag is-breakin">
+                      <Icon id="break-in" size={16} />
+                      {weekCopy.notInBaseline}
                     </div>
-                  ) : (
+                  ) : null}
+
+                  {placementNeedsReason ? (
+                    <label className="hum-field">
+                      <span className="hum-label">
+                        {weekCopy.changeReasonLabel}
+                      </span>
+                      <textarea
+                        className="hum-input wk-textarea"
+                        value={placement.reason}
+                        readOnly={saving}
+                        maxLength={500}
+                        aria-invalid={reasonMissing}
+                        aria-describedby={
+                          reasonMissing
+                            ? "pw-reason-error pw-reason-help"
+                            : "pw-reason-help"
+                        }
+                        onChange={(e) => {
+                          const reason = e.target.value;
+                          setPlacement((p) => (p ? { ...p, reason } : p));
+                          if (reason.trim() !== "") setReasonMissing(false);
+                        }}
+                      />
+                      <span id="pw-reason-help" className="hum-field-help">
+                        {weekCopy.changeReasonHelper}
+                      </span>
+                      {reasonMissing ? (
+                        <span
+                          id="pw-reason-error"
+                          className="hum-field-error"
+                          role="alert"
+                        >
+                          {weekCopy.changeReasonMissing}
+                        </span>
+                      ) : null}
+                    </label>
+                  ) : null}
+
+                  {placementError ? (
                     <div className="pw-drop-notice" role="alert">
                       <span className="pw-notice-words">
                         <Icon id="alert" size={16} />
-                        {placementPreview.message}
+                        {placementError}
                       </span>
                     </div>
-                  )
-                ) : null}
-
-                {placementPreview?.ok &&
-                placementOrders.some((o) =>
-                  placesOutsideBaseline(weekView, o.id, placement.day),
-                ) ? (
-                  <div className="wk-flag is-breakin">
-                    <Icon id="break-in" size={16} />
-                    {weekCopy.notInBaseline}
-                  </div>
-                ) : null}
-
-                {placementNeedsReason ? (
-                  <label className="hum-field">
-                    <span className="hum-label">
-                      {weekCopy.changeReasonLabel}
-                    </span>
-                    <textarea
-                      className="hum-input wk-textarea"
-                      value={placement.reason}
-                      readOnly={saving}
-                      maxLength={500}
-                      aria-invalid={reasonMissing}
-                      aria-describedby={
-                        reasonMissing
-                          ? "pw-reason-error pw-reason-help"
-                          : "pw-reason-help"
-                      }
-                      onChange={(e) => {
-                        const reason = e.target.value;
-                        setPlacement((p) => (p ? { ...p, reason } : p));
-                        if (reason.trim() !== "") setReasonMissing(false);
-                      }}
-                    />
-                    <span id="pw-reason-help" className="hum-field-help">
-                      {weekCopy.changeReasonHelper}
-                    </span>
-                    {reasonMissing ? (
-                      <span
-                        id="pw-reason-error"
-                        className="hum-field-error"
-                        role="alert"
-                      >
-                        {weekCopy.changeReasonMissing}
-                      </span>
-                    ) : null}
-                  </label>
-                ) : null}
-
-                {placementError ? (
-                  <div className="pw-drop-notice" role="alert">
-                    <span className="pw-notice-words">
-                      <Icon id="alert" size={16} />
-                      {placementError}
-                    </span>
-                  </div>
-                ) : null}
-              </>
-            }
-            note=""
-            actions={
-              <>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={closePlacement}
-                  disabled={saving}
-                >
-                  {words.cancel}
-                </button>
-                {placementPlansFirst ? (
+                  ) : null}
+                </>
+              }
+              note=""
+              actions={
+                <>
                   <button
                     type="button"
-                    className="hum-btn"
-                    onClick={handleSaveAsPlanned}
-                    aria-busy={saving || undefined}
+                    className="hum-btn hum-btn--secondary"
+                    onClick={closePlacement}
                     disabled={saving}
                   >
-                    {saving ? (
-                      <span className="hum-spinner" aria-hidden="true" />
-                    ) : null}
-                    {words.saveAsPlanned}
+                    {words.cancel}
                   </button>
-                ) : (
-                  <button
-                    type="submit"
-                    className="hum-btn"
-                    aria-busy={saving || undefined}
-                    disabled={saving || !placementPreview?.ok}
-                  >
-                    {saving ? (
-                      <span className="hum-spinner" aria-hidden="true" />
-                    ) : null}
-                    {words.confirmSchedule}
-                  </button>
-                )}
-              </>
-            }
-          />
-        ) : null}
+                  {placementPlansFirst ? (
+                    <button
+                      type="button"
+                      className="hum-btn"
+                      onClick={handleSaveAsPlanned}
+                      aria-busy={saving || undefined}
+                      disabled={saving}
+                    >
+                      {saving ? (
+                        <span className="hum-spinner" aria-hidden="true" />
+                      ) : null}
+                      {words.saveAsPlanned}
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      className="hum-btn"
+                      aria-busy={saving || undefined}
+                      disabled={saving || !placementPreview?.ok}
+                    >
+                      {saving ? (
+                        <span className="hum-spinner" aria-hidden="true" />
+                      ) : null}
+                      {words.confirmSchedule}
+                    </button>
+                  )}
+                </>
+              }
+            />
+          ) : null}
 
-        {lockDialog === "lock" ? (
-          <LockWeekDialog
-            preview={lockPreviewOf(plan)}
-            siteName={siteName}
-            zoneName={zoneName}
-            onLock={() => lockOrUnlock(null)}
-            onClose={() => setLockDialog(null)}
-          />
-        ) : null}
-        {lockDialog === "unlock" && weekView?.week ? (
-          <UnlockWeekDialog
-            weekNumber={isoWeekNumber(weekStart)}
-            lockedAt={siteMoment(weekView.week.locked_at, timeZone)}
-            onUnlock={(reason) => lockOrUnlock(reason)}
-            onClose={() => setLockDialog(null)}
-          />
-        ) : null}
-        {changesOpen ? (
-          <ScheduleChangesSheet
-            load={weekLock.load}
-            ctx={plan}
-            siteName={siteName}
-            zoneName={zoneName}
-            timeZone={timeZone}
-            onRetry={weekLock.retry}
-            onClose={() => setChangesOpen(false)}
-          />
-        ) : null}
-        {draft.state.kind === "open" ? (
-          <DraftWeekSheet
-            state={draft.state}
-            ctx={draft.ctx}
-            people={people}
-            workers={workers}
-            pms={{ pms, assetName: draftAssetName }}
-            needsReason={draft.needsReason}
-            dispatch={draft.dispatch}
-            onConfirm={() => void draft.confirm()}
-          />
-        ) : null}
+          {lockDialog === "lock" ? (
+            <LockWeekDialog
+              preview={lockPreviewOf(plan)}
+              siteName={siteName}
+              zoneName={zoneName}
+              onLock={() => lockOrUnlock(null)}
+              onClose={() => setLockDialog(null)}
+            />
+          ) : null}
+          {lockDialog === "unlock" && weekView?.week ? (
+            <UnlockWeekDialog
+              weekNumber={isoWeekNumber(weekStart)}
+              lockedAt={siteMoment(weekView.week.locked_at, timeZone)}
+              onUnlock={(reason) => lockOrUnlock(reason)}
+              onClose={() => setLockDialog(null)}
+            />
+          ) : null}
+          {changesOpen ? (
+            <ScheduleChangesSheet
+              load={weekLock.load}
+              ctx={plan}
+              siteName={siteName}
+              zoneName={zoneName}
+              timeZone={timeZone}
+              onRetry={weekLock.retry}
+              onClose={() => setChangesOpen(false)}
+            />
+          ) : null}
+          {draft.state.kind === "open" ? (
+            <DraftWeekSheet
+              state={draft.state}
+              ctx={draft.ctx}
+              people={people}
+              workers={workers}
+              pms={{ pms, assetName: draftAssetName }}
+              needsReason={draft.needsReason}
+              dispatch={draft.dispatch}
+              onConfirm={() => void draft.confirm()}
+            />
+          ) : null}
 
-        {openGroup ? (
-          <PmGroupSheet
-            tile={openGroup.tile}
-            day={openGroup.day}
-            place={groupPlace(openGroup.tile, openGroup.day)}
-            weekStart={weekStart}
-            actions={groupActionsShown(openGroup.tile.orders, allowMutate)}
-            conflicts={conflictsOf(openGroup.tile)}
-            onClose={closeGroup}
-            onOpenOrder={(id) => {
-              setOpenGroup(null);
-              onOpenOrder(id);
-            }}
-            {...(onOpenPm
-              ? {
-                  onOpenPm: (id: string) => {
-                    setOpenGroup(null);
-                    onOpenPm(id);
-                  },
-                }
-              : {})}
-            onMove={moveGroup}
-            onBack={() => setAskingBack(true)}
-          />
-        ) : null}
-        {openGroup && askingBack ? (
-          <MoveBackDialog
-            title={groupActionText("back", openGroup.tile.orders.length)}
-            body={backBodyText(
-              openGroup.tile.orders.map(codeOf),
-              openGroup.day,
-              shifts.find(
-                (s) => s.id === openGroup.tile.orders[0]?.scheduled_shift_id,
-              )?.name ?? "",
-            )}
-            onMove={moveGroupBack}
-            onClose={() => setAskingBack(false)}
-          />
-        ) : null}
-      </main>
+          {openGroup ? (
+            <PmGroupSheet
+              tile={openGroup.tile}
+              day={openGroup.day}
+              place={groupPlace(openGroup.tile, openGroup.day)}
+              weekStart={weekStart}
+              actions={groupActionsShown(openGroup.tile.orders, allowMutate)}
+              conflicts={conflictsOf(openGroup.tile)}
+              onClose={closeGroup}
+              onOpenOrder={(id) => {
+                setOpenGroup(null);
+                onOpenOrder(id);
+              }}
+              {...(onOpenPm
+                ? {
+                    onOpenPm: (id: string) => {
+                      setOpenGroup(null);
+                      onOpenPm(id);
+                    },
+                  }
+                : {})}
+              onMove={moveGroup}
+              onBack={() => setAskingBack(true)}
+            />
+          ) : null}
+          {openGroup && askingBack ? (
+            <MoveBackDialog
+              title={groupActionText("back", openGroup.tile.orders.length)}
+              body={backBodyText(
+                openGroup.tile.orders.map(codeOf),
+                openGroup.day,
+                shifts.find(
+                  (s) => s.id === openGroup.tile.orders[0]?.scheduled_shift_id,
+                )?.name ?? "",
+              )}
+              onMove={moveGroupBack}
+              onClose={() => setAskingBack(false)}
+            />
+          ) : null}
+        </main>
+      </HoldsPlace>
     </ConflictCheck.Provider>
   );
 }

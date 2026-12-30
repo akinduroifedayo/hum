@@ -56,21 +56,15 @@ const said = (tree: unknown) => text(tree).replace(/\s+/g, " ").trim();
 describe("a full tile drawn before the week's first answer (#1704)", () => {
   const list = (conflicts: JobConflict[]) =>
     ({ conflicts, onOpenOrder: () => {} }) as const;
-  it("keeps one row: checking, then the conflicts to open in place", () => {
+  it("says it is checking, then lists every conflict without a tap", () => {
     check({ pending: true });
     const drawn = mount(ConflictList as Drawn["type"], list([]));
     assert.equal(said(drawn.tree()), "Checking for conflicts…");
     check({ late: true });
     drawn.update(list([conflict]));
-    const row = () => elements(drawn.tree()).find((e) => e.type === "button");
-    assert.equal(said(row()), "Show 1 conflict");
-    assert.equal(row()?.props["aria-expanded"], false);
-    const items = () =>
-      elements(drawn.tree()).filter((e) => nameOf(e) === "ConflictItems");
-    assert.equal(items().length, 0, "nothing below it moves by itself");
-    row()?.props.onClick();
-    assert.equal(items().length, 1);
-    assert.equal(row()?.props["aria-expanded"], true);
+    const shown = drawn.tree() as Drawn;
+    assert.equal(nameOf(shown), "ConflictItems");
+    assert.deepEqual(shown.props.conflicts, [conflict]);
   });
 
   it("says when none were found, and when it couldn't check", () => {

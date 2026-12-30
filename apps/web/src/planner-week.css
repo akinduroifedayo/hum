@@ -955,11 +955,9 @@
 .pw-tile-set:has(> :nth-child(2)) > .pw-tile {
   border: 0;
 }
-/* The row keeps one height, whatever the check finds. */
 .pw-conflict-check {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
+  margin: 0;
+  padding-block-end: var(--space-sm);
   font-size: var(--type-meta-size);
   line-height: 18px;
   color: var(--text-secondary);
@@ -967,11 +965,12 @@
 .pw-tile-set > .pw-conflict-check {
   padding-inline: var(--space-sm);
 }
-@media (pointer: coarse) {
-  .pw-conflict-check,
-  .pw-conflict-check > .pw-card-action {
-    min-height: 44px;
-  }
+/* HoldsPlace moves these when an answer changes them; twice would be too far. */
+.quick-panel,
+.pw-grid-wrap,
+.is-compact .pw-sheet,
+.wk-sheet-body:has(> .pw-group-note) {
+  overflow-anchor: none;
 }
 /* A quick answer comes before these words do. */
 .pw-check-wait {

@@ -269,4 +269,31 @@ describe("a job's conflicts in the week (#1704)", () => {
       true,
     );
   });
+
+  it("keeps each conflict's key when a refresh adds, ends or settles others", () => {
+    const keys = (of: WeekConflicts, id: string) =>
+      conflictsFor(of, [id], "UTC").map((c) => [c.jobs[0]?.id, c.key]);
+    const [clash] = answer.time;
+    assert.ok(clash);
+    const [job] = clash.work_order_ids;
+    assert.ok(job);
+    const before = keys(answer, job);
+    assert.equal(new Set(before.map(([, key]) => key)).size, before.length);
+    // Another conflict of the same person comes first in the next answer.
+    const other = answer.work_orders.find(
+      ({ id }) => !clash.work_order_ids.includes(id),
+    );
+    assert.ok(other);
+    const added = {
+      ...answer,
+      time: [{ ...clash, work_order_ids: [job, other.id] }, ...answer.time],
+    };
+    const after = keys(added as WeekConflicts, job);
+    for (const pair of before)
+      assert.ok(
+        after.some((a) => a.join() === pair.join()),
+        String(pair),
+      );
+    assert.equal(new Set(after.map(([, key]) => key)).size, after.length);
+  });
 });
