@@ -231,7 +231,7 @@ describe("where Ask Hum is offered (#1498)", () => {
     assert.equal(refOf(false), askRoom);
     assert.equal(refOf(true), null);
 
-    const css = read("import.css");
+    const css = read("import.css").replace(/\s+/g, " ");
     const floats = ".shell:has(.ask-frame:not(.is-docked) > .ask-pill)";
     const rule = (bar: string) =>
       css.split(`${floats} ${bar} {`)[1]?.split("}")[0] ?? "";
@@ -239,6 +239,12 @@ describe("where Ask Hum is offered (#1498)", () => {
       rule(".import-foot"),
       /--import-ask-room: calc\(var\(--ask-pill-width[\s\S]*padding-inline-end: var\(--import-ask-room\)/,
     );
+    // With more in it than fits beside the bar, it takes another row. Running on
+    // under the bar instead would leave a button there until it is scrolled.
+    assert.match(rule(".import-foot"), /flex-wrap: wrap;/);
+    assert.match(rule(".import-foot"), /[^-]height: auto;/);
+    assert.match(rule(".import-foot > *"), /flex-shrink: 1;/);
+    assert.match(rule(".import-foot > .import-filters"), /flex-wrap: wrap;/);
     assert.match(
       rule(".import-narrow-foot"),
       /padding-block-end: calc\(var\(--ask-pill-height/,

@@ -498,15 +498,30 @@
   line-height: 18px;
   white-space: nowrap;
 }
-/* The minimized Ask Hum bar floats over this corner. It keeps its place, and
-   what the bottom bar holds stops short of it. */
-.shell:has(.ask-frame:not(.is-docked) > .ask-pill) .import-foot {
-  --import-ask-room: calc(var(--ask-pill-width, 0px) + 2 * var(--space-md));
-  padding-inline-end: var(--import-ask-room);
-  scroll-padding-inline-end: var(--import-ask-room);
-}
 .import-foot > * {
   flex: none;
+}
+/* The minimized Ask Hum bar floats over this corner. It keeps its place, and
+   what the bottom bar holds stops short of it, on another row when crowded. */
+.shell:has(.ask-frame:not(.is-docked) > .ask-pill) .import-foot {
+  --import-ask-room: calc(var(--ask-pill-width, 0px) + 2 * var(--space-md));
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: var(--space-unit);
+  height: auto;
+  min-height: 48px;
+  padding-block: 7px;
+  padding-inline-end: var(--import-ask-room);
+  white-space: normal;
+}
+.shell:has(.ask-frame:not(.is-docked) > .ask-pill) .import-foot > * {
+  flex-shrink: 1;
+}
+.shell:has(.ask-frame:not(.is-docked) > .ask-pill)
+  .import-foot
+  > .import-filters {
+  flex-wrap: wrap;
+  margin-inline-end: auto;
 }
 .import-foot > [role="status"] {
   margin-inline-start: auto;
