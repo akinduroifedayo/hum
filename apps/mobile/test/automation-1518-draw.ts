@@ -1,7 +1,7 @@
 import type { Site } from "@hum/session";
 import { apiCaller, type Fetch } from "../src/auth/api.ts";
 import * as model from "../src/automation/model.ts";
-import { sheet } from "../src/shell/copy.ts";
+import { sheet, tabLabels } from "../src/shell/copy.ts";
 import { largeTextScale, screenMargin } from "../src/shell/layout.ts";
 import type { platforms } from "./draw-part.ts";
 import { at } from "./phone-settings-1361-draw.ts";
@@ -16,6 +16,8 @@ export interface AutomationProps extends Record<string, unknown> {
   site: Pick<Site, "id" | "name" | "time_zone">;
   admin: boolean;
   online: boolean;
+  /** The rule a pause notice names. */
+  openRule?: string;
 }
 
 export function drawAutomation(
@@ -24,6 +26,7 @@ export function drawAutomation(
   look: { platform: (typeof platforms)[number]; fontScale?: number },
 ) {
   const lost: string[] = [];
+  const closed: string[] = [];
   const draw = at(
     "automation/AutomationScreen.tsx",
     "AutomationScreen",
@@ -35,6 +38,7 @@ export function drawAutomation(
     {
       ...model,
       sheet,
+      tabLabels,
       screenMargin,
       largeTextScale,
       MessageCard: ({ message }: { message: { text: string } }) =>
@@ -45,8 +49,8 @@ export function drawAutomation(
   );
   const props = {
     ...start,
-    onClose: () => {},
+    onClose: () => closed.push("closed"),
     onLost: (why: string) => lost.push(why),
   };
-  return { props, lost, show: () => draw(props) };
+  return { props, lost, closed, show: () => draw(props) };
 }

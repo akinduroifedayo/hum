@@ -8,7 +8,7 @@ Add a rule and switch it on, fill gaps on a work order, raise work from a meter 
 
 ## How to get to it (user POV)
 
-Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. Priya, who has no other settings, lands on it directly. On a narrow window, `Manage` is in the `More` menu and then beside `Asset types`, or beside `Labour and cost` for a Manager. Phones (Planner, Manager and Admin): open the site sheet → `Automation rules`. It lists every rule with its state, and a rule’s page has `Pause` or `Resume`. Rules are built, edited, first switched on and removed on the web only. The phone also shows the notices, and opens a purchase suggestion in the request form.
+Web: `Manage`, then `Manage` at the top of the page → `Automation rules`. Priya, who has no other settings, lands on it directly. On a narrow window, `Manage` is in the `More` menu and then beside `Asset types`, or beside `Labour and cost` for a Manager. Phones (Planner, Manager and Admin): open the site sheet → `Automation rules`. It lists every rule with its state, and a rule’s page has `Pause` or `Resume`. Rules are built, edited, first switched on and removed on the web only. The phone also shows the notices. One about a paused rule opens that rule, and a purchase suggestion opens in the request form.
 
 ## Driving it with the browser and native controls
 
@@ -18,7 +18,7 @@ Preconditions: Ada, Priya and Mei online. Mei holds only Manager at D02.
 2. Raise a breakdown on a seeded asset. Within a few seconds Dana has one notification for it, and `GET /api/notifications` as Dana lists it once.
 3. As Ada, change Mei's role at D02 from Manager to Technician ([People and roles](people-and-roles.md)). `Seal watch` reads `Paused by Hum` with `Mei Tanaka can’t build rules here any more.`
 4. Raise breakdowns until `Every breakdown` has 101 runs in the hour. It reads `Paused by Hum` with `It ran more than 100 times in an hour.` The 101st tells nobody.
-5. As Ada, rename `Seal watch`, then open `Notifications`. The pause still says `Hum paused “Seal watch”.` under the rule's new name. Select one of the two pauses. That rule opens, with `Resume` at its foot.
+5. As Ada, rename `Seal watch`, then open `Notifications`. The pause still says `Hum paused “Seal watch”.` under the rule's new name. Select one of the two pauses. That rule opens, with `Resume` at its foot. On iPhone and Android, select each of the two in `Inbox`: its own rule opens with the reason and `Resume`, and Back returns to `Inbox`.
 6. Choose `Review and resume` on each rule, then `Resume`. `Seal watch` is now by Ada; `Every breakdown` is still by Priya. Raise one more breakdown: each rule runs for that one only.
 7. Compare with `GET /api/sites/:siteId/automation-rules`. For who made each change, open `Audit trail` and set `Source` to `Hum`: it lists both pauses with their reasons.
 8. Under `More` for `Every breakdown`, `Show what it did` lists its newest records. `Remove` `Seal watch`: its pause leaves Ada's notifications, and the audit trail keeps every entry.
@@ -49,7 +49,7 @@ All are at D02 unless the row says otherwise. Ada chooses a site after signing i
 | Long names | Priya, Dana | `Combustion air blower RTO-2…` and its order: everything wraps, and only the page’s path is cut short, over the whole name in the heading. `Tell the technician about every breakdown…` has a name of 100 characters, and Dana a notice from it |
 | Rule notices | Dana, on web, iPhone and Android | `Notifications` has seven: four work orders, an asset, a location and a PM. Each opens its record |
 | Rules on a phone | Priya, on iPhone and Android | The same rules, order and states as the web. One Hum can’t read keeps its place and opens nothing. A rule off or restored has no button. With no signal the list says `As it was at` and the button can’t be pressed |
-| Pause notices | Ada (three), Priya (two), on web, iPhone and Android | Web opens the rule. A phone marks the notice read and opens nothing |
+| Pause notices | Ada (three), Priya (two), on web, iPhone and Android | Each opens its own rule, and a phone’s Back returns to `Inbox`. On a phone the row says the whole reason, also under a long name and at the largest text. With no signal the rule’s page says `Needs a connection.` and opens the rule when it is back |
 | Fills in planning, and another rule on the same gap | Priya | `Mixer breakdowns`, and `Mixer paddle jams on start`, which it filled in: Marco, Crew B, a sub-type, two checks and a checklist. `Mixer work to Crew A` is lower and warns that the first rule's crew is used |
 | Rule for one meter, limit changed since | Priya | `Hot bearing on M-304` says `over 95 °C`. Its order `Check the hot bearing on M-304` still says `limit 90 °C`, and `Matched again at 97 °C` |
 | Rule for a kind of meter | Priya | `Air pressure too high`: `any counter over 6 bar` |
@@ -124,6 +124,6 @@ As Priya, open Automation rules. At wide and narrow widths in light and dark, ch
 
 With the keyboard, choose Remove and press Escape. Focus returns to that row’s More. Repeat and confirm Remove rule. The next rule takes its place and its More gets focus. Reload to verify the removal. As Ada Admin, check the Audit trail for Priya’s removal by action and actor. The entry belongs to the site. Priya cannot read the trail (403). Dana still has no Automation rules page.
 
-For the pause link, use the same fixture SQL with `WHERE name = 'Wash Yard changes'`. As Priya, open the pause from Notifications with Enter at 390px and enlarged text. The rule’s More comes into view with focus. Escape from its menu returns there. If someone removed it before the link opened, the list explains that it is gone. Dana cannot open the rule.
+For the pause link, use the same fixture SQL with `WHERE name = 'Wash Yard changes'`. As Priya, open the pause from Notifications with Enter at 390px and enlarged text. The rule’s More comes into view with focus. Escape from its menu returns there. If someone removed it before the link opened, the list explains that it is gone. Dana cannot open the rule. On iPhone and Android the same notice opens the list with `Hum can’t read “Wash Yard changes”.` on top. For one removed since, it says `This rule isn’t here any more. This is the list now.` Back returns to `Inbox` from both. Last, change Priya to Technician and let the phone sync: the pause leaves `Inbox`, and stays away with no signal.
 
 After the restore step above, confirm that the unavailable row includes `restored_on` with the same site date as the other restored rules, or null if the date is unavailable. Check that the notice stays above the list even when every remaining restored rule is unreadable. Remove the last one and check that the notice goes away.

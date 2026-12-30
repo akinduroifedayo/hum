@@ -57,6 +57,8 @@ export function useNotifications(options: {
   mayPreparePurchases: boolean;
   /** Hum tells only these people at the site that a webhook was switched off. */
   maySetUpWebhooks: boolean;
+  /** Hum tells only these people at the site that it paused a rule. */
+  mayBuildRules: boolean;
   online: boolean;
   /** Bumps after each sync. */
   syncedAt: string | number | null;
@@ -70,6 +72,7 @@ export function useNotifications(options: {
     mayReadPurchases,
     mayPreparePurchases,
     maySetUpWebhooks,
+    mayBuildRules,
     online,
     syncedAt,
   } = options;
@@ -113,6 +116,7 @@ export function useNotifications(options: {
     mayReadPurchases,
     mayPreparePurchases,
     maySetUpWebhooks,
+    mayBuildRules,
     syncedAt,
   ]);
 
@@ -137,6 +141,7 @@ export function useNotifications(options: {
     mayPreparePurchases,
     // One draw can still hold the site just left, where the role may differ.
     maySetUpWebhooks && state.saved?.siteId === siteId,
+    mayBuildRules && state.saved?.siteId === siteId,
   );
   return {
     accessLost: view?.siteId === siteId && view.access !== "open",

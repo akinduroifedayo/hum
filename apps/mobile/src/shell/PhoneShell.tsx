@@ -1219,6 +1219,8 @@ export interface PhoneShellProps {
   accessibilityHidden: boolean;
   /** `back` names what is under it, where that isn't Manage. */
   onOpenScreen: (id: ManageOverlay, back?: string) => void;
+  /** Opens the rule a pause notice names, over the Inbox. */
+  onOpenRule: (id: string) => void;
   auditPlace?: RecordPick | null;
   onAuditPlaceOpened?: () => void;
   /** A tapped push waiting to open (#414). */
@@ -1336,6 +1338,7 @@ function Frame({
   screen,
   accessibilityHidden,
   onOpenScreen,
+  onOpenRule,
   auditPlace,
   onAuditPlaceOpened,
   pushTap: pressedTap = null,
@@ -2068,6 +2071,10 @@ function Frame({
           api: purchaseOrder,
         });
       else showMessage(purchaseCopy.denied);
+      return;
+    }
+    if (record.table === "automation_rule") {
+      onOpenRule(record.id);
       return;
     }
     if (record.table === "part_transfer_site") {

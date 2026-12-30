@@ -176,6 +176,20 @@ describe("decide", () => {
     assert.equal(shown.kind === "text" && shown.title, "Pump P-7 manual");
   });
 
+  it("opens a rule Hum paused (#1760)", () => {
+    const shown = decide(
+      sealedWake,
+      sealedText({ record_table: "automation_rule", code: null }),
+      null,
+    );
+    assert.deepEqual(shown.kind === "text" && shown.record, {
+      table: "automation_rule",
+      id: ORDER,
+      siteId: SITE,
+      code: null,
+    });
+  });
+
   it("opens an equipment flag", () => {
     const shown = decide(
       sealedWake,
