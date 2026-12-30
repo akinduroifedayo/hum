@@ -194,6 +194,10 @@ const NOT_FOR_KEYS: readonly (readonly [RegExp, string])[] = [
     "helps a person type an estimate; a key reads the stored estimated cost",
   ],
   [
+    /^\/api\/work-orders\/:id\/part-shortage-fills$/,
+    "helps a Planner pick who gives up a part; a key reads the reservations and the week's conflicts",
+  ],
+  [
     /^\/api\/sites\/:siteId\/work-order-approvals$|^\/api\/work-order-approvals\//,
     "who an approval waits for, who decided and why; only a person decides, and a key hears just that a start is refused",
   ],

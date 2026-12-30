@@ -101,6 +101,8 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-combinations|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/pm-compliance\/(?:explanation|dismissal)$/,
   /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
+  // Who could give a part, for the Planner's own Fill shortage review (#1704).
+  /^\/api\/work-orders\/:id\/part-shortage-fills$/,
   // Only a person approves, rejects or asks again (Approval rule 12).
   /^\/api\/sites\/:siteId\/work-order-approvals$/,
   /^\/api\/work-order-approvals\//,
