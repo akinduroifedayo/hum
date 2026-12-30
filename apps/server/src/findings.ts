@@ -87,7 +87,10 @@ export async function stepFollowUpRefusal(
   stepId: string,
 ): Promise<{ error: "checklist_finding_linked" } | null> {
   const { rows } = await tx.client.query<{ work: string | null }>(
-    "SELECT hum_checklist_finding_work($1) AS work",
+    `SELECT hum_checklist_finding_work(s.id) AS work FROM checklist_step s
+     WHERE s.id = $1 AND EXISTS (
+       SELECT 1 FROM checklist_result r WHERE r.step_id = s.id
+         AND (r.outcome = 'fail' OR r.reading > s.reading_max OR r.reading < s.reading_min))`,
     [stepId],
   );
   return rows[0]?.work ? { error: "checklist_finding_linked" } : null;
