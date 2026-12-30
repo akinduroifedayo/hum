@@ -19,6 +19,7 @@ import {
   parseImportReport,
   parseSavedMatches,
   roles,
+  saidToSend,
 } from "@hum/session";
 import { createApp } from "../src/app.ts";
 import { MCP_TOOL_NAMES } from "../src/mcp.ts";
@@ -188,6 +189,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
       why: null,
       proposals: id,
       offer: BY_HAND,
+      types: [],
     });
     assert.deepEqual(files[0], {
       id: "f1",
@@ -202,6 +204,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
           confirmed: [],
           kinds: look("f1s1", "asset"),
           split: null,
+          parents: null,
           mapped: null,
           columns: [
             ["ID", cantPlace, null],
@@ -213,6 +216,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
             id: `f1s1c${index + 1}`,
             heading,
             proposal,
+            values: [],
             manual,
           })),
         },
@@ -1136,6 +1140,7 @@ describe("asking for import proposals over HTTP (#1486)", () => {
         JSON.stringify({
           id,
           disclosure: await t.told(site),
+          sends: saidToSend("import_matching"),
           files: [await asked(pumps)],
         }),
       );

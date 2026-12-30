@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import http from "node:http";
 import { crc32 } from "node:zlib";
-import type {
-  ImportProposalSource,
-  ImportProposalsRequest,
-  ImportUpload,
+import {
+  type ImportProposalSource,
+  type ImportProposalsRequest,
+  type ImportUpload,
+  saidToSend,
 } from "@hum/session";
 import type { Pool } from "pg";
 import {
@@ -260,7 +261,12 @@ export async function startImportAi() {
       call(
         "POST",
         `/api/sites/${site}/imports/proposals`,
-        { id, disclosure: await told(site), files },
+        {
+          id,
+          disclosure: await told(site),
+          sends: saidToSend("import_matching"),
+          files,
+        },
         ...who,
       ),
     ai,

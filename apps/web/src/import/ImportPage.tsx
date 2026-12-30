@@ -19,6 +19,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { AiApi } from "../ai-api.ts";
+import type { AssetTypesApi } from "../asset-types-api.ts";
 import { shortWhen } from "../audit-model.ts";
 import type { ImportApi } from "../import-api.ts";
 import { importFileProblem, importCopy as words } from "../import-copy.ts";
@@ -63,6 +64,7 @@ export function ImportPage({
   organisation,
   api,
   ai = null,
+  assetTypes = null,
   online,
   layout,
   narrow,
@@ -81,6 +83,8 @@ export function ImportPage({
   api: ImportApi;
   /** Null where this Hum has no AI settings. */
   ai?: AiApi | null;
+  /** The types an import may give new assets. */
+  assetTypes?: Pick<AssetTypesApi, "list"> | null;
   online: boolean;
   layout: Layout;
   narrow: boolean;
@@ -524,6 +528,7 @@ export function ImportPage({
               siteName={site.name}
               open={view.open}
               api={api}
+              assetTypes={assetTypes}
               online={online}
               compact={compact}
               narrow={narrow}

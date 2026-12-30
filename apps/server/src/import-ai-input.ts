@@ -1,7 +1,9 @@
 import {
   type ImportSystemHint,
   type ImportTable,
+  type ImportValueField,
   importSystems,
+  parentsShown,
 } from "@hum/session";
 import type { AiPayload } from "./ai.ts";
 import { formalFields, isFormal } from "./import-ai-formal.ts";
@@ -10,10 +12,24 @@ import {
   closedSample,
   closedValue,
   closedVocabulary,
+  kindValue,
   MASK,
   plain,
   sendsOf,
 } from "./import-ai-outputs.ts";
+import {
+  canMean,
+  equipmentWord,
+  equipmentWords,
+  parentsTarget,
+  readAnswer,
+  readTypeAnswer,
+  starterTypes,
+  targetWord,
+  valueAnswers,
+  valueTarget,
+  wordTarget,
+} from "./import-ai-terms.ts";
 
 const SAMPLE_ROWS = 20;
 const CHOICE_VALUES = 50;
@@ -54,6 +70,14 @@ const BEFORE_ARTICLE =
 const JOINS_NAME =
   /^(?:about|above|across|against|along|and|around|as|at|behind|below|beneath|beside|between|by|for|from|in|inside|into|near|of|on|onto|or|outside|over|per|plus|than|through|to|under|via|with|within|without)$/i;
 
+/** Orders no asset is named for, unlike `Check valve` or `Stop button`. */
+const ORDER =
+  /^\W*(?:attach|confirm|disconnect|ensure|inspect|install|loosen|lubricate|notify|remove|replace|restart|tighten|verify)\s+\p{L}/u;
+const DANGER = /^\W*danger(?!\p{L})/u;
+/** Headings, in Hum's words, of a column that names assets. */
+const NAMES_ASSETS =
+  /^(?:name|(?:asset|equipment|item|machine)(?:s| name| title)?)$/;
+
 /**
  * One file: a workbook's sheets in order, or a CSV's one table. A sheet that
  * isn't sent is null, so the sheets after it keep their ids.
@@ -69,12 +93,25 @@ export const sheetId = (file: number, sheet: number) =>
 export const columnId = (sheet: string, column: number) =>
   `${sheet}c${column + 1}`;
 
+/** The one heading that names a sheet's records, when it says they are assets. */
+const NAMES_ONLY_ASSETS = /^(?:asset|equipment|machine)(?:s| name| title)?$/;
+/** One that names some record. With two of them, one is a reference to another record. */
+const NAMES_RECORDS =
+  /^(?:name|title|full name|first name|last name|assets|items|machines|(?:asset|equipment|machine|item|part|meter|pm|work order|person|employee)(?: name| title)?)$/;
+/** What Hum keeps for an asset and no other kind of record. */
+const OF_ASSETS =
+  /(?:^| )serial(?: no| number)?$|^(?:install date|installation date|installed on|date installed|commissioning date)$/;
+const SAYS_KIND = /(?:^| )(?:kind|type)$/;
+/** Listed words for records of no kind the AI may name. */
+const OTHER_RECORDS = /^(?:meters?|pms?|work orders?)$/;
+
 /** The fields of each kind of record an import fills, as `importFields` lists them. */
 export type ImportAiVocabulary = Readonly<Record<string, readonly string[]>>;
 
 /**
  * The kinds a person confirmed for a sheet, by its id (`f1s1`). None means the
  * sheet is left out. Hum checks the reply against them and never sends them.
+ * They also say whether a sheet's names are assets'.
  */
 export type ConfirmedKinds = Readonly<Record<string, readonly string[]>>;
 
@@ -88,12 +125,17 @@ export interface ImportAiInput {
   /**
    * Flat, as the AI gateway takes it: one JSON string per column, the kinds of
    * record, their fields as `kind.field`, and the systems a file may come from.
+   * Then Hum's own asset types, the listed equipment words Hum found in the
+   * assets' names, and what a listed value may mean.
    */
   data: {
     columns: string[];
     kinds: string[];
     fields: string[];
     systems: string[];
+    types: string[];
+    words: string[];
+    answers: string[];
   } & AiPayload;
   /**
    * What a reply may name, by position: the first file's second sheet is
@@ -106,7 +148,32 @@ export interface ImportAiInput {
   masked: readonly string[];
   /** The fields each column sent may be proposed for, by its id. Never sent. */
   formal: Readonly<Record<string, readonly string[]>>;
+  /** The values sent for each column, by its id. */
+  values: Readonly<Record<string, readonly string[]>>;
   manual: readonly ManualColumn[];
+}
+
+/** What a listed word of a column means, if the column fills that field. */
+export interface ImportAiValue {
+  /** Its place in what was sent, as `f1s1c3v2`. */
+  id: string;
+  column: string;
+  word: string;
+  field: ImportValueField;
+  to: string;
+  reason: string;
+}
+/** An asset whose name has this word in it is of that starter type. */
+export interface ImportAiType {
+  word: string;
+  type: string;
+  reason: string;
+}
+/** The column of a sheet that shows what each asset is part of. */
+export interface ImportAiParents {
+  sheet: string;
+  column: string;
+  reason: string;
 }
 
 interface ImportAiProposal {
@@ -213,6 +280,14 @@ function givesCondition(cell: string): boolean {
  * few words, such as `Remove power`, still reads as a label.
  */
 function readsAsSentence(cell: string): boolean {
+  return (
+    CONDITION.test(plain(cell).replaceAll("_", " ").toLowerCase()) ||
+    hasSentence(cell)
+  );
+}
+
+/** The same without a lone condition word, which a name may hold: `After cooler`. */
+function hasSentence(cell: string): boolean {
   const source = plain(cell).replaceAll("_", " ");
   const text = source.toLowerCase();
   const ended = source
@@ -224,13 +299,21 @@ function readsAsSentence(cell: string): boolean {
     );
   return (
     ended ||
-    CONDITION.test(text) ||
     STATEMENT.test(text) ||
     text.split(CLAUSE).some((clause) => NONE_OF.test(clause)) ||
     text.split(/[,\r\n]/).filter((clause) => ACTION.test(clause)).length > 1 ||
     [...source.matchAll(BEFORE_ARTICLE)].some(
       ([, word = ""]) => !JOINS_NAME.test(word),
     )
+  );
+}
+
+function givesInstruction(cell: string): boolean {
+  const text = plain(cell).toLowerCase();
+  return (
+    DANGER.test(text) ||
+    text.split(CLAUSE).some((clause) => ORDER.test(clause)) ||
+    hasSentence(cell)
   );
 }
 
@@ -286,6 +369,110 @@ export function columnRule(heading: string, cells: readonly string[]) {
     formal: manual ? [] : formalFields(cells),
   };
 }
+
+/** Worked out once for a sheet as it was read. */
+const held = new WeakMap<ImportTable, readonly boolean[]>();
+
+/**
+ * Whether each column of a sheet holds an instruction in any of its rows, by
+ * its place. Hum proposes no value, asset type or hierarchy that uses such a
+ * column (Import rule 25). It is stricter than `isProcedureColumn`: there a
+ * column of names is still asked about, as a PM may be called `Replace filter`.
+ */
+export function heldColumns(table: ImportTable): readonly boolean[] {
+  const known = held.get(table);
+  if (known) return known;
+  const found = table.headers.map((heading, at) => {
+    const cells = table.rows.map((row) => row.cells[at] ?? "");
+    return isProcedureColumn(heading, cells) || cells.some(givesInstruction);
+  });
+  held.set(table, found);
+  return found;
+}
+
+/**
+ * Whether a proposal that this column shows the hierarchy may be offered, by
+ * the sheet alone. The screen and the audit also check the columns the person
+ * gave to the assets' names, numbers, parents and locations.
+ */
+export function offersHierarchy(table: ImportTable, column: number): boolean {
+  const heading = (at: number) =>
+    projectHeading(table.headers[at] ?? "").header;
+  return (
+    sendsOf(heading(column)) !== undefined &&
+    !heldColumns(table).some(
+      (holds, at) => holds && (at === column || NAMES_ASSETS.test(heading(at))),
+    ) &&
+    // Before any column has a field, this finds every parent a mapping could.
+    parentsShown(table, {
+      kind: "asset",
+      identify: null,
+      columns: [],
+      parents: { column },
+    }).size > 0
+  );
+}
+
+/**
+ * The names of the assets a sheet lists, by the sheet alone, as nobody has
+ * matched its columns yet. None when Hum can't tell that they are assets'
+ * names, or when the column holds an instruction anywhere (Import rule 25).
+ */
+function assetNames(
+  table: ImportTable,
+  confirmed: readonly string[] | undefined,
+): string[] {
+  const headings = table.headers.map((h) => projectHeading(h).header);
+  const naming = headings.flatMap((h, at) =>
+    NAMES_RECORDS.test(h) ? [at] : [],
+  );
+  const [name = -1] = naming;
+  const alone = confirmed?.length === 1 && confirmed[0] === "asset";
+  if (
+    naming.length !== 1 ||
+    (confirmed?.length && !confirmed.includes("asset")) ||
+    heldColumns(table)[name]
+  )
+    return [];
+  const heading = headings[name] ?? "";
+  if (
+    !alone &&
+    !NAMES_ONLY_ASSETS.test(heading) &&
+    !(
+      /^(?:name|item(?: name)?)$/.test(heading) &&
+      headings.some((h) => OF_ASSETS.test(h))
+    )
+  )
+    return [];
+  // A column that tells kinds of record apart leaves only the rows of assets.
+  const kinds = headings.flatMap((h, at) => (SAYS_KIND.test(h) ? [at] : []));
+  const other = (cell: string) => {
+    const kind = kindValue(cell)?.kind;
+    return kind ? kind !== "asset" : OTHER_RECORDS.test(closedValue(cell));
+  };
+  const divided = kinds.filter((at) =>
+    table.rows.some(({ cells }) => other(cells[at] ?? "")),
+  );
+  return table.rows
+    .filter(({ cells }) =>
+      divided.every((at) => kindValue(cells[at] ?? "")?.kind === "asset"),
+    )
+    .map(({ cells }) => cells[name] ?? "");
+}
+
+/**
+ * The equipment words Hum finds in the names of the assets a sheet lists.
+ * What is sent, shown and audited about asset types all ask here.
+ */
+export const sheetWords = (
+  table: ImportTable,
+  confirmed: readonly string[] | undefined,
+): ReadonlySet<string> =>
+  new Set(
+    [...new Set(assetNames(table, confirmed))].flatMap(
+      (name) => equipmentWord(name) ?? [],
+    ),
+  );
 
 function choiceValues(cells: readonly string[]): string[] {
   const values = new Set<string>();
@@ -354,6 +541,7 @@ function sampleRows(sheets: ImportAiFile["sources"]): ImportTable["rows"][] {
 export function importAiInput(
   files: readonly unknown[],
   vocabulary: ImportAiVocabulary,
+  confirmed: ConfirmedKinds = {},
 ): ImportAiInput | null {
   if (!files.every(isFile)) return null;
   const named: string[] = [];
@@ -361,8 +549,10 @@ export function importAiInput(
   const columns: string[] = [];
   const masked: string[] = [];
   const formal: Record<string, string[]> = {};
+  const values: Record<string, string[]> = {};
   const manual: ManualColumn[] = [];
   const packet: string[] = [];
+  const found = new Set<string>();
   for (const [fileAt, { sources }] of files.entries()) {
     const sent = columns.length;
     const samples = sampleRows(sources);
@@ -383,12 +573,13 @@ export function importAiInput(
         }
         columns.push(id);
         formal[id] = rule.formal;
+        if (sends === "values") values[id] = choiceValues(cells);
         packet.push(
           JSON.stringify({
             sheet,
             id,
             header,
-            ...(sends === "values" && { values: choiceValues(cells) }),
+            ...(sends === "values" && { values: values[id] }),
             ...(sends === "samples" && {
               samples: samples[sheetAt]?.map((row) =>
                 closedSample(row.cells[at] ?? ""),
@@ -398,6 +589,7 @@ export function importAiInput(
         );
       }
       if (columns.length > before) sheets.push(sheet);
+      for (const word of sheetWords(table, confirmed[sheet])) found.add(word);
     }
     if (columns.length > sent) named.push(fileId(fileAt));
   }
@@ -406,12 +598,17 @@ export function importAiInput(
       columns: packet,
       ...closedVocabulary(vocabulary),
       systems: [...importSystems],
+      types: [...starterTypes],
+      // Always Hum's own spelling and order, never the file's.
+      words: equipmentWords.filter((word) => found.has(word)),
+      answers: [...valueAnswers],
     },
     files: named,
     sheets,
     columns,
     masked,
     formal,
+    values,
     manual,
   };
 }
@@ -463,7 +660,8 @@ function readProposal(value: unknown): ImportAiProposal | null {
  * word Hum didn't send, a field of another kind than its sheet's, one its
  * column's cells don't bear out, or its own certainty. A kind in `confirmed`
  * wins over the reply's. `systems` holds the system of each file it could tell,
- * and why. Null when the reply isn't a list of at most one proposal per target.
+ * and why. `values`, `types` and `parents` hold only answers Hum's own tables
+ * allow; Hum applies them to the rows itself, which the AI never sees. Null when the reply isn't a list of at most one proposal per target.
  */
 export function readImportAiReply(
   input: ImportAiInput,
@@ -472,10 +670,33 @@ export function readImportAiReply(
 ): {
   decisions: ImportAiDecision[];
   systems: Record<string, ImportSystemHint>;
+  values: ImportAiValue[];
+  types: ImportAiType[];
+  parents: ImportAiParents[];
   refused: RefusedImportAiProposal[];
 } | null {
   const matched = [...input.sheets, ...input.columns];
-  const targets = [...input.files, ...matched];
+  const cells = new Map(
+    Object.entries(input.values).flatMap(([column, words]) =>
+      words.flatMap((word, at) =>
+        word === MASK
+          ? []
+          : [valueTarget(column, at)].map(
+              (id) => [id, { id, column, word }] as const,
+            ),
+      ),
+    ),
+  );
+  const trees = new Map(
+    input.sheets.map((sheet) => [parentsTarget(sheet), sheet] as const),
+  );
+  const targets = [
+    ...input.files,
+    ...matched,
+    ...cells.keys(),
+    ...trees.keys(),
+    ...input.data.words.map(wordTarget),
+  ];
   if (
     !isObject(reply) ||
     Object.keys(reply).join() !== "proposals" ||
@@ -512,6 +733,32 @@ export function readImportAiReply(
       return values.length === 1 && systemOf(values[0])
         ? null
         : "unknown_value";
+    const cell = cells.get(target);
+    if (cell) {
+      const answers = values.map(readAnswer);
+      if (!answers.every((a) => a && canMean(cell.word, a.field, a.to)))
+        return "unknown_value";
+      return new Set(answers.map((a) => a?.field)).size === answers.length
+        ? null
+        : "several_fields";
+    }
+    if (targetWord(target) !== null)
+      return values.length === 1 && readTypeAnswer(values[0] ?? "")
+        ? null
+        : "unknown_value";
+    const tree = trees.get(target);
+    if (tree) {
+      const [column = ""] = values;
+      if (input.manual.some(({ id }) => id === column)) return "manual_only";
+      if (
+        values.length !== 1 ||
+        !input.columns.includes(column) ||
+        sheetOf(column) !== tree
+      )
+        return "unknown_value";
+      const kinds = confirmed[tree] ?? accepted.get(tree)?.values ?? [];
+      return kinds.includes("asset") ? null : "out_of_kind";
+    }
     const known = isSheet(target) ? input.data.kinds : input.data.fields;
     if (!values.every((value) => known.includes(value))) return "unknown_value";
     if (isSheet(target)) {
@@ -551,6 +798,24 @@ export function readImportAiReply(
     accepted.delete(file);
   }
 
+  const values: ImportAiValue[] = [];
+  const types: ImportAiType[] = [];
+  const parents: ImportAiParents[] = [];
+  for (const { target, values: said, reason } of [...accepted.values()]) {
+    const cell = cells.get(target);
+    const word = targetWord(target);
+    const sheet = trees.get(target);
+    if (!cell && word === null && !sheet) continue;
+    accepted.delete(target);
+    for (const value of said) {
+      const answer = cell && readAnswer(value);
+      if (answer) values.push({ ...cell, ...answer, reason });
+      const type = word === null ? null : readTypeAnswer(value);
+      if (word !== null && type) types.push({ word, type, reason });
+      if (sheet) parents.push({ sheet, column: value, reason });
+    }
+  }
+
   const claims = new Map<string, string[]>();
   for (const { target, values } of accepted.values())
     for (const value of isSheet(target) ? [] : values) {
@@ -568,6 +833,9 @@ export function readImportAiReply(
 
   return {
     systems,
+    values,
+    types,
+    parents,
     decisions: matched.map((target) => {
       const proposal = accepted.get(target);
       return proposal
