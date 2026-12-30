@@ -401,7 +401,15 @@ describe("an invented plant, exported and restored", () => {
       loopbackProvider(pickFor),
     ]);
     providers = [plantAi, restoredAi, briefAi, restoredBriefAi];
+    // Choosing each import provider checked it once, and nothing checks one again.
+    const checked = () =>
+      assert.deepEqual(
+        [model.checks(), source.checks(), restored.checks()],
+        [1, 1, 0],
+        "health checks",
+      );
     const quiet = () => {
+      checked();
       assert.equal(restoredAi.calls(), 0);
       assert.equal(restoredBriefAi.calls(), 0);
       assert.equal(model.requests.length, 1);
@@ -418,6 +426,7 @@ describe("an invented plant, exported and restored", () => {
       assert.deepEqual(await reportEvidence(pool), evidence);
       assert.equal(source.sent.length, 1);
       assert.equal(model.requests.length, 1);
+      checked();
       firstWeek.quiet();
       briefs.quiet();
       assert.equal(restoredAi.calls(), 0);

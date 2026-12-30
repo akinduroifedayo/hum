@@ -547,6 +547,9 @@ export async function seedFirstWeek(
     // Opening the settings checks that the provider answers; it asks nothing.
     const settings = await restored.api.ai?.view(h.admin, site);
     assert.ok(settings && !("error" in settings));
+    // One question and one health check, and nothing more once AI is off.
+    const checkedOnce = () => assert.equal(receiver.calls(), asked + 2);
+    checkedOnce();
     const off = await restored.api.ai?.setProvider(h.admin, site, true, {
       version: settings.version,
       mode: "off",
@@ -558,6 +561,7 @@ export async function seedFirstWeek(
       hidden: false,
     });
     assert.equal(receiver.sent.length, questions + 1);
+    checkedOnce();
     quiet();
   }
 
