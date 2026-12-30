@@ -27,7 +27,9 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "../shell/Icon.tsx";
 import { OfflineNote, SkeletonLines, TryAgain } from "../shell/States.tsx";
 import { workOrdersCopy } from "../work-orders-copy.ts";
@@ -35,6 +37,7 @@ import { codeOf } from "../work-orders-model.ts";
 import { AskWindow } from "./AskWindow.tsx";
 import "./ask.css";
 import { WordsBy } from "../people/WordsBy.tsx";
+import { dockNow, onDock } from "./ask-dock.ts";
 import {
   ASK_PANEL_ID,
   type AskStarter,
@@ -141,7 +144,7 @@ function Conversation({
   place: RefObject<PanelPlace>;
   opener: RefObject<HTMLElement | null>;
 }) {
-  const { state, talk, online } = ask;
+  const { state, talk, online, triggerRef } = ask;
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [full, setFull] = useState(false);
@@ -149,6 +152,7 @@ function Conversation({
   const body = useRef<HTMLDivElement>(null);
   const restore = useRef<HTMLButtonElement>(null);
   const noteId = useId();
+  const dock = useSyncExternalStore(onDock, dockNow, dockNow);
 
   // An ended conversation keeps the shape it had: a minimized one stays small.
   const lastView = useRef<AskView>("open");
@@ -156,16 +160,20 @@ function Conversation({
   const minimized = lastView.current === "minimized";
   const wasMinimized = useRef(minimized);
   useEffect(() => {
-    if (minimized && !wasMinimized.current) loseFocusTo(restore.current);
+    if (minimized && !wasMinimized.current)
+      // Docked, the bar can be further down the page than the person is.
+      loseFocusTo(dock ? triggerRef.current : restore.current);
     wasMinimized.current = minimized;
-  }, [minimized]);
+  }, [minimized, dock, triggerRef]);
 
-  if (minimized)
-    return (
-      <div className="ask-frame">
+  if (minimized) {
+    const bar = (
+      <div className={dock ? "ask-frame is-docked" : "ask-frame"}>
         <Minimized state={state} ask={ask} restore={restore} />
       </div>
     );
+    return dock ? createPortal(bar, dock) : bar;
+  }
 
   const ready = state.kind === "ready" ? state : null;
   const last = ready?.turns.at(-1);

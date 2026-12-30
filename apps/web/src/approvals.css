@@ -327,8 +327,18 @@
     52px
   );
 }
-.shell.is-narrow:has(.apv-foot) > .shell-toast-region > .shell-toast {
+.shell.is-narrow:has(.apv-foot) .shell-toast-region > .shell-toast {
   overflow-y: auto;
+}
+/* Over the Reject dialog it keeps its place, but never leaves the window. */
+.shell.is-narrow:has(.apv-foot) dialog .shell-toast-region {
+  --apv-toast-rise: calc(
+    var(--status-height) +
+    var(--space-lg) +
+    var(--toast-action-bar-height, 0px)
+  );
+  bottom: min(var(--apv-toast-rise), 100dvh - 44px - var(--space-unit));
+  max-height: max(44px, 100dvh - var(--apv-toast-rise) - var(--space-unit));
 }
 .shell.is-narrow:has(.apv-foot) .shell-toast-dismiss {
   position: sticky;
@@ -451,6 +461,40 @@
   }
   .shell:has(.ask-frame:not(.is-docked) > .ask-pill) .apv-foot:has(blockquote) {
     max-height: none;
+  }
+}
+/* The shortest pages have no room for a toast, Ask Hum and a button at once, or
+   for a pinned foot under a toast. The head, the foot and then Ask Hum's bar, in
+   a row of its own (ask-dock.ts), all scroll with the approval. */
+.apv-ask-dock {
+  background: var(--bg-sheet);
+}
+.apv-ask-dock > .ask-frame.is-docked {
+  position: static;
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--space-md) var(--space-md);
+}
+.apv-ask-dock .ask-pill {
+  position: static;
+}
+@media (max-width: 767px) and (max-height: 319px) {
+  .apv-sheet > :is(.inbox-pushed-head, .apv-foot) {
+    position: static;
+  }
+  .apv-foot:has(blockquote) {
+    max-height: none;
+  }
+  .shell.is-narrow:has(.apv-foot) > .shell-toast-region {
+    --apv-toast-under: 0px;
+  }
+  .shell.is-narrow:has(> .shell-toast-region > .shell-toast)
+    .apv-sheet:has(> .apv-foot) {
+    border-block-start-width: calc(var(--toast-room, 0px) + var(--space-unit));
+  }
+  /* Nothing pinned is left for focus to stop clear of. */
+  .shell.is-narrow:has(> .apv-sheet > .apv-foot) .apv-item :focus-visible {
+    scroll-margin-block: var(--space-unit);
   }
 }
 

@@ -19,7 +19,9 @@ export function toastRoom(sheet: HTMLElement | null) {
     const was = sheet.clientTop;
     const seen = box && box.bottom > top + was && box.top < bottom;
     shell.style.setProperty("--toast-room", `${region.offsetHeight}px`);
-    if (sheet.scrollTop > 0) sheet.scrollTop += sheet.clientTop - was;
+    // Most browsers hold a scrolled page still themselves. Twice would move it.
+    if (sheet.scrollTop > 0 && !CSS.supports("overflow-anchor", "auto"))
+      sheet.scrollTop += sheet.clientTop - was;
     if (seen) at?.scrollIntoView({ block: "nearest" });
   };
   const resize = new ResizeObserver(measure);

@@ -42,6 +42,7 @@ import {
   seenChanges,
   startedText,
 } from "../approvals-model.ts";
+import { askDock } from "../ask/ask-dock.ts";
 import { conflictsCopy } from "../conflicts-copy.ts";
 import { inboxScreen } from "../conflicts-model.ts";
 import type { Notifications } from "../notifications/useNotifications.ts";
@@ -954,6 +955,7 @@ export function ApprovalsInbox({
             }
           />
         ) : null}
+        {answers ? <div ref={askDock} className="apv-ask-dock" /> : null}
         <p className="sr-only" role="status">
           {said}
         </p>

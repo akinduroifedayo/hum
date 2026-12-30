@@ -8,7 +8,11 @@ import { toastRoom } from "../src/shell/toast-room.ts";
 
 let resized = () => {};
 let watched: unknown[] = [];
+/** Whether the browser holds a scrolled page still by itself. */
+let anchors = false;
 beforeEach(() => {
+  anchors = false;
+  Object.assign(globalThis, { CSS: { supports: () => anchors } });
   globalThis.ResizeObserver = class {
     constructor(tell: () => void) {
       resized = tell;
@@ -24,6 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   watched = [];
   Reflect.deleteProperty(globalThis, "ResizeObserver");
+  Reflect.deleteProperty(globalThis, "CSS");
 });
 
 /** A sheet from 52 to 337, whose top edge is the strip, 8px over the toasts. */
@@ -89,6 +94,15 @@ describe("room for a toast on an approval", () => {
     toast(96);
     assert.equal(sheet.scrollTop, 504);
     toast(0);
+    assert.equal(sheet.scrollTop, 400);
+  });
+
+  it("leaves that to a browser that does it already", () => {
+    anchors = true;
+    const { sheet, toast } = page();
+    open(sheet);
+    sheet.scrollTop = 400;
+    toast(96);
     assert.equal(sheet.scrollTop, 400);
   });
 

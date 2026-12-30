@@ -9,6 +9,7 @@ import { type Drawn, elements } from "./drive-component.ts";
 
 const { ApprovalFoot } = await import("../src/conflicts/ApprovalItemView.tsx");
 const { liftToast } = await import("../src/shell/lift-toast.ts");
+const { SHORT_PAGE } = await import("../src/ask/ask-dock.ts");
 
 const css = readFileSync(
   new URL("../src/approvals.css", import.meta.url),
@@ -20,9 +21,11 @@ const floats = ":has(.ask-frame:not(.is-docked) > .ask-pill)";
 /** What a selector sets in one part of the sheet. */
 const rule = (part: string, selector: string) =>
   part.split(`${selector} {`)[1]?.split("}")[0] ?? "";
-const [beside = "", above = "", short = ""] = css.split(
-  /@media \(max-width: 599px\)(?: and \(max-height: 479px\))? \{/,
-);
+const after = (media: string) => css.split(`@media ${media} {`)[1] ?? "";
+const beside = css.split("@media (max-width: 599px) {")[0] ?? "";
+const above = after("(max-width: 599px)");
+const short = after("(max-width: 599px) and (max-height: 479px)");
+const shortest = after(SHORT_PAGE);
 
 describe("an approval's buttons beside a minimized Ask Hum", () => {
   it("stop short of it, and count only what reaches past the side column", () => {
@@ -58,6 +61,22 @@ describe("an approval's buttons beside a minimized Ask Hum", () => {
     assert.match(
       rule(short, `.shell${floats} .apv-sheet`),
       /scroll-padding-block-end: calc\( var\(--ask-pill-height, 0px\)/,
+    );
+  });
+
+  // Under 320px tall, a toast, Ask Hum and one button need more than the page has.
+  it("scroll with Ask Hum's own row on the shortest pages, with or without it", () => {
+    assert.match(
+      rule(shortest, ".apv-sheet > :is(.inbox-pushed-head, .apv-foot)"),
+      /position: static;/,
+    );
+    assert.match(
+      rule(shortest, ".shell.is-narrow:has(.apv-foot) > .shell-toast-region"),
+      /--apv-toast-under: 0px;/,
+    );
+    assert.match(
+      rule(css, ".apv-ask-dock > .ask-frame.is-docked"),
+      /position: static;/,
     );
   });
 
@@ -111,7 +130,8 @@ describe("a toast over an approval", () => {
     // Too many words scroll inside it, and Dismiss stays in view.
     assert.match(strip, /max-height: max\( 44px, 100dvh - /);
     assert.match(strip, /- var\(--apv-toast-under\) - 52px/);
-    assert.match(rule(beside, `${region} > .shell-toast`), /overflow-y: auto;/);
+    const any = region.replace("> .shell-toast-region", ".shell-toast-region");
+    assert.match(rule(beside, `${any} > .shell-toast`), /overflow-y: auto;/);
     assert.match(
       rule(beside, ".shell.is-narrow:has(.apv-foot) .shell-toast-dismiss"),
       /position: sticky;/,
@@ -124,6 +144,18 @@ describe("a toast over an approval", () => {
       ),
       /--apv-toast-under: calc\(var\(--ask-pill-height, 0px\)/,
     );
+  });
+
+  it("never leaves the window over the Reject dialog, however long", () => {
+    const over = rule(
+      beside,
+      ".shell.is-narrow:has(.apv-foot) dialog .shell-toast-region",
+    );
+    assert.match(
+      over,
+      /max-height: max\( ?44px, 100dvh - var\(--apv-toast-rise/,
+    );
+    assert.match(over, /bottom: min\( ?var\(--apv-toast-rise\), 100dvh - 44px/);
   });
 
   it("stands above the foot, off its buttons", () => {
