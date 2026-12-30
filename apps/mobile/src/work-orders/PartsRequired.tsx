@@ -13,6 +13,7 @@ import {
   reservationResultLink,
   reservationRows,
   type ShortagePurchase,
+  spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
@@ -210,10 +211,7 @@ function ReservationSheet({
   if (!view) return null;
   const locked = editor.busy || editor.uncertain;
   // A write already on its way can still be checked.
-  const changes = [
-    editor.host.order.id,
-    ...(view.command ? [reservationOther(view.command)] : []),
-  ];
+  const changes = [editor.host.order.id, editor.otherJob];
   const stopped = !locked && changes.some((id) => webOnly?.has(id));
   const setQuantity = (value: string) => {
     editor.quantity = value;
@@ -323,7 +321,9 @@ function ReservationSheet({
                   <TextButton
                     align="start"
                     label={[side.heading, side.job].join(" · ")}
-                    accessibilityLabel={`${side.heading}. ${side.open}`}
+                    accessibilityLabel={spokenText(
+                      `${side.heading}. ${side.open}`,
+                    )}
                     disabled={locked}
                     onPress={() => open(side.id)}
                   />

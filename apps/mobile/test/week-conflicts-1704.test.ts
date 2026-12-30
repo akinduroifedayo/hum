@@ -61,7 +61,7 @@ for (const platform of ["ios", "android"] as const) {
       const open = heard(at.drawn).join("\n");
       assert.equal(open.match(/Dana Reyes is planned on both/g)?.length, 2);
       assert.match(open, /Hide 2 conflicts, WO-1007/);
-      await at.tap("Open WO-1004 · Fix the leak on the filler");
+      await at.tap("Open WO-1004, Fix the leak on the filler");
       assert.ok(at.said.includes(`(opened ${LEAK})`));
     });
 
@@ -86,7 +86,7 @@ for (const platform of ["ios", "android"] as const) {
       await at.tap("Show 1 conflict, Case Sealer CS-3");
       assert.match(
         heard(at.drawn).join("\n"),
-        /Open WO-1007 · Swap the labeller belt/,
+        /Open WO-1007, Swap the labeller belt/,
       );
     });
 

@@ -457,6 +457,11 @@ describe("Android pushed screens with a sync pill keep the title in the content 
             bar: unknown;
             children: (clearance: null) => unknown;
           }) => h("View", { children: [p.bar, p.children(null)] }),
+          useWeekConflicts: () => ({
+            answer: null,
+            note: null,
+            retry: () => {},
+          }),
           useWeekPms: () => ({
             pms: null,
             viewOf: () => ({

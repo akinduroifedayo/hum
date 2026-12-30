@@ -226,6 +226,15 @@ export class ReservationEditor {
     this.fillPart = fillPart;
     this.id = host.source.newId();
   }
+  /** The other job picked, reviewed or not. "" for new demand or no pick. */
+  get otherJob(): string {
+    if (this.kind === "reserve") return "";
+    if (this.kind === "move") return this.choice;
+    return (
+      this.host.source.fills?.sources.find((f) => f.source_id === this.choice)
+        ?.work_order.id ?? ""
+    );
+  }
   get kind() {
     return this.fillPart ? "fill" : this.sourceId ? "move" : "reserve";
   }

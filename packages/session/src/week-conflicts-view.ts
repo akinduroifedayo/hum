@@ -149,8 +149,10 @@ function timeReason(
       to: (sameDay ? siteClock : siteDayTime)(conflict.to, timeZone),
     });
   }
-  const missing = conflict.unknown.map(({ work_order_id, start, estimate }) => {
-    const code = codeFor(answer, work_order_id);
+  const unknown = conflict.unknown
+    .map((u) => ({ ...u, code: codeFor(answer, u.work_order_id) }))
+    .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+  const missing = unknown.map(({ code, start, estimate }) => {
     return start && estimate
       ? t("session.week-conflicts.noStartOrEstimate", { code })
       : start

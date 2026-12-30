@@ -176,7 +176,7 @@ function PartCard({
         <TextButton
           align="start"
           label={t("session.shortage-fill.title")}
-          accessibilityLabel={row.fill}
+          accessibilityLabel={spokenText(row.fill)}
           onPress={onFill}
         />
       ) : null}

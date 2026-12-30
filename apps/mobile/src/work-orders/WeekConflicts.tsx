@@ -2,6 +2,7 @@ import {
   type ConflictKind,
   conflictWord,
   type JobConflict,
+  spokenText,
   weekConflictWords as words,
 } from "@hum/session";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
@@ -55,7 +56,7 @@ export function ConflictItems({
               <TextButton
                 align="start"
                 label={job.label}
-                accessibilityLabel={words.open(job.label)}
+                accessibilityLabel={spokenText(words.open(job.label))}
                 onPress={() => onOpenOrder(job.id)}
               />
               {job.detail ? quiet(job.detail) : null}
