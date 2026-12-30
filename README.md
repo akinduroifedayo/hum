@@ -7,6 +7,23 @@
 - References: DESIGN.md *Similar past fixes (#1461)*, **Order**, and the base build. The Paper boards could not be reached. DESIGN.md has no section called *Order of the record*.
 - Phones not reviewed. CI suites not repeated.
 
+## Carried to bd4f27d6
+
+**Web: PASS on `bd4f27d6dacbce04605713ec53a068e1916621c2`, carried over.** Nothing was rebuilt or rerun: the builds ran on `cab2e14ede5f08bebafe0cd7a382652212f7babc`. Reviewer model `claude-opus-5-6`.
+
+`bd4f27d6` is a direct child of `cab2e14e` (its only parent). It changes four files, all under `apps/mobile`: `src/work-orders/SimilarFixes.tsx`, `src/work-orders/similar-fixes.ts`, `test/similar-fixes-1516.test.ts`, `test/similar-summary-1520.test.ts`.
+
+| Path | Git hash, the same at both commits |
+| --- | --- |
+| `apps/web` | `1a753c17c069c9146a52eb9a88d9bbd1837500b5` |
+| `apps/server` | `11be8652fb4c3ff28b3cd89704106023d102961d` |
+| `packages` | `4388eae4f01f4b701e0793515cb95c4acc6e18a3` |
+| `scripts` | `cd5cb0120e1a2c4830c97ae1a05e7d93d5a78680` |
+| `package.json` | `ff4c4b0c8f8b6fd2393ac634983d5f52c615b27c` |
+| `pnpm-lock.yaml` | `884fc31550367044c6ffa94f2067cea5ac4d7bab` |
+
+Every other root entry is the same too; under `apps`, only `apps/mobile` differs (`b04871f8` to `701c1bc4`). The web and server source, the web's Vite config and pages, the packages' source and `scripts/dev.mjs` hold no reference to `mobile/`, and `@hum/web` does not depend on `@hum/mobile`. Only tests and phone or lint scripts name it.
+
 ## Data
 
 Made through the signed-in API, with no direct database writes. No default problem names a seal (the closest is `Leaking`), so Ada, the Admin, added `Seal leaking` to the Breakdown list. Codes are the same on both builds.
