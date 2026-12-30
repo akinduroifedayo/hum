@@ -26,6 +26,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -66,11 +67,14 @@ import type { Pms } from "./usePms.ts";
 
 type Docs = OwnerDocuments<"pm">;
 
-function reducer(state: ListState<Docs>, event: ListEvent<Docs>) {
+type ApprovalAccess = { approve: boolean };
+type ReadDocs = Docs & { access?: ApprovalAccess };
+
+function reducer(state: ListState<ReadDocs>, event: ListEvent<ReadDocs>) {
   return nextListState(state, event);
 }
 
-function usePmDocuments(pms: Pms, id: string | null) {
+function usePmDocuments(pms: Pms, id: string | null, access?: ApprovalAccess) {
   const api = pms.documentsApi;
   const [state, dispatch] = useReducer(reducer, { kind: "loading" });
   const read = useRef(latestRead(pms.online));
@@ -84,11 +88,15 @@ function usePmDocuments(pms: Pms, id: string | null) {
       () => api.forPm(id),
       (event) => {
         if (event.kind === "loaded") loaded = event.value;
-        dispatch(event);
+        dispatch(
+          event.kind === "loaded" && access
+            ? { kind: "loaded", value: { ...event.value, access } }
+            : event,
+        );
       },
     );
     return loaded;
-  }, [api, id]);
+  }, [api, id, access]);
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -101,11 +109,15 @@ export function PmDetailCarries({
   ...props
 }: ComponentProps<typeof PmCarries> & { pms: Pms; id: string }) {
   const enabled = pms.may.build && !!pms.documentsApi;
-  const docs = usePmDocuments(pms, enabled ? id : null);
+  // Keep the status while refreshing, but never reuse a Review offer from
+  // an earlier grant, even if approval returns before the downgrade read ends.
+  const approve = enabled && pms.mayApproveSafety;
+  const access = useMemo(() => ({ approve }), [approve]);
+  const docs = usePmDocuments(pms, enabled ? id : null, access);
   const pending = pendingPmInstructions(
     enabled,
     docs.list?.instructions ?? [],
-    pms.online,
+    pms.online && access.approve && docs.list?.access === access,
   );
   const instructionStatus =
     enabled && !docs.list
