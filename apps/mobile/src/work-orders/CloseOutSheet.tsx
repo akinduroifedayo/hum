@@ -171,11 +171,16 @@ export interface PhoneCloseOut {
   siteCode: string;
   suggestions: (typed: string) => string[];
   lateOf: (workOrderId: string) => boolean;
-  save: (order: CloseOutOrder, changes: CloseOutChanges) => CloseOutResult;
+  save: (
+    order: CloseOutOrder,
+    changes: CloseOutChanges,
+    known: ComponentsKnown,
+  ) => CloseOutResult;
   complete: (
     order: CloseOutOrder & { status: string },
     changes: CloseOutChanges,
     nowIso: string,
+    known: ComponentsKnown,
   ) => CompleteResult | CloseOutResult;
   confirmFor: (
     workOrderId: string,
@@ -369,7 +374,7 @@ export function CloseOutSheet({
   const keepTyped = () => {
     const keep = draftChanges(draft, shown, true);
     if (Object.keys(keep).length === 0) return true;
-    const saved = closeOut.save(order, keep);
+    const saved = closeOut.save(order, keep, known);
     if (!saved.ok) {
       setSaveError({
         field: saved.field,
@@ -477,6 +482,7 @@ export function CloseOutSheet({
       order,
       draftChanges(draft, shown),
       new Date().toISOString(),
+      known,
     );
     if (result.ok) {
       onCompleted();

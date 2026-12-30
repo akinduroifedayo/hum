@@ -1238,18 +1238,20 @@ export type CloseOutResult =
 /**
  * Queues close-out fields typed on the phone: the first save creates the
  * close-out under the work order's id, later ones edit it. A pick is from
- * the work type's list on the site, or Other in words.
+ * the work type's list on the site, or Other in words. `known` is what the
+ * sheet offered as components, so a save doesn't read every asset again.
  */
 export function saveCloseOut(
   store: DeviceStore,
   order: { id: string; site_id: string; work_type: string },
   changes: CloseOutChanges,
+  known?: ComponentsKnown,
 ): CloseOutResult {
   const lists = closeOutSettingOf(store, order.site_id).lists;
   const forType =
     lists[order.work_type as keyof typeof lists] ?? lists.corrective;
   const components = changes.component
-    ? componentsKnownOf(store, order)
+    ? (known ?? componentsKnownOf(store, order))
     : undefined;
   const problem = closeOutChangesProblem(changes, forType, components);
   if (problem) return { ok: false, ...problem };
@@ -1605,9 +1607,10 @@ export function completeWithCloseOut(
   changes: CloseOutChanges,
   holds: readonly WorkOrderHold[],
   now: string,
+  known?: ComponentsKnown,
 ): CompleteResult | CloseOutResult {
   if (Object.keys(changes).length > 0) {
-    const saved = saveCloseOut(store, order, changes);
+    const saved = saveCloseOut(store, order, changes, known);
     if (!saved.ok) return saved;
   }
   const state = closeOutStateOf(store, order, holds, now);

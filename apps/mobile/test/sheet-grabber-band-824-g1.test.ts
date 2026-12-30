@@ -172,6 +172,12 @@ const closeOut = (platform: Platform, fontScale: number) =>
         listsKnown: true,
         aiEnabled: false,
         setting: session.defaultCloseOutSetting,
+        components: () => ({
+          workType: "corrective",
+          assetId: null,
+          assets: [],
+          entries: [],
+        }),
         voice: "off",
         draft: () => null,
         shown: () => null,

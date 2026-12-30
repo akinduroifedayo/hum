@@ -228,6 +228,12 @@ const store = (did: unknown[], answers: Answers = {}) => ({
   listsKnown: answers.listsKnown ?? true,
   aiEnabled: false,
   setting: session.defaultCloseOutSetting,
+  components: () => ({
+    workType: "corrective",
+    assetId: null,
+    assets: [],
+    entries: [],
+  }),
   voice: "off",
   siteCode: "NW01",
   draft: () => null,

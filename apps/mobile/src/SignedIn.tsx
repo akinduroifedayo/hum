@@ -2663,9 +2663,9 @@ export function SignedIn({
             suggestions: (typed) =>
               partSuggestionsOf(opened, currentSite(session).id, typed),
             lateOf: (id) => lateCloseOutShown(opened, id),
-            save: (order, changes) =>
-              written(saveCloseOut(opened, order, changes)),
-            complete: (order, changes, nowIso) =>
+            save: (order, changes, known) =>
+              written(saveCloseOut(opened, order, changes, known)),
+            complete: (order, changes, nowIso, known) =>
               written(
                 completeWithCloseOut(
                   opened,
@@ -2673,6 +2673,7 @@ export function SignedIn({
                   changes,
                   workOrderData.holds,
                   nowIso,
+                  known,
                 ),
               ),
             confirmFor: (id, input) =>
