@@ -18,11 +18,17 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { AiApi } from "../ai-api.ts";
 import { shortWhen } from "../audit-model.ts";
 import type { ImportApi } from "../import-api.ts";
 import { importFileProblem, importCopy as words } from "../import-copy.ts";
 import type { MatchLoad, OpenFiles } from "../import-model.ts";
 import { importFileName, sourceProblem, toBase64 } from "../import-model.ts";
+import {
+  type Disclosure,
+  disclosureOf,
+  matchingDown,
+} from "../import-proposals-model.ts";
 import { createSupply } from "../import-supply.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
@@ -36,12 +42,14 @@ import { ImportNote } from "./ImportParts.tsx";
 import { ImportReportView } from "./ImportReportView.tsx";
 import { ImportStart, type Past } from "./ImportStart.tsx";
 import { OpenImport } from "./OpenImport.tsx";
+import { SentToAi } from "./ProposalNotes.tsx";
 import { SavedList } from "./SavedList.tsx";
 import { UndoImport } from "./UndoImport.tsx";
+import type { ProposalGate } from "./useProposals.ts";
 
 type View =
   | { kind: "start" }
-  | { kind: "file"; open: OpenFiles }
+  | { kind: "file"; open: OpenFiles; gate: ProposalGate | null }
   | {
       kind: "report";
       batch: Pick<ImportBatch, "id" | "number">;
@@ -54,6 +62,7 @@ export function ImportPage({
   session,
   organisation,
   api,
+  ai = null,
   online,
   layout,
   narrow,
@@ -69,6 +78,8 @@ export function ImportPage({
   session: Session;
   organisation: string;
   api: ImportApi;
+  /** Null where this Hum has no AI settings. */
+  ai?: AiApi | null;
   online: boolean;
   layout: Layout;
   narrow: boolean;
@@ -130,6 +141,25 @@ export function ImportPage({
       }
     });
   }, [api, site.id, refuse]);
+  /** What Start says about the AI. Nothing until it is known, and nothing is sent then. */
+  const [sends, setSends] = useState<
+    Disclosure | { down: string } | "loading" | null
+  >(ai ? "loading" : null);
+  const readSends = useCallback(() => {
+    if (!ai) return;
+    setSends("loading");
+    void ai.settings(site.id).then((result) => {
+      if (!result.ok) return setSends(null);
+      const down = matchingDown(result.value);
+      setSends(down ? { down } : disclosureOf(result.value));
+    });
+  }, [ai, site.id]);
+  const loadSends = useEffectEvent(readSends);
+  useEffect(() => {
+    if (view.kind === "start") loadSends();
+  }, [view.kind]);
+  const [said, setSaid] = useState("");
+
   const latest = useRef(0);
   const readSets = useCallback(() => {
     const request = ++latest.current;
@@ -183,8 +213,13 @@ export function ImportPage({
     onClose: start,
   });
 
-  const openFile = async (files: readonly File[]) => {
+  const openFile = async (files: readonly File[], told: boolean) => {
     if (!files.length) return;
+    const sheets = new Map<ImportUpload, (string | null)[]>();
+    const gate =
+      ai && told && sends && typeof sends === "object" && "provider" in sends
+        ? { disclosed: sends, sheets, ai }
+        : null;
     const open: OpenFiles = { items: [], issues: [] };
     let total = 0;
     setProblem(null);
@@ -215,6 +250,10 @@ export function ImportPage({
         );
         continue;
       }
+      sheets.set(
+        upload,
+        result.value.map(({ sheet }) => sheet),
+      );
       const before = open.items.length;
       for (const source of result.value) {
         const problem = sourceProblem(source, open.items);
@@ -228,7 +267,7 @@ export function ImportPage({
       if (open.items.length > before) total += file.size;
     }
     setReading(null);
-    if (open.items.length) setView({ kind: "file", open });
+    if (open.items.length) setView({ kind: "file", open, gate });
     else
       setProblem({
         file: open.issues.map((i) => i.file).join(", "),
@@ -368,6 +407,9 @@ export function ImportPage({
             </ol>
           </nav>
         </header>
+        <p role="status" className="sr-only">
+          {said}
+        </p>
         {refused ? (
           <div className="sites-body">
             <ImportNote title={t("web.import.refused", { site: site.name })}>
@@ -376,6 +418,20 @@ export function ImportPage({
           </div>
         ) : view.kind === "start" ? (
           <ImportStart
+            asks={sends !== null && typeof sends === "object" && "id" in sends}
+            sent={
+              sends === "loading" ? (
+                <SkeletonLines rows={3} label={t("web.import.ai.settings")} />
+              ) : sends && "id" in sends ? (
+                <SentToAi disclosed={sends} onAi={nav.onAi} />
+              ) : sends ? (
+                <section className="form-panel">
+                  <h2>{t("web.import.nothingSent")}</h2>
+                  <p>{sends.down}</p>
+                  <p>{t("web.import.localRead")}</p>
+                </section>
+              ) : undefined
+            }
             saved={
               typeof sets === "string" ? (
                 matchStatus
@@ -436,7 +492,7 @@ export function ImportPage({
             online={online}
             heading={heading}
             when={when}
-            onFiles={(files) => void openFile(files)}
+            onFiles={(files, told) => void openFile(files, told)}
             onOpen={openReport}
             onRetry={() => {
               setPast({ kind: "loading" });
@@ -457,6 +513,8 @@ export function ImportPage({
             </div>
           ) : (
             <OpenImport
+              gate={view.gate}
+              onSay={setSaid}
               sets={sets}
               supply={supply}
               supplied={supplied}

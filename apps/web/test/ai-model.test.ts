@@ -47,6 +47,7 @@ function view(overrides: Partial<AiSettingsView> = {}): AiSettingsView {
       agents: [],
       local_servers: [{ id: "plant-model", label: "Plant model server" }],
     },
+    import_disclosure: null,
     ...overrides,
   };
 }
@@ -271,6 +272,8 @@ describe("AI settings words", () => {
       if (typeof value === "string") words.push(value);
       else if (value === aiOverviewCopy.sends)
         words.push(aiOverviewCopy.sends(["Request text"]));
+      else if (value === aiOverviewCopy.wouldSend)
+        words.push(aiOverviewCopy.wouldSend(["Request text"]));
       else if (typeof value === "function")
         words.push(String(value("Sample AI", true)));
       else if (value && typeof value === "object")

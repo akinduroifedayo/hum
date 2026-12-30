@@ -496,7 +496,7 @@ export function AiSettingsScreen({
                         key={row.feature}
                         label={row.label}
                         detail={row.detail}
-                        showDetail={view.mode !== "off"}
+                        showDetail={view.mode !== "off" || row.beforeOn}
                         kept={kept.get(row.feature) ?? null}
                         value={row.on}
                         disabled={busy || !row.editable}

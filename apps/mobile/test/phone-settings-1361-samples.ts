@@ -320,6 +320,7 @@ export const ai = (over: Partial<AiSettingsView> = {}): AiSettingsView => ({
     agents: [],
     local_servers: [],
   },
+  import_disclosure: null,
   ...over,
 });
 const aiOff = ai({
@@ -359,7 +360,8 @@ const KEPT = {
 };
 export const aiRoutes = (routes: Routes = {}): Routes => ({
   [`GET ${AI}`]: ok(ai()),
-  [`GET /api/sites/${SITE.id}/ai-acceptance`]: ok(KEPT),
+  [`GET /api/sites/${SITE.id}/ai-acceptance?features=import_matching`]:
+    ok(KEPT),
   "GET /api/sites": ok({ sites: [site()], may_create: true }),
   ...routes,
 });
@@ -398,6 +400,11 @@ const aiRead =
 export const aiShows: Record<string, Show> = {
   "AI settings": aiShown(),
   "AI settings, off": aiShown({ [`GET ${AI}`]: ok(aiOff) }),
+  "AI settings, import matching off": aiShown({
+    [`GET ${AI}`]: ok(
+      ai({ features: { ...ai().features, import_matching: false } }),
+    ),
+  }),
   "AI settings, provider not reached": aiShown({
     [`GET ${AI}`]: ok(
       ai({

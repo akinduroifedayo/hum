@@ -38,6 +38,7 @@ const view = (over: Partial<AiSettingsView> = {}): AiSettingsView => ({
     agents: [],
     local_servers: [{ id: "shed", label: "Shed" }],
   },
+  import_disclosure: null,
   ...over,
 });
 const own = {

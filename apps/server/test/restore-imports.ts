@@ -12,7 +12,7 @@ import {
 import type { Pool } from "pg";
 import { createApp } from "../src/app.ts";
 import { takingSuggestions } from "./import-answers.ts";
-import { PASSWORD, services } from "./sync-harness.ts";
+import { type HarnessAi, PASSWORD, services } from "./sync-harness.ts";
 
 const email = "ada@example.test";
 export async function startImports(pool: Pool) {
@@ -47,8 +47,9 @@ export async function importsAt(
   password = PASSWORD,
   device = randomUUID(),
   now?: () => number,
+  ai?: HarnessAi,
 ) {
-  const api = services(pool, undefined, undefined, now);
+  const api = services(pool, undefined, undefined, now, ai);
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
     services: api,
@@ -86,12 +87,12 @@ export async function importsAt(
     return parseImportPreview(seen.body);
   };
   /** Imports one file, or a set of them, as its preview says. */
-  async function send(body: Record<string, unknown>) {
+  async function send(body: Record<string, unknown>, extra: object = {}) {
     const { digest } = await preview(body);
     return parseImportReport(
       await call(
         root,
-        { ...answers.sent(body), id: randomUUID(), digest },
+        { ...answers.sent(body), id: randomUUID(), digest, ...extra },
         201,
       ),
     );

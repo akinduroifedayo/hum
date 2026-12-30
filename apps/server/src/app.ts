@@ -2495,7 +2495,11 @@ export function createApp({
       );
     }
     if (aiAcceptance)
-      app.get("/api/sites/:siteId/ai-acceptance", pmRoute(aiAcceptance));
+      app.get("/api/sites/:siteId/ai-acceptance", (c) =>
+        pmRoute((person, site) =>
+          aiAcceptance(person, site, c.req.query("features")?.split(",")),
+        )(c),
+      );
   }
 
   if (meters) {

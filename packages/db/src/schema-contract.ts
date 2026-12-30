@@ -45,12 +45,15 @@ export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
  * where it lives.
  * `work_order_approval_told` (#1488, 0197) remembers whom Hum told of a
  * rejection, once each, and nobody reads it back.
+ * `import_proposal_claim` (#1486) marks a request for import proposals that is
+ * being asked now, and is deleted with its answer.
  */
 export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "api_page",
   "api_request",
   "full_export",
   "full_export_part",
+  "import_proposal_claim",
   "pm_interval_look",
   "restore_completion",
   "restore_off",

@@ -633,11 +633,13 @@ export const answerSource = (
  * refused again, or go through with nobody having said it anew.
  */
 export function takeBack(
-  drafts: readonly Draft[],
+  drafts: Draft[],
   asked: readonly ImportSourceQuestion[],
 ): Draft[] {
   const names = new Set(asked.map(({ source }) => source));
   const isLost = (d: Draft) => !!d.from && names.has(d.source.name);
+  // The same files, so that Hum's own check never counts as a person's action.
+  if (!drafts.some(isLost)) return drafts;
   const said = drafts.filter(isLost).flatMap((d) => d.from?.continues ?? []);
   return drafts.map((d) => {
     if (!isLost(d)) return d;
