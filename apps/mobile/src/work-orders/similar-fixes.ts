@@ -403,10 +403,12 @@ export type PhoneFix = Omit<SimilarFix, "completed_at"> & {
   completed_at: string | null;
 };
 
+/** `listable` leaves work out before the limit of three, so the next in order takes its place. */
 export function heldFixes(
   data: Omit<Source, "assets">,
   order: WorkOrder,
   now: string,
+  listable: (w: WorkOrderNode) => boolean = () => true,
 ): PhoneFix[] {
   const visible = visibleOrders(data, order);
   if (!visible.has(order.id)) return [];
@@ -426,6 +428,7 @@ export function heldFixes(
         w.version > 0 &&
         w.code &&
         finished(w) &&
+        listable(w) &&
         w.asset_id === order.asset_id &&
         (order.asset_id !== null || w.location_id === order.location_id),
     )

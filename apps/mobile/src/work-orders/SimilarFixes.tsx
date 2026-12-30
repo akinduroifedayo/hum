@@ -299,12 +299,19 @@ export function useSimilarFixes({
     whole,
     retry,
   } = useFixes(reader, data, order, online && allowed, viewer, foreground);
-  const held = useMemo(
-    () =>
-      mode === "live" ? [] : heldFixes(data, order, new Date().toISOString()),
-    [mode, data, order],
-  );
-  const local = held.filter(({ id }) => !visible.get(id)?.details_unsent);
+  const { local, heldBack } = useMemo(() => {
+    if (mode === "live") return { local: [], heldBack: false };
+    const now = new Date().toISOString();
+    const held = heldFixes(data, order, now);
+    // Work with an edit Hum doesn't have yet stays out, and the next takes its place.
+    const heldBack = held.some(({ id }) => visible.get(id)?.details_unsent);
+    return {
+      local: heldBack
+        ? heldFixes(data, order, now, (w) => !w.details_unsent)
+        : held,
+      heldBack,
+    };
+  }, [mode, data, order, visible]);
   const fixes = mode === "live" ? live : local;
   const summaries = data.similar?.summaries;
   const close = () => {
@@ -383,7 +390,7 @@ export function useSimilarFixes({
           fixes={fixes}
           failed={liveFailure}
           mode={mode}
-          heldBack={mode !== "live" && !local.length && !!held.length}
+          heldBack={heldBack && !local.length}
           typed={!!name}
           noun={noun}
           context={t("mobile.similar.context", {
@@ -406,7 +413,7 @@ export function useSimilarFixes({
                       select={select}
                     />
                   )
-                : local.length === held.length && (
+                : !heldBack && (
                     <KeptSummary
                       summaries={summaries}
                       data={data}
