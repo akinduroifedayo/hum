@@ -207,6 +207,9 @@ export const mobile = {
     "Days covered: {days}. Would have matched: {total}.",
   "mobile.automation.unknown": "Events Hum couldn’t check: {total}.",
   "mobile.automation.unreadable": "Hum can’t read this rule",
+  "mobile.automation.unreadableRule": "Hum can’t read “{name}”.",
+  "mobile.automation.ruleGone":
+    "This rule isn’t here any more. This is the list now.",
   "mobile.automation.unavailable": "Unavailable",
   "mobile.automation.missing": "{name} (no longer available)",
   "mobile.automation.event.work_order_created": "a work order is created",

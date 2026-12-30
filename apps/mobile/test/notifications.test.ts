@@ -845,13 +845,14 @@ it("hides cached purchase alerts immediately when the current site loses purchas
     rows: [work, order, request, suggested],
     pendingRead: ["po"],
   };
-  assert.equal(visibleNotifications(saved, true, true, false), saved);
-  assert.deepEqual(visibleNotifications(saved, false, false, true), {
+  assert.equal(visibleNotifications(saved, true, true, false, false), saved);
+  assert.deepEqual(visibleNotifications(saved, false, false, true, false), {
     ...saved,
     rows: [work],
   });
   // A Storekeeper who is now only a Manager: the badge counts what is left.
-  const manager = visibleNotifications(saved, true, false, true)?.rows ?? [];
+  const manager =
+    visibleNotifications(saved, true, false, true, false)?.rows ?? [];
   assert.deepEqual(manager, [work, order, request]);
   assert.equal(countUnread(saved.rows) - countUnread(manager), 1);
   assert.deepEqual(saved.rows, [work, order, request, suggested]);
@@ -879,11 +880,14 @@ it("hides a cached webhook notice from whoever can't set webhooks up, and nothin
     [false, true, [off, work]],
     [false, false, [work]],
   ] as const)
-    assert.deepEqual(visibleNotifications(saved, purchases, true, webhooks), {
-      ...saved,
-      rows,
-    });
-  assert.equal(visibleNotifications(null, false, false, false), null);
+    assert.deepEqual(
+      visibleNotifications(saved, purchases, true, webhooks, false),
+      {
+        ...saved,
+        rows,
+      },
+    );
+  assert.equal(visibleNotifications(null, false, false, false, false), null);
   assert.deepEqual(saved.rows, [off, work, order]);
 });
 
@@ -921,4 +925,29 @@ it("keeps the target comment on an order mention, and drops one that isn't a com
       commentId: comment,
     },
   );
+});
+
+it("hides a cached pause from whoever can't build rules, and nothing else (#1760)", () => {
+  const kind = "automation_rule_paused" as const;
+  const work = row();
+  const pause = row({
+    id: "pause",
+    kind,
+    what: { kind, key: "automationRulePaused", params: {} },
+    record_table: "automation_rule",
+    record_id: "rule-1",
+  });
+  // A rule's notice is about the work order it ran on.
+  const told = row({ id: "told", kind: "automation_rule_notice" });
+  const saved = {
+    siteId: "s1",
+    savedAt: NOW,
+    rows: [pause, work, told],
+    pendingRead: ["pause"],
+  };
+  assert.equal(visibleNotifications(saved, true, true, true, true), saved);
+  assert.deepEqual(visibleNotifications(saved, true, true, true, false), {
+    ...saved,
+    rows: [work, told],
+  });
 });

@@ -532,7 +532,12 @@ function FeedRow({
               text={type.rowMeta}
               color={colors.textSecondary}
               // Up to two lines; at large sizes the row reflows and the words wrap.
-              lines={upgrades ? undefined : { normal: 2, large: "wrap" }}
+              // Why Hum paused a rule comes after its name, so it is never cut.
+              lines={
+                upgrades || row.kind === "automation_rule_paused"
+                  ? undefined
+                  : { normal: 2, large: "wrap" }
+              }
             >
               {text.what}
             </HumText>

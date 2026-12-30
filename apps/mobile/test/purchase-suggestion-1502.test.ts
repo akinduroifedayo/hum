@@ -63,10 +63,10 @@ it("a suggestion's notice opens in the purchases window, and other records where
   );
   for (const table of ["automation_rule", "work_order", "asset", "pm"])
     assert.equal(purchaseTargetOf({ table, id: "a" }), null);
-  // The rule itself has no page on the phone (#1518).
-  assert.equal(
-    rowTarget({ ...row, record_table: "automation_rule" }, () => false).kind,
-    "none",
+  // The rule itself opens on its own page, not in this window (#1760).
+  assert.deepEqual(
+    rowTarget({ ...row, record_table: "automation_rule" }, () => false),
+    { ...target, table: "automation_rule" },
   );
 });
 
