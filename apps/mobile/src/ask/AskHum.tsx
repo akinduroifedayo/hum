@@ -11,6 +11,9 @@ import {
   backlogOrderFacts,
   can,
   creditedWords,
+  type FirstWeekQuestion,
+  type FirstWeekStep,
+  type FirstWeekSuggestion,
   MAX_ASK_QUESTION_LENGTH,
   MAX_ASK_QUESTIONS,
   type Role,
@@ -92,6 +95,8 @@ export interface AskHum {
   state: AskState;
   place: AskPlace;
   mayDraft: boolean;
+  /** It is the first week's, and nothing is asked until Hum can be reached. */
+  needsConnection: boolean;
   typed: string;
   setTyped: (text: string) => void;
   /**
@@ -133,14 +138,20 @@ export function useAskHum({
     signedOut.current = onSignedOut;
   });
   const api = useMemo(() => askApi(server, token), [server, token]);
-  const session = useMemo(
-    () =>
-      askSession({
-        ask: api.ask,
-        onSignedOut: (error) => signedOut.current(error),
-      }),
-    [api],
-  );
+  const reachable = useRef(online);
+  useLayoutEffect(() => {
+    reachable.current = online;
+  }, [online]);
+  const session = useMemo(() => {
+    const made = askSession({
+      ask: async (site, request) =>
+        !reachable.current && made.forFirstWeek()
+          ? { state: "unverified" }
+          : api.ask(site, request),
+      onSignedOut: (error) => signedOut.current(error),
+    });
+    return made;
+  }, [api]);
   useSyncExternalStore(session.subscribe, session.version);
   const reader = siteId === null ? null : askReaderOf(personId, siteId, held);
   const key = reader?.key ?? null;
@@ -187,6 +198,7 @@ export function useAskHum({
     state,
     place: session.placeOf(state),
     mayDraft: held.some((role) => can(role, "planWorkOrders")),
+    needsConnection: !online && session.forFirstWeek(),
     typed: draft.key === key && state.kind !== "closed" ? draft.text : "",
     setTyped: (text) => setDraft({ key, text }),
     startChart: (asked, title) =>
@@ -215,6 +227,8 @@ export function useAskPage(
   screen: string,
 ): void {
   const page = JSON.stringify([screen, here]);
+  const session = ask?.session;
+  useLayoutEffect(() => session?.pageIs(here));
   const shown = useRef(page);
   useEffect(() => {
     if (shown.current === page) return;
@@ -414,6 +428,9 @@ export function AskHumPanel({
   note?: string | null;
   /** What the chart this conversation started from is, in place of `note`. */
   chartNote?: string | null;
+  /** The first week's next step, which its suggested questions fit. */
+  step?: FirstWeekStep | null;
+  onOpenSource?: (source: FirstWeekSuggestion["sources"][number]) => void;
   timeZone: string;
   /** Whether this phone holds the job, so its page can open. */
   hasOrder: (id: string) => boolean;
@@ -431,6 +448,8 @@ function AskSheet({
   here,
   note = null,
   chartNote = null,
+  step = null,
+  onOpenSource,
   timeZone,
   hasOrder,
   onFetchOrder,
@@ -493,7 +512,7 @@ function AskSheet({
     if (reviewed) leaveFor(() => onReviewDraft(reviewed));
   };
 
-  const starters = ready ? askStarters(ready.scope, ask.mayDraft) : [];
+  const starters = ready ? askStarters(ready.scope, ask.mayDraft, step) : [];
   const unasked = starters.filter(
     ({ question }) => !turns.some((turn) => turn.question === question),
   );
@@ -528,6 +547,7 @@ function AskSheet({
               state.kind === "closed" ? null : (
                 <PinnedActionBar>
                   <Composer
+                    firstWeek={(ready?.scope ?? here).source === "first_week"}
                     input={input}
                     typed={ask.typed}
                     ready={ready !== null}
@@ -557,8 +577,14 @@ function AskSheet({
                 ) : null}
                 {state.kind === "unverified" ? (
                   <Message
-                    text={askCopy.unverified}
-                    action={t("mobile.ask.tryAgain")}
+                    text={
+                      ask.needsConnection
+                        ? t("mobile.ask.needsConnection")
+                        : askCopy.unverified
+                    }
+                    action={
+                      ask.needsConnection ? null : t("mobile.ask.tryAgain")
+                    }
                     onPress={() => {
                       toTitle();
                       session.recheck();
@@ -604,7 +630,19 @@ function AskSheet({
                     timeZone={timeZone}
                     scroll={scroll}
                     waiting={cited.waiting}
-                    onOpen={(id) => void cited.open(id)}
+                    onOpen={async (id, source) => {
+                      if (!source) return cited.open(id);
+                      const { kind, code } = source;
+                      if (onOpenSource && (await session.follow(id, kind))) {
+                        leaveFor(() =>
+                          onOpenSource({
+                            id,
+                            kind: kind === "pms_off" ? "pm" : "asset",
+                            code,
+                          }),
+                        );
+                      }
+                    }}
                     onReview={(index) => void review(index)}
                     onReject={session.reject}
                   />
@@ -794,6 +832,11 @@ function Welcome({
   );
 }
 
+type OpenCitation = (
+  id: string,
+  source?: { kind: FirstWeekQuestion; code: string },
+) => void;
+
 function Thread({
   state,
   timeZone,
@@ -807,7 +850,7 @@ function Thread({
   timeZone: string;
   scroll: RefObject<ScrollViewInstance | null>;
   waiting: CitedWait | null;
-  onOpen: (id: string) => void;
+  onOpen: OpenCitation;
   onReview: (index: number) => void;
   onReject: (index: number) => void;
 }) {
@@ -885,7 +928,7 @@ function AnswerDetail({
 }: {
   answer: AskAnswer;
   waiting: CitedWait | null;
-  onOpen: (id: string) => void;
+  onOpen: OpenCitation;
   onReview: () => void;
   onReject: () => void;
 }) {
@@ -914,27 +957,44 @@ function AnswerDetail({
         />
       </View>
     );
-  if (answer.kind !== "jobs" || answer.orders.length === 0) return null;
-  const shown = all ? answer.orders : answer.orders.slice(0, ASK_ROWS);
+  if (answer.kind !== "jobs" && !("records" in answer)) return null;
+  const records = answer.kind === "jobs" ? answer.orders : answer.records;
+  if (records.length === 0) return null;
+  const limit = all ? records.length : ASK_ROWS;
   return (
     <View>
       <Rows>
-        {shown.map((order) => (
-          <JobRow
-            key={order.id}
-            order={order}
-            waiting={waiting?.id === order.id ? waiting : null}
-            onOpen={() => onOpen(order.id)}
-          />
-        ))}
+        {answer.kind === "jobs"
+          ? answer.orders
+              .slice(0, limit)
+              .map((order) => (
+                <JobRow
+                  key={order.id}
+                  order={order}
+                  waiting={waiting?.id === order.id ? waiting : null}
+                  onOpen={() => onOpen(order.id)}
+                />
+              ))
+          : answer.records
+              .slice(0, limit)
+              .map(({ id, code, name }) => (
+                <TextButton
+                  key={id}
+                  align="start"
+                  label={[code, name].filter(Boolean).join(" · ")}
+                  onPress={() =>
+                    onOpen(id, { kind: answer.kind, code: code ?? name })
+                  }
+                />
+              ))}
       </Rows>
-      {answer.orders.length > ASK_ROWS ? (
+      {records.length > ASK_ROWS ? (
         <TextButton
           align="start"
           label={
             all
               ? t("mobile.ask.showFewer")
-              : t("mobile.ask.showAll", { count: answer.orders.length })
+              : t("mobile.ask.showAll", { count: records.length })
           }
           onPress={() => setAll(!all)}
         />
@@ -1003,12 +1063,14 @@ function JobRow({
 }
 
 function Composer({
+  firstWeek,
   input,
   typed,
   ready,
   onType,
   onSend,
 }: {
+  firstWeek: boolean;
   input: RefObject<TextInputInstance | null>;
   typed: string;
   ready: boolean;
@@ -1032,7 +1094,9 @@ function Composer({
       <TextInput
         ref={input}
         accessibilityLabel={spokenText(t("mobile.ask.question"))}
-        placeholder={t("mobile.ask.placeholder")}
+        placeholder={
+          firstWeek ? t("mobile.ask.question") : t("mobile.ask.placeholder")
+        }
         placeholderTextColor={colors.textMuted}
         selectionColor={colors.focus}
         maxLength={MAX_ASK_QUESTION_LENGTH}

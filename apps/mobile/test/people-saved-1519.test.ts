@@ -1052,6 +1052,7 @@ function appOwner(
       phonePeople: shelf,
       phoneCompliance: unusedShelf,
       phoneWeekPms: unusedShelf,
+      phoneFirstWeek: { forgetList() {} },
       phoneApprovals: unusedShelf,
       phoneSummaries: unusedShelf,
       openPhoneStore: () => ({ close() {} }),

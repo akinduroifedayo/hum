@@ -328,6 +328,7 @@ export function AssetsTab({
   data,
   mayEdit,
   ask,
+  linked = null,
   rootHeader,
   rootTitle,
   top,
@@ -356,6 +357,8 @@ export function AssetsTab({
   onSettle?: (itemId: string) => void;
   /** Ask Hum on a location's or an asset's page; `rootHeader` has its own. */
   ask?: AskParts | null;
+  /** The asset a link on another page opened. Back from it goes there. */
+  linked?: { id: string; back: string; onBack: () => void } | null;
   /** The shell's own header, shown at the site level. */
   rootHeader: ReactNode;
   rootTitle: ReactNode;
@@ -453,9 +456,12 @@ export function AssetsTab({
   const locationPath = asset ? assetTree.locationPath(asset.id) : [];
   const parent = parents.at(-1);
   const place = locationPath.at(-1);
-  const back = direct
-    ? t("mobile.equipment.tab")
-    : (parent?.name ?? place?.name ?? level.back);
+  const from = linked !== null && asset?.id === linked.id ? linked : null;
+  const back = from
+    ? from.back
+    : direct
+      ? t("mobile.equipment.tab")
+      : (parent?.name ?? place?.name ?? level.back);
   const canWriteAssets = mayEdit && data.editAsset !== null;
   const canEditAsset =
     canWriteAssets && place !== undefined && asset?.state !== "retired";
@@ -639,7 +645,8 @@ export function AssetsTab({
     ? types.get(asset.asset_type_id)
     : undefined;
   const goUp = () => {
-    if (direct) {
+    if (from) from.onBack();
+    else if (direct) {
       returning.current = fromRegister.current?.offset ?? 0;
       fromRegister.current = null;
       assets.open(null);
