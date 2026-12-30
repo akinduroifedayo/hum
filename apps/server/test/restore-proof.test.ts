@@ -384,7 +384,7 @@ describe("an invented plant, exported and restored", () => {
     await register(h.appPool, SOURCE_READER);
     await register(target.app, OWN_READER);
     readers = await readersOf(target.app);
-    await seedPlant(h);
+    const { verifyPrograms } = await seedPlant(h);
     const verifyProposals = await seedProposals(h, model);
     const walk = await seedOldWork(h);
     const { verify: verifySix, ask } = await seedSix(h);
@@ -436,6 +436,7 @@ describe("an invented plant, exported and restored", () => {
       await firstWeek.replay(pool, PASSWORD, restoredAi);
       assert.deepEqual(await reportEvidence(pool), evidence);
     };
+    await verifyPrograms(h.appPool);
     await verifyProposals(h.appPool);
     await verifyOldWork(h.appPool, walk);
     await verifySix(h.appPool);
@@ -468,6 +469,7 @@ describe("an invented plant, exported and restored", () => {
     client.release(true);
     await disconnect(target.admin);
     assert.ok(result.ok, JSON.stringify(result));
+    await verifyPrograms(target.app);
     await verifyProposals(target.app);
     await verifyOldWork(target.app, walk);
     await verifySix(target.app);
