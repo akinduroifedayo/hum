@@ -60233,7 +60233,7 @@
       ]
      },
      "recorded_from": {
-      "description": "The day the site's first PM was made; null with no PMs.",
+      "description": "The first day with a PM or a PM cycle on record; null with neither.",
       "type": [
        "null",
        "string"
