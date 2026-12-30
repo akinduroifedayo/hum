@@ -89,7 +89,7 @@ async function plant() {
   const people = {} as Record<Who, { id: string; token: string }>;
   people.admin = { id: h.admin, token: (await h.signIn(h.admin)).token };
   for (const [who, role] of Object.entries(STAFF)) {
-    const id = await h.person(`${who} ${randomUUID().slice(0, 4)}`);
+    const id = await h.person(`${who} ${randomUUID()}`);
     await withActor(h.pool, h.admin, (tx) =>
       createRecord(tx, "site_member", {
         site_id: site.id,
