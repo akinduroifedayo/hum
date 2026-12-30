@@ -781,7 +781,7 @@ function Report({
         <OptionSheet
           title={complianceCopy.rangeTitle}
           selected={
-            periodChoices.find(({ period }) => samePeriod(period, shown.period))
+            periodChoices.find(({ period }) => samePeriod(period, dates.period))
               ?.id ?? "fixed"
           }
           options={[

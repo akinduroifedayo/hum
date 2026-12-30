@@ -1161,6 +1161,59 @@ describe("the overview on the phone", () => {
       );
     });
 
+  it("names and marks the period its figures cover before saved dates start", async () => {
+    const coming: ReportPeriod = {
+      kind: "fixed",
+      from: "2027-01-05",
+      to: "2027-01-09",
+    };
+    const said = async (period: ReportPeriod, compare = true) => {
+      const page = screen({ live });
+      page.overview.show({ period, compare });
+      const button = named(await page.show(), "RangeButton")[0];
+      call(button?.onPress);
+      const sheet = named(await page.show(), "OptionSheet")[0];
+      assert.ok(sheet);
+      const options = sheet.options as { id: string; label: string }[];
+      return {
+        page,
+        sheet,
+        words: [
+          button?.label,
+          options.find(({ id }) => id === sheet.selected)?.label,
+        ],
+      };
+    };
+    for (const compare of [true, false]) {
+      const { page, sheet, words } = await said(coming, compare);
+      assert.deepEqual(words, ["Last 30 days", "Last 30 days"]);
+      assert.deepEqual(page.overview.view().period, coming);
+      call(sheet.onPick, "weeks");
+      assert.deepEqual(page.overview.view().period, {
+        kind: "rolling",
+        days: 84,
+      });
+    }
+    // Picking the period already marked chooses it for good.
+    const { page, sheet } = await said(coming);
+    call(sheet.onPick, "days");
+    assert.deepEqual(page.overview.view().period, {
+      kind: "rolling",
+      days: 30,
+    });
+    assert.deepEqual(
+      (await said({ kind: "fixed", from: "2026-12-20", to: "2027-01-05" }))
+        .words,
+      ["20 Dec 2026 to 5 Jan 2027", "Choose dates"],
+    );
+    // Once the site's day is in them, the saved dates are the ones shown.
+    assert.deepEqual(
+      (await said({ kind: "fixed", from: "2026-12-22", to: "2027-01-05" }))
+        .words,
+      ["22 Dec 2026 to 5 Jan 2027", "Choose dates"],
+    );
+  });
+
   it("narrows only the records from a bar and a trend date", async () => {
     const page = screen({ live, past: known([order("1"), order("2")]) });
     await page.show();

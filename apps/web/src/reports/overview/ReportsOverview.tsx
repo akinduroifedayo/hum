@@ -372,7 +372,8 @@ function Filters({
   return (
     <div className="rov-filters">
       <OverviewPeriodMenu
-        period={period}
+        // Saved dates still to come at this site leave the figures on another period.
+        period={source?.dates.period ?? period}
         dates={source?.dates.current ?? null}
         today={today}
         onChoose={(chosen) => chooseDates({ period: chosen, compare })}

@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { ReportPeriod } from "@hum/session/report-period";
-import { mount, unmountAll } from "./drive-component.ts";
+import {
+  type Drawn,
+  elements,
+  mount,
+  nameOf,
+  unmountAll,
+} from "./drive-component.ts";
+
+// Read before a mount brings a document, which react-aria would take for a browser.
+const { ReportsOverview } = await import(
+  "../src/reports/overview/ReportsOverview.tsx"
+);
 
 type Answer = { status: number; body: unknown };
 interface Asked {
@@ -14,9 +25,14 @@ const AS_OF = "2026-12-30T18:00:00.000Z";
 const real = globalThis.fetch;
 let asked: Asked[] = [];
 let turned = 0;
+let asOf = AS_OF;
+/** The dates of each save, as sent. */
+let savedDates: unknown[] = [];
 
 beforeEach(() => {
   asked = [];
+  asOf = AS_OF;
+  savedDates = [];
   globalThis.fetch = ((input: string, init?: RequestInit) => {
     const url = new URL(input, "http://hum.test");
     const now = (body: unknown) =>
@@ -24,7 +40,7 @@ beforeEach(() => {
     if (url.pathname.endsWith("/backlog"))
       return now({
         site_id: SITE,
-        as_of: AS_OF,
+        as_of: asOf,
         state: "available",
         orders: [],
         definition: "",
@@ -35,6 +51,10 @@ beforeEach(() => {
     if (url.pathname.includes("/report-overview-views/")) {
       const { name, settings } = JSON.parse(String(init?.body));
       turned += 1;
+      savedDates.push([
+        JSON.parse(url.searchParams.get("period") ?? "null"),
+        settings.compare,
+      ]);
       return now({
         id: "v1",
         name,
@@ -212,5 +232,123 @@ describe("PM figures under the dates they were counted for", () => {
     assert.equal(filtered.pm.value, null);
     assert.equal(filtered.cycles.value, null);
     assert.equal(filtered.cycles.waiting, true);
+  });
+});
+
+const textOf = (tree: unknown): string =>
+  typeof tree === "string"
+    ? tree
+    : Array.isArray(tree)
+      ? tree.map(textOf).join("")
+      : tree && typeof tree === "object" && "props" in tree
+        ? textOf((tree as Drawn).props.children)
+        : "";
+
+describe("saved dates that haven't started at the site", () => {
+  const browser = globalThis as { window?: unknown };
+  afterEach(() => {
+    Reflect.deleteProperty(browser, "window");
+  });
+
+  const coming: ReportPeriod = {
+    kind: "fixed",
+    from: "2027-01-05",
+    to: "2027-01-09",
+  };
+
+  /** The period button, its menu and the comparison, as the page draws them. */
+  async function filters(report: unknown) {
+    // The page only listens on it.
+    browser.window = { addEventListener() {}, removeEventListener() {} };
+    const inside = (tree: unknown, name: string): Drawn => {
+      const found = elements(tree).find((each) => nameOf(each) === name);
+      assert.ok(found, `${name} is drawn`);
+      return found;
+    };
+    const draw = ({ type, props }: Drawn) => mount(type, props).tree();
+    const row = draw(
+      inside(
+        mount(ReportsOverview as never, {
+          report,
+          siteName: "Example Bottling",
+          timeZone: "America/Chicago",
+        }).tree(),
+        "Filters",
+      ),
+    );
+    const menu = draw(inside(row, "OverviewPeriodMenu"));
+    const items = elements(menu).filter((each) => nameOf(each) === "MenuItem");
+    const [marked] = inside(menu, "Menu").props.selectedKeys;
+    return {
+      button: textOf(inside(menu, "button")),
+      marked: textOf(items.find(({ props }) => props.id === marked)),
+      pick: (words: string) =>
+        items.find((item) => textOf(item) === words)?.props.onAction(),
+      compare: (value: string) => inside(row, "Choice").props.onChange(value),
+    };
+  }
+  const said = async (report: unknown) => {
+    const { button, marked } = await filters(report);
+    return [button, marked];
+  };
+
+  it("names and marks the period its figures cover, and keeps the saved one", async () => {
+    const page = await opened();
+    const report = await page.choose(coming);
+    assert.deepEqual(shown(report), ["2026-12-01", null]);
+    assert.deepEqual(await said(report), ["Last 30 days", "Last 30 days"]);
+    // A reply for it lands under the same words.
+    page.latest().answer(summary(page.latest(), 1, 1));
+    const read = await page.settle();
+    assert.deepEqual(shown(read), ["2026-12-01", "2026-12-01"]);
+    assert.deepEqual(await said(read), ["Last 30 days", "Last 30 days"]);
+    assert.deepEqual(read.settings.period, coming);
+
+    (await filters(read)).compare("");
+    const alone = await page.settle();
+    assert.deepEqual(await said(alone), ["Last 30 days", "Last 30 days"]);
+    assert.deepEqual(savedDates, [
+      [coming, true],
+      [coming, false],
+    ]);
+  });
+
+  it("takes the saved dates up on their first day", async () => {
+    const page = await opened();
+    await page.choose(coming);
+    asOf = "2027-01-05T18:00:00.000Z";
+    page.now().retry();
+    const report = await page.settle();
+    assert.equal(shown(report)[0], "2027-01-05");
+    assert.deepEqual(await said(report), [
+      "5 Jan to 9 Jan 2027",
+      "Choose dates",
+    ]);
+  });
+
+  it("says the saved choice while there are no figures to name", async () => {
+    const page = await opened();
+    const report = await page.choose(coming);
+    assert.deepEqual(await said({ ...report, backlog: null, dates: null }), [
+      "5 Jan to 9 Jan 2027",
+      "Choose dates",
+    ]);
+  });
+
+  it("keeps the words of dates that have started, and saves a new choice", async () => {
+    const page = await opened();
+    const partial = await page.choose({
+      kind: "fixed",
+      from: "2026-12-28",
+      to: "2027-01-05",
+    });
+    assert.deepEqual(await said(partial), [
+      "28 Dec 2026 to 5 Jan 2027",
+      "Choose dates",
+    ]);
+    (await filters(await page.choose(coming))).pick("Last 30 days");
+    const chosen = await page.settle();
+    assert.deepEqual(chosen.settings.period, { kind: "rolling", days: 30 });
+    assert.deepEqual(savedDates.at(-1), [{ kind: "rolling", days: 30 }, true]);
   });
 });
