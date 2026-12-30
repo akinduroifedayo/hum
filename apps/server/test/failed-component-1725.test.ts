@@ -2349,6 +2349,8 @@ const { jobOn } = (await import(`${PHONE}/../test/close-out-race-1725.ts`)) as {
     says: () => string[];
     press: (words: string) => Promise<void>;
     refresh: () => Promise<void>;
+    pressOnTop: (words: string) => Promise<void>;
+    reopen: () => Promise<void>;
     answer: (words: string) => void;
     asked: () => number;
   }>;
@@ -2440,7 +2442,7 @@ const changedOn = (job: { says: () => string[] }) =>
 
 for (const platform of platforms)
   for (const redrawn of [true, false])
-    test(`Complete accepted from a prompt opened before a colleague's change ${redrawn ? "reached the screen" : "was drawn"} writes nothing, then completes what is read again, ${platform}`, async (t) => {
+    test(`Complete accepted from a prompt opened before a colleague's change ${redrawn ? "reached the screen" : "was drawn"} writes nothing until Close out is opened again, ${platform}`, async (t) => {
       const s = await setUp();
       t.after(() => s.h.close());
       const { id, phone, job } = await onScreen(s, { platform });
@@ -2463,7 +2465,16 @@ for (const platform of platforms)
       assert.deepEqual(saved.component, jawOf(s.assets.jaw));
       assert.equal(await statusOf(s, id), "in_progress");
 
-      // Hers is still typed, his is on screen, and the same press goes.
+      // Saying so read nothing: the same press still goes nowhere.
+      const still = phone.store.outbox();
+      await job.press("Complete");
+      job.answer("Complete");
+      assert.deepEqual(phone.store.outbox(), still, "nothing is queued");
+      assert.equal(await statusOf(s, id), "in_progress");
+
+      // Leaving keeps hers, and opening it again shows his.
+      await job.press("Cancel");
+      await job.press("Continue");
       assert.ok(job.says().some((said) => said.includes("Wear")));
       await job.press("Complete");
       job.answer("Complete");
@@ -2498,6 +2509,10 @@ for (const [field, change] of Object.entries(theirs))
       assert.equal((await s.row(id)).confirmed_by, null);
 
       await job.press(step);
+      assert.deepEqual(phone.store.outbox(), before, "a second press neither");
+      await job.press("Cancel");
+      await job.press(complete ? "Review" : "Continue");
+      await job.press(step);
       await phone.engine.syncUntilDrained();
       const saved = await s.row(id);
       assert.equal(saved.confirmed_by, s.people.dana);
@@ -2522,6 +2537,14 @@ test("confirming for someone speaks for the close-out read before the reason was
   assert.ok(changedOn(job), job.says().join(" | "));
   await job.press("Cancel");
   job.answer("Discard");
+  // Back at the job, and nobody opened it again.
+  for (let i = 0; i < 2; i += 1) {
+    await job.press("Confirm for Dana");
+    await job.refresh();
+    assert.ok(!job.says().some((said) => said.includes("Has left")));
+  }
+  assert.deepEqual(phone.store.outbox(), before, "nothing is queued");
+  await job.reopen();
   await job.press("Confirm for Dana");
   await job.press("Has left");
   await job.press("Confirm for Dana");

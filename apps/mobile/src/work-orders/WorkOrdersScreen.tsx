@@ -243,7 +243,7 @@ import {
   standInNeedsFollowUpOmission,
 } from "./close-out-draft-model.ts";
 import { listsPartMovements, type WaitingFor } from "./close-out-model.ts";
-import { useCloseOutRead } from "./close-out-read.ts";
+import { type CloseOutRead, useCloseOutRead } from "./close-out-read.ts";
 import {
   checklistCopy,
   closeOutCopy,
@@ -758,6 +758,10 @@ export function WorkOrderScreens({
   onMessage: (text: string) => void;
   onSettle: (itemId: string) => void;
 }) {
+  const read = useCloseOutRead(
+    data.closeOut,
+    open.kind === "page" ? open.id : null,
+  );
   if (open.kind === "week") {
     return (
       <PlannerWeekScreen
@@ -815,6 +819,7 @@ export function WorkOrderScreens({
   return (
     <WorkOrderPage
       key={order.id}
+      read={read}
       data={data}
       order={order}
       ask={ask}
@@ -913,6 +918,7 @@ function RecordWindow({
 }
 
 function WorkOrderPage({
+  read,
   review,
   offset = 0,
   data,
@@ -935,6 +941,7 @@ function WorkOrderPage({
   onMessage,
   onSettle,
 }: {
+  read: CloseOutRead;
   data: PhoneWorkOrders;
   order: WorkOrderNode;
   review?: OrderReview;
@@ -991,7 +998,6 @@ function WorkOrderPage({
   const [step, setStep] = useState<Step>({ kind: openHold ? "hold" : "page" });
   const arrival = useRecordArrival(order.id, step);
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
-  const read = useCloseOutRead(data.closeOut, order.id);
   const [showMissingSteps, setShowMissingSteps] = useState(false);
   const [costRevision, setCostRevision] = useState(0);
   const [holdError, setHoldError] = useState<string | null>(null);
@@ -1346,11 +1352,8 @@ function WorkOrderPage({
         now: nowIso,
       })
     : null;
-  /** What was read isn't what a confirm would say: they read it again. */
-  const readAgain = () => {
-    read.again("closeOut");
-    onMessage(closeOutCopy.confirmChanged);
-  };
+  /** What they read isn't what the phone holds. Saying so isn't reading it. */
+  const readAgain = () => onMessage(closeOutCopy.confirmChanged);
   const closeBlocked =
     order.status === "complete" && closing?.view.state.ready === false;
   const rows = closeBlocked
@@ -2060,7 +2063,8 @@ function WorkOrderPage({
           draftOpen={closing.view.state.draftOpen}
           onConfirmFor={(who) => {
             if (!read.stands("closeOut")) readAgain();
-            else setStep({ kind: "confirmFor", who, reviewed: read.closeOut });
+            else
+              setStep({ kind: "confirmFor", who, reviewed: read.reviewed() });
           }}
         />
       ) : null}
@@ -2084,10 +2088,7 @@ function WorkOrderPage({
           online={status.connection === "online"}
           mayDecide={draftDecision.kind === "own"}
           onConfirmFor={openDraftStandIn}
-          onDraftChanged={() => {
-            read.again("draft");
-            onMessage(closeOutCopy.ai.refusalChanged);
-          }}
+          onDraftChanged={() => onMessage(closeOutCopy.ai.refusalChanged)}
           mayKeepFollowUp={mayPlan}
           waitingFor={
             draftDecision.kind === "standIn" ? draftDecision.who : undefined
@@ -3127,38 +3128,34 @@ function WorkOrderPage({
           onChanged={setChanged}
           onSubmit={(reason, note) => {
             const input = { for: step.who.id, reason, note };
-            const result = step.draft
+            const { draft } = step;
+            const result = draft
               ? aiDraft?.state === "ready" &&
-                aiDraft.version === step.draft.identity.version &&
-                aiDraft.source_digest === step.draft.identity.source_digest &&
+                aiDraft.version === draft.identity.version &&
+                aiDraft.source_digest === draft.identity.source_digest &&
                 draftDecision.kind === "standIn" &&
                 draftDecision.who.id === step.who.id &&
                 !standInNeedsFollowUpOmission(
                   aiDraft.proposal,
-                  step.draft.edits,
+                  draft.edits,
                   mayPlan,
                 )
-                ? closeOutData.confirmDraft(
-                    order,
-                    step.draft.identity,
-                    step.reviewed,
-                    step.draft.edits,
-                    input,
+                ? read.write(() =>
+                    closeOutData.confirmDraft(
+                      order,
+                      draft.identity,
+                      step.reviewed,
+                      draft.edits,
+                      input,
+                    ),
                   )
                 : { ok: false as const, problem: "draft_changed" as const }
-              : closeOutData.confirmFor(order.id, input, step.reviewed);
+              : read.write(() =>
+                  closeOutData.confirmFor(order.id, input, step.reviewed),
+                );
             if (result.ok) {
               setStep({ kind: "page" });
-              read.again("closeOut");
-              read.decided();
               onMessage(closeOutCopy.confirmedFor(step.who.name));
-            } else if (
-              result.problem === "closeout_changed" ||
-              result.problem === "draft_changed"
-            ) {
-              // Told so here; the page behind this is where they read it.
-              read.again("closeOut");
-              read.again("draft");
             }
             return result;
           }}

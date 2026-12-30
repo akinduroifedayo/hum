@@ -116,6 +116,7 @@ export const page = (start: FormCase["start"], record: object = order) =>
     },
     props: (onClose: () => void) => ({
       data: jobs,
+      read: sheetProps([]).read,
       order: record,
       ask: null,
       over: null,
@@ -176,6 +177,7 @@ const proposal = {
   names: closeOutDraft,
   props: () => ({
     closeOut: sheetProps([]).closeOut,
+    read: sheetProps([]).read,
     order,
     draft: {
       state: "ready",

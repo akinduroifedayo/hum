@@ -1509,6 +1509,7 @@ function sameDraft(draft: CloseOutDraft | null, expected: DraftIdentity) {
 export type DraftCommandResult =
   | { ok: true; change_id: string }
   | { ok: false; problem: "no_draft" | "not_ready" | "draft_changed" }
+  | CloseOutChanged
   | ({ ok: false } & DraftConfirmProblem)
   | { ok: false; field: "note"; problem: ReasonProblem };
 
@@ -1528,11 +1529,10 @@ export function confirmCloseOutDraft(
   reviewed?: CloseOut | null,
 ): DraftCommandResult {
   const draft = closeOutDraftShown(store, order.id);
-  if (
-    (expected && !sameDraft(draft, expected)) ||
-    (reviewed !== undefined && !closeOutUnchanged(store, order.id, reviewed))
-  )
+  if (expected && !sameDraft(draft, expected))
     return { ok: false, problem: "draft_changed" };
+  if (reviewed !== undefined && !closeOutUnchanged(store, order.id, reviewed))
+    return { ok: false, problem: "closeout_changed" };
   if (!draft) return { ok: false, problem: "no_draft" };
   if (draft.state !== "ready" || !draft.proposal)
     return { ok: false, problem: "not_ready" };

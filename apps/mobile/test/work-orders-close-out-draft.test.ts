@@ -356,6 +356,10 @@ describe("close-out from a note on the phone (#165)", () => {
     assert.deepEqual(sent(), []);
     assert.ok(job.says().some((said) => said.includes("since you opened it")));
     await job.press("Confirm all");
+    assert.deepEqual(sent(), [], "a second press is not a second reading");
+    await job.press("Cancel");
+    await job.press("Continue");
+    await job.press("Confirm all");
     const [confirm] = sent();
     assert.equal(confirm?.change.fields.kind, "confirm_draft");
     assert.equal(
@@ -490,46 +494,130 @@ describe("deciding Hum's draft on the work order page (#1725)", () => {
         .outbox()
         .filter((e) => e.change.table === "work_order_closeout")
         .map(({ change }) => change);
-    /** The press wrote nothing, and the page said why in one line. */
+    /** Pressed again and again, it writes nothing and says why each time. */
     const refused = async (press: string, why: RegExp) => {
-      await job.press(press);
-      assert.deepEqual(sent(), []);
-      const told = job.told();
-      assert.equal(told.length, 1, told.join(" | "));
-      assert.match(told[0] ?? "", why);
+      const queue = store.outbox();
+      const had = [
+        closeOutShown(store, ORDER),
+        closeOutDraftShown(store, ORDER),
+      ];
+      for (let i = 0; i < 3; i += 1) {
+        await job.press(press);
+        await job.refresh();
+        assert.deepEqual(store.outbox(), queue);
+        assert.deepEqual(
+          [closeOutShown(store, ORDER), closeOutDraftShown(store, ORDER)],
+          had,
+        );
+        const told = job.told();
+        assert.equal(told.length, 1, told.join(" | "));
+        assert.match(told[0] ?? "", why);
+      }
+    };
+    /** Close out opens over the page with all of it, and is left again. */
+    const review = async () => {
+      await job.press("Review close-out");
+      await job.pressOnTop("Cancel");
     };
     const seen = () =>
-      (sent()[0]?.fields.seen as { note?: string } | undefined)?.note;
-    return { store, job, synced, sent, refused, seen };
+      (sent().at(-1)?.fields.seen as { note?: string } | undefined)?.note;
+    return { store, job, synced, sent, refused, review, seen };
   }
+  const says = (job: Awaited<ReturnType<typeof jobOn>>, why: RegExp) =>
+    job.says().some((said) => new RegExp(why.source.slice(1)).test(said));
 
-  it("counts no redraw as reading: each sync since asks again, then the note read is the one confirmed", async () => {
-    const { job, synced, sent, refused, seen } = await open();
+  it("takes no redraw or warning as reading: only opening Close out lets the new note be confirmed", async () => {
+    const { store, job, synced, sent, refused, review, seen } = await open();
     await synced(note("Marco: hose was cut.", 2));
     await refused("Confirm all", CLOSE_OUT);
     await synced(note("Marco: hose and clamp replaced.", 3));
+    await refused("Confirm all", CLOSE_OUT);
+    await review();
+    // Read, then changed once more.
     await synced(note("Marco: hose and clamp replaced twice.", 4));
     await refused("Confirm all", CLOSE_OUT);
+    await review();
     await job.press("Confirm all");
-    assert.equal(sent()[0]?.fields.kind, "confirm_draft");
+    assert.deepEqual(job.told(), []);
+    assert.deepEqual(
+      sent().map((c) => c.fields.kind),
+      ["confirm_draft"],
+    );
     assert.equal(seen(), "Marco: hose and clamp replaced twice.");
+    assert.equal(closeOutDraftShown(store, ORDER)?.state, "confirmed");
   });
 
-  it("asks again when the draft itself was replaced on screen, to confirm it or dismiss it", async () => {
+  it("holds inside Close out too, until it is opened again, and keeps what was typed", async () => {
+    const { store, job, synced, sent, seen } = await open();
+    await job.press("Review close-out");
+    await job.pressOnTop("No parts used");
+    await synced(note("Marco: hose was cut.", 2));
+    for (let i = 0; i < 3; i += 1) {
+      await job.pressOnTop("Confirm all");
+      await job.refresh();
+      assert.deepEqual(sent(), []);
+      assert.ok(says(job, CLOSE_OUT), job.says().join(" | "));
+    }
+    assert.equal(closeOutShown(store, ORDER)?.confirmed_at, null);
+    await job.pressOnTop("Cancel");
+    assert.deepEqual(
+      sent().map((c) => c.fields),
+      [{ parts_used: [] }],
+    );
+    await job.press("Review close-out");
+    await job.pressOnTop("Confirm all");
+    assert.equal(sent().at(-1)?.fields.kind, "confirm_draft");
+    assert.equal(seen(), "Marco: hose was cut.");
+    assert.deepEqual(closeOutShown(store, ORDER)?.parts_used, []);
+  });
+
+  it("keeps what they changed in Hum's draft while they leave Close out and open it again", async () => {
+    for (const from of ["page", "Close out"]) {
+      const { job, synced, sent } = await open();
+      if (from === "Close out") await job.press("Review close-out");
+      await job.pressOnTop("Follow-up. New work order");
+      await job.pressOnTop("Leave out");
+      await synced(note("Marco: hose was cut.", 2));
+      await job.pressOnTop("Confirm all");
+      assert.deepEqual(sent(), []);
+      if (from === "Close out") await job.pressOnTop("Cancel");
+      await job.press("Review close-out");
+      await job.pressOnTop("Confirm all");
+      assert.deepEqual(sent()[0]?.fields.edits, { follow_up: null }, from);
+    }
+  });
+
+  it("asks for the new draft to be opened before it is confirmed or dismissed, on the page and in Close out", async () => {
     for (const [press, kind] of [
       ["Confirm all", "confirm_draft"],
       ["Dismiss and type instead", "dismiss_draft"],
     ] as const) {
-      const { job, synced, sent, refused } = await open();
-      await synced(redrafted("Check the spare manifold", 3));
-      await refused(press, DRAFT);
-      await job.press(press);
-      assert.equal(sent()[0]?.fields.kind, kind);
+      const page = await open();
+      await page.synced(redrafted("Check the spare manifold", 3));
+      await page.refused(press, DRAFT);
+      await page.review();
+      await page.job.press(press);
+      assert.equal(page.sent()[0]?.fields.kind, kind);
+
+      const sheet = await open();
+      await sheet.job.press("Review close-out");
+      await sheet.synced(redrafted("Check the spare manifold", 3));
+      for (let i = 0; i < 3; i += 1) {
+        await sheet.job.pressOnTop(press);
+        await sheet.job.refresh();
+        assert.deepEqual(sheet.sent(), []);
+        assert.ok(says(sheet.job, DRAFT), sheet.job.says().join(" | "));
+        assert.ok(!says(sheet.job, CLOSE_OUT));
+      }
+      await sheet.job.pressOnTop("Cancel");
+      await sheet.job.press("Review close-out");
+      await sheet.job.pressOnTop(press);
+      assert.equal(sheet.sent()[0]?.fields.kind, kind);
     }
   });
 
-  it("asks again for a draft made from a newer note, though it was drawn as drafting between", async () => {
-    const { job, synced, sent, refused } = await open();
+  it("asks for a draft made from a newer note, though it was drawn as drafting between", async () => {
+    const { job, synced, sent, refused, review } = await open();
     await synced(draft("drafting", 3));
     const next = redrafted("Check the spare manifold", 4);
     await synced({
@@ -537,95 +625,117 @@ describe("deciding Hum's draft on the work order page (#1725)", () => {
       row: { ...next.row, source_digest: "cd".repeat(32) },
     });
     await refused("Confirm all", DRAFT);
+    await review();
     await job.press("Confirm all");
     assert.equal(sent().length, 1);
   });
 
-  it("doesn't take dismissing Hum's draft as reading the note that came with it", async () => {
-    const { store, job, synced } = await open();
-    await synced(note("Marco: hose was cut.", 2));
-    await job.press("Dismiss and type instead");
-    store.applyReceipts(
-      store.outbox().map(({ change }) => ({
-        change_id: change.change_id,
-        outcome: "applied" as const,
-        record_version: 3,
-        field_versions: {},
-        conflicts: [],
-      })),
-    );
-    await synced(note("Marco: hose was cut.", 3), {
-      ...draft("ready"),
-      row: { ...draft("ready").row, state: "dismissed", version: 3 },
-    });
-    await synced(redrafted("Check the spare manifold", 5));
-    const before = store.outbox().length;
-    await job.press("Confirm all");
-    assert.equal(store.outbox().length, before);
-    assert.match(job.told()[0] ?? "", CLOSE_OUT);
-  });
-
-  it("names the close-out, then the draft, when both changed", async () => {
-    const { job, synced, sent, refused } = await open();
-    await synced(
-      note("Marco: hose was cut.", 2),
-      redrafted("Check the spare manifold", 3),
-    );
-    await refused("Confirm all", CLOSE_OUT);
-    await refused("Confirm all", DRAFT);
-    await job.press("Confirm all");
-    assert.equal(sent().length, 1);
+  it("doesn't take dismissing a draft as reading the note beside it, or the draft after it", async () => {
+    for (const changed of [true, false]) {
+      const { store, job, synced, refused, review } = await open();
+      const text = changed
+        ? "Marco: hose was cut."
+        : "Hose leaks at the clamp.";
+      await synced(note(text, 2));
+      await job.press("Dismiss and type instead");
+      store.applyReceipts(
+        store.outbox().map(({ change }) => ({
+          change_id: change.change_id,
+          outcome: "applied" as const,
+          record_version: 3,
+          field_versions: {},
+          conflicts: [],
+        })),
+      );
+      await synced(note(text, 3), {
+        ...draft("ready"),
+        row: { ...draft("ready").row, state: "dismissed", version: 3 },
+      });
+      await synced(redrafted("Check the spare manifold", 5));
+      await refused("Confirm all", changed ? CLOSE_OUT : DRAFT);
+      await review();
+      await job.press("Confirm all");
+      assert.equal(closeOutDraftShown(store, ORDER)?.state, "confirmed");
+    }
   });
 
   for (const drafted of [true, false])
-    it(`opens and sends a stand-in's confirm only for what was read, ${drafted ? "with" : "without"} a draft`, async () => {
+    it(`keeps a stand-in from confirming what they haven't opened, ${drafted ? "with" : "without"} a draft`, async () => {
       const { job, synced, sent, refused, seen } = await open(
         "an Admin",
         drafted,
       );
-      const start = async () => {
+      const submit = drafted ? "Confirm all for Dana" : "Confirm for Dana";
+      const toReason = async () => {
         if (drafted) await leaveOutFollowUp(job);
         await job.press("Confirm for Dana");
+        await job.press("Has left");
       };
-      if (drafted) await leaveOutFollowUp(job);
+      await toReason();
       await synced(note("Marco: hose was cut.", 2));
-      await refused("Confirm for Dana", CLOSE_OUT);
-      await job.press("Confirm for Dana");
-      // Another one lands behind the reason.
-      await job.press("Has left");
-      await synced(note("Marco: clamp replaced.", 3));
-      const submit = drafted ? "Confirm all for Dana" : "Confirm for Dana";
-      await job.press(submit);
-      await job.press(submit);
-      assert.deepEqual(sent(), [], "the same reason is not a second reading");
+      for (let i = 0; i < 3; i += 1) {
+        await job.pressOnTop(submit);
+        await job.refresh();
+        assert.deepEqual(sent(), []);
+        assert.ok(says(job, CLOSE_OUT), job.says().join(" | "));
+        assert.ok(!says(job, DRAFT), "it is the close-out that changed");
+      }
+      // Leaving the reason and coming back to it reads nothing.
       await job.press("Cancel");
       job.answer("Discard");
-      await start();
-      await job.press("Has left");
-      await job.press(submit);
-      assert.equal(
-        sent()[0]?.fields.kind,
-        drafted ? "confirm_draft_for" : "confirm_for",
+      await job.refresh();
+      if (drafted) await leaveOutFollowUp(job);
+      await refused("Confirm for Dana", CLOSE_OUT);
+      await job.reopen();
+      assert.ok(says(job, /^.*Marco: hose was cut\./), "the job shows it");
+      await toReason();
+      await job.pressOnTop(submit);
+      assert.deepEqual(
+        sent().map((c) => c.fields.kind),
+        [drafted ? "confirm_draft_for" : "confirm_for"],
       );
-      assert.equal(seen(), "Marco: clamp replaced.");
+      assert.equal(seen(), "Marco: hose was cut.");
     });
 
-  it("takes Review close-out and what is saved there as reading it", async () => {
-    const { job, synced, sent, seen } = await open();
-    await synced(note("Marco: hose was cut.", 2));
-    await job.press("Review close-out");
+  it("tells a stand-in it is the draft that changed when it is", async () => {
+    const { job, synced, sent, refused } = await open("an Admin");
+    await leaveOutFollowUp(job);
+    await job.press("Confirm for Dana");
+    await job.press("Has left");
+    await synced(redrafted("Check the spare manifold", 3));
+    await job.press("Confirm all for Dana");
+    assert.deepEqual(sent(), []);
+    assert.ok(says(job, DRAFT) && !says(job, CLOSE_OUT));
     await job.press("Cancel");
-    await job.press("Confirm all");
-    assert.equal(seen(), "Marco: hose was cut.");
-    assert.equal(sent().length, 1);
-    assert.deepEqual(job.told(), []);
+    job.answer("Discard");
+    await job.refresh();
+    await leaveOutFollowUp(job);
+    await refused("Confirm for Dana", DRAFT);
+    await job.reopen();
+    await leaveOutFollowUp(job);
+    await job.press("Confirm for Dana");
+    await job.press("Has left");
+    await job.press("Confirm all for Dana");
+    assert.equal(sent()[0]?.fields.kind, "confirm_draft_for");
+  });
 
-    // One that lands while the sheet is up is not read by leaving it.
-    const late = await open();
-    await late.job.press("Review close-out");
-    await late.synced(note("Marco: hose was cut.", 2));
-    await late.job.press("Cancel");
-    await late.refused("Confirm all", CLOSE_OUT);
+  it("doesn't take leaving Close out as reading what landed while it was up", async () => {
+    const { job, synced, refused } = await open();
+    await job.press("Review close-out");
+    await synced(note("Marco: hose was cut.", 2));
+    await job.pressOnTop("Cancel");
+    await refused("Confirm all", CLOSE_OUT);
+  });
+
+  it("still knows what was read after a restored Hum downloads the site again under the page", async () => {
+    const { store, job, synced, refused } = await open();
+    store.beginSession("the first Hum");
+    const rows = [completed(), note("Marco: hose was cut.", 2), draft("ready")];
+    store.beginSession("the restored Hum");
+    // The job is off the phone meanwhile, so its page is gone.
+    await assert.rejects(job.refresh(), /draws nothing/);
+    await synced(...rows);
+    await refused("Confirm all", CLOSE_OUT);
   });
 
   it("goes in one press with no signal, through redraws and pulls that change nothing", async () => {

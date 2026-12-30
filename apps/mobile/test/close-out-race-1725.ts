@@ -114,11 +114,14 @@ export async function jobOn(
   };
   const told: string[] = [];
   let onScreen = id;
+  let left = 0;
   const drawn = page(undefined);
   const { CloseOutBlock: _, closeOutViewFor: __, ...names } = drawn.names;
   const props = () => ({
-    ...drawn.props(() => {}),
-    order: work().orders.find((order) => order.id === onScreen),
+    ...drawn.props(() => {
+      left += 1;
+    }),
+    open: { kind: "page", id: onScreen },
     onMessage: (text: string) => told.push(text),
     data: {
       ...jobs,
@@ -136,26 +139,22 @@ export async function jobOn(
       closeOut,
     },
   });
-  const { screen } = await openForm(
-    {
-      ...drawn,
-      change: async () => {},
-      body: "",
-      props,
-      names: {
-        ...names,
-        ...sheet.names,
-        CompleteBar: (bar: {
-          onComplete: () => void;
-          onButton: () => void;
-        }) => [
-          h("Press", { label: "Slide", onPress: bar.onComplete }),
-          h("Press", { label: "Complete", onPress: bar.onButton }),
-        ],
-      },
+  const form = {
+    ...drawn,
+    name: "WorkOrderScreens",
+    change: async () => {},
+    body: "",
+    props,
+    names: {
+      ...names,
+      ...sheet.names,
+      CompleteBar: (bar: { onComplete: () => void; onButton: () => void }) => [
+        h("Press", { label: "Slide", onPress: bar.onComplete }),
+        h("Press", { label: "Complete", onPress: bar.onButton }),
+      ],
     },
-    { platform },
-  );
+  };
+  let { screen } = await openForm(form, { platform });
   const says = () => heard(screen.drawn());
   const find = (words: string) => {
     const line = says().find((said) => said.startsWith(`[${words}`));
@@ -168,6 +167,15 @@ export async function jobOn(
     press: (words: string) => screen.tap(find(words)),
     /** The page draws what the phone holds now. */
     refresh: () => screen.with(props()),
+    /** Presses the last one drawn, as when Close out covers the page. */
+    pressOnTop: (words: string) => screen.last(find(words)),
+    /** The person leaves the job, then opens it again from the list. */
+    reopen: async () => {
+      const before = left;
+      await screen.tap(find("Back to Work orders"));
+      if (left !== before + 1) throw new Error("the job is still open");
+      ({ screen } = await openForm(form, { platform }));
+    },
     /** The same page draws another job. */
     show: (order: string) => {
       onScreen = order;

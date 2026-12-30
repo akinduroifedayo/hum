@@ -284,11 +284,12 @@ export const sheetProps = (
   }),
   shown: answers.shown ?? null,
   read: {
-    closeOut: answers.shown ?? null,
-    draft: null,
+    reviewed: () => answers.shown ?? null,
     stands: () => true,
-    again: () => {},
-    decided: () => {},
+    opened: () => {},
+    write: (run: () => unknown) => run(),
+    edits: () => ({}),
+    edit: () => {},
   },
   sheet: {
     ...session.timeSheet([], [], "2026-12-12T15:00:00Z"),
