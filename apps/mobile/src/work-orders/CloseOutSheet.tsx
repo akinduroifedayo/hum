@@ -157,6 +157,12 @@ export interface PhoneCloseOut {
     order: CloseOutOrder,
     move: WorkOrderMove,
   ) => MoveResult | { ok: false; closeout: CloseOutState };
+  /**
+   * Whether the job takes a confirm or Complete as the phone holds it now, or
+   * a confirm in `confirmFor`'s place. Every press asks it first, before it
+   * checks or saves anything: a sync can land before the page redraws (#1725).
+   */
+  takes: (id: string, confirmFor?: string) => boolean;
   /** Whether the close-out still says what was on screen, null for none. */
   unchanged: (id: string, reviewed: CloseOut | null) => boolean;
   /** Confirm or Done on a completed job; `reviewed` was on screen before `changes`. */
@@ -491,8 +497,15 @@ export function CloseOutSheet({
     setStale(true);
     toTop(words.confirmChanged);
   };
+  /** Says so in the bar when the job takes no confirm or Complete now. */
+  const refused = () => {
+    if (closeOut.takes(order.id)) return false;
+    setRefusedAt(order.status);
+    return true;
+  };
   /** Completes, or shows what stops it; answers whether it completed. */
   const attempt = (): boolean => {
+    if (refused()) return false;
     if (voiceBusy.current) return false;
     if (!read.stands("closeOut")) {
       readAgain();
@@ -618,6 +631,7 @@ export function CloseOutSheet({
           }
         : null;
   const button = () => {
+    if (refused()) return;
     if (voiceBusy.current) return;
     if (local.length > 0) {
       attempt();
@@ -660,6 +674,7 @@ export function CloseOutSheet({
                   }
                   disabled={voiceBusy.current}
                   onPress={() => {
+                    if (refused()) return;
                     if (!read.stands("closeOut")) {
                       readAgain();
                       return;
@@ -1867,6 +1882,7 @@ export function ConfirmForScreen({
   me,
   confirmsDraft = false,
   onChanged,
+  refused,
   onSubmit,
   onCancel,
   over = "page",
@@ -1879,6 +1895,8 @@ export function ConfirmForScreen({
   me: string;
   confirmsDraft?: boolean;
   onChanged: (changed: boolean) => void;
+  /** Leaves this, keeping what they typed, when they can't confirm now. */
+  refused: (typed: TypedReason) => boolean;
   onSubmit: (
     reason: ConfirmReason,
     note: string | null,
@@ -1893,7 +1911,7 @@ export function ConfirmForScreen({
   /** The review, open over this so that what is typed stays. */
   review?: ReactNode;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, reduceMotion } = useShell();
   const covered = review !== null && platform !== "ios";
   const divider = useDivider();
   const [reason, setReason] = useState<ConfirmReason | null>(
@@ -1903,21 +1921,44 @@ export function ConfirmForScreen({
   useFormChanged(reason !== null || note !== "", onChanged);
   const [error, setError] = useState<string | null>(null);
   useBack(onCancel);
+  const scroll = useRef<ScrollViewInstance>(null);
+  /** Where what stopped it is on the page, null while nothing says so. */
+  const whyAt = useRef<number | null>(null);
+  const bringWhy = useRef(false);
+  /** It comes last, so the keyboard and its bar can cover it (#1725). */
+  const showWhy = () => {
+    if (whyAt.current === null) return;
+    bringWhy.current = false;
+    scroll.current?.scrollTo({
+      y: Math.max(0, whyAt.current - spacing.lg),
+      animated: !reduceMotion,
+    });
+  };
   const submit = () => {
+    if (refused({ reason, note })) return;
     const problem = confirmForProblemOf(reason, note, who.first);
     if (problem || reason === null) {
       setError(problem);
       return;
     }
     const result = onSubmit(reason, note.trim() === "" ? null : note.trim());
-    if (!result.ok)
-      setError(
-        result.problem === "draft_changed"
-          ? words.ai.refusalChanged
-          : (("field" in result && result.field === "note"
-              ? confirmForProblemOf(reason, note, who.first)
-              : null) ?? words.confirmChanged),
-      );
+    if (result.ok || result.problem === "cant_confirm") return;
+    const aboutReason =
+      "field" in result && result.field === "note"
+        ? confirmForProblemOf(reason, note, who.first)
+        : null;
+    if (aboutReason) {
+      setError(aboutReason);
+      return;
+    }
+    const why =
+      result.problem === "draft_changed"
+        ? words.ai.refusalChanged
+        : words.confirmChanged;
+    setError(why);
+    AccessibilityInfo.announceForAccessibility(why);
+    bringWhy.current = true;
+    showWhy();
   };
   const reasonLabel =
     reason === "other"
@@ -1927,6 +1968,17 @@ export function ConfirmForScreen({
     reason !== null &&
     error !== null &&
     error === confirmForProblemOf(reason, note, who.first);
+  const why =
+    changed === "closeOut"
+      ? words.confirmChanged
+      : changed === "draft"
+        ? words.ai.refusalChanged
+        : aboutNote
+          ? null
+          : error;
+  useEffect(() => {
+    if (!why) whyAt.current = null;
+  }, [why]);
   return (
     <Layer over={over} onClose={onCancel}>
       <View
@@ -1956,6 +2008,7 @@ export function ConfirmForScreen({
           >
             {(clearance) => (
               <SheetScrollView
+                ref={scroll}
                 obscured={clearance}
                 contentContainerStyle={[
                   styles.content,
@@ -2011,16 +2064,15 @@ export function ConfirmForScreen({
                 <HumText type="body" color={colors.textSecondary}>
                   {recordedLineOf(me, who.name, reason, note)}
                 </HumText>
-                {(error && !aboutNote) || changed ? (
-                  <FieldError
-                    text={
-                      changed === "closeOut"
-                        ? words.confirmChanged
-                        : changed === "draft"
-                          ? words.ai.refusalChanged
-                          : (error ?? "")
-                    }
-                  />
+                {why ? (
+                  <View
+                    onLayout={(e) => {
+                      whyAt.current = e.nativeEvent.layout.y;
+                      if (bringWhy.current) showWhy();
+                    }}
+                  >
+                    <FieldError text={why} />
+                  </View>
                 ) : null}
                 {changed && onReview ? (
                   <PrimaryButton
@@ -2403,6 +2455,7 @@ export function CloseOutAiProposal({
   onDraftChanged,
   onDecided,
   onConfirmFor,
+  onCantConfirmFor,
   waitingFor,
   mayKeepFollowUp,
 }: {
@@ -2422,6 +2475,8 @@ export function CloseOutAiProposal({
   onDraftChanged: () => void;
   onDecided?: () => void;
   onConfirmFor?: (edits: DraftEdits, reviewed: CloseOut | null) => void;
+  /** Says they can't confirm for `waitingFor` now; without it, this does. */
+  onCantConfirmFor?: (who: WaitingFor) => void;
   waitingFor?: WaitingFor;
   mayKeepFollowUp: boolean;
 }) {
@@ -2469,8 +2524,14 @@ export function CloseOutAiProposal({
     if (beforeDecision?.() === false) return null;
     return { reviewed: read.reviewed() };
   };
+  const refused = (standsInFor?: WaitingFor) => {
+    if (closeOut.takes(order.id, standsInFor?.id)) return false;
+    if (standsInFor && onCantConfirmFor) onCantConfirmFor(standsInFor);
+    else setError(words.cantDecide);
+    return true;
+  };
   const decide = (confirm: boolean) => {
-    if (proposal.kind !== "ready") return;
+    if (proposal.kind !== "ready" || refused()) return;
     if (!confirm && !read.stands("draft")) {
       onDraftChanged();
       return;
@@ -2502,7 +2563,8 @@ export function CloseOutAiProposal({
       );
   };
   const retry = async () => {
-    if (!online || retrying || beforeDecision?.() === false) return;
+    if (!online || retrying || refused()) return;
+    if (beforeDecision?.() === false) return;
     setRetrying(true);
     setError(null);
     try {
@@ -2706,6 +2768,7 @@ export function CloseOutAiProposal({
                 label={words.confirmFor(waitingFor.first)}
                 tone="secondary"
                 onPress={() => {
+                  if (refused(waitingFor)) return;
                   const now = needsOmission ? null : settled();
                   if (now)
                     onConfirmFor(

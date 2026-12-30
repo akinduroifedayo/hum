@@ -10,7 +10,7 @@ import {
   spokenText,
 } from "@hum/session";
 import { phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   ScrollView,
@@ -400,14 +400,14 @@ export function CheckpointsScreen({
   backLabel,
   onBack,
   onOpen,
-  onBarHeight,
+  message,
 }: {
   screen: RunScreen;
   backLabel: string;
   onBack: () => void;
   onOpen: (id: string) => void;
-  /** Told its pinned bar's height, which a message over it clears. */
-  onBarHeight: (height: number) => void;
+  /** The shell's message, over this page while it is on top. */
+  message: ReactNode;
 }) {
   const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
@@ -423,7 +423,7 @@ export function CheckpointsScreen({
       />
       <PinnedBarScope
         bar={runBar({ screen, checkpoint: null, large, ios })}
-        onBarHeight={onBarHeight}
+        notice={message}
       >
         {(clearance) => (
           <ScrollView
@@ -650,7 +650,7 @@ export function CheckpointScreen({
   onFollowUp,
   onOpenOrder,
   onOpenInbox,
-  onBarHeight,
+  message,
 }: {
   screen: RunScreen;
   checkpoint: RouteCheckpoint;
@@ -667,8 +667,8 @@ export function CheckpointScreen({
   onFollowUp: (followUp: ChecklistFollowUp) => void;
   onOpenOrder: (id: string) => void;
   onOpenInbox: (id: string) => void;
-  /** Told its pinned bar's height, which a message over it clears. */
-  onBarHeight: (height: number) => void;
+  /** The shell's message, over this page while it is on top. */
+  message: ReactNode;
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const [picked, setPicked] = useState<PickedStep | null>(null);
@@ -756,7 +756,7 @@ export function CheckpointScreen({
           onDone: complete,
           onMissing: goTo,
         })}
-        onBarHeight={onBarHeight}
+        notice={message}
       >
         {(clearance) => (
           <SheetScrollView

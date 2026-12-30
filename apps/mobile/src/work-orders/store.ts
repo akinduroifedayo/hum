@@ -1427,7 +1427,7 @@ const CANT_CONFIRM: CantConfirm = { ok: false, problem: "cant_confirm" };
  * (#1725). Hum refuses one on a Closed or Cancelled job, and one made for
  * somebody who isn't on it (`onTheWork` on the server).
  */
-function takesConfirm(
+export function takesConfirm(
   store: DeviceStore,
   workOrderId: string,
   confirmFor?: string,

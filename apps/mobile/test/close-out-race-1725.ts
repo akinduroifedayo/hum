@@ -15,9 +15,10 @@ import { shellCase, shellNames } from "./shell-over-job-1725.ts";
 // a test can press what was on screen before.
 
 // The samples stop the clock as they load, and a real Hum answers this phone.
-// The page's own tick stays stopped, or the tests never end.
+// The page's own tick stays stopped, or the tests never end, and a message
+// leaves only when a test moves the clock, however slowly the test runs.
 mock.timers.reset();
-mock.timers.enable({ apis: ["setInterval"] });
+mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
 
 export async function jobOn(
   phone: { store: DeviceStore },
@@ -58,6 +59,8 @@ export async function jobOn(
     components: (...a: Write<"componentsKnownOf">) =>
       store.componentsKnownOf(phone.store, ...a),
     shown: (order: string) => store.closeOutShown(phone.store, order),
+    takes: (...a: Write<"takesConfirm">) =>
+      store.takesConfirm(phone.store, ...a),
     unchanged: (...a: Write<"closeOutUnchanged">) =>
       store.closeOutUnchanged(phone.store, ...a),
     recordingOf: () => ({

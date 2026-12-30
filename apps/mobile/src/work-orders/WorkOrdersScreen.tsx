@@ -101,7 +101,6 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -190,7 +189,7 @@ import {
   wholeWordScale,
 } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
-import { pinnedBar, pinnedBarClearance } from "../shell/pinned-bar-surface.ts";
+import { pinnedBar } from "../shell/pinned-bar-surface.ts";
 import { ChosenMark } from "../shell/SiteSheet";
 import { SheetCard, SheetScrim, useSheetMotion } from "../shell/sheet-motion";
 import {
@@ -758,7 +757,8 @@ export function WorkOrderScreens({
   ask: AskParts | null;
   /** The shell's window over the order page, which draws it for the same reason. */
   over: ReactNode;
-  /** The shell's message, which would be drawn behind the order page's window. */
+  /** The shell's message, which would be drawn behind the order page's window:
+   * the page on top draws it over its own bar. */
   message: ReactNode;
   pmVersion: PmVersionPage | null;
   renderPurchase?:
@@ -1479,7 +1479,11 @@ function WorkOrderPage({
   };
   /** Back to the reason, or to the page where a new proposal is decided. */
   const endReview = (from: Extract<Step, { kind: "confirmFor" }>) => {
-    if (standIn?.id !== from.who.id) return cantStandIn(from.who);
+    if (
+      standIn?.id !== from.who.id ||
+      !closeOutData?.takes(order.id, from.who.id)
+    )
+      return cantStandIn(from.who);
     if (
       draftReady !== (from.draft !== undefined) ||
       (from.draft &&
@@ -2175,7 +2179,8 @@ function WorkOrderPage({
           onContinue={() => setStep({ kind: "closeOut" })}
           draftOpen={closing.view.state.draftOpen}
           onConfirmFor={(who) => {
-            if (!read.stands("closeOut")) readAgain();
+            if (!closeOutData?.takes(order.id, who.id)) cantStandIn(who);
+            else if (!read.stands("closeOut")) readAgain();
             else
               askReason({ kind: "confirmFor", who, reviewed: read.reviewed() });
           }}
@@ -2201,6 +2206,7 @@ function WorkOrderPage({
           online={status.connection === "online"}
           mayDecide={draftDecision.kind === "own"}
           onConfirmFor={openDraftStandIn}
+          onCantConfirmFor={cantStandIn}
           onDraftChanged={() => onMessage(closeOutCopy.ai.refusalChanged)}
           mayKeepFollowUp={mayPlan}
           waitingFor={
@@ -2683,18 +2689,6 @@ function WorkOrderPage({
     layered,
     ios,
   );
-  const bottomInset = useBottomInset();
-  const [barHeight, setBarHeight] = useState(0);
-  /** The same for the route's page over it, once one has laid out. */
-  const [routeBarHeight, setRouteBarHeight] = useState<number | null>(null);
-  const { check } = sight;
-  const barLaidOut = useCallback(
-    (height: number) => {
-      setBarHeight(height);
-      check();
-    },
-    [check],
-  );
   const rejection = rejected ? (
     <Panel key={rejected.id} style={{ padding: spacing.lg, gap: spacing.sm }}>
       <HumText
@@ -2957,12 +2951,6 @@ function WorkOrderPage({
       ((step.kind !== "checkpoint" && step.kind !== "skipCheckpoint") ||
         !!openCheckpoint));
 
-  // A sheet over the page says its own; the route's screens use the page's.
-  const routeStep = step.kind === "checkpoints" || openCheckpoint !== undefined;
-  // A message clears the bar of the page on top, whose height is its own.
-  const topBarHeight =
-    routeScreen && routeStep ? (routeBarHeight ?? barHeight) : barHeight;
-
   return (
     <RecordWindow
       onShow={sight.show}
@@ -3011,7 +2999,11 @@ function WorkOrderPage({
           />
         )}
         {ask?.strip}
-        <PinnedBarScope bar={bar} onBarHeight={barLaidOut}>
+        <PinnedBarScope
+          bar={bar}
+          onBarHeight={sight.check}
+          notice={covered ? null : message}
+        >
           {(clearance) => {
             view.current.clear = clearance ?? 0;
             sight.view.current.clearance = !bar
@@ -3102,7 +3094,7 @@ function WorkOrderPage({
           backLabel={unbroken(barCodeOf(order))}
           onBack={back}
           onOpen={(id) => setStep({ kind: "checkpoint", id, all: true })}
-          onBarHeight={setRouteBarHeight}
+          message={message}
         />
       ) : null}
       {routeScreen && openCheckpoint ? (
@@ -3137,7 +3129,7 @@ function WorkOrderPage({
           }
           onOpenOrder={(id) => onOpen({ kind: "page", id })}
           onOpenInbox={onSettle}
-          onBarHeight={setRouteBarHeight}
+          message={message}
         />
       ) : null}
       {routeScreen && openCheckpoint && step.kind === "skipCheckpoint" ? (
@@ -3284,6 +3276,13 @@ function WorkOrderPage({
           }}
           review={step.reviewing ? closeOutReview(step.who) : null}
           onChanged={setChanged}
+          refused={(typed) => {
+            if (closeOutData.takes(order.id, step.who.id)) return false;
+            // The page still has what they typed, if this passes.
+            setKeptReason({ ...typed, for: step.who.id });
+            cantStandIn(step.who);
+            return true;
+          }}
           onSubmit={(reason, note) => {
             const input = { for: step.who.id, reason, note };
             const { draft } = step;
@@ -3484,21 +3483,6 @@ function WorkOrderPage({
             back: { label: order.code ?? pmCopy.openWorkOrder, onPress: back },
           })
         : null}
-      {message && (!covered || routeStep) ? (
-        <View
-          pointerEvents="box-none"
-          style={[
-            styles.message,
-            {
-              bottom: topBarHeight
-                ? pinnedBarClearance(topBarHeight)
-                : bottomInset + spacing.lg,
-            },
-          ]}
-        >
-          {message}
-        </View>
-      ) : null}
       {over}
       {ask?.panel}
     </RecordWindow>
@@ -5908,8 +5892,6 @@ const styles = StyleSheet.create({
   inset: { marginHorizontal: screenMargin },
   linkRow: { paddingHorizontal: spacing.md, paddingVertical: spacing.unit },
   clipDetail: { overflow: "hidden" },
-  // Where the shell puts it, over whatever this window shows.
-  message: { position: "absolute", left: screenMargin, right: screenMargin },
   footer: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   footerStacked: { flexDirection: "column", alignItems: "stretch" },
   sheetRoom: { flex: 1, justifyContent: "flex-end" },

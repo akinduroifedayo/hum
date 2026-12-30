@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import type { DeviceStore } from "@hum/sync/device";
+import { humTheme, phoneType } from "@hum/tokens";
 import { checklistOf, recordResult } from "../src/work-orders/checklist.ts";
 import * as route from "../src/work-orders/route-run.ts";
 import { jobOn } from "./close-out-race-1725.ts";
 import { platforms } from "./draw-part.ts";
-import { h } from "./render-bar.ts";
+import { announced } from "./phone-settings-1361-draw.ts";
+import { type Drawn, everyFrame, h } from "./render-bar.ts";
 import {
   assetId,
   checkpointRows,
@@ -31,6 +33,7 @@ import {
 
 const LONG =
   "Secondary packaging hall overhead reciprocating air compressor and dryer";
+const SAVED = new RegExp(`^${LONG} 1 .*done$`);
 /** The room every page leaves over its bar. */
 const GAP = 16;
 const at = "2026-12-30T15:00:00.000Z";
@@ -46,7 +49,26 @@ const step = (n: number, on: number) =>
     required: true,
   });
 
-async function walk(platform: "ios" | "android", fontScale = 1) {
+/** The one message is up, in view, and just clear of the bar on top. */
+function clearIn(drawn: Drawn, where: string) {
+  const [card, ...more] = messageCards(drawn);
+  assert.ok(card, `${where}: a message is up`);
+  assert.equal(more.length, 0, `${where}: once`);
+  assert.equal(hiddenBecause(drawn, card), null, where);
+  const ok = drawn.parts.find(
+    (part) => part.path.startsWith(card.path) && part.props.label === "OK",
+  );
+  assert.ok(ok, `${where}: with its OK`);
+  assert.equal(hiddenBecause(drawn, ok), null, where);
+  assert.equal(Math.round(messageAboveBar(drawn)), GAP, where);
+}
+
+async function walk(
+  platform: "ios" | "android",
+  fontScale = 1,
+  reduceMotion = false,
+  keyboard = false,
+) {
   const store: DeviceStore = openStore([
     orderRow(),
     ...checkpointRows(),
@@ -66,6 +88,16 @@ async function walk(platform: "ios" | "android", fontScale = 1) {
       shell: true,
       fontScale,
       names: {
+        useShell: () => ({
+          platform,
+          scheme: "light",
+          fontScale,
+          reduceMotion,
+          motion: { pressScale: 0.97 },
+          colors: humTheme.light,
+          type: phoneType[platform],
+        }),
+        useKeyboardShown: () => keyboard,
         // A window is as tall as the phone, and a page in it fills it.
         Modal: ({ visible = true, ...props }: Record<string, unknown>) =>
           visible
@@ -139,17 +171,13 @@ async function walk(platform: "ios" | "android", fontScale = 1) {
       );
       await job.refresh();
     },
-    /** The one message is up, in view, and just clear of the bar on top. */
-    clear: (where: string) => {
-      const drawn = job.drawn();
-      const [card, ...more] = messageCards(drawn);
-      assert.ok(card, `${where}: a message is up`);
-      assert.equal(more.length, 0, `${where}: once`);
-      assert.equal(hiddenBecause(drawn, card), null, where);
-      assert.equal(Math.round(messageAboveBar(drawn)), GAP, where);
-    },
+    clear: (where: string) => clearIn(job.drawn(), where),
   };
 }
+
+afterEach(() => {
+  everyFrame.see = null;
+});
 
 for (const platform of platforms)
   describe(`a message over a route's pages, ${platform} (#1725)`, () => {
@@ -181,4 +209,97 @@ for (const platform of platforms)
         await job.goBack();
         clear("the work order again");
       });
+
+    it("clears the bar while the keyboard is up", async () => {
+      const { job, clear } = await walk(platform, 1, false, true);
+      await job.press("Continue route");
+      await job.pressOnTop("Complete checkpoint");
+      clear("checkpoint 2");
+    });
+
+    for (const fontScale of [1, 2])
+      for (const reduceMotion of [false, true])
+        it(`is clear in every frame of a change of page, at ${fontScale * 100}% text${reduceMotion ? " with Reduce Motion" : ""}`, async () => {
+          const { job, record, done } = await walk(
+            platform,
+            fontScale,
+            reduceMotion,
+          );
+          /**
+           * Presses, and checks each frame the phone could paint from when
+           * `page` is up: the first is before its bar's layout event.
+           */
+          const eachFrame = async (
+            where: string,
+            page: string,
+            press: () => Promise<unknown>,
+          ) => {
+            let frames = 0;
+            let wrong: unknown = null;
+            everyFrame.see = (drawn) => {
+              const up = drawn.parts.findLast(
+                ({ type }) =>
+                  typeof type === "function" &&
+                  /^(CheckpointScreen|CheckpointsScreen|RecordBar)$/.test(
+                    type.name,
+                  ),
+              );
+              const on = String(
+                (up?.props.checkpoint as { id: string } | undefined)?.id ??
+                  (up?.type as { name: string } | undefined)?.name,
+              );
+              if (on !== page) return;
+              frames += 1;
+              try {
+                clearIn(drawn, `${where}, frame ${frames}`);
+              } catch (error) {
+                wrong ??= error;
+              }
+            };
+            const said = announced.length;
+            try {
+              await press();
+            } finally {
+              everyFrame.see = null;
+            }
+            if (wrong) throw wrong;
+            assert.ok(frames > 1, `${where}: before and after its layout`);
+            // The route says its own progress too.
+            return announced.slice(said).filter((text) => SAVED.test(text));
+          };
+
+          await job.press("Continue route");
+          const saved = await eachFrame("checkpoint 2", uuid(102), () =>
+            job.pressOnTop("Complete checkpoint"),
+          );
+          assert.equal(saved.length, 1, saved.join(" | "));
+
+          // It moves with the person: the same message, not said again.
+          assert.deepEqual(
+            await eachFrame("All checkpoints", "CheckpointsScreen", () =>
+              job.pressOnTop("All checkpoints"),
+            ),
+            [],
+          );
+          assert.deepEqual(
+            await eachFrame("the work order", "RecordBar", () => job.goBack()),
+            [],
+          );
+          await record(1);
+          await done();
+          assert.deepEqual(
+            await eachFrame("checkpoint 4", uuid(104), () =>
+              job.press("Continue route"),
+            ),
+            [],
+          );
+          // In view from its first frame, so its whole time is readable, and
+          // moving about neither cuts that short nor starts it again.
+          mock.timers.tick(3999);
+          await job.refresh();
+          assert.equal(messageCards(job.drawn()).length, 1);
+          mock.timers.tick(1);
+          await job.refresh();
+          assert.equal(messageCards(job.drawn()).length, 0);
+        });
   });

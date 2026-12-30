@@ -241,6 +241,7 @@ const store = (did: unknown[], answers: Answers = {}) => ({
   siteCode: "NW01",
   draft: () => null,
   shown: () => null,
+  takes: () => true,
   unchanged: () => true,
   offlineRecording: () => false,
   recordingOf: () => null,
@@ -351,6 +352,7 @@ export const reasonProps = (
   me: "Sam Kim",
   over: "page",
   onChanged: () => {},
+  refused: () => false,
   onSubmit: (reason: string, note: string | null) => {
     did.push({ reason, note });
     return answer(reason, note);

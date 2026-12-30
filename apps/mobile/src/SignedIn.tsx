@@ -363,6 +363,7 @@ import {
   sitePeopleOf,
   startCommands,
   subTypesOf,
+  takesConfirm,
   timeSheetOf,
   undoHold,
   workOrderRemoved,
@@ -2703,6 +2704,7 @@ export function SignedIn({
                   new Date().toISOString(),
                 ),
               ),
+            takes: (id, confirmFor) => takesConfirm(opened, id, confirmFor),
             unchanged: (id, reviewed) =>
               closeOutUnchanged(opened, id, reviewed),
             confirmTyped: (order, reviewed, changes, nowIso, known) =>

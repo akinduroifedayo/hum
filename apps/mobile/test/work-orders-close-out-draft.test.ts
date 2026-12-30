@@ -1130,8 +1130,7 @@ describe("deciding Hum's draft on the work order page (#1725)", () => {
           const queue = store.outbox();
           landed(lock);
           await job.press("Confirm for Dana");
-          await job.press("Has left");
-          await job.pressOnTop(submit);
+          assert.ok(!offers(job, "[Has left"), "refused before any reason");
           assert.deepEqual(store.outbox(), queue);
           assert.match(job.told()[0] ?? "", CANT);
         });
@@ -1265,7 +1264,7 @@ describe("deciding Hum's draft on the work order page (#1725)", () => {
             if (!asked) at.landed(lockedNow(status));
             await at.job.pressOnTop(way);
             if (asked) await at.synced(lockedNow(status));
-            if (way === "Complete") at.job.answer("Complete");
+            if (asked) at.job.answer("Complete");
             // Before the page hears of the sync, and after.
             if (!asked) {
               await at.job.idle();
@@ -1276,6 +1275,115 @@ describe("deciding Hum's draft on the work order page (#1725)", () => {
             assert.deepEqual(at.store.outbox(), queue);
           }
       });
+
+    /** The same close-out with a note this person hasn't read. */
+    const revised = (): SyncedRow => {
+      const { follow_up: _, ...answers } = PROPOSAL;
+      const { table, row } = note("Marco: hose was cut.", 3);
+      return { table, row: { ...row, ...answers } };
+    };
+
+    for (const way of ["Slide", "Complete", "Confirm close-out"])
+      it(`says the job is locked, not that the note changed, when one sync brings both, from ${way}, ${platform}`, async () => {
+        for (const status of ["cancelled", "closed"]) {
+          const at = await sheetOn(way === "Confirm close-out");
+          await at.job.type("Note (optional)", "Clamp was loose.");
+          const queue = at.store.outbox();
+          at.landed(lockedNow(status), revised());
+          const asked = at.job.asked();
+          await at.job.pressOnTop(way);
+          await at.job.idle();
+          assert.equal(at.job.asked(), asked, "nothing to ask");
+          saysLocked(at);
+          assert.ok(!says(at.job, CLOSE_OUT));
+          assert.deepEqual(at.store.outbox(), queue);
+        }
+      });
+
+    for (const way of ["Slide", "Complete"])
+      it(`saves nothing from a refused ${way} with fields still missing, only on leaving, ${platform}`, async () => {
+        for (const status of ["cancelled", "closed"]) {
+          const at = await open("Dana", false, platform);
+          await at.synced(jobNow({ status: "in_progress" }));
+          await at.job.press("Continue close out");
+          await at.job.type("Note (optional)", "Clamp was loose.");
+          const queue = at.store.outbox();
+          at.landed(lockedNow(status));
+          await at.job.pressOnTop(way);
+          assert.deepEqual(at.store.outbox(), queue, "the press wrote nothing");
+          await at.job.idle();
+          saysLocked(at);
+          // Theirs to leave, which sends it as a late entry (rule 18).
+          await at.job.pressOnTop("Cancel");
+          assert.deepEqual(
+            at.sent().map(({ op, fields }) => [op, fields.note]),
+            [["update", "Clamp was loose."]],
+          );
+        }
+      });
+
+    it(`says the job is locked first from Hum's draft, ${platform}`, async () => {
+      for (const lock of Object.values(gone))
+        for (const from of ["page", "Close out"])
+          for (const press of ["Confirm all", "Dismiss and type instead"]) {
+            const { store, job, landed } = await open("Dana", true, platform);
+            if (from === "Close out") {
+              await job.press("Review close-out");
+              await job.type("Note (optional)", "Clamp was loose.");
+            }
+            const queue = store.outbox();
+            landed(lock, revised(), redrafted("Check the spare manifold", 3));
+            await job.pressOnTop(press);
+            await job.idle();
+            const on = `${from}: ${press}`;
+            assert.ok(says(job, LOCKED), `${on}: ${job.says().join(" | ")}`);
+            assert.ok(!says(job, CLOSE_OUT) && !says(job, DRAFT), on);
+            assert.deepEqual(job.told(), [], on);
+            assert.deepEqual(store.outbox(), queue, on);
+          }
+    });
+
+    for (const drafted of [true, false]) {
+      const submit = drafted ? "Confirm all for Dana" : "Confirm for Dana";
+      const both = [
+        revised(),
+        ...(drafted ? [redrafted("Check the spare manifold", 3)] : []),
+      ];
+      it(`tells a stand-in they can't confirm before anything else, ${drafted ? "with" : "without"} a draft, ${platform}`, async () => {
+        for (const lock of Object.values(gone))
+          for (const from of ["page", "reason", "no reason", "review"]) {
+            const { store, job, landed, synced } = await open(
+              "an Admin",
+              drafted,
+              platform,
+            );
+            if (drafted) await job.press("Leave out follow-up");
+            if (from !== "page") {
+              await job.press("Confirm for Dana");
+              // Other needs a typed reason, which would be asked for next.
+              await job.press(from === "no reason" ? "Other" : "Has left");
+            }
+            if (from === "review") {
+              await synced(note("Marco: hose was cut.", 2));
+              await job.pressOnTop("Review close-out");
+            }
+            const queue = store.outbox();
+            job.told();
+            landed(lock, ...both);
+            if (from === "review") await job.goBack();
+            else
+              await job.pressOnTop(
+                from === "page" ? "Confirm for Dana" : submit,
+              );
+            await job.idle();
+            const told = job.told();
+            assert.equal(told.length, 1, `${from}: ${told.join(" | ")}`);
+            assert.match(told[0] ?? "", CANT, from);
+            assert.ok(!offers(job, "[Has left"), `${from}: on the page`);
+            assert.deepEqual(store.outbox(), queue, from);
+          }
+      });
+    }
 
     for (const way of ["Slide", "Complete"])
       it(`completes a job in progress by ${way}, ${platform}`, async () => {
