@@ -6,7 +6,13 @@ import {
   type ChecklistStep,
   checklistFindings,
   type FindingResponse,
+  findingAnswerProblem,
+  findingAnswers,
   findingResponseOf,
+  findingWords,
+  linkableWork,
+  MAX_FINDING_REASON,
+  mayAnswerFinding,
   parseFindingResponseInput,
 } from "../src/index.ts";
 
@@ -264,5 +270,74 @@ describe("findings on an inspection (#1701)", () => {
       null,
     );
     assert.equal(findingResponseOf({ ...row, kind: "no_action" }), null);
+  });
+});
+
+describe("answering a finding", () => {
+  it("offers no action on a failed step only", () => {
+    assert.deepEqual(findingAnswers("failed_step"), ["link", "no_action"]);
+    assert.deepEqual(findingAnswers("reading"), ["link"]);
+  });
+
+  it("needs a work order, or a reason that says something", () => {
+    const link = (linked_work_order_id: string | null) =>
+      findingAnswerProblem({ kind: "link", linked_work_order_id });
+    const why = (reason: string) =>
+      findingAnswerProblem({ kind: "no_action", reason });
+    assert.equal(link(null), "Choose a work order.");
+    assert.equal(link(id(400)), null);
+    assert.equal(why(" \n "), "Say why no action is needed.");
+    assert.match(why("x".repeat(MAX_FINDING_REASON + 1)) ?? "", /Keep/);
+    assert.equal(why("Guard was off for the check"), null);
+    assert.equal(findingWords.noActionTitle(4), "No action needed on step 4");
+  });
+
+  it("lets a Planner answer, and the person doing the inspection", () => {
+    const plan = { lead_id: dana, assignee_ids: [], crew_id: null };
+    const may = (
+      person: string,
+      role: Parameters<typeof mayAnswerFinding>[3],
+    ) => mayAnswerFinding(plan, person, [], role);
+    assert.equal(may(luis, ["Planner"]), true);
+    assert.equal(may(dana, ["Technician"]), true);
+    assert.equal(may(luis, ["Technician"]), false);
+    assert.equal(may(dana, ["Requester"]), false);
+  });
+
+  it("lists live, numbered work at the site, nearest first", () => {
+    const inspection = { id: order, site_id: site, location_id: "hall" };
+    const work = (
+      n: number,
+      over: Partial<Parameters<typeof linkableWork>[0][number]> = {},
+    ) => ({
+      id: id(400 + n),
+      site_id: site,
+      code: `WO-10${n}`,
+      status: "approved" as const,
+      asset_id: null as string | null,
+      location_id: "yard",
+      created_at: `2026-12-${10 + n}T09:00:00.000Z`,
+      ...over,
+    });
+    const listed = linkableWork(
+      [
+        work(1),
+        work(2),
+        work(3, { location_id: "hall" }),
+        work(4, { asset_id: "pump" }),
+        work(5, { status: "cancelled" }),
+        work(6, { status: "closed" }),
+        work(7, { site_id: luis }),
+        work(8, { code: null }),
+        { ...work(9), id: order },
+        work(0, { status: "complete" }),
+      ],
+      inspection,
+      "pump",
+    );
+    assert.deepEqual(
+      listed.map((w) => w.code),
+      ["WO-104", "WO-103", "WO-102", "WO-101", "WO-100"],
+    );
   });
 });

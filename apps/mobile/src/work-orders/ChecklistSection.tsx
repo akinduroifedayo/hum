@@ -5,10 +5,14 @@ import {
   type ChecklistValue,
   checklistCountLine,
   checklistProgress,
+  type FindingResponseInput,
+  findingAnswers,
   findingLines,
+  findingWords,
   followUpFor,
   type LateChecklistResult,
   limitsLine,
+  linkableWork,
   MAX_CHECKLIST_NOTE,
   outsideLimitsLine,
   readingLine,
@@ -18,8 +22,13 @@ import {
 import type { SyncState } from "@hum/sync/device";
 import { controlHeight, type HumColors, radius, spacing } from "@hum/tokens";
 import { selectionAsync } from "expo-haptics";
-import { type ReactNode, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { type ReactNode, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  type HostInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { TextButton } from "../auth/ui";
 import { rowPill } from "../locations/copy.ts";
 import { Icon, type IconName } from "../shell/icons";
@@ -27,6 +36,7 @@ import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
 import { NoConnectionBanner } from "../sites/ui";
 import {
+  type AnswerFindingResult,
   type ChecklistOnPhone,
   type ChecklistOrder,
   checklistLoadOf,
@@ -41,6 +51,7 @@ import {
   type Tone,
 } from "./checklist.ts";
 import { closeOutCopy, checklistCopy as words, workOrderCopy } from "./copy.ts";
+import { FindingSheet } from "./FindingSheet";
 import { refusalWhy, whyText } from "./model.ts";
 import { routeRunCopy } from "./route-copy.ts";
 import {
@@ -67,6 +78,11 @@ export interface PhoneChecklist {
     input: ResultInput,
   ) => RecordResult;
   signOff: (order: ChecklistOrder) => SignOffResult;
+  answer: (
+    order: ChecklistOrder,
+    resultId: string,
+    answer: FindingResponseInput,
+  ) => AnswerFindingResult;
   syncFailed: boolean;
   retry: () => void;
   hasInboxItem: (id: string) => boolean;
@@ -82,6 +98,7 @@ export function ChecklistSection({
   canRecord,
   assigned,
   canFollowUp,
+  canAnswer,
   showMissing,
   connection,
   timeZone,
@@ -104,6 +121,8 @@ export function ChecklistSection({
   canRecord: boolean;
   assigned: boolean;
   canFollowUp: boolean;
+  /** May link work to a finding, or say why a failed step needs none. */
+  canAnswer: boolean;
   showMissing: boolean;
   connection: "online" | "offline";
   timeZone: string;
@@ -260,6 +279,7 @@ export function ChecklistSection({
             assetCode={assetCode}
             canRecord={canRecord}
             canFollowUp={canFollowUp}
+            canAnswer={canAnswer}
             showMissing={showMissing}
             onStepLayout={onStepLayout}
             onFollowUp={onFollowUp}
@@ -338,6 +358,16 @@ export function ChecklistSection({
   );
 }
 
+const ANSWER_PROBLEMS = {
+  invalid: "checklist_finding_invalid",
+  linked: "checklist_finding_linked",
+  decided: "checklist_finding_decided",
+  needs_recheck: "checklist_finding_needs_recheck",
+} as const satisfies Record<
+  Extract<AnswerFindingResult, { ok: false }>["problem"],
+  keyof typeof findingWords.refused
+>;
+
 /** The steps of a checklist group or of a route's checkpoint (#522), each with the work it raised. */
 export function ChecklistStepList({
   rows,
@@ -348,6 +378,7 @@ export function ChecklistStepList({
   assetCode,
   canRecord,
   canFollowUp,
+  canAnswer,
   showMissing,
   checkpoint = false,
   active = null,
@@ -371,6 +402,7 @@ export function ChecklistStepList({
     | "steps"
     | "results"
     | "responses"
+    | "refusedAnswers"
   >;
   /** At a checkpoint, the work order with that checkpoint's asset. */
   order: WorkOrderNode;
@@ -378,6 +410,8 @@ export function ChecklistStepList({
   assetCode: string | null;
   canRecord: boolean;
   canFollowUp: boolean;
+  /** May link work to a finding, or say why a failed step needs none. */
+  canAnswer: boolean;
   showMissing: boolean;
   /** A checkpoint says what a Fail, a reading outside limits and a missing step mean for Done. */
   checkpoint?: boolean;
@@ -390,13 +424,52 @@ export function ChecklistStepList({
   onOpenInbox: (id: string) => void;
   timeZone: string;
   nameOf: (personId: string) => string | null;
-  data: Pick<PhoneChecklist, "record" | "hasInboxItem">;
+  data: Pick<PhoneChecklist, "record" | "answer" | "hasInboxItem">;
 }) {
   const { colors } = useShell();
   const { state, pending, refused, editableResults } = checklist;
   const { findings, work } = stepAnswers(checklist, orders, order.id);
   const { signoff } = state;
   const finished = order.status === "complete" || order.status === "closed";
+  const [asking, setAsking] = useState<{
+    kind: FindingResponseInput["kind"];
+    resultId: string;
+    stepId: string;
+    number: number;
+  } | null>(null);
+  const openers = useRef(new Map<string, HostInstance>());
+  const landing = useRef<HostInstance | null>(null);
+  const [answeredStep, setAnsweredStep] = useState<string | null>(null);
+  const { responses, refusedAnswers } = checklist;
+  const close = () => {
+    if (!asking) return;
+    const from = `${asking.resultId} ${asking.kind}`;
+    setAsking(null);
+    // The answer once it is there, or the button that opened the sheet.
+    requestAnimationFrame(() => {
+      const target = landing.current ?? openers.current.get(from);
+      if (target) AccessibilityInfo.sendAccessibilityEvent(target, "focus");
+    });
+  };
+  /** A link this phone still has to sync, to work Hum may already hold. */
+  const linkPending = (workId: string) => {
+    const link = responses.findLast((r) => r.linked_work_order_id === workId);
+    return link && pending.get(link.id);
+  };
+  const save = (answer: FindingResponseInput) => {
+    if (!asking) return null;
+    const result = data.answer(order, asking.resultId, answer);
+    if (!result.ok)
+      return findingWords.refused[ANSWER_PROBLEMS[result.problem]];
+    setAnsweredStep(asking.stepId);
+    AccessibilityInfo.announceForAccessibility(
+      answer.kind === "link"
+        ? findingWords.linkSaved
+        : findingWords.reasonSaved,
+    );
+    close();
+    return null;
+  };
   return (
     <>
       {rows.map((row, i) => {
@@ -406,13 +479,21 @@ export function ChecklistStepList({
           ? findingLines(finding, { finished, timeZone, nameOf })
           : [];
         // One job answers a step (#1701); a cancelled one answers nothing.
-        const offer =
-          canFollowUp &&
+        const unanswered =
           !finding?.work_order_id &&
           !finding?.decision &&
-          linked.every((other) => other.status === "cancelled")
-            ? followUpFor(order, assetCode, row)
-            : null;
+          linked.every((other) => other.status === "cancelled");
+        const offer =
+          canFollowUp && unanswered ? followUpFor(order, assetCode, row) : null;
+        const answers =
+          canAnswer && unanswered && finding
+            ? findingAnswers(finding.kind)
+            : [];
+        const lost = unanswered && finding && refusedAnswers.get(finding.id);
+        const landed = row.step.id === answeredStep ? landing : undefined;
+        const waiting = finding?.decision
+          ? pending.get(finding.decision.id)
+          : undefined;
         return (
           <ChecklistRow
             key={row.step.id}
@@ -443,11 +524,16 @@ export function ChecklistStepList({
             onOpenInbox={onOpenInbox}
             hasInboxItem={data.hasInboxItem}
           >
-            {linked.length > 0 || lines.length > 0 || offer ? (
+            {linked.length > 0 ||
+            lines.length > 0 ||
+            offer ||
+            lost ||
+            answers.length > 0 ? (
               <View style={styles.followUp}>
                 {linked.map((other) => (
                   <View key={other.id}>
                     <Press
+                      ref={other.status === "cancelled" ? undefined : landed}
                       label={other.code ?? workOrderCopy.codeOnUpload}
                       onPress={() => onOpenOrder(other.id)}
                       style={styles.linked}
@@ -472,15 +558,31 @@ export function ChecklistStepList({
                         hasInboxItem={data.hasInboxItem}
                       />
                     ) : (
-                      <Pending state={other.sync} />
+                      <Pending state={linkPending(other.id) ?? other.sync} />
                     )}
                   </View>
                 ))}
-                {lines.map((text) => (
-                  <HumText key={text} type="meta" color={colors.textSecondary}>
-                    {text}
-                  </HumText>
-                ))}
+                {lines.length > 0 ? (
+                  <View ref={finding?.decision ? landed : undefined} accessible>
+                    {lines.map((text) => (
+                      <HumText
+                        key={text}
+                        type="meta"
+                        color={colors.textSecondary}
+                      >
+                        {text}
+                      </HumText>
+                    ))}
+                  </View>
+                ) : null}
+                <Pending state={waiting} />
+                {lost ? (
+                  <RefusedFeedback
+                    refusal={lost}
+                    onOpen={onOpenInbox}
+                    hasInboxItem={data.hasInboxItem}
+                  />
+                ) : null}
                 {offer ? (
                   <>
                     {checkpoint ? (
@@ -507,11 +609,57 @@ export function ChecklistStepList({
                     </HumText>
                   </>
                 ) : null}
+                {finding
+                  ? answers.map((kind) => {
+                      const label =
+                        kind === "link"
+                          ? findingWords.link
+                          : findingWords.noAction;
+                      const props = {
+                        label,
+                        spoken: spokenParts([label, row.step.title]),
+                        ref: (node: HostInstance | null) => {
+                          const key = `${finding.id} ${kind}`;
+                          if (node) openers.current.set(key, node);
+                          else openers.current.delete(key);
+                        },
+                        onPress: () => {
+                          setAsking({
+                            kind,
+                            resultId: finding.id,
+                            stepId: row.step.id,
+                            number: row.number,
+                          });
+                        },
+                      };
+                      return checkpoint ? (
+                        <StepButton key={kind} {...props} />
+                      ) : (
+                        <TextButton
+                          key={kind}
+                          ref={props.ref}
+                          label={label}
+                          accessibilityLabel={props.spoken}
+                          align="start"
+                          onPress={props.onPress}
+                        />
+                      );
+                    })
+                  : null}
               </View>
             ) : null}
           </ChecklistRow>
         );
       })}
+      {asking ? (
+        <FindingSheet
+          kind={asking.kind}
+          number={asking.number}
+          work={linkableWork(orders, order, order.asset_id)}
+          onSave={save}
+          onClose={close}
+        />
+      ) : null}
     </>
   );
 }
@@ -791,7 +939,13 @@ export function RefusedFeedback({
   return (
     <View style={styles.stack}>
       <Signal icon="alert" tone="redline">
-        {words.refused(whyText(refusalWhy(refusal, []), null))}
+        {words.refused(
+          refusal.detail !== null && refusal.detail in findingWords.refused
+            ? findingWords.refused[
+                refusal.detail as keyof typeof findingWords.refused
+              ]
+            : whyText(refusalWhy(refusal, []), null),
+        )}
       </Signal>
       <InboxLink
         id={refusal.change_id}

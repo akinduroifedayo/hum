@@ -26,6 +26,7 @@ import {
   type MainPhoto,
   madeFromPm,
   mayAddOtherCostOn,
+  mayAnswerFinding,
   mayAttachMedia,
   mayMarkCheckOn,
   mayRecordChecklist,
@@ -1200,6 +1201,9 @@ function WorkOrderPage({
     data.schedule.crews,
     data.roles,
   );
+  const canAnswerFindings =
+    order.status !== "cancelled" &&
+    mayAnswerFinding(order, data.personId, data.schedule.crews, data.roles);
   const canCloseOut = availableRows.some((row) => row.kind === "complete");
   const goToChecklist = (stepId?: string, number?: number, remaining = 0) => {
     pickList.stop();
@@ -2204,6 +2208,7 @@ function WorkOrderPage({
           canRecord={canRunChecklist && !isLocked(order.status)}
           assigned={isAssignedTo(order, data.personId, data.schedule.crews)}
           canFollowUp={canRunChecklist && order.status !== "cancelled"}
+          canAnswer={canAnswerFindings}
           showMissing={showMissingSteps}
           connection={status.connection}
           timeZone={data.timeZone}
@@ -2943,6 +2948,7 @@ function WorkOrderPage({
           covered={step.kind === "skipCheckpoint"}
           orders={data.orders}
           canFollowUp={canRunChecklist && order.status !== "cancelled"}
+          canAnswer={canAnswerFindings}
           backLabel={
             "all" in step && step.all
               ? routeRunCopy.allCheckpoints

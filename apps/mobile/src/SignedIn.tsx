@@ -291,6 +291,7 @@ import {
   seenApi,
 } from "./work-orders/approvals-saved.ts";
 import {
+  answerFinding,
   checklistOf,
   recordResult,
   signOffChecklist,
@@ -2602,6 +2603,17 @@ export function SignedIn({
                   id: personId,
                   name: session.person.name,
                 }),
+              ),
+            answer: (order, resultId, answer) =>
+              written(
+                answerFinding(
+                  opened,
+                  order,
+                  resultId,
+                  answer,
+                  workOrderData.orders,
+                  new Date().toISOString(),
+                ),
               ),
             syncFailed: syncStatus.failureId !== null,
             retry: () => lane.current?.sync("try-again"),

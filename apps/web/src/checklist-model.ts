@@ -23,6 +23,7 @@ import {
   countedCheckpointResults,
   creditedWords,
   findingLines,
+  findingWords,
   type LateChecklistResult,
   lateChecklistResultOf,
   limitsLine,
@@ -459,6 +460,8 @@ export interface StepRow {
   finding: string[];
   /** Its finding has no live work and no reason, so a follow-up may be raised. */
   unanswered: boolean;
+  /** That finding, once Hum has it: what a link or a reason answers (#1701). */
+  answers: Pick<ChecklistFinding, "id" | "kind"> | null;
 }
 
 export interface SectionView {
@@ -564,9 +567,12 @@ export function checklistSections(
       !!finding?.work_order_id &&
       !linked.some((w) => w.id === finding.work_order_id);
     const answered = !!live || elsewhere;
+    const unanswered = !answered && !finding?.decision;
     return {
       linked,
-      unanswered: !answered && !finding?.decision,
+      unanswered,
+      answers:
+        unanswered && finding ? { id: finding.id, kind: finding.kind } : null,
       finding: finding
         ? findingLines(
             {
@@ -588,9 +594,10 @@ export function checklistSections(
     heading: section.name === "" ? null : section.name,
     count: checklistCountLine(section),
     steps: section.steps.map((s) => {
-      const { linked, unanswered, finding } = answersOf(s.step.id);
+      const { linked, unanswered, answers, finding } = answersOf(s.step.id);
       return {
         unanswered,
+        answers,
         finding,
         id: s.step.id,
         number: s.number,
@@ -728,6 +735,10 @@ export function refusedField(
 
 /** A checklist refusal's words, or null when it isn't one. */
 export function checklistRefusal(failure: WorkOrdersFailure): string | null {
+  if (failure.error in findingWords.refused)
+    return findingWords.refused[
+      failure.error as keyof typeof findingWords.refused
+    ];
   const found = REFUSALS.find((r) => r === failure.error);
   return found ? words.refused[found] : null;
 }
@@ -744,6 +755,7 @@ export function refusalRereads(failure: WorkOrdersFailure): boolean {
     failure.error === "checklist_order_changed" ||
     failure.error === "not_found" ||
     failure.error === "role_refused" ||
-    failure.error === "work_order_locked"
+    failure.error === "work_order_locked" ||
+    failure.error in findingWords.refused
   );
 }

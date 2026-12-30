@@ -60,6 +60,9 @@ export interface RefusedResult {
   detail: string | null;
 }
 
+/** An answer to a finding that Hum refused, waiting under Needs review. */
+export type RefusedAnswer = Omit<RefusedResult, "result">;
+
 export interface ChecklistOnPhone {
   /** The phone holds this work order's steps: the site was pulled, or steps are here. */
   known: boolean;
@@ -82,6 +85,8 @@ export interface ChecklistOnPhone {
   signoffIssue: { changeId: string | null; text: string } | null;
   /** What people decided about its findings (#1701), but for a refused one. */
   responses: readonly FindingResponse[];
+  /** Per result id, this phone's latest answer to its finding that Hum refused. */
+  refusedAnswers: ReadonlyMap<string, RefusedAnswer>;
 }
 
 const withSync = (store: DeviceStore, table: string, workOrderId: string) =>
@@ -191,6 +196,10 @@ export function checklistOf(
     const step = stepById.get(r.step_id);
     return step !== undefined && findingIn(step, r) !== null;
   });
+  const answers = found
+    ? answersOf(store, order, me)
+    : { responses: [], refused: new Map<string, RefusedAnswer>(), pending: [] };
+  for (const [id, sync] of answers.pending) pending.set(id, sync);
   const state = checklistState({
     steps: stepsHoldingComplete(steps, route.checkpoints, route.results),
     results,
@@ -218,7 +227,8 @@ export function checklistOf(
       ),
     ),
     late,
-    responses: found ? responsesOf(store, order, me) : [],
+    responses: answers.responses,
+    refusedAnswers: answers.refused,
     signoffIssue: failedSignoff
       ? {
           changeId: failedSignoff.change.change_id,
@@ -470,25 +480,44 @@ export function signedOffTextOf(
 }
 
 /** Answers to its findings, oldest first; one still on this phone comes last. */
-function responsesOf(
+function answersOf(
   store: DeviceStore,
   order: Order,
   me: Person,
-): FindingResponse[] {
-  return withSync(store, RESPONSE, order.id)
-    .filter((r) => r.refusal === null)
-    .map(({ record }) => ({
-      seq: Number(record.data.sync_seq ?? Number.MAX_SAFE_INTEGER),
-      response: findingResponseOf({
-        created_by: me.id,
-        decided_by_name: me.name,
-        ...record.data,
-        id: record.id,
-        site_id: record.site_id,
-      }),
-    }))
-    .sort((a, b) => a.seq - b.seq)
-    .flatMap(({ response }) => response ?? []);
+): {
+  responses: FindingResponse[];
+  refused: Map<string, RefusedAnswer>;
+  pending: [string, SyncState][];
+} {
+  const rows = withSync(store, RESPONSE, order.id);
+  const refused = new Map<string, RefusedAnswer>();
+  for (const { record, refusal } of rows)
+    if (refusal)
+      refused.set(String(record.data.result_id), {
+        change_id: refusal.change.change_id,
+        reason: refusal.reason,
+        detail: refusal.detail ?? null,
+      });
+  const kept = rows.filter((r) => r.refusal === null);
+  return {
+    refused,
+    pending: kept.flatMap(({ record, sync }) =>
+      sync === "synced" ? [] : [[record.id, sync] as [string, SyncState]],
+    ),
+    responses: kept
+      .map(({ record }) => ({
+        seq: Number(record.data.sync_seq ?? Number.MAX_SAFE_INTEGER),
+        response: findingResponseOf({
+          created_by: me.id,
+          decided_by_name: me.name,
+          ...record.data,
+          id: record.id,
+          site_id: record.site_id,
+        }),
+      }))
+      .sort((x, y) => x.seq - y.seq)
+      .flatMap(({ response }) => response ?? []),
+  };
 }
 
 type StepWork = Pick<

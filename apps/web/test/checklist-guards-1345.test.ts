@@ -6,7 +6,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { describe, it } from "node:test";
-import type { ChecklistResult, ChecklistStep } from "@hum/session";
+import type {
+  ChecklistFinding,
+  ChecklistResult,
+  ChecklistStep,
+} from "@hum/session";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
@@ -69,6 +73,8 @@ const { ChecklistSection } = await import(
   "../src/work-orders/ChecklistSection.tsx"
 );
 
+const { FindingDialog } = await import("../src/work-orders/FindingDialog.tsx");
+
 const order = workOrder({ status: "in_progress" });
 const step: ChecklistStep = {
   id: "bearing",
@@ -130,6 +136,10 @@ function section(
     results?: ChecklistResult[];
     maySaveTemplate?: boolean;
     readOnly?: boolean;
+    /** What finding the step has (#1701). */
+    finding?: ChecklistFinding["kind"];
+    online?: boolean;
+    mayRaise?: boolean;
   } = {},
   uses: Use[] = [],
 ) {
@@ -140,7 +150,7 @@ function section(
       siteId: order.site_id,
       siteName: "North works",
       timeZone: "Europe/London",
-      online: true,
+      online: options.online ?? true,
       checklist: {
         load: {
           kind: "loaded",
@@ -151,7 +161,24 @@ function section(
             late: [],
             checkpoints: [],
             checkpointResults: [],
-            findings: [],
+            findings: options.finding
+              ? [
+                  {
+                    id: result.id,
+                    inspection_id: order.id,
+                    step_id: step.id,
+                    checkpoint_id: null,
+                    kind: options.finding,
+                    recorded_at: result.recorded_at,
+                    outside: null,
+                    status: "needs_action",
+                    open: true,
+                    work_order_id: null,
+                    responsible_id: null,
+                    decision: null,
+                  } satisfies ChecklistFinding,
+                ]
+              : [],
             may: { build: true, record: false, sign: false, ...options.may },
           },
         },
@@ -159,13 +186,14 @@ function section(
         settle: nothing,
       } as never,
       orders: [],
+      siteOrders: [],
       missingShown: false,
       readOnly: options.readOnly ?? false,
       onOpenOrder: nothing,
       onFollowUp: nothing,
       nameOf: () => null,
       assetCode: null,
-      mayRaise: false,
+      mayRaise: options.mayRaise ?? false,
       maySaveTemplate: options.maySaveTemplate ?? false,
       notify: nothing,
     }),
@@ -226,5 +254,70 @@ describe("who may change the checklist", () => {
     assert.match(html, /Check the belt/);
     assert.doesNotMatch(html, add);
     assert.doesNotMatch(html, stepActions);
+  });
+});
+
+describe("answering a finding (#1701)", () => {
+  const link = />Link existing work order<\/button>/;
+  const noAction = />No action needed<\/button>/;
+
+  it("offers a link and a reason on a failed step, named with the step", () => {
+    const { html } = section({ finding: "failed_step", mayRaise: true });
+    assert.match(html, link);
+    assert.match(html, noAction);
+    assert.match(html, /aria-describedby="([^"]+)-name"[^>]*>No action needed/);
+  });
+
+  it("never offers no action on a reading", () => {
+    const { html } = section({ finding: "reading", mayRaise: true });
+    assert.match(html, link);
+    assert.doesNotMatch(html, noAction);
+  });
+
+  it("offers neither without the right, without a connection, or with no finding", () => {
+    for (const options of [
+      { finding: "failed_step" as const },
+      { finding: "failed_step" as const, mayRaise: true, online: false },
+      { mayRaise: true },
+    ]) {
+      const { html } = section(options);
+      assert.doesNotMatch(html, link);
+      assert.doesNotMatch(html, noAction);
+    }
+  });
+
+  const dialog = (over: Partial<Parameters<typeof FindingDialog>[0]> = {}) =>
+    draw(
+      createElement(FindingDialog, {
+        kind: "no_action",
+        number: 4,
+        work: [],
+        online: true,
+        answeredBy: null,
+        onSend: async () => null,
+        onClose: nothing,
+        ...over,
+      }),
+      [],
+    ).html;
+  const save = /<button type="submit"[^>]*?( disabled="")?>Save reason/;
+
+  it("asks for the reason, and waits for a connection", () => {
+    assert.match(dialog(), /No action needed on step 4/);
+    assert.match(dialog(), /<textarea[^>]*required=""/);
+    assert.equal(save.exec(dialog())?.[1], undefined);
+    assert.ok(save.exec(dialog({ online: false }))?.[1]);
+  });
+
+  it("says who got there first, and takes no second answer", () => {
+    const html = dialog({ answeredBy: "checklist_finding_decided" });
+    assert.match(html, /Someone already gave the reason/);
+    assert.ok(save.exec(html)?.[1]);
+  });
+
+  it("says so when there is no work to link, with nothing to submit", () => {
+    const html = dialog({ kind: "link" });
+    assert.match(html, /no open work order to link/);
+    assert.doesNotMatch(html, /type="submit"/);
   });
 });

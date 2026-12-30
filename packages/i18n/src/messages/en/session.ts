@@ -4034,4 +4034,31 @@ export const session = {
   "session.findings.reason": "Why no action is needed",
   "session.findings.answer": "Finding",
   "session.findings.linked": "Linked to a work order",
+  "session.findings.words.link": "Link existing work order",
+  "session.findings.words.linkTitle": "Link work to step {number}",
+  "session.findings.words.linkIntro":
+    "Choose the work order that fixes this. The result stays as recorded.",
+  "session.findings.words.work": "Work order",
+  "session.findings.words.workBlank": "Choose a work order.",
+  "session.findings.words.noWork":
+    "There’s no open work order to link at this site.",
+  "session.findings.words.linkSaved": "Work order linked.",
+  "session.findings.words.noAction": "No action needed",
+  "session.findings.words.noActionTitle": "No action needed on step {number}",
+  "session.findings.words.noActionIntro":
+    "The Fail stays on the record, with your reason under it.",
+  "session.findings.words.reasonBlank": "Say why no action is needed.",
+  "session.findings.words.reasonLong": "Keep the reason under {max} characters.",
+  "session.findings.words.saveReason": "Save reason",
+  "session.findings.words.reasonSaved": "Reason saved.",
+  "session.findings.words.refused.linked":
+    "Someone already has work for this step. Nothing was changed.",
+  "session.findings.words.refused.decided":
+    "Someone already gave the reason this step needs no action. Nothing was changed.",
+  "session.findings.words.refused.needs_recheck":
+    "A reading outside its limits stays open until it is checked again. Nothing was changed.",
+  "session.findings.words.refused.work_missing":
+    "That work order was cancelled, or isn’t at this site. Choose another.",
+  "session.findings.words.refused.invalid":
+    "This step no longer needs an answer. Nothing was changed.",
 } as const satisfies Catalog;

@@ -21,6 +21,7 @@ import {
   type MediaKind,
   madeFromPm,
   mainPhotoPath,
+  mayAnswerFinding,
   mayAttachMedia,
   mayHere,
   mayRecordChecklist,
@@ -2455,6 +2456,7 @@ export function WorkOrdersPage({
                             (f) => f.work_order_id === other.id,
                           ),
                       )}
+                      siteOrders={orders}
                       nameOf={(id) =>
                         plan.people.find((person) => person.id === id)?.name
                       }
@@ -2464,13 +2466,7 @@ export function WorkOrdersPage({
                       maySaveTemplate={may("buildChecklists")}
                       mayRaise={
                         order.status !== "cancelled" &&
-                        (mayCreate ||
-                          mayRecordChecklist(
-                            order,
-                            personId,
-                            plan.crews,
-                            roles,
-                          ))
+                        mayAnswerFinding(order, personId, plan.crews, roles)
                       }
                       onOpenOrder={open}
                       templateWeight="secondary"

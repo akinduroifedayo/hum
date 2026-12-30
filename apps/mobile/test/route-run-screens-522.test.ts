@@ -576,6 +576,64 @@ it("the skip sheet needs a reason, and shows why it couldn't be kept", () => {
   assert.equal(only(show(), "Field").error, "This work order is closed");
 });
 
+it("the finding sheet needs a reason or a work order (#1701)", () => {
+  const given: unknown[] = [];
+  const show = (kind: "link" | "no_action", work: unknown[] = []) => {
+    const mounted = mount(
+      worldOf(),
+      "work-orders/FindingSheet.tsx",
+      "FindingSheet",
+      {
+        ...extra,
+        words: session.findingWords,
+        ChoiceField: stub("ChoiceField"),
+        OptionSheet: stub("OptionSheet"),
+      },
+    );
+    return () =>
+      last(
+        mounted.show(() => ({
+          kind,
+          number: 4,
+          work,
+          onSave: (answer: unknown) => {
+            given.push(answer);
+            return "Someone was first";
+          },
+          onClose: () => {},
+        })),
+      );
+  };
+  const confirmOf = (drawn: ReturnType<ReturnType<typeof show>>) =>
+    only(drawn, "FormSheet").confirm as {
+      disabled: boolean;
+      onPress: () => void;
+    };
+  const why = show("no_action");
+  assert.equal(confirmOf(why()).disabled, true);
+  (only(why(), "Field").onChangeText as (v: string) => void)("  ");
+  assert.equal(confirmOf(why()).disabled, true);
+  (only(why(), "Field").onChangeText as (v: string) => void)("Guard was off");
+  confirmOf(why()).onPress();
+  assert.equal(only(why(), "Field").error, "Someone was first");
+
+  const job = { id: "wo-9", code: "WO-1060", title: "Fix", title_by: null };
+  const link = show("link", [job]);
+  assert.equal(confirmOf(link()).disabled, true);
+  (only(link(), "ChoiceField").onPress as () => void)();
+  (only(link(), "OptionSheet").onPick as (v: string) => void)("wo-9");
+  assert.equal(only(link(), "ChoiceField").value, "WO-1060 · Fix");
+  confirmOf(link()).onPress();
+  assert.deepEqual(given, [
+    { kind: "no_action", reason: "Guard was off" },
+    { kind: "link", linked_work_order_id: "wo-9" },
+  ]);
+
+  const none = show("link")();
+  assert.equal(confirmOf(none).disabled, true);
+  assert.ok(said(none).includes(session.findingWords.noWork));
+});
+
 describe("the run's words", () => {
   it("draws one segment a stop, the open one current while it is to do", () => {
     route.skipCheckpoint(store, order, list(), cp(4), "Guard locked", at, me);

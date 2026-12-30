@@ -17,6 +17,12 @@ Preconditions: fresh fixtures contain no pending clash. Have two signed-in sessi
 1. As Priya, change Model to `Motor phone` offline and save. As Sam in the browser set the same field to `Motor web` and save. Reconnect the phone and wait for Needs review.
 2. As Sam open the clash, verify both values and their origins, and choose `Keep device`. Allow the Undo period to finish. Reopen the motor on both clients after sync and confirm `Motor phone`. Inspect the record’s Activity for the choice. Restore the original Model.
 
+### A refused follow-up with work on it (#1701)
+
+1. On two phones with no signal, raise a follow-up from the same failed step. On the later one also log time and attach a photo to it. Sync the first, then the second, and restart the second.
+2. On the second open Inbox → the refused follow-up. `What you recorded on it` lists the time and the photo, and the button names the job Hum kept. Discard the follow-up and restart: both entries are still in the Inbox with the same choice.
+3. Move them. The kept job has one time entry and one photo with the first times and author, and the Inbox is empty. Repeat with the kept job closed, cancelled, and at a site the person has lost: closed and cancelled go to the Review queue, and the lost one names nothing and keeps the entries.
+
 ### Approvals, on the web
 
 Preconditions: Ada switches approvals on at the site and adds a rule with an estimated cost limit, approver Mei and backup Sam. Priya raises two work orders above it.

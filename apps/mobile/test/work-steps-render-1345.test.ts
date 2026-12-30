@@ -252,7 +252,14 @@ describe("the checklist", () => {
     closeOutCopy,
     routeRunCopy,
     selectionAsync: async () => {},
-    AccessibilityInfo: { announceForAccessibility: () => {} },
+    AccessibilityInfo: {
+      announceForAccessibility: () => {},
+      sendAccessibilityEvent: () => {},
+    },
+    FindingSheet: function FindingSheet() {
+      return h("View", { children: [] });
+    },
+    requestAnimationFrame: (run: () => void) => run(),
     stepRowsOf: (rows: session.StepState[]) =>
       rows.map((r) => ({
         id: r.step.id,
@@ -266,13 +273,29 @@ describe("the checklist", () => {
     toneInk: (_: unknown, tone: keyof typeof inks) => inks[tone],
   };
   const list = () => checklist.checklistOf(store, order, me);
+  const jobs = [
+    {
+      ...order,
+      id: "00000000-0000-4000-8000-000000001060",
+      code: "WO-1060",
+      title: "Replace the seal",
+      title_by: null,
+      status: "approved" as const,
+      lead_id: null,
+      follow_up_step_id: null,
+      created_at: when,
+      sync: "synced",
+      refusal: null,
+    },
+  ];
   const shared = () => ({
     checklist: list(),
     order,
-    orders: [],
+    orders: jobs,
     assetCode: null,
     canRecord: true,
     canFollowUp: false,
+    canAnswer: true,
     showMissing: false,
     onStepLayout: () => {},
     onFollowUp: () => {},
@@ -285,6 +308,11 @@ describe("the checklist", () => {
         input: Parameters<typeof checklist.recordResult>[3],
       ) => checklist.recordResult(store, o, step, input, when),
       signOff: () => ({ ok: true }),
+      answer: (
+        o: typeof order,
+        resultId: string,
+        answer: session.FindingResponseInput,
+      ) => checklist.answerFinding(store, o, resultId, answer, jobs, when),
       syncFailed: false,
       retry: () => {},
       hasInboxItem: () => false,
@@ -364,6 +392,84 @@ describe("the checklist", () => {
     assert.ok(field, "the reading's field");
     (field.props.onChangeText as (v: string) => void)(value);
   };
+
+  const offered = (drawn: Drawn) =>
+    drawn.parts
+      .filter((p) => p.type === "Press")
+      .map((p) => String(p.props.accessibilityLabel ?? p.props.label))
+      .filter((l) => /^(Link existing|No action)/.test(l));
+  type Sheet = {
+    kind: string;
+    number: number;
+    work: { code: string }[];
+    onSave: (answer: session.FindingResponseInput) => string | null;
+  };
+  const sheet = (drawn: Drawn) =>
+    named(drawn, "FindingSheet")[0]?.props as unknown as Sheet | undefined;
+  const open = (drawn: Drawn, label: string) =>
+    press(
+      drawn.parts.find(
+        (p) =>
+          p.type === "Press" &&
+          String(p.props.accessibilityLabel ?? p.props.label).startsWith(label),
+      ) as Part,
+    );
+
+  it("offers a link and a reason on a failed step, and only a link on a reading (#1701)", () => {
+    record(seal, { outcome: "fail" });
+    record(vibration, { reading: 12.4 });
+    for (const drawn of [section()(), checkpoint()]) {
+      const said = offered(drawn);
+      assert.equal(said.length, 3, said.join());
+      assert.ok(said[0]?.startsWith("Link existing work order"));
+      assert.ok(said[1]?.startsWith("No action needed"));
+      assert.ok(said[1]?.includes(seal), "a screen reader hears which step");
+      assert.ok(said[2]?.includes(vibration));
+    }
+    assert.deepEqual(offered(section({ canAnswer: false })()), []);
+  });
+
+  it("keeps the reason on the phone and shows it waiting (#1701)", () => {
+    record(seal, { outcome: "fail" });
+    const draw = section();
+    open(draw(), "No action needed");
+    const asked = sheet(draw());
+    assert.deepEqual([asked?.kind, asked?.number], ["no_action", 1]);
+    assert.equal(
+      asked?.onSave({ kind: "no_action", reason: "Seal is on order" }),
+      null,
+    );
+    const drawn = draw();
+    assert.equal(sheet(drawn), undefined);
+    assert.ok(says(drawn, "No action needed · Seal is on order"));
+    assert.ok(says(drawn, rowPill.saved_on_device));
+    assert.deepEqual(offered(drawn), []);
+    assert.equal(store.outbox().length, 2);
+    // A second press of the same button writes nothing more.
+    assert.match(
+      asked?.onSave({ kind: "no_action", reason: "Again" }) ?? "",
+      /already gave the reason/,
+    );
+    assert.equal(store.outbox().length, 2);
+  });
+
+  it("links the work chosen and shows it at the step (#1701)", () => {
+    record(vibration, { reading: 12.4 });
+    const draw = section();
+    open(draw(), "Link existing");
+    assert.deepEqual(
+      sheet(draw())?.work.map((w) => w.code),
+      ["WO-1060"],
+    );
+    sheet(draw())?.onSave({
+      kind: "link",
+      linked_work_order_id: (jobs[0] as { id: string }).id,
+    });
+    const drawn = draw();
+    button(drawn, "WO-1060");
+    assert.ok(says(drawn, rowPill.saved_on_device));
+    assert.deepEqual(offered(drawn), []);
+  });
 
   it("outlines only the step in use, in blue", () => {
     const drawn = section()();
@@ -513,7 +619,7 @@ describe("the checklist", () => {
 
   it("says a flagged checkpoint reading's limits once", () => {
     record(vibration, { reading: 12.4 });
-    const said = under(checkpoint(), vibration);
+    const said = under(checkpoint({ canAnswer: false }), vibration);
     assert.deepEqual(said, [
       [
         `${checklistCopy.outsideLimits} · 12.4 mm/s · 1.4 over the 11.0 limit`,

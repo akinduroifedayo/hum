@@ -1,14 +1,17 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import {
   arrivalOrder,
   type ChecklistResult,
   type ChecklistStep,
   MAX_CHECKLIST_NOTE,
+  mayRecordChecklist,
   orderedSteps,
   type ReadingCheck,
   readingCheck,
 } from "./checklist.ts";
 import { isObject, isUuid } from "./parse.ts";
+import { can, type Role } from "./roles.ts";
 import { siteDayTime } from "./sites.ts";
 import type { WorkOrder } from "./work-orders.ts";
 
@@ -356,4 +359,113 @@ export function parseFindingResponseInput(
   return why === "" || why.length > MAX_FINDING_REASON
     ? null
     : { kind, reason: why, ...when };
+}
+
+/** The two answers beside `Raise a follow-up`, in the same words on web and phone. */
+export const findingWords = perLanguage(() => ({
+  link: t("session.findings.words.link"),
+  linkTitle: (number: number) =>
+    t("session.findings.words.linkTitle", { number }),
+  linkIntro: t("session.findings.words.linkIntro"),
+  work: t("session.findings.words.work"),
+  noWork: t("session.findings.words.noWork"),
+  linkSaved: t("session.findings.words.linkSaved"),
+  noAction: t("session.findings.words.noAction"),
+  noActionTitle: (number: number) =>
+    t("session.findings.words.noActionTitle", { number }),
+  noActionIntro: t("session.findings.words.noActionIntro"),
+  reason: t("session.findings.reason"),
+  saveReason: t("session.findings.words.saveReason"),
+  reasonSaved: t("session.findings.words.reasonSaved"),
+  refused: {
+    checklist_finding_linked: t("session.findings.words.refused.linked"),
+    checklist_finding_decided: t("session.findings.words.refused.decided"),
+    checklist_finding_needs_recheck: t(
+      "session.findings.words.refused.needs_recheck",
+    ),
+    checklist_finding_work_missing: t(
+      "session.findings.words.refused.work_missing",
+    ),
+    checklist_finding_invalid: t("session.findings.words.refused.invalid"),
+  },
+}));
+
+/** Who may answer a finding: a Planner, or someone who may record on the inspection. */
+export function mayAnswerFinding(
+  plan: Parameters<typeof mayRecordChecklist>[0],
+  personId: string,
+  crews: Parameters<typeof mayRecordChecklist>[2],
+  roles: readonly Role[],
+): boolean {
+  return (
+    roles.some((r) => can(r, "planWorkOrders")) ||
+    mayRecordChecklist(plan, personId, crews, roles)
+  );
+}
+
+/** The answers a finding offers: only a recheck settles a reading (#1703). */
+export const findingAnswers = (
+  kind: ChecklistFinding["kind"],
+): readonly FindingResponseInput["kind"][] =>
+  kind === "failed_step" ? ["link", "no_action"] : ["link"];
+
+/** What stops an answer from being saved, in the words beside its field. */
+export function findingAnswerProblem(
+  answer:
+    | { kind: "link"; linked_work_order_id: string | null }
+    | { kind: "no_action"; reason: string },
+): string | null {
+  if (answer.kind === "link")
+    return answer.linked_work_order_id === null
+      ? t("session.findings.words.workBlank")
+      : null;
+  const { length } = answer.reason.trim();
+  return length === 0
+    ? t("session.findings.words.reasonBlank")
+    : length > MAX_FINDING_REASON
+      ? t("session.findings.words.reasonLong", { max: MAX_FINDING_REASON })
+      : null;
+}
+
+/**
+ * The work orders a finding can be linked to: open or Complete ones at the
+ * inspection's site that the person's device holds and Hum has numbered. Work
+ * on the same asset or place comes first, then the newest.
+ */
+export function linkableWork<
+  W extends Pick<
+    WorkOrder,
+    | "id"
+    | "site_id"
+    | "code"
+    | "status"
+    | "asset_id"
+    | "location_id"
+    | "created_at"
+  >,
+>(
+  orders: readonly W[],
+  inspection: Pick<WorkOrder, "id" | "site_id" | "location_id">,
+  assetId: string | null,
+): W[] {
+  const near = (w: W) =>
+    assetId !== null && w.asset_id === assetId
+      ? 0
+      : w.location_id === inspection.location_id
+        ? 1
+        : 2;
+  return orders
+    .filter(
+      (w) =>
+        w.id !== inspection.id &&
+        w.site_id === inspection.site_id &&
+        w.code !== null &&
+        w.status !== "cancelled" &&
+        w.status !== "closed",
+    )
+    .sort(
+      (a, b) =>
+        near(a) - near(b) ||
+        String(b.created_at).localeCompare(String(a.created_at)),
+    );
 }

@@ -386,6 +386,7 @@ export const workOrdersCopy = {
     t("web.work-orders-copy.workOrdersCopy.createdToPlan", { code }),
   saved: (code: string) =>
     t("web.work-orders-copy.workOrdersCopy.saved", { code }),
+  findWork: t("web.purchases.findWork"),
   noConnectionNote: t("web.work-orders-copy.workOrdersCopy.noConnectionNote"),
   serverErrorNote: t("web.work-orders-copy.workOrdersCopy.serverErrorNote"),
 

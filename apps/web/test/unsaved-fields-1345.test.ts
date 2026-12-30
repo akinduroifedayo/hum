@@ -133,6 +133,7 @@ describe("the rest of the checklist", () => {
           settle: nothing,
         } as never,
         orders: [],
+        siteOrders: [],
         missingShown: false,
         readOnly: false,
         onOpenOrder: nothing,

@@ -636,6 +636,7 @@ export function CheckpointScreen({
   covered,
   orders,
   canFollowUp,
+  canAnswer,
   backLabel,
   onBack,
   onAll,
@@ -652,6 +653,7 @@ export function CheckpointScreen({
   covered: boolean;
   orders: readonly WorkOrderNode[];
   canFollowUp: boolean;
+  canAnswer: boolean;
   backLabel: string;
   onBack: () => void;
   onAll: () => void;
@@ -860,6 +862,7 @@ export function CheckpointScreen({
                   assetCode={asset.code}
                   canRecord={open}
                   canFollowUp={canFollowUp}
+                  canAnswer={canAnswer}
                   showMissing={checkpoint.shown === "to_do"}
                   checkpoint
                   onStepLayout={onLayout}

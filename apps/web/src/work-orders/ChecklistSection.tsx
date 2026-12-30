@@ -8,8 +8,12 @@ import {
   type ChecklistTemplate,
   checklistStepKindLabels,
   checklistStepKinds,
+  type FindingResponseInput,
+  findingAnswers,
+  findingWords,
   followUpFor,
   isLocked,
+  linkableWork,
   orderedSteps,
   outsideLimitsLine,
   templateNameProblem,
@@ -64,6 +68,7 @@ import type {
   WorkOrdersResult,
 } from "../work-orders-api.ts";
 import { codeOf, refusalText } from "../work-orders-model.ts";
+import { FindingDialog } from "./FindingDialog.tsx";
 import { OrderStatePill } from "./OrderApproval.tsx";
 import type { ChecklistHandle } from "./useChecklist.ts";
 
@@ -90,6 +95,7 @@ export function ChecklistSection({
   online,
   checklist,
   orders,
+  siteOrders,
   missingShown,
   readOnly,
   onOpenOrder,
@@ -112,6 +118,8 @@ export function ChecklistSection({
   walk?: OrderWalk | null;
   /** Work orders raised from its steps or linked to its findings. */
   orders: readonly WorkOrder[];
+  /** Every work order here the person can open, to link a finding to. */
+  siteOrders: readonly WorkOrder[];
   missingShown: boolean;
   /** Pause authoring while close-out is open. */
   readOnly: boolean;
@@ -135,6 +143,11 @@ export function ChecklistSection({
   const [editing, setEditing] = useState<Editing>(null);
   const [openPanel, setPanel] = useState<TemplatePanel>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [finding, setFinding] = useState<{
+    kind: FindingResponseInput["kind"];
+    stepId: string;
+    resultId: string;
+  } | null>(null);
   const [answering, setAnswering] = useState<string | null>(null);
   // Kept here, so opening an editor or a template never drops a typed answer.
   const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
@@ -290,6 +303,7 @@ export function ChecklistSection({
       ? walk?.get(step.checkpoint_id)
       : undefined;
     const stepState = stepStates.get(row.id);
+    const toAnswer = mayRaise ? row.answers : null;
     const followUp =
       stepState && row.unanswered && mayRaise
         ? followUpFor(order, assetCode, stepState)
@@ -389,21 +403,73 @@ export function ChecklistSection({
             }}
           />
         ) : null}
-        {followUp && canWrite && !pending && !editorOpen && panel === null ? (
+        {(followUp || toAnswer) &&
+        canWrite &&
+        !pending &&
+        !editorOpen &&
+        panel === null ? (
           <div className="cl-follow cl-follow-prompt">
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => onFollowUp(followUp)}
-            >
-              {words.raiseFollowUp}
-            </button>
-            <span className="cl-meta">{followUp.line}</span>
+            {followUp ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                aria-describedby={`${stepAnchor(row.id)}-name`}
+                onClick={() => onFollowUp(followUp)}
+              >
+                {words.raiseFollowUp}
+              </button>
+            ) : null}
+            {toAnswer
+              ? findingAnswers(toAnswer.kind).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    aria-describedby={`${stepAnchor(row.id)}-name`}
+                    onClick={() =>
+                      setFinding({
+                        kind,
+                        stepId: row.id,
+                        resultId: toAnswer.id,
+                      })
+                    }
+                  >
+                    {kind === "link"
+                      ? findingWords.link
+                      : findingWords.noAction}
+                  </button>
+                ))
+              : null}
+            {followUp ? <span className="cl-meta">{followUp.line}</span> : null}
           </div>
         ) : null}
       </StepRowView>
     );
   };
+
+  const answer = async (input: FindingResponseInput & { id: string }) => {
+    if (!finding) return null;
+    const result = await api.answerChecklistFinding(
+      order.id,
+      finding.resultId,
+      input,
+    );
+    if (!result.ok) {
+      if (refusalRereads(result.error)) checklist.reload();
+      return failureText(result.error, order);
+    }
+    checklist.settle(result);
+    setFinding(null);
+    notify(
+      input.kind === "link" ? findingWords.linkSaved : findingWords.reasonSaved,
+      true,
+    );
+    focusRow(finding.stepId);
+    return null;
+  };
+  const findingRow =
+    finding &&
+    sections.flatMap((s) => s.steps).find((s) => s.id === finding.stepId);
 
   return (
     <section
@@ -475,6 +541,41 @@ export function ChecklistSection({
         ) : null}
       </div>
 
+      {finding && findingRow ? (
+        <FindingDialog
+          key={finding.resultId + finding.kind}
+          kind={finding.kind}
+          number={findingRow.number}
+          work={linkableWork(
+            siteOrders,
+            order,
+            order.asset_id ??
+              record.checkpoints.find(
+                (c) => c.id === stepById.get(finding.stepId)?.checkpoint_id,
+              )?.asset_id ??
+              null,
+          )}
+          online={online}
+          answeredBy={
+            findingRow.answers
+              ? null
+              : record.findings.some(
+                    (f) => f.step_id === finding.stepId && f.decision,
+                  )
+                ? "checklist_finding_decided"
+                : "checklist_finding_linked"
+          }
+          onSend={answer}
+          onClose={() => {
+            setFinding(null);
+            // Its button is gone while there is no connection.
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body)
+                focusRow(finding.stepId);
+            });
+          }}
+        />
+      ) : null}
       {load.kind === "failed" ? (
         <div className="wo-note" role="status">
           <Icon id="alert" size={16} />
