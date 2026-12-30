@@ -364,13 +364,17 @@ describe("a stop's dates on a narrow phone", () => {
       fromStop(CORRECT, { ...look, device }, { restarted_at: minutes(-5) }),
   };
   const now = words("DowntimeForm.label").split("{")[0] as string;
+  // A 1080 px Android phone set to 400 wide: its density is a 32-bit 2.7, so
+  // React Native says 399.99999.
+  const android400 = 1080 / Math.fround(2.7);
+  assert.ok(android400 < 400);
   for (const platform of platforms)
-    for (const width of [320, 360, 375, 390, 399, 400, 402, 412])
+    for (const width of [320, 360, 375, 390, 399, android400, 400, 402, 412])
       for (const fontScale of [1, 1.3, 2])
         for (const [mode, open] of Object.entries(forms))
           it(`${mode}, ${width} wide at ${fontScale}x, ${platform}`, () => {
             const draw = open({ platform, width, fontScale });
-            const stacked = width < 400 || fontScale >= 1.5;
+            const stacked = width < 399.5 || fontScale >= 1.5;
             const pairs =
               mode === "restart"
                 ? (["restart"] as const)

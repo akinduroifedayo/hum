@@ -612,7 +612,8 @@ export function FieldPair({
   dated?: boolean;
   children: ReactNode;
 }) {
-  const width = useSafeWidth();
+  // Android can report a phone 400 wide as 399.99999.
+  const width = Math.round(useSafeWidth());
   const stack =
     useShell().fontScale >= largeTextScale || (dated && width < 400);
   return (
