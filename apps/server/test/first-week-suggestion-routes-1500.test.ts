@@ -16,6 +16,7 @@ import {
   parseAskReply,
   parseFirstWeek,
   parseFirstWeekSuggestion,
+  parseImportAsk,
   saidToSend,
 } from "@hum/session";
 import { createAiGateway, createAiService, parseAiConfig } from "../src/ai.ts";
@@ -23,7 +24,7 @@ import { createApp } from "../src/app.ts";
 import { createAskService } from "../src/ask.ts";
 import { createFirstWeekSuggestions } from "../src/first-week-suggestion.ts";
 import { readClosedBody } from "./import-ai-closed-set.ts";
-import { asked, csv } from "./import-ai-harness.ts";
+import { asked, csv, NO_DISCLOSURE } from "./import-ai-harness.ts";
 import {
   callHeaders,
   type SyncHarness,
@@ -493,6 +494,74 @@ describe("the first week suggestion's route (#1500)", () => {
     const [, body] = await suggest();
     assert.equal(parseFirstWeekSuggestion(body)?.fact, PICK.fact);
     assert.equal(seen.length, 1);
+  });
+
+  it("keeps import questions and the first week apart, each with its own last checks (#1498)", async () => {
+    app = combined();
+    await feature("import_matching", true);
+    const [, view] = await call(ada, "GET", `/sites/${home}/ai`);
+    assert.ok(view && typeof view === "object" && "import_disclosure" in view);
+    const upload = await asked(csv("Synthetic.csv", "ID,Name\n1,Quench fan"));
+    const ask = (disclosure: unknown, who = ada) =>
+      call(who, "POST", `/sites/${home}/imports/ask`, {
+        question: "What is left to decide?",
+        disclosure,
+        files: [{ ...upload, sources: [{ sheet: null, header_row: 1 }] }],
+        open: [],
+        plan: null,
+      });
+    const features = () =>
+      seen.map(({ body }) => (body as { feature: string }).feature);
+    const choosesAll = (res: http.ServerResponse) => {
+      const last = seen.at(-1);
+      assert.ok(last);
+      const { data } = last.body as { data: { sources: string[] } };
+      const facts = data.sources.map((text) => JSON.parse(text).id);
+      return json({ facts })(res);
+    };
+
+    respond = choosesAll;
+    assert.deepEqual(await ask(NO_DISCLOSURE), [
+      200,
+      { outcome: "not_disclosed" },
+    ]);
+    assert.deepEqual(seen, []);
+
+    const [status, answer] = await ask(view.import_disclosure);
+    assert.equal(status, 200, JSON.stringify(answer));
+    assert.equal(parseImportAsk(answer).outcome, "answered");
+    assert.deepEqual(features(), ["ask_hum"]);
+
+    respond = json(PICK);
+    const suggestion = await suggest();
+    assert.equal(parseFirstWeekSuggestion(suggestion[1])?.fact, PICK.fact);
+    assert.deepEqual(await suggest(), suggestion);
+    assert.deepEqual(features(), ["ask_hum", "first_week_suggestions"]);
+
+    // The session that asked ends while the provider writes its answer.
+    const leaving = await bearer(h.admin);
+    respond = async (res) => {
+      const out = await app.request("http://hum.test/api/auth/sign-out", {
+        method: "POST",
+        headers: callHeaders(leaving),
+        body: "{}",
+      });
+      assert.equal(out.status, 204);
+      return choosesAll(res);
+    };
+    const signedOut = [401, { error: "signed_out" }];
+    assert.deepEqual(await ask(view.import_disclosure, leaving), signedOut);
+    assert.deepEqual(await ask(view.import_disclosure, leaving), signedOut);
+    assert.deepEqual(await suggest(leaving), signedOut);
+    // Another session of theirs keeps the suggestion, and nothing is asked twice.
+    assert.deepEqual(await suggest(), suggestion);
+    assert.deepEqual(features(), [
+      "ask_hum",
+      "first_week_suggestions",
+      "ask_hum",
+    ]);
+    for (const secret of [PRIVATE, "Quench fan", home, boiler])
+      assert.ok(!JSON.stringify(seen).includes(secret));
   });
 
   it("asks the provider the same question once, and again when the records change", async () => {
