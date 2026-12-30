@@ -1361,6 +1361,19 @@ describe("undoing an import (#1478)", () => {
       blocked.dependents.map((d) => [d.kind, d.records.map((r) => r.id), d.on]),
       [["work_order", [job], 1]],
     );
+    // Once undone, no writer can name it.
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "work_order_closeout", job, { component: null }),
+    );
+    await undo(pumps);
+    await assert.rejects(
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "work_order_closeout", job, {
+          component: { kind: "asset", asset_id: pump, text: "Coil pump" },
+        }),
+      ),
+      /work_order_closeout_invalid/,
+    );
   });
 
   it("a comment on an imported asset stops it too", async () => {

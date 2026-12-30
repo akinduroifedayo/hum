@@ -95,6 +95,8 @@ const LATER_IMPORTS = [
   "0238_import_equipment_refresh.sql",
   "0239_import_work_order_refresh.sql",
 ];
+/** It guards a link with a function 0169 makes, and landed after every import. */
+const FAILED_COMPONENT = "0245_failed_component.sql";
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";
 const undoZip = join(dir, "undo.zip");
@@ -300,6 +302,7 @@ before(async () => {
       !n.startsWith("0169_") &&
       n !== SOURCES &&
       !LATER_IMPORTS.includes(n) &&
+      n !== FAILED_COMPONENT &&
       !WEBHOOK_MIGRATIONS.includes(n) &&
       !RESTORES.includes(n),
   ))
@@ -366,7 +369,13 @@ before(async () => {
   await source.owner.query("DROP TABLE restore_off");
   assert.deepEqual(
     await migrate(source.owner),
-    [SOURCES, ...RESTORES, ...LATER_IMPORTS, ...WEBHOOK_MIGRATIONS].sort(),
+    [
+      SOURCES,
+      ...RESTORES,
+      ...LATER_IMPORTS,
+      ...WEBHOOK_MIGRATIONS,
+      FAILED_COMPONENT,
+    ].sort(),
   );
   await exported(source.app, admin, current);
   const api = phone(source.app);

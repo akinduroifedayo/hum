@@ -291,8 +291,24 @@ export function withoutWebhooks(): () => void {
   };
 }
 
+/** An archive from before 0245 has no failed component and no site list of them. */
+function before0245(m: About, files: Map<string, Uint8Array>) {
+  for (const [table, added] of [
+    ["work_order_closeout", /,\s*"component"\s*:\s*null/g],
+    ["site_closeout_setting", /,\s*"components"\s*:\s*\[\]/g],
+  ] as const) {
+    const path = m.records[table]?.path;
+    assert.ok(path);
+    const stored = new TextDecoder().decode(files.get(path));
+    const without = stored.replace(added, "");
+    assert.ok(stored === "" || without !== stored);
+    replace(m, files, path, without);
+  }
+}
+
 /** An archive from before 0230 cannot contain what the AI proposed for an import. */
 export function before0230(m: About, files: Map<string, Uint8Array>) {
+  before0245(m, files);
   omitEmpty(m, files, "import_proposal_decision");
   omitEmpty(m, files, "import_proposal_set");
 }

@@ -133,6 +133,8 @@ const ORDERS_UNDO = "0227_work_order_import_undo.sql";
 const ORDERS_BATCH = "0228_import_work_orders.sql";
 // Replaces a function of ORDERS_UNDO's.
 const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
+// Guards a link with a function 0169 makes, so an install without that lacks this too.
+const FAILED_COMPONENT = "0245_failed_component.sql";
 const ORDERS = {
   "main before webhooks": [
     WEBHOOKS,
@@ -240,6 +242,7 @@ const ORDERS = {
     "0236_import_part_refresh.sql",
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    FAILED_COMPONENT,
   ],
 };
 

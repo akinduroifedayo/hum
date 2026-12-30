@@ -23,6 +23,7 @@ import {
 import type { PullResponse, PushResponse } from "@hum/sync";
 import { parseAuditPage } from "../../mobile/src/audit/types.ts";
 import { createAiService, parseAiConfig } from "../src/ai.ts";
+import { EXPORT_RECORDS } from "../src/full-export-records.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { runPmSweep } from "../src/pms.ts";
 import { loadRestore } from "../src/restore-load.ts";
@@ -2170,3 +2171,108 @@ test("six kinds refresh after restore with the exact proposal receipt and Undo h
   assert.deepEqual(await receipt(back), expected);
   assert.equal(sent.length, 1);
 });
+
+// Each package comes from a database those migrations built, not from today's
+// with names taken off its list.
+for (const [made, before, proposals] of [
+  ["before import proposals", "0230_", false],
+  ["before the failed component", "0245_", true],
+  ["today", "9999_", true],
+] as const)
+  test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), "hum-component-zip-"));
+    for (const name of migrationFiles())
+      if (name < before)
+        await copyFile(join(migrationsDir, name), join(dir, name));
+    const source = await restoreDatabase(dir);
+    t.after(() => source.close());
+    const { admin, site } = await startImports(source.app);
+    const current = before === "9999_";
+    const wear = { key: "wear", text: "Wear" };
+    const list = [
+      { key: "casing", name: "Casing", retired_at: null, retired_by: null },
+    ];
+    const jobs = await withActor(source.app, admin, async (tx) => {
+      const bay = await createRecord(tx, "location", {
+        site_id: site,
+        name: "Bay",
+      });
+      const asset = (name: string, parent_id: string | null) =>
+        createRecord(tx, "asset", {
+          site_id: site,
+          name,
+          location_id: bay.id,
+          parent_id,
+        });
+      const pump = await asset("Pump", null);
+      const seal = await asset("Seal", pump.id);
+      if (current) {
+        const { rows } = await tx.client.query(
+          "SELECT id FROM site_closeout_setting",
+        );
+        await updateRecord(tx, "site_closeout_setting", rows[0].id, {
+          components: JSON.stringify(list),
+        });
+      }
+      const job = async (values: Row) => {
+        const order = await createRecord(tx, "work_order", {
+          site_id: site,
+          asset_id: pump.id,
+          location_id: bay.id,
+          title: "Leaking at the seal",
+          work_type: "corrective",
+          urgency: "normal",
+          priority: 3,
+          target_from: "2026-12-01T00:00:00Z",
+          finish_by: "2026-12-31T00:00:00Z",
+        });
+        await createRecord(tx, "work_order_closeout", {
+          id: order.id,
+          site_id: site,
+          ...values,
+        });
+        return { id: order.id, ...values };
+      };
+      if (!current) return [await job({ cause: wear })];
+      return [
+        await job({ cause: wear }),
+        await job({
+          cause: { key: "unknown", text: "Cause unknown" },
+          component: { kind: "asset", asset_id: seal.id, text: "Seal" },
+        }),
+        await job({
+          cause: wear,
+          component: { kind: "entry", key: "casing", text: "Casing" },
+        }),
+      ];
+    });
+
+    const absent = proposals
+      ? []
+      : ["import_proposal_decision", "import_proposal_set"].map((name) => {
+          const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
+          assert.ok(entry);
+          Reflect.deleteProperty(EXPORT_RECORDS, name);
+          return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
+        });
+    let zip: Awaited<ReturnType<typeof exported>>;
+    try {
+      zip = await exported(source.app, admin, join(dir, "made.zip"));
+    } finally {
+      for (const back of absent) back();
+    }
+    const h = await load(t, zip, admin);
+    const { rows } = await h.app.query(
+      "SELECT id, cause, component FROM work_order_closeout",
+    );
+    const byId = (a: { id: string }, b: { id: string }) =>
+      a.id.localeCompare(b.id);
+    assert.deepEqual(
+      rows.sort(byId),
+      jobs.map((job) => ({ component: null, ...job })).sort(byId),
+    );
+    assert.deepEqual(
+      (await h.app.query("SELECT components FROM site_closeout_setting")).rows,
+      [{ components: current ? list : [] }],
+    );
+  });
