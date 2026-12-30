@@ -57,14 +57,17 @@ const notices = events.filter(
   (kind) => makesNotification(kind) || kind === "approval_waiting",
 );
 
+// A switch-off goes directly to Admins, without raising another event.
+const inbox = [...notices, "webhook_switched_off"];
+
 /** Kinds with no CHECK: the server's own registry limits them. */
 const IN_CODE: AllowedList[] = [
   // The due-work sweep leaves its own mark beside the registry's kinds.
   { table: "hum_event", values: [...events, "work_due_sweep"] },
-  { table: "notification", values: notices },
+  { table: "notification", values: inbox },
   {
     table: "mail_delivery",
-    values: [...emailed, ...requesterTold, ...notices],
+    values: [...emailed, ...requesterTold, ...inbox],
   },
 ].map(({ table, values }) => ({
   table,

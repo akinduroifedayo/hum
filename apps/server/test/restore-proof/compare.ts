@@ -37,17 +37,30 @@ const EMPTY = [
   "mail_queue",
   "push_device",
   "push_wake",
+  // Reservations and replies to an Admin's webhook commands stay here (#1508).
+  "webhook_command",
+  // A restored webhook gets a new signing secret when it is switched on.
+  "webhook_secret",
 ];
 /** Which parts of Hum read events: the receiving install keeps its own. */
 const READERS = "hum_event_reader";
+/** Which webhooks an event was for: a restore makes these again from the deliveries. */
+const WEBHOOK_EVENTS = "webhook_event";
 /** Not in a package: the receiving install has its own. */
-const OWN = [READERS, "restore_completion", "schema_migration", "sync_epoch"];
+const OWN = [
+  READERS,
+  "restore_completion",
+  "schema_migration",
+  "sync_epoch",
+  WEBHOOK_EVENTS,
+];
 
 /** Not in a package, but the audit trail's copies of them are, as written. */
 const KEPT_IN_TRAIL = ["full_export", "restore_completion"];
 
 /** Hidden in any JSON, at any depth. */
 const SECRET_KEYS = [
+  "address_host",
   "device_hash",
   "ip_hash",
   "key_hash",
@@ -57,6 +70,7 @@ const SECRET_KEYS = [
   "payload_ciphertext",
   "sealed_key",
   "secret",
+  "secret_ciphertext",
   "secret_last4",
   "token",
   "token_hash",
@@ -89,6 +103,13 @@ const when = (condition: string, values: Record<string, string>) =>
 /** The agent `r` has a key that works. */
 const LIVE_KEY = `EXISTS (SELECT FROM agent_key k
   WHERE k.agent_id = r.id AND k.revoked_at IS NULL AND k.deleted_at IS NULL)`;
+
+/** The epoch of webhook history from another install. */
+const NO_EPOCH = "'00000000-0000-0000-0000-000000000000'::uuid";
+/** Webhook history this old when the package was made isn't in it. */
+const KEPT = "> x.packaged - interval '720 hours'";
+/** The webhook delivery `r` had still to be sent. */
+const UNSENT = "r.state IN ('waiting', 'retry')";
 
 const nulls = (...columns: string[]) =>
   Object.fromEntries(columns.map((column) => [column, "NULL"]));
@@ -207,15 +228,43 @@ const SETTLED: Record<string, Record<string, string>> = {
       "undo_held_until",
     ),
   }),
+  // An address can hold a token, so a webhook comes back off and without one.
+  webhook: {
+    ...nulls("address", "address_host"),
+    ...when("r.deleted_at IS NULL", {
+      off_reason: "'restore'",
+      off_since: "x.at",
+    }),
+  },
+  webhook_delivery: {
+    ...nulls("due_at", "claim", "claimed_until"),
+    ...when(UNSENT, {
+      state: "'skipped'",
+      skipped: "'off'",
+      stopped_by: "'restore'",
+    }),
+    test_epoch: `CASE WHEN r.event_id IS NULL THEN ${NO_EPOCH} END`,
+  },
   // An email nobody has may be a password typed in the wrong box.
   sign_in_failure: when("r.person_id IS NULL", { email: "'[redacted]'" }),
 };
 
 /**
- * Records a restore adds to or advances as a whole. An AI look at a PM's
+ * Records a restore adds to, leaves out or advances as a whole. An AI look at a PM's
  * interval that was due counts as taken, so a PM can gain its first one.
  */
 const ROWS: Record<string, string> = {
+  webhook_delivery: `SELECT * FROM webhook_delivery WHERE created_at ${KEPT}`,
+  // A try goes by its delivery's age, never its own.
+  webhook_try: `
+    SELECT t.* FROM webhook_try t JOIN webhook_delivery d ON d.id = t.delivery_id
+    WHERE d.created_at ${KEPT}`,
+  [WEBHOOK_EVENTS]: `
+    SELECT event_id, ${NO_EPOCH} AS epoch, min(created_at) AS captured_at,
+      '{}'::uuid[] AS subscribed, '{}'::uuid[] AS switched_off,
+      '{}'::uuid[] AS paused
+    FROM webhook_delivery WHERE event_id IS NOT NULL AND created_at ${KEPT}
+    GROUP BY event_id`,
   // What the restore switched off (rule 31), over what an earlier one left open.
   restore_off: `
     WITH off AS (
@@ -379,9 +428,10 @@ async function rowsOf(
   const from = (restore && ROWS[name]) ?? `SELECT * FROM ${ident(name)}`;
   const { rows } = await db.query<(string | null)[]>({
     text: `SELECT ${values.join(", ")}
-      FROM (SELECT $1::timestamptz AS at, $2::timestamptz AS done, $3::uuid AS admin) x
+      FROM (SELECT $1::timestamptz AS at, $2::timestamptz AS done, $3::uuid AS admin,
+        $4::timestamptz AS packaged) x
       CROSS JOIN LATERAL (${from}) r`,
-    values: [restore?.at, restore?.done, restore?.admin],
+    values: [restore?.at, restore?.done, restore?.admin, restore?.packageAt],
     rowMode: "array",
   });
   return new Map(
@@ -443,6 +493,7 @@ function exportedJson(table: string, column: string, row: Row): string | null {
     if (!KEPT_IN_TRAIL.includes(copied) && [...EMPTY, ...OWN].includes(copied))
       return "{}";
     if (copied === "audit_export") keys.add("content");
+    if (copied === "webhook") keys.add("address");
     if (copied === "sign_in_failure" && JSON.parse(value).person_id == null)
       keys.add("email");
   }
@@ -730,7 +781,7 @@ async function differences(
 
   for (const [name, table] of tables) {
     const own = name === READERS;
-    if (!own && !(name in EXPORT_RECORDS)) continue;
+    if (!own && name !== WEBHOOK_EVENTS && !(name in EXPORT_RECORDS)) continue;
     const before = own
       ? new Map(readers)
       : await rowsOf(source, name, table, restore);

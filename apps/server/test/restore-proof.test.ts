@@ -63,6 +63,7 @@ import {
   storedStates,
 } from "./restore-proof/states.ts";
 import { PENDING_TYPES, UNSTORED } from "./restore-proof/unstored.ts";
+import { seedWebhooks } from "./restore-proof/webhooks.ts";
 import { services, startSyncHarness } from "./sync-harness.ts";
 
 const PASSWORD = "Glintmill red pin 2026!";
@@ -136,6 +137,18 @@ const MID_SEND = `(SELECT id FROM mail_delivery
 
 // `$id` is the record a fault changed; every line the comparison may say is listed.
 const FAULTS: [name: string, sql: string, problems: string[]][] = [
+  [
+    "a restored delivery still leased",
+    `UPDATE webhook_delivery SET claim=gen_random_uuid(), claimed_until=now()
+     WHERE stopped_by='restore' AND attempts=1 RETURNING id`,
+    ["webhook_delivery id=$id: claim, claimed_until"],
+  ],
+  [
+    "a webhook event belonging to the receiving install",
+    `UPDATE webhook_event SET epoch=(SELECT id FROM sync_epoch)
+     WHERE event_id=(SELECT event_id FROM webhook_event ORDER BY event_id LIMIT 1) RETURNING event_id`,
+    ["webhook_event event_id=$event_id: epoch"],
+  ],
   [
     "a hierarchy decision attributed to another column",
     `UPDATE import_proposal_decision SET proposed='{"column":"f3s1c2"}',used='{"column":"f3s1c2"}'
@@ -315,6 +328,7 @@ const FAULTS: [name: string, sql: string, problems: string[]][] = [
 
 describe("an invented plant, exported and restored", () => {
   let dir = "";
+  let hooks: Awaited<ReturnType<typeof seedWebhooks>>;
   let week: FirstWeek;
   let checkReplay: (pool: pg.Pool) => Promise<void>;
   let h: Awaited<ReturnType<typeof startSyncHarness>>;
@@ -393,6 +407,7 @@ describe("an invented plant, exported and restored", () => {
       await readEvents(h.appPool, SOURCE_READER, async () => {}, { limit: 5 }),
       5,
     );
+    hooks = await seedWebhooks(h);
     server.migrations = migrationFiles();
     const check = await exported(h.pool, h.admin, join(dir, "plant.zip"));
     const client = await target.owner.connect();
@@ -453,6 +468,16 @@ describe("an invented plant, exported and restored", () => {
     });
 
   it("still matches after the faults", matches);
+
+  it("repeated worker passes send no old webhooks and duplicate no switch-off notices", () =>
+    inCopy(target, async (_, connectionString) => {
+      const pool = new pg.Pool({ connectionString });
+      try {
+        await hooks.quiet(pool);
+      } finally {
+        await pool.end();
+      }
+    }));
 
   it("replays proposals and imports silently and sends only a freshly requested Summary", () =>
     inCopy(target, async (_, connectionString) => {
@@ -571,6 +596,8 @@ describe("an invented plant, exported and restored", () => {
     ]);
 
     for (const lost of [
+      "webhook_delivery.state=retry",
+      "webhook_try.outcome=refused",
       "import_batch_refresh.kind=meter",
       "import_batch_missing.kind=pm",
       "import_batch_refresh.kind=work_order",
@@ -740,6 +767,9 @@ describe("an invented plant, exported and restored", () => {
     // Nothing in the package names the plant's reader.
     for (const [path, bytes] of await readArchive(join(dir, "plant.zip"))) {
       assert.doesNotMatch(path, /event_read/);
+      assert.doesNotMatch(path, /webhook_(secret|command|event)/);
+      for (const value of hooks.hidden)
+        assert.ok(!Buffer.from(bytes).includes(value), path);
       assert.ok(!Buffer.from(bytes).includes(SOURCE_READER), path);
     }
     const { rows: kept } = await h.pool.query(
