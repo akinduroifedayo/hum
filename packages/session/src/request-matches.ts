@@ -254,6 +254,8 @@ export const similarRequestsCopy = {
   title: t("session.similarRequests.title"),
   request: t("session.similarRequests.request"),
   backToReport: t("session.similarRequests.backToReport"),
+  /** The phone back control's name for the form. */
+  report: t("session.similarRequests.report"),
   backToList: t("session.similarRequests.backToList"),
   loadingList: t("session.similarRequests.loadingList"),
   loadingRequest: t("session.similarRequests.loadingRequest"),

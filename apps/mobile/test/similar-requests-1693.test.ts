@@ -5,7 +5,7 @@ import * as session from "@hum/session";
 import { type SiteRequest, similarRequestsCopy as words } from "@hum/session";
 import type { SimilarAccess } from "../src/requests/SimilarRequests.tsx";
 import * as statesModel from "../src/shell/states-model.ts";
-import { noConnection } from "../src/sites/copy.ts";
+import { bar, noConnection } from "../src/sites/copy.ts";
 import type { Drawn } from "./render-bar.ts";
 import {
   fieldLabel,
@@ -171,9 +171,9 @@ for (const platform of ["ios", "android"] as const)
         scene.press(String(row?.props.label));
         const request = said(await drawn(scene));
         assert.ok(request.includes(full.description));
-        scene.press(words.backToList);
+        scene.press(bar.backTo(words.title));
         assert.ok(said(await drawn(scene)).includes(words.title));
-        scene.press(words.backToReport);
+        scene.press(bar.backTo(words.report));
         const back = await drawn(scene);
         assert.ok(!said(back).includes(words.title));
         assert.ok(said(back).includes(words.view));
@@ -196,7 +196,7 @@ for (const platform of ["ios", "android"] as const)
         const list = said(await drawn(scene));
         assert.ok(list.includes(words.none));
         assert.ok(!list.includes(match.description));
-        scene.press(words.backToReport);
+        scene.press(bar.backTo(words.report));
         const back = said(await drawn(scene));
         assert.ok(back.includes(DELIVERY));
         assert.ok(!back.includes(words.view));

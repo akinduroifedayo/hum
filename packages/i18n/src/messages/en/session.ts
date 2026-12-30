@@ -3962,6 +3962,7 @@ export const session = {
   "session.similarRequests.title": "Similar requests",
   "session.similarRequests.request": "Request",
   "session.similarRequests.backToReport": "Back to report",
+  "session.similarRequests.report": "Report",
   "session.similarRequests.backToList": "Back to similar requests",
   "session.similarRequests.loadingList": "Loading similar requests",
   "session.similarRequests.loadingRequest": "Loading request",

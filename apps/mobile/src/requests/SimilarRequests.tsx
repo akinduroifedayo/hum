@@ -185,15 +185,9 @@ function SimilarTask({
         style={[styles.fill, { backgroundColor: colors.canvas }]}
       >
         <ScreenBar
-          kind="screen"
+          kind="sheet"
           title={list ? words.title : words.request}
-          leading={
-            <TextButton
-              label={list ? words.backToReport : words.backToList}
-              tone="neutral"
-              onPress={leave}
-            />
-          }
+          back={{ label: list ? words.report : words.title, onPress: leave }}
         />
         <ScrollView
           key={list ? "list" : view.id}
