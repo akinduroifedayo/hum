@@ -23,6 +23,7 @@ import { createSimilarFixSummaries } from "../../src/similar-fixes-summary.ts";
 import {
   callHeaders,
   noonZone,
+  PASSWORD,
   type SyncHarness,
   services,
 } from "../sync-harness.ts";
@@ -56,6 +57,12 @@ const STAYED = [
   "fitter",
   "outsider",
 ] as const satisfies readonly Who[];
+
+const PERSON_ONLY = {
+  error: "person_only",
+  message: "A person always does this.",
+  reason: "A person always does this.",
+};
 
 const TITLE = "Replace the BR vat seal";
 const STOPPED = "It stopped the line twice last week.";
@@ -444,6 +451,42 @@ export async function seedBriefs(h: SyncHarness, provider: LoopbackProvider) {
   const approved = await asked();
   const { order, approval } = await asked();
 
+  // A contractor on that very work order, and an agent that acts for its approver.
+  const invited = new Answer(
+    await planner("POST", at("guests"), {
+      name: "BR Gil Rook",
+      email: "br.gil.rook@example.test",
+      ends_on: "2099-12-31",
+    }),
+    "a new guest",
+  );
+  const guest = invited.get("guest").get("id").text();
+  const joined = await api.people.useLink(
+    invited.get("link").get("token").text(),
+    PASSWORD,
+    "phone",
+    randomUUID(),
+  );
+  assert.ok(joined.ok);
+  await planner("PATCH", `/api/work-orders/${order}`, {
+    assignee_ids: [guest],
+  });
+  const { agent, key } = done(
+    await api.agents.add(h.admin, {
+      name: "BR Dye Helper",
+      acts_for_id: ids.manager,
+      company_role: null,
+      sites: [{ site_id: site, roles: ["Manager"] }],
+    }),
+  );
+  /** Each works on this Hum, and is refused by name on the restored one. */
+  const oldCredentials = [
+    [joined.token, "signed_out"],
+    [key.key, "key_refused"],
+  ] as const;
+  for (const [token] of oldCredentials)
+    await hum.as(token)("GET", `/api/work-orders/${order}`, undefined, 200);
+
   // AI is off until an Admin sets it up, and every fact is there without it.
   assert.deepEqual(await briefOf(manager, "POST", approval), OFF);
   assert.equal((await summaryOf(planner, "POST", order)).ai_on, false);
@@ -613,6 +656,87 @@ export async function seedBriefs(h: SyncHarness, provider: LoopbackProvider) {
       await calls.outsider("POST", summaryPath(order), undefined, 404);
     };
 
+    // The contractor and the agent as they are here: each with a credential
+    // that this Hum gave them, and the agent switched back on by an Admin.
+    const { link } = done(await people.issueLink(h.admin, guest));
+    const back = await people.useLink(
+      link.token,
+      password,
+      "phone",
+      randomUUID(),
+    );
+    assert.ok(back.ok);
+    const { agents } = restored.api;
+    const { key } = done(await agents.issueKey(h.admin, agent.id));
+    done(await agents.setReadOnly(h.admin, agent.id, { on: false }));
+    /** The approval, its answers and its work order to the last digit, and the size of the audit trail. */
+    const stored = async () => [
+      await audited(pool),
+      ...(
+        await pool.query<{ row: string }>(
+          `SELECT a::text AS row FROM work_order_approval a WHERE id = $1
+           UNION ALL SELECT d::text FROM work_order_approval_decision d WHERE approval_id = $1
+           UNION ALL SELECT w::text FROM work_order w WHERE id = $2`,
+          [approval, order],
+        )
+      ).rows,
+    ];
+    /**
+     * An old credential opens nothing. A live one opens the work order, and
+     * still neither reads the approval, has a brief written nor answers it.
+     */
+    const peopleOnly = async () => {
+      const before = await stored();
+      const asks = receiver.calls();
+      const { facts_version } =
+        parseApprovalItem(await manager("GET", approvalPaths.item(approval))) ??
+        assert.fail("no approval");
+      const closed = [
+        ["GET", approvalPaths.item(approval)],
+        ["GET", approvalPaths.pastWork(approval)],
+        ["GET", approvalPaths.brief(approval)],
+        ["POST", approvalPaths.brief(approval)],
+        [
+          "POST",
+          approvalPaths.decision(approval),
+          { facts_version, decision: "approved" },
+        ],
+        [
+          "POST",
+          approvalPaths.decision(approval),
+          { facts_version, decision: "rejected", reason: "BR Not now" },
+        ],
+      ] as const;
+      const open = ["GET", `/api/work-orders/${order}`] as const;
+      for (const [token, error] of oldCredentials)
+        for (const [method, path, body] of [open, ...closed]) {
+          const answer = new Answer(
+            await restored.as(token)(method, path, body, 401),
+            `${method} ${path}`,
+          );
+          assert.equal(answer.get("error").text(), error);
+        }
+      // The key has the approver's own role, so only being a key shuts it out.
+      await restored.as(key.key)("GET", at("ai-acceptance"), undefined, 200);
+      for (const [who, token, status, refusal] of [
+        ["guest", back.token, 404, { error: "not_found" }],
+        ["agent", key.key, 403, PERSON_ONLY],
+      ] as const) {
+        const call = restored.as(token);
+        const seen = new Answer(await call(...open), who);
+        assert.equal(seen.get("work_order").get("id").text(), order);
+        // The whole answer: no name, cost or fact comes with the refusal.
+        for (const [method, path, body] of closed)
+          assert.deepEqual(
+            await call(method, path, body, status),
+            refusal,
+            `${who}: ${method} ${path}`,
+          );
+      }
+      assert.equal(receiver.calls(), asks);
+      assert.deepEqual(await stored(), before);
+    };
+
     // Everything the screens open with, and every retry of it.
     const facts = async () => {
       for (const [call, written] of [
@@ -662,6 +786,8 @@ export async function seedBriefs(h: SyncHarness, provider: LoopbackProvider) {
         await briefOf(manager, method, approved.approval),
         NOTHING,
       );
+    // Its AI is on and nothing is written yet, so one brief let through would ask.
+    await peopleOnly();
     silent();
 
     // Asked for again: the same question, the same words and sources, a new time.
@@ -681,6 +807,8 @@ export async function seedBriefs(h: SyncHarness, provider: LoopbackProvider) {
     }
     assert.equal(await audited(pool), logged);
     await facts();
+    // Nor does a brief that is there to read reach them.
+    await peopleOnly();
 
     // They still decide it, once, and what was written stays without a new call.
     await decide(manager, approval);
