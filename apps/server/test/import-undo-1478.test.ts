@@ -1624,13 +1624,17 @@ describe("undoing an import (#1478)", () => {
   const waiting = async (sessions = 1) => {
     const until = Date.now() + 30_000;
     for (;;) {
-      const { rows } = await h.pool.query<{ state: string; query: string }>(
+      // A session that is still connecting has no wait event and no state.
+      const { rows } = await h.pool.query<{
+        state: string | null;
+        query: string;
+      }>(
         `SELECT coalesce(wait_event_type || ':' || wait_event, state) AS state,
            left(regexp_replace(query, '[[:space:]]+', ' ', 'g'), 160) AS query
          FROM pg_stat_activity
          WHERE datname = current_database() AND pid <> pg_backend_pid()`,
       );
-      const held = rows.filter(({ state }) => state.startsWith("Lock:"));
+      const held = rows.filter(({ state }) => state?.startsWith("Lock:"));
       if (held.length >= sessions) return;
       if (Date.now() > until)
         assert.fail(
