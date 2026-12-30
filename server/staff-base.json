@@ -1,0 +1,153 @@
+[
+ {
+  "state": "none",
+  "recorded": null,
+  "page": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 0
+ },
+ {
+  "state": "seal",
+  "recorded": {
+   "key": "e-9c49e7ce",
+   "text": "Seal leaking"
+  },
+  "page": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 510,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BUTTON:No parts used",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 80,
+    "busy": false,
+    "h": 510,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BUTTON:Completing…",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 276,
+    "busy": false,
+    "h": 510,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 645,
+    "busy": false,
+    "h": 510,
+    "top": 1147,
+    "co": 228,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   }
+  ]
+ },
+ {
+  "state": "cleared",
+  "recorded": null,
+  "page": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 2,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 510,
+    "top": 899,
+    "co": 162,
+    "scroll": 0,
+    "focus": "DIV:Choose…",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 60,
+    "busy": false,
+    "h": 510,
+    "top": 899,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BUTTON:Completing…",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 124,
+    "busy": false,
+    "h": 510,
+    "top": 899,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 359,
+    "busy": false,
+    "h": 510,
+    "top": 1111,
+    "co": 228,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   }
+  ]
+ },
+ {
+  "state": "end-back-in-progress",
+  "recorded": null,
+  "page": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 2
+ }
+]

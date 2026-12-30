@@ -1,0 +1,418 @@
+[
+ {
+  "state": "none",
+  "recorded": null,
+  "page": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "api": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "match": true,
+  "reloads": 0
+ },
+ {
+  "state": "seal",
+  "recorded": {
+   "key": "e-edce493d",
+   "text": "Seal leaking"
+  },
+  "page": [
+   "WO-0005",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0005",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 1,
+    "busy": false,
+    "h": 321,
+    "top": 392,
+    "co": 1255,
+    "scroll": 0,
+    "focus": "DIV:Seal leaking",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 85,
+    "busy": false,
+    "h": 321,
+    "top": 392,
+    "co": 1255,
+    "scroll": 0,
+    "focus": "BODY:D02TodayTodayYour accountYour ",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 94,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "BUTTON:Seal leaking",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 141,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "BUTTON:Save for later",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 207,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "H2:Close out",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 264,
+    "busy": true,
+    "h": 182,
+    "top": 247,
+    "co": 971,
+    "scroll": 145,
+    "focus": "H2:Close out",
+    "codes": ""
+   },
+   {
+    "t": 299,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "H2:Close out",
+    "codes": "WO-0005,WO-0006"
+   }
+  ]
+ },
+ {
+  "state": "changed",
+  "recorded": {
+   "key": "broken",
+   "text": "Worn or broken part"
+  },
+  "page": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "api": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "DIV:Worn or broken part",
+    "codes": "WO-0005,WO-0006"
+   },
+   {
+    "t": 177,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "BUTTON:Save for later",
+    "codes": "WO-0005,WO-0006"
+   },
+   {
+    "t": 206,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "BODY:D02TodayTodayYour accountYour ",
+    "codes": "WO-0005,WO-0006"
+   },
+   {
+    "t": 270,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "H2:Close out",
+    "codes": "WO-0005,WO-0006"
+   },
+   {
+    "t": 327,
+    "busy": true,
+    "h": 182,
+    "top": 247,
+    "co": 971,
+    "scroll": 145,
+    "focus": "H2:Close out",
+    "codes": ""
+   },
+   {
+    "t": 380,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "H2:Close out",
+    "codes": "WO-0006,WO-0005"
+   }
+  ]
+ },
+ {
+  "state": "other",
+  "recorded": {
+   "key": "other",
+   "text": "Seal leaking"
+  },
+  "page": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "api": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "INPUT:Problem in your own words",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 63,
+    "busy": false,
+    "h": 321,
+    "top": 66,
+    "co": 929,
+    "scroll": 326,
+    "focus": "INPUT:Problem in your own words",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 127,
+    "busy": false,
+    "h": 321,
+    "top": 107,
+    "co": 970,
+    "scroll": 285,
+    "focus": "BUTTON:Save for later",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 172,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "H2:Close out",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 209,
+    "busy": true,
+    "h": 182,
+    "top": 247,
+    "co": 971,
+    "scroll": 145,
+    "focus": "H2:Close out",
+    "codes": ""
+   },
+   {
+    "t": 231,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "H2:Close out",
+    "codes": "WO-0006,WO-0005"
+   }
+  ]
+ },
+ {
+  "state": "seal-again",
+  "recorded": {
+   "key": "e-edce493d",
+   "text": "Seal leaking"
+  },
+  "page": [
+   "WO-0005",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0005",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "DIV:Seal leaking",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 140,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "BUTTON:Save for later",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 155,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "BODY:D02TodayTodayYour accountYour ",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 214,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "H2:Close out",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 264,
+    "busy": true,
+    "h": 182,
+    "top": 205,
+    "co": 929,
+    "scroll": 187,
+    "focus": "H2:Close out",
+    "codes": ""
+   },
+   {
+    "t": 294,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "H2:Close out",
+    "codes": "WO-0005,WO-0006"
+   }
+  ]
+ },
+ {
+  "state": "cleared",
+  "recorded": null,
+  "page": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "api": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "DIV:Choose…",
+    "codes": "WO-0005,WO-0006"
+   },
+   {
+    "t": 124,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "BUTTON:Save for later",
+    "codes": "WO-0005,WO-0006"
+   },
+   {
+    "t": 137,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "BODY:D02TodayTodayYour accountYour ",
+    "codes": "WO-0005,WO-0006"
+   },
+   {
+    "t": 183,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "H2:Close out",
+    "codes": "WO-0005,WO-0006"
+   },
+   {
+    "t": 222,
+    "busy": true,
+    "h": 182,
+    "top": 247,
+    "co": 971,
+    "scroll": 145,
+    "focus": "H2:Close out",
+    "codes": ""
+   },
+   {
+    "t": 245,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "H2:Close out",
+    "codes": "WO-0006,WO-0005"
+   }
+  ]
+ }
+]

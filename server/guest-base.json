@@ -1,0 +1,131 @@
+[
+ {
+  "state": "none",
+  "recorded": null,
+  "page": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "api": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "match": true,
+  "reloads": 0
+ },
+ {
+  "state": "seal",
+  "recorded": {
+   "key": "e-9c49e7ce",
+   "text": "Seal leaking"
+  },
+  "page": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "api": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 321,
+    "top": 392,
+    "co": 1255,
+    "scroll": 0,
+    "focus": "DIV:Seal leaking",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 145,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "BUTTON:Save for later",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 161,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "BODY:D02TodayTodayYour accountYour ",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 311,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "H2:Close out",
+    "codes": "WO-0006,WO-0005"
+   }
+  ]
+ },
+ {
+  "state": "cleared",
+  "recorded": null,
+  "page": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "api": [
+   "WO-0006",
+   "WO-0005"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 321,
+    "top": 108,
+    "co": 971,
+    "scroll": 284,
+    "focus": "DIV:Choose…",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 118,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "BUTTON:Save for later",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 132,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "BODY:D02TodayTodayYour accountYour ",
+    "codes": "WO-0006,WO-0005"
+   },
+   {
+    "t": 178,
+    "busy": false,
+    "h": 321,
+    "top": 149,
+    "co": 1012,
+    "scroll": 243,
+    "focus": "H2:Close out",
+    "codes": "WO-0006,WO-0005"
+   }
+  ]
+ }
+]

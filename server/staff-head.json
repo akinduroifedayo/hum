@@ -1,0 +1,453 @@
+[
+ {
+  "state": "none",
+  "recorded": null,
+  "page": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 0
+ },
+ {
+  "state": "seal",
+  "recorded": {
+   "key": "e-edce493d",
+   "text": "Seal leaking"
+  },
+  "page": [
+   "WO-0005",
+   "WO-0008",
+   "WO-0007"
+  ],
+  "api": [
+   "WO-0005",
+   "WO-0008",
+   "WO-0007"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 510,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "DIV:Seal leaking",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 86,
+    "busy": false,
+    "h": 510,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BUTTON:Completing…",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 325,
+    "busy": true,
+    "h": 182,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": ""
+   },
+   {
+    "t": 477,
+    "busy": false,
+    "h": 532,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0005,WO-0008,WO-0007"
+   },
+   {
+    "t": 657,
+    "busy": false,
+    "h": 532,
+    "top": 1147,
+    "co": 228,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0005,WO-0008,WO-0007"
+   }
+  ]
+ },
+ {
+  "state": "back-in-progress-before-changed",
+  "recorded": {
+   "key": "e-edce493d",
+   "text": "Seal leaking"
+  },
+  "page": [
+   "WO-0005",
+   "WO-0008",
+   "WO-0007"
+  ],
+  "api": [
+   "WO-0005",
+   "WO-0008",
+   "WO-0007"
+  ],
+  "match": true,
+  "reloads": 0
+ },
+ {
+  "state": "changed",
+  "recorded": {
+   "key": "broken",
+   "text": "Worn or broken part"
+  },
+  "page": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 532,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "DIV:Worn or broken part",
+    "codes": "WO-0005,WO-0008,WO-0007"
+   },
+   {
+    "t": 63,
+    "busy": false,
+    "h": 532,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BUTTON:Completing…",
+    "codes": "WO-0005,WO-0008,WO-0007"
+   },
+   {
+    "t": 143,
+    "busy": false,
+    "h": 532,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0005,WO-0008,WO-0007"
+   },
+   {
+    "t": 192,
+    "busy": true,
+    "h": 182,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": ""
+   },
+   {
+    "t": 485,
+    "busy": false,
+    "h": 510,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 647,
+    "busy": false,
+    "h": 510,
+    "top": 1147,
+    "co": 228,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   }
+  ]
+ },
+ {
+  "state": "back-in-progress-before-other",
+  "recorded": {
+   "key": "broken",
+   "text": "Worn or broken part"
+  },
+  "page": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 0
+ },
+ {
+  "state": "other",
+  "recorded": {
+   "key": "other",
+   "text": "Seal leaking"
+  },
+  "page": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 510,
+    "top": 965,
+    "co": 162,
+    "scroll": 0,
+    "focus": "INPUT:Problem in your own words",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 66,
+    "busy": false,
+    "h": 510,
+    "top": 965,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BUTTON:Completing…",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 139,
+    "busy": false,
+    "h": 510,
+    "top": 965,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 178,
+    "busy": true,
+    "h": 182,
+    "top": 965,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": ""
+   },
+   {
+    "t": 323,
+    "busy": false,
+    "h": 510,
+    "top": 965,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 539,
+    "busy": false,
+    "h": 510,
+    "top": 1147,
+    "co": 228,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   }
+  ]
+ },
+ {
+  "state": "back-in-progress-before-seal-again",
+  "recorded": {
+   "key": "other",
+   "text": "Seal leaking"
+  },
+  "page": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 0
+ },
+ {
+  "state": "seal-again",
+  "recorded": {
+   "key": "e-edce493d",
+   "text": "Seal leaking"
+  },
+  "page": [
+   "WO-0005",
+   "WO-0008",
+   "WO-0007"
+  ],
+  "api": [
+   "WO-0005",
+   "WO-0008",
+   "WO-0007"
+  ],
+  "match": true,
+  "reloads": 0,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 510,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "DIV:Seal leaking",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 63,
+    "busy": false,
+    "h": 510,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BUTTON:Completing…",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   },
+   {
+    "t": 180,
+    "busy": true,
+    "h": 182,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": ""
+   },
+   {
+    "t": 294,
+    "busy": false,
+    "h": 532,
+    "top": 923,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0005,WO-0008,WO-0007"
+   },
+   {
+    "t": 405,
+    "busy": false,
+    "h": 532,
+    "top": 1147,
+    "co": 228,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0005,WO-0008,WO-0007"
+   }
+  ]
+ },
+ {
+  "state": "cleared",
+  "recorded": null,
+  "page": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 2,
+  "watch": [
+   {
+    "t": 0,
+    "busy": false,
+    "h": 532,
+    "top": 899,
+    "co": 162,
+    "scroll": 0,
+    "focus": "DIV:Choose…",
+    "codes": "WO-0005,WO-0008,WO-0007"
+   },
+   {
+    "t": 65,
+    "busy": false,
+    "h": 532,
+    "top": 899,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BUTTON:Completing…",
+    "codes": "WO-0005,WO-0008,WO-0007"
+   },
+   {
+    "t": 184,
+    "busy": true,
+    "h": 182,
+    "top": 899,
+    "co": 162,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": ""
+   },
+   {
+    "t": 333,
+    "busy": false,
+    "h": 510,
+    "top": 1111,
+    "co": 228,
+    "scroll": 0,
+    "focus": "BODY:D02Dallas Plant 02Dallas Plant",
+    "codes": "WO-0008,WO-0007,WO-0006"
+   }
+  ]
+ },
+ {
+  "state": "end-back-in-progress",
+  "recorded": null,
+  "page": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "api": [
+   "WO-0008",
+   "WO-0007",
+   "WO-0006"
+  ],
+  "match": true,
+  "reloads": 2
+ }
+]
