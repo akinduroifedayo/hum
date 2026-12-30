@@ -1,4 +1,10 @@
-import { readsAsSafety } from "@hum/session";
+import {
+  readsAsSafety,
+  roleName,
+  ruleRecipientRoles,
+  workTypeLabels,
+  workTypes,
+} from "@hum/session";
 import { type AiConfig, parseAiConfig } from "../src/ai.ts";
 
 /**
@@ -20,6 +26,11 @@ import { type AiConfig, parseAiConfig } from "../src/ai.ts";
  * An interval look (#526) proposes a third shorter when a check failed or a
  * reading fell outside its limits on 2 or more cycles, half again longer
  * when nothing went wrong, and nothing otherwise.
+ * A rule draft (#1505) reads one sentence of the form "When a breakdown is
+ * created on Line 3, tell Crew B and every Planner.", with "call …" or "raise
+ * …" after the people. A place or crew this site doesn't have, or words the
+ * form doesn't cover, are left for Hum to report. "cerrar" declines the way a
+ * provider does in another language, and "no answer" fails.
  * `HUM_DEV_FAKE_AI_DELAY_MS`
  * (default 1500) holds each answer so the reading and drafting states show.
  */
@@ -55,6 +66,12 @@ export function createDevNameplateAi(env = process.env): {
     if (feature === "pm_drafts") return Response.json(pmDraftFor(data));
     if (feature === "pm_interval_proposals")
       return Response.json(intervalProposalFor(data));
+    if (feature === "rule_drafts") {
+      const answer = ruleDraftFor(String(data.request));
+      return answer
+        ? Response.json(answer)
+        : Response.json({ error: "down" }, { status: 503 });
+    }
     return Response.json(
       answerFor(String(data.photo), data.asset_types as string[]),
     );
@@ -332,4 +349,125 @@ function intervalProposalFor(data: Record<string, unknown>): unknown {
       work_orders: [],
     },
   };
+}
+
+const EVENT_NOUNS = {
+  asset: "asset",
+  location: "location",
+  pm: "pm",
+} as const;
+
+/** Moves and decisions with an event of their own, before any move of the status. */
+const OWN_EVENTS = [
+  ["work_on_hold", /\b(?:is|are) put on hold\b/i],
+  ["work_cancelled", /\b(?:is|are) cancelled\b/i],
+  ["work_reopened", /\b(?:is|are) reopened\b/i],
+  ["approval_approved", /\b(?:is|are) approved\b/i],
+  ["approval_rejected", /\b(?:is|are) rejected\b/i],
+  ["meter_reading_confirmed", /\breadings? (?:is|are) confirmed\b/i],
+  ["work_assigned", /\bassigned to someone or to a crew\b/i],
+  ["work_rescheduled", /\bday or shift changes\b/i],
+  ["work_due", /\bdue today or overdue\b/i],
+  ["work_parts_moved", /\breserved parts are moved to another\b/i],
+  ["work_parts_short", /\bnot enough parts for\b/i],
+  ["work_parts_issued", /\bparts are issued to\b/i],
+  ["work_parts_returned", /\breturned to stock\b/i],
+  ["work_parts_picked", /\b(?:is|are) picked\b/i],
+  ["work_parts_kit_ready", /\bready to collect\b/i],
+] as const;
+
+/** A rule draft quoting the words it was sent, in the contract README documents; null when "down". */
+export function ruleDraftFor(request: string): unknown {
+  if (/\bno answer\b/i.test(request)) return null;
+  if (/\bcerrar\b/i.test(request))
+    return { outcome: "declined", reason: "status" };
+  // The first ask ends the part about what happens.
+  const asks = [
+    ...request.matchAll(/\b(tell|notify|call|raise|fill in)\b/gi),
+  ].filter(
+    ({ index }) =>
+      /[,.;]\s*(?:and |then )*$/i.test(request.slice(0, index)) || index === 0,
+  );
+  const start = asks[0]?.index ?? request.length;
+  const when = request.slice(0, start);
+
+  const verb =
+    /\b(?:is|are|gets?) (created|raised|added|changed|edited)\b/i.exec(when);
+  const moved = /\b(?:is|are) (?:put|set|moved) (?:on|to|in) [\w ]+/i.exec(
+    when,
+  );
+  const [, noun = "work order"] =
+    /\b(asset|location|pm)s?\b/i.exec(when.slice(0, verb?.index ?? 0)) ?? [];
+  const about =
+    EVENT_NOUNS[noun.toLowerCase() as keyof typeof EVENT_NOUNS] ?? "work_order";
+  const [own] = OWN_EVENTS.flatMap(([value, words]) => {
+    const said = words.exec(when)?.[0];
+    return said ? [{ value, said }] : [];
+  });
+  const event = own
+    ? own
+    : verb
+      ? {
+          value: `${about}_${/^(?:changed|edited)$/i.test(verb[1] ?? "") ? "changed" : "created"}`,
+          said: verb[0],
+        }
+      : moved
+        ? { value: "work_order_status_moved", said: moved[0].trim() }
+        : null;
+
+  const conditions: Record<string, unknown>[] = [];
+  let kind = "";
+  for (const type of workTypes) {
+    const label = workTypeLabels[type];
+    const said = new RegExp(`\\b${label}s?\\b`, "i").exec(when)?.[0];
+    if (!said) continue;
+    kind = said;
+    conditions.push({ kind: "work_type", value: type, said });
+  }
+  const place = /\b(?:on|in|at) ([A-Z][\w-]*(?: [A-Z0-9][\w-]*)*)/.exec(
+    when,
+  )?.[1];
+  if (place) conditions.push({ kind: "location", said: place });
+
+  const actions = asks.map((ask, at) => {
+    const end = asks[at + 1]?.index ?? request.length;
+    const said = request
+      .slice(ask.index, end)
+      .replace(/[\s,.;]*(?:\band|\bthen)?[\s,.;]*$/i, "");
+    switch (ask[0].toLowerCase()) {
+      case "call":
+        return { kind: "call_webhook", said };
+      case "raise":
+        return { kind: "raise_work_order", said };
+      case "fill in":
+        return { kind: "fill_blanks", said };
+    }
+    const recipients = said
+      .slice(ask[0].length)
+      .split(/,|\band\b/)
+      .map((who) => who.trim())
+      .filter((who) => /^(?:every |the )?[A-Z]/.test(who))
+      .map((who) => {
+        const role = ruleRecipientRoles.find((r) =>
+          new RegExp(`\\b${roleName(r)}s?$`, "i").test(who),
+        );
+        const name = /^crew\b/i.test(who)
+          ? /^crew(?: [\w-]+)?/i.exec(who)
+          : null;
+        return role
+          ? { kind: "role", value: role, said: who }
+          : name
+            ? { kind: "crew", said: name[0] }
+            : {
+                kind: "person",
+                said:
+                  /^[\p{Lu}][\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*)*/u.exec(
+                    who,
+                  )?.[0] ?? who,
+              };
+      });
+    return { kind: "notify", said: ask[0], recipients };
+  });
+  const name = [place, kind.toLowerCase()].filter(Boolean).join(" ");
+  return { outcome: "draft", name: name || null, event, conditions, actions };
 }

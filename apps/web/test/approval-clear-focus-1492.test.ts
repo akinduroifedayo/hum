@@ -33,8 +33,15 @@ function sheet() {
       this.scrolls.push(how);
     },
   };
-  const head = { offsetHeight: 60 };
-  const foot = { offsetHeight: 57 };
+  const part = (offsetHeight: number) => ({
+    offsetHeight,
+    position: "sticky",
+    contains: (at: unknown) => at === held,
+  });
+  /** What of the head or the foot has the focus, when it isn't in the item. */
+  let held: unknown = null;
+  const head = part(60);
+  const foot = part(57);
   const work = { offsetHeight: 1000 };
   const page: { focused: typeof link | null } = { focused: null };
   const main = Object.assign(new EventTarget(), {
@@ -47,10 +54,13 @@ function sheet() {
         ".inbox-pushed-head": head,
         ".apv-foot": foot,
         ".inbox-work": work,
-        ".apv-item :focus-visible": page.focused,
+        ":focus-visible": page.focused,
       })[name] ?? null,
   });
-  return { main, vars, link, head, foot, work, page };
+  const hold = () => {
+    held = link;
+  };
+  return { main, vars, link, head, foot, work, page, hold };
 }
 const open = (main: EventTarget) =>
   mount(() => {
@@ -59,12 +69,16 @@ const open = (main: EventTarget) =>
   }, {}).tree();
 
 beforeEach(() => {
-  Object.assign(globalThis, { ResizeObserver: Watch });
+  Object.assign(globalThis, {
+    ResizeObserver: Watch,
+    getComputedStyle: (node: unknown) => node,
+  });
 });
 afterEach(() => {
   mock.restoreAll();
   unmountAll();
   Reflect.deleteProperty(globalThis, "ResizeObserver");
+  Reflect.deleteProperty(globalThis, "getComputedStyle");
 });
 
 describe("keyboard focus on an approval", () => {
@@ -94,6 +108,62 @@ describe("keyboard focus on an approval", () => {
     link.top = 850;
     resized();
     assert.deepEqual(link.scrolls, [{ block: "nearest" }]);
+  });
+
+  // A short window lets the head, the foot and Ask Hum's row scroll away.
+  it("comes back on a button of the foot that a smaller window let scroll", () => {
+    const { main, link, page, foot, hold } = sheet();
+    open(main);
+    hold();
+    page.focused = link;
+    link.top = 860;
+    main.dispatchEvent(new Event("focusin"));
+    foot.position = "static";
+    link.top = 1500;
+    resized();
+    assert.deepEqual(link.scrolls, [{ block: "nearest" }]);
+    link.top = 860;
+    main.dispatchEvent(new Event("scroll"));
+    link.top = 1500;
+    main.dispatchEvent(new Event("scroll"));
+    resized();
+    assert.equal(link.scrolls.length, 1, "not once the person scrolled away");
+  });
+
+  // Zoomed, the browser can bring it back to a fraction of a pixel past the edge.
+  it("comes back at every step of a zoom", () => {
+    for (const edge of [868.06, 109.94]) {
+      const { main, link, page, foot } = sheet();
+      foot.position = "static";
+      open(main);
+      page.focused = link;
+      main.dispatchEvent(new Event("focusin"));
+      for (const step of [1, 2, 3]) {
+        link.top = 1500;
+        resized();
+        assert.equal(link.scrolls.length, step);
+        link.top = edge;
+        main.dispatchEvent(new Event("scroll"));
+      }
+      // Two pixels is the person's own scrolling.
+      link.top = 870;
+      main.dispatchEvent(new Event("scroll"));
+      resized();
+      assert.equal(link.scrolls.length, 3);
+      unmountAll();
+    }
+  });
+
+  it("counts as in view beside a foot that scrolls with the page", () => {
+    const { main, link, page, foot } = sheet();
+    foot.position = "static";
+    open(main);
+    page.focused = link;
+    link.top = 860;
+    main.dispatchEvent(new Event("focusin"));
+    link.top = 950;
+    resized();
+    assert.equal(link.scrolls.length, 1);
   });
 
   it("stays where it is once the person scrolled away, or used a pointer", () => {

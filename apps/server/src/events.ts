@@ -53,6 +53,8 @@ export interface ChangedRecord {
   replaces?: string;
   /** Fields no reader gets: Hum's own copies of values, or what would name a request's sender. */
   omit?: readonly string[];
+  /** Told as if made now, with everything it holds: it was kept back when it was written. */
+  whole?: true;
 }
 
 /**
@@ -112,12 +114,13 @@ const CHANGES = `
         AND NOT coalesce(r.omit ? k, false)
         AND coalesce(was.value -> k, 'null') <> latest.after_value -> k) AS fields
     FROM (SELECT at, e ->> 'table' AS tbl, (e ->> 'id')::uuid AS id,
-                 (e ->> 'replaces')::uuid AS replaces, e -> 'omit' AS omit
+                 (e ->> 'replaces')::uuid AS replaces, e -> 'omit' AS omit,
+                 coalesce((e ->> 'whole')::boolean, false) AS whole
           FROM jsonb_array_elements($8::jsonb) WITH ORDINALITY AS x(e, at)) r
     CROSS JOIN LATERAL (
       SELECT coalesce(max(id), 0) AS id FROM (
         SELECT a.id FROM audit_entry a
-        WHERE a.table_name = r.tbl AND a.record_id = r.id
+        WHERE a.table_name = r.tbl AND a.record_id = r.id AND NOT r.whole
           AND (a.sync_txid <> pg_current_xact_id()
                OR a.sync_seq <= (SELECT base_seq FROM sync_epoch))
         ORDER BY a.id DESC LIMIT 1) other) others
@@ -263,12 +266,14 @@ export async function crewMembers(
   db: Db,
   siteId: string,
   crewIds: readonly string[],
+  { archived = true }: { archived?: boolean } = {},
 ): Promise<string[]> {
   if (crewIds.length === 0) return [];
   const res = await db.query<{ member: string }>(
     `SELECT DISTINCT jsonb_array_elements_text(member_ids) AS member
-     FROM site_crew WHERE site_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL`,
-    [siteId, crewIds],
+     FROM site_crew WHERE site_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
+       AND ($3 OR archived_at IS NULL)`,
+    [siteId, crewIds, archived],
   );
   return res.rows.map((r) => r.member);
 }

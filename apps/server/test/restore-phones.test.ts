@@ -35,8 +35,10 @@ import { grantAccess, restoreDatabase, restoreUtility } from "./restore-db.ts";
 import {
   before0181,
   before0182,
+  before0189,
   before0200,
   before0217,
+  before0221,
   before0226,
   beforeWebhooks,
   editArchive,
@@ -387,7 +389,9 @@ before(async () => {
       omitEmpty(m, files, "restore_off");
       before0181(m, files);
       before0182(m, files);
+      before0189(m, files);
       before0217(m, files);
+      before0221(m, files);
       before0226(m, files);
       beforeWebhooks(m, files);
       m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
@@ -398,8 +402,10 @@ before(async () => {
   earlier = await editArchive(archive, dir, (m, files) => {
     m.hum.migrations = m.hum.migrations.filter((n) => existsSync(join(old, n)));
     delete m.left_out.restore_completion;
-    beforeWebhooks(m, files);
     before0181(m, files);
+    beforeWebhooks(m, files);
+    before0189(m, files);
+    before0221(m, files);
     for (const table of [
       "import_batch",
       "import_matches",

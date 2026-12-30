@@ -584,6 +584,17 @@ export function createWebhooksDesk({
     if (!answer.ok) await load();
   }
 
+  /** A rule may have been given this webhook since the list was read, so the question asks again. */
+  async function nameCallers(webhook: SiteWebhook) {
+    const answer = await heard(api.detail(webhook.id));
+    const { ask } = state;
+    // Too late once it is closed, or being removed: the row must not come back.
+    if (!answer?.ok || ask?.kind !== "remove") return;
+    if (ask.webhook !== webhook || ask.busy) return;
+    put(answer.value);
+    set({ ask: { ...ask, webhook: answer.value } });
+  }
+
   const mayBeDoneText = ({ error }: WebhookFailure) =>
     error === "intent_conflict" ? t("web.webhooks.failure.mayBeDone") : null;
 
@@ -706,7 +717,9 @@ export function createWebhooksDesk({
     },
     askTo(kind, id) {
       const webhook = find(id);
-      if (webhook) set({ ask: { kind, webhook, note: null, busy: false } });
+      if (!webhook) return;
+      set({ ask: { kind, webhook, note: null, busy: false } });
+      if (kind === "remove") void nameCallers(webhook);
     },
     async confirm() {
       const { ask } = state;

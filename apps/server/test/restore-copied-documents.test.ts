@@ -428,7 +428,7 @@ test("restore work order instructions and approved procedures from their origina
   const clean = async () => {
     const pool = target.pool;
     const tables = await pool.query<{ tablename: string }>(
-      "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('schema_migration','sync_epoch')",
+      "SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('schema_migration','sync_epoch','hum_event_reader')",
     );
     for (const { tablename } of tables.rows)
       assert.match(tablename, /^[a-z][a-z0-9_]*$/);

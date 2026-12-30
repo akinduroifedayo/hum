@@ -12,6 +12,7 @@ import {
   findAnchor,
   findMark,
   focusMark,
+  hasAnchor,
   leaveStep,
   linksTo,
   movedOn,
@@ -26,6 +27,7 @@ import {
   screenStamp,
   scrollFor,
   sourceCrumb,
+  sourceStamp,
   stampState,
 } from "../src/activity-return.ts";
 import { createTraversal } from "../src/activity-traversal.ts";
@@ -63,12 +65,16 @@ const plainEntry = (id: string): AnchorLine => ({
 });
 const comment: AnchorLine = { kind: "comment" };
 
-const PLACE: ActivityPlace = {
+const PLACE = {
   kind: "Comments",
-  anchor: { kind: "carried", requestId: "r2", commentIds: ["c3", "c4"] },
+  anchor: {
+    kind: "carried" as const,
+    requestId: "r2",
+    commentIds: ["c3", "c4"],
+  },
   offset: 417,
   scrollTop: 2584,
-};
+} satisfies ActivityPlace;
 
 describe("history entries (one request entry per open)", () => {
   it("an open stamps the source in place, by id, then adds one request entry after it", () => {
@@ -1226,7 +1232,7 @@ describe("Forward after the reader moves on", () => {
     const named = shell.slice(shell.indexOf("    shows: requestView"));
     assert.match(
       named.slice(0, named.indexOf("  });")),
-      /shows: requestView\s+\? `request:\$\{[^`]+\}`\s+: page === "work-orders"\s+\? `work_order:\$\{orderShown \?\? ""\}`\s+: page === "assets"\s+\? assets\.activeAsset\s+\? `asset:\$\{assets\.activeAsset\.id\}`\s+: `location:\$\{locations\.state\.selected \?\? ""\}`\s+: page === "parts" && activePartActivitySource\s+\? "part-activity"\s+: page,\s+settling:\s+workOrderOpening !== null \|\| pendingAsset !== null \|\| assets\.rechecking,/,
+      /shows: requestView\s+\? `request:\$\{[^`]+\}`\s+: page === "work-orders"\s+\? `work_order:\$\{orderShown \?\? ""\}`\s+: page === "assets"\s+\? assets\.activeAsset\s+\? `asset:\$\{assets\.activeAsset\.id\}`\s+: `location:\$\{locations\.state\.selected \?\? ""\}`\s+: page === "parts" && activePartActivitySource\s+\? "part-activity"\s+: page === "automation-rules" && ruleOpening\.rule\s+\? `automation_rule:\$\{ruleOpening\.rule\}`\s+: page,\s+settling:\s+workOrderOpening !== null \|\| pendingAsset !== null \|\| assets\.rechecking,/,
     );
     assert.match(shell, /onSelected=\{setOrderShown\}/);
     assert.match(
@@ -1428,6 +1434,96 @@ describe("the crumb on a request Back or Forward reopens", () => {
       /\{\.\.\.\(requestView\.label \? \{ source: requestView\.label \} : \{\}\)\}/,
     );
     assert.match(view, /if \(refused\)\s+return <RequestRefused onBack/);
+  });
+});
+
+describe("an automation rule, opened from its name in Activity (#1501)", () => {
+  const NAMED = {
+    kind: null,
+    anchor: { kind: "rule", entryId: "e7" },
+    offset: 120,
+    scrollTop: 640,
+  } as const satisfies ActivityPlace;
+
+  it("reads back a work order, an asset or a place, by the entry the name sat in", () => {
+    for (const table of ["work_order", "asset", "location"] as const) {
+      const stamp = sourceStamp(
+        2,
+        "tok",
+        "site-a",
+        { table, recordId: "r-1" },
+        NAMED,
+      );
+      assert.deepEqual(
+        readStamp(structuredClone(stampState(stamp)), "tok", "site-a"),
+        stamp,
+      );
+      assert.equal(entryShows(stamp), `${table}:r-1`);
+    }
+    const stamp = sourceStamp(0, "tok", "site-a", ORDER, {
+      ...NAMED,
+      anchor: { kind: "rule" } as never,
+    });
+    assert.equal(readStamp(stampState(stamp), "tok", "site-a"), null);
+  });
+
+  it("finds the entry again among newer ones, and not once it is gone", () => {
+    const lines = [comment, plainEntry("e9"), plainEntry("e7")];
+    assert.equal(hasAnchor(lines, NAMED.anchor), true);
+    assert.equal(hasAnchor(lines.slice(0, 2), NAMED.anchor), false);
+    assert.equal(hasAnchor([decision("d1", "r2")], PLACE.anchor), false);
+    assert.equal(hasAnchor([carriedRun("r2", "c4")], PLACE.anchor), true);
+  });
+
+  it("Back shows the record, and Forward the rules, one entry apart", () => {
+    const shown: string[] = [];
+    const nav = createTraversal({
+      traverse: () => {},
+      guarded: () => false,
+      ask: () => () => {},
+      show: (to) => shown.push(entryShows(to)),
+    });
+    const source = sourceStamp(0, "tok", "site-a", ORDER, NAMED);
+    const rules = screenStamp(1, "tok", "site-a", "automation_rule:rule-1");
+    nav.moved(rules);
+    nav.popped(source);
+    nav.popped(rules);
+    assert.deepEqual(shown, ["work_order:wo-1", "automation_rule:rule-1"]);
+    assert.deepEqual(screenOf("automation_rule:rule-1"), {
+      kind: "automation_rule",
+      id: "rule-1",
+    });
+  });
+
+  it("the shell stamps the open, and focuses the rule's heading then and on Forward", () => {
+    const open = shell.slice(shell.indexOf("onOpenRule: automation.builds"));
+    assert.match(
+      open.slice(0, open.indexOf(": undefined,")),
+      /openedScreens\([\s\S]+`automation_rule:\$\{rule\}`,\s+undefined,\s+from,\s+\);\s+openAutomationRules\(rule\);\s+setLanding\(document\.body\);/,
+    );
+    assert.match(
+      shell,
+      /screen\?\.kind === "automation_rule"\) \{\s+openAutomationRules\(screen\.id\);\s+setLanding\(document\.body\);/,
+    );
+  });
+
+  it("a return past the short list keeps the whole list open, so focus stays", () => {
+    assert.match(
+      activity,
+      /focusedEntry\(head\) >= limit\) onUnfold\?\.\(\);\s+activity\.onReturned\(target\.id\);/,
+    );
+    assert.match(
+      read("work-orders/RecordPanels.tsx"),
+      /limit=\{all \? undefined : LATEST\}\s+onUnfold=\{\(\) => setAll\(true\)\}/,
+    );
+  });
+
+  it("the name is not one of the links to requests, which Back counts", () => {
+    const entry = read("audit/AuditEntry.tsx");
+    const link = entry.slice(entry.indexOf("export function RuleLink"));
+    const tag = link.slice(0, link.indexOf("</button>"));
+    assert.match(tag, /className="rule-way-in"\s+data-entry=\{entryId\}/);
+    assert.doesNotMatch(tag, /request-way-in/);
   });
 });
 

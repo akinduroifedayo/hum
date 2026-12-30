@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/web";
 import {
+  AUTOMATION_ACTOR,
   addDays,
   buildPlannerWeek,
   capacityRatioText,
@@ -371,7 +372,10 @@ export function scheduleChangesOf(
       title: order?.title ?? entry?.title ?? "",
       ...(title_by && { title_by }),
       move: `${from} → ${to}`,
-      by: words.byAt(c.actor_name, siteMoment(shownAt(c), timeZone)),
+      by: (c.created_by === AUTOMATION_ACTOR ? words.byRule : words.byAt)(
+        c.actor_name,
+        siteMoment(shownAt(c), timeZone),
+      ),
       reason: c.reason,
       breakIn:
         added ||

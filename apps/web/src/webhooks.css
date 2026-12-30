@@ -188,6 +188,13 @@
 .webhook-events[aria-invalid] > .webhook-events-list {
   border-color: var(--signal-redline-text);
 }
+.webhook-callers {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .webhook-events-none {
   margin: 0;
   padding: var(--space-md);

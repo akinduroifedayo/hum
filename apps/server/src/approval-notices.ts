@@ -5,6 +5,7 @@ import {
   can,
   type NotificationKind,
   type NotificationWhatParams,
+  ruleEventConditions,
   UPGRADE_PAGE_SIZE,
   type UpgradeOrdersPage,
 } from "@hum/session";
@@ -180,6 +181,39 @@ export const APPROVAL_KINDS: readonly string[] = [
 
 export const isApprovalKind = (kind: string): boolean =>
   APPROVAL_KINDS.includes(kind);
+
+/**
+ * The events whose automation rule runs, and entries about a rule in the audit
+ * trail, a key may read. A run or an entry keeps the event it had, so this holds
+ * whatever its rule starts from now; one of an event this Hum doesn't know stays
+ * people's to read.
+ */
+export const KEY_RULE_EVENTS: readonly string[] = Object.keys(
+  ruleEventConditions,
+).filter((kind) => !isApprovalKind(kind));
+
+/**
+ * SQL for whether `reader` is a key that isn't told which rule made a change,
+ * since no event a key may read started the run it was made in. `rule` is the
+ * rule's id, `change` the row its transaction wrote, and `events` the
+ * parameter that holds `KEY_RULE_EVENTS`. A stopped webhook call corrects its
+ * run later (#1503), so such a run is also known by the entries it wrote.
+ */
+export const ruleKeptFromKey = (
+  reader: string,
+  rule: string,
+  change: string,
+  events: string,
+) => `(hum_is_agent(${reader}) AND NOT EXISTS (
+    SELECT 1 FROM automation_rule_run run
+    WHERE run.rule_id = ${rule} AND run.event = ANY (${events}::text[])
+      AND ((run.sync_txid = ${change}.sync_txid
+          AND hum_sync_era(run.sync_seq) = hum_sync_era(${change}.sync_seq))
+        OR (run.did @> '[{"kind":"webhook"}]' AND EXISTS (
+          SELECT 1 FROM audit_entry wrote
+          WHERE wrote.table_name = 'automation_rule_run' AND wrote.record_id = run.id
+            AND wrote.sync_txid = ${change}.sync_txid
+            AND hum_sync_era(wrote.sync_seq) = hum_sync_era(${change}.sync_seq))))))`;
 
 /**
  * Expand the original grants once inside Postgres. Intersect with live

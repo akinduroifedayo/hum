@@ -189,6 +189,18 @@ export async function settle(
       resolved_change_id=NULL,reject_reason=NULL,undo_until=NULL,undo_held_until=NULL
       WHERE route='review_queue' AND undo_until IS NOT NULL;
   `);
+  // No package says which runs asked for a delivery. Those of its event that
+  // still say it was called did. With no try written down it may still have
+  // been sent, just before the export, so the webhook worker corrects them,
+  // with an audit entry, to say only that it isn't sent from here.
+  await c.query(
+    `UPDATE webhook_delivery d SET rule_runs=called.runs FROM (
+      SELECT q.id,array_agg(r.id ORDER BY r.id) AS runs FROM webhook_delivery q
+      JOIN automation_rule_run r ON r.event_id=q.event_id AND r.did @> jsonb_build_array(
+        jsonb_build_object('kind','webhook','webhook',q.webhook_id,'skipped',NULL))
+      WHERE q.attempts=0 AND q.state IN ('skipped','failed') GROUP BY q.id) called
+    WHERE d.id=called.id`,
+  );
   const { text, values } = intervalCandidates(new Date());
   await c.query(
     `INSERT INTO pm_interval_look AS l(pm_id,site_id,cycle_index,tries,looked_at)

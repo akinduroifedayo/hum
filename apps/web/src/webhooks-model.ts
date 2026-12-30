@@ -1,8 +1,10 @@
 import { t } from "@hum/i18n/web";
 import {
   mayHere,
+  type NotificationKind,
   nameProblem,
   neverSent,
+  peopleOnly,
   type Role,
   roleName,
   roles,
@@ -61,6 +63,12 @@ export interface WebhookDraft {
 export type WebhookField = "name" | "address" | "runsAs" | "role" | "events";
 export type WebhookProblems = Partial<Record<WebhookField, string>>;
 
+/**
+ * A webhook saved before Hum refused `peopleOnly` can still hold one. It never
+ * sent anything, the picker can't show it, and sending it back refuses the save.
+ */
+const mayAskFor = (kind: string) => !peopleOnly.has(kind as NotificationKind);
+
 export function draftOf(webhook: SiteWebhook | null): WebhookDraft {
   if (!webhook)
     return { name: "", address: "", runsAs: "", role: "", events: [] };
@@ -68,7 +76,7 @@ export function draftOf(webhook: SiteWebhook | null): WebhookDraft {
   return {
     name,
     address: address ?? "",
-    events,
+    events: events.filter(mayAskFor),
     runsAs: account.dedicated ? OWN_ACCOUNT : account.id,
     role: account.dedicated ? (account.roles[0] ?? "") : "",
   };

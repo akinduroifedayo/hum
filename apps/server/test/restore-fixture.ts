@@ -248,6 +248,11 @@ export function replace(
   f.sha256 = sha256(data);
 }
 
+/** An archive from before 0221 has no decisions about rules AI drafted. */
+export function before0221(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, "automation_rule_draft_decision");
+}
+
 /** What webhooks added (#1490), which no release had before 0224. */
 export const WEBHOOK_TABLES = [
   "site_webhook_setting",
@@ -265,6 +270,9 @@ export const WEBHOOK_MIGRATIONS = [
   "0194_webhook_delivery.sql",
   "0196_webhook_admin.sql",
   "0206_webhook_restore.sql",
+  "0233_automation_rule_webhook.sql",
+  "0235_webhook_dispatch.sql",
+  "0237_webhook_claims.sql",
 ];
 /** An archive from before webhooks, so from every release before 0224. */
 export function beforeWebhooks(m: About, files: Map<string, Uint8Array>) {
@@ -309,6 +317,30 @@ export function before0217(m: About, files: Map<string, Uint8Array>) {
   before0230(m, files);
   omitEmpty(m, files, "import_batch_missing");
   omitEmpty(m, files, "import_batch_refresh");
+}
+
+/** An archive from before 0189 and 0190 has no automation rules, and no event or change says a rule's part in it. */
+export function before0189(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, "automation_rule");
+  omitEmpty(m, files, "automation_rule_run");
+  for (const [table, columns] of [
+    ["hum_event", ["caused_by_rule", "rules_on", "facts"]],
+    ["audit_entry", ["caused_by_rule"]],
+  ] as const) {
+    const path = m.records[table]?.path;
+    assert.ok(path);
+    const rows = new TextDecoder().decode(files.get(path)).split("\n");
+    const without = rows.map((line) => {
+      if (!line) return line;
+      const row = JSON.parse(line);
+      for (const column of columns) {
+        assert.ok(column in row, column);
+        delete row[column];
+      }
+      return JSON.stringify(row);
+    });
+    replace(m, files, path, without.join("\n"));
+  }
 }
 
 /** An archive from before 0226 and 0227 holds no work order an import brought, and no mark that one was undone. */
