@@ -44,7 +44,9 @@ import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { useTapGuard } from "../shell/use-tap-guard.ts";
 import { useFormChanged } from "../sites/leave-form.ts";
 import { ListRow, Panel } from "../work-orders/blocks";
+import type { PhoneFix } from "../work-orders/similar-fixes.ts";
 import { ChoiceRow } from "../work-orders/step-blocks";
+import { ApprovalBrief, ApprovalSimilar } from "./ApprovalEvidence";
 import {
   approvalChange,
   approvalEnd,
@@ -149,7 +151,12 @@ interface Props {
   leave: (move: () => void) => void;
   onOpen: (id: string | null) => void;
   onDone: (message: string) => void;
+  confirmation?: ReactNode;
   onOrder: (id: string, code: string) => void;
+  /** The name of an asset's type, if this phone knows it. */
+  typeName?: (asset: string) => string | undefined;
+  /** Similar work from this phone's own records, read as it is drawn. */
+  heldSimilar?: (item: ApprovalItem) => PhoneFix[] | null;
 }
 export function ApprovalScreen(props: Props) {
   return props.phone ? (
@@ -168,14 +175,17 @@ function ConnectedScreen({
   onChanged,
   leave,
   onDone,
+  confirmation,
   onOrder,
+  typeName,
+  heldSimilar,
 }: Props & { phone: PhoneApprovals }) {
   const { platform } = useShell();
   const { store } = phone;
   const state = useSyncExternalStore(store.subscribe, store.state);
   useFormChanged(!!state.reason, onChanged);
   useEffect(() => {
-    if (!id) void store.queue();
+    if (!id) void store.queue(undefined, true);
   }, [store, id]);
   const { queue, online, failed } = state;
   function open(next: string | null) {
@@ -194,6 +204,9 @@ function ConnectedScreen({
         afterDecision={open}
         onOrder={onOrder}
         onDone={onDone}
+        confirmation={confirmation}
+        typeName={typeName}
+        heldSimilar={heldSimilar}
       />
     );
   }
@@ -216,7 +229,7 @@ function ConnectedScreen({
           ) : failed ? (
             <ItemButton
               label={t("mobile.approvals.retry")}
-              onPress={() => void store.queue()}
+              onPress={() => void store.queue(undefined, true)}
             />
           ) : null}
           {queue?.may_see_everyone && online ? (
@@ -227,7 +240,9 @@ function ConnectedScreen({
                 { value: "everyone", label: t("mobile.approvals.everyone") },
               ]}
               value={queue.scope}
-              onChange={(scope: "me" | "everyone") => void store.queue(scope)}
+              onChange={(scope: "me" | "everyone") =>
+                void store.queue(scope, true)
+              }
             />
           ) : null}
         </View>
@@ -455,7 +470,10 @@ function Detail({
   open,
   afterDecision,
   onDone,
+  confirmation,
   onOrder,
+  typeName,
+  heldSimilar,
 }: {
   phone: LivePhone;
   zone: string;
@@ -463,9 +481,13 @@ function Detail({
   open: Props["onOpen"];
   afterDecision: Props["onOpen"];
   onDone: Props["onDone"];
+  confirmation?: ReactNode;
   onOrder: Props["onOrder"];
+  typeName: Props["typeName"];
+  heldSimilar: Props["heldSimilar"];
 }) {
   const { store, state } = phone;
+
   const { item, id, queue, reason, pending, online, failed, uncertain } = state;
   const busy = pending !== null;
   // A lost reply hides the sheet until Check again reads the same approval.
@@ -473,6 +495,7 @@ function Detail({
     version: string;
     person: string;
   } | null>(null);
+  const { evidence } = state;
   type Sheet = "reject" | "reassign" | "more";
   const [dialog, setDialog] = useState<{ kind: Sheet; version: string } | null>(
     null,
@@ -526,7 +549,7 @@ function Detail({
   }
   const check = () => {
     void store.load(true);
-    void store.queue();
+    void store.queue(undefined, true);
   };
   const goOrder = () => {
     if (order) onOrder(order.id, order.code ?? order.title);
@@ -625,11 +648,33 @@ function Detail({
                 </View>
               </Pair>
             ) : null}
+            {evidence && item.state === "waiting" ? (
+              <ApprovalBrief
+                brief={evidence.brief}
+                order={item.work_order}
+                zone={zone}
+                online={online}
+                onOrder={onOrder}
+              />
+            ) : null}
             <Facts
               item={item}
               zone={zone}
               admin={!!queue?.may_see_everyone || !!item.reassign}
             />
+
+            {evidence ? (
+              <ApprovalSimilar
+                evidence={evidence}
+                item={item}
+                type={item.asset ? typeName?.(item.asset.id) : undefined}
+                zone={zone}
+                online={online}
+                onOrder={onOrder}
+                held={() => heldSimilar?.(item) ?? null}
+                retry={store.retrySimilar}
+              />
+            ) : null}
             {answer || assign ? null : changeNotice}
             {answer && assign ? (
               <ItemButton
@@ -643,6 +688,14 @@ function Detail({
           <Loading />
         ) : null}
       </ScrollView>
+      {confirmation ? (
+        <ScrollView
+          style={styles.confirmation}
+          contentContainerStyle={styles.message}
+        >
+          {confirmation}
+        </ScrollView>
+      ) : null}
       {item && !state.checking && !failed && !uncertain ? (
         <View style={styles.foot}>
           <ScrollView>
@@ -911,5 +964,7 @@ const styles = StyleSheet.create({
   stack: { gap: spacing.sm },
   row: { flexDirection: "row", gap: spacing.sm },
   grow: { flexGrow: 1, flexShrink: 1 },
+  confirmation: { flexGrow: 0, maxHeight: "50%" },
+  message: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   foot: { maxHeight: "50%" },
 });

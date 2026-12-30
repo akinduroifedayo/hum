@@ -20,6 +20,7 @@ export const aiFeatures = [
   "import_matching",
   "report_drafts",
   "similar_fixes",
+  "approver_brief",
 ] as const;
 
 export type AiFeature = (typeof aiFeatures)[number];
@@ -28,6 +29,7 @@ export type AiFeature = (typeof aiFeatures)[number];
 // clients request only names they know and can read older settings without them.
 export const additionalAiFeatures = [
   "import_matching",
+  "approver_brief",
 ] as const satisfies readonly AiFeature[];
 type AdditionalFeature = (typeof additionalAiFeatures)[number];
 export const isAdditionalAiFeature = (feature: AiFeature) =>
@@ -263,6 +265,15 @@ export const AI_FEATURES: Record<
         field: "usual_minutes",
         label: t("session.ai.similarFixes.usualMinutes"),
       },
+    ],
+  },
+  approver_brief: {
+    label: t("session.ai.approverBrief.label"),
+    sends: [
+      { field: "work_type", label: t("session.ai.approverBrief.workType") },
+      // The first slot carries the action and later slots carry fault words.
+      { field: "sentences", label: t("session.ai.approverBrief.titleAction") },
+      { field: "sentences", label: t("session.ai.approverBrief.faultWords") },
     ],
   },
 }));

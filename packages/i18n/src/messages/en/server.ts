@@ -1801,4 +1801,11 @@ export const server = {
   "server.similarFixes.minutes": "{minutes} min",
   "server.similarFixes.hours": "{hours} h",
   "server.similarFixes.hoursMinutes": "{hours} h {minutes} min",
+  "server.approvalBrief.range": "{least} to {most}",
+  "server.approvalBrief.inAll": "{amount} in all",
+  "server.approvalBrief.inParts": "{amount} in parts",
+  "server.approvalBrief.tookAndCost":
+    "Similar work took {time} and cost {cost}.",
+  "server.approvalBrief.took": "Similar work took {time}.",
+  "server.approvalBrief.cost": "Similar work cost {cost}.",
 } as const satisfies Catalog;

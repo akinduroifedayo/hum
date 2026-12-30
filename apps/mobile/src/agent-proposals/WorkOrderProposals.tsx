@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AgentProposalDecision,
   type AgentProposalView,
@@ -18,6 +19,7 @@ import {
   View,
 } from "react-native";
 import { Note, TextButton } from "../auth/ui";
+import { correctsWork } from "../work-orders/approval.ts";
 import { PhoneHoldUndoBar } from "../work-orders/HoldSection";
 import type { RevealUndo } from "../work-orders/undo-visibility.ts";
 import type { ProposalsAnswer } from "./api.ts";
@@ -40,6 +42,7 @@ import {
   undoLine,
   withDecision,
   withKept,
+  writtenFields,
 } from "./model.ts";
 import { ProposalBlock } from "./ProposalBlock";
 import type { PhoneProposals, PreviewToast } from "./phone.ts";
@@ -251,6 +254,7 @@ export function RecordProposals({
   onMessage,
   priorityOf,
   onOpenMade,
+  correctedOnWeb,
 }: {
   proposals: PhoneProposals;
   state: WithSetViews;
@@ -269,6 +273,8 @@ export function RecordProposals({
   priorityOf?: (workOrderId: string) => Priority | null;
   /** The work order a triage approve made, from its toast. */
   onOpenMade?: (made: CreatedRecord) => void;
+  /** Rejected work that never started: only the web changes it (#1523). */
+  correctedOnWeb?: () => boolean;
 }) {
   const { views, failed, reload, lost, setLost, setViews } = state;
   const [busy, setBusy] = useState<string | null>(null);
@@ -687,6 +693,15 @@ export function RecordProposals({
     });
   const confirm = async (view: AgentProposalView, pick: ProposalPick) => {
     if (deciding.current.has(view.id)) return;
+    const body = confirmBody(view, pick);
+    if (
+      view.kind === "change" &&
+      correctsWork(writtenFields(view, body)) &&
+      correctedOnWeb?.()
+    ) {
+      setRefused({ id: view.id, line: t("mobile.approvals.planner") });
+      return;
+    }
     deciding.current.add(view.id);
     setBusy(view.id);
     setMissed(null);
@@ -697,7 +712,7 @@ export function RecordProposals({
     const currentTurn = start(view.id);
     const revealUndo = prepareUndo?.();
     let sent = performance.now();
-    let answer = await stay.api.confirm(view.id, confirmBody(view, pick));
+    let answer = await stay.api.confirm(view.id, body);
     const result = answer.kind === "ok" ? answer.value.proposal : null;
     const left = result?.undo_remaining_ms;
     const checkedAt = performance.now();

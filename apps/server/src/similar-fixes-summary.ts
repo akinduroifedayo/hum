@@ -54,7 +54,8 @@ const SENTENCES: Record<Fact, (value: number, all: number) => string> = {
 };
 const MAX_SHOWN = 2;
 
-function duration(total: number): string {
+/** `3 h 20 min`, in the reader’s language. */
+export function duration(total: number): string {
   const [hours, minutes] = [Math.floor(total / 60), total % 60];
   if (hours === 0) return t("server.similarFixes.minutes", { minutes });
   return minutes === 0
