@@ -275,7 +275,11 @@ before(async () => {
     "Planner",
     "Supervisor",
     "Admin",
+    "Manager",
+    "Storekeeper",
+    "Team lead",
     "Technician",
+    "Viewer",
     "Requester",
   ] as const) {
     const id = await h.person(`Sample Carry ${role}`);
@@ -902,6 +906,121 @@ it("lists a PM's work instructions as its next work order issues them", async ()
     ["Seal change"],
     "an unapproved safety procedure isn't issued",
   );
+});
+
+it("names no file waiting for approval to someone who can't see it, in any part of a PM's documents", async () => {
+  clock = date(6);
+  const { pm } = await make("Waiting files");
+  const add = async (
+    url: string,
+    name: string,
+    wrap: (file: unknown) => unknown,
+  ) => {
+    const file = fileOf(name);
+    const made = await api("Planner", "POST", url, wrap(file.meta), 201);
+    await upload(made.version_id, file);
+    return {
+      document: made.document_id as string,
+      id: made.version_id as string,
+      digest: file.meta.digest,
+    };
+  };
+  const procedure = (title: string, name: string, safety = true) =>
+    add("/api/documents", name, (file) => ({
+      owner: { kind: "pm", id: pm.id },
+      kind: "instruction",
+      title,
+      safety,
+      file,
+    }));
+  const replace = (document: string, name: string) =>
+    add(`/api/documents/${document}/versions`, name, (file) => file);
+  const approve = (version: { id: string; digest: string }) =>
+    api("Supervisor", "POST", `/api/document-versions/${version.id}/approve`, {
+      digest: version.digest,
+    });
+
+  const first = await procedure("Guard check", "first.pdf");
+  const approved = await procedure("Isolate the drive", "approved-v1.pdf");
+  await approve(approved);
+  const waiting = await replace(approved.document, "waiting-v2.pdf");
+  const guide = await procedure("Seal change", "guide-v1.pdf", false);
+  const newer = await replace(guide.document, "guide-v2.pdf");
+
+  const url = `/api/pms/${pm.id}/documents`;
+  const newest = (body: Answer) =>
+    body.documents.map((d: Answer) => [
+      d.title,
+      d.newest.id,
+      d.newest.number,
+      d.newest.file_name,
+    ]);
+  const drive = ["Isolate the drive", approved.id, 1, "approved-v1.pdf"];
+  const seal = ["Seal change", newer.id, 2, "guide-v2.pdf"];
+
+  const manager = await api("Planner", "GET", url);
+  // A Storekeeper edits other documents, but a PM's need the right to build PMs.
+  for (const role of [
+    "Technician",
+    "Team lead",
+    "Storekeeper",
+    "Viewer",
+  ] as const) {
+    const body = await api(role, "GET", url);
+    assert.deepEqual(newest(body), [drive, seal], role);
+    const said = JSON.stringify(body);
+    for (const hidden of [
+      first.id,
+      first.digest,
+      "first.pdf",
+      waiting.id,
+      waiting.digest,
+      "waiting-v2.pdf",
+    ])
+      assert.ok(!said.includes(hidden), `${role} is told ${hidden}`);
+    // The same summary, field for field, as someone who manages them gets.
+    assert.deepEqual(
+      body.documents.map((d: Answer) => [
+        Object.keys(d).sort(),
+        Object.keys(d.newest).sort(),
+      ]),
+      manager.documents
+        .slice(1)
+        .map((d: Answer) => [
+          Object.keys(d).sort(),
+          Object.keys(d.newest).sort(),
+        ]),
+    );
+    assert.deepEqual(
+      body.instructions.map((r: Answer) => r.open.id),
+      [approved.id, newer.id],
+    );
+    const content = (id: string) =>
+      call(role, "GET", `/api/document-versions/${id}/content`);
+    assert.equal((await content(approved.id)).body.bytes, PART + 10);
+    // Only the list is settled here for a Storekeeper, not the file route.
+    if (role === "Storekeeper") continue;
+    assert.equal((await content(first.id)).status, 404);
+    assert.equal((await content(waiting.id)).status, 404);
+  }
+
+  for (const role of ["Planner", "Supervisor", "Manager", "Admin"] as const)
+    assert.deepEqual(
+      newest(await api(role, "GET", url)),
+      [
+        ["Guard check", first.id, 1, "first.pdf"],
+        ["Isolate the drive", waiting.id, 2, "waiting-v2.pdf"],
+        seal,
+      ],
+      role,
+    );
+
+  // Approval publishes it to everyone.
+  await approve(waiting);
+  assert.deepEqual(newest(await api("Technician", "GET", url)), [
+    ["Isolate the drive", waiting.id, 2, "waiting-v2.pdf"],
+    seal,
+  ]);
 });
 
 it("leaves an archived instruction out of a PM's list and the work order it updates, and keeps it in history", async () => {

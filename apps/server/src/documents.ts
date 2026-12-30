@@ -53,6 +53,7 @@ import {
   partCountOf,
   partLengthOf,
   phoneDocumentsToKeep,
+  pmDocumentSummaries,
   pmInstructionRows,
   type WorkOrderDocuments,
   type WorkOrderDocumentsInput,
@@ -1418,16 +1419,19 @@ export function createDocumentsService({
         },
         () => access.powers.edit,
       );
+      const instructions =
+        kind === "pm"
+          ? pmInstructionRows(
+              await instructionsOf(pool, id, "pm_id"),
+              access.powers,
+            )
+          : null;
       return {
         owner: { kind, id, name: scope.name },
-        documents,
-        ...(kind === "pm" && {
-          instructions: pmInstructionRows(
-            await instructionsOf(pool, id, "pm_id"),
-            access.powers,
-          ),
-          ...(await pmStatus(pool, id)),
-        }),
+        documents: instructions
+          ? pmDocumentSummaries(documents, instructions, access.powers)
+          : documents,
+        ...(instructions && { instructions, ...(await pmStatus(pool, id)) }),
         powers: access.powers,
         max_file_bytes: await maxBytes(pool, scope),
       };
