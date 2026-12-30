@@ -1,0 +1,4 @@
+Run receipt (machine paths removed)
+HEAD  9eb749d6943eeb9f44be565197a32f2ba7aaed74  git status --short: empty  doctor: ready to drive (source, ownership, health and fixture checked)
+BASE  93ab97a83ceb26b2695fed64fb212cb10d2b7ae9  git status --short: empty  doctor: ready to drive (source, ownership, health and fixture checked)
+Browser: headless Chromium through Playwright. Web only. Invented fixture people and machines.

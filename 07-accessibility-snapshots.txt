@@ -1,0 +1,147 @@
+# Record form
+- dialog "Downtime on Tray Former TF-6":
+  - heading "Downtime on Tray Former TF-6" [level=2]
+  - paragraph: Enter the actual stop and restart in the site’s time zone (America/Chicago).
+  - button "Close"
+  - text: Stopped
+  - group "Stopped":
+    - spinbutton "month, Stopped": "12"
+    - spinbutton "day, Stopped": "30"
+    - spinbutton "year, Stopped": "2026"
+    - button "Calendar Stopped"
+  - textbox "Stopped, time": 14:50
+  - checkbox "It was already stopped. I don’t know exactly when."
+  - text: It was already stopped. I don’t know exactly when. Restarted
+  - group "Restarted":
+    - spinbutton "month, Restarted": mm
+    - spinbutton "day, Restarted": dd
+    - spinbutton "year, Restarted": yyyy
+    - button "Calendar Restarted"
+  - textbox "Restarted, time"
+  - paragraph: Not yet. Still stopped.
+  - button "Restarted now? Set it to 14:50."
+  - text: Was it planned?
+  - radiogroup "Was it planned?":
+    - radio "Planned"
+    - radio "Unplanned"
+    - radio "Unknown" [checked]
+  - paragraph: Tray Former TF-6 shows Stopped until a restart time is saved.
+  - button "Cancel"
+  - button "Save downtime"
+  - status
+
+# Downtime section, stopped
+- heading "Downtime" [level=2]
+- text: Stopped
+- button "Record restart"
+- table:
+  - rowgroup:
+    - row "Stopped Planned? Work order Lasted":
+      - columnheader "Stopped"
+      - columnheader "Planned?"
+      - columnheader "Work order"
+      - columnheader "Lasted"
+  - rowgroup:
+    - row "Open stop, Before Wed 30 Dec, 14:50 Unplanned At least 0 min so far":
+      - cell "Open stop, Before Wed 30 Dec, 14:50":
+        - button "Open stop, Before Wed 30 Dec, 14:50": Before Wed 30 Dec, 14:50
+      - cell "Unplanned"
+      - cell
+      - cell "At least 0 min so far"
+
+# Stop detail (technician)
+- dialog "Downtime on Tray Former TF-6":
+  - heading "Downtime on Tray Former TF-6" [level=2]
+  - paragraph: Before Wed 30 Dec, 14:50 to 14:50
+  - button "Close"
+  - term: Lasted
+  - definition: At least 0 min
+  - term: Planned?
+  - definition: Unplanned
+  - term: Recorded by
+  - definition: Vera Hale
+  - term: Reached Hum
+  - definition: Wed 30 Dec, 14:50
+  - paragraph
+  - button "Close"
+  - button "Link work order"
+  - status
+
+# Correct
+- dialog "Downtime on Tray Former TF-6":
+  - heading "Downtime on Tray Former TF-6" [level=2]
+  - paragraph: Enter the actual stop and restart in the site’s time zone (America/Chicago).
+  - button "Close"
+  - text: Stopped
+  - group "Stopped":
+    - spinbutton "month, Stopped": "12"
+    - spinbutton "day, Stopped": "30"
+    - spinbutton "year, Stopped": "2026"
+    - button "Calendar Stopped"
+  - textbox "Stopped, time": 14:50
+  - checkbox "It was already stopped. I don’t know exactly when." [checked]
+  - text: It was already stopped. I don’t know exactly when. Restarted
+  - group "Restarted":
+    - spinbutton "month, Restarted": "12"
+    - spinbutton "day, Restarted": "30"
+    - spinbutton "year, Restarted": "2026"
+    - button "Calendar Restarted"
+  - textbox "Restarted, time": 14:50
+  - button "Restarted now? Set it to 14:51."
+  - text: Was it planned?
+  - radiogroup "Was it planned?":
+    - radio "Planned"
+    - radio "Unplanned" [checked]
+    - radio "Unknown"
+  - text: Reason for correction
+  - textbox "Reason for correction"
+  - paragraph
+  - button "Cancel"
+  - button "Save downtime"
+  - status
+
+# Correct, reason empty
+- dialog "Downtime on Tray Former TF-6":
+  - heading "Downtime on Tray Former TF-6" [level=2]
+  - paragraph: Enter the actual stop and restart in the site’s time zone (America/Chicago).
+  - button "Close"
+  - text: Stopped
+  - group "Stopped":
+    - spinbutton "month, Stopped": "12"
+    - spinbutton "day, Stopped": "30"
+    - spinbutton "year, Stopped": "2026"
+    - button "Calendar Stopped"
+  - textbox "Stopped, time": 14:50
+  - checkbox "It was already stopped. I don’t know exactly when." [checked]
+  - text: It was already stopped. I don’t know exactly when. Restarted
+  - group "Restarted":
+    - spinbutton "month, Restarted": "12"
+    - spinbutton "day, Restarted": "30"
+    - spinbutton "year, Restarted": "2026"
+    - button "Calendar Restarted"
+  - textbox "Restarted, time": 14:50
+  - button "Restarted now? Set it to 14:51."
+  - text: Was it planned?
+  - radiogroup "Was it planned?":
+    - radio "Planned"
+    - radio "Unplanned" [checked]
+    - radio "Unknown"
+  - text: Reason for correction
+  - textbox "Reason for correction"
+  - paragraph:
+    - alert: Enter a reason for the correction, up to 500 characters.
+  - button "Cancel"
+  - button "Save downtime"
+  - status
+
+# Unlink
+- dialog "Unlink the work order from downtime on Tray Former TF-6":
+  - heading "Unlink the work order from downtime on Tray Former TF-6" [level=2]
+  - paragraph: The stop and its times stay as they are.
+  - button "Close"
+  - text: Why it doesn’t belong to this work order
+  - textbox "Why it doesn’t belong to this work order"
+  - paragraph
+  - button "Cancel"
+  - button "Unlink work order"
+  - status
