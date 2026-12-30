@@ -716,6 +716,7 @@ for (const kind of [
         "import_batch_kept",
         ...LATER_TABLES,
         ...ORDER_TABLES,
+        "checklist_finding_response",
         ...WEBHOOK_TABLES,
       ]);
     if (kind === "undo")
@@ -723,6 +724,7 @@ for (const kind of [
         "restore_off",
         ...LATER_TABLES,
         ...ORDER_TABLES,
+        "checklist_finding_response",
         ...WEBHOOK_TABLES,
       ]);
     const client = await h.owner.connect();
