@@ -176,6 +176,7 @@ function section(
                     work_order_id: null,
                     responsible_id: null,
                     decision: null,
+                    answer_id: null,
                   } satisfies ChecklistFinding,
                 ]
               : [],
@@ -195,6 +196,7 @@ function section(
       assetCode: null,
       mayRaise: options.mayRaise ?? false,
       maySaveTemplate: options.maySaveTemplate ?? false,
+      onRefused: nothing,
       notify: nothing,
     }),
     uses,
@@ -286,19 +288,26 @@ describe("answering a finding (#1701)", () => {
     }
   });
 
-  const dialog = (over: Partial<Parameters<typeof FindingDialog>[0]> = {}) =>
+  const open = { decision: null, work_order_id: null, answer_id: null };
+  const dialog = (
+    over: Partial<Parameters<typeof FindingDialog>[0]> = {},
+    uses: Use[] = [],
+  ) =>
     draw(
       createElement(FindingDialog, {
         kind: "no_action",
         number: 4,
         work: [],
         online: true,
-        answeredBy: null,
+        mayAnswer: true,
+        now: open,
+        answered: false,
         onSend: async () => null,
+        onSaved: nothing,
         onClose: nothing,
         ...over,
       }),
-      [],
+      uses,
     ).html;
   const save = /<button type="submit"[^>]*?( disabled="")?>Save reason/;
 
@@ -310,7 +319,14 @@ describe("answering a finding (#1701)", () => {
   });
 
   it("says who got there first, and takes no second answer", () => {
-    const html = dialog({ answeredBy: "checklist_finding_decided" });
+    const html = dialog({
+      answered: true,
+      now: {
+        ...open,
+        decision: { id: "theirs" } as never,
+        answer_id: "theirs",
+      },
+    });
     assert.match(html, /Someone already gave the reason/);
     assert.ok(save.exec(html)?.[1]);
   });
@@ -319,5 +335,44 @@ describe("answering a finding (#1701)", () => {
     const html = dialog({ kind: "link" });
     assert.match(html, /no open work order to link/);
     assert.doesNotMatch(html, /type="submit"/);
+  });
+
+  it("keeps a chosen job that can't be linked any more, and says so", () => {
+    const seal = { id: "seal", code: "WO-0050", title: "Refit seal" };
+    const work = [{ ...seal, title_by: null }] as never[];
+    const pick: Use = {
+      when: (_, props) => props.placeholder !== undefined && !!props.options,
+      fire: (props) => {
+        (props.onChange as (id: string) => void)("seal");
+        // Someone closes it while the dialog is open.
+        work.length = 0;
+      },
+    };
+    const picked: Record<string, unknown>[] = [];
+    const seen: Use = {
+      when: (_, props) => {
+        if (props.placeholder === undefined || !props.options) return false;
+        picked.push(props);
+        return props.value === "seal";
+      },
+      fire: nothing,
+    };
+    const html = dialog({ kind: "link", work }, [pick, seen]);
+    assert.match(html, /WO-0050 can’t be linked now/);
+    assert.match(html, /type="submit"/);
+    const field = picked.at(-1);
+    assert.ok(field);
+    assert.equal(field.value, "seal");
+    assert.deepEqual(
+      (field.options as { id: string }[]).map((o) => o.id),
+      ["seal"],
+    );
+  });
+
+  it("tells someone taken off the work who may answer", () => {
+    const html = dialog({ mayAnswer: false });
+    assert.match(html, /Only a Planner, or someone who may record/);
+    assert.doesNotMatch(html, /start and complete/);
+    assert.ok(save.exec(html)?.[1]);
   });
 });

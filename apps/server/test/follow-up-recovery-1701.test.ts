@@ -348,6 +348,25 @@ describe("a refused second follow-up", () => {
       ),
     );
 
+  it("still knows where they went after a restart, until its author discards the follow-up", async () => {
+    const d = await duplicated();
+    await moveAll(d.alex, d.kept);
+    d.alex.restart();
+    await d.alex.engine.syncUntilDrained();
+    const { store } = d.alex;
+    assert.deepEqual(store.recoveries(), []);
+    assert.deepEqual(store.followUpMovedTo(d.refused), [d.kept]);
+    const left = store.notApplied();
+    assert.deepEqual(
+      left.map((r) => r.change.record_id),
+      [d.refused],
+      "nothing drops it for them",
+    );
+    store.discard(left[0]?.change.change_id as string);
+    await d.alex.engine.syncUntilDrained();
+    assert.deepEqual(store.notApplied(), []);
+  });
+
   it("files them for review when the kept job is cancelled or closed first", async () => {
     for (const end of ["cancelled", "closed"]) {
       const d = await duplicated();
@@ -443,6 +462,59 @@ describe("a refused second follow-up", () => {
     await moveAll(d.alex, d.kept);
     assert.deepEqual(await onJob("work_order_time", d.kept), [d.time]);
     assert.deepEqual(await onJob("media", d.kept), [d.shot.id]);
+  });
+
+  it("keeps the entries when the step was marked as needing no action first", async () => {
+    const w = await inspection();
+    const alex = await phoneOf("Alex");
+    const refused = raise(alex.store, w, "Guard loose");
+    const time = logHour(alex.store, "Alex", refused);
+    const shot = photo(alex.store, refused);
+    const [failed] = await rows(
+      "SELECT id FROM checklist_result WHERE step_id = $1",
+      w.step,
+    );
+    await api(
+      "Dana",
+      "POST",
+      `/api/work-orders/${w.order}/checklist/findings/${failed.id}/responses`,
+      { id: randomUUID(), kind: "no_action", reason: "Guard is back on" },
+    );
+    await dropReplyThenRetry(alex);
+    const refusal = refusedReceipt(alex.store, "work_order", refused);
+    assert.deepEqual(refusal, {
+      change_id: refusal.change_id,
+      outcome: "refused",
+      reason: "invalid",
+      detail: "checklist_finding_decided",
+      replayed: true,
+    });
+    alex.store.discard(refusal.change_id);
+    await alex.engine.syncUntilDrained();
+    await membership("Alex", false);
+    await alex.engine.syncUntilDrained();
+    alex.restart();
+    assert.deepEqual(
+      alex.store
+        .recoveries()
+        .map((r) => [
+          r.answer,
+          r.accepted_id,
+          r.entries.map((e) => e.change.record_id).sort(),
+        ]),
+      [["decided", null, [time, shot.id].sort()]],
+    );
+    assert.ok(fs.existsSync(shot.file));
+    await membership("Alex", true);
+    await alex.engine.syncUntilDrained();
+    assert.equal(alex.store.recoveries()[0]?.entries.length, 2);
+    assert.deepEqual(
+      await rows(
+        "SELECT id FROM work_order WHERE follow_up_step_id = $1",
+        w.step,
+      ),
+      [],
+    );
   });
 
   it("brings every phone's entries from one inspection to the one job", async () => {

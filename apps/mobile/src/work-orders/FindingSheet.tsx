@@ -33,25 +33,37 @@ export function FindingSheet({
   onSave: (answer: FindingResponseInput) => string | null;
   onClose: () => void;
 }) {
-  const { colors, fontScale } = useShell();
-  const [chosen, setChosen] = useState<string | null>(null);
+  const { colors, platform, fontScale } = useShell();
+  // An iPhone's bar cuts a long title; an Android one wraps it.
+  const titleInBody = platform === "ios";
+  const [chosen, setChosen] = useState<WorkOrderNode | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const leaveForm = useLeaveForm(chosen !== null || reason !== "", null);
   const links = kind === "link";
-  // Work cancelled while the sheet was open leaves nothing chosen.
-  const picked = work.find((w) => w.id === chosen);
+  // Closed, cancelled or gone while the sheet was open: it stays in view, and
+  // only another choice can be linked.
+  const gone = chosen !== null && !work.some((w) => w.id === chosen.id);
+  // A job that is gone is no longer theirs to lose.
+  const leaveForm = useLeaveForm(
+    (chosen !== null && !gone) || reason !== "",
+    null,
+  );
   const answer = links
-    ? ({ kind, linked_work_order_id: picked?.id ?? null } as const)
+    ? ({ kind, linked_work_order_id: chosen?.id ?? null } as const)
     : ({ kind, reason } as const);
-  const problem = findingAnswerProblem(answer);
-  const nothing = links && work.length === 0;
+  const problem =
+    gone && chosen
+      ? words.workGone(chosen.code ?? t("mobile.finding.thisWork"))
+      : findingAnswerProblem(answer);
+  const nothing = links && work.length === 0 && chosen === null;
   const nameOf = (w: WorkOrderNode) =>
     `${w.code} · ${creditedWords(w.title, w.title_by)}`;
+  const title = links ? words.linkTitle(number) : words.noActionTitle(number);
   return (
     <FormSheet
-      title={links ? words.linkTitle(number) : words.noActionTitle(number)}
+      title={title}
+      titleInBody={titleInBody}
       confirm={{
         label: links ? words.link : words.saveReason,
         disabled: problem !== null,
@@ -60,6 +72,15 @@ export function FindingSheet({
       }}
       onClose={() => leaveForm(onClose)}
     >
+      {titleInBody ? (
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+        >
+          {title}
+        </HumText>
+      ) : null}
       <HumText type="body" color={colors.textPrimary}>
         {nothing ? words.noWork : links ? words.linkIntro : words.noActionIntro}
       </HumText>
@@ -68,8 +89,8 @@ export function FindingSheet({
           {links ? (
             <ChoiceField
               label={words.work}
-              value={picked ? nameOf(picked) : t("mobile.option.find")}
-              error={error ?? undefined}
+              value={chosen ? nameOf(chosen) : t("mobile.option.find")}
+              error={(gone ? problem : error) ?? undefined}
               onPress={() => setChoosing(true)}
             />
           ) : (
@@ -93,14 +114,14 @@ export function FindingSheet({
       {choosing ? (
         <OptionSheet
           title={words.work}
-          selected={picked?.id ?? ""}
+          selected={chosen?.id ?? ""}
           options={work.map((w) => ({
             id: w.id,
             label: w.code ?? "",
             detail: creditedWords(w.title, w.title_by),
           }))}
           onPick={(id) => {
-            setChosen(id);
+            setChosen(work.find((w) => w.id === id) ?? null);
             setError(null);
             setChoosing(false);
           }}

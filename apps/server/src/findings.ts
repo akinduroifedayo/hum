@@ -34,7 +34,7 @@ import { crewsOf } from "./schedule.ts";
 // Every answer goes through `applyFindingResponse` under the inspection's row
 // lock, from the API and from a phone alike, and a follow-up raised from a
 // step asks `stepFollowUpRefusal` under the same lock, so one finding never
-// gets two jobs. None of it writes the result, the sign-off or the
+// gets two answers. None of it writes the result, the sign-off or the
 // inspection's status. The database keeps the rules too (`0257`).
 
 type Db = Pool | PoolClient;
@@ -71,13 +71,15 @@ export async function findingsOf(
   });
   if (!found) return [];
   const responses = await responsesOf(db, workOrderId);
+  // Linked work that was removed answers nothing, like cancelled work.
   const orders = await db.query<ChecklistFindingWork>(
-    `SELECT w.id, w.status, w.lead_id, w.follow_up_step_id,
+    `SELECT w.id, CASE WHEN w.undone_at IS NULL AND w.deleted_at IS NULL
+              THEN w.status ELSE 'cancelled' END AS status, w.lead_id, w.follow_up_step_id,
             to_char(w.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
      FROM work_order w
-     WHERE w.undone_at IS NULL AND w.deleted_at IS NULL
-       AND (w.follow_up_of = $1 AND w.follow_up_step_id IS NOT NULL
-            OR w.id = ANY ($2::uuid[]))
+     WHERE w.id = ANY ($2::uuid[])
+       OR (w.follow_up_of = $1 AND w.follow_up_step_id IS NOT NULL
+           AND w.undone_at IS NULL AND w.deleted_at IS NULL)
      ORDER BY w.created_at, w.id`,
     [workOrderId, responses.flatMap((r) => r.linked_work_order_id ?? [])],
   );
@@ -85,21 +87,31 @@ export async function findingsOf(
 }
 
 /**
- * Whether a step already has work that answers it, so another follow-up may
- * not be raised from it. Call with the source work order locked.
+ * Whether a finding is answered already, by work or by a reason, so another
+ * follow-up may not be raised from its step. Call with the source work order
+ * locked; a step of any other work order answers nothing here.
  */
 export async function stepFollowUpRefusal(
   tx: ActorTx,
+  orderId: string,
   stepId: string,
-): Promise<{ error: "checklist_finding_linked" } | null> {
-  const { rows } = await tx.client.query<{ work: string | null }>(
-    `SELECT hum_checklist_finding_work(s.id) AS work FROM checklist_step s
-     WHERE s.id = $1 AND EXISTS (
+): Promise<{
+  error: "checklist_finding_linked" | "checklist_finding_decided";
+} | null> {
+  const { rows } = await tx.client.query<{
+    work: string | null;
+    decision: string | null;
+  }>(
+    `SELECT hum_checklist_finding_work(s.id) AS work,
+            hum_checklist_finding_decision(s.id) AS decision
+     FROM checklist_step s
+     WHERE s.id = $1 AND s.work_order_id = $2 AND EXISTS (
        SELECT 1 FROM checklist_result r WHERE r.step_id = s.id
          AND (r.outcome = 'fail' OR r.reading > s.reading_max OR r.reading < s.reading_min))`,
-    [stepId],
+    [stepId, orderId],
   );
-  return rows[0]?.work ? { error: "checklist_finding_linked" } : null;
+  if (rows[0]?.work) return { error: "checklist_finding_linked" };
+  return rows[0]?.decision ? { error: "checklist_finding_decided" } : null;
 }
 
 /**
@@ -208,11 +220,9 @@ export async function applyFindingResponse(
     }
     return { error: "checklist_finding_linked" };
   }
-  if (linked === null) {
-    if (finding.kind === "reading")
-      return { error: "checklist_finding_needs_recheck" };
-    if (finding.decision) return { error: "checklist_finding_decided" };
-  }
+  if (linked === null && finding.kind === "reading")
+    return { error: "checklist_finding_needs_recheck" };
+  if (finding.decision) return { error: "checklist_finding_decided" };
   await actAs(tx, held, plans ? "planWorkOrders" : "startAndCompleteWork", {
     siteId: order.site_id,
     madeAt: options.madeAt ?? null,

@@ -818,8 +818,8 @@ export async function workOrderCreateAction(
 
 /**
  * Holds the source work order while a follow-up is raised from its step, so
- * the step gets one job (#1701): two people raising at once, or one raising
- * while another links, wait for each other here.
+ * the step gets one answer (#1701): two people raising at once, or one raising
+ * while another links or gives a reason, wait for each other here.
  */
 async function claimStep(
   tx: ActorTx,
@@ -827,11 +827,13 @@ async function claimStep(
   input: { follow_up_of?: string; follow_up_step_id?: string },
 ): Promise<WorkOrderError | null> {
   if (!input.follow_up_of || !input.follow_up_step_id) return null;
-  await tx.client.query(
+  const source = await tx.client.query(
     "SELECT 1 FROM work_order WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE",
     [input.follow_up_of, siteId],
   );
-  return stepFollowUpRefusal(tx, input.follow_up_step_id);
+  // The create itself says a source that isn't at this site is missing.
+  if (source.rowCount === 0) return null;
+  return stepFollowUpRefusal(tx, input.follow_up_of, input.follow_up_step_id);
 }
 
 function refusal(err: unknown): ChecklistError | null {

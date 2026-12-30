@@ -180,7 +180,8 @@ export function refusalWhy<
   if (refusal.detail === "work_order_media_uploading") return "media";
   if (refusal.detail === "work_order_follow_up_missing")
     return "followUpMissing";
-  if (refusal.detail === "checklist_finding_linked") return "stepLinked";
+  if (refusal.detail === "checklist_finding_linked") return "stepLinkedFirst";
+  if (refusal.detail === "checklist_finding_decided") return "stepDecidedFirst";
   if (refusal.detail === "work_order_priority_changed") return "priority";
   if (refusal.detail === "work_order_permit_not_met") return "permit";
   const approval = approvalRefusal(refusal);

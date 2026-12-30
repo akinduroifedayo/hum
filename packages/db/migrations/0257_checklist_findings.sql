@@ -72,6 +72,24 @@ LANGUAGE sql STABLE AS $$
   ORDER BY w.status IN ('complete', 'closed'), w.created_at, w.id LIMIT 1
 $$;
 
+-- The reason in force that a failed step needs no action. A link or a
+-- follow-up that came after it replaced it for good, even once that work is
+-- cancelled, as the finding's status shows.
+CREATE FUNCTION hum_checklist_finding_decision(step uuid) RETURNS uuid
+LANGUAGE sql STABLE AS $$
+  SELECT r.id FROM checklist_finding_response r
+  WHERE r.step_id = step AND r.kind = 'no_action'
+    AND hum_checklist_finding_work(step) IS NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM checklist_finding_response l
+      WHERE l.step_id = step AND l.kind = 'link' AND l.created_at > r.created_at)
+    AND NOT EXISTS (
+      SELECT 1 FROM work_order f
+      WHERE f.follow_up_step_id = step AND f.created_at > r.created_at
+        AND f.deleted_at IS NULL AND f.undone_at IS NULL)
+  ORDER BY r.created_at DESC, r.id LIMIT 1
+$$;
+
 -- Every writer of a response. The inspection's row lock orders two answers to
 -- one finding, and an answer against a follow-up raised from its step.
 CREATE FUNCTION hum_checklist_finding_response_rules() RETURNS trigger
@@ -101,12 +119,16 @@ BEGIN
   IF NEW.kind = 'link' AND NOT EXISTS (
     SELECT 1 FROM work_order l
     WHERE l.id = NEW.linked_work_order_id AND l.site_id = NEW.site_id
-      AND l.id <> NEW.work_order_id AND l.status <> 'cancelled' AND l.deleted_at IS NULL
+      AND l.id <> NEW.work_order_id AND l.status NOT IN ('cancelled', 'closed')
+      AND l.deleted_at IS NULL AND l.undone_at IS NULL
   ) THEN
     RAISE EXCEPTION 'checklist_finding_work_missing';
   END IF;
   IF hum_checklist_finding_work(s.id) IS NOT NULL THEN
     RAISE EXCEPTION 'checklist_finding_linked';
+  END IF;
+  IF hum_checklist_finding_decision(s.id) IS NOT NULL THEN
+    RAISE EXCEPTION 'checklist_finding_decided';
   END IF;
   NEW.decided_at := least(coalesce(NEW.decided_at, clock_timestamp()), clock_timestamp());
   NEW.decided_by_name := hum_actor_name(hum_current_actor());

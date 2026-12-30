@@ -582,7 +582,7 @@ describe("answering a finding (#1701)", () => {
     assert.deepEqual([done.status, done.open], ["work_done", true]);
   });
 
-  it("takes a reason once, on a failed step only, and a repair can still follow", async () => {
+  it("takes a reason once, on a failed step only, and nothing overrides it", async () => {
     const w = await walked();
     const none = (result: string, reason: unknown = "Cleaned and refitted") =>
       answer("Technician", w.order, result, { kind: "no_action", reason });
@@ -594,12 +594,267 @@ describe("answering a finding (#1701)", () => {
     assert.equal((await none(w.guard, "  ")).status, 400);
     assert.equal((await none(w.guard, undefined)).status, 201);
     assert.equal((await none(w.guard)).body.error, "checklist_finding_decided");
-    const linked = await answer("Planner", w.order, w.guard, {
+    const link = { kind: "link", linked_work_order_id: await repair(w) };
+    const more = { follow_up_of: w.order, follow_up_step_id: w.guardStep };
+    for (const res of [
+      await answer("Planner", w.order, w.guard, link),
+      await raise("Planner", w, "Refit guard", more),
+      await raise("Technician", w, "Refit guard", more),
+    ])
+      assert.deepEqual(
+        [res.status, res.body],
+        [409, { error: "checklist_finding_decided" }],
+      );
+    // A phone hears the same, and again when the reply was lost.
+    const phone = await phoneOf("Technician");
+    for (const change of [
+      {
+        table: "checklist_finding_response",
+        fields: { work_order_id: w.order, result_id: w.guard, ...link },
+      },
+      { table: "work_order", fields: jobBody(w, "Refit guard", more) },
+    ]) {
+      const sent = {
+        change_id: randomUUID(),
+        record_id: randomUUID(),
+        op: "create" as const,
+        ...change,
+      };
+      for (const replayed of [undefined, true])
+        assert.deepEqual(await push(phone, sent), {
+          change_id: sent.change_id,
+          outcome: "refused",
+          reason: "invalid",
+          detail: "checklist_finding_decided",
+          ...(replayed && { replayed }),
+        });
+    }
+    const guard = byStep(await findings(w.order), w.guardStep);
+    assert.deepEqual(
+      [guard.status, guard.decision?.reason, guard.work_order_id],
+      ["no_action", "Cleaned and refitted", null],
+    );
+    assert.deepEqual(
+      (
+        await h.pool.query(
+          "SELECT id FROM work_order WHERE follow_up_step_id = $1",
+          [w.guardStep],
+        )
+      ).rows,
+      [],
+    );
+  });
+
+  it("lets exactly the first of two answers win when both wait at once, in either order", async () => {
+    type W = Awaited<ReturnType<typeof walked>>;
+    const kinds = {
+      reason: (w: W) =>
+        answer("Technician", w.order, w.guard, {
+          kind: "no_action",
+          reason: "Cleaned and refitted",
+        }),
+      link: async (w: W, work: string) =>
+        answer("Planner", w.order, w.guard, {
+          kind: "link",
+          linked_work_order_id: work,
+        }),
+      followUp: (w: W) =>
+        raise("Planner", w, "Refit guard", {
+          follow_up_of: w.order,
+          follow_up_step_id: w.guardStep,
+        }),
+      phoneFollowUp: async (w: W) => {
+        const receipt = await push(await phoneOf("Technician"), {
+          table: "work_order",
+          record_id: randomUUID(),
+          op: "create",
+          fields: jobBody(w, "Refit guard", {
+            follow_up_of: w.order,
+            follow_up_step_id: w.guardStep,
+          }),
+        });
+        return receipt.outcome === "refused"
+          ? { status: 409, body: { error: receipt.detail } }
+          : { status: 201, body: {} };
+      },
+    };
+    const waiting = async () =>
+      (
+        await h.pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+          [],
+        )
+      ).rows[0]?.n ?? 0;
+    for (const [first, second] of [
+      ["reason", "link"],
+      ["link", "reason"],
+      ["reason", "followUp"],
+      ["followUp", "reason"],
+      ["reason", "phoneFollowUp"],
+      ["phoneFollowUp", "reason"],
+      ["reason", "reason"],
+    ] as const) {
+      const w = await walked();
+      const work = await repair(w);
+      // Both are sent, and both wait for the inspection, before either goes on.
+      const gate = await h.pool.connect();
+      const sent = [];
+      try {
+        await gate.query("BEGIN");
+        await gate.query("SELECT 1 FROM work_order WHERE id = $1 FOR UPDATE", [
+          w.order,
+        ]);
+        for (const [i, kind] of [first, second].entries()) {
+          sent.push(kinds[kind](w, work));
+          const until = Date.now() + 10_000;
+          while ((await waiting()) <= i) {
+            assert.ok(Date.now() < until, `${kind} waits its turn`);
+            await new Promise((done) => setTimeout(done, 10));
+          }
+        }
+      } finally {
+        await gate.query("COMMIT");
+        gate.release();
+      }
+      const [one, two] = await Promise.all(sent);
+      const said = `${first} then ${second}`;
+      assert.equal(one?.status, 201, said);
+      assert.deepEqual(
+        [two?.status, two?.body.error],
+        [
+          409,
+          first === "reason"
+            ? "checklist_finding_decided"
+            : "checklist_finding_linked",
+        ],
+        said,
+      );
+      const guard = byStep(await findings(w.order), w.guardStep);
+      assert.equal(
+        guard.status,
+        first === "reason" ? "no_action" : "linked",
+        said,
+      );
+    }
+  });
+
+  it("follows the finding's status once a reason no longer stands", async () => {
+    const w = await walked();
+    const none = () =>
+      answer("Technician", w.order, w.guard, {
+        kind: "no_action",
+        reason: "Cleaned and refitted",
+      });
+    assert.equal((await none()).status, 201);
+    // A later link superseded the reason, and then its work was cancelled.
+    const later = await repair(w);
+    const client = await h.pool.connect();
+    try {
+      await client.query("SELECT set_config('hum.actor', $1, false)", [
+        person("Planner"),
+      ]);
+      await client.query("SET session_replication_role = replica");
+      await client.query(
+        `INSERT INTO checklist_finding_response (site_id, work_order_id, result_id,
+           step_id, kind, linked_work_order_id, decided_at)
+         VALUES ($1, $2, $3, $4, 'link', $5, now())`,
+        [site, w.order, w.guard, w.guardStep, later],
+      );
+    } finally {
+      await client.query("RESET session_replication_role; RESET hum.actor");
+      client.release();
+    }
+    await cancel(later);
+    assert.equal(
+      byStep(await findings(w.order), w.guardStep).status,
+      "needs_action",
+    );
+    const raised = await raise("Technician", w, "Refit guard", {
+      follow_up_of: w.order,
+      follow_up_step_id: w.guardStep,
+    });
+    assert.equal(raised.status, 201, JSON.stringify(raised.body));
+    await cancel(raised.body.work_order.id);
+    assert.equal((await none()).status, 201);
+  });
+
+  it("tells a Planner of another site nothing about the step", async () => {
+    const w = await walked();
+    await member("Mill planner", ["Planner"], otherSite);
+    await answer("Technician", w.order, w.guard, {
+      kind: "no_action",
+      reason: "Cleaned and refitted",
+    });
+    const place = await withActor(h.appPool, h.admin, (tx) =>
+      createRecord(tx, "location", { site_id: otherSite, name: "Mill yard" }),
+    );
+    const asked = async (step: string) => {
+      const res = await raw(
+        "Mill planner",
+        "POST",
+        `/api/sites/${otherSite}/work-orders`,
+        jobBody({ line: place.id as string }, "Refit guard", {
+          follow_up_of: w.order,
+          follow_up_step_id: step,
+        }),
+      );
+      return [res.status, res.body];
+    };
+    const said = await asked(w.guardStep);
+    assert.deepEqual(said, await asked(w.highStep), "as for an unanswered one");
+    assert.doesNotMatch(JSON.stringify(said), /finding|Cleaned/);
+  });
+
+  it("names the answer that stands by its own id, so its sender knows it", async () => {
+    const w = await walked();
+    const [link, none] = [randomUUID(), randomUUID()];
+    await answer("Planner", w.order, w.high, {
+      id: link,
       kind: "link",
       linked_work_order_id: await repair(w),
     });
-    assert.equal(linked.status, 201, JSON.stringify(linked.body));
-    assert.equal(byStep(linked.body.findings, w.guardStep).status, "linked");
+    await answer("Technician", w.order, w.guard, {
+      id: none,
+      kind: "no_action",
+      reason: "Cleaned and refitted",
+    });
+    const all = await findings(w.order);
+    assert.equal(byStep(all, w.highStep).answer_id, link);
+    assert.equal(byStep(all, w.guardStep).answer_id, none);
+    const other = await walked();
+    await raise("Planner", other, "Refit guard", {
+      follow_up_of: other.order,
+      follow_up_step_id: other.guardStep,
+    });
+    assert.equal(
+      byStep(await findings(other.order), other.guardStep).answer_id,
+      null,
+    );
+  });
+
+  it("links open or Complete work, and a link stands once that work is Closed", async () => {
+    const w = await walked();
+    const done = await repair(w, "Technician");
+    const link = (result: string) =>
+      answer("Planner", w.order, result, {
+        kind: "link",
+        linked_work_order_id: done,
+      });
+    await move("Planner", done, "plan", "approved");
+    await readyToSchedule(h.appPool, person("Planner"), done);
+    await move("Planner", done, "schedule", "planned");
+    await move("Technician", done, "start", "scheduled");
+    await move("Technician", done, "complete", "in_progress");
+    assert.equal((await link(w.high)).status, 201);
+    await move("Supervisor", done, "close", "complete");
+    const high = byStep(await findings(w.order), w.highStep);
+    assert.deepEqual([high.status, high.work_order_id], ["work_done", done]);
+    const late = await link(w.guard);
+    assert.deepEqual(
+      [late.status, late.body.error],
+      [409, "checklist_finding_work_missing"],
+    );
   });
 
   it("refuses a result that found nothing, another order's result, and work it can't be linked to", async () => {
@@ -807,5 +1062,64 @@ describe("the record of an answer (#1701)", () => {
       "DELETE FROM checklist_finding_response WHERE id = $1",
     ])
       await assert.rejects(h.pool.query(sql, [id]));
+  });
+});
+
+describe("an answer that waited on a phone (#1701)", () => {
+  it("never replaces the reason that came first, tells its author, and stands when the chosen job is cancelled", async () => {
+    const w = await walked();
+    const job = await repair(w);
+    const phone = await h.device(person("Technician"), "Waiting phone");
+    await phone.engine.syncUntilDrained();
+    // Chosen with no signal, before the other person's reason.
+    phone.store.create("checklist_finding_response", site, {
+      work_order_id: w.order,
+      result_id: w.guard,
+      kind: "link",
+      linked_work_order_id: job,
+    });
+    assert.equal(
+      (
+        await answer("Other tech", w.order, w.guard, {
+          kind: "no_action",
+          reason: "Guard was refitted",
+        })
+      ).status,
+      403,
+      "someone off the job may not answer",
+    );
+    assert.equal(
+      (
+        await answer("Planner", w.order, w.guard, {
+          kind: "no_action",
+          reason: "Guard was refitted",
+        })
+      ).status,
+      201,
+    );
+    await phone.engine.syncUntilDrained();
+    const stands = async () => {
+      const guard = byStep(await findings(w.order), w.guardStep);
+      return [guard.status, guard.decision?.reason, guard.work_order_id];
+    };
+    const kept = ["no_action", "Guard was refitted", null];
+    assert.deepEqual(await stands(), kept);
+    const refused = phone.store.notApplied();
+    assert.deepEqual(
+      refused.map((r) => [r.change.table, r.reason, r.detail]),
+      [["checklist_finding_response", "invalid", "checklist_finding_decided"]],
+    );
+    // The phone shows the reason that stands, with its own link under review.
+    assert.deepEqual(
+      phone.store
+        .records("checklist_finding_response")
+        .filter((r) => r.data.result_id === w.guard && r.version > 0)
+        .map((r) => r.data.reason),
+      ["Guard was refitted"],
+    );
+    await cancel(job);
+    await phone.engine.syncUntilDrained();
+    assert.deepEqual(await stands(), kept);
+    assert.equal(phone.store.notApplied().length, 1);
   });
 });

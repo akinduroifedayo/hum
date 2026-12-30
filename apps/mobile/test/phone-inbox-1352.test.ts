@@ -3,6 +3,7 @@ import { describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import { humTheme } from "@hum/tokens";
+import type { InboxItem } from "../src/inbox/model.ts";
 import { type Look, platforms, stage, styleOf } from "./draw-part.ts";
 import {
   choice,
@@ -269,6 +270,69 @@ describe("a change that was not applied", () => {
           "[Discard]",
           "Only you see this item. Your choice and the reason go in the audit trail.",
         ]);
+  });
+
+  it("lists a refused follow-up's own words, not its fields, and where the rest went (#1701)", () => {
+    const item = {
+      ...notApplied(
+        { reason: "invalid", detail: "checklist_finding_linked" },
+        {
+          table: "work_order",
+          op: "create",
+          fields: { asset_id: "0a1b-raw", urgency: "high", title: "Guard" },
+        },
+      ),
+      record: null,
+      lines: [
+        { field: "Title", was: null, now: "Guard" },
+        { field: "Urgency", was: null, now: "High" },
+      ],
+      movedTo: "WO-1060",
+    };
+    for (const look of looks)
+      assert.deepEqual(
+        screen(
+          open("NotAppliedSheet", { item, discardOnly: false }, look).show(),
+        ),
+        [
+          "Needs review",
+          "This work order wasn’t added",
+          "Another work order answered this step first.",
+          "What you entered",
+          "Title, Guard",
+          "Urgency, High",
+          "What you recorded on it moved to WO-1060.",
+          "Drop your change. Hum keeps what it has.",
+          "[Discard]",
+          copy.notAppliedFooter,
+        ],
+      );
+  });
+
+  it("names a stop's time on a refused follow-up as a time (#1701)", () => {
+    const stop = notApplied(
+      {},
+      {
+        table: "asset_downtime",
+        op: "create",
+        fields: { stopped_at: "2026-12-02T19:10:00.000Z", asset_id: "0a1b" },
+      },
+    ) as Extract<InboxItem, { kind: "not_applied" }>;
+    const item = {
+      ...stop,
+      move: { entries: [stop.refusal], destinations: [], answer: "linked" },
+    };
+    const shown = screen(
+      open("NotAppliedSheet", { item, discardOnly: false }).show(),
+    ).join();
+    assert.match(shown, /13:10/);
+    assert.doesNotMatch(shown, /T19:10|0a1b/);
+    // Its row says what it is, not the job's name again.
+    assert.ok(
+      texts(open("InboxRow", { item }).show()).some(
+        (p) => said(p) === "This downtime record wasn’t added",
+      ),
+    );
   });
 
   it("ends the change with an outlined button in red words", () => {

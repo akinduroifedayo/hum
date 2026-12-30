@@ -7,11 +7,16 @@ import { type FindingResponseInput, findingLines } from "@hum/session";
 import type { SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
-import { notAppliedReason } from "../src/inbox/copy.ts";
-import { notAppliedChoices } from "../src/inbox/model.ts";
+import { notAppliedReason, notAppliedTitle } from "../src/inbox/copy.ts";
+import {
+  type InboxItem,
+  inboxOf,
+  notAppliedChoices,
+} from "../src/inbox/model.ts";
 import {
   answerFinding,
   checklistOf,
+  followUpProblem,
   recordResult,
   stepAnswers,
 } from "../src/work-orders/checklist.ts";
@@ -26,6 +31,7 @@ const pressure = "0a000000-0000-4000-8000-000000000012";
 const inspection = "0a000000-0000-4000-8000-000000000021";
 const repair = "0a000000-0000-4000-8000-000000000022";
 const other = "0a000000-0000-4000-8000-000000000023";
+const spare = "0a000000-0000-4000-8000-000000000024";
 const dana = {
   id: "0a000000-0000-4000-8000-000000000031",
   name: "Dana Reyes",
@@ -207,12 +213,25 @@ it("refuses what Hum would, before it is queued", () => {
     assert.equal(problem(failed, { ...none, reason: "  " }), "invalid");
     assert.equal(problem(guard, none), "invalid");
     for (const id of [inspection, other, marco])
-      assert.equal(problem(high, link(id)), "invalid");
+      assert.equal(problem(high, link(id)), "work_missing");
+    for (const status of ["closed", "cancelled"]) {
+      pull(store, [work(spare, { status, version: 2 })]);
+      assert.equal(problem(high, link(spare)), "work_missing", status);
+    }
     assert.equal(problem(failed, none), null);
     assert.equal(problem(failed, none), "decided");
-    assert.equal(problem(failed, link(repair)), null, "a repair can follow");
-    assert.equal(problem(failed, none), "linked");
-    assert.equal(read(store).findings.get(guard)?.decision, null);
+    assert.equal(problem(failed, link(repair)), "decided");
+    assert.equal(read(store).findings.get(guard)?.decision?.reason, "Fine");
+    // Neither does the follow-up form, opened before the reason arrived.
+    const follow = (step: string) =>
+      followUpProblem(checklistOf(store, order, dana), ordersOf(store), {
+        follow_up_of: inspection,
+        follow_up_step_id: step,
+      });
+    assert.equal(follow(guard), "stepDecided");
+    assert.equal(follow(pressure), null);
+    assert.equal(problem(high, link(repair)), null);
+    assert.equal(follow(pressure), "stepLinked");
   } finally {
     store.close();
   }
@@ -264,9 +283,94 @@ it("drops an answer Hum refused and says why, with only Discard left", () => {
     assert.ok(refusal);
     assert.equal(
       notAppliedReason(refusal),
-      "This checklist step already has a work order.",
+      "Another work order answered this step first.",
     );
     assert.deepEqual(notAppliedChoices(refusal), { correct: false });
+    // Someone taken off the work hears who may answer, not who completes it.
+    for (const [reason, detail] of [
+      ["invalid", "work_order_not_assigned"],
+      ["not_allowed", undefined],
+    ] as const)
+      assert.equal(
+        notAppliedReason({ ...refusal, reason, detail }),
+        "Only a Planner, or someone who may record on this work order, can answer this step.",
+      );
+    assert.equal(
+      notAppliedReason({
+        ...refusal,
+        reason: "invalid",
+        detail: "checklist_finding_work_missing",
+      }),
+      "That work order was closed, cancelled or removed, or isn’t at this site.",
+    );
+  } finally {
+    store.close();
+  }
+});
+
+it("names the step of a refused answer and what was answered, only while the inspection is readable", () => {
+  const { store, failed, high } = inspected();
+  try {
+    assert.ok(
+      answer(store, failed, { kind: "no_action", reason: "Refitted" }).ok,
+    );
+    assert.ok(
+      answer(store, high, { kind: "link", linked_work_order_id: repair }).ok,
+    );
+    store.applyReceipts(
+      store.outbox().map(({ change }) =>
+        change.table === "checklist_finding_response"
+          ? {
+              change_id: change.change_id,
+              outcome: "refused",
+              reason: "invalid",
+              detail: "checklist_finding_linked",
+            }
+          : {
+              change_id: change.change_id,
+              outcome: "applied",
+              record_version: 1,
+              field_versions: {},
+              conflicts: [],
+            },
+      ),
+    );
+    const items = () =>
+      inboxOf(store, site, ["Technician"], new Map(), dana.id).items as Extract<
+        InboxItem,
+        { kind: "not_applied" }
+      >[];
+    const shown = () =>
+      items().map((i) => [
+        notAppliedTitle(i.refusal),
+        (i.lines ?? []).map((l) => `${l.field}: ${l.now}`),
+      ]);
+    const repairName = String(store.record("work_order", repair)?.data.title);
+    const repairCode = String(store.record("work_order", repair)?.data.code);
+    assert.deepEqual(shown(), [
+      [
+        "This reason wasn’t added",
+        ["Step: Guard in place", "Why no action is needed: Refitted"],
+      ],
+      [
+        "This link to a work order wasn’t added",
+        [
+          "Step: Discharge pressure",
+          `Work order: ${repairCode} · ${repairName}`,
+        ],
+      ],
+    ]);
+    for (const { refusal } of items())
+      assert.equal(
+        notAppliedReason(refusal),
+        "Another work order answered this step first.",
+      );
+    // The site was taken away: what they typed stays, and nothing else shows.
+    store.applyPull({ sites: [], pages: [] });
+    assert.deepEqual(
+      items().flatMap((i) => (i.lines ?? []).map((l) => l.now)),
+      items().length > 0 ? ["Refitted"] : [],
+    );
   } finally {
     store.close();
   }

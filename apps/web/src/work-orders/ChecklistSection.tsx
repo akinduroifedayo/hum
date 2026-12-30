@@ -68,7 +68,8 @@ import type {
   WorkOrdersResult,
 } from "../work-orders-api.ts";
 import { codeOf, refusalText } from "../work-orders-model.ts";
-import { FindingDialog } from "./FindingDialog.tsx";
+import { type AnswerProblem, FindingDialog } from "./FindingDialog.tsx";
+import { useFocusBack } from "./finding-answer.ts";
 import { OrderStatePill } from "./OrderApproval.tsx";
 import type { ChecklistHandle } from "./useChecklist.ts";
 
@@ -105,6 +106,7 @@ export function ChecklistSection({
   walk,
   mayRaise,
   maySaveTemplate,
+  onRefused,
   notify,
   templateWeight = "primary",
 }: {
@@ -129,6 +131,8 @@ export function ChecklistSection({
   assetCode: string | null;
   mayRaise: boolean;
   maySaveTemplate: boolean;
+  /** Reads the page again: Hum refused what it offered. */
+  onRefused: () => void;
   notify: (message: string, done?: boolean) => void;
   templateWeight?: Weight;
 }) {
@@ -148,6 +152,11 @@ export function ChecklistSection({
     stepId: string;
     resultId: string;
   } | null>(null);
+  // Its button may be gone: answered, no connection, or no longer theirs.
+  useFocusBack(finding?.stepId ?? null, (id) => {
+    const step = document.getElementById(stepAnchor(id));
+    if (!step?.contains(document.activeElement)) step?.focus();
+  });
   const [answering, setAnswering] = useState<string | null>(null);
   // Kept here, so opening an editor or a template never drops a typed answer.
   const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
@@ -447,7 +456,9 @@ export function ChecklistSection({
     );
   };
 
-  const answer = async (input: FindingResponseInput & { id: string }) => {
+  const answer = async (
+    input: FindingResponseInput & { id: string },
+  ): Promise<AnswerProblem | null> => {
     if (!finding) return null;
     const result = await api.answerChecklistFinding(
       order.id,
@@ -455,17 +466,31 @@ export function ChecklistSection({
       input,
     );
     if (!result.ok) {
-      if (refusalRereads(result.error)) checklist.reload();
-      return failureText(result.error, order);
+      const { error } = result.error;
+      if (error === "no_connection" || error === "server_error") {
+        // Hum may have saved it: the checklist says, once it can be read.
+        checklist.reload();
+        return { text: findingWords.replyLost, lost: true };
+      }
+      onRefused();
+      return {
+        text:
+          error === "role_refused" || error === "work_order_not_assigned"
+            ? findingWords.mayNotAnswer
+            : failureText(result.error, order),
+        workGone: error === "checklist_finding_work_missing",
+      };
     }
     checklist.settle(result);
+    findingSaved(input.kind);
+    return null;
+  };
+  const findingSaved = (kind: FindingResponseInput["kind"]) => {
     setFinding(null);
     notify(
-      input.kind === "link" ? findingWords.linkSaved : findingWords.reasonSaved,
+      kind === "link" ? findingWords.linkSaved : findingWords.reasonSaved,
       true,
     );
-    focusRow(finding.stepId);
-    return null;
   };
   const findingRow =
     finding &&
@@ -556,24 +581,18 @@ export function ChecklistSection({
               null,
           )}
           online={online}
-          answeredBy={
-            findingRow.answers
-              ? null
-              : record.findings.some(
-                    (f) => f.step_id === finding.stepId && f.decision,
-                  )
-                ? "checklist_finding_decided"
-                : "checklist_finding_linked"
+          mayAnswer={mayRaise}
+          now={
+            record.findings.find((f) => f.step_id === finding.stepId) ?? {
+              decision: null,
+              work_order_id: null,
+              answer_id: null,
+            }
           }
+          answered={findingRow.answers === null}
           onSend={answer}
-          onClose={() => {
-            setFinding(null);
-            // Its button may be gone: no connection, or someone else answered.
-            requestAnimationFrame(() => {
-              const step = document.getElementById(stepAnchor(finding.stepId));
-              if (!step?.contains(document.activeElement)) step?.focus();
-            });
-          }}
+          onSaved={() => findingSaved(finding.kind)}
+          onClose={() => setFinding(null)}
         />
       ) : null}
       {load.kind === "failed" ? (

@@ -414,6 +414,7 @@ export const workOrdersCopy = {
     location: t("web.work-orders-copy.workOrdersCopy.refused.location"),
     followUp: t("web.work-orders-copy.workOrdersCopy.refused.followUp"),
     stepLinked: t("web.work-orders-copy.workOrdersCopy.refused.stepLinked"),
+    stepDecided: t("web.work-orders-copy.workOrdersCopy.refused.stepDecided"),
     other: t("web.work-orders-copy.workOrdersCopy.refused.other"),
     work_order_shift_off: t(
       "web.work-orders-copy.workOrdersCopy.refused.work_order_shift_off",

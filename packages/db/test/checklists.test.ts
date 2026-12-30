@@ -585,5 +585,22 @@ describe("checklists in the database (#171)", () => {
       await answer(high, { work: other }),
       "cancelled work answers nothing",
     );
+    // A reason stands until something newer answers the step.
+    const [spare, closed] = [await workOrder(), await workOrder()];
+    const client = await pool.connect();
+    await client.query("SET session_replication_role = replica");
+    await client.query(
+      "UPDATE work_order SET status = 'closed' WHERE id = $1",
+      [closed],
+    );
+    await client.query("RESET session_replication_role");
+    client.release();
+    await assert.rejects(
+      answer(failed, { work: closed }),
+      /checklist_finding_work_missing/,
+    );
+    assert.ok(await answer(failed, { reason: "Cleaned and refitted" }));
+    for (const second of [{ work: spare }, { reason: "Fine" }])
+      await assert.rejects(answer(failed, second), /checklist_finding_decided/);
   });
 });

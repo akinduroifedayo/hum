@@ -88,6 +88,7 @@ import {
   decisionText,
   deviceLabel,
   notAppliedReason,
+  notAppliedRowTitle,
   notAppliedTitle,
   noun,
   settledFirstBody,
@@ -418,6 +419,7 @@ export function InboxTab({
           <NotAppliedSheet
             item={item}
             discardOnly={inbox.discardOnly}
+            timeZone={timeZone}
             show={show}
             actions={actions}
             onChanged={onChanged}
@@ -1350,6 +1352,10 @@ function isBlank(value: unknown): boolean {
   );
 }
 
+/** A stop's times, as this phone queued them. */
+const isInstant = (value: string) =>
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d.*Z$/.test(value);
+
 function shownValue(
   value: unknown,
   nameOf: (id: string) => string | undefined,
@@ -1409,8 +1415,8 @@ function InboxRow({
   const status =
     chosen ?? (item.kind === "settled_first" ? null : copy.needsReview);
   const title =
-    record?.name ||
-    (item.kind === "not_applied" ? notAppliedTitle(item.refusal) : "");
+    (item.kind === "not_applied" ? notAppliedRowTitle(item) : record?.name) ||
+    "";
   const code = record?.code ?? null;
   const table =
     record?.table ??
@@ -1419,7 +1425,7 @@ function InboxRow({
     <ListRow
       leading={<KindIcon table={record?.table ?? null} />}
       title={title}
-      by={record?.by}
+      by={title === record?.name ? record.by : undefined}
       titleLines={2}
       under={
         hasCode(code, table) ? <RowCode code={code} table={table} /> : null
@@ -1437,7 +1443,7 @@ function InboxRow({
       }
       label={[
         record?.code,
-        creditedWords(title, record?.by),
+        creditedWords(title, title === record?.name ? record.by : undefined),
         rowLine(item, timeZone, now),
         status,
       ]
@@ -1966,6 +1972,7 @@ function ToldNotice({ text }: { text: string }) {
 function NotAppliedSheet({
   item,
   discardOnly,
+  timeZone,
   show,
   actions,
   onChanged,
@@ -1975,6 +1982,7 @@ function NotAppliedSheet({
 }: {
   item: Extract<InboxItem, { kind: "not_applied" }>;
   discardOnly: boolean;
+  timeZone: string;
   show: (value: unknown) => string;
   actions: InboxActions;
   onChanged: (changed: boolean) => void;
@@ -2011,6 +2019,7 @@ function NotAppliedSheet({
     ? checklistValueOf(change.fields)
     : null;
   const entered =
+    item.lines ||
     change.table === "sync_conflict" ||
     change.table === "request" ||
     change.table === "checklist_signoff" ||
@@ -2022,9 +2031,7 @@ function NotAppliedSheet({
               field === checklistValue?.kind ||
               (field === "outcome" && checklistValue?.kind === "pass_fail"),
           )
-        : change.table === "checklist_finding_response"
-          ? Object.entries(change.fields).filter(([f]) => f === "reason")
-          : Object.entries(change.fields);
+        : Object.entries(change.fields);
   const labelOf = (field: string) =>
     checklistEntry
       ? ({
@@ -2089,6 +2096,15 @@ function NotAppliedSheet({
           ))}
         </Section>
       ) : null}
+      {item.lines && item.lines.length > 0 ? (
+        <Section flush title={copy.whatYouEntered}>
+          {item.lines.map((line) => (
+            <PanelRow key={line.field}>
+              <PlainField label={line.field} value={show(line.now)} />
+            </PanelRow>
+          ))}
+        </Section>
+      ) : null}
       {move ? (
         <Section
           flush
@@ -2097,10 +2113,20 @@ function NotAppliedSheet({
           {recordedLines(move.entries).map((line, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: two photos read the same, and the lines never reorder
             <PanelRow key={i}>
-              <PlainField label={line.field} value={show(line.now)} />
+              <PlainField
+                label={line.field}
+                value={
+                  typeof line.now === "string" && isInstant(line.now)
+                    ? timeText(line.now, new Date(), timeZone)
+                    : show(line.now)
+                }
+              />
             </PanelRow>
           ))}
         </Section>
+      ) : null}
+      {item.movedTo ? (
+        <Notice color={colors.textPrimary} title={copy.movedTo(item.movedTo)} />
       ) : null}
       {movementBalance ? (
         <View style={styles.form}>
@@ -2253,7 +2279,10 @@ function NotAppliedSheet({
               ))
             : null}
           {move && move.destinations.length === 0 ? (
-            <Notice color={colors.textPrimary} title={copy.noMove} />
+            <Notice
+              color={colors.textPrimary}
+              title={copy.noMove[move.answer]}
+            />
           ) : null}
           <Choose
             help={

@@ -86,6 +86,12 @@ export interface ChecklistFinding {
   responsible_id: string | null;
   /** The no-action decision in force. */
   decision: FindingResponse | null;
+  /**
+   * The response that answers it now, by the id its sender gave it, so a
+   * sender whose reply was lost knows its own. Null for a follow-up raised
+   * from the step, or with no answer.
+   */
+  answer_id: string | null;
 }
 
 /** What makes a recorded result a finding, or null when it is none. */
@@ -160,14 +166,25 @@ function answerTo(
   works: ReadonlyMap<string, ChecklistFindingWork>,
 ): Pick<
   ChecklistFinding,
-  "status" | "open" | "work_order_id" | "responsible_id" | "decision"
+  | "status"
+  | "open"
+  | "work_order_id"
+  | "responsible_id"
+  | "decision"
+  | "answer_id"
 > {
   const links = [
-    ...raised.map((w) => ({ id: w.id, at: at(w.created_at) })),
+    ...raised.map((w) => ({ id: w.id, at: at(w.created_at), response: null })),
     ...responses.flatMap((r) =>
       r.linked_work_order_id === null
         ? []
-        : [{ id: r.linked_work_order_id, at: at(r.created_at) }],
+        : [
+            {
+              id: r.linked_work_order_id,
+              at: at(r.created_at),
+              response: r.id,
+            },
+          ],
     ),
   ];
   // Work this reader doesn't hold still answers it: only a known Cancelled doesn't.
@@ -187,6 +204,7 @@ function answerTo(
       work_order_id: link.id,
       responsible_id: works.get(link.id)?.lead_id ?? null,
       decision: null,
+      answer_id: link.response,
     };
   }
   const decision =
@@ -203,6 +221,7 @@ function answerTo(
     work_order_id: null,
     responsible_id: null,
     decision: decision ?? null,
+    answer_id: decision?.id ?? null,
   };
 }
 
@@ -284,6 +303,7 @@ export function checklistFindingOf(row: unknown): ChecklistFinding | null {
     work_order_id: text(row.work_order_id),
     responsible_id: text(row.responsible_id),
     decision,
+    answer_id: text(row.answer_id),
   };
 }
 
@@ -375,6 +395,10 @@ export const findingWords = perLanguage(() => ({
     t("session.findings.words.noActionTitle", { number }),
   noActionIntro: t("session.findings.words.noActionIntro"),
   reason: t("session.findings.reason"),
+  workGone: (work: string) => t("session.findings.words.workGone", { work }),
+  mayNotAnswer: t("session.findings.words.mayNotAnswer"),
+  replyLost: t("session.findings.words.replyLost"),
+  earlierSaved: t("session.findings.words.earlierSaved"),
   saveReason: t("session.findings.words.saveReason"),
   reasonSaved: t("session.findings.words.reasonSaved"),
   refused: {
@@ -384,7 +408,7 @@ export const findingWords = perLanguage(() => ({
       "session.findings.words.refused.needs_recheck",
     ),
     checklist_finding_work_missing: t(
-      "session.findings.words.refused.work_missing",
+      "session.findings.words.refused.work_unlinkable",
     ),
     checklist_finding_invalid: t("session.findings.words.refused.invalid"),
   },
@@ -427,6 +451,10 @@ export function findingAnswerProblem(
       : null;
 }
 
+/** Whether a finding may be linked to work in this status: open or Complete. */
+export const mayLinkTo = (status: WorkOrder["status"]) =>
+  status !== "cancelled" && status !== "closed";
+
 /**
  * The work orders a finding can be linked to: open or Complete ones at the
  * inspection's site that the person's device holds and Hum has numbered. Work
@@ -460,8 +488,7 @@ export function linkableWork<
         w.id !== inspection.id &&
         w.site_id === inspection.site_id &&
         w.code !== null &&
-        w.status !== "cancelled" &&
-        w.status !== "closed",
+        mayLinkTo(w.status),
     )
     .sort(
       (a, b) =>

@@ -18,6 +18,7 @@ import {
   readingLine,
   type StepState,
   spokenParts,
+  workOrderStatusLabels,
 } from "@hum/session";
 import type { SyncState } from "@hum/sync/device";
 import { controlHeight, type HumColors, radius, spacing } from "@hum/tokens";
@@ -31,6 +32,7 @@ import {
 } from "react-native";
 import { TextButton } from "../auth/ui";
 import { rowPill } from "../locations/copy.ts";
+import { afterKeyboard } from "../shell/after-keyboard.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { LoadFailedNote } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -50,10 +52,16 @@ import {
   stepLineOf,
   type Tone,
 } from "./checklist.ts";
-import { closeOutCopy, checklistCopy as words, workOrderCopy } from "./copy.ts";
+import {
+  closeOutCopy,
+  findingRefusal,
+  checklistCopy as words,
+  workOrderCopy,
+} from "./copy.ts";
 import { FindingSheet } from "./FindingSheet";
 import { refusalWhy, whyText } from "./model.ts";
 import { routeRunCopy } from "./route-copy.ts";
+import { StatusChip } from "./StatusChip";
 import {
   Answer,
   AnswerPair,
@@ -105,6 +113,7 @@ export function ChecklistSection({
   personName,
   target,
   onStepLayout,
+  onReturnTo,
   onGroupLayout,
   onGoToStep,
   onFollowUp,
@@ -129,6 +138,7 @@ export function ChecklistSection({
   personName: string;
   target: WorkTarget;
   onStepLayout: (id: string, y: number) => void;
+  onReturnTo: (id: string) => void;
   onGroupLayout: (name: string, y: number) => void;
   onGoToStep: (id: string, number: number, remaining: number) => void;
   onFollowUp: (followUp: ChecklistFollowUp) => void;
@@ -282,6 +292,7 @@ export function ChecklistSection({
             canAnswer={canAnswer}
             showMissing={showMissing}
             onStepLayout={onStepLayout}
+            onReturnTo={onReturnTo}
             onFollowUp={onFollowUp}
             onOpenOrder={onOpenOrder}
             onOpenInbox={onOpenInbox}
@@ -363,6 +374,7 @@ const ANSWER_PROBLEMS = {
   linked: "checklist_finding_linked",
   decided: "checklist_finding_decided",
   needs_recheck: "checklist_finding_needs_recheck",
+  work_missing: "checklist_finding_work_missing",
 } as const satisfies Record<
   Extract<AnswerFindingResult, { ok: false }>["problem"],
   keyof typeof findingWords.refused
@@ -384,6 +396,7 @@ export function ChecklistStepList({
   active = null,
   onPick,
   onStepLayout,
+  onReturnTo,
   onFollowUp,
   onOpenOrder,
   onOpenInbox,
@@ -419,6 +432,8 @@ export function ChecklistStepList({
   active?: string | null;
   onPick?: (picked: PickedStep) => void;
   onStepLayout: (id: string, y: number) => void;
+  /** Brings an answered step back into view. */
+  onReturnTo: (id: string) => void;
   onFollowUp: (followUp: ChecklistFollowUp) => void;
   onOpenOrder: (id: string) => void;
   onOpenInbox: (id: string) => void;
@@ -426,7 +441,7 @@ export function ChecklistStepList({
   nameOf: (personId: string) => string | null;
   data: Pick<PhoneChecklist, "record" | "answer" | "hasInboxItem">;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
   const { state, pending, refused, editableResults } = checklist;
   const { findings, work } = stepAnswers(checklist, orders, order.id);
   const { signoff } = state;
@@ -441,12 +456,15 @@ export function ChecklistStepList({
   const landing = useRef<HostInstance | null>(null);
   const [answeredStep, setAnsweredStep] = useState<string | null>(null);
   const { responses, refusedAnswers } = checklist;
-  const close = () => {
+  const close = (saved = false) => {
     if (!asking) return;
     const from = `${asking.resultId} ${asking.kind}`;
+    const { stepId } = asking;
     setAsking(null);
-    // The answer once it is there, or the button that opened the sheet.
-    requestAnimationFrame(() => {
+    // The page moves under a keyboard and again as it goes, so this waits for
+    // that, then lands on the answer or on the button that opened the sheet.
+    afterKeyboard(platform === "ios", (covered) => {
+      if (saved || covered) onReturnTo(stepId);
       const target = landing.current ?? openers.current.get(from);
       if (target) AccessibilityInfo.sendAccessibilityEvent(target, "focus");
     });
@@ -467,7 +485,7 @@ export function ChecklistStepList({
         ? findingWords.linkSaved
         : findingWords.reasonSaved,
     );
-    close();
+    close(true);
     return null;
   };
   return (
@@ -489,7 +507,8 @@ export function ChecklistStepList({
           canAnswer && unanswered && finding
             ? findingAnswers(finding.kind)
             : [];
-        const lost = unanswered && finding && refusedAnswers.get(finding.id);
+        // Until it is discarded, whatever answers the step now.
+        const lost = finding && refusedAnswers.get(finding.id);
         const landed = row.step.id === answeredStep ? landing : undefined;
         const waiting = finding?.decision
           ? pending.get(finding.decision.id)
@@ -534,7 +553,12 @@ export function ChecklistStepList({
                   <View key={other.id}>
                     <Press
                       ref={other.status === "cancelled" ? undefined : landed}
-                      label={other.code ?? workOrderCopy.codeOnUpload}
+                      label={spokenParts([
+                        other.code ?? workOrderCopy.codeOnUpload,
+                        ...(other.refusal
+                          ? []
+                          : [workOrderStatusLabels[other.status]]),
+                      ])}
                       onPress={() => onOpenOrder(other.id)}
                       style={styles.linked}
                     >
@@ -550,9 +574,14 @@ export function ChecklistStepList({
                       >
                         {other.code ?? workOrderCopy.codeOnUpload}
                       </HumText>
+                      {/* A job Hum refused has no status there. */}
+                      {other.refusal ? null : (
+                        <StatusChip status={other.status} />
+                      )}
                     </Press>
                     {other.refusal ? (
                       <RefusedFeedback
+                        what="work"
                         refusal={other.refusal}
                         onOpen={onOpenInbox}
                         hasInboxItem={data.hasInboxItem}
@@ -579,6 +608,7 @@ export function ChecklistStepList({
                 {lost ? (
                   <RefusedFeedback
                     refusal={lost}
+                    what={lost.kind}
                     onOpen={onOpenInbox}
                     hasInboxItem={data.hasInboxItem}
                   />
@@ -589,7 +619,7 @@ export function ChecklistStepList({
                       <>
                         {row.status === "fail" ? (
                           <HumText type="body" color={colors.textPrimary}>
-                            {routeRunCopy.stepFailed}
+                            {routeRunCopy.stepFailed(answers.length > 0)}
                           </HumText>
                         ) : null}
                         <StepButton
@@ -660,7 +690,7 @@ export function ChecklistStepList({
           number={asking.number}
           work={linkableWork(orders, order, order.asset_id)}
           onSave={save}
-          onClose={close}
+          onClose={() => close()}
         />
       ) : null}
     </>
@@ -932,22 +962,23 @@ function ChecklistRow({
 
 export function RefusedFeedback({
   refusal,
+  what = "result",
   onOpen,
   hasInboxItem,
 }: {
   refusal: Pick<RefusedResult, "reason" | "detail" | "change_id">;
+  /** What Hum didn't take. */
+  what?: keyof typeof words.refused;
   onOpen: (id: string) => void;
   hasInboxItem: (id: string) => boolean;
 }) {
   return (
     <View style={styles.stack}>
       <Signal icon="alert" tone="redline">
-        {words.refused(
-          refusal.detail !== null && refusal.detail in findingWords.refused
-            ? findingWords.refused[
-                refusal.detail as keyof typeof findingWords.refused
-              ]
-            : whyText(refusalWhy(refusal, []), null),
+        {words.refused[what](
+          (what === "link" || what === "no_action"
+            ? findingRefusal(refusal)
+            : null) ?? whyText(refusalWhy(refusal, []), null),
         )}
       </Signal>
       <InboxLink
@@ -1083,8 +1114,10 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   linked: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: spacing.md,
+    columnGap: spacing.md,
+    rowGap: spacing.unit,
     minHeight: controlHeight.native.button,
   },
   // Lined up with the step's words, past its icon.

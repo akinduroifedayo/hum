@@ -396,7 +396,7 @@ export const AREAS = {
     },
     "GET /api/work-orders/:id/checklist": {
       is: "A work order's checklist and what was recorded on it.",
-      more: "`findings` lists its failed steps and the readings outside their limits. They stay after the work order is finished. `status` is `needs_action`, `linked` while the work that answers it is open, `work_done` once that work is finished, or `no_action` with the reason in `decision`. `open` stays true for a reading after its work is finished. `responsible_id` leads the linked work, and is null when nobody does.",
+      more: "`findings` lists its failed steps and the readings outside their limits. They stay after the work order is finished. `status` is `needs_action`, `linked` while the work that answers it is open, `work_done` once that work is finished, or `no_action` with the reason in `decision`. `open` stays true for a reading after its work is finished. `responsible_id` leads the linked work, and is null when nobody does. `answer_id` is the id of the link or reason that answers it, and is null for a follow-up raised from the step or when nothing answers it.",
     },
     "GET /api/work-orders/:id/labour": {
       is: "The time logged on a work order.",

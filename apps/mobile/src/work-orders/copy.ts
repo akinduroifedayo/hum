@@ -34,6 +34,9 @@ export type RefusalReasonText =
   | "gone"
   | "followUpMissing"
   | "stepLinked"
+  | "stepDecided"
+  | "stepLinkedFirst"
+  | "stepDecidedFirst"
   | "media"
   | "priority"
   | "permit"
@@ -167,6 +170,13 @@ export const workOrderCopy = {
       "mobile.work-orders.copy.workOrderCopy.why.followUpMissing",
     ),
     stepLinked: t("mobile.work-orders.copy.workOrderCopy.why.stepLinked"),
+    stepDecided: t("mobile.work-orders.copy.workOrderCopy.why.stepDecided"),
+    stepLinkedFirst: t(
+      "mobile.work-orders.copy.workOrderCopy.why.stepLinkedFirst",
+    ),
+    stepDecidedFirst: t(
+      "mobile.work-orders.copy.workOrderCopy.why.stepDecidedFirst",
+    ),
     media: t("mobile.work-orders.copy.workOrderCopy.why.media"),
     priority: t("mobile.work-orders.copy.workOrderCopy.why.priority"),
     permit: t("mobile.work-orders.copy.workOrderCopy.why.permit"),
@@ -984,8 +994,16 @@ export const checklistCopy = {
   inReview: t("mobile.work-orders.copy.checklistCopy.inReview"),
   raiseFollowUp: t("mobile.work-orders.copy.checklistCopy.raiseFollowUp"),
   openInInbox: t("mobile.work-orders.copy.checklistCopy.openInInbox"),
-  refused: (why: string) =>
-    t("mobile.work-orders.copy.checklistCopy.refused", { why }),
+  refused: {
+    result: (why: string) =>
+      t("mobile.work-orders.copy.checklistCopy.refused", { why }),
+    no_action: (why: string) =>
+      t("mobile.work-orders.copy.checklistCopy.refusedReason", { why }),
+    link: (why: string) =>
+      t("mobile.work-orders.copy.checklistCopy.refusedLink", { why }),
+    work: (why: string) =>
+      t("mobile.work-orders.copy.checklistCopy.refusedWork", { why }),
+  },
   goToStep: (n: number) =>
     t("mobile.work-orders.copy.checklistCopy.goToStep", { n }),
   stepsLeft: (n: number) =>
@@ -1004,3 +1022,30 @@ export const checklistCopy = {
       step,
     }),
 } as const;
+
+/**
+ * Why Hum refused an answer to a finding (#1701), true whatever answers the
+ * step since, or null for a refusal any change can meet. It names no job, no
+ * person and no decision.
+ */
+export function findingRefusal(refusal: {
+  reason: string;
+  detail?: string | null | undefined;
+}): string | null {
+  switch (refusal.detail) {
+    case "checklist_finding_linked":
+      return workOrderCopy.why.stepLinkedFirst;
+    case "checklist_finding_decided":
+      return workOrderCopy.why.stepDecidedFirst;
+    case "checklist_finding_needs_recheck":
+      return t("mobile.inbox.copy.notAppliedReason.findingNeedsRecheck");
+    case "checklist_finding_work_missing":
+      return t("mobile.inbox.copy.notAppliedReason.findingWorkUnlinkable");
+    case "checklist_finding_invalid":
+      return t("mobile.inbox.copy.notAppliedReason.findingInvalid");
+  }
+  return refusal.detail === "work_order_not_assigned" ||
+    refusal.reason === "not_allowed"
+    ? t("mobile.inbox.copy.notAppliedReason.findingNotYours")
+    : null;
+}

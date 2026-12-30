@@ -142,6 +142,7 @@ describe("the rest of the checklist", () => {
         assetCode: null,
         mayRaise: false,
         maySaveTemplate: true,
+        onRefused: nothing,
         notify: nothing,
       }),
       uses,

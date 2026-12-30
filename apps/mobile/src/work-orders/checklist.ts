@@ -19,6 +19,7 @@ import {
   findingResponseOf,
   type LateChecklistResult,
   MAX_READING,
+  mayLinkTo,
   maySignOff,
   outsideLimitsLine,
   parseFindingResponseInput,
@@ -61,7 +62,9 @@ export interface RefusedResult {
 }
 
 /** An answer to a finding that Hum refused, waiting under Needs review. */
-export type RefusedAnswer = Omit<RefusedResult, "result">;
+export type RefusedAnswer = Omit<RefusedResult, "result"> & {
+  kind: FindingResponseInput["kind"];
+};
 
 export interface ChecklistOnPhone {
   /** The phone holds this work order's steps: the site was pulled, or steps are here. */
@@ -497,6 +500,7 @@ function answersOf(
         change_id: refusal.change.change_id,
         reason: refusal.reason,
         detail: refusal.detail ?? null,
+        kind: typeof record.data.reason === "string" ? "no_action" : "link",
       });
   const kept = rows.filter((r) => r.refusal === null);
   return {
@@ -557,11 +561,34 @@ export function stepAnswers<W extends StepWork>(
   return { findings: new Map(findings.map((f) => [f.step_id, f])), work };
 }
 
+/**
+ * Why another follow-up can't be raised from a step now, or null: this phone
+ * may have learned of its answer while the form was open.
+ */
+export function followUpProblem<W extends StepWork>(
+  checklist: Pick<ChecklistOnPhone, "steps" | "results" | "responses">,
+  orders: readonly W[],
+  raised: { follow_up_of: string; follow_up_step_id: string },
+): "stepLinked" | "stepDecided" | null {
+  const finding = stepAnswers(
+    checklist,
+    orders,
+    raised.follow_up_of,
+  ).findings.get(raised.follow_up_step_id);
+  if (finding?.work_order_id) return "stepLinked";
+  return finding?.decision ? "stepDecided" : null;
+}
+
 export type AnswerFindingResult =
   | { ok: true; id: string }
   | {
       ok: false;
-      problem: "invalid" | "linked" | "decided" | "needs_recheck";
+      problem:
+        | "invalid"
+        | "linked"
+        | "decided"
+        | "needs_recheck"
+        | "work_missing";
     };
 
 /**
@@ -593,14 +620,13 @@ export function answerFinding<W extends StepWork>(
       );
     return same ? { ok: true, id: same.id } : { ok: false, problem: "linked" };
   }
-  if (input.kind === "no_action") {
-    if (finding.kind === "reading")
-      return { ok: false, problem: "needs_recheck" };
-    if (finding.decision) return { ok: false, problem: "decided" };
-  } else {
+  if (input.kind === "no_action" && finding.kind === "reading")
+    return { ok: false, problem: "needs_recheck" };
+  if (finding.decision) return { ok: false, problem: "decided" };
+  if (input.kind === "link") {
     const linked = orders.find((w) => w.id === input.linked_work_order_id);
-    if (!linked || linked.id === order.id || linked.status === "cancelled")
-      return { ok: false, problem: "invalid" };
+    if (!linked || linked.id === order.id || !mayLinkTo(linked.status))
+      return { ok: false, problem: "work_missing" };
   }
   const { record_id } = store.create(RESPONSE, order.site_id, {
     work_order_id: order.id,

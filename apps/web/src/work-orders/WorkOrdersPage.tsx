@@ -2473,6 +2473,7 @@ export function WorkOrdersPage({
                       onFollowUp={(stepFollowUp) =>
                         openDialog({ kind: "new", source: order, stepFollowUp })
                       }
+                      onRefused={refused}
                       notify={notify}
                     />
                   }

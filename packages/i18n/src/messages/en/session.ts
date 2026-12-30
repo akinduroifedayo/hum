@@ -4050,6 +4050,14 @@ export const session = {
   "session.findings.words.reasonBlank": "Say why no action is needed.",
   "session.findings.words.reasonLong":
     "Keep the reason under {max} characters.",
+  "session.findings.words.workGone":
+    "{work} can’t be linked now. It was closed, cancelled or removed, or you can’t open it. Choose another.",
+  "session.findings.words.mayNotAnswer":
+    "Only a Planner, or someone who may record on this work order, can answer this step. Nothing was changed.",
+  "session.findings.words.replyLost":
+    "Hum’s answer didn’t arrive, so this may be saved already. You can save it again: it’s kept only once.",
+  "session.findings.words.earlierSaved":
+    "What you sent before you changed it was saved, and it answers this step. This change wasn’t saved.",
   "session.findings.words.saveReason": "Save reason",
   "session.findings.words.reasonSaved": "Reason saved.",
   "session.findings.words.refused.linked":
@@ -4058,8 +4066,8 @@ export const session = {
     "Someone already gave the reason this step needs no action. Nothing was changed.",
   "session.findings.words.refused.needs_recheck":
     "A reading outside its limits stays open until it is checked again. Nothing was changed.",
-  "session.findings.words.refused.work_missing":
-    "That work order was cancelled, or isn’t at this site. Choose another.",
+  "session.findings.words.refused.work_unlinkable":
+    "That work order was closed, cancelled or removed, or isn’t at this site. Choose another.",
   "session.findings.words.refused.invalid":
     "This step no longer needs an answer. Nothing was changed.",
 } as const satisfies Catalog;

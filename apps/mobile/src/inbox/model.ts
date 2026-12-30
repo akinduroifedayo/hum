@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { recordText } from "@hum/i18n/session";
 import {
   type AcceptEffect,
@@ -41,6 +42,7 @@ import {
 } from "../parts/part-issue-review.ts";
 import { decidedFirst, quotedTitle, raisedOrders } from "../requests/model.ts";
 import { readingInputOf } from "../work-orders/checklist.ts";
+import { enteredLines } from "./entered.ts";
 
 /** What the Inbox needs of the phone's sync store. */
 export type InboxStore = Pick<
@@ -51,6 +53,7 @@ export type InboxStore = Pick<
   | "outbox"
   | "notApplied"
   | "recoveries"
+  | "followUpMovedTo"
 >;
 
 export interface RecordRef {
@@ -94,6 +97,10 @@ export type InboxItem =
       movementBalance?: MovementBalanceReview;
       /** What was recorded on a refused follow-up, and where it can go (#1701). */
       move?: FollowUpMove;
+      /** The one job all of it moved to, while this phone holds that job. */
+      movedTo?: string;
+      /** What was entered, in readable words, where its fields aren't. */
+      lines?: WasNow[];
     }
   | {
       kind: "settled_first";
@@ -196,6 +203,8 @@ export interface FollowUpMove {
   entries: RefusedChange[];
   /** Jobs that answer the step and this phone holds; a cancelled one only when there is no other. */
   destinations: (RecordRef & { locked: "closed" | "cancelled" | null })[];
+  /** What answered the step first: other work, or a reason it needs none. */
+  answer: FollowUpRecovery["answer"];
 }
 
 /**
@@ -270,9 +279,23 @@ function followUpMove(
       return {
         entries,
         destinations: destinationsOf(store, recovery),
+        answer: recovery.answer,
       };
   }
   return undefined;
+}
+
+/** Where everything recorded on a refused follow-up went, if this phone may name it. */
+function movedToOf(
+  store: InboxStore,
+  { table, record_id }: RefusedChange["change"],
+): string | null {
+  if (table !== "work_order") return null;
+  const [id, another] = store.followUpMovedTo(record_id);
+  const job = id && !another ? store.record("work_order", id) : undefined;
+  return typeof job?.data.code === "string" && !job.data.deleted_at
+    ? job.data.code
+    : null;
 }
 
 function entryOrderId(
@@ -773,12 +796,16 @@ export function inboxOf(
           )
         : null;
     const movementBalance = movementBalanceReview(store, refusal);
+    const movedTo = move ? null : movedToOf(store, change);
+    const lines = enteredLines(store, change);
     items.push({
       kind: "not_applied",
       id: change.change_id,
       refusal,
       ...(movementBalance && { movementBalance }),
       ...(move && { move }),
+      ...(movedTo && { movedTo }),
+      ...(lines && { lines }),
       record: conflict
         ? recordRef(store, conflict.table_name, conflict.record_id)
         : entryRecord(store, change.table, change.record_id, change.fields),
@@ -852,7 +879,19 @@ export function recordedLines(entries: readonly RefusedChange[]): WasNow[] {
               now: fields.amount ?? null,
             },
           ]
-        : [],
+        : table === "serial_spare_action" ||
+            table === "serial_spare_repair_cycle"
+          ? [
+              {
+                field: t("mobile.inbox.entered.spare"),
+                was: null,
+                now:
+                  table === "serial_spare_action"
+                    ? t("mobile.inbox.entered.spareChanged")
+                    : t("mobile.inbox.entered.spareRepaired"),
+              },
+            ]
+          : [],
   );
 }
 
@@ -883,7 +922,8 @@ export function notAppliedChoices(
   // A step has its job already, or its finding its answer (#1701).
   if (
     change.table === "checklist_finding_response" ||
-    refusal.detail === "checklist_finding_linked"
+    refusal.detail === "checklist_finding_linked" ||
+    refusal.detail === "checklist_finding_decided"
   )
     return { correct: false };
   if (change.table === "checklist_result") {

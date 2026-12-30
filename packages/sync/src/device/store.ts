@@ -56,8 +56,8 @@ export interface RefusedChange {
 }
 
 /**
- * What a person recorded on a follow-up Hum refused because the step has a
- * job already (#1701), kept until each entry reaches a job they choose.
+ * What a person recorded on a follow-up Hum refused because the step was
+ * answered already (#1701), kept until each entry reaches a job they choose.
  */
 export interface FollowUpRecovery {
   /** The refused follow-up, as this phone made it. */
@@ -66,15 +66,27 @@ export interface FollowUpRecovery {
   /** The inspection and the step both follow-ups were raised from. */
   source_id: string | null;
   step_id: string;
+  /** What answered the step first: other work, or a reason it needs none. */
+  answer: "linked" | "decided";
   /** The job Hum named, when the person could read it. */
   accepted_id: string | null;
   /** Refused entries waiting to move, oldest first. */
   entries: RefusedChange[];
 }
 
+/** The refusals that say a follow-up's step was answered already. */
+const FOLLOW_UP_ANSWERED: Readonly<
+  Record<string, FollowUpRecovery["answer"] | undefined>
+> = {
+  checklist_finding_linked: "linked",
+  checklist_finding_decided: "decided",
+};
+
 type StoredRecovery = Omit<FollowUpRecovery, "entries"> & {
   /** Entries already sent on to another job, by record. */
   moved: string[];
+  /** The jobs they went to. */
+  moved_to?: string[];
 };
 
 const RECOVERY = "follow-up:";
@@ -944,7 +956,7 @@ export class DeviceStore {
     if (stored.length === 0) return [];
     const outbox = this.outbox();
     const settled = settledRefusals(outbox);
-    return stored.flatMap(({ moved, ...recovery }) => {
+    return stored.flatMap(({ moved, moved_to: _, ...recovery }) => {
       const entries = hangingOn(outbox, { ...recovery, moved }).flatMap(
         (entry) => {
           const refusal = refusalOf(entry);
@@ -955,6 +967,12 @@ export class DeviceStore {
       );
       return entries.length > 0 ? [{ ...recovery, entries }] : [];
     });
+  }
+
+  /** The jobs that took what was recorded on a refused follow-up (#1701). */
+  followUpMovedTo(orderId: string): string[] {
+    const stored = this.storedRecoveries().find((r) => r.order_id === orderId);
+    return stored?.moved_to ?? [];
   }
 
   /**
@@ -975,6 +993,7 @@ export class DeviceStore {
         this.rememberMoved(
           recovery.order_id,
           moving.map(({ change }) => change.record_id),
+          orderId,
         );
         return moving.map(({ change }) => {
           const fields = { ...change.fields };
@@ -1029,26 +1048,29 @@ export class DeviceStore {
       change.table !== "work_order" ||
       change.op !== "create" ||
       typeof step !== "string" ||
-      receipt.outcome !== "refused" ||
-      receipt.detail !== "checklist_finding_linked"
+      receipt.outcome !== "refused"
     )
       return;
+    const answer = FOLLOW_UP_ANSWERED[receipt.detail ?? ""];
+    if (!answer) return;
     this.saveRecovery({
       order_id: change.record_id,
       site_id: change.site_id,
       source_id: typeof source === "string" ? source : null,
       step_id: step,
+      answer,
       accepted_id: receipt.accepted_id ?? null,
       moved: [],
     });
   }
 
-  private rememberMoved(orderId: string, records: string[]): void {
+  private rememberMoved(orderId: string, records: string[], to: string): void {
     const stored = this.storedRecoveries().find((r) => r.order_id === orderId);
     if (stored)
       this.saveRecovery({
         ...stored,
         moved: [...new Set([...stored.moved, ...records])],
+        moved_to: [...new Set([...(stored.moved_to ?? []), to])],
       });
   }
 

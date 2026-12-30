@@ -702,12 +702,14 @@ export function CheckpointScreen({
   const onLayout = (id: string, y: number) => {
     stepY.current.set(id, y);
   };
-  const goTo = (id: string) => {
-    setPicked({ id, reopened: false });
+  const showStep = (id: string) =>
     scroll.current?.scrollTo({
       y: Math.max(0, listY.current + (stepY.current.get(id) ?? 0) - spacing.lg),
       animated: !reduceMotion,
     });
+  const goTo = (id: string) => {
+    setPicked({ id, reopened: false });
+    showStep(id);
     AccessibilityInfo.announceForAccessibility(
       checklistCopy.missingAnnounce(
         left.steps + left.readings,
@@ -866,6 +868,7 @@ export function CheckpointScreen({
                   showMissing={checkpoint.shown === "to_do"}
                   checkpoint
                   onStepLayout={onLayout}
+                  onReturnTo={showStep}
                   onFollowUp={onFollowUp}
                   onOpenOrder={onOpenOrder}
                   onOpenInbox={onOpenInbox}
