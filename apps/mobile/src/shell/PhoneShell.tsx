@@ -4237,11 +4237,11 @@ function Frame({
         <WorkOrderScreens
           key={`work:${site.id}:${presses}`}
           data={workData}
+          ask={askParts}
           open={orderWithApprovalBack(
             workOrderOpen,
             approvalPage ? inboxId : null,
           )}
-          ask={askParts}
           over={purchaseWindow}
           review={
             inboxShown && inbox.approvals && workOrderOpen.kind === "page"
