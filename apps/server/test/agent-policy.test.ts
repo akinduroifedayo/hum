@@ -372,6 +372,8 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/my-requests": "person_only",
       "/api/sites/:siteId/my-requests/labels": "person_only",
       "/api/first-week": "person_only",
+      // Who recorded each stop. An agent reads the asset's current stop (#1734).
+      "/api/assets/:id/downtime": "person_only",
       "/api/notifications": "person_only",
       "/api/notifications/waiting": "person_only",
       "/api/notifications/:id": "person_only",
