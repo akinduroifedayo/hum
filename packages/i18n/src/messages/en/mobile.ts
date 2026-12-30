@@ -3860,6 +3860,11 @@ export const mobile = {
   "mobile.work-orders.copy.closeOutCopy.fieldName.time": "Time",
   "mobile.work-orders.copy.closeOutCopy.fieldName.parts": "Parts used",
   "mobile.work-orders.copy.closeOutCopy.fieldName.checklist": "Checklist",
+  "mobile.failedComponent.choose": "Choose a component",
+  "mobile.failedComponent.intro":
+    "Components inside {asset}, then {site}’s own list. Pick one only if you know which failed.",
+  "mobile.failedComponent.introList":
+    "{site}’s own list. Pick one only if you know which failed.",
   "mobile.work-orders.copy.closeOutCopy.listIntro":
     "{site}’s list for {types} work. An admin edits it in work settings.",
   "mobile.work-orders.copy.closeOutCopy.otherPlaceholder":

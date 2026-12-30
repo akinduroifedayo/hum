@@ -760,6 +760,12 @@ export const closeOutCopy = {
     parts: t("mobile.work-orders.copy.closeOutCopy.fieldName.parts"),
     checklist: t("mobile.work-orders.copy.closeOutCopy.fieldName.checklist"),
   },
+  /** The failed component (#1725). */
+  chooseComponent: t("mobile.failedComponent.choose"),
+  componentIntro: (asset: string | null, site: string) =>
+    asset
+      ? t("mobile.failedComponent.intro", { asset, site })
+      : t("mobile.failedComponent.introList", { site }),
   listIntro: (site: string, types: string) =>
     t("mobile.work-orders.copy.closeOutCopy.listIntro", { site, types }),
   otherPlaceholder: t("mobile.work-orders.copy.closeOutCopy.otherPlaceholder"),

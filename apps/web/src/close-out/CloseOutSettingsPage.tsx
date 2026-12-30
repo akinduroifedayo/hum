@@ -1,10 +1,12 @@
 import { t } from "@hum/i18n/web";
 import {
   type CloseOutSetting,
+  componentOffered,
   currentSite,
-  type PickList,
+  MAX_COMPONENTS,
   pickLists,
   type Session,
+  unknownCauseLabel,
   type WorkType,
   workTypeLabels,
   workTypes,
@@ -34,6 +36,7 @@ import {
   isSettingDirty,
   listCountLine,
   MAX_CHOICES,
+  mayRestore,
   movePick,
   type PickRowDraft,
   renamePick,
@@ -41,6 +44,7 @@ import {
   resetRules,
   rulesAreDefault,
   type SettingDraft,
+  type SettingList,
   setCloseAutomatically,
   settingDraftError,
   settingFailureMessage,
@@ -103,14 +107,15 @@ export function CloseOutSettingsPage({
   const [errorText, setErrorText] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [renaming, setRenaming] = useState<{
-    which: PickList;
+    which: SettingList;
     id: string;
     name: string;
   } | null>(null);
-  const [adding, setAdding] = useState<Record<PickList, string>>({
+  const [adding, setAdding] = useState<Record<SettingList, string>>({
     problem: "",
     cause: "",
     remedy: "",
+    component: "",
   });
   const nextTempId = useRef(1);
   const drawerId = useId();
@@ -167,7 +172,7 @@ export function CloseOutSettingsPage({
 
   const loaded = load.kind === "loaded" ? load : null;
   const dirty = loaded ? isSettingDirty(loaded.saved, loaded.draft) : false;
-  const typedNew = pickLists.some((which) => adding[which].trim() !== "");
+  const typedNew = Object.values(adding).some((name) => name.trim() !== "");
   useEffect(() => {
     onDirty(dirty || renaming !== null || typedNew);
   }, [dirty, renaming, typedNew, onDirty]);
@@ -181,7 +186,7 @@ export function CloseOutSettingsPage({
   const save = async () => {
     if (!loaded || !online || renaming) return;
     if (phase === "saving" || phase === "stale") return;
-    const problem = settingDraftError(loaded.draft);
+    const problem = settingDraftError(loaded.draft, loaded.saved);
     if (problem) {
       setPhase("idle");
       setErrorText(problem);
@@ -234,7 +239,7 @@ export function CloseOutSettingsPage({
     setErrorText(null);
   };
 
-  const renameButtonId = (which: PickList, id: string) =>
+  const renameButtonId = (which: SettingList, id: string) =>
     `${baseId}-${which}-${id}-rename`;
   const closeRename = () => {
     if (renaming)
@@ -265,7 +270,7 @@ export function CloseOutSettingsPage({
     }
   };
 
-  const addTo = (which: PickList) => (event: FormEvent) => {
+  const addTo = (which: SettingList) => (event: FormEvent) => {
     event.preventDefault();
     if (!loaded || !adding[which].trim()) return;
     update(
@@ -328,9 +333,10 @@ export function CloseOutSettingsPage({
   );
   const typeDraft = loaded?.draft[type] ?? null;
 
-  const listGroup = (which: PickList, rows: PickRowDraft[]) => {
+  const listGroup = (which: SettingList, rows: PickRowDraft[]) => {
     const { live: liveRows, retired } = splitRows(rows);
-    const room = hasRoom(rows);
+    const room = hasRoom(rows, which);
+    const count = listCountLine(rows, which);
     const addId = `${baseId}-${which}-add`;
     const headingId = `${baseId}-${which}-heading`;
     const row = (r: PickRowDraft, index: number) => {
@@ -422,7 +428,11 @@ export function CloseOutSettingsPage({
                   ? words.restoreLabel(r.name)
                   : words.retireLabel(r.name)
               }
-              disabled={busy || renaming !== null || (r.retired && !room)}
+              disabled={
+                busy ||
+                renaming !== null ||
+                (r.retired && !mayRestore(rows, which))
+              }
               onClick={() =>
                 loaded && update(toggleRetired(loaded.draft, type, which, r.id))
               }
@@ -437,14 +447,25 @@ export function CloseOutSettingsPage({
       <section key={which} className="form-panel" aria-labelledby={headingId}>
         <div className="form-panel-head">
           <h2 id={headingId}>{words.listHeading[which]}</h2>
-          <p>{listCountLine(rows)}</p>
+          {count ? <p>{count}</p> : null}
         </div>
+        {which === "component" ? (
+          <p className="ai-row-detail">{words.componentHelp}</p>
+        ) : null}
         <ul className="reason-list">
           {liveRows.map(row)}
-          <li className="reason-row is-retired">
-            <span className="reason-name">{words.otherRow}</span>
-            <span className="reason-used">{words.otherHelp}</span>
-          </li>
+          {which === "cause" ? (
+            <li className="reason-row is-retired">
+              <span className="reason-name">{unknownCauseLabel()}</span>
+              <span className="reason-used">{words.unknownHelp}</span>
+            </li>
+          ) : null}
+          {which === "component" ? null : (
+            <li className="reason-row is-retired">
+              <span className="reason-name">{words.otherRow}</span>
+              <span className="reason-used">{words.otherHelp}</span>
+            </li>
+          )}
         </ul>
         <form className="reason-add" onSubmit={addTo(which)}>
           <label htmlFor={addId} className="hum-label">
@@ -474,7 +495,9 @@ export function CloseOutSettingsPage({
           </div>
           {room ? null : (
             <p id={`${addId}-full`} className="hum-field-help">
-              {words.listFull(MAX_CHOICES)}
+              {which === "component"
+                ? words.componentFull(MAX_COMPONENTS)
+                : words.listFull(MAX_CHOICES)}
             </p>
           )}
         </form>
@@ -667,6 +690,9 @@ export function CloseOutSettingsPage({
                 {pickLists.map((which) =>
                   listGroup(which, typeDraft.lists[which]),
                 )}
+                {componentOffered(type)
+                  ? listGroup("component", loaded.draft.components)
+                  : null}
               </>
             )}
           </div>

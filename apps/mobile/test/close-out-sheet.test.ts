@@ -184,11 +184,12 @@ describe("the close-out sheet's fields (P1, P4, P7, P9)", () => {
         "Misalignment",
         "Operator error",
         "Design or installation",
+        "Cause unknown",
         "Other",
       ],
     );
     assert.equal(options.at(-1)?.hint, "Say it in your own words");
-    assert.ok(options.length <= 8);
+    assert.ok(options.length <= 9, "8 choices and Cause unknown");
     assert.equal(
       listIntroOf(defaultCloseOutSetting, "safety", "cause", "Dallas Plant 02"),
       "Dallas Plant 02’s list for Breakdown, Corrective and Safety work. An admin edits it in work settings.",

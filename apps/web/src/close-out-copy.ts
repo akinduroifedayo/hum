@@ -24,6 +24,11 @@ export const closeOutCopy = {
   otherPlaceholder: t("web.close-out-copy.closeOutCopy.otherPlaceholder"),
   retiredOption: (name: string) =>
     t("web.close-out-copy.closeOutCopy.retiredOption", { name }),
+  /** The failed component's two groups (#1725). */
+  componentsInside: t("web.failedComponent.inside"),
+  componentsListed: t("web.failedComponent.listed"),
+  componentCode: (name: string, code: string) =>
+    t("web.failedComponent.code", { name, code }),
   partsHelp: (siteCode: string) =>
     t("web.close-out-copy.closeOutCopy.partsHelp", { siteCode }),
   partName: t("web.close-out-copy.closeOutCopy.partName"),

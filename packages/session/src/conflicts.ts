@@ -334,6 +334,7 @@ const FIELD_LABELS: Record<string, Record<string, string>> = perLanguage(
         "session.conflicts.FIELD_LABELS.work_order_closeout.parts_used",
       ),
       note: t("session.conflicts.FIELD_LABELS.work_order_closeout.note"),
+      component: t("session.failedComponent.label"),
     },
   }),
 );

@@ -325,6 +325,7 @@ import {
   closeOutShown,
   closeOutStateOf,
   completeWithCloseOut,
+  componentsKnownOf,
   confirmCloseOut,
   confirmCloseOutDraft,
   confirmCloseOutFor,
@@ -2656,6 +2657,7 @@ export function SignedIn({
             },
             shown: (id) => closeOutShown(opened, id),
             setting: closeOutSettingOf(opened, currentSite(session).id),
+            components: (order) => componentsKnownOf(opened, order, guest),
             listsKnown: closeOutListsKnown(opened, currentSite(session).id),
             siteCode: currentSite(session).code,
             suggestions: (typed) =>

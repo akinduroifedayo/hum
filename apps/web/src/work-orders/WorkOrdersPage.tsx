@@ -1814,6 +1814,7 @@ export function WorkOrdersPage({
       ? {
           detail,
           setting: closeOutSetting,
+          assets,
           siteName: site.name,
           siteCode: site.code,
           timeZone: site.time_zone,

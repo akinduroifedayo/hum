@@ -1,0 +1,293 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, describe, it } from "node:test";
+import { type FailedComponent, seenMatches } from "@hum/session";
+import type { Json, SyncedRow } from "@hum/sync";
+import { DeviceStore } from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import {
+  closeOutPanelOf,
+  componentOptionsOf,
+  componentRowOf,
+  draftChanges,
+  draftOf,
+  draftOnLatest,
+  listOptionsOf,
+  summaryRowsOf,
+} from "../src/work-orders/close-out-model.ts";
+import {
+  closeOutSettingOf,
+  closeOutShown,
+  componentsKnownOf,
+  confirmCloseOut,
+  saveCloseOut,
+} from "../src/work-orders/store.ts";
+
+// The failed component and Cause unknown on the phone, with no signal
+// (#1725). Sample: Flow Wrapper FW-02 with its seal jaw, Case Packer CP-04
+// beside it; the site lists Casing.
+
+const SITE = "5a1e0000-0000-4000-8000-000000000001";
+const LINE = "5a1e0000-0000-4000-8000-000000000002";
+const ORDER = "5a1e0000-0000-4000-8000-000000001725";
+const WRAPPER = "5a1e0000-0000-4000-8000-0000000000a1";
+const JAW = "5a1e0000-0000-4000-8000-0000000000a2";
+const PACKER = "5a1e0000-0000-4000-8000-0000000000a3";
+const DANA = "da0a0000-0000-4000-8000-000000000001";
+
+const dirs: string[] = [];
+after(() => {
+  for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const row = (
+  table: string,
+  data: { id: string } & Record<string, Json>,
+): SyncedRow => ({
+  table,
+  row: {
+    version: 1,
+    field_versions: {},
+    deleted_at: null,
+    site_id: SITE,
+    ...data,
+  },
+});
+const asset = (id: string, name: string, code: string, parent: string | null) =>
+  row("asset", {
+    id,
+    name,
+    code,
+    parent_id: parent,
+    location_id: LINE,
+    state: "in_service",
+  });
+
+const setting = () => {
+  const lists = closeOutSettingOf(
+    DeviceStore.open(nodeSqliteDriver(":memory:")),
+    SITE,
+  );
+  return row("site_closeout_setting", {
+    id: "5a1e0000-0000-4000-8000-0000000000c1",
+    rules: lists.rules as unknown as Json,
+    lists: lists.lists as unknown as Json,
+    components: [
+      { key: "casing", name: "Casing", retired_at: null, retired_by: null },
+    ],
+  });
+};
+
+function open(file: string): DeviceStore {
+  return DeviceStore.open(nodeSqliteDriver(file));
+}
+function phone(workType = "breakdown", extra: SyncedRow[] = []) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-component-"));
+  dirs.push(dir);
+  const file = path.join(dir, "phone.sqlite");
+  const store = open(file);
+  store.applyPull({
+    sites: [SITE],
+    pages: [
+      {
+        site_id: SITE,
+        cursor: "c1",
+        more: false,
+        rows: [
+          asset(WRAPPER, "Flow Wrapper", "FW-02", null),
+          asset(JAW, "Seal jaw", "FW-02-SJ", WRAPPER),
+          asset(PACKER, "Case Packer", "CP-04", null),
+          setting(),
+          row("work_order", {
+            id: ORDER,
+            code: "WO-1725",
+            asset_id: WRAPPER,
+            location_id: LINE,
+            title: "Seal not holding on the flow wrapper",
+            work_type: workType,
+            status: "in_progress",
+          }),
+          ...extra,
+        ],
+      },
+    ],
+  });
+  return { store, file };
+}
+const WO = { id: ORDER, site_id: SITE, work_type: "breakdown" };
+const jaw: FailedComponent = { kind: "asset", asset_id: JAW, text: "Seal jaw" };
+const queued = (store: DeviceStore) =>
+  store.outbox().filter((e) => e.change.table === "work_order_closeout");
+
+describe("the failed component on the phone (#1725)", () => {
+  it("offers what is inside the machine with its code, then the site's list", () => {
+    const { store } = phone();
+    assert.deepEqual(
+      componentOptionsOf(componentsKnownOf(store, WO), null)?.map((o) => [
+        o.name,
+        o.hint,
+      ]),
+      [
+        ["Seal jaw", "FW-02-SJ"],
+        ["Casing", null],
+      ],
+    );
+    assert.deepEqual(
+      componentOptionsOf(componentsKnownOf(store, WO, true), null)?.map(
+        (o) => o.name,
+      ),
+      ["Casing"],
+      "a contractor names only the list",
+    );
+  });
+
+  it("adds no row to routine work", () => {
+    const { store } = phone("preventive");
+    const routine = { ...WO, work_type: "preventive" };
+    const known = componentsKnownOf(store, routine);
+    assert.deepEqual(known.assets, []);
+    assert.equal(componentOptionsOf(known, null), null);
+  });
+
+  it("saves offline, survives a restart, and queues one create", () => {
+    const { store, file } = phone();
+    const draft = { ...draftOf(null), component: jaw };
+    assert.deepEqual(draftChanges(draft, null), { component: jaw });
+    assert.equal(
+      saveCloseOut(store, WO, {
+        ...draftChanges(draft, null),
+        cause: { key: "unknown", text: "" },
+      }).ok,
+      true,
+    );
+    store.close();
+    const again = open(file);
+    const shown = closeOutShown(again, ORDER);
+    assert.deepEqual(shown?.component, jaw);
+    assert.deepEqual(shown?.cause, { key: "unknown", text: "Cause unknown" });
+    assert.deepEqual(
+      queued(again).map((e) => e.change.op),
+      ["create"],
+    );
+    assert.deepEqual(draftChanges(draftOf(shown), shown), {});
+    assert.deepEqual(
+      draftChanges({ ...draftOf(shown), component: null }, shown),
+      {
+        component: null,
+      },
+    );
+  });
+
+  it("refuses another machine and queues nothing", () => {
+    const { store } = phone();
+    const saved = saveCloseOut(store, WO, {
+      component: { kind: "asset", asset_id: PACKER, text: "Case Packer" },
+    });
+    assert.deepEqual(saved, {
+      ok: false,
+      field: "component",
+      problem: "entry_unknown",
+    });
+    assert.equal(queued(store).length, 0);
+  });
+
+  it("confirms the component it showed, and sends none when there is none", () => {
+    const { store } = phone();
+    saveCloseOut(store, WO, { note: "Seal glazed" });
+    confirmCloseOut(store, ORDER);
+    const seen = () =>
+      queued(store).at(-1)?.change.fields.seen as Record<string, Json>;
+    assert.equal("component" in seen(), false, "an older Hum reads it");
+    saveCloseOut(store, WO, { component: jaw });
+    confirmCloseOut(store, ORDER);
+    assert.deepEqual(seen().component, jaw as unknown as Json);
+    const shown = closeOutShown(store, ORDER);
+    assert.ok(shown);
+    assert.equal(seenMatches(shown, shown), true);
+  });
+
+  it("keeps what the person picked when another phone's answer arrives", () => {
+    const base = null;
+    const mine = { ...draftOf(base), component: jaw };
+    const { store } = phone();
+    saveCloseOut(store, WO, {
+      component: { kind: "entry", key: "casing", text: "Casing" },
+      note: "Casing cracked",
+    });
+    const latest = closeOutShown(store, ORDER);
+    const merged = draftOnLatest(mine, base, latest);
+    assert.deepEqual(merged.component, jaw);
+    assert.equal(merged.note, "Casing cracked");
+    assert.equal(
+      draftOnLatest(draftOf(base), base, latest).component?.text,
+      "Casing",
+    );
+  });
+
+  it("reads its row and the saved close-out in words", () => {
+    assert.deepEqual(
+      componentRowOf(null).label.map((s) => s.text),
+      ["Failed component", "Optional"],
+    );
+    assert.equal(componentRowOf(jaw).value, "Seal jaw");
+    const { store } = phone();
+    saveCloseOut(store, WO, { component: jaw });
+    const shown = closeOutShown(store, ORDER);
+    assert.ok(shown);
+    assert.deepEqual(summaryRowsOf(shown), [
+      { label: "Failed component", value: "Seal jaw" },
+    ]);
+    assert.equal(
+      closeOutPanelOf({
+        status: "in_progress",
+        closeOut: shown,
+        rule: { required: ["time"], close_automatically: false },
+        role: { edit: true, confirmFor: null },
+        sync: "saved_on_device",
+        completedAt: null,
+        late: false,
+        timeZone: "UTC",
+      }).kind,
+      "draft",
+    );
+  });
+
+  it("offers Cause unknown just before Other, on causes only", () => {
+    const { store } = phone();
+    const site = closeOutSettingOf(store, SITE);
+    assert.deepEqual(
+      listOptionsOf(site, "breakdown", "cause")
+        .slice(-2)
+        .map((o) => o.name),
+      ["Cause unknown", "Other"],
+    );
+    assert.equal(
+      listOptionsOf(site, "breakdown", "remedy").some(
+        (o) => o.key === "unknown",
+      ),
+      false,
+    );
+  });
+
+  it("reads a close-out from before the field as none given", () => {
+    const { store } = phone("breakdown", [
+      row("work_order_closeout", {
+        id: ORDER,
+        problem: { key: "leaking", text: "Leaking" },
+        cause: null,
+        remedy: null,
+        parts_used: null,
+        note: null,
+        confirmed_at: null,
+        confirmed_by: DANA,
+      }),
+    ]);
+    const shown = closeOutShown(store, ORDER);
+    assert.equal(shown?.component, null);
+    assert.deepEqual(summaryRowsOf(shown as NonNullable<typeof shown>), [
+      { label: "Problem", value: "Leaking" },
+    ]);
+  });
+});

@@ -10,6 +10,7 @@ import {
   type CloseOutState,
   type CloseOutValueField,
   type CloseOutValues,
+  type ComponentsKnown,
   type ConfirmReason,
   checklistGate,
   checkWorkOrderStart,
@@ -19,6 +20,7 @@ import {
   closeOutMissing,
   closeOutOf,
   closeOutRuleFor,
+  componentOffered,
   confirmProblem,
   crewTimersOf,
   type DraftConfirmProblem,
@@ -99,6 +101,7 @@ import {
 } from "@hum/session";
 import type { Change, Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, RefusedChange, SyncState } from "@hum/sync/device";
+import { assetsOf } from "../assets/store.ts";
 import { newDeviceId } from "../auth/device-id.ts";
 import { hasCatalogueParts } from "../parts/part-issue-queue.ts";
 import { quotedTitle, raisedOrders } from "../requests/model.ts";
@@ -1020,6 +1023,29 @@ export function closeOutSettingOf(
   );
 }
 
+/**
+ * What a failed component can name on this work order (#1725): what this
+ * phone holds inside its machine, and the site's list. Work that doesn't
+ * ask reads no asset. A guest names only the list, as Hum checks.
+ */
+export function componentsKnownOf(
+  store: DeviceStore,
+  order: { id: string; site_id: string; work_type: string },
+  guest = false,
+): ComponentsKnown {
+  const asks = componentOffered(order.work_type);
+  const machine = store.record(TABLE, order.id)?.data.asset_id;
+  return {
+    workType: order.work_type,
+    assetId: typeof machine === "string" ? machine : null,
+    assets:
+      asks && !guest && typeof machine === "string"
+        ? assetsOf(store, order.site_id)
+        : [],
+    entries: closeOutSettingOf(store, order.site_id).components,
+  };
+}
+
 function pendingCloseOutEditSeq(
   store: DeviceStore,
   workOrderId: string,
@@ -1222,12 +1248,16 @@ export function saveCloseOut(
   const lists = closeOutSettingOf(store, order.site_id).lists;
   const forType =
     lists[order.work_type as keyof typeof lists] ?? lists.corrective;
-  const problem = closeOutChangesProblem(changes, forType);
+  const components = changes.component
+    ? componentsKnownOf(store, order)
+    : undefined;
+  const problem = closeOutChangesProblem(changes, forType, components);
   if (problem) return { ok: false, ...problem };
-  const fields = normaliseCloseOutChanges(changes, forType) as Record<
-    string,
-    Json
-  >;
+  const fields = normaliseCloseOutChanges(
+    changes,
+    forType,
+    components,
+  ) as Record<string, Json>;
   const change_id = store.record(CLOSE_OUT_TABLE, order.id)
     ? store.update(CLOSE_OUT_TABLE, order.id, fields)
     : store.create(CLOSE_OUT_TABLE, order.site_id, fields, undefined, order.id)
@@ -1241,6 +1271,7 @@ const valuesOf = (c: CloseOut): CloseOutValues => ({
   remedy: c.remedy,
   parts_used: c.parts_used,
   note: c.note,
+  ...(c.component ? { component: c.component } : {}),
 });
 
 export type ConfirmResult =

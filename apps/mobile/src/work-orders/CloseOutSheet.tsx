@@ -12,16 +12,19 @@ import {
   type CloseOutValueField,
   type CloseOutValues,
   type CloseOutView,
+  type ComponentsKnown,
   type ConfirmReason,
   checklistCountLine,
   closeOutChangesProblem,
   closeOutRuleFor,
   closeOutValueFields,
   closeOutView,
+  componentId,
   confirmReasonLabels,
   confirmReasons,
   type DraftEdits,
   type DraftProposal,
+  failedComponentLabel,
   followUpTitleProblem,
   isWorkType,
   OTHER_KEY,
@@ -39,7 +42,7 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { phoneSizes, phoneType, radius, spacing } from "@hum/tokens";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -92,6 +95,8 @@ import {
   closeOutLayoutOf,
   closeOutPanelOf,
   closeOutRoleOf,
+  componentOptionsOf,
+  componentRowOf,
   confirmForProblemOf,
   draftChanges,
   draftOf,
@@ -159,6 +164,8 @@ export interface PhoneCloseOut {
   discardDraftRefusal: (id: string) => void;
   /** The site's lists and required fields as the phone last pulled them. */
   setting: CloseOutSetting;
+  /** What a failed component can name on this work order (#1725). */
+  components: (order: CloseOutOrder) => ComponentsKnown;
   /** False until the site's first pull lands: then each field is typed (P6, P7). */
   listsKnown: boolean;
   siteCode: string;
@@ -290,7 +297,9 @@ export function CloseOutSheet({
     text: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [picking, setPicking] = useState<PickField | null>(null);
+  const [picking, setPicking] = useState<PickField | "component" | null>(null);
+  const known = useMemo(() => closeOut.components(order), [closeOut, order]);
+  const componentOptions = componentOptionsOf(known, draft.component);
   const scroll = useRef<ScrollViewInstance>(null);
   const at = useRef<Record<string, number>>({});
   const [barHeight, setBarHeight] = useState<number | null>(null);
@@ -388,6 +397,7 @@ export function CloseOutSheet({
     closeOutChangesProblem(
       draftChanges(draft, shown, true),
       closeOut.setting.lists[order.work_type],
+      known,
     ) !== null;
   const leaveForm = useLeaveForm(wouldLose(), null, keepTyped);
   const leavePick = useLeaveForm(typingOther, null);
@@ -870,9 +880,10 @@ export function CloseOutSheet({
                               }
                             >
                               <PickRow
-                                field={field}
-                                pick={draft[field]}
-                                required={rule.required.includes(field)}
+                                row={pickRowOf(field, draft[field], {
+                                  required: rule.required.includes(field),
+                                  typed: lists === "typed",
+                                })}
                                 typed={lists === "typed"}
                                 gap={gapOf(field)}
                                 refusal={
@@ -882,6 +893,7 @@ export function CloseOutSheet({
                                 }
                                 first={i === 0}
                                 onOpen={() => setPicking(field)}
+                                text={draft[field]?.text ?? ""}
                                 onType={(text) =>
                                   change({
                                     ...draft,
@@ -895,6 +907,17 @@ export function CloseOutSheet({
                             </View>
                           ),
                         )}
+                        {lists === "lists" && componentOptions ? (
+                          <PickRow
+                            row={componentRowOf(draft.component)}
+                            refusal={
+                              saveError?.field === "component"
+                                ? saveError.text
+                                : null
+                            }
+                            onOpen={() => setPicking("component")}
+                          />
+                        ) : null}
                       </Answers>
                     </View>
                   )}
@@ -1025,9 +1048,40 @@ export function CloseOutSheet({
           )}
         </PinnedBarScope>
       </View>
-      {picking ? (
+      {picking === "component" ? (
         <PickListScreen
-          field={picking}
+          title={failedComponentLabel()}
+          options={componentOptions ?? []}
+          intro={words.componentIntro(
+            componentOptions?.some((o) => o.value.kind === "asset")
+              ? (asset?.name ?? null)
+              : null,
+            siteName,
+          )}
+          value={
+            draft.component && {
+              key: componentId(draft.component),
+              text: draft.component.text,
+            }
+          }
+          onPick={({ key }) => {
+            const picked = componentOptions?.find((o) => o.key === key);
+            if (picked) change({ ...draft, component: picked.value });
+            setPicking(null);
+          }}
+          onLeaveOut={
+            draft.component
+              ? () => {
+                  change({ ...draft, component: null });
+                  setPicking(null);
+                }
+              : undefined
+          }
+          onBack={() => setPicking(null)}
+        />
+      ) : picking ? (
+        <PickListScreen
+          title={words.fieldName[picking]}
           options={listOptionsOf(closeOut.setting, order.work_type, picking)}
           intro={listIntroOf(
             closeOut.setting,
@@ -1189,29 +1243,26 @@ function Skeleton() {
 }
 
 function PickRow({
-  field,
-  pick,
-  required,
-  typed,
-  gap,
+  row,
+  typed = false,
+  gap = null,
   refusal,
-  first,
+  first = false,
   onOpen,
+  text = "",
   onType,
 }: {
-  field: PickField;
-  pick: PickValue | null;
-  required: boolean;
-  typed: boolean;
-  gap: CloseOutGap | null;
+  row: ReturnType<typeof pickRowOf>;
+  typed?: boolean;
+  gap?: CloseOutGap | null;
   refusal: string | null;
-  first: boolean;
+  first?: boolean;
   onOpen: () => void;
-  onType: (text: string) => void;
+  text?: string;
+  onType?: (text: string) => void;
 }) {
   const { colors, platform } = useShell();
   const line = useDivider();
-  const row = pickRowOf(field, pick, { required, typed });
   const wrong = gap !== null || refusal !== null;
   const labelColor = wrong ? colors.redlineText : colors.textSecondary;
   const label = (
@@ -1242,7 +1293,7 @@ function PickRow({
         label={row.label.map((s) => s.text).join(" · ")}
         wraps="always"
         submitBehavior="newline"
-        value={pick?.text ?? ""}
+        value={text}
         onChangeText={onType}
         placeholder={row.placeholder}
         error={message ?? undefined}
@@ -1595,9 +1646,11 @@ function Layer({
 /** Room over the keyboard for the line under an empty answer. */
 const emptyLineRoom = spacing["3xl"];
 
+const nothingTyped = () => {};
+
 /** P2: a site list in a stacked sheet, ending in Other, which asks for the words. */
 function PickListScreen({
-  field,
+  title,
   options,
   intro,
   value,
@@ -1607,14 +1660,14 @@ function PickListScreen({
   onBack,
   over = "sheet",
 }: {
-  field: PickField;
+  title: string;
   over?: "page" | "sheet" | "proposal";
   options: ReturnType<typeof listOptionsOf>;
   intro: string;
   value: PickValue | null;
   onPick: (pick: PickValue) => void;
   onLeaveOut?: () => void;
-  onChanged: (changed: boolean) => void;
+  onChanged?: (changed: boolean) => void;
   onBack: () => void;
 }) {
   const { colors, platform } = useShell();
@@ -1623,7 +1676,7 @@ function PickListScreen({
   const [other, setOther] = useState(value?.key === OTHER_KEY);
   const [text, setText] = useState(value?.key === OTHER_KEY ? value.text : "");
   const { changed } = useSentDraft(text);
-  useFormChanged(changed, onChanged);
+  useFormChanged(changed, onChanged ?? nothingTyped);
   const [blank, setBlank] = useState(false);
   const [doneHeight, setDoneHeight] = useState(0);
   useBack(onBack);
@@ -1660,7 +1713,7 @@ function PickListScreen({
               color={colors.textPrimary}
               accessibilityRole="header"
             >
-              {words.fieldName[field]}
+              {title}
             </HumText>
             <HumText type="body" color={colors.textSecondary}>
               {intro}
@@ -1685,8 +1738,8 @@ function PickListScreen({
                   {isOther && other ? (
                     <View style={styles.otherBox}>
                       <Field
-                        label={words.fieldName[field]}
-                        spoken={`${words.fieldName[field]}, ${words.other}`}
+                        label={title}
+                        spoken={`${title}, ${words.other}`}
                         multiline
                         autoFocus
                         value={text}
@@ -2459,7 +2512,7 @@ function ProposalEditor({
   if (field === "problem" || field === "cause" || field === "remedy")
     return (
       <PickListScreen
-        field={field}
+        title={words.fieldName[field]}
         options={listOptionsOf(closeOut.setting, order.work_type, field)}
         intro={listIntroOf(closeOut.setting, order.work_type, field, siteName)}
         value={value && "key" in value ? value : null}

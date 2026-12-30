@@ -2112,6 +2112,25 @@ export const web = {
     "Say it in your own words",
   "web.close-out-copy.closeOutCopy.retiredOption":
     "{name} (no longer on the list)",
+  "web.failedComponent.inside": "On this asset",
+  "web.failedComponent.listed": "Site list",
+  "web.failedComponent.code": "{name} ({code})",
+  "web.failedComponent.list": "Failed component list",
+  "web.failedComponent.add": "New component",
+  "web.failedComponent.example": "e.g. Casing",
+  "web.failedComponent.listHelp":
+    "For parts that have no asset record. Breakdown and Corrective close-outs share this list and offer it with the asset’s own components. A name here creates no asset.",
+  "web.failedComponent.listFull":
+    "This list holds {max} names, retired ones included.",
+  "web.failedComponent.listBlank":
+    "Give every name on the failed component list some words.",
+  "web.failedComponent.listLong":
+    "Use 120 characters or fewer for each name on the failed component list.",
+  "web.failedComponent.listDuplicate":
+    "Two names on the failed component list read the same.",
+  "web.failedComponent.unknownHelp": "Always offered, just before Other.",
+  "web.failedComponent.unknownTaken":
+    "“Cause unknown” is already offered on every cause list. Remove or rename the one on the {type} cause list.",
   "web.close-out-copy.closeOutCopy.partsHelp":
     "Typed until the parts catalogue arrives · suggestions from parts typed at {siteCode}",
   "web.close-out-copy.closeOutCopy.partName": "Part name",
