@@ -10,7 +10,6 @@ import {
   pmChecklistLine,
   pmDraftOf,
   pmHasTime,
-  pmInstructionsLine,
   pmPartsLine,
   pmPercent,
   pmPreview,
@@ -48,7 +47,7 @@ import { useShell } from "../shell/ui";
 import { useLeaveAsking } from "../sites/leave-form.ts";
 import { ScreenBar } from "../sites/ui";
 import type { PmDetail } from "./api.ts";
-import { contentsProblem } from "./contents.ts";
+import { contentsProblem, pmInstructionsSummary } from "./contents.ts";
 import { pmCopy, pmFieldProblemText } from "./copy.ts";
 import { useDraftWithHum } from "./drafts/DraftWithHum";
 import {
@@ -78,7 +77,11 @@ import {
   toleranceSource,
   toleranceText,
 } from "./model.ts";
-import { ChecklistSetup, InstructionsSetup } from "./PmContents";
+import {
+  ChecklistSetup,
+  InstructionsSetup,
+  usePmDocuments,
+} from "./PmContents";
 import { PmMeterPreview } from "./PmMeterPreview";
 import { Layer } from "./PmPages";
 import { PartsSetup } from "./PmPlannedParts";
@@ -297,6 +300,7 @@ export function PmForm({
   );
   const carried = contentsProblem(check.contents, failure, attempted);
   const cachedDetail = pmId ? data.reads.get<PmDetail>(`detail:${pmId}`) : null;
+  const documents = usePmDocuments(data, pmId);
   const toForm = {
     label: entry ? pmCopy.editPm : pmCopy.newPm,
     onPress: () => setSetup(null),
@@ -589,11 +593,10 @@ export function PmForm({
                       detail={
                         !pmId
                           ? pmCopy.saveFirstTitle
-                          : cachedDetail
-                            ? pmInstructionsLine(
-                                cachedDetail.value.instructions,
-                              )
-                            : undefined
+                          : pmInstructionsSummary(
+                              documents.view,
+                              cachedDetail?.value ?? null,
+                            )
                       }
                       onPress={() => setSetup("instructions")}
                     />
@@ -662,6 +665,7 @@ export function PmForm({
           onChanged={() => {
             if (!pmId) return;
             setInstructionsChanged(true);
+            void documents.retry();
             setRereading((n) => n + 1);
             void onInstructionsChanged(pmId).finally(() =>
               setRereading((n) => n - 1),
