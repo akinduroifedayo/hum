@@ -27,6 +27,7 @@ import { look } from "../src/auth/look.ts";
 import * as machine from "../src/auth/machine.ts";
 import { newProfile, type Profile } from "../src/auth/profile.ts";
 import * as sessionLoss from "../src/auth/session-loss.ts";
+import { pulledFrom } from "../src/first-week/sync.ts";
 import { addLocation } from "../src/locations/store.ts";
 import { type PeopleApi, peopleApi } from "../src/people/api.ts";
 import { newPeopleMemory } from "../src/people/model.ts";
@@ -1614,6 +1615,8 @@ function signedInSession(standIns: Record<string, unknown> = {}) {
       httpTransport: () => ({}),
       onCursorRefused: (transport: object) => transport,
       phoneSummaries: emptied,
+      firstWeekNow: { current: null },
+      pulledFrom,
       resumeRequestSends: () => ({ stop: nothing }),
       requesterReportApi: () => ({ send: nothing }),
       reportSends: { current: null },
@@ -1892,6 +1895,7 @@ for (const closed of [true, false])
 it("SignedIn's sync names its install, and a refused cursor forgets this person's AI lines", async () => {
   const cleared: string[][] = [];
   const identities: (string | null)[] = [];
+  let pulls = 0;
   const replies = [
     Response.json({ sites: [], pages: [] }),
     Response.json(
@@ -1905,6 +1909,7 @@ it("SignedIn's sync names its install, and a refused cursor forgets this person'
     TransportError,
     resetApprovals: { current: null },
     phoneSummaries: { clear: (...who: string[]) => cleared.push(who) },
+    firstWeekNow: { current: { pulled: () => pulls++ } },
     credentialFetch: () => async (_: string, init: RequestInit) => {
       identities.push(new Headers(init.headers).get(SYNC_IDENTITY_HEADER));
       return replies.shift();
@@ -1916,10 +1921,11 @@ it("SignedIn's sync names its install, and a refused cursor forgets this person'
   await assert.rejects(session.transport().pull({ cursors: {} }));
   assert.deepEqual(cleared, [[scope.server, scope.personId]]);
   assert.deepEqual(identities, ["before", "before"]);
+  assert.equal(pulls, 1, "the first week hears only of what came");
   stop();
 });
 
-it("one sync tells approvals which sites are whole and the similar fixes sheet how its own try went (#1520, #1524)", async (t) => {
+it("one sync tells approvals which sites are whole, the first week that it ended well and the similar fixes sheet how its own try went (#1520, #1524, #1756)", async (t) => {
   const db = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
   t.after(() => db.close());
   db.beginSession("before");
@@ -1939,6 +1945,9 @@ it("one sync tells approvals which sites are whole and the similar fixes sheet h
     resetApprovals: { current: null },
     resumeRequestSends: () => ({ stop() {}, afterSync: async () => {} }),
     setWholeSites: (sites: string[]) => told.push(`whole: ${sites}`),
+    firstWeekNow: {
+      current: { pulled() {}, synced: () => told.push("first week") },
+    },
     setSyncStatus: () => {},
     setRevision: () => {},
     credentialFetch: () => async (url: string, init: RequestInit) => {
@@ -2001,7 +2010,7 @@ it("one sync tells approvals which sites are whole and the similar fixes sheet h
   await answer();
   assert.deepEqual(told, [], "nothing is whole before the download");
   await answer();
-  assert.deepEqual(told, [`whole: ${dallas}`, "sheet: true"]);
+  assert.deepEqual(told, [`whole: ${dallas}`, "first week", "sheet: true"]);
 });
 
 it("keeps AI lines only for the roles they were read under (#1520)", () => {
