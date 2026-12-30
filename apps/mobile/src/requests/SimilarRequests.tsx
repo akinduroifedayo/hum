@@ -60,20 +60,24 @@ export function SimilarHelp({
   place,
   description,
   disabled,
+  found,
+  onFound,
   children,
 }: {
   access: SimilarAccess;
   place: RequestForm["place"] | null;
   description: string;
   disabled: boolean;
+  /** Whether the link shows. The form keeps it, as its field's hint follows it. */
+  found: boolean;
+  onFound: (found: boolean) => void;
   /** The usual help. */
   children: ReactNode;
 }) {
   const { platform } = useShell();
-  const [found, setFound] = useState(false);
   const [view, setView] = useState<SimilarView<SiteRequest> | null>(null);
-  const now = useRef({ access, description });
-  now.current = { access, description };
+  const now = useRef({ access, description, onFound });
+  now.current = { access, description, onFound };
   const { online } = access;
 
   const [lookup] = useState<{ current: MatchLookup | null }>(() => ({
@@ -85,7 +89,7 @@ export function SimilarHelp({
         const answer = await now.current.access.matches(text);
         return answer.kind === "ok" ? answer.value : null;
       },
-      show: (matches) => setFound(matches.length > 0),
+      show: (matches) => now.current.onFound(matches.length > 0),
     });
     lookup.current = made;
     made.online(now.current.access.online);
@@ -94,7 +98,7 @@ export function SimilarHelp({
   }, [lookup]);
   useEffect(() => lookup.current?.typed(description), [lookup, description]);
   useEffect(() => lookup.current?.online(online), [lookup, online]);
-  // Android reads the line's live region; an iPhone has none.
+  // Android reads the link's live region; an iPhone has none.
   useEffect(() => {
     if (found && platform === "ios")
       AccessibilityInfo.announceForAccessibility(words.view);
@@ -111,28 +115,28 @@ export function SimilarHelp({
     }),
   );
   return (
-    <View
-      accessibilityLiveRegion="polite"
-      style={[styles.line, { minHeight: touchTarget[platform].size }]}
-    >
+    <View style={[styles.line, { minHeight: touchTarget[platform].size }]}>
       {/* Both lines are always laid out, so the taller one sets the height. */}
       <View {...(found ? unseen : null)} style={[styles.one, found && off]}>
         {children}
       </View>
-      <View
-        key={found ? "link" : "room"}
-        {...(found ? null : unseen)}
-        style={[styles.one, styles.over, !found && off]}
-      >
-        <TextButton
-          label={words.view}
-          align="start"
-          disabled={disabled}
-          onPress={() => {
-            Keyboard.dismiss();
-            similar.open();
-          }}
-        />
+      {/* Only the link is announced: the help coming back is not news. */}
+      <View accessibilityLiveRegion="polite" style={[styles.one, styles.over]}>
+        <View
+          key={found ? "link" : "room"}
+          {...(found ? null : unseen)}
+          style={!found && off}
+        >
+          <TextButton
+            label={words.view}
+            align="start"
+            disabled={disabled}
+            onPress={() => {
+              Keyboard.dismiss();
+              similar.open();
+            }}
+          />
+        </View>
       </View>
       {view ? (
         <SimilarTask

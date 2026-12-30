@@ -3,6 +3,7 @@ import {
   MAX_REQUEST_TEXT,
   type RequestForm,
   requestDescriptionProblem,
+  similarRequestsCopy,
   spokenText,
 } from "@hum/session";
 import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
@@ -69,6 +70,7 @@ export function ReportProblemSheet({
   // What's wrong? shows whole above the docked bar, measured as it opens.
   const [kept] = useState(() => description !== "");
   const [bar, setBar] = useState<number | null>(null);
+  const [found, setFound] = useState(false);
   const [photos, setPhotos] = useState<string[]>([]);
   const [camera, setCamera] = useState(false);
   const [sending, setSending] = useState(false);
@@ -294,6 +296,15 @@ export function ReportProblemSheet({
                   <SheetFirstField bar={bar}>
                     <Field
                       label={prompt}
+                      // The line under the field, read with it (#1693).
+                      accessibilityHint={
+                        similar &&
+                        (found
+                          ? similarRequestsCopy.view
+                          : spokenText(
+                              t("mobile.requests.report.localDelivery"),
+                            ))
+                      }
                       maxLength={MAX_REQUEST_TEXT}
                       multiline
                       placeholder={t("mobile.requests.report.placeholder")}
@@ -306,6 +317,8 @@ export function ReportProblemSheet({
                         place={place}
                         description={description}
                         disabled={sending}
+                        found={found}
+                        onFound={setFound}
                       >
                         {delivery}
                       </SimilarHelp>

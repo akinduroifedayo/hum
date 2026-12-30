@@ -213,6 +213,59 @@ for (const platform of ["ios", "android"] as const)
       }
     });
 
+    it("reads the line that shows as the field's hint, and keeps its name and place", async () => {
+      const { scene, similar, announced } = sheet(platform);
+      const field = (on: Drawn) => {
+        const input = on.parts.find(
+          (p) =>
+            p.props.accessibilityLabel === fieldLabel && p.props.onChangeText,
+        );
+        assert.ok(input, "the field keeps its name");
+        return input;
+      };
+      const hint = (on: Drawn) => field(on).props.accessibilityHint;
+      const live = (on: Drawn) => {
+        const regions = on.parts.filter(
+          (p) => p.props.accessibilityLiveRegion === "polite",
+        );
+        assert.equal(regions.length, 1);
+        const at = regions[0]?.path ?? "";
+        return said({
+          ...on,
+          parts: on.parts.filter(
+            (p) => p.path.startsWith(at) || p.props.accessibilityElementsHidden,
+          ),
+        });
+      };
+      try {
+        const empty = scene.show();
+        assert.equal(hint(empty), session.spokenText(DELIVERY));
+        assert.deepEqual(live(empty), []);
+        const matched = await type(scene, "Seal leaking");
+        assert.equal(hint(matched), words.view);
+        // The link is still a control of its own, and the only thing announced.
+        assert.deepEqual(live(matched), [words.view]);
+        assert.ok(
+          reachable(matched).some(
+            (p) => p.type === "Press" && p.props.label === words.view,
+          ),
+        );
+        // The same input, so focus and the keyboard stay in it.
+        assert.equal(field(matched).path, field(empty).path);
+        await drawn(scene);
+        assert.equal(announced.length, platform === "ios" ? 1 : 0);
+        // Other words, before their answer: no stale hint, nothing announced.
+        similar.matches = () => new Promise(() => {});
+        const other = scene.type("Guard rattles");
+        assert.equal(hint(scene.show()), session.spokenText(DELIVERY));
+        assert.equal(field(other).path, field(empty).path);
+        assert.deepEqual(live(scene.show()), []);
+        assert.equal(announced.length, platform === "ios" ? 1 : 0);
+      } finally {
+        scene.unmount();
+      }
+    });
+
     it("keeps the photos in place at every text size", async () => {
       for (const fontScale of [1, 2, 3.1]) {
         const { scene } = sheet(platform, {}, fontScale);
@@ -292,6 +345,11 @@ it("a report without staff access keeps the help above the field and looks for n
       drawn.parts.findIndex((p) => p.props.children === text);
     assert.ok(at(DELIVERY) >= 0 && at(DELIVERY) < at(fieldLabel));
     assert.ok(!said(drawn).includes(words.view));
+    const input = drawn.parts.find(
+      (p) => p.props.accessibilityLabel === fieldLabel && p.props.onChangeText,
+    );
+    assert.ok(input);
+    assert.equal(input.props.accessibilityHint, undefined);
   } finally {
     scene.unmount();
   }
