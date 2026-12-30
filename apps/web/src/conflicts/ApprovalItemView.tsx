@@ -22,6 +22,7 @@ import { CopyButton, copyText } from "../people/CopyLink.tsx";
 import { WordsBy } from "../people/WordsBy.tsx";
 import { checkIcon, checkRows } from "../readiness-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { liftToast } from "../shell/lift-toast.ts";
 import { codeOf } from "../work-orders-model.ts";
 
 /** One approval's facts, in the order DESIGN.md "The item" gives them. */
@@ -268,7 +269,7 @@ export function ApprovalFoot({
   const now = new Date();
   if (foot.kind === "over")
     return (
-      <footer className="apv-foot">
+      <footer ref={liftToast} className="apv-foot">
         <div className="apv-foot-text">
           <p className="apv-foot-title">{foot.title}</p>
           {foot.lines.map((line) => (
@@ -296,7 +297,7 @@ export function ApprovalFoot({
     );
   if (unknown || notRecorded)
     return (
-      <footer className="apv-foot">
+      <footer ref={liftToast} className="apv-foot">
         <p className="apv-foot-text is-amber">
           {unknown
             ? t("web.approvals.unknown")
@@ -319,7 +320,7 @@ export function ApprovalFoot({
     );
   const decides = foot.kind === "decide";
   return (
-    <footer className="apv-foot">
+    <footer ref={liftToast} className="apv-foot">
       <div className="apv-foot-text">
         {changes.map((change) => (
           <p key={change.field} className="apv-changed">
