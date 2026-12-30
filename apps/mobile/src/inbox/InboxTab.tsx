@@ -92,6 +92,7 @@ import {
   noun,
   settledFirstBody,
   settledFirstTitle,
+  stopEntered,
 } from "./copy.ts";
 import { ItemButton } from "./ItemButton";
 import {
@@ -413,6 +414,7 @@ export function InboxTab({
         ) : item.kind === "not_applied" ? (
           <NotAppliedSheet
             item={item}
+            timeZone={timeZone}
             discardOnly={inbox.discardOnly}
             show={show}
             actions={actions}
@@ -1961,6 +1963,7 @@ function ToldNotice({ text }: { text: string }) {
 
 function NotAppliedSheet({
   item,
+  timeZone,
   discardOnly,
   show,
   actions,
@@ -1970,6 +1973,7 @@ function NotAppliedSheet({
   onDiscarded,
 }: {
   item: Extract<InboxItem, { kind: "not_applied" }>;
+  timeZone: string;
   discardOnly: boolean;
   show: (value: unknown) => string;
   actions: InboxActions;
@@ -2007,6 +2011,7 @@ function NotAppliedSheet({
   const entered =
     change.table === "sync_conflict" ||
     change.table === "request" ||
+    change.table === "asset_downtime" ||
     change.table === "checklist_signoff"
       ? []
       : checklistEntry
@@ -2016,6 +2021,10 @@ function NotAppliedSheet({
               (field === "outcome" && checklistValue?.kind === "pass_fail"),
           )
         : Object.entries(change.fields);
+  const stopRows =
+    change.table === "asset_downtime"
+      ? stopEntered(change.fields, timeZone, show)
+      : [];
   const labelOf = (field: string) =>
     checklistEntry
       ? ({
@@ -2060,6 +2069,15 @@ function NotAppliedSheet({
               value={decisionText(change.fields)}
             />
           </PanelRow>
+        </Section>
+      ) : null}
+      {stopRows.length > 0 ? (
+        <Section flush title={copy.whatYouEntered}>
+          {stopRows.map((row) => (
+            <PanelRow key={row.label}>
+              <PlainField label={row.label} value={row.value} />
+            </PanelRow>
+          ))}
         </Section>
       ) : null}
       {entered.length > 0 ? (

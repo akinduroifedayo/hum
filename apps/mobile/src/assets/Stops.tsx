@@ -365,7 +365,7 @@ export function StopsSheet({
       androidSystemInsets
     >
       {at.kind === "all" ? (
-        <Section>
+        <Section flush>
           {stops.map((each) => (
             <StopRow
               key={each.id}
@@ -385,7 +385,7 @@ export function StopsSheet({
           onOpenOrder={onOpenOrder}
         />
       ) : (
-        <Section>
+        <Section flush>
           <InfoRow plain label={t("mobile.stops.notHere")} />
         </Section>
       )}
@@ -433,7 +433,7 @@ function OneStop({
         </HumText>
         <StopSync stop={stop} />
       </View>
-      <Section>
+      <Section flush>
         <InfoRow
           plain
           label={t("mobile.stops.planned")}

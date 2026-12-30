@@ -15,7 +15,7 @@ import {
   stopsByAsset,
 } from "../src/assets/downtime.ts";
 import { stopRights } from "../src/assets/stops.ts";
-import { notAppliedReason } from "../src/inbox/copy.ts";
+import { notAppliedReason, stopEntered } from "../src/inbox/copy.ts";
 import { does, shows } from "./phone-assets-scene.ts";
 import { NOW, placeRecord, TZ } from "./phone-record-scene.ts";
 
@@ -349,6 +349,40 @@ describe("a stop Hum refused", () => {
     assert.equal(
       why("unknown_record", null, link),
       why("invalid", "not_found", link),
+    );
+  });
+
+  it("gives back what the person entered in the form's words, never a column's", () => {
+    const show = (value: unknown) => String(value);
+    assert.deepEqual(
+      stopEntered(
+        {
+          asset_id: "a-1",
+          work_order_id: null,
+          stopped_at: "2026-12-30T19:13:31.715Z",
+          restarted_at: null,
+          planned: "unplanned",
+          start_uncertain: true,
+        },
+        "America/Chicago",
+        show,
+      ),
+      [
+        {
+          label: say("mobile.assets.DowntimePanel.DowntimeForm.2"),
+          value: "Before Wed 30 Dec, 13:13",
+        },
+        { label: say("mobile.stops.planned"), value: "Unplanned" },
+      ],
+    );
+    // A work order this phone no longer holds isn't named, not even by its ID.
+    assert.deepEqual(
+      stopEntered(
+        { kind: "downtime_link", work_order_id: ORDER },
+        "America/Chicago",
+        show,
+      ),
+      [],
     );
   });
 });

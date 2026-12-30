@@ -4,8 +4,12 @@ import {
   type ConflictDetail,
   conflictFieldLabel,
   type LateReason,
+  type Planned,
   partKitRefusal,
   partMovementRefusal,
+  plannedLabel,
+  siteDayTime,
+  stopStart,
 } from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
 import { assetRefusal } from "../assets/copy.ts";
@@ -380,6 +384,43 @@ export function notAppliedReason(
   return refusal.change.table === "asset"
     ? assetRefusal(shown)
     : refusalText(shown);
+}
+
+/** What a person entered about a stop, in the words and the site's time its form used (#1734). */
+export function stopEntered(
+  fields: RefusedChange["change"]["fields"],
+  timeZone: string,
+  show: (value: unknown) => string,
+): { label: string; value: string }[] {
+  const { stopped_at, restarted_at, planned, work_order_id, reason } = fields;
+  const rows: { label: string; value: string }[] = [];
+  if (typeof stopped_at === "string")
+    rows.push({
+      label: t("mobile.assets.DowntimePanel.DowntimeForm.2"),
+      value: stopStart(
+        { stopped_at, start_uncertain: fields.start_uncertain === true },
+        timeZone,
+      ),
+    });
+  if (typeof restarted_at === "string")
+    rows.push({
+      label: t("mobile.assets.DowntimePanel.DowntimeForm.3"),
+      value: siteDayTime(restarted_at, timeZone),
+    });
+  if (typeof planned === "string")
+    rows.push({
+      label: t("mobile.stops.planned"),
+      value: plannedLabel(planned as Planned),
+    });
+  if (typeof work_order_id === "string") {
+    const name = show(work_order_id);
+    // One this phone no longer holds has no name to give, only its ID.
+    if (name !== work_order_id)
+      rows.push({ label: t("mobile.stops.workOrder"), value: name });
+  }
+  if (typeof reason === "string")
+    rows.push({ label: t("mobile.stops.reason"), value: reason });
+  return rows;
 }
 
 /** Why Hum refused a stop, its restart, a correction or a link (#1734). */

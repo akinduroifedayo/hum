@@ -1174,6 +1174,7 @@ export const mobile = {
   "mobile.stops.recordedBy": "Recorded by",
   "mobile.stops.reachedHum": "Reached Hum",
   "mobile.stops.workOrder": "Work order",
+  "mobile.stops.reason": "Reason",
   "mobile.stops.link": "Link work order",
   "mobile.stops.unlink": "Unlink work order",
   "mobile.stops.unlinkHelp":

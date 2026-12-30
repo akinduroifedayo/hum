@@ -13,6 +13,7 @@ import {
   phoneType,
   spacing,
 } from "@hum/tokens";
+import { stopRights } from "../src/assets/stops.ts";
 import { rowPill } from "../src/locations/copy.ts";
 import { buttonLook, lockedButton } from "../src/primitives.ts";
 import * as checklist from "../src/work-orders/checklist.ts";
@@ -890,6 +891,7 @@ describe("Downtime on an asset's page", () => {
         id,
         asset_id: "a-1",
         status: "in_progress",
+        lead_id: "p-1",
         title: "Align case sealer drive",
       });
       const drawn = last(
@@ -897,8 +899,8 @@ describe("Downtime on an asset's page", () => {
           "work-orders/WorkOrdersScreen.tsx",
           "PhoneAssetDowntime",
           {
-            mayRecordDowntimeOn: () => true,
-            isLocked: () => false,
+            stopRights,
+            StopsSection: () => null,
             codeOf: (o: { id: string }) => o.id,
             PhoneWorkOrderDowntime: () => null,
           },
@@ -908,9 +910,10 @@ describe("Downtime on an asset's page", () => {
             assetById: new Map([["a-1", { id: "a-1", state: "active" }]]),
             assets: [{ id: "a-1", state: "active" }],
             orders: [order("WO-0008"), order("WO-0009")],
-            roles: [],
+            roles: ["Technician"],
             personId: "p-1",
             schedule: { crews: [] },
+            may: () => false,
           },
           assetId: "a-1",
           onOpenOrder: () => {},
