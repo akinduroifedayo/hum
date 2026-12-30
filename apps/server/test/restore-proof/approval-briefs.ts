@@ -613,10 +613,20 @@ export async function seedBriefs(h: SyncHarness, provider: LoopbackProvider) {
     password: string,
     receiver: LoopbackProvider,
   ) {
-    const silent = () => {
+    /**
+     * What the restored Hum has asked its provider so far: these questions, and
+     * this many health checks, which `sent` leaves out.
+     */
+    const asked = (questions: unknown[], checks: number) => {
       quiet();
-      assert.deepEqual(receiver.sent, []);
+      assert.deepEqual(receiver.sent, questions);
+      assert.equal(
+        receiver.calls() - receiver.sent.length,
+        checks,
+        "health checks",
+      );
     };
+    const silent = () => asked([], 0);
     assert.equal(receiver.calls(), 0);
     const restored = humAt(pool, receiver);
     const { ai, people } = restored.api;
@@ -796,7 +806,8 @@ export async function seedBriefs(h: SyncHarness, provider: LoopbackProvider) {
     assert.deepEqual(await briefOf(supervisor, "GET", approval), UNWRITTEN);
     const parts = await briefOf(supervisor, "POST", approval);
     const text = await summaryOf(planner, "POST", order);
-    assert.deepEqual(receiver.sent, [BRIEF_ASKED, BRIEF_ASKED, SUMMARY_ASKED]);
+    const words = [BRIEF_ASKED, BRIEF_ASKED, SUMMARY_ASKED];
+    asked(words, 0);
     for (const [now, was] of [
       [again.brief, full.brief],
       [parts.brief, partsOnly.brief],
@@ -823,8 +834,12 @@ export async function seedBriefs(h: SyncHarness, provider: LoopbackProvider) {
     );
     assert.deepEqual(rows, [{ decision: "approved", created_by: ids.manager }]);
 
-    // With AI off the same facts stay, without the words.
+    asked(words, 0);
+
+    // With AI off the same facts stay, without the words. Opening the settings
+    // while it is on checks the provider once, and nothing after that does.
     const settings = done(await ai.view(h.admin, site));
+    asked(words, 1);
     done(
       await ai.setProvider(h.admin, site, true, {
         version: settings.version,
@@ -839,8 +854,7 @@ export async function seedBriefs(h: SyncHarness, provider: LoopbackProvider) {
       ),
       lines.summary?.fixes,
     );
-    assert.equal(receiver.sent.length, 3);
-    quiet();
+    asked(words, 1);
   }
 
   assert.ok(full.brief && partsOnly.brief);
