@@ -37,6 +37,7 @@ import {
   queueRow,
   stale,
   stands,
+  withLost,
 } from "./proposals-1352.ts";
 import type { Drawn } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
@@ -454,7 +455,12 @@ describe("rejecting", () => {
       const sent: string[] = [];
       const show = open(
         { platform },
-        { onReject: (text: string) => sent.push(text) },
+        {
+          onReject: async (text: string) => {
+            sent.push(text);
+            return false;
+          },
+        },
       );
       const yes = platform === "ios" ? "Reject" : "Reject proposal";
       const no = platform === "ios" ? "Cancel" : "Keep proposal";
@@ -740,7 +746,7 @@ describe("a choice that comes back late", () => {
     api: Record<string, unknown>,
     props: Record<string, unknown> = {},
   ) => {
-    const state = {
+    const state = withLost({
       views: [change()],
       failed: false,
       reload: press,
@@ -749,7 +755,7 @@ describe("a choice that comes back late", () => {
       ) => {
         state.views = update(state.views);
       },
-    };
+    });
     const page = proposalPage(
       "agent-proposals/WorkOrderProposals.tsx",
       "RecordProposals",

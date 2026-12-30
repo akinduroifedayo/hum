@@ -18293,6 +18293,7 @@
      "An agent's own proposals"
     ],
     "summary": "One proposal in full, with what confirming it would change.",
+    "description": "Only the person who decided sees `undo_until` and the optional `undo_remaining_ms`. The latter counts milliseconds left on Hum’s clock including transit, excluding paused time. Zero means the deadline passed even if the decision is still being saved.",
     "parameters": [
      {
       "name": "id",
@@ -46646,6 +46647,10 @@
        "null",
        "string"
       ]
+     },
+     "decision_version": {
+      "description": "The proposal's version when a decision was last made, taken back or returned; 0 before any. A reject may send it as `seen_decision`. A server that doesn't send it refuses that field.",
+      "type": "number"
      }
     },
     "required": [
@@ -47510,6 +47515,10 @@
        "string"
       ]
      },
+     "undo_remaining_ms": {
+      "description": "Server time left including transit, only for the decider. Older servers omit it.",
+      "type": "number"
+     },
      "reject_reason": {
       "description": "The reject reason, once rejected.",
       "type": [
@@ -47538,7 +47547,7 @@
       ]
      },
      "seen": {
-      "description": "The record's field versions the reader saw, sent back on confirm.",
+      "description": "The versions the reader saw, sent back whole on confirm: the record's fields, and `decision` once a comment's confirm or reject was taken back or returned.",
       "type": "object",
       "additionalProperties": {
        "type": "number"

@@ -35,9 +35,11 @@ export interface AgentProposalsApi {
     id: string,
     body: AgentProposalConfirm,
   ): Promise<ProposalResult<AgentProposalDecision>>;
+  /** `seenDecision`: the `decision_version` on the card the form opened on, where Hum sent one. */
   reject(
     id: string,
     reason: string,
+    seenDecision?: number,
   ): Promise<ProposalResult<AgentProposalDecision>>;
   undo(id: string): Promise<ProposalResult<AgentProposalDecision>>;
   holdUndo(id: string, hold: boolean): Promise<UndoAnswer>;
@@ -80,10 +82,10 @@ export function createAgentProposalsApi(
         { method: "POST", body },
         parseAgentProposalDecision,
       ),
-    reject: (id, reason) =>
+    reject: (id, reason, seen_decision) =>
       call(
         proposal(id, "/reject"),
-        { method: "POST", body: { reason } },
+        { method: "POST", body: { reason, seen_decision } },
         parseAgentProposalDecision,
       ),
     undo: (id) =>
