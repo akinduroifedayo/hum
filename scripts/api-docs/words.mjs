@@ -1037,7 +1037,7 @@ export const AREAS = {
       query: {
         features: may(
           text,
-          "Additional features to include, separated by commas. Request `import_matching` for import matching and `approver_brief` for the approver’s brief. Hum ignores unknown names and returns only the original features when this parameter is absent.",
+          "Additional features to include, separated by commas. Request `import_matching` for import matching, `rule_drafts` for automation rules drafted from a person’s words and `approver_brief` for the approver’s brief. Hum ignores unknown names and returns only the original features when this parameter is absent.",
         ),
       },
     },

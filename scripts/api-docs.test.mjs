@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { ROUTE_RULES } from "../apps/server/src/permissions.ts";
 import {
+  additionalAiFeatures,
   NOTIFICATION_EVENTS,
   permissions,
 } from "../packages/session/src/index.ts";
@@ -266,6 +267,17 @@ describe("the API reference (#1468)", () => {
     assert.doesNotMatch(
       JSON.stringify(forKeys),
       new RegExp(`(?<!work_order_)(?:${names.join("|")})`),
+    );
+  });
+
+  it("names every AI feature the acceptance call takes, and no other", async () => {
+    const reference = await buildReference();
+    const { parameters } =
+      reference.paths["/api/sites/{siteId}/ai-acceptance"].get;
+    const { description } = parameters.find(({ name }) => name === "features");
+    assert.deepEqual(
+      [...description.matchAll(/`([^`]+)`/g)].map(([, name]) => name),
+      [...additionalAiFeatures],
     );
   });
 
