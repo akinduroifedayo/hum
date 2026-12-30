@@ -123,6 +123,7 @@
 /* A choice says all of itself: it takes its own line, then wraps, before it is cut. */
 .rov-filters > .rov-select .hum-input {
   height: auto;
+  padding-block: 4px;
   max-width: 100%;
 }
 .rov-filters > .rov-select [data-slot="field-value"] {
