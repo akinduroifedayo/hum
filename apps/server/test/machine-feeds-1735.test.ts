@@ -960,6 +960,26 @@ describe("machine feeds", () => {
     );
   });
 
+  it("gives a test's time only when it is one, and keeps the words sent", async () => {
+    const feed = await feedWith(bridge);
+    const read = async (id: string, observed_at: string | null) => {
+      const { tests } = await ok<{ tests: MachineTestView[] }>(
+        "POST",
+        at(`/${feed.id}/tests`),
+        event(id, { observed_at }),
+      );
+      const test = tests[0];
+      return [test?.reason, test?.observed_at, test?.sent.observed_at];
+    };
+    for (const words of ["not-a-time", "2026-02-30T08:05:00Z", null])
+      assert.deepEqual(await read("t-1", words), ["time_invalid", null, words]);
+    assert.deepEqual(await read("t-2", "2026-12-03T08:05:00-06:00"), [
+      null,
+      "2026-12-03T14:05:00.000Z",
+      "2026-12-03T08:05:00-06:00",
+    ]);
+  });
+
   it("keeps tests apart, with any part of a feed set up", async () => {
     const feed = await feedWith(bridge);
     const before = await consequences();

@@ -46,7 +46,7 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { saveTest, signalsNamed } from "./machine-ingest.ts";
-import { readingOf, readSent } from "./machine-mapping.ts";
+import { readingOf, readSent, timeOf } from "./machine-mapping.ts";
 import { decodeCursor, encodeCursor } from "./notification-inbox.ts";
 
 /**
@@ -313,7 +313,7 @@ async function testsOf(db: Db, siteId: string, feedId: string) {
     ({ mapping, received_at, ...row }): MachineTestView => ({
       ...row,
       received_at: received_at.toISOString(),
-      observed_at: row.sent.observed_at,
+      observed_at: timeOf(row.sent.observed_at)?.toISOString() ?? null,
       read_with: mapping,
       reading: readingOf(row.result, row.reason, row.sent, mapping),
     }),

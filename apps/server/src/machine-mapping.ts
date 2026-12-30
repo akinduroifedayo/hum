@@ -82,7 +82,7 @@ const TIME =
   /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/;
 
 /** When it happened: a full date and time with its offset, or null. */
-function timeOf(given: string | null): Date | null {
+export function timeOf(given: string | null): Date | null {
   const parts = given === null ? null : TIME.exec(given);
   if (!parts || given === null) return null;
   const [year, month, day] = parts.slice(1, 4).map(Number);
