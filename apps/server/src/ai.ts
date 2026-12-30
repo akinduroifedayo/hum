@@ -612,6 +612,11 @@ export interface AiGateway {
     also?: readonly AiFeature[],
     /** Recheck the requesting session after waiting for settings and roles. */
     sessionId?: string,
+    /**
+     * Asked last, while the site's AI settings can't change: false sends
+     * nothing, because what `input` was made from has changed.
+     */
+    still?: (db: PoolClient) => Promise<boolean>,
   ): Promise<AiSendResult>;
 }
 
@@ -656,6 +661,7 @@ export function createAiGateway({
       disclosure,
       also = [],
       sessionId,
+      still,
     ) {
       const features = [feature, ...also];
       const limit = AbortSignal.timeout(SEND_TIMEOUT_MS);
@@ -708,6 +714,8 @@ export function createAiGateway({
           );
           if (!active.rowCount) return { sent: false, reason: "not_allowed" };
         }
+        if (still && !(await still(client)))
+          return { sent: false, reason: "changed" };
         try {
           const started = fetchImpl(
             endpoint(policy.profile, policy.profile.request_path),

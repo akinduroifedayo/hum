@@ -146,7 +146,10 @@ describe("what Ask Hum is asked about", () => {
 describe("an open sheet when the page under it changes", () => {
   it("steps aside for another page, and stays while the page is the same", () => {
     let left = 0;
-    const ask = { place: "sheet", session: { leave: () => left++ } };
+    const ask = {
+      place: "sheet",
+      session: { leave: () => left++, pageIs: noop },
+    };
     const probe = mount(
       phone(),
       "../test/ask-page-probe.tsx",
