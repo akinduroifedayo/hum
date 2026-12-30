@@ -3,6 +3,7 @@ import {
   type ImportKind,
   type ImportMapping,
   type ImportSplit,
+  importChoiceFields,
   importKinds,
   readImportMapping,
   readImportSplit,
@@ -116,17 +117,27 @@ function joinRule(
   );
 }
 
+/** The different answers given. A file whose rows all say it was never asked. */
+const answersOf = <T>(...answers: (T | undefined)[]): T[] => [
+  ...new Set(answers.flatMap((a) => (a === undefined ? [] : [a]))),
+];
+
 function joinMapping(a: ImportMapping, b: ImportMapping): ImportMapping | null {
   if (
     a.identify !== b.identify ||
     a.columns.some((field, i) => field !== b.columns[i])
   )
     return null;
-  // A file that has every unit was never asked for one.
-  const units = new Set(
-    [a, b].flatMap((m) => (m.stock_unit === undefined ? [] : [m.stock_unit])),
-  );
-  if (units.size > 1) return null;
+  const units = answersOf(a.stock_unit, b.stock_unit);
+  const kinds = answersOf(a.meter_kind, b.meter_kind);
+  if (units.length > 1 || kinds.length > 1) return null;
+  const choices = (m: ImportMapping) =>
+    importChoiceFields.flatMap((field) => {
+      const to = m.blanks?.[field];
+      return to === undefined ? [] : [[field, to] as const];
+    });
+  const blanks = joinPairs(choices(a), choices(b));
+  if (!blanks) return null;
   const columns = new Set(
     [...(a.rules ?? []), ...(b.rules ?? [])].map((rule) => rule.column),
   );
@@ -137,11 +148,14 @@ function joinMapping(a: ImportMapping, b: ImportMapping): ImportMapping | null {
     if (!rule) return null;
     rules.push(rule);
   }
-  const { rules: _, ...mapping } = a;
+  const { rules: _, blanks: __, ...mapping } = a;
   const [stock_unit] = units;
+  const [meter_kind] = kinds;
   return {
     ...mapping,
     ...(stock_unit === undefined ? {} : { stock_unit }),
+    ...(meter_kind === undefined ? {} : { meter_kind }),
+    ...(blanks.size ? { blanks: Object.fromEntries(blanks) } : {}),
     ...(rules.length ? { rules } : {}),
   };
 }

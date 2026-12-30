@@ -522,7 +522,8 @@ describe("owner restore", () => {
     await mkdir(old);
     for (const name of migrationFiles().filter(
       (n) =>
-        !/^0(162|179|181|200|218)_/.test(n) && !WEBHOOK_MIGRATIONS.includes(n),
+        !/^0(162|179|181|191|200|214|218|225)_/.test(n) &&
+        !WEBHOOK_MIGRATIONS.includes(n),
     ))
       await copyFile(join(migrationsDir, name), join(old, name));
     const earlier = await restoreDatabase(old);

@@ -7,6 +7,7 @@ import {
   type SimilarFixSummary,
   timeSheet,
 } from "@hum/session";
+import type { SyncedRow } from "@hum/sync";
 import {
   DeviceStore,
   httpTransport,
@@ -26,7 +27,7 @@ import { syncLane } from "../src/sync/lane.ts";
 import { codeOf } from "../src/work-orders/model.ts";
 import * as fixesModel from "../src/work-orders/similar-fixes.ts";
 import * as model from "../src/work-orders/similar-summary.ts";
-import type { WorkOrderNode } from "../src/work-orders/store.ts";
+import { type WorkOrderNode, workOrdersOf } from "../src/work-orders/store.ts";
 import { order } from "./phone-week-1359-samples.ts";
 import { type Drawn, h, mount, standInHooks } from "./render-bar.ts";
 import { similarSources, similarStandIns } from "./similar-fixes-draw.ts";
@@ -1961,6 +1962,89 @@ describe("the kept lines", () => {
     assert.equal(kept.open(SCOPE).read("a", "[1]"), null);
     kept.open(SCOPE).save(entry("a"));
     assert.ok(kept.open(SCOPE).read("a", "[1]"));
+  });
+
+  it("go unread while an import's undo hides work they came from, and the list with them (#1489)", () => {
+    const { data } = phone();
+    const store = DeviceStore.open(nodeSqliteDriver(":memory:"));
+    const kept = shelf().open(SCOPE);
+    const site = "5a1e0000-0000-4000-8000-000000000001";
+    const at = {
+      site_id: site,
+      asset_id: "5a1e0000-0000-4000-8000-000000000003",
+      location_id: "5a1e0000-0000-4000-8000-000000000002",
+    };
+    const mine = { ...open, ...at };
+    let cursor = 0;
+    /** Hum sends each work order as it is now, and the phone looks again. */
+    const hear = (
+      version: number,
+      deleted_at: string | null,
+      ...sent: WorkOrderNode[]
+    ) => {
+      store.applyPull({
+        sites: [site],
+        pages: [
+          {
+            site_id: site,
+            cursor: `c${++cursor}`,
+            more: false,
+            rows: sent.map(
+              ({ sync, refusal, media, details_unsent, ...row }) => ({
+                table: "work_order" as const,
+                row: {
+                  ...row,
+                  ...at,
+                  readiness: {},
+                  version,
+                  field_versions: {},
+                  deleted_at,
+                },
+              }),
+            ) as unknown as SyncedRow[],
+          },
+        ],
+      });
+      const actor = {
+        id: "reader",
+        name: "Reader",
+        role: "Technician",
+      } as const;
+      const { orders } = workOrdersOf(store, site, actor, []);
+      const now = { ...data, orders } as unknown as Parameters<
+        typeof fixesModel.basisOf
+      >[0];
+      const held = fixesModel.heldFixes(now, mine, finished);
+      const copy = model.heldCopy(held, orders);
+      return { now, copy, ids: held.map(({ id }) => id) };
+    };
+    try {
+      const before = hear(1, null, open, ...jobs);
+      const both = [job(2).id, job(1).id];
+      assert.deepEqual(before.ids, both);
+      assert.ok(before.copy);
+      kept.save({ ...entry(open.id), copy: before.copy });
+      const basis = fixesModel.basisOf(before.now, mine, FIXES);
+      const changed = (now: typeof before.now) =>
+        fixesModel.changedSince(basis, now, mine, FIXES);
+      assert.equal(changed(before.now), null);
+
+      const undone = hear(2, WRITTEN, job(1));
+      assert.deepEqual(undone.ids, [job(2).id]);
+      assert.equal(kept.read(open.id, undone.copy), null);
+      assert.equal(changed(undone.now), "sources");
+      assert.deepEqual(
+        fixesModel.liveFixes(undone.now, mine, FIXES).map(({ id }) => id),
+        [job(2).id],
+      );
+
+      const back = hear(3, null, job(1));
+      assert.deepEqual(back.ids, both);
+      assert.equal(kept.read(open.id, back.copy)?.text, TEXT);
+      assert.equal(changed(back.now), "sources");
+    } finally {
+      store.close();
+    }
   });
 
   it("are the last fifty, and a file that can't be read is no lines", () => {

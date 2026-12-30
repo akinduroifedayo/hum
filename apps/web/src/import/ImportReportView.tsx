@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   countImport,
   type ImportBatchOutcome,
+  type ImportKept,
   type ImportKind,
   type ImportReport,
   importKinds,
@@ -29,6 +30,57 @@ import {
 } from "./ImportSheet.tsx";
 import { type GridColumn, RecordGrid } from "./RecordGrid.tsx";
 
+const NEXT_PAGE = 10;
+
+/** The PMs a person has to approve text for and switch on, each a link to it. */
+function NextPms({
+  pms,
+  onOpenPm,
+}: {
+  pms: readonly ImportBatchOutcome[];
+  onOpenPm?: (id: string) => void;
+}) {
+  const [shown, setShown] = useState(NEXT_PAGE);
+  if (pms.length === 0) return null;
+  const more = Math.min(NEXT_PAGE, pms.length - shown);
+  return (
+    <>
+      <p>{words.nextPms(pms.length)}</p>
+      <ul className="import-kept">
+        {pms.slice(0, shown).map(({ record_id, code, name, parent }) => (
+          <li key={record_id}>
+            <span className="import-file">{code}</span>
+            {record_id && onOpenPm ? (
+              <button
+                type="button"
+                className="ai-text-button"
+                onClick={() => onOpenPm(record_id)}
+              >
+                {name}
+              </button>
+            ) : (
+              <span className="import-list-name">{name}</span>
+            )}
+            <span className="import-by">{parent}</span>
+          </li>
+        ))}
+      </ul>
+      {more > 0 ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => setShown(shown + NEXT_PAGE)}
+        >
+          {words.showMore(more)}
+        </button>
+      ) : null}
+    </>
+  );
+}
+/** People and parts an undo keeps stay where they were. The rest is hidden. */
+const staysInUse = ({ reason, kind }: ImportKept) =>
+  reason === "invited" || kind === "person" || kind === "part";
+
 /** What one import did: the preview's own counts and lists, as they went in. */
 export function ImportReportView({
   report,
@@ -41,6 +93,7 @@ export function ImportReportView({
   onNext,
   onOpenPart,
   onOpenPeople,
+  onOpenPm,
 }: {
   report: ImportReport;
   siteName: string;
@@ -53,14 +106,21 @@ export function ImportReportView({
   onNext: () => void;
   onOpenPart?: (id: string) => void;
   onOpenPeople?: () => void;
+  onOpenPm?: (id: string) => void;
 }) {
   const toInvite = newPeople(report.outcomes);
+  const newPms = report.outcomes.filter(
+    (o) => (o.kind ?? report.kind) === "pm" && o.result === "new",
+  );
   const { undone, kept } = report;
   const stayed = new Set(kept.map(({ id }) => id));
   const { headers } = report;
   const kinds = importKinds.filter(
     (k) =>
-      report.sources?.some((s) => s.mapping?.kind === k) ?? k === report.kind,
+      (report.sources?.some((s) => s.mapping?.kind === k) ??
+        k === report.kind) ||
+      // Work orders name people no file lists.
+      report.outcomes.some((o) => o.kind === k),
   );
   /** Several files of one kind, which could be from one system or more. */
   const mixed = importKinds.some(
@@ -77,7 +137,15 @@ export function ImportReportView({
     kind: k,
     file:
       report.sources
-        ?.filter((s) => s.mapping?.kind === k)
+        ?.filter(
+          (s) =>
+            s.mapping?.kind === k ||
+            report.outcomes.some(
+              (o) =>
+                o.kind === k &&
+                o.origins?.some((at) => at.field && at.source === s.name),
+            ),
+        )
         .map((s) => s.name)
         .join(", ") ?? report.file_name,
     counts: countImport(
@@ -96,16 +164,18 @@ export function ImportReportView({
     undone && o.result === "new" && !stayed.has(o.record_id ?? "")
       ? null
       : o.code;
-  const partLink = (o: ImportBatchOutcome, tabIndex?: -1) => {
+  const onOpen =
+    kind === "part" ? onOpenPart : kind === "pm" ? onOpenPm : undefined;
+  const recordLink = (o: ImportBatchOutcome, tabIndex?: -1) => {
     const code = codeOf(o);
     const { record_id } = o;
-    if (!code || !record_id || !onOpenPart) return code;
+    if (!code || !record_id || !onOpen) return code;
     return (
       <button
         type="button"
         className="ai-text-button"
         tabIndex={tabIndex}
-        onClick={() => onOpenPart(record_id)}
+        onClick={() => onOpen(record_id)}
       >
         {code}
       </button>
@@ -165,20 +235,23 @@ export function ImportReportView({
       : [
           {
             ...text("code", 168, t("web.import.code"), codeOf, "is-file"),
-            ...(kind === "part" && {
+            ...(onOpen && {
               cell: (at: number) => {
                 const outcome = lines[at];
-                return outcome ? partLink(outcome, -1) : null;
+                return outcome ? recordLink(outcome, -1) : null;
               },
             }),
           },
         ]),
-    ...(kind === "part" || kind === "person"
+    ...(kind === "part" || kind === "person" || kind === "work_order"
       ? []
       : [
           text("parent", 240, importFieldName("parent", kind), (o) => o.parent),
         ]),
-    ...(kind === "asset"
+    ...(kind === "work_order"
+      ? [text("asset", 240, importFieldName("asset", kind), (o) => o.parent)]
+      : []),
+    ...(kind === "asset" || kind === "work_order"
       ? [
           text(
             "location",
@@ -244,11 +317,11 @@ export function ImportReportView({
       {[
         {
           title: t("web.import.undo.kept", { site: siteName }),
-          records: kept.filter((k) => k.reason !== "invited"),
+          records: kept.filter((k) => !staysInUse(k)),
         },
         {
           title: t("web.import.undo.stayed", { site: siteName }),
-          records: kept.filter((k) => k.reason === "invited"),
+          records: kept.filter(staysInUse),
         },
       ].map(({ title, records }) =>
         records.length > 0 ? (
@@ -258,28 +331,33 @@ export function ImportReportView({
           </section>
         ) : null,
       )}
-      {!undone && toInvite > 0 ? (
+      {!undone && (toInvite > 0 || newPms.length > 0) ? (
         <section className="form-panel">
           <h2>{t("web.import.next.title")}</h2>
-          <p>{words.toInvite(toInvite)}</p>
-          <div className="import-actions">
-            <button
-              type="button"
-              className="ai-text-button"
-              onClick={() => open("new", "person")}
-            >
-              {t("web.import.next.show")}
-            </button>
-            {onOpenPeople ? (
-              <button
-                type="button"
-                className="ai-text-button"
-                onClick={onOpenPeople}
-              >
-                {t("web.import.next.people")}
-              </button>
-            ) : null}
-          </div>
+          <NextPms pms={newPms} onOpenPm={onOpenPm} />
+          {toInvite > 0 ? (
+            <>
+              <p>{words.toInvite(toInvite)}</p>
+              <div className="import-actions">
+                <button
+                  type="button"
+                  className="ai-text-button"
+                  onClick={() => open("new", "person")}
+                >
+                  {t("web.import.next.show")}
+                </button>
+                {onOpenPeople ? (
+                  <button
+                    type="button"
+                    className="ai-text-button"
+                    onClick={onOpenPeople}
+                  >
+                    {t("web.import.next.people")}
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
         </section>
       ) : null}
       <p className="import-by">
@@ -348,7 +426,7 @@ export function ImportReportView({
               kind={kind}
               filter={filter}
               outcomes={outcomes}
-              code={kind === "part" ? (o) => partLink(o) : undefined}
+              code={onOpen ? (o) => recordLink(o) : undefined}
             />
           )}
         </section>

@@ -1587,10 +1587,21 @@ function Frame({
   useEffect(() => {
     if (reviewLost) setWorkOrderOpenIn(null);
   }, [reviewLost]);
+  // Nor does the page of an order an undone import took out: it would draw
+  // nothing and still cover the shell.
+  const orderRemoved =
+    workOrderOpenIn?.open.kind === "page" &&
+    (workOrders?.removed(workOrderOpenIn.open.id) ?? false);
+  useEffect(() => {
+    if (!orderRemoved) return;
+    setWorkOrderOpenIn(null);
+    setLater({ text: t("mobile.inbox.copy.notAppliedReason.gone") });
+  }, [orderRemoved]);
   const workOrderOpen =
     workOrderOpenIn !== null &&
     workOrderOpenIn.siteId === site.id &&
-    !reviewLost
+    !reviewLost &&
+    !orderRemoved
       ? workOrderOpenIn.open
       : null;
   const weekOpen = workOrders !== undefined && workOrderOpen?.kind === "week";

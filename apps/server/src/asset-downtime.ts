@@ -54,7 +54,7 @@ export async function downtimeAccess(
     `SELECT w.lead_id, w.assignee_ids, w.crew_id, a.state FROM work_order w
      JOIN asset a ON a.id = w.asset_id JOIN site s ON s.id = w.site_id
      WHERE w.id = $2 AND a.id = $3 AND w.site_id = $4 AND a.site_id = s.id
-       AND w.deleted_at IS NULL AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}
+       AND w.undone_at IS NULL AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}
      FOR SHARE OF w, a`,
     [person, order, asset, site],
   );

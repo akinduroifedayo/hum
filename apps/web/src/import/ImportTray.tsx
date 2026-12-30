@@ -21,7 +21,7 @@ export function ImportTrayRow({ current }: { current: boolean }) {
       {importCopy.title()}
     </>
   );
-  const find = t("web.import.findAll");
+  const find = t("web.import.findAllKinds");
   return current ? (
     <span
       className="settings-item is-current"

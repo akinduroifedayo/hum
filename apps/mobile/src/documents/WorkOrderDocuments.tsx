@@ -3,7 +3,7 @@ import {
   type DocumentFile,
   documentFileLine,
   documentPowersIn,
-  documentViewOf,
+  fileViewOf,
   spokenText,
   technicalFileMatches,
   type WorkOrderDocuments,
@@ -718,7 +718,7 @@ function RowScreen({
   const actions = rowActions(row, list, {
     online,
     viewing,
-    previewable: file ? documentViewOf(file.mime_type) !== "download" : false,
+    previewable: file ? fileViewOf(file) !== "download" : false,
     shown: rendered,
     refusedUri: refusal?.invalidate ? refusal.uri : null,
     keepAllowed,

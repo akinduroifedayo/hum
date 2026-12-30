@@ -13,7 +13,7 @@ import {
   type ImportProposalsRefusal,
   type ImportSource,
   type ImportSystemHint,
-  importKinds,
+  importProposalKinds,
   importTable,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
@@ -112,7 +112,7 @@ function readChoices(value: unknown): [string | null, Choices] | null {
   if (kinds !== undefined) {
     if (!Array.isArray(kinds) || new Set(kinds).size !== kinds.length)
       return null;
-    confirmed = importKinds.filter((kind) => kinds.includes(kind));
+    confirmed = importProposalKinds.filter((kind) => kinds.includes(kind));
     if (confirmed.length === 0 || confirmed.length !== kinds.length)
       return null;
   }
@@ -193,7 +193,7 @@ async function readFiles(
 }
 
 const isKind = (value: string): value is ImportKind =>
-  importKinds.some((kind) => kind === value);
+  importProposalKinds.some((kind) => kind === value);
 
 /** Hum's record of an answer: what was asked and proposed, in its own words. */
 const toStored = (

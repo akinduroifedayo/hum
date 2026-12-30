@@ -1,0 +1,30 @@
+diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
+--- a/apple/RNCWebViewImpl.m
++++ b/apple/RNCWebViewImpl.m
+@@ -100,6 +100,26 @@ NSString *const CUSTOM_SELECTOR = @"_CUSTOM_SELECTOR_";
+       }
+     }
+     [super buildMenuWithBuilder:builder];
++
++    // Hum: WebKit adds its menus in super, so expressly suppressed ones go after it.
++    // UIKit has no public Translate identifier. Look Up and Translate share the Lookup
++    // menu, so it goes only when both are suppressed.
++    if (@available(iOS 16.0, *)) {
++      if ([self.suppressMenuItems containsObject:@"lookup"] &&
++          [self.suppressMenuItems containsObject:@"translate"]) {
++        [builder removeMenuForIdentifier:UIMenuLookup];
++      }
++      if ([self.suppressMenuItems containsObject:@"share"]) {
++        [builder removeMenuForIdentifier:UIMenuShare];
++      }
++      // Learn has no name in suppressMenuItems, so it goes only when all three
++      // actions that take the selected words elsewhere are suppressed.
++      if ([self.suppressMenuItems containsObject:@"lookup"] &&
++          [self.suppressMenuItems containsObject:@"translate"] &&
++          [self.suppressMenuItems containsObject:@"share"]) {
++        [builder removeMenuForIdentifier:UIMenuLearn];
++      }
++    }
+ }
+ #else // TARGET_OS_OSX
+ - (void)scrollWheel:(NSEvent *)theEvent {

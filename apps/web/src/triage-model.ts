@@ -126,6 +126,10 @@ export function openWorkOn(
     );
 }
 
+/** Imported work was raised on the old system's day; "" when its file gave none. */
+const raisedAt = (w: WorkOrder) =>
+  w.imported ? (w.imported.created_on ?? "") : w.created_at;
+
 /** The asset's work in the last 90 days, newest first (the rail). */
 export function historyOn(
   orders: readonly WorkOrder[],
@@ -135,8 +139,8 @@ export function historyOn(
   if (!assetId) return [];
   const since = now.getTime() - 90 * 24 * 60 * 60 * 1000;
   return orders
-    .filter((w) => w.asset_id === assetId && Date.parse(w.created_at) >= since)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    .filter((w) => w.asset_id === assetId && Date.parse(raisedAt(w)) >= since)
+    .sort((a, b) => raisedAt(b).localeCompare(raisedAt(a)));
 }
 
 /** Other waiting requests on the same asset (the rail). */

@@ -44,6 +44,7 @@ import { RouteFields, routeFieldId } from "./RouteFields.tsx";
 import { CurrentRoute } from "./RoutePage.tsx";
 import { ADD_ASSET_ID, RouteWalk, walkRowId } from "./RouteWalk.tsx";
 import { useRouteMeters } from "./useRouteMeters.ts";
+import { useStillOpen } from "./useStillOpen.ts";
 
 const focusSoon = (id: string) =>
   requestAnimationFrame(() => document.getElementById(id)?.focus());
@@ -64,6 +65,7 @@ export function RouteBuilder({
   base: opened,
 }: PageProps & { base: RouteDetail | null }) {
   const heading = useHeading<HTMLHeadingElement>();
+  const stillOpen = useStillOpen();
   const wide = useWidth() === "wide";
   const today = siteToday(new Date(), timeZone);
   /** The route the draft is saved over: the one opened, or the current one after a refused save. */
@@ -189,14 +191,14 @@ export function RouteBuilder({
     setBusy(false);
     if (result.ok) {
       const saved = result.value;
-      onDirty(false);
       pms.list.reload();
       if (base) pms.detail.put(saved);
-      notify(
-        base
-          ? t("web.routes.saved")
-          : t("web.pms.created", { code: saved.pm.code ?? saved.pm.title }),
-      );
+      // "Route saved" names no route, so it would speak for the one open now.
+      if (!base)
+        notify(t("web.pms.created", { code: saved.pm.code ?? saved.pm.title }));
+      if (!stillOpen()) return;
+      if (base) notify(t("web.routes.saved"));
+      onDirty(false);
       const outcome = pmAfterSave(saved, { apply: pms.may.apply });
       pms.setAfterSave(
         outcome.kind === "none" ? null : { pmId: saved.pm.id, outcome },
@@ -206,6 +208,7 @@ export function RouteBuilder({
     }
     const why = pmFailure(result.error);
     if (why === "signed_out") return pms.onSignedOut();
+    if (!stillOpen()) return;
     const problem = routeRefusal(result.error);
     if (problem) {
       setRefused(problem);
@@ -219,6 +222,7 @@ export function RouteBuilder({
     setBusy(true);
     const result = await pms.api.detail(pms.siteId, base.pm.id);
     setBusy(false);
+    if (result.ok && !stillOpen()) return;
     if (result.ok && isRouteDetail(result.value)) {
       setBase(result.value);
       pms.detail.put(result.value);

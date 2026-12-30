@@ -24,6 +24,7 @@ import {
   before0182,
   before0200,
   before0217,
+  before0226,
   editArchive,
   exported,
   fixture,
@@ -576,6 +577,7 @@ test("a site without AI settings takes the default of the Hum it is restored int
     before0181(m, files);
     before0182(m, files);
     before0217(m, files);
+    before0226(m, files);
     m.hum.migrations = m.hum.migrations.filter((name) => name < "0179");
     delete m.left_out.restore_completion;
   });

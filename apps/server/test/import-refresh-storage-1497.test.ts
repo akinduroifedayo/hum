@@ -2016,9 +2016,7 @@ describe("importing again (#1497)", () => {
             if (o.kind !== "new") continue;
             assert.ok(
               row?.record_id &&
-                row.kind &&
-                row.kind !== "part" &&
-                row.kind !== "person",
+                (row.kind === "location" || row.kind === "asset"),
             );
             this.ids.set(o.id, { kind: row.kind, id: row.record_id });
           }
@@ -2087,10 +2085,7 @@ describe("importing again (#1497)", () => {
           const row = report.outcomes[i];
           if (o.kind !== "new") continue;
           assert.ok(
-            row?.record_id &&
-              row.kind &&
-              row.kind !== "part" &&
-              row.kind !== "person",
+            row?.record_id && (row.kind === "location" || row.kind === "asset"),
           );
           this.ids.set(o.id, { kind: row.kind, id: row.record_id });
         }
