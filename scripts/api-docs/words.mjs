@@ -408,9 +408,6 @@ export const AREAS = {
     "GET /api/work-orders/:id/part-reservations": {
       is: "The parts reserved for a work order.",
     },
-    "GET /api/work-orders/:id/part-shortage-fills": {
-      is: "Other open work orders holding, unpicked, a part this one is short of.",
-    },
     "GET /api/work-orders/:id/part-kit": {
       is: "How far a work order's parts are picked and staged.",
     },

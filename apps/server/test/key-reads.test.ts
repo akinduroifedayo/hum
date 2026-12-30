@@ -886,10 +886,14 @@ describe("every read a key is offered is open to it (#1467)", () => {
       key,
       "GET",
       `${url}/estimated-cost-suggestion`,
-      `${url}/part-shortage-fills`,
     );
     assert.deepEqual(
       [suggestion.status, suggestion.body.error],
+      [403, "person_only"],
+    );
+    const sources = await call(key, "GET", `${url}/part-shortage-fills`);
+    assert.deepEqual(
+      [sources.status, sources.body.error],
       [403, "person_only"],
     );
   });

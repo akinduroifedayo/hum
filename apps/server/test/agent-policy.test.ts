@@ -439,6 +439,7 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/sites/:siteId/report-runs/:id/explanation": "person_only",
       "/api/sites/:siteId/pm-compliance/explanation": "person_only",
       "/api/work-orders/:id/estimated-cost-suggestion": "person_only",
+      "/api/work-orders/:id/part-shortage-fills": "person_only",
       "/api/sites/:siteId/work-order-approvals": "person_only",
       "/api/work-order-approvals/:id": "person_only",
       "/api/work-order-approvals/:id/brief": "person_only",
