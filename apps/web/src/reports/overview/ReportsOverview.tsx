@@ -218,7 +218,7 @@ export function ReportsOverview({
   return (
     <main
       className="shell-sheet pmc-sheet is-washed rov"
-      aria-busy={report.loading || report.pm.stale || report.cycles.stale}
+      aria-busy={report.loading || report.pm.waiting || report.cycles.waiting}
       ref={page}
     >
       <header className="pmc-head rov-head">
@@ -1802,7 +1802,7 @@ function exportRows(
       openedOn: overviewOpenedOn(source),
       day,
     };
-  return cycles.value && !cycles.stale
+  return cycles.value
     ? {
         records: "pm",
         cycles: overviewCycles(cycles.value.cycles, view.pmSort),

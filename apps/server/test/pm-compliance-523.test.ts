@@ -969,6 +969,24 @@ it("#1731: compares with the earlier days only as far in as now, at the site's c
   }
 });
 
+it("#1731: records start no later than the first cycle counted, whenever its PM was entered", async () => {
+  await newSite("Example Bottling 13");
+  clock = date(6);
+  const made = await makePm(await makeAsset("Filler F-13"));
+  await complete(await orderOf(made), 6);
+  await sweep(31);
+  const range = { from: on(16), to: on(25) };
+  assert.equal((await summary(range)).comparison.recorded_from, on(6));
+  // Work done before the PM was entered in Hum, as an import records it.
+  await h.pool.query(
+    "BEGIN; SET LOCAL session_replication_role = replica; " +
+      "UPDATE pm_cycle_outcome SET due_on = '2025-09-20', " +
+      `ended_on = '2025-09-20' WHERE pm_id = '${made}'; COMMIT`,
+  );
+  const { comparison } = await summary(range);
+  assert.equal(comparison.recorded_from, "2025-09-20");
+});
+
 it("#1260: compares a range with the same number of site days before it, from the same cycles, and says how far back records go", async () => {
   await newSite("Example Bottling 12");
   clock = date(6);

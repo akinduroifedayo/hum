@@ -3,6 +3,7 @@ import {
   type PmCompliancePeriod,
   type PmComplianceReport,
   type PmComplianceTotals,
+  placingDay,
   pmComplianceBuckets,
   pmComplianceReport,
   pmComplianceShare,
@@ -25,7 +26,7 @@ export interface PmComplianceComparison {
      */
     until?: string | null;
   };
-  /** The day the site's first PM was made; null with no PMs. */
+  /** The first day with a PM or a PM cycle on record; null with neither. */
   recorded_from: string | null;
   /** Equal steps from each period's first day, so the two line up by place. */
   trend: { current: PmCompliancePeriod[]; previous: PmCompliancePeriod[] };
@@ -66,7 +67,12 @@ export function pmComplianceComparison(
       pms: pmComplianceAsOf(facts.pms, until),
     }),
   });
-  const first = facts.pms.flatMap((pm) => pm.versions[0]?.day ?? []);
+  // Work done before a PM was entered in Hum is on record from its own day.
+  const first = facts.pms.flatMap((pm) => [
+    ...(pm.versions[0] ? [pm.versions[0].day] : []),
+    ...(pm.first_cycle_day != null ? [pm.first_cycle_day] : []),
+    ...pm.ended.map((e) => placingDay(e.due_day, e.governing, e.ended_day)),
+  ]);
   return {
     previous: {
       from: previous.range.from,

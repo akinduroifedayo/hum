@@ -1072,6 +1072,45 @@ describe("the overview on the phone", () => {
     );
   });
 
+  it("never shows one period's PM figure under another's dates", async () => {
+    const answers = new Map<string, Partial<ComplianceStore>>();
+    const key = (range: unknown) => JSON.stringify(range);
+    let asked = "";
+    const page = screen({
+      live,
+      compliance: {
+        summary: (range, filters) => {
+          asked = key(range);
+          return (
+            answers.get(asked)?.summary?.(range, filters) ?? {
+              saved: null,
+              status: "loading",
+            }
+          );
+        },
+        loadSummary: async () => "ok",
+      },
+    });
+    const shown = async () =>
+      measure(await page.show(), "PM compliance")?.value ?? null;
+    page.overview.show({
+      period: { kind: "rolling", days: 84 },
+      compare: true,
+    });
+    await page.show();
+    const weeks = asked;
+    answers.set(weeks, pmRead(50, null));
+    assert.equal(await shown(), "50%");
+    page.overview.show({ period: { kind: "rolling", days: 1 }, compare: true });
+    assert.notEqual(await shown(), "50%");
+    assert.notEqual(asked, weeks);
+    page.overview.show({
+      period: { kind: "rolling", days: 84 },
+      compare: true,
+    });
+    assert.equal(await shown(), "50%");
+  });
+
   it("names the dates it covers and what it compares with", async () => {
     const page = screen({ live });
     const range = named(await page.show(), "RangeButton")[0];

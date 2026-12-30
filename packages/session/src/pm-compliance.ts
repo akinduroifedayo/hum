@@ -249,6 +249,8 @@ export interface PmCompliancePmFacts {
   /** In order: the day each version was made and its default crew. */
   versions: readonly { day: number; default_crew_id: string | null }[];
   ended: readonly PmComplianceEnded[];
+  /** The earliest day a cycle of it counts on, though `ended` may start later. */
+  first_cycle_day?: number | null;
   switches: readonly PmComplianceSwitch[];
   /** Null while it is on. */
   switched_off: PmComplianceSwitchedOffNow | null;
@@ -439,7 +441,7 @@ export function pmComplianceBuckets(
 
 const NO_ACT: PmComplianceAct = { reason: null, by: null, at: null };
 
-function placingDay(
+export function placingDay(
   dueDay: number | null,
   governing: PmTrigger | null,
   endedDay: number,

@@ -39,7 +39,6 @@ import {
   overviewOpened,
   overviewOpenedOn,
   overviewOpenRecords,
-  overviewPeriodRead,
   overviewSort,
   overviewTicks,
   overviewTrend,
@@ -362,20 +361,6 @@ describe("the overview's numbers", () => {
       sortOverview(first, first.backlog.sort, "labour").backlog.sort,
       { field: "labour", direction: "asc" },
     );
-  });
-
-  it("keeps the last period's answer only while the new one loads here", () => {
-    const held = { siteId: "site-1", value: 90 };
-    const kept = { value: 90, stale: true };
-    const none = { value: null, stale: false };
-    assert.deepEqual(overviewPeriodRead(null, true, "site-1", held), kept);
-    assert.deepEqual(overviewPeriodRead(80, true, "site-1", held), {
-      value: 80,
-      stale: false,
-    });
-    assert.deepEqual(overviewPeriodRead(null, false, "site-1", held), none);
-    assert.deepEqual(overviewPeriodRead(null, true, "site-2", held), none);
-    assert.deepEqual(overviewPeriodRead(null, true, "site-1", null), none);
   });
 
   it("draws whole-number ticks above the highest mark", () => {
@@ -762,10 +747,10 @@ const report = (over: Record<string, unknown> = {}) => ({
   retryDates: noop,
   pmFilters: undefined,
   history: { readings: new Map(), failed: null, busy: false, reload: noop },
-  pm: { value: pmAnswer(90, null), stale: false, failed: null, busy: false },
+  pm: { value: pmAnswer(90, null), waiting: false, failed: null, busy: false },
   cycles: {
     value: null,
-    stale: false,
+    waiting: false,
     failed: null,
     busy: false,
     reload: noop,
@@ -990,16 +975,16 @@ describe("the Reports overview", () => {
     assert.doesNotMatch(lost, /rov-filters|hum-skeleton/);
   });
 
-  it("never exports the last period's cycles as the new period's", () => {
-    const exports = (stale: boolean) => {
+  it("exports PM cycles only once the chosen period's are in", () => {
+    const exports = (waiting: boolean) => {
       const html = draw(
         {
           view: { ...start, records: "pm" },
           cycles: {
-            value: { cycles: [] },
-            stale,
+            value: waiting ? null : { cycles: [] },
+            waiting,
             failed: null,
-            busy: stale,
+            busy: waiting,
             reload: noop,
           },
         },
@@ -1191,7 +1176,7 @@ describe("the overview's dates and filter scope", () => {
       pm: {
         value: answer,
         comparison: null,
-        stale: false,
+        waiting: false,
         failed: null,
         busy: false,
       },

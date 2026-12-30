@@ -69,6 +69,7 @@ interface PmRow {
   switched_off_at: Date | null;
   switched_off_by_import: boolean;
   not_switched_on_yet: boolean;
+  first_cycle_on: string | null;
 }
 
 interface OutcomeRow {
@@ -117,7 +118,10 @@ async function loadFacts(
     await db.query<PmRow>(
       `SELECT id, code, title, kind, mode, asset_id, schedule, switched_off,
          switched_off_reason, switched_off_by_name, switched_off_at,
-         switched_off_by_import, not_switched_on_yet
+         switched_off_by_import, not_switched_on_yet,
+         (SELECT min(CASE WHEN o.governing = 'meter' THEN o.ended_on
+            ELSE coalesce(o.due_on, o.ended_on) END)::text
+          FROM pm_cycle_outcome o WHERE o.pm_id = pm.id) AS first_cycle_on
        FROM pm WHERE site_id=$1 AND deleted_at IS NULL`,
       [site],
     )
@@ -299,6 +303,8 @@ async function loadFacts(
         versions: versions.rows
           .filter((v) => v.pm_id === p.id)
           .map((v) => ({ day: dayOf(v.created_at), default_crew_id: v.crew })),
+        first_cycle_day:
+          p.first_cycle_on === null ? null : pmDay(p.first_cycle_on),
         ended: outcomesThatMayCount.rows
           .filter((e) => e.pm_id === p.id)
           .map(

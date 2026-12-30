@@ -221,23 +221,6 @@ export function overviewAgeOf(opened: OverviewOpenedOn | null): OverviewAge {
   );
 }
 
-export interface HeldOverviewRead<T> {
-  siteId: string;
-  value: T;
-}
-
-/** The last period's answer at this site stays until the new period's arrives. */
-export function overviewPeriodRead<T>(
-  value: T | null,
-  waiting: boolean,
-  siteId: string,
-  held: HeldOverviewRead<T> | null,
-): { value: T | null; stale: boolean } {
-  return value === null && waiting && held?.siteId === siteId
-    ? { value: held.value, stale: true }
-    : { value, stale: false };
-}
-
 /** Whether anything narrows the open work listed. */
 export const overviewNarrowed = (view: OverviewView): boolean =>
   view.openedBy !== null ||

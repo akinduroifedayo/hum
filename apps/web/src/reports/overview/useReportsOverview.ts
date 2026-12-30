@@ -23,11 +23,9 @@ import {
   readOverviewHistory,
 } from "./overview-history-api.ts";
 import {
-  type HeldOverviewRead,
   type OverviewView,
   openingOverviewView,
   overviewOpened,
-  overviewPeriodRead,
 } from "./overview-model.ts";
 import { useOverviewDates } from "./useOverviewDates.ts";
 import { useOverviewLayout } from "./useOverviewLayout.ts";
@@ -164,12 +162,11 @@ export function useReportsOverview({
     onSignedOut,
   );
 
-  const pmShown = useHeldRead(siteId, pm, reading && online);
-  const cyclesShown = useHeldRead(
-    siteId,
-    cycles,
-    reading && online && view.records === "pm",
-  );
+  // Each answer is kept under the period and filters it was asked for, so one
+  // for another choice never shows under this one's dates.
+  const pmAnswer = pm.saved?.value ?? null;
+  const waits = (read: { saved?: unknown; busy: boolean; failed: unknown }) =>
+    read.busy && !read.saved && read.failed === null;
 
   const place = useRef<RecordPlace | null>(null);
   const reloadCurrent = current.reload;
@@ -222,17 +219,17 @@ export function useReportsOverview({
     opened,
     pmFilters,
     pm: {
-      ...pmShown,
+      value: pmAnswer,
+      waiting: waits(pm),
       failed: pm.failed,
       busy: pm.busy,
       /** Null with comparison off, or until the earlier period is in. */
       comparison:
-        dates && pmShown.value && !pmShown.stale
-          ? overviewPmComparison(pmShown.value, dates)
-          : null,
+        dates && pmAnswer ? overviewPmComparison(pmAnswer, dates) : null,
     },
     cycles: {
-      ...cyclesShown,
+      value: cycles.saved?.value ?? null,
+      waiting: waits(cycles),
       failed: cycles.failed,
       busy: cycles.busy,
       reload: cycles.reload,
@@ -248,26 +245,6 @@ export type ReportsOverviewRead = ReturnType<typeof useReportsOverview>;
 function useSame<T>(value: T): T {
   const said = JSON.stringify(value);
   return useMemo(() => JSON.parse(said) as T, [said]);
-}
-
-function useHeldRead<T>(
-  siteId: string,
-  { saved, failed }: { saved: { value: T } | undefined; failed: string | null },
-  active: boolean,
-) {
-  // A ref, because keeping an answer already on screen changes nothing to draw.
-  const held = useRef<HeldOverviewRead<T> | null>(null);
-  const value = saved?.value ?? null;
-  useEffect(() => {
-    if (failed !== null) held.current = null;
-    else if (value !== null) held.current = { siteId, value };
-  }, [failed, siteId, value]);
-  return overviewPeriodRead(
-    value,
-    active && failed === null,
-    siteId,
-    held.current,
-  );
 }
 
 function useOverviewHistory({

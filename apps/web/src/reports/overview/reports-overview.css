@@ -118,6 +118,17 @@
 .rov-select {
   display: inline-flex;
   min-width: 0;
+  max-width: 100%;
+}
+/* A choice says all of itself: it takes its own line, then wraps, before it is cut. */
+.rov-filters > .rov-select .hum-input {
+  height: auto;
+  max-width: 100%;
+}
+.rov-filters > .rov-select [data-slot="field-value"] {
+  overflow: visible;
+  text-align: start;
+  white-space: normal;
 }
 @media not all and (pointer: coarse) {
   .rov-select .hum-input {
@@ -671,11 +682,11 @@ button.rov-title::after {
   }
   .rov-fields button.hum-input,
   .rov-select .hum-input {
-    height: 44px;
+    min-height: 44px;
     font-size: 16px;
   }
   .rov-filters > .rov-select {
-    flex: 1 1 160px;
+    flex: 1 1 max-content;
   }
   .rov-chip,
   .rov-period {

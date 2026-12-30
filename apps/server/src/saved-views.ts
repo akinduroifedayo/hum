@@ -69,6 +69,7 @@ export function createSavedViewsService<S, T extends SavedViewTable>({
     settings: S,
   ) => Promise<SettingsRefusal | typeof NOT_FOUND | null>;
 }) {
+  // i18n-ignore: SQL columns
   const columns = `id, version, name, settings${apart ? `, ${apart} AS apart` : ""}`;
   const viewOf = ({ id, version, name, ...row }: Row): SavedView<S> => {
     const settings =
