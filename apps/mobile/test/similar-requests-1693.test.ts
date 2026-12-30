@@ -221,17 +221,17 @@ for (const platform of ["ios", "android"] as const)
           scene.focus(fieldLabel);
           const photo = (drawn: Drawn) => {
             const add = drawn.parts.find((p) => p.props.label === "Add photo");
-            assert.ok(add);
-            return scene.at(add);
+            const line = drawn.parts.find(
+              (p) => p.props.accessibilityLiveRegion === "polite",
+            );
+            assert.ok(add && line);
+            // From the help line, as the body may have scrolled.
+            return Math.round(scene.at(add).y - scene.at(line).y);
           };
           const before = photo(scene.type("Seal is"));
           const after = await type(scene, "Seal leaking");
           assert.ok(said(after).includes(words.view));
-          assert.equal(
-            Math.round(photo(after).y),
-            Math.round(before.y),
-            `at ${fontScale}×`,
-          );
+          assert.equal(photo(after), before, `at ${fontScale}×`);
         } finally {
           scene.unmount();
         }
