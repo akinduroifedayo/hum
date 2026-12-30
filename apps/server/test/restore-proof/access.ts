@@ -773,7 +773,9 @@ async function seedAgents(hum: Hum, staff: Staff, places: Places) {
     sources: [],
   });
   await hum.insideUndo(() =>
-    agentProposals.reject(planner, raise, "The basket was swapped today"),
+    agentProposals.reject(planner, raise, {
+      reason: "The basket was swapped today",
+    }),
   );
 
   const paint = await addOrder(hum, staff, places, "AX Paint the pump plinth");
@@ -823,7 +825,11 @@ async function seedAgents(hum: Hum, staff: Staff, places: Places) {
     reason: "The drawing calls it that",
     sources: [],
   });
-  done(await agentProposals.reject(planner, rename, "Nobody calls it that"));
+  done(
+    await agentProposals.reject(planner, rename, {
+      reason: "Nobody calls it that",
+    }),
+  );
   return { propose, seen };
 }
 
