@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 954 user triggers on 175 public tables through migration 0258. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 955 user triggers on 175 public tables through migration 0258. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -36,7 +36,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 0191, 0214 and 0225 bring in PMs and meters by import (#1484). Their three triggers read the audit trail to hold an imported PM to its approved safety texts. Replay keeps the texts, approvals, issued copies, switch state and audit entries as stored, so a switch-on or work order that already happened is not judged again. After handoff the same checks answer from the restored audit trail.
 
-0227 adds `hum_undone_work_order` to the 35 tables that can refer to a work order. Restore keeps links that existed before Undo. Once the site is live the guard refuses new links to hidden orders. 0231 allows a later import to bring back the same cancelled order.
+0227 adds `hum_undone_work_order` to the 35 tables that can refer to a work order. Restore keeps links that existed before Undo. Once the site is live the guard refuses new links to hidden orders. 0231 allows a later import to bring back the same cancelled order. 0258 adds the guard on `stop_observation`.
 
 After the last migration the loader holds open work from before approvals as an upgrade does (`holdRestoredWork`), with live triggers on and in quiet mode.
 
@@ -198,7 +198,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `site_priority_setting` | Record | Only the common rules apply. |
 | `site_shift` | Record, `hum_a_site_shift_rules` | Keep the insert guard for weekly days and cycle shape. The site and archive state are replayed without an edit. |
 | `site_webhook_setting` | Record | Keep whether private addresses are allowed. Nothing is sent. |
-| `stop_observation` | Record, `hum_a_stop_observation_rules`, `hum_undone_link` | A second person's account of a stop is fixed evidence. The stop it tells of may have been corrected, and its asset retired, since. |
+| `stop_observation` | Record, `hum_a_stop_observation_rules`, `hum_undone_link`, `hum_undone_work_order` | A second person's account of a stop is fixed evidence. The stop it tells of may have been corrected, and its asset retired, since. |
 | `storeroom` | Record, `hum_a_storeroom_rules` | Keep stored placement and count flags. Reapplying live bin choices could reject a closed storeroom. No stock movement is requested here. |
 | `storeroom_bin` | Record, `hum_a_storeroom_bin_rules` | Keep stored placement and count flags. Reapplying live bin choices could reject a closed storeroom. No stock movement is requested here. |
 | `sync_change` | Append, `hum_sync_change_audit` | Keep original change IDs, results and audit together. Do not apply the change a second time. |

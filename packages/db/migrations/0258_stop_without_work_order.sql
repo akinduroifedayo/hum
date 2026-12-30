@@ -87,4 +87,7 @@ CREATE TRIGGER hum_a_stop_observation_rules BEFORE INSERT OR UPDATE ON stop_obse
 CREATE TRIGGER hum_undone_link BEFORE INSERT OR UPDATE OF asset_id ON stop_observation
   FOR EACH ROW EXECUTE FUNCTION hum_undone_link(
     'asset_id', 'asset', 'asset_downtime_link_missing');
+-- 0227 asks each later table that names a work order to refuse an undone one.
+CREATE TRIGGER hum_undone_work_order BEFORE INSERT OR UPDATE OF work_order_id ON stop_observation
+  FOR EACH ROW EXECUTE FUNCTION hum_undone_work_order('work_order_id');
 SELECT hum_attach_record_table('stop_observation');

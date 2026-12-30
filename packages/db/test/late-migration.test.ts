@@ -161,6 +161,8 @@ const ORDERS_UNDO = "0227_work_order_import_undo.sql";
 const ORDERS_BATCH = "0228_import_work_orders.sql";
 // Replaces a function of ORDERS_UNDO's.
 const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
+// Guards its links with functions 0169 and 0227 make, so an install without those lacks this too.
+const STOPS = "0258_stop_without_work_order.sql";
 const ORDERS = {
   // Not an order main had, but the files allow it: 0238 and 0239 widen what
   // 0236 sets, so they wait with it.
@@ -182,6 +184,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    STOPS,
   ],
   "main before webhooks": [
     WEBHOOKS,
@@ -213,6 +216,7 @@ const ORDERS = {
     WEBHOOK_DISPATCH,
     WEBHOOK_CLAIMS,
     "0239_import_work_order_refresh.sql",
+    STOPS,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -239,6 +243,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    STOPS,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -268,6 +273,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    STOPS,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -314,6 +320,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    STOPS,
   ],
 };
 
@@ -339,6 +346,7 @@ describe("every order the restore's files can land in ends the same", () => {
         ORDERS_BACK,
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
+        STOPS,
       ],
     },
     {
@@ -366,6 +374,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0236_import_part_refresh.sql",
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
+        STOPS,
       ],
     },
     {
