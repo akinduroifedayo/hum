@@ -45,7 +45,16 @@ before(async () => {
   planner = await h.person("Sample Planner");
   siteAdmin = await h.person("Sample Site Admin");
   tech = await h.person("Sample Technician");
-  bearer = h.bearer((await h.signIn(h.admin)).token);
+  const session = await h.signIn(h.admin);
+  bearer = h.bearer(session.token);
+  // A call a minute after the last one marks its session seen. Whole-table
+  // comparisons below would count that on a slow run, so it isn't due for a day.
+  await as(h.admin, (tx) =>
+    tx.client.query(
+      "UPDATE auth_session SET last_seen_at = clock_timestamp() + interval '1 day' WHERE device_id = $1",
+      [session.device_id],
+    ),
+  );
 });
 after(() => h?.close());
 
