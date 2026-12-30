@@ -465,6 +465,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0228_import_work_orders.sql",
     "0230_import_proposals.sql",
     BACK,
+    "0234_import_ai_values_types_parents.sql",
     "0236_import_part_refresh.sql",
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
@@ -697,4 +698,193 @@ test("0191, 0214 and 0225 land on an install that can already undo a refresh, an
   await line(3, "pm", "new");
   await line(4, "meter", "new");
   await line(5, "asset", "refreshed");
+});
+
+// Two branches brought these in, and an install may have run either first.
+for (const [name, late] of [
+  [
+    "PM imports land after AI proposals (#1484, #1486)",
+    [
+      "0191_imported_pm_procedures.sql",
+      "0214_import_meters_and_pms.sql",
+      "0225_imported_pm_replacements.sql",
+    ],
+  ],
+  [
+    "AI proposals land after PM imports (#1486, #1484)",
+    ["0230_import_proposals.sql", "0234_import_ai_values_types_parents.sql"],
+  ],
+] as const)
+  test(`${name}, and both end as a fresh install`, async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    for (const file of fs.readdirSync(migrationsDir))
+      if (!late.some((held) => held === file))
+        fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
+    const [older, fresh] = await Promise.all([
+      freshDatabase(dir),
+      freshDatabase(),
+    ]);
+    t.after(() => Promise.all([older.close(), fresh.close()]));
+    const { pool } = older;
+    const proposalsFirst = !late.some((file) => file.startsWith("0230_"));
+    const { site, batch } = await withActor(
+      pool,
+      "system:test-setup",
+      async (tx) => {
+        const org = await createRecord(tx, "organisation", { name: "Quay" });
+        const { id: site } = await createRecord(tx, "site", {
+          organisation_id: org.id,
+          name: "Yard",
+          code: "Q1",
+          time_zone: "UTC",
+          currency: "EUR",
+        });
+        const { id: batch } = await createRecord(tx, "import_batch", {
+          site_id: site,
+          number: 1,
+          kind: proposalsFirst ? "asset" : "pm",
+          file_name: "dock.csv",
+          headers: '["Name"]',
+          columns: '["name"]',
+          digest: "0".repeat(64),
+        });
+        return { site, batch };
+      },
+    );
+    const propose = () =>
+      withActor(pool, "system:test-setup", async ({ client }) => {
+        const set = await client.query(
+          `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
+           VALUES (gen_random_uuid(), $1, '[]', repeat('a', 64), 'plant', 'Plant', repeat('b', 64)) RETURNING id`,
+          [site],
+        );
+        await client.query(
+          `INSERT INTO import_proposal_decision (site_id, set_id, batch_id, target, about, proposed, used, decision, row_count)
+           VALUES ($1, $2, $3, 'f1s1', 'kinds', '["asset"]', '["asset"]', 'accepted', 1)`,
+          [site, set.rows[0].id, batch],
+        );
+      });
+    const rows = async () =>
+      (
+        await pool.query(
+          `SELECT to_jsonb(b) AS batch, ${proposalsFirst ? "(SELECT jsonb_agg(d) FROM import_proposal_decision d)" : "NULL"} AS decided
+           FROM import_batch b ORDER BY number`,
+        )
+      ).rows;
+    if (proposalsFirst) await propose();
+    const before = await rows();
+    assert.deepEqual(await migrate(pool), [...late]);
+    assert.deepEqual(await rows(), before);
+    if (!proposalsFirst) await propose();
+    await withActor(pool, "system:test-setup", (tx) =>
+      createRecord(tx, "import_batch", {
+        site_id: site,
+        number: 2,
+        kind: "meter",
+        file_name: "dials.csv",
+        headers: '["Name"]',
+        columns: '["name"]',
+        digest: "0".repeat(64),
+      }),
+    );
+    const shape = async (db: typeof pool) =>
+      (
+        await db.query(
+          `SELECT conrelid::regclass::text AS place, conname AS name, pg_get_constraintdef(oid) AS made
+             FROM pg_constraint WHERE connamespace = 'public'::regnamespace
+           UNION ALL SELECT tgrelid::regclass::text, tgname, pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal
+           UNION ALL SELECT 'function', p.oid::regprocedure::text, md5(p.prosrc) FROM pg_proc p WHERE pronamespace = 'public'::regnamespace
+           UNION ALL SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = 'public'
+           ORDER BY 1, 2, 3`,
+        )
+      ).rows;
+    assert.deepEqual(await shape(pool), await shape(fresh.pool));
+    assert.deepEqual(await migrate(pool), []);
+  });
+
+test("0234 keeps the decisions there are, and takes a value, a type rule and a hierarchy, each in its own shape (#1495)", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-import-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const file of fs.readdirSync(migrationsDir))
+    if (file !== "0234_import_ai_values_types_parents.sql")
+      fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
+  const { pool, close } = await freshDatabase(dir);
+  t.after(close);
+  const { site, batch, set } = await withActor(
+    pool,
+    "system:test-setup",
+    async (tx) => {
+      const org = await createRecord(tx, "organisation", { name: "Quay" });
+      const { id: site } = await createRecord(tx, "site", {
+        organisation_id: org.id,
+        name: "Yard",
+        code: "Q1",
+        time_zone: "UTC",
+        currency: "EUR",
+      });
+      const { id: batch } = await createRecord(tx, "import_batch", {
+        site_id: site,
+        number: 1,
+        kind: "asset",
+        file_name: "dock.csv",
+        headers: '["Name"]',
+        columns: '["name"]',
+        digest: "0".repeat(64),
+      });
+      const { rows } = await tx.client.query(
+        `INSERT INTO import_proposal_set (id, site_id, files, request_digest, profile_id, profile_label, sent_digest)
+         VALUES (gen_random_uuid(), $1, '[]', repeat('a', 64), 'plant', 'Plant', repeat('b', 64)) RETURNING id`,
+        [site],
+      );
+      return { site, batch, set: rows[0].id };
+    },
+  );
+  const decide = (
+    target: string,
+    about: string,
+    heading: string | null,
+    decision = "rejected",
+    used: string | null = null,
+  ) =>
+    withActor(pool, "system:test-setup", ({ client }) =>
+      client.query(
+        `INSERT INTO import_proposal_decision (site_id, set_id, batch_id, target, about, heading, proposed, used, decision, row_count)
+         VALUES ($1, $2, $3, $4, $5, $6, '["asset"]', $7, $8, 1)`,
+        [site, set, batch, target, about, heading, used, decision],
+      ),
+    );
+  await decide("f1s1", "kinds", null);
+  await decide("f1s1c1", "field", "Name");
+  await assert.rejects(decide("f1s1c1v1", "value", "Name"), /_check/);
+  const all = async () =>
+    (await pool.query("SELECT * FROM import_proposal_decision ORDER BY target"))
+      .rows;
+  const before = await all();
+  await migrate(pool);
+  assert.deepEqual(await all(), before);
+  assert.deepEqual(
+    (await pool.query("SELECT types FROM import_proposal_set")).rows,
+    [{ types: [] }],
+  );
+  await decide("f1s1c1v2", "value", "Name");
+  await decide("f1s1:heat exchanger", "type", null);
+  await decide("f1s1", "parents", "Name");
+  for (const [target, about, heading] of [
+    ["f1s1:Pump", "type", null],
+    ["f1s1:", "type", null],
+    ["f1s1v1", "value", "Name"],
+    ["f1s2", "rate", null],
+    ["f1s2c1v1", "value", null],
+    ["f1s2:pump", "type", "Name"],
+    ["f1s2", "parents", null],
+  ] as const)
+    await assert.rejects(
+      decide(target, about, heading),
+      /(target|about|heading)_check/,
+      `${target} ${about}`,
+    );
+  // What a decision used still has to match what it says was decided.
+  await assert.rejects(decide("f1s3", "kinds", null, "rejected", '["part"]'));
+  await assert.rejects(decide("f1s3", "kinds", null, "accepted", '["part"]'));
 });

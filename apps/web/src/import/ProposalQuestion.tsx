@@ -12,6 +12,7 @@ import {
 import {
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
   useEffect,
   useId,
   useRef,
@@ -32,6 +33,7 @@ import {
   type FilledField,
   groupOf,
   type HoldsAsk,
+  type ProposalGroup,
   splitWith,
 } from "../import-proposals-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -41,7 +43,7 @@ import { AiReason, SystemHint } from "./ProposalNotes.tsx";
 const VALUES_SHOWN = 5;
 
 /** `C`, `E` and `R` press the three buttons, but not from a field. */
-function pressed(event: KeyboardEvent): string | null {
+export function pressed(event: KeyboardEvent): string | null {
   if (event.metaKey || event.ctrlKey || event.altKey) return null;
   const on = event.target as Element;
   if (on.closest("[role=listbox]")) return null;
@@ -49,6 +51,73 @@ function pressed(event: KeyboardEvent): string | null {
   return on.closest("input, select, textarea, [data-field]")
     ? null
     : event.key.toLowerCase();
+}
+
+/** Where a question stands among those Hum has something to say about. */
+export interface AskPlace {
+  position: { at: number; total: number };
+  onMove: (by: -1 | 1) => void;
+  onClose: () => void;
+}
+
+/** The two arrows and the title. A plain function, so the form owns its title. */
+export function askHeader({
+  id,
+  title,
+  group,
+  position,
+  onMove,
+  onClose,
+  children,
+}: AskPlace & {
+  /** Names the question for its form. */
+  id: string;
+  title: RefObject<HTMLHeadingElement | null>;
+  group: ProposalGroup;
+  children: ReactNode;
+}) {
+  return (
+    <header>
+      <p id={`${id}-at`} className="import-ai-at">
+        {t("web.import.ai.position", {
+          n: words.number(position.at + 1),
+          total: words.number(position.total),
+        })}{" "}
+        <span className={group === "by_hand" ? undefined : "import-left"}>
+          {t(`web.import.ai.${group}`)}
+        </span>
+      </p>
+      <button
+        type="button"
+        className="site-form-close is-back"
+        aria-label={t("web.import.ai.previous")}
+        disabled={position.at <= 0}
+        onClick={() => onMove(-1)}
+      >
+        <Icon id="chevron-right" size={16} />
+      </button>
+      <button
+        type="button"
+        className="site-form-close"
+        aria-label={t("web.import.ai.next")}
+        disabled={position.at + 1 >= position.total}
+        onClick={() => onMove(1)}
+      >
+        <Icon id="chevron-right" size={16} />
+      </button>
+      <button
+        type="button"
+        className="site-form-close"
+        aria-label={t("web.import.close")}
+        onClick={onClose}
+      >
+        <Icon id="close" size={16} />
+      </button>
+      <h2 id={id} ref={title} tabIndex={-1} aria-describedby={`${id}-at`}>
+        {children}
+      </h2>
+    </header>
+  );
 }
 
 /** One column nobody has decided: what Hum has to say, and the person's answer. */
@@ -158,48 +227,17 @@ export function ColumnQuestion({
         confirm();
       }}
     >
-      <header>
-        <p id={`${id}-at`} className="import-ai-at">
-          {t("web.import.ai.position", {
-            n: words.number(position.at + 1),
-            total: words.number(position.total),
-          })}{" "}
-          <span className={group === "by_hand" ? undefined : "import-left"}>
-            {t(`web.import.ai.${group}`)}
-          </span>
-        </p>
-        <button
-          type="button"
-          className="site-form-close is-back"
-          aria-label={t("web.import.ai.previous")}
-          disabled={position.at <= 0}
-          onClick={() => onMove(-1)}
-        >
-          <Icon id="chevron-right" size={16} />
-        </button>
-        <button
-          type="button"
-          className="site-form-close"
-          aria-label={t("web.import.ai.next")}
-          disabled={position.at + 1 >= position.total}
-          onClick={() => onMove(1)}
-        >
-          <Icon id="chevron-right" size={16} />
-        </button>
-        <button
-          type="button"
-          className="site-form-close"
-          aria-label={t("web.import.close")}
-          onClick={onClose}
-        >
-          <Icon id="close" size={16} />
-        </button>
-        <h2 id={id} ref={title} tabIndex={-1} aria-describedby={`${id}-at`}>
-          {proposal
-            ? copy.useAs(column, proposal.fields, several)
-            : t("web.import.ai.chooseFor", { column })}
-        </h2>
-      </header>
+      {askHeader({
+        id,
+        title,
+        group,
+        position,
+        onMove,
+        onClose,
+        children: proposal
+          ? copy.useAs(column, proposal.fields, several)
+          : t("web.import.ai.chooseFor", { column }),
+      })}
       <div className="import-question-body">
         {proposal ? <AiReason>{proposal.reason}</AiReason> : null}
         {ask.state === "proposed" ? null : (
@@ -297,7 +335,7 @@ export function ColumnQuestion({
   );
 }
 
-function Answers({
+export function Answers({
   confirm,
   ready,
   onEdit,

@@ -108,10 +108,14 @@ export async function runImportAiBench(
 
   const sure = counts["Hum is sure"];
   const total = answers.size;
+  // Keep the arithmetic testable with stand-ins. Only a measurement qualifies.
+  const passed =
+    failures.size === 0 && sure > 0 && correctSure * 100 >= sure * 98;
   return {
     proposes,
     model: identity,
-    passed: failures.size === 0 && sure > 0 && correctSure * 100 >= sure * 98,
+    passed,
+    qualified: identity.mode === "measured" && passed,
     failures: [...failures],
     missing,
     scores: {
@@ -141,7 +145,7 @@ export function certifiedGroup(
 ): Group {
   if (
     proposed === "Hum is sure" &&
-    (!latestRun?.passed ||
+    (!latestRun?.qualified ||
       latestRun.proposes !== proposes ||
       !isDeepStrictEqual(latestRun.model, model))
   ) {

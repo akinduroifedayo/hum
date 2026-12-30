@@ -501,6 +501,37 @@
 .import-foot > * {
   flex: none;
 }
+/* The minimized Ask Hum bar floats over this corner. It keeps its place, and
+   what the bottom bar holds stops short of it, on another row when crowded. */
+.shell:has(.ask-frame:not(.is-docked) > .ask-pill) .import-foot {
+  --import-ask-room: calc(var(--ask-pill-width, 0px) + 2 * var(--space-md));
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: var(--space-unit);
+  height: auto;
+  min-height: 48px;
+  padding-block: 7px;
+  padding-inline-end: var(--import-ask-room);
+  white-space: normal;
+}
+.shell:has(.ask-frame:not(.is-docked) > .ask-pill) .import-foot > * {
+  flex-shrink: 1;
+}
+.shell:has(.ask-frame:not(.is-docked) > .ask-pill)
+  .import-foot
+  > .import-filters {
+  flex-wrap: wrap;
+  margin-inline-end: auto;
+}
+/* A toast keeps its place above one row, and rises with any more. */
+.shell:has(.import-foot) .shell-toast-region {
+  bottom: calc(
+    var(--status-height, 0px) +
+    var(--space-2xl) +
+    var(--toast-action-bar-height, 48px) -
+    48px
+  );
+}
 .import-foot > [role="status"] {
   margin-inline-start: auto;
 }
@@ -870,6 +901,30 @@
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
 }
+@media (min-height: 600px) {
+  .import-narrow:has(.ask-pill) {
+    scroll-padding-block-end: calc(
+      var(--import-foot-height, 0px) +
+      var(--space-sm)
+    );
+  }
+}
+.import-pill-host:empty {
+  display: none;
+}
+.import-page .ask-frame.is-docked {
+  position: static;
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.import-page > .ask-frame.is-docked {
+  padding: var(--space-md);
+}
+.import-page .ask-frame.is-docked .ask-pill {
+  position: static;
+}
 .import-narrow-foot {
   position: sticky;
   z-index: 1;
@@ -880,6 +935,15 @@
   padding: var(--space-md) var(--space-lg);
   border-block-start: 1px solid var(--border-hairline);
   background: var(--bg-sheet);
+}
+/* Too narrow to share a row with it, so the buttons stand above it. */
+.shell:has(.ask-frame:not(.is-docked) > .ask-pill) .import-narrow-foot {
+  padding-block-end: calc(var(--ask-pill-height, 0px) + 2 * var(--space-md));
+}
+@media (min-height: 600px) {
+  .shell:has(.ask-frame:not(.is-docked) > .ask-pill) .import-narrow {
+    scroll-padding-block-end: calc(120px + var(--ask-pill-height, 0px));
+  }
 }
 @media (max-height: 599px) {
   .import-narrow-foot {
@@ -1097,4 +1161,16 @@
 /* The Select portal can still cover the next answer while it closes. */
 body:has(.import-question) [data-trigger="Select"][data-exiting] {
   pointer-events: none;
+}
+
+/* Ask Hum stands beside the sheet, so it covers no column. */
+@media (min-width: 1280px) {
+  .import-page.has-ask {
+    padding-inline-end: 412px;
+  }
+}
+.import-summary .ask-records {
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
 }

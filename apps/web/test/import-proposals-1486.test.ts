@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 import {
+  AI_FEATURES,
   type AiSettingsView,
   aiFeatureRows,
   type ImportKind,
@@ -211,6 +212,31 @@ describe("what is asked", () => {
       { id: "f1s1", file: "history.csv", headings: ["ID"] },
       { id: "f2s1", file: "pumps.csv", headings: ["Name", "Area"] },
     ]);
+  });
+
+  it("shows only dispatched headings beside a local PM proposal", () => {
+    const item = source("plans.csv", null, "Title,Interval days", "Service,14");
+    const { set } = setOf([item], {});
+    const answer = answerTo(set.asked, [item], {
+      "plans.csv": {
+        kinds: ["pm"],
+        columns: { 0: ["pm.title"], 1: ["pm.interval_days"] },
+      },
+    });
+    const interval = answer.files[0]?.sheets[0]?.columns[1];
+    assert.ok(interval);
+    Object.assign(interval, { localOnly: true });
+    assert.deepEqual(
+      model.sentHeadings({ ...set, read: parseImportProposals(answer) }),
+      [{ id: "f1s1", file: "plans.csv", headings: ["Title"] }],
+    );
+    assert.throws(() =>
+      parseImportProposals(
+        JSON.parse(
+          JSON.stringify(answer).replace("pm.interval_days", "pm.steps"),
+        ),
+      ),
+    );
   });
 
   it("pairs each answer with its own upload when workbook names repeat", () => {
@@ -543,7 +569,7 @@ describe("reading the answer", () => {
     );
     const result = await api.propose(
       "s",
-      { id: "i", disclosure: "shown", files: [] },
+      { id: "i", disclosure: "shown", sends: [], files: [] },
       new AbortController().signal,
     );
     assert.deepEqual(!result.ok && result.error, {
@@ -558,6 +584,23 @@ describe("what lets the page ask", () => {
     elements(page.tree()).find((e) => e.type === "input")?.props;
   const picks = (page: Mounted) =>
     input(page)?.onChange({ target: { files: ["tern.csv"], value: "" } });
+
+  it("shows the AI disclosure before both ways to give Hum files", () => {
+    const sent = { type: "section", props: {} };
+    const page = mount(ImportStart as Drawn["type"], {
+      siteName: "Osier Plant",
+      online: true,
+      past: { kind: "loaded", batches: [] },
+      asks: true,
+      sent,
+    });
+    const tree = page.tree();
+    const nodes = elements(tree);
+    const notice = nodes.indexOf(sent);
+    assert.ok(notice >= 0);
+    assert.ok(notice < nodes.findIndex((node) => node.props.onDrop));
+    assert.ok(notice < nodes.indexOf(button(tree, "Choose files")));
+  });
 
   it("is the words shown when the person began to choose, not when they finished", () => {
     for (const [atOpen, atChoice] of [
@@ -915,12 +958,63 @@ describe("the open import with the AI", () => {
     }
   });
 
+  it("confirms each PM column once for both rows, leaving safety to the person", async () => {
+    const items = [
+      source(
+        "plans.csv",
+        null,
+        "ID,Title,Asset,Interval days,Steps",
+        "A,Service,Press,14,Isolate",
+        "B,Wash,Mill,7,Wait",
+      ),
+    ];
+    const at = openWith({
+      items,
+      proposed: {
+        "plans.csv": {
+          kinds: ["pm"],
+          columns: {
+            1: ["pm.title"],
+            2: ["pm.asset"],
+            3: ["pm.interval_days"],
+            4: "procedure",
+          },
+        },
+      },
+    });
+    await settle();
+    const holds = at.get("HoldsQuestion");
+    assert.deepEqual(holds.ask.values, ["pm"]);
+    holds.onRead(holds.ask.values);
+    at.identify();
+    for (const field of ["title", "asset", "interval_days"]) {
+      const q = at.get("ColumnQuestion");
+      assert.deepEqual(q.ask.fields, [{ kind: "pm", field }]);
+      q.onConfirm(q.ask.fields);
+    }
+    const safety = at.get("ColumnQuestion");
+    assert.equal(safety.ask.state, "procedure");
+    safety.onConfirm([{ kind: "pm", field: "steps" }]);
+    at.page.tree();
+    await settle();
+    assert.equal(at.runs.length, 0);
+    at.press("Import 2 PMs");
+    await at.get("Modal").onSubmit({ preventDefault: () => {} });
+    assert.equal(at.runs[0]?.proposals, at.sent[0]?.body.id);
+    assert.equal(at.sent.length, 1);
+  });
+
   it("asks once, then takes each answer as the person gives it", async () => {
     const at = openWith();
     assert.equal(at.state(), "waiting");
     await settle();
     assert.equal(at.sent.length, 1);
     assert.equal(at.sent[0]?.body.disclosure, "shown");
+    // The words of this very page, which the server compares with its own.
+    assert.deepEqual(
+      at.sent[0]?.body.sends.map(([, label]: string[]) => label).join(),
+      AI_FEATURES.import_matching.sends.map(({ label }) => label).join(),
+    );
     const holds = at.get("HoldsQuestion");
     assert.equal(holds.ask.about, "kinds");
     assert.equal(holds.hint.name, "UpKeep");

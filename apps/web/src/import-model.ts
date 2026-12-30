@@ -12,6 +12,7 @@ import {
   type ImportMeterKind,
   type ImportOrigin,
   type ImportOutcome,
+  type ImportParents,
   type ImportPeopleChoice,
   type ImportPlacement,
   type ImportPreview,
@@ -24,6 +25,8 @@ import {
   type ImportSourceQuestion,
   type ImportSplit,
   type ImportTable,
+  type ImportTypeRule,
+  type ImportTypes,
   type ImportUpload,
   importChoiceFields,
   importChoices,
@@ -71,6 +74,10 @@ export interface Matching {
   meter_kind?: ImportMeterKind | null;
   /** What work orders that give no status, priority or work type get, null to leave them out. */
   blanks?: ImportMapping["blanks"];
+  /** The types new assets get, once the Admin confirmed a rule or said so for one. */
+  types?: ImportTypes;
+  /** Where the assets' own names or numbers show what each is under. */
+  parents?: ImportParents;
 }
 
 export const startMatching = (
@@ -201,6 +208,15 @@ export function mappingOf(matching: Matching): ImportMapping | null {
       meter_kind: matching.meter_kind,
     }),
     ...(matching.blanks && { blanks: matching.blanks }),
+    ...((matching.types?.rules.length || matching.types?.rows?.length) && {
+      types: matching.types,
+    }),
+    // A column that no longer names or numbers the assets shows no parents.
+    ...(matching.parents &&
+      (matching.parents.column === identify ||
+        matching.columns[matching.parents.column] === "name") && {
+        parents: matching.parents,
+      }),
     columns: matching.columns.map((choice) =>
       choice === "" || choice === "left_out" ? null : choice,
     ),
@@ -439,6 +455,21 @@ export function questionStart(
   if (column.left - gap - width >= view.left)
     return column.left - gap - width - view.left;
   return null;
+}
+
+/** The narrowest a column of a file is drawn, so what must stay in sight of one. */
+export const MIN_DATA_COLUMN = 200;
+
+/** Whether a sheet this wide can also keep its `wide` columns in place and still show another one. */
+export function pinsWide(
+  columns: readonly { width: number; pinned?: "always" | "wide" }[],
+  sheet: number,
+): boolean {
+  const pinned = columns.reduce(
+    (sum, column) => sum + (column.pinned ? column.width : 0),
+    0,
+  );
+  return sheet - pinned >= MIN_DATA_COLUMN;
 }
 
 /** How far to scroll sideways so a cell shows whole, or at least its control. */
@@ -1017,7 +1048,12 @@ export interface SourceQuestion {
     | "unit"
     | "people"
     | "meter_kind"
-    | "blanks";
+    | "blanks"
+    /** Assets that two type rules fit. */
+    | "type_clash"
+    /** A type rule Hum proposes, by its words. */
+    | `type:${string}`
+    | "parents";
   values?: number;
 }
 
@@ -1509,6 +1545,17 @@ export function saveOffers(
   });
 }
 
+function sameTypes(
+  a: readonly ImportTypeRule[] = [],
+  b: readonly ImportTypeRule[] = [],
+) {
+  const types = new Map(b.map(({ contains, type }) => [contains, type]));
+  return (
+    a.length === types.size &&
+    a.every(({ contains, type }) => types.get(contains) === type)
+  );
+}
+
 export function sameMapping(a: ImportMapping, b: ImportMapping) {
   if (
     a.kind !== b.kind ||
@@ -1516,6 +1563,8 @@ export function sameMapping(a: ImportMapping, b: ImportMapping) {
     a.stock_unit !== b.stock_unit ||
     a.meter_kind !== b.meter_kind ||
     importChoiceFields.some((f) => a.blanks?.[f] !== b.blanks?.[f]) ||
+    a.parents?.column !== b.parents?.column ||
+    !sameTypes(a.types?.rules, b.types?.rules) ||
     a.columns.length !== b.columns.length ||
     a.columns.some((field, i) => field !== b.columns[i])
   )

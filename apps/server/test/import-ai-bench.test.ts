@@ -170,6 +170,7 @@ test("checks 98% without rounding against generated work order answers", async (
   const boundary = await run(proposals, sample);
   assert.equal(boundary.scores.sureAccuracy, 0.98);
   assert.equal(boundary.passed, true);
+  assert.equal(boundary.qualified, false);
   const below = await run(proposals.slice(0, -1), sample);
   assert.equal(below.scores.sureAccuracy, 48 / 49);
   assert.equal(below.passed, false);
@@ -181,20 +182,34 @@ const correct: readonly Proposal[] = [
 ];
 
 test("confidence belongs to the passing job, target, model, version and mode", async () => {
-  const report = await runImportAiBench(job, local, {
+  const simulated = await run(correct);
+  assert.equal(simulated.scores.sureAccuracy, 1);
+  assert.equal(simulated.qualified, false);
+  assert.equal(
+    certifiedGroup("Hum is sure", job.proposes, provider, simulated),
+    "Needs a look",
+  );
+  // Unit-test the measured branch with an injected transport only.
+  const measured = { ...local, mode: "measured" } as const;
+  const silent = await runImportAiBench(job, measured, {
+    local: standIn([]),
+    provider: unused,
+  });
+  assert.equal(silent.qualified, false);
+  const report = await runImportAiBench(job, measured, {
     local: standIn(correct),
     provider: unused,
   });
   assert.equal(report.passed, true);
   assert.equal(
-    certifiedGroup("Hum is sure", job.proposes, local, report),
+    certifiedGroup("Hum is sure", job.proposes, measured, report),
     "Hum is sure",
   );
   for (const model of [
-    provider,
-    { ...local, name: "Replacement" },
-    { ...local, version: "2" },
-    { ...local, mode: "measured" } as const,
+    { ...measured, target: "provider" } as const,
+    { ...measured, name: "Replacement" },
+    { ...measured, version: "2" },
+    local,
   ]) {
     assert.equal(
       certifiedGroup("Hum is sure", job.proposes, model, report),
@@ -202,19 +217,19 @@ test("confidence belongs to the passing job, target, model, version and mode", a
     );
   }
   assert.equal(
-    certifiedGroup("Hum is sure", "column mapping", local, report),
+    certifiedGroup("Hum is sure", "column mapping", measured, report),
     "Needs a look",
   );
   assert.equal(
     certifiedGroup("Hum is sure", job.proposes, local),
     "Needs a look",
   );
-  const failed = await runImportAiBench(job, local, {
+  const failed = await runImportAiBench(job, measured, {
     local: standIn(fixed),
     provider: unused,
   });
   assert.equal(
-    certifiedGroup("Hum is sure", job.proposes, local, failed),
+    certifiedGroup("Hum is sure", job.proposes, measured, failed),
     "Needs a look",
   );
 });

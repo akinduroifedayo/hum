@@ -42,6 +42,7 @@ import {
   sameScope,
   switchScopeText,
 } from "./ask-model.ts";
+import { askRoom } from "./ask-room.ts";
 import type { AskHum } from "./useAskHum.ts";
 
 const FIRST_RECORDS = 4;
@@ -65,10 +66,18 @@ export interface AskHumPanelProps {
 }
 
 /** The header's way into Ask Hum: open here, restore, or put away. */
-export function AskHumTrigger({ ask }: { ask: AskHum }) {
-  if (!ask.enabled) return null;
+export function AskHumTrigger({
+  ask,
+  instead = null,
+}: {
+  ask: AskHum;
+  /** A page with an Ask Hum of its own, which the button opens in its place. */
+  instead?: { open: boolean; press: () => void } | null;
+}) {
+  if (!ask.enabled && !instead) return null;
   const { state } = ask;
-  const open = state.kind !== "closed" && state.view === "open";
+  const open =
+    instead?.open ?? (state.kind !== "closed" && state.view === "open");
   return (
     <button
       ref={ask.triggerRef}
@@ -77,7 +86,7 @@ export function AskHumTrigger({ ask }: { ask: AskHum }) {
       title={t("web.ask.title")}
       aria-expanded={open}
       aria-controls={open ? ASK_PANEL_ID : undefined}
-      onClick={ask.press}
+      onClick={instead?.press ?? ask.press}
     >
       <Icon id="sparkles" size={18} />
       <span className="ask-trigger-label">{t("web.ask.title")}</span>
@@ -376,13 +385,13 @@ function Minimized({
   );
   if (state.kind === "closed")
     return (
-      <div className="ask-pill">
+      <div ref={askRoom} className="ask-pill">
         <p role="status">{state.ended ? askCopy.ended[state.ended] : null}</p>
         {close}
       </div>
     );
   return (
-    <div className="ask-pill">
+    <div ref={askRoom} className="ask-pill">
       <button
         ref={restore}
         type="button"

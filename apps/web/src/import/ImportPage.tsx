@@ -19,12 +19,15 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { AiApi } from "../ai-api.ts";
+import type { AssetTypesApi } from "../asset-types-api.ts";
 import { shortWhen } from "../audit-model.ts";
 import type { ImportApi } from "../import-api.ts";
+import type { AnswerTarget, AskedReview } from "../import-ask-model.ts";
 import { importFileProblem, importCopy as words } from "../import-copy.ts";
 import type { MatchLoad, OpenFiles } from "../import-model.ts";
 import { importFileName, sourceProblem, toBase64 } from "../import-model.ts";
 import {
+  asksAboutImports,
   type Disclosure,
   disclosureOf,
   matchingDown,
@@ -37,6 +40,7 @@ import { copy, type Layout } from "../shell-model.ts";
 import { type SettingsLinks, SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { statesCopy } from "../states-copy.ts";
+import { ImportAskPanel } from "./ImportAskPanel.tsx";
 import { AddFiles, SupplyStatus } from "./ImportFiles.tsx";
 import { ImportNote } from "./ImportParts.tsx";
 import { ImportReportView } from "./ImportReportView.tsx";
@@ -45,11 +49,18 @@ import { OpenImport } from "./OpenImport.tsx";
 import { SentToAi } from "./ProposalNotes.tsx";
 import { SavedList } from "./SavedList.tsx";
 import { UndoImport } from "./UndoImport.tsx";
+import { useImportAsk, useImportSummary } from "./useImportAsk.ts";
 import type { ProposalGate } from "./useProposals.ts";
 
 type View =
   | { kind: "start" }
-  | { kind: "file"; open: OpenFiles; gate: ProposalGate | null }
+  | {
+      kind: "file";
+      open: OpenFiles;
+      gate: ProposalGate | null;
+      /** Whether Ask Hum answers about these files, and sums up their import. */
+      asks: boolean;
+    }
   | {
       kind: "report";
       batch: Pick<ImportBatch, "id" | "number">;
@@ -57,15 +68,24 @@ type View =
       report: ImportReport | "failed" | null;
     };
 
+/** The bar's Ask Hum button while it is about the files on this page. */
+export interface ImportAskSlot {
+  open: boolean;
+  press: () => void;
+}
+
 /** Mount per site so unsaved mappings stay with the selected site. */
 export function ImportPage({
   session,
   organisation,
   api,
   ai = null,
+  assetTypes = null,
   online,
   layout,
   narrow,
+  askSheet = false,
+  onAsk,
   notify,
   nav,
   onDirty,
@@ -81,9 +101,15 @@ export function ImportPage({
   api: ImportApi;
   /** Null where this Hum has no AI settings. */
   ai?: AiApi | null;
+  /** The types an import may give new assets. */
+  assetTypes?: Pick<AssetTypesApi, "list"> | null;
   online: boolean;
   layout: Layout;
   narrow: boolean;
+  /** Whether Ask Hum opens as the full-width sheet. */
+  askSheet?: boolean;
+  /** Takes the bar's Ask Hum button for these files, or gives it back with null. */
+  onAsk?: (slot: ImportAskSlot | null) => void;
   notify: (message: string, done?: boolean) => void;
   nav: SettingsLinks;
   onDirty: (dirty: boolean) => void;
@@ -147,13 +173,16 @@ export function ImportPage({
   const [sends, setSends] = useState<
     Disclosure | { down: string } | "loading" | null
   >(ai ? "loading" : null);
+  const [asks, setAsks] = useState(false);
   const readSends = useCallback(() => {
     if (!ai) return;
     setSends("loading");
+    setAsks(false);
     void ai.settings(site.id).then((result) => {
       if (!result.ok) return setSends(null);
       const down = matchingDown(result.value);
       setSends(down ? { down } : disclosureOf(result.value));
+      setAsks(asksAboutImports(result.value));
     });
   }, [ai, site.id]);
   const loadSends = useEffectEvent(readSends);
@@ -193,6 +222,28 @@ export function ImportPage({
     return () => window.removeEventListener("beforeunload", ask);
   }, [dirty]);
 
+  const ask = useImportAsk({ api, siteId: site.id, onLost: refuse });
+  const summary = useImportSummary({ api, siteId: site.id, onLost: refuse });
+  const [pillHost, setPillHost] = useState<HTMLDivElement | null>(null);
+  const [review, setReview] = useState<AskedReview | null>(null);
+  const follow = useRef<((target: AnswerTarget) => void) | null>(null);
+  const asking =
+    onAsk && view.kind === "file" && view.asks && view.gate && !refused
+      ? view.gate
+      : null;
+  const pressAsk = useEffectEvent(() =>
+    ask.setView(ask.view === "open" ? "minimized" : "open"),
+  );
+  const offerAsk = useEffectEvent((slot: ImportAskSlot | null) =>
+    onAsk?.(slot),
+  );
+  const offered = asking !== null;
+  const askOpen = offered && ask.view === "open";
+  useEffect(() => {
+    offerAsk(offered ? { open: askOpen, press: () => pressAsk() } : null);
+  }, [offered, askOpen]);
+  useEffect(() => () => offerAsk(null), []);
+
   // Each view starts at its title, except the first one.
   const viewKey =
     view.kind === "report" && view.report === null ? "opening" : view.kind;
@@ -204,6 +255,9 @@ export function ImportPage({
   }, [viewKey]);
 
   const start = () => {
+    ask.end();
+    setReview(null);
+    summary.clear();
     setView({ kind: "start" });
     setProblem(null);
     readPast();
@@ -269,7 +323,8 @@ export function ImportPage({
       if (open.items.length > before) total += file.size;
     }
     setReading(null);
-    if (open.items.length) setView({ kind: "file", open, gate });
+    if (open.items.length)
+      setView({ kind: "file", open, gate, asks: gate !== null && asks });
     else
       setProblem({
         file: open.issues.map((i) => i.file).join(", "),
@@ -278,6 +333,7 @@ export function ImportPage({
   };
 
   const openReport = (batch: Pick<ImportBatch, "id" | "number">) => {
+    summary.clear();
     setView({ kind: "report", batch, report: null });
     void api.report(site.id, batch.id).then((result) => {
       if (!result.ok) refuse(result.error.error);
@@ -361,7 +417,7 @@ export function ImportPage({
         </aside>
       )}
       <main
-        className={`shell-sheet sites-sheet ai-sheet import-page${drawer ? " is-edge" : ""}`}
+        className={`shell-sheet sites-sheet ai-sheet import-page${drawer ? " is-edge" : ""}${askOpen && !askSheet ? " has-ask" : ""}`}
       >
         <header className="sheet-head">
           {drawer ? (
@@ -425,7 +481,7 @@ export function ImportPage({
               sends === "loading" ? (
                 <SkeletonLines rows={3} label={t("web.import.ai.settings")} />
               ) : sends && "id" in sends ? (
-                <SentToAi disclosed={sends} onAi={nav.onAi} />
+                <SentToAi disclosed={sends} asks={asks} onAi={nav.onAi} />
               ) : sends ? (
                 <section className="form-panel">
                   <h2>{t("web.import.nothingSent")}</h2>
@@ -524,6 +580,7 @@ export function ImportPage({
               siteName={site.name}
               open={view.open}
               api={api}
+              assetTypes={assetTypes}
               online={online}
               compact={compact}
               narrow={narrow}
@@ -539,8 +596,22 @@ export function ImportPage({
                     : sets.filter((s) => s.id !== id),
                 )
               }
+              onReview={
+                asking
+                  ? {
+                      sheets: asking.sheets,
+                      show: setReview,
+                      follow,
+                      pillHost: setPillHost,
+                    }
+                  : undefined
+              }
               onDone={(report, singleKind) => {
                 supply.clear();
+                ask.end();
+                setReview(null);
+                if (view.gate && view.asks)
+                  summary.ask(report, view.gate.disclosed);
                 setView({ kind: "report", batch: report, report });
                 notify(
                   words.doneToast(
@@ -573,6 +644,16 @@ export function ImportPage({
         ) : (
           <ImportReportView
             report={view.report}
+            summary={
+              summary.summary?.id === view.report.id
+                ? {
+                    read: summary.summary.read,
+                    provider: summary.provider,
+                    online,
+                    onAgain: summary.again,
+                  }
+                : null
+            }
             siteName={site.name}
             when={when}
             onOpenPart={onOpenPart}
@@ -589,6 +670,7 @@ export function ImportPage({
                 onOpen={openReport}
                 onLost={refuse}
                 onDone={(report) => {
+                  summary.clear();
                   setView({ kind: "report", batch: report, report });
                   notify(
                     t("web.import.undo.toast", {
@@ -607,6 +689,22 @@ export function ImportPage({
             onNext={start}
           />
         )}
+        {asking && review ? (
+          <ImportAskPanel
+            ask={ask}
+            review={review}
+            disclosure={asking.disclosed.id}
+            provider={asking.disclosed.provider}
+            siteName={site.name}
+            online={online}
+            pillHost={pillHost}
+            sheet={askSheet}
+            onFollow={(target) => {
+              if (askSheet) ask.setView("minimized");
+              follow.current?.(target);
+            }}
+          />
+        ) : null}
       </main>
       {leave.question}
     </>
