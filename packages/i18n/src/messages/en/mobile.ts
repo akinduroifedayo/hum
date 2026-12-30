@@ -3600,6 +3600,8 @@ export const mobile = {
     "It isn’t at this site any more.",
   "mobile.work-orders.copy.workOrderCopy.why.followUpMissing":
     "The original work order isn’t available at this site.",
+  "mobile.work-orders.copy.workOrderCopy.why.stepLinked":
+    "This checklist step already has a work order.",
   "mobile.work-orders.copy.workOrderCopy.why.media":
     "Hum hadn’t verified every photo and recording on it yet.",
   "mobile.work-orders.copy.workOrderCopy.why.priority":
@@ -6377,6 +6379,15 @@ export const mobile = {
   "mobile.route-run.fromPm": "From PM",
   "mobile.route-run.fromPmValue": "Route {code}",
   "mobile.inbox.copy.NOUNS.checkpoint_result": "checkpoint",
+  "mobile.inbox.copy.NOUNS.checklist_finding_response": "answer to a finding",
+  "mobile.inbox.copy.notAppliedReason.findingDecided":
+    "Someone already gave the reason this step needs no action.",
+  "mobile.inbox.copy.notAppliedReason.findingNeedsRecheck":
+    "A reading outside its limits stays open until it is checked again.",
+  "mobile.inbox.copy.notAppliedReason.findingWorkMissing":
+    "That work order was cancelled, or isn’t at this site.",
+  "mobile.inbox.copy.notAppliedReason.findingInvalid":
+    "That checklist result isn’t a failed step or a reading outside its limits.",
   "mobile.inbox.copy.notAppliedReason.checkpointLeftOut":
     "This checkpoint was left out of the work order, so it couldn’t be recorded.",
   "mobile.inbox.copy.notAppliedReason.checkpointIncomplete":

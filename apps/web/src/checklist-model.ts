@@ -1,4 +1,5 @@
 import {
+  type ChecklistFinding,
   type ChecklistResult,
   type ChecklistResultInput,
   type ChecklistSignoff,
@@ -9,6 +10,7 @@ import {
   type ChecklistTemplate,
   type CheckpointResult,
   checklistCountLine,
+  checklistFindingOf,
   checklistResultOf,
   checklistSignoffOf,
   checklistState,
@@ -20,6 +22,7 @@ import {
   checkpointShown,
   countedCheckpointResults,
   creditedWords,
+  findingLines,
   type LateChecklistResult,
   lateChecklistResultOf,
   limitsLine,
@@ -56,6 +59,8 @@ export interface ChecklistRecord {
   /** A route's stops on this work order and how they were decided; empty for any other (#522). */
   checkpoints: WorkOrderCheckpoint[];
   checkpointResults: CheckpointResult[];
+  /** Its failed steps and out-of-range readings, and what was decided (#1701). */
+  findings: ChecklistFinding[];
   /** What the person asking may do now (Hum's answer, not guessed here). */
   may: { build: boolean; record: boolean; sign: boolean };
 }
@@ -163,7 +168,8 @@ export function parseChecklistRecord(body: unknown): ChecklistRecord | null {
   );
   if (!steps || !results || !late || (body.signoff !== null && !signoff))
     return null;
-  if (!checkpoints || !checkpointResults) return null;
+  const findings = listOf(body.findings ?? [], checklistFindingOf);
+  if (!checkpoints || !checkpointResults || !findings) return null;
   return {
     steps,
     results,
@@ -171,6 +177,7 @@ export function parseChecklistRecord(body: unknown): ChecklistRecord | null {
     late,
     checkpoints,
     checkpointResults,
+    findings,
     may: { build, record, sign },
   };
 }
@@ -448,6 +455,10 @@ export interface StepRow {
   missing: boolean;
   afterSignoff: ResultLine | null;
   followUps: FollowUpRow[];
+  /** Who has its finding, or why it needs no action (#1701). */
+  finding: string[];
+  /** Its finding has no live work and no reason, so a follow-up may be raised. */
+  unanswered: boolean;
 }
 
 export interface SectionView {
@@ -510,8 +521,8 @@ export function resultLine(state: StepState): ResultLine | null {
 
 /**
  * The checklist as sections of rows. `followUps` are the site's work
- * orders; a row lists those raised from its step. `missingShown` marks
- * blank required steps once someone tried Complete.
+ * orders; a row lists those raised from its step or linked to its finding.
+ * `missingShown` marks blank required steps once someone tried Complete.
  */
 export function checklistSections(
   state: ChecklistState,
@@ -519,6 +530,9 @@ export function checklistSections(
     timeZone,
     followUps,
     missingShown,
+    findings = [],
+    finished = false,
+    nameOf = () => null,
   }: {
     timeZone: string;
     followUps: readonly Pick<
@@ -530,41 +544,78 @@ export function checklistSections(
       | "status"
       | "approval"
       | "follow_up_step_id"
+      | "lead_id"
     >[];
     missingShown: boolean;
+    findings?: readonly ChecklistFinding[];
+    /** The work order is Complete or Closed. */
+    finished?: boolean;
+    nameOf?: (personId: string) => string | null | undefined;
   },
 ): SectionView[] {
+  const answersOf = (stepId: string) => {
+    const finding = findings.find((f) => f.step_id === stepId);
+    const linked = followUps.filter(
+      (w) => w.follow_up_step_id === stepId || w.id === finding?.work_order_id,
+    );
+    // The list can be newer than the checklist: work raised or cancelled since.
+    const live = linked.find((w) => w.status !== "cancelled");
+    const elsewhere =
+      !!finding?.work_order_id &&
+      !linked.some((w) => w.id === finding.work_order_id);
+    const answered = !!live || elsewhere;
+    return {
+      linked,
+      unanswered: !answered && !finding?.decision,
+      finding: finding
+        ? findingLines(
+            {
+              ...finding,
+              responsible_id: live
+                ? live.lead_id
+                : elsewhere
+                  ? finding.responsible_id
+                  : null,
+              decision: answered ? null : finding.decision,
+            },
+            { finished, timeZone, nameOf },
+          )
+        : [],
+    };
+  };
   return state.sections.map((section, i) => ({
     key: `${i}-${section.name}`,
     heading: section.name === "" ? null : section.name,
     count: checklistCountLine(section),
-    steps: section.steps.map((s) => ({
-      id: s.step.id,
-      number: s.number,
-      title: s.step.title,
-      kindIcon: kindIcons[s.step.kind],
-      kindLabel: checklistStepKindLabels[s.step.kind],
-      required: s.step.required,
-      limits: s.step.kind === "reading" ? limitsLine(s.step) : null,
-      result: resultLine(s),
-      by: s.counted
-        ? words.by(
-            s.counted.recorded_by_name,
-            siteClock(s.counted.recorded_at, timeZone),
-          )
-        : null,
-      missing: missingShown && s.missing,
-      afterSignoff: s.after_signoff
-        ? {
-            icon: "history",
-            tone: "plain",
-            label: RECORDED_AFTER_SIGNOFF,
-            detail: null,
-          }
-        : null,
-      followUps: followUps
-        .filter((w) => w.follow_up_step_id === s.step.id)
-        .map((w) => ({
+    steps: section.steps.map((s) => {
+      const { linked, unanswered, finding } = answersOf(s.step.id);
+      return {
+        unanswered,
+        finding,
+        id: s.step.id,
+        number: s.number,
+        title: s.step.title,
+        kindIcon: kindIcons[s.step.kind],
+        kindLabel: checklistStepKindLabels[s.step.kind],
+        required: s.step.required,
+        limits: s.step.kind === "reading" ? limitsLine(s.step) : null,
+        result: resultLine(s),
+        by: s.counted
+          ? words.by(
+              s.counted.recorded_by_name,
+              siteClock(s.counted.recorded_at, timeZone),
+            )
+          : null,
+        missing: missingShown && s.missing,
+        afterSignoff: s.after_signoff
+          ? {
+              icon: "history",
+              tone: "plain",
+              label: RECORDED_AFTER_SIGNOFF,
+              detail: null,
+            }
+          : null,
+        followUps: linked.map((w) => ({
           id: w.id,
           label:
             w.code === null
@@ -573,7 +624,8 @@ export function checklistSections(
           status: w.status,
           approval: w.approval,
         })),
-    })),
+      };
+    }),
   }));
 }
 

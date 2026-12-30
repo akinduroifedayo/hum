@@ -186,6 +186,7 @@ function entryOrderId(
   if (table === "work_order" || table === "work_order_closeout") return id;
   if (table === "media" && fields?.comment_id) return null;
   return (WORK_ORDER_ENTRY_TABLES.includes(table) ||
+    table === "checklist_finding_response" ||
     table === "part_movement") &&
     typeof fields?.work_order_id === "string"
     ? fields.work_order_id
@@ -733,6 +734,12 @@ export function notAppliedChoices(
     return { correct: false };
   // A checkpoint is done or skipped again on its work order (#522).
   if (change.table === "checkpoint_result") return { correct: false };
+  // A step has its job already, or its finding its answer (#1701).
+  if (
+    change.table === "checklist_finding_response" ||
+    refusal.detail === "checklist_finding_linked"
+  )
+    return { correct: false };
   if (change.table === "checklist_result") {
     if (refusal.detail !== "checklist_result_invalid")
       return { correct: false };

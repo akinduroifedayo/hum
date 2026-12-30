@@ -119,6 +119,7 @@ export interface RunScreen {
   activity: { label: string; onPress: () => void } | null;
   assetOf: (id: string) => CheckpointAsset;
   roleOf: (personId: string) => string | null;
+  nameOf: (personId: string) => string | null;
   onContinue: (from: string | null) => void;
   onCompleteOrder: () => void;
 }
@@ -865,6 +866,8 @@ export function CheckpointScreen({
                   onFollowUp={onFollowUp}
                   onOpenOrder={onOpenOrder}
                   onOpenInbox={onOpenInbox}
+                  timeZone={screen.timeZone}
+                  nameOf={screen.nameOf}
                   data={data}
                 />
                 {checkpoint.readings.map((reading, index) => (

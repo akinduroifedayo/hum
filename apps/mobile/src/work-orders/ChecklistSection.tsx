@@ -5,6 +5,7 @@ import {
   type ChecklistValue,
   checklistCountLine,
   checklistProgress,
+  findingLines,
   followUpFor,
   type LateChecklistResult,
   limitsLine,
@@ -29,12 +30,12 @@ import {
   type ChecklistOnPhone,
   type ChecklistOrder,
   checklistLoadOf,
-  followUpsByStep,
   type RecordResult,
   type RefusedResult,
   readingInputOf,
   type SignOffResult,
   signedOffTextOf,
+  stepAnswers,
   stepKindIcon,
   stepLineOf,
   type Tone,
@@ -93,6 +94,7 @@ export function ChecklistSection({
   onOpenOrder,
   onOpenInbox,
   onCloseOut,
+  nameOf,
   data,
 }: {
   checklist: ChecklistOnPhone;
@@ -114,6 +116,7 @@ export function ChecklistSection({
   onOpenOrder: (id: string) => void;
   onOpenInbox: (id: string) => void;
   onCloseOut?: () => void;
+  nameOf: (personId: string) => string | null;
   data: PhoneChecklist;
 }) {
   const { colors } = useShell();
@@ -262,6 +265,8 @@ export function ChecklistSection({
             onFollowUp={onFollowUp}
             onOpenOrder={onOpenOrder}
             onOpenInbox={onOpenInbox}
+            timeZone={timeZone}
+            nameOf={nameOf}
             data={data}
           />
         </View>
@@ -337,7 +342,7 @@ export function ChecklistSection({
 export function ChecklistStepList({
   rows,
   sectionName = "",
-  checklist: { state, pending, refused, editableResults },
+  checklist,
   order,
   orders,
   assetCode,
@@ -351,13 +356,21 @@ export function ChecklistStepList({
   onFollowUp,
   onOpenOrder,
   onOpenInbox,
+  timeZone,
+  nameOf,
   data,
 }: {
   rows: readonly StepState[];
   sectionName?: string;
   checklist: Pick<
     ChecklistOnPhone,
-    "state" | "pending" | "refused" | "editableResults"
+    | "state"
+    | "pending"
+    | "refused"
+    | "editableResults"
+    | "steps"
+    | "results"
+    | "responses"
   >;
   /** At a checkpoint, the work order with that checkpoint's asset. */
   order: WorkOrderNode;
@@ -375,17 +388,29 @@ export function ChecklistStepList({
   onFollowUp: (followUp: ChecklistFollowUp) => void;
   onOpenOrder: (id: string) => void;
   onOpenInbox: (id: string) => void;
+  timeZone: string;
+  nameOf: (personId: string) => string | null;
   data: Pick<PhoneChecklist, "record" | "hasInboxItem">;
 }) {
   const { colors } = useShell();
-  const followUps = followUpsByStep(orders, order.id);
+  const { state, pending, refused, editableResults } = checklist;
+  const { findings, work } = stepAnswers(checklist, orders, order.id);
   const { signoff } = state;
+  const finished = order.status === "complete" || order.status === "closed";
   return (
     <>
       {rows.map((row, i) => {
-        const linked = followUps.get(row.step.id) ?? [];
+        const linked = work.get(row.step.id) ?? [];
+        const finding = findings.get(row.step.id);
+        const lines = finding
+          ? findingLines(finding, { finished, timeZone, nameOf })
+          : [];
+        // One job answers a step (#1701); a cancelled one answers nothing.
         const offer =
-          canFollowUp && linked.length === 0
+          canFollowUp &&
+          !finding?.work_order_id &&
+          !finding?.decision &&
+          linked.every((other) => other.status === "cancelled")
             ? followUpFor(order, assetCode, row)
             : null;
         return (
@@ -418,7 +443,7 @@ export function ChecklistStepList({
             onOpenInbox={onOpenInbox}
             hasInboxItem={data.hasInboxItem}
           >
-            {linked.length > 0 || offer ? (
+            {linked.length > 0 || lines.length > 0 || offer ? (
               <View style={styles.followUp}>
                 {linked.map((other) => (
                   <View key={other.id}>
@@ -450,6 +475,11 @@ export function ChecklistStepList({
                       <Pending state={other.sync} />
                     )}
                   </View>
+                ))}
+                {lines.map((text) => (
+                  <HumText key={text} type="meta" color={colors.textSecondary}>
+                    {text}
+                  </HumText>
                 ))}
                 {offer ? (
                   <>

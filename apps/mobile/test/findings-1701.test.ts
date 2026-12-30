@@ -1,0 +1,273 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { it } from "node:test";
+import { type FindingResponseInput, findingLines } from "@hum/session";
+import type { SyncedRow } from "@hum/sync";
+import { DeviceStore } from "@hum/sync/device";
+import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { notAppliedReason } from "../src/inbox/copy.ts";
+import { notAppliedChoices } from "../src/inbox/model.ts";
+import {
+  answerFinding,
+  checklistOf,
+  recordResult,
+  stepAnswers,
+} from "../src/work-orders/checklist.ts";
+import { workOrdersOf } from "../src/work-orders/store.ts";
+
+// Findings on this phone with no signal (#1701). Sample: WO-1056 Inspect
+// drive motor M-304, led by Dana Reyes; WO-1060 Repack gland is Marco Velez's.
+
+const site = "0a000000-0000-4000-8000-000000000001";
+const guard = "0a000000-0000-4000-8000-000000000011";
+const pressure = "0a000000-0000-4000-8000-000000000012";
+const inspection = "0a000000-0000-4000-8000-000000000021";
+const repair = "0a000000-0000-4000-8000-000000000022";
+const other = "0a000000-0000-4000-8000-000000000023";
+const dana = {
+  id: "0a000000-0000-4000-8000-000000000031",
+  name: "Dana Reyes",
+  role: "Technician" as const,
+};
+const marco = "0a000000-0000-4000-8000-000000000032";
+const at = "2026-12-07T15:52:00.000Z";
+const order = { id: inspection, site_id: site, status: "in_progress" };
+
+const row = (table: string, data: Record<string, unknown>): SyncedRow =>
+  ({
+    table,
+    row: {
+      site_id: site,
+      version: 1,
+      field_versions: {},
+      deleted_at: null,
+      ...data,
+    },
+  }) as unknown as SyncedRow;
+
+const work = (id: string, more: Record<string, unknown> = {}) =>
+  row("work_order", {
+    id,
+    code: `WO-10${id.slice(-2)}`,
+    title: "Repack gland",
+    location_id: "0a000000-0000-4000-8000-000000000041",
+    work_type: "corrective",
+    status: "approved",
+    urgency: "normal",
+    priority: 3,
+    target_from: at,
+    finish_by: at,
+    status_since: at,
+    created_at: at,
+    created_by: dana.id,
+    lead_id: marco,
+    assignee_ids: [],
+    ...more,
+  });
+
+function pull(store: DeviceStore, rows: SyncedRow[]) {
+  store.applyPull({
+    sites: [site],
+    pages: [{ site_id: site, cursor: "next", more: false, rows }],
+  });
+}
+
+const open = (name = ":memory:") =>
+  DeviceStore.open(nodeSqliteDriver(name), () => true);
+
+/** A phone where the guard failed and the pressure read high. */
+function inspected(name?: string) {
+  const store = open(name);
+  const step = { work_order_id: inspection, section: "", required: true };
+  pull(store, [
+    work(inspection, { work_type: "inspection", lead_id: dana.id }),
+    work(repair),
+    work(other, { status: "cancelled" }),
+    row("checklist_step", {
+      ...step,
+      id: guard,
+      position: 1,
+      kind: "pass_fail",
+      title: "Guard in place",
+    }),
+    row("checklist_step", {
+      ...step,
+      id: pressure,
+      position: 2,
+      kind: "reading",
+      title: "Discharge pressure",
+      reading_min: 2,
+      reading_max: 6,
+      reading_unit: "bar",
+    }),
+  ]);
+  const record = (
+    id: string,
+    kind: "pass_fail" | "reading",
+    value: { outcome: "fail" } | { reading: number },
+  ) => {
+    const made = recordResult(store, order, { id, kind }, value, at);
+    assert.ok(made.ok);
+    return made.id;
+  };
+  return {
+    store,
+    failed: record(guard, "pass_fail", { outcome: "fail" }),
+    high: record(pressure, "reading", { reading: 7.4 }),
+  };
+}
+
+const ordersOf = (store: DeviceStore) =>
+  workOrdersOf(store, site, dana, []).orders;
+const read = (store: DeviceStore) =>
+  stepAnswers(checklistOf(store, order, dana), ordersOf(store), inspection);
+const answer = (
+  store: DeviceStore,
+  result: string,
+  input: FindingResponseInput,
+) => answerFinding(store, order, result, input, ordersOf(store), at);
+
+it("shows both findings and answers them with no signal, across a restart", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hum-findings-"));
+  const db = join(dir, "phone.sqlite");
+  const phone = inspected(db);
+  let { store } = phone;
+  try {
+    assert.deepEqual(
+      [...read(store).findings.values()].map((f) => [f.id, f.kind, f.status]),
+      [
+        [phone.failed, "failed_step", "needs_action"],
+        [phone.high, "reading", "needs_action"],
+      ],
+    );
+    const link = { kind: "link", linked_work_order_id: repair } as const;
+    const linked = answer(store, phone.high, link);
+    assert.ok(linked.ok);
+    assert.ok(
+      answer(store, phone.failed, {
+        kind: "no_action",
+        reason: "  Guard is back on ",
+      }).ok,
+    );
+    store.close();
+    store = open(db);
+    // Pressed again, the link is the one already there.
+    assert.deepEqual(answer(store, phone.high, link), linked);
+    const { findings, work: linkedWork } = read(store);
+    const high = findings.get(pressure);
+    assert.deepEqual(
+      [high?.status, high?.open, high?.responsible_id],
+      ["linked", true, marco],
+    );
+    assert.deepEqual(
+      linkedWork.get(pressure)?.map((w) => w.id),
+      [repair],
+    );
+    const failed = findings.get(guard);
+    assert.ok(failed && high);
+    const words = {
+      finished: true,
+      timeZone: "America/Chicago",
+      nameOf: (id: string) => (id === marco ? "Marco Velez" : null),
+    };
+    assert.deepEqual(findingLines(high, words), ["Responsible: Marco Velez"]);
+    assert.deepEqual(findingLines(failed, words), [
+      "No action needed · Guard is back on",
+      "Dana Reyes · Mon 7 Dec, 09:52",
+    ]);
+    assert.deepEqual(
+      store
+        .outbox()
+        .filter((e) => e.change.table === "checklist_finding_response")
+        .map((e) => [e.change.op, e.change.made_offline]),
+      [
+        ["create", true],
+        ["create", true],
+      ],
+    );
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("refuses what Hum would, before it is queued", () => {
+  const { store, failed, high } = inspected();
+  try {
+    const none = { kind: "no_action", reason: "Fine" } as const;
+    const link = (id: string) =>
+      ({ kind: "link", linked_work_order_id: id }) as const;
+    const problem = (result: string, input: FindingResponseInput) => {
+      const made = answer(store, result, input);
+      return made.ok ? null : made.problem;
+    };
+    assert.equal(problem(high, none), "needs_recheck");
+    assert.equal(problem(failed, { ...none, reason: "  " }), "invalid");
+    assert.equal(problem(guard, none), "invalid");
+    for (const id of [inspection, other, marco])
+      assert.equal(problem(high, link(id)), "invalid");
+    assert.equal(problem(failed, none), null);
+    assert.equal(problem(failed, none), "decided");
+    assert.equal(problem(failed, link(repair)), null, "a repair can follow");
+    assert.equal(problem(failed, none), "linked");
+    assert.equal(read(store).findings.get(guard)?.decision, null);
+  } finally {
+    store.close();
+  }
+});
+
+it("needs action again when the linked work is cancelled, and says Unassigned", () => {
+  const { store, high } = inspected();
+  try {
+    assert.ok(
+      answer(store, high, { kind: "link", linked_work_order_id: repair }).ok,
+    );
+    pull(store, [work(repair, { status: "cancelled", version: 2 })]);
+    const { findings, work: linked } = read(store);
+    const finding = findings.get(pressure);
+    assert.equal(finding?.status, "needs_action");
+    assert.equal(linked.get(pressure)?.length, 1, "the old link still shows");
+    assert.ok(finding);
+    assert.deepEqual(
+      findingLines(finding, {
+        finished: true,
+        timeZone: "UTC",
+        nameOf: () => null,
+      }),
+      ["Unassigned"],
+    );
+  } finally {
+    store.close();
+  }
+});
+
+it("drops an answer Hum refused and says why, with only Discard left", () => {
+  const { store, high } = inspected();
+  try {
+    assert.ok(
+      answer(store, high, { kind: "link", linked_work_order_id: repair }).ok,
+    );
+    const sent = store.outbox().at(-1);
+    assert.ok(sent);
+    store.applyReceipts([
+      {
+        change_id: sent.change.change_id,
+        outcome: "refused",
+        reason: "invalid",
+        detail: "checklist_finding_linked",
+      },
+    ]);
+    assert.equal(read(store).findings.get(pressure)?.status, "needs_action");
+    const [refusal] = store.notApplied();
+    assert.ok(refusal);
+    assert.equal(
+      notAppliedReason(refusal),
+      "This checklist step already has a work order.",
+    );
+    assert.deepEqual(notAppliedChoices(refusal), { correct: false });
+  } finally {
+    store.close();
+  }
+});

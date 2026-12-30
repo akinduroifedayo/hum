@@ -94,6 +94,7 @@ export function ChecklistSection({
   readOnly,
   onOpenOrder,
   onFollowUp,
+  nameOf,
   assetCode,
   walk,
   mayRaise,
@@ -109,13 +110,14 @@ export function ChecklistSection({
   online: boolean;
   checklist: ChecklistHandle;
   walk?: OrderWalk | null;
-  /** The site's work orders, for follow-ups raised from a step. */
+  /** Work orders raised from its steps or linked to its findings. */
   orders: readonly WorkOrder[];
   missingShown: boolean;
   /** Pause authoring while close-out is open. */
   readOnly: boolean;
   onOpenOrder: (id: string) => void;
   onFollowUp: (draft: ChecklistFollowUp) => void;
+  nameOf: (personId: string) => string | null | undefined;
   assetCode: string | null;
   mayRaise: boolean;
   maySaveTemplate: boolean;
@@ -205,6 +207,9 @@ export function ChecklistSection({
     timeZone,
     followUps: orders,
     missingShown,
+    findings: record.findings,
+    finished: order.status === "complete" || order.status === "closed",
+    nameOf,
   });
   const frozen = state.started;
   const lastSection = orderedSteps(record.steps).at(-1)?.section ?? "";
@@ -286,7 +291,7 @@ export function ChecklistSection({
       : undefined;
     const stepState = stepStates.get(row.id);
     const followUp =
-      stepState && row.followUps.length === 0 && mayRaise
+      stepState && row.unanswered && mayRaise
         ? followUpFor(order, assetCode, stepState)
         : null;
     return editing?.kind === "step" &&
@@ -726,6 +731,11 @@ function StepRowView({
                 {f.label}
               </button>
               <OrderStatePill order={f} />
+            </p>
+          ))}
+          {row.finding.map((line) => (
+            <p key={line} className="cl-meta">
+              {line}
             </p>
           ))}
         </div>

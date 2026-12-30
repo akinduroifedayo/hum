@@ -1,19 +1,27 @@
 import {
+  type ChecklistFinding,
+  type ChecklistFindingWork,
   type ChecklistResult,
   type ChecklistResultInput,
   type ChecklistSignoff,
   type ChecklistState,
   type ChecklistStep,
   type ChecklistStepKind,
+  checklistFindings,
   checklistResultOf,
   checklistSignoffOf,
   checklistState,
   checklistStepOf,
   checklistValueOf,
+  type FindingResponse,
+  type FindingResponseInput,
+  findingIn,
+  findingResponseOf,
   type LateChecklistResult,
   MAX_READING,
   maySignOff,
   outsideLimitsLine,
+  parseFindingResponseInput,
   parseReviewRow,
   readingLine,
   resultValueFor,
@@ -36,6 +44,7 @@ import { routeRowsOf } from "./route-rows.ts";
 const STEP = "checklist_step";
 const RESULT = "checklist_result";
 const SIGNOFF = "checklist_signoff";
+const RESPONSE = "checklist_finding_response";
 
 export type ChecklistOrder = { id: string; site_id: string; status?: string };
 type Order = ChecklistOrder;
@@ -71,6 +80,8 @@ export interface ChecklistOnPhone {
   editableResults: ReadonlySet<string>;
   late: readonly LateChecklistResult[];
   signoffIssue: { changeId: string | null; text: string } | null;
+  /** What people decided about its findings (#1701), but for a refused one. */
+  responses: readonly FindingResponse[];
 }
 
 const withSync = (store: DeviceStore, table: string, workOrderId: string) =>
@@ -174,6 +185,12 @@ export function checklistOf(
       );
     });
   const route = routeRowsOf(store, order.id, me);
+  const stepById = new Map(steps.map((s) => [s.id, s]));
+  // Most checklists find nothing, so a tap there reads nothing more.
+  const found = results.some((r) => {
+    const step = stepById.get(r.step_id);
+    return step !== undefined && findingIn(step, r) !== null;
+  });
   const state = checklistState({
     steps: stepsHoldingComplete(steps, route.checkpoints, route.results),
     results,
@@ -201,6 +218,7 @@ export function checklistOf(
       ),
     ),
     late,
+    responses: found ? responsesOf(store, order, me) : [],
     signoffIssue: failedSignoff
       ? {
           changeId: failedSignoff.change.change_id,
@@ -449,6 +467,116 @@ export function signedOffTextOf(
     signedOffLine(signoff),
     siteClock(signoff.signed_at, timeZone),
   );
+}
+
+/** Answers to its findings, oldest first; one still on this phone comes last. */
+function responsesOf(
+  store: DeviceStore,
+  order: Order,
+  me: Person,
+): FindingResponse[] {
+  return withSync(store, RESPONSE, order.id)
+    .filter((r) => r.refusal === null)
+    .map(({ record }) => ({
+      seq: Number(record.data.sync_seq ?? Number.MAX_SAFE_INTEGER),
+      response: findingResponseOf({
+        created_by: me.id,
+        decided_by_name: me.name,
+        ...record.data,
+        id: record.id,
+        site_id: record.site_id,
+      }),
+    }))
+    .sort((a, b) => a.seq - b.seq)
+    .flatMap(({ response }) => response ?? []);
+}
+
+type StepWork = Pick<
+  ChecklistFindingWork,
+  "id" | "status" | "lead_id" | "follow_up_step_id"
+> & { follow_up_of?: string | null; created_at?: string | null };
+
+/**
+ * Per step id, its finding (#1701) and the work that answers it: follow-ups
+ * raised from the step, then work linked to it. Both include what is waiting
+ * to sync from this phone.
+ */
+export function stepAnswers<W extends StepWork>(
+  checklist: Pick<ChecklistOnPhone, "steps" | "results" | "responses">,
+  orders: readonly W[],
+  workOrderId: string,
+): {
+  findings: ReadonlyMap<string, ChecklistFinding>;
+  work: ReadonlyMap<string, readonly W[]>;
+} {
+  const work = followUpsByStep(orders, workOrderId);
+  const stepOf = new Map(checklist.results.map((r) => [r.id, r.step_id]));
+  for (const { result_id, linked_work_order_id } of checklist.responses) {
+    const step = stepOf.get(result_id);
+    const linked = orders.find((w) => w.id === linked_work_order_id);
+    if (!step || !linked) continue;
+    const shown = work.get(step) ?? [];
+    if (!shown.includes(linked)) work.set(step, [...shown, linked]);
+  }
+  const findings = checklistFindings({
+    ...checklist,
+    orders: orders.map((w) => ({ ...w, created_at: w.created_at ?? null })),
+  });
+  return { findings: new Map(findings.map((f) => [f.step_id, f])), work };
+}
+
+export type AnswerFindingResult =
+  | { ok: true; id: string }
+  | {
+      ok: false;
+      problem: "invalid" | "linked" | "decided" | "needs_recheck";
+    };
+
+/**
+ * Links work to a finding or says why a failed step needs none, with or
+ * without signal and after the inspection is finished. A repeat of the link
+ * there is returns it. Hum judges it again when it arrives, and one that
+ * lost to someone else's answer waits under Needs review.
+ */
+export function answerFinding<W extends StepWork>(
+  store: DeviceStore,
+  order: Order,
+  resultId: string,
+  answer: FindingResponseInput,
+  orders: readonly W[],
+  now: string,
+): AnswerFindingResult {
+  const checklist = checklistOf(store, order);
+  const step = checklist.results.find((r) => r.id === resultId)?.step_id;
+  const finding =
+    step && stepAnswers(checklist, orders, order.id).findings.get(step);
+  const input = parseFindingResponseInput(answer);
+  if (!finding || !input) return { ok: false, problem: "invalid" };
+  if (finding.work_order_id !== null) {
+    const same =
+      input.kind === "link" &&
+      finding.work_order_id === input.linked_work_order_id &&
+      checklist.responses.findLast(
+        (r) => r.linked_work_order_id === finding.work_order_id,
+      );
+    return same ? { ok: true, id: same.id } : { ok: false, problem: "linked" };
+  }
+  if (input.kind === "no_action") {
+    if (finding.kind === "reading")
+      return { ok: false, problem: "needs_recheck" };
+    if (finding.decision) return { ok: false, problem: "decided" };
+  } else {
+    const linked = orders.find((w) => w.id === input.linked_work_order_id);
+    if (!linked || linked.id === order.id || linked.status === "cancelled")
+      return { ok: false, problem: "invalid" };
+  }
+  const { record_id } = store.create(RESPONSE, order.site_id, {
+    work_order_id: order.id,
+    result_id: resultId,
+    decided_at: now,
+    ...input,
+  });
+  return { ok: true, id: record_id };
 }
 
 /** The work orders linked to each step, including creates waiting to sync. */

@@ -749,6 +749,8 @@ export function refusalText(
       return words.refused.location;
     case "work_order_follow_up_missing":
       return words.refused.followUp;
+    case "checklist_finding_linked":
+      return words.refused.stepLinked;
     case "work_order_needs_schedule":
       return words.refused.work_order_needs_schedule(code);
     case "work_order_shift_off":

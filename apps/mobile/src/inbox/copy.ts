@@ -217,6 +217,9 @@ const NOUNS: Record<string, string> = {
   work_order: t("mobile.inbox.copy.NOUNS.work_order"),
   checklist_result: t("mobile.inbox.copy.NOUNS.checklist_result"),
   checklist_signoff: t("mobile.inbox.copy.NOUNS.checklist_signoff"),
+  checklist_finding_response: t(
+    "mobile.inbox.copy.NOUNS.checklist_finding_response",
+  ),
   checkpoint_result: t("mobile.inbox.copy.NOUNS.checkpoint_result"),
   work_order_other_cost: t("mobile.inbox.copy.NOUNS.work_order_other_cost"),
   asset_downtime: t("mobile.inbox.copy.NOUNS.asset_downtime"),
@@ -349,6 +352,24 @@ export function notAppliedReason(
     if (refusal.detail === "work_order_not_assigned")
       return workOrderCopy.why.notAssigned;
   }
+  // The work order raised from a step meets the first of these too (#1701).
+  switch (refusal.detail) {
+    case "checklist_finding_linked":
+      return workOrderCopy.why.stepLinked;
+    case "checklist_finding_decided":
+      return t("mobile.inbox.copy.notAppliedReason.findingDecided");
+    case "checklist_finding_needs_recheck":
+      return t("mobile.inbox.copy.notAppliedReason.findingNeedsRecheck");
+    case "checklist_finding_work_missing":
+      return t("mobile.inbox.copy.notAppliedReason.findingWorkMissing");
+    case "checklist_finding_invalid":
+      return t("mobile.inbox.copy.notAppliedReason.findingInvalid");
+  }
+  if (
+    refusal.change.table === "checklist_finding_response" &&
+    refusal.detail === "work_order_not_assigned"
+  )
+    return workOrderCopy.why.notAssigned;
   if (refusal.change.table === "checkpoint_result")
     switch (refusal.detail) {
       case "work_order_not_assigned":

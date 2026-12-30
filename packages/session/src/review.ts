@@ -594,6 +594,18 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
             : t("session.review.wasNowOf.now.checkpointDone"),
       },
     ];
+  if (entry.table_name === "checklist_finding_response") {
+    const { reason } = entry.fields;
+    return [
+      typeof reason === "string"
+        ? { field: t("session.findings.reason"), was: null, now: reason }
+        : {
+            field: t("session.findings.answer"),
+            was: null,
+            now: t("session.findings.linked"),
+          },
+    ];
+  }
   if (entry.table_name === "checklist_signoff")
     return [
       {

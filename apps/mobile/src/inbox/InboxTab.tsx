@@ -2015,7 +2015,9 @@ function NotAppliedSheet({
               field === checklistValue?.kind ||
               (field === "outcome" && checklistValue?.kind === "pass_fail"),
           )
-        : Object.entries(change.fields);
+        : change.table === "checklist_finding_response"
+          ? Object.entries(change.fields).filter(([f]) => f === "reason")
+          : Object.entries(change.fields);
   const labelOf = (field: string) =>
     checklistEntry
       ? ({

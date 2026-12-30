@@ -1,6 +1,6 @@
 # Restore trigger review
 
-This list covers all 948 user triggers on 174 public tables through migration 0239. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
+This list covers all 954 user triggers on 175 public tables through migration 0257. It uses the names from PostgreSQL, grouped by table. The eight exported tables without user triggers are `mail_delivery`, `notification`, `notification_item`, `pm_interval_look`, `restore_off`, `webhook_delivery`, `webhook_try` and `work_order_approval_told`.
 
 ## Safety boundary
 
@@ -36,7 +36,7 @@ The private helpers `room`, `closed`, `enter`, `ended`, `answer`, `piece` and `r
 
 0191, 0214 and 0225 bring in PMs and meters by import (#1484). Their three triggers read the audit trail to hold an imported PM to its approved safety texts. Replay keeps the texts, approvals, issued copies, switch state and audit entries as stored, so a switch-on or work order that already happened is not judged again. After handoff the same checks answer from the restored audit trail.
 
-0227 adds `hum_undone_work_order` to the 35 tables that can refer to a work order. Restore keeps links that existed before Undo. Once the site is live the guard refuses new links to hidden orders. 0231 allows a later import to bring back the same cancelled order.
+0227 adds `hum_undone_work_order` to the 35 tables that can refer to a work order. Restore keeps links that existed before Undo. Once the site is live the guard refuses new links to hidden orders. 0231 allows a later import to bring back the same cancelled order. 0257 adds the same guard to `checklist_finding_response`.
 
 After the last migration the loader holds open work from before approvals as an upgrade does (`holdRestoredWork`), with live triggers on and in quiet mode.
 
@@ -72,6 +72,7 @@ There are no new triggers. The loader fills `restore_off` as the owner. The app 
 | `backlog_insight_dismissal` | Record | Only the common rules apply. |
 | `backlog_view` | Record, `hum_a_backlog_view_rules` | Personal views and dismissals keep their owner. No interactive actor edits them or gains underlying report access here. |
 | `chart_insight_dismissal` | Record, `hum_a_report_rules` | Personal views and dismissals keep their owner. No interactive actor edits them or gains underlying report access here. |
+| `checklist_finding_response` | Append, `hum_a_checklist_finding_response_rules`, `hum_undone_work_order`, `hum_checklist_finding_response_audit` | An answer can predate the end of the linked work, or its cancellation and the next answer. Keep every answer, its step, author and audit. The rules would refuse the ones that were superseded. No answer is judged again. |
 | `checklist_result` | Append, `hum_a_checklist_result_rules`, `hum_checklist_result_audit` | Answers and signatures can predate closure or a changed checklist. Preserve their authors and audits. No new signature, completion or result is issued. |
 | `checklist_signoff` | Append, `hum_a_checklist_signoff_rules`, `hum_checklist_signoff_audit` | Answers and signatures can predate closure or a changed checklist. Preserve their authors and audits. No new signature, completion or result is issued. |
 | `checklist_step` | Record, `hum_a_checklist_step_rules`, `hum_b_checklist_step_checkpoint`, `hum_b_checklist_step_pm_origin` | A signed, frozen or removed step can be valid history. Keep its checkpoint and PM origin references. No step is added to a live order by a user. |

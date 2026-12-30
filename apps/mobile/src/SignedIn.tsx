@@ -2860,6 +2860,7 @@ export function SignedIn({
           (item.refusal.change.table === "checklist_result" ||
             item.refusal.change.table === "checklist_signoff" ||
             item.refusal.change.table === "checkpoint_result" ||
+            item.refusal.change.table === "checklist_finding_response" ||
             item.refusal.change.table === "work_order_other_cost"),
       ).length,
     syncedAt: profile.syncedAt,

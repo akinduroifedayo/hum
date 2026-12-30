@@ -4027,4 +4027,11 @@ export const session = {
       "{total} assets have no label yet, {critical} of them critical: {assets}. Start there.",
   },
   "session.first-week-suggestion.more": "{more} more",
+  "session.findings.noAction": "No action needed · {reason}",
+  "session.findings.responsible": "Responsible: {name}",
+  "session.findings.assigned": "Assigned",
+  "session.findings.unassigned": "Unassigned",
+  "session.findings.reason": "Why no action is needed",
+  "session.findings.answer": "Finding",
+  "session.findings.linked": "Linked to a work order",
 } as const satisfies Catalog;

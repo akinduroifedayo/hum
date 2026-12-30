@@ -254,6 +254,12 @@ export const WORK_ORDER_ADAPTERS = {
     review: entry,
     inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },
   }),
+  // An answer to a finding (#1701) is late only when its author's access
+  // ended: it is decided after the inspection is finished, and never reopens it.
+  checklist_finding_response: defineTableAdapter("checklist_finding_response", {
+    review: { late: true },
+    inbox: { recordSql: ENTRY_WORK_ORDER_SQL, workOrderOf: recordWorkOrder },
+  }),
   work_order_other_cost: defineTableAdapter("work_order_other_cost", {
     pull: { more: () => " || jsonb_build_object('amount', x.amount::text)" },
     review: entry,

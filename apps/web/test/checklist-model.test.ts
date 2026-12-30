@@ -291,3 +291,106 @@ it("lets a route's skipped or left-out stop hold nothing (#522)", () => {
   assert.ok(none);
   assert.deepEqual(checklistGate(stateOf(none)), { attached: false });
 });
+
+it("shows a finding's linked work, who has it and a reason, and offers a follow-up again once that work is cancelled (#1701)", () => {
+  const finding = {
+    id: result.id,
+    inspection_id: id,
+    step_id: step.id,
+    checkpoint_id: null,
+    kind: "reading",
+    recorded_at: at,
+    outside: null,
+    status: "linked",
+    open: true,
+    work_order_id: "repair",
+    responsible_id: "marco",
+    decision: null,
+  };
+  const rowOf = (
+    findings: unknown[],
+    status: "approved" | "cancelled" | null = "approved",
+    finished = true,
+  ) => {
+    const record = parseChecklistRecord({
+      ...body,
+      results: [result],
+      findings,
+    });
+    assert.ok(record);
+    const [section] = checklistSections(stateOf(record), {
+      timeZone: "America/Chicago",
+      missingShown: false,
+      findings: record.findings,
+      finished,
+      nameOf: (person) => (person === "marco" ? "Marco Velez" : null),
+      followUps: status
+        ? [
+            {
+              id: "repair",
+              code: "WO-1060",
+              title: "Repack gland",
+              title_by: null,
+              status,
+              approval: null,
+              follow_up_step_id: null,
+              lead_id: "marco",
+            },
+          ]
+        : [],
+    });
+    const row = section?.steps[0];
+    assert.ok(row);
+    return row;
+  };
+  const linked = rowOf([finding]);
+  assert.deepEqual(
+    linked.followUps.map((f) => f.label),
+    ["WO-1060 · Repack gland"],
+  );
+  assert.deepEqual(linked.finding, ["Responsible: Marco Velez"]);
+  assert.equal(linked.unanswered, false);
+  assert.deepEqual(rowOf([finding], "approved", false).finding, []);
+  // Work the reader's list doesn't hold still answers it.
+  assert.equal(rowOf([finding], null).unanswered, false);
+  const cancelled = rowOf([finding], "cancelled");
+  assert.deepEqual(cancelled.finding, ["Unassigned"]);
+  assert.equal(cancelled.unanswered, true);
+
+  const decision = {
+    id: "decision",
+    site_id: "site",
+    work_order_id: id,
+    result_id: result.id,
+    kind: "no_action",
+    linked_work_order_id: null,
+    reason: "Gauge was being bled",
+    decided_at: at,
+    decided_by: "tech",
+    decided_by_name: "Dana Reyes",
+    made_offline: false,
+    created_at: at,
+  };
+  const decided = rowOf(
+    [
+      {
+        ...finding,
+        kind: "failed_step",
+        status: "no_action",
+        open: false,
+        work_order_id: null,
+        responsible_id: null,
+        decision,
+      },
+    ],
+    null,
+  );
+  assert.equal(decided.unanswered, false);
+  assert.equal(decided.finding[0], "No action needed · Gauge was being bled");
+  assert.match(decided.finding[1] ?? "", /^Dana Reyes · .*10:5\d$/);
+  assert.equal(
+    parseChecklistRecord({ ...body, findings: [{ ...finding, status: "?" }] }),
+    null,
+  );
+  assert.deepEqual(parseChecklistRecord(body)?.findings, []);
+});

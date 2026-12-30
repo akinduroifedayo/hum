@@ -2190,6 +2190,8 @@ function WorkOrderPage({
     order.version > 0 && data.costOf ? (
       <View {...stops.cost}>{data.costOf(order.id, costRevision)}</View>
     ) : null;
+  const personNameOf = (id: string) =>
+    data.schedule.people.find((person) => person.id === id)?.name ?? null;
   const checklistPart = (
     <>
       {data.checklist && checklist && !run ? (
@@ -2227,6 +2229,7 @@ function WorkOrderPage({
           }
           onOpenOrder={(id) => onOpen({ kind: "page", id })}
           onOpenInbox={onSettle}
+          nameOf={personNameOf}
           onCloseOut={
             closing && canCloseOut
               ? () => setStep({ kind: "closeOut" })
@@ -2761,6 +2764,7 @@ function WorkOrderPage({
               }
             : null,
           assetOf: assetOfCheckpoint,
+          nameOf: personNameOf,
           roleOf: (id) =>
             data.schedule.people.find((person) => person.id === id)?.roles[0] ??
             null,

@@ -33,6 +33,7 @@ export type RefusalReasonText =
   | "invalid"
   | "gone"
   | "followUpMissing"
+  | "stepLinked"
   | "media"
   | "priority"
   | "permit"
@@ -165,6 +166,7 @@ export const workOrderCopy = {
     followUpMissing: t(
       "mobile.work-orders.copy.workOrderCopy.why.followUpMissing",
     ),
+    stepLinked: t("mobile.work-orders.copy.workOrderCopy.why.stepLinked"),
     media: t("mobile.work-orders.copy.workOrderCopy.why.media"),
     priority: t("mobile.work-orders.copy.workOrderCopy.why.priority"),
     permit: t("mobile.work-orders.copy.workOrderCopy.why.permit"),

@@ -30,6 +30,7 @@ import {
   parseCheckpointResultInput,
   parseCloseOutChanges,
   parseConflictCommand,
+  parseFindingResponseInput,
   parseFlagCommand,
   parseLateChoice,
   parseOtherCostInput,
@@ -120,6 +121,7 @@ import {
   emitWorkOrderCreated,
   readWorkPlan,
 } from "./events.ts";
+import { applyFindingResponse } from "./findings.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 import {
   parseMeterReading,
@@ -1136,6 +1138,8 @@ export function createSyncService({
       return timeEntry(tx, who, change, late);
     if (change.op === "create" && CHECKLIST_TABLES.includes(entry.table))
       return checklistEntry(tx, who, entry, change, late);
+    if (change.op === "create" && entry.table === "checklist_finding_response")
+      return findingEntry(tx, who, change, late);
     if (change.op === "create" && entry.table === "work_order_other_cost")
       return otherCostEntry(tx, who, change, late);
     if (change.op === "create" && entry.table === "asset_downtime") {
@@ -1369,6 +1373,55 @@ export function createSyncService({
         options,
       );
     }
+    if ("error" in result)
+      return commandRefusal(change, result as WorkOrderCommandError);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    };
+  }
+
+  /**
+   * An answer to an inspection's finding from a device (#1701): only ever
+   * added, judged by `applyFindingResponse`. The inspection being finished
+   * doesn't make it late. When someone else answered first, it is refused and
+   * the phone keeps it under Needs review.
+   */
+  async function findingEntry(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+    late: boolean,
+  ): Promise<Receipt> {
+    const { work_order_id, result_id, ...rest } = change.fields;
+    const input = parseFindingResponseInput(rest);
+    if (
+      typeof work_order_id !== "string" ||
+      !UUID_TEXT.test(work_order_id) ||
+      typeof result_id !== "string" ||
+      !UUID_TEXT.test(result_id) ||
+      !input
+    )
+      return refuse(change, "invalid", "bad_request");
+    const result = await applyFindingResponse(
+      tx,
+      who.person_id,
+      {
+        ...input,
+        id: change.record_id,
+        work_order_id: work_order_id.toLowerCase(),
+        result_id: result_id.toLowerCase(),
+      },
+      {
+        siteId: change.site_id,
+        madeAt: deviceTime(change.made_at),
+        offline: change.made_offline === true,
+        late,
+      },
+    );
     if ("error" in result)
       return commandRefusal(change, result as WorkOrderCommandError);
     return {
