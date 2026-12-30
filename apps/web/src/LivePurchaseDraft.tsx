@@ -366,6 +366,9 @@ export function LivePurchaseDraft({
     offline,
   ]);
   useEffect(() => {
+    // Dropped, not kept for its key: after a reconnect the key matches again,
+    // and the price may have changed since.
+    setLivePreview(undefined);
     if (
       before ||
       offline ||

@@ -108,8 +108,21 @@ type Answer = Response | Promise<Response>;
 /** Each request saved or asked for, never a preview, which saves nothing. */
 let posts: { path: string; body: Record<string, unknown> }[] = [];
 let reads: string[] = [];
+let previews = 0;
 let connected = true;
-let answers: { suggestion: () => Answer; save: () => Answer };
+let answers: {
+  suggestion: () => Answer;
+  preview: () => Answer;
+  save: () => Answer;
+};
+/** Hum's price for what is entered, as a preview answers it. */
+const priced = (total_cost: string) =>
+  Response.json({
+    currency: "USD",
+    terms: { ...terms, total_cost },
+    demand: null,
+    projection: null,
+  });
 
 const before = {
   document: globalThis.document,
@@ -119,9 +132,11 @@ const before = {
 beforeEach(() => {
   posts = [];
   reads = [];
+  previews = 0;
   connected = true;
   answers = {
     suggestion: () => Response.json({ suggestion }),
+    preview: () => priced("100.00"),
     save: () => Response.json({ request }),
   };
   Object.assign(globalThis, {
@@ -154,13 +169,10 @@ beforeEach(() => {
           vendors: [vendor],
           can_manage: false,
         });
-      if (pathname.endsWith("/preview"))
-        return Response.json({
-          currency: "USD",
-          terms,
-          demand: null,
-          projection: null,
-        });
+      if (pathname.endsWith("/preview")) {
+        previews += 1;
+        return answers.preview();
+      }
       if ((init?.method ?? "GET") === "GET")
         return Response.json({ requests: [request], next: null });
       posts.push({ path: pathname, body: JSON.parse(String(init?.body)) });
@@ -286,6 +298,17 @@ async function open(over: Props = {}) {
       inForm((e) => e.type === "button" && e.props.type === "submit").props,
     async send() {
       void inForm((e) => e.type === "form").props.onSubmit(event);
+      await settle();
+    },
+    /** The total the foot shows, beside Submit. */
+    total: () =>
+      words(
+        elements(
+          inForm((e) => e.type === "p" && e.props["aria-live"] === "polite"),
+        ).find((e) => e.type === "strong"),
+      ),
+    async units(value: string) {
+      units().props.onChange({ target: { value } });
       await settle();
     },
     again: () => inForm((e) => nameOf(e) === "TryAgain").props,
@@ -478,6 +501,111 @@ describe("a rule's suggestion when the connection drops (#1502)", () => {
     assert.equal(posts.length, 2);
     assert.deepEqual(posts[1], posts[0]);
     assert.equal(page.returned(), 1);
+  });
+});
+
+describe("the price when the connection returns (#1502)", () => {
+  /** Filled in at 100.00, then the vendor's price rose while offline. */
+  async function dropped() {
+    const page = await open();
+    await page.fill();
+    assert.equal(page.total(), "100.00 USD");
+    assert.equal(page.submit().disabled, false);
+    await page.drop();
+    return page;
+  }
+  /** Each preview waits here until a test answers it. */
+  function held() {
+    const waiting: ((reply: Response) => void)[] = [];
+    answers.preview = () => new Promise<Response>((done) => waiting.push(done));
+    return waiting;
+  }
+  const noneSent = async (page: Awaited<ReturnType<typeof open>>) => {
+    assert.equal(page.submit().disabled, true);
+    assert.notEqual(page.total(), "100.00 USD", "the old price is gone");
+    await page.send();
+    assert.deepEqual(posts, []);
+    assert.deepEqual(page.entered(), FILLED);
+  };
+
+  it("waits for a slow new price, then sends once at that price", async () => {
+    const page = await dropped();
+    const waiting = held();
+    await page.reconnect();
+    await noneSent(page);
+    waiting.at(-1)?.(priced("150.00"));
+    await page.settle();
+    assert.equal(page.total(), "150.00 USD");
+    assert.deepEqual(page.entered(), FILLED);
+    assert.equal(page.submit().disabled, false);
+    await page.send();
+    assert.deepEqual(
+      posts.map(({ body }) => [body.operation_id, body.units]),
+      [[RUN, 10]],
+    );
+  });
+
+  it("can't be sent when the new price fails, until Try again brings it", async () => {
+    const page = await dropped();
+    answers.preview = () => Response.json({}, { status: 503 });
+    await page.reconnect();
+    await noneSent(page);
+    assert.equal(page.problems().length, 1);
+    page.again().onClick();
+    await page.settle();
+    await noneSent(page);
+    answers.preview = () => priced("150.00");
+    page.again().onClick();
+    await page.settle();
+    assert.deepEqual(page.problems(), []);
+    assert.equal(page.total(), "150.00 USD");
+    assert.equal(page.submit().disabled, false);
+    assert.deepEqual(page.entered(), FILLED);
+    assert.deepEqual(posts, []);
+  });
+
+  it("ignores a price from before a second drop, whenever it comes", async () => {
+    const page = await dropped();
+    const waiting = held();
+    await page.reconnect();
+    const first = waiting.at(-1);
+    await page.drop();
+    await page.reconnect();
+    const second = waiting.at(-1);
+    assert.notEqual(first, second);
+    first?.(priced("120.00"));
+    await page.settle();
+    await noneSent(page);
+    assert.notEqual(page.total(), "120.00 USD");
+    second?.(priced("150.00"));
+    await page.settle();
+    assert.equal(page.total(), "150.00 USD");
+    assert.equal(page.submit().disabled, false);
+    assert.deepEqual(posts, []);
+  });
+
+  it("asks again for units entered before, after others were priced", async () => {
+    const page = await open();
+    await page.fill();
+    const waiting = held();
+    await page.units("20");
+    const other = waiting.at(-1);
+    await page.units("10");
+    await noneSent(page);
+    other?.(priced("300.00"));
+    await page.settle();
+    await noneSent(page);
+    waiting.at(-1)?.(priced("150.00"));
+    await page.settle();
+    assert.equal(page.total(), "150.00 USD");
+    assert.equal(page.submit().disabled, false);
+  });
+
+  it("asks for one price each time the connection returns", async () => {
+    const page = await dropped();
+    const asked = previews;
+    await page.reconnect();
+    assert.equal(previews, asked + 1);
   });
 });
 
