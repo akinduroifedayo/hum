@@ -88,6 +88,7 @@ export function PartsRequired(
     reserve: access.reserve && !webOnly,
     move: access.move && !webOnly,
     fills: webOnly ? [] : access.fills,
+    fillsFailed: access.fillsFailed && !webOnly,
   };
   if (purchase && !host.may("preparePurchases")) setPurchase(null);
   const recovered = draft?.recover(live);
@@ -142,6 +143,18 @@ export function PartsRequired(
             onPurchase={host.renderPurchase ? openPurchase : undefined}
           />
         ))}
+      {offered.fillsFailed && !failure ? (
+        <View>
+          <StepNote icon="alert">
+            {t("session.shortage-fill.sourcesFailed")}
+          </StepNote>
+          <TextButton
+            align="start"
+            label={t("session.week-conflicts.tryAgain")}
+            onPress={() => void host.source.refreshFills?.()}
+          />
+        </View>
+      ) : null}
       {host.source.kit && <PartKit host={host} pickList={host.pickList} />}
       {offered.reserve && (
         <TextButton
@@ -369,6 +382,8 @@ export function useLiveReservations(
   orders: ReservationSource["accessibleOrders"],
   changed?: () => void,
   syncRevision?: number | null,
+  /** May fill a shortage, so the panel asks who can give the part. */
+  mayFill = false,
 ): ReservationSource | undefined {
   const [epoch, reload] = useReducer((n) => n + 1, 0);
 
@@ -390,6 +405,8 @@ export function useLiveReservations(
       previous.source.siteId === siteId &&
       previous.source.orderId === orderId;
     const refresh = () => reload();
+    const read = () =>
+      client(siteId, orderId, abort.signal, refresh, personId, mayFill);
     const put = (source: ReservationSource) => {
       if (abort.signal.aborted) return;
       // Refresh only the reservation data. A page reload would close the sheet.
@@ -399,14 +416,18 @@ export function useLiveReservations(
         source: {
           ...source,
           async refreshReview() {
-            const next = await client(
-              siteId,
-              orderId,
-              abort.signal,
-              refresh,
-              personId,
+            put(await read());
+          },
+          async refreshFills() {
+            const fills = await source.fills?.reread();
+            if (!fills || abort.signal.aborted) return;
+            setLoaded(
+              (previous) =>
+                previous && {
+                  ...previous,
+                  source: { ...previous.source, fills },
+                },
             );
-            put(next);
           },
         },
       });
@@ -416,28 +437,25 @@ export function useLiveReservations(
         ? { ...previous, source: { ...previous.source, refreshing: true } }
         : previous,
     );
-    void client(siteId, orderId, abort.signal, refresh, personId).then(
-      put,
-      () => {
-        if (abort.signal.aborted) return;
-        setLoaded((previous) => {
-          const priorKit = matches(previous) ? previous?.source.kit : undefined;
-          return {
-            client,
-            personId,
-            source: {
-              ...pendingReservations(siteId, orderId, refresh),
-              ...(priorKit && {
-                kit: { api: priorKit.api, result: { error: "failed" } },
-              }),
-              failed: true,
-            },
-          };
-        });
-      },
-    );
+    void read().then(put, () => {
+      if (abort.signal.aborted) return;
+      setLoaded((previous) => {
+        const priorKit = matches(previous) ? previous?.source.kit : undefined;
+        return {
+          client,
+          personId,
+          source: {
+            ...pendingReservations(siteId, orderId, refresh),
+            ...(priorKit && {
+              kit: { api: priorKit.api, result: { error: "failed" } },
+            }),
+            failed: true,
+          },
+        };
+      });
+    });
     return () => abort.abort();
-  }, [client, orderId, siteId, personId, online, epoch, syncRevision]);
+  }, [client, orderId, siteId, personId, online, mayFill, epoch, syncRevision]);
   if (!client || !orderId) return undefined;
   const active =
     loaded?.client === client &&

@@ -797,6 +797,7 @@ export function WorkOrdersPage({
       record?.retry();
       if (order) loadDetail(order.id);
     },
+    !!order && !isLocked(order.status) && may("movePartReservations"),
   );
 
   const [partsRefresh, setPartsRefresh] = useState(0);

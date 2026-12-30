@@ -1,0 +1,229 @@
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import type { ReservationEditor, ReservationSource } from "@hum/session";
+import { id } from "../../../packages/session/test/reservation-fixture.ts";
+import {
+  HELD,
+  shortageHum,
+} from "../../../packages/session/test/shortage-hum.ts";
+import { observeWrites } from "../src/api-call.ts";
+import { createPartsApi } from "../src/parts-api.ts";
+import {
+  type Drawn,
+  elements,
+  mount,
+  nameOf,
+  type Props,
+  unmountAll,
+} from "./drive-component.ts";
+
+const { PartsRequired, useLiveReservations } = await import(
+  "../src/work-orders/PartsRequired.tsx"
+);
+// Focus moves to the heading on the next frame, which no test draws.
+globalThis.requestAnimationFrame ??= () => 0;
+afterEach(unmountAll);
+
+/** The parts panel over the real client and hook, as the page wires them. */
+function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
+  const client = createPartsApi(observeWrites(hum.fetch)).reservations;
+  assert.ok(client);
+  const now = { online: true, person: "priya", site: id(2), order: id(1) };
+  const orders = hum.host.source.accessibleOrders;
+  const may = (action: string) => mayMove || action === "readSiteRecords";
+  const live = mount(
+    () =>
+      useLiveReservations(
+        client,
+        now.order,
+        now.site,
+        now.person,
+        now.online,
+        orders,
+        undefined,
+        mayMove,
+      ),
+    {},
+  );
+  const props = (): Props => {
+    const source = live.tree() as ReservationSource;
+    const order = { ...hum.host.order, id: now.order, site_id: now.site };
+    return { ...hum.host, order, may, online: now.online, source };
+  };
+  const drawnPanel = mount(PartsRequired as Drawn["type"], props());
+  const draw = () => {
+    drawnPanel.update(props());
+    return elements(drawnPanel.tree());
+  };
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) {
+      live.update({});
+      draw();
+      await new Promise((done) => setImmediate(done));
+    }
+  };
+  const sheet = () =>
+    draw().find((e) => nameOf(e) === "ReservationDialog")?.props;
+  return {
+    now,
+    draw,
+    settle,
+    sheet,
+    editor: () => sheet()?.editor as ReservationEditor | undefined,
+    open: () => {
+      const table = draw().find((e) => nameOf(e) === "PartsTable");
+      assert.ok(table, "the parts are listed");
+      return table.props;
+    },
+    /** What the sheet's own submit button does. */
+    press: async () => {
+      const props = sheet();
+      assert.ok(props, "the review sheet is open");
+      const dialog = mount(sheetType(draw()), props);
+      const form = elements(dialog.tree()).find((e) => e.type === "form");
+      form?.props.onSubmit({ preventDefault() {} });
+      await settle();
+    },
+    words: () => {
+      const props = sheet();
+      if (!props) return "";
+      return elements(mount(sheetType(draw()), props).tree())
+        .flatMap((e) => [e.props.children].flat(4))
+        .filter((c) => typeof c === "string")
+        .join(" | ");
+    },
+  };
+}
+const sheetType = (drawn: Drawn[]) => {
+  const found = drawn.find((e) => nameOf(e) === "ReservationDialog");
+  assert.ok(found);
+  return found.type;
+};
+
+async function sent(
+  need: number,
+  answer: "lost" | "hangs" | "never sent",
+  drop = true,
+) {
+  const hum = shortageHum(need);
+  const page = panel(hum);
+  await page.settle();
+  page.open().onFill(id(6));
+  page.editor()?.select(HELD);
+  await page.press();
+  hum.at.answer = answer;
+  await page.press();
+  if (drop) {
+    page.now.online = false;
+    await page.settle();
+    page.now.online = true;
+    await page.settle();
+  }
+  return { hum, page };
+}
+
+describe("a fill whose answer was lost, after a reconnect (#1704)", () => {
+  for (const [need, left] of [
+    [1, "none"],
+    [2, "part"],
+  ] as const)
+    for (const answer of ["lost", "hangs"] as const)
+      it(`keeps the same fill to check, with ${left} of the shortage left (answer ${answer})`, async () => {
+        const { hum, page } = await sent(need, answer);
+        assert.deepEqual([hum.at.pump, hum.at.vent], [1, 0]);
+        const editor = page.editor();
+        assert.equal(editor?.uncertain, true);
+        assert.equal(editor?.id, hum.fills()[0]?.body?.fill_id);
+        assert.match(page.words(), /WO-2 · Repair vent/);
+        assert.match(page.words(), /Check outcome/);
+        await page.press();
+        assert.equal(page.sheet(), undefined, "a saved fill closes the sheet");
+        assert.ok(
+          page.draw().some((e) => e.props.role === "status"),
+          "and says so",
+        );
+        assert.equal(hum.fills().length, 1, "the fill was sent once");
+        assert.equal(
+          hum.previews().at(-1)?.body?.fill_id,
+          hum.fills()[0]?.body?.fill_id,
+        );
+      });
+
+  it("keeps it when the check itself is cut off, or pressed before the reload", async () => {
+    const { hum, page } = await sent(1, "lost");
+    const fill = page.editor()?.id;
+    hum.at.checkHangs = true;
+    await page.press();
+    assert.equal(page.editor()?.busy, true);
+    page.now.online = false;
+    await page.settle();
+    hum.at.checkHangs = false;
+    page.now.online = true;
+    // Still the old load, whose requests all end unanswered.
+    assert.equal(page.editor()?.host.source.current(), false);
+    await page.press();
+    assert.equal(page.editor()?.id, fill);
+    assert.equal(page.editor()?.uncertain, true);
+    await page.press();
+    assert.equal(page.sheet(), undefined);
+    assert.equal(hum.fills().length, 1);
+  });
+
+  it("asks for a new review when the fill never arrived", async () => {
+    const { hum, page } = await sent(1, "never sent");
+    assert.equal(page.editor()?.uncertain, true);
+    await page.press();
+    assert.deepEqual([hum.at.pump, hum.at.vent], [0, 1]);
+    assert.equal(page.editor()?.uncertain, false);
+    assert.equal(page.editor()?.review, null);
+    assert.equal(page.editor()?.choice, HELD);
+    assert.notEqual(page.editor()?.id, hum.fills()[0]?.body?.fill_id);
+  });
+
+  for (const change of ["person", "site", "order"] as const)
+    it(`shows nothing of it to another ${change}`, async () => {
+      const { hum, page } = await sent(1, "lost");
+      assert.ok(page.sheet());
+      page.now[change] = change === "person" ? "omar" : id(9);
+      await page.settle();
+      assert.equal(page.sheet(), undefined);
+      assert.equal(hum.fills().length, 1);
+    });
+});
+
+describe("the look-up of who can give a part (#1704)", () => {
+  it("fails on its own: the parts stay, and trying again asks only for it", async () => {
+    const hum = shortageHum();
+    hum.at.sourcesDown = true;
+    const page = panel(hum);
+    await page.settle();
+    assert.equal(page.open().rows[0].quantities.at(-1).value, 1);
+    assert.equal(page.open().rows[0].fill, null);
+    const note = () => page.draw().find((e) => e.props.role === "alert");
+    assert.match(JSON.stringify(note()?.props), /which work orders can give/);
+    const again = () => page.draw().find((e) => nameOf(e) === "TryAgain");
+    again()?.props.onClick();
+    await page.settle();
+    assert.ok(note(), "a second failure still says so");
+    hum.at.sourcesDown = false;
+    again()?.props.onClick();
+    await page.settle();
+    assert.equal(note(), undefined);
+    assert.equal(page.open().rows[0].fill, "Fill shortage of Filter");
+    page.open().onFill(id(6));
+    page.editor()?.select(HELD);
+    await page.press();
+    await page.press();
+    assert.deepEqual([hum.at.pump, hum.at.vent], [1, 0]);
+  });
+
+  it("is never made for someone who can't fill a shortage", async () => {
+    const hum = shortageHum();
+    hum.at.sourcesDown = true;
+    const page = panel(hum, false);
+    await page.settle();
+    assert.equal(page.open().rows.length, 1);
+    assert.equal(hum.lookups().length, 0);
+    assert.ok(!page.draw().some((e) => e.props.role === "alert"));
+  });
+});

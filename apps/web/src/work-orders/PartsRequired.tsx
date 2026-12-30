@@ -130,6 +130,12 @@ export function PartsRequired(
             }
           />
         ))}
+      {access.fillsFailed && !failure ? (
+        <div className="nq-panel-failed" role="alert">
+          <p>{t("session.shortage-fill.sourcesFailed")}</p>
+          <TryAgain onClick={() => void host.source.refreshFills?.()} />
+        </div>
+      ) : null}
       {host.source.kit && (
         <PartKit host={host} focusParts={() => heading.current?.focus()} />
       )}
@@ -480,6 +486,8 @@ export function useLiveReservations(
   online: boolean,
   orders: ReservationSource["accessibleOrders"],
   changed?: () => void,
+  /** May fill a shortage, so the panel asks who can give the part. */
+  mayFill = false,
 ): ReservationSource | undefined {
   const [epoch, reload] = useReducer((n) => n + 1, 0);
   const [signal] = useState(() => savingSignal(writeSignal));
@@ -502,14 +510,30 @@ export function useLiveReservations(
       previous.source.siteId === siteId &&
       previous.source.orderId === orderId;
     const refresh = () => reload();
-    const read = () => client(siteId, orderId, abort.signal, refresh, personId);
+    const read = () =>
+      client(siteId, orderId, abort.signal, refresh, personId, mayFill);
     const put = (source: ReservationSource) => {
       if (abort.signal.aborted) return;
       // Refresh only the reservation data. A page reload would close the sheet.
+      const screen = { signal, read, put, reload };
       setLoaded({
         client,
         personId,
-        source: liveSource(source, { signal, read, put, reload }),
+        source: {
+          ...liveSource(source, screen),
+          async refreshFills() {
+            const fills = await source.fills?.reread();
+            if (!fills || abort.signal.aborted) return;
+            const live = liveSource({ ...source, fills }, screen).fills;
+            setLoaded(
+              (previous) =>
+                previous && {
+                  ...previous,
+                  source: { ...previous.source, ...(live && { fills: live }) },
+                },
+            );
+          },
+        },
       });
     };
     setLoaded((previous) =>
@@ -535,7 +559,17 @@ export function useLiveReservations(
       });
     });
     return () => abort.abort();
-  }, [client, orderId, siteId, personId, online, epoch, syncRevision, signal]);
+  }, [
+    client,
+    orderId,
+    siteId,
+    personId,
+    online,
+    mayFill,
+    epoch,
+    syncRevision,
+    signal,
+  ]);
   if (!client || !orderId) return undefined;
   const active =
     loaded?.client === client &&

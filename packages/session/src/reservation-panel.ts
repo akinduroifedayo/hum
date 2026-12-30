@@ -36,6 +36,10 @@ type Move = Extract<PartReservationCommand, { kind: "move_part_reservation" }>;
 /** Where this job's shortages can be filled from, and how (#1704). */
 export interface ShortageFills {
   sources: readonly PartShortageSource[];
+  /** The sources couldn't be read, so none are known. */
+  failed: boolean;
+  /** Reads the sources alone again. A failure is in the answer, never thrown. */
+  reread: () => Promise<ShortageFills>;
   preview: (command: ReviewedShortageFill) => Promise<Preview | null>;
   commit: (
     command: ReviewedShortageFill,
@@ -47,8 +51,10 @@ export interface ShortageFills {
 }
 export type ReservationChange = PartReservationCommand | ReviewedShortageFill;
 export interface ReservationSource {
-  /** Absent with no shortage to fill, or from a server that can't fill one. */
+  /** Absent for a reader who can't fill a shortage. */
   fills?: ShortageFills;
+  /** Reads who can give a part again, and nothing else. */
+  refreshFills?: () => Promise<void>;
   siteId: string;
   orderId: string;
   revision: string;
@@ -124,6 +130,7 @@ export function reservationAccess({
     fills: move
       ? (source.fills?.sources ?? []).filter((f) => !blocked(f.work_order.id))
       : [],
+    fillsFailed: move && !!source.fills?.failed,
     destinations: destinations().filter(
       (j) =>
         j.site_id === order.site_id && j.id !== order.id && !isLocked(j.status),
@@ -179,10 +186,12 @@ export class ReservationEditor {
   stale = false;
   refreshed = false;
   // Carry only the valid choice across a stock refresh. Never reuse the approval.
+  // A fill whose answer isn't known moves over whole, to be checked by its own
+  // id: the shortage it filled, and the button that opened it, may be gone.
   recover(host: ReservationHost) {
     const access = reservationAccess(host);
     if (
-      !this.stale ||
+      !(this.stale || this.sentFill) ||
       this.kind === "reserve" ||
       !access?.move ||
       !host.source.current() ||
@@ -192,6 +201,14 @@ export class ReservationEditor {
       host.order.id !== this.host.order.id
     )
       return null;
+    if (this.sentFill) {
+      const sent = new ReservationEditor(host, null, this.fillPart, this.id);
+      sent.choice = this.choice;
+      sent.review = this.review;
+      sent.sentFill = this.sentFill;
+      sent.uncertain = true;
+      return sent;
+    }
     const next = new ReservationEditor(host, this.sourceId, this.fillPart);
     if (next.view?.options.some(({ value }) => value === this.choice))
       next.select(this.choice);
@@ -216,24 +233,30 @@ export class ReservationEditor {
   private reviewedToken?: string;
   /** The jobs offered when a write left, until its answer is known. */
   private sentAmong: readonly Job[] | null = null;
+  /** The fill that left, until its answer is known. */
+  private sentFill: {
+    from: PartShortageSource;
+    part: ReservationSource["catalog"][number];
+  } | null = null;
   constructor(
     host: ReservationHost,
     sourceId: string | null,
     fillPart: string | null = null,
+    id = host.source.newId(),
   ) {
     this.host = host;
     this.sourceId = sourceId;
     this.fillPart = fillPart;
-    this.id = host.source.newId();
+    this.id = id;
   }
   /** The other job picked, reviewed or not. "" for new demand or no pick. */
   get otherJob(): string {
     if (this.kind === "reserve") return "";
     if (this.kind === "move") return this.choice;
-    return (
-      this.host.source.fills?.sources.find((f) => f.source_id === this.choice)
-        ?.work_order.id ?? ""
-    );
+    const from =
+      this.sentFill?.from ??
+      this.host.source.fills?.sources.find((f) => f.source_id === this.choice);
+    return from?.work_order.id ?? "";
   }
   get kind() {
     return this.fillPart ? "fill" : this.sourceId ? "move" : "reserve";
@@ -243,15 +266,17 @@ export class ReservationEditor {
   }
   /** Filling a shortage: both jobs, what each holds before and after. */
   private fillView(access: NonNullable<ReturnType<typeof reservationAccess>>) {
-    const { order, source } = this.host;
-    const part = access.catalog.find((p) => p.id === this.fillPart);
+    const { order } = this.host;
+    const part =
+      this.sentFill?.part ?? access.catalog.find((p) => p.id === this.fillPart);
     if (!access.move || !part) return null;
     const bins = new Set(
       part.storerooms.flatMap((r) => r.bins.map((b) => b.id)),
     );
     // A change already sent is still about the job it was sent for.
-    const among = this.uncertain ? (source.fills?.sources ?? []) : access.fills;
-    const sources = among.filter((f) => bins.has(f.part_bin_id));
+    const sources = this.sentFill
+      ? [this.sentFill.from]
+      : access.fills.filter((f) => bins.has(f.part_bin_id));
     const from = sources.find((f) => f.source_id === this.choice);
     const review = from && this.review;
     const credited = (job: PartShortageSource["work_order"]) =>
@@ -462,7 +487,8 @@ export class ReservationEditor {
     let writing = false;
     try {
       if (!source.current()) {
-        this.stale = true;
+        // A newer load is coming: a sent fill waits for it, still unchecked.
+        if (!this.sentFill) this.stale = true;
         return;
       }
       if (!this.uncertain && !allowed(command)) return;
@@ -506,7 +532,11 @@ export class ReservationEditor {
       }
       if (!this.uncertain) {
         if (!this.view?.command || !allowed(command)) return;
-        this.sentAmong = reservationAccess(this.host)?.destinations ?? null;
+        const now = reservationAccess(this.host);
+        this.sentAmong = now?.destinations ?? null;
+        const from = now?.fills.find((f) => f.source_id === this.choice);
+        if (command.kind === "fill_part_shortage" && from && view.part)
+          this.sentFill = { from, part: view.part };
       }
       writing = true;
       const result = await (command.kind === "fill_part_shortage"
@@ -516,15 +546,20 @@ export class ReservationEditor {
         : this.uncertain
           ? source.outcome(command)
           : source.commit(command, this.reviewedToken));
-      this.uncertain = result === "unknown";
-      this.stale = result === "stale";
+      // A source that was replaced can't say whether the fill was saved.
+      const cutOff = !!this.sentFill && result === "stale" && !source.current();
+      this.uncertain = result === "unknown" || cutOff;
+      this.stale = result === "stale" && !cutOff;
       if (result === "saved") return command;
     } catch {
       if (writing) this.uncertain = true;
       else this.stale = true;
     } finally {
       this.busy = false;
-      if (!this.uncertain) this.sentAmong = null;
+      if (!this.uncertain) {
+        this.sentAmong = null;
+        this.sentFill = null;
+      }
       if (this.stale && command.kind !== "reserve_part") {
         this.review = null;
         this.reviewedToken = undefined;

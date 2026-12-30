@@ -3186,6 +3186,8 @@ Rules: [#159 comment](https://github.com/akinduroifedayo/hum/issues/159#issuecom
 - Show both jobs with a link to each, and Before and After for each: reserved versus required, shortage and readiness. Warn when the other job loses readiness.
 - It fills the need that is already there and never adds a second one. The other job keeps its own need and shows the shortage.
 - If anything changed since the review, refuse, refresh and require a new review.
+- A lost answer keeps the sheet, with `Check outcome`, through a reconnect or reload, even when no shortage is left. It checks the fill already sent and never sends another. Nothing of it shows after a change of person, site or work order.
+- When Hum can’t check who can give a part, the parts, stock and kit still show. `Couldn’t check which work orders can give these parts.` sits under them, with a `Try again` that repeats only that check. Someone who can’t fill a shortage never sees it.
 
 **Readiness and refill.** Fill shortages oldest first as stock returns. On loss withdraw newest unpicked cover first. Refresh all affected jobs and bins. For an applicable Parts kitted check a shortage immediately restores Not met with the reason and makes the job Not ready. This holds on replay too. Full stock cover meets the check automatically only under the site’s no-storekeeper setting and when all other kit requirements are satisfied. Otherwise follow kit verification. Ready still requires every applicable check. Preserve lifecycle, start warning and permit rules.
 

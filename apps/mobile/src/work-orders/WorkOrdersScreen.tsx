@@ -969,6 +969,7 @@ function WorkOrderPage({
     data.orders,
     data.refreshReservations,
     data.kitSyncRevision,
+    !isLocked(order.status) && data.may("movePartReservations"),
   );
   const reservations = data.reservations ?? liveReservations;
   const webOnlyOrders = useMemo(

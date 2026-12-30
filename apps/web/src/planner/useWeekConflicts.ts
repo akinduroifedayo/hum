@@ -1,5 +1,6 @@
 import {
   weekConflictsAnswered,
+  weekConflictsCutOff,
   weekConflictsShown,
   weekConflictsStart,
 } from "@hum/session";
@@ -33,8 +34,10 @@ export function useWeekConflicts({
   useEffect(() => {
     if (!online) return;
     let live = true;
+    let answered = false;
     void api.conflicts(siteId, weekStart).then((res) => {
       if (!live) return;
+      answered = true;
       setHeld((prev) =>
         weekConflictsAnswered(
           prev,
@@ -46,6 +49,7 @@ export function useWeekConflicts({
     });
     return () => {
       live = false;
+      if (!answered) setHeld((prev) => weekConflictsCutOff(prev, key));
     };
   }, [api, siteId, weekStart, key, online, refresh, attempt]);
 

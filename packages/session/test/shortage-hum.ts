@@ -1,0 +1,123 @@
+import type { ReservationHost } from "../src/reservation-panel.ts";
+import { readinessOf } from "../src/work-order-readiness.ts";
+import { id, reservationFixture } from "./reservation-fixture.ts";
+import { partsBody } from "./reservation-http.ts";
+
+const SHORT = id(4);
+export const HELD = "00000000-0000-4000-8000-0000000000a1";
+const FILLS = `/api/work-orders/${id(1)}/part-shortage-fills`;
+
+/**
+ * A Hum over fetch that keeps a receipt for each fill (#1704). The pump repair
+ * (1) needs `need` filters and holds none; the vent repair (3) holds one.
+ */
+export function shortageHum(need = 1) {
+  const base = reservationFixture();
+  const at = {
+    pump: 0,
+    vent: 1,
+    receipts: new Set<unknown>(),
+    /** What happens to the next fill's answer. */
+    answer: "arrives" as "arrives" | "lost" | "hangs" | "never sent",
+    sourcesDown: false,
+    /** A check of a saved fill waits until its connection goes. */
+    checkHangs: false,
+  };
+  const calls: { method: string; path: string; body?: { fill_id: string } }[] =
+    [];
+  const line = (of: string, job: string, requested: number, held: number) => ({
+    id: of,
+    work_order_id: job,
+    part_bin_id: id(5),
+    requested,
+    picked: 0,
+    reserved: held,
+    shortage: requested - held,
+  });
+  const jobs = (pump: number, vent: number) => ({
+    work_orders: [
+      {
+        id: id(3),
+        readiness: readinessOf({ parts_kitted: { met: vent > 0 } }),
+        reservations: [line(HELD, id(3), 1, vent)],
+      },
+      {
+        id: id(1),
+        readiness: readinessOf({ parts_kitted: { met: pump === need } }),
+        reservations: [line(SHORT, id(1), need, pump)],
+      },
+    ],
+  });
+  const refused = () =>
+    Response.json(
+      { error: "part_reservation_review_required" },
+      { status: 409 },
+    );
+  const untilAborted = (signal: AbortSignal | null | undefined) =>
+    new Promise<Response>((_, reject) =>
+      signal?.addEventListener("abort", () => reject(signal.reason)),
+    );
+  const answer: typeof fetch = async (url, init) => {
+    const path = new URL(String(url), "https://hum.invalid").pathname;
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ method: init?.method ?? "GET", path, ...(body && { body }) });
+    if (init?.signal?.aborted) throw init.signal.reason;
+    if (path.endsWith("/parts")) return Response.json(partsBody(base));
+    if (path.endsWith("/part-reservations"))
+      return Response.json({
+        reservations: [line(SHORT, id(1), need, at.pump)],
+      });
+    if (!path.startsWith(FILLS))
+      return Response.json({ error: "not_found" }, { status: 404 });
+    if (!body) {
+      if (at.sourcesDown)
+        return Response.json({ error: "internal" }, { status: 500 });
+      return Response.json({
+        sources:
+          at.vent > 0 && at.pump < need
+            ? [
+                {
+                  demand_id: SHORT,
+                  source_id: HELD,
+                  part_bin_id: id(5),
+                  reserved: 1,
+                  quantity: 1,
+                  work_order: { id: id(3), code: "WO-2", title: "Repair vent" },
+                },
+              ]
+            : [],
+      });
+    }
+    const now = jobs(at.pump, at.vent);
+    if (at.receipts.has(body.fill_id) && at.checkHangs)
+      return untilAborted(init?.signal);
+    if (at.receipts.has(body.fill_id))
+      return Response.json(
+        path.endsWith("/preview") ? { ...now, before: now } : now,
+      );
+    if (at.vent < 1) return refused();
+    if (path.endsWith("/preview"))
+      return Response.json({
+        ...jobs(at.pump + 1, 0),
+        before: now,
+        review_token: "a".repeat(64),
+      });
+    if (at.answer === "never sent") throw TypeError("no connection");
+    at.receipts.add(body.fill_id);
+    at.pump += 1;
+    at.vent = 0;
+    if (at.answer === "lost") throw TypeError("the connection dropped");
+    if (at.answer === "hangs") return untilAborted(init?.signal);
+    return Response.json(jobs(at.pump, at.vent));
+  };
+  const host: ReservationHost = base;
+  return {
+    at,
+    host,
+    fetch: answer,
+    /** The fills sent, and the reads that checked or reviewed one. */
+    fills: () => calls.filter((c) => c.path === FILLS && c.body),
+    previews: () => calls.filter((c) => c.path === `${FILLS}/preview`),
+    lookups: () => calls.filter((c) => c.path === FILLS && !c.body),
+  };
+}

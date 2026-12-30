@@ -197,5 +197,20 @@ describe("a job's conflicts in the week (#1704)", () => {
     );
     assert.equal(weekConflictsShown(start, "a", false).note, "offline");
     assert.equal(weekConflictsShown(good, "a", false).note, null);
+
+    // A failed check stays said offline, above all over an empty answer.
+    const clear = { ...answer, time: [], parts: [] };
+    for (const last of [answer, clear]) {
+      const held = weekConflictsAnswered(start, "a", "a", last);
+      const failed = weekConflictsAnswered(held, "a", "a", null);
+      assert.deepEqual(weekConflictsShown(failed, "a", false), {
+        answer: last,
+        note: "offline",
+      });
+      assert.equal(weekConflictsShown(failed, "a", true).note, "failed");
+      const back = weekConflictsAnswered(failed, "a", "a", clear);
+      assert.equal(weekConflictsShown(back, "a", true).note, null);
+      assert.equal(weekConflictsShown(back, "a", false).note, null);
+    }
   });
 });

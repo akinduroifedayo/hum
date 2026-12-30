@@ -252,6 +252,8 @@ export interface WeekConflictsHeld {
   key: string;
   answer: WeekConflicts | null;
   failed: boolean;
+  /** A later check was cut off before it answered. */
+  cutOff?: boolean;
 }
 
 export const weekConflictsStart = (key: string): WeekConflictsHeld => ({
@@ -277,6 +279,16 @@ export function weekConflictsAnswered(
       };
 }
 
+/** The check for `askedKey` stopped before it answered, by going offline say. */
+export function weekConflictsCutOff(
+  held: WeekConflictsHeld,
+  askedKey: string,
+): WeekConflictsHeld {
+  return held.key === askedKey && !held.cutOff
+    ? { ...held, cutOff: true }
+    : held;
+}
+
 /** What the shown week can say: its conflicts, and why they may be missing. */
 export function weekConflictsShown(
   held: WeekConflictsHeld,
@@ -287,7 +299,7 @@ export function weekConflictsShown(
   return {
     answer: mine.answer,
     note: !online
-      ? mine.answer
+      ? mine.answer && !mine.failed && !mine.cutOff
         ? null
         : "offline"
       : mine.failed

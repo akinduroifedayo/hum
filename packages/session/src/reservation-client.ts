@@ -124,9 +124,10 @@ function shortageSources(body: unknown): PartShortageSource[] {
  */
 function shortageFills(
   orderId: string,
-  sources: readonly PartShortageSource[],
+  read: { sources: readonly PartShortageSource[]; failed: boolean },
   send: (path: string, body: PartShortageFill) => Promise<unknown>,
   current: () => boolean,
+  reread: () => Promise<ShortageFills>,
 ): ShortageFills {
   const path = `/api/work-orders/${encodeURIComponent(orderId)}/part-shortage-fills`;
   const wire = (c: ReviewedShortageFill): PartShortageFill => ({
@@ -138,7 +139,8 @@ function shortageFills(
   const both = (c: ReviewedShortageFill) => [c.source_work_order_id, orderId];
   let reviewed: { token: string; command: string } | undefined;
   return {
-    sources,
+    ...read,
+    reread,
     async preview(command) {
       reviewed = undefined;
       if (!current()) return null;
@@ -201,6 +203,8 @@ export type ReservationClient = ((
   signal: AbortSignal,
   refresh: () => void,
   viewerId?: string,
+  /** The reader may fill a shortage, so ask who can give the part. */
+  mayFill?: boolean,
 ) => Promise<ReservationSource>) & {
   cached?: (
     siteId: string,
@@ -222,6 +226,7 @@ export function reservationClient(
     signal: AbortSignal,
     refresh: () => void,
     viewerId?: string,
+    mayFill = false,
   ): Promise<ReservationSource> => {
     const path = `/api/work-orders/${encodeURIComponent(orderId)}/part-reservations`;
     const key = cacheKey(siteId, orderId, viewerId);
@@ -243,14 +248,6 @@ export function reservationClient(
     const reserved = reservationLines(raw, orderId);
     const rows = kit && "kit" in kit ? kit.kit.reservations : reserved;
     if (!partsRequired(rows, catalog)) throw Error("missing_placement");
-    // Null from a server that can't fill a shortage: nothing is offered.
-    const held = rows.some((r) => r.shortage > 0)
-      ? await request(
-          `/api/work-orders/${encodeURIComponent(orderId)}/part-shortage-fills`,
-          signal,
-        )
-      : null;
-    const sources = held === null ? [] : shortageSources(held);
     const current = () => !signal.aborted;
     const send = async (endpoint: string, body?: WireCommand) => {
       const response = await request(endpoint, signal, body);
@@ -262,6 +259,29 @@ export function reservationClient(
       )
         refresh();
       return response;
+    };
+    // The parts, stock and kit stand on their own: this look-up fails alone.
+    const readFills = async (): Promise<ShortageFills> => {
+      let sources: PartShortageSource[] = [];
+      let failed = false;
+      if (rows.some((r) => r.shortage > 0))
+        try {
+          // Null from a server that can't fill a shortage: nothing is offered.
+          const held = await request(
+            `/api/work-orders/${encodeURIComponent(orderId)}/part-shortage-fills`,
+            signal,
+          );
+          if (held !== null) sources = shortageSources(held);
+        } catch {
+          failed = true;
+        }
+      return shortageFills(
+        orderId,
+        { sources, failed },
+        send,
+        current,
+        readFills,
+      );
     };
     const confirmed = (command: PartReservationCommand, body: unknown) =>
       reservationLines(body, orderId).some(
@@ -296,9 +316,7 @@ export function reservationClient(
       lines: rows,
       catalog,
       accessibleOrders: [],
-      ...(sources.length > 0 && {
-        fills: shortageFills(orderId, sources, send, current),
-      }),
+      ...(mayFill && { fills: await readFills() }),
       current,
       newId,
       refresh,

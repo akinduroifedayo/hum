@@ -101,7 +101,14 @@ function server() {
   const open = async (): Promise<ReservationHost> => ({
     ...base,
     source: {
-      ...(await load(id(2), id(1), new AbortController().signal, () => {})),
+      ...(await load(
+        id(2),
+        id(1),
+        new AbortController().signal,
+        () => {},
+        undefined,
+        true,
+      )),
       accessibleOrders: base.source.accessibleOrders,
     },
   });

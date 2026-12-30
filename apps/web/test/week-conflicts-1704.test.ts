@@ -225,6 +225,8 @@ describe("Fill shortage on the parts table (#1704)", () => {
     host.source.lines = [{ ...line, reserved: 0, picked: 0, shortage: 2 }];
     if (fills)
       host.source.fills = {
+        failed: false,
+        reread: () => Promise.reject(Error("not asked")),
         sources: [
           {
             demand_id: line.id,
