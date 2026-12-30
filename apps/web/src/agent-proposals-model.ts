@@ -759,6 +759,26 @@ export function proposedReading(view: Pick<AgentProposalView, "rows">): {
 const recordName = (view: AgentProposalView) =>
   view.record?.code ?? newRecordWord(view.kind);
 
+/** An Undo advances the decision even when the waiting comment looks identical.
+ * Reject can come from a dialog opened before the card itself refreshed. */
+export function staleCommentDecision(
+  shown: AgentProposalView,
+  failure: ProposalFailure,
+  act: ProposalAct = "confirm",
+): AgentProposalView | null {
+  if (failure.error !== "proposal_changed" || !isCommentProposal(shown.kind))
+    return null;
+  const next = failure.proposal;
+  return next.id === shown.id &&
+    next.site_id === shown.site_id &&
+    next.kind === shown.kind &&
+    next.state === "waiting" &&
+    !next.decided &&
+    (act === "reject" || (next.seen.decision ?? 0) > (shown.seen.decision ?? 0))
+    ? next
+    : null;
+}
+
 export function refusalOf(
   failure: ProposalFailure,
   act: ProposalAct = "confirm",
@@ -774,6 +794,18 @@ export function refusalOf(
         toast: t("web.workOrderApproval.refusedRejected"),
       };
     case "proposal_changed":
+      return {
+        kind: "replace",
+        view: failure.proposal,
+        // The card that comes back can look the same as the one rejected (#1525).
+        toast:
+          act === "reject"
+            ? copy.lateNotSaved(
+                recordName(failure.proposal),
+                failure.proposal.agent.name,
+              )
+            : null,
+      };
     case "priority_changed":
       return { kind: "replace", view: failure.proposal, toast: null };
     case "work_order_locked":
