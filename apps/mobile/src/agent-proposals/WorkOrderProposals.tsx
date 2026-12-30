@@ -314,6 +314,11 @@ export function RecordProposals({
     text: string;
   } | null>(null);
   const matches = (v: AgentProposalView, decision: AgentProposalView) =>
+    v.id === decision.id &&
+    v.kind === decision.kind &&
+    v.record?.id === decision.record?.id &&
+    v.comment?.decision_version === decision.comment?.decision_version &&
+    v.undo_remaining_ms !== 0 &&
     !v.final &&
     v.state === decision.state &&
     v.decided?.at === decision.decided?.at &&
@@ -534,8 +539,8 @@ export function RecordProposals({
       case "done": {
         replace(outcome.view);
         const until = outcome.view.undo_until;
-        // Server timestamps share a clock. Charge the whole round trip to
-        // the grant so even a delayed answer cannot restart its window.
+        // Charge transit against the sample that supplied the remaining time.
+        // Older servers provide only the original pair of timestamps.
         const now = performance.now();
         const decidedAt =
           !toast && outcome.view.decided
@@ -545,7 +550,8 @@ export function RecordProposals({
           proposals.decided(view.id, Date.now());
           showMade(text, outcome.created);
         } else if (until) {
-          const duration = Date.parse(until) - decidedAt;
+          const duration =
+            outcome.view.undo_remaining_ms ?? Date.parse(until) - decidedAt;
           const remaining = outcome.view.decided
             ? duration - (now - sent)
             : duration;
@@ -567,6 +573,7 @@ export function RecordProposals({
             });
           else if (!here.current) onMessage?.(text);
           else if (
+            !outcome.view.final &&
             page.current.stay === from &&
             shown.current.some(
               (v) =>
@@ -687,13 +694,64 @@ export function RecordProposals({
     const unsettled = lostHere.some((l) => l.view.id === view.id);
     mark(view.id, "waiting");
     reopen(view.id);
-    start(view.id);
+    const currentTurn = start(view.id);
     const revealUndo = prepareUndo?.();
-    const sent = performance.now();
-    const answer = await stay.api.confirm(view.id, confirmBody(view, pick));
+    let sent = performance.now();
+    let answer = await stay.api.confirm(view.id, confirmBody(view, pick));
+    const result = answer.kind === "ok" ? answer.value.proposal : null;
+    const left = result?.undo_remaining_ms;
+    const checkedAt = performance.now();
+    // A slow outbound request can consume the whole estimate before Hum
+    // even decides. Ask once, never holding the buttons past the grant.
+    if (
+      !toast &&
+      answer.kind === "ok" &&
+      result?.undo_until &&
+      !result.final &&
+      result.id === view.id &&
+      result.kind === view.kind &&
+      result.record?.id === view.record?.id &&
+      left !== undefined &&
+      left > 0 &&
+      left - (checkedAt - sent) < UNDO_MS &&
+      here.current &&
+      page.current.line === line &&
+      currentTurn()
+    ) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const detail = await Promise.race([
+        stay.api.detail(view.id),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), left);
+        }),
+      ]);
+      clearTimeout(timer);
+      const fresh = detail?.kind === "ok" ? detail.value.proposal : null;
+      if (
+        !fresh ||
+        !matches(fresh, result) ||
+        fresh.undo_remaining_ms === undefined ||
+        !here.current ||
+        page.current.line !== line ||
+        !currentTurn()
+      ) {
+        deciding.current.delete(view.id);
+        setBusy((was) => (was === view.id ? null : was));
+        if (here.current && page.current.stay === stay && currentTurn()) {
+          sure(view.id);
+          reload();
+          proposals.sync();
+        }
+        return;
+      }
+      sent = checkedAt;
+      answer = { ...answer, value: { ...answer.value, proposal: fresh } };
+    }
     deciding.current.delete(view.id);
     setBusy((was) => (was === view.id ? null : was));
     if (!toast && answer.kind === "ok") {
+      if (!currentTurn() || (here.current && page.current.line !== line))
+        return;
       const result = answer.value.proposal;
       // A sync can already have brought back a newer card after Undo.
       const current = shown.current.find((v) => v.id === view.id);

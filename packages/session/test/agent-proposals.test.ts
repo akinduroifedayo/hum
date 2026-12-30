@@ -378,6 +378,15 @@ describe("a program's comment on a work order (#1473)", () => {
     const read = parseAgentProposalView(sent);
     assert.deepEqual([read.kind, read.rows], [comment.kind, comment.rows]);
     assert.deepEqual(read.comment, comment.comment);
+    assert.ok(!("undo_remaining_ms" in read));
+    for (const ms of [0, 11000]) {
+      const parsed = parseAgentProposalView({ ...sent, undo_remaining_ms: ms });
+      assert.equal(parsed.undo_remaining_ms, ms);
+    }
+    for (const invalid of [-1, 0.1, "500", null])
+      assert.throws(() =>
+        parseAgentProposalView({ ...sent, undo_remaining_ms: invalid }),
+      );
     // A server from before #1525 sends no decision_version.
     assert.ok(read.comment && !("decision_version" in read.comment));
     const versioned = (decision_version: unknown) =>

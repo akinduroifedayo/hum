@@ -1109,7 +1109,7 @@ async function mayReadRecord(
 }
 
 /** One proposal as the person reads it; they may read the record (or, for a create, decide it). */
-async function viewOf(
+async function proposalView(
   db: Db,
   personId: string,
   stored: ProposalRow,
@@ -1935,6 +1935,28 @@ export function createAgentProposalsService({
         return run();
       throw err;
     }
+  }
+
+  async function viewOf(
+    db: Db,
+    personId: string,
+    row: ProposalRow,
+    access: Access,
+  ): Promise<AgentProposalView> {
+    const view = await proposalView(db, personId, row, access);
+    if (view.undo_until && !view.final && row.pending) {
+      // Sample after rendering. Include transit, but never add the paused interval.
+      view.undo_remaining_ms = undoLeft(
+        undoWindow({
+          resolved_at: row.decided_at,
+          undo_until: row.undo_until,
+          undo_held_until: row.undo_held_until,
+        }),
+        now(),
+        0,
+      );
+    }
+    return view;
   }
 
   async function freshView(

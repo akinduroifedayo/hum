@@ -592,6 +592,8 @@ export interface AgentProposalView {
   decided: AgentProposalDecided | null;
   /** The Undo deadline, to the person who decided only. */
   undo_until: string | null;
+  /** Server time left including transit, only for the decider. Older servers omit it. */
+  undo_remaining_ms?: number;
   /** The reject reason, once rejected. */
   reject_reason: string | null;
   /** Set when closed: the record was Closed, Cancelled or Retired, or the request decided another way. */
@@ -1336,7 +1338,8 @@ export function withDecided(
   decided: AgentProposalDecided,
   closedAs: AgentProposalClosedAs | null = view.closed_as,
 ): AgentProposalView {
-  return { ...view, state, decided, closed_as: closedAs, undo_until: null };
+  const { undo_remaining_ms: _, ...rest } = view;
+  return { ...rest, state, decided, closed_as: closedAs, undo_until: null };
 }
 
 /** A confirm where any field ended other than as proposed reads Edited. */
@@ -1855,6 +1858,14 @@ export function parseAgentProposalView(
     final: bool(body.final, `${path}.final`),
     decided: nullable(body.decided, (v) => decided(v, `${path}.decided`)),
     undo_until: nullable(body.undo_until, (v) => str(v, `${path}.undo_until`)),
+    ...(body.undo_remaining_ms === undefined
+      ? {}
+      : {
+          undo_remaining_ms: count(
+            body.undo_remaining_ms,
+            `${path}.undo_remaining_ms`,
+          ),
+        }),
     reject_reason: nullable(body.reject_reason, (v) =>
       str(v, `${path}.reject_reason`),
     ),

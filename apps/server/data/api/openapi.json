@@ -18287,6 +18287,7 @@
      "An agent's own proposals"
     ],
     "summary": "One proposal in full, with what confirming it would change.",
+    "description": "Only the person who decided sees `undo_until` and the optional `undo_remaining_ms`. The latter counts milliseconds left on Hum’s clock including transit, excluding paused time. Zero means the deadline passed even if the decision is still being saved.",
     "parameters": [
      {
       "name": "id",
@@ -47449,6 +47450,10 @@
        "null",
        "string"
       ]
+     },
+     "undo_remaining_ms": {
+      "description": "Server time left including transit, only for the decider. Older servers omit it.",
+      "type": "number"
      },
      "reject_reason": {
       "description": "The reject reason, once rejected.",

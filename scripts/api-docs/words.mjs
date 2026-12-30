@@ -567,6 +567,7 @@ export const AREAS = {
     },
     "GET /api/agent-proposals/:id": {
       is: "One proposal in full, with what confirming it would change.",
+      more: "Only the person who decided sees `undo_until` and the optional `undo_remaining_ms`. The latter counts milliseconds left on Hum’s clock including transit, excluding paused time. Zero means the deadline passed even if the decision is still being saved.",
     },
   },
   Comments: {

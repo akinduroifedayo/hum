@@ -144,6 +144,12 @@ const undoing = (view: AgentProposalView) =>
     undo_until: new Date(Date.now() + UNDO_MS).toISOString(),
   });
 
+const granted = (view: AgentProposalView) => ({
+  ...undoing(view),
+  undo_until: at(11_000),
+  undo_remaining_ms: 11_000,
+});
+
 type Answer = { kind: string; value?: unknown; error?: unknown };
 const lost: Answer = { kind: "unreachable" };
 const ok = (proposal: AgentProposalView): Answer => ({
@@ -358,7 +364,7 @@ describe("a choice whose answer was lost", () => {
           "comment",
           platform,
         );
-        const grant = { ...undoing(view), undo_until: at(UNDO_MS) };
+        const grant = granted(view);
         if (when === "sync") {
           hum.lists[HERE] = [grant];
           page.synced();
@@ -381,7 +387,7 @@ describe("a choice whose answer was lost", () => {
           "comment",
           platform,
         );
-        hum.answer("confirm", ok(undoing(view)));
+        hum.answer("confirm", ok(granted(view)));
         has(await page.show(), "[Undo]");
         layout();
         page.press("Undo");
@@ -394,7 +400,7 @@ describe("a choice whose answer was lost", () => {
         assert.ok(confirm);
         viewport.offset = frame(confirm.node).y - 12;
         tap(confirm);
-        hum.answer("confirm", ok(undoing(view)));
+        hum.answer("confirm", ok(granted(view)));
         has(await page.show(), "[Undo]");
         if (delayed) hum.answer("undo", ok(view));
         has(await page.show(), "[Undo]");
@@ -403,6 +409,113 @@ describe("a choice whose answer was lost", () => {
       });
     }
   }
+
+  for (const platform of ["ios", "android"] as const)
+    for (const outbound of [12_000, 0, 2_000]) {
+      it(`checks the 11s grant after 12s with ${outbound}ms outbound on ${platform}`, async (t) => {
+        let elapsed = 0;
+        t.mock.method(performance, "now", () => elapsed);
+        const { view, hum, page, layout, scrolls } = await sheet(
+          "comment",
+          platform,
+        );
+        const grant = granted(view);
+        const serverNow = () => elapsed - outbound;
+        elapsed = 12_000;
+        mock.timers.setTime(NOW + elapsed);
+        hum.answer("confirm", ok(grant));
+        await page.show();
+        // Detail finalizes due proposals before reading. Its snapshot can
+        // itself spend two seconds in transit before the phone sees it.
+        const snapshot =
+          serverNow() >= 11_000
+            ? ended(view)
+            : { ...grant, undo_remaining_ms: 11_000 - serverNow() };
+        elapsed += 2_000;
+        mock.timers.setTime(NOW + elapsed);
+        never(await page.show(), /^\[Undo/);
+        hum.answer("detail", ok(snapshot));
+        const shown = await page.show();
+        layout();
+        assert.equal(hum.calls.filter((call) => call === "confirm").length, 1);
+        if (serverNow() < 11_000) {
+          has(shown, "[Undo]");
+          assert.equal(scrolls.length, 1);
+          page.press("Undo");
+          assert.equal(hum.calls.at(-1), "undo");
+        } else {
+          never(shown, /^\[Undo/);
+          assert.deepEqual(scrolls, []);
+        }
+      });
+    }
+
+  for (const why of [
+    "lost",
+    "timeout",
+    "legacy",
+    "later",
+    "record",
+    "session",
+    "refused",
+    "due",
+  ]) {
+    it(`does not reveal a grant after a ${why} detail check`, async (t) => {
+      let elapsed = 0;
+      t.mock.method(performance, "now", () => elapsed);
+      const { view, hum, page, layout, scrolls } = await sheet();
+      const grant = granted(view);
+      elapsed = 12_000;
+      hum.answer("confirm", ok(grant));
+      never(await page.show(), /^\[Undo/);
+      if (why === "record") page.props.id = "wo-2";
+      if (why === "session")
+        page.props.proposals.api = session({ [HERE]: [] }).api;
+      if (why === "timeout") mock.timers.tick(11_000);
+      if (why === "refused") {
+        hum.lists[HERE] = "refused";
+        page.synced();
+      }
+      await page.show();
+      const fresh = { ...grant };
+      if (why === "later") fresh.decided = { by_name: "Priya Nair", at: at(1) };
+      if (why === "due") fresh.undo_remaining_ms = 0;
+      hum.answer(
+        "detail",
+        why === "lost"
+          ? lost
+          : ok(
+              why === "legacy"
+                ? { ...undoing(view), undo_until: at(11_000) }
+                : fresh,
+            ),
+      );
+      never(await page.show(), /^\[Undo/);
+      layout();
+      assert.deepEqual(scrolls, []);
+      assert.deepEqual(hum.calls, ["confirm", "detail"]);
+    });
+  }
+
+  it("never renews a checked grant from a matching sync", async (t) => {
+    let elapsed = 0;
+    t.mock.method(performance, "now", () => elapsed);
+    const { view, hum, page } = await sheet();
+    const grant = granted(view);
+    elapsed = 12_000;
+    hum.answer("confirm", ok(grant));
+    await page.show();
+    elapsed += 500;
+    hum.answer("detail", ok({ ...grant, undo_remaining_ms: 1500 }));
+    has(await page.show(), "[Undo]");
+    elapsed += 999;
+    hum.lists[HERE] = [grant];
+    page.synced();
+    has(await page.show(), "[Undo]");
+    elapsed++;
+    never(await page.show(), /^\[Undo/);
+    assert.deepEqual(hum.calls, ["confirm", "detail"]);
+  });
 
   it("charges response delay against the server grant even with a slow phone clock", async (t) => {
     let elapsed = 0;
