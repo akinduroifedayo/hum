@@ -234,7 +234,7 @@ function SimilarDialog({
         {view.at === "request" ? (
           <button
             type="button"
-            className="hum-btn hum-btn--ghost req-similar-back"
+            className="hum-btn hum-btn--secondary req-similar-back"
             onClick={onBack}
           >
             {words.backToList}
@@ -315,7 +315,7 @@ function OpenedRequest({
           label={triageCopy.states[request.state]}
         />
         <span className="req-muted">
-          {words.sent(siteDayTime(request.created_at, timeZone))}
+          {siteDayTime(request.created_at, timeZone)}
         </span>
       </p>
     </div>

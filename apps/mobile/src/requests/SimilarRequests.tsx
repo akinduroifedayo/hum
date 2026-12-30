@@ -293,7 +293,7 @@ function OpenedRequest({
       ) : null}
       <RequestStateLine state={request.state} />
       <HumText {...quiet} color={colors.textSecondary}>
-        {words.sent(siteDayTime(request.created_at, access.timeZone))}
+        {siteDayTime(request.created_at, access.timeZone)}
       </HumText>
     </>
   );
