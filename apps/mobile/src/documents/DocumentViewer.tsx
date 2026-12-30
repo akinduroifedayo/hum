@@ -35,13 +35,35 @@ import { type RenderedCopy, shownCopy } from "./work-order-documents.ts";
 const pdfAsset: number = require("./pdf-viewer.html");
 
 /**
- * Says the page is on screen. A frame that has loaded can still be blank: on
- * a cold start iOS paints it seconds later. The first animation frame comes
- * before its paint and the second after it, and neither comes while the page
- * can't be seen, so this waits on the paint itself and not on a clock.
+ * Says a picture's or PDF's page is on screen. A frame that has loaded can
+ * still be blank: on a cold start iOS paints it seconds later. The first
+ * animation frame comes before its paint and the second after it.
  */
 const reportShown =
   "requestAnimationFrame(()=>requestAnimationFrame(()=>window.ReactNativeWebView.postMessage(JSON.stringify({shown:true}))));";
+
+/**
+ * Says imported text is on screen, from a page whose scripts are off. WebKit
+ * runs this script there but not its timers or events, nor, from WebKit 2.54,
+ * its animation frames. Observers still report, so it waits for WebKit's own
+ * record of painting the words, then for the two frames that put them on the
+ * glass. Words made only of spaces leave no such record.
+ */
+const reportWordsShown = `(() => {
+  const words = document.querySelector('main');
+  if (!words) return;
+  const afterFrames = (left) => {
+    if (!left) return window.ReactNativeWebView.postMessage(JSON.stringify({ shown: true }));
+    const frame = new IntersectionObserver(() => { frame.disconnect(); afterFrames(left - 1); });
+    frame.observe(words);
+  };
+  if (!/\\S/.test(words.textContent)) return afterFrames(2);
+  new PerformanceObserver((entries, painting) => {
+    if (!entries.getEntriesByName('first-contentful-paint').length) return;
+    painting.disconnect();
+    afterFrames(2);
+  }).observe({ type: 'paint', buffered: true });
+})();true;`;
 
 function folder() {
   return new Directory(Paths.cache, `hum-document-${newDeviceId()}`);
@@ -176,7 +198,8 @@ export function DocumentViewer({
             versionId: file.id,
             uri: data.uri,
             root: directory.uri,
-            digest,
+            // Only an approver's words wait for their paint before they count.
+            digest: approving ? digest : null,
             text,
           });
         return;
@@ -449,10 +472,11 @@ export function DocumentViewer({
               nestedScrollEnabled
               automaticallyAdjustContentInsets={false}
               // The page's own scripts stay off. iOS still runs this one, which
-              // is Hum's. Android runs none, so its load is all it can report.
-              {...(platform === "ios"
+              // is Hum's, for the approver. Android runs none, so its load is
+              // all it can report. A reader's text never waits on a script.
+              {...(platform === "ios" && approving
                 ? {
-                    injectedJavaScript: `if(document.querySelector('main')){${reportShown}}true;`,
+                    injectedJavaScript: reportWordsShown,
                     onMessage: ({ nativeEvent }) => frameSaid(nativeEvent.data),
                   }
                 : { onLoad: frameShown })}

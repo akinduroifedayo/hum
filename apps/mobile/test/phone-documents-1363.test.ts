@@ -107,13 +107,25 @@ const viewer = (
   const sent: string[] = [];
   /** What the page asked to run before the next paint. */
   let frames: (() => void)[] = [];
-  /** Runs a script the app ships, as the page in the frame `into` would. */
+  /** Who hears that the words were painted, once they are. */
+  let paints: (() => void)[] = [];
+  /**
+   * Runs a script the app ships, as the page in the frame `into` would. As in
+   * WebKit 2.54, a page with its scripts off gets no animation frame.
+   */
   const run = (
     code: string,
     into: Record<string, unknown>,
     document: unknown,
   ) =>
-    new Function("window", "document", "requestAnimationFrame", code)(
+    new Function(
+      "window",
+      "document",
+      "requestAnimationFrame",
+      "IntersectionObserver",
+      "PerformanceObserver",
+      code,
+    )(
       {
         ReactNativeWebView: {
           postMessage: (data: string) =>
@@ -121,7 +133,34 @@ const viewer = (
         },
       },
       document,
-      (next: () => void) => frames.push(next),
+      (next: () => void) => {
+        if (into.javaScriptEnabled !== false) frames.push(next);
+      },
+      class {
+        next: () => void;
+        constructor(next: () => void) {
+          this.next = next;
+        }
+        observe = () => frames.push(this.next);
+        disconnect = press;
+      },
+      class {
+        heard: (entries: unknown, observer: unknown) => void;
+        constructor(heard: (entries: unknown, observer: unknown) => void) {
+          this.heard = heard;
+        }
+        observe = () =>
+          paints.push(() =>
+            this.heard(
+              {
+                getEntriesByName: (name: string) =>
+                  name === "first-contentful-paint" ? [{ name }] : [],
+              },
+              this,
+            ),
+          );
+        disconnect = press;
+      },
     );
   const requested: string[] = [];
   const shared: string[] = [];
@@ -205,14 +244,18 @@ const viewer = (
     });
     return show();
   };
-  /** One animation frame: what the page asked for runs, then it paints. */
+  /** One frame: what the page asked for runs, then it paints. */
   const paint = () => {
     const due = frames;
+    const heard = paints;
     frames = [];
+    paints = [];
     for (const next of due) next();
+    for (const hear of heard) hear();
     return show();
   };
   const painted = () => {
+    paint();
     paint();
     return paint();
   };
@@ -228,7 +271,10 @@ const viewer = (
     if (html !== undefined) {
       if (props.injectedJavaScript)
         run(String(props.injectedJavaScript), props, {
-          querySelector: (tag: string) => html.includes(`<${tag}>`) || null,
+          querySelector: (tag: string) => {
+            const words = html.split(`<${tag}>`)[1]?.split(`</${tag}>`)[0];
+            return words === undefined ? null : { textContent: words };
+          },
         });
       (props.onLoad as (() => void) | undefined)?.();
       return show();
@@ -684,8 +730,11 @@ describe("the copy an approver may approve", () => {
       at.load();
       assert.equal(at.copies.at(-1), null);
       assert.ok(spins(at.show()));
-      at.paint();
-      assert.equal(at.copies.at(-1), null, "the first frame has yet to paint");
+      // The words' own paint, then the two frames that put it on the glass.
+      for (let left = kind === "imported text" ? 2 : 1; left; left--) {
+        at.paint();
+        assert.equal(at.copies.at(-1), null, `${left} frames early`);
+      }
       at.paint();
       assert.equal((at.copies.at(-1) as { versionId: string }).versionId, "v1");
       assert.ok(!spins(at.show()));
@@ -795,6 +844,40 @@ describe("the copy an approver may approve", () => {
     const ios = (await ready("imported text")).view();
     assert.equal(ios.javaScriptEnabled, false);
     assert.equal(ios.onLoad, undefined);
+  });
+
+  it("shows a reader's words on iPhone with no script to wait for", async () => {
+    arrived = words;
+    const at = await opened({ ...safetyText, approving: false }, own);
+    assert.equal(at.view().injectedJavaScript, undefined);
+    at.load();
+    assert.ok(!spins(at.show()));
+    // A load comes before the paint, so it gives nobody a copy to approve.
+    assert.ok(at.copies.every((copy) => copy === null));
+    mock.timers.tick(45_000);
+    assert.ok(at.view());
+    assert.ok(!screen(at.show()).includes("Couldn’t open file."));
+  });
+
+  it("is words made only of spaces, which leave no record of a paint", async () => {
+    const blank = new TextEncoder().encode(" \t\n");
+    arrived = blank;
+    const at = await opened(
+      {
+        ...safetyText,
+        file: {
+          ...safetyText.file,
+          byte_size: blank.length,
+          part_size: blank.length,
+        },
+      },
+      own,
+    );
+    at.load();
+    at.paint();
+    assert.equal(at.copies.at(-1), null);
+    at.paint();
+    assert.ok(at.copies.at(-1));
   });
 });
 
