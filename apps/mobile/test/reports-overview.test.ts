@@ -1121,6 +1121,46 @@ describe("the overview on the phone", () => {
     assert.equal(measure(fixed, "Open backlog")?.note, undefined);
   });
 
+  for (const platform of ["ios", "android"] as const)
+    it(`says the chosen dates once on the period button: ${platform}`, async () => {
+      const page = screen({ live });
+      const button = async (period: ReportPeriod) => {
+        page.overview.show({ period, compare: false });
+        const given = named(await page.show(), "RangeButton")[0];
+        assert.ok(given);
+        const drawn = mount(
+          { ...world, platform },
+          "pm-compliance/PmComplianceScreens.tsx",
+          "RangeButton",
+          { ...session, ...complianceText, usePad: () => null },
+        )
+          .show(() => given)
+          .at(-1);
+        assert.ok(drawn);
+        const of = (type: string) =>
+          drawn.parts.filter((p) => p.type === type).map((p) => p.props);
+        return {
+          name: of("Press")[0]?.label,
+          lines: of("HumText").map(({ children }) => children),
+        };
+      };
+      const said = (...lines: string[]) => ({
+        name: complianceText.complianceCopy.rangeLabel(lines.join(", ")),
+        lines,
+      });
+      const day = session.siteToday(new Date(NOW), "America/Chicago");
+      const today = complianceText.datesText(day, day);
+      assert.deepEqual(await button(november), said("1 Nov to 30 Nov 2026"));
+      assert.deepEqual(
+        await button({ kind: "fixed", from: day, to: day }),
+        said(`${today}, today so far`),
+      );
+      assert.deepEqual(
+        await button({ kind: "rolling", days: 1 }),
+        said("Today", `${today}, today so far`),
+      );
+    });
+
   it("narrows only the records from a bar and a trend date", async () => {
     const page = screen({ live, past: known([order("1"), order("2")]) });
     await page.show();

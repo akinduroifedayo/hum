@@ -110,6 +110,21 @@ export function periodDatesText({
   return ended ? dates : t("mobile.reportsOverview.datesSoFar", { dates });
 }
 
+/** The period as chosen, over its dates unless those are what was chosen. */
+export function periodLines({
+  period,
+  current,
+}: Pick<ReportOverviewDates, "period" | "current">): {
+  label: string;
+  detail: string | null;
+} {
+  const label = chosenPeriodText(period);
+  const dates = periodDatesText({ current });
+  return label === datesText(current.from, current.to)
+    ? { label: dates, detail: null }
+    : { label, detail: dates };
+}
+
 /** The earlier days, and the time their last one is read up to when it isn't whole. */
 export function comparedText(
   { previous }: Pick<ReportOverviewDates, "previous">,

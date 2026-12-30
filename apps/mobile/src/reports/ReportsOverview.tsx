@@ -111,7 +111,7 @@ import {
   nowText,
   ofOpenText,
   overviewCopy,
-  periodDatesText,
+  periodLines,
   pmChangeText,
   pmCountText,
   pmDatesText,
@@ -742,11 +742,7 @@ function Report({
       {exporter.state().kind === "idle" ? null : (
         <ExportStatus exporter={exporter} covered={covered} />
       )}
-      <RangeButton
-        label={chosenPeriodText(shown.period)}
-        detail={periodDatesText(dates)}
-        onPress={() => setSheet("period")}
-      />
+      <RangeButton {...periodLines(dates)} onPress={() => setSheet("period")} />
       <View style={[pad, styles.controls]}>
         {compared ? (
           <HumText type="meta" color={colors.textSecondary}>
