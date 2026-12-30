@@ -21,6 +21,7 @@ import {
   templateNameProblem,
 } from "@hum/session";
 import {
+  type ComponentProps,
   type ReactNode,
   useCallback,
   useEffect,
@@ -47,6 +48,7 @@ import {
   shownList,
 } from "../documents-model.ts";
 import {
+  pendingPmInstructions,
   pmInstructionLines,
   pmStepProblemText,
   pmTemplateOffered,
@@ -59,7 +61,7 @@ import { statesCopy } from "../states-copy.ts";
 import { approvalOf, sectionActions } from "../work-order-documents-model.ts";
 import { StepEditor } from "../work-orders/ChecklistSection.tsx";
 import { PmPlannedParts } from "./PmPlannedParts.tsx";
-import { stepMeta } from "./PmVersions.tsx";
+import { PmCarries, stepMeta } from "./PmVersions.tsx";
 import type { Pms } from "./usePms.ts";
 
 type Docs = OwnerDocuments<"pm">;
@@ -91,6 +93,33 @@ function usePmDocuments(pms: Pms, id: string | null) {
     void refresh();
   }, [refresh]);
   return { state, refresh, list: shownList(state) };
+}
+
+export function PmDetailCarries({
+  pms,
+  id,
+  ...props
+}: ComponentProps<typeof PmCarries> & { pms: Pms; id: string }) {
+  const enabled = pms.may.build && !!pms.documentsApi;
+  const docs = usePmDocuments(pms, enabled ? id : null);
+  const pending = pendingPmInstructions(
+    enabled,
+    docs.list?.instructions ?? [],
+    pms.online,
+  );
+  const instructionStatus =
+    enabled && !docs.list
+      ? docs.state.kind === "failed"
+        ? documentWords.loadFailedTitle
+        : t("web.pm-contents.instructionsLoading")
+      : null;
+  return (
+    <PmCarries
+      {...props}
+      pending={pending}
+      instructionStatus={instructionStatus}
+    />
+  );
 }
 
 /**

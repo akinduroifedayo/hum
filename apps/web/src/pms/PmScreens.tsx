@@ -129,7 +129,7 @@ import {
 } from "../shell/States.tsx";
 import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { PmAfterSave } from "./PmAfterSave.tsx";
-import { PmContents } from "./PmContents.tsx";
+import { PmContents, PmDetailCarries } from "./PmContents.tsx";
 import { SkipDialog } from "./PmDialogs.tsx";
 import { PmIntervalProposal } from "./PmIntervalProposal.tsx";
 import { PmListHead, PmListMissing, PmListNotes } from "./PmListStates.tsx";
@@ -158,7 +158,6 @@ import {
   PmTriggerPreviewBody,
 } from "./PmTriggerPreview.tsx";
 import {
-  PmCarries,
   PmVersionHistory,
   PmVersionPage,
   PmVersionRow,
@@ -1137,7 +1136,10 @@ function PmRecord({
               <h2 id="pm-contents" className="hum-type-title-section">
                 {t("web.pm-contents.contents")}
               </h2>
-              <PmCarries
+              <PmDetailCarries
+                key={pms.siteId}
+                id={pm.id}
+                pms={pms}
                 onEdit={
                   mayEdit
                     ? (row) => pms.openSetup(pm.id, undefined, row)
