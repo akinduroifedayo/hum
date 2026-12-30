@@ -182,16 +182,26 @@ export function SimilarHelp({
     [similar],
   );
 
-  // The window outlives access: only one still drawn hears that it has gone.
-  const [up, setUp] = useState(false);
+  // As it was while it slides away, and empty once access has gone.
+  const page = view ?? viewIn(left);
+  const photos = {
+    ids:
+      page?.at === "request" && page.load.kind === "ready"
+        ? page.load.value.photos.flatMap((p) => (p.verified_at ? [p.id] : []))
+        : [],
+    content: access?.content ?? (() => null),
+    online: access?.online ?? false,
+  };
+  const viewer = usePhotoViewer(photos, page);
   const link = useRef<HostInstance>(null);
   const back = () => {
-    setUp(false);
     setLeft(null);
     // Once, as the page goes: an answer that comes later moves nothing.
     const to = found ? link.current : field.current;
     if (to) AccessibilityInfo.sendAccessibilityEvent(to, "focus");
   };
+  // The window outlives access, and a request's photo over it goes first.
+  const { up, modal } = useWindowTurn(open, { over: viewer.up, onGone: back });
   return (
     <>
       {access ? (
@@ -219,7 +229,6 @@ export function SimilarHelp({
                   // One still on its way out is still over the link.
                   if (up) return;
                   Keyboard.dismiss();
-                  setUp(true);
                   similar.open();
                 }}
               />
@@ -229,10 +238,10 @@ export function SimilarHelp({
       ) : null}
       {up ? (
         <SimilarTask
-          // As it was while it slides away, and empty once access has gone.
-          view={view ?? viewIn(left)}
-          open={open}
-          onGone={back}
+          view={page}
+          modal={modal}
+          photo={<PhotoLine {...photos} viewer={viewer} />}
+          photoWindow={viewer.window}
           access={access}
           place={place}
           onRead={similar.read}
@@ -266,8 +275,9 @@ const off = { opacity: 0 };
 
 function SimilarTask({
   view,
-  open,
-  onGone,
+  modal,
+  photo,
+  photoWindow,
   access,
   place,
   onRead,
@@ -277,9 +287,10 @@ function SimilarTask({
 }: {
   /** Null once access has gone: an empty page, until its window has too. */
   view: SimilarView<SiteRequest> | null;
-  open: boolean;
-  /** Its window has gone: focus moved before then is lost with it. */
-  onGone: () => void;
+  modal: ReturnType<typeof useWindowTurn>["modal"];
+  photo: ReactNode;
+  /** The photo at full size, in its own window over this one. */
+  photoWindow: ReactNode;
   access: SimilarAccess | undefined;
   place: RequestForm["place"] | null;
   onRead: (id: string) => void;
@@ -290,17 +301,6 @@ function SimilarTask({
   const { colors, type } = useShell();
   const bottom = useBottomInset();
   const online = access?.online ?? false;
-  const photos = {
-    ids:
-      view?.at === "request" && view.load.kind === "ready"
-        ? view.load.value.photos.flatMap((p) => (p.verified_at ? [p.id] : []))
-        : [],
-    content: access?.content ?? (() => null),
-    online,
-  };
-  const viewer = usePhotoViewer(photos);
-  // A request's photo stands over this page, and goes before it.
-  const { modal } = useWindowTurn(open, { over: viewer.up, onGone });
   const list = view?.at !== "request";
   const leave = list ? onClose : onBack;
   // Loaded by itself once the connection is back, as every saved page is.
@@ -383,7 +383,7 @@ function SimilarTask({
               ) : (
                 <OpenedRequest
                   request={view.load.value as SiteRequest}
-                  photo={<PhotoLine {...photos} viewer={viewer} />}
+                  photo={photo}
                   access={access}
                   place={place}
                 />
@@ -391,7 +391,7 @@ function SimilarTask({
             </ScrollView>
           </>
         ) : null}
-        {viewer.window}
+        {photoWindow}
       </Screen>
     </FullScreenTask>
   );

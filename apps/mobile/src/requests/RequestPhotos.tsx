@@ -31,8 +31,16 @@ interface Photos {
   online: boolean;
 }
 
+/** The photo last chosen, and whether it is still asked for. */
+interface Chosen {
+  page: object;
+  id: string;
+  open: boolean;
+}
+
 export function RequestPhotos(photos: Photos) {
-  const viewer = usePhotoViewer(photos);
+  const [page] = useState(() => ({}));
+  const viewer = usePhotoViewer(photos, page);
   return (
     <>
       <PhotoLine {...photos} viewer={viewer} />
@@ -44,10 +52,17 @@ export function RequestPhotos(photos: Photos) {
 /**
  * The photo opened at full size, apart from the line that opens it: a page
  * that closes under the photo keeps `window` until it is no longer `up`.
+ * `page` is what the photo was chosen on: the choice counts there alone, and
+ * is over for good with another one, or none.
  */
-export function usePhotoViewer({ ids, content, online }: Photos) {
-  const [active, setActive] = useState<string | null>(null);
-  const [last, setLast] = useState<string | null>(null);
+export function usePhotoViewer(
+  { ids, content, online }: Photos,
+  page: object | null,
+) {
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const here = page !== null && chosen?.page === page ? chosen : null;
+  const last = here?.id ?? null;
+  const active = here?.open ? here.id : null;
   const index = active ? Math.max(0, ids.indexOf(active)) : 0;
   const id = ids[index];
   const open = active !== null && id !== undefined && online && !!content(id);
@@ -55,10 +70,7 @@ export function usePhotoViewer({ ids, content, online }: Photos) {
   // As it was while it goes, for as long as it may still be seen.
   const shown = open ? id : last !== null && ids.includes(last) ? last : null;
   const source = shown !== null && online ? content(shown) : null;
-  const show = (id: string) => {
-    setLast(id);
-    setActive(id);
-  };
+  const show = (id: string) => setChosen(page && { page, id, open: true });
   return {
     index,
     show,
@@ -69,7 +81,7 @@ export function usePhotoViewer({ ids, content, online }: Photos) {
         photo={source && shown !== null ? { id: shown, source } : null}
         ids={ids}
         onShow={show}
-        onClose={() => setActive(null)}
+        onClose={() => setChosen(here && { ...here, open: false })}
       />
     ) : null,
   };

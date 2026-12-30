@@ -178,6 +178,7 @@ function sheet(
   };
   let last: Drawn | null = null;
   const windows = phoneWindows();
+  const windowsOver = new Map<object, object>();
   const scene = reportScene({
     platform,
     fontScale,
@@ -211,7 +212,7 @@ function sheet(
       },
       ...session,
       ...statesModel,
-      windowsOver: new Map(),
+      windowsOver,
       Modal: asShipped,
       createContext: context,
       noConnection,
@@ -242,6 +243,7 @@ function sheet(
   return {
     scene,
     windows,
+    windowsOver,
     similar,
     announced,
     focused,
@@ -711,6 +713,138 @@ for (const platform of ["ios", "android"] as const)
       assert.deepEqual(sent, [["Seal leaking badly", [mine]]]);
     };
 
+    /** Access is back: the same request opens again, its photo closed. */
+    const reopens = async ({
+      scene,
+      staff,
+      windows,
+      focused,
+    }: Awaited<ReturnType<typeof opened>>) => {
+      const ios = platform === "ios";
+      // A new stretch of access looks at once, with no pause for typing.
+      staff(false);
+      await drawn(scene);
+      staff(true);
+      await drawn(scene);
+      assert.ok(
+        reachable(await drawn(scene)).some((p) => p.props.label === words.view),
+      );
+      scene.press(words.view);
+      await drawn(scene);
+      scene.press(`${match.description}, ${sentAt}`);
+      await drawn(scene);
+      if (ios) assert.equal(windows.up(), 2);
+      assert.ok(!photoUp(scene.show()));
+      scene.press(openPhoto);
+      assert.ok(photoUp(await drawn(scene)));
+      if (ios) assert.equal(windows.up(), 3);
+      scene.press(closePhoto);
+      windowsGone(scene);
+      focused.length = 0;
+      scene.press(bar.backTo(words.title));
+      await drawn(scene);
+      backToReport(scene);
+      await drawn(scene);
+      assert.deepEqual(focused, [words.view]);
+      assert.deepEqual(windows.trouble, []);
+      if (ios) assert.equal(windows.up(), 1);
+    };
+    const closePhoto = t("mobile.work-orders.copy.workOrderCopy.close");
+    const photoUp = (on: Drawn) =>
+      on.parts.some(({ props }) => props.label === closePhoto);
+    /** Presses `label` in the same moment as `change`, before Hum draws again. */
+    const pressAs = (scene: Scene, label: string, change: () => void) => {
+      const part = scene
+        .show()
+        .parts.find(
+          ({ props }) =>
+            props.label === label && typeof props.onPress === "function",
+        );
+      assert.ok(part, label);
+      change();
+      (part.props.onPress as () => void)();
+    };
+
+    for (const visits of ["the same", "another"])
+      it(`opens ${visits} request with no photo over it, after one that the connection closed`, async () => {
+        const other = { ...match, id: `${match.id.slice(0, -1)}2` };
+        const on = await opened();
+        const { scene, similar, windows } = on;
+        const label = `${match.description}, ${sentAt}`;
+        try {
+          scene.press(openPhoto);
+          await drawn(scene);
+          similar.online = false;
+          await drawn(scene);
+          windowsGone(scene);
+          assert.ok(!photoUp(scene.show()));
+          if (visits === "another")
+            similar.matches = async () => ({ kind: "ok", value: [other] });
+          scene.press(bar.backTo(words.title));
+          await drawn(scene);
+          similar.online = true;
+          assert.ok(!photoUp(await drawn(scene)));
+          scene.press(label);
+          await drawn(scene);
+          assert.ok(said(await drawn(scene)).includes(full.description));
+          assert.ok(!photoUp(scene.show()));
+          if (platform === "ios") assert.equal(windows.up(), 2);
+          scene.press(openPhoto);
+          assert.ok(photoUp(await drawn(scene)));
+          assert.deepEqual(windows.trouble, []);
+        } finally {
+          scene.unmount();
+        }
+      });
+
+    for (const press of ["the link", "the photo"])
+      it(`opens nothing, and again once access is back, for ${press} pressed as access goes`, async () => {
+        const on = await opened();
+        const { scene, staff, windows, focused } = on;
+        const ios = platform === "ios";
+        try {
+          if (press === "the link") {
+            scene.press(bar.backTo(words.title));
+            await drawn(scene);
+            backToReport(scene);
+            await drawn(scene);
+            focused.length = 0;
+            pressAs(scene, words.view, () => staff(false));
+            await drawn(scene);
+            await drawn(scene);
+            if (ios) assert.equal(windows.up(), 1, "no window came up");
+            // No page came or went, so focus stays where it is.
+            assert.deepEqual(focused, []);
+          } else {
+            pressAs(scene, openPhoto, () => staff(false));
+            await drawn(scene);
+            await works({ ...on, to: fieldLabel });
+          }
+          assert.equal(theirs(scene.show()), 0);
+          await reopens(on);
+        } finally {
+          scene.unmount();
+        }
+      });
+
+    it("holds the sheet under a page until the page has gone", async () => {
+      const { scene, windowsOver, focused } = await opened();
+      try {
+        scene.press(bar.backTo(words.title));
+        await drawn(scene);
+        const ios = platform === "ios";
+        assert.equal(windowsOver.size, ios ? 1 : 0);
+        scene.press(bar.backTo(words.report));
+        // A pressed notification closes no sheet while this says so.
+        assert.equal(windowsOver.size, ios ? 1 : 0);
+        windowsGone(scene);
+        assert.equal(windowsOver.size, 0);
+        assert.deepEqual(focused, [words.view]);
+      } finally {
+        scene.unmount();
+      }
+    });
+
     for (const [when, restored] of [
       ["", "never"],
       [", back as the photo leaves", "photo"],
@@ -746,18 +880,7 @@ for (const platform of ["ios", "android"] as const)
           const link =
             platform === "ios" && ["photo", "page"].includes(restored);
           await works({ ...on, to: link ? words.view : fieldLabel });
-          // Access is back: the same request opens again, its photo closed.
-          staff(true);
-          await type(scene, "Seal leaking");
-          scene.press(words.view);
-          await drawn(scene);
-          scene.press(`${match.description}, ${sentAt}`);
-          await drawn(scene);
-          if (platform === "ios") assert.equal(windows.up(), 2);
-          assert.deepEqual(windows.trouble, []);
-          scene.press(openPhoto);
-          await drawn(scene);
-          if (platform === "ios") assert.equal(windows.up(), 3);
+          await reopens(on);
         } finally {
           scene.unmount();
         }
@@ -791,6 +914,7 @@ for (const platform of ["ios", "android"] as const)
           assert.deepEqual(windows.trouble, []);
           await drawn(scene);
           await works({ ...on, to: fieldLabel });
+          await reopens(on);
         } finally {
           scene.unmount();
         }

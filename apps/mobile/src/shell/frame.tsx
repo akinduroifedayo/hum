@@ -96,7 +96,7 @@ export function FullScreenTask({
   ...window
 }: Pick<
   ComponentProps<typeof Modal>,
-  "visible" | "onShow" | "onDismiss" | "measured"
+  "visible" | "onShow" | "onDismiss" | "measured" | "untilGone"
 > & {
   animationType?: "slide" | "fade" | "none";
   onRequestClose: () => void;

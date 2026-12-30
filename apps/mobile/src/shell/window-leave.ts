@@ -59,13 +59,16 @@ export function useWindowLeave(onClose: () => void) {
 }
 
 /**
- * For a window that may have to go at any moment, as when access ends. An
- * iPhone makes one change at a time: told to close a window that is still
+ * For a window that may have to go at any moment, as when access ends. `open`
+ * is what is asked for; `up` is what there is, and only this says so. One asked
+ * for and refused before Hum drew it never was, and leaves nothing behind.
+ *
+ * An iPhone makes one change at a time: told to close a window that is still
  * coming up, or that has another over it, it closes others than the one meant.
  * So this one goes once it has shown and nothing is left `over` it, and opens
  * again only once it has gone. Draw it for as long as `up`, with `modal` on
- * it, and empty what may no longer be seen. `onGone` runs once it has gone.
- * Android opens and closes a window at once.
+ * it, and empty what may no longer be seen. `onGone` runs once for each one
+ * that was up. Android opens and closes a window at once.
  */
 export function useWindowTurn(
   open: boolean,
@@ -80,21 +83,25 @@ export function useWindowTurn(
         ? "going"
         : was;
   useLayoutEffect(() => setNow(now), [now]);
-  const opened = useRef(false);
+  const up = ios ? now !== "away" : open;
+  const drawn = useRef(false);
+  const gone = () => {
+    if (!drawn.current) return;
+    drawn.current = false;
+    onGone?.();
+  };
   useEffect(() => {
-    if (ios) return;
-    if (opened.current && !open) onGone?.();
-    opened.current = open;
+    if (up) drawn.current = true;
+    else gone();
   });
   return {
-    up: ios ? now !== "away" : open,
+    up,
     modal: {
-      visible: ios ? now !== "going" : open,
+      visible: ios ? now === "coming" || now === "shown" : open,
+      /** On its way out it is still over the one below. */
+      untilGone: true,
       onShow: () => setNow((is) => (is === "coming" ? "shown" : is)),
-      onDismiss: () => {
-        setNow("away");
-        onGone?.();
-      },
+      onDismiss: () => setNow("away"),
     },
   };
 }
