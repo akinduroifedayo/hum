@@ -204,7 +204,6 @@ function appOnPhone() {
         newProfile,
         signOut,
         phoneSummaries: kept,
-        phoneFirstWeek: { forgetList: () => {} },
         ...sessionLoss,
         phonePeople: { clear: () => {} },
         phoneCompliance: { clear: () => {} },

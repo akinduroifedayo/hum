@@ -1632,7 +1632,6 @@ function signedInSession(standIns: Record<string, unknown> = {}) {
       AppState: { addEventListener: () => ({ remove: nothing }) },
       nextCheck: () => "done",
       refresh: { current: nothing },
-      firstWeekNow: { current: null },
       askAgain: { current: nothing },
       auditMemory: emptied,
       assetFitCache: emptied,
