@@ -585,6 +585,23 @@ describe("what lets the page ask", () => {
   const picks = (page: Mounted) =>
     input(page)?.onChange({ target: { files: ["tern.csv"], value: "" } });
 
+  it("shows the AI disclosure before both ways to give Hum files", () => {
+    const sent = { type: "section", props: {} };
+    const page = mount(ImportStart as Drawn["type"], {
+      siteName: "Osier Plant",
+      online: true,
+      past: { kind: "loaded", batches: [] },
+      asks: true,
+      sent,
+    });
+    const tree = page.tree();
+    const nodes = elements(tree);
+    const notice = nodes.indexOf(sent);
+    assert.ok(notice >= 0);
+    assert.ok(notice < nodes.findIndex((node) => node.props.onDrop));
+    assert.ok(notice < nodes.indexOf(button(tree, "Choose files")));
+  });
+
   it("is the words shown when the person began to choose, not when they finished", () => {
     for (const [atOpen, atChoice] of [
       [true, true],
