@@ -361,7 +361,7 @@ function closeOutReason(refusal: RefusedChange): string | null {
 }
 
 /** A value from a change as words: a pick, component or part by name, never its keys or ids. */
-export function shownValue(
+export function valueInWords(
   value: unknown,
   nameOf: (id: string) => string | undefined,
 ): string {
@@ -373,7 +373,7 @@ export function shownValue(
   if (Array.isArray(value))
     return value.length === 0
       ? inboxCopy.none
-      : value.map((v) => shownValue(v, nameOf)).join(", ");
+      : value.map((v) => valueInWords(v, nameOf)).join(", ");
   if (typeof value !== "object") return String(value);
   if ("text" in value && typeof value.text === "string") return value.text;
   if (
@@ -384,7 +384,7 @@ export function shownValue(
   )
     return closeOutCopy.partLine(value.name, value.quantity);
   return Object.entries(value)
-    .map(([k, v]) => `${nameOf(k) ?? k}: ${shownValue(v, nameOf)}`)
+    .map(([k, v]) => `${nameOf(k) ?? k}: ${valueInWords(v, nameOf)}`)
     .join("\n");
 }
 

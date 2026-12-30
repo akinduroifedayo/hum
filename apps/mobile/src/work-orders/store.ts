@@ -1250,9 +1250,6 @@ export type CloseOutResult =
   | { ok: true; change_id: string }
   | { ok: false; field: CloseOutValueField; problem: CloseOutProblem };
 
-const same = (a: unknown, b: unknown) =>
-  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-
 /** Close-out fields Hum refused that nobody has corrected or discarded, oldest first. */
 function refusedEdits(store: DeviceStore, workOrderId: string): Change[] {
   return store
@@ -1275,35 +1272,6 @@ function dropRefusedCommands(
   for (const { change } of store.refusedChanges(table, id))
     if (change.op === "command" && kinds.includes(String(change.fields.kind)))
       store.discard(change.change_id);
-}
-
-/**
- * Sends refused close-out fields again with `fields` over them (#1725), so
- * nothing typed with them is lost and Hum ties the correction to what it
- * refused. A value changed since goes as it shows now. Returns the last
- * change queued.
- */
-function resendEdits(
-  store: DeviceStore,
-  order: { id: string; site_id: string },
-  refused: readonly Change[],
-  shown: Readonly<Record<string, Json>>,
-  fields: Readonly<Record<string, Json>>,
-): string {
-  const left = { ...fields };
-  let queued = "";
-  for (const change of refused) {
-    const corrected: Record<string, Json> = {};
-    for (const [field, entered] of Object.entries(change.fields)) {
-      const now = (field in fields ? fields[field] : shown[field]) ?? null;
-      if (!same(now, entered)) corrected[field] = now;
-      delete left[field];
-    }
-    queued = store.resend(change.change_id, corrected);
-  }
-  return Object.keys(left).length > 0
-    ? store.update(CLOSE_OUT_TABLE, order.id, left)
-    : queued;
 }
 
 /**
@@ -1346,7 +1314,7 @@ export function saveCloseOut(
   if (refused.length > 0)
     return {
       ok: true,
-      change_id: resendEdits(store, order, refused, shown, fields),
+      change_id: store.resendRefused(CLOSE_OUT_TABLE, order.id, fields),
     };
   const change_id = store.record(CLOSE_OUT_TABLE, order.id)
     ? store.update(CLOSE_OUT_TABLE, order.id, fields)

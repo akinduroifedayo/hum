@@ -97,7 +97,7 @@ import {
   noun,
   settledFirstBody,
   settledFirstTitle,
-  shownValue,
+  valueInWords,
 } from "./copy.ts";
 import { ItemButton } from "./ItemButton";
 import {
@@ -330,7 +330,7 @@ export function InboxTab({
   );
   const items = inbox.items.filter((i) => shownAt(i, now));
   const review = inbox.review.filter((i) => lateShownAt(i, now));
-  const show = (value: unknown) => shownValue(value, nameOf);
+  const show = (value: unknown) => valueInWords(value, nameOf);
   const item = items.find((i) => i.id === openId);
   const reviewing = review.find((i) => i.id === openId);
   const late = reviewing ?? inbox.sent.find((i) => i.id === openId);

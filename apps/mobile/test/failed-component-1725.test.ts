@@ -12,7 +12,7 @@ import {
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
-import { shownValue } from "../src/inbox/copy.ts";
+import { valueInWords } from "../src/inbox/copy.ts";
 import { componentCorrectionOf } from "../src/work-orders/close-out-correction.ts";
 import {
   closeOutPanelOf,
@@ -374,7 +374,7 @@ describe("a refused failed component on the phone (#1725)", () => {
   });
 
   it("reads a pick, component or part by name in any value", () => {
-    const show = (value: unknown) => shownValue(value, () => undefined);
+    const show = (value: unknown) => valueInWords(value, () => undefined);
     assert.equal(show(jaw), "Seal jaw");
     assert.equal(show({ key: "wear", text: "Wear" }), "Wear");
     assert.equal(show([{ name: "Seal strip", quantity: 2 }]), "Seal strip × 2");
