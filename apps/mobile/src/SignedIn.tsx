@@ -57,6 +57,7 @@ import { useAgentProposals } from "./agent-proposals/useAgentProposals.ts";
 import { AiFeaturesScreen } from "./ai/AiFeaturesScreen";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { useApprovals } from "./approvals/useApprovals.ts";
+import { trackWholeSites } from "./approvals/whole-sites.ts";
 import { useAskHum } from "./ask/AskHum";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -155,6 +156,7 @@ import { phoneFlagTip } from "./flags/tip-storage.ts";
 import type { PhoneHome } from "./home/phone-home.ts";
 import { homePinsApi } from "./home/pins-api.ts";
 import { type HomeOpeners, usePhoneHome } from "./home/usePhoneHome.ts";
+import type { InboxActions } from "./inbox/InboxTab";
 import {
   clashesOf,
   decisionFields,
@@ -282,6 +284,7 @@ import {
   syncLane,
 } from "./sync/lane.ts";
 import type { TokenLoss } from "./sync/person-store.ts";
+import { correctsWork } from "./work-orders/approval.ts";
 import {
   approvalsApi,
   approvalsReader,
@@ -321,6 +324,8 @@ import {
   fixSync,
   similarReader,
 } from "./work-orders/similar-fixes.ts";
+import { onCursorRefused, summaryApi } from "./work-orders/similar-summary.ts";
+import { phoneSummaries } from "./work-orders/similar-summary-storage.ts";
 import {
   changeReadiness,
   closeOutDraftShown,
@@ -338,7 +343,6 @@ import {
   crewsOf,
   discardRefusal,
   dismissCloseOutDraft,
-  editWorkOrder,
   eventsOf,
   holdReasonsOf,
   labourSettingOf,
@@ -476,6 +480,7 @@ export function SignedIn({
   const resetApprovals = useRef<
     ((sites: readonly string[]) => void) | undefined
   >(undefined);
+  const [wholeSites, setWholeSites] = useState<readonly string[]>([]);
   /** Bumped after every local write and sync, so screens read the store again. */
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
@@ -486,7 +491,12 @@ export function SignedIn({
   );
   const recentChoices = useRef<RecentChoices>(new Map());
   const lane = useRef<SyncLane | null>(null);
-  const [similarSync] = useState(() => fixSync(() => lane.current?.sync()));
+  const [similarSync] = useState(() =>
+    fixSync((trigger, finished) => {
+      if (lane.current) lane.current.sync(trigger, finished);
+      else finished?.(false, "skipped");
+    }),
+  );
   const linkUp = useRef(!networkDown);
   linkUp.current = !networkDown;
   const offlineAtEdit = useRef(false);
@@ -519,6 +529,7 @@ export function SignedIn({
       return;
     }
     store.current = opened;
+    const whole = trackWholeSites(opened, setWholeSites);
     const stopHearing = humReplies.subscribe(server, () =>
       opened.heardFromHum(),
     );
@@ -546,12 +557,15 @@ export function SignedIn({
       syncIdentity,
     });
     refreshKeptDocuments.current = keptDocuments.refresh;
-    const transport = httpTransport({
-      syncIdentity,
-      baseUrl: server,
-      token: () => token,
-      fetch: credentialFetch(server, devBuild),
-    });
+    const transport = onCursorRefused(
+      httpTransport({
+        syncIdentity,
+        baseUrl: server,
+        token: () => token,
+        fetch: credentialFetch(server, devBuild),
+      }),
+      () => phoneSummaries.clear(server, personId),
+    );
     const reports = resumeRequestSends(
       opened,
       personId,
@@ -587,13 +601,12 @@ export function SignedIn({
       active:
         AppState.currentState == null || AppState.currentState === "active",
       onStatus: (status) => {
-        similarSync.status(status.failureId);
         setStoreStatus({ status: "ready", pending: status.pending });
         setSyncStatus(status);
         setRevision((r) => r + 1);
       },
       onSynced: () => {
-        similarSync.synced();
+        whole.synced();
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();
@@ -822,6 +835,23 @@ export function SignedIn({
   }, []);
   useEffect(resolveDevice, [resolveDevice]);
   const similar = useMemo(() => similarReader(server, token), [server, token]);
+  const similarAccess = [guest, ...held].join("/");
+  const similarSummaries = useMemo(
+    () =>
+      siteId
+        ? {
+            api: summaryApi(server, token),
+            open: () =>
+              phoneSummaries.open({
+                server,
+                personId,
+                siteId,
+                access: similarAccess,
+              }),
+          }
+        : undefined,
+    [server, token, personId, siteId, similarAccess],
+  );
   const organisationId = profile.view.organisation.id;
   const people = useMemo(
     () =>
@@ -1125,6 +1155,9 @@ export function SignedIn({
     recountApprovals.current();
   }, [approvals]);
   const workApprovals = useApprovals({
+    device: ready ? store.current : null,
+    revision,
+    wholeSites,
     notifications,
     refreshOrders,
     server,
@@ -2190,6 +2223,11 @@ export function SignedIn({
       assets: assetNodes,
       approvals: () => approvals?.known(),
     });
+  const correctedOnWeb: InboxActions["correctedOnWeb"] = (change) =>
+    opened !== null &&
+    change.table === "work_order" &&
+    correctsWork(Object.keys(change.fields)) &&
+    starts(opened).correctedOnWeb(change.record_id);
   const meterContext =
     siteId && opened && meterApi
       ? (notify: MetersContext["notify"]): MetersContext => {
@@ -2341,7 +2379,8 @@ export function SignedIn({
           orders: workOrderData.orders,
           similar: {
             reader: similar,
-            sync: similarSync.sync,
+            sync: similarSync,
+            summaries: similarSummaries,
             completions: () => completionDates(opened, workOrderData.pending),
           },
           partIssueAccess: siteId
@@ -2400,7 +2439,8 @@ export function SignedIn({
             written(
               createWorkOrder(opened, currentSite(session).id, input, override),
             ),
-          edit: (id, changes) => written(editWorkOrder(opened, id, changes)),
+          edit: (id, changes) => written(starts(opened).edit(id, changes)),
+          correctedOnWeb: (id) => starts(opened).correctedOnWeb(id),
           move: (id, move) => written(starts(opened).move(id, move)),
           overridePriority: (id, change) =>
             written(overridePriority(opened, id, change)),
@@ -3148,8 +3188,14 @@ export function SignedIn({
                   opened?.discard(changeId);
                   onLocalWrite();
                 },
+                correctedOnWeb,
                 resend: (changeId, fields) => {
-                  opened?.resend(changeId, fields);
+                  if (!opened) return;
+                  const refused = opened
+                    .outbox()
+                    .find(({ change }) => change.change_id === changeId);
+                  if (refused && correctedOnWeb(refused.change)) return;
+                  opened.resend(changeId, fields);
                   onLocalWrite();
                 },
                 partRechargeAssets: assetNodes.filter(

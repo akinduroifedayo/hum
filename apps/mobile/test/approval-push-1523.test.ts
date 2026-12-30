@@ -252,7 +252,7 @@ async function land(answer: () => Response, roles: Role[] = ["Supervisor"]) {
   store.open("approval");
   await flush();
   const draw = stage("approvals/ApprovalScreen.tsx", "ApprovalScreen", {
-    more: files,
+    more: [...files, "approvals/ApprovalEvidence.tsx"],
     extra: {
       ...stands,
       ...approvalWords,

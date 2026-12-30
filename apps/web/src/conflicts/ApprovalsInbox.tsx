@@ -59,8 +59,14 @@ import {
   ApprovalItemView,
   UnsentReason,
 } from "./ApprovalItemView.tsx";
+import {
+  ApprovalBriefPanel,
+  ApprovalSimilar,
+  useApprovalPast,
+} from "./ApprovalPastWork.tsx";
 import { SheetHead } from "./SheetParts.tsx";
 import type { Approvals } from "./useApprovals.ts";
+import { useClearFocus } from "./useClearFocus.ts";
 
 const POLL_MS = 15_000;
 /** How long the item before stays while the next one loads. */
@@ -94,6 +100,7 @@ export function ApprovalsInbox({
   api,
   approvals,
   personId,
+  siteId,
   siteName,
   timeZone,
   layout,
@@ -109,6 +116,7 @@ export function ApprovalsInbox({
   api: ApprovalsApi;
   approvals: Approvals;
   personId: string;
+  siteId: string;
   siteName: string;
   timeZone: string;
   layout: Layout;
@@ -159,6 +167,17 @@ export function ApprovalsInbox({
   const screen = inboxScreen(layout, pushed, selected !== null);
   const item = shown?.item ?? null;
   const itemId = item?.approval_id ?? null;
+  // Back leaves the item here with nothing open, which ends what came with it.
+  const past = useApprovalPast(api, openId ? item : null);
+  const refusePast = past.refuse;
+  const pastProps = {
+    siteId,
+    timeZone,
+    pushed: compact,
+    onOpen: (orderId: string) => {
+      if (itemId) onOpenOrder(orderId, itemId);
+    },
+  };
   const current = item !== null && itemId === openId ? item : null;
   const now = new Date();
   const foot = current && footOf(current, personId, timeZone, now);
@@ -242,6 +261,8 @@ export function ApprovalsInbox({
       if (after) afterRefusal.current = true;
       const result = await api.item(id, automatic);
       if (after) afterRefusal.current = false;
+      // Also when a newer read is out: that one may never be answered.
+      if (!result.ok && accessGone(result.error)) refusePast(id);
       if (mine !== itemAsked.current || openNow.current !== id) return null;
       if (result.ok) {
         const next = result.value;
@@ -280,7 +301,7 @@ export function ApprovalsInbox({
       }
       return null;
     },
-    [api],
+    [api, refusePast],
   );
 
   useEffect(() => {
@@ -485,6 +506,8 @@ export function ApprovalsInbox({
     }
   });
 
+  useClearFocus(mainRef, current !== null, screen);
+
   const open = (id: string, focusTitle = false) => {
     if (focusTitle) focusNext.current = { id };
     setSelected(id);
@@ -516,6 +539,7 @@ export function ApprovalsInbox({
   const refused = async (asked: ApprovalItem, failure: ApprovalFailure) => {
     const id = asked.approval_id;
     const { title } = asked.work_order;
+    if (accessGone(failure)) refusePast(id);
     if (mayBeRecorded(failure)) {
       setUnknown((was) => new Set([...was, id]));
       if (away(id)) notify(t("web.approvals.lateUnknown", { title }));
@@ -643,6 +667,7 @@ export function ApprovalsInbox({
     }
     const gone = failure !== null && accessGone(failure);
     if (gone) {
+      refusePast(id);
       setShown(null);
       setReassigning(null);
     } else if (failure?.error === "approval_decided") {
@@ -833,6 +858,17 @@ export function ApprovalsInbox({
       titleRef={titleRef}
       head={compact ? null : head}
       aside={compact ? aside : null}
+      brief={
+        <ApprovalBriefPanel {...pastProps} item={item} brief={past.brief} />
+      }
+      similar={
+        <ApprovalSimilar
+          {...pastProps}
+          item={item}
+          past={past}
+          online={online}
+        />
+      }
       onOpenOrder={() => onOpenOrder(item.work_order.id, item.approval_id)}
     />
   ) : openId ? (

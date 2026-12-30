@@ -1,16 +1,20 @@
 import {
+  type ApprovalBrief,
   type ApprovalDecision,
   type ApprovalDecisionError,
   type ApprovalDecisionInput,
   type ApprovalItem,
+  type ApprovalPastWork,
   type ApprovalQueue,
   type ApprovalReassignError,
   type ApprovalReassigned,
   type ApprovalReassignInput,
   approvalPaths,
+  parseApprovalBrief,
   parseApprovalChanges,
   parseApprovalDecision,
   parseApprovalItem,
+  parseApprovalPastWork,
   parseApprovalQueue,
   parseApprovalReassigned,
 } from "@hum/session";
@@ -59,6 +63,16 @@ export interface ApprovalsApi {
     automatic?: boolean,
   ): Promise<ApprovalResult<ApprovalQueue>>;
   item(id: string, automatic?: boolean): Promise<ApprovalResult<ApprovalItem>>;
+  /**
+   * Similar past fixes, with what each took and cost (#1492). This and the
+   * brief always follow a read of the item, which alone is the person's
+   * activity, so they go out as automatic.
+   */
+  pastWork(id: string): Promise<ApprovalResult<ApprovalPastWork>>;
+  /** The brief that is already written. Asks the AI nothing. */
+  brief(id: string): Promise<ApprovalResult<ApprovalBrief>>;
+  /** Has the AI write it, and waits for it. */
+  writeBrief(id: string): Promise<ApprovalResult<ApprovalBrief>>;
   decide(
     id: string,
     input: ApprovalDecisionInput,
@@ -130,6 +144,24 @@ export function createApprovalsApi(
         approvalPaths.item(id(approval)),
         { method: "GET" },
         parseApprovalItem,
+      ),
+    pastWork: (approval) =>
+      callAgain(
+        approvalPaths.pastWork(id(approval)),
+        { method: "GET" },
+        parseApprovalPastWork,
+      ),
+    brief: (approval) =>
+      callAgain(
+        approvalPaths.brief(id(approval)),
+        { method: "GET" },
+        parseApprovalBrief,
+      ),
+    writeBrief: (approval) =>
+      callAgain(
+        approvalPaths.brief(id(approval)),
+        { method: "POST" },
+        parseApprovalBrief,
       ),
     decide: (approval, body) =>
       call(

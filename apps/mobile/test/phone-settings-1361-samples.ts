@@ -3,6 +3,7 @@ import {
   type AgentDetail,
   type AgentRow,
   type AiSettingsView,
+  aiAcceptancePath,
   aiFeatures,
   DEFAULT_SITE_MEDIA,
   DEFAULT_SITE_REQUESTS,
@@ -360,8 +361,7 @@ const KEPT = {
 };
 export const aiRoutes = (routes: Routes = {}): Routes => ({
   [`GET ${AI}`]: ok(ai()),
-  [`GET /api/sites/${SITE.id}/ai-acceptance?features=import_matching,rule_drafts,first_week_suggestions`]:
-    ok(KEPT),
+  [`GET /api/sites/${SITE.id}${aiAcceptancePath}`]: ok(KEPT),
   "GET /api/sites": ok({ sites: [site()], may_create: true }),
   ...routes,
 });

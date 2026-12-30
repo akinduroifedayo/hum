@@ -508,14 +508,15 @@ export async function seedFirstWeek(
       return Object.fromEntries(features.map((row) => [row.feature, row.on]));
     };
     const current = await rows(aiAcceptancePath);
-    assert.equal(Object.keys(current).length, 13);
+    assert.equal(Object.keys(current).length, 14);
     assert.deepEqual(
       [
         current.import_matching,
         current.rule_drafts,
         current.first_week_suggestions,
+        current.approver_brief,
       ],
-      [false, true, true],
+      [false, true, true, true],
     );
     assert.equal(Object.keys(await rows("/ai-acceptance")).length, 10);
     silent();

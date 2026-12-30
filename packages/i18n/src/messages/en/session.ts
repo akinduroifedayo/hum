@@ -757,6 +757,12 @@ export const session = {
   "session.ai.firstWeekSuggestions.counts": "that step’s counts",
   "session.ai.firstWeekSuggestions.facts":
     "counts of unlabelled assets or switched-off PMs, critical ones separately",
+  "session.ai.approverBrief.label": "Approver’s brief",
+  "session.ai.approverBrief.workType": "the work type",
+  "session.ai.approverBrief.titleAction":
+    "any action word Hum recognises at the start of the title",
+  "session.ai.approverBrief.faultWords":
+    "fault words it recognises in the description",
   "session.ai.AI_MODE_LABELS.on": "On",
   "session.ai.AI_MODE_LABELS.own_key": "Own key",
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",

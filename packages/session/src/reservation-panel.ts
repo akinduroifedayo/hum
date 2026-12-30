@@ -68,12 +68,15 @@ export type ReservationHost = {
   people?: readonly { id: string; name: string }[];
   kitQueued?: boolean;
   queueKit?: (command: PartKitCommand) => boolean;
+  /** The jobs a move may go to now, for a sheet that stays open across syncs. */
+  destinations?: () => readonly Job[];
 };
 export function reservationAccess({
   order,
   source,
   may,
   online,
+  destinations = () => source.accessibleOrders,
 }: ReservationHost) {
   if (
     !may("readSiteRecords") ||
@@ -96,7 +99,7 @@ export function reservationAccess({
     purchase: enabled && Boolean(order.pm) && may("preparePurchases"),
     reserve: enabled && may("reserveParts"),
     move: enabled && may("movePartReservations"),
-    destinations: source.accessibleOrders.filter(
+    destinations: destinations().filter(
       (j) =>
         j.site_id === order.site_id && j.id !== order.id && !isLocked(j.status),
     ),
@@ -181,6 +184,8 @@ export class ReservationEditor {
   }
   review: Review | null = null;
   private reviewedToken?: string;
+  /** The jobs offered when a write left, until its answer is known. */
+  private sentAmong: readonly Job[] | null = null;
   constructor(host: ReservationHost, sourceId: string | null) {
     this.host = host;
     this.sourceId = sourceId;
@@ -236,7 +241,8 @@ export class ReservationEditor {
       p.storerooms.some((r) => r.bins.some((b) => b.id === line?.part_bin_id)),
     );
     if (!line || !part || line.reserved <= 0) return null;
-    const dest = access.destinations.find((d) => d.id === this.choice);
+    const destinations = this.sentAmong ?? access.destinations;
+    const dest = destinations.find((d) => d.id === this.choice);
     const command = dest
       ? parsePartReservationCommand({
           kind: "move_part_reservation",
@@ -256,8 +262,7 @@ export class ReservationEditor {
         }),
       ].join(" · "),
     ];
-    if (!access.destinations.length)
-      details.push(t("session.reservations.none"));
+    if (!destinations.length) details.push(t("session.reservations.none"));
     const review = this.review;
     if (dest && review && review.to.id === dest.id) {
       for (const [heading, job, change] of [
@@ -276,7 +281,7 @@ export class ReservationEditor {
     return {
       title: t("session.reservations.move"),
       field: t("session.reservations.destination"),
-      options: access.destinations.map((j) => ({
+      options: destinations.map((j) => ({
         value: j.id,
         label: label(j),
       })),
@@ -296,7 +301,13 @@ export class ReservationEditor {
     this.reviewedToken = undefined;
     this.review = null;
   }
-  async submit() {
+  /**
+   * Reviews, then writes. `allowed` is asked about the command itself, before
+   * each send: a job can stop taking parts while a review is on its way.
+   */
+  async submit(
+    allowed: (command: PartReservationCommand) => boolean = () => true,
+  ) {
     const { source, order } = this.host;
     const view = this.view;
     const command = view?.command;
@@ -308,6 +319,7 @@ export class ReservationEditor {
         this.stale = true;
         return;
       }
+      if (!this.uncertain && !allowed(command)) return;
       if (
         command.kind === "move_part_reservation" &&
         !this.uncertain &&
@@ -341,6 +353,10 @@ export class ReservationEditor {
           return;
         }
       }
+      if (!this.uncertain) {
+        if (!this.view?.command || !allowed(command)) return;
+        this.sentAmong = reservationAccess(this.host)?.destinations ?? null;
+      }
       writing = true;
       const result = await (this.uncertain
         ? source.outcome(command)
@@ -353,6 +369,7 @@ export class ReservationEditor {
       else this.stale = true;
     } finally {
       this.busy = false;
+      if (!this.uncertain) this.sentAmong = null;
       if (this.stale && command.kind === "move_part_reservation") {
         this.review = null;
         this.reviewedToken = undefined;

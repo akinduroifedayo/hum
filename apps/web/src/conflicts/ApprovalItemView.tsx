@@ -32,6 +32,8 @@ export function ApprovalItemView({
   titleRef,
   head,
   aside,
+  brief,
+  similar,
   onOpenOrder,
 }: {
   item: ApprovalItem;
@@ -41,6 +43,9 @@ export function ApprovalItemView({
   head: ReactNode;
   /** The side column, where the page has no room for one. */
   aside: ReactNode;
+  /** With AI on, once it is written (#1492). */
+  brief?: ReactNode;
+  similar?: ReactNode;
   onOpenOrder: () => void;
 }) {
   const { work_order, facts, asset, location } = item;
@@ -75,7 +80,7 @@ export function ApprovalItemView({
           </button>
         </span>
       </div>
-      {/* `Brief` goes here (#1524). */}
+      {brief}
       <dl className="apv-facts" aria-label={t("web.approvals.facts")}>
         <div className="is-cost">
           <dt>{t("web.estimatedCost.label")}</dt>
@@ -117,7 +122,7 @@ export function ApprovalItemView({
         </p>
       </section>
       {aside ? <div className="apv-panel">{aside}</div> : null}
-      {/* `Similar past fixes` goes here (#1492). */}
+      {similar}
     </article>
   );
 }

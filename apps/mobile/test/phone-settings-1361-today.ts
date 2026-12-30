@@ -249,6 +249,7 @@ Report drafts, On
 Similar past fixes, On
 Rule drafts, On
 First week suggestions, On
+Approver’s brief, On, Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 Dallas Plant 02 · seen by Managers and Admins
 `,
   "recordings, dimmed": `
@@ -2831,6 +2832,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2877,6 +2881,8 @@ Rule drafts
 [Rule drafts] dimmed
 First week suggestions
 [First week suggestions] dimmed
+Approver’s brief
+[Approver’s brief] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2935,6 +2941,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2994,6 +3003,9 @@ Sends nothing while the provider is unavailable.
 First week suggestions
 Sends nothing while the provider is unavailable.
 [First week suggestions] chosen
+Approver’s brief
+Sends nothing while the provider is unavailable.
+[Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3036,6 +3048,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen dimmed
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 `,
@@ -3062,6 +3077,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen dimmed
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 `,
   "AI settings, recordings kept until confirmed": `
@@ -3076,6 +3094,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save]
@@ -3092,6 +3113,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3151,6 +3175,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3173,6 +3200,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen dimmed
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 > PATCH /api/sites/s-1/ai/features {"feature":"ask_hum","on":false}
@@ -3220,6 +3250,8 @@ Rule drafts
 [Rule drafts] dimmed
 First week suggestions
 [First week suggestions] dimmed
+Approver’s brief
+[Approver’s brief] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3242,6 +3274,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen dimmed
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 > POST /api/sites/s-1/ai/provider {"version":3,"mode":"off"}
@@ -3258,6 +3293,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3282,6 +3320,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3306,6 +3347,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3337,6 +3381,9 @@ Sends the words typed for the rule, the names of any work sub-types, crews, plac
 First week suggestions
 Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
 [First week suggestions] chosen dimmed
+Approver’s brief
+Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
+[Approver’s brief] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen dimmed

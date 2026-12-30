@@ -107,8 +107,13 @@ async function opened(t: TestContext) {
     expire: () => {
       answers = "none";
     },
-    /** What was asked for since the last look. */
-    asked: () => asked.splice(0),
+    /** What was asked for since the last look. The past work follows the item (#1492). */
+    asked: () => {
+      const all = asked.splice(0);
+      const follows = all.filter((a) => /similar-fixes$|brief$/.test(a));
+      for (const a of follows) assert.match(a, /^timer /);
+      return all.filter((a) => !follows.includes(a));
+    },
     async tick() {
       t.mock.timers.tick(POLL_MS);
       await settled();

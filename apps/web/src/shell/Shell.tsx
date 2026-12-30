@@ -4455,6 +4455,7 @@ export function Shell({
                     approvals: {
                       api: workOrders.approvals,
                       queue: approvals,
+                      siteId: site.id,
                       opening: approvalVisit.opening,
                       onOpenOrder: (orderId, approvalId) => {
                         approvalVisit.leftFrom(approvalId);

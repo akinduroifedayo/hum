@@ -2,6 +2,7 @@ import {
   applyWorkOrderCommands,
   approvalStopsStart,
   assetWork,
+  awaitsSubmitAgain,
   type CloseOut,
   type CloseOutChanges,
   type CloseOutDraft,
@@ -119,6 +120,8 @@ export interface WorkOrderRefusal {
 
 export interface WorkOrderNode extends WorkOrder {
   sync: SyncState;
+  /** A close-out, time or parts change here is pending or still refused. */
+  details_unsent?: true;
   refusal: WorkOrderRefusal | null;
   /** Its photos and recordings, and how many Hum has verified (#160). */
   media: { verified: number; total: number } | null;
@@ -150,6 +153,41 @@ export function prioritySettingOf(
     (row && parsePrioritySetting({ ...row.data, version: row.version })) ??
     defaultPrioritySetting
   );
+}
+
+/** Work with a close-out, time or parts change in flight or refused. */
+function detailsUnsent(store: DeviceStore): Set<string> {
+  const ids = new Set<string>();
+  const add = (id: unknown) => typeof id === "string" && ids.add(id);
+  for (const { change, state, awaitingCopy, receipt } of store.outbox()) {
+    if (
+      change.table !== CLOSE_OUT_TABLE &&
+      change.table !== TIME_TABLE &&
+      change.table !== "part_movement"
+    )
+      continue;
+    if (
+      state === "sent" &&
+      !awaitingCopy &&
+      !(
+        receipt?.outcome === "refused" &&
+        store
+          .refusedChanges(change.table, change.record_id)
+          .some((refusal) => refusal.change.change_id === change.change_id)
+      )
+    )
+      continue;
+    if (change.table === CLOSE_OUT_TABLE) {
+      add(change.record_id);
+      continue;
+    }
+    const row = store.record(change.table, change.record_id)?.data;
+    add(row?.work_order_id);
+    // A return names only the issue it came from.
+    if (typeof row?.issue_id === "string")
+      add(store.record(change.table, row.issue_id)?.data.work_order_id);
+  }
+  return ids;
 }
 
 const removed = ({ data }: { data: Record<string, unknown> }) =>
@@ -188,6 +226,7 @@ export function workOrdersOf(
     if (change.table === TABLE && change.op === "create")
       made.set(change.record_id, change);
   const raised = raisedOrders(store, siteId);
+  const unsentDetails = detailsUnsent(store);
   const nodes: WorkOrderNode[] = [];
   const pending: WorkOrderEvent[] = [];
   for (const { record, sync, refusal: latest, media } of store.recordsWithSync(
@@ -265,6 +304,7 @@ export function workOrdersOf(
         request_raised_by: source.by,
       }),
       sync,
+      ...(unsentDetails.has(order.id) && { details_unsent: true }),
       media,
       refusal: refusal
         ? {
@@ -487,11 +527,20 @@ export function changeReadiness(
   return { ok: true, id };
 }
 
+/** An edit's answer: queued, a field's problem, or rejected work the web corrects. */
+export type EditResult = WorkOrderResult | { ok: false; approval: "rejected" };
+
+/**
+ * Queues an edit. Rejected work that never started is changed on the web
+ * (DESIGN.md, *Work order approvals (#1460)*), so nothing is queued for it.
+ */
 export function editWorkOrder(
   store: DeviceStore,
   id: string,
   changes: WorkOrderChanges,
-): WorkOrderResult {
+  approval: WorkOrder["approval"] = null,
+): EditResult {
+  if (awaitsSubmitAgain(approval)) return { ok: false, approval: "rejected" };
   const problem = workOrderFieldsProblem(changes);
   if (problem) return { ok: false, ...problem };
   if (Object.keys(changes).length > 0) store.update(TABLE, id, stored(changes));
@@ -551,8 +600,8 @@ function startWaits(
 }
 
 /**
- * Moves and time from a screen, which may have been drawn before the phone
- * learned of an approval. Each reads the approval, and any start on this
+ * Moves, time and edits from a screen, which may have been drawn before the
+ * phone learned of an approval. Each reads the approval, and any start on this
  * phone, when it is called.
  */
 export function startCommands(
@@ -574,6 +623,10 @@ export function startCommands(
       (order) => order.id === id,
     )?.approval;
   return {
+    edit: (id: string, changes: WorkOrderChanges): EditResult =>
+      editWorkOrder(store, id, changes, approvalNow(id)),
+    /** Rejected before any start: only the web changes it (#1523). */
+    correctedOnWeb: (id: string): boolean => awaitsSubmitAgain(approvalNow(id)),
     move: (id: string, move: WorkOrderMove): MoveResult =>
       moveWorkOrder(store, id, move, approvalNow(id)),
     resume: (id: string, holdId: string) =>

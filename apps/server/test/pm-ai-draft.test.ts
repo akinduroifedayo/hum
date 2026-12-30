@@ -933,10 +933,23 @@ describe("deciding a PM draft (#525)", () => {
         ["import_matching"],
         ["rule_drafts"],
         ["first_week_suggestions"],
+        ["approver_brief"],
         ["import_matching", "rule_drafts"],
         ["import_matching", "first_week_suggestions"],
         ["rule_drafts", "first_week_suggestions"],
+        ["import_matching", "approver_brief"],
+        ["rule_drafts", "approver_brief"],
+        ["first_week_suggestions", "approver_brief"],
         ["import_matching", "rule_drafts", "first_week_suggestions"],
+        ["import_matching", "rule_drafts", "approver_brief"],
+        ["import_matching", "first_week_suggestions", "approver_brief"],
+        ["rule_drafts", "first_week_suggestions", "approver_brief"],
+        [
+          "import_matching",
+          "rule_drafts",
+          "first_week_suggestions",
+          "approver_brief",
+        ],
       ]) {
         const query = ["unknown", ...requested, ...requested].join(",");
         const answer = await api(role, "GET", `${path}?features=${query}`);
