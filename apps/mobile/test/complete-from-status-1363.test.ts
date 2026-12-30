@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
+import { moveMetaOf } from "../src/work-orders/model.ts";
 import { platforms, stage } from "./draw-part.ts";
 import { heard, tap } from "./phone-requests-1358-draw.ts";
 import { device, slot } from "./phone-screen.ts";
@@ -32,7 +33,7 @@ function statusOn(
       wholeWordScale: () => 1,
       startMoveNotice: () => held && { kind: "blocked", text: "" },
       workOrderStatusIcon: {},
-      siteClock: () => "9:00",
+      moveMetaOf,
       Group: slot(),
       Icon: slot(),
       TextButton: slot(),

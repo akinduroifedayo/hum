@@ -48,7 +48,7 @@ export function UndoImport({
   const includesOtherKinds = [
     kind,
     ...(report.sources ?? []).map((s) => s.mapping?.kind),
-  ].some((k) => k === "person" || k === "part");
+  ].some((k) => k && k !== "asset" && k !== "location");
   const files = importFileNames(report);
   const name = words.batch(report.number);
   if (report.undone) return null;
@@ -146,8 +146,12 @@ export function UndoImport({
                 </ImportNote>
               ) : null}
               {importKinds.map((k) => {
-                const n =
-                  asking.by_kind?.[k] ?? (k === kind ? asking.removed : 0);
+                // A breakdown leaves out meters and PMs when none go.
+                const n = asking.by_kind
+                  ? (asking.by_kind[k] ?? 0)
+                  : k === kind
+                    ? asking.removed
+                    : 0;
                 return n > 0 ? <p key={k}>{words.undoGoes(k, n)}</p> : null;
               })}
               {asking.refreshes ? (
@@ -164,7 +168,14 @@ export function UndoImport({
               {asking.kept.retired > 0 ? (
                 <p>{words.undoStays("retired", asking.kept.retired)}</p>
               ) : null}
-              {asking.kept.linked > (asking.by_kind?.kept_locations ?? 0) ? (
+              {asking.kept.cancelled > 0 ? (
+                <>
+                  <p>{words.undoStays("cancelled", asking.kept.cancelled)}</p>
+                  {asking.kept.linked > 0 ? (
+                    <p>{words.undoStays("linkedWork", asking.kept.linked)}</p>
+                  ) : null}
+                </>
+              ) : asking.kept.linked > (asking.by_kind?.kept_locations ?? 0) ? (
                 <p>
                   {words.undoStays(
                     "linked",
@@ -175,7 +186,7 @@ export function UndoImport({
               {asking.kept.invited > 0 ? (
                 <p>{words.undoStays("invited", asking.kept.invited)}</p>
               ) : null}
-              {asking.by_kind?.kept_locations ? (
+              {asking.kept.cancelled === 0 && asking.by_kind?.kept_locations ? (
                 <p>
                   {t("web.import.undo.locationsStay", {
                     count: asking.by_kind.kept_locations,
@@ -183,7 +194,9 @@ export function UndoImport({
                   })}
                 </p>
               ) : null}
-              {asking.kept.retired > 0 ? (
+              {asking.kept.cancelled > 0 ? (
+                <p>{t("web.import.undo.hiddenWork")}</p>
+              ) : asking.kept.retired > 0 ? (
                 <p>
                   {t(
                     asking.refreshes

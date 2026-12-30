@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { describe, it, mock } from "node:test";
+import { after, afterEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
-import { humTheme, phoneType } from "@hum/tokens";
+import { mediaDigest, sha256 } from "@hum/sync";
+import { humTheme, nativeTextStyle, phoneType } from "@hum/tokens";
 import ts from "typescript";
+import {
+  importedTextDocument,
+  importedTextURL,
+} from "../src/documents/imported-text-document.ts";
 import {
   documentCopy,
   documentEditActions,
@@ -15,6 +20,7 @@ import {
   shownCopy,
   workOrderDocumentsCopy,
 } from "../src/documents/work-order-documents.ts";
+import { fileDigest } from "../src/work-orders/media.ts";
 import { emptyDocumentCache } from "./document-cache-fixture.ts";
 import { type Look, stage, styleOf } from "./draw-part.ts";
 import {
@@ -49,6 +55,10 @@ mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
 
 /** Files kept in this test and nowhere else. */
 let fetches: () => boolean = () => true;
+/** Settles as the phone's own copy does: at once, unless a test holds it. */
+let copying: () => Promise<void> = async () => {};
+/** Copies begun and not finished: nothing can be read there yet. */
+const unfinished = new Set<string>();
 class PhoneFile {
   uri: string;
   size = 0;
@@ -57,12 +67,21 @@ class PhoneFile {
   }
   static async downloadFileAsync(_: string, to: PhoneFile) {
     if (!fetches()) throw new Error("no answer");
-    to.size = 1200;
+    to.size = arrived.length || 1200;
   }
-  copy = press;
+  copy = async (to: PhoneFile) => {
+    unfinished.add(to.uri);
+    await copying();
+    unfinished.delete(to.uri);
+  };
   create = press;
+  bytes = async () => {
+    if (unfinished.has(this.uri)) throw new Error("no such file");
+    return arrived;
+  };
   write = (text: string) => written.push(text);
 }
+let arrived: Uint8Array = new Uint8Array();
 /** What was written for the frame to open. */
 const written: string[] = [];
 // Node has a File of its own, which the drawn source would find first.
@@ -79,12 +98,14 @@ type Shown = {
   online?: boolean;
   local?: string | null;
   approving?: boolean;
+  file?: Record<string, unknown>;
 };
 const viewer = (
   { mime = "application/pdf", ...shown }: Shown = {},
   look: Look = {},
 ) => {
   const sent: string[] = [];
+  const requested: string[] = [];
   const shared: string[] = [];
   const copies: unknown[] = [];
   const draw = stage("documents/DocumentViewer.tsx", "DocumentViewer", {
@@ -98,6 +119,9 @@ const viewer = (
       t,
       copy: documentCopy,
       documentPreviewHeight,
+      importedTextDocument,
+      importedTextURL,
+      nativeTextStyle,
       shownCopy,
       documentStyles: stylesOf("documents/ui.tsx", "documentStyles"),
       pdfAsset: 1,
@@ -129,13 +153,19 @@ const viewer = (
     },
   });
   const props = {
-    api: { content: () => ({ uri: "https://hum.example/f", headers: {} }) },
+    api: {
+      content: (version: string) => {
+        requested.push(version);
+        return { uri: "https://hum.example/f", headers: {} };
+      },
+    },
     file: {
       id: "v1",
       mime_type: mime,
       file_name: "Compressor manual.pdf",
       byte_size: 1200,
       part_size: 1200,
+      ...shown.file,
     },
     online: shown.online ?? true,
     local: shown.local ?? null,
@@ -152,13 +182,21 @@ const viewer = (
     )({ nativeEvent: { data: JSON.stringify(state) } });
     return show();
   };
-  return { show, tell, sent, shared, copies };
+  return { show, tell, sent, requested, shared, copies };
+};
+/** Holds every copy until `finish`, or until `fail` refuses it. */
+const holdCopies = () => {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  copying = () => promise;
+  return { finish: resolve, fail: () => reject(new Error("disk full")) };
 };
 const fetched = async (at: { show: () => Drawn }) => {
   at.show();
   for (let i = 0; i < 12; i++) await new Promise((done) => setImmediate(done));
   at.show();
 };
+const frames = (at: { show: () => Drawn }) =>
+  at.show().parts.filter((p) => typeName(p) === "WebView").length;
 /** The file has been fetched and is in its frame. */
 const opened = async (shown?: Shown, look?: Look) => {
   const at = viewer(shown, look);
@@ -167,6 +205,10 @@ const opened = async (shown?: Shown, look?: Look) => {
 };
 
 describe("a document's file", () => {
+  afterEach(() => {
+    copying = async () => {};
+    unfinished.clear();
+  });
   const zoom = ["[Zoom out]", "[Zoom in]", "[Fit]"];
   const zoomOff = ["[Zoom out, off]", "[Zoom in, off]", "[Fit, off]"];
   const spins = (drawn: Drawn) =>
@@ -260,6 +302,215 @@ describe("a document's file", () => {
     ]);
   });
 
+  describe("a PM's imported safety text", () => {
+    const cell =
+      "\ufeffTag\tA\r\nLonger\tB\r\n\t\tZone\t\r" +
+      "</main><img src=content://sample onerror=alert(1)> &lt; " +
+      "https://example.invalid/ 06:00–14:00 العربية cafe\u0301 锁定\n" +
+      "Long".repeat(100);
+    /** The same words as the page holds them. */
+    const rendered =
+      "\ufeffTag\tA\nLonger\tB\n\t\tZone\t\n" +
+      "&lt;/main&gt;&lt;img src=content://sample onerror=alert(1)&gt; &amp;lt; " +
+      "https://example.invalid/ 06:00–14:00 العربية cafe\u0301 锁定\n" +
+      "Long".repeat(100);
+    const held = new TextEncoder().encode(cell);
+    const digest = mediaDigest([sha256(held)]);
+    /** Open the actual viewer with the given synthetic file bytes. */
+    const read = (
+      bytes: Uint8Array,
+      imported = true,
+      options: Shown = {},
+      look: Look = {},
+    ) => {
+      arrived = bytes;
+      return opened(
+        {
+          mime: "text/plain",
+          approving: true,
+          ...options,
+          file: {
+            byte_size: held.length,
+            file_name: "Issued instructions.txt",
+            digest,
+            ...(imported && { imported_text: true }),
+            ...options.file,
+          },
+        },
+        { ...look, extra: { fileDigest } },
+      );
+    };
+    after(() => {
+      arrived = new Uint8Array();
+    });
+
+    it("exposes a static text document only after verifying the bytes, and reports the rendered digest on load", async () => {
+      const at = await read(held);
+      const view = () => named(at.show(), "WebView").props;
+      const props = view();
+      const source = props.source as ReturnType<typeof importedTextDocument>;
+      assert.equal(source.baseUrl, "about:blank");
+      assert.ok(source.html.includes(`<main>${rendered}</main>`));
+      assert.match(source.html, /default-src 'none'/);
+      assert.match(source.html, /translate="no"/);
+      assert.match(source.html, /white-space: pre-wrap/);
+      assert.match(source.html, /overflow-wrap: anywhere/);
+      assert.match(source.html, /tab-size: 8/);
+      assert.doesNotMatch(source.html, /<(img|script|a)\b/i);
+      assert.equal(props.accessibilityLabel, undefined);
+      assert.equal(props.javaScriptEnabled, false);
+      assert.equal(props.allowFileAccess, false);
+      assert.equal(props.allowFileAccessFromFileURLs, false);
+      assert.equal(props.allowUniversalAccessFromFileURLs, false);
+      assert.equal(props.dataDetectorTypes, "none");
+      assert.deepEqual(props.suppressMenuItems, [
+        "translate",
+        "lookup",
+        "share",
+      ]);
+      assert.deepEqual(props.originWhitelist, ["*"]);
+      const navigate = props.onShouldStartLoadWithRequest as (request: {
+        url: string;
+      }) => boolean;
+      for (const url of [
+        "https://example.invalid/",
+        "file:///source",
+        "content://sample",
+        "about:blank#other",
+      ]) {
+        assert.equal(navigate({ url }), false);
+      }
+      assert.equal(navigate({ url: source.baseUrl }), true);
+      assert.equal(at.copies.at(-1), null);
+      assert.ok(spins(at.show()));
+      (props.onLoad as () => void)();
+      assert.deepEqual(screen(at.show()), [...zoom, "[Download]"]);
+      assert.deepEqual(at.copies.at(-1), {
+        versionId: "v1",
+        uri: "file:///copy/source.plain",
+        digest,
+      });
+      (props.onError as () => void)();
+      assert.deepEqual(screen(at.show()), broken);
+      assert.equal(at.copies.at(-1), null);
+    });
+
+    const kept = { online: false, local: "file:///kept.txt" };
+    it("opens the phone's copy with no signal, once it is copied whole", async () => {
+      const copy = holdCopies();
+      const at = await read(held, true, kept);
+      assert.deepEqual(screen(at.show()), [...zoomOff, "[Download]"]);
+      assert.equal(frames(at), 0);
+      copy.finish();
+      await fetched(at);
+      const props = named(at.show(), "WebView").props;
+      const { html } = props.source as ReturnType<typeof importedTextDocument>;
+      assert.ok(html.includes(`<main>${rendered}</main>`));
+      assert.equal(at.copies.at(-1), null);
+      (props.onLoad as () => void)();
+      assert.deepEqual(screen(at.show()), [...zoom, "[Download]"]);
+      assert.deepEqual(at.copies.at(-1), {
+        versionId: "v1",
+        uri: "file:///copy/source.plain",
+        digest,
+      });
+    });
+
+    it("says when the phone's copy can't be copied, and tries again", async () => {
+      const copy = holdCopies();
+      const at = await read(held, true, kept);
+      copy.fail();
+      await fetched(at);
+      assert.deepEqual(screen(at.show()), broken);
+      assert.equal(frames(at), 0);
+      assert.equal(at.copies.at(-1), null);
+      holdCopies().finish();
+      tap(button(at.show(), "Try again"));
+      await fetched(at);
+      assert.equal(frames(at), 1);
+    });
+
+    for (const [platform, scheme, fontScale] of [
+      ["ios", "light", 1],
+      ["android", "dark", 1.6],
+    ] as const) {
+      it(`reads and zooms the saved issued copy offline on ${platform}`, async () => {
+        const at = await read(
+          held,
+          true,
+          {
+            online: false,
+            local: "file:///issued.txt",
+            approving: false,
+          },
+          { platform, scheme, fontScale },
+        );
+        const props = () => named(at.show(), "WebView").props;
+        assert.equal(
+          props().dataDetectorTypes,
+          platform === "android" ? undefined : "none",
+        );
+        const html = () =>
+          (props().source as ReturnType<typeof importedTextDocument>).html;
+        const size = nativeTextStyle(platform, "body").fontSize * fontScale;
+        const expectZoom = (zoom: number) =>
+          assert.ok(html().includes(`font: ${size * zoom}px/1.45`));
+        assert.ok(html().includes(humTheme[scheme].surface));
+        assert.ok(html().includes(humTheme[scheme].textPrimary));
+        (props().onLoad as () => void)();
+        expectZoom(1);
+        tap(button(at.show(), "Zoom in"));
+        expectZoom(1.5);
+        for (let i = 0; i < 7; i++) tap(button(at.show(), "Zoom in"));
+        expectZoom(4);
+        tap(button(at.show(), "Fit"));
+        expectZoom(1);
+        assert.deepEqual(at.sent, []);
+        tap(button(at.show(), "Download"));
+        await new Promise((done) => setImmediate(done));
+        assert.deepEqual(at.shared, ["file:///copy/Issued instructions.txt"]);
+        assert.deepEqual(at.requested, []);
+      });
+    }
+
+    it("refuses a mismatched, truncated, oversized or invalid UTF-8 copy", async () => {
+      const other = held.slice();
+      other[5] = 0x32;
+      for (const bytes of [
+        other,
+        held.subarray(0, 9),
+        new Uint8Array(),
+        new Uint8Array([...held, 65]),
+      ]) {
+        const at = await read(bytes, true, {
+          online: false,
+          local: "file:///issued.txt",
+        });
+        assert.deepEqual(screen(at.show()), broken);
+        assert.equal(at.copies.at(-1), null);
+        assert.ok(!at.show().parts.some((p) => typeName(p) === "WebView"));
+      }
+      const invalid = new Uint8Array([0xc0, 0xaf]);
+      const at = await read(invalid, true, {
+        file: {
+          byte_size: invalid.length,
+          digest: mediaDigest([sha256(invalid)]),
+        },
+      });
+      assert.deepEqual(screen(at.show()), broken);
+      assert.equal(at.copies.at(-1), null);
+    });
+
+    it("is what the import brought in: any other text file is a download", async () => {
+      const at = await read(new TextEncoder().encode(cell), false);
+      assert.deepEqual(screen(at.show()), [
+        "[Download]",
+        "Download to open this file type.",
+      ]);
+      assert.equal(at.copies.at(-1), null);
+    });
+  });
+
   it("needs a connection, unless the phone keeps a copy", async () => {
     assert.deepEqual(screen(viewer({ online: false }).show()), [
       "Connection needed",
@@ -270,6 +521,35 @@ describe("a document's file", () => {
       "[Download]",
       "Page 1 of 1",
     ]);
+  });
+
+  it("opens a PDF's page only once the page is copied whole", async () => {
+    const copy = holdCopies();
+    const at = await opened();
+    assert.equal(frames(at), 0);
+    copy.finish();
+    await fetched(at);
+    assert.equal(frames(at), 1);
+  });
+
+  it("shares the phone's copy only once it is copied whole", async () => {
+    const lines = { mime: "text/csv", online: false, local: "file:///kept" };
+    const copy = holdCopies();
+    const at = await opened(lines);
+    tap(button(at.show(), "Download"));
+    await fetched(at);
+    assert.deepEqual(at.shared, []);
+    copy.finish();
+    await fetched(at);
+    assert.deepEqual(at.shared, ["file:///copy/Compressor manual.pdf"]);
+
+    const refused = holdCopies();
+    const none = await opened(lines);
+    tap(button(none.show(), "Download"));
+    refused.fail();
+    await fetched(none);
+    assert.deepEqual(none.shared, []);
+    assert.ok(screen(none.show()).includes("Couldn’t download file."));
   });
 
   it("gives the one who approves it the copy on the screen", async () => {

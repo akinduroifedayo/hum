@@ -110,6 +110,8 @@ export function RecordGrid({
       const own = event.target.querySelector<HTMLElement>("button, input");
       if (own && (event.key === "Enter" || event.key === " ")) {
         event.preventDefault();
+        if (own.hasAttribute("popovertarget"))
+          own.focus({ preventScroll: true });
         own.click();
       }
     }
@@ -126,7 +128,7 @@ export function RecordGrid({
     measure();
   };
   const onFocus = (event: FocusEvent<HTMLTableSectionElement>) => {
-    const [line, column] = (event.target.dataset.cell ?? "")
+    const [line, column] = (event.target.closest("td")?.dataset.cell ?? "")
       .split(":")
       .map(Number);
     if (line === undefined || column === undefined || Number.isNaN(line))
@@ -193,7 +195,15 @@ export function RecordGrid({
             ))}
           </tr>
         </thead>
-        <tbody onKeyDown={onKeyDown} onFocus={onFocus}>
+        <tbody
+          onKeyDown={onKeyDown}
+          onFocus={onFocus}
+          onBlur={({ target, relatedTarget }) => {
+            const cell = target.closest("td");
+            if (cell && !cell.contains(relatedTarget))
+              cell.querySelector<HTMLElement>(":popover-open")?.hidePopover();
+          }}
+        >
           {from > 0 ? (
             // biome-ignore lint/a11y/noAriaHiddenOnFocusable: it only holds the height of rows not drawn, and takes no focus
             <tr aria-hidden="true" style={{ height: from * ROW }} />

@@ -6,7 +6,7 @@ import {
   type ImportMapping,
   type ImportSplit,
   type ImportUpload,
-  importFields,
+  importProposalFields,
 } from "@hum/session";
 import {
   draftImportMappings,
@@ -189,8 +189,8 @@ describe("import files on their way to the AI and back (#1486)", () => {
             '{"sheet":"f1s2","id":"f1s2c4","header":"unit","values":["cycles"]}',
           ],
           kinds: ["location", "asset", "part", "person"],
-          fields: Object.entries(importFields).flatMap(([kind, fields]) =>
-            fields.map((field) => `${kind}.${field}`),
+          fields: Object.entries(importProposalFields).flatMap(
+            ([kind, fields]) => fields.map((field) => `${kind}.${field}`),
           ),
           systems: ["Atlas CMMS", "MaintainX", "UpKeep"],
         },
@@ -700,6 +700,9 @@ describe("import files on their way to the AI and back (#1486)", () => {
       [{ header_row: 0 }],
       [{ header_row: 11 }],
       [{ header_row: 1, kinds: ["vehicle"] }],
+      ...["meter", "pm", "work_order"].map((kind) => [
+        { header_row: 1, kinds: [kind] },
+      ]),
       [{ header_row: 1, identify: { asset: 1 } }],
       [{ header_row: 1, mapped: { mappings: [] } }],
       [{ header_row: 1, mapped: { mappings: [mapping, mapping] } }],

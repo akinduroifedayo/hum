@@ -8,6 +8,7 @@ import {
   type ImportSystemHint,
   type ImportTable,
   importKinds,
+  importProposalKinds,
   type KindChoice,
 } from "@hum/session";
 import { isFormal } from "./import-ai-formal.ts";
@@ -66,7 +67,7 @@ export interface StoredFile {
  * stored may name more. A proposal that does is never shown, so nobody decided on it.
  */
 const isProposable = (kinds: readonly string[]): boolean =>
-  kinds.every((kind) => importKinds.some((known) => known === kind));
+  kinds.every((kind) => importProposalKinds.some((known) => known === kind));
 
 type Decided = "accepted" | "edited" | "rejected";
 

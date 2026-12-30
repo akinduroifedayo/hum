@@ -192,32 +192,39 @@ export function useRemote<T>(
   load: () => Promise<Answer<T, { error: string }>>,
   /** Reads again when it changes: a synced record the answer depends on. */
   since?: string,
-): { view: RemoteView<T>; retry: () => void; loaded: T | null } {
+): {
+  view: RemoteView<T>;
+  /** Reads again; null when that got no answer, or a newer read replaced it. */
+  retry: () => Promise<T | null>;
+  loaded: T | null;
+} {
   const [status, setStatus] = useState<RemoteStatus>("loading");
   const loadNow = useRef(load);
   loadNow.current = load;
   const { reads, online, onLost } = data;
   const request = useRef(0);
-  const run = useRef(() => {});
-  run.current = () => {
+  const run = useRef(async (): Promise<T | null> => null);
+  run.current = async () => {
     const sequence = ++request.current;
     setStatus("loading");
-    void loadNow.current().then((answer) => {
-      if (sequence !== request.current) return;
-      const next = readStatus(answer);
-      if (answer.kind === "ok") reads.put(key, answer.value, new Date());
-      if (next === "signed_out")
-        return onLost(
-          answer.kind === "refused" && answer.error.error === "session_ended"
-            ? "session_ended"
-            : "signed_out",
-        );
-      setStatus(next);
-    });
+    const answer = await loadNow.current();
+    if (sequence !== request.current) return null;
+    const next = readStatus(answer);
+    if (answer.kind === "ok") reads.put(key, answer.value, new Date());
+    if (next === "signed_out") {
+      onLost(
+        answer.kind === "refused" && answer.error.error === "session_ended"
+          ? "session_ended"
+          : "signed_out",
+      );
+      return null;
+    }
+    setStatus(next);
+    return answer.kind === "ok" ? answer.value : null;
   };
 
   useEffect(() => {
-    if (online && key) run.current();
+    if (online && key) void run.current();
     return () => {
       request.current++;
     };

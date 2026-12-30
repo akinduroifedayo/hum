@@ -16,6 +16,7 @@ import {
 } from "../import-copy.ts";
 import { errorRows, type Filter, importFileName } from "../import-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { QuickView } from "../shell/QuickView.tsx";
 import { ImportFilters, OnImport } from "./ImportParts.tsx";
 import type { GridColumn } from "./RecordGrid.tsx";
 
@@ -57,9 +58,24 @@ export function firstColumns(
       head: t("web.import.onImport"),
       cell: (at) => {
         const { outcome } = line(at);
-        return outcome ? (
-          <OnImport outcome={outcome} kind={kind} why={why} />
-        ) : null;
+        if (!outcome) return null;
+        const result = <OnImport outcome={outcome} kind={kind} why={why} />;
+        // Keep the virtual sheet's 40px rows even for a long comparison.
+        if (!why || outcome.reason?.code !== "edited") return result;
+        return (
+          <QuickView
+            label={t("web.import.onImport")}
+            tabIndex={-1}
+            trigger={
+              <>
+                {result}
+                <Icon id="chevron-down" size={14} />
+              </>
+            }
+          >
+            {() => <div>{importWhy(outcome, kind)}</div>}
+          </QuickView>
+        );
       },
       title: (at) => {
         const { outcome } = line(at);
