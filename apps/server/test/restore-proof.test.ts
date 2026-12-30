@@ -29,6 +29,11 @@ import { loadRestore } from "../src/restore-load.ts";
 import { restoreDatabase } from "./restore-db.ts";
 import { exported, readArchive, server } from "./restore-fixture.ts";
 import {
+  BRIEF_FAULTS,
+  pickFor,
+  seedBriefs,
+} from "./restore-proof/approval-briefs.ts";
+import {
   AUTOMATION_FAULTS,
   LEFT_LIVE,
   seedAutomation,
@@ -50,6 +55,12 @@ import {
   problemsAfter,
   problemsOf,
 } from "./restore-proof/faults.ts";
+import {
+  FIRST_WEEK_FAULTS,
+  type LoopbackProvider,
+  loopbackProvider,
+  seedFirstWeek,
+} from "./restore-proof/first-week.ts";
 import { reportEvidence } from "./restore-proof/import-ask.ts";
 import { mockProvider, seedLoom } from "./restore-proof/loom.ts";
 import {
@@ -144,6 +155,8 @@ const MID_SEND = `(SELECT id FROM mail_delivery
 // `$id` is the record a fault changed; every line the comparison may say is listed.
 const FAULTS: [name: string, sql: string, problems: string[]][] = [
   ...AUTOMATION_FAULTS,
+  ...FIRST_WEEK_FAULTS,
+  ...BRIEF_FAULTS,
   [
     "a restored delivery still leased",
     `UPDATE webhook_delivery SET claim=gen_random_uuid(), claimed_until=now()
@@ -339,6 +352,10 @@ describe("an invented plant, exported and restored", () => {
   let hooks: Awaited<ReturnType<typeof seedWebhooks>>;
   let automation: Awaited<ReturnType<typeof seedAutomation>>;
   let week: FirstWeek;
+  let firstWeek: Awaited<ReturnType<typeof seedFirstWeek>>;
+  let briefs: Awaited<ReturnType<typeof seedBriefs>>;
+  /** The AI of the plant and of the restored install, for the first week and then for the approvals. */
+  let providers: LoopbackProvider[] = [];
   let checkReplay: (pool: pg.Pool) => Promise<void>;
   let h: Awaited<ReturnType<typeof startSyncHarness>>;
   let target: Awaited<ReturnType<typeof restoreDatabase>>;
@@ -367,7 +384,7 @@ describe("an invented plant, exported and restored", () => {
     await register(h.appPool, SOURCE_READER);
     await register(target.app, OWN_READER);
     readers = await readersOf(target.app);
-    await seedPlant(h);
+    const { verifyPrograms } = await seedPlant(h);
     const verifyProposals = await seedProposals(h, model);
     const walk = await seedOldWork(h);
     const { verify: verifySix, ask } = await seedSix(h);
@@ -377,7 +394,24 @@ describe("an invented plant, exported and restored", () => {
     const evidence = await reportEvidence(h.appPool);
     assert.equal(evidence.length, 26);
     const restored = mockProvider();
+    const [plantAi, restoredAi, briefAi, restoredBriefAi] = await Promise.all([
+      loopbackProvider(),
+      loopbackProvider(),
+      loopbackProvider(pickFor),
+      loopbackProvider(pickFor),
+    ]);
+    providers = [plantAi, restoredAi, briefAi, restoredBriefAi];
+    // Choosing each import provider checked it once, and nothing checks one again.
+    const checked = () =>
+      assert.deepEqual(
+        [model.checks(), source.checks(), restored.checks()],
+        [1, 1, 0],
+        "health checks",
+      );
     const quiet = () => {
+      checked();
+      assert.equal(restoredAi.calls(), 0);
+      assert.equal(restoredBriefAi.calls(), 0);
       assert.equal(model.requests.length, 1);
       assert.equal(source.sent.length, 1);
       assert.equal(restored.sent.length, 0);
@@ -392,26 +426,27 @@ describe("an invented plant, exported and restored", () => {
       assert.deepEqual(await reportEvidence(pool), evidence);
       assert.equal(source.sent.length, 1);
       assert.equal(model.requests.length, 1);
+      checked();
+      firstWeek.quiet();
+      briefs.quiet();
+      assert.equal(restoredAi.calls(), 0);
+      assert.equal(restoredBriefAi.calls(), 0);
+      await briefs.replay(pool, PASSWORD, restoredBriefAi);
+      assert.equal(restoredAi.calls(), 0);
+      await firstWeek.replay(pool, PASSWORD, restoredAi);
+      assert.deepEqual(await reportEvidence(pool), evidence);
     };
+    await verifyPrograms(h.appPool);
     await verifyProposals(h.appPool);
     await verifyOldWork(h.appPool, walk);
     await verifySix(h.appPool);
+    briefs = await seedBriefs(h, briefAi);
+    await briefs.verify(h.appPool);
     // Export finds earned steps while the original sessions still exist.
-    // Read them first so even the stored done field must match exactly.
-    const { firstWeek } = services(h.appPool);
-    const list = await firstWeek.read(h.admin);
-    assert.ok(list);
-    assert.deepEqual(await firstWeek.skip(h.admin, list.install, "data"), {
-      saved: true,
-    });
-    assert.deepEqual(await firstWeek.hide(h.admin, list.install), {
-      saved: true,
-    });
-    const hidden = await firstWeek.read(h.admin);
-    assert.ok(hidden?.hidden);
-    const { done, skipped, next } = firstWeekProgress(hidden.steps);
-    assert.deepEqual([done, skipped, next], [1, 1, "labels"]);
-    week = hidden;
+    // The seed reads them first, so even the stored done field must match exactly.
+    firstWeek = await seedFirstWeek(h, plantAi);
+    week = firstWeek.week;
+    await firstWeek.verify(h.appPool);
     assert.equal(
       await readEvents(h.appPool, SOURCE_READER, async () => {}, { limit: 5 }),
       5,
@@ -434,11 +469,14 @@ describe("an invented plant, exported and restored", () => {
     client.release(true);
     await disconnect(target.admin);
     assert.ok(result.ok, JSON.stringify(result));
+    await verifyPrograms(target.app);
     await verifyProposals(target.app);
     await verifyOldWork(target.app, walk);
     await verifySix(target.app);
     await loom.verify(target.app);
     await automation.verify(target.app);
+    await firstWeek.verify(target.app);
+    await briefs.verify(target.app);
     assert.deepEqual(await reportEvidence(target.app), evidence);
     quiet();
     assert.deepEqual(
@@ -455,6 +493,7 @@ describe("an invented plant, exported and restored", () => {
     await small;
     await target?.close();
     await h?.close();
+    for (const provider of providers) provider.close();
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -513,7 +552,7 @@ describe("an invented plant, exported and restored", () => {
         }
       }));
 
-  it("replays proposals and imports silently and sends only a freshly requested Summary", () =>
+  it("replays proposals, imports, approvals and the first week silently, and asks an AI only what a person asks for anew", () =>
     inCopy(target, async (_, connectionString) => {
       const pool = new pg.Pool({ connectionString });
       try {
@@ -828,7 +867,12 @@ describe("an invented plant, exported and restored", () => {
     for (const [path, bytes] of await readArchive(join(dir, "plant.zip"))) {
       assert.doesNotMatch(path, /event_read/);
       assert.doesNotMatch(path, /webhook_(secret|command|event)/);
-      for (const value of [...hooks.hidden, ...automation.hidden])
+      for (const value of [
+        ...hooks.hidden,
+        ...automation.hidden,
+        ...firstWeek.hidden,
+        ...briefs.hidden,
+      ])
         assert.ok(!Buffer.from(bytes).includes(value), path);
       assert.ok(!Buffer.from(bytes).includes(SOURCE_READER), path);
     }

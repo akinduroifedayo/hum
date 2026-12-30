@@ -7,6 +7,7 @@ import {
   type GrantAction,
   type Role,
 } from "@hum/session";
+import type { Pool } from "pg";
 import { REVIEW_UNDO_GRACE_MS } from "../../src/undo-time.ts";
 import { type SyncHarness, services } from "../sync-harness.ts";
 
@@ -25,8 +26,14 @@ function done<T extends object>(answer: T): Exclude<T, { error: unknown }> {
  * comments and removes a work order with Hum's triggers off. Here Hum's own
  * services make them all: their clock passes a comment's 15 minutes, and stays
  * under the hour ahead at which `seedAccess` leaves decisions inside Undo.
+ *
+ * Returns a check that each record a program wrote at once names that program
+ * and what its call was about. The restore's comparison can't tell: it accepts
+ * a name that was already wrong in the plant.
  */
-export async function seedPrograms(h: SyncHarness): Promise<void> {
+export async function seedPrograms(
+  h: SyncHarness,
+): Promise<(pool: Pool) => Promise<void>> {
   const { admin } = h;
   const start = Date.now();
   let clock = start;
@@ -57,9 +64,10 @@ export async function seedPrograms(h: SyncHarness): Promise<void> {
     withActor(h.pool, admin, (tx) =>
       createRecord(tx, table, { site_id: site, ...fields }),
     ).then((made) => made.id);
+  const hall = await add("location", { name: "PG Kiln hall" });
   const kiln = await add("asset", {
     name: "PG Tunnel kiln",
-    location_id: await add("location", { name: "PG Kiln hall" }),
+    location_id: hall,
   });
 
   const program = async (name: string, role: Role) => {
@@ -74,6 +82,7 @@ export async function seedPrograms(h: SyncHarness): Promise<void> {
     );
     const caller = await agents.authenticate(key.key);
     assert.ok(caller && "agentId" in caller);
+    assert.equal(caller.agentId, agent.id, "the key is this program's own");
     type Call = Parameters<typeof agentProposals.propose>[1];
     const send = (call: Call) => agentProposals.propose(caller, call);
     return {
@@ -130,7 +139,11 @@ export async function seedPrograms(h: SyncHarness): Promise<void> {
     sources: [],
   });
   const gauge = await program("PG Kiln Gauge", "Team lead");
-  await gauge.write("recordMeterReading", reading(100));
+  const { reading: read } = await gauge.write(
+    "recordMeterReading",
+    reading(100),
+  );
+  assert.ok(read);
   const settledReading = await gauge.propose(reading(108));
   await confirm(settledReading);
 
@@ -154,6 +167,7 @@ export async function seedPrograms(h: SyncHarness): Promise<void> {
     mentions,
   });
   const watch = await program("PG Kiln Watch", "Technician");
+  const posts: { id: string; body: string }[] = [];
   const post = async (body: string) => {
     const { comment } = await watch.write("commentOnWorkOrders", {
       ...about,
@@ -161,6 +175,7 @@ export async function seedPrograms(h: SyncHarness): Promise<void> {
       words: words(body),
     });
     assert.ok(comment);
+    posts.push({ id: comment.id, body });
     return comment.id;
   };
   const edit = (commentId: string, after: ReturnType<typeof words>) =>
@@ -275,7 +290,10 @@ export async function seedPrograms(h: SyncHarness): Promise<void> {
     reason: "Asked at the desk",
     sources: [],
   });
-  await desk.write("sendAppRequest", request("PG The kiln hall is dark"));
+  const { record_id: sent } = await desk.write(
+    "sendAppRequest",
+    request("PG The kiln hall is dark"),
+  );
   await confirm(await desk.propose(request("PG The kiln door drags")), planner);
   await desk.propose(request("PG The kiln hall smells of gas"));
 
@@ -286,4 +304,66 @@ export async function seedPrograms(h: SyncHarness): Promise<void> {
     { ...about, kind: "comment" as const, words: words("PG Hello") },
   ])
     assert.deepEqual(await viewer.send(call), { error: "role_refused" });
+
+  return async (pool) => {
+    const stored = async (sql: string, ids: string[]) =>
+      (await pool.query(sql, [ids])).rows;
+    // The post's own version shares its comment's id and holds its words.
+    assert.deepEqual(
+      await stored(
+        `SELECT c.id, c.site_id, c.created_by, c.author_name, c.work_order_id,
+           v.created_by AS words_by, v.body
+         FROM comment c JOIN comment_version v ON v.id = c.id
+         WHERE c.id = ANY($1::uuid[]) ORDER BY array_position($1::uuid[], c.id)`,
+        posts.map((p) => p.id),
+      ),
+      posts.map(({ id, body }) => ({
+        id,
+        site_id: site,
+        created_by: watch.caller.agentId,
+        author_name: "PG Kiln Watch",
+        work_order_id: workOrderId,
+        words_by: watch.caller.agentId,
+        body,
+      })),
+      "comments programs wrote at once",
+    );
+    assert.deepEqual(
+      await stored(
+        `SELECT r.id, r.site_id, r.created_by, r.meter_id, m.asset_id, r.value
+         FROM meter_reading r JOIN meter m ON m.id = r.meter_id
+         WHERE r.id = ANY($1::uuid[])`,
+        [read.id],
+      ),
+      [
+        {
+          id: read.id,
+          site_id: site,
+          created_by: gauge.caller.agentId,
+          meter_id: meter.id,
+          asset_id: kiln,
+          value: 100,
+        },
+      ],
+      "the reading a program wrote at once",
+    );
+    assert.deepEqual(
+      await stored(
+        `SELECT id, site_id, created_by, asset_id, location_id, description
+         FROM request WHERE id = ANY($1::uuid[])`,
+        [sent],
+      ),
+      [
+        {
+          id: sent,
+          site_id: site,
+          created_by: desk.caller.agentId,
+          asset_id: kiln,
+          location_id: hall,
+          description: "PG The kiln hall is dark",
+        },
+      ],
+      "the request a program wrote at once",
+    );
+  };
 }
