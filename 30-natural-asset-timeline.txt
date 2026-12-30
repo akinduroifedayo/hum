@@ -1,0 +1,38 @@
+Head b6b59b4f. Times in ms from just before going offline. Lines without extra indent are what the form showed, checked every animation frame.
+Unit 06X natural on the asset page, stop 1d433b96, end typed 15:34 
+  before: BTN Save downtime[on] NOTE "" FOCUS INPUT|Restarted, time
+  posts after Enter ×12 while held: 0
+  answered: BTN Save downtime[on] NOTE "" FOCUS INPUT|Restarted, time
+  form 0 posts 1 | recorded: [["same stop","20:44","21:34"]]
+  frames sampled: 358
+
+     -1 ms  Save downtime ON | note "" | start Wed 30 Dec, 14:14 | end 15:34
+      2 ms        --- offline
+    131 ms        GET 1 asked while offline
+    157 ms  Save downtime OFF | note "No connection" | start Wed 30 Dec, 14:14 | end 15:34
+    168 ms        GET 1 fails (offline)
+    717 ms        Supervisor corrects the start to 20:44 UTC (200)
+    717 ms        --- online
+    850 ms        GET 2 asked
+    892 ms  Save downtime OFF | note "Loading downtime" | start Wed 30 Dec, 14:14 | end 15:34
+    916 ms        Enter pressed
+   1012 ms        Enter pressed
+   1124 ms        Enter pressed
+   1206 ms        GET 3 asked
+   1291 ms        Enter pressed
+   1384 ms        Enter pressed
+   1480 ms        Enter pressed
+   1573 ms        Enter pressed
+   1667 ms        Enter pressed
+   2271 ms        Enter pressed
+   2875 ms        Enter pressed
+   3480 ms        Enter pressed
+   4082 ms        Enter pressed
+   4872 ms        GET 2 answers with start 20:44 UTC
+   5226 ms        GET 3 answers with start 20:44 UTC
+   5264 ms  Save downtime ON | note "" | start Wed 30 Dec, 14:44 | end 15:34
+   5801 ms  Saving… OFF | note "" | start Wed 30 Dec, 14:44 | end 15:34
+   5803 ms        POST {"kind":"downtime_restart","restarted_at":"2026-12-30T21:34:00.000Z"}
+   5973 ms  form closed
+   5976 ms        GET 4 asked
+   6189 ms        GET 5 asked

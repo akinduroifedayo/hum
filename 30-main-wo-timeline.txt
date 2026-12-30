@@ -1,0 +1,28 @@
+Head b6b59b4f. Times in ms from just before going offline. Lines without extra indent are what the form showed, checked every animation frame.
+Unit 02X main on the work order page, stop 82e9bc2c, end typed 15:33 
+  before: BTN Save downtime[on] NOTE "" FOCUS INPUT|Restarted, time
+  posts after Enter ×4 while held: 0
+  answered: BTN Save downtime[on] NOTE "" FOCUS INPUT|Restarted, time
+  form 0 posts 1 | recorded: [["same stop","20:42","21:33"]]
+  frames sampled: 348
+
+     -2 ms  Save downtime ON | note "" | start Wed 30 Dec, 14:12 | end 15:33
+      2 ms        --- offline
+    239 ms        GET 1 asked while offline
+    240 ms  Save downtime OFF | note "No connection" | start Wed 30 Dec, 14:12 | end 15:33
+    728 ms        Supervisor corrects the start to 20:42 UTC (200)
+    728 ms        --- online
+   1040 ms        GET 2 asked
+   1041 ms  Save downtime OFF | note "Loading downtime" | start Wed 30 Dec, 14:12 | end 15:33
+   1255 ms        GET 3 asked
+   1335 ms        Enter pressed
+   1939 ms        Enter pressed
+   2543 ms        Enter pressed
+   3148 ms        Enter pressed
+   4263 ms        GET 1 answers with start 20:12 UTC
+   5067 ms        GET 2 answers with start 20:42 UTC
+   5268 ms        GET 3 answers with start 20:42 UTC
+   5301 ms  Save downtime ON | note "" | start Wed 30 Dec, 14:42 | end 15:33
+   5885 ms  Saving… OFF | note "" | start Wed 30 Dec, 14:42 | end 15:33
+   5887 ms        POST {"kind":"downtime_restart","restarted_at":"2026-12-30T21:33:00.000Z"}
+   6174 ms  form closed

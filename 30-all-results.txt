@@ -1,0 +1,238 @@
+Unit 57X Cancel offline open 0 focus H1|Unit 57X reopened 0
+Unit 57X Escape offline open 0 focus H1|Unit 57X reopened 0
+Unit 57X Close offline open 0 focus H1|Unit 57X reopened 0
+Unit 57X Cancel after open 0 focus H1|Unit 57X reopened 0
+Unit 57X Escape after open 0 focus H1|Unit 57X reopened 0
+Unit 57X Close after open 0 focus H1|Unit 57X reopened 0
+Unit 58X Cancel offline open 0 focus H1|Unit 58X reopened 0
+Unit 58X Escape offline open 0 focus H1|Unit 58X reopened 0
+Unit 58X Close offline open 0 focus H1|Unit 58X reopened 0
+Unit 58X Cancel after open 0 focus H1|Unit 58X reopened 0
+Unit 58X Escape after open 0 focus H1|Unit 58X reopened 0
+Unit 58X Close after open 0 focus H1|Unit 58X reopened 0
+posts 0
+correct
+  offline: BTN Save downtime[off] NOTE "No connection. …" FOCUS TEXTAREA|textarea 
+  online: BTN Save downtime[on] NOTE "" FOCUS TEXTAREA|textarea | same true
+  saved: form 0 sent 1 focus H1|Unit 55X ["12-28T22:16 12-28T22:36 unplanned sure -"]
+unlink
+  offline: BTN Unlink work order[off] NOTE "No connection. …" FOCUS TEXTAREA|textarea 
+  online: BTN Unlink work order[on] NOTE "" FOCUS TEXTAREA|textarea | same true
+  saved: form 0 sent 1 focus H1|Unit 56X ["12-28T22:16 12-28T22:36 planned sure -"]
+technician empty
+  offline: BTN Save downtime[off] NOTE "No connection. …" FOCUS BUTTON|Unplanned 
+  online: BTN Save downtime[on] NOTE "" FOCUS BUTTON|Unplanned | same true
+  saved: form 0 sent 1 focus H1|Unit 53X ["12-29T14:15 12-29T15:05 unplanned unsure WO-0008"]
+link
+  offline: BTN Link work order[off] NOTE "No connection. …" FOCUS BUTTON|WO-0010 · Check unit belt WO-0010, Check 
+  online: BTN Link work order[on] NOTE "" FOCUS BUTTON|WO-0010 · Check unit belt WO-0010, Check | same true
+  chosen: WO-0010 · Check unit belt
+WO-0010, Check unit belt
+  saved: form 0 sent 1 focus H1|Unit 54X ["12-28T22:16 12-28T22:36 planned sure WO-0010"]
+viewer empty BTN Save downtime[on] NOTE "" FOCUS BUTTON|Unplanned
+  offline: BTN Save downtime[off] NOTE "No connection. …" FOCUS BUTTON|Unplanned 
+  online: BTN Save downtime[on] NOTE "" FOCUS BUTTON|Unplanned | same true
+  saved: form 0 sent 1 focus H1|Unit 51X ["12-29T14:15 12-29T15:05 unplanned unsure -"]
+restart
+  offline: BTN Save downtime[off] NOTE "No connection. …" FOCUS BUTTON|Restarted now? Set it to 16:16. 
+  online: BTN Save downtime[on] NOTE "" FOCUS BUTTON|Restarted now? Set it to 16:16. | same true
+  saved: form 0 sent 1 focus H1|Unit 52X ["12-30T20:46 12-30T22:16 planned sure -"]
+820 normal ov0 same-line / ov0 same-line / ov0 same-line | page ok
+820 200%  ov0 same-line / ov0 same-line / ov0 same-line | page ok | 1:153:145 153:323:145 323:572:145 572:695:145 / 1:153:505 153:323:505 323:572:505 572:695:505 panel 696
+320 normal ov0 dur-next-line / ov0 same-line / ov0 dur-next-line | page ok
+390 normal ov0 dur-next-line / ov0 same-line / ov0 same-line | page ok
+1440 normal ov0 same-line / ov0 same-line / ov0 same-line | page ok
+768 normal ov0 same-line / ov0 same-line / ov0 same-line | page ok
+   boxes same without the new rule: true
+768 200%  ov0 same-line / ov0 same-line / ov0 same-line | page ok | 1:153:145 153:323:145 323:527:145 527:643:145 / 1:153:625 153:323:625 323:527:625 527:643:625 panel 644
+800 normal ov0 same-line / ov0 same-line / ov0 same-line | page ok
+   boxes same without the new rule: true
+800 200%  ov0 same-line / ov0 same-line / ov0 same-line | page ok | 1:153:145 153:323:145 323:555:145 555:675:145 / 1:153:545 153:323:545 323:555:545 555:675:545 panel 676
+820 normal ov0 same-line / ov0 same-line / ov0 same-line | page ok
+   boxes same without the new rule: true
+820 200%  ov0 same-line / ov0 same-line / ov0 same-line | page ok | 1:153:145 153:323:145 323:572:145 572:695:145 / 1:153:505 153:323:505 323:572:505 572:695:505 panel 696
+899 normal ov0 same-line / ov0 same-line / ov0 same-line | page ok
+   boxes same without the new rule: true
+899 200%  ov0 same-line / ov0 same-line / ov0 same-line | page ok | 1:153:145 153:323:145 323:641:145 641:774:145 / 1:153:385 153:323:385 323:641:385 641:774:385 panel 775
+900 normal ov0 same-line / ov0 same-line / ov0 same-line | page ok
+   boxes same without the new rule: true
+900 200%  ov0 OUT same-line / ov0 OUT same-line / ov0 OUT same-line | page ok | 1:367:105 367:537:105 537:718:105 718:830:105 / 1:367:705 367:537:705 537:718:705 718:830:705 panel 776
+new lost, drop false change false 
+  after loss: BTN Save downtime[on] NOTE "Reconnect before saving downtime here."(alert) FOCUS BUTTON|Save downtime
+  retry: NO FORM
+  shown: Downtime Record downtime Stopped Planned? Work order Lasted Before Tue 29 Dec, 08:15 Unplanned At least 50 min
+  END form 0 posts 2 ["12-29T14:15 12-29T15:05 unplanned unsure -"]
+new lost, drop true change false 
+  after loss: BTN Save downtime[on] NOTE "Reconnect before saving downtime here."(alert) FOCUS BUTTON|Save downtime
+  offline: BTN Save downtime[off] NOTE "No connection. …"(alert) FOCUS BODY|
+  online: BTN Save downtime[on] NOTE "" FOCUS BODY|
+  retry: NO FORM
+  shown: Downtime Record downtime Stopped Planned? Work order Lasted Before Tue 29 Dec, 08:15 Unplanned At least 50 min
+  END form 0 posts 2 ["12-29T14:15 12-29T15:05 unplanned unsure -"]
+new lost, drop false change true 
+  after loss: BTN Save downtime[on] NOTE "Reconnect before saving downtime here."(alert) FOCUS BUTTON|Save downtime
+  retry: BTN Save downtime[on] NOTE "This record changed. Reopen it to see the latest times."(alert) FOCUS BUTTON|Save downtime
+  shown: Downtime Record downtime Stopped Planned? Work order Lasted Before Tue 29 Dec, 08:15 Unplanned At least 50 min
+  END form 0 posts 2 ["12-29T14:15 12-29T15:05 unplanned unsure -"]
+restart lost, drop false change false 
+  after loss: BTN Save downtime[on] NOTE "Reconnect before saving downtime here."(alert) FOCUS BUTTON|Save downtime
+  retry: NO FORM
+  shown: Downtime Record downtime Stopped Planned? Work order Lasted Wed 30 Dec, 14:46 Planned 1 h 30 min
+  END form 0 posts 2 ["12-30T20:46 12-30T22:16 planned sure -"]
+restart lost, drop true change false 
+  after loss: BTN Save downtime[on] NOTE "Reconnect before saving downtime here."(alert) FOCUS BUTTON|Save downtime
+  offline: BTN Save downtime[off] NOTE "No connection. …"(alert) FOCUS BODY|
+  online: BTN Save downtime[on] NOTE "" FOCUS BODY|
+  retry: NO FORM
+  shown: Downtime Record downtime Stopped Planned? Work order Lasted Wed 30 Dec, 14:46 Planned 1 h 30 min
+  END form 0 posts 2 ["12-30T20:46 12-30T22:16 planned sure -"]
+restart lost, drop false change true 
+  after loss: BTN Save downtime[on] NOTE "Reconnect before saving downtime here."(alert) FOCUS BUTTON|Save downtime
+  retry: BTN Save downtime[off] NOTE "Someone else has already recorded the restart. Reopen the asset to see it."(alert) FOCUS BODY|
+  shown: Downtime Record downtime Stopped Planned? Work order Lasted Wed 30 Dec, 14:46 Planned 1 h 30 min
+  END form 0 posts 2 ["12-30T20:46 12-30T22:16 planned sure -"]
+new slow+drop: BTN Saving…[off] NOTE "No connection. …" FOCUS BODY|
+  failed: BTN Save downtime[off] NOTE "No connection. …"(alert) FOCUS BODY|
+  online: BTN Save downtime[on] NOTE "" FOCUS BODY| | 12/29/2026 ; 12/29/2026 ; 08:15 ; chk=true ; 09:05 ; plan=Unplanned
+  END form 0 posts 2 ["12-29T14:15 12-29T15:05 unplanned unsure -"]
+restart slow+drop: BTN Saving…[off] NOTE "No connection. …" FOCUS BODY|
+  failed: BTN Save downtime[off] NOTE "No connection. …"(alert) FOCUS BODY|
+  online: BTN Save downtime[on] NOTE "" FOCUS BODY| | 12/30/2026 ; 16:17
+  END form 0 posts 2 ["12-30T20:47 12-30T22:17 planned sure -"]
+  opening online [[0,"on|Correct downtime|"],[214,"on|Save downtime|"]]
+  quick reconnect [[0,"off|Save downtime|No connection. Nothing is saved until Hum ans"],[525,"off|Save downtime|Loading downtime"],[658,"on|Save downtime|"]]
+  quick reconnect [[0,"off|Save downtime|No connection. Nothing is saved until Hum ans"],[149,"off|Save downtime|Loading downtime"],[287,"on|Save downtime|"]]
+  restart opens [[0,"on|Correct downtime|"],[124,"on|Save downtime|Unit 73X shows Stopped until a restart time i"]]
+slow read: BTN Save downtime[off] NOTE "Loading downtime" FOCUS TEXTAREA|textarea
+failed: BTN Try again[on] NOTE "Downtime didn’t load."(alert) FOCUS TEXTAREA|textarea same true
+Tab: BUTTON|Cancel > BUTTON|Try again
+retrying: BTN Save downtime[off] NOTE "Loading downtime" FOCUS BODY|
+failed again: BTN Try again[on] NOTE "Downtime didn’t load."(alert) FOCUS BODY|
+retry 2: BTN Save downtime[off] NOTE "Loading downtime" FOCUS BODY|
+recovered: BTN Save downtime[on] NOTE "" FOCUS BODY| same true
+Tab after: BUTTON|Save downtime > BODY| > BUTTON|Close
+saved 0 1 ["12-28T22:17 12-28T22:37 unplanned sure -"]
+correct drop Unit 16X | start - | draft 12/30/2026 ; 12/30/2026 ; 14:19 ; chk=false ; 15:19 ; The log shows a jam. ; plan=Unplanned
+  other person: 200 
+  form: BTN Save downtime[off] NOTE "This record changed. Reopen it to see the latest times." FOCUS TEXTAREA|textarea | start - | draft same true
+  closed, focus H1|Unit 16X
+  reopened: 12/30/2026 ; 12/30/2026 ; 14:49 ; chk=false ; 15:19 ;  ; plan=Planned | BTN Save downtime[on] NOTE "" FOCUS SPAN|month, Stopped
+  saved after reopening: true
+  posts 1 ["12-30T20:49 12-30T21:19 unplanned sure -"]
+correct online Unit 17X | start - | draft 12/30/2026 ; 12/30/2026 ; 14:19 ; chk=false ; 15:19 ; The log shows a jam. ; plan=Unplanned
+  other person: 200 
+  form: BTN Save downtime[on] NOTE "" FOCUS TEXTAREA|textarea | start - | draft same true
+  pressed Save: BTN Save downtime[off] NOTE "This record changed. Reopen it to see the latest times."(alert) FOCUS BODY| | start -
+  closed, focus H1|Unit 17X
+  reopened: 12/30/2026 ; 12/30/2026 ; 14:49 ; chk=false ; 15:19 ;  ; plan=Planned | BTN Save downtime[on] NOTE "" FOCUS SPAN|month, Stopped
+  saved after reopening: true
+  posts 2 ["12-30T20:49 12-30T21:19 unplanned sure -"]
+link-fine drop Unit 22X | start - | draft 
+  other person: 200 
+  form: BTN Link work order[on] NOTE "" FOCUS BUTTON|WO-0024 · Check guard WO-0024, Check gua | start - | draft same true
+  pressed Save: NO FORM | start -
+  posts 1 ["12-30T20:50 12-30T21:20 planned sure WO-0024"]
+link-other drop Unit 20X | start - | draft 
+  other person: 200 
+  form: BTN Link work order[off] NOTE "This stop is already on a work order." FOCUS BUTTON|WO-0022 · Check guard WO-0022, Check gua | start - | draft same true
+  closed, focus H1|Unit 20X
+  posts 0 ["12-30T20:20 12-30T21:20 planned sure WO-0023"]
+link-other online Unit 21X | start - | draft 
+  other person: 200 
+  form: BTN Link work order[on] NOTE "" FOCUS BUTTON|WO-0019 · Check guard WO-0019, Check gua | start - | draft same true
+  pressed Save: BTN Link work order[off] NOTE "This stop is already on a work order."(alert) FOCUS BODY| | start -
+  closed, focus H1|Unit 21X
+  posts 1 ["12-30T20:20 12-30T21:20 planned sure WO-0020"]
+restart-closed drop Unit 23X | start Wed 30 Dec, 14:20 | draft 12/30/2026 ; 15:40
+  another stop opens true
+  other person: 200 
+  form: BTN Save downtime[off] NOTE "Someone else has already recorded the restart. Reopen the asset to see it." FOCUS INPUT|Restarted, time | start Wed 30 Dec, 14:20 | draft same true
+  closed, focus H1|Unit 23X
+  posts 0 ["12-30T22:15 running planned sure -","12-30T20:20 12-30T21:30 planned sure -"]
+restart-closed online Unit 24X | start Wed 30 Dec, 14:20 | draft 12/30/2026 ; 15:40
+  another stop opens true
+  other person: 200 
+  form: BTN Save downtime[on] NOTE "" FOCUS INPUT|Restarted, time | start Wed 30 Dec, 14:20 | draft same true
+  pressed Save: BTN Save downtime[off] NOTE "Someone else has already recorded the restart. Reopen the asset to see it."(alert) FOCUS BODY| | start Wed 30 Dec, 14:20
+  closed, focus BUTTON|Record restart
+  posts 1 ["12-30T22:15 running planned sure -","12-30T20:20 12-30T21:30 planned sure -"]
+unlink drop Unit 18X | start - | draft Wrong job.
+  other person: 200 
+  form: BTN Unlink work order[off] NOTE "This record changed. Reopen it to see the latest times." FOCUS TEXTAREA|textarea | start - | draft same true
+  closed, focus H1|Unit 18X
+  reopened:  | BTN Unlink work order[on] NOTE "" FOCUS TEXTAREA|textarea
+  saved after reopening: true
+  posts 1 ["12-30T20:49 12-30T21:19 planned sure -"]
+unlink online Unit 19X | start - | draft Wrong job.
+  other person: 200 
+  form: BTN Unlink work order[on] NOTE "" FOCUS TEXTAREA|textarea | start - | draft same true
+  pressed Save: BTN Unlink work order[off] NOTE "This record changed. Reopen it to see the latest times."(alert) FOCUS BODY| | start -
+  closed, focus H1|Unit 19X
+  reopened:  | BTN Unlink work order[on] NOTE "" FOCUS TEXTAREA|textarea
+  saved after reopening: true
+  posts 2 ["12-30T20:50 12-30T21:20 planned sure -"]
+Unit 40X online | draft same after removal: true
+   BTN Save downtime[on] NOTE "" FOCUS BUTTON|Unplanned
+  save: 12/29/2026 ; 12/29/2026 ; 08:15 ; chk=true ; 09:05 ; plan=Unplanned ; ALERT:Your role doesn’t allow this downtime change.
+  closed 0 entry at once: 1 focus BUTTON|Record downtime
+  entry after page focus: 1 section 1
+  entry after reload: 0 section 0 new stops 0
+Unit 41X drop | draft same after removal: true
+   BTN Save downtime[on] NOTE "" FOCUS BUTTON|Unplanned
+  save: 12/29/2026 ; 12/29/2026 ; 08:15 ; chk=true ; 09:05 ; plan=Unplanned ; ALERT:Your role doesn’t allow this downtime change.
+  closed 0 entry at once: 1 focus H1|Unit 41X
+  entry after page focus: 1 section 1
+  entry after reload: 0 section 1 new stops 0
+  BTN Save downtime[on] NOTE "" FOCUS BUTTON|Unplanned
+Unit 44X 0 stops | work reads 1 | draft same true | entry behind form 0
+  save: 12/29/2026 ; 12/29/2026 ; 08:15 ; chk=true ; 09:05 ; plan=Unplanned ; ALERT:Only a technician assigned to the linked work order can record downtime.
+  closed: entry 0 section 0 new 0 focus H1|Unit 44X
+  BTN Save downtime[on] NOTE "" FOCUS BUTTON|Unplanned
+Unit 43X 1 stops | work reads 1 | draft same true | entry behind form 0
+  save: 12/29/2026 ; 12/29/2026 ; 08:15 ; chk=true ; 09:05 ; plan=Unplanned ; ALERT:Only a technician assigned to the linked work order can record downtime.
+  closed: entry 0 section 1 new 0 focus H1|Unit 43X
+record
+  offline: BTN Save downtime[off] NOTE "No connection. …" FOCUS BUTTON|Unplanned 
+  online: BTN Save downtime[on] NOTE "Unit 29X shows Stopped until a restart time is saved." FOCUS BUTTON|Unplanned | same true
+  panel: Stopped Stopped 30 Dec 16:21 · Restarted – Stopped 30 Dec 16:21, Restarted none Stopped 30 Dec 16:21, Restarted not yet Record res
+  opening restart: [[0,"-"],[102,"off Loading downtime"],[127,"on Unit 29X shows Stopped until a restart time is saved."]]
+restart
+  offline: BTN Save downtime[off] NOTE "No connection. …" FOCUS BUTTON|Restarted now? Set it to 16:21. 
+  online: BTN Save downtime[on] NOTE "" FOCUS BUTTON|Restarted now? Set it to 16:21. | same true
+  panel: Stopped 30 Dec 16:21 · Restarted 30 Dec 16:21 Stopped 30 Dec 16:21, Restarted 30 Dec 16:21 Stopped 30 Dec 16:21, Restarted 30 Dec  2 ["12-30T22:21 12-30T22:21 unplanned sure WO-0027"]
+53 online BTN Save downtime[on] NOTE "Unit 33X shows Stopped until a restart time is saved." FOCUS BUTTON|Unplanned true
+  save: BTN Save downtime[on] NOTE "Only a technician assigned to the linked work order can record downtime."(alert) FOCUS BUTTON|Save downtime
+  closed 0 stops 0 panel Record downtime Follow-up work orders None yet Asset AST-0048 · Unit 33X AST-0048, Unit 33X Time worked 0 min Start timer Add time focus BUTTON|Record downtime
+panel Stopped Stopped 30 Dec 16:21 · Restarted – Stopped 30 Dec 16:21, Restarted none Stopped 30 Dec 16:21, Restarted not yet Record res
+slow: BTN Save downtime[off] NOTE "Loading downtime" FOCUS BUTTON|Restarted now? Set it to 16:21.
+failed: BTN Try again[on] NOTE "Downtime didn’t load."(alert) FOCUS BUTTON|Restarted now? Set it to 16:21. true
+recovered: BTN Save downtime[on] NOTE "" FOCUS BODY| true
+saved 0 Stopped 30 Dec 16:21 · Restarted 30 Dec 16:21 Stopped 30 Dec 16:21, Restarted 30 Dec 16:21 Stopped 30 Dec 16:21, Restarted 30 Dec  ["12-30T22:21 12-30T22:21 unknown sure WO-0026"]
+51 start Wed 30 Dec, 14:21 | panel Stopped Stopped 30 Dec 14:21 · Restarted – Stopped 30 Dec 14:21, Restarted none Stopped 30 Dec 14:21, Restarted not yet Record res
+  corrected 200 BTN Save downtime[on] NOTE "" FOCUS BUTTON|Restarted now? Set it to 16:21. | start Wed 30 Dec, 14:51 true
+   saved 0 panel: Stopped 30 Dec 14:51 · Restarted 30 Dec 16:21 Stopped 30 Dec 14:51, Restarted 30 Dec 16:21 Stopped 30 Dec 14:51, Restarted 30 Dec  | focus H1|Panel shared 51 ["12-30T20:51 12-30T22:21 planned sure WO-0025"]
+52 start Wed 30 Dec, 14:21 | panel Stopped Stopped 30 Dec 14:21 · Restarted – Stopped 30 Dec 14:21, Restarted none Stopped 30 Dec 14:21, Restarted not yet Record res
+  corrected 200 BTN Save downtime[on] NOTE "" FOCUS BUTTON|Restarted now? Set it to 16:21. | start Wed 30 Dec, 14:51 true
+   closed 0 panel: Stopped Stopped 30 Dec 14:51 · Restarted – Stopped 30 Dec 14:51, Restarted none Stopped 30 Dec 14:51, Restarted not yet Record res | focus H1|Panel shared 52 ["12-30T20:51 running planned sure WO-0028"]
+Unit 38X empty lost offline: BTN Save downtime[off] NOTE "No connection. …" FOCUS BUTTON|Unplanned
+  online: NO FORM same false
+  reassigned: BTN Save downtime[on] NOTE "Unit 38X shows Stopped until a restart time is saved." FOCUS SPAN|month, Stopped 12/30/2026 ; mm/dd/yyyy ; 16:21 ; chk=false ;  ; plan=Unknown
+  stops 0 posts 0
+Unit 39X hist lost offline: BTN Save downtime[off] NOTE "No connection. …" FOCUS BUTTON|Unplanned
+  online: BTN Save downtime[on] NOTE "" FOCUS BUTTON|Unplanned same true
+  save: BTN Save downtime[on] NOTE "Only a technician assigned to the linked work order can record downtime."(alert) FOCUS BUTTON|Save downtime
+  closed 0
+  stops 1 posts 1
+first load: Downtime Record downtime Stopped Planned? Work order Lasted Mon 28 Dec, 16:22 Planned 20 min | GETs 2
+idle 6 s: GETs 0
+load failure: Downtime Record downtime Downtime didn’t load. Try again | GETs 2
+Try again: Downtime Record downtime Stopped Planned? Work order Lasted Wed 30 Dec, 11:22 Unplanned 45 min | GETs 1
+switch A to B, every frame:
+   Unit 46X => Downtime Record downtime Stopped Planned? Work order Lasted Mon 28 Dec, 16:22 Planned 20 min
+   Asset register => (no section)
+   Unit 47X => Downtime Record downtime Loading downtime
+   Unit 47X => Downtime Record downtime Stopped Planned? Work order Lasted Wed 30 Dec, 11:22 Unplanned 45 min
+after a save: Downtime Record downtime Stopped Planned? Work order Lasted Before Tue 29 Dec, 08:15 Unplanned At least 50 min | GETs 2
+another person's stop, no reconnect: Downtime Record downtime Stopped Planned? Work order Lasted Before Tue 29 Dec, 08:15 Unplanned At least 50 min | GETs 0
+after a reconnect: Downtime Record downtime Stopped Planned? Work order Lasted Wed 30 Dec, 15:53 Planned 10 min Before Tue 29 Dec, 08:15 Unplanned At least 50 min | GETs 3
+idle again: GETs 0 | page errors ["Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their iden","Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their iden","Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their iden"]

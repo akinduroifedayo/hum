@@ -1,0 +1,73 @@
+Head b6b59b4f. Times in ms from just before going offline. Lines without extra indent are what the form showed, checked every animation frame.
+Unit 09X flips on the asset page, stop 17564996, end typed 15:35 
+  before: BTN Save downtime[on] NOTE "" FOCUS INPUT|Restarted, time
+  posts after Enter ×12 while held: 0
+  answered: BTN Save downtime[on] NOTE "" FOCUS INPUT|Restarted, time
+  frames sampled: 788
+  form 0 posts 1 | recorded: [["same stop","20:45","21:35"]]
+  frames sampled: 840
+
+     -2 ms  Save downtime ON | note "" | start Wed 30 Dec, 14:15 | end 15:35
+      2 ms        --- offline
+    143 ms        GET 1 asked while offline
+    168 ms  Save downtime OFF | note "No connection" | start Wed 30 Dec, 14:15 | end 15:35
+    504 ms        --- online
+    620 ms        GET 2 asked
+    640 ms  Save downtime OFF | note "Loading downtime" | start Wed 30 Dec, 14:15 | end 15:35
+   1009 ms        --- offline
+   1128 ms        GET 3 asked while offline
+   1158 ms  Save downtime OFF | note "No connection" | start Wed 30 Dec, 14:15 | end 15:35
+   1724 ms        Supervisor corrects the start to 20:45 UTC (200)
+   1724 ms        --- online
+   1876 ms        GET 4 asked
+   1894 ms  Save downtime OFF | note "Loading downtime" | start Wed 30 Dec, 14:15 | end 15:35
+   1982 ms        GET 5 asked
+   2088 ms        --- offline
+   2226 ms        GET 6 asked while offline
+   2265 ms  Save downtime OFF | note "No connection" | start Wed 30 Dec, 14:15 | end 15:35
+   2346 ms        --- online
+   2564 ms        GET 7 asked
+   2590 ms  Save downtime OFF | note "Loading downtime" | start Wed 30 Dec, 14:15 | end 15:35
+   2728 ms        --- offline
+   2809 ms        GET 8 asked while offline
+   2821 ms  Save downtime OFF | note "No connection" | start Wed 30 Dec, 14:15 | end 15:35
+   3011 ms        --- online
+   3240 ms        GET 9 asked
+   3288 ms  Save downtime OFF | note "Loading downtime" | start Wed 30 Dec, 14:15 | end 15:35
+   3366 ms        --- offline
+   3494 ms        GET 10 asked while offline
+   3514 ms  Save downtime OFF | note "No connection" | start Wed 30 Dec, 14:15 | end 15:35
+   3702 ms        --- online
+   3788 ms        GET 11 asked
+   3808 ms  Save downtime OFF | note "Loading downtime" | start Wed 30 Dec, 14:15 | end 15:35
+   3863 ms        Enter pressed
+   3985 ms        Enter pressed
+   4113 ms        Enter pressed
+   4236 ms        Enter pressed
+   4360 ms        Enter pressed
+   4486 ms        Enter pressed
+   4609 ms        Enter pressed
+   4731 ms        Enter pressed
+   4856 ms        Enter pressed
+   4981 ms        Enter pressed
+   5104 ms        Enter pressed
+   5227 ms        Enter pressed
+   5351 ms        Enter pressed
+   5474 ms        Enter pressed
+   7803 ms        GET 11 answers with start 20:45 UTC
+   7831 ms  Save downtime ON | note "" | start Wed 30 Dec, 14:45 | end 15:35
+   8019 ms        GET 10 answers with start 20:45 UTC
+   8254 ms        GET 9 answers with start 20:45 UTC
+   8827 ms        GET 8 answers with start 20:45 UTC
+   9578 ms        GET 7 answers with start 20:45 UTC
+  10250 ms        GET 6 answers with start 20:45 UTC
+  10493 ms        GET 5 answers with start 20:45 UTC
+  10639 ms        GET 2 answers with start 20:15 UTC
+  10647 ms        GET 3 answers with start 20:15 UTC
+  10900 ms        GET 4 answers with start 20:45 UTC
+  11169 ms        GET 1 answers with start 20:15 UTC
+  14814 ms  Saving… OFF | note "" | start Wed 30 Dec, 14:45 | end 15:35
+  14815 ms        POST {"kind":"downtime_restart","restarted_at":"2026-12-30T21:35:00.000Z"}
+  14966 ms        GET 12 asked
+  14972 ms  form closed
+  15201 ms        GET 13 asked

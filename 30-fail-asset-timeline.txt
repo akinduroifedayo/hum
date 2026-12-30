@@ -1,0 +1,43 @@
+Head b6b59b4f. Times in ms from just before going offline. Lines without extra indent are what the form showed, checked every animation frame.
+Unit 04X fail on the asset page, stop 42790934, end typed 15:33 
+  before: BTN Save downtime[on] NOTE "" FOCUS INPUT|Restarted, time
+  posts after Enter ×12 while held: 0
+  failed: BTN Try again[on] NOTE "Downtime didn’t load."(alert) FOCUS INPUT|Restarted, time
+  answered: BTN Save downtime[on] NOTE "" FOCUS BODY|
+  form 0 posts 1 | recorded: [["same stop","20:43","21:33"]]
+  frames sampled: 628
+
+     -1 ms  Save downtime ON | note "" | start Wed 30 Dec, 14:13 | end 15:33
+      2 ms        --- offline
+    216 ms        GET 1 asked while offline
+    269 ms  Save downtime OFF | note "No connection" | start Wed 30 Dec, 14:13 | end 15:33
+    723 ms        Supervisor corrects the start to 20:43 UTC (200)
+    723 ms        --- online
+    831 ms        Enter pressed
+   1017 ms        GET 2 asked
+   1123 ms  Save downtime OFF | note "Loading downtime" | start Wed 30 Dec, 14:13 | end 15:33
+   1314 ms        Enter pressed
+   1484 ms        GET 3 asked
+   1554 ms        Enter pressed
+   1648 ms        Enter pressed
+   1744 ms        Enter pressed
+   1840 ms        Enter pressed
+   1933 ms        Enter pressed
+   2027 ms        Enter pressed
+   2632 ms        Enter pressed
+   3243 ms        Enter pressed
+   3854 ms        Enter pressed
+   4280 ms        GET 1 answers with start 20:13 UTC
+   4465 ms        Enter pressed
+   5053 ms        GET 2 answers 500
+   5503 ms        GET 3 answers 500
+   5530 ms  Try again ON | note "Downtime didn’t load" | start Wed 30 Dec, 14:13 | end 15:33
+   6290 ms  Save downtime OFF | note "Loading downtime" | start Wed 30 Dec, 14:13 | end 15:33
+   6292 ms        GET 4 asked
+  10305 ms        GET 4 answers with start 20:43 UTC
+  10339 ms  Save downtime ON | note "" | start Wed 30 Dec, 14:43 | end 15:33
+  10839 ms  Saving… OFF | note "" | start Wed 30 Dec, 14:43 | end 15:33
+  10840 ms        POST {"kind":"downtime_restart","restarted_at":"2026-12-30T21:33:00.000Z"}
+  11097 ms        GET 5 asked
+  11097 ms  form closed
+  11235 ms        GET 6 asked

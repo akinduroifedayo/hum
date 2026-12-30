@@ -1,0 +1,41 @@
+Head b6b59b4f. Times in ms from just before going offline. Lines without extra indent are what the form showed, checked every animation frame.
+Unit 05X later on the asset page, stop a4894156, end typed 15:33 
+  before: BTN Save downtime[on] NOTE "" FOCUS INPUT|Restarted, time
+  posts after Enter ×12 while held: 0
+  answered: BTN Save downtime[on] NOTE "" FOCUS INPUT|Restarted, time
+  Save: BTN Save downtime[on] NOTE "Enter a valid stop and a later restart in the site’s time zone."(alert) FOCUS BUTTON|Save downtime
+  form 0 posts 1 | recorded: [["same stop","21:53","22:08"]]
+  frames sampled: 417
+
+     -1 ms  Save downtime ON | note "" | start Wed 30 Dec, 14:13 | end 15:33
+      1 ms        --- offline
+    199 ms        GET 1 asked while offline
+    260 ms  Save downtime OFF | note "No connection" | start Wed 30 Dec, 14:13 | end 15:33
+    733 ms        Supervisor corrects the start to 21:53 UTC (200)
+    733 ms        --- online
+    964 ms        GET 2 asked
+   1108 ms  Save downtime OFF | note "Loading downtime" | start Wed 30 Dec, 14:13 | end 15:33
+   1132 ms        Enter pressed
+   1286 ms        Enter pressed
+   1388 ms        GET 3 asked
+   1393 ms        Enter pressed
+   1512 ms        Enter pressed
+   1606 ms        Enter pressed
+   1701 ms        Enter pressed
+   1794 ms        Enter pressed
+   1893 ms        Enter pressed
+   2497 ms        Enter pressed
+   3102 ms        Enter pressed
+   3714 ms        Enter pressed
+   4239 ms        GET 1 answers with start 20:13 UTC
+   4317 ms        Enter pressed
+   5002 ms        GET 2 answers with start 21:53 UTC
+   5403 ms        GET 3 answers with start 21:53 UTC
+   5443 ms  Save downtime ON | note "" | start Wed 30 Dec, 15:53 | end 15:33
+   5915 ms  Save downtime ON | note "Enter a valid stop and a later restart in the site’s time zone" | start Wed 30 Dec, 15:53 | end 15:33
+   7023 ms  Save downtime ON | note "Enter a valid stop and a later restart in the site’s time zone" | start Wed 30 Dec, 15:53 | end 16:08
+   7114 ms  Saving… OFF | note "" | start Wed 30 Dec, 15:53 | end 16:08
+   7115 ms        POST {"kind":"downtime_restart","restarted_at":"2026-12-30T22:08:00.000Z"}
+   7291 ms  form closed
+   7292 ms        GET 4 asked
+   7432 ms        GET 5 asked
