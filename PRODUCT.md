@@ -8,7 +8,7 @@ adaptive
 
 ## Stack
 
-- **Target V1 production stack:** Web (React) + native iOS and Android (Expo React Native), Node server, PostgreSQL, custom lossless offline sync layer. Desktop apps (Windows / macOS) are out of scope for V1. V1 ships one ERP connector (ERPNext) and one MQTT meter/sensor feed; SAP and other big-ERP connectors come after V1.
+- **Target V1 production stack:** Web (React) + native iOS and Android (Expo React Native), Node server, PostgreSQL, custom lossless offline sync layer. Desktop apps (Windows / macOS) are out of scope for V1. [M6.5](specs/hum-m6-5.md) includes read-only MQTT, HTTPS and OPC UA machine feeds in Launch 1. ERPNext remains in V2. SAP and other large ERP connectors follow.
 - **Current design artifacts:** Canonical `DESIGN.md` (`Hum Signature System v2 — Quiet Flow`), Paper design files (`01M8VRSAAEZQM9P541T8T9117T` and v1 DNA `01M8VNHXVJWJZJ65XGAE0XED7J`), and pre-production prototypes.
 
 ## Users

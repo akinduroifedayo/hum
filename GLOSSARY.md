@@ -32,6 +32,10 @@ _Avoid_: Sub-task, child job
 One of a fixed set that every work order carries: Breakdown, Corrective, Preventive, Inspection, Safety, Improvement. Companies add their own sub-types beneath each.
 _Avoid_: Category
 
+**Work mix**:
+The distribution by work type of distinct jobs with labour or a completion in the selected period, and of labour hours worked in that period. Each share has its own total.
+_Avoid_: Schedule compliance
+
 **Status**:
 Where a work order is in its life: Requested, To plan, Planned, Scheduled, In progress, On hold, Complete, Closed, Cancelled. Each change of status keeps its own date.
 
@@ -72,6 +76,14 @@ What a technician records to mark a work order Complete. For Breakdown and Corre
 **Problem, cause, remedy**:
 The three parts of a failure record: what failed, why, and what was done.
 _Avoid_: Failure code (alone), notes
+
+**Temporary fix**:
+A repair intended to last only until further work is done. The original work order can be complete while the lasting repair is still outstanding.
+_Avoid_: Incomplete work order
+
+**Cause unknown**:
+An explicit statement that the person recording the repair could not establish the cause. An empty answer gives no such information.
+_Avoid_: Other
 
 **Checklist**:
 Steps on a work order (pass or fail, a reading with limits, or a note), grouped in sections. Any step can be required.
@@ -118,6 +130,10 @@ How many people a work order needs, as a whole number a planner enters. It doesn
 
 **Labour hours**:
 A work order's estimated duration times its planned crew size, or the hours a planner sets instead. Without either it is a missing estimate, never zero. Not the same as time worked or capacity.
+
+**Pre-start estimate**:
+The last estimate of total labour hours before work first began on a job. Later revisions leave this value intact.
+_Avoid_: Latest estimate
 
 **Estimated cost**:
 One figure for what a whole work order is expected to cost, typed by a person who may edit its estimate. Everyone who can open the work order sees it. Hum may suggest the cost of the reserved parts, and never works a labour rate or a labour cost into it. Without a figure there is none, never zero.
@@ -224,12 +240,12 @@ The state of a number that has a target and meets it. A number that has a target
 The state of a whole-site number that could take a target when no Admin has set one. Hum never marks such a number good or bad.
 
 **Time to repair**:
-The name on screen for mean time to repair (MTTR): the average time an asset stays stopped, from its downtime records. Average full stop durations for restarts in the period, merging overlaps per asset.
-_Avoid_: MTTR in user-facing text, except inside the number's on-screen definition
+The average full duration of recorded stops restored in the selected period after merging overlaps on each machine. Includes stops without a failure.
+_Avoid_: Failure restoration time, labour time
 
 **Time between stops**:
-The name on screen for mean time between failures (MTBF): the average time an asset runs between one stop and the next, from its downtime records. Use complete restart-to-next-stop gaps per asset ending in the period. This measures recorded gaps, not verified runtime.
-_Avoid_: MTBF in user-facing text, except inside the number's on-screen definition; uptime
+The mean calendar gap from restart to the next stop on the same asset for complete gaps ending in the period.
+_Avoid_: Measured MTBF, runtime
 
 ### Sync
 
@@ -278,8 +294,34 @@ A note from someone on the floor that equipment exists with no record in Hum: a 
 _Avoid_: Draft asset, pending asset, asset request
 
 **Downtime**:
-A period when an asset could not run, recorded on the asset with its own stop and restart times and linked to a work order. It is never derived from how long a work order was open.
-_Avoid_: Job duration, outage
+A recorded interval between an asset stopping and restarting, or an ongoing stop. A work order can be linked, but it is optional.
+_Avoid_: Job duration
+
+**Equipment failure**:
+A confirmed loss of the asset’s own intended function. An upstream stoppage alone does not establish failure.
+
+**Scheduled time lost**:
+The portion of recorded downtime that overlaps the asset’s scheduled operating time.
+
+**Measured mean time between failures**:
+Verified operating hours divided by confirmed failure episodes for the same asset and period.
+_Avoid_: Time between stops
+
+**Time to restore after failure**:
+The average elapsed duration of completed failure stops restored in the selected period.
+_Avoid_: Labour hours
+
+**Signal gap**:
+A period when expected machine evidence is unavailable or unreliable.
+_Avoid_: Confirmed stop, confirmed uptime
+
+**Machine signal**:
+An observed state, fault code, counter or condition value associated with a machine and an observation time.
+_Avoid_: Machine command
+
+**Parts wait**:
+Time a job spends on hold for parts. A wait can occur while stock is on hand, for example when it is reserved for another job.
+_Avoid_: Stockout duration
 
 ### Parts and purchasing
 
@@ -392,6 +434,10 @@ _Avoid_: Equipment, machine (as the general word)
 
 **Component**:
 A child asset inside another asset, such as a motor on a conveyor.
+
+**Failed component**:
+The part of the machine identified as having failed. It can be recorded by name even when it has no individual asset record.
+_Avoid_: Part issued
 
 **Asset type**:
 A kind of asset, such as Motor or Pump, with its own fields, default PMs, spare parts list and default criticality answers.
