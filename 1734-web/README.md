@@ -1,12 +1,12 @@
 # #1734 web: captures and detail for PR #1774
 
-Final head `030bd0ee5`. Invented sample data. `runs.md` has the log of every live run.
+This page covers `030bd0ee5`. The final head is `b6b59b4fd`; see `read-identity.md` for what it adds. Invented sample data. `runs.md` has the log of every live run.
 
 ## What changed since `154b0ce69`
 
 1. **768 px with 200% text.** Below 900 px of desktop width, a stop's start now wraps when its text is enlarged. The start could not wrap, so the table ran 129 px past its panel. The page itself never scrolled sideways, so the page shell was not the cause. From 900 px the table already fitted. The rule is in the stops table's own CSS.
 2. **Save offline.** Save can't be pressed, and the work order dialogs' `No connection` note says why. The note goes and Save turns on after reconnect. Nothing is sent until it is pressed.
-3. **The stop an open form is about.** The form keeps the ID it opened on and reads that stop again after a reconnect. Save waits for that read. If it fails, `Try again` takes Save's place, as in the other cost dialog.
+3. **The stop an open form is about.** The form keeps the ID it opened on and reads that stop again after a reconnect. Save waits for that read. If it fails, `Try again` takes Save's place, as in the Other cost dialog.
 
 | Form | When its stop changed meanwhile |
 | --- | --- |
