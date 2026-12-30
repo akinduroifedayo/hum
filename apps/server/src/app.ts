@@ -213,7 +213,11 @@ import {
   readUseVersion,
 } from "./documents.ts";
 import type { FirstWeekService } from "./first-week.ts";
-import { mountFirstWeekRoutes } from "./first-week-routes.ts";
+import {
+  mountFirstWeekRoutes,
+  mountFirstWeekSuggestionRoute,
+} from "./first-week-routes.ts";
+import type { FirstWeekSuggestions } from "./first-week-suggestion.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import { mountFullExportRoutes } from "./full-export-routes.ts";
 import type { FullExportsService } from "./full-exports.ts";
@@ -1226,6 +1230,7 @@ export function createApp({
     backlog?: BacklogService;
     backlogViews?: BacklogViewsService;
     firstWeek?: FirstWeekService;
+    firstWeekSuggestions?: FirstWeekSuggestions;
     imports?: ImportsService;
     homePins?: HomePinsService;
     homeReportPins?: HomeReportPinsService;
@@ -1337,6 +1342,7 @@ export function createApp({
     backlogViews,
     homePins,
     firstWeek,
+    firstWeekSuggestions,
     imports,
     homeReportPins,
     homeFilters,
@@ -1497,8 +1503,9 @@ export function createApp({
   }
 
   // These always look without counting as activity: the phone's session check,
-  // a sender's look at their request's refusals, and Monitor's own refresh,
-  // which would otherwise keep an unattended screen signed in for good.
+  // a sender's look at their request's refusals, Monitor's own refresh and a
+  // page asking for the first week's suggestion, which would otherwise keep an
+  // unattended screen signed in for good.
   const passive: ReadonlySet<GatedRoute> = new Set<GatedRoute>([
     // i18n-ignore: a route
     `GET ${SESSION_STATUS_PATH}`,
@@ -1510,6 +1517,8 @@ export function createApp({
     "GET /api/sites/:siteId/monitor/:widget",
     // i18n-ignore: a route
     "GET /api/sites/:siteId/monitor/pins/:id",
+    // i18n-ignore: a route
+    "POST /api/first-week/suggestion",
   ]);
   // People open these too, so they are activity unless a timer says it asked.
   const passiveWhenAutomatic: ReadonlySet<GatedRoute> = new Set<GatedRoute>([
@@ -4394,6 +4403,11 @@ export function createApp({
 
   if (imports) mountAttachmentRoutes(gate.routes.forbidAgents(), access);
   if (firstWeek) mountFirstWeekRoutes(gate.routes.forbidAgents(), firstWeek);
+  if (firstWeekSuggestions)
+    mountFirstWeekSuggestionRoute(
+      gate.routes.forbidAgents(),
+      firstWeekSuggestions,
+    );
   if (imports)
     mountImportRoutes(gate.routes.forbidAgents(), imports, async (c) => {
       // The gate's cached permit predates the provider reply.

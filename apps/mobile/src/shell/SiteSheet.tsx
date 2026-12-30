@@ -1,6 +1,6 @@
 import { currentSite, roleName, type Session, spokenText } from "@hum/session";
 import { iconSize, peopleStyle, radius, spacing } from "@hum/tokens";
-import { type ReactNode, useRef } from "react";
+import { Fragment, type ReactNode, useRef } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Panel } from "../work-orders/blocks";
 import { comingLater, sheet } from "./copy.ts";
@@ -316,6 +316,7 @@ export function SheetRows({
   session,
   typesCount,
   lead,
+  overSettings,
   onSelectSite,
   onOpenScreen,
   onMessage,
@@ -325,6 +326,8 @@ export function SheetRows({
   typesCount: number | null;
   /** Sections drawn between the person and the groups. */
   lead?: ReactNode;
+  /** A row drawn straight above `Settings`. */
+  overSettings?: ReactNode;
   onSelectSite: (siteCode: string) => void;
   onOpenScreen: (id: ScreenId) => void;
   onMessage: (message: string) => void;
@@ -372,7 +375,7 @@ export function SheetRows({
           radioGroup={group.id === "site" && choosing}
         >
           {group.rows.map((row) => (
-            <Row
+            <Fragment
               key={
                 row.kind === "site"
                   ? row.site.code
@@ -380,13 +383,17 @@ export function SheetRows({
                     ? row.id
                     : row.kind
               }
-              row={row}
-              choosing={choosing}
-              onSelectSite={onSelectSite}
-              onOpenScreen={onOpenScreen}
-              onMessage={onMessage}
-              onSignOut={onSignOut}
-            />
+            >
+              {"id" in row && row.id === "settings" ? overSettings : null}
+              <Row
+                row={row}
+                choosing={choosing}
+                onSelectSite={onSelectSite}
+                onOpenScreen={onOpenScreen}
+                onMessage={onMessage}
+                onSignOut={onSignOut}
+              />
+            </Fragment>
           ))}
         </SheetSection>
       ))}
@@ -401,6 +408,7 @@ export function SiteSheet({
   onSelectSite,
   onOpenScreen,
   typesCount,
+  overSettings,
   onMessage,
   onSignOut,
   footer,
@@ -411,6 +419,7 @@ export function SiteSheet({
   onSelectSite: (siteCode: string) => void;
   onOpenScreen: (id: ScreenId) => void;
   typesCount: number | null;
+  overSettings?: ReactNode;
   onMessage: (message: string) => void;
   onSignOut: () => void;
   footer?: ReactNode;
@@ -447,6 +456,7 @@ export function SiteSheet({
       <SheetRows
         session={session}
         typesCount={typesCount}
+        overSettings={overSettings}
         onSelectSite={onSelectSite}
         onOpenScreen={(id) => {
           returnOffset.current = {

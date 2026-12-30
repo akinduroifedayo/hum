@@ -248,6 +248,7 @@ Import matching, On
 Report drafts, On
 Similar past fixes, On
 Rule drafts, On
+First week suggestions, On
 Dallas Plant 02 · seen by Managers and Admins
 `,
   "recordings, dimmed": `
@@ -2827,6 +2828,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2871,6 +2875,8 @@ Similar past fixes
 [Similar past fixes] dimmed
 Rule drafts
 [Rule drafts] dimmed
+First week suggestions
+[First week suggestions] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2926,6 +2932,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -2982,6 +2991,9 @@ Sends nothing while the provider is unavailable.
 Rule drafts
 Sends nothing while the provider is unavailable.
 [Rule drafts] chosen
+First week suggestions
+Sends nothing while the provider is unavailable.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3021,6 +3033,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 `,
@@ -3044,6 +3059,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 `,
   "AI settings, recordings kept until confirmed": `
@@ -3055,6 +3073,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save]
@@ -3068,6 +3089,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3124,6 +3148,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3143,6 +3170,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 > PATCH /api/sites/s-1/ai/features {"feature":"ask_hum","on":false}
@@ -3188,6 +3218,8 @@ Similar past fixes
 [Similar past fixes] dimmed
 Rule drafts
 [Rule drafts] dimmed
+First week suggestions
+[First week suggestions] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
 (recordings, 90 days)
 [Save] dimmed
@@ -3207,6 +3239,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 (recordings, dimmed)
 > POST /api/sites/s-1/ai/provider {"version":3,"mode":"off"}
@@ -3220,6 +3255,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3241,6 +3279,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3262,6 +3303,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen
@@ -3290,6 +3334,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Dallas Plant 02 · seen by Managers and Admins
 # Recording retention
 [For a set time] chosen dimmed

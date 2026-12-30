@@ -23,7 +23,9 @@ Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off j
 
 ## Mixed versions
 
-With a server from before import matching, check that Web and phone still show the original features to Admins and Managers. Admins see no import matching switch or disclosure. Save an original feature and reopen settings. With an older client on the new server, check the same list and confirm the save preserves any import matching choice. With both updated, verify import matching returns on both lists. Repeat for rule drafts. Check the ten original rows, eleven with import matching and twelve with both features. A client that knows only import matching must preserve the rule draft switch when saving another feature.
+Check Web and phone Settings as an Admin and AI features as a Manager. Expect the ten original features, plus one row for each of import matching, rule drafts and first week suggestions that both sides support: thirteen when both support all three. Check the acceptance request with no query, with `?features=import_matching`, with `?features=import_matching,rule_drafts`, with `?features=import_matching,first_week_suggestions`, then with all three. Unknown names add no rows. A server that predates import matching shows Admins no import matching switch or disclosure.
+
+Save an original switch, reopen settings and check the stored choices. A save leaves absent switches absent and preserves choices the client cannot see: a client that knows only import matching keeps the rule draft and first week suggestion switches. Import matching starts off and explains what turning it on would send. With AI ready, first week suggestions starts on and discloses only the step and counts. With an older server the phone list still works without a suggestion.
 
 ## Driving it on a phone
 

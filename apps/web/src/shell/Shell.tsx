@@ -15,7 +15,9 @@ import {
   can,
   currentSite,
   documentPowersIn,
+  type FirstWeekQuestion,
   type Flag,
+  firstWeekProgress,
   type LabelKind,
   type LabelRecord,
   mayHere,
@@ -69,6 +71,7 @@ import {
   homeChangeScope,
   mayOpenAsked,
   standingReview,
+  wholeSiteScope,
 } from "../ask/ask-model.ts";
 import { useAskHum } from "../ask/useAskHum.ts";
 import { assetLeadOf } from "../asset-report-model.ts";
@@ -2132,6 +2135,10 @@ export function Shell({
     open();
     setHomeSource({ siteId: site.id, opened, stamped, pickList });
   };
+  const openFirstWeekSource = (kind: "pm" | "asset", id: string) =>
+    kind === "pm"
+      ? openFromHome("pms", () => openPm(id))
+      : openFromHome(`asset:${id}`, () => reopenAsset(id));
   const openHomeOrder = (id: string) =>
     openFromHome(`work_order:${id}`, () => openWorkOrder(id));
   const mayOpenHomePickList =
@@ -3231,7 +3238,14 @@ export function Shell({
       });
     } else openWorkOrder(orderId);
   };
-  const showAsked = ({ orderId, review: next }: Asked) => {
+  const showAsked = ({ orderId, review: next, source }: Asked) => {
+    if (source) {
+      const kind = source.kind === "pms_off" ? "pm" : "asset";
+      if (askPage === "home") openFirstWeekSource(kind, source.id);
+      else if (kind === "pm") openPm(source.id);
+      else reopenAsset(source.id);
+      return;
+    }
     showAskedOrder(orderId);
     if (next) setAskReview(next);
   };
@@ -3256,6 +3270,7 @@ export function Shell({
   };
   const showAskedSafely = (asked: Asked, held: boolean) => {
     const stays =
+      !asked.source &&
       asked.review === null &&
       askPage === "work-orders" &&
       orderShown === asked.orderId;
@@ -3295,6 +3310,13 @@ export function Shell({
     show: showAsked,
     safely: showAskedSafely,
     refuse: refuseAsked,
+    openSource: (id: string, kind: FirstWeekQuestion) =>
+      openAsked({
+        talk: ask.talk,
+        orderId: null,
+        review: null,
+        source: { kind, id },
+      }),
     openOrder: (orderId: string) =>
       openAsked({ talk: ask.talk, orderId, review: null }),
     reviewDraft: (next: AskReview) =>
@@ -3854,6 +3876,8 @@ export function Shell({
               firstWeek={{
                 store: firstWeek,
                 onGo: openFirstWeekStep,
+                onOpenSource: ({ kind, id }) => openFirstWeekSource(kind, id),
+                onAsk: () => ask.open(wholeSiteScope("first_week")),
                 onHidden: () =>
                   notify(
                     t("web.firstWeek.hidden"),
@@ -5234,6 +5258,14 @@ export function Shell({
               timeZone={site.time_zone}
               sheet={sheet}
               mayDraft={mayDraft}
+              nextStep={
+                firstWeekState.list?.site_id === site.id
+                  ? firstWeekProgress(firstWeekState.list.steps).next
+                  : null
+              }
+              onOpenSource={(id, kind) =>
+                askRunsRef.current.openSource(id, kind)
+              }
               onOpenOrder={(id) => askRunsRef.current.openOrder(id)}
               onReviewDraft={
                 mayDraft
