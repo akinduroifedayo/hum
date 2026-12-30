@@ -1175,6 +1175,122 @@ describe("deciding Hum's draft on the work order page (#1725)", () => {
       }
     });
 
+    const LOCKED = /^This close-out can’t be confirmed now/;
+    const reopened = jobNow({ status: "in_progress", version: 9 });
+    const lockedNow = (status: string) => jobNow({ status, version: 10 });
+    /** Close out, opened from the page of a job that is `complete` or not. */
+    const sheetOn = async (complete: boolean) => {
+      const at = await open("Dana", false, platform);
+      const { follow_up: _, ...answers } = PROPOSAL;
+      const row = note("Hose leaks at the clamp.", 2);
+      await at.synced({ ...row, row: { ...row.row, ...answers } });
+      if (!complete) await at.synced(jobNow({ status: "in_progress" }));
+      await at.job.reopen();
+      await at.job.press(complete ? "Review close-out" : "Continue close out");
+      return at;
+    };
+    type Sheet = Awaited<ReturnType<typeof sheetOn>>;
+    const offersComplete = ({ job }: Sheet) =>
+      offers(job, "[Slide") || offers(job, "[Complete");
+    /** The reason is in the sheet's pinned bar, so it never scrolls away. */
+    const saysLocked = ({ job }: Sheet) => {
+      const drawn = job.drawn();
+      const said = drawn.parts.filter(
+        (part) =>
+          part.type === "HumText" &&
+          LOCKED.test([part.props.children].flat().join("")),
+      );
+      assert.equal(said.length, 1, job.says().join(" | "));
+      const [reason] = said;
+      assert.ok(reason);
+      assert.ok(reason.path.includes("/PinnedActionBar"), reason.path);
+      assert.equal(hiddenBecause(drawn, reason), null);
+      assert.ok(!offersComplete({ job } as Sheet), "no Complete");
+      assert.ok(!offers(job, "[Confirm close-out"), "no Confirm");
+      assert.ok(!offers(job, "[Done"), "no Done");
+    };
+
+    it(`still confirms, never completes, when the job is reopened under Close out, ${platform}`, async () => {
+      const at = await sheetOn(true);
+      await at.synced(reopened);
+      assert.ok(offers(at.job, "[Confirm close-out"));
+      assert.ok(!offersComplete(at));
+      const queue = at.store.outbox().length;
+      await at.job.pressOnTop("Confirm close-out");
+      assert.deepEqual(
+        at.store
+          .outbox()
+          .slice(queue)
+          .map(({ change }) => [change.table, change.op]),
+        [["work_order_closeout", "command"]],
+      );
+      assert.equal(at.sent()[0]?.fields.kind, "confirm");
+      // Opened again, it is the reopened job's own Complete.
+      await at.job.press("Continue close out");
+      assert.ok(offersComplete(at));
+    });
+
+    for (const status of ["cancelled", "closed"])
+      it(`says why at once when a job is ${status} under Close out, ${platform}`, async () => {
+        for (const [complete, through] of [
+          [true, [reopened]],
+          [true, []],
+          [false, []],
+        ] as const) {
+          const at = await sheetOn(complete);
+          await at.job.type("Note (optional)", "Clamp was loose.");
+          for (const row of through) await at.synced(row);
+          const queue = at.store.outbox();
+          await at.synced(lockedNow(status));
+          saysLocked(at);
+          assert.deepEqual(at.store.outbox(), queue);
+          // What they typed goes to the supervisor as a late entry (rule 18).
+          await at.job.pressOnTop("Cancel");
+          const late = at.sent();
+          assert.equal(late.length, 1);
+          assert.equal(late[0]?.op, "update");
+          assert.equal(late[0]?.fields.note, "Clamp was loose.");
+          assert.equal(at.store.outbox().length, queue.length + 1);
+        }
+      });
+
+    for (const way of ["Slide", "Complete", "Confirm close-out"])
+      it(`writes nothing from ${way} pressed as the job locks, ${platform}`, async () => {
+        for (const status of ["cancelled", "closed"])
+          for (const asked of [false, true]) {
+            // Only the button asks first.
+            if (asked && way !== "Complete") continue;
+            const at = await sheetOn(way === "Confirm close-out");
+            const queue = at.store.outbox();
+            if (!asked) at.landed(lockedNow(status));
+            await at.job.pressOnTop(way);
+            if (asked) await at.synced(lockedNow(status));
+            if (way === "Complete") at.job.answer("Complete");
+            // Before the page hears of the sync, and after.
+            if (!asked) {
+              await at.job.idle();
+              saysLocked(at);
+            }
+            await at.job.refresh();
+            saysLocked(at);
+            assert.deepEqual(at.store.outbox(), queue);
+          }
+      });
+
+    for (const way of ["Slide", "Complete"])
+      it(`completes a job in progress by ${way}, ${platform}`, async () => {
+        const at = await sheetOn(false);
+        assert.ok(!offers(at.job, "[Confirm close-out"));
+        await at.job.pressOnTop(way);
+        if (way === "Complete") at.job.answer("Complete");
+        await at.job.refresh();
+        assert.ok(
+          at.store
+            .outbox()
+            .some(({ change }) => change.fields.kind === "complete"),
+        );
+      });
+
     it(`queues nothing for someone taken off the job, ${platform}`, async () => {
       for (const drafted of [true, false])
         for (const drawn of [true, false]) {

@@ -25,6 +25,7 @@ import {
   type DraftProposal,
   failedComponentLabel,
   followUpTitleProblem,
+  isLocked,
   isWorkType,
   OTHER_KEY,
   type PickValue,
@@ -72,6 +73,7 @@ import {
   useSentDraft,
 } from "../sites/leave-form.ts";
 import { Attachments, type PhoneMedia } from "./Attachments";
+import { BarGap } from "./BarGap";
 import type { ChecklistOnPhone } from "./checklist.ts";
 import {
   afterSyncLine,
@@ -320,6 +322,16 @@ export function CloseOutSheet({
     text: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Opened to confirm a completed job, it never turns into Complete, even if
+  // someone reopens the job under it (#1725).
+  const [toConfirm] = useState(order.status === "complete");
+  const confirming = toConfirm || order.status === "complete";
+  /** The status a confirm or Complete was refused at, till the page hears why. */
+  const [refusedAt, setRefusedAt] = useState<string | null>(null);
+  const locked = isLocked(order.status) || refusedAt === order.status;
+  useEffect(() => {
+    if (locked) AccessibilityInfo.announceForAccessibility(words.cantDecide);
+  }, [locked]);
   const [picking, setPicking] = useState<PickField | "component" | null>(null);
   const known = useMemo(() => closeOut.components(order), [closeOut, order]);
   const componentOptions = componentOptionsOf(known, draft.component);
@@ -453,7 +465,7 @@ export function CloseOutSheet({
   const showGaps = (summary: ReturnType<typeof gapSummaryOf>) => {
     if (!summary) return;
     const text = `${summary.title}. ${summary.body}`;
-    if (order.status !== "complete") {
+    if (!confirming) {
       goTo(summary.first);
       AccessibilityInfo.announceForAccessibility(text);
     } else toTop(text);
@@ -549,12 +561,9 @@ export function CloseOutSheet({
         field: result.field,
         text: problemText(result.field, result.problem as CloseOutProblem),
       });
-    else
-      setError(
-        "problem" in result && result.problem === "cant_confirm"
-          ? words.cantDecide
-          : words.completeFailed,
-      );
+    else if ("problem" in result && result.problem === "cant_confirm")
+      setRefusedAt(order.status);
+    else setError(words.completeFailed);
     return false;
   };
   // #824 G3: what locks the slide, in the words of the summary `attempt`
@@ -636,7 +645,12 @@ export function CloseOutSheet({
         <PinnedBarScope
           onBarHeight={setBarHeight}
           bar={
-            order.status === "complete" ? (
+            locked ? (
+              // Nothing to press: Cancel keeps what they typed.
+              <PinnedActionBar>
+                <BarGap title={words.cantDecide} />
+              </PinnedActionBar>
+            ) : confirming ? (
               <PinnedActionBar style={styles.footer}>
                 <PrimaryButton
                   label={
@@ -676,7 +690,7 @@ export function CloseOutSheet({
                         ),
                       });
                     else if (result.problem === "cant_confirm")
-                      setError(words.cantDecide);
+                      setRefusedAt(order.status);
                     else readAgain();
                   }}
                 />
@@ -740,7 +754,8 @@ export function CloseOutSheet({
               </View>
 
               {tried &&
-              order.status === "complete" &&
+              confirming &&
+              !locked &&
               (requiredSteps > 0 || checklistUnknown || noChecklist) ? (
                 <View
                   style={[
@@ -772,7 +787,7 @@ export function CloseOutSheet({
                   ) : null}
                 </View>
               ) : null}
-              {summary && order.status === "complete" ? (
+              {summary && confirming && !locked ? (
                 <View
                   accessibilityLiveRegion="polite"
                   style={[
@@ -838,7 +853,9 @@ export function CloseOutSheet({
                   </HumText>
                 </InfoLine>
               ) : null}
-              {stale ? <FieldError text={words.confirmChanged} /> : null}
+              {stale && !locked ? (
+                <FieldError text={words.confirmChanged} />
+              ) : null}
               {draftChanged ? (
                 <FieldError text={words.ai.refusalChanged} />
               ) : null}
@@ -894,7 +911,8 @@ export function CloseOutSheet({
                     {words.aiOff(siteName)}
                   </HumText>
                 </InfoLine>
-              ) : !layout.failure &&
+              ) : !locked &&
+                !layout.failure &&
                 (routineNote || rule.close_automatically) ? (
                 <InfoLine icon="info">
                   <HumText type="body" color={colors.textSecondary}>
@@ -1104,7 +1122,7 @@ export function CloseOutSheet({
                 </Box>
               </View>
 
-              {error ? <FieldError text={error} /> : null}
+              {error && !locked ? <FieldError text={error} /> : null}
             </SheetScrollView>
           )}
         </PinnedBarScope>

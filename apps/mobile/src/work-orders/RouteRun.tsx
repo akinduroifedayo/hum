@@ -400,11 +400,14 @@ export function CheckpointsScreen({
   backLabel,
   onBack,
   onOpen,
+  onBarHeight,
 }: {
   screen: RunScreen;
   backLabel: string;
   onBack: () => void;
   onOpen: (id: string) => void;
+  /** Told its pinned bar's height, which a message over it clears. */
+  onBarHeight: (height: number) => void;
 }) {
   const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
@@ -418,7 +421,10 @@ export function CheckpointsScreen({
         title={null}
         back={{ label: backLabel, onPress: onBack }}
       />
-      <PinnedBarScope bar={runBar({ screen, checkpoint: null, large, ios })}>
+      <PinnedBarScope
+        bar={runBar({ screen, checkpoint: null, large, ios })}
+        onBarHeight={onBarHeight}
+      >
         {(clearance) => (
           <ScrollView
             contentContainerStyle={[
@@ -644,6 +650,7 @@ export function CheckpointScreen({
   onFollowUp,
   onOpenOrder,
   onOpenInbox,
+  onBarHeight,
 }: {
   screen: RunScreen;
   checkpoint: RouteCheckpoint;
@@ -660,6 +667,8 @@ export function CheckpointScreen({
   onFollowUp: (followUp: ChecklistFollowUp) => void;
   onOpenOrder: (id: string) => void;
   onOpenInbox: (id: string) => void;
+  /** Told its pinned bar's height, which a message over it clears. */
+  onBarHeight: (height: number) => void;
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const [picked, setPicked] = useState<PickedStep | null>(null);
@@ -747,6 +756,7 @@ export function CheckpointScreen({
           onDone: complete,
           onMissing: goTo,
         })}
+        onBarHeight={onBarHeight}
       >
         {(clearance) => (
           <SheetScrollView

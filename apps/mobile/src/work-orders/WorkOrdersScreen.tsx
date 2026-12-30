@@ -2685,6 +2685,8 @@ function WorkOrderPage({
   );
   const bottomInset = useBottomInset();
   const [barHeight, setBarHeight] = useState(0);
+  /** The same for the route's page over it, once one has laid out. */
+  const [routeBarHeight, setRouteBarHeight] = useState<number | null>(null);
   const { check } = sight;
   const barLaidOut = useCallback(
     (height: number) => {
@@ -2957,6 +2959,9 @@ function WorkOrderPage({
 
   // A sheet over the page says its own; the route's screens use the page's.
   const routeStep = step.kind === "checkpoints" || openCheckpoint !== undefined;
+  // A message clears the bar of the page on top, whose height is its own.
+  const topBarHeight =
+    routeScreen && routeStep ? (routeBarHeight ?? barHeight) : barHeight;
 
   return (
     <RecordWindow
@@ -3097,6 +3102,7 @@ function WorkOrderPage({
           backLabel={unbroken(barCodeOf(order))}
           onBack={back}
           onOpen={(id) => setStep({ kind: "checkpoint", id, all: true })}
+          onBarHeight={setRouteBarHeight}
         />
       ) : null}
       {routeScreen && openCheckpoint ? (
@@ -3131,6 +3137,7 @@ function WorkOrderPage({
           }
           onOpenOrder={(id) => onOpen({ kind: "page", id })}
           onOpenInbox={onSettle}
+          onBarHeight={setRouteBarHeight}
         />
       ) : null}
       {routeScreen && openCheckpoint && step.kind === "skipCheckpoint" ? (
@@ -3483,8 +3490,8 @@ function WorkOrderPage({
           style={[
             styles.message,
             {
-              bottom: barHeight
-                ? pinnedBarClearance(barHeight)
+              bottom: topBarHeight
+                ? pinnedBarClearance(topBarHeight)
                 : bottomInset + spacing.lg,
             },
           ]}

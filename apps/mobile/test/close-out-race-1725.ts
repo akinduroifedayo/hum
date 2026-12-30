@@ -33,6 +33,11 @@ export async function jobOn(
     may?: (action: string) => boolean;
     /** The shipped shell opens the job, as from Work, and shows its messages. */
     shell?: true;
+    /** More of what the phone holds for its work orders, read on each draw. */
+    data?: () => object;
+    fontScale?: number;
+    /** Stand-ins over the page's own. */
+    names?: Record<string, unknown>;
   },
   platform: NativePlatform = "ios",
 ) {
@@ -146,6 +151,7 @@ export async function jobOn(
         people: who.people.map((p) => ({ ...p, roles: [], active: true })),
       },
       closeOut,
+      ...who.data?.(),
     },
   });
   const record = {
@@ -174,10 +180,11 @@ export async function jobOn(
           workOrders: () => props().data,
         }),
         start: async () => {},
-        names: { ...record.names, ...shellNames(id) },
+        names: { ...record.names, ...shellNames(id), ...who.names },
       }
     : record;
-  let { screen, exits } = await openForm(form, { platform });
+  const look = { platform, fontScale: who.fontScale ?? 1 };
+  let { screen, exits } = await openForm(form, look);
   const says = () => heard(screen.drawn());
   const find = (words: string) => {
     const line = says().find((said) => said.startsWith(`[${words}`));
@@ -211,13 +218,15 @@ export async function jobOn(
       const before = left;
       await screen.tap(find("Back to Work orders"));
       if (left !== before + 1) throw new Error("the job is still open");
-      ({ screen, exits } = await openForm(form, { platform }));
+      ({ screen, exits } = await openForm(form, look));
     },
     /** The same page draws another job. */
     show: (order: string) => {
       onScreen = order;
       return screen.with(props());
     },
+    /** The same page again, which has heard of no sync. */
+    idle: () => screen.with({}),
     /** What the page said since the last time this was asked. */
     told: () => told.splice(0),
     /** Answers the dialog that is open, as it was when it opened. */

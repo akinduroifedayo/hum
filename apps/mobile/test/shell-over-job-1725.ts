@@ -1,6 +1,7 @@
 import type { Role } from "@hum/session";
 import type { Drawn } from "./render-bar.ts";
 import { h } from "./render-bar.ts";
+import { frame } from "./yoga-style.ts";
 
 // The shipped phone shell around one job (#1725), and what a person can see of
 // it: a window covers everything drawn in the window it opened from, wherever
@@ -169,3 +170,18 @@ export function hiddenBecause({ parts }: Drawn, part: Part): string | null {
 /** The shell's message cards on screen. */
 export const messageCards = ({ parts }: Drawn) =>
   parts.filter((part) => nameOf(part) === "MessageCard");
+
+/**
+ * How far above the bottom bar of the page on top the one message ends, in
+ * points: less than 0 is over the bar. Needs windows drawn a phone tall.
+ */
+export function messageAboveBar(drawn: Drawn): number {
+  const [card] = messageCards(drawn);
+  // The page on top is painted last, so its bar is too.
+  const bar = drawn.parts.findLast(
+    (part) => nameOf(part) === "PinnedActionBar",
+  );
+  if (!card || !bar) throw new Error(`no ${card ? "bar" : "message"}`);
+  const { y, height } = frame(card.node);
+  return frame(bar.node).y - (y + height);
+}
