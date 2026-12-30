@@ -59,6 +59,7 @@ const box = (top: number, bottom: number, more: Box = {}): Box => ({
   offsetHeight: bottom - top,
   offsetParent: null,
   matches: () => false,
+  closest: () => null,
   contains: () => false,
   getBoundingClientRect: () => ({
     top,
@@ -266,6 +267,68 @@ describe("the page under a toast", () => {
     toast(96);
     toast(0);
     assert.equal(sheet.scrollTop, 400);
+  });
+
+  it("gives an open Ask Hum its scroll back as it leaves, and no sooner", () => {
+    const scrolls: unknown[] = [];
+    const question = { scrollIntoView: (how: unknown) => scrolls.push(how) };
+    let focused: object | null = null;
+    const answer = box(56, 72, { scrollTop: 30 });
+    const parts: Record<string, Box> = {
+      ".ask-head": box(1, 56),
+      ".ask-body": answer,
+      ".ask-form": box(72, 177),
+      ".ask-composer": box(81, 137),
+    };
+    const panel = box(0, 127, {
+      querySelector: (name: string) =>
+        name === ".ask-form :focus" ? focused : (parts[name] ?? null),
+    });
+    const { toast, letGo } = page(180, { ".ask-panel": panel });
+    panel.scrollTop = 9;
+    resized();
+    assert.equal(panel.scrollTop, 9, "no toast has come");
+    toast(44);
+    panel.scrollTop = 69;
+    resized();
+    assert.equal(panel.scrollTop, 69, "it is still there");
+    toast(0);
+    assert.equal(panel.scrollTop, 0);
+    assert.deepEqual(scrolls, []);
+    // Whoever is typing keeps the question in view.
+    focused = question;
+    toast(44);
+    panel.scrollTop = 69;
+    toast(0);
+    assert.equal(panel.scrollTop, 0);
+    assert.deepEqual(scrolls, [{ block: "nearest" }]);
+    // The next page doesn't let Ask Hum scroll.
+    toast(44);
+    panel.scrollTop = 69;
+    letGo?.();
+    assert.equal(panel.scrollTop, 0);
+    assert.equal(answer.scrollTop, 30, "the answer stays where it was");
+  });
+
+  it("scrolls an open Ask Hum's answer when it comes over focus there", () => {
+    const answer = box(182, 684, { scrollTop: 0 });
+    const button = box(620, 664, {
+      closest: (name: string) => (name === ".ask-body" ? answer : null),
+    });
+    const parts: Record<string, Box> = {
+      ".ask-head": box(113, 182),
+      ".ask-body": answer,
+      ".ask-form": box(684, 791),
+      ".ask-composer": box(697, 753),
+      ":focus-visible": button,
+    };
+    const panel = box(112, 791, {
+      querySelector: (name: string) => parts[name] ?? null,
+    });
+    // The toast is from 604 to 680.
+    page(844, { ".ask-panel": panel }).toast(76);
+    assert.equal(answer.scrollTop, 64);
+    assert.equal(panel.scrollTop, 0);
   });
 
   it("scrolls keyboard focus out from under it, and no other", () => {

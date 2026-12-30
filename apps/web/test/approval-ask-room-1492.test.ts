@@ -140,11 +140,16 @@ describe("a toast over an approval", () => {
       rule(css, ".shell.is-narrow:has(.apv-foot) .ask-body::after"),
       /height: var\(--toast-work, 0px\);/,
     );
+    // And focus on its last buttons stops there.
+    assert.match(
+      rule(css, ".shell.is-narrow:has(.apv-foot) .ask-body"),
+      /scroll-padding-block-end: calc\( ?var\(--space-sm\) \+ var\(--toast-work, 0px\)/,
+    );
   });
 
   it("lets a short Ask Hum scroll its question out from under it", () => {
-    const asked =
-      ".shell.is-narrow:has(.apv-foot):has(> .shell-toast-region > .shell-toast)";
+    // With or without a toast: a scroll that ended with it left the head behind.
+    const asked = ".shell.is-narrow:has(.apv-foot)";
     assert.match(rule(css, `${asked} .ask-panel`), /overflow-y: auto;/);
     // A bar that came with the toast would move the question sideways.
     assert.match(rule(css, `${asked} .ask-panel`), /scrollbar-width: none;/);

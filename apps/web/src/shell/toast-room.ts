@@ -92,6 +92,20 @@ export function toastRoom(sheet: HTMLElement | null) {
     "--toast-work",
     "--toast-end",
   ];
+  /**
+   * Puts an open Ask Hum back as it was before it scrolled for a toast, or its
+   * head would stay out of view. Its answer scrolls by itself, and stays.
+   */
+  const settle = () => {
+    const panel = part(".ask-panel");
+    if (!panel) return;
+    panel.scrollTop = 0;
+    panel
+      .querySelector(".ask-form :focus")
+      ?.scrollIntoView({ block: "nearest" });
+  };
+
+  let shown = false;
   /** Where the room under the toast ends, down the window. */
   let limit = 0;
   const place = () => {
@@ -106,15 +120,18 @@ export function toastRoom(sheet: HTMLElement | null) {
     set("--toast-room", height);
     set("--toast-work", pinned ? room : 0);
     set("--toast-end", fits && !scrolls ? 0 : room);
+    if (shown && !height) settle();
+    shown = height > 0;
     clear();
   };
 
   /** Scrolls keyboard focus out from under the toast, the nearest way. */
   const clear = () => {
     const panel = part(".ask-panel");
-    const front = panel ?? sheet;
-    const at = front.querySelector<HTMLElement>(":focus-visible");
+    const at = (panel ?? sheet).querySelector<HTMLElement>(":focus-visible");
     if (!at || !page.offsetHeight) return;
+    const answer = panel && at.closest<HTMLElement>(".ask-body");
+    const front = answer ?? panel ?? sheet;
     const box = at.getBoundingClientRect();
     const over = page.getBoundingClientRect();
     if (
@@ -125,7 +142,7 @@ export function toastRoom(sheet: HTMLElement | null) {
     )
       return;
     // Half a question is enough to go on typing in, and its head stays put.
-    if (panel && over.top - box.top > box.height / 2) return;
+    if (panel && !answer && over.top - box.top > box.height / 2) return;
     const area = front.getBoundingClientRect();
     const head = panel ? null : part(".inbox-pushed-head");
     const top =
@@ -173,5 +190,6 @@ export function toastRoom(sheet: HTMLElement | null) {
     resize.disconnect();
     sheet.removeEventListener("focusin", onFocus);
     for (const name of names) shell.style.removeProperty(name);
+    settle();
   };
 }

@@ -333,24 +333,22 @@
   height: var(--toast-work, 0px);
   content: "";
 }
-/* On a short window its question scrolls out from under the toast instead. */
-.shell.is-narrow:has(.apv-foot):has(> .shell-toast-region > .shell-toast)
-  .ask-panel {
+/* On a short window its question scrolls out from under the toast instead. The
+   panel is taller than that window with no toast too, so it always can. */
+.shell.is-narrow:has(.apv-foot) .ask-panel {
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-block-end: var(--toast-end, 0px);
   scrollbar-width: none;
 }
-.shell.is-narrow:has(.apv-foot):has(> .shell-toast-region > .shell-toast)
-  .ask-body {
+.shell.is-narrow:has(.apv-foot) .ask-body {
+  scroll-padding-block-end: calc(var(--space-sm) + var(--toast-work, 0px));
   overscroll-behavior: auto;
 }
-.shell.is-narrow:has(.apv-foot):has(> .shell-toast-region > .shell-toast)
-  .ask-form {
+.shell.is-narrow:has(.apv-foot) .ask-form {
   position: relative;
 }
-.shell.is-narrow:has(.apv-foot):has(> .shell-toast-region > .shell-toast)
-  .ask-form::after {
+.shell.is-narrow:has(.apv-foot) .ask-form::after {
   position: absolute;
   top: 100%;
   height: var(--toast-end, 0px);
