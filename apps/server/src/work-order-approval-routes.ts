@@ -6,6 +6,10 @@ import type {
 import type { Context } from "hono";
 import type { Pool } from "pg";
 import { rolesAt, siteVisibleTo } from "./access.ts";
+import {
+  type createApprovalBriefs,
+  readApprovalPastWork,
+} from "./approval-brief.ts";
 import { isAutomatic, type RouteGate, type Target } from "./route-gate.ts";
 import type { WorkOrderApprovalDecisionsService } from "./work-order-approval-decisions.ts";
 import {
@@ -57,10 +61,13 @@ export function mountWorkOrderApprovalRoutes(
     pool,
     decisions,
     workOrders,
+    briefs,
   }: {
     pool: Pool;
     decisions: WorkOrderApprovalDecisionsService;
     workOrders: Pick<WorkOrdersService, "detail">;
+    /** Without it, the approver's brief doesn't exist (#1492). */
+    briefs?: ReturnType<typeof createApprovalBriefs> | undefined;
   },
 ) {
   const gate = routes.forbidAgents();
@@ -114,6 +121,31 @@ export function mountWorkOrderApprovalRoutes(
     },
     ofApproval,
   );
+  gate.get(
+    "/api/work-order-approvals/:id/similar-fixes",
+    async (c, auth) => {
+      const read = await readApprovalPastWork(
+        pool,
+        auth.actor,
+        id(c),
+        Date.now(),
+      );
+      return answer(c, "error" in read ? read : read.past);
+    },
+    ofApproval,
+  );
+  if (briefs) {
+    gate.get(
+      "/api/work-order-approvals/:id/brief",
+      async (c, auth) => answer(c, await briefs.read(auth.actor, id(c))),
+      ofApproval,
+    );
+    gate.post(
+      "/api/work-order-approvals/:id/brief",
+      async (c, auth) => answer(c, await briefs.write(auth.actor, id(c))),
+      ofApproval,
+    );
+  }
   gate.post(
     "/api/work-order-approvals/:id/seen",
     async (c, auth) => {

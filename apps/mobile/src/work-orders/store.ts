@@ -2,6 +2,7 @@ import {
   applyWorkOrderCommands,
   approvalStopsStart,
   assetWork,
+  awaitsSubmitAgain,
   type CloseOut,
   type CloseOutChanges,
   type CloseOutDraft,
@@ -487,11 +488,20 @@ export function changeReadiness(
   return { ok: true, id };
 }
 
+/** An edit's answer: queued, a field's problem, or rejected work the web corrects. */
+export type EditResult = WorkOrderResult | { ok: false; approval: "rejected" };
+
+/**
+ * Queues an edit. Rejected work that never started is changed on the web
+ * (DESIGN.md, *Work order approvals (#1460)*), so nothing is queued for it.
+ */
 export function editWorkOrder(
   store: DeviceStore,
   id: string,
   changes: WorkOrderChanges,
-): WorkOrderResult {
+  approval: WorkOrder["approval"] = null,
+): EditResult {
+  if (awaitsSubmitAgain(approval)) return { ok: false, approval: "rejected" };
   const problem = workOrderFieldsProblem(changes);
   if (problem) return { ok: false, ...problem };
   if (Object.keys(changes).length > 0) store.update(TABLE, id, stored(changes));
@@ -551,8 +561,8 @@ function startWaits(
 }
 
 /**
- * Moves and time from a screen, which may have been drawn before the phone
- * learned of an approval. Each reads the approval, and any start on this
+ * Moves, time and edits from a screen, which may have been drawn before the
+ * phone learned of an approval. Each reads the approval, and any start on this
  * phone, when it is called.
  */
 export function startCommands(
@@ -574,6 +584,10 @@ export function startCommands(
       (order) => order.id === id,
     )?.approval;
   return {
+    edit: (id: string, changes: WorkOrderChanges): EditResult =>
+      editWorkOrder(store, id, changes, approvalNow(id)),
+    /** Rejected before any start: only the web changes it (#1523). */
+    correctedOnWeb: (id: string): boolean => awaitsSubmitAgain(approvalNow(id)),
     move: (id: string, move: WorkOrderMove): MoveResult =>
       moveWorkOrder(store, id, move, approvalNow(id)),
     resume: (id: string, holdId: string) =>

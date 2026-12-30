@@ -26,7 +26,7 @@ import {
   WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
 } from "@hum/session";
-import type { Json } from "@hum/sync";
+import type { Change, Json } from "@hum/sync";
 import { iconSize, phoneSizes, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
@@ -235,6 +235,10 @@ export interface InboxActions {
   undo: (choice: Choice) => void;
   discard: (changeId: string) => void;
   resend: (changeId: string, fields: Record<string, Json>) => void;
+  /** Whether a change corrects rejected work, which only the web does (#1523). */
+  correctedOnWeb?: (
+    change: Pick<Change, "table" | "record_id" | "fields">,
+  ) => boolean;
   openRecord: (record: RecordRef) => void;
   partRechargeAssets?: readonly { id: string; name: string }[];
   /** Accepts or rejects a late entry (#77); saved on this phone, sent when it syncs. */
@@ -2021,8 +2025,9 @@ function NotAppliedSheet({
         }[field] ?? field)
       : conflictFieldLabel(change.table, field);
 
+  const webOnly = actions.correctedOnWeb?.(change) ?? false;
   const send = () => {
-    if (!choices.correct) return;
+    if (!choices.correct || actions.correctedOnWeb?.(change)) return;
     const fields: Record<string, Json> = {};
     for (const f of choices.fields) {
       const value = checklistEntry
@@ -2159,7 +2164,14 @@ function NotAppliedSheet({
               />
             ))}
           </FieldGroup>
-          <ItemButton label={copy.resend} tone="primary" onPress={send} />
+          {webOnly ? (
+            <Notice
+              color={colors.textPrimary}
+              title={t("mobile.approvals.planner")}
+            />
+          ) : (
+            <ItemButton label={copy.resend} tone="primary" onPress={send} />
+          )}
           <TextButton
             align="stretch"
             label={copy.cancel}
@@ -2182,6 +2194,11 @@ function NotAppliedSheet({
                 actions.resend(change.change_id, {});
                 onDone();
               }}
+            />
+          ) : choices.correct && webOnly ? (
+            <Notice
+              color={colors.textPrimary}
+              title={t("mobile.approvals.planner")}
             />
           ) : choices.correct && !movementBalance ? (
             <Choose help={copy.correctHelp}>

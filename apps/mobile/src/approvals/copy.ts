@@ -3,14 +3,19 @@ import {
   type ApprovalFact,
   type ApprovalFactChange,
   type ApprovalItem,
+  type ApprovalPastWork,
   dayLabel,
   estimatedCostText,
+  type PastWorkFix,
   readinessCheckLabels,
   roleName,
   siteToday,
   whenParts,
   workTypeLabels,
 } from "@hum/session";
+
+import { fixText, type PhoneFix } from "../work-orders/similar-fixes.ts";
+import type { FetchedBrief } from "./evidence.ts";
 
 export function decisionText(item: ApprovalItem, personId: string) {
   if (item.started)
@@ -114,19 +119,100 @@ export function approvalChange(
     : t("mobile.approvals.fieldAt", { field, time });
 }
 
+/** `today, 08:30`, or `on Wed 23 Dec, 14:40`. */
+function whenText(at: string, zone: string, now: Date) {
+  const { today, time } = whenParts(at, now, zone);
+  return today
+    ? t("mobile.approvals.todayAt", { time })
+    : t("mobile.approvals.dayAt", {
+        day: dayLabel(siteToday(new Date(at), zone)),
+        time,
+      });
+}
+
+export function fetchedText(at: string, zone: string, now = new Date()) {
+  return t("mobile.approvals.fetched", { when: whenText(at, zone, now) });
+}
+
+/** With no signal it also says when this phone fetched it. */
+export function writtenText(
+  brief: FetchedBrief,
+  zone: string,
+  online: boolean,
+  now = new Date(),
+) {
+  const written = whenText(brief.written_at, zone, now);
+  if (online) return t("mobile.approvals.written", { when: written });
+  const fetched = whenText(brief.fetched_at, zone, now);
+  return written === fetched
+    ? t("mobile.approvals.writtenFetched", { when: written })
+    : t("mobile.approvals.writtenThenFetched", { written, fetched });
+}
+
+/** `Conveyor` as `conveyor`; an abbreviation such as `AHU` stays as it is. */
+const inSentence = (name: string) =>
+  name.replace(/^\p{Lu}(?!\p{Lu})/u, (first) => first.toLocaleLowerCase());
+
+/** Use the same details as Similar past fixes, adding only the cost Hum returned. */
+export function similarText(
+  work: PastWorkFix,
+  past: ApprovalPastWork,
+  here: string,
+  zone: string,
+) {
+  const { label, ...words } = fixText(work, here, zone);
+  if (work.cost === null) return { ...words, spoken: label };
+  const amount = estimatedCostText(past.currency, Number(work.cost));
+  const cost = past.excludes_labour
+    ? t("mobile.approvals.costParts", { amount })
+    : t("mobile.approvals.costAll", { amount });
+  const time = words.fields.find(
+    (row) => row.label === t("mobile.similar.time"),
+  );
+  if (time)
+    time.value = t("mobile.approvals.timeCost", { time: time.value, cost });
+  else
+    words.fields.push({ label: t("mobile.approvals.costLabel"), value: cost });
+  return { ...words, spoken: [label, cost].join(", ") };
+}
+
+/** What this phone holds of its own, never as all there is: others like it need signal. */
+export function heldWords(
+  fixes: readonly PhoneFix[],
+  item: ApprovalItem,
+  type: string | undefined,
+) {
+  const noun = type
+    ? inSentence(type)
+    : item.asset
+      ? t("mobile.similar.asset")
+      : t("mobile.similar.location");
+  return {
+    here: t("mobile.similar.here", { type: noun }),
+    limit: t(
+      !fixes.length
+        ? "mobile.similar.missing"
+        : type
+          ? "mobile.similar.held"
+          : "mobile.similar.local",
+      { type: noun },
+    ),
+  };
+}
+
+export function noSimilar(type: string | undefined) {
+  return type
+    ? t("mobile.approvals.noneOfType", { type: inSentence(type) })
+    : t("mobile.approvals.noneHere");
+}
+
 export function approvalEnd(
   ended: NonNullable<ApprovalItem["ended"]>,
   rule: string,
   zone: string,
   now = new Date(),
 ) {
-  const { today, time } = whenParts(ended.at, now, zone);
-  const when = today
-    ? t("mobile.approvals.todayAt", { time })
-    : t("mobile.approvals.dayAt", {
-        day: dayLabel(siteToday(new Date(ended.at), zone)),
-        time,
-      });
+  const when = whenText(ended.at, zone, now);
   const name = ended.by?.name;
   switch (ended.cause) {
     case "cancelled":

@@ -5,6 +5,8 @@ import {
   approvalStopsStart,
   askedAgainText,
   dayLabel,
+  editableWorkOrderFields,
+  labourPlanFields,
   permitBlocksStart,
   roleName,
   siteClock,
@@ -14,6 +16,19 @@ import {
 } from "@hum/session";
 import type { RowState } from "./list.ts";
 import type { WorkOrderNode } from "./store.ts";
+
+/** What a planner's edit changes, and rejected work is corrected by. */
+const correctionFields: ReadonlySet<string> = new Set([
+  ...editableWorkOrderFields,
+  ...labourPlanFields,
+  "asset_id",
+  "location_id",
+  "estimated_cost",
+]);
+
+/** Whether a change corrects the work itself, not its plan or priority. */
+export const correctsWork = (fields: readonly string[]): boolean =>
+  fields.some((field) => correctionFields.has(field));
 
 // A work order's approval in words (DESIGN.md, *Work order approvals
 // (#1460)*). `workOrdersOf` has already set `started_before` for a start this

@@ -719,6 +719,8 @@ export const web = {
   "web.ai-copy.aiCopy.useFeature.report_drafts": "Use AI for report drafts",
   "web.ai-copy.aiCopy.useFeature.similar_fixes":
     "Use AI to sum up similar past fixes",
+  "web.ai-copy.aiCopy.useFeature.approver_brief":
+    "Use AI for the approver’s brief",
   "web.ai-copy.aiCopy.dataSent": "Data sent to {provider}",
   "web.ai-copy.aiCopy.saveFeature": "Save feature setting",
   "web.ai-copy.aiCopy.proposalNote":
@@ -11864,6 +11866,10 @@ export const web = {
   "web.approvals.asBackup": "{who} is the backup approver.",
   "web.approvals.asApprover": "{who} is the approver.",
   "web.approvals.quoted": "“{reason}”",
+  "web.approvals.brief": "Brief",
+  "web.approvals.costInAll": "{amount} in all",
+  "web.approvals.costInParts": "{amount} in parts",
+  "web.approvals.timeAndCost": "{time}, {cost}",
   "web.approvals.unsent":
     "What you typed wasn’t sent. You can copy it before you go on.",
   "web.approvals.copyReason": "Copy my reason",
