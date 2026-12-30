@@ -798,11 +798,8 @@ describe("PM detail work instructions", async () => {
   const { pmCapabilities, documentPowers, pmInstructionRows } = await import(
     "@hum/session"
   );
-  const render = (
-    role: Parameters<typeof pmCapabilities>[0][number],
-    state: "pending" | "empty" | "approved",
-    online = true,
-  ) => {
+  type SiteRole = Parameters<typeof pmCapabilities>[0][number];
+  const fixture = (role: SiteRole, state: "pending" | "empty" | "approved") => {
     const approval =
       state === "approved"
         ? {
@@ -832,33 +829,138 @@ describe("PM detail work instructions", async () => {
       issued_version_id: null,
       versions: [file],
     };
+    const powers = documentPowers("site", [role], null);
+    return {
+      powers,
+      instructions: pmInstructionRows(
+        state === "empty" ? [] : [record],
+        powers,
+      ),
+      issued: approval
+        ? [
+            {
+              ...file,
+              document_id: record.id,
+              title: record.title,
+              safety: true,
+              version_id: file.id,
+              approved_at: approval.at,
+              approved_by_name: approval.by_name,
+            },
+          ]
+        : [],
+    };
+  };
+  const render = (
+    role: SiteRole,
+    state: "pending" | "empty" | "approved",
+    online = true,
+  ) => {
     const may = pmCapabilities([role]);
-    const rows = pmInstructionRows(
-      state === "empty" ? [] : [record],
-      documentPowers("site", [role], null),
-    );
+    const { instructions, issued } = fixture(role, state);
     return renderToStaticMarkup(
       createElement(PmCarries, {
         checklist: [],
         parts: [],
-        instructions: approval
-          ? [
-              {
-                ...file,
-                document_id: record.id,
-                title: record.title,
-                safety: true,
-                version_id: file.id,
-                approved_at: approval.at,
-                approved_by_name: approval.by_name,
-              },
-            ]
-          : [],
-        pending: pendingPmInstructions(may.build, rows, online),
+        instructions: issued,
+        pending: pendingPmInstructions(may.build, instructions, online),
         onEdit: may.build && online ? () => {} : undefined,
       }),
     );
   };
+
+  it("refreshes Review on a mounted PM when approval access changes and ignores late replies", async () => {
+    const { PmDetailCarries } = await import("../src/pms/PmContents.tsx");
+    const replies: Array<(role: SiteRole) => void> = [];
+    const documentsApi = {
+      forPm: () =>
+        new Promise((done) =>
+          replies.push((role) =>
+            done({ ok: true, value: fixture(role, "pending") }),
+          ),
+        ),
+    } as unknown as DocumentsApi;
+    const never = { list: () => new Promise<never>(() => {}) };
+    const issued = fixture("Supervisor", "approved").issued.map((row) => ({
+      ...row,
+      document_id: "guide",
+      title: "Issued guide",
+      number: 3,
+    }));
+    let change = (_role: SiteRole) => {};
+    let html = "";
+    root = await mount(() => {
+      const [role, setRole] = useState<SiteRole>("Supervisor");
+      change = setRole;
+      const session = {
+        rolesAt: { D02: [role] },
+        currentSiteCode: "D02",
+      } as unknown as Session;
+      const pms = usePms({
+        session,
+        siteId: SITE,
+        active: false,
+        online: true,
+        assetsApi: never,
+        locationsApi: never,
+        documentsApi,
+        onSignedOut: () => {},
+      });
+      html = renderToStaticMarkup(
+        PmDetailCarries({
+          pms,
+          id: PM_ID,
+          checklist: [],
+          parts: [],
+          instructions: issued,
+          onEdit: () => {},
+        }),
+      );
+      return null;
+    });
+    const switchTo = (role: SiteRole) => act(async () => change(role));
+    const answer = (index: number, role: SiteRole) =>
+      act(async () => replies[index]?.(role));
+    const check = (review: boolean) => {
+      assert.equal(html.includes("Review v1"), review);
+      assert.match(html, /Waiting for approval/);
+      assert.match(html, /Issued guide/);
+      assert.match(html, /v3|Version 3/i);
+    };
+    await answer(0, "Supervisor");
+    check(true);
+    await switchTo("Manager");
+    await switchTo("Supervisor");
+    check(true);
+    assert.equal(replies.length, 1);
+    await switchTo("Planner");
+    check(false);
+    await answer(1, "Planner");
+    check(false);
+    await switchTo("Supervisor");
+    check(false);
+    await switchTo("Planner");
+    await answer(3, "Planner");
+    await answer(2, "Supervisor");
+    check(false);
+    await switchTo("Supervisor");
+    check(false);
+    await answer(4, "Supervisor");
+    check(true);
+    // Regaining access before the downgrade answers must not revive v1
+    // from the previous grant. The current server offer still decides.
+    await switchTo("Planner");
+    await switchTo("Supervisor");
+    check(false);
+    await answer(6, "Planner");
+    check(false);
+    await answer(5, "Planner");
+    check(false);
+    await switchTo("Viewer");
+    assert.doesNotMatch(html, /Waiting for approval|Review v1/);
+    assert.match(html, /Issued guide/);
+    assert.equal(replies.length, 7);
+  });
   it("points approvers to review without offering approval on the summary", () => {
     for (const role of ["Supervisor", "Manager", "Admin"] as const) {
       const html = render(role, "pending");
