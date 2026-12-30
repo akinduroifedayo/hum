@@ -42,6 +42,7 @@ const file = (number: number, over: Partial<DocumentFile> = {}) =>
     part_size: 3,
     note: null,
     created_at: "2026-12-01T10:00:00.000Z",
+    verified_at: "2026-12-01T10:00:00.000Z",
     created_by_name: "Ana Ruiz",
     ...over,
   }) as DocumentFile;
@@ -343,11 +344,15 @@ const open = (server: Hum, look: Look = {}, data = held(server)) =>
     look,
   );
 
+/** The row on top: the PM page under Edit PM has a `Work instructions` row too. */
 const rowName = (screen: Screen, starts: string) => {
   const found = screen
     .drawn()
-    .parts.map((p) => p.props.label)
-    .find((l): l is string => typeof l === "string" && l.startsWith(starts));
+    .parts.filter((p) => typeof p.type !== "function")
+    .map((p) => p.props.label)
+    .findLast(
+      (l): l is string => typeof l === "string" && l.startsWith(starts),
+    );
   assert.ok(found, `no ${starts}`);
   return found;
 };

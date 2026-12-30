@@ -331,6 +331,8 @@ export const pmCopy = {
   instructionsOffline: t("mobile.pms.copy.instructionsOffline"),
   waitingLine: (state: string, n: number) =>
     t("mobile.pms.copy.waitingLine", { state, n }),
+  instructionsWaiting: (count: number) =>
+    t("mobile.pms.copy.instructionsWaiting", { count }),
   instructionAdded: t("mobile.pms.copy.instructionAdded"),
   instructionApproved: (n: number) =>
     t("mobile.pms.copy.instructionApproved", { n }),
