@@ -321,6 +321,9 @@ export function PmsScreen({
   useEffect(() => {
     if (form && !data.may.build) closeForm(pmCopy.notAllowed);
   }, [form, data.may.build]);
+  useEffect(() => {
+    if (!data.may.build) data.reads.forgetDocuments();
+  }, [data.may.build, data.reads]);
 
   useEffect(() => {
     if (!openWhenHeld || !heldIds.has(openWhenHeld)) return;

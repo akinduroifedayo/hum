@@ -22,7 +22,7 @@ import {
   renamePmSection,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   FormSheet,
@@ -55,6 +55,7 @@ import {
   listProblem,
   type PmInstructionItem,
   pmInstructionItems,
+  remoteView,
   replacementWarning,
   type StepDraft,
   type StepDraftProblem,
@@ -491,14 +492,35 @@ export function InstructionsSetup({
 /** A PM's own instructions, waiting ones included where Hum shows them. */
 export function usePmDocuments(data: PhonePms, pmId: string | null) {
   const api = useDocumentsAccess()?.api;
-  return useRemote<OwnerDocuments<"pm">>(
-    data,
-    api && pmId ? `pm-documents:${pmId}` : "",
-    () =>
-      api && pmId
-        ? api.pm(pmId)
-        : Promise.resolve({ kind: "unreachable" as const }),
-  );
+  const { reads, online, onLost } = data;
+  const shared = api && pmId ? reads.documents(pmId) : null;
+  const [, setChanges] = useState(0);
+  const mounted = useRef(false);
+  const retry = async () => {
+    if (!shared || !api || !pmId) return null;
+    const { value, lost } = await shared.read(() => api.pm(pmId));
+    if (lost && mounted.current) onLost(lost);
+    return value;
+  };
+  const retryNow = useRef(retry);
+  retryNow.current = retry;
+  useEffect(() => {
+    mounted.current = true;
+    const stop = shared?.watch(() => setChanges((n) => n + 1));
+    return () => {
+      mounted.current = false;
+      stop?.();
+    };
+  }, [shared]);
+  useEffect(() => {
+    if (online && shared) void retryNow.current();
+  }, [online, shared]);
+  return {
+    view:
+      shared?.view(online) ??
+      remoteView<OwnerDocuments<"pm">>(null, "loading", online),
+    retry,
+  };
 }
 
 function SavedInstructions({
@@ -529,7 +551,8 @@ function SavedInstructions({
   const retry = data.facts.nodes.find(
     (node) => node.pm.id === pmId,
   )?.retryApproval;
-  const linked = pm ? linkedPmInstructions(pm) : [];
+  const linked =
+    pm && documents.view.kind !== "gone" ? linkedPmInstructions(pm) : [];
   const count = rows.length + linked.length;
   const open =
     route?.kind === "view" ? rows?.find((r) => r.id === route.id) : undefined;
