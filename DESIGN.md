@@ -1206,7 +1206,7 @@ These rules cover the week on web and on a phone, with its backlog, PMs, lock an
 - Each says its word, why (who and when, or the part with what is short and free) and links to every affected job by ID and title. A contested part gives each job's reserved and short figures.
 - On the web the list sits in the tile's box, under the tile's button and never inside it, so each link has its own Tab stop. A tile with no conflict looks as it did.
 - Conflicts only inform. Nothing is moved, reserved or unassigned because of one.
-- They need a connection. When Hum couldn't check, or is offline, the week says so in words, with `Try again` after a failure. No mark must never pass for an all-clear.
+- They need a connection. When Hum couldn't check, the week says so in words, with `Try again` after a failure. Offline, a week already checked keeps its marks beside `Week as loaded`, and any other says it needs a connection. No mark must never pass for an all-clear.
 
 **PM group.** One block or tile with a `--border-control` outline, so several work orders in one read as one thing. Its first line is today's count and kind, such as `2 PMs`, then the asset's name, then the hours of all of them. The full tile lists its members as it does today. The compact block doesn't. Its mark is not ready, in the same short word as other blocks, then a member's conflict, or `Late here`, from the group's own reading today. A group has no break-in mark today, and none is added. It doesn't drag, as today.
 
