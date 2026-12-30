@@ -1638,6 +1638,7 @@ export const server = {
   "server.mail.account.reset.lifetime": "This link works once, for 24 hours.",
   "server.mail.account.ignore":
     "If you weren’t expecting this, you can ignore it.",
+  "server.report.noWorkOrderToOpen": "No work order to open",
   "server.report.summaryQuestion":
     "Summarise this report in at most three short sentences of plain text, with no links, markup, symbols or dotted abbreviations. Use only the sources, and copy every number exactly as they give it.",
   "server.mail.report.subject": "Scheduled report: {report}",

@@ -21,6 +21,7 @@ import {
   type StartReportRun,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
+import { humFetch, readingStops } from "../auth/server.ts";
 import { type ComplianceError, parseError } from "../pm-compliance/api.ts";
 
 export type Reply<T> = Promise<Answer<T, ComplianceError>>;
@@ -113,7 +114,10 @@ export function customReportApi(
   siteId: string,
   options: ApiOptions = {},
 ): CustomReportApi {
-  const call = apiCaller(baseUrl, parseError, options);
+  const call = apiCaller(baseUrl, parseError, {
+    ...options,
+    fetch: readingStops(options.fetch ?? humFetch),
+  });
   const at = (...rest: string[]) =>
     ["/api/sites", ...[siteId, ...rest].map(encodeURIComponent)].join("/");
   const signed = { secret: true, token } as const;

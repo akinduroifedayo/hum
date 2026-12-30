@@ -13,6 +13,7 @@ import {
   type SaveHomeWidget,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
+import { humFetch, readingStops } from "../auth/server.ts";
 import {
   type ComplianceError as HomeWidgetError,
   parseError,
@@ -50,7 +51,10 @@ export function homeWidgetsApi(
   siteId: string,
   options: ApiOptions = {},
 ): HomeWidgetsApi {
-  const call = apiCaller(baseUrl, parseError, options);
+  const call = apiCaller(baseUrl, parseError, {
+    ...options,
+    fetch: readingStops(options.fetch ?? humFetch),
+  });
   const at = (...rest: string[]) =>
     ["/api/sites", ...[siteId, ...rest].map(encodeURIComponent)].join("/");
   const get = <T>(path: string, parse: (body: unknown) => T) =>

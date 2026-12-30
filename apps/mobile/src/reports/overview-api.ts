@@ -9,7 +9,12 @@ import {
   type StartReportRun,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
-import { credentialFetch, devBuild, humFetch } from "../auth/server.ts";
+import {
+  credentialFetch,
+  devBuild,
+  humFetch,
+  readingStops,
+} from "../auth/server.ts";
 import { isCsvType } from "../labour/api.ts";
 import { type ComplianceError, parseError } from "../pm-compliance/api.ts";
 
@@ -49,7 +54,10 @@ export function overviewApi(
   siteId: string,
   options: ApiOptions = {},
 ): OverviewApi {
-  const call = apiCaller(baseUrl, parseError, options);
+  const call = apiCaller(baseUrl, parseError, {
+    ...options,
+    fetch: readingStops(options.fetch ?? humFetch),
+  });
   const callHistory = apiCaller(baseUrl, parseError, {
     ...options,
     timeoutMs: options.timeoutMs ?? HISTORY_TIMEOUT_MS,
