@@ -759,6 +759,7 @@ describe("PM form on a meter PM", () => {
     useBack: () => {},
     // An edit has no `Draft with Hum` (#525); its own tests cover the hook.
     useDraftWithHum: () => ({ covers: false, entry: null, pages: null }),
+    usePmDocuments: () => ({ view: { kind: "loading" }, retry: () => {} }),
     Keyboard: { dismiss: () => {} },
     AccessibilityInfo: {
       announceForAccessibility: (words: string) => announced.push(words),

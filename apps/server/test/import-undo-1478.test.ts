@@ -1624,10 +1624,9 @@ describe("undoing an import (#1478)", () => {
   const waiting = async (sessions = 1) => {
     const until = Date.now() + 30_000;
     for (;;) {
-      // A session that is still connecting has no wait event and no state.
       const { rows } = await h.pool.query<{
         state: string | null;
-        query: string;
+        query: string | null;
       }>(
         `SELECT coalesce(wait_event_type || ':' || wait_event, state) AS state,
            left(regexp_replace(query, '[[:space:]]+', ' ', 'g'), 160) AS query
