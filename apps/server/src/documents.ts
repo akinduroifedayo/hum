@@ -490,6 +490,17 @@ const OWNER_JOINS = `LEFT JOIN asset a ON a.id = d.asset_id
   LEFT JOIN part prt ON prt.id = d.part_id
   LEFT JOIN asset_type t ON t.id = d.asset_type_id`;
 
+/**
+ * The version a reader gets. A work order keeps the one it was issued with; a
+ * PM's safety procedure issues its newest approved one (`pmInstructionRows`),
+ * and its stored `issued_version_id` stays on the first.
+ */
+const ISSUED_SQL = `CASE WHEN d.pm_id IS NOT NULL AND d.safety
+       THEN (SELECT v.id FROM document_version v
+             WHERE v.document_id = d.id AND v.verified_at IS NOT NULL AND v.approved_at IS NOT NULL
+             ORDER BY v.number DESC LIMIT 1)
+       ELSE d.issued_version_id END AS issued_version_id`;
+
 // i18n-ignore: PostgreSQL row lock for document reads during note publication.
 const SHARE_DOCUMENT = "FOR SHARE OF d";
 
@@ -500,7 +511,7 @@ async function documentRow(
 ): Promise<DocumentRow | null> {
   const res = await db.query<DocumentRow>(
     `SELECT d.id, d.organisation_id, d.site_id, d.title,d.title_message_key, d.archived_at, d.safety,
-            d.issued_version_id, d.keep_on_phones, ${OWNER_SQL}
+            ${ISSUED_SQL}, d.keep_on_phones, ${OWNER_SQL}
      FROM document d ${OWNER_JOINS}
      WHERE d.id = $1 ${lock}`,
     [id],
@@ -1603,11 +1614,13 @@ export function createDocumentsService({
     async content(personId, versionId) {
       const row = await versionRow(pool, versionId);
       if (!row?.verified_at) return { error: "not_found" };
-      const access = await accessIn(pool, personId, row);
-      if (!access.powers.open) return { error: "not_found" };
-      const document = await documentRow(pool, row.document_id);
+      // Through the document, as its list and detail are read: a version
+      // doesn't say its owner, and a PM's files need the right to build PMs.
+      const found = await opened(pool, personId, row.document_id);
+      if (!found) return { error: "not_found" };
+      const { row: document, access } = found;
       if (
-        document?.safety &&
+        document.safety &&
         !managesDocuments(access.powers) &&
         (!row.approved_at || document.issued_version_id !== row.id)
       )
@@ -1615,7 +1628,7 @@ export function createDocumentsService({
       // A reader can't tell altered safety text from the real one, so Hum
       // gives out the exact file or none.
       if (
-        document?.safety &&
+        document.safety &&
         row.mime_type === "text/plain" &&
         !(await storedAsRecorded(pool, row))
       )
