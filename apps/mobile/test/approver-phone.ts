@@ -269,10 +269,10 @@ export function approverPhone(t: TestContext, start: Partial<Now> = {}) {
           ...now,
           enabled: true,
           mayReadPurchases: false,
-          maySetUpWebhooks: now.held.some((role) => can(role, "setUpWebhooks")),
           mayPreparePurchases: now.held.some((role) =>
             can(role, "preparePurchases"),
           ),
+          maySetUpWebhooks: now.held.some((role) => can(role, "setUpWebhooks")),
         });
         got.feed = feed;
         const approvals = (named("useApprovals") as typeof useApprovals)({

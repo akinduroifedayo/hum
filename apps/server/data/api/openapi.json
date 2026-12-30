@@ -72475,13 +72475,13 @@
        "$ref": "#/components/schemas/WorkOrderGrantField"
       }
      },
-     "imported_history": {
-      "description": "Set on work an import brought in: the rest of the old record.",
-      "$ref": "#/components/schemas/ImportedHistory"
-     },
      "raised_by_rule": {
       "description": "The automation rule that raised it. Only the site reader's detail GET includes it.",
       "$ref": "#/components/schemas/RaisedByRule"
+     },
+     "imported_history": {
+      "description": "Set on work an import brought in: the rest of the old record.",
+      "$ref": "#/components/schemas/ImportedHistory"
      }
     },
     "required": [

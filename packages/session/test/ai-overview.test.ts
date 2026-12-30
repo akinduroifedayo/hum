@@ -59,6 +59,10 @@ it("omits absent additions but validates every supplied switch and all original 
     for (const on of [true, false]) {
       const supplied = { ...original, [feature]: on };
       assert.deepEqual(read(supplied).features, supplied);
+      assert.deepEqual(
+        aiFeatureRows(read(supplied)).map((row) => row.feature),
+        aiFeatures.filter((name) => name in supplied),
+      );
     }
     for (const invalid of [null, 0, "false", undefined])
       assert.throws(

@@ -1050,10 +1050,10 @@ export interface WorkOrderDetail {
   agent_fields?: WorkOrderAgentField[];
   /** Fields an outside agent wrote under a grant (#573). */
   agent_grant_fields?: WorkOrderGrantField[];
-  /** Set on work an import brought in: the rest of the old record (#1489). */
-  imported_history?: ImportedHistory;
   /** The automation rule that raised it (#1502). Only the site reader's detail GET includes it. */
   raised_by_rule?: RaisedByRule;
+  /** Set on work an import brought in: the rest of the old record (#1489). */
+  imported_history?: ImportedHistory;
 }
 
 /**
