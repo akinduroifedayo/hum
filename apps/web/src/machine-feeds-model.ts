@@ -659,6 +659,35 @@ export function failureNote(
       : t("web.machineFeeds.failure.unsureOffline");
   return failureText(failure, what);
 }
+/**
+ * What a save did, from the record Hum answered with. An add is sent again under
+ * the same id, so one whose first answer was lost comes back as Hum saved it
+ * then, whatever was typed since.
+ */
+const savedText = (name: string, asAsked: boolean) =>
+  asAsked
+    ? t("web.machineFeeds.said.saved", { name })
+    : t("web.machineFeeds.said.alreadyHad", { name });
+export const feedSaved = (
+  asked: { name: string; sender_id?: string },
+  { name, sender }: MachineFeedView,
+) =>
+  savedText(
+    name,
+    name === asked.name &&
+      (asked.sender_id === undefined || sender.id === asked.sender_id),
+  );
+export const signalSaved = (
+  asked: MachineMapping & { name: string },
+  signal: MachineSignalView,
+) =>
+  savedText(
+    signal.name,
+    signal.name === asked.name &&
+      JSON.stringify(tidyMapping(signal)) ===
+        JSON.stringify(tidyMapping(asked)),
+  );
+
 /** A refused signal goes on its field; anything else is the form's own note. */
 export function signalFailure(failure: MachineFailure): {
   problems: SignalProblems;

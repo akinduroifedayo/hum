@@ -39,6 +39,7 @@ import {
   failureNote,
   failureText,
   feedAddress,
+  feedSaved,
   keysText,
   mappingLine,
   meaningText,
@@ -375,8 +376,8 @@ export function MachineFeedsPage({
           online={online}
           onDirty={onDirty}
           onClose={close}
-          onSaved={(name, feedId) => {
-            saved(t("web.machineFeeds.said.saved", { name }));
+          onSaved={(message, feedId) => {
+            saved(message);
             show(feedId);
           }}
         />
@@ -448,9 +449,7 @@ function FeedOver({
           online={online}
           onDirty={onDirty}
           onClose={onClose}
-          onSaved={(to) =>
-            onSaved(t("web.machineFeeds.said.saved", { name: to }))
-          }
+          onSaved={(message) => onSaved(message)}
         />
       );
     case "test":
@@ -480,9 +479,7 @@ function FeedOver({
           busy={busy}
           online={online}
           onDirty={onDirty}
-          onSaved={(saved) =>
-            onSaved(t("web.machineFeeds.said.saved", { name: saved }))
-          }
+          onSaved={(message) => onSaved(message)}
           onClose={onClose}
         />
       );
@@ -1066,7 +1063,7 @@ function FeedDialog({
   busy: boolean;
   online: boolean;
   onDirty: (dirty: boolean) => void;
-  onSaved: (name: string, id: string) => void;
+  onSaved: (message: string, id: string) => void;
   onClose: () => void;
 }) {
   const [newId] = useState(() => crypto.randomUUID());
@@ -1113,7 +1110,21 @@ function FeedDialog({
         ? api.rename(feed.id, { version: feed.version, name: name.trim() })
         : api.create({ id: newId, name: name.trim(), sender_id: sender }),
     );
-    if (!failure) return onSaved(name.trim(), feed?.id ?? newId);
+    if (!failure) {
+      const saved = desk
+        .get()
+        .feeds.find(({ id }) => id === (feed?.id ?? newId));
+      // Leaving meanwhile drops the page's feeds, and the answer with them.
+      if (saved)
+        onSaved(
+          feedSaved(
+            { name: name.trim(), ...(adding && { sender_id: sender }) },
+            saved,
+          ),
+          saved.id,
+        );
+      return;
+    }
     const text = failureText(failure);
     if (
       failure.error === "name_taken" ||

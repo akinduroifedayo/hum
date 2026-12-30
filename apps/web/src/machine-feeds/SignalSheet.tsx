@@ -21,6 +21,7 @@ import {
   type SignalDraft,
   type SignalProblems,
   signalFailure,
+  signalSaved,
   unitsFor,
 } from "../machine-feeds-model.ts";
 import { focusFirstField } from "../modal-dialog.ts";
@@ -59,7 +60,7 @@ export function SignalSheet({
   busy: boolean;
   online: boolean;
   onDirty: (dirty: boolean) => void;
-  onSaved: (name: string) => void;
+  onSaved: (message: string) => void;
   onClose: () => void;
 }) {
   const id = useId();
@@ -120,7 +121,18 @@ export function SignalSheet({
             ...read.mapping,
           }),
     );
-    if (!failure) return onSaved(draft.name.trim());
+    if (!failure) {
+      const saved = desk
+        .get()
+        .feeds.find(({ id }) => id === feed.id)
+        ?.signals.find(({ id }) => id === (signal?.id ?? newId));
+      // Leaving meanwhile drops the page's feeds, and the answer with them.
+      if (saved)
+        onSaved(
+          signalSaved({ name: draft.name.trim(), ...read.mapping }, saved),
+        );
+      return;
+    }
     const said = signalFailure(failure);
     setProblems(said.problems);
     setNote(said.note);

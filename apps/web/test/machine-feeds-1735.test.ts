@@ -20,6 +20,7 @@ import {
   eventTitle,
   exampleEvent,
   failureNote,
+  feedSaved,
   keysText,
   mappingLine,
   meaningPatch,
@@ -30,6 +31,7 @@ import {
   seenFeed,
   sentInFull,
   signalFailure,
+  signalSaved,
   stateLine,
   testReadAs,
   turnOnWords,
@@ -707,6 +709,80 @@ describe("the machine feeds desk", () => {
           look: "opened",
         });
       }
+  });
+
+  it("says what Hum saved when an add is changed after its answer was lost", async () => {
+    // As Hum's server does: an id it has already is answered with what it saved.
+    let kept: MachineFeedView | null = null;
+    let lost = true;
+    const answer = (made: MachineFeedView): Answer<MachineFeedView> => {
+      kept ??= made;
+      const first = lost;
+      lost = false;
+      return first
+        ? { ok: false, error: { error: "no_connection" } }
+        : ok(kept);
+    };
+    const { desk } = open(async () => ok(kept ? [kept] : []), {
+      create: async ({ id, name, sender_id }) =>
+        answer({
+          ...feed,
+          id,
+          name,
+          sender: { ...feed.sender, id: sender_id },
+        }),
+      addSignal: async (_feed, { id, name, ...mapping }) =>
+        answer({
+          ...feed,
+          signals: [{ ...temperature, ...mapping, id, name }],
+        }),
+    });
+    desk.start();
+    await settle();
+    const already = (name: string) =>
+      `Hum already had ${name}. What you just entered wasn’t saved.`;
+
+    const first = { name: "Line 3 gateway", sender_id: "p1" };
+    for (const [again, said] of [
+      [{ ...first, name: "Line 4 gateway" }, already("Line 3 gateway")],
+      [{ ...first, sender_id: "p2" }, already("Line 3 gateway")],
+      [first, "Line 3 gateway saved."],
+    ] as const) {
+      kept = null;
+      lost = true;
+      const add = (asked: typeof first) =>
+        desk.change((api) => api.create({ id: "f1", ...asked }));
+      assert.equal((await add(first))?.error, "no_connection");
+      assert.equal(await add(again), null);
+      const saved = desk.get().feeds.find(({ id }) => id === "f1");
+      assert.ok(saved);
+      assert.equal(feedSaved(again, saved), said);
+    }
+
+    const { asset_id, meaning, measures, unit, words } = temperature;
+    const signal = {
+      name: "m304.temp",
+      asset_id,
+      meaning,
+      measures,
+      unit,
+      words,
+    };
+    for (const [again, said] of [
+      [{ ...signal, name: "m304.heat" }, already("m304.temp")],
+      [{ ...signal, unit: "°F" }, already("m304.temp")],
+      [signal, "m304.temp saved."],
+    ] as const) {
+      kept = null;
+      lost = true;
+      const add = (asked: typeof signal) =>
+        desk.change((api) => api.addSignal("f1", { id: "s9", ...asked }));
+      assert.equal((await add(signal))?.error, "no_connection");
+      assert.equal(await add(again), null);
+      const saved = desk.get().feeds[0]?.signals.find(({ id }) => id === "s9");
+      assert.ok(saved);
+      assert.equal(signalSaved(again, saved), said);
+    }
   });
 
   it("never sends a setup the Admin wasn't shown after a lost answer", async () => {

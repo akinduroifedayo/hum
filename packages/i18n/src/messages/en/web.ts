@@ -12984,6 +12984,8 @@ export const web = {
   "web.machineFeeds.said.on": "{name} is on.",
   "web.machineFeeds.said.off": "{name} is off.",
   "web.machineFeeds.said.removed": "{name} removed.",
+  "web.machineFeeds.said.alreadyHad":
+    "Hum already had {name}. What you just entered wasn’t saved.",
   "web.machineFeeds.said.wasRemoved": "{name} was removed.",
   "web.machineFeeds.said.tested": "{result}. {reason}",
   "web.machineFeeds.audit.state": "State",
