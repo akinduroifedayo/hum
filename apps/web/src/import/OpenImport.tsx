@@ -2345,7 +2345,7 @@ export function OpenImport({
   const blanksAction =
     panel !== "blanks" &&
     matching.blanks &&
-    blankChoices(matching, table).length > 0 ? (
+    blankChoices(matching, table).records > 0 ? (
       <button
         type="button"
         className="ai-text-button"
