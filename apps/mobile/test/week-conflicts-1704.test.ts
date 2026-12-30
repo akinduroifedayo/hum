@@ -141,6 +141,8 @@ for (const platform of ["ios", "android"] as const) {
           ],
         }));
       host.source.fills = {
+        failed: false,
+        reread: () => Promise.reject(Error("not asked")),
         sources: [
           {
             demand_id: line.id,
