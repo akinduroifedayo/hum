@@ -314,6 +314,8 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    // Uses 0169's guard.
+    "0259_machine_feeds.sql",
   ],
 };
 

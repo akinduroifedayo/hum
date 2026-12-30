@@ -46,7 +46,12 @@ const ORDERS = [
     widens: true,
   },
   {
-    late: ["0169_import_undo.sql", ...LATE_IMPORT_SOURCES],
+    // 0259 uses 0169's guard.
+    late: [
+      "0169_import_undo.sql",
+      ...LATE_IMPORT_SOURCES,
+      "0259_machine_feeds.sql",
+    ],
     adds: [],
     widens: false,
   },
