@@ -53,6 +53,7 @@ import {
   importCopy as words,
 } from "../import-copy.ts";
 import {
+  type blankChoices,
   type Filter,
   identifierChoices,
   kindValues,
@@ -726,6 +727,7 @@ function ValueQuestion({
   body,
   target,
   rows,
+  affectedRecords,
   optional,
   onConfirm,
   onClose,
@@ -735,6 +737,7 @@ function ValueQuestion({
   /** The heading over the choices. */
   target: string;
   rows: ValueRow[];
+  affectedRecords?: number;
   optional?: boolean;
   onClose: () => void;
   onConfirm: (values: string[]) => void;
@@ -748,6 +751,7 @@ function ValueQuestion({
     0,
   );
   const total = rows.reduce((n, r) => n + r.count, 0);
+  const confirmCount = affectedRecords ?? (optional && count ? count : total);
   const enabled = optional ? count > 0 : count === total;
   return (
     <form
@@ -840,8 +844,8 @@ function ValueQuestion({
           disabled={!enabled}
         >
           {t("web.import.confirmRecords", {
-            count: optional && count ? count : total,
-            n: words.number(optional && count ? count : total),
+            count: confirmCount,
+            n: words.number(confirmCount),
           })}
         </button>
       </footer>
@@ -1093,12 +1097,12 @@ export function PmsOff({ count }: { count: number }) {
 
 /** One status, priority or work type for every work order whose rows give none. */
 export function BlanksQuestion({
-  blanks,
+  blanks: { fields: blanks, records },
   chosen,
   onConfirm,
   onClose,
 }: {
-  blanks: readonly { field: ImportChoiceField; count: number }[];
+  blanks: ReturnType<typeof blankChoices>;
   chosen: ImportMapping["blanks"];
   onClose: () => void;
   onConfirm: (blanks: NonNullable<ImportMapping["blanks"]>) => void;
@@ -1108,6 +1112,7 @@ export function BlanksQuestion({
       title={t("web.import.blanksQuestion")}
       body={t("web.import.blanksBody")}
       target={t("web.import.target")}
+      affectedRecords={records}
       rows={blanks.map(({ field, count }) => {
         const to = chosen?.[field];
         return {
