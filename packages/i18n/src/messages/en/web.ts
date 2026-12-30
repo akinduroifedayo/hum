@@ -11510,6 +11510,8 @@ export const web = {
   "web.import.ai.mark": "AI",
   "web.import.ai.sentTo":
     "This starts when you choose files. Hum shows what the AI proposes, and nothing counts until you confirm it.",
+  "web.import.ai.askSends":
+    "The import report can ask for a summary automatically. For that summary, and when you use Ask Hum, {provider} gets only the kind of question and Hum’s fixed category names. It doesn’t get your words or anything from your files.",
   "web.import.ai.settings": "AI settings",
   "web.import.ai.again": "Try again",
   "web.import.ai.waiting":
@@ -11666,6 +11668,42 @@ export const web = {
     "New assets can’t take the type {value} here. It is archived, or it needs details this import can’t give.",
   "web.import.reason.typeUnknown":
     "Its asset type isn’t in Hum any more. Choose another.",
+  "web.import.ask.scope": "This import",
+  "web.import.ask.placeholder": "Ask about this import",
+  "web.import.ask.note":
+    "{provider} gets only what kind of question it is, never your words or anything from your files. Hum counts the records itself and changes nothing.",
+  "web.import.ask.starter.all": "What will come in?",
+  "web.import.ask.starter.error": "Which rows have errors, and why?",
+  "web.import.ask.starter.skipped": "What was skipped, and why?",
+  "web.import.ask.starter.decide": "What is left for me to decide?",
+  "web.import.ask.waiting": "Asking {provider}",
+  "web.import.ask.results": "In this answer",
+  "web.import.ask.state.blocked": "Waiting for another record",
+  "web.import.ask.state.missing": "Missing something",
+  "web.import.ask.none": "{name}: none.",
+  "web.import.ask.unsupported":
+    "Hum can’t answer that about this import. Ask what comes in, what has errors, or what is left to decide.",
+  "web.import.ask.changed":
+    "This import changed since you asked, so Hum hid the answer.",
+  "web.import.ask.off":
+    "Ask Hum or import matching is off at this site. Your files and choices are still here.",
+  "web.import.ask.undone": "This import was undone.",
+  "web.import.ask.failed": "No answer came back.",
+  "web.import.summary.title": "Summary",
+  "web.import.summary.by": "Written by Hum",
+  "web.import.summary.in": "Came in: {parts}.",
+  "web.import.summary.none": "Nothing came in.",
+  "web.import.summary.out": "Didn’t come in: {parts}.",
+  "web.import.summary.needs": "Needs a person: {parts}.",
+  "web.import.summary.people": {
+    one: "{n} person not invited",
+    other: "{n} people not invited",
+  },
+  "web.import.summary.pms": {
+    one: "{n} PM switched off",
+    other: "{n} PMs switched off",
+  },
+  "web.import.summary.waiting": "Asking {provider} for a summary.",
   "web.import.ai.sentTitle": "What went to {provider}",
   "web.import.ai.sentBody":
     "Only these columns. No other heading went, and no file or sheet name.",
