@@ -7,9 +7,11 @@ import {
   reservationFixture,
 } from "../../../packages/session/test/reservation-fixture.ts";
 import { weekApi } from "../src/work-orders/week-api.ts";
+import { has, pressable, said, texts } from "./inbox-screen.ts";
 import { heard } from "./phone-requests-1358-draw.ts";
 import {
   backlog,
+  lockedRows,
   type Over,
   openWeek,
   placed,
@@ -73,6 +75,70 @@ for (const platform of ["ios", "android"] as const) {
       assert.ok(row && !row.includes("Overlap"), row);
       await at.tap("Show 1 conflict, WO-1004");
       assert.match(heard(at.drawn).join("\n"), /Dana Reyes is planned on both/);
+    });
+
+    describe("draws one mark on a row, the first that applies", () => {
+      const approved = { state: "approved" } as never;
+      const waits = {
+        state: "waiting",
+        started_before: false,
+        waits_for: { kind: "nobody" },
+      } as never;
+      const MARKS =
+        /^(Break-in|Approved|Waiting for approval|Not ready.*|Overlap|On time|Late here.*)$/;
+      const rowOf = async (
+        of: string,
+        change: Partial<panel.WorkOrder>,
+        over: Over = {},
+      ) => {
+        const at = await week({
+          conflicts,
+          orders: placed.map((o) => (o.id === of ? { ...o, ...change } : o)),
+          ...over,
+        });
+        const title = placed.find((o) => o.id === of)?.title ?? "";
+        const row = pressable(at.drawn).find((p) =>
+          String(p.props.label).includes(title),
+        );
+        assert.ok(row, title);
+        return {
+          marks: texts(at.drawn)
+            .filter((p) => has(row, p))
+            .map(said)
+            .filter((l) => MARKS.test(l)),
+          label: String(row.props.label),
+        };
+      };
+      it("says Overlap, not Approved, on ready approved work", async () => {
+        const { marks, label } = await rowOf(LEAK, {
+          readiness: [],
+          approval: approved,
+        });
+        assert.deepEqual(marks, ["Overlap"]);
+        assert.match(label, /Approved.*Overlap/);
+      });
+      it("keeps an approval that stops the start before not ready", async () => {
+        const { marks, label } = await rowOf(LEAK, { approval: waits });
+        assert.deepEqual(marks, ["Waiting for approval"]);
+        assert.match(label, /not ready: Parts kitted, Permit or lockout/);
+      });
+      it("keeps a break-in before all of them", async () => {
+        const { marks, label } = await rowOf(
+          LEAK,
+          { approval: waits },
+          { rows: lockedRows },
+        );
+        assert.deepEqual(marks, ["Break-in"]);
+        assert.match(label, /not ready: .*break-in/);
+      });
+      it("still says Approved when nothing else applies", async () => {
+        const { marks } = await rowOf(
+          LEAK,
+          { readiness: [], approval: approved },
+          { conflicts: { ...conflicts, time: [] } },
+        );
+        assert.deepEqual(marks, ["Approved"]);
+      });
     });
 
     it("lists a PM group's conflicts under its row and in its sheet", async () => {

@@ -22,12 +22,19 @@ import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
 import { approvalStateOf } from "./approval.ts";
 import { Panel, PanelRow, StatusLine } from "./blocks";
+import type { RowState } from "./list.ts";
 import { codeOf, unbroken } from "./model.ts";
 import { ConflictMark, RowConflicts } from "./WeekConflicts";
 import { BreakInMarker } from "./WeekParts";
 import { KindLine, NotReadyLine, PmReading } from "./WeekPmParts";
 import { capacityText, excessText } from "./week-hours.ts";
 import { groupRowName, rowName } from "./week-pm-phone.ts";
+import {
+  readingBeside,
+  rowMark,
+  stoppedApprovalOf,
+  type WeekRowMark,
+} from "./week-row-mark.ts";
 
 // The day agenda's rows (#150, #533): each row names its kind and estimate,
 // the title, the ID, then a PM's on-time reading.
@@ -128,10 +135,13 @@ export function AgendaRow({
     : workTypeLabels[order.work_type];
   const lines = pm ? weekPmLines(pm, day, { weekStart }) : null;
   const approval = approvalStateOf(order);
-  const conflict =
-    breakIn || approval?.tone === "amber" || !tile.ready
-      ? undefined
-      : conflicts[0]?.kind;
+  const mark = rowMark({
+    breakIn,
+    approval,
+    ready: tile.ready,
+    conflict: conflicts[0]?.kind,
+    status: lines?.noForecast ? lines.reason : lines?.status,
+  });
   return (
     <View>
       <WeekRow
@@ -146,7 +156,7 @@ export function AgendaRow({
             ...(approval ? [approval.label] : []),
             ...notReadySpoken(tile),
             ...(breakIn ? [t("mobile.week-pm.breakInSpoken")] : []),
-            ...(conflict ? [conflictWord(conflict)] : []),
+            ...(mark === "conflict" ? conflictSpoken(conflicts) : []),
           ],
         })}
         onPress={onOpen}
@@ -164,22 +174,9 @@ export function AgendaRow({
         >
           {unbroken(codeOf(order))}
         </HumText>
-        {breakIn ? <BreakInMarker /> : null}
-        {conflict ? <ConflictMark kind={conflict} /> : null}
-        {lines ? <PmReading {...lines} /> : null}
-        {approval ? (
-          <StatusLine
-            icon={approval.icon}
-            label={approval.label}
-            color={
-              approval.tone === "amber"
-                ? colors.amberText
-                : colors.textSecondary
-            }
-            size="row"
-          />
-        ) : null}
-        {!tile.ready ? <NotReadyLine labels={tile.unmetLabels} /> : null}
+        {mark === "break-in" ? <BreakInMarker /> : null}
+        <RowMark mark={mark} approval={approval} tile={tile} of={conflicts} />
+        {lines ? <PmReading {...readingBeside(mark, lines)} /> : null}
       </WeekRow>
       <RowConflicts
         name={codeOf(order)}
@@ -214,7 +211,14 @@ export function AgendaGroupRow({
   const kind = weekPmKindText("group", tile.orders.length, true);
   const group = weekPmGroupLines(tile.pms, tile.shared, day, { weekStart });
   const reason = group?.reason ?? weekPmSharedText(tile.shared, { weekStart });
-  const conflict = tile.ready ? conflicts[0]?.kind : undefined;
+  const approval = stoppedApprovalOf(tile.orders);
+  const mark = rowMark({
+    breakIn: false,
+    approval,
+    ready: tile.ready,
+    conflict: conflicts[0]?.kind,
+    status: group?.status,
+  });
   return (
     <View>
       <WeekRow
@@ -225,8 +229,9 @@ export function AgendaGroupRow({
           status: group?.status ?? null,
           reason,
           more: [
+            ...(approval ? [approval.label] : []),
             ...notReadySpoken(tile),
-            ...(conflict ? [conflictWord(conflict)] : []),
+            ...(mark === "conflict" ? conflictSpoken(conflicts) : []),
           ],
         })}
         onPress={onOpen}
@@ -238,14 +243,15 @@ export function AgendaGroupRow({
         <HumText type="meta" text={type.rowMeta} color={colors.textSecondary}>
           {tile.orders.map((o) => o.title).join(" · ")}
         </HumText>
-        {conflict ? <ConflictMark kind={conflict} /> : null}
+        <RowMark mark={mark} approval={approval} tile={tile} of={conflicts} />
         <PmReading
-          reading={group?.reading ?? null}
-          status={group?.status ?? null}
-          reason={reason}
-          noForecast={false}
+          {...readingBeside(mark, {
+            reading: group?.reading ?? null,
+            status: group?.status ?? null,
+            reason,
+            noForecast: false,
+          })}
         />
-        {!tile.ready ? <NotReadyLine labels={tile.unmetLabels} /> : null}
       </WeekRow>
       <RowConflicts
         name={tile.assetName}
@@ -255,6 +261,39 @@ export function AgendaGroupRow({
     </View>
   );
 }
+
+/** The row's one mark, unless that is its break-in or its PM reading. */
+function RowMark({
+  mark,
+  approval,
+  tile,
+  of,
+}: {
+  mark: WeekRowMark;
+  approval: RowState | null;
+  tile: WeekSingleTile | WeekGroupedPmTile;
+  of: readonly JobConflict[];
+}) {
+  const { colors } = useShell();
+  if (mark === "approval" && approval)
+    return (
+      <StatusLine
+        icon={approval.icon}
+        label={approval.label}
+        color={
+          approval.tone === "amber" ? colors.amberText : colors.textSecondary
+        }
+        size="row"
+      />
+    );
+  if (mark === "not-ready") return <NotReadyLine labels={tile.unmetLabels} />;
+  return mark === "conflict" && of[0] ? (
+    <ConflictMark kind={of[0].kind} />
+  ) : null;
+}
+
+const conflictSpoken = (of: readonly JobConflict[]) =>
+  of[0] ? [conflictWord(of[0].kind)] : [];
 
 /** What isn't ready, for the row's label. */
 function notReadySpoken(tile: WeekSingleTile | WeekGroupedPmTile): string[] {

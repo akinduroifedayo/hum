@@ -61,7 +61,7 @@ class El {
   }
   getBoundingClientRect() {
     const { top, height } = this;
-    return { top, height, bottom: top + height };
+    return { top, height, bottom: top + height, left: 0, right: 100 };
   }
   getClientRects() {
     return this.isConnected ? [1] : [];
@@ -76,7 +76,8 @@ class El {
         one.includes("> li")
           ? this.cls === "li"
           : one.trim() === `.${this.cls}` ||
-            (one.trim() === "button" && /pw-tile$|link/.test(this.cls)),
+            (one.trim() === "button" && /pw-tile$|link|own/.test(this.cls)) ||
+            (one.trim() === ".pw-card-open" && this.cls === "own"),
       );
   }
   closest(what: string): El | null {
@@ -97,7 +98,6 @@ class El {
     page.activeElement = this;
     page.tell("focusin", { target: this });
   }
-  scrollIntoView() {}
 }
 const VIEW = 300;
 const heard = new Map<string, (event: unknown) => void>();
@@ -105,22 +105,27 @@ const page = {
   body: {} as El,
   activeElement: null as El | null,
   under: null as El | null,
+  title: null as El | null,
   documentElement: { addEventListener() {}, removeEventListener() {} },
   addEventListener: (name: string, run: (event: unknown) => void) =>
     heard.set(name, run),
   removeEventListener: (name: string) => heard.delete(name),
-  elementFromPoint: () => page.under,
+  /** Over the box's top edge is its title, if it has a sticky one. */
+  elementFromPoint: (_x: number, y: number) =>
+    y === 2 && page.title ? page.title : page.under,
   tell: (name: string, event: object) => heard.get(name)?.(event),
 };
 let box = new El("box");
 Object.assign(globalThis, {
   document: page,
+  window: { innerHeight: 1000 },
   HTMLElement: El,
   Node: El,
   getComputedStyle: (el: El) => ({
     overflowY: el.cls === "box" ? "auto" : "visible",
-    paddingBottom: "0px",
-    display: "block",
+    paddingBottom: el.style.paddingBottom || "0px",
+    marginBlockStart: el.style.marginBlockStart || "0px",
+    position: el === page.title ? "sticky" : "static",
   }),
 });
 
@@ -146,6 +151,7 @@ function week(first: number, second: number) {
   box = new El("box", 0, [a.set, b.set]);
   page.activeElement = page.body;
   page.under = null;
+  page.title = null;
   const hold = new HoldPlace();
   stop = hold.watch();
   return { a, b, hold };
@@ -259,22 +265,167 @@ describe("what is aimed at stays put when conflicts change (#1704)", () => {
     assert.equal(page.activeElement, b.button);
   });
 
-  it("gives the room back once nothing in the box is aimed at", () => {
+  it("gives the room back once the pointer leaves the box", () => {
     const { a, b, hold } = week(3, 1);
     point(b.button);
     box.scrollTop = 100;
     redraw(hold, () => {
       for (const c of a.conflicts) c.li.remove();
     });
-    assert.ok(b.set.room > 0);
-    const outside = new El("other");
+    assert.ok(roomIn(box) > 0);
     page.tell("pointermove", {
       type: "pointermove",
       clientX: 900,
       clientY: 5,
-      target: outside,
+      target: new El("other"),
     });
-    assert.equal(b.set.room, 0);
+    assert.equal(roomIn(box), 0);
     assert.equal(box.style.paddingBottom, "");
+  });
+
+  it("gives the room back at the next key, wheel or rest off a control", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const ends = {
+      key: () => page.tell("keydown", { key: "Tab" }),
+      wheel: () => page.tell("wheel", { target: box }),
+      rest: () => {
+        const text = new El("text");
+        box.add(text);
+        page.under = text;
+        page.tell("pointermove", {
+          type: "pointermove",
+          clientX: 6,
+          clientY: 6,
+          target: text,
+        });
+        assert.ok(roomIn(box) > 0, "not while the pointer may be on its way");
+        t.mock.timers.tick(300);
+      },
+    };
+    for (const [name, end] of Object.entries(ends)) {
+      const { a, b, hold } = week(2, 1);
+      point(b.button);
+      redraw(hold, () => some(a.conflicts[0]).li.remove());
+      assert.ok(roomIn(box) > 0, name);
+      end();
+      assert.equal(roomIn(box), 0, name);
+      stop();
+    }
+  });
+
+  it("leaves no room for what is only being read", () => {
+    const { a, hold } = week(2, 1);
+    redraw(hold, () => some(a.conflicts[0]).li.remove());
+    assert.equal(roomIn(box), 0);
+  });
+});
+
+/** All the room in front of things in `el`. */
+const roomIn = (el: El) => el.all().reduce((n, k) => n + k.room, 0);
+
+/** A PM group's sheet: a note, its conflicts, then its members' own buttons. */
+function sheet(n: number) {
+  const { hold } = week(0, 0);
+  stop();
+  const note = new El("note", 40);
+  const conflicts = Array.from({ length: n }, conflict);
+  const list = new El(
+    "pw-conflicts",
+    0,
+    conflicts.map((c) => c.li),
+  );
+  const own = new El("own", 20);
+  const members = new El("section", 10, [new El("row", 30, [own])]);
+  box = new El("box", 0, [note, list, members]);
+  page.activeElement = page.body;
+  stop = hold.watch();
+  return { hold, note, list, conflicts, members, own };
+}
+
+describe("a target outside any tile is held the same way (#1704)", () => {
+  it("stays put when the conflicts above it end, come back and end again", () => {
+    const { hold, note, list, conflicts, own } = sheet(2);
+    own.focus();
+    const at = own.top;
+    for (let n = 0; n < 3; n++) {
+      redraw(hold, () => {
+        for (const c of conflicts) c.li.remove();
+      });
+      assert.equal(own.top, at);
+      assert.equal(note.top, 0, "what is above it stays too");
+      assert.equal(roomIn(box), 160, "room for what went, never more");
+      redraw(hold, () => {
+        for (const c of conflicts) list.add(c.li);
+      });
+      assert.equal(own.top, at);
+      assert.equal(roomIn(box), 0);
+    }
+  });
+
+  it("stays put when a box with space to spare fills up", () => {
+    const { hold, list, own } = sheet(0);
+    own.focus();
+    const at = own.top;
+    redraw(hold, () => list.add(conflict().li));
+    assert.equal(own.top, at);
+  });
+
+  it("goes to a card's own button when its focused conflict ends", () => {
+    const { hold } = sheet(0);
+    const { li, link } = conflict();
+    const own = new El("own", 20);
+    box = new El("box", 0, [
+      new El("is-card", 30, [new El("pw-conflicts", 0, [li]), own]),
+    ]);
+    link.focus();
+    redraw(hold, () => li.remove());
+    assert.equal(page.activeElement, own);
+  });
+});
+
+describe("a focus that had to move can be seen (#1704)", () => {
+  /** Three conflicts, scrolled until the tile's button is under the title. */
+  const under = () => {
+    const at = week(3, 3);
+    page.title = new El("title", 50);
+    page.title.parentElement = box;
+    page.title.getBoundingClientRect = () => ({
+      top: 0,
+      bottom: 50,
+      height: 50,
+      left: 0,
+      right: 100,
+    });
+    box.add(new El("heading", 60), 0);
+    box.scrollTop = 170;
+    return { ...at, ended: some(at.a.conflicts[1]) };
+  };
+  it("shows the tile clear of a sticky title", () => {
+    const { a, hold, ended } = under();
+    ended.link.focus();
+    assert.ok(a.button.top < 50);
+    redraw(hold, () => ended.li.remove());
+    assert.equal(page.activeElement, a.button);
+    assert.ok(a.button.top >= 50, String(a.button.top));
+  });
+
+  it("doesn't move the pointer's target to show it", () => {
+    const { a, b, hold, ended } = under();
+    ended.link.focus();
+    point(b.button);
+    const at = b.button.top;
+    redraw(hold, () => ended.li.remove());
+    assert.equal(b.button.top, at);
+    assert.equal(page.activeElement, a.button);
+  });
+
+  it("doesn't pull a person back who scrolled away from it", () => {
+    const { a, hold } = week(3, 6);
+    const { li, link } = some(a.conflicts[0]);
+    link.focus();
+    box.scrollTop = 400;
+    redraw(hold, () => li.remove());
+    assert.equal(page.activeElement, a.button);
+    assert.ok(a.button.top < 0);
   });
 });

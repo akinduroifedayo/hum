@@ -503,7 +503,7 @@ export function WeekGroupTile({
         <ConflictList conflicts={conflicts} onOpenOrder={onOpenOrder} />
         <button
           type="button"
-          className="pw-card-action"
+          className="pw-card-action pw-card-open"
           aria-haspopup="dialog"
           onClick={(e) => onOpen(e.currentTarget)}
         >
