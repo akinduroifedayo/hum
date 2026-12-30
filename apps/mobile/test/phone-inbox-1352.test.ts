@@ -689,6 +689,8 @@ describe("a program's words in the Inbox (#1475)", () => {
 });
 
 describe("a close-out Hum refused for its failed component (#1725)", () => {
+  const MOVED =
+    "This job changed while you were here, so nothing was sent. Check what happens now, then try again.";
   const refused = (over: object, change: object) =>
     notApplied(over, change) as Extract<
       ReturnType<typeof notApplied>,
@@ -783,7 +785,10 @@ describe("a close-out Hum refused for its failed component (#1725)", () => {
       assert.deepEqual(sent, []);
       tap(button(show(), choice));
       tap(button(show(), "Send again"));
-      assert.deepEqual(sent, [["correct", value, correction], ["done"]]);
+      assert.deepEqual(sent, [
+        ["correct", value, { known, completes: true }],
+        ["done"],
+      ]);
     }
   });
 
@@ -793,6 +798,109 @@ describe("a close-out Hum refused for its failed component (#1725)", () => {
     tap(button(show(), "Leave out"));
     tap(button(show(), "Send again"));
     assert.ok(screen(show()).includes("Pick again."));
+    assert.deepEqual(sent, []);
+  });
+
+  for (const [name, reviewed] of [
+    ["only the close-out", false],
+    ["completing the job", true],
+  ] as const) {
+    const words = (completes: boolean) =>
+      completes ? /and the job is completed\./ : /goes again with it\.$/;
+    const said = (nodes: string[], completes: boolean) =>
+      nodes.some((line) => words(completes).test(line));
+
+    it(`sends nothing when the job changed since the person agreed to ${name}, and asks again`, () => {
+      let now = { ...correction, completes: reviewed };
+      const { sent, show } = sheet({ componentCorrection: () => now });
+      assert.ok(said(screen(show()), reviewed));
+      tap(button(show(), "Correct and resend"));
+      tap(button(show(), "Jaw heater, FW-02-JH"));
+      // The phone hears the job moved while the form is open.
+      now = { ...correction, completes: !reviewed };
+      show();
+      tap(button(show(), "Send again"));
+      assert.deepEqual(sent, []);
+      const asked = screen(show());
+      assert.ok(asked.includes(MOVED), asked.join(" | "));
+      assert.ok(said(asked, !reviewed), asked.join(" | "));
+      assert.ok(asked.includes("[Discard]"));
+      // Agreed to as it is now, with the choice kept.
+      tap(button(show(), "Correct and resend"));
+      assert.ok(!screen(show()).includes(MOVED));
+      tap(button(show(), "Send again"));
+      assert.deepEqual(sent, [
+        [
+          "correct",
+          correction.options[0]?.value,
+          { known, completes: !reviewed },
+        ],
+        ["done"],
+      ]);
+    });
+
+    it(`goes back to what will happen when the send finds the job changed, after agreeing to ${name}`, () => {
+      let now = { ...correction, completes: reviewed };
+      const tried: unknown[] = [];
+      const { sent, show } = sheet({
+        componentCorrection: () => now,
+        correctComponent: (...given: unknown[]) => {
+          tried.push(given[2]);
+          if (now.completes !== reviewed) return null;
+          now = { ...correction, completes: !reviewed };
+          return { moved: true };
+        },
+      });
+      tap(button(show(), "Correct and resend"));
+      tap(button(show(), "Leave out"));
+      tap(button(show(), "Send again"));
+      assert.deepEqual(sent, []);
+      const asked = screen(show());
+      assert.ok(asked.includes(MOVED));
+      assert.ok(said(asked, !reviewed));
+      tap(button(show(), "Correct and resend"));
+      tap(button(show(), "Send again"));
+      assert.deepEqual(tried, [
+        { known, completes: reviewed },
+        { known, completes: !reviewed },
+      ]);
+      assert.deepEqual(sent, [["done"]]);
+    });
+  }
+
+  it("binds what was on screen when Correct and resend was tapped, not what a refresh brings with it", () => {
+    let now = { ...correction, completes: false };
+    const { sent, show } = sheet({ componentCorrection: () => now });
+    const agree = button(show(), "Correct and resend");
+    now = { ...correction, completes: true };
+    tap(agree);
+    tap(button(show(), "Leave out"));
+    tap(button(show(), "Send again"));
+    assert.deepEqual(sent, []);
+    assert.ok(screen(show()).includes(MOVED));
+  });
+
+  it("says nothing was sent, and leaves Discard, when the job can't take it any more", () => {
+    let now: typeof correction | null = correction;
+    const { sent, show } = sheet({
+      componentCorrection: () => now,
+      correctComponent: () => {
+        now = null;
+        return { moved: true };
+      },
+    });
+    tap(button(show(), "Correct and resend"));
+    tap(button(show(), "Leave out"));
+    tap(button(show(), "Send again"));
+    const shown = screen(show());
+    assert.ok(
+      shown.includes(
+        "This job changed while you were here, so nothing was sent. The close-out can’t be corrected here any more.",
+      ),
+      shown.join(" | "),
+    );
+    assert.ok(!shown.includes("[Correct and resend]"));
+    assert.ok(shown.includes("[Discard]"));
     assert.deepEqual(sent, []);
   });
 

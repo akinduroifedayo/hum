@@ -560,26 +560,45 @@ test("a setting saved by an older web keeps the component list; a dropped name i
 const PHONE = "../../mobile/src";
 type Order = { id: string; site_id: string; work_type: string; status: string };
 type Done = { ok: boolean; field?: string; moved?: true };
-const { completeWithCloseOut, componentsKnownOf, correctCloseOut } =
-  (await import(`${PHONE}/work-orders/store.ts`)) as {
-    completeWithCloseOut: (
-      store: DeviceStore,
-      order: Order,
-      changes: object,
-      holds: [],
-      now: string,
-    ) => Done;
-    componentsKnownOf: (store: DeviceStore, order: Order) => ComponentsKnown;
-    correctCloseOut: (
-      store: DeviceStore,
-      order: Order,
-      component: FailedComponent | null,
-      holds: [],
-      now: string,
-      known: ComponentsKnown,
-      promised?: boolean,
-    ) => Done;
-  };
+const {
+  completeWithCloseOut,
+  componentsKnownOf,
+  correctCloseOut,
+  putOnHold,
+  resumeWork,
+  workOrdersOf,
+} = (await import(`${PHONE}/work-orders/store.ts`)) as {
+  putOnHold: (
+    store: DeviceStore,
+    order: Order,
+    reason: string,
+    note: null,
+  ) => { ok: boolean; hold_id: string };
+  resumeWork: (store: DeviceStore, id: string, hold: string) => string;
+  workOrdersOf: (
+    store: DeviceStore,
+    site: string,
+    actor: object,
+    assets: [],
+  ) => { orders: Order[] };
+  completeWithCloseOut: (
+    store: DeviceStore,
+    order: Order,
+    changes: object,
+    holds: [],
+    now: string,
+  ) => Done;
+  componentsKnownOf: (store: DeviceStore, order: Order) => ComponentsKnown;
+  correctCloseOut: (
+    store: DeviceStore,
+    order: Order,
+    component: FailedComponent | null,
+    holds: [],
+    now: string,
+    known: ComponentsKnown,
+    promised?: boolean,
+  ) => Done;
+};
 
 const answers = {
   problem: { key: "leaking", text: "Leaking" },
@@ -646,6 +665,7 @@ const fix = (
   store: DeviceStore,
   order: Order,
   component: FailedComponent | null,
+  promised?: boolean,
 ) =>
   correctCloseOut(
     store,
@@ -654,6 +674,7 @@ const fix = (
     [],
     new Date().toISOString(),
     componentsKnownOf(store, order),
+    promised,
   );
 
 test("a component moved before the phone reconnected: correcting it once sends everything typed and completes the job", async (t) => {
@@ -1160,6 +1181,10 @@ const { componentCorrectionOf } = (await import(
   ) => { completes: boolean } | null;
 };
 
+const { notAppliedReason } = (await import(`${PHONE}/inbox/copy.ts`)) as {
+  notAppliedReason: (refusal: unknown) => string;
+};
+
 /** What Settle offers Dana for the refused component, with the job as the phone has it. */
 const offered = (
   s: Awaited<ReturnType<typeof setUp>>,
@@ -1248,12 +1273,11 @@ for (const screen of ["in_progress", "complete"])
     assert.equal(phone.store.recordSyncState("work_order", order.id), "synced");
   });
 
-test("a colleague completes the job first: the correction sends the close-out and no Complete", async (t) => {
-  const s = await setUp();
-  t.after(() => s.h.close());
-  const phone = await s.h.device(s.people.dana, "dana");
-  const { order } = await movedJaw(s, phone);
-  const [, , complete] = phone.store.notApplied();
+/** Marco writes the job up with another cause, confirms and completes it. */
+async function colleagueCompletes(
+  s: Awaited<ReturnType<typeof setUp>>,
+  id: string,
+) {
   const theirs = {
     problem: answers.problem,
     cause: { key: "wear", text: "Wear" },
@@ -1264,20 +1288,29 @@ test("a colleague completes the job first: the correction sends the close-out an
     const receipt = await s.push("marco", change);
     assert.equal(receipt.outcome, "applied", JSON.stringify(receipt));
   };
-  await done(s.phoneChange(order.id, "create", theirs));
+  await done(s.phoneChange(id, "create", theirs));
   await done(
-    s.phoneChange(order.id, "command", {
+    s.phoneChange(id, "command", {
       kind: "confirm",
       seen: { ...theirs, note: null },
     }),
   );
   await done({
-    ...s.phoneChange(order.id, "command", {
+    ...s.phoneChange(id, "command", {
       kind: "complete",
       from: "in_progress",
     }),
     table: "work_order",
   });
+}
+
+test("a colleague completes the job first: the correction sends the close-out and no Complete", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order } = await movedJaw(s, phone);
+  const [, , complete] = phone.store.notApplied();
+  await colleagueCompletes(s, order.id);
 
   // Settle was open before the phone heard: the send looks again.
   const promised = offered(s, phone.store, order);
@@ -1438,4 +1471,181 @@ test("a refused confirm that names nobody is never answered by another", async (
     });
     assert.equal(again.outcome === "refused" && again.detail, "not_resendable");
   }
+});
+
+/** The job as Dana's screens show it, her unsent steps included. */
+const screenOf = (
+  s: Awaited<ReturnType<typeof setUp>>,
+  store: DeviceStore,
+  id: string,
+) => {
+  const actor = { id: s.people.dana, name: "Dana Reyes", role: "Technician" };
+  const shown = workOrdersOf(store, s.site.id, actor, []).orders.find(
+    (o) => o.id === id,
+  );
+  assert.ok(shown);
+  return shown;
+};
+
+for (const back of ["resume", "undo_hold"])
+  test(`a job on hold with its ${back} still unsent is completed by the correction, as its screen shows it`, async (t) => {
+    const s = await setUp();
+    t.after(() => s.h.close());
+    const phone = await s.h.device(s.people.dana, "dana");
+    const { order } = await movedJaw(s, phone);
+    const held = putOnHold(phone.store, order, "parts", null);
+    assert.equal(held.ok, true);
+    await phone.engine.syncUntilDrained();
+    assert.equal(await statusOf(s, order.id), "on_hold");
+    assert.equal(offered(s, phone.store, order)?.completes, false);
+
+    if (back === "resume") resumeWork(phone.store, order.id, held.hold_id);
+    else
+      phone.store.command("work_order", order.id, {
+        kind: "undo_hold",
+        hold_id: held.hold_id,
+      });
+    phone.restart();
+    const screen = screenOf(s, phone.store, order.id);
+    assert.equal(screen.status, "in_progress");
+    assert.equal(offered(s, phone.store, screen)?.completes, true);
+    assert.equal(fix(phone.store, screen, null, true).ok, true);
+    assert.equal(
+      moves(phone.store, order.id).at(-1),
+      "complete from in_progress",
+    );
+    await phone.engine.syncUntilDrained();
+    phone.restart();
+    assert.equal(await statusOf(s, order.id), "complete");
+    assert.deepEqual(waiting(phone.store), []);
+    assert.deepEqual(await discards(s, order.id), []);
+  });
+
+test("the correction completes the job only while the screen shows it In progress, whatever is queued", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order } = await movedJaw(s, phone);
+  const move = (fields: Record<string, Json>) =>
+    phone.store.command("work_order", order.id, fields);
+  let hold = "";
+  const steps: [string, () => void][] = [
+    ["in_progress", () => {}],
+    [
+      "on_hold",
+      () => {
+        hold = putOnHold(phone.store, order, "parts", null).hold_id;
+      },
+    ],
+    // A Resume of another hold, and a move from a status it isn't at, change nothing.
+    ["on_hold", () => resumeWork(phone.store, order.id, randomUUID())],
+    ["on_hold", () => move({ kind: "complete", from: "in_progress" })],
+    ["in_progress", () => resumeWork(phone.store, order.id, hold)],
+    [
+      "scheduled",
+      () => move({ kind: "back", from: "in_progress", reason: "Wrong job" }),
+    ],
+    ["in_progress", () => move({ kind: "start", from: "scheduled" })],
+    ["complete", () => move({ kind: "complete", from: "in_progress" })],
+    ["closed", () => move({ kind: "close", from: "complete" })],
+  ];
+  for (const [status, step] of steps) {
+    step();
+    const screen = screenOf(s, phone.store, order.id);
+    assert.equal(screen.status, status);
+    const completes = status === "in_progress";
+    assert.equal(
+      offered(s, phone.store, { ...screen, status: "in_progress" })?.completes,
+      completes,
+      status,
+    );
+    // What was agreed to no longer holds: nothing at all is written.
+    const before = phone.store.outbox();
+    assert.deepEqual(fix(phone.store, order, null, !completes), {
+      ok: false,
+      moved: true,
+    });
+    assert.deepEqual(phone.store.outbox(), before, status);
+  }
+});
+
+test("a job moved back since is completed again only once that is agreed to", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order } = await movedJaw(s, phone);
+  await colleagueCompletes(s, order.id);
+  await phone.engine.syncUntilDrained();
+  const reviewed = offered(s, phone.store, order);
+  assert.equal(reviewed?.completes, false);
+
+  const back = await s.push("sam", {
+    ...s.phoneChange(order.id, "command", {
+      kind: "back",
+      from: "complete",
+      reason: "Still leaking",
+    }),
+    table: "work_order",
+  });
+  assert.equal(back.outcome, "applied", JSON.stringify(back));
+  await phone.engine.syncUntilDrained();
+  const before = phone.store.outbox();
+  assert.deepEqual(fix(phone.store, order, null, reviewed?.completes), {
+    ok: false,
+    moved: true,
+  });
+  assert.deepEqual(phone.store.outbox(), before);
+
+  const again = offered(s, phone.store, order);
+  assert.equal(again?.completes, true);
+  assert.equal(fix(phone.store, order, null, again?.completes).ok, true);
+  await phone.engine.syncUntilDrained();
+  assert.ok(
+    moves(phone.store, order.id).every(
+      (m) => m === "complete from in_progress",
+    ),
+  );
+});
+
+test("a colleague completes the job after the correction is queued: it is completed once, and the refusal stays in plain words", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order } = await movedJaw(s, phone);
+  const first = phone.store
+    .notApplied()
+    .find((r) => r.change.fields.kind === "complete")?.change.change_id;
+  assert.equal(fix(phone.store, order, null, true).ok, true);
+  await colleagueCompletes(s, order.id);
+  await phone.engine.syncUntilDrained();
+  phone.restart();
+
+  const mine = phone.store
+    .notApplied()
+    .filter((r) => r.change.table === "work_order");
+  assert.deepEqual(
+    mine.map((r) => [r.change.fields.kind, r.detail, r.change.resends]),
+    [["complete", "work_order_status_changed", first]],
+  );
+  assert.equal(
+    notAppliedReason(mine[0]),
+    "The job’s status had already changed, so this step no longer fits.",
+  );
+  assert.deepEqual(await discards(s, order.id), []);
+  const completions = await s.h.pool.query<{ by: string }>(
+    `SELECT created_by AS by FROM work_order_event
+     WHERE work_order_id = $1 AND to_status = 'complete'`,
+    [order.id],
+  );
+  assert.deepEqual(completions.rows, [{ by: s.people.marco }]);
+  assert.equal(offered(s, phone.store, order)?.completes, false);
+
+  // Only her own Discard settles it.
+  await phone.engine.syncUntilDrained();
+  assert.equal(phone.store.notApplied().length > 0, true);
+  for (const r of phone.store.notApplied())
+    phone.store.discard(r.change.change_id);
+  await phone.engine.syncUntilDrained();
+  assert.deepEqual(waiting(phone.store), []);
+  assert.equal(await statusOf(s, order.id), "complete");
 });

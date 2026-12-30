@@ -73,7 +73,10 @@ export const inboxCopy = {
   correctComponentCompletes: t(
     "mobile.inbox.copy.inboxCopy.correctComponentCompletes",
   ),
-  correctComponentMoved: t("mobile.inbox.copy.inboxCopy.correctComponentMoved"),
+  correctComponentChanged: t(
+    "mobile.inbox.copy.inboxCopy.correctComponentChanged",
+  ),
+  correctComponentGone: t("mobile.inbox.copy.inboxCopy.correctComponentGone"),
   componentNotPicked: t("mobile.inbox.copy.inboxCopy.componentNotPicked"),
   leaveComponentOut: closeOutCopy.ai.leaveOut,
   discard: t("mobile.inbox.copy.inboxCopy.discard"),
@@ -420,7 +423,12 @@ export function notAppliedReason(
     if (refusal.detail === "work_order_not_assigned")
       return workOrderCopy.why.notAssigned;
   }
-  if (refusal.detail === "work_order_move_invalid")
+  // Sent again from the status the phone saw then, so the job has moved since.
+  // A first try can be refused because the step before it was.
+  if (
+    refusal.detail === "work_order_move_invalid" ||
+    (refusal.detail === "work_order_status_changed" && refusal.change.resends)
+  )
     return t("mobile.inbox.copy.notAppliedReason.jobMoved");
   const closeOut = closeOutReason(refusal);
   if (closeOut) return closeOut;

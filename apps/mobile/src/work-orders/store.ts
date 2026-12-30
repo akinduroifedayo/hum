@@ -1615,29 +1615,26 @@ function hasLiveRecording(store: DeviceStore, workOrderId: string): boolean {
 }
 
 /**
- * A work order's status as the phone has it now, its own unsent moves
- * included. A screen's copy can be older than the last pull.
+ * A work order's status as its screens show it, read again: Hum's last copy
+ * with this phone's unsent moves, holds and resumes on it (`workOrdersOf`). A
+ * screen's own copy can be older than the last pull. Null once an undone
+ * import took the work order out.
  */
 function statusNow(
   store: DeviceStore,
-  order: { id: string; status: string },
-): WorkOrderStatus {
-  const held = store.record(TABLE, order.id)?.data.status;
-  let status = (held ?? order.status) as WorkOrderStatus;
-  for (const { record_id, fields } of store.commandsShown(TABLE)) {
-    if (record_id !== order.id) continue;
-    const move = parseWorkOrderMove(fields);
-    const to = move?.from === status && nextStatus(status, move.kind)?.to;
-    if (to) status = to;
-  }
-  return status;
+  order: { id: string; site_id: string; status: string },
+): WorkOrderStatus | null {
+  if (workOrderRemoved(store, order.id)) return null;
+  // Who asks and the assets shape names and priority, never the status.
+  const actor = { id: "", name: "", role: null };
+  const shown = workOrdersOf(store, order.site_id, actor, []).orders;
+  return (shown.find((o) => o.id === order.id)?.status ??
+    order.status) as WorkOrderStatus;
 }
 
-/** Whether the job can still be completed, whatever Hum refused before (#1725). */
-const mayStillComplete = (
-  store: DeviceStore,
-  order: { id: string; status: string },
-) => nextStatus(statusNow(store, order), "complete")?.to === "complete";
+/** Whether a job at this status can be completed, whatever Hum refused before (#1725). */
+const mayComplete = (status: WorkOrderStatus | null) =>
+  status !== null && nextStatus(status, "complete")?.to === "complete";
 
 /**
  * A move with the close-out checked first: Complete and Close are queued
@@ -1736,7 +1733,9 @@ export function completeWithCloseOut(
     const saved = saveCloseOut(store, order, changes, known);
     if (!saved.ok) return saved;
   }
-  if (!mayStillComplete(store, order)) return { ok: false, moved: true };
+  const status = statusNow(store, order);
+  if (status === null || !mayComplete(status))
+    return { ok: false, moved: true };
   const state = closeOutStateOf(store, order, holds, now);
   if (state.complete.missing.length > 0) return { ok: false, closeout: state };
   // The technician typing it confirms it once every field is there; with
@@ -1749,7 +1748,7 @@ export function completeWithCloseOut(
   return moveWithCloseOut(
     store,
     order,
-    { kind: "complete", from: statusNow(store, order) },
+    { kind: "complete", from: status },
     holds,
     now,
   );
@@ -1778,8 +1777,10 @@ export function correctCloseOut(
 ): CompleteResult | CloseOutResult {
   const again = refusedWithCloseOut(store, order);
   const completes = again === "complete";
+  const status = statusNow(store, order);
   if (
-    isLocked(statusNow(store, order)) ||
+    status === null ||
+    isLocked(status) ||
     (promised !== undefined && promised !== completes)
   )
     return { ok: false, moved: true };
@@ -1789,8 +1790,7 @@ export function correctCloseOut(
   const saved = saveCloseOut(store, order, { component }, known);
   if (!saved.ok || !again) return saved;
   if (again === "confirm") {
-    if (!confirmed || mayStillComplete(store, order))
-      confirmCloseOut(store, order.id);
+    if (!confirmed || mayComplete(status)) confirmCloseOut(store, order.id);
     return saved;
   }
   const completed = completeWithCloseOut(store, order, {}, holds, now, known);
@@ -1804,7 +1804,7 @@ export function correctCloseOut(
  */
 export function refusedWithCloseOut(
   store: DeviceStore,
-  order: { id: string; status: string },
+  order: { id: string; site_id: string; status: string },
 ): "confirm" | "complete" | null {
   const refused = (table: string) =>
     store
@@ -1814,7 +1814,10 @@ export function refusedWithCloseOut(
       );
   const confirms = refused(CLOSE_OUT_TABLE);
   if (confirms.includes("confirm_for")) return null;
-  if (refused(TABLE).includes("complete") && mayStillComplete(store, order))
+  if (
+    refused(TABLE).includes("complete") &&
+    mayComplete(statusNow(store, order))
+  )
     return "complete";
   return confirms.includes("confirm") ? "confirm" : null;
 }

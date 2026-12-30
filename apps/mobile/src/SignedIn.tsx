@@ -156,7 +156,6 @@ import { phoneFlagTip } from "./flags/tip-storage.ts";
 import type { PhoneHome } from "./home/phone-home.ts";
 import { homePinsApi } from "./home/pins-api.ts";
 import { type HomeOpeners, usePhoneHome } from "./home/usePhoneHome.ts";
-import { inboxCopy } from "./inbox/copy.ts";
 import type { InboxActions } from "./inbox/InboxTab";
 import {
   clashesOf,
@@ -3205,12 +3204,12 @@ export function SignedIn({
                       completes,
                     ),
                   );
-                  // The sheet reads the job again before the next try.
+                  // The sheet reads the job again before it asks again.
                   if (!sent.ok) onLocalWrite();
                   return sent.ok
                     ? null
                     : "moved" in sent
-                      ? inboxCopy.correctComponentMoved
+                      ? { moved: true }
                       : "field" in sent && isValueField(sent.field)
                         ? problemText(
                             sent.field,
