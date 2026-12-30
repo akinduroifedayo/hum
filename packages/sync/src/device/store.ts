@@ -882,6 +882,30 @@ export class DeviceStore {
     });
   }
 
+  /**
+   * Sends a refused command again as the person now decides it (WO rule 21,
+   * #1725): the same command on the same record, with `fields` as they stand.
+   * It names the refused one, which Hum keeps with what it held. The refusal
+   * stops showing while this waits and goes when Hum answers it; refused
+   * again, this one shows in its place.
+   */
+  resendCommand(changeId: string, fields: Record<string, Json>): string {
+    return this.db.transaction(() => {
+      const { change } = this.refusedEntry(changeId);
+      if (change.op !== "command" || change.fields.kind !== fields.kind)
+        throw new Error("only the same command answers a refused one");
+      return this.enqueue(
+        "command",
+        change.table,
+        change.record_id,
+        change.site_id,
+        fields,
+        {},
+        { resends: changeId },
+      );
+    });
+  }
+
   /** Queues a refused create or update again; `versions` are the bases its corrected fields carry. */
   private enqueueResend(
     { change, receipt }: OutboxEntry,

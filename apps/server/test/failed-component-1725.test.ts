@@ -737,8 +737,10 @@ test("a component moved before the phone reconnected: correcting it once sends e
       kept.rows.filter((r) => r.outcome === "refused").length,
       kept.rows.filter((r) => r.outcome === "applied" && r.resends).length,
     ],
-    [3, 1],
+    [3, 3],
+    "each refusal has its own accepted answer, and none is a discard",
   );
+  assert.deepEqual(await discards(s, order.id), []);
 });
 
 test("a correction refused again shows only the new refusal, and still holds what was typed", async (t) => {
@@ -1003,56 +1005,146 @@ test("refused again, the correction still knows what was typed against", async (
   assert.ok((await clashes()).some((c) => c.field === "note"));
 });
 
-test("an old refusal is dropped only behind its replacement, and Hum records which", async (t) => {
+/** Every discard Hum holds for a work order: only a person's own choice makes one. */
+const discards = async (s: Awaited<ReturnType<typeof setUp>>, id: string) =>
+  (
+    await s.h.pool.query<{ of: string }>(
+      `SELECT payload -> 'fields' ->> 'change_id' AS of FROM sync_change
+       WHERE record_id = $1 AND payload ->> 'op' = 'discard'`,
+      [id],
+    )
+  ).rows.map((r) => r.of);
+
+test("a replacement Hum refuses too, its reply lost, drops nothing the technician didn't drop", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
-  let offline = false;
+  let signal: "on" | "off" | "reply lost" = "on";
   const phone = await s.h.device(s.people.dana, "dana", (inner) => ({
     ...inner,
     async push(changes) {
-      if (offline) throw new Error("no signal");
-      return inner.push(changes);
+      if (signal === "off") throw new Error("no signal");
+      const answer = await inner.push(changes);
+      if (signal === "reply lost") throw new Error("the reply was lost");
+      return answer;
     },
   }));
-  const { order } = await movedJaw(s, phone);
+  const { order, place } = await movedJaw(s, phone);
   const old = phone.store.notApplied().map((r) => r.change.change_id);
-  offline = true;
-  assert.equal(fix(phone.store, order, null).ok, true);
+  await place(s.assets.wrapper);
+  await phone.engine.syncUntilDrained();
+  signal = "off";
+  assert.equal(fix(phone.store, order, jawOf(s.assets.jaw)).ok, true);
   await phone.engine.syncUntilDrained().catch(() => {});
   phone.restart();
-  const line = phone.store
-    .outbox()
-    .filter((e) => e.state !== "sent")
-    .map((e) =>
-      e.change.op === "discard"
-        ? `discard ${old.indexOf(String(e.change.fields.change_id))}`
-        : String(e.change.fields.kind ?? e.change.op),
-    );
-  assert.deepEqual(line, [
-    "create",
-    "confirm",
-    "discard 1",
-    "complete",
-    "discard 2",
-  ]);
-  // Nothing old left the phone while its replacement waits.
-  assert.ok(
-    old.every((id) =>
-      phone.store.outbox().some((e) => e.change.change_id === id),
-    ),
+  // Each refused step goes again as itself, naming the one it corrects.
+  const line = phone.store.outbox().filter((e) => e.state !== "sent");
+  assert.deepEqual(
+    line.map((e) => [e.change.fields.kind ?? e.change.op, e.change.resends]),
+    [
+      ["create", old[0]],
+      ["confirm", old[1]],
+      ["complete", old[2]],
+    ],
   );
-  offline = false;
+  await place(s.assets.packer);
+  signal = "reply lost";
+  await phone.engine.syncUntilDrained().catch(() => {});
+  phone.restart();
+  for (const id of old)
+    assert.ok(
+      phone.store.outbox().some((e) => e.change.change_id === id),
+      "the phone holds the old one until it hears the answer",
+    );
+  signal = "on";
+  await phone.engine.syncUntilDrained();
+  await phone.engine.syncUntilDrained();
+  assert.deepEqual(await discards(s, order.id), []);
+  assert.deepEqual(
+    phone.store.notApplied().map((r) => r.change.resends),
+    old,
+  );
+  assert.equal(phone.store.notApplied()[0]?.change.fields.note, answers.note);
+  assert.equal(await statusOf(s, order.id), "in_progress");
+
+  assert.equal(fix(phone.store, order, null).ok, true);
+  await phone.engine.syncUntilDrained();
+  phone.restart();
+  assert.equal(await statusOf(s, order.id), "complete");
+  assert.deepEqual(waiting(phone.store), []);
+  assert.equal(phone.store.recordSyncState("work_order", order.id), "synced");
+  assert.deepEqual(await discards(s, order.id), []);
+  // Every try is in Hum's audit trail with what it held, under its author.
+  const trail = await s.h.pool.query<{ outcome: string; by: string }>(
+    `SELECT after_value ->> 'outcome' AS outcome, created_by AS by FROM audit_entry
+     WHERE table_name = 'sync_change' AND record_id = $1
+       AND after_value -> 'fields' ->> 'kind' = 'complete' ORDER BY sync_seq`,
+    [order.id],
+  );
+  assert.deepEqual(trail.rows, [
+    { outcome: "refused", by: s.people.dana },
+    { outcome: "refused", by: s.people.dana },
+    { outcome: "applied", by: s.people.dana },
+  ]);
+});
+
+test("a Complete refused for another reason stays until the technician drops it", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  const { order } = await movedJaw(s, phone);
+  phone.store.command("work_order", order.id, {
+    kind: "complete",
+    from: "scheduled",
+  });
+  await phone.engine.syncUntilDrained();
+  const other = phone.store
+    .notApplied()
+    .filter((r) => r.change.fields.from === "scheduled");
+  assert.equal(other.length, 1);
+  assert.notEqual(other[0]?.detail, "work_order_closeout_incomplete");
+  assert.equal(fix(phone.store, order, null).ok, true);
   await phone.engine.syncUntilDrained();
   assert.equal(await statusOf(s, order.id), "complete");
-  assert.ok(
-    old.every(
-      (id) => !phone.store.outbox().some((e) => e.change.change_id === id),
-    ),
+  assert.deepEqual(
+    phone.store.notApplied().map((r) => r.change.change_id),
+    other.map((r) => r.change.change_id),
   );
-  const dropped = await s.h.pool.query<{ of: string }>(
-    `SELECT payload -> 'fields' ->> 'change_id' AS of FROM sync_change
-     WHERE record_id = $1 AND payload ->> 'op' = 'discard' AND person_id = $2`,
-    [order.id, s.people.dana],
+  phone.store.discard(other[0]?.change.change_id as string);
+  await phone.engine.syncUntilDrained();
+  assert.deepEqual(waiting(phone.store), []);
+  assert.deepEqual(await discards(s, order.id), [other[0]?.change.change_id]);
+});
+
+test("Hum takes one answer for a refused command, and only from the same command", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.people.dana, "dana");
+  await movedJaw(s, phone);
+  const complete = phone.store.notApplied()[2]?.change as Change;
+  const again = (fields: Record<string, Json>, who: "dana" | "marco") =>
+    s.push(who, {
+      ...complete,
+      change_id: randomUUID(),
+      fields,
+      resends: complete.change_id,
+    });
+  const refusal = (r: Receipt) => (r.outcome === "refused" ? r.detail : r);
+  assert.equal(
+    refusal(await again({ kind: "hold", from: "in_progress" }, "dana")),
+    "not_resendable",
   );
-  assert.deepEqual(dropped.rows.map((r) => r.of).sort(), old.slice(1).sort());
+  assert.equal(
+    refusal(await again(complete.fields, "marco")),
+    "not_resendable",
+    "another person's",
+  );
+  assert.equal(
+    refusal(await again(complete.fields, "dana")),
+    "work_order_closeout_incomplete",
+  );
+  assert.equal(
+    refusal(await again(complete.fields, "dana")),
+    "not_resendable",
+    "already answered",
+  );
 });

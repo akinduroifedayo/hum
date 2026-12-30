@@ -529,6 +529,8 @@ export function moveWorkOrder(
   id: string,
   move: WorkOrderMove,
   approval: WorkOrder["approval"] = null,
+  queue: typeof commandAgain = (to, table, record, fields) =>
+    to.command(table, record, fields),
 ): MoveResult {
   if ("reason" in move) {
     const problem = moveReasonProblem(move.reason);
@@ -540,7 +542,7 @@ export function moveWorkOrder(
   const shown = workOrderPlanOf(store.record(TABLE, id)?.data ?? {});
   if (to !== undefined && moveNeedsDayAndShift(shown, to))
     return { ok: false, plan: "needs_schedule" };
-  store.command(TABLE, id, {
+  queue(store, TABLE, id, {
     ...move,
     ...("reason" in move ? { reason: move.reason.trim() } : {}),
   });
@@ -1258,20 +1260,49 @@ function refusedEdits(store: DeviceStore, workOrderId: string): Change[] {
     .filter(({ op }) => op === "create" || op === "update");
 }
 
+/** Why Hum refuses a confirm or a move when only the close-out behind it was wrong. */
+const CLOSE_OUT_REFUSALS: readonly string[] = [
+  "work_order_closeout_changed",
+  "work_order_closeout_incomplete",
+];
+
 /**
- * Drops this work order's refused commands of these kinds, once the same
- * command is queued again: the new one answers for them, and Hum's audit
- * trail keeps each as discarded. Every other refusal stays (#1725).
+ * The one refused command that doing `fields` again corrects (#1725): the
+ * latest with the same kind and person confirmed for, refused for its
+ * close-out or already a correction itself. Any other refusal, of the same
+ * kind too, waits for its own Discard. One kept from before a restore is
+ * never sent again: Hum may not hold it.
  */
-function dropRefusedCommands(
+function correctedBy(
   store: DeviceStore,
   table: string,
   id: string,
-  kinds: readonly string[],
-): void {
-  for (const { change } of store.refusedChanges(table, id))
-    if (change.op === "command" && kinds.includes(String(change.fields.kind)))
-      store.discard(change.change_id);
+  fields: Record<string, Json>,
+): string | undefined {
+  return store
+    .refusedChanges(table, id)
+    .findLast(
+      ({ change, detail }) =>
+        change.op === "command" &&
+        change.fields.kind === fields.kind &&
+        change.fields.for === fields.for &&
+        !change.before_restore &&
+        (change.resends !== undefined ||
+          CLOSE_OUT_REFUSALS.includes(detail ?? "")),
+    )?.change.change_id;
+}
+
+/** Queues a command, as the correction of the refused one it answers if there is one. */
+function commandAgain(
+  store: DeviceStore,
+  table: string,
+  id: string,
+  fields: Record<string, Json>,
+): string {
+  const corrects = correctedBy(store, table, id, fields);
+  return corrects
+    ? store.resendCommand(corrects, fields)
+    : store.command(table, id, fields);
 }
 
 /**
@@ -1344,7 +1375,7 @@ function queueConfirm(
 ): ConfirmResult {
   const shown = closeOutShown(store, workOrderId);
   if (!shown) return { ok: false, problem: "nothing_to_confirm" };
-  const change_id = store.command(CLOSE_OUT_TABLE, workOrderId, {
+  const change_id = commandAgain(store, CLOSE_OUT_TABLE, workOrderId, {
     ...extra,
     seen: valuesOf(shown) as unknown as Json,
   });
@@ -1359,13 +1390,7 @@ export function confirmCloseOut(
   store: DeviceStore,
   workOrderId: string,
 ): ConfirmResult {
-  const confirmed = queueConfirm(store, workOrderId, { kind: "confirm" });
-  if (confirmed.ok)
-    dropRefusedCommands(store, CLOSE_OUT_TABLE, workOrderId, [
-      "confirm",
-      "confirm_for",
-    ]);
-  return confirmed;
+  return queueConfirm(store, workOrderId, { kind: "confirm" });
 }
 
 /** Queues confirming in place of a technician who can't (Q8). */
@@ -1387,18 +1412,12 @@ export function confirmCloseOutFor(
   });
   if (problem) return { ok: false, field: "note", problem };
   const note = input.note?.trim() ? input.note.trim() : null;
-  const confirmed = queueConfirm(store, workOrderId, {
+  return queueConfirm(store, workOrderId, {
     kind: "confirm_for",
     for: input.for,
     reason: input.reason,
     note,
   });
-  if (confirmed.ok)
-    dropRefusedCommands(store, CLOSE_OUT_TABLE, workOrderId, [
-      "confirm",
-      "confirm_for",
-    ]);
-  return confirmed;
 }
 
 export type DraftIdentity = Pick<CloseOutDraft, "source_digest" | "version">;
@@ -1608,10 +1627,7 @@ export function moveWithCloseOut(
     if (!(to === "complete" ? closeout.complete.ready : closeout.ready))
       return { ok: false, closeout };
   }
-  const moved = moveWorkOrder(store, order.id, move);
-  if (moved.ok && (to === "complete" || to === "closed"))
-    dropRefusedCommands(store, TABLE, order.id, [move.kind]);
-  return moved;
+  return moveWorkOrder(store, order.id, move, null, commandAgain);
 }
 
 /**
