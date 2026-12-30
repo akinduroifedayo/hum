@@ -300,13 +300,10 @@ export function useReportsOverview({
 
 export type ReportsOverviewRead = ReturnType<typeof useReportsOverview>;
 
-/** The last value for as long as the next ones say the same. */
+/** The same object for as long as plain data says the same. */
 function useSame<T>(value: T): T {
-  const [held, setHeld] = useState(value);
-  if (held === value || JSON.stringify(held) === JSON.stringify(value))
-    return held;
-  setHeld(value);
-  return value;
+  const said = JSON.stringify(value);
+  return useMemo(() => JSON.parse(said) as T, [said]);
 }
 
 function useHeldRead<T>(
@@ -314,13 +311,19 @@ function useHeldRead<T>(
   { saved, failed }: { saved: { value: T } | undefined; failed: string | null },
   active: boolean,
 ) {
-  const [held, setHeld] = useState<HeldOverviewRead<T> | null>(null);
+  // A ref, because keeping an answer already on screen changes nothing to draw.
+  const held = useRef<HeldOverviewRead<T> | null>(null);
   const value = saved?.value ?? null;
   useEffect(() => {
-    if (failed !== null) setHeld(null);
-    else if (value !== null) setHeld({ siteId, value });
+    if (failed !== null) held.current = null;
+    else if (value !== null) held.current = { siteId, value };
   }, [failed, siteId, value]);
-  return overviewPeriodRead(value, active && failed === null, siteId, held);
+  return overviewPeriodRead(
+    value,
+    active && failed === null,
+    siteId,
+    held.current,
+  );
 }
 
 function useOverviewHistory({

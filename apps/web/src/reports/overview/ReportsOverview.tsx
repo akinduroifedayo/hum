@@ -43,6 +43,7 @@ import {
   Suspense,
   useCallback,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
 } from "react";
@@ -954,7 +955,7 @@ function TrendCard({
     (day: string) => show(chooseOverviewOpenedBy(view, day)),
     [show, view],
   );
-  // Drawing a chart is most of the page's work, so it waits for a real change.
+  // Charts and tables are most of the page's work, so they wait for a real change.
   const plot = useMemo(
     () => (
       <TrendPlot
@@ -966,6 +967,17 @@ function TrendCard({
       />
     ),
     [points, settings, limit, view.openedBy, select],
+  );
+  const table = useMemo(
+    () => (
+      <TrendTable
+        points={points}
+        settings={settings}
+        selected={view.openedBy}
+        onSelect={select}
+      />
+    ),
+    [points, settings, view.openedBy, select],
   );
   return (
     <section
@@ -1006,12 +1018,7 @@ function TrendCard({
       <div className="rov-plot" data-height={settings.height}>
         <Suspense fallback={null}>{plot}</Suspense>
       </div>
-      <TrendTable
-        points={points}
-        settings={settings}
-        selected={view.openedBy}
-        onSelect={select}
-      />
+      {table}
       <HistoryNote source={source} report={report} compare={settings.compare} />
     </section>
   );
@@ -1296,12 +1303,34 @@ function Ledger({
 }) {
   const { view } = source;
   const { show } = report;
-  const { orders, undated } = overviewOpenRecords(source);
+  const { orders, undated } = useMemo(
+    () => overviewOpenRecords(source),
+    [source],
+  );
   const filtered = overviewNarrowed(view);
-  const sort = overviewSort(view);
   const due = report.pm.value?.site.due;
   const open = !withPms || view.records === "open";
   const openName = t("web.reports-overview.openTab", { count: orders.length });
+  // The shell makes a new way to open a record each time it draws.
+  const opening = useRef(onOpenRecord);
+  useLayoutEffect(() => {
+    opening.current = onOpenRecord;
+  }, [onOpenRecord]);
+  const opens = onOpenRecord !== undefined;
+  const table = useMemo(() => {
+    const order = overviewSort(view);
+    return (
+      <OrdersTable
+        orders={orders}
+        openedOn={overviewOpenedOn(source)}
+        sort={order}
+        onSort={(field) => show(sortOverview(view, order, field))}
+        onOpen={
+          opens ? (record, id) => opening.current?.(record, id) : undefined
+        }
+      />
+    );
+  }, [orders, source, view, show, opens]);
   return (
     <section
       className="rov-ledger wash-card"
@@ -1334,13 +1363,7 @@ function Ledger({
           <RecordsNote source={source} undated={undated} />
           {orders.length > 0 ? (
             <>
-              <OrdersTable
-                orders={orders}
-                openedOn={overviewOpenedOn(source)}
-                sort={sort}
-                onSort={(field) => show(sortOverview(view, sort, field))}
-                onOpen={onOpenRecord}
-              />
+              {table}
               <footer className="rov-foot">
                 <span>{backlogCountText({ orders })}</span>
                 <b>
