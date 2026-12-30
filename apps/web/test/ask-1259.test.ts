@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { AskRequest } from "@hum/session";
+import {
+  type AskRequest,
+  firstWeekQuestions,
+  openingBacklogView,
+} from "@hum/session";
 import { createAskApi } from "../src/ask-api.ts";
 
 const SITE = "00000000-0000-4000-8000-000000000d02";
@@ -41,4 +45,28 @@ it("tells lost access and a lost session from no answer", async () => {
     throw new TypeError("Failed to fetch");
   });
   assert.deepEqual(await offline.ask(SITE, request), { state: "unverified" });
+});
+
+it("sends fixed intents to Hum for both first-week starters", async () => {
+  const scope = {
+    source: "first_week",
+    filters: openingBacklogView.filters,
+    from: null,
+  } as const;
+  const api = createAskApi(async (_, init) => {
+    assert.deepEqual(JSON.parse(String(init?.body)), {
+      scope,
+      access: null,
+      questions: ["pms_off", "no_pm"],
+    });
+    return Response.json({ state: "changed" });
+  });
+  assert.deepEqual(
+    await api.ask(SITE, {
+      scope,
+      access: null,
+      questions: Object.values(firstWeekQuestions),
+    }),
+    { state: "changed" },
+  );
 });

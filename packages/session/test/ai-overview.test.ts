@@ -27,8 +27,13 @@ import { aiRaces } from "./ai-race-fixture.ts";
 
 it("omits absent additions but validates every supplied switch and all original ones", () => {
   const { import_disclosure, features, ...settings } = view();
-  const { import_matching, rule_drafts, approver_brief, ...original } =
-    features;
+  const {
+    import_matching,
+    rule_drafts,
+    first_week_suggestions,
+    approver_brief,
+    ...original
+  } = features;
   const read = (flags: unknown) =>
     parseAiSettingsView({ ...settings, features: flags });
   const old = read(original);
@@ -38,33 +43,41 @@ it("omits absent additions but validates every supplied switch and all original 
     aiFeatureRows(old).map((row) => row.feature),
     Object.keys(original),
   );
+  assert.equal(Object.keys(original).length, 10);
+  const additions = {
+    import_matching,
+    rule_drafts,
+    first_week_suggestions,
+    approver_brief,
+  };
   for (const feature of [
     "import_matching",
     "rule_drafts",
+    "first_week_suggestions",
     "approver_brief",
   ] as const) {
-    const supported = read({ ...original, [feature]: false });
-    assert.equal(supported.features[feature], false);
-    assert.deepEqual(
-      aiFeatureRows(supported).map((row) => row.feature),
-      aiFeatures.filter((name) => name in supported.features),
-    );
+    for (const on of [true, false]) {
+      const supplied = { ...original, [feature]: on };
+      assert.deepEqual(read(supplied).features, supplied);
+      assert.deepEqual(
+        aiFeatureRows(read(supplied)).map((row) => row.feature),
+        aiFeatures.filter((name) => name in supplied),
+      );
+    }
     for (const invalid of [null, 0, "false", undefined])
       assert.throws(
         () => read({ ...original, [feature]: invalid }),
         new RegExp(`features[.]${feature}`),
       );
   }
-  for (const extra of [
-    { import_matching },
-    { rule_drafts },
-    { approver_brief },
-    { import_matching, rule_drafts },
-    { import_matching, approver_brief },
-    { rule_drafts, approver_brief },
-    { import_matching, rule_drafts, approver_brief },
-  ]) {
-    const flags = { ...original, ...extra };
+  // A server of any age may know any of the additions.
+  for (let known = 1; known < 16; known++) {
+    const flags = {
+      ...original,
+      ...Object.fromEntries(
+        Object.entries(additions).filter((_, i) => (known >> i) & 1),
+      ),
+    };
     assert.deepEqual(read(flags).features, flags);
     assert.deepEqual(
       aiFeatureRows(read(flags)).map((row) => row.feature),

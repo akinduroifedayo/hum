@@ -25,9 +25,9 @@ Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off j
 
 ## Mixed versions
 
-On Web and phone, try each client against each server. Check AI settings as an Admin and AI features as a Manager. Both lists show the original ten features. Import matching appears only when both sides support it. The same applies independently to Rule drafts and to Approver’s brief. With all three additions supported, check all thirteen rows and the disclosures above.
+On Web and phone, try each client against each server. Check AI settings as an Admin and AI features as a Manager. Expect the ten original features, plus one row for each of import matching, rule drafts, first week suggestions and approver’s brief that both sides support, each on its own: fourteen when both support all four. Check the disclosures above. Check the acceptance request with no query, with each of `import_matching`, `rule_drafts`, `first_week_suggestions` and `approver_brief` alone in `?features=`, then with all four. Unknown names add no rows. An older server leaves the switches it doesn't support, and their disclosures, out of the page.
 
-Save an original switch and reopen settings. Confirm the save changed only that switch. An older client must preserve the server’s choices for newer features: one that knows only import matching must preserve the Rule drafts and Approver’s brief switches. An older server must leave unsupported controls and their disclosures out of the page. Check that a Manager can read the list but cannot change the switches.
+Save an original switch, reopen settings and check the stored choices. Confirm the save changed only that switch. A save leaves absent switches absent and preserves choices the client cannot see: a client that knows only import matching keeps the other three. Import matching starts off and explains what turning it on would send. With AI ready, first week suggestions starts on and discloses only the step and counts. With an older server the phone list still works without a suggestion. Check that a Manager can read the list but cannot change the switches.
 
 ## Driving it on a phone
 

@@ -248,6 +248,7 @@ Import matching, On
 Report drafts, On
 Similar past fixes, On
 Rule drafts, On
+First week suggestions, On
 Approver’s brief, On, Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 Dallas Plant 02 · seen by Managers and Admins
 `,
@@ -2828,6 +2829,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
@@ -2875,6 +2879,8 @@ Similar past fixes
 [Similar past fixes] dimmed
 Rule drafts
 [Rule drafts] dimmed
+First week suggestions
+[First week suggestions] dimmed
 Approver’s brief
 [Approver’s brief] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
@@ -2932,6 +2938,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
@@ -2991,6 +3000,9 @@ Sends nothing while the provider is unavailable.
 Rule drafts
 Sends nothing while the provider is unavailable.
 [Rule drafts] chosen
+First week suggestions
+Sends nothing while the provider is unavailable.
+[First week suggestions] chosen
 Approver’s brief
 Sends nothing while the provider is unavailable.
 [Approver’s brief] chosen
@@ -3033,6 +3045,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen dimmed
@@ -3059,6 +3074,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen dimmed
@@ -3073,6 +3091,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
@@ -3089,6 +3110,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
@@ -3148,6 +3172,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
@@ -3170,6 +3197,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen dimmed
@@ -3218,6 +3248,8 @@ Similar past fixes
 [Similar past fixes] dimmed
 Rule drafts
 [Rule drafts] dimmed
+First week suggestions
+[First week suggestions] dimmed
 Approver’s brief
 [Approver’s brief] dimmed
 Sends nothing while AI is off at this site. Dallas Plant 02 · seen by Managers and Admins
@@ -3239,6 +3271,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen dimmed
@@ -3255,6 +3290,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
@@ -3279,6 +3317,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
@@ -3303,6 +3344,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen
@@ -3334,6 +3378,9 @@ Sends the number of earlier work orders, how many share a cause, how many share 
 Rule drafts
 Sends the words typed for the rule, the names of any work sub-types, crews, places, and assets at the site that those words match.
 [Rule drafts] chosen dimmed
+First week suggestions
+Sends which setup step is next, that step’s counts, and counts of unlabelled assets or switched-off PMs, critical ones separately.
+[First week suggestions] chosen dimmed
 Approver’s brief
 Sends the work type, any action word Hum recognises at the start of the title, and fault words it recognises in the description.
 [Approver’s brief] chosen dimmed

@@ -48,6 +48,9 @@ export const aiCopy = {
     report_drafts: t("web.ai-copy.aiCopy.useFeature.report_drafts"),
     similar_fixes: t("web.ai-copy.aiCopy.useFeature.similar_fixes"),
     rule_drafts: t("web.ai-copy.aiCopy.useFeature.rule_drafts"),
+    first_week_suggestions: t(
+      "web.ai-copy.aiCopy.useFeature.first_week_suggestions",
+    ),
     approver_brief: t("web.ai-copy.aiCopy.useFeature.approver_brief"),
   },
   dataSent: (provider: string) =>

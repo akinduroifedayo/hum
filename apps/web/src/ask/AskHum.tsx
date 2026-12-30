@@ -4,6 +4,7 @@
 import { t } from "@hum/i18n/web";
 import {
   type AskDraft,
+  type AskEvidence,
   type AskState,
   type AskTurn,
   type AskView,
@@ -14,6 +15,8 @@ import {
   type BacklogOrder,
   backlogAssetText,
   creditedWords,
+  type FirstWeekQuestion,
+  type FirstWeekStep,
   MAX_ASK_QUESTION_LENGTH,
 } from "@hum/session";
 import {
@@ -56,6 +59,8 @@ export interface AskHumPanelProps {
   sheet: boolean;
   /** Whether this person may save a follow-up work order here. */
   mayDraft: boolean;
+  nextStep: FirstWeekStep | null;
+  onOpenSource: (id: string, kind: FirstWeekQuestion) => void;
   /** Opens a cited job, once it was checked again and the panel minimized. */
   onOpenOrder: (id: string) => void;
   /**
@@ -127,6 +132,8 @@ function Conversation({
   sheet,
   mayDraft,
   onOpenOrder,
+  onOpenSource,
+  nextStep,
   onReviewDraft,
   place,
   opener,
@@ -162,6 +169,13 @@ function Conversation({
 
   const ready = state.kind === "ready" ? state : null;
   const last = ready?.turns.at(-1);
+  const firstWeek = ready?.scope.source === "first_week";
+  const answerText = (answer: AskTurn["answer"]) => {
+    if (!ready) return "";
+    if (firstWeek && answer.kind === "unsupported")
+      return t("web.ask.weekUnsupported");
+    return askAnswerText(answer, ready.as_of, timeZone);
+  };
   const scope = ready ? askScopeText(ready.scope, ready.names) : null;
   const elsewhere =
     ready !== null && (ask.aboutChart || !sameScope(ready.scope, ask.context));
@@ -188,11 +202,14 @@ function Conversation({
     const now = talk.read();
     if (now.kind === "ready" && now.view === "open") setNotice(text);
   };
-  const follow = async (id: string) => {
+  const follow = async (id: string, kind?: FirstWeekQuestion) => {
     setNotice(null);
     body.current?.focus({ preventScroll: true });
-    if (await talk.followCitation(id)) onOpenOrder(id);
-    else noticeIfOpen(t("web.ask.citationGone"));
+    if (await talk.followCitation(id, kind)) {
+      if (kind) onOpenSource(id, kind);
+      else onOpenOrder(id);
+    } else
+      noticeIfOpen(kind ? t("web.ask.sourceGone") : t("web.ask.citationGone"));
   };
   const review = async (index: number) => {
     setNotice(null);
@@ -282,8 +299,7 @@ function Conversation({
             {last ? (
               <Turns
                 turns={ready.turns}
-                asOf={ready.as_of}
-                timeZone={timeZone}
+                answerText={answerText}
                 body={body}
                 onFollow={follow}
                 onReview={onReviewDraft ? review : undefined}
@@ -299,7 +315,12 @@ function Conversation({
               </p>
             ) : null}
             <Starters
-              starters={askStarters(ready.scope, mayDraft, last?.question)}
+              starters={askStarters(
+                ready.scope,
+                mayDraft,
+                last?.question,
+                nextStep,
+              )}
               chips={last !== undefined}
               disabled={!online}
               onPick={pick}
@@ -308,9 +329,7 @@ function Conversation({
         ) : null}
       </div>
       <p className="sr-only" role="status">
-        {ready && last
-          ? askAnswerText(last.answer, ready.as_of, timeZone)
-          : null}
+        {ready && last ? answerText(last.answer) : null}
       </p>
 
       {state.kind === "closed" ? null : (
@@ -331,7 +350,11 @@ function Conversation({
               maxLength={MAX_ASK_QUESTION_LENGTH}
               aria-label={t("web.ask.question")}
               aria-describedby={noteId}
-              placeholder={t("web.ask.placeholder")}
+              placeholder={
+                firstWeek
+                  ? t("web.ask.weekPlaceholder")
+                  : t("web.ask.placeholder")
+              }
               {...QUESTION_KEYBOARD}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
@@ -355,7 +378,11 @@ function Conversation({
             </button>
           </div>
           <p id={noteId} className="ask-note">
-            {online ? t("web.ask.note") : t("web.ask.offline")}
+            {!online
+              ? t("web.ask.offline")
+              : firstWeek
+                ? t("web.ask.weekNote")
+                : t("web.ask.note")}
           </p>
         </form>
       )}
@@ -447,18 +474,16 @@ function Starters({
 
 function Turns({
   turns,
-  asOf,
-  timeZone,
+  answerText,
   body,
   onFollow,
   onReview,
   onReject,
 }: {
   turns: AskTurn[];
-  asOf: string;
-  timeZone: string;
+  answerText: (answer: AskTurn["answer"]) => string;
   body: RefObject<HTMLDivElement | null>;
-  onFollow: (id: string) => void;
+  onFollow: (id: string, kind?: FirstWeekQuestion) => void;
   onReview: ((index: number) => void) | undefined;
   onReject: (index: number) => void;
 }) {
@@ -475,9 +500,17 @@ function Turns({
         <li key={at} ref={at === turns.length - 1 ? latest : undefined}>
           <p className="ask-question">{question}</p>
           <div className="ask-answer">
-            <p>{askAnswerText(answer, asOf, timeZone)}</p>
+            <p>{answerText(answer)}</p>
             {answer.kind === "jobs" && answer.orders.length > 0 ? (
               <Records orders={answer.orders} onFollow={onFollow} />
+            ) : null}
+            {(answer.kind === "pms_off" || answer.kind === "no_pm") &&
+            answer.records.length > 0 ? (
+              <Records
+                orders={answer.records}
+                kind={answer.kind}
+                onFollow={onFollow}
+              />
             ) : null}
             {answer.kind === "draft" ? (
               <div className="ask-draft">
@@ -520,26 +553,39 @@ function Turns({
 
 function Records({
   orders,
+  kind,
   onFollow,
 }: {
-  orders: BacklogOrder[];
-  onFollow: (id: string) => void;
+  orders: BacklogOrder[] | AskEvidence[];
+  kind?: FirstWeekQuestion;
+  onFollow: (id: string, kind?: FirstWeekQuestion) => void;
 }) {
   const [all, setAll] = useState(false);
   return (
     <>
-      <ul className="ask-records" aria-label={t("web.ask.records")}>
+      <ul
+        className="ask-records"
+        aria-label={kind ? t("web.ask.sources") : t("web.ask.records")}
+      >
         {(all ? orders : orders.slice(0, FIRST_RECORDS)).map((order) => (
           <li key={order.id}>
-            <button type="button" onClick={() => onFollow(order.id)}>
+            <button type="button" onClick={() => onFollow(order.id, kind)}>
               <span className="ask-record">
-                <span className="ask-record-title">{order.title}</span>
+                <span className="ask-record-title">
+                  {"title" in order ? order.title : order.name}
+                </span>
                 <span className="ask-record-meta">
                   <span className="ask-code">{codeOf(order)}</span>
-                  <WordsBy by={order.title_by} />
-                  <span>{workOrdersCopy.priority(order.priority)}</span>
-                  {order.asset ? (
-                    <span>{backlogAssetText(order.asset)}</span>
+                  {"title" in order ? (
+                    <>
+                      <WordsBy by={order.title_by} />
+                      <span>{workOrdersCopy.priority(order.priority)}</span>
+                      {order.asset ? (
+                        <span>{backlogAssetText(order.asset)}</span>
+                      ) : null}
+                    </>
+                  ) : kind === "pms_off" && order.critical ? (
+                    <span>{t("web.ask.critical")}</span>
                   ) : null}
                 </span>
               </span>

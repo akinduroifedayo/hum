@@ -940,31 +940,29 @@ describe("deciding a PM draft (#525)", () => {
         features,
       );
       assert.equal(names(current.features).includes("import_matching"), true);
-      for (const requested of [
-        "approver_brief",
-        "import_matching,approver_brief",
-      ]) {
-        const reply = await api(role, "GET", `${path}?features=${requested}`);
-        assert.deepEqual(
-          names(reply.features).filter(
-            (name) => !names(features).includes(name),
-          ),
-          requested.split(","),
-        );
-      }
-      assert.deepEqual(
-        (await api(role, "GET", `${path}?features=unknown`)).features,
-        features,
-      );
+      // A client of any age asks for the additions it knows, each on its own.
       for (const requested of [
         [],
         ["import_matching"],
         ["rule_drafts"],
-        ["import_matching", "rule_drafts"],
+        ["first_week_suggestions"],
         ["approver_brief"],
+        ["import_matching", "rule_drafts"],
+        ["import_matching", "first_week_suggestions"],
+        ["rule_drafts", "first_week_suggestions"],
         ["import_matching", "approver_brief"],
         ["rule_drafts", "approver_brief"],
+        ["first_week_suggestions", "approver_brief"],
+        ["import_matching", "rule_drafts", "first_week_suggestions"],
         ["import_matching", "rule_drafts", "approver_brief"],
+        ["import_matching", "first_week_suggestions", "approver_brief"],
+        ["rule_drafts", "first_week_suggestions", "approver_brief"],
+        [
+          "import_matching",
+          "rule_drafts",
+          "first_week_suggestions",
+          "approver_brief",
+        ],
       ]) {
         const query = ["unknown", ...requested, ...requested].join(",");
         const answer = await api(role, "GET", `${path}?features=${query}`);
@@ -981,6 +979,10 @@ describe("deciding a PM draft (#525)", () => {
           features,
         );
       }
+      assert.deepEqual(
+        (await api(role, "GET", `${path}?features=unknown`)).features,
+        features,
+      );
     }
     const of = (name: string) => features.find((f: Body) => f.feature === name);
     assert.deepEqual(of("pm_drafts"), {

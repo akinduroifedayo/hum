@@ -528,7 +528,7 @@ export function PmsScreen({
             data={data}
             entries={entries}
             routes={routes}
-            backLabel={backLabelFor(from)}
+            backLabel={back ?? backLabelFor(from)}
             onBack={() => onClose()}
             onOpen={(id) => {
               Keyboard.dismiss();

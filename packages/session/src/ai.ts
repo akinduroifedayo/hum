@@ -21,6 +21,7 @@ export const aiFeatures = [
   "report_drafts",
   "similar_fixes",
   "rule_drafts",
+  "first_week_suggestions",
   "approver_brief",
 ] as const;
 
@@ -31,6 +32,7 @@ export type AiFeature = (typeof aiFeatures)[number];
 export const additionalAiFeatures = [
   "import_matching",
   "rule_drafts",
+  "first_week_suggestions",
   "approver_brief",
 ] as const satisfies readonly AiFeature[];
 type AdditionalFeature = (typeof additionalAiFeatures)[number];
@@ -280,6 +282,14 @@ export const AI_FEATURES: Record<
       { field: "crews", label: t("session.ai.ruleDrafts.matchedCrews") },
       { field: "places", label: t("session.ai.ruleDrafts.matchedPlaces") },
       { field: "assets", label: t("session.ai.ruleDrafts.matchedAssets") },
+    ],
+  },
+  first_week_suggestions: {
+    label: t("session.ai.firstWeekSuggestions.label"),
+    sends: [
+      { field: "step", label: t("session.ai.firstWeekSuggestions.step") },
+      { field: "counts", label: t("session.ai.firstWeekSuggestions.counts") },
+      { field: "facts", label: t("session.ai.firstWeekSuggestions.facts") },
     ],
   },
   approver_brief: {
