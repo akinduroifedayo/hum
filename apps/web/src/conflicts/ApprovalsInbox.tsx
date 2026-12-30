@@ -49,6 +49,7 @@ import { WordsBy } from "../people/WordsBy.tsx";
 import { onChoice } from "../segments.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LoadFailed, OfflineNote, QuietLine } from "../shell/States.tsx";
+import { toastRoom } from "../shell/toast-room.ts";
 import type { Layout } from "../shell-model.ts";
 import { age } from "../triage-model.ts";
 import { codeOf } from "../work-orders-model.ts";
@@ -507,6 +508,11 @@ export function ApprovalsInbox({
   });
 
   useClearFocus(mainRef, current !== null, screen);
+  const answers = current !== null && foot !== null;
+  useLayoutEffect(
+    () => (answers ? toastRoom(mainRef.current) : undefined),
+    [answers],
+  );
 
   const open = (id: string, focusTitle = false) => {
     if (focusTitle) focusNext.current = { id };

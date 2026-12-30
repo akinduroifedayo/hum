@@ -55,26 +55,10 @@ describe("an approval's buttons beside a minimized Ask Hum", () => {
       rule(short, ":is(.inbox-pushed-head, .apv-foot)"),
       /position: static;/,
     );
-    const room = rule(short, `.shell${floats} :is(.apv-sheet, .apv-foot)`);
     assert.match(
-      room,
-      /--apv-ask-rise: max\( var\(--ask-pill-height, 0px\) \+ 2 \* var\(--space-md\),/,
+      rule(short, `.shell${floats} .apv-sheet`),
+      /scroll-padding-block-end: calc\( var\(--ask-pill-height, 0px\)/,
     );
-    assert.match(room, /scroll-padding-block-end: var\(--apv-ask-rise\);/);
-  });
-
-  // The toast stood right above Ask Hum there, which is where the buttons end.
-  it("end clear of a toast on a short page, which stands over Ask Hum", () => {
-    assert.match(
-      rule(short, `.shell${floats} :is(.apv-sheet, .apv-foot)`),
-      /min\( 136px \+ 2 \* var\(--space-md\), 100dvh - var\(--sheet-head-height\) - var\(--status-height\) - 36px \)/,
-    );
-    const toast = rule(
-      short,
-      `.shell.is-narrow:has(.apv-foot)${floats} .shell-toast-region`,
-    );
-    assert.match(toast, /--apv-toast-rise: var\(--space-md\);/);
-    assert.doesNotMatch(toast, /ask-pill-height/);
   });
 
   it("change nothing while Ask Hum is open, closed or docked", () => {
@@ -110,17 +94,36 @@ describe("a toast over an approval", () => {
       assert.equal(drawn(over)?.props.ref, liftToast);
   });
 
-  it("starts under the page's head when a narrow page has no room above", () => {
-    const toast = rule(
-      beside,
-      ".shell.is-narrow:has(.apv-foot) .shell-toast-region",
-    );
+  // Laid over a narrow page, a toast hid whatever it stood on: the buttons, then
+  // Ask Hum and the focus on it. Its words can be any length.
+  it("has a strip of its own on a narrow page, which the sheet gives up", () => {
+    const region = ".shell.is-narrow:has(.apv-foot) > .shell-toast-region";
+    const strip = rule(beside, region);
+    assert.match(strip, /top: calc\(var\(--sheet-head-height\)/);
+    assert.match(strip, /bottom: auto;/);
     assert.match(
-      toast,
-      /--apv-toast-rise: calc\(var\(--toast-action-bar-height, 0px\)/,
+      rule(
+        beside,
+        ".shell.is-narrow:has(> .shell-toast-region > .shell-toast) .apv-sheet:has(> .apv-foot)",
+      ),
+      /border-block-start: calc\(var\(--toast-room, 0px\)/,
     );
-    assert.match(toast, /top: var\(--apv-toast-top\); bottom: auto;/);
-    assert.match(toast, /min-height: max\( 0px,/);
+    // Too many words scroll inside it, and Dismiss stays in view.
+    assert.match(strip, /max-height: max\( 44px, 100dvh - /);
+    assert.match(strip, /- var\(--apv-toast-under\) - 52px/);
+    assert.match(rule(beside, `${region} > .shell-toast`), /overflow-y: auto;/);
+    assert.match(
+      rule(beside, ".shell.is-narrow:has(.apv-foot) .shell-toast-dismiss"),
+      /position: sticky;/,
+    );
+    // Ask Hum keeps its room under the strip.
+    assert.match(
+      rule(
+        short,
+        `.shell.is-narrow:has(.apv-foot)${floats} > .shell-toast-region`,
+      ),
+      /--apv-toast-under: calc\(var\(--ask-pill-height, 0px\)/,
+    );
   });
 
   it("stands above the foot, off its buttons", () => {

@@ -38,6 +38,7 @@ function sheet() {
   const work = { offsetHeight: 1000 };
   const page: { focused: typeof link | null } = { focused: null };
   const main = Object.assign(new EventTarget(), {
+    clientTop: 0,
     style: {
       setProperty: (name: string, value: string) => vars.set(name, value),
     },
