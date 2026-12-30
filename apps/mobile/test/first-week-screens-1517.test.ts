@@ -59,6 +59,8 @@ import { type Drawn, h } from "./render-bar.ts";
 import { flat, frame } from "./yoga-style.ts";
 
 const NOW = Date.parse("2026-12-30T20:00:00.000Z");
+/** The day after the samples were written, so their times are given a date. */
+const NEXT_DAY = Date.parse("2026-12-31T20:00:00.000Z");
 const shared: object[] = [];
 const said: string[] = [];
 const landed: unknown[] = [];
@@ -667,7 +669,8 @@ for (const platform of platforms)
       "Wed 30 Dec, 07:58",
     ];
 
-    it("stands in the next step, between its fact and its button", () => {
+    it("stands in the next step, between its fact and its button", (test) => {
+      test.mock.method(Date, "now", () => NEXT_DAY);
       const view = viewOf(onPms);
       const fact = "12 came in switched off, so none has raised work yet";
       const today = screen(
@@ -691,7 +694,8 @@ for (const platform of platforms)
       assert.equal(all.filter((said) => said === "AI suggestion").length, 1);
     });
 
-    it("says when it was written and fetched, where Hum can't be reached", () => {
+    it("says when it was written and fetched, where Hum can't be reached", (test) => {
+      test.mock.method(Date, "now", () => NEXT_DAY);
       const view = viewOf(onPms, { online: false });
       for (const drawn of [
         card(
@@ -874,6 +878,44 @@ it("cuts no suggestion and keeps every link's target, at every size", () => {
           isTarget(link, look.platform);
     }
 });
+
+for (const [day, now, alone, within] of [
+  ["that day", NOW, "Today, 09:07", "today, 09:07"],
+  ["the next day", NEXT_DAY, "Wed 30 Dec, 09:07", "Wed 30 Dec, 09:07"],
+] as const)
+  it(`gives when it was written the suggestion's whole width ${day}, with or without more records (#1756)`, (test) => {
+    test.mock.method(Date, "now", () => now);
+    // Android 15 can want a pixel more than a box sized to these words has, as
+    // when they end in 7. It then drops the time to a line the box has no room for.
+    const at = new Date("2026-12-30T15:07:00.000Z");
+    for (const look of looks)
+      for (const total of [3, 4, 1204])
+        for (const old of [false, true]) {
+          const written = suggestion({ total, written_at: at.toISOString() });
+          const props = {
+            view: viewOf(onPms, { online: !old }),
+            ...suggesting(written, { old }),
+          };
+          for (const drawn of [card(look, props), page(look)(props)]) {
+            const block = drawn.parts.find((p) =>
+              String(p.props.accessibilityLabel).startsWith("AI suggestion. "),
+            );
+            const time = texts(drawn).find(
+              (p) =>
+                p.path.includes("StepSuggestion") &&
+                wordsOf(p).includes(old ? within : alone),
+            );
+            const name = JSON.stringify({ ...look, total, old });
+            assert.ok(block && time, name);
+            assert.equal(frame(time.node).width, frame(block.node).width, name);
+            assert.equal(time.props.lines, undefined, "it wraps");
+            assert.equal(
+              texts(drawn).some((p) => /^and [\d,]+ more$/.test(wordsOf(p))),
+              total > 3,
+            );
+          }
+        }
+  });
 
 describe("Ask Hum from the list (#1522)", () => {
   const ask = (asking = false) => ({

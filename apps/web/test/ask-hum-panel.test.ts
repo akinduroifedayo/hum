@@ -1498,6 +1498,16 @@ describe("the ways into Ask Hum", () => {
     assert.equal(shell.match(/<AskHumPanel\b/g)?.length, 1);
   });
 
+  it("gives Ask Hum to an open import, and otherwise keeps the first week's step and sources (#1498)", () => {
+    assert.match(shell, /<AskHumTrigger ask=\{ask\} instead=\{importAsk\} \/>/);
+    const panel = shell.match(
+      /\{importAsk \? null : \(\s*<AskHumPanel\b([\s\S]*?)\/>\s*\)\}/,
+    )?.[1];
+    assert.ok(panel);
+    assert.match(panel, /nextStep=\{\s*firstWeekState\.list/);
+    assert.match(panel, /askRunsRef\.current\.openSource\(id, kind\)/);
+  });
+
   it("closes the draft's form when the page changes", () => {
     const navigation = shell.match(
       /const setPage = useCallback\(\s*\(next: ShellPage\) => \{([^}]*)setPageState\(next\);/,
