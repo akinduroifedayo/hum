@@ -1,3 +1,5 @@
+import { flushSync } from "react-dom";
+
 /** The gap a toast keeps above a dialog, and from the window's edge there. */
 const GAP = 8;
 
@@ -53,7 +55,8 @@ export function watchPlace(
       ),
     );
   look();
-  const resize = new ResizeObserver(look);
+  // Drawn before this frame is painted, so it never lies on a dialog that grew.
+  const resize = new ResizeObserver(() => flushSync(look));
   resize.observe(dialog);
   resize.observe(toast);
   window.addEventListener("resize", look);

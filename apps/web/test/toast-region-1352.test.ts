@@ -375,12 +375,16 @@ describe("a toast that waits for a dialog it would lie on", () => {
     const region = over.children.at(-1) as Box;
     assert.equal(region.style.bottom, "188px");
     // A field's message makes the dialog taller, then goes.
+    let painted: string[] = [];
     const grow = (top: number) =>
       act(async () => {
         Object.assign(over, { offsetTop: top, offsetHeight: 300 - top });
         for (const run of sizes) run();
+        // The browser paints as soon as this returns.
+        painted = showing();
       });
     await grow(50);
+    assert.deepEqual(painted, []);
     assert.deepEqual(showing(), []);
     await grow(120);
     assert.deepEqual(showing(), []);
