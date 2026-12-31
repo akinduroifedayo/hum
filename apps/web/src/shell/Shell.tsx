@@ -32,7 +32,6 @@ import {
   type WebhookInstall,
 } from "@hum/session";
 import type { SiteApproval } from "@hum/session/site-home";
-import { unfinishedStatuses } from "@hum/session/work-movement";
 import type { WorkNowKind } from "@hum/session/work-report-words";
 import {
   type ContextType,
@@ -296,6 +295,7 @@ import { useRunViewer } from "../reports/viewer/useRunViewer.ts";
 import { useWorkReport } from "../reports/work/useWorkReport.ts";
 import type { WorkChoices } from "../reports/work/WorkControls.tsx";
 import { WorkReportPage } from "../reports/work/WorkReportPage.tsx";
+import { workNowQueue } from "../reports/work/work-now.ts";
 import {
   openingWorkPlace,
   workReportAddress,
@@ -2707,20 +2707,14 @@ export function Shell({
     );
   /** What is true now, in the place that already lists it. */
   const openWorkNow = (what: WorkNowKind | "plan") => {
-    const board = {
-      unfinished: { statuses: unfinishedStatuses },
-      overdue: true,
-      on_hold: { statuses: ["on_hold"] },
-      awaiting_sign_off: "complete",
-      plan: "week",
-    } as const;
+    const { filters } = workReport.place;
     if (what !== "backlog") {
       activityHistory.openedScreens("work-report", "work_order:");
-      return openBoard(board[what]);
+      return openBoard(what === "plan" ? "week" : workNowQueue(what, filters));
     }
     guard(() => {
       activityHistory.openedScreens("work-report", "reports");
-      backlog.show(openingBacklogView);
+      backlog.show({ ...openingBacklogView, filters });
       setReportView("backlog");
     });
   };

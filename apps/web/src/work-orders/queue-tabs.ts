@@ -18,6 +18,8 @@ export function tabFilters(tab: QueueTab, filters: QueueFilters): QueueFilters {
     ...filters,
     statuses: tab === "progress" ? ["in_progress"] : [],
     notReady: tab === "waiting",
+    late: false,
+    scope: null,
   };
 }
 
@@ -32,6 +34,8 @@ export function filtersBeyondTab(
     priorities.length > 0 ||
     filters.mine ||
     filters.unplanned ||
+    !!filters.late ||
+    !!filters.scope ||
     (tab !== "progress" && filters.statuses.length > 0)
   );
 }

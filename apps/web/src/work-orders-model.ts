@@ -76,6 +76,7 @@ import { closeOutCopy } from "./close-out-copy.ts";
 import { closeOutRefusal } from "./close-out-model.ts";
 import { mediaCopy } from "./media-copy.ts";
 import { readinessCopy } from "./readiness-copy.ts";
+import { isLate } from "./work-orders/queue-groups.ts";
 import type { CreateWorkOrder, WorkOrdersFailure } from "./work-orders-api.ts";
 import { workOrdersCopy as words } from "./work-orders-copy.ts";
 
@@ -202,7 +203,17 @@ export type QueueFilters = {
   notReady: boolean;
   unplanned: boolean;
   sort: OrderSort | null;
+  /** Past its finish time, by the rule the late mark uses. */
+  late?: boolean;
+  /** What a report's filters narrowed the list to. */
+  scope?: QueueScope | null;
 };
+/** An asset, a location with everything in it, and a person. */
+export interface QueueScope {
+  asset: string | null;
+  location: string | null;
+  assignee: string | null;
+}
 
 export const initialQueue: QueueFilters = {
   mine: false,
@@ -211,6 +222,21 @@ export const initialQueue: QueueFilters = {
   unplanned: false,
   sort: null,
 };
+
+/** A location and every one above it. */
+export function locationsHolding(
+  id: string,
+  places: ReadonlyMap<string, { parent_id?: string | null }>,
+): string[] {
+  const path: string[] = [];
+  for (
+    let next: string | null | undefined = id;
+    next && !path.includes(next);
+    next = places.get(next)?.parent_id
+  )
+    path.push(next);
+  return path;
+}
 
 export function nextOrderSort(
   sort: OrderSort | null,
@@ -255,9 +281,23 @@ export function queueOf<W extends WorkOrder>(
     personId: string;
     crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
   },
+  narrowing?: {
+    now: Date;
+    /** The location it is at and every one that holds it. */
+    locationsOf: (order: W) => readonly string[];
+  },
 ) {
   const lists = workOrderLists(orders);
   const all = lists[view];
+  const { late = false, scope = null } = filters;
+  const inside = (w: W) =>
+    (!late || (!!narrowing && isLate(w, narrowing.now))) &&
+    (!scope ||
+      ((scope.asset === null || w.asset_id === scope.asset) &&
+        (scope.location === null ||
+          !!narrowing?.locationsOf(w).includes(scope.location)) &&
+        (scope.assignee === null ||
+          isAssignedTo(w, scope.assignee, viewer?.crews ?? []))));
   const byPriority: Record<Priority, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
   const byStatus = new Map<WorkOrderStatus, number>();
   let notReady = 0;
@@ -266,6 +306,7 @@ export function queueOf<W extends WorkOrder>(
   const assigned = (w: W) =>
     !!viewer && isAssignedTo(w, viewer.personId, viewer.crews);
   const rows = searchWorkOrders(all, query, place).filter((w) => {
+    if (!inside(w)) return false;
     const status =
       filters.statuses.length === 0 || filters.statuses.includes(w.status);
     const priority = chosen.length === 0 || chosen.includes(w.priority);

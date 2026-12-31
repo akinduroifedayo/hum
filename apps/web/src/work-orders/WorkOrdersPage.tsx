@@ -154,6 +154,7 @@ import {
   recordLayoutOf,
   recordSectionsOf,
 } from "../record-page-model.ts";
+import type { WorkNowQueue } from "../reports/work/work-now.ts";
 import { seesRequesterAddress } from "../request-view-model.ts";
 import { ProblemRaisedByLine } from "../requests/RaisedBy.tsx";
 import {
@@ -217,6 +218,7 @@ import {
   humPriority,
   initialQueue,
   listPlanCells,
+  locationsHolding,
   type MoveOption,
   mayChangePriority,
   mayEdit,
@@ -341,7 +343,7 @@ export type WorkOrdersOpening =
   | "new"
   | "complete"
   | "week"
-  | { statuses: readonly WorkOrderStatus[] }
+  | WorkNowQueue
   | { weekDay: string }
   | { recoveryWeek: string };
 
@@ -547,7 +549,13 @@ export function WorkOrdersPage({
   const setShown = (next: WorkOrderView) => {
     if (next === shown) return;
     revealGroups();
-    setFilters((previous) => ({ ...previous, notReady: false, statuses: [] }));
+    setFilters((previous) => ({
+      ...previous,
+      notReady: false,
+      statuses: [],
+      late: false,
+      scope: null,
+    }));
     changeView(next);
   };
   // A category correction writes no time row, so it moves the cost key itself.
@@ -713,7 +721,18 @@ export function WorkOrdersPage({
     );
     if (statuses) {
       changeView("open");
-      setFilters({ ...initialQueue, statuses: [...statuses] });
+      // The list holds what was counted, so nothing chosen before narrows it.
+      setQuery("");
+      const counted = at && "scope" in at ? at : null;
+      setChosen(
+        priorities.filter((p) => counted?.priorities.includes(p) ?? false),
+      );
+      setFilters({
+        ...initialQueue,
+        statuses: [...statuses],
+        late: counted?.late ?? false,
+        scope: counted?.scope ?? null,
+      });
     }
     if (creating && online && may("planWorkOrders")) setDialog({ kind: "new" });
     onWorkOrdersOpened?.();
@@ -947,6 +966,15 @@ export function WorkOrdersPage({
         placeById.get(w.location_id)?.code,
       ].join(" "),
     { personId, crews: plan.crews },
+    {
+      now: new Date(nowIso),
+      locationsOf: (w) =>
+        locationsHolding(
+          (w.asset_id && assetById.get(w.asset_id)?.location_id) ||
+            w.location_id,
+          placeById,
+        ),
+    },
   );
   const tabular = recordWidth !== "narrow" && recordWidth !== "phone";
   const finishing = queueList(
@@ -980,7 +1008,9 @@ export function WorkOrdersPage({
     chosen.length > 0 ||
     filters.statuses.length > 0 ||
     filters.notReady ||
-    filters.unplanned;
+    filters.unplanned ||
+    !!filters.late ||
+    !!filters.scope;
   const clearQueue = () => {
     searchQueue("");
     setChosen([]);
@@ -3131,6 +3161,8 @@ function WorkOrderList({
               ...filters,
               statuses: key === "progress" ? ["in_progress"] : [],
               notReady: key === "waiting",
+              late: false,
+              scope: null,
             });
           })}
         >
