@@ -330,8 +330,13 @@ export async function applyCloseOutEdit(
   if ("error" in checked) return checked;
   const current = await readCloseOut(tx.client, workOrderId);
   // checkCloseOutEdit holds the order lock even when no close-out exists.
-  if (seen && !seenMatches(seen, current))
+  if (seen && !seenMatches(seen, current)) {
+    // A retry after a lost reply can already be saved. Acknowledge only
+    // the entire normalized result, without touching the row or its signature.
+    if (current && seenMatches({ ...seen, ...checked.values }, current))
+      return { closeout: current };
     return { error: "work_order_closeout_changed" };
+  }
   const next = Object.fromEntries(
     Object.entries(checked.values).filter(
       ([field, value]) =>

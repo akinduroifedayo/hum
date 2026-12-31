@@ -274,6 +274,34 @@ describe("what Hum answers a guest's late press (#1725)", () => {
     );
   });
 
+  it("acknowledges only the entire normalized guest save after a lost reply", async () => {
+    const job = await f.inProgress();
+    await assign(job, true);
+    const path = `/api/work-orders/${job}/close-out`;
+    const patch = () =>
+      noor("PATCH", path, {
+        seen: NOTHING_TYPED,
+        note: "  Guard aligned  ",
+        parts_used: [{ name: " Seal ", quantity: 2 }],
+      });
+    const first = await ok(patch());
+    assert.equal(first.closeout.note, "Guard aligned");
+    assert.deepEqual(first.closeout.parts_used, [
+      { name: "Seal", quantity: 2 },
+    ]);
+    const retry = await ok(patch());
+    assert.deepEqual(retry.closeout, first.closeout);
+    const staff = await ok(
+      f.call("Dana", "PATCH", path, { cause: { key: "wear", text: "Wear" } }),
+    );
+    assert.deepEqual(await refusal(patch()), [
+      409,
+      "work_order_closeout_changed",
+    ]);
+    const detail = await ok(noor("GET", `/api/work-orders/${job}`));
+    assert.deepEqual(detail.closeout, staff.closeout);
+  });
+
   it("guards a guest PATCH against the whole review, including an absent row", async () => {
     const job = await f.inProgress();
     await assign(job, true);

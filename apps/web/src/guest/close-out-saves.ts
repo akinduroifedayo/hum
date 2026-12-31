@@ -15,6 +15,7 @@ import type { WorkOrdersApi, WorkOrdersFailure } from "../work-orders-api.ts";
 interface Save {
   origins: PartOrigins;
   held: CloseOut | null;
+  seen: CloseOutValues;
   changes: CloseOutChanges;
   pending?: { values: CloseOutValues; origins: PartOrigins };
   failure?: WorkOrdersFailure;
@@ -60,6 +61,7 @@ export function guestSaves() {
             return { pending: save.pending };
           if (save.failure && save.from !== visit)
             return {
+              seen: save.seen,
               changes: { ...save.changes },
               origins: save.origins,
               failure: save.failure,
@@ -71,6 +73,7 @@ export function guestSaves() {
           call: ReturnType<WorkOrdersApi["editCloseOut"]>,
           saveForLater: boolean,
           origins: PartOrigins,
+          seen = seenOf(held),
         ) {
           if (!open()) return;
           const save: Save = {
@@ -78,10 +81,11 @@ export function guestSaves() {
             held,
             changes: { ...changes },
             from: visit,
+            seen,
             // Keep the submitted view separate from the fields still recoverable
             // after other writes. Only Save for later owns a reopened editor.
             ...(saveForLater && {
-              pending: { values: { ...seenOf(held), ...changes }, origins },
+              pending: { values: { ...seen, ...changes }, origins },
             }),
           };
           saves.set(id, save);

@@ -1270,6 +1270,7 @@ function Work({
               call,
               !act.wanted,
               act.origins ?? [],
+              seen,
             );
           return act.wanted ? pressed(act.wanted, act, call, false) : call;
         }),

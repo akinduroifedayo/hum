@@ -411,10 +411,14 @@ export function CloseOutEditor({
       refusalReloads(failure)
     )
       notify(message);
-    if (refusalReloads(failure)) onRefused();
+    if (
+      refusalReloads(failure) ||
+      (guest && failure.error === "work_order_closeout_unconfirmed")
+    )
+      onRefused();
   };
 
-  const reviewed = guest ? seenOf(held) : undefined;
+  const reviewed = guest ? (form.reviewed ?? seenOf(held)) : undefined;
   const changes = closeOutChanges(held, values);
   const saveBeforeConfirm = async () => {
     if (Object.keys(changes).length === 0)

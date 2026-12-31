@@ -298,6 +298,8 @@ export const quantityWaits = (draft: CloseOutDraft): boolean =>
 /** What is typed, with the saved close-out it was typed over. */
 export interface CloseOutForm {
   held: CloseOut | null;
+  /** The server values actually shown before typing, by field. */
+  reviewed?: CloseOutValues;
   draft: CloseOutDraft;
   /** Only this editor owns unsent typing. The shell retains the last submission. */
   edited?: ReadonlySet<CloseOutValueField>;
@@ -320,6 +322,7 @@ export function partOrigins({ beforeParts, draft }: CloseOutForm): PartOrigins {
 }
 
 export interface CloseOutRecovery {
+  seen: CloseOutValues;
   origins: PartOrigins;
   changes: CloseOutChanges;
   failure: WorkOrdersFailure;
@@ -444,9 +447,11 @@ export function recoverCloseOut(
     parts_used === undefined
       ? undefined
       : recoverParts(form, draft, parts_used, recovery.origins, newId);
+  const reviewed = form.reviewed ?? seenOf(form.held);
   return {
     ...form,
     draft,
+    reviewed: keepReview(reviewed, recovery.seen, unresolved),
     beforeParts: form.beforeParts ?? (parts ? form.draft.parts : undefined),
     recovered: { parts, unresolved, failure },
   };
@@ -489,6 +494,20 @@ function refreshGuestParts(
   draft.parts = [...merged, ...local.values()];
   if (draft.parts.length) draft.noParts = false;
   return baseline;
+}
+
+/** A read can refresh the record without showing a field obscured by typing. */
+function keepReview(
+  latest: CloseOutValues,
+  previous: CloseOutValues,
+  hidden: readonly CloseOutValueField[],
+): CloseOutValues {
+  const result = { ...latest };
+  for (const key of hidden) {
+    if (key === "component" && !previous.component) delete result.component;
+    else Object.assign(result, { [key]: previous[key] });
+  }
+  return result;
 }
 
 /** Whether `was` is a later save than `now`, so `now` was read before it. */
@@ -540,6 +559,20 @@ export function withSaved(
         : refreshGuestParts(form, draft, saved.parts);
     form = { ...form, beforeParts };
   }
+  const visible = valuesOfDraft(draft);
+  const hidden = valueKeys.filter(
+    (key) =>
+      // The parts merge above brings staff rows onto the screen alongside
+      // local ones. A scalar field can only show one answer at a time.
+      !(key === "parts_used" && form.beforeParts && !draft.noParts) &&
+      !sameValue(visible[key], held?.[key]),
+  );
+  const reviewed = keepReview(
+    seenOf(held),
+    form.reviewed ?? seenOf(form.held),
+    hidden,
+  );
+  form = { ...form, reviewed };
   if (!form.recovered) return { ...form, held, draft };
   // A changed server field confirms or supersedes the failed answer.
   // Compare against held, which already excludes stale reads.

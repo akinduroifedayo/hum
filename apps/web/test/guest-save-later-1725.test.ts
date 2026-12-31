@@ -3181,6 +3181,74 @@ describe("a failure after the guest left", () => {
     });
   }
 
+  for (const action of ["save", "complete", "draft"]) {
+    it(`keeps the reviewed note through a timer refresh and repeated ${action} refusals`, async () => {
+      const server = hum();
+      if (action === "draft") server.extra = drafted("ready");
+      server.write({ note: "First inspection" });
+      const guest = await open(server);
+      guest.note(NOTE);
+      guest.component(CASING);
+      const edits = { cause: wear };
+      if (action === "draft") guest.proposal().onEdits(edits);
+      server.write({ note: "Staff inspection", problem: leaking });
+      guest.timer("Start my timer");
+      await guest.settled();
+      guest.timer("Stop my timer");
+      await guest.settled();
+      assert.equal(guest.shows.note, NOTE);
+      assert.equal(guest.shows.problem, "leaking");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        server.fail.edit = no("work_order_closeout_changed");
+        if (action === "complete" && attempt === 0) await complete(guest);
+        else if (action === "complete") await guest.press(words.complete);
+        else if (action === "draft") guest.draft("ConfirmAll");
+        else await guest.press(words.saveForLater);
+        await guest.settled();
+        assert.equal(server.reviews.length, attempt + 1);
+        assert.deepEqual(server.reviews[attempt], {
+          problem: leaking,
+          cause: null,
+          remedy: null,
+          parts_used: null,
+          note: "First inspection",
+        });
+        assert.equal(guest.shows.note, NOTE);
+        assert.equal(guest.shows.component, CASING);
+        assert.equal(server.stored?.note, "Staff inspection");
+        if (action === "draft") assert.deepEqual(guest.proposal().edits, edits);
+      }
+      await guest.press(words.cancel);
+      assert.equal(guest.shows.note, "Staff inspection");
+      guest.note("Reviewed both");
+      await guest.press(words.saveForLater);
+      assert.equal((server.reviews.at(-1) as Props).note, "Staff inspection");
+    });
+  }
+
+  it("reloads a lost confirmation before another deliberate Complete", async () => {
+    const server = hum();
+    const guest = await open(server);
+    const move = server.works.move;
+    let moves = 0;
+    server.works.move = async (...args) => {
+      if (++moves === 1) {
+        assert.ok(server.stored?.confirmed_at);
+        server.write({ note: "Staff inspection", confirmed_at: null });
+        return no("work_order_closeout_unconfirmed");
+      }
+      assert.ok(server.stored?.confirmed_at);
+      return move(...args);
+    };
+    await complete(guest);
+    assert.equal(moves, 1);
+    assert.equal(guest.shows.note, "Staff inspection");
+    assert.ok(guest.alert());
+    await guest.press(words.complete);
+    assert.equal(server.status, "complete");
+    assert.equal(moves, 2);
+  });
+
   it("never confirms unseen parts returned by a note PATCH", async () => {
     const { server, guest } = await at("draft");
     guest.note(NOTE);
@@ -5758,6 +5826,33 @@ describe("guest recovery across visits", () => {
     await answer(DOWN);
     assert.equal(guest.shows.note, "Other site");
     assert.equal(guest.control(words.saveForLater).disabled, false);
+  });
+
+  it("carries the review into a pending save reopened over a hidden staff note", async () => {
+    const server = hum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.write({ note: "Staff inspection" });
+    guest.ask();
+    await guest.settled();
+    const { answer } = await submitAndLeave(server, guest);
+    await guest.reopen();
+    assert.equal(guest.shows.note, NOTE);
+    await answer({
+      ok: false,
+      error: { error: "work_order_closeout_changed" },
+    });
+    assert.equal(guest.shows.note, NOTE);
+    server.fail.edit = {
+      ok: false,
+      error: { error: "work_order_closeout_changed" },
+    };
+    await guest.press(words.saveForLater);
+    assert.deepEqual(
+      server.reviews.map((r) => (r as Props).note),
+      [null, null],
+    );
+    assert.equal(server.stored?.note, "Staff inspection");
   });
 
   it("keeps the submitted note visible over staff changes and recovers it once", async () => {
