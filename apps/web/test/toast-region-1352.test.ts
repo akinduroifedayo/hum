@@ -1,12 +1,26 @@
 import assert from "node:assert/strict";
-import { after, afterEach, describe, it } from "node:test";
+import { readFileSync } from "node:fs";
+import { after, afterEach, beforeEach, describe, it } from "node:test";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
+import type { ToastMessage } from "../src/shell/Toast.tsx";
+import {
+  eachToast,
+  nextToast,
+  noToasts,
+  retellToast,
+  sayToast,
+  type ToastLine,
+  toastWaited,
+} from "../src/shell/toast-line.ts";
 import { page as client } from "./client-root.ts";
 import { type Drawn, elements, mount, unmountAll } from "./drive-component.ts";
 
 const { InToastRegion, ToastRegion } = await import(
   "../src/shell/ToastRegion.tsx"
+);
+const { staleProposalToast, Toast, toastFor } = await import(
+  "../src/shell/Toast.tsx"
 );
 const { UndoCard } = await import("../src/conflicts/UndoToast.tsx");
 const { createRoot } = await import("react-dom/client");
@@ -18,7 +32,7 @@ class Box extends EventTarget {
   ownerDocument: unknown = client;
   parentNode: Box | null = null;
   children: Box[] = [];
-  style = {};
+  style: Record<string, string> = {};
   nodeName: string;
   tagName: string;
   textContent = "";
@@ -32,13 +46,24 @@ class Box extends EventTarget {
   get isConnected(): boolean {
     return this === root || (this.parentNode?.isConnected ?? false);
   }
-  setAttribute() {}
-  removeAttribute() {}
+  attributes: Record<string, string> = {};
+  setAttribute(name: string, value: string) {
+    this.attributes[name] = value;
+  }
+  removeAttribute(name: string) {
+    if (name === "style") this.style = {};
+    delete this.attributes[name];
+  }
   insertBefore(child: Box, before: Box | null) {
     child.parentNode?.removeChild(child);
     child.parentNode = this;
     const at = before ? this.children.indexOf(before) : this.children.length;
     this.children.splice(at, 0, child);
+    if (
+      this.attributes.role === "status" &&
+      child.attributes["aria-live"] !== "off"
+    )
+      read.push(textOf(child));
     return child;
   }
   appendChild(child: Box) {
@@ -76,10 +101,20 @@ class Box extends EventTarget {
     return this.playing;
   }
 }
+const textOf = (node: Box): string =>
+  node.textContent || node.children.map(textOf).join(" ");
+/** What a screen reader was given: words added to a live region. */
+let read: string[] = [];
 const root = new Box("div");
 const dialog = new Box("dialog");
 let dialogs: Box[] = [];
-let watch: (records: { type: string }[]) => void = () => {};
+type Changed = (records: { type: string }[]) => void;
+const watching = new Set<Changed>();
+const watch: Changed = (records) => {
+  for (const changed of watching) changed(records);
+};
+/** What is watched now, by either kind of observer. */
+const watched: unknown[] = [];
 const globals = globalThis as Record<string, unknown>;
 Object.assign(client, {
   createElement: (name: string) => new Box(name),
@@ -93,11 +128,21 @@ const had = {
 };
 globals.HTMLElement = Box;
 globals.MutationObserver = class {
-  constructor(changed: typeof watch) {
-    watch = changed;
+  constructor(changed: Changed) {
+    this.changed = changed;
   }
-  observe() {}
-  disconnect() {}
+  changed: Changed;
+  nodes: unknown[] = [];
+  observe(node: unknown) {
+    this.nodes.push(node);
+    watched.push(node);
+    // Dialogs are watched from the document.
+    if (node === client) watching.add(this.changed);
+  }
+  disconnect() {
+    watching.delete(this.changed);
+    for (const node of this.nodes) watched.splice(watched.indexOf(node), 1);
+  }
 };
 after(() => {
   globals.HTMLElement = had.HTMLElement;
@@ -172,6 +217,286 @@ describe("the toast region", () => {
       inPage.playing.map((entry) => entry.finished),
       [true, true],
     );
+  });
+});
+
+// #1735: Machine feeds asks for it with `onWait`. Its own dialogs sit in the
+// page, and the shell's `Discard your changes?` sits beside the page.
+describe("a toast that waits for a dialog it would lie on", () => {
+  const page = new Box("main");
+  /** Its ordinary place in a 320 x 300 window. */
+  const rest = { top: 240, bottom: 284, left: 16, right: 304, height: 44 };
+  const saved: ToastMessage = { id: 1, text: "Saved" };
+  let app: Root;
+  let listening: string[] = [];
+  let given: number[] = [];
+  let passed = 0;
+  let waited = 0;
+  let sizes: (() => void)[] = [];
+  const real = {
+    add: window.addEventListener,
+    remove: window.removeEventListener,
+    timeout: globalThis.setTimeout,
+    now: performance.now,
+  };
+  beforeEach(() => {
+    [listening, given, sizes, read] = [[], [], [], []];
+    passed = waited = 0;
+    Object.assign(Box.prototype, { getBoundingClientRect: () => rest });
+    const Observer = globals.MutationObserver as new (run: Changed) => object;
+    Object.assign(globals, {
+      innerHeight: 300,
+      ResizeObserver: class extends Observer {
+        constructor(run: () => void) {
+          super(run);
+          sizes.push(run);
+        }
+      },
+      // The time a toast is given is kept, not run.
+      setTimeout: (run: () => void, ms: number) => {
+        if (ms < 1000) return real.timeout(run, ms);
+        given.push(ms);
+        return 0;
+      },
+    });
+    performance.now = () => real.now.call(performance) + passed;
+    Object.assign(window, {
+      addEventListener: (name: string, run: () => void) => {
+        listening.push(name);
+        real.add.call(window, name, run);
+      },
+      removeEventListener: (name: string, run: () => void) => {
+        listening.splice(listening.indexOf(name), 1);
+        real.remove.call(window, name, run);
+      },
+    });
+    dialogs = [];
+    root.appendChild(page);
+    app = createRoot(root as unknown as Element);
+  });
+  afterEach(async () => {
+    await act(async () => app.unmount());
+    root.removeChild(page);
+    Reflect.deleteProperty(Box.prototype, "getBoundingClientRect");
+    window.addEventListener = real.add;
+    window.removeEventListener = real.remove;
+    globalThis.setTimeout = real.timeout;
+    performance.now = real.now;
+    for (const name of ["innerHeight", "ResizeObserver"])
+      Reflect.deleteProperty(globals, name);
+  });
+  const onDone = () => {};
+  const onWait = () => {
+    waited++;
+  };
+  const draw = (message: ToastMessage | null, waits = true) =>
+    act(async () =>
+      app.render([
+        createElement(ToastRegion, { key: "region" }),
+        createElement(Toast, {
+          key: "toast",
+          message,
+          onDone,
+          ...(waits && { onWait }),
+        }),
+      ]),
+    );
+  /** Opens a dialog that starts `top` down the window and fills the rest. */
+  const open = async (parent: Box, top: number) => {
+    const over = Object.assign(new Box("dialog"), {
+      offsetTop: top,
+      offsetHeight: 300 - top,
+      offsetLeft: 0,
+      offsetWidth: 320,
+    });
+    parent.appendChild(over);
+    dialogs = [...dialogs, over];
+    await act(async () => watch([{ type: "attributes" }]));
+    await known();
+    return over;
+  };
+  const close = async (over: Box) => {
+    over.parentNode?.removeChild(over);
+    dialogs = dialogs.filter((other) => other !== over);
+    await act(async () => watch([{ type: "attributes" }]));
+    await known();
+  };
+  /** The words that show now, wherever they are. The hidden one isn't shown. */
+  const showing = () => {
+    const under = (node: Box): Box[] =>
+      node.attributes.role === "status"
+        ? node.children
+        : node.children.flatMap(under);
+    return under(root).map((card) => textOf(card).replace(/ Dismiss$/, ""));
+  };
+
+  it("waits for a dialog in the page and the shell's beside it, then has its full time", async () => {
+    await draw(null);
+    const form = await open(page, 40);
+    await draw(saved);
+    await known();
+    assert.deepEqual(showing(), []);
+    assert.equal(waited, 1);
+    // One dialog gives way to another, the shell's.
+    const leave = await open(root, 80);
+    await close(form);
+    assert.deepEqual(showing(), []);
+    passed += 60_000;
+    assert.deepEqual(given, []);
+    assert.deepEqual(read, []);
+    await close(leave);
+    assert.deepEqual(showing(), ["Saved"]);
+    assert.deepEqual(given, [4000]);
+    assert.deepEqual(read, ["Saved Dismiss"]);
+  });
+
+  it("steps back for a dialog that opens on it, keeps the time it had, and is read once", async () => {
+    await draw(saved);
+    await known();
+    assert.deepEqual(showing(), ["Saved"]);
+    passed += 1500;
+    const over = await open(root, 40);
+    assert.deepEqual(showing(), []);
+    passed += 60_000;
+    await close(over);
+    assert.deepEqual(showing(), ["Saved"]);
+    const [full, left] = given;
+    assert.equal(full, 4000);
+    assert.ok(left && left > 2000 && left <= 2500, `${left}`);
+    assert.deepEqual(read, ["Saved Dismiss"]);
+  });
+
+  it("shows at once above a dialog with room, and doesn't come back when that comes and goes", async () => {
+    await draw(null);
+    const over = await open(page, 120);
+    await draw(saved);
+    assert.deepEqual(showing(), ["Saved"]);
+    assert.deepEqual(given, [4000]);
+    const region = over.children.at(-1) as Box;
+    assert.equal(region.style.bottom, "188px");
+    // A field's message makes the dialog taller, then goes.
+    const grow = (top: number) =>
+      act(async () => {
+        Object.assign(over, { offsetTop: top, offsetHeight: 300 - top });
+        for (const run of sizes) run();
+      });
+    await grow(50);
+    assert.deepEqual(showing(), []);
+    await grow(120);
+    assert.deepEqual(showing(), []);
+    assert.deepEqual(region.style, {});
+    await close(over);
+    assert.deepEqual(showing(), ["Saved"]);
+    assert.deepEqual(read, ["Saved Dismiss"]);
+  });
+
+  it("leaves nothing behind when the dialog closes or the page is left", async () => {
+    await draw(saved);
+    await known();
+    const before = watched.length;
+    await close(await open(root, 120));
+    assert.equal(watched.length, before);
+    assert.deepEqual(listening, []);
+    const over = await open(root, 120);
+    await draw(saved, false);
+    assert.deepEqual(listening, []);
+    assert.deepEqual((over.children.at(-1) as Box).style, {});
+    await close(over);
+  });
+
+  it("changes nothing on every other page", async () => {
+    await draw(saved, false);
+    await known();
+    const watchers = watched.length;
+    const over = await open(root, 40);
+    assert.deepEqual(showing(), ["Saved"]);
+    const region = over.children.at(-1) as Box;
+    assert.deepEqual(region.style, {});
+    assert.equal(over.children.length, 1);
+    assert.equal(watched.length, watchers);
+    assert.deepEqual(listening, []);
+    await close(over);
+    // Read again where it moves to, as before.
+    assert.deepEqual(read, Array(3).fill("Saved Dismiss"));
+    const shell = readFileSync(
+      new URL("../src/shell/Shell.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(shell, /const toastsWait = settings === "machine-feeds";/);
+    assert.match(shell, /onWait=\{toastsWait \? toastWaits : undefined\}/);
+  });
+});
+
+describe("the shell's messages", () => {
+  const texts = (line: ToastLine) =>
+    [line.now, ...line.after].map((message) => message?.text ?? null);
+  const say = (line: ToastLine, text: string, keeps = true) =>
+    sayToast(line, { text }, keeps);
+
+  it("keeps every message after one that had to wait, in order", () => {
+    let line = toastWaited(say(noToasts, "Feed on."));
+    line = say(say(line, "Signal saved."), "Feed removed.");
+    assert.deepEqual(texts(line), [
+      "Feed on.",
+      "Signal saved.",
+      "Feed removed.",
+    ]);
+    const ids = [line.now, ...line.after].map((message) => message?.id);
+    assert.equal(new Set(ids).size, 3);
+    // Still in order while the first ones show, one by one.
+    line = say(nextToast(line), "Feed added.");
+    assert.deepEqual(texts(line), [
+      "Signal saved.",
+      "Feed removed.",
+      "Feed added.",
+    ]);
+    line = nextToast(nextToast(nextToast(line)));
+    assert.deepEqual(texts(line), [null]);
+    assert.equal(line.waited, false);
+  });
+
+  it("has a new one take the place of the one that shows, as on every page", () => {
+    const line = say(say(noToasts, "Saved"), "Saved again");
+    assert.deepEqual(texts(line), ["Saved again"]);
+    const waiting = say(toastWaited(line), "Then this");
+    // Another page shows its own at once. What waited still follows.
+    assert.deepEqual(texts(say(waiting, "Approved", false)), [
+      "Approved",
+      "Then this",
+    ]);
+  });
+
+  it("withholds each message meant for another site or role", () => {
+    let line = toastWaited(
+      sayToast(noToasts, { text: "A", access: "a" }, true),
+    );
+    line = say(line, "Everyone");
+    const left = eachToast(line, (each) => toastFor(each, "b"));
+    assert.deepEqual(texts(left), ["Everyone"]);
+  });
+
+  it("puts a proposal's late refusal in its own place, or takes it back", () => {
+    const tell = (line: ToastLine, text: string | null, order: number) =>
+      retellToast(
+        line,
+        (each) => each.staleProposal === "p1",
+        (each) => staleProposalToast(each, "a", "p1", text, order),
+        true,
+      );
+    const waiting = toastWaited(say(noToasts, "Feed on."));
+    const late = say(tell(waiting, "Not approved.", 1), "Signal saved.");
+    assert.deepEqual(texts(late), [
+      "Feed on.",
+      "Not approved.",
+      "Signal saved.",
+    ]);
+    assert.deepEqual(texts(tell(late, "Not approved again.", 2)), [
+      "Feed on.",
+      "Not approved again.",
+      "Signal saved.",
+    ]);
+    assert.deepEqual(texts(tell(late, null, 2)), ["Feed on.", "Signal saved."]);
+    assert.equal(tell(waiting, null, 3), waiting);
   });
 });
 

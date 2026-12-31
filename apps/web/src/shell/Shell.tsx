@@ -359,6 +359,14 @@ import {
 } from "./Toast.tsx";
 import { ToastRegion } from "./ToastRegion.tsx";
 import { Tray } from "./Tray.tsx";
+import {
+  eachToast,
+  nextToast,
+  noToasts,
+  retellToast,
+  sayToast,
+  toastWaited,
+} from "./toast-line.ts";
 import { WorkSheet } from "./WorkSheet.tsx";
 
 function subscribeWidth(query: string) {
@@ -714,7 +722,8 @@ export function Shell({
       });
     }
   }
-  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [toasts, setToasts] = useState(noToasts);
+  const keepsToasts = useRef(false);
   const mayPeople = people?.sites.some((s) => s.id === site.id) ?? false;
 
   const filterRef = useRef<HTMLInputElement>(null);
@@ -744,22 +753,26 @@ export function Shell({
 
   const notify = useCallback(
     (text: string, done = false, action?: ToastAction, access?: string) => {
-      setToast((last) => ({
-        id: (last?.id ?? 0) + 1,
-        text,
-        done,
-        action,
-        ...(access !== undefined && { access }),
-      }));
+      const waits = keepsToasts.current;
+      setToasts((line) =>
+        sayToast(
+          line,
+          { text, done, action, ...(access !== undefined && { access }) },
+          waits,
+        ),
+      );
     },
     [],
   );
   useEffect(() => {
-    setToast((current) => toastFor(current, visitKey));
+    setToasts((line) => eachToast(line, (each) => toastFor(each, visitKey)));
   }, [visitKey]);
-  const clearToast = useCallback(() => setToast(null), []);
+  const clearToast = useCallback(() => setToasts(nextToast), []);
+  const toastWaits = useCallback(() => setToasts(toastWaited), []);
   const clearExportToast = useCallback((text: string) => {
-    setToast((current) => (current?.text === text ? null : current));
+    setToasts((line) =>
+      eachToast(line, (each) => (each.text === text ? null : each)),
+    );
   }, []);
 
   useEffect(() => {
@@ -1404,6 +1417,9 @@ export function Shell({
                       ? "sites"
                       : "assets"
                     : page;
+  // Here a toast waits for a dialog it would lie on (DESIGN.md, *Machine feeds*).
+  const toastsWait = settings === "machine-feeds";
+  keepsToasts.current = toastsWait;
   // The tray's Mail service meta (#413): read while a tray page shows; the
   // mail page itself reports every answer through onMailStatus, and a failed
   // load there (offline before the settings load) clears it: setup unknown.
@@ -3524,8 +3540,15 @@ export function Shell({
     () =>
       proposalFeedback((id, text, order) => {
         if (currentVisit.current !== proposalVisit) return;
-        setToast((current) =>
-          staleProposalToast(current, proposalVisit.access, id, text, order),
+        const { access } = proposalVisit;
+        const waits = keepsToasts.current;
+        setToasts((line) =>
+          retellToast(
+            line,
+            (each) => each.staleProposal === id && each.access === access,
+            (each) => staleProposalToast(each, access, id, text, order),
+            waits,
+          ),
         );
       }),
     [proposalVisit],
@@ -5483,7 +5506,11 @@ export function Shell({
             />
           ) : null}
           <ToastRegion />
-          <Toast message={toastFor(toast, visitKey)} onDone={clearToast} />
+          <Toast
+            message={toastFor(toasts.now, visitKey)}
+            onWait={toastsWait ? toastWaits : undefined}
+            onDone={clearToast}
+          />
         </div>
       </ShellContexts>
     </AuditContext.Provider>

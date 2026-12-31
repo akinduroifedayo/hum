@@ -232,18 +232,6 @@ small.mf-meaning,
   display: grid;
   gap: var(--space-sm);
 }
-.mf-over {
-  display: contents;
-}
-/* A toast can have less room than its words over a dialog here (toast-clear.ts).
-   Then they scroll, and Dismiss stays. */
-.mf-over .shell-toast {
-  overflow-y: auto;
-}
-.mf-over .shell-toast-dismiss {
-  position: sticky;
-  top: 0;
-}
 .mf-ask .at-dialog-body {
   display: grid;
   gap: var(--space-sm);

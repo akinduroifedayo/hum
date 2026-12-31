@@ -5,6 +5,7 @@ import {
   type ChangeFailure,
   maybeSaved,
   nothingToTurn,
+  type Since,
   sameFeed,
   seenFeed,
   type TurnLook,
@@ -52,6 +53,24 @@ export interface MachineFeedsDesk {
   remove(feed: MachineFeedView): Promise<ChangeFailure | null>;
   /** An answer elsewhere on the page: a role or a session that ended closes it. */
   heard(failure: MachineFailure): void;
+}
+
+/**
+ * Sends a form's change to a record it opened on. When Hum refuses it because
+ * the record has changed or gone, `now` is the record as the read after it found it.
+ */
+export async function changeOpened<T>(
+  desk: Pick<MachineFeedsDesk, "get" | "change">,
+  send: Parameters<MachineFeedsDesk["change"]>[0],
+  find: (feeds: readonly MachineFeedView[]) => T | undefined,
+): Promise<{ failure: MachineFailure | null; now: Since<T> | null }> {
+  const before = desk.get().feeds;
+  const failure = await desk.change(send);
+  if (failure?.error !== "changed" && failure?.error !== "not_found")
+    return { failure, now: null };
+  const { feeds } = desk.get();
+  if (feeds !== before) return { failure, now: find(feeds) ?? "gone" };
+  return { failure, now: failure.error === "changed" ? "unread" : "gone" };
 }
 
 const empty: MachineFeedsState = { load: "loading", feeds: [], busy: false };

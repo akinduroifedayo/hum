@@ -8,7 +8,6 @@ import type {
   MachineSignalView,
 } from "@hum/session";
 import type { Result } from "../src/api-call.ts";
-import { toastPlace } from "../src/machine-feeds/toast-clear.ts";
 import {
   createMachineFeedsApi,
   type MachineFailure,
@@ -39,6 +38,7 @@ import {
   typedEvent,
   waitingSignals,
 } from "../src/machine-feeds-model.ts";
+import { clearPlace } from "../src/shell/toast-clear.ts";
 import { compareWeight, cssRules, weight } from "./css-rules.ts";
 
 // Settings › Machine feeds (#1735). Invented data: Dallas Plant 02.
@@ -329,7 +329,10 @@ describe("the dialog that turns a feed on or off", () => {
           ],
         );
         assert.equal(lines[0]?.waiting !== null, state === "on");
-        assert.match(notice ?? "", /nothing was saved/);
+        assert.match(
+          notice ?? "",
+          /^This feed has changed since you opened this, so this wasn’t saved/,
+        );
         assert.ok(go);
       }
   });
@@ -443,47 +446,36 @@ describe("a change whose answer was lost", () => {
   });
 });
 
-describe("a toast over a dialog on this page", () => {
-  it("goes above a dialog with room over it", () => {
-    assert.deepEqual(
-      toastPlace({ window: 844, top: 565, head: 663, foot: 723, toast: 60 }),
-      { low: 844 - 565 + 8, most: 549, onHead: false },
-    );
+describe("a toast by an open dialog on this page", () => {
+  /** A toast at rest, 60px tall, on a phone. */
+  const at = (window: number, height = 60) => ({
+    top: window - 16 - height,
+    bottom: window - 16,
+    left: 16,
+    right: 374,
+    height,
+  });
+  const sheet = (top: number, window: number) => ({
+    top,
+    left: 0,
+    width: 390,
+    height: window - top,
   });
 
-  it("lies on the head when neither has room, and never on the buttons", () => {
-    // A dialog with no body: its head ends where its buttons start.
-    for (const [window, top, head, foot] of [
-      [200, 32, 132, 132],
-      [240, 35, 135, 135],
-      [300, 40, 260, 285],
-    ] as const) {
-      const { low, most, onHead } = toastPlace({
-        window,
-        top,
-        head,
-        foot,
-        toast: 124,
-      });
-      assert.ok(onHead);
-      assert.ok(window - low <= foot);
-      assert.ok(window - low - most >= top);
-    }
+  it("stays in its ordinary place when no part of that is on the dialog", () => {
+    const side = { top: 0, left: 900, width: 540, height: 900 };
+    assert.equal(clearPlace(at(900), side, 900), "rest");
   });
 
-  it("else lies between its head and its buttons, and never covers either", () => {
-    for (const toast of [44, 120, 400]) {
-      const { low, most } = toastPlace({
-        window: 568,
-        top: 32,
-        head: 203,
-        foot: 427,
-        toast,
-      });
-      const bottom = 568 - low;
-      assert.ok(bottom <= 427);
-      assert.ok(bottom - Math.min(toast, most) >= 203);
-    }
+  it("goes above the dialog where all of it fits there", () => {
+    assert.equal(clearPlace(at(844), sheet(565, 844), 844), 844 - 565 + 8);
+    assert.equal(clearPlace(at(300), sheet(76, 300), 300), 232);
+  });
+
+  it("has to wait where it doesn't fit whole", () => {
+    assert.equal(clearPlace(at(300), sheet(75, 300), 300), null);
+    assert.equal(clearPlace(at(844), sheet(0, 844), 844), null);
+    assert.equal(clearPlace(at(300, 124), sheet(100, 300), 300), null);
   });
 });
 

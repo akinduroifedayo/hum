@@ -1,0 +1,75 @@
+import type { ToastMessage } from "./Toast.tsx";
+
+/** The shell's messages: the one that shows, or waits to, and those after it. */
+export interface ToastLine {
+  now: ToastMessage | null;
+  after: readonly ToastMessage[];
+  /** One had to wait for a dialog, so the next ones go after it until all are done. */
+  waited: boolean;
+  /** The last `id` given, so none comes back. */
+  last: number;
+}
+
+export const noToasts: ToastLine = {
+  now: null,
+  after: [],
+  waited: false,
+  last: 0,
+};
+
+/** Changes or drops messages where they are. The next one moves up. */
+export function eachToast(
+  line: ToastLine,
+  keep: (message: ToastMessage) => ToastMessage | null,
+): ToastLine {
+  const was = line.now ? [line.now, ...line.after] : line.after;
+  const left = was.map(keep).filter((message) => message !== null);
+  if (left.length === was.length && left.every((m, i) => m === was[i]))
+    return line;
+  const [now, ...after] = left;
+  return now
+    ? { ...line, now, after }
+    : { ...line, now: null, after: [], waited: false };
+}
+
+/**
+ * A new message takes the place of the one that shows, as on every page. Where
+ * the page keeps them (`keeps`) and one had to wait, it goes after that one.
+ */
+export function sayToast(
+  line: ToastLine,
+  message: Omit<ToastMessage, "id">,
+  keeps: boolean,
+): ToastLine {
+  const last = line.last + 1;
+  const next = { ...message, id: last };
+  return keeps && line.waited
+    ? { ...line, last, after: [...line.after, next] }
+    : { ...line, last, now: next };
+}
+
+/** The one that shows is done. */
+export const nextToast = (line: ToastLine): ToastLine =>
+  eachToast(line, (message) => (message === line.now ? null : message));
+
+/** The one that would show has to wait. */
+export const toastWaited = (line: ToastLine): ToastLine =>
+  line.waited || !line.now ? line : { ...line, waited: true };
+
+/** A proposal's late refusal: `tell` gives what to say in place of the one it is given. */
+export function retellToast(
+  line: ToastLine,
+  same: (message: ToastMessage) => boolean,
+  tell: (current: ToastMessage | null) => ToastMessage | null,
+  keeps: boolean,
+): ToastLine {
+  const was = [line.now, ...line.after].find((each) => each && same(each));
+  const current = was ?? line.now;
+  const next = tell(current);
+  if (next === current) return line;
+  if (!was) return next ? sayToast(line, next, keeps) : line;
+  const last = line.last + 1;
+  return eachToast({ ...line, last }, (each) =>
+    each === was ? next && { ...next, id: last } : each,
+  );
+}

@@ -1061,6 +1061,12 @@ button.sync-pill {
 .shell.is-narrow .shell-toast {
   align-items: flex-start;
 }
+/* A toast kept clear of a dialog's buttons can have less room than its words
+   (toast-clear.ts). Then they scroll, and Dismiss stays. */
+/* Never seen: it says how much room the toast needs beside an open dialog. */
+.shell-toast-region.is-size {
+  visibility: hidden;
+}
 .shell-toast-text {
   flex: 1;
   min-width: 0;

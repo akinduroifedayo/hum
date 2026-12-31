@@ -12872,8 +12872,22 @@ export const web = {
     "Another feed at this site has this name.",
   "web.machineFeeds.failure.signal_taken":
     "This feed already has a signal with this name.",
-  "web.machineFeeds.failure.changed":
-    "Someone changed this feed. It now shows as it is. Check it, then try again.",
+  "web.machineFeeds.failure.notRemoved":
+    "This has changed since you opened it, so it wasn’t removed. Close this and check it before you remove it.",
+  "web.machineFeeds.signal.since":
+    "This signal’s setup has changed since you opened this form. It’s now {setup}. What’s in this form wasn’t saved. To go on from the current setup, close this form and open it again.",
+  "web.machineFeeds.signal.sinceUnread":
+    "This signal’s setup has changed since you opened this form, and Hum couldn’t load how it is now. What’s in this form wasn’t saved. Close this form and open it again.",
+  "web.machineFeeds.signal.sinceShown":
+    "This signal’s setup has changed since you opened this form, so nothing was saved. The form now shows the current setup.",
+  "web.machineFeeds.signal.gone":
+    "This signal is no longer here. What’s in this form wasn’t saved.",
+  "web.machineFeeds.rename.since":
+    "This feed has changed since you opened this. Its name now is {name}. The new name wasn’t saved. To rename it, close this and open it again.",
+  "web.machineFeeds.rename.sinceUnread":
+    "This feed has changed since you opened this, and Hum couldn’t load its name now. The new name wasn’t saved. Close this and open it again.",
+  "web.machineFeeds.rename.sinceShown":
+    "This feed has changed since you opened this, so nothing was saved. This is its name now.",
   "web.machineFeeds.failure.not_found": "This feed was removed.",
   "web.machineFeeds.failure.sender_unavailable":
     "This integration no longer has a role at this site. Choose another.",
@@ -12911,11 +12925,11 @@ export const web = {
   "web.machineFeeds.on.keepOff": "Keep off",
   "web.machineFeeds.on.keepAsIs": "Not now",
   "web.machineFeeds.on.go": "Turn on",
-  "web.machineFeeds.turn.changed":
-    "Someone changed this feed, so nothing was saved. This is how it’s set up now. Check it, then try again.",
+  "web.machineFeeds.turn.since":
+    "This feed has changed since you opened this, so this wasn’t saved. This is how it’s set up now. Check it, then try again.",
   "web.machineFeeds.turn.unreadTitle": "{name} has changed",
-  "web.machineFeeds.turn.unread":
-    "Someone changed this feed, so nothing was saved. Hum couldn’t load how it’s set up now. Close this, then open it again.",
+  "web.machineFeeds.turn.sinceUnread":
+    "This feed has changed since you opened this, so this wasn’t saved. Hum couldn’t load how it’s set up now. Close this, then open it again.",
   "web.machineFeeds.turn.alreadyOn": "{name} is already on",
   "web.machineFeeds.turn.nothingOn":
     "No signal is waiting to be turned on. There’s nothing left to do.",

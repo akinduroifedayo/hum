@@ -10,7 +10,7 @@ import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
 import { Row, Secondary } from "../asset-types/TypeDialogs.tsx";
 import { SheetNote } from "../auth/Field.tsx";
-import type { MachineFeedsDesk } from "../machine-feeds-desk.ts";
+import { changeOpened, type MachineFeedsDesk } from "../machine-feeds-desk.ts";
 import {
   draftChanged,
   draftOf,
@@ -22,6 +22,7 @@ import {
   type SignalProblems,
   signalFailure,
   signalSaved,
+  signalSince,
   unitsFor,
 } from "../machine-feeds-model.ts";
 import { focusFirstField } from "../modal-dialog.ts";
@@ -43,7 +44,7 @@ export interface Machine {
 /** Adding one signal, or changing what it means. */
 export function SignalSheet({
   feed,
-  signal,
+  signal: opened,
   machines,
   desk,
   busy,
@@ -53,6 +54,7 @@ export function SignalSheet({
   onClose,
 }: {
   feed: MachineFeedView;
+  /** As the sheet opens on it. A read that lands later doesn't replace it. */
   signal: MachineSignalView | null;
   /** Null until they are read, `failed` when they can't be. */
   machines: readonly Machine[] | "failed" | null;
@@ -67,12 +69,15 @@ export function SignalSheet({
   const form = useRef<HTMLFormElement>(null);
   // The form's own, so a save sent again adds one signal.
   const [newId] = useState(() => crypto.randomUUID());
-  const [was] = useState(() => draftOf(signal));
+  // A save asks for the setup the form shows, so it never replaces a later one.
+  const [signal, setSignal] = useState(opened);
+  const [was, setWas] = useState(() => draftOf(signal));
   const [draft, setDraft] = useState(was);
   const [problems, setProblems] = useState<SignalProblems>({});
   const [note, setNote] = useState<string | null>(null);
   const [wrong, setWrong] = useState(0);
   const nextKey = useRef(draft.codes.length);
+  const typed = useRef(false);
   const dirty = draftChanged(draft, was);
   const leave = useLeaveAsk({ dirty, onClose });
 
@@ -86,6 +91,7 @@ export function SignalSheet({
   }, [dirty, onDirty]);
 
   const type = (patch: Partial<SignalDraft>) => {
+    typed.current = true;
     setDraft((now) => ({ ...now, ...patch }));
     setProblems((now) => {
       const left = { ...now };
@@ -109,28 +115,46 @@ export function SignalSheet({
       setWrong((n) => n + 1);
       return;
     }
-    const failure = await desk.change((api) =>
-      signal
-        ? api.editSignal(feed.id, signal.id, {
-            ...read.mapping,
-            mapping: signal.mapping,
-          })
-        : api.addSignal(feed.id, {
-            id: newId,
-            name: draft.name.trim(),
-            ...read.mapping,
-          }),
+    const find = (feeds: readonly MachineFeedView[]) =>
+      feeds
+        .find(({ id }) => id === feed.id)
+        ?.signals.find(({ id }) => id === (signal?.id ?? newId));
+    const { failure, now } = await changeOpened(
+      desk,
+      (api) =>
+        signal
+          ? api.editSignal(feed.id, signal.id, {
+              ...read.mapping,
+              mapping: signal.mapping,
+            })
+          : api.addSignal(feed.id, {
+              id: newId,
+              name: draft.name.trim(),
+              ...read.mapping,
+            }),
+      find,
     );
     if (!failure) {
-      const saved = desk
-        .get()
-        .feeds.find(({ id }) => id === feed.id)
-        ?.signals.find(({ id }) => id === (signal?.id ?? newId));
+      const saved = find(desk.get().feeds);
       // Leaving meanwhile drops the page's feeds, and the answer with them.
       if (saved)
         onSaved(
           signalSaved({ name: draft.name.trim(), ...read.mapping }, saved),
         );
+      return;
+    }
+    if (signal && now) {
+      // With nothing typed there is no draft to lose.
+      const shown = !typed.current && typeof now === "object";
+      if (shown) {
+        const next = draftOf(now);
+        setSignal(now);
+        setWas(next);
+        setDraft(next);
+        nextKey.current = now.words.length + 1;
+      }
+      setProblems({});
+      setNote(signalSince(now, shown));
       return;
     }
     const said = signalFailure(failure);

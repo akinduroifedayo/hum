@@ -30,6 +30,7 @@ import {
   type MachineFailure,
 } from "../machine-feeds-api.ts";
 import {
+  changeOpened,
   createMachineFeedsDesk,
   type MachineFeedsDesk,
 } from "../machine-feeds-desk.ts";
@@ -45,6 +46,7 @@ import {
   meaningText,
   minuteTime,
   readingValue,
+  renameSince,
   senderProblemText,
   stateLine,
   stateWord,
@@ -64,7 +66,6 @@ import { statesCopy } from "../states-copy.ts";
 import { EventsPanel } from "./EventsPanel.tsx";
 import { type Machine, SignalSheet } from "./SignalSheet.tsx";
 import { TestDialog } from "./TestDialog.tsx";
-import { keepToastClear } from "./toast-clear.ts";
 import { useWhileOpen } from "./useWhileOpen.ts";
 
 /** What is open over the page. A feed or a signal is held by id, so it always shows as last read. */
@@ -367,41 +368,39 @@ export function MachineFeedsPage({
         </div>
       </main>
 
-      <div ref={keepToastClear} className="mf-over">
-        {over?.kind === "add" ? (
-          <FeedDialog
-            desk={desk}
-            loadSenders={api.senders}
-            busy={busy}
-            online={online}
-            onDirty={onDirty}
-            onClose={close}
-            onSaved={(message, feedId) => {
-              saved(message);
-              show(feedId);
-            }}
-          />
-        ) : null}
-        {over && feed ? (
-          <FeedOver
-            over={over}
-            feed={feed}
-            site={site}
-            desk={desk}
-            api={api}
-            quiet={quiet}
-            busy={busy}
-            online={online}
-            onDirty={onDirty}
-            onClose={close}
-            onSaved={saved}
-            onRemoved={(name) => {
-              saved(t("web.machineFeeds.said.removed", { name }));
-              show(null);
-            }}
-          />
-        ) : null}
-      </div>
+      {over?.kind === "add" ? (
+        <FeedDialog
+          desk={desk}
+          loadSenders={api.senders}
+          busy={busy}
+          online={online}
+          onDirty={onDirty}
+          onClose={close}
+          onSaved={(message, feedId) => {
+            saved(message);
+            show(feedId);
+          }}
+        />
+      ) : null}
+      {over && feed ? (
+        <FeedOver
+          over={over}
+          feed={feed}
+          site={site}
+          desk={desk}
+          api={api}
+          quiet={quiet}
+          busy={busy}
+          online={online}
+          onDirty={onDirty}
+          onClose={close}
+          onSaved={saved}
+          onRemoved={(name) => {
+            saved(t("web.machineFeeds.said.removed", { name }));
+            show(null);
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -435,6 +434,8 @@ function FeedOver({
   onRemoved: (name: string) => void;
 }) {
   const machines = useMachines(site.id, over.kind === "signal");
+  // Hum refuses to remove a later one than the Admin was asked about.
+  const [opened] = useState(feed);
   const { name } = feed;
   const ask = { desk, busy, online, onClose };
   switch (over.kind) {
@@ -468,11 +469,9 @@ function FeedOver({
       );
     case "signal": {
       const signal = feed.signals.find(({ id }) => id === over.signal) ?? null;
-      if (over.signal && !signal) return null;
       return (
         <SignalSheet
-          // Someone else's change shows, rather than being saved over.
-          key={`${over.signal}:${signal?.mapping}`}
+          key={over.signal}
           feed={feed}
           signal={signal}
           machines={machines}
@@ -500,12 +499,12 @@ function FeedOver({
           intro={t("web.machineFeeds.remove.body")}
           keep={t("web.machineFeeds.remove.keep")}
           go={t("web.machineFeeds.remove.go")}
-          send={() => desk.remove(feed)}
+          send={() => desk.remove(opened)}
           onDone={() => onRemoved(name)}
         />
       );
     case "remove-signal": {
-      const signal = feed.signals.find(({ id }) => id === over.signal);
+      const signal = opened.signals.find(({ id }) => id === over.signal);
       if (!signal) return null;
       return (
         <Ask
@@ -515,11 +514,23 @@ function FeedOver({
           intro={t("web.machineFeeds.remove.signalBody")}
           keep={t("web.machineFeeds.remove.keep")}
           go={t("web.machineFeeds.remove.go")}
-          send={() =>
-            desk.change((api) =>
+          send={async () => {
+            const failure = await desk.change((api) =>
               api.removeSignal(feed.id, signal.id, signal.mapping),
+            );
+            const left = desk.get().feeds.find(({ id }) => id === feed.id);
+            if (
+              !failure ||
+              !left ||
+              left.signals.some(({ id }) => id === signal.id)
             )
-          }
+              return failure;
+            onSaved(
+              t("web.machineFeeds.said.wasRemoved", { name: signal.name }),
+              "signals",
+            );
+            return "shown";
+          }}
           onDone={() =>
             onSaved(
               t("web.machineFeeds.said.removed", { name: signal.name }),
@@ -1048,8 +1059,8 @@ function Ask({
 }
 
 /** Adding a feed, or giving one another name. Who sends is chosen once. */
-function FeedDialog({
-  feed,
+export function FeedDialog({
+  feed: opened,
   desk,
   loadSenders,
   busy,
@@ -1058,6 +1069,7 @@ function FeedDialog({
   onSaved,
   onClose,
 }: {
+  /** As the dialog opens on it. A read that lands later doesn't replace it. */
   feed?: MachineFeedView;
   desk: MachineFeedsDesk;
   loadSenders: ReturnType<typeof createMachineFeedsApi>["senders"];
@@ -1068,7 +1080,10 @@ function FeedDialog({
   onClose: () => void;
 }) {
   const [newId] = useState(() => crypto.randomUUID());
+  // A save asks for the name the dialog shows, so it never replaces a later one.
+  const [feed, setFeed] = useState(opened);
   const [name, setName] = useState(feed?.name ?? "");
+  const typed = useRef(false);
   const [sender, setSender] = useState("");
   const [senders, setSenders] = useState<readonly MachineSender[] | null>(null);
   const [problems, setProblems] = useState<{ name?: string; sender?: string }>(
@@ -1106,15 +1121,18 @@ function FeedDialog({
     if (Object.keys(wrong).length > 0) return;
     setNote(null);
     setFailed(null);
-    const failure = await desk.change((api) =>
-      feed
-        ? api.rename(feed.id, { version: feed.version, name: name.trim() })
-        : api.create({ id: newId, name: name.trim(), sender_id: sender }),
+    const find = (feeds: readonly MachineFeedView[]) =>
+      feeds.find(({ id }) => id === (feed?.id ?? newId));
+    const { failure, now } = await changeOpened(
+      desk,
+      (api) =>
+        feed
+          ? api.rename(feed.id, { version: feed.version, name: name.trim() })
+          : api.create({ id: newId, name: name.trim(), sender_id: sender }),
+      find,
     );
     if (!failure) {
-      const saved = desk
-        .get()
-        .feeds.find(({ id }) => id === (feed?.id ?? newId));
+      const saved = find(desk.get().feeds);
       // Leaving meanwhile drops the page's feeds, and the answer with them.
       if (saved)
         onSaved(
@@ -1124,6 +1142,16 @@ function FeedDialog({
           ),
           saved.id,
         );
+      return;
+    }
+    if (feed && now) {
+      // With nothing typed there is no name to lose.
+      const shown = !typed.current && typeof now === "object";
+      if (shown) {
+        setFeed(now);
+        setName(now.name);
+      }
+      setNote(renameSince(now, shown));
       return;
     }
     const text = failureText(failure);
@@ -1161,6 +1189,7 @@ function FeedDialog({
                 value={name}
                 readOnly={busy}
                 onChange={(e) => {
+                  typed.current = true;
                   setName(e.target.value);
                   setProblems((was) => ({ ...was, name: undefined }));
                 }}

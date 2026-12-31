@@ -1,8 +1,9 @@
 import { iconSize } from "@hum/tokens";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copy } from "../shell-model.ts";
 import { Icon } from "./Icon.tsx";
-import { InToastRegion } from "./ToastRegion.tsx";
+import { InToastRegion, ToastSize, useOpenDialog } from "./ToastRegion.tsx";
+import { watchPlace } from "./toast-clear.ts";
 
 /** The toast's one action, such as the ready export's `Download`. */
 export interface ToastAction {
@@ -106,32 +107,103 @@ export function clockFor(last: Clock | null, message: ToastMessage): Clock {
     : { message, ms: message.action ? actionMs : visibleMs };
 }
 
+/**
+ * With `onWait`, a toast never lies on an open dialog. It shows in its ordinary
+ * place or above the dialog. Where all of it fits in neither, it waits until no
+ * dialog is open, then shows for the time it has left. Once it waits it goes on
+ * waiting, so it doesn't come and go while someone types or a dialog settles.
+ */
 export function Toast({
   message,
+  onWait,
   onDone,
 }: {
   message: ToastMessage | null;
+  /** The message has to wait. A page without it shows every message at once. */
+  onWait?: () => void;
   onDone: () => void;
 }) {
   const clock = useRef<Clock | null>(null);
-  return message ? (
-    <InToastRegion key={message.id}>
-      <ToastCard message={message} clock={clock} onDone={onDone} />
-    </InToastRegion>
-  ) : null;
+  const heard = useRef<ToastMessage | null>(null);
+  const size = useRef<HTMLDivElement>(null);
+  const dialog = useOpenDialog(onWait !== undefined);
+  const [waits, setWaits] = useState(false);
+  /** Where `message` goes by `dialog`, once that is known. */
+  const [spot, setSpot] = useState<{
+    message: ToastMessage;
+    dialog: HTMLElement;
+    bottom?: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    if (!dialog) {
+      setWaits(false);
+      setSpot(null);
+      return;
+    }
+    if (!message || waits || !size.current) return;
+    return watchPlace(size.current, dialog, (place) => {
+      if (place === null) {
+        setWaits(true);
+        onWait?.();
+      } else
+        setSpot({
+          message,
+          dialog,
+          ...(place !== "rest" && { bottom: place }),
+        });
+    });
+  }, [dialog, message, waits, onWait]);
+  if (!message) return null;
+  const by = spot?.message === message && spot.dialog === dialog ? spot : null;
+  return (
+    <>
+      {dialog && !waits ? (
+        <ToastSize ref={size}>
+          <div className="shell-toast" data-theme="dark">
+            <ToastWords message={message} onDone={onDone} />
+          </div>
+        </ToastSize>
+      ) : null}
+      {!dialog || (by && !waits) ? (
+        <InToastRegion
+          key={message.id}
+          over={onWait ? dialog : undefined}
+          bottom={by?.bottom}
+        >
+          <ToastCard
+            message={message}
+            clock={clock}
+            heard={heard}
+            once={onWait !== undefined}
+            onDone={onDone}
+          />
+        </InToastRegion>
+      ) : null}
+    </>
+  );
 }
 
 /** The message itself, once the region is there to take it. */
 export function ToastCard({
   message,
   clock,
+  heard,
+  once = false,
   onDone,
 }: {
   message: ToastMessage;
   clock: { current: Clock | null };
+  /** The last message a screen reader was given. Drawn again, it isn't read again. */
+  heard?: { current: ToastMessage | null };
+  /** This page has a screen reader read it once, also when it moves or waits. */
+  once?: boolean;
   onDone: () => void;
 }) {
   const [held, setHeld] = useState(false);
+  const [quiet] = useState(() => heard?.current === message);
+  useEffect(() => {
+    if (heard && once) heard.current = message;
+  }, [heard, once, message]);
   const card = useRef<HTMLDivElement>(null);
   // The time stops while the pointer or the keyboard is on the toast.
   useEffect(() => {
@@ -158,7 +230,26 @@ export function ToastCard({
   }, [clock, held, message, onDone]);
 
   return (
-    <div ref={card} className="shell-toast" data-theme="dark">
+    <div
+      ref={card}
+      className="shell-toast"
+      data-theme="dark"
+      aria-live={quiet ? "off" : undefined}
+    >
+      <ToastWords message={message} onDone={onDone} />
+    </div>
+  );
+}
+
+function ToastWords({
+  message,
+  onDone,
+}: {
+  message: ToastMessage;
+  onDone: () => void;
+}) {
+  return (
+    <>
       {message.done ? <Icon id="check-circle" size={16} /> : null}
       <span className="shell-toast-text">{message.text}</span>
       {message.action ? (
@@ -187,6 +278,6 @@ export function ToastCard({
           {copy.dismiss}
         </button>
       )}
-    </div>
+    </>
   );
 }

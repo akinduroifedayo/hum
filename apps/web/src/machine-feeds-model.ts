@@ -321,7 +321,7 @@ const setupLine = (signal: MachineSignalView) =>
         .join(", ")
     : mappingLine(signal);
 const signalLine = (signal: MachineSignalView, machine: string, how: string) =>
-  `${signal.name}: ${machine}, ${meaningText(signal.meaning)}, ${[how, signal.unit].filter(Boolean).join(", ")}`;
+  `${signal.name}: ${[machine, meaningText(signal.meaning), how, signal.unit].filter(Boolean).join(", ")}`;
 
 /** Someone got there first, or no signal is left: there is nothing to ask. */
 export const nothingToTurn = (to: "on" | "off", feed: MachineFeedView) =>
@@ -380,7 +380,7 @@ export function turnWords(
     return {
       ...close,
       title: t("web.machineFeeds.turn.unreadTitle", { name }),
-      notice: t("web.machineFeeds.turn.unread"),
+      notice: t("web.machineFeeds.turn.sinceUnread"),
     };
   const lines =
     look === "changed"
@@ -416,7 +416,7 @@ export function turnWords(
       lines,
     };
   }
-  const notice = look === "changed" ? t("web.machineFeeds.turn.changed") : null;
+  const notice = look === "changed" ? t("web.machineFeeds.turn.since") : null;
   if (to === "off")
     return {
       title: t("web.machineFeeds.off.title", { name, site }),
@@ -625,6 +625,8 @@ export function failureText(
     return removal
       ? t("web.machineFeeds.failure.notRemovedYet")
       : t("web.machineFeeds.failure.notYet");
+  if (removal && failure.error === "changed")
+    return t("web.machineFeeds.failure.notRemoved");
   if (maybeSaved(failure))
     return removal
       ? t("web.machineFeeds.failure.unsureRemoved")
@@ -632,8 +634,6 @@ export function failureText(
   switch (failure.error) {
     case "name_taken":
       return t("web.machineFeeds.failure.name_taken");
-    case "changed":
-      return t("web.machineFeeds.failure.changed");
     case "not_found":
       return t("web.machineFeeds.failure.not_found");
     case "sender_unavailable":
@@ -687,6 +687,45 @@ export const signalSaved = (
       JSON.stringify(tidyMapping(signal)) ===
         JSON.stringify(tidyMapping(asked)),
   );
+
+/**
+ * What a form's record is once Hum refused a save made on an older look: as it
+ * is now, gone, or `unread` when that couldn't be loaded.
+ */
+export type Since<T> = T | "gone" | "unread";
+
+/** Hum doesn't say who made the change. It can be this Admin's own save, whose answer was lost. */
+export const signalSince = (
+  now: Since<MachineSignalView>,
+  shown: boolean,
+): string =>
+  now === "gone"
+    ? t("web.machineFeeds.signal.gone")
+    : now === "unread"
+      ? t("web.machineFeeds.signal.sinceUnread")
+      : shown
+        ? t("web.machineFeeds.signal.sinceShown")
+        : t("web.machineFeeds.signal.since", {
+            setup: [
+              `${now.asset_name} ${now.asset_code}`,
+              meaningText(now.meaning),
+              setupLine(now),
+              now.unit,
+            ]
+              .filter(Boolean)
+              .join(", "),
+          });
+export const renameSince = (
+  now: Since<MachineFeedView>,
+  shown: boolean,
+): string =>
+  now === "gone"
+    ? t("web.machineFeeds.failure.not_found")
+    : now === "unread"
+      ? t("web.machineFeeds.rename.sinceUnread")
+      : shown
+        ? t("web.machineFeeds.rename.sinceShown")
+        : t("web.machineFeeds.rename.since", { name: now.name });
 
 /** A refused signal goes on its field; anything else is the form's own note. */
 export function signalFailure(failure: MachineFailure): {
