@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { t } from "@hum/i18n/server";
-import type {
-  SimilarFixFact as Fact,
-  SameProblemEvidence,
-  SimilarFix,
-  SimilarFixClaim,
-  SimilarFixSummary,
+import {
+  countedFixes,
+  type SimilarFixFact as Fact,
+  type SameProblemEvidence,
+  type SimilarFix,
+  type SimilarFixClaim,
+  type SimilarFixSummary,
 } from "@hum/session";
 import type { Pool } from "pg";
 import type { AiGateway } from "./ai.ts";
@@ -37,8 +38,8 @@ type Refused = Extract<
 const OFF = { ai_on: false, ready: false, summary: null } as const;
 
 /**
- * All Hum sends: how many work orders are on the list, and what it counted in
- * them itself. Numbers only, so nothing a person typed can leave with them. A
+ * All Hum sends: how many work orders it counted (`countedFixes`), and what it
+ * found in them itself. Numbers only, so nothing a person typed can leave with them. A
  * fact Hum can't support is left out.
  */
 interface Facts {
@@ -150,7 +151,7 @@ function usualMinutes(fixes: readonly SimilarFix[]): Counted | null {
 /** One word such as `Replaced` is on any page. */
 const saysEnough = (remedy: string) => /\S\s+\S/u.test(remedy);
 
-/** What the listed work orders have in common, or null when Hum can't tell. */
+/** What these work orders have in common, or null when Hum can't tell. */
 function factsOf(
   fixes: readonly SimilarFix[],
   onAsset: boolean,
@@ -211,6 +212,10 @@ function picksFrom(body: unknown, facts: Facts): Fact[] | null {
  * list again as the reader may see it now, so nobody gets words written from
  * records they can't open. A restart forgets them, and they are written again.
  *
+ * Where listed work has the open one's recorded problem, only that work is
+ * counted: a single one gets no lines, and work with another problem is never
+ * part of a pattern (#1695).
+ *
  * A sentence names the work orders it was counted from, and a manual page only
  * when Hum itself found the shared part or remedy on it, word for word (#1695).
  * The AI is never told of a manual and can't name one. Which manuals the
@@ -252,16 +257,18 @@ export function createSimilarFixSummaries({
     );
     const { site, on_asset } = rows[0] ?? {};
     if (!site || !(await gateway.ready(site, FEATURE))) return OFF;
-    const counted = factsOf(list.fixes, on_asset === true);
-    const matching = list.fixes.filter(({ id }) =>
-      list.same_problem.includes(id),
-    );
+    const same = ({ id }: SimilarFix) => list.same_problem.includes(id);
+    const matching = list.fixes.filter(same);
+    // One matching work order has nothing in common with itself, so no lines.
+    const over = countedFixes(list.fixes, same);
+    const counted = factsOf(over, on_asset === true);
     return {
       site,
       fixes: list.fixes,
       match: matching.length === 1 ? matching[0] : undefined,
       counted: counted && {
         ...counted,
+        ids: idsOf(over),
         key: createHash("sha256")
           .update(JSON.stringify([id, site, counted.facts, list.fixes]))
           .digest("hex"),
@@ -367,7 +374,7 @@ export function createSimilarFixSummaries({
     const manuals = await manualsFor(person, id, found, written?.show ?? []);
     const same = evidenceOf(found, manuals);
     if (!counted) return { ai_on: true, ready: false, summary: null, ...same };
-    const { facts, support } = counted;
+    const { facts, support, ids } = counted;
     if (!written) return { ai_on: true, ready: true, summary: null, ...same };
     // For a manual added since: the lines don't wait, and the next read has it.
     void lookUp({ ...found, counted }, manuals, written.show);
@@ -387,6 +394,7 @@ export function createSimilarFixSummaries({
         text: claims.map(({ text }) => text).join(" "),
         written_at: written.written_at,
         claims,
+        counted: ids,
         fixes,
       },
       ...same,

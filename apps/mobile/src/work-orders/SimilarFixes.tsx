@@ -566,10 +566,12 @@ interface SummaryProps {
 /** The AI lines for the list Hum just gave. The list never waits for them. */
 function LiveSummary({ summaries, data, order, fixes, select }: SummaryProps) {
   const list = JSON.stringify(fixes);
-  const copy = useRef<() => string | null>(() => null);
-  copy.current = () => {
+  const copy = useRef<(counted: readonly string[]) => string | null>(
+    () => null,
+  );
+  copy.current = (counted) => {
     const held = heldFixes(data, order, new Date().toISOString());
-    return holdsSame(held, fixes) ? heldCopy(held, data.orders) : null;
+    return holdsSame(held, fixes, counted) ? heldCopy(held, data.orders) : null;
   };
   const [found, setFound] = useState<{
     summaries: Summaries;
@@ -582,7 +584,7 @@ function LiveSummary({ summaries, data, order, fixes, select }: SummaryProps) {
         summaries,
         id: order.id,
         list,
-        copy: () => copy.current(),
+        copy: (counted) => copy.current(counted),
         show: (shown) => setFound({ summaries, list, shown }),
       }),
     [summaries, order.id, list],

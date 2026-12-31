@@ -5,7 +5,14 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, beforeEach, it, type TestContext } from "node:test";
+import {
+  after,
+  before,
+  beforeEach,
+  describe,
+  it,
+  type TestContext,
+} from "node:test";
 import { createRecord, migrationFiles, withActor } from "@hum/db";
 import {
   can,
@@ -139,8 +146,8 @@ const addTime = (order: string, person: string, minutes: number) =>
 /** Another person corrects a close-out; phones pull it like any change. */
 const correct = (
   { id }: Job,
-  field: "cause" | "remedy" | "parts_used",
-  value: string,
+  field: "problem" | "cause" | "remedy" | "parts_used",
+  value: string | null,
 ) =>
   act(async (tx) => {
     await tx.client.query(
@@ -428,9 +435,9 @@ async function follow(who: Reader, id: string, fixes: SimilarFix[]) {
       summaries: summariesOf(who),
       id,
       list: JSON.stringify(fixes),
-      copy: () => {
+      copy: (counted: string[]) => {
         const { held, orders } = phone(who, id);
-        return summary.holdsSame(held, fixes)
+        return summary.holdsSame(held, fixes, counted)
           ? summary.heldCopy(held, orders)
           : null;
       },
@@ -1742,4 +1749,65 @@ it("shows and keeps none once AI is off, and asks it nothing", async () => {
   assert.equal(fixes.length, 3);
   assert.equal(received.length, asked);
   assert.equal(offline(), null);
+});
+
+describe("when some of the list has the open job's problem (#1695)", () => {
+  const LEAKING = JSON.stringify({ key: "leaking", text: "Leaking" });
+  const PART_2 = "The same part was used on 2 of 2 work orders.";
+  const PART_3 = "The same part was used on 3 of 3 work orders.";
+  let mine = "";
+  let list: Job[] = [];
+  /** The two newest match, so a change of problem leaves the list as it is. */
+  beforeEach(async () => {
+    show = ["same_part"];
+    await setAi("local");
+    const made = await history();
+    mine = made.id;
+    list = made.done;
+    await act(async (tx) => {
+      await createRecord(tx, "work_order_closeout", {
+        id: mine,
+        site_id: site,
+        problem: LEAKING,
+      });
+      await stamp(tx, "work_order_closeout", mine);
+    });
+    for (const done of list.slice(0, 2))
+      await correct(done, "problem", LEAKING);
+    await pull();
+  });
+  const here = { id: "", code: "" };
+
+  it("keeps lines counted as Hum counted them, until the problem changes", async () => {
+    assert.equal((await online(mine)).text, PART_2);
+    assert.equal(offline(mine), PART_2);
+    const { held } = phone(tech, mine);
+    await correct({ ...here, id: mine }, "problem", null);
+    await pull();
+    assert.deepEqual(
+      phone(tech, mine).held.map(({ id }: Job) => id),
+      held.map(({ id }: Job) => id),
+    );
+    assert.equal(offline(mine), null, "2 of 2 is no longer what Hum says");
+    assert.equal((await online(mine)).text, PART_3);
+    assert.equal(offline(mine), PART_3);
+  });
+
+  it("forgets the lines once one matching job is left", async () => {
+    assert.equal((await online(mine)).text, PART_2);
+    await correct(list[1] as Job, "problem", null);
+    await pull();
+    assert.equal(offline(mine), null);
+    assert.equal((await online(mine)).text, null);
+    assert.equal(offline(mine), null);
+  });
+
+  it("keeps nothing counted over other jobs than the phone would count", async () => {
+    await correct({ ...here, id: mine }, "problem", null);
+    assert.equal((await online(mine)).text, PART_3, "the phone hasn't pulled");
+    assert.equal(offline(mine), null);
+    await pull();
+    assert.equal((await online(mine)).text, PART_3);
+    assert.equal(offline(mine), PART_3);
+  });
 });

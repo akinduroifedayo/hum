@@ -50,6 +50,19 @@ it("reads an older server's lines, which name no sources", () => {
   assert.deepEqual(parseSimilarFixSummary(body(undefined)).summary?.claims, []);
 });
 
+it("reads which work orders were counted, all of them from an older server", () => {
+  const countedIn = (counted: unknown) => {
+    const answer = body([claim]);
+    return parseSimilarFixSummary({
+      ...answer,
+      summary: { ...answer.summary, counted },
+    }).summary?.counted;
+  };
+  assert.deepEqual(countedIn([id(2)]), [id(2)]);
+  assert.deepEqual(countedIn(undefined), [id(1), id(2)]);
+  for (const odd of [[id(3)], "all", [7]]) assert.throws(() => countedIn(odd));
+});
+
 for (const [what, over] of [
   ["a work order that isn't listed", { work_order_ids: [id(3)] }],
   ["no work order", { work_order_ids: [] }],

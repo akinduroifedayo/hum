@@ -63,6 +63,7 @@ it("keeps the lines for no signal, and nothing of the manual behind them", async
           },
         },
       ],
+      counted: [],
       fixes: [],
     },
   };

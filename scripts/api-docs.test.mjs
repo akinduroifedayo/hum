@@ -428,11 +428,15 @@ describe("the API reference (#1468)", () => {
     });
     const [none, may, ...more] = answer.allOf[0].anyOf;
     assert.deepEqual(more, []);
-    assert.deepEqual(none.properties, {
+    const { same_problem, ...rest } = none.properties;
+    assert.deepEqual(rest, {
       ai_on: { type: "boolean" },
       ready: is(false),
       summary: { type: "null" },
     });
+    // Hum's own evidence comes with or without lines, and is never required.
+    assert.equal(same_problem.$ref, "#/components/schemas/SameProblemEvidence");
+    assert.deepEqual(may.properties.same_problem.$ref, same_problem.$ref);
     assert.deepEqual(may.properties.ai_on, is(true));
     assert.deepEqual(may.properties.ready, is(true));
     assert.deepEqual(may.properties.summary.type, ["object", "null"]);

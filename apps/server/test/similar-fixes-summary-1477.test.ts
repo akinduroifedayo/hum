@@ -546,6 +546,7 @@ describe("the summary", () => {
           work_order_ids: [newer, older],
           manual_page: null,
         })),
+        counted: [newer, older],
         fixes: await listed(open),
       },
     };

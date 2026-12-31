@@ -72,7 +72,6 @@ import {
   readinessOf,
   readinessStored,
   readPlanChanges,
-  type SimilarFix,
   type TimeEntryInput,
   type Urgency,
   unscheduled,

@@ -77,6 +77,7 @@ const written = (fixes = FIXES, text = TEXT): SimilarFixSummary => ({
   summary: {
     text,
     claims: [],
+    counted: fixes.map(({ id }) => id),
     written_at: WRITTEN,
     fixes: structuredClone(fixes),
   },

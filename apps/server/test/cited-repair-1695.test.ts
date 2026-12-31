@@ -602,20 +602,16 @@ describe("one earlier job with the same recorded problem", () => {
     assert.equal(sent.length, 0);
   });
 
-  it("stands beside the AI's lines and never inside them, over the same six counts", async () => {
+  it("gets no AI line whatever the list shares, and the six counts are still all there is", async () => {
     await manual(PAGES);
     await direct(
       "UPDATE work_order_closeout SET parts_used = $1 WHERE id <> $2",
       [JSON.stringify([SEAL]), open],
     );
-    answer = shows("same_part");
-    const { summary, same_problem } = await write();
-    assert.deepEqual(
-      summary?.claims.map(({ about }) => about),
-      ["same_part"],
-    );
+    const { ready, summary, same_problem } = await write();
+    assert.deepEqual([ready, summary], [false, null]);
     assert.equal(same_problem?.work_order_id, match);
-    assert.deepEqual(sent, [{ work_orders: 3, same_part: 3, same_asset: 3 }]);
+    assert.deepEqual(sent, []);
     assert.deepEqual(
       AI_FEATURES.similar_fixes.sends.map(({ field }) => field),
       [
@@ -684,34 +680,6 @@ describe("one earlier job with the same recorded problem", () => {
     assert.deepEqual(await listed(), was);
   });
 
-  for (const [what, reply] of [
-    ["fails", async () => ({ status: 503, body: null })],
-    [
-      "is malformed",
-      async () => ({ status: 200, body: { show: "same_part" } }),
-    ],
-    [
-      "is slow",
-      () =>
-        new Promise<{ status: number; body: unknown }>((done) =>
-          setTimeout(done, 1_200, { status: 504, body: null }),
-        ),
-    ],
-  ] as const)
-    it(`is right, and nothing is the AI's, when the AI ${what}`, async () => {
-      await manual(PAGES);
-      await direct(
-        "UPDATE work_order_closeout SET parts_used = $1 WHERE id <> $2",
-        [JSON.stringify([SEAL]), open],
-      );
-      answer = reply;
-      const { ready, summary, same_problem } = await write();
-      assert.deepEqual([ready, summary], [true, null]);
-      assert.equal(same_problem?.work_order_id, match);
-      assert.equal(same_problem?.manual_page?.page, 3);
-      assert.equal(sent.length, 1);
-    });
-
   it("follows the problem, the job, its part, its remedy and the manual's version", async () => {
     const { document_id } = await manual([...PAGES, "Fit the gasket"]);
     await until(3);
@@ -738,11 +706,6 @@ describe("one earlier job with the same recorded problem", () => {
 
   for (const when of ["before a read", "during a read", "during a write"])
     it(`is gone from the next answer when access ends ${when}`, async () => {
-      if (when === "during a write")
-        await direct(
-          "UPDATE work_order_closeout SET parts_used = $1 WHERE id <> $2",
-          [JSON.stringify([SEAL]), open],
-        );
       const member = [site, people.get("Technician")?.id];
       const set = (to: string) => () =>
         direct(
@@ -771,20 +734,14 @@ describe("one earlier job with the same recorded problem", () => {
         doc = made.document_id;
         const real = createDocumentPages({ pool: h.appPool });
         pagesOf = real;
-        answer = shows("same_part");
         if (when === "before a read") {
           assert.ok((await evidence())?.manual_page, what);
           await end();
-        } else if (when === "during a read")
+        } else
           pagesOf = async (version) => {
             const pages = await real(version);
             await end();
             return pages;
-          };
-        else
-          answer = async () => {
-            await end();
-            return shows("same_part")();
           };
         const res = await call(
           when === "during a write" ? "POST" : "GET",
@@ -807,4 +764,162 @@ describe("one earlier job with the same recorded problem", () => {
         await direct("UPDATE document SET deleted_at = now()");
       }
     });
+});
+
+describe("lines over a list where some jobs have the open job's problem", () => {
+  const GASKET: { name: string; quantity: number } = {
+    name: "Gasket",
+    quantity: 1,
+  };
+  const worked = (id: string, minutes: number) =>
+    direct(
+      `INSERT INTO work_order_time (site_id, work_order_id, person_id, kind, started_at, ended_at)
+       VALUES ($1, $2, $3, 'manual', '2026-08-01T08:00:00Z',
+               '2026-08-01T08:00:00Z'::timestamptz + make_interval(mins => $4))`,
+      [site, id, people.get("Technician")?.id, minutes],
+    );
+  const leaking = (day: number, of: Parameters<typeof job>[1] = {}) =>
+    job(day, { ...of, problem: "leaking" });
+  beforeEach(async () => {
+    await direct("DELETE FROM work_order_time");
+    await direct("DELETE FROM work_order_closeout");
+    await direct("DELETE FROM work_order");
+    open = await job(20, { status: "in_progress", problem: "leaking" });
+    // The AI picks whatever it was sent, so nothing hides behind its choice.
+    answer = async () => {
+      const facts = Object.keys(sent.at(-1) ?? {});
+      const show = facts.filter((fact) => fact !== "work_orders").slice(-2);
+      return { status: 200, body: { show } };
+    };
+  });
+
+  const shares: [string, Parameters<typeof job>[1], number][] = [
+    ["only an asset", {}, 0],
+    ["an asset and a part", { parts: [GASKET] }, 0],
+    ["a part", { parts: [GASKET] }, 0],
+    ["a remedy", { remedy: "Cleaned it" }, 0],
+    ["a cause", { cause: "Worn" }, 0],
+    ["similar minutes", {}, 40],
+  ];
+  for (const [what, shared, minutes] of shares)
+    it(`makes no pattern of one matching job when two others share ${what}`, async () => {
+      const match = await leaking(2);
+      await worked(match, 200);
+      for (const n of [1, 2]) {
+        const id = await job(8 + n, {
+          remedy: `Adjusted ${n}`,
+          parts: [],
+          ...shared,
+          // On another pump, the rest is all they share.
+          asset: what.includes("asset") ? pump : twin,
+        });
+        if (minutes) await worked(id, minutes + n);
+      }
+      const { ready, summary, same_problem } = await write();
+      assert.deepEqual(sent, []);
+      assert.deepEqual([ready, summary], [false, null]);
+      assert.equal(same_problem?.work_order_id, match);
+    });
+
+  it("counts only the matching jobs, and names only them", async () => {
+    const older = await leaking(2);
+    const newer = await leaking(5, { remedy: "Tightened" });
+    const other = await job(9, { remedy: "Tightened" });
+    await worked(older, 40);
+    await worked(newer, 44);
+    await worked(other, 200);
+    const { summary, same_problem } = await write();
+    // Over all three it was same_remedy 2, same_part 3 and same_asset 3.
+    assert.deepEqual(sent, [
+      { work_orders: 2, same_part: 2, same_asset: 2, usual_minutes: 40 },
+    ]);
+    assert.deepEqual(summary?.counted, [newer, older]);
+    for (const { work_order_ids } of summary?.claims ?? [])
+      assert.deepEqual(work_order_ids, [newer, older]);
+    assert.ok(summary?.fixes.some(({ id }) => id === other));
+    assert.equal(same_problem, undefined);
+  });
+
+  it("counts the whole list when the open job names no problem or none matches", async () => {
+    for (const day of [2, 5, 9]) await job(day, { problem: "noisy" });
+    const whole = [
+      { work_orders: 3, same_remedy: 3, same_part: 3, same_asset: 3 },
+    ];
+    for (const problem of [
+      null,
+      { key: "other", text: "Leaking" },
+      { key: "leaking", text: "Leaking" },
+    ]) {
+      freshApp();
+      sent.length = 0;
+      await direct(
+        "UPDATE work_order_closeout SET problem = $2 WHERE id = $1",
+        [open, problem && JSON.stringify(problem)],
+      );
+      const { summary } = await write();
+      assert.deepEqual(sent, whole);
+      assert.equal(summary?.counted.length, 3);
+    }
+  });
+
+  for (const when of ["before a read", "during a write"])
+    it(`recounts when a matching job goes ${when}, and one left is no pattern`, async () => {
+      const kept = await leaking(2);
+      const second = await leaking(4);
+      const third = await leaking(6);
+      await manual(PAGES);
+      const goes = (id: string) => () =>
+        direct("UPDATE work_order SET deleted_at = now() WHERE id = $1", [id]);
+      const step = async (end: () => Promise<unknown>) => {
+        if (when === "before a read") {
+          assert.ok((await write()).summary);
+          await end();
+          return write();
+        }
+        freshApp();
+        const pick = answer;
+        answer = async () => {
+          answer = pick;
+          await end();
+          return pick();
+        };
+        await write();
+        return write();
+      };
+      const two = await step(goes(third));
+      assert.deepEqual(two.summary?.counted, [second, kept]);
+      assert.equal(sent.at(-1)?.work_orders, 2);
+      assert.equal(sent.at(-1)?.same_part, 2);
+      assert.ok(!two.raw.includes(third));
+      const one = await step(goes(second));
+      assert.deepEqual([one.ready, one.summary], [false, null]);
+      assert.equal(one.same_problem?.work_order_id, kept);
+      assert.equal(one.same_problem?.manual_page?.page, 3);
+      assert.ok(!one.raw.includes(second));
+      const list = JSON.stringify(await listed());
+      assert.ok(!list.includes(second) && !list.includes(third));
+    });
+
+  it("answers the write itself without the job or manual that went during it", async () => {
+    const kept = await leaking(2);
+    const gone = await leaking(4);
+    const { document_id, version_id } = await manual(PAGES);
+    const pick = answer;
+    answer = async () => {
+      await direct("UPDATE work_order SET deleted_at = now() WHERE id = $1", [
+        gone,
+      ]);
+      assert.ok(
+        (await call("POST", `/api/documents/${document_id}/archive`)).ok,
+      );
+      return pick();
+    };
+    const { raw, ready, summary, same_problem } = await write();
+    assert.deepEqual([ready, summary], [false, null]);
+    assert.deepEqual(
+      [same_problem?.work_order_id, same_problem?.manual_page],
+      [kept, null],
+    );
+    assert.ok(!raw.includes(gone) && !raw.includes(version_id));
+  });
 });

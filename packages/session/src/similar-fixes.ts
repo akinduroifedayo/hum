@@ -67,7 +67,7 @@ export interface SameProblemEvidence {
 /**
  * The AI lines over the list (#1477). `ai_on` is whether this feature's AI is
  * on at the site, whatever the list holds. `ready` is false while Hum wouldn't
- * write any lines: AI is off, or the list holds nothing to sum up.
+ * write any lines: AI is off, or what it would count has nothing in common.
  */
 export type SimilarFixSummary =
   | {
@@ -85,6 +85,11 @@ export type SimilarFixSummary =
         written_at: string;
         /** The sentences of `text`, each with its sources. */
         claims: SimilarFixClaim[];
+        /**
+         * The listed work orders the sentences count, and so the `all` in "2 of
+         * 3": see `countedFixes`.
+         */
+        counted: string[];
         /** The list it was written from, as this person may see it. */
         fixes: SimilarFix[];
       } | null;
@@ -148,6 +153,19 @@ export const compareFixes = (a: FixRank, b: FixRank): number =>
   b.at - a.at ||
   b.id.localeCompare(a.id);
 
+/**
+ * What the lines over a list count: the work with the open one's recorded
+ * problem where any has it, so nothing unrelated passes for a pattern of that
+ * problem, and otherwise the whole list. The server and phones both use this.
+ */
+export function countedFixes<T>(
+  fixes: readonly T[],
+  sameProblem: (fix: T) => boolean,
+): readonly T[] {
+  const same = fixes.filter(sameProblem);
+  return same.length > 0 ? same : fixes;
+}
+
 const parseParts = (raw: unknown): SimilarFix["parts"] =>
   list(raw, "similar.parts").map((raw) => {
     const part = object(raw, "similar.parts");
@@ -180,6 +198,15 @@ export function parseSimilarFixes(body: unknown): SimilarFix[] {
         : null,
     };
   });
+}
+
+function parseCounted(raw: unknown, fixes: SimilarFix[]): string[] {
+  const listed = fixes.map(({ id }) => id);
+  // A server from before #1695 counted the whole list.
+  if (raw === undefined) return listed;
+  return list(raw, "similar.counted").map(
+    (id) => listed.find((one) => one === id) ?? unreadable("similar.counted"),
+  );
 }
 
 function parseClaims(raw: unknown, fixes: SimilarFix[]): SimilarFixClaim[] {
@@ -274,6 +301,7 @@ export function parseSimilarFixSummary(body: unknown): SimilarFixSummary {
       text: str(summary.text, "similar.text"),
       written_at: str(summary.written_at, "similar.written_at"),
       claims: parseClaims(summary.claims, fixes),
+      counted: parseCounted(summary.counted, fixes),
       fixes,
     },
     ...same,

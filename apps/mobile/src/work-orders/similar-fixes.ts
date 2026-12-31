@@ -401,6 +401,8 @@ function stock(data: Omit<Source, "assets">, w: WorkOrder) {
 
 export type PhoneFix = Omit<SimilarFix, "completed_at"> & {
   completed_at: string | null;
+  /** Has the open work order's recorded problem, so the AI lines count it (`countedFixes`). */
+  same_problem?: true;
 };
 
 /** `listable` leaves work out before the limit of three, so the next in order takes its place. */
@@ -450,7 +452,7 @@ export function heldFixes(
     }))
     .sort((a, b) => compareFixes(a.rank, b.rank))
     .slice(0, 3)
-    .map(({ w, at, dated }) => {
+    .map(({ w, at, dated, rank }) => {
       const notes = data.closeOut?.shown(w.id);
       const sheet = data.timeSheetOf(w.id, now);
       return {
@@ -458,6 +460,7 @@ export function heldFixes(
         code: w.code ?? "",
         problem: notes?.problem?.text ?? w.title,
         ...(!notes?.problem && w.title_by ? { problem_by: w.title_by } : {}),
+        ...(rank.same_problem ? { same_problem: true } : {}),
         cause: notes?.cause?.text ?? null,
         remedy: notes?.remedy?.text ?? null,
         parts: notes?.parts_used?.length

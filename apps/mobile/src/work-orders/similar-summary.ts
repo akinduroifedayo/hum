@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import {
+  countedFixes,
   parseSimilarFixSummary,
   type SimilarFix,
   type SimilarFixSummary,
@@ -156,7 +157,11 @@ export function onCursorRefused<T extends Transport>(
   };
 }
 
-/** The earlier work this phone lists with no signal, or null while a change to it waits to sync. */
+/**
+ * The earlier work this phone lists with no signal, or null while a change to
+ * it waits to sync. It says which of it has the open work order's problem, so
+ * lines counted over other work are not shown once that changes.
+ */
 export function heldCopy(
   held: readonly PhoneFix[],
   orders: readonly Pick<WorkOrderNode, "id" | "sync" | "details_unsent">[],
@@ -184,15 +189,24 @@ function sameParts(held: SimilarFix["parts"], parts: SimilarFix["parts"]) {
         );
 }
 
+const sameWork = (work: readonly PhoneFix[], ids: readonly string[]) =>
+  work.length === ids.length && work.every(({ id }) => ids.includes(id));
+
 /**
- * Whether the phone's own list is the work Hum listed, saying the same. The
- * order may differ: Hum can date a guest's work that their phone can't.
+ * Whether the phone's own list is the work Hum listed, saying the same, and
+ * the phone would count the same of it. The order may differ: Hum can date a
+ * guest's work that their phone can't.
  */
 export const holdsSame = (
   held: readonly PhoneFix[],
   fixes: readonly PhoneFix[],
+  counted: readonly string[],
 ) =>
   held.length === fixes.length &&
+  sameWork(
+    countedFixes(held, (fix) => fix.same_problem === true),
+    counted,
+  ) &&
   fixes.every((fix) => {
     const own = held.find(({ id }) => id === fix.id);
     return (
@@ -233,8 +247,8 @@ export function followSummary({
   id: string;
   /** The fixes on screen, as JSON. */
   list: string;
-  /** The same work as this phone holds it now; null when it holds it otherwise. */
-  copy: () => string | null;
+  /** The same work as this phone holds it now; null when it holds it otherwise, or would count other work. */
+  copy: (counted: readonly string[]) => string | null;
   show: (shown: SummaryShown) => void;
 }): () => void {
   const kept = summaries.open();
@@ -251,7 +265,7 @@ export function followSummary({
     const summary = found?.ready ? found.summary : null;
     if (!summary || JSON.stringify(summary.fixes) !== list) return show(null);
     const { text, written_at } = summary;
-    const held = copy();
+    const held = copy(summary.counted);
     if (held)
       kept.save({
         id,
