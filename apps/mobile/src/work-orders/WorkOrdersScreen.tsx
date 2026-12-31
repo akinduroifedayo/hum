@@ -26,6 +26,7 @@ import {
   type MainPhoto,
   madeFromPm,
   mayAddOtherCostOn,
+  mayAnswerFinding,
   mayAttachMedia,
   mayMarkCheckOn,
   mayRecordChecklist,
@@ -239,6 +240,7 @@ import {
   DraftRefusedCard,
   type PhoneCloseOut,
 } from "./CloseOutSheet";
+import { followUpProblem } from "./checklist.ts";
 import {
   closeOutSourceOf,
   draftDecisionOf,
@@ -1217,6 +1219,9 @@ function WorkOrderPage({
     data.schedule.crews,
     data.roles,
   );
+  const canAnswerFindings =
+    order.status !== "cancelled" &&
+    mayAnswerFinding(order, data.personId, data.schedule.crews, data.roles);
   const canCloseOut = availableRows.some((row) => row.kind === "complete");
   const goToChecklist = (stepId?: string, number?: number, remaining = 0) => {
     pickList.stop();
@@ -2207,6 +2212,8 @@ function WorkOrderPage({
     order.version > 0 && data.costOf ? (
       <View {...stops.cost}>{data.costOf(order.id, costRevision)}</View>
     ) : null;
+  const personNameOf = (id: string) =>
+    data.schedule.people.find((person) => person.id === id)?.name ?? null;
   const checklistPart = (
     <>
       {data.checklist && checklist && !run ? (
@@ -2219,6 +2226,7 @@ function WorkOrderPage({
           canRecord={canRunChecklist && !isLocked(order.status)}
           assigned={isAssignedTo(order, data.personId, data.schedule.crews)}
           canFollowUp={canRunChecklist && order.status !== "cancelled"}
+          canAnswer={canAnswerFindings}
           showMissing={showMissingSteps}
           connection={status.connection}
           timeZone={data.timeZone}
@@ -2235,6 +2243,7 @@ function WorkOrderPage({
             groupY.current.set(name, y);
           }}
           onGoToStep={goToChecklist}
+          onReturnTo={(id) => goToChecklist(id)}
           onFollowUp={(checklistFollowUp) =>
             onOpen({
               kind: "new",
@@ -2244,6 +2253,7 @@ function WorkOrderPage({
           }
           onOpenOrder={(id) => onOpen({ kind: "page", id })}
           onOpenInbox={onSettle}
+          nameOf={personNameOf}
           onCloseOut={
             closing && canCloseOut
               ? () => setStep({ kind: "closeOut" })
@@ -2778,6 +2788,7 @@ function WorkOrderPage({
               }
             : null,
           assetOf: assetOfCheckpoint,
+          nameOf: personNameOf,
           roleOf: (id) =>
             data.schedule.people.find((person) => person.id === id)?.roles[0] ??
             null,
@@ -2956,6 +2967,7 @@ function WorkOrderPage({
           covered={step.kind === "skipCheckpoint"}
           orders={data.orders}
           canFollowUp={canRunChecklist && order.status !== "cancelled"}
+          canAnswer={canAnswerFindings}
           backLabel={
             "all" in step && step.all
               ? routeRunCopy.allCheckpoints
@@ -4599,6 +4611,15 @@ function WorkOrderForm({
   const leaveForm = useLeaveForm(changed, order && codeOf(order));
   const close = () => leaveForm(onCancel);
   const [tried, setTried] = useState(false);
+  // Someone's answer to the step may have synced while this form was open.
+  const answered =
+    checklistFollowUp && held && data.checklist
+      ? followUpProblem(
+          data.checklist.read(held),
+          data.orders,
+          checklistFollowUp,
+        )
+      : null;
   const set = (patch: Partial<WorkOrderDraft>) =>
     setDraft((was) => ({ ...was, ...patch }));
   const asset =
@@ -4618,7 +4639,7 @@ function WorkOrderForm({
   const subs = subTypesFor(data.subTypes, draft.work_type);
   const toFix = useProblemFocus<(typeof formFields)[number]>();
   const save = () => {
-    if (webOnly) return;
+    if (webOnly || answered) return;
     setTried(true);
     const found = draftProblems(draft, editing, given);
     const first = formFields.find((field) => found[field]);
@@ -4704,7 +4725,7 @@ function WorkOrderForm({
               label={act}
               strong
               align="end"
-              disabled={webOnly}
+              disabled={webOnly || answered !== null}
               onPress={save}
             />
           </View>
@@ -4719,6 +4740,11 @@ function WorkOrderForm({
         >
           {webOnly ? (
             <StepNote>{t("mobile.approvals.planner")}</StepNote>
+          ) : null}
+          {answered ? (
+            <StepNote icon="alert" color={colors.redlineText}>
+              {words.why[answered]}
+            </StepNote>
           ) : null}
           {source ? (
             <>

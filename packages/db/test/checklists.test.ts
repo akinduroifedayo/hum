@@ -498,4 +498,109 @@ describe("checklists in the database (#171)", () => {
       /checklist_template_kept/,
     );
   });
+
+  it("holds every writer to the rules for an answer to a finding (#1701)", async () => {
+    const order = await workOrder();
+    const guard = await addStep(order);
+    const pressure = await addStep(order, {
+      position: 2,
+      kind: "reading",
+      title: "Discharge pressure",
+      reading_max: 6,
+    });
+    const passed = await addStep(order, { position: 3, title: "Belt" });
+    const failed = await record(order, guard.id, { outcome: "fail" });
+    const high = await record(order, pressure.id, { reading: 7.4 });
+    const fine = await record(order, passed.id);
+    const [repair, other] = [await workOrder(), await workOrder()];
+    const answer = (
+      result: { id: string },
+      {
+        work = null,
+        reason = null,
+      }: { work?: string | null; reason?: string | null },
+    ) =>
+      withActor(pool, DANA, async (tx) => {
+        const res = await tx.client.query(
+          `INSERT INTO checklist_finding_response (site_id, work_order_id, result_id,
+             step_id, kind, linked_work_order_id, reason, decided_at, decided_by_name, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'someone else', 'someone else') RETURNING *`,
+          [
+            siteId,
+            order,
+            result.id,
+            // Hum stamps the result's own step.
+            passed.id,
+            work === null ? "no_action" : "link",
+            work,
+            reason,
+            new Date(Date.now() + 3_600_000).toISOString(),
+          ],
+        );
+        return res.rows[0];
+      });
+    await assert.rejects(
+      answer(fine, { reason: "Fine" }),
+      /checklist_finding_invalid/,
+    );
+    await assert.rejects(
+      answer(high, { reason: "Fine" }),
+      /checklist_finding_needs_recheck/,
+    );
+    await assert.rejects(
+      answer(high, { work: order }),
+      /checklist_finding_work_missing/,
+    );
+    await assert.rejects(answer(failed, { reason: " padded " }), /check/);
+    await assert.rejects(
+      answer(failed, { work: repair, reason: "Both" }),
+      /shape/,
+    );
+    const made = await answer(high, { work: repair });
+    assert.equal(made.step_id, pressure.id);
+    assert.equal(made.created_by, DANA);
+    assert.equal(made.decided_by_name, "Dana Reyes");
+    assert.ok(new Date(made.decided_at).getTime() <= Date.now() + 1000);
+    await assert.rejects(
+      answer(high, { work: other }),
+      /checklist_finding_linked/,
+    );
+    await assert.rejects(
+      pool.query(
+        "UPDATE checklist_finding_response SET linked_work_order_id = $2 WHERE id = $1",
+        [made.id, other],
+      ),
+    );
+    await assert.rejects(
+      pool.query("DELETE FROM checklist_finding_response WHERE id = $1", [
+        made.id,
+      ]),
+    );
+    await move(repair, "cancelled", "Raised twice");
+    await assert.rejects(
+      answer(high, { work: repair }),
+      /checklist_finding_work_missing/,
+    );
+    assert.ok(
+      await answer(high, { work: other }),
+      "cancelled work answers nothing",
+    );
+    // A reason stands until something newer answers the step.
+    const [spare, closed] = [await workOrder(), await workOrder()];
+    const client = await pool.connect();
+    await client.query("SET session_replication_role = replica");
+    await client.query(
+      "UPDATE work_order SET status = 'closed' WHERE id = $1",
+      [closed],
+    );
+    await client.query("RESET session_replication_role");
+    client.release();
+    await assert.rejects(
+      answer(failed, { work: closed }),
+      /checklist_finding_work_missing/,
+    );
+    assert.ok(await answer(failed, { reason: "Cleaned and refitted" }));
+    for (const second of [{ work: spare }, { reason: "Fine" }])
+      await assert.rejects(answer(failed, second), /checklist_finding_decided/);
+  });
 });

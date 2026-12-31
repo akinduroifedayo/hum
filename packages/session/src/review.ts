@@ -458,7 +458,10 @@ const TRIAGE_STATES = {
   reject: "rejected",
 } as const;
 
-export function wasNowOf(entry: ReviewDetail): WasNow[] {
+export function wasNowOf(
+  entry: Pick<ReviewDetail, "table_name" | "op" | "fields" | "late_was"> &
+    Partial<ReviewDetail>,
+): WasNow[] {
   const was = entry.late_was;
   if (entry.table_name === "part_bin_count") {
     const observed = entry.fields.counted_quantity ?? entry.fields.quantity;
@@ -599,6 +602,18 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
             : t("session.review.wasNowOf.now.checkpointDone"),
       },
     ];
+  if (entry.table_name === "checklist_finding_response") {
+    const { reason } = entry.fields;
+    return [
+      typeof reason === "string"
+        ? { field: t("session.findings.reason"), was: null, now: reason }
+        : {
+            field: t("session.findings.answer"),
+            was: null,
+            now: t("session.findings.linked"),
+          },
+    ];
+  }
   if (entry.table_name === "checklist_signoff")
     return [
       {

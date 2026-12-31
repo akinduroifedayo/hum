@@ -101,6 +101,9 @@ const LATER_IMPORTS = [
   "0236_import_part_refresh.sql",
   "0238_import_equipment_refresh.sql",
   "0239_import_work_order_refresh.sql",
+  // Reads what 0227 adds to a work order.
+  "0257_checklist_findings.sql",
+  "0260_checklist_first_answer.sql",
 ];
 /** It guards a link with a function 0169 makes, and landed after every import. */
 const STOPS = "0258_stop_without_work_order.sql";
@@ -732,6 +735,7 @@ for (const kind of [
         ...LATER_TABLES,
         "stop_observation",
         ...ORDER_TABLES,
+        "checklist_finding_response",
         ...WEBHOOK_TABLES,
       ]);
     if (kind === "undo")
@@ -740,6 +744,7 @@ for (const kind of [
         ...LATER_TABLES,
         "stop_observation",
         ...ORDER_TABLES,
+        "checklist_finding_response",
         ...WEBHOOK_TABLES,
       ]);
     const client = await h.owner.connect();

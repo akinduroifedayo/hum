@@ -166,6 +166,7 @@ import {
   decisionFields,
   hasInbox,
   inboxOf,
+  jobsToChoose,
   lateOf,
   type RecentChoices,
   rememberChoice,
@@ -296,6 +297,7 @@ import {
   seenApi,
 } from "./work-orders/approvals-saved.ts";
 import {
+  answerFinding,
   checklistOf,
   recordResult,
   signOffChecklist,
@@ -2630,6 +2632,17 @@ export function SignedIn({
                   name: session.person.name,
                 }),
               ),
+            answer: (order, resultId, answer) =>
+              written(
+                answerFinding(
+                  opened,
+                  order,
+                  resultId,
+                  answer,
+                  workOrderData.orders,
+                  new Date().toISOString(),
+                ),
+              ),
             syncFailed: syncStatus.failureId !== null,
             retry: () => lane.current?.sync("try-again"),
             hasInboxItem: (id) =>
@@ -2887,6 +2900,7 @@ export function SignedIn({
           (item.refusal.change.table === "checklist_result" ||
             item.refusal.change.table === "checklist_signoff" ||
             item.refusal.change.table === "checkpoint_result" ||
+            item.refusal.change.table === "checklist_finding_response" ||
             item.refusal.change.table === "work_order_other_cost"),
       ).length,
     syncedAt: profile.syncedAt,
@@ -3242,6 +3256,14 @@ export function SignedIn({
                     .find(({ change }) => change.change_id === changeId);
                   if (refused && correctedOnWeb(refused.change)) return;
                   opened.resend(changeId, fields);
+                  onLocalWrite();
+                },
+                jobsToChoose: (from) =>
+                  opened
+                    ? jobsToChoose(opened, workOrderData.orders, from)
+                    : [],
+                move: (changeIds, workOrderId) => {
+                  opened?.moveEntries(changeIds, workOrderId);
                   onLocalWrite();
                 },
                 partRechargeAssets: assetNodes.filter(

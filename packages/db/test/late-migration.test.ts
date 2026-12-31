@@ -157,12 +157,19 @@ const FIRST_WEEK = "0181_first_week.sql";
 const FIRST_WEEK_CHECKS = "0218_first_week_own_reports.sql";
 // Guards every table that names a work order, the approval ones too.
 const ORDERS_UNDO = "0227_work_order_import_undo.sql";
+// Reads what ORDERS_UNDO adds to a work order (#1701).
+const FINDINGS = [
+  "0257_checklist_findings.sql",
+  "0260_checklist_first_answer.sql",
+];
 // Widens the kinds PEOPLE_BATCH sets.
 const ORDERS_BATCH = "0228_import_work_orders.sql";
 // Replaces a function of ORDERS_UNDO's.
 const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 // Guards its links with functions 0169 and 0227 make, so an install without those lacks this too.
 const STOPS = "0258_stop_without_work_order.sql";
+// In the order they run: 0258 comes between the other two.
+const FINDINGS_AND_STOPS = [...FINDINGS, STOPS].sort();
 const ORDERS = {
   // Not an order main had, but the files allow it: 0238 and 0239 widen what
   // 0236 sets, so they wait with it.
@@ -184,7 +191,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
-    STOPS,
+    ...FINDINGS_AND_STOPS,
   ],
   "main before webhooks": [
     WEBHOOKS,
@@ -216,7 +223,7 @@ const ORDERS = {
     WEBHOOK_DISPATCH,
     WEBHOOK_CLAIMS,
     "0239_import_work_order_refresh.sql",
-    STOPS,
+    ...FINDINGS_AND_STOPS,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -243,7 +250,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
-    STOPS,
+    ...FINDINGS_AND_STOPS,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -273,7 +280,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
-    STOPS,
+    ...FINDINGS_AND_STOPS,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -320,7 +327,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
-    STOPS,
+    ...FINDINGS_AND_STOPS,
   ],
 };
 
@@ -337,6 +344,11 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [...files, ...PM_IMPORTS].sort(),
     })),
     {
+      // 0257 and 0260 ran on a findings install before main had 0240 (#1701).
+      name: "the inspection findings before the saved report dates",
+      missing: ["0240_report_overview_period.sql"],
+    },
+    {
       name: "first week, proposals and part refresh before equipment and work orders",
       missing: [
         ...PM_IMPORTS,
@@ -346,8 +358,16 @@ describe("every order the restore's files can land in ends the same", () => {
         ORDERS_BACK,
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
-        STOPS,
+        ...FINDINGS_AND_STOPS,
       ],
+    },
+    {
+      name: "the inspection findings before the stops with no work order",
+      missing: [STOPS],
+    },
+    {
+      name: "the stops with no work order before the inspection findings",
+      missing: [...FINDINGS],
     },
     {
       name: "equipment and work order refresh before first week and proposals",
@@ -374,7 +394,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0236_import_part_refresh.sql",
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
-        STOPS,
+        ...FINDINGS_AND_STOPS,
       ],
     },
     {

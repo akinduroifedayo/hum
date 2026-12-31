@@ -343,6 +343,20 @@ export const workForms: Record<string, FormCase> = {
     change: type("Reason", "Guard locked"),
     body: NEW,
   },
+  "Say a failed step needs no action": {
+    file: "work-orders/FindingSheet.tsx",
+    name: "FindingSheet",
+    props: (onClose) => ({
+      kind: "no_action",
+      number: 4,
+      work: [],
+      onSave: nothing,
+      onClose,
+    }),
+    names: { words: session.findingWords },
+    change: type("Why no action is needed", "Guard was off for the check"),
+    body: NEW,
+  },
   "Confirm a close-out for someone": {
     ...page(tap("Confirm for Ana"), { ...order, status: "in_progress" }),
     field: "Reason (optional)",

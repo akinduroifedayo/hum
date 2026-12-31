@@ -52,7 +52,11 @@ export const routeRunCopy = {
   changeReading: t("mobile.route-run.changeReading"),
   recorded: (what: string, value: string) =>
     t("mobile.route-run.recorded", { what, value }),
-  stepFailed: t("mobile.route-run.stepFailed"),
+  /** Someone who may only raise a follow-up hears only that. */
+  stepFailed: (mayAnswer: boolean) =>
+    mayAnswer
+      ? t("mobile.route-run.stepFailedAnswers")
+      : t("mobile.route-run.stepFailed"),
   followUp: t("mobile.route-run.followUp"),
   savedAndFlagged: t("mobile.route-run.savedAndFlagged"),
   lateEntry: t("mobile.route-run.lateEntry"),
