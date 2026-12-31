@@ -1,0 +1,10 @@
+Copied from the console, shortened. t2.mjs crashed before it could save JSON, so this is the only record.
+OK   head 3b/4 draft, refresh refused: title and 3 Edit/Change status buttons still shown; heading "Activity", li 0, message 1, box kept, Comment disabled; other panels: "Couldn't get the checklist.", "Couldn't load required parts."
+OK   head C send while gone: posts 0; Attach a photo off, Mention someone off, Comment off; copied true; readOnly false, disabled false
+OK   head 1c/G all reads refused, no draft: no title, 0 actions, li 0, message 1, Try again 0, focus body
+OK   head F live cut then undo: box "" with caret, then "Two bolts"
+OK   head E/3a POST not_found, reads OK: "Your draft is kept."; li 3, Activity 5, Comment enabled, focus body, posts 1, "didn't reach Hum" absent
+OK   head F cut while gone: box "" with caret; undo gives "Two bolts"; after emptying and Tab the page message shows, focus on "Command menu"
+FAIL head F backspace while gone: box "" with caret; after TEN Ctrl+Z presses the box is "" (script fault likely, see results.md); after Tab the page message shows
+OK   head D cleared draft: with the caret still in the box nothing changed for 5 s; 380 ms after leaving the box the page message showed, focus on its h2
+CRASH apiResponse.json: Response has been disposed (h.mjs, list filter on a closing page). A script fault, not Hum.

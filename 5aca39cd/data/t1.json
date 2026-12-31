@@ -1,0 +1,582 @@
+[
+ {
+  "id": "A history refused, comments OK (try)",
+  "expected": "entries, count, comments and All activity go; message once",
+  "observed": {
+   "before": {
+    "head": "Activity 5",
+    "li": 3,
+    "gone": 0,
+    "all": true,
+    "retry": 0,
+    "errs": [],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "first": {
+    "t": 861,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 2,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "end": {
+    "t": 1003,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   }
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "A comments refused, history OK (reconnect)",
+  "expected": "entries, count, comments and All activity go; message once",
+  "observed": {
+   "before": {
+    "head": "Activity 5",
+    "li": 3,
+    "gone": 0,
+    "all": true,
+    "retry": 0,
+    "errs": [],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "first": {
+    "t": 1086,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 2,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "end": {
+    "t": 1218,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   }
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "A comments refused, history OK (try)",
+  "expected": "entries, count, comments and All activity go; message once",
+  "observed": {
+   "before": {
+    "head": "Activity 5",
+    "li": 3,
+    "gone": 0,
+    "all": true,
+    "retry": 0,
+    "errs": [],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "first": {
+    "t": 1040,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 2,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "end": {
+    "t": 1132,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   }
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "A history refused, comments OK (reconnect)",
+  "expected": "entries, count, comments and All activity go; message once",
+  "observed": {
+   "before": {
+    "head": "Activity 5",
+    "li": 3,
+    "gone": 0,
+    "all": true,
+    "retry": 0,
+    "errs": [],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "first": {
+    "t": 1108,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 2,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "end": {
+    "t": 1203,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   }
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "A history try: pending 1.5 s then abort",
+  "expected": "nothing old while pending or after",
+  "observed": {
+   "held": 1,
+   "states": 2,
+   "pending": {
+    "t": 135,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "after": {
+    "t": 135,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "leaks": []
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "B comments reconnect: pending 1.5 s then abort",
+  "expected": "nothing old while pending or after",
+  "observed": {
+   "held": 2,
+   "states": 4,
+   "pending": {
+    "t": 817,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "after": {
+    "t": 817,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "leaks": []
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "A comments try: pending 1.5 s then abort",
+  "expected": "nothing old while pending or after",
+  "observed": {
+   "held": 1,
+   "states": 2,
+   "pending": {
+    "t": 198,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "after": {
+    "t": 198,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "leaks": []
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "B history reconnect: pending 1.5 s then abort",
+  "expected": "nothing old while pending or after",
+  "observed": {
+   "held": 1,
+   "states": 4,
+   "pending": {
+    "t": 730,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "after": {
+    "t": 730,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "leaks": []
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "A history try: pending 1.5 s then 500",
+  "expected": "nothing old while pending or after",
+  "observed": {
+   "held": 1,
+   "states": 1,
+   "pending": {
+    "t": -2536,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "after": {
+    "t": -2536,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "leaks": []
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "A comments try: pending 1.5 s then 500",
+  "expected": "nothing old while pending or after",
+  "observed": {
+   "held": 1,
+   "states": 1,
+   "pending": {
+    "t": -2526,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "after": {
+    "t": -2526,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "leaks": []
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "B comments reconnect: pending 1.5 s then 500",
+  "expected": "nothing old while pending or after",
+  "observed": {
+   "held": 2,
+   "states": 4,
+   "pending": {
+    "t": 899,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "after": {
+    "t": 899,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "leaks": []
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "B history reconnect: pending 1.5 s then 500",
+  "expected": "nothing old while pending or after",
+  "observed": {
+   "held": 1,
+   "states": 4,
+   "pending": {
+    "t": 949,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "after": {
+    "t": 949,
+    "head": "Activity",
+    "li": 0,
+    "gone": 1,
+    "all": false,
+    "retry": 1,
+    "errs": [
+     "This work order isn’t at this site any more. Try again"
+    ],
+    "title": true,
+    "box": null,
+    "post": null
+   },
+   "leaks": []
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "A history try: succeeds",
+  "expected": "nothing old until real success, then all back",
+  "observed": {
+   "pendingLeaks": 0,
+   "end": {
+    "head": "Activity 5",
+    "li": 3,
+    "gone": 0,
+    "all": true,
+    "retry": 0,
+    "errs": [],
+    "title": true,
+    "box": null,
+    "post": null
+   }
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "A comments try: succeeds",
+  "expected": "nothing old until real success, then all back",
+  "observed": {
+   "pendingLeaks": 0,
+   "end": {
+    "head": "Activity 5",
+    "li": 3,
+    "gone": 0,
+    "all": true,
+    "retry": 0,
+    "errs": [],
+    "title": true,
+    "box": null,
+    "post": null
+   }
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "B comments reconnect: succeeds",
+  "expected": "nothing old until real success, then all back",
+  "observed": {
+   "pendingLeaks": 0,
+   "end": {
+    "head": "Activity 5",
+    "li": 3,
+    "gone": 0,
+    "all": true,
+    "retry": 0,
+    "errs": [],
+    "title": true,
+    "box": null,
+    "post": null
+   }
+  },
+  "ok": true,
+  "shots": []
+ },
+ {
+  "id": "B history reconnect: succeeds",
+  "expected": "nothing old until real success, then all back",
+  "observed": {
+   "pendingLeaks": 0,
+   "end": {
+    "head": "Activity 5",
+    "li": 3,
+    "gone": 0,
+    "all": true,
+    "retry": 0,
+    "errs": [],
+    "title": true,
+    "box": null,
+    "post": null
+   }
+  },
+  "ok": true,
+  "shots": []
+ }
+]

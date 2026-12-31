@@ -1,0 +1,108 @@
+{
+ "site": "2938f447-fc9c-402f-b2e0-60a1cfada819",
+ "wo": {
+  "main": {
+   "id": "077d1631-cbfc-4e78-b614-e221c8778eae",
+   "code": "WO-0005",
+   "title": "Tighten fan guard bolts",
+   "version": 1
+  },
+  "next": {
+   "id": "33306270-d97e-461d-b0f5-4974a9fcd4d8",
+   "code": "WO-0006",
+   "title": "Grease fan bearings",
+   "version": 1
+  },
+  "post": {
+   "id": "68e0d7f9-fa87-4214-b247-d937c3d84a09",
+   "code": "WO-0007",
+   "title": "Replace fan belt",
+   "version": 1
+  },
+  "edit": {
+   "id": "326a4350-0ac2-4ea0-8e99-779b5e9aef0f",
+   "code": "WO-0008",
+   "title": "Check fan alignment",
+   "version": 1
+  },
+  "cut": {
+   "id": "3f1e8e64-5841-484a-9f36-dd10f16428c0",
+   "code": "WO-0009",
+   "title": "Clean fan housing",
+   "version": 1
+  },
+  "long": {
+   "id": "e57051de-79d8-428b-b675-14c9ea723c7a",
+   "code": "WO-0010",
+   "title": "Inspect the cooling fan guard, the inlet screen, the discharge duct and every support bracket on the north side of Packaging Hall before the Line 3 restart",
+   "version": 1
+  },
+  "many": {
+   "id": "0200df03-2451-4097-b954-670f5fee1c55",
+   "code": "WO-0011",
+   "title": "Balance fan rotor",
+   "version": 1
+  }
+ },
+ "asset": {
+  "id": "6fb00e27-6e24-4030-b84f-6da48bd95760",
+  "code": "AST-0001"
+ },
+ "notFound": {
+  "history": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":\"not_found\"}"
+  },
+  "comments": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":\"not_found\"}"
+  },
+  "detail": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":\"not_found\"}"
+  },
+  "checklist": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":\"not_found\"}"
+  },
+  "commentPost": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":\"not_found\"}"
+  },
+  "assetHistory": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":\"not_found\"}"
+  },
+  "assetComments": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":\"not_found\"}"
+  },
+  "requestComments": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":\"not_found\"}"
+  },
+  "requestHistory": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":\"not_found\"}"
+  },
+  "historyBadSite": {
+   "status": 404,
+   "type": "application/json",
+   "body": "{\"error\":\"not_found\"}"
+  }
+ },
+ "request": {
+  "id": "7f8ebde7-af94-4fa7-863b-ce88a492a818",
+  "description": "Palletizer light curtain beeps",
+  "state": "rejected"
+ }
+}

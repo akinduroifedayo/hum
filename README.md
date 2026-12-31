@@ -1,5 +1,7 @@
 # PR #1785, web visual review: partial, no verdict
 
+This file covers head 290ed1e94 only. For head 5aca39cd see `5aca39cd/results.md`.
+
 Head 290ed1e94f0e2e18fe60125995eae8890496883d, base 3af94971afeeb11d6ae7d43b099a3a06ad3f43e1.
 Stopped before the review cases began, because a replacement head is coming. **This is not a PASS or a FAIL.**
 
