@@ -1,7 +1,7 @@
 // What every page and sheet of Reports and PM compliance said, in order, before
 // #1350 redrew them: `[button]`, `# heading`, `field = value`, plain words.
 // Recorded from the screens as they were; `phone-reports-1350.test.ts` names
-// what moved on purpose. A line in round brackets that names a part of
+// what moved on purpose. #1731 changed what Reports says of its dates here. A line in round brackets that names a part of
 // `parts` stands for its lines.
 
 export const parts: Record<string, string> = {
@@ -10,26 +10,26 @@ export const parts: Record<string, string> = {
 [Views]
 [Export CSV]
 [Edit report]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
-[Open backlog, 12, Up from 10, target at most 10 · Over target]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 12, Up from 9, target at most 10 · Over target]
 Top priority (P1), 3, of 12 open, 13.0 h of labour
+Labour to clear, 77.5 h, Up from 43.0 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 [PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
-Labour to clear, 77.5 h, Up from 53.5 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
-Compared with 29 Sept 2026
 `,
   "Open by priority": `
 # Open by priority
-Compared with 29 Sept 2026
-[P1, now 3, 29 Sept 2026 2]
-[P2, now 5, 29 Sept 2026 4]
-[P3, now 2, 29 Sept 2026 2]
-[P4, now 2, 29 Sept 2026 2]
+Now, 22 Dec 2026, 09:00
+[P1, now 3, 22 Nov 2026 2]
+[P2, now 5, 22 Nov 2026 4]
+[P3, now 2, 22 Nov 2026 2]
+[P4, now 2, 22 Nov 2026 1]
 [Open work] chosen
 [PMs due]
 [Sort: Priority, ascending]
@@ -53,7 +53,7 @@ Every work order that is approved, scheduled or in progress. Target: at most 10 
 `,
   "Open by priority in Reports, earlier readings lost": `
 # Open by priority
-Compared with 29 Sept 2026
+Now, 22 Dec 2026, 09:00
 [P1: 3]
 [P2: 5]
 [P3: 2]
@@ -64,48 +64,45 @@ Compared with 29 Sept 2026
 `,
   "Backlog trend": `
 # Backlog trend
-Backlog from 29 Sept to 22 Dec
+Backlog from 23 Nov to 22 Dec
 [Work orders] chosen
 [Labour hours]
 This period
-Previous 12 weeks
+Previous period
 Backlog trend
 Now: 12
-Previous period · 29 Sept 2026: 10
-[Earlier date · 15 Dec 2026: 8]
+Previous period · 22 Nov 2026: 9
+[Earlier date · 19 Dec 2026: 7]
 [Later date] dimmed
-Now, This period 12, Previous period 10
-[15 Dec, This period 8, Previous period 9]
-[8 Dec, This period 7, Previous period 8]
-[1 Dec, This period 6, Previous period 7]
-[24 Nov, This period 5, Previous period 6]
-[17 Nov, This period 10, Previous period 6]
-[10 Nov, This period 9, Previous period 5]
-[3 Nov, This period 8, Previous period 10]
-[27 Oct, This period 8, Previous period 9]
-[20 Oct, This period 7, Previous period 9]
-[13 Oct, This period 6, Previous period 8]
-[6 Oct, This period 5, Previous period 7]
-[Show all 13]
-Each date shows Backlog at the start of that day. The last one is now.
+Now, This period 12, Previous period 9
+[19 Dec, This period 7, Previous period 7]
+[16 Dec, This period 10, Previous period 10]
+[13 Dec, This period 7, Previous period 7]
+[10 Dec, This period 10, Previous period 10]
+[7 Dec, This period 7, Previous period 7]
+[4 Dec, This period 10, Previous period 10]
+[1 Dec, This period 7, Previous period 7]
+[28 Nov, This period 10, Previous period 5]
+[25 Nov, This period 7, Previous period 8]
+Each date shows Backlog at the end of that day. The last one is now.
 `,
   "the top of Reports, no signal": `
 22 Dec 2026
 No connection
 Loaded 22 Dec 2026, 09:00
 [Edit report]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
-[Open backlog, 12, Up from 10, target at most 10 · Over target]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 12, Up from 9, target at most 10 · Over target]
 Top priority (P1), 3, of 12 open, 13.0 h of labour
+Labour to clear, 77.5 h, Up from 43.0 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 [PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
-Labour to clear, 77.5 h, Up from 53.5 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
-Compared with 29 Sept 2026
 `,
   Priority: `
 # Priority
@@ -118,11 +115,11 @@ Compared with 29 Sept 2026
 `,
   "Open by priority in Reports, PMs due": `
 # Open by priority
-Compared with 29 Sept 2026
-[P1, now 3, 29 Sept 2026 2]
-[P2, now 5, 29 Sept 2026 4]
-[P3, now 2, 29 Sept 2026 2]
-[P4, now 2, 29 Sept 2026 2]
+Now, 22 Dec 2026, 09:00
+[P1, now 3, 22 Nov 2026 2]
+[P2, now 5, 22 Nov 2026 4]
+[P3, now 2, 22 Nov 2026 2]
+[P4, now 2, 22 Nov 2026 1]
 [Open work]
 [PMs due] chosen
 `,
@@ -134,7 +131,7 @@ Compared with 29 Sept 2026
 [Monthly gearbox oil check, On time · done 7 Dec · PM-0123 · Palletizer 1 · Packaging crew · due 7 Dec 2026]
 [Inspect the seals, On time · done 8 Dec · PM-0124 · Case Sealer CS-3 · Packaging crew · due 8 Dec 2026]
 [Clean the belts, Overdue · PM-0125 · Palletizer 1 · Packaging crew · due 9 Dec 2026]
-5 cycles, 30 Sept to 22 Dec 2026
+5 cycles, 23 Nov to 22 Dec 2026
 Cycles that were due.
 `,
   "Views and reports": `
@@ -575,44 +572,41 @@ Nothing was changed. Try again.
 [Views]
 [Export CSV]
 [Edit report]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
+Now, 22 Dec 2026, 09:00
 [Open backlog, 12, Not loaded, target at most 10 · Over target]
 Top priority (P1), 3, of 12 open, 13.0 h of labour
-[PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
 Labour to clear, 77.5 h, Not loaded, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
-Compared with 29 Sept 2026
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
+[PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
 # Backlog trend
-Backlog from 29 Sept to 22 Dec
+Backlog from 23 Nov to 22 Dec
 [Work orders] chosen
 [Labour hours]
 This period
-Previous 12 weeks
+Previous period
 Backlog trend
 Now: 12
-Previous period · 29 Sept 2026: Not loaded
-[Earlier date · 15 Dec 2026: Not loaded]
+Previous period · 22 Nov 2026: Not loaded
+[Earlier date · 19 Dec 2026: Not loaded]
 [Later date] dimmed
 [Some dates didn’t load., Try again]
 Now, This period 12, Previous period Not loaded
-15 Dec, This period Not loaded, Previous period Not loaded
-8 Dec, This period Not loaded, Previous period Not loaded
+19 Dec, This period Not loaded, Previous period Not loaded
+16 Dec, This period Not loaded, Previous period Not loaded
+13 Dec, This period Not loaded, Previous period Not loaded
+10 Dec, This period Not loaded, Previous period Not loaded
+7 Dec, This period Not loaded, Previous period Not loaded
+4 Dec, This period Not loaded, Previous period Not loaded
 1 Dec, This period Not loaded, Previous period Not loaded
-24 Nov, This period Not loaded, Previous period Not loaded
-17 Nov, This period Not loaded, Previous period Not loaded
-10 Nov, This period Not loaded, Previous period Not loaded
-3 Nov, This period Not loaded, Previous period Not loaded
-27 Oct, This period Not loaded, Previous period Not loaded
-20 Oct, This period Not loaded, Previous period Not loaded
-13 Oct, This period Not loaded, Previous period Not loaded
-6 Oct, This period Not loaded, Previous period Not loaded
-[Show all 13]
-Each date shows Backlog at the start of that day. The last one is now.
+28 Nov, This period Not loaded, Previous period Not loaded
+25 Nov, This period Not loaded, Previous period Not loaded
+Each date shows Backlog at the end of that day. The last one is now.
 (Open by priority in Reports, earlier readings lost)
 (Open work)
 `,
@@ -621,18 +615,18 @@ Each date shows Backlog at the start of that day. The last one is now.
 [Views]
 [Export CSV]
 [Edit report]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
-[Open backlog, 12, Up from 10, target at most 10 · Over target]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 12, Up from 9, target at most 10 · Over target]
 Top priority (P1), 3, of 12 open, 13.0 h of labour
+Labour to clear, 77.5 h, Up from 43.0 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 [PM compliance, PM compliance didn’t load]
-Labour to clear, 77.5 h, Up from 53.5 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
-Compared with 29 Sept 2026
 (Backlog trend)
 (Open by priority)
 (Open work)
@@ -642,43 +636,40 @@ Compared with 29 Sept 2026
 [Views]
 [Export CSV]
 [Edit report]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
+Now, 22 Dec 2026, 09:00
 [Open backlog, 12, No earlier reading, target at most 10 · Over target]
 Top priority (P1), 3, of 12 open, 13.0 h of labour
-[PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
 Labour to clear, 77.5 h, No earlier reading, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
-Compared with 29 Sept 2026
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
+[PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
 # Backlog trend
-Backlog from 29 Sept to 22 Dec
+Backlog from 23 Nov to 22 Dec
 [Work orders] chosen
 [Labour hours]
 This period
-Previous 12 weeks
+Previous period
 Backlog trend
 Now: 12
-Previous period · 29 Sept 2026: No record
-[Earlier date · 15 Dec 2026: 8]
+Previous period · 22 Nov 2026: No record
+[Earlier date · 19 Dec 2026: 7]
 [Later date] dimmed
 Now, This period 12, Previous period No record
-[15 Dec, This period 8, Previous period No record]
-[8 Dec, This period 7, Previous period No record]
-[1 Dec, This period 6, Previous period No record]
-24 Nov, This period No record, Previous period No record
-17 Nov, This period No record, Previous period No record
-10 Nov, This period No record, Previous period No record
-3 Nov, This period No record, Previous period No record
-27 Oct, This period No record, Previous period No record
-20 Oct, This period No record, Previous period No record
-13 Oct, This period No record, Previous period No record
-6 Oct, This period No record, Previous period No record
-[Show all 13]
-Each date shows Backlog at the start of that day. The last one is now. A gap is a date Hum has no complete record for, not zero.
+[19 Dec, This period 7, Previous period No record]
+[16 Dec, This period 10, Previous period No record]
+[13 Dec, This period 7, Previous period No record]
+[10 Dec, This period 10, Previous period No record]
+[7 Dec, This period 7, Previous period No record]
+[4 Dec, This period 10, Previous period No record]
+[1 Dec, This period 7, Previous period No record]
+28 Nov, This period No record, Previous period No record
+25 Nov, This period No record, Previous period No record
+Each date shows Backlog at the end of that day. The last one is now. A gap is a date Hum has no complete record for, not zero.
 (Open by priority in Reports, earlier readings lost)
 (Open work)
 `,
@@ -687,49 +678,46 @@ Each date shows Backlog at the start of that day. The last one is now. A gap is 
 [Views]
 [Export CSV]
 [Edit report]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
-[Open backlog, 0, Down from 10, target at most 10 · On target]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 0, Down from 9, target at most 10 · On target]
 Top priority (P1), 0, of 0 open, 0.0 h of labour
+Labour to clear, 0.0 h, Down from 43.0 h, 0 missing estimates, target at most 60.0 h, On target
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 [PM compliance, No PM cycles fell due, No complete earlier period to compare, target at least 90%]
-Labour to clear, 0.0 h, Down from 53.5 h, 0 missing estimates, target at most 60.0 h, On target
-Compared with 29 Sept 2026
 # Backlog trend
-Backlog from 29 Sept to 22 Dec
+Backlog from 23 Nov to 22 Dec
 [Work orders] chosen
 [Labour hours]
 This period
-Previous 12 weeks
+Previous period
 Backlog trend
 Now: 0
-Previous period · 29 Sept 2026: 10
-[Earlier date · 15 Dec 2026: 8]
+Previous period · 22 Nov 2026: 9
+[Earlier date · 19 Dec 2026: 7]
 [Later date] dimmed
-Now, This period 0, Previous period 10
-[15 Dec, This period 8, Previous period 9]
-[8 Dec, This period 7, Previous period 8]
-[1 Dec, This period 6, Previous period 7]
-[24 Nov, This period 5, Previous period 6]
-[17 Nov, This period 10, Previous period 6]
-[10 Nov, This period 9, Previous period 5]
-[3 Nov, This period 8, Previous period 10]
-[27 Oct, This period 8, Previous period 9]
-[20 Oct, This period 7, Previous period 9]
-[13 Oct, This period 6, Previous period 8]
-[6 Oct, This period 5, Previous period 7]
-[Show all 13]
-Each date shows Backlog at the start of that day. The last one is now.
+Now, This period 0, Previous period 9
+[19 Dec, This period 7, Previous period 7]
+[16 Dec, This period 10, Previous period 10]
+[13 Dec, This period 7, Previous period 7]
+[10 Dec, This period 10, Previous period 10]
+[7 Dec, This period 7, Previous period 7]
+[4 Dec, This period 10, Previous period 10]
+[1 Dec, This period 7, Previous period 7]
+[28 Nov, This period 10, Previous period 5]
+[25 Nov, This period 7, Previous period 8]
+Each date shows Backlog at the end of that day. The last one is now.
 # Open by priority
-Compared with 29 Sept 2026
-P1, now 0, 29 Sept 2026 2
-P2, now 0, 29 Sept 2026 4
-P3, now 0, 29 Sept 2026 2
-P4, now 0, 29 Sept 2026 2
+Now, 22 Dec 2026, 09:00
+P1, now 0, 22 Nov 2026 2
+P2, now 0, 22 Nov 2026 4
+P3, now 0, 22 Nov 2026 2
+P4, now 0, 22 Nov 2026 1
 [Open work] chosen
 [PMs due]
 [Sort: Priority, ascending]
@@ -740,49 +728,46 @@ Backlog is clear
 [Views]
 [Export CSV]
 [Edit report]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
-[Open backlog, 3, Down from 10, No target set]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 3, Down from 9, No target set]
 Top priority (P1), 1, of 3 open, 1.5 h of labour
+Labour to clear, 7.5 h, Down from 43.0 h, About 2.5 h a work order, 0 missing estimates, No target set
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 [PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
-Labour to clear, 7.5 h, Down from 53.5 h, About 2.5 h a work order, 0 missing estimates, No target set
-Compared with 29 Sept 2026
 # Backlog trend
-Backlog from 29 Sept to 22 Dec
+Backlog from 23 Nov to 22 Dec
 [Work orders] chosen
 [Labour hours]
 This period
-Previous 12 weeks
+Previous period
 Backlog trend
 Now: 3
-Previous period · 29 Sept 2026: 10
-[Earlier date · 15 Dec 2026: 8]
+Previous period · 22 Nov 2026: 9
+[Earlier date · 19 Dec 2026: 7]
 [Later date] dimmed
-Now, This period 3, Previous period 10
-[15 Dec, This period 8, Previous period 9]
-[8 Dec, This period 7, Previous period 8]
-[1 Dec, This period 6, Previous period 7]
-[24 Nov, This period 5, Previous period 6]
-[17 Nov, This period 10, Previous period 6]
-[10 Nov, This period 9, Previous period 5]
-[3 Nov, This period 8, Previous period 10]
-[27 Oct, This period 8, Previous period 9]
-[20 Oct, This period 7, Previous period 9]
-[13 Oct, This period 6, Previous period 8]
-[6 Oct, This period 5, Previous period 7]
-[Show all 13]
-Each date shows Backlog at the start of that day. The last one is now.
+Now, This period 3, Previous period 9
+[19 Dec, This period 7, Previous period 7]
+[16 Dec, This period 10, Previous period 10]
+[13 Dec, This period 7, Previous period 7]
+[10 Dec, This period 10, Previous period 10]
+[7 Dec, This period 7, Previous period 7]
+[4 Dec, This period 10, Previous period 10]
+[1 Dec, This period 7, Previous period 7]
+[28 Nov, This period 10, Previous period 5]
+[25 Nov, This period 7, Previous period 8]
+Each date shows Backlog at the end of that day. The last one is now.
 # Open by priority
-Compared with 29 Sept 2026
-[P1, now 1, 29 Sept 2026 2]
-[P2, now 2, 29 Sept 2026 4]
-P3, now 0, 29 Sept 2026 2
-P4, now 0, 29 Sept 2026 2
+Now, 22 Dec 2026, 09:00
+[P1, now 1, 22 Nov 2026 2]
+[P2, now 2, 22 Nov 2026 4]
+P3, now 0, 22 Nov 2026 2
+P4, now 0, 22 Nov 2026 1
 [Open work] chosen
 [PMs due]
 [Sort: Priority, ascending]
@@ -810,24 +795,23 @@ Connect to Hum to load Backlog.
 [Views]
 [Export CSV]
 [Edit report]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
-[Open backlog, 12, Up from 10, target at most 10 · Over target]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 12, Up from 9, target at most 10 · Over target]
 Top priority (P1), 3, of 12 open, 13.0 h of labour
-Labour to clear, 77.5 h, Up from 53.5 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
-Compared with 29 Sept 2026
+Labour to clear, 77.5 h, Up from 43.0 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
 (Backlog trend)
 # Open by priority
-Compared with 29 Sept 2026
-[P1, now 3, 29 Sept 2026 2]
-[P2, now 5, 29 Sept 2026 4]
-[P3, now 2, 29 Sept 2026 2]
-[P4, now 2, 29 Sept 2026 2]
+Now, 22 Dec 2026, 09:00
+[P1, now 3, 22 Nov 2026 2]
+[P2, now 5, 22 Nov 2026 4]
+[P3, now 2, 22 Nov 2026 2]
+[P4, now 2, 22 Nov 2026 1]
 [Sort: Priority, ascending]
 (Open work)
 `,
@@ -836,44 +820,87 @@ You can’t see Backlog at this site
 Ask an Admin for a role that reads site records.
 `,
   "Reports, twelve weeks": `
-(the top of Reports)
-(Backlog trend)
-(Open by priority)
+22 Dec 2026
+[Views]
+[Export CSV]
+[Edit report]
+[Range: Last 12 weeks, 30 Sept to 22 Dec 2026, today so far]
+Compared with 8 Jul to 29 Sept 2026, up to 09:00
+[All priorities]
+[All assets]
+[All locations]
+[Anyone or no one]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 12, Up from 10, target at most 10 · Over target]
+Top priority (P1), 3, of 12 open, 13.0 h of labour
+Labour to clear, 77.5 h, Up from 53.5 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
+PM cycles due, 30 Sept to 22 Dec 2026, today so far
+[PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
+# Backlog trend
+Backlog from 30 Sept to 22 Dec
+[Work orders] chosen
+[Labour hours]
+This period
+Previous period
+Backlog trend
+Now: 12
+Previous period · 29 Sept 2026: 10
+[Earlier date · 15 Dec 2026: 9]
+[Later date] dimmed
+Now, This period 12, Previous period 10
+[15 Dec, This period 9, Previous period 10]
+[8 Dec, This period 8, Previous period 9]
+[1 Dec, This period 7, Previous period 8]
+[24 Nov, This period 6, Previous period 7]
+[17 Nov, This period 5, Previous period 7]
+[10 Nov, This period 10, Previous period 6]
+[3 Nov, This period 9, Previous period 5]
+[27 Oct, This period 9, Previous period 10]
+[20 Oct, This period 8, Previous period 10]
+[13 Oct, This period 7, Previous period 9]
+[6 Oct, This period 6, Previous period 8]
+Each date shows Backlog at the end of that day. The last one is now.
+# Open by priority
+Now, 22 Dec 2026, 09:00
+[P1, now 3, 29 Sept 2026 2]
+[P2, now 5, 29 Sept 2026 4]
+[P3, now 2, 29 Sept 2026 2]
+[P4, now 2, 29 Sept 2026 2]
+[Open work] chosen
+[PMs due]
+[Sort: Priority, ascending]
 (Open work)
 `,
   "Reports, by labour hours": `
 (the top of Reports)
 # Backlog trend
-Backlog from 29 Sept to 22 Dec
+Backlog from 23 Nov to 22 Dec
 [Work orders]
 [Labour hours] chosen
 This period
-Previous 12 weeks
+Previous period
 Backlog trend
 Now: 77.5 h
-Previous period · 29 Sept 2026: 53.5 h
-[Earlier date · 15 Dec 2026: 33.5 h]
+Previous period · 22 Nov 2026: 43.0 h
+[Earlier date · 19 Dec 2026: 25.0 h]
 [Later date] dimmed
-Now, This period 77.5 h, Previous period 53.5 h
-[15 Dec, This period 33.5 h, Previous period 43.0 h]
-[8 Dec, This period 25.0 h, Previous period 33.5 h]
-[1 Dec, This period 17.5 h, Previous period 25.0 h]
-[24 Nov, This period 17.5 h, Previous period 17.5 h]
-[17 Nov, This period 53.5 h, Previous period 17.5 h]
-[10 Nov, This period 43.0 h, Previous period 17.5 h]
-[3 Nov, This period 33.5 h, Previous period 53.5 h]
-[27 Oct, This period 33.5 h, Previous period 43.0 h]
-[20 Oct, This period 25.0 h, Previous period 43.0 h]
-[13 Oct, This period 17.5 h, Previous period 33.5 h]
-[6 Oct, This period 17.5 h, Previous period 25.0 h]
-[Show all 13]
-Each date shows Backlog at the start of that day. The last one is now.
+Now, This period 77.5 h, Previous period 43.0 h
+[19 Dec, This period 25.0 h, Previous period 25.0 h]
+[16 Dec, This period 53.5 h, Previous period 53.5 h]
+[13 Dec, This period 25.0 h, Previous period 25.0 h]
+[10 Dec, This period 53.5 h, Previous period 53.5 h]
+[7 Dec, This period 25.0 h, Previous period 25.0 h]
+[4 Dec, This period 53.5 h, Previous period 53.5 h]
+[1 Dec, This period 25.0 h, Previous period 25.0 h]
+[28 Nov, This period 53.5 h, Previous period 17.5 h]
+[25 Nov, This period 25.0 h, Previous period 33.5 h]
+Each date shows Backlog at the end of that day. The last one is now.
 # Open by priority
-Compared with 29 Sept 2026
-[P1, now 13.0 h, 29 Sept 2026 1.5 h]
-[P2, now 34.5 h, 29 Sept 2026 22.0 h]
-[P3, now 14.0 h, 29 Sept 2026 14.0 h]
-[P4, now 16.0 h, 29 Sept 2026 16.0 h]
+Now, 22 Dec 2026, 09:00
+[P1, now 13.0 h, 22 Nov 2026 1.5 h]
+[P2, now 34.5 h, 22 Nov 2026 22.0 h]
+[P3, now 14.0 h, 22 Nov 2026 14.0 h]
+[P4, now 16.0 h, 22 Nov 2026 5.5 h]
 [Open work] chosen
 [PMs due]
 [Sort: Priority, ascending]
@@ -888,11 +915,11 @@ Compared with 29 Sept 2026
 (the top of Reports)
 (Backlog trend)
 # Open by priority
-Compared with 29 Sept 2026
-[P1, now 3, 29 Sept 2026 2]
-[P2, now 5, 29 Sept 2026 4] chosen
-[P3, now 2, 29 Sept 2026 2]
-[P4, now 2, 29 Sept 2026 2]
+Now, 22 Dec 2026, 09:00
+[P1, now 3, 22 Nov 2026 2]
+[P2, now 5, 22 Nov 2026 4] chosen
+[P3, now 2, 22 Nov 2026 2]
+[P4, now 2, 22 Nov 2026 1]
 [Open work] chosen
 [PMs due]
 [Sort: Priority, ascending]
@@ -914,56 +941,52 @@ Every work order that is approved, scheduled or in progress. Target: at most 10 
 [Views]
 [Export CSV]
 [Edit report]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [Priority: Not in Backlog now]
 [All assets]
 [Location: Not in Backlog now]
 [Anyone or no one]
 [Clear filters]
+Now, 22 Dec 2026, 09:00
 [Open backlog, 0, Down from 1, Targets apply to the whole site]
 Top priority (P1), 0, of 0 open, 0.0 h of labour
-[PM compliance, 50%, 1 of 2 on time, No complete earlier period to compare, Not filtered by priority or person, target at least 90% · Below target]
 Labour to clear, 0.0 h, Down from 1.5 h, 0 missing estimates, Targets apply to the whole site
-Compared with 29 Sept 2026
 # Backlog trend
-Backlog from 29 Sept to 22 Dec
+Backlog from 23 Nov to 22 Dec
 [Work orders] chosen
 [Labour hours]
 This period
-Previous 12 weeks
+Previous period
 Backlog trend
 Now: 0
-Previous period · 29 Sept 2026: 1
-[Earlier date · 15 Dec 2026: 1]
+Previous period · 22 Nov 2026: 1
+[Earlier date · 19 Dec 2026: 1]
 [Later date] dimmed
 Now, This period 0, Previous period 1
-[15 Dec, This period 1, Previous period 1]
-[8 Dec, This period 1, Previous period 1]
+[19 Dec, This period 1, Previous period 1]
+[16 Dec, This period 1, Previous period 1]
+[13 Dec, This period 1, Previous period 1]
+[10 Dec, This period 1, Previous period 1]
+[7 Dec, This period 1, Previous period 1]
+[4 Dec, This period 1, Previous period 1]
 [1 Dec, This period 1, Previous period 1]
-[24 Nov, This period 1, Previous period 1]
-[17 Nov, This period 1, Previous period 1]
-[10 Nov, This period 1, Previous period 1]
-[3 Nov, This period 1, Previous period 1]
-[27 Oct, This period 1, Previous period 1]
-[20 Oct, This period 1, Previous period 1]
-[13 Oct, This period 1, Previous period 1]
-[6 Oct, This period 1, Previous period 1]
-[Show all 13]
-Each date shows Backlog at the start of that day. The last one is now. Targets apply to the whole site
+[28 Nov, This period 1, Previous period 1]
+[25 Nov, This period 1, Previous period 1]
+Each date shows Backlog at the end of that day. The last one is now. Targets apply to the whole site
 # Open by priority
-Compared with 29 Sept 2026
-P1, now 0, 29 Sept 2026 1
-P2, now 0, 29 Sept 2026 0
-P3, now 0, 29 Sept 2026 0
-P4, now 0, 29 Sept 2026 0
-[Open work] chosen
-[PMs due]
+Now, 22 Dec 2026, 09:00
+P1, now 0, 22 Nov 2026 1
+P2, now 0, 22 Nov 2026 0
+P3, now 0, 22 Nov 2026 0
+P4, now 0, 22 Nov 2026 0
 [Sort: Labour hours, descending]
 No work orders match these filters
 Clear the filters to see the whole Backlog.
 [Clear filters]
+# Not filtered by priority
+[PM compliance, 50%, 1 of 2 on time, No complete earlier period to compare, target at least 90% · Below target]
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 `,
   "Reports, sorting": `
 (over the page)
@@ -980,33 +1003,45 @@ Clear the filters to see the whole Backlog.
   "Reports, every record": `
 (the top of Reports)
 # Backlog trend
-Backlog from 29 Sept to 22 Dec
+Backlog from 23 Nov to 22 Dec
 [Work orders] chosen
 [Labour hours]
 This period
-Previous 12 weeks
+Previous period
 Backlog trend
 Now: 12
-Previous period · 29 Sept 2026: 10
-[Earlier date · 15 Dec 2026: 8]
+Previous period · 22 Nov 2026: 9
+[Earlier date · 19 Dec 2026: 7]
 [Later date] dimmed
-Now, This period 12, Previous period 10
-[15 Dec, This period 8, Previous period 9]
-[8 Dec, This period 7, Previous period 8]
-[1 Dec, This period 6, Previous period 7]
-[24 Nov, This period 5, Previous period 6]
-[17 Nov, This period 10, Previous period 6]
-[10 Nov, This period 9, Previous period 5]
-[3 Nov, This period 8, Previous period 10]
-[27 Oct, This period 8, Previous period 9]
-[20 Oct, This period 7, Previous period 9]
-[13 Oct, This period 6, Previous period 8]
-[6 Oct, This period 5, Previous period 7]
-[29 Sept, This period 10, Previous period 6]
-[Show fewer]
-Each date shows Backlog at the start of that day. The last one is now.
+Now, This period 12, Previous period 9
+[19 Dec, This period 7, Previous period 7]
+[16 Dec, This period 10, Previous period 10]
+[13 Dec, This period 7, Previous period 7]
+[10 Dec, This period 10, Previous period 10]
+[7 Dec, This period 7, Previous period 7]
+[4 Dec, This period 10, Previous period 10]
+[1 Dec, This period 7, Previous period 7]
+[28 Nov, This period 10, Previous period 5]
+[25 Nov, This period 7, Previous period 8]
+Each date shows Backlog at the end of that day. The last one is now.
 (Open by priority)
-(Open work)
+# Open work
+[Open Backlog]
+[Replace the infeed belt, WO-2601, Open 2 days, P1, In progress, 1.5 h, CS-3 Case Sealer CS-3, Line 3]
+[Clean the vacuum pump, WO-2606, Open 27 days, P1, To plan, Needs a duration, Line 4]
+[Reset the light curtain, WO-2611, Open 52 days, P1, To plan, 11.5 h, PL-1 Palletizer 1, Line 4]
+[Fix the leak on the filler, WO-2602, Open 7 days, P2, To plan, 2.5 h, Line 4]
+[Align the outfeed rollers, WO-2603, Open 12 days, P2, To plan, 3.5 h, PL-1 Palletizer 1, Line 4]
+[Swap the photo eye, WO-2607, Open 32 days, P2, In progress, 7.5 h, PL-1 Palletizer 1, Line 3]
+[Grease the lift bearing, WO-2608, Open 37 days, P2, To plan, 8.5 h, Line 4]
+Change the pusher seal, WO-2612, Open 57 days, P2, To plan, 12.5 h, Line 4
+[Replace a guard switch, WO-2604, Open 17 days, P3, In progress, 4.5 h, Line 3]
+[Check the pallet stops, WO-2609, Open 42 days, P3, To plan, 9.5 h, CS-3 Case Sealer CS-3, Line 4]
+[Tighten the chain guard, WO-2605, Open 22 days, P4, To plan, 5.5 h, CS-3 Case Sealer CS-3, Line 4]
+[Repair the glue nozzle, WO-2610, Open 47 days, P4, In progress, 10.5 h, Line 3]
+12 work orders, Labour hours: 77.5 h
+[Show fewer]
+Every work order that is approved, scheduled or in progress. Target: at most 10 work orders. Target: at most 60.0 labour hours. Last refreshed 22 Dec 2026, 09:00
 `,
   "Reports, PMs due": `
 (the top of Reports)
@@ -1027,23 +1062,23 @@ Loaded 22 Dec 2026, 09:00
 [Views]
 [Export CSV]
 [Edit report]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
-[Open backlog, 12, Up from 10, target at most 10 · Over target]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 12, Up from 9, target at most 10 · Over target]
 Top priority (P1), 3, of 12 open, 13.0 h of labour
+Labour to clear, 77.5 h, Up from 43.0 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 [PM compliance, No PM cycles fell due, No complete earlier period to compare, target at least 90%]
-Labour to clear, 77.5 h, Up from 53.5 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
-Compared with 29 Sept 2026
 (Backlog trend)
 (Open by priority in Reports, PMs due)
 # PMs due
 [Open PM compliance]
-No PM cycles fell due, 30 Sept to 22 Dec 2026
+No PM cycles fell due, 23 Nov to 22 Dec 2026
 Cycles that were due.
 `,
   "Reports, PMs due, loading": `
@@ -1075,18 +1110,18 @@ Nothing was changed. Try again, or go back and open the number again.
 [Edit report]
 Preparing report: undefined of undefined
 [Cancel export]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
-[Open backlog, 12, Up from 10, target at most 10 · Over target]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 12, Up from 9, target at most 10 · Over target]
 Top priority (P1), 3, of 12 open, 13.0 h of labour
+Labour to clear, 77.5 h, Up from 43.0 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 [PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
-Labour to clear, 77.5 h, Up from 53.5 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
-Compared with 29 Sept 2026
 (Backlog trend)
 (Open by priority)
 (Open work)
@@ -1099,18 +1134,18 @@ Compared with 29 Sept 2026
 Your report CSV is ready
 [Share CSV]
 [Dismiss]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
-[Open backlog, 12, Up from 10, target at most 10 · Over target]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 12, Up from 9, target at most 10 · Over target]
 Top priority (P1), 3, of 12 open, 13.0 h of labour
+Labour to clear, 77.5 h, Up from 43.0 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 [PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
-Labour to clear, 77.5 h, Up from 53.5 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
-Compared with 29 Sept 2026
 (Backlog trend)
 (Open by priority)
 (Open work)
@@ -1122,18 +1157,18 @@ Compared with 29 Sept 2026
 [Edit report]
 Hum couldn’t export this report. Try again.
 [Dismiss]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
-[Open backlog, 12, Up from 10, target at most 10 · Over target]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 12, Up from 9, target at most 10 · Over target]
 Top priority (P1), 3, of 12 open, 13.0 h of labour
+Labour to clear, 77.5 h, Up from 43.0 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 [PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
-Labour to clear, 77.5 h, Up from 53.5 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
-Compared with 29 Sept 2026
 (Backlog trend)
 (Open by priority)
 (Open work)
@@ -1145,18 +1180,18 @@ Compared with 29 Sept 2026
 [Edit report]
 You can’t export reports at this site.
 [Dismiss]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [All priorities]
 [All assets]
 [All locations]
 [Anyone or no one]
-[Open backlog, 12, Up from 10, target at most 10 · Over target]
+Now, 22 Dec 2026, 09:00
+[Open backlog, 12, Up from 9, target at most 10 · Over target]
 Top priority (P1), 3, of 12 open, 13.0 h of labour
+Labour to clear, 77.5 h, Up from 43.0 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 [PM compliance, 60%, 3 of 5 on time, No complete earlier period to compare, target at least 90% · Below target]
-Labour to clear, 77.5 h, Up from 53.5 h, About 7.0 h a work order, 1 missing estimate, target at most 60.0 h, Over target
-Compared with 29 Sept 2026
 (Backlog trend)
 (Open by priority)
 (Open work)
@@ -1165,8 +1200,8 @@ Compared with 29 Sept 2026
 (over the page)
 [Done]
 # Edit report
-Compare with the 12 weeks before
-[Compare with the 12 weeks before] chosen
+Compare with previous period
+[Compare with previous period] chosen
 Key numbers
 [Move Key numbers up] dimmed
 [Move Key numbers down]
@@ -1191,8 +1226,8 @@ This order stays on this phone. Create and edit full reports in Hum on the web.
 (Open work)
 [Done]
 # Edit report
-Compare with the 12 weeks before
-[Compare with the 12 weeks before] chosen
+Compare with previous period
+[Compare with previous period] chosen
 Key numbers
 [Move Key numbers up] dimmed
 [Move Key numbers down]
@@ -1224,58 +1259,54 @@ This order stays on this phone. Create and edit full reports in Hum on the web.
 [Views]
 [Export CSV]
 [Edit report]
-[4 weeks]
-[8 weeks]
-[12 weeks] chosen
+[Range: Last 30 days, 23 Nov to 22 Dec 2026, today so far]
+Compared with 24 Oct to 22 Nov 2026, up to 09:00
 [Priority: P1]
 [All assets]
 [Location: LOC-0001 · Line 3]
 [Anyone or no one]
 [Clear filters]
+Now, 22 Dec 2026, 09:00
 [Open backlog, 1, No change, Targets apply to the whole site]
 Top priority (P1), 1, of 1 open, 1.5 h of labour
-[PM compliance, 50%, 1 of 2 on time, No complete earlier period to compare, Not filtered by priority or person, target at least 90% · Below target]
 Labour to clear, 1.5 h, No change, About 1.5 h a work order, 0 missing estimates, Targets apply to the whole site
-Compared with 29 Sept 2026
 # Backlog trend
-Backlog from 29 Sept to 22 Dec
+Backlog from 23 Nov to 22 Dec
 [Work orders] chosen
 [Labour hours]
 This period
-Previous 12 weeks
+Previous period
 Backlog trend
 Now: 1
-Previous period · 29 Sept 2026: 1
-[Earlier date · 15 Dec 2026: 1]
+Previous period · 22 Nov 2026: 1
+[Earlier date · 19 Dec 2026: 1]
 [Later date] dimmed
 Now, This period 1, Previous period 1
-[15 Dec, This period 1, Previous period 1]
-[8 Dec, This period 1, Previous period 1]
+[19 Dec, This period 1, Previous period 1]
+[16 Dec, This period 1, Previous period 1]
+[13 Dec, This period 1, Previous period 1]
+[10 Dec, This period 1, Previous period 1]
+[7 Dec, This period 1, Previous period 1]
+[4 Dec, This period 1, Previous period 1]
 [1 Dec, This period 1, Previous period 1]
-[24 Nov, This period 1, Previous period 1]
-[17 Nov, This period 1, Previous period 1]
-[10 Nov, This period 1, Previous period 1]
-[3 Nov, This period 1, Previous period 1]
-[27 Oct, This period 1, Previous period 1]
-[20 Oct, This period 1, Previous period 1]
-[13 Oct, This period 1, Previous period 1]
-[6 Oct, This period 1, Previous period 1]
-[Show all 13]
-Each date shows Backlog at the start of that day. The last one is now. Targets apply to the whole site
+[28 Nov, This period 1, Previous period 1]
+[25 Nov, This period 1, Previous period 1]
+Each date shows Backlog at the end of that day. The last one is now. Targets apply to the whole site
 # Open by priority
-Compared with 29 Sept 2026
-[P1, now 1, 29 Sept 2026 1]
-P2, now 0, 29 Sept 2026 0
-P3, now 0, 29 Sept 2026 0
-P4, now 0, 29 Sept 2026 0
-[Open work] chosen
-[PMs due]
+Now, 22 Dec 2026, 09:00
+[P1, now 1, 22 Nov 2026 1]
+P2, now 0, 22 Nov 2026 0
+P3, now 0, 22 Nov 2026 0
+P4, now 0, 22 Nov 2026 0
 [Sort: Labour hours, descending]
 # Open work
 [Open Backlog]
 [Replace the infeed belt, WO-2601, Open 2 days, P1, In progress, 1.5 h, CS-3 Case Sealer CS-3, Line 3]
 1 work order, Labour hours: 1.5 h
 Every work order that is approved, scheduled or in progress. Last refreshed 22 Dec 2026, 09:00
+# Not filtered by priority
+[PM compliance, 50%, 1 of 2 on time, No complete earlier period to compare, target at least 90% · Below target]
+PM cycles due, 23 Nov to 22 Dec 2026, today so far
 `,
   "Views, a view’s menu": `
 (over the page)

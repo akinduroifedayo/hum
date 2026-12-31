@@ -484,7 +484,11 @@ The author's first colour is `--data-series-1`; the builder keeps its name. All 
 
 These are arrangements. What each page shows, who sees it and the actions on it stay as they are today: *Read a report*, *PM compliance (#523)* and *Field review · PM compliance history*. Page names stay `Reports`, `PM compliance` and the names people gave their own reports. No page leads with a written conclusion.
 
-**Overview.** The title, site and date on the left, `Views`, `Export CSV` and `Edit report` on the right. Under it one row holds the period, the comparison and the active filters. Then one panel with up to four figures, `1px` lines between them, each `24/32` 600 with its name above and the change below. Figures have no coloured edge and do not act as tabs. Then the trend beside the breakdown, then the sortable record tabs. Choosing a mark narrows the records; coming back from a record restores the filter, the sort and the position.
+**Overview.** The title, site and date on the left, `Views`, `Export CSV` and `Edit report` on the right. Under it one row holds the period, the comparison and the active filters, and one line says the site days they cover and what they compare with. It opens on `Last 30 days`, today so far, beside the 30 days before up to the same time of day. `Today`, `This week`, `This month`, `Last 12 weeks`, `Choose dates` and no comparison are the other choices. A person's choice stays theirs at that site until they change it: on web it is saved with their layout, on a phone it is kept on that phone.
+
+Then the figures, in panels with `1px` lines between them, each `24/32` 600 with its name above and the change below. What is true now and what the period covers never share a panel: `Now` and its time head `Open backlog`, `Priority 1` and `Labour to clear`; `PM cycles due` and its dates head `PM compliance`. A period that has ended is not compared with now. Figures have no coloured edge and do not act as tabs. Then the trend beside the breakdown, then the sortable record tabs. Choosing a mark narrows the records; coming back from a record restores the filter, the sort and the position.
+
+Every figure in that report follows every active filter. `Priority 1` and the priority bars are the ways to choose a priority, so they follow the others. PM compliance can follow only an asset or a location, so with a priority or a person chosen it leaves the report and goes last, under a heading that names what it does not follow: `Not filtered by priority`. A subset shows no site target.
 
 **PM compliance.** The order in *PM compliance (#523)* stands. The history stays beside its number, and the comparison with the period before follows the counted list. A saved view that leads with either still puts it first. The number below its target keeps its amber word and icon. Its card has the panel's `1px` line and no shadow.
 
@@ -496,9 +500,9 @@ These are arrangements. What each page shows, who sees it and the actions on it 
 
 | Width | Overview, PM compliance, Backlog | Library | Builder and `Edit report` |
 |---|---|---|---|
-| 1280 and up | Four figures across. Trend beside breakdown, about 2 to 1. PM compliance as drawn | Table, `880px` | Panel beside the canvas: `320px` for the builder, `288px` for the overview |
+| 1280 and up | The two panels side by side, up to four figures across. Trend beside breakdown, about 2 to 1. PM compliance as drawn | Table, `880px` | Panel beside the canvas: `320px` for the builder, `288px` for the overview |
 | 1200 to 1279 | The same. PM compliance is one column | Table, `880px` | The same |
-| 768 to 1199 | Four figures, or two by two when the panel is under `760px`. The charts then stack, trend first. PM compliance is one column | Table. `Tags` goes under `Name` when it does not fit | A drawer on the right for the overview. The builder stacks its panel under the canvas |
+| 768 to 1199 | The same, or the panels stacked when the report is under `760px`. The charts then stack, trend first. PM compliance is one column | Table. `Tags` goes under `Name` when it does not fit | A drawer on the right for the overview. The builder stacks its panel under the canvas |
 | Below 768 | One column, `16px` sides. Two by two figures. Tables become rows with the name first and the figures beneath | Full screen, one row for each report: name, then owner and folder | Full screen for the overview. The builder keeps one block to a row |
 
 `By crew` on PM compliance is a wide table of records, not a chart's exact figures, so from 768 it may still scroll inside its panel with the crew fixed. The page itself never scrolls sideways.
@@ -830,7 +834,7 @@ Up to three earlier work orders most like the open one, with what fixed them. Ru
 
 **Each fix** leads with the problem in 600, its code as a link, and the date it was completed (`12 Aug 2026`). Under it are quiet labels with their values: `Cause`, `Remedy`, `Parts` (`2 × Bearing 6208, 1 × Shaft seal`), `Time` (`3 h 20 min`) and `Where`: `This conveyor`, or `C-09, same type`. On phones the code, where and date share the second line, and the whole fix is one button to its record. Values wrap and are never cut. A label with nothing recorded is left out. A fix with no cause, remedy or parts says `Closed without notes`. Imported work orders look the same as the rest.
 
-**Order.** This asset first, then others of its type at this site. In each, the same work type first, then the newest. The list never says why a work order was picked beyond `Where`, and never shows a match score.
+**Order.** This asset first, then others of its type at this site. In each, the same work type first, then the newest. On this asset, work with the same recorded problem comes before both; `Other` and a blank problem match nothing. The list never says why a work order was picked beyond `Where`, and never shows a match score.
 
 **Cost** shows only on the approver’s item, after the time: `3 h 20 min, $412 in all` for someone who may see labour cost, and `3 h 20 min, $186 in parts` for anyone else.
 

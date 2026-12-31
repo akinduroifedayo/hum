@@ -10,6 +10,7 @@ import {
   ReportsOverview,
   type ReportsOverviewProps,
 } from "./ReportsOverview.tsx";
+import { keptDates } from "./useOverviewLayout.ts";
 
 export interface ReportsOverviewPageProps
   extends Omit<
@@ -30,7 +31,9 @@ export function ReportsOverviewPage({
   onOpenCustomReport,
   ...shown
 }: ReportsOverviewPageProps) {
-  const { report, siteName, timeZone } = shown;
+  const { report } = shown;
+  const { chooseDates, preview, settings } = report;
+  const { siteName, timeZone } = shown;
   const { layout, online } = report;
   const [draft, setDraft] = useState<ReportOverviewSettings | null>(null);
   const [saving, setSaving] = useState(false);
@@ -38,12 +41,13 @@ export function ReportsOverviewPage({
   const editButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const changed =
-    report.may &&
-    draft !== null &&
-    !sameOverviewSettings(draft, layout.settings);
+    report.may && draft !== null && !sameOverviewSettings(draft, settings);
 
   useEffect(() => onDirty(changed), [changed, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
+  const comparing = draft?.compare ?? null;
+  useEffect(() => preview(comparing), [preview, comparing]);
+  useEffect(() => () => preview(null), [preview]);
 
   const close = useCallback(() => {
     setDraft(null);
@@ -51,7 +55,7 @@ export function ReportsOverviewPage({
     requestAnimationFrame(() => editButton.current?.focus());
   }, []);
   const edit = () => {
-    if (draft === null) setDraft(layout.settings);
+    if (draft === null) setDraft(settings);
     else if (changed) heading.current?.focus();
     else close();
   };
@@ -59,12 +63,15 @@ export function ReportsOverviewPage({
     if (draft === null) return;
     setSaving(true);
     setProblem(null);
-    const { state } = await layout.save(draft);
+    const wanted = { ...draft, period: settings.period };
+    const settle = report.settlingDates();
+    const result = await layout.save(wanted);
     setSaving(false);
-    if (state !== "saved") {
-      setProblem(state);
+    if (result.state !== "saved") {
+      setProblem(result.state);
       return;
     }
+    if (keptDates(result.view, wanted)) settle();
     close();
     notify(t("web.reports-overview.layoutSaved"), true);
   };
@@ -77,7 +84,14 @@ export function ReportsOverviewPage({
   return (
     <ReportsOverview
       {...shown}
-      settings={draft ?? layout.settings}
+      report={{
+        ...report,
+        chooseDates: (next) => {
+          chooseDates(next);
+          setDraft((was) => was && { ...was, compare: next.compare });
+        },
+      }}
+      settings={draft ? { ...draft, period: settings.period } : settings}
       editButton={editButton}
       onEdit={edit}
       onExport={download}
