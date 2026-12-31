@@ -19,7 +19,12 @@ import {
   sumRows,
 } from "../src/reports/work-report-model.ts";
 import { workPlot } from "../src/reports/work-report-plot.ts";
-import { workListOf } from "../src/work-orders/list.ts";
+import {
+  activeFilters,
+  type ListChoice,
+  withoutFilters,
+  workListOf,
+} from "../src/work-orders/list.ts";
 import {
   AS_OF,
   asked,
@@ -527,7 +532,54 @@ describe("Right now", () => {
     const target = nowTarget("overdue", filters, AS_OF, site);
     assert.deepEqual(listed(orders, target), ["late here"]);
     assert.equal(target?.screen, "work");
-    assert.match(target.choice.counted?.label ?? "", /Case Sealer CS-3/);
+  });
+
+  it("names each thing that narrows the list, and takes it away alone", () => {
+    const filters = { ...NO_WORK_FILTERS, asset: "a1" };
+    const target = nowTarget("overdue", filters, AS_OF, site);
+    assert.equal(target.screen, "work");
+    const show = (choice: ListChoice) => ({
+      labels: activeFilters(choice).map(({ label }) => label),
+      rows: listed(orders, { screen: "work", choice }).toSorted(),
+    });
+    const without = (choice: ListChoice, key: string) => {
+      const chip = activeFilters(choice).find((each) => each.key === key);
+      assert.ok(chip);
+      return chip.without;
+    };
+    assert.deepEqual(show(target.choice), {
+      labels: ["Late", "Case Sealer CS-3"],
+      rows: ["late here"],
+    });
+    const anyStatus = without(target.choice, "counted");
+    assert.deepEqual(show(anyStatus), {
+      labels: ["Case Sealer CS-3"],
+      rows: ["due tomorrow", "finished late", "late here"],
+    });
+    assert.deepEqual(show(without(target.choice, "asset")), {
+      labels: ["Late"],
+      rows: ["late elsewhere", "late here"],
+    });
+    const everything = {
+      labels: [],
+      rows: orders.map(({ id }) => id).toSorted(),
+    };
+    assert.deepEqual(show(without(anyStatus, "asset")), everything);
+    assert.deepEqual(show(withoutFilters(target.choice)), everything);
+  });
+
+  it("leaves no filter without a chip, held on this phone or not", () => {
+    const target = nowTarget(
+      "awaiting_sign_off",
+      { asset: "gone", location: "line", priority: "1", assignee: "p9" },
+      AS_OF,
+      site,
+    );
+    assert.equal(target.screen, "work");
+    assert.deepEqual(
+      activeFilters(target.choice).map(({ label }) => label),
+      ["Asset", "Location", "Priority", "Assigned to", "Complete"],
+    );
   });
 
   it("counts late by the time Hum counted, not the phone's", () => {
@@ -567,7 +619,7 @@ describe("Right now", () => {
     assert.deepEqual(of("overdue", { ...NO_WORK_FILTERS, priority: "1" }), []);
   });
 
-  it("carries the filters to the backlog, and never opens a plan it can't narrow", () => {
+  it("carries the filters to the backlog, and opens the whole week", () => {
     const filters = { ...NO_WORK_FILTERS, asset: "a1" };
     assert.deepEqual(nowTarget("backlog", filters, AS_OF, site), {
       screen: "backlog",
@@ -576,7 +628,9 @@ describe("Right now", () => {
     assert.deepEqual(nowTarget("plan", NO_WORK_FILTERS, AS_OF, site), {
       screen: "week",
     });
-    assert.equal(nowTarget("plan", filters, AS_OF, site), null);
+    assert.deepEqual(nowTarget("plan", filters, AS_OF, site), {
+      screen: "week",
+    });
   });
 
   it("is red only while something is late", () => {

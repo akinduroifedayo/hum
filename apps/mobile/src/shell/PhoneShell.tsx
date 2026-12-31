@@ -2777,7 +2777,6 @@ function Frame({
               null)
             : locations.nameOf(id),
     });
-    if (!target) return null;
     if (target.screen === "backlog")
       return backlog
         ? () => {

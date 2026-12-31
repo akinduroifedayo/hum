@@ -250,6 +250,36 @@ Wiring: [ReportsOverview.tsx](../../../../apps/mobile/src/reports/ReportsOvervie
 3. Change the asset while web Explain or a phone Insight is loading. Only the new selection may appear. Clear the choice and check the original count returns. With a highlight connection, check that the explanation identifies the whole chart.
 4. Repeat via a link to a shared report. Remove the reader's source grant while the destination is open. Retry Explain on web and the Insight on phones. Neither may return the protected result. The phone’s local calculation details may still describe the visible destination data.
 
+### The Work report on a phone
+
+On **Overview**, press **Work that came in and went out** under the trend. It opens **Work** on the last 30 days.
+
+1. **Earlier** moves both dates by their own length. **Later** is off while the end is today. Press **Earlier**, then choose **This year** before the answer comes: only this year shows.
+2. Press the dates. Nothing changes until **Show 30 days**. A day before Hum's first record is struck out and can't be chosen.
+3. Press a row, then a kind. The sheet's count is the row's figure. Close it: the row stays marked, and focus returns to it. Android Back closes the sheet first, then leaves the page.
+4. In **Right now**, press **Late**: Work orders opens with a **Late** chip, and its count is the figure. The chip comes off by itself. **This week’s plan** opens the whole week.
+5. Turn the connection off: the report stays with its time. Other dates say **Connect to see this report.**
+
+To put a phone in one state, run the stand-in before Hum's server and send the phone to it. It answers only the Work report, with invented figures for 29 December 2026:
+
+```sh
+node apps/mobile/test/work-report-1707-server.ts 4868 4867
+adb reverse tcp:4867 tcp:4868
+curl -X POST 127.0.0.1:4868/state/early
+```
+
+| State | Shows |
+| --- | --- |
+| `boards` | The approved boards' month: 28 unfinished, up 10 |
+| `early` | Records that start on 3 December, inside the dates |
+| `long` | Lists of 230 moves, 100 at a time |
+| `changed` | **Work changed while loading.** at the second page |
+| `churn` | Figures that never settle: one retry, then **Refresh list** |
+| `hold`, `fail`, `gone` | First load, **This report didn’t load.**, and no access |
+| `real` | Hum's own answer |
+
+Wiring: [WorkReportScreen.tsx](../../../../apps/mobile/src/reports/WorkReportScreen.tsx), [work-report-store.ts](../../../../apps/mobile/src/reports/work-report-store.ts).
+
 ## Ask Hum
 
 - **Local record questions.** For a separate disposable run, prefix the launch command with `env -u HUM_AI_CONFIG -u HUM_AI_MANAGED_KEY -u HUM_AI_SECRET_KEY HUM_DEV_FAKE_AI=1`. Run doctor. As Priya open Palletizer PZ-1 and ask "Which backlog jobs concern this asset?" Follow the guard inspection citation, restore the asset conversation and select **Ask about this job**. Ask "Draft a follow-up: Check the guard fasteners". Select **Review draft**, cancel the unsaved form, then select **Reject draft**. Compare the job list before and after. This checks real permission-filtered fixture records with local AI readiness. It does not test an external model or builder generation.

@@ -185,13 +185,38 @@ export const unknownMoves = (): WorkMovesRead => {
   };
 };
 
-/** `total` moves, 100 a page, all of them one kind when it is asked for. */
-export function movesOf(query: string, total = 3): WorkMovesRead {
-  const asked = new URLSearchParams(query);
-  const kind = asked.get("kind") as WorkMovementKind | null;
-  const all: WorkMovementKind[] = Array.from({ length: total }, (_, n) =>
-    n % 3 === 2 ? "finished" : "new",
-  );
+/** The moves behind a stretch of the sample report, as many as it counts. */
+export function movesBehind(query: string, site?: Site): WorkMovesRead {
+  const row = reportOf(asked(query), site).report?.figures;
+  const left = workMovementKinds.map((kind) => ({
+    kind,
+    n: row?.[kind] ?? 0,
+  }));
+  const kinds: WorkMovementKind[] = [];
+  // One of each in turn, as a day brings them.
+  while (left.some(({ n }) => n > 0))
+    for (const each of left)
+      if (each.n > 0) {
+        each.n -= 1;
+        kinds.push(each.kind);
+      }
+  return movesOf(query, kinds);
+}
+
+/** Those moves, 100 a page, all of them one kind when it is asked for. */
+export function movesOf(
+  query: string,
+  made: number | WorkMovementKind[] = 3,
+): WorkMovesRead {
+  const from = new URLSearchParams(query);
+  const kind = from.get("kind") as WorkMovementKind | null;
+  const all: WorkMovementKind[] =
+    typeof made === "number"
+      ? Array.from({ length: made }, (_, n) =>
+          n % 3 === 2 ? "finished" : "new",
+        )
+      : made;
+  const total = all.length;
   const count = (each: WorkMovementKind) => {
     const n = all.filter((one) => one === each).length;
     return n ? { moves: n, jobs: n, may_be_short: false } : none;
@@ -199,7 +224,12 @@ export function movesOf(query: string, total = 3): WorkMovesRead {
   const listed = all.flatMap((each, n) =>
     !kind || each === kind ? [[each, n] as const] : [],
   );
-  const start = Number(asked.get("cursor") ?? 0);
+  const { to, ...dates } = asked(query || "days=30");
+  const days = dayCount({ from: dates.from, to });
+  /** Newest first, through the dates asked for. */
+  const timeOf = (n: number) =>
+    `${addDays(to, -Math.floor((n * days) / total))}T12:30:00.000Z`;
+  const start = Number(from.get("cursor") ?? 0);
   const end = start + 100;
   return {
     totals: {
@@ -217,14 +247,24 @@ export function movesOf(query: string, total = 3): WorkMovesRead {
       code: `WO-${2601 + n}`,
       title: TITLES[n % TITLES.length] as string,
       kind: each,
-      at: "2026-12-28T15:30:00.000Z",
+      at: timeOf(n),
       asset: { id: jobId(900), code: "CS-3", name: "Case Sealer CS-3" },
       location: null,
       status: each === "finished" ? "complete" : "in_progress",
       scheduled_day: null,
       scheduled_shift_id: null,
       unfinished_at_start: each === "finished",
-      moves: [{ kind: each, at: "2026-12-28T15:30:00.000Z" }],
+      moves: [
+        ...(each === "returned"
+          ? [
+              {
+                kind: "finished" as const,
+                at: `${addDays(timeOf(n).slice(0, 10), -5)}T12:30:00.000Z`,
+              },
+            ]
+          : []),
+        { kind: each, at: timeOf(n) },
+      ],
     })),
     next_cursor: end < listed.length ? String(end) : null,
   };

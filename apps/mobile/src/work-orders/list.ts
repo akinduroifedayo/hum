@@ -62,20 +62,23 @@ export interface ListChoice {
   /** Only work that is complete, so ready to close. */
   complete: boolean;
   plan: boolean;
-  /** Only the work a `Right now` count on the Work report is made of. */
+  /** Only the statuses a `Right now` count on the Work report is made of. */
   counted: CountedWork | null;
+  /** The report's filters. Each has its own chip, and goes by itself. */
+  scope: readonly CountedScope[];
 }
 
-/** One `Right now` count: its rule, the report's filters and when it was counted. */
+/** One `Right now` count: its rule, and when it was counted. */
 export interface CountedWork {
-  kind: "unfinished" | "overdue" | "on_hold" | "awaiting_sign_off";
+  kind: "unfinished" | "overdue" | "on_hold";
   asOf: string;
-  asset: string | null;
-  /** The filter's location and every one under it. */
-  places: ReadonlySet<string> | null;
-  priority: number | null;
-  assignee: string | null;
-  /** What it is called, as its removable chip says it. */
+  label: string;
+}
+
+export interface CountedScope {
+  field: "asset" | "location" | "priority" | "assignee";
+  /** What it keeps: one ID, or a location's and every one under it. */
+  ids: ReadonlySet<string>;
   label: string;
 }
 
@@ -88,12 +91,17 @@ export const startingChoice: ListChoice = {
   complete: false,
   plan: false,
   counted: null,
+  scope: [],
 };
 
 export const completeWork: ListChoice = { ...startingChoice, complete: true };
 
 export const isNarrowed = (choice: ListChoice): boolean =>
-  choice.mine || choice.unplanned || choice.complete || choice.counted !== null;
+  choice.mine ||
+  choice.unplanned ||
+  choice.complete ||
+  choice.counted !== null ||
+  choice.scope.length > 0;
 
 /** What the rows need to know of the site. `PhoneWorkOrders` has it all. */
 export interface ListSite {
@@ -190,34 +198,38 @@ type Counted = Pick<
 >;
 
 /** Whether an order is in the count, by the rule Hum counts it with. */
-export function isCounted(
+export const isCounted = (
+  { status, finish_by }: Counted,
+  { kind, asOf }: CountedWork,
+): boolean =>
+  kind === "on_hold"
+    ? status === "on_hold"
+    : isUnfinished(status) &&
+      (kind === "unfinished" || Date.parse(finish_by) < Date.parse(asOf));
+
+/** Whether one of the report's filters keeps an order, as Hum applies it. */
+export function isInScope(
   order: Counted,
-  counted: CountedWork,
+  { field, ids }: CountedScope,
   site: {
     placeOf: (assetId: string) => string | null;
     crews: PhoneSchedule["crews"];
   },
 ): boolean {
-  const inKind =
-    counted.kind === "awaiting_sign_off"
-      ? order.status === "complete"
-      : counted.kind === "on_hold"
-        ? order.status === "on_hold"
-        : isUnfinished(order.status) &&
-          (counted.kind === "unfinished" ||
-            Date.parse(order.finish_by) < Date.parse(counted.asOf));
-  const place = order.asset_id
-    ? site.placeOf(order.asset_id)
-    : order.location_id;
-  return (
-    inKind &&
-    (counted.asset === null || order.asset_id === counted.asset) &&
-    (counted.places === null ||
-      (place !== null && counted.places.has(place))) &&
-    (counted.priority === null || order.priority === counted.priority) &&
-    (counted.assignee === null ||
-      isAssignedTo(order, counted.assignee, site.crews))
-  );
+  switch (field) {
+    case "asset":
+      return order.asset_id !== null && ids.has(order.asset_id);
+    case "location": {
+      const place = order.asset_id
+        ? site.placeOf(order.asset_id)
+        : order.location_id;
+      return place !== null && ids.has(place);
+    }
+    case "priority":
+      return ids.has(String(order.priority));
+    case "assignee":
+      return [...ids].some((id) => isAssignedTo(order, id, site.crews));
+  }
 }
 
 export interface WorkList {
@@ -248,7 +260,7 @@ export function workListOf(
   });
   const mine = (w: WorkOrderNode) =>
     isAssignedTo(w, site.personId, site.schedule.crews);
-  const { counted } = choice;
+  const { counted, scope } = choice;
   const at = {
     placeOf: (id: string) => assets.get(id)?.location_id ?? null,
     crews: site.schedule.crews,
@@ -256,7 +268,8 @@ export function workListOf(
   const keeps = (on: Pick<ListChoice, "mine" | "unplanned" | "complete">) =>
     found.filter(
       (w) =>
-        (!counted || isCounted(w, counted, at)) &&
+        (!counted || isCounted(w, counted)) &&
+        scope.every((each) => isInScope(w, each, at)) &&
         (!on.mine || mine(w)) &&
         (!on.unplanned || Boolean(w.unplanned)) &&
         (!on.complete || w.status === "complete"),
@@ -302,6 +315,7 @@ export const withoutFilters = (choice: ListChoice): ListChoice => ({
 
 export type FilterKey =
   | "counted"
+  | CountedScope["field"]
   | "sort"
   | "mine"
   | "unplanned"
@@ -318,6 +332,15 @@ export function activeFilters(
       key: "counted",
       label: choice.counted.label,
       without: { ...choice, counted: null },
+    });
+  for (const { field, label } of choice.scope)
+    on.push({
+      key: field,
+      label,
+      without: {
+        ...choice,
+        scope: choice.scope.filter((each) => each.field !== field),
+      },
     });
   if (choice.mine)
     on.push({

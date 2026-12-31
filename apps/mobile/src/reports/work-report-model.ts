@@ -23,7 +23,6 @@ import {
   type WorkPreset,
   wholeCount,
   workDays,
-  workFilterCount,
   workRowSize,
 } from "@hum/session/work-report";
 import {
@@ -47,6 +46,7 @@ import {
 import { workOrderStatusIcon } from "@hum/tokens";
 import type { IconName } from "../shell/icons";
 import {
+  type CountedScope,
   type CountedWork,
   completeWork,
   type ListChoice,
@@ -340,8 +340,8 @@ export type NowTarget =
 
 /**
  * The list behind a `Right now` count, under the report's own filters, so it
- * holds the jobs that were counted. Null where no list on the phone can: the
- * week shows the whole plan, whatever the filters.
+ * holds the jobs that were counted. The plan is the one that opens whole: the
+ * week has no filters.
  */
 export function nowTarget(
   what: WorkNowKind | "plan",
@@ -352,33 +352,33 @@ export function nowTarget(
     placesUnder: (id: string) => ReadonlySet<string>;
     nameOf: (field: keyof BacklogFilters, id: string) => string | null;
   },
-): NowTarget | null {
-  const filtered = workFilterCount(filters) > 0;
+): NowTarget {
   if (what === "backlog") return { screen: "backlog", filters };
-  if (what === "plan") return filtered ? null : { screen: "week" };
-  if (what === "awaiting_sign_off" && !filtered)
-    return { screen: "work", choice: completeWork };
-  const names = Object.entries(filters).flatMap(([field, id]) =>
-    id === null ? [] : (site.nameOf(field as keyof BacklogFilters, id) ?? []),
-  );
-  const words = nowWords(what);
-  const counted: CountedWork = {
-    kind: what,
-    asOf,
-    asset: filters.asset,
-    places:
-      filters.location === null ? null : site.placesUnder(filters.location),
-    priority: filters.priority === null ? null : Number(filters.priority),
-    assignee: filters.assignee,
-    label: names.length
-      ? t("mobile.workReport.narrowed", {
-          what: words,
-          names: names.join(", "),
-        })
-      : words,
-  };
-  return { screen: "work", choice: { ...startingChoice, counted } };
+  if (what === "plan") return { screen: "week" };
+  const scope = Object.entries(filters).flatMap(([key, id]): CountedScope[] => {
+    const field = key as keyof BacklogFilters;
+    if (id === null) return [];
+    return [
+      {
+        field,
+        ids: field === "location" ? site.placesUnder(id) : new Set([id]),
+        // A name this phone doesn't hold still leaves a chip to take off.
+        label: site.nameOf(field, id) ?? FIELD_NAMES[field](),
+      },
+    ];
+  });
+  if (what === "awaiting_sign_off")
+    return { screen: "work", choice: { ...completeWork, scope } };
+  const counted: CountedWork = { kind: what, asOf, label: nowWords(what) };
+  return { screen: "work", choice: { ...startingChoice, counted, scope } };
 }
+
+const FIELD_NAMES: Record<keyof BacklogFilters, () => string> = {
+  asset: () => sessionText("session.backlog.field.asset"),
+  location: () => sessionText("session.backlog.field.location"),
+  priority: () => sessionText("session.backlog.field.priority"),
+  assignee: () => sessionText("session.backlog.field.assignee"),
+};
 
 const nowWords = (kind: CountedWork["kind"]): string => {
   const count = 2;
@@ -390,10 +390,6 @@ const nowWords = (kind: CountedWork["kind"]): string => {
         sessionText("session.work-report.nowCount.overdue", { count }),
       on_hold: () =>
         sessionText("session.work-report.nowCount.on_hold", { count }),
-      awaiting_sign_off: () =>
-        sessionText("session.work-report.nowCount.awaiting_sign_off", {
-          count,
-        }),
     }[kind](),
   );
 };

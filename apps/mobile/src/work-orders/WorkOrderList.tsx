@@ -424,6 +424,7 @@ export function WorkOrderList({
             unplanned: false,
             complete: false,
             counted: null,
+            scope: [],
           }),
       }}
     />

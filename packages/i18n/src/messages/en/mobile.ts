@@ -7349,7 +7349,6 @@ export const mobile = {
   "mobile.workReport.noRecordFrom": "No record, {dates}",
   "mobile.workReport.plan": "This week’s plan",
   "mobile.workReport.connectJobs": "Connect to see these jobs.",
-  "mobile.workReport.narrowed": "{what}, {names}",
   "mobile.workReport.close": "Close",
   "mobile.workReport.tryAgain": "Try again",
 } as const satisfies Catalog;
