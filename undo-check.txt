@@ -1,0 +1,18 @@
+before undo WO-0005
+  Viewer | Work order linked to finding | Decided: 00:15; Linked work order: WO-0005 Imported review repair; Step: Emergency stop resets cleanly
+  Viewer | Work order linked to finding | Decided: 00:15; Linked work order: WO-0002 Check cooling fan F-304 vibration; Step: Light curtain stops the infeed
+  Viewer | Finding needs no action | Decided: 00:15; Why no action is needed: Panel was off for cleaning and is refitted; Step: Guard panels fitted and undamaged
+   Viewer sent code/title/id: true/true/false
+  Admin | Work order linked to finding | Decided: 00:15; Linked work order: WO-0005 Imported review repair; Step: Emergency stop resets cleanly
+  Admin | Work order linked to finding | Decided: 00:15; Linked work order: WO-0002 Check cooling fan F-304 vibration; Step: Light curtain stops the infeed
+  Admin | Finding needs no action | Decided: 00:15; Why no action is needed: Panel was off for cleaning and is refitted; Step: Guard panels fitted and undamaged
+   Admin sent code/title/id: true/true/false
+after undo; Viewer reads the job: 404 Admin: 404
+  Viewer | Work order linked to finding | Decided: 00:15; Linked work order: Not available; Step: Emergency stop resets cleanly
+  Viewer | Work order linked to finding | Decided: 00:15; Linked work order: WO-0002 Check cooling fan F-304 vibration; Step: Light curtain stops the infeed
+  Viewer | Finding needs no action | Decided: 00:15; Why no action is needed: Panel was off for cleaning and is refitted; Step: Guard panels fitted and undamaged
+   Viewer sent code/title/id: false/false/false
+  Admin | Work order linked to finding | Decided: 00:15; Linked work order: Not available; Step: Emergency stop resets cleanly
+  Admin | Work order linked to finding | Decided: 00:15; Linked work order: WO-0002 Check cooling fan F-304 vibration; Step: Light curtain stops the infeed
+  Admin | Finding needs no action | Decided: 00:15; Why no action is needed: Panel was off for cleaning and is refitted; Step: Guard panels fitted and undamaged
+   Admin sent code/title/id: false/false/false
