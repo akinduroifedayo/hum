@@ -134,6 +134,11 @@
   align-self: start;
 }
 
+/* A long title wraps beside its icon, never under it. */
+.cl-follow .wo-link {
+  max-width: calc(100% - 16px - var(--space-sm));
+}
+
 .cl-line,
 .cl-result.is-clear {
   color: var(--signal-clear-text);

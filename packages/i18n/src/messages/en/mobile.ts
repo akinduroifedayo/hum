@@ -3621,6 +3621,14 @@ export const mobile = {
     "It isn’t at this site any more.",
   "mobile.work-orders.copy.workOrderCopy.why.followUpMissing":
     "The original work order isn’t available at this site.",
+  "mobile.work-orders.copy.workOrderCopy.why.stepLinked":
+    "This checklist step already has a work order.",
+  "mobile.work-orders.copy.workOrderCopy.why.stepDecided":
+    "Someone already gave the reason this step needs no action.",
+  "mobile.work-orders.copy.workOrderCopy.why.stepLinkedFirst":
+    "Another work order answered this step first.",
+  "mobile.work-orders.copy.workOrderCopy.why.stepDecidedFirst":
+    "This step was marked as needing no action first.",
   "mobile.work-orders.copy.workOrderCopy.why.media":
     "Hum hadn’t verified every photo and recording on it yet.",
   "mobile.work-orders.copy.workOrderCopy.why.priority":
@@ -4254,6 +4262,12 @@ export const mobile = {
   "mobile.work-orders.copy.checklistCopy.openInInbox": "Open in Inbox",
   "mobile.work-orders.copy.checklistCopy.refused":
     "Hum didn’t take this result. {why} It’s kept on this phone.",
+  "mobile.work-orders.copy.checklistCopy.refusedReason":
+    "Hum didn’t take this reason. {why} It’s kept on this phone.",
+  "mobile.work-orders.copy.checklistCopy.refusedLink":
+    "Hum didn’t take this link. {why} It’s kept on this phone.",
+  "mobile.work-orders.copy.checklistCopy.refusedWork":
+    "Hum didn’t take this work order. {why} It’s kept on this phone.",
   "mobile.work-orders.copy.checklistCopy.goToStep": "Go to step {n}",
   "mobile.work-orders.copy.checklistCopy.stepsLeft": "1 required step left",
   "mobile.work-orders.copy.checklistCopy.stepsLeft.2":
@@ -6375,6 +6389,8 @@ export const mobile = {
   "mobile.route-run.meterMissing": "This meter isn’t on this phone yet.",
   "mobile.route-run.stepFailed":
     "This step failed. Raise the repair as its own work order.",
+  "mobile.route-run.stepFailedAnswers":
+    "This step failed. Raise a work order for the repair, link one, or say why no action is needed.",
   "mobile.route-run.followUp": "Create follow-up work order",
   "mobile.route-run.savedAndFlagged":
     "Saved and flagged. You can still complete the checkpoint.",
@@ -6411,6 +6427,58 @@ export const mobile = {
   "mobile.route-run.fromPm": "From PM",
   "mobile.route-run.fromPmValue": "Route {code}",
   "mobile.inbox.copy.NOUNS.checkpoint_result": "checkpoint",
+  "mobile.inbox.copy.NOUNS.findingReason": "reason",
+  "mobile.inbox.copy.NOUNS.findingLink": "link to a work order",
+  "mobile.inbox.copy.NOUNS.work_order_time": "time",
+  "mobile.inbox.copy.NOUNS.media": "photo or recording",
+  "mobile.inbox.copy.NOUNS.photo": "photo",
+  "mobile.inbox.copy.NOUNS.stockMovement": "stock movement",
+  "mobile.inbox.copy.NOUNS.recording": "recording",
+  "mobile.inbox.copy.NOUNS.spareAction": "spare part change",
+  "mobile.inbox.copy.NOUNS.spareRepair": "spare part repair",
+  "mobile.inbox.entered.step": "Step",
+  "mobile.inbox.entered.workOrder": "Work order",
+  "mobile.inbox.entered.named": "{code} · {name}",
+  "mobile.inbox.entered.spare": "Spare part",
+  "mobile.inbox.entered.spareChanged": "Change recorded",
+  "mobile.inbox.entered.spareRepaired": "Repair recorded",
+  "mobile.inbox.copy.NOUNS.comment": "comment",
+  "mobile.inbox.copy.inboxCopy.recordedOnIt": "What you recorded on it",
+  "mobile.inbox.copy.inboxCopy.moveTo": "Move to {code}",
+  "mobile.inbox.copy.inboxCopy.moveHelp":
+    "Hum kept this step’s other follow-up, {name}. This can go there.",
+  "mobile.inbox.copy.inboxCopy.moveHelp.whole":
+    "Hum kept this step’s other follow-up, {name}. What you recorded can go there.",
+  "mobile.inbox.copy.inboxCopy.moveHelp.closed":
+    "Hum kept this step’s other follow-up, {name}. It’s Closed, so a Supervisor or Manager reviews what you move.",
+  "mobile.inbox.copy.inboxCopy.moveHelp.cancelled":
+    "Hum kept this step’s other follow-up, {name}. It’s Cancelled, so a Supervisor or Manager reviews what you move.",
+  "mobile.inbox.copy.inboxCopy.noMove":
+    "This phone doesn’t have this step’s other follow-up. What you recorded stays here.",
+  "mobile.inbox.copy.inboxCopy.chooseWork": "Choose a work order",
+  "mobile.inbox.copy.inboxCopy.chooseWorkHelp":
+    "Choose the work order this belongs to. It stays here until Hum has it.",
+  "mobile.inbox.copy.inboxCopy.chooseWorkHelp.whole":
+    "Choose the work order that what you recorded belongs to. It stays here until Hum has it.",
+  "mobile.inbox.copy.inboxCopy.moveToChosen.title": "Move what you recorded",
+  "mobile.inbox.copy.inboxCopy.moveToChosen.intro":
+    "Choose the work order this belongs to. The step stays marked as needing no action.",
+  "mobile.inbox.copy.inboxCopy.moveToChosen.confirm": "Move",
+  "mobile.inbox.copy.inboxCopy.moveToChosen.gone":
+    "{work} can’t be used now. It was closed, cancelled or removed, or you can’t open it. Choose another.",
+  "mobile.inbox.copy.inboxCopy.discardFollowUpHelp":
+    "Drop this follow-up only. What you recorded on it stays here until you move or discard it.",
+  "mobile.inbox.copy.inboxCopy.discardRecordedHelp":
+    "Drop what you recorded. It can’t be brought back.",
+  "mobile.inbox.copy.notAppliedReason.findingNeedsRecheck":
+    "A reading outside its limits stays open until it is checked again.",
+  "mobile.inbox.copy.notAppliedReason.findingWorkUnlinkable":
+    "That work order was closed, cancelled or removed, or isn’t at this site.",
+  "mobile.inbox.copy.notAppliedReason.findingNotYours":
+    "Only a Planner, or someone who may record on this work order, can answer this step.",
+  "mobile.finding.thisWork": "This work order",
+  "mobile.inbox.copy.notAppliedReason.findingInvalid":
+    "That checklist result isn’t a failed step or a reading outside its limits.",
   "mobile.inbox.copy.notAppliedReason.checkpointLeftOut":
     "This checkpoint was left out of the work order, so it couldn’t be recorded.",
   "mobile.inbox.copy.notAppliedReason.checkpointIncomplete":

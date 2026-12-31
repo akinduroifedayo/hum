@@ -699,6 +699,8 @@ export const server = {
   "server.audit.actionOf.72": "Checklist signed off",
   "server.audit.checkpointAction.done": "Checkpoint done",
   "server.audit.checkpointAction.skipped": "Checkpoint skipped",
+  "server.audit.findingAction.linked": "Work order linked to finding",
+  "server.audit.findingAction.noAction": "Finding needs no action",
   "server.audit.actionOf.73": "Checklist template saved",
   "server.audit.actionOf.74": "Checklist template retired",
   "server.audit.actionOf.75": "Checklist template brought back",
@@ -1100,6 +1102,14 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.checklist_result.reading": "Reading",
   "server.audit-columns.AUDIT_COLUMNS.checklist_result.note": "Note",
   "server.audit-columns.AUDIT_COLUMNS.checklist_result.recorded_at": "Recorded",
+  "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.step_id":
+    "Step",
+  "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.linked_work_order_id":
+    "Linked work order",
+  "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.reason":
+    "Why no action is needed",
+  "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.decided_at":
+    "Decided",
   "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.checkpoint_id":
     "Checkpoint",
   "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.status":

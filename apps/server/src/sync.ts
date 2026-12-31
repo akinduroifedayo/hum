@@ -30,6 +30,7 @@ import {
   parseCheckpointResultInput,
   parseCloseOutChanges,
   parseConflictCommand,
+  parseFindingResponseInput,
   parseFlagCommand,
   parseLateChoice,
   parseOtherCostInput,
@@ -121,6 +122,7 @@ import {
   emitWorkOrderCreated,
   readWorkPlan,
 } from "./events.ts";
+import { applyFindingResponse, keptWorkOf } from "./findings.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 import {
   parseMeterReading,
@@ -1137,6 +1139,8 @@ export function createSyncService({
       return timeEntry(tx, who, change, late);
     if (change.op === "create" && CHECKLIST_TABLES.includes(entry.table))
       return checklistEntry(tx, who, entry, change, late);
+    if (change.op === "create" && entry.table === "checklist_finding_response")
+      return findingEntry(tx, who, change, late);
     if (change.op === "create" && entry.table === "work_order_other_cost")
       return otherCostEntry(tx, who, change, late);
     if (change.op === "create" && entry.table === "asset_downtime") {
@@ -1370,6 +1374,55 @@ export function createSyncService({
         options,
       );
     }
+    if ("error" in result)
+      return commandRefusal(change, result as WorkOrderCommandError);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    };
+  }
+
+  /**
+   * An answer to an inspection's finding from a device (#1701): only ever
+   * added, judged by `applyFindingResponse`. The inspection being finished
+   * doesn't make it late. When someone else answered first, it is refused and
+   * the phone keeps it under Needs review.
+   */
+  async function findingEntry(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+    late: boolean,
+  ): Promise<Receipt> {
+    const { work_order_id, result_id, ...rest } = change.fields;
+    const input = parseFindingResponseInput(rest);
+    if (
+      typeof work_order_id !== "string" ||
+      !UUID_TEXT.test(work_order_id) ||
+      typeof result_id !== "string" ||
+      !UUID_TEXT.test(result_id) ||
+      !input
+    )
+      return refuse(change, "invalid", "bad_request");
+    const result = await applyFindingResponse(
+      tx,
+      who.person_id,
+      {
+        ...input,
+        id: change.record_id,
+        work_order_id: work_order_id.toLowerCase(),
+        result_id: result_id.toLowerCase(),
+      },
+      {
+        siteId: change.site_id,
+        madeAt: deviceTime(change.made_at),
+        offline: change.made_offline === true,
+        late,
+      },
+    );
     if ("error" in result)
       return commandRefusal(change, result as WorkOrderCommandError);
     return {
@@ -3873,7 +3926,15 @@ export function createSyncService({
               replayPayload(change),
               replayPayload(stored.payload),
             ))
-          ? { ...stored.response, replayed: true }
+          ? {
+              ...(await namingKeptWork(
+                tx,
+                who,
+                stored.payload,
+                stored.response,
+              )),
+              replayed: true,
+            }
           : refuse(change, "change_id_taken");
 
       // Who and which device come from the session; only the time made
@@ -3905,8 +3966,27 @@ export function createSyncService({
           storedPayload(change),
         ],
       );
-      return receipt;
+      return namingKeptWork(tx, who, change, receipt);
     });
+  }
+
+  /** The answer to a second follow-up from one finding, naming the work Hum kept (#1701). */
+  async function namingKeptWork(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+    receipt: Receipt,
+  ): Promise<Receipt> {
+    const step = change.fields.follow_up_step_id;
+    if (
+      receipt.outcome !== "refused" ||
+      receipt.detail !== "checklist_finding_linked" ||
+      change.table !== "work_order" ||
+      typeof step !== "string"
+    )
+      return receipt;
+    const kept = await keptWorkOf(tx, who.person_id, step);
+    return kept ? { ...receipt, accepted_id: kept } : receipt;
   }
 
   /** A late receipt that names the review entry and nothing of the record. */

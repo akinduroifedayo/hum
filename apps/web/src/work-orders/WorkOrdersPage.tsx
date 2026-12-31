@@ -21,6 +21,7 @@ import {
   type MediaKind,
   madeFromPm,
   mainPhotoPath,
+  mayAnswerFinding,
   mayAttachMedia,
   mayHere,
   mayRecordChecklist,
@@ -2451,27 +2452,30 @@ export function WorkOrdersPage({
                       checklist={checklist}
                       walk={walk}
                       orders={orders.filter(
-                        (other) => other.follow_up_of === order.id,
+                        (other) =>
+                          other.follow_up_of === order.id ||
+                          checklistRecord?.findings.some(
+                            (f) => f.work_order_id === other.id,
+                          ),
                       )}
+                      siteOrders={orders}
+                      nameOf={(id) =>
+                        plan.people.find((person) => person.id === id)?.name
+                      }
                       missingShown={missingChecklistFor === order.id}
                       readOnly={closing}
                       assetCode={selectedAsset?.code ?? null}
                       maySaveTemplate={may("buildChecklists")}
                       mayRaise={
                         order.status !== "cancelled" &&
-                        (mayCreate ||
-                          mayRecordChecklist(
-                            order,
-                            personId,
-                            plan.crews,
-                            roles,
-                          ))
+                        mayAnswerFinding(order, personId, plan.crews, roles)
                       }
                       onOpenOrder={open}
                       templateWeight="secondary"
                       onFollowUp={(stepFollowUp) =>
                         openDialog({ kind: "new", source: order, stepFollowUp })
                       }
+                      onRefused={refused}
                       notify={notify}
                     />
                   }

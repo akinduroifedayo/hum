@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { recordText } from "@hum/i18n/session";
 import {
   type AcceptEffect,
@@ -11,6 +12,7 @@ import {
   isNoteEffect,
   type Keep,
   type LateReason,
+  linkableWork,
   MAX_CHECKLIST_NOTE,
   type MovementReviewDecision,
   type WordsBy as Program,
@@ -29,18 +31,30 @@ import {
   wordsByOf,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
-import type { DeviceStore, OutboxState, RefusedChange } from "@hum/sync/device";
+import type {
+  DeviceStore,
+  FollowUpRecovery,
+  OutboxState,
+  RefusedChange,
+} from "@hum/sync/device";
 import {
   type MovementBalanceReview,
   movementBalanceReview,
 } from "../parts/part-issue-review.ts";
 import { decidedFirst, quotedTitle, raisedOrders } from "../requests/model.ts";
 import { readingInputOf } from "../work-orders/checklist.ts";
+import { enteredLines } from "./entered.ts";
 
 /** What the Inbox needs of the phone's sync store. */
 export type InboxStore = Pick<
   DeviceStore,
-  "records" | "record" | "confirmedRecords" | "outbox" | "notApplied"
+  | "records"
+  | "record"
+  | "confirmedRecords"
+  | "outbox"
+  | "notApplied"
+  | "recoveries"
+  | "followUpMovedTo"
 >;
 
 export interface RecordRef {
@@ -82,6 +96,12 @@ export type InboxItem =
       /** A refused triage decision (#168): who decided the request first. */
       decided?: { state: string; by: string | null } | null;
       movementBalance?: MovementBalanceReview;
+      /** What was recorded on a refused follow-up, and where it can go (#1701). */
+      move?: FollowUpMove;
+      /** The one job all of it moved to, while this phone holds that job. */
+      movedTo?: string;
+      /** What was entered, in readable words, where its fields aren't. */
+      lines?: WasNow[];
     }
   | {
       kind: "settled_first";
@@ -178,6 +198,155 @@ function recordRef(
   };
 }
 
+/** Where entries of a refused follow-up can go, and which go together. */
+export interface FollowUpMove {
+  /** What one press moves, as recorded. */
+  entries: RefusedChange[];
+  /** Jobs that answer the step and this phone holds; a cancelled one only when there is no other. */
+  destinations: (RecordRef & { locked: "closed" | "cancelled" | null })[];
+  /**
+   * Set when a reason, not other work, answered the step: the person chooses
+   * a job from `jobsToChoose` (Ife, 2026-12-30). It never answers the step.
+   */
+  choose: ChooseFrom | null;
+}
+
+/** The refused follow-up whose entries go to a job the person chooses. */
+export type ChooseFrom = Pick<
+  FollowUpRecovery,
+  "order_id" | "site_id" | "source_id" | "step_id"
+>;
+
+/**
+ * The jobs a person can choose for what was recorded on a refused follow-up:
+ * those a finding can be linked to, in the same order, without the inspection
+ * and the follow-up itself. `orders` are what this phone holds at the site.
+ */
+export function jobsToChoose<
+  W extends Parameters<typeof linkableWork>[0][number],
+>(
+  store: Pick<InboxStore, "record">,
+  orders: readonly W[],
+  { order_id, site_id, source_id, step_id }: ChooseFrom,
+): W[] {
+  const inspection = source_id ? store.record("work_order", source_id) : null;
+  // On a route the step is about its checkpoint's asset.
+  const checkpoint = store.record("checklist_step", step_id)?.data
+    .checkpoint_id;
+  const asset =
+    (typeof checkpoint === "string"
+      ? store.record("work_order_checkpoint", checkpoint)?.data.asset_id
+      : null) ?? inspection?.data.asset_id;
+  return linkableWork(
+    orders,
+    {
+      id: source_id ?? "",
+      site_id,
+      location_id: String(inspection?.data.location_id ?? ""),
+    },
+    typeof asset === "string" ? asset : null,
+  ).filter((w) => w.id !== order_id);
+}
+
+/**
+ * The jobs that answer a refused follow-up's step, for its entries to move
+ * to: the one Hum named and any other this phone has pulled for the step, so
+ * a person who lost and regained access, or whose job was cancelled and
+ * raised again, still finds one. Only a job this phone holds shows, so
+ * nothing unreadable is named. A cancelled one shows only where work answered
+ * the step first: beside a reason, it was cancelled before.
+ */
+function destinationsOf(
+  store: InboxStore,
+  recovery: FollowUpRecovery,
+): FollowUpMove["destinations"] {
+  const ids = new Set<string>();
+  if (recovery.accepted_id) ids.add(recovery.accepted_id);
+  for (const { id, data } of store.records("work_order"))
+    if (data.follow_up_step_id === recovery.step_id) ids.add(id);
+  for (const { data, version } of store.records("checklist_finding_response"))
+    if (
+      version > 0 &&
+      data.step_id === recovery.step_id &&
+      typeof data.linked_work_order_id === "string"
+    )
+      ids.add(data.linked_work_order_id);
+  ids.delete(recovery.order_id);
+  const found = [...ids].flatMap((id) => {
+    const record = store.record("work_order", id);
+    const ref = recordRef(store, "work_order", id);
+    if (!record || !ref || record.version === 0 || record.data.deleted_at)
+      return [];
+    const { status, created_at } = record.data;
+    const locked =
+      status === "closed" || status === "cancelled"
+        ? (status as "closed" | "cancelled")
+        : null;
+    return [{ ref: { ...ref, locked }, at: String(created_at ?? "") }];
+  });
+  const live = found.filter(({ ref }) => ref.locked !== "cancelled");
+  return (live.length > 0 || recovery.answer === "decided" ? live : found)
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map(({ ref }) => ref);
+}
+
+/** The entries that can't stand apart: a comment with its photos and edits, a cost with its receipt. */
+function together(
+  entries: readonly RefusedChange[],
+  { change }: RefusedChange,
+): RefusedChange[] {
+  const named = new Set(Object.values(change.fields));
+  return entries.filter(
+    ({ change: other }) =>
+      other.change_id === change.change_id ||
+      named.has(other.record_id) ||
+      Object.values(other.fields).includes(change.record_id),
+  );
+}
+
+function followUpMove(
+  store: InboxStore,
+  recoveries: readonly FollowUpRecovery[],
+  refusal: RefusedChange,
+): FollowUpMove | undefined {
+  const { change } = refusal;
+  for (const recovery of recoveries) {
+    const entries =
+      change.table === "work_order" && change.record_id === recovery.order_id
+        ? change.op === "create"
+          ? recovery.entries
+          : []
+        : recovery.entries.some((e) => e.change.change_id === change.change_id)
+          ? together(recovery.entries, refusal)
+          : [];
+    if (entries.length === 0) continue;
+    const destinations = destinationsOf(store, recovery);
+    const { answer, order_id, site_id, source_id, step_id } = recovery;
+    return {
+      entries,
+      destinations,
+      choose:
+        answer === "decided" && destinations.length === 0
+          ? { order_id, site_id, source_id, step_id }
+          : null,
+    };
+  }
+  return undefined;
+}
+
+/** Where everything recorded on a refused follow-up went, if this phone may name it. */
+function movedToOf(
+  store: InboxStore,
+  { table, record_id }: RefusedChange["change"],
+): string | null {
+  if (table !== "work_order") return null;
+  const id = store.followUpMovedTo(record_id);
+  const job = id ? store.record("work_order", id) : undefined;
+  return typeof job?.data.code === "string" && !job.data.deleted_at
+    ? job.data.code
+    : null;
+}
+
 function entryOrderId(
   table: string,
   id: string,
@@ -186,6 +355,7 @@ function entryOrderId(
   if (table === "work_order" || table === "work_order_closeout") return id;
   if (table === "media" && fields?.comment_id) return null;
   return (WORK_ORDER_ENTRY_TABLES.includes(table) ||
+    table === "checklist_finding_response" ||
     table === "part_movement") &&
     typeof fields?.work_order_id === "string"
     ? fields.work_order_id
@@ -644,12 +814,19 @@ export function inboxOf(
       choice,
     });
   }
+  const recoveries = store.recoveries();
   for (const refusal of store.notApplied()) {
     const { change } = refusal;
+    if (change.site_id !== siteId) continue;
+    const move = followUpMove(store, recoveries, refusal);
+    // A refused comment shows in its thread. One on a refused follow-up has
+    // no page to show on once that is discarded.
+    // Its edits and photos go with it.
     if (
-      change.site_id !== siteId ||
-      change.table === "comment" ||
-      change.table === "comment_version"
+      (change.table === "comment" && !move) ||
+      change.table === "comment_version" ||
+      (change.table === "media" &&
+        move?.entries.some((e) => e.change.table === "comment"))
     )
       continue;
     if (
@@ -675,11 +852,16 @@ export function inboxOf(
           )
         : null;
     const movementBalance = movementBalanceReview(store, refusal);
+    const movedTo = move ? null : movedToOf(store, change);
+    const lines = enteredLines(store, change);
     items.push({
       kind: "not_applied",
       id: change.change_id,
       refusal,
       ...(movementBalance && { movementBalance }),
+      ...(move && { move }),
+      ...(movedTo && { movedTo }),
+      ...(lines && { lines }),
       record: conflict
         ? clashRecord(store, conflict)
         : entryRecord(store, change.table, change.record_id, change.fields),
@@ -716,6 +898,59 @@ export function inboxOf(
   };
 }
 
+/** The changes Discard drops: a comment's edits and photos go with it. */
+export function discardedWith({
+  refusal: { change },
+  move,
+}: Extract<InboxItem, { kind: "not_applied" }>): string[] {
+  return change.table === "comment" && move
+    ? move.entries.map((e) => e.change.change_id)
+    : [change.change_id];
+}
+
+const LINED = new Set([
+  "work_order_time",
+  "media",
+  "comment",
+  "comment_version",
+  "asset_downtime",
+  "part_movement",
+]);
+
+/** What was recorded, in the Review queue's words, never as ids or digests. */
+export function recordedLines(entries: readonly RefusedChange[]): WasNow[] {
+  return entries.flatMap(({ change: { table, op, fields } }) =>
+    LINED.has(table)
+      ? wasNowOf({
+          table_name: table,
+          op: op === "update" ? op : "create",
+          fields,
+          late_was: null,
+        })
+      : table === "work_order_other_cost"
+        ? [
+            {
+              field: String(fields.description ?? ""),
+              was: null,
+              now: fields.amount ?? null,
+            },
+          ]
+        : table === "serial_spare_action" ||
+            table === "serial_spare_repair_cycle"
+          ? [
+              {
+                field: t("mobile.inbox.entered.spare"),
+                was: null,
+                now:
+                  table === "serial_spare_action"
+                    ? t("mobile.inbox.entered.spareChanged")
+                    : t("mobile.inbox.entered.spareRepaired"),
+              },
+            ]
+          : [],
+  );
+}
+
 /** What a not applied item offers (DESIGN.md, Work sheet, not applied). */
 export type NotAppliedChoices =
   | { correct: true; fields: string[] }
@@ -746,6 +981,13 @@ export function notAppliedChoices(
       : { correct: false };
   // A checkpoint is done or skipped again on its work order (#522).
   if (change.table === "checkpoint_result") return { correct: false };
+  // A step has its job already, or its finding its answer (#1701).
+  if (
+    change.table === "checklist_finding_response" ||
+    refusal.detail === "checklist_finding_linked" ||
+    refusal.detail === "checklist_finding_decided"
+  )
+    return { correct: false };
   if (change.table === "checklist_result") {
     if (refusal.detail !== "checklist_result_invalid")
       return { correct: false };

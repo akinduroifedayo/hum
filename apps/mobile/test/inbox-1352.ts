@@ -254,6 +254,11 @@ export const phone = {
   discardOfflineDocumentNote: async () => {},
   replaceRefusedDocumentNote: async () => {},
   Alert: { alert: press },
+  // The link sheet and what it needs (#1701).
+  words: session.findingWords,
+  largeTextScale: 1.6,
+  useLeaveForm: () => (leave: () => void) => leave(),
+  afterKeyboard: (_: boolean, then: (wasUp: boolean) => void) => then(false),
 };
 export const files = [
   "auth/ui.tsx",
@@ -262,4 +267,5 @@ export const files = [
   "locations/LocationRow.tsx",
   "inbox/ItemButton.tsx",
   "inbox/InboxTab.tsx",
+  "work-orders/FindingSheet.tsx",
 ];

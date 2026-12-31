@@ -4049,4 +4049,47 @@ export const session = {
       "{total} assets have no label yet, {critical} of them critical: {assets}. Start there.",
   },
   "session.first-week-suggestion.more": "{more} more",
+  "session.findings.noAction": "No action needed · {reason}",
+  "session.findings.responsible": "Responsible: {name}",
+  "session.findings.assigned": "Assigned",
+  "session.findings.unassigned": "Unassigned",
+  "session.findings.reason": "Why no action is needed",
+  "session.findings.answer": "Finding",
+  "session.findings.linked": "Linked to a work order",
+  "session.findings.words.link": "Link existing work order",
+  "session.findings.words.linkTitle": "Link work to step {number}",
+  "session.findings.words.linkIntro":
+    "Choose the work order that fixes this. The result stays as recorded.",
+  "session.findings.words.work": "Work order",
+  "session.findings.words.workBlank": "Choose a work order.",
+  "session.findings.words.noWork":
+    "There’s no open work order to link at this site.",
+  "session.findings.words.linkSaved": "Work order linked.",
+  "session.findings.words.noAction": "No action needed",
+  "session.findings.words.noActionTitle": "No action needed on step {number}",
+  "session.findings.words.noActionIntro":
+    "The Fail stays on the record, with your reason under it.",
+  "session.findings.words.reasonBlank": "Say why no action is needed.",
+  "session.findings.words.reasonLong":
+    "Keep the reason under {max} characters.",
+  "session.findings.words.workGone":
+    "{work} can’t be linked now. It was closed, cancelled or removed, or you can’t open it. Choose another.",
+  "session.findings.words.mayNotAnswer":
+    "Only a Planner, or someone who may record on this work order, can answer this step. Nothing was changed.",
+  "session.findings.words.replyLost":
+    "Hum’s answer didn’t arrive, so this may be saved already. You can save it again: it’s kept only once.",
+  "session.findings.words.earlierSaved":
+    "What you sent before you changed it was saved, and it answers this step. This change wasn’t saved.",
+  "session.findings.words.saveReason": "Save reason",
+  "session.findings.words.reasonSaved": "Reason saved.",
+  "session.findings.words.refused.linked":
+    "Someone already has work for this step. Nothing was changed.",
+  "session.findings.words.refused.decided":
+    "Someone already gave the reason this step needs no action. Nothing was changed.",
+  "session.findings.words.refused.needs_recheck":
+    "A reading outside its limits stays open until it is checked again. Nothing was changed.",
+  "session.findings.words.refused.work_unlinkable":
+    "That work order was closed, cancelled or removed, or isn’t at this site. Choose another.",
+  "session.findings.words.refused.invalid":
+    "This step no longer needs an answer. Nothing was changed.",
 } as const satisfies Catalog;

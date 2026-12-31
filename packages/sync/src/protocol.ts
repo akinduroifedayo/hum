@@ -149,6 +149,12 @@ export type Receipt = (
       outcome: "refused";
       reason: RefusalReason;
       detail?: string;
+      /**
+       * On a second follow-up from one finding (#1701): the work order Hum
+       * kept, while the sender may read it. Worked out for each answer and
+       * never stored, so a repeat after they lose it names nothing.
+       */
+      accepted_id?: string;
     }
 ) & { replayed?: true };
 

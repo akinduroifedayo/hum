@@ -119,6 +119,7 @@ export interface RunScreen {
   activity: { label: string; onPress: () => void } | null;
   assetOf: (id: string) => CheckpointAsset;
   roleOf: (personId: string) => string | null;
+  nameOf: (personId: string) => string | null;
   onContinue: (from: string | null) => void;
   onCompleteOrder: () => void;
 }
@@ -641,6 +642,7 @@ export function CheckpointScreen({
   covered,
   orders,
   canFollowUp,
+  canAnswer,
   backLabel,
   onBack,
   onAll,
@@ -658,6 +660,7 @@ export function CheckpointScreen({
   covered: boolean;
   orders: readonly WorkOrderNode[];
   canFollowUp: boolean;
+  canAnswer: boolean;
   backLabel: string;
   onBack: () => void;
   onAll: () => void;
@@ -708,12 +711,14 @@ export function CheckpointScreen({
   const onLayout = (id: string, y: number) => {
     stepY.current.set(id, y);
   };
-  const goTo = (id: string) => {
-    setPicked({ id, reopened: false });
+  const showStep = (id: string) =>
     scroll.current?.scrollTo({
       y: Math.max(0, listY.current + (stepY.current.get(id) ?? 0) - spacing.lg),
       animated: !reduceMotion,
     });
+  const goTo = (id: string) => {
+    setPicked({ id, reopened: false });
+    showStep(id);
     AccessibilityInfo.announceForAccessibility(
       checklistCopy.missingAnnounce(
         left.steps + left.readings,
@@ -869,12 +874,16 @@ export function CheckpointScreen({
                   assetCode={asset.code}
                   canRecord={open}
                   canFollowUp={canFollowUp}
+                  canAnswer={canAnswer}
                   showMissing={checkpoint.shown === "to_do"}
                   checkpoint
                   onStepLayout={onLayout}
+                  onReturnTo={showStep}
                   onFollowUp={onFollowUp}
                   onOpenOrder={onOpenOrder}
                   onOpenInbox={onOpenInbox}
+                  timeZone={screen.timeZone}
+                  nameOf={screen.nameOf}
                   data={data}
                 />
                 {checkpoint.readings.map((reading, index) => (

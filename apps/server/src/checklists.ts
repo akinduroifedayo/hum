@@ -8,6 +8,7 @@ import {
 } from "@hum/db";
 import {
   type Action,
+  type ChecklistFinding,
   type ChecklistResult,
   type ChecklistResultInput,
   type ChecklistSignoff,
@@ -23,6 +24,7 @@ import {
   checklistStepOf,
   checklistStepProblem,
   checklistTemplateOf,
+  type FindingResponseInput,
   isAssignedTo,
   isLocked,
   isWorkOrderRefusal,
@@ -55,6 +57,11 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  applyFindingResponse,
+  findingsOf,
+  stepFollowUpRefusal,
+} from "./findings.ts";
 import {
   applyCheckpointResult,
   checkpointResultsOf,
@@ -90,6 +97,11 @@ export interface ChecklistView {
   checkpoints: WorkOrderCheckpoint[];
   checkpoint_results: CheckpointResult[];
   late_checkpoint_results: LateCheckpointResult[];
+  /**
+   * Its failed steps and out-of-range readings, who has each and what was
+   * decided (#1701). They stay after the work order is finished.
+   */
+  findings: ChecklistFinding[];
   /** What the person asking may do here now. */
   may: { build: boolean; record: boolean; sign: boolean };
 }
@@ -262,6 +274,7 @@ async function view(
     checkpoints,
     checkpoint_results: checkpointResults,
     late_checkpoint_results: await lateCheckpointResultsOf(tx.client, id),
+    findings: await findingsOf(tx.client, id, { steps, results }),
     may: {
       build: mayBuildChecklist(roles) && !isLocked(order.status),
       record: mayRecord,
@@ -775,7 +788,8 @@ export async function workOrderCreateAction(
     override?: unknown;
   } & { [field in LabourPlanField]?: unknown },
 ): Promise<{ action: Action } | WorkOrderError> {
-  if (mayDo(held, "planWorkOrders")) return { action: "planWorkOrders" };
+  if (mayDo(held, "planWorkOrders"))
+    return (await claimStep(tx, siteId, input)) ?? { action: "planWorkOrders" };
   if (
     !input.follow_up_of ||
     !input.follow_up_step_id ||
@@ -797,7 +811,29 @@ export async function workOrderCreateAction(
   if (!order) return { error: "work_order_follow_up_missing" };
   if (!(await records(tx, order, held, personId)))
     return { error: "work_order_not_assigned" };
-  return { action: "startAndCompleteWork" };
+  return (
+    (await claimStep(tx, siteId, input)) ?? { action: "startAndCompleteWork" }
+  );
+}
+
+/**
+ * Holds the source work order while a follow-up is raised from its step, so
+ * the step gets one answer (#1701): two people raising at once, or one raising
+ * while another links or gives a reason, wait for each other here.
+ */
+async function claimStep(
+  tx: ActorTx,
+  siteId: string,
+  input: { follow_up_of?: string; follow_up_step_id?: string },
+): Promise<WorkOrderError | null> {
+  if (!input.follow_up_of || !input.follow_up_step_id) return null;
+  const source = await tx.client.query(
+    "SELECT 1 FROM work_order WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE",
+    [input.follow_up_of, siteId],
+  );
+  // The create itself says a source that isn't at this site is missing.
+  if (source.rowCount === 0) return null;
+  return stepFollowUpRefusal(tx, input.follow_up_of, input.follow_up_step_id);
 }
 
 function refusal(err: unknown): ChecklistError | null {
@@ -808,7 +844,8 @@ function refusal(err: unknown): ChecklistError | null {
     return { error: "checklist_template_name_taken" };
   if (
     err.constraint === "checklist_result_pkey" ||
-    err.constraint === "checkpoint_result_pkey"
+    err.constraint === "checkpoint_result_pkey" ||
+    err.constraint === "checklist_finding_response_pkey"
   )
     return { error: "id_taken" };
   return null;
@@ -865,6 +902,12 @@ export interface ChecklistsService {
     personId: string,
     id: string,
     input: { id: string; signed_at?: string },
+  ): Promise<ChecklistView | ChecklistError>;
+  /** Links work to a finding, or documents why it needs none (#1701). */
+  answerFinding(
+    personId: string,
+    id: string,
+    input: FindingResponseInput & { id: string; result_id: string },
   ): Promise<ChecklistView | ChecklistError>;
   /** A route stop done or skipped with a reason (#522). */
   recordCheckpoint(
@@ -968,6 +1011,15 @@ export function createChecklistsService({
     signOff: (personId, id, input) =>
       thenView(personId, id, (tx) =>
         applyChecklistSignoff(tx, personId, { ...input, work_order_id: id }),
+      ),
+    answerFinding: (personId, id, input) =>
+      thenView(personId, id, (tx) =>
+        applyFindingResponse(
+          tx,
+          personId,
+          { ...input, work_order_id: id },
+          { reuse: true },
+        ),
       ),
     recordCheckpoint: (personId, id, input) =>
       write(personId, (tx) =>

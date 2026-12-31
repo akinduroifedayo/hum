@@ -10,6 +10,7 @@ export {
 } from "./media.ts";
 export {
   DeviceStore,
+  type FollowUpRecovery,
   type LocalRecord,
   type MediaFile,
   type MediaFileState,
