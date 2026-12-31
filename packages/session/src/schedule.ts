@@ -150,12 +150,16 @@ const MONTH_SHORT = perLanguage(() => [
 ]);
 
 /** `Dec`. */
-export const monthShort = (day: string): string =>
-  MONTH_SHORT[Number(day.slice(5, 7)) - 1] ?? "";
+export function monthShort(day: string): string {
+  const [, , m] = DAY.exec(day) ?? [];
+  return MONTH_SHORT[Number(m) - 1] ?? "";
+}
 
 /** `3 Dec`. */
-export const dayMonth = (day: string): string =>
-  `${Number(day.slice(8, 10))} ${monthShort(day)}`;
+export function dayMonth(day: string): string {
+  const [, , , d] = DAY.exec(day) ?? [];
+  return `${Number(d)} ${monthShort(day)}`;
+}
 
 /** `Thu 3 Dec`. */
 export const dayLabel = (day: string): string =>

@@ -1460,6 +1460,8 @@ export function Shell({
     };
   }, [settings, scheduleApi, site.id]);
 
+  const showsWorkReport =
+    settings === "reports" && !reportPage && reportView === "work";
   const assets = useAssets({
     api: assetsApi,
     typesApi: assetTypes.api,
@@ -1471,7 +1473,8 @@ export function Shell({
     active:
       settings === "assets" ||
       settings === "work-orders" ||
-      settings === "request",
+      settings === "request" ||
+      showsWorkReport,
     timeZone: site.time_zone,
     personName: session.person.name,
   });
@@ -1541,12 +1544,10 @@ export function Shell({
     siteId: site.id,
     timeZone: site.time_zone,
     accessKey: visitKey,
-    active: settings === "reports" && !reportPage && reportView === "work",
+    active: showsWorkReport,
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
   });
-  const showsWorkReport =
-    settings === "reports" && !reportPage && reportView === "work";
   /** Its own entry in the tab's history, so Back returns to Reports. */
   const [workStamped, setWorkStamped] = useState(false);
   const openOverviewOrder = workOrders

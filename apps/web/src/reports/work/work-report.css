@@ -277,7 +277,7 @@
   height: 32px;
   padding: 0;
   border-bottom: 1px solid var(--border-hairline);
-  background: none;
+  background: var(--bg-sheet);
   font-weight: 400;
   text-align: end;
 }
@@ -331,7 +331,7 @@
 }
 @media (max-width: 1279px) {
   .wkr .wkr-table thead th:not(:first-child, :last-child) {
-    width: 76px;
+    width: 82px;
   }
 }
 .wkr-table button[data-quiet] {
