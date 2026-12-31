@@ -69,6 +69,8 @@ import { estimatedCostFact } from "../work-orders-model.ts";
 import { useGuestOrder } from "./guest-order.ts";
 
 type DetailAnswer = Awaited<ReturnType<WorkOrdersApi["detail"]>>;
+/** A notice, and the job it may name: it goes when that job is taken away. */
+type GuestNotice = ToastMessage & { job?: string };
 type GuestSession = Session & { guest: { ends_on: string } };
 /**
  * What the page may show. `held` keeps the job mounted out of sight, with what
@@ -256,15 +258,24 @@ export function GuestShell({
   const [pendingPhotos, setPendingPhotos] = useState(
     new Map<string, DraftPhoto>(),
   );
-  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [toast, setToast] = useState<GuestNotice | null>(null);
   const toastId = useRef(0);
   const layout = useLayout();
   const nav = useNav();
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
-  const notify = useCallback((text: string, done?: boolean) => {
+  const notify = useCallback((text: string, done?: boolean, job?: string) => {
     toastId.current += 1;
-    setToast({ id: toastId.current, text, ...(done ? { done } : {}) });
+    setToast({
+      id: toastId.current,
+      text,
+      ...(done ? { done } : {}),
+      ...(job ? { job } : {}),
+    });
   }, []);
+  const retract = useCallback(
+    (job: string) => setToast((was) => (was?.job === job ? null : was)),
+    [],
+  );
   const labels = { today: guestCopy.today, account: guestCopy.account };
 
   const statusBar = (
@@ -323,6 +334,7 @@ export function GuestShell({
               works={works}
               online={online}
               notify={notify}
+              retract={retract}
               onBack={() => setOpen(null)}
               onFollow={(id) => follow(open, id)}
             />
@@ -489,6 +501,7 @@ function Work({
   works,
   online,
   notify,
+  retract,
   onBack,
   onFollow,
 }: {
@@ -500,7 +513,9 @@ function Work({
   guests: GuestsApi;
   works: WorkOrdersApi;
   online: boolean;
-  notify: (text: string, done?: boolean) => void;
+  notify: (text: string, done?: boolean, job?: string) => void;
+  /** Takes this job's notice down, held or not. */
+  retract: (job: string) => void;
   onBack: () => void;
   onFollow: (id: string) => void;
 }) {
@@ -532,6 +547,22 @@ function Work({
     now.current.page = { ...now.current.page, ...change };
     setPage(now.current.page);
   }, []);
+  /** What the job's close-out said while it was out of sight, said once it is back. */
+  const unsaid = useRef<{ text: string; done?: boolean } | null>(null);
+  /** Says what may name the job, so only while it is known to be theirs. */
+  const tell = useCallback(
+    (text: string, done?: boolean) => {
+      const { access, held } = now.current.page;
+      if (access === "open") notify(text, done, id);
+      else if (held) unsaid.current = { text, done };
+    },
+    [notify, id],
+  );
+  /** Puts the job out of sight, with its notice, while Hum is asked again. */
+  const conceal = useCallback(() => {
+    show({ access: "checking" });
+    retract(id);
+  }, [show, retract, id]);
   const send = useCallback((): Flight => {
     const flight = { refusals: now.current.refusals, met: [] };
     now.current.flights.add(flight);
@@ -567,6 +598,8 @@ function Work({
             ...(opens || !was.value ? unsure : differs(was.value, value)),
           ];
       show({ access: "open", held: true, value: next, doubt });
+      if (unsaid.current) tell(unsaid.current.text, unsaid.current.done);
+      unsaid.current = null;
       if (sure)
         // Its window goes with a count that was taken away.
         setCountForm((form) =>
@@ -574,7 +607,7 @@ function Work({
         );
       return doubt.length > 0 || met.some((m) => ahead(m.value, next));
     },
-    [show],
+    [show, tell],
   );
   /**
    * Reads the work order, and answers with what the page now stands on, or
@@ -598,7 +631,7 @@ function Work({
         return now.current.settling;
       };
       const askAgain = () => {
-        show({ access: "checking" });
+        conceal();
         return load();
       };
       if (got.ok) {
@@ -615,13 +648,15 @@ function Work({
         if (!open && !asking) return null;
         setTyping(false);
         setCountForm(null);
+        unsaid.current = null;
+        retract(id);
         show({ ...OPENING, access: "failed" });
       }
       // A reload that couldn't be made leaves the page, and what is typed on it.
       else if (asking && !open) show({ access: "failed" });
       return got;
     },
-    [works, id, show, send, land, join],
+    [works, id, show, conceal, retract, send, land, join],
   );
   /** A write's answer joins the page. A refused one asks Hum whether it may stay. */
   const answered = async (call: Promise<DetailAnswer>) => {
@@ -636,7 +671,7 @@ function Work({
         : join(got.value, flight);
       if (ask) now.current.settling ??= load(true);
     } else if (got.error.error === "not_found") {
-      show({ access: "checking" });
+      conceal();
       void load();
     }
     return got;
@@ -808,7 +843,7 @@ function Work({
       move: (id: string, move: WorkOrderMove) => answered(works.move(id, move)),
       retryDraft: (id: string) => answered(works.retryDraft(id)),
     },
-    notify,
+    notify: tell,
     onRefused: () => void load(),
     checklist: null,
     mayBuildChecklists: false,

@@ -360,6 +360,13 @@ async function open(server: ReturnType<typeof hum>) {
       return { key, id: props.id };
     },
     follow: (id: string) => one(shell.tree(), "Work").props.onFollow(id),
+    /** The notice up now, if any: the page has one, outside the job. */
+    get notice(): Props | null {
+      return one(shell.tree(), "Toast").props.message;
+    },
+    /** Raises a notice as the job's page would, or as another one's. */
+    raise: (text: string, job?: string) =>
+      one(shell.tree(), "Work").props.notify(text, true, job),
     /** One more read, asked for as a refused press does. */
     ask: () => one(work.tree(), "CloseOutEditor").props.onRefused(),
     retry: async () => {
@@ -1661,5 +1668,136 @@ describe("a guest's answers that differ where no version counts", () => {
     await (await ask("read"))();
     assert.ok(offered(guest));
     assert.ok(!windowOpen(guest), "it doesn't open by itself");
+  });
+});
+
+// The notice sits outside the job's page, so it outlives it: hovered, it
+// stayed for good, with the job's code, after the job was taken away.
+describe("a guest's notice that names a job", () => {
+  afterEach(unmountAll);
+  const DONE = words.completed("WO-0008");
+
+  /** Complete pressed and done by Hum, which `answer` lets it say. */
+  async function completing() {
+    const server = hum();
+    const guest = await saved(server);
+    const { move } = server.works;
+    let answer = () => {};
+    server.works.move = async () => {
+      const got = await move();
+      return new Promise((done) => {
+        answer = () => done(got);
+      });
+    };
+    const pressed = complete(guest);
+    await pressed;
+    assert.equal(guest.notice?.text, SAVED_NOTICE);
+    return {
+      server,
+      guest,
+      answer: async () => {
+        answer();
+        await guest.settled();
+      },
+    };
+  }
+  const SAVED_NOTICE = words.savedForLater;
+
+  it("says a job is Complete once, and leaves it up, while it is still theirs", async () => {
+    const { guest, answer } = await completing();
+    await answer();
+    const first = guest.notice;
+    assert.equal(first?.text, DONE);
+    assert.equal(first?.done, true);
+    await guest.reload();
+    // The same message, so it is said once and its time runs on.
+    assert.equal(guest.notice, first);
+  });
+
+  it("goes when the next read finds the job taken away", async () => {
+    const { server, guest, answer } = await completing();
+    const read = server.works.detail;
+    server.works.detail = async (...args) => {
+      // The planner acts between the Complete and this read.
+      assert.equal(guest.notice?.text, DONE);
+      server.allowed = false;
+      return read(...args);
+    };
+    await answer();
+    assert.ok(guest.parts.includes("Retry"), "the load error shows");
+    assert.equal(guest.notice, null);
+  });
+
+  it("isn't raised by a Complete that answers after the job was taken away", async () => {
+    const { server, guest, answer } = await completing();
+    server.allowed = false;
+    guest.ask();
+    await guest.settled();
+    assert.ok(guest.parts.includes("Retry"));
+    // A later notice than the one it would have cleared.
+    guest.raise("Something else");
+    await answer();
+    assert.equal(server.status, "complete");
+    assert.equal(guest.notice?.text, "Something else");
+    server.allowed = true;
+    await guest.retry();
+    assert.equal(guest.notice?.text, "Something else", "nor by a Retry later");
+  });
+
+  /** The job out of sight while Hum is asked again; `check` answers that. */
+  async function checking(guest: Guest, server: ReturnType<typeof hum>) {
+    server.queue = true;
+    for (let i = 0; i < 2; i++)
+      one(guest.work(), "CloseOutEditor").props.onRefused();
+    await guest.settled();
+    const [older, newer] = server.requests.splice(0);
+    await newer?.process();
+    await guest.settled();
+    server.allowed = false;
+    await older?.process();
+    await guest.settled();
+    assert.ok(!guest.parts.includes("header"));
+    assert.ok(!guest.parts.includes("Retry"));
+    return async (allowed: boolean) => {
+      server.allowed = allowed;
+      await server.requests.shift()?.process();
+      await guest.settled();
+    };
+  }
+
+  it("goes as soon as access is in doubt, and isn't said twice once confirmed", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    guest.raise(DONE, WO);
+    const check = await checking(guest, server);
+    assert.equal(guest.notice, null);
+    await check(true);
+    assert.ok(guest.parts.includes("header"));
+    assert.equal(guest.notice, null);
+  });
+
+  for (const theirs of [true, false])
+    it(`waits when raised during the check, then ${theirs ? "is said once" : "goes with the job"}`, async () => {
+      const { server, guest, answer } = await completing();
+      const check = await checking(guest, server);
+      await answer();
+      assert.equal(guest.notice, null);
+      await check(theirs);
+      const said = guest.notice as Props | null;
+      assert.equal(said?.text, theirs ? DONE : undefined);
+    });
+
+  it("leaves another job's notice, and one that names no job", async () => {
+    for (const job of ["b0000000-0000-4000-8000-00000000000b", undefined]) {
+      const server = hum();
+      const guest = await saved(server);
+      guest.raise("Something else", job);
+      server.fail.detail = GONE;
+      guest.ask();
+      await guest.settled();
+      assert.ok(guest.parts.includes("Retry"));
+      assert.equal(guest.notice?.text, "Something else");
+      unmountAll();
+    }
   });
 });
