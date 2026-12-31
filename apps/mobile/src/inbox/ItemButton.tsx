@@ -1,3 +1,5 @@
+import type { Ref } from "react";
+import type { HostInstance } from "react-native";
 import { ActionButton } from "../shell/action-button";
 
 /** A button inside something to decide: a pair or a stack keeps one height. */
@@ -7,6 +9,7 @@ export function ItemButton({
   locked,
   disabled,
   busy,
+  ref,
   onPress,
 }: {
   label: string;
@@ -16,6 +19,8 @@ export function ItemButton({
   locked?: boolean;
   disabled?: boolean;
   busy?: boolean;
+  /** The button itself, to move a screen reader's focus back to. */
+  ref?: Ref<HostInstance>;
   onPress: () => void;
 }) {
   return (
@@ -26,6 +31,7 @@ export function ItemButton({
       locked={locked}
       disabled={disabled}
       busy={busy}
+      ref={ref}
       onPress={onPress}
     />
   );

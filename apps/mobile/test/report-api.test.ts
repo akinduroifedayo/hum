@@ -70,3 +70,73 @@ test("a gateway 503 leaves the outcome of the POST unknown", async () => {
     { kind: "unreachable" },
   );
 });
+
+test("open requests like a staff draft come from the authenticated route (#1693)", async () => {
+  const draftId = randomUUID();
+  const match = {
+    id: randomUUID(),
+    description: "Water leaking from the seal",
+    sent_at: "2026-12-30T14:00:00.000Z",
+  };
+  const api = requesterReportApi(server, "test-session", {
+    fetch: async (url, init) => {
+      assert.equal(
+        url,
+        `${server}/api/requester/labels/${labelToken(label)}/matches`,
+      );
+      assert.equal(
+        new Headers(init.headers).get("authorization"),
+        "Bearer test-session",
+      );
+      assert.deepEqual(JSON.parse(String(init.body)), {
+        description: "Seal leaking",
+        draft_id: draftId,
+      });
+      return Response.json({ matches: [match] });
+    },
+  });
+  assert.deepEqual(await api.matches(label, "Seal leaking", draftId), {
+    kind: "ok",
+    value: [match],
+  });
+  const refused = requesterReportApi(server, "test-session", {
+    fetch: async () => Response.json({ error: "not_found" }, { status: 404 }),
+  });
+  // Told apart from no answer, which is worth trying again.
+  const gone = { kind: "refused", error: { error: "not_found" } };
+  assert.deepEqual(await refused.matches(label, "Seal leaking", draftId), gone);
+  assert.deepEqual(await refused.request(randomUUID(), match.id), gone);
+  const down = requesterReportApi(server, "test-session", {
+    fetch: async () => new Response("Service unavailable", { status: 503 }),
+  });
+  assert.deepEqual(await down.request(randomUUID(), match.id), {
+    kind: "unreachable",
+  });
+});
+
+test("an opened match is read at its site (#1693)", async () => {
+  const site = randomUUID();
+  const id = randomUUID();
+  const api = requesterReportApi(server, "test-session", {
+    fetch: async (url) => {
+      assert.equal(url, `${server}/api/sites/${site}/requests/${id}`);
+      return Response.json({
+        request: {
+          id,
+          site_id: site,
+          asset_id: null,
+          location_id: site,
+          description: "Water leaking from the seal",
+          state: "sent",
+          created_at: "2026-12-30T14:00:00.000Z",
+          photos: [],
+        },
+      });
+    },
+  });
+  const answer = await api.request(site, id);
+  assert.equal(
+    answer.kind === "ok" && answer.value.description,
+    "Water leaking from the seal",
+  );
+});

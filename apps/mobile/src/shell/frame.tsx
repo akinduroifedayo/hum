@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useWindowDimensions, View, type ViewProps } from "react-native";
 import {
   SafeAreaInsetsContext,
@@ -93,13 +93,18 @@ export function FullScreenTask({
   onRequestClose,
   animationType = "slide",
   children,
-}: {
+  ...window
+}: Pick<
+  ComponentProps<typeof Modal>,
+  "visible" | "onShow" | "onDismiss" | "measured" | "untilGone"
+> & {
   animationType?: "slide" | "fade" | "none";
   onRequestClose: () => void;
   children: ReactNode;
 }) {
   return (
     <Modal
+      {...window}
       animationType={animationType}
       presentationStyle="fullScreen"
       onRequestClose={onRequestClose}

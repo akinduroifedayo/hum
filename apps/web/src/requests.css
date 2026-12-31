@@ -327,6 +327,121 @@
 .req-email {
   text-overflow: ellipsis;
 }
+/* A staff report's help line (#1693). The help and the link share one cell as
+   tall as the taller, so nothing under it moves while a person types. */
+.req-help-line {
+  display: grid;
+  align-items: center;
+  min-height: 24px;
+}
+.req-help-line > * {
+  grid-area: 1 / 1;
+}
+.req-help-line [data-off] {
+  visibility: hidden;
+}
+.req-text-link.req-similar-link {
+  min-height: 24px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.req-similar-link:hover {
+  text-decoration-color: currentColor;
+}
+@media (pointer: coarse) {
+  .req-help-line,
+  .req-text-link.req-similar-link {
+    min-height: 44px;
+  }
+}
+.req-similar p {
+  margin: 0;
+}
+/* A window down to 640px; the shared dialog fills the screen from 767px. */
+@media (min-width: 640px) and (max-width: 767px) {
+  .at-dialog.req-similar {
+    min-width: 0;
+    max-width: calc(100vw - 32px);
+    height: fit-content;
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    border-radius: var(--radius-sheet);
+  }
+  .req-similar .at-dialog-head,
+  .req-similar .at-dialog-body {
+    padding-inline: var(--space-xl);
+  }
+  .req-similar .at-dialog-foot {
+    padding-inline: var(--space-xl);
+    border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
+  }
+}
+.req-similar-rows {
+  display: grid;
+  margin: calc(-1 * var(--space-md)) 0;
+  padding: 0;
+  list-style: none;
+}
+.req-similar-rows li + li {
+  border-top: 1px solid var(--border-hairline);
+}
+.req-similar-rows button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px var(--space-md);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-md) 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.req-similar-rows .req-similar-words {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.req-similar-rows button:hover .req-similar-words {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.req-similar-rows button > .req-muted {
+  grid-row: 2;
+}
+.req-similar-rows svg {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  color: var(--text-secondary);
+}
+.req-similar-request {
+  display: grid;
+  gap: var(--space-md);
+}
+.req-similar-request .rq-photos ul {
+  margin: 0;
+}
+.req-similar-text {
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.req-similar-back {
+  margin-inline-end: auto;
+}
 
 /* Notes and problems: an icon and words. They keep the draft beneath them. */
 .req-note,

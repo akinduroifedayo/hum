@@ -57,6 +57,8 @@ function isNonMutatingPost(path: string): boolean {
     /^\/api\/sites\/[^/]+\/report-combinations$/.test(path) ||
     /^\/api\/sites\/[^/]+\/report-runs(\/[^/]+\/cancel)?$/.test(path) ||
     /^\/api\/sites\/[^/]+\/reports\/[^/]+\/schedules\/preview$/.test(path) ||
+    // A read sent as POST, for the words a person is still typing (#1693).
+    /^\/api\/requester\/labels\/[^/]+\/matches$/.test(path) ||
     /^\/api\/sites\/[^/]+\/automation-rules\/(preview|draft)$/.test(path) ||
     path === "/api/first-week/suggestion" ||
     path === "/api/notifications/read"

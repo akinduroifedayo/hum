@@ -98,6 +98,9 @@ const LATER_IMPORTS = [
   "0239_import_work_order_refresh.sql",
   // Guards its table with a function 0227 makes.
   "0256_part_shortage_fill.sql",
+  // Reads what 0227 adds to a work order.
+  "0257_checklist_findings.sql",
+  "0260_checklist_first_answer.sql",
 ];
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";
@@ -717,6 +720,7 @@ for (const kind of [
         ...LATER_TABLES,
         ...ORDER_TABLES,
         "work_order_part_fill",
+        "checklist_finding_response",
         ...WEBHOOK_TABLES,
       ]);
     if (kind === "undo")
@@ -725,6 +729,7 @@ for (const kind of [
         ...LATER_TABLES,
         ...ORDER_TABLES,
         "work_order_part_fill",
+        "checklist_finding_response",
         ...WEBHOOK_TABLES,
       ]);
     const client = await h.owner.connect();

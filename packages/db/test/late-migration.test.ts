@@ -157,6 +157,11 @@ const FIRST_WEEK = "0181_first_week.sql";
 const FIRST_WEEK_CHECKS = "0218_first_week_own_reports.sql";
 // Guards every table that names a work order, the approval ones too.
 const ORDERS_UNDO = "0227_work_order_import_undo.sql";
+// Reads what ORDERS_UNDO adds to a work order (#1701).
+const FINDINGS = [
+  "0257_checklist_findings.sql",
+  "0260_checklist_first_answer.sql",
+];
 // Widens the kinds PEOPLE_BATCH sets.
 const ORDERS_BATCH = "0228_import_work_orders.sql";
 // Replaces a function of ORDERS_UNDO's.
@@ -172,6 +177,7 @@ const ORDERS = {
     "0239_import_work_order_refresh.sql",
     "0240_report_overview_period.sql",
     "0256_part_shortage_fill.sql",
+    ...FINDINGS,
   ],
   // 0236 landed before every file of #1750's, so an install without it has none.
   "an install missing 0218, 0236 and 0237": [
@@ -185,6 +191,7 @@ const ORDERS = {
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
+    ...FINDINGS,
   ],
   "main before webhooks": [
     WEBHOOKS,
@@ -217,6 +224,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
+    ...FINDINGS,
   ],
   "a Hum with the first-run restore alone": [
     SOURCES,
@@ -244,6 +252,7 @@ const ORDERS = {
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
+    ...FINDINGS,
   ],
   "a Hum with the after-restore list alone": [
     SOURCES,
@@ -274,6 +283,7 @@ const ORDERS = {
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
+    ...FINDINGS,
   ],
   "main from before 0185": [
     "0163_full_export.sql",
@@ -321,6 +331,7 @@ const ORDERS = {
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
     "0256_part_shortage_fill.sql",
+    ...FINDINGS,
   ],
 };
 
@@ -337,6 +348,19 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [...files, ...PM_IMPORTS].sort(),
     })),
     {
+      // 0257 and 0260 ran on a findings install before main had 0240 (#1701) or 0256.
+      name: "the inspection findings before the saved report dates",
+      missing: [
+        "0240_report_overview_period.sql",
+        "0256_part_shortage_fill.sql",
+      ],
+    },
+    {
+      // Main had 0257 and 0260 before 0256 (#1704).
+      name: "main with the inspection findings, before the shortage fills",
+      missing: ["0256_part_shortage_fill.sql"],
+    },
+    {
       name: "first week, proposals and part refresh before equipment and work orders",
       missing: [
         ...PM_IMPORTS,
@@ -347,6 +371,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
         "0256_part_shortage_fill.sql",
+        ...FINDINGS,
       ],
     },
     {
@@ -375,6 +400,7 @@ describe("every order the restore's files can land in ends the same", () => {
         "0238_import_equipment_refresh.sql",
         "0239_import_work_order_refresh.sql",
         "0256_part_shortage_fill.sql",
+        ...FINDINGS,
       ],
     },
     {

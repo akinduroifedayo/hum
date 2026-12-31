@@ -80,6 +80,7 @@ import {
   parseConfirmRequest,
   parseCostLinesQuery,
   parseDowntimeCommand,
+  parseFindingResponseInput,
   parseFlagCommand,
   parseHoldCommand,
   parseHoldReasonsInput,
@@ -89,6 +90,7 @@ import {
   parseLabelToken,
   parseLabourRateInput,
   parseLabourSettingInput,
+  parseMatchDraft,
   parseNewRequest,
   parseNotificationChoices,
   parseOtherCostCategoriesInput,
@@ -3484,6 +3486,34 @@ export function createApp({
       );
     });
 
+    app.post(
+      "/api/work-orders/:id/checklist/findings/:resultId/responses",
+      async (c) => {
+        const req = await workOrderRequest(c, "id");
+        if ("answer" in req) return req.answer;
+        const resultId = c.req.param("resultId");
+        const body = await readBody(c);
+        const { id, ...rest } = isObject(body) ? body : {};
+        const input = parseFindingResponseInput(rest);
+        if (
+          !UUID.test(resultId) ||
+          typeof id !== "string" ||
+          !UUID.test(id) ||
+          !input
+        )
+          return workOrderError(c, { error: "bad_request" });
+        return checklistAnswer(
+          c,
+          await workOrders.checklists.answerFinding(req.personId, req.id, {
+            ...input,
+            id: id.toLowerCase(),
+            result_id: resultId.toLowerCase(),
+          }),
+          201,
+        );
+      },
+    );
+
     app.post("/api/work-orders/:id/checkpoints/results", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -4642,6 +4672,25 @@ export function createApp({
     if (!ref) return c.json({ outcome: "unknown" });
     return c.json(await requests.appLabel(who.identity.person_id, ref));
   });
+
+  // A POST, so the words a person typed never land in a URL or its logs.
+  app.post(
+    "/api/requester/labels/:token/matches",
+    requestBodyLimit,
+    async (c) => {
+      c.header("Cache-Control", "no-store");
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const ref = parseLabelToken(c.req.param("token"));
+      if (!requests || !ref) return c.json({ error: "not_found" }, 404);
+      const draft = parseMatchDraft(await readBody(c));
+      if (!draft) return c.json({ error: "bad_request" }, 400);
+      const result = await requests.matches(who.identity.person_id, ref, draft);
+      return "error" in result
+        ? c.json(result, 404)
+        : c.json({ matches: result });
+    },
+  );
 
   app.post("/api/requester/requests", requestBodyLimit, async (c) => {
     c.header("Cache-Control", "no-store");

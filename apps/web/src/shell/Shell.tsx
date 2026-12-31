@@ -74,7 +74,7 @@ import {
   wholeSiteScope,
 } from "../ask/ask-model.ts";
 import { useAskHum } from "../ask/useAskHum.ts";
-import { assetLeadOf } from "../asset-report-model.ts";
+import { assetLeadOf, assetSenderOf } from "../asset-report-model.ts";
 import { AssetTypesPage } from "../asset-types/AssetTypesPage.tsx";
 import type { AssetTypesApi } from "../asset-types-api.ts";
 import { type Identity, scopeKey } from "../asset-types-model.ts";
@@ -5170,6 +5170,7 @@ export function Shell({
               report={{
                 leadOf: (retired) => assetLeadOf(session, retired),
                 api: requestsApi,
+                staff: assetSenderOf(session, false) === "staff",
               }}
               assetProposals={
                 proposalsApi

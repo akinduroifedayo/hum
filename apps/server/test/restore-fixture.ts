@@ -343,9 +343,16 @@ export function before0189(m: About, files: Map<string, Uint8Array>) {
   }
 }
 
+/** An archive from before 0257 has no answers to an inspection's findings. */
+export function before0257(m: About, files: Map<string, Uint8Array>) {
+  omitEmpty(m, files, FINDING_ANSWERS);
+}
+const FINDING_ANSWERS = "checklist_finding_response";
+
 /** An archive from before 0226 and 0227 holds no work order an import brought, and no mark that one was undone. */
 export function before0226(m: About, files: Map<string, Uint8Array>) {
   before0256(m, files);
+  before0257(m, files);
   for (const table of WORK_ORDER_IMPORTS) omitEmpty(m, files, table);
   const path = m.records.work_order?.path;
   assert.ok(path);
@@ -362,12 +369,14 @@ export function exportsBefore0226() {
   const copy = CSV_COPIES.find((c) => c.table === "work_order");
   assert.ok(copy?.joins);
   const { columns, joins } = copy;
-  const records = [...WORK_ORDER_IMPORTS, PART_FILL].map((name) => {
-    const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
-    assert.ok(entry);
-    Reflect.deleteProperty(EXPORT_RECORDS, name);
-    return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
-  });
+  const records = [...WORK_ORDER_IMPORTS, PART_FILL, FINDING_ANSWERS].map(
+    (name) => {
+      const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
+      assert.ok(entry);
+      Reflect.deleteProperty(EXPORT_RECORDS, name);
+      return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
+    },
+  );
   copy.columns = Object.fromEntries(
     Object.entries(columns).filter(
       ([name]) => name !== "undone_at" && !name.startsWith("imported_"),

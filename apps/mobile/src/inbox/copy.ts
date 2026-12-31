@@ -8,12 +8,13 @@ import {
   partMovementRefusal,
 } from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
-import { assetRefusal } from "../assets/copy.ts";
+import { assetRefusal, lifecycleCopy } from "../assets/copy.ts";
 import { locations, refusalText } from "../locations/copy.ts";
 import { draftRefusal } from "../work-orders/close-out-draft-model.ts";
 import {
   approvalRefusal,
   checklistCopy,
+  findingRefusal,
   workOrderCopy,
 } from "../work-orders/copy.ts";
 
@@ -61,6 +62,40 @@ export const inboxCopy = {
   discard: t("mobile.inbox.copy.inboxCopy.discard"),
   discardHelp: t("mobile.inbox.copy.inboxCopy.discardHelp"),
   resend: t("mobile.inbox.copy.inboxCopy.resend"),
+  recordedOnIt: t("mobile.inbox.copy.inboxCopy.recordedOnIt"),
+  moveTo: (code: string) => t("mobile.inbox.copy.inboxCopy.moveTo", { code }),
+  moveHelp: (
+    job: { name: string; locked: "closed" | "cancelled" | null },
+    whole: boolean,
+  ) =>
+    job.locked === "closed"
+      ? t("mobile.inbox.copy.inboxCopy.moveHelp.closed", { name: job.name })
+      : job.locked === "cancelled"
+        ? t("mobile.inbox.copy.inboxCopy.moveHelp.cancelled", {
+            name: job.name,
+          })
+        : whole
+          ? t("mobile.inbox.copy.inboxCopy.moveHelp.whole", { name: job.name })
+          : t("mobile.inbox.copy.inboxCopy.moveHelp", { name: job.name }),
+  noMove: t("mobile.inbox.copy.inboxCopy.noMove"),
+  /** Moving to a job the person chooses, when a reason answered the step (#1701). */
+  chooseWork: t("mobile.inbox.copy.inboxCopy.chooseWork"),
+  chooseWorkHelp: (whole: boolean) =>
+    whole
+      ? t("mobile.inbox.copy.inboxCopy.chooseWorkHelp.whole")
+      : t("mobile.inbox.copy.inboxCopy.chooseWorkHelp"),
+  moveToChosen: {
+    title: t("mobile.inbox.copy.inboxCopy.moveToChosen.title"),
+    intro: t("mobile.inbox.copy.inboxCopy.moveToChosen.intro"),
+    confirm: t("mobile.inbox.copy.inboxCopy.moveToChosen.confirm"),
+    gone: (work: string) =>
+      t("mobile.inbox.copy.inboxCopy.moveToChosen.gone", { work }),
+  },
+  /** Where what was recorded on a refused follow-up went. */
+  movedTo: (code: string) =>
+    lifecycleCopy.moved(t("mobile.inbox.copy.inboxCopy.recordedOnIt"), code),
+  discardFollowUpHelp: t("mobile.inbox.copy.inboxCopy.discardFollowUpHelp"),
+  discardRecordedHelp: t("mobile.inbox.copy.inboxCopy.discardRecordedHelp"),
   notAppliedFooter: t("mobile.inbox.copy.inboxCopy.notAppliedFooter"),
   kept: t("mobile.inbox.copy.inboxCopy.kept"),
   notApplied: t("mobile.inbox.copy.inboxCopy.notApplied"),
@@ -220,12 +255,32 @@ const NOUNS: Record<string, string> = {
   checkpoint_result: t("mobile.inbox.copy.NOUNS.checkpoint_result"),
   work_order_other_cost: t("mobile.inbox.copy.NOUNS.work_order_other_cost"),
   asset_downtime: t("mobile.inbox.copy.NOUNS.asset_downtime"),
+  work_order_time: t("mobile.inbox.copy.NOUNS.work_order_time"),
+  media: t("mobile.inbox.copy.NOUNS.media"),
+  comment: t("mobile.inbox.copy.NOUNS.comment"),
+  serial_spare_action: t("mobile.inbox.copy.NOUNS.spareAction"),
+  serial_spare_repair_cycle: t("mobile.inbox.copy.NOUNS.spareRepair"),
 };
 
 export const noun = (table: string) =>
   table === "part_movement"
     ? partText("session.part-issue.movement")
     : (NOUNS[table] ?? t("mobile.inbox.copy.noun"));
+
+/** What a refused new record is: a reason or a link, a photo or a recording. */
+function nounOf({ table, fields }: RefusedChange["change"]): string {
+  if (table === "checklist_finding_response")
+    return typeof fields.reason === "string"
+      ? t("mobile.inbox.copy.NOUNS.findingReason")
+      : t("mobile.inbox.copy.NOUNS.findingLink");
+  if (table === "media" && fields.kind === "photo")
+    return t("mobile.inbox.copy.NOUNS.photo");
+  if (table === "media" && fields.kind === "recording")
+    return t("mobile.inbox.copy.NOUNS.recording");
+  if (table === "part_movement")
+    return t("mobile.inbox.copy.NOUNS.stockMovement");
+  return noun(table);
+}
 
 /** `On this phone`, `On Pia's phone`, `On the web`: where the device value was entered. */
 export function deviceLabel(
@@ -253,7 +308,7 @@ export function notAppliedTitle(refusal: RefusedChange): string {
     return t("mobile.inbox.copy.notAppliedTitle.2");
   if (change.op === "create")
     return t("mobile.inbox.copy.notAppliedTitle.3", {
-      noun: noun(change.table),
+      noun: nounOf(change),
     });
   const fields = Object.keys(change.fields);
   if (change.op === "update" && fields.length === 1 && fields[0])
@@ -261,6 +316,20 @@ export function notAppliedTitle(refusal: RefusedChange): string {
       toLowerCase: conflictFieldLabel(change.table, fields[0]).toLowerCase(),
     });
   return t("mobile.inbox.copy.notAppliedTitle.5");
+}
+
+/**
+ * An item's title in the list: its record, or what wasn't added. Everything
+ * recorded on a refused follow-up shares that job's name, so each entry says
+ * what it is instead (#1701).
+ */
+export function notAppliedRowTitle(item: {
+  refusal: RefusedChange;
+  record: { name: string } | null;
+  move?: unknown;
+}): string {
+  const entry = item.move && item.refusal.change.table !== "work_order";
+  return (!entry && item.record?.name) || notAppliedTitle(item.refusal);
 }
 
 const DECIDED_WORDS: Record<string, string> = {
@@ -349,6 +418,13 @@ export function notAppliedReason(
     if (refusal.detail === "work_order_not_assigned")
       return workOrderCopy.why.notAssigned;
   }
+  // The work order raised from a step can lose to an earlier answer too (#1701).
+  const finding =
+    refusal.change.table === "checklist_finding_response" ||
+    refusal.detail?.startsWith("checklist_finding_")
+      ? findingRefusal(refusal)
+      : null;
+  if (finding) return finding;
   if (refusal.change.table === "checkpoint_result")
     switch (refusal.detail) {
       case "work_order_not_assigned":
