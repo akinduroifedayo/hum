@@ -55,6 +55,34 @@ export function withReturn(state: unknown, place: WorkReturn | null): State {
   return place ? { ...rest, [KEY]: place } : rest;
 }
 
+/**
+ * A job's own entry says it was opened from the Work report, which is the entry
+ * before it. Forward to it, or a page load there, has its link back again.
+ */
+const JOB = "humWorkJob";
+export interface OpenedJob {
+  site: string;
+  order: string;
+  /** The reader and their roles, as `accessKey` has them. */
+  reader: string;
+}
+export const withJob = (
+  state: unknown,
+  { site, order, reader }: OpenedJob,
+): State => ({
+  ...(isObject(state) ? state : {}),
+  [JOB]: { site, order, reader },
+});
+export function openedJob(state: unknown, job: OpenedJob): boolean {
+  const kept = isObject(state) ? state[JOB] : null;
+  return (
+    isObject(kept) &&
+    kept.site === job.site &&
+    kept.order === job.order &&
+    kept.reader === job.reader
+  );
+}
+
 export const hasReturn = (state: unknown) => isObject(state) && KEY in state;
 
 /** The place an entry holds for the report as asked for now, by this reader. */

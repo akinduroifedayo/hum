@@ -298,10 +298,14 @@ import { WorkReportPage } from "../reports/work/WorkReportPage.tsx";
 import { workNowQueue } from "../reports/work/work-now.ts";
 import {
   openingWorkPlace,
-  workReportAddress,
   workReportLink,
 } from "../reports/work/work-place.ts";
-import { isTraversal, withReturn } from "../reports/work/work-return.ts";
+import {
+  isTraversal,
+  openedJob,
+  withJob,
+  withReturn,
+} from "../reports/work/work-return.ts";
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { requestRoute } from "../request-view-model.ts";
@@ -2050,6 +2054,23 @@ export function Shell({
     notifications.reopenUpgrade(origin.notificationId, origin.orderId);
   };
 
+  const jobOf = (order: string) => ({
+    site: site.id,
+    order,
+    reader: visitKey,
+  });
+  /** The job on this entry has its way back, if the Work report opened it. */
+  const backToWorkReport = (orderId: string) => {
+    if (openedJob(window.history.state, jobOf(orderId)))
+      setReportSource({
+        siteId: site.id,
+        orderId,
+        view: "work",
+        stamped: true,
+        fromHome: false,
+      });
+  };
+
   // Going back (#768): browser Back and Forward, the crumb and S5 `Back`
   // between work order or asset Activity and a request opened from it.
   /** A link to the Work report that hasn't landed yet (#1707). */
@@ -2106,6 +2127,7 @@ export function Shell({
         openApprovals(approvalVisit.seen());
       } else if (screen?.kind === "work_order") {
         replayWorkOrder(screen.id);
+        backToWorkReport(screen.id);
         if (activePartActivitySource?.orderId === screen.id)
           setPartActivitySource(activePartActivitySource);
       } else if (screen?.kind === "asset") reopenAsset(screen.id);
@@ -2215,6 +2237,8 @@ export function Shell({
             destination: workOrderAddress(site.id, orderId),
           },
         );
+        if (stamped)
+          setAddress(undefined, withJob(window.history.state, jobOf(orderId)));
         openWorkOrder(orderId);
         setReportSource({
           siteId: site.id,
@@ -2547,7 +2571,10 @@ export function Shell({
   const openLinkedOrder = ({ id, siteId }: WorkOrderLink) => {
     const mine = session.sites.some((s) => s.id === siteId);
     if (!mine) clearAddress();
-    if (!mine || siteId === site.id) return openWorkOrder(id);
+    if (!mine || siteId === site.id) {
+      openWorkOrder(id);
+      return backToWorkReport(id);
+    }
     setPendingRecord({ siteId, target: { kind: "work_order", id } });
     sites.onSwitchSite(siteId);
   };
