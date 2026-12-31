@@ -864,21 +864,22 @@ describe("the parts of rejected work", () => {
     at.tree.unmount();
   });
 
-  it("moves nothing when the job is rejected while Hum checks the move", async () => {
+  it("moves nothing when the job is rejected while its review is on the way", async () => {
     for (const late of [FIRST, "source"]) {
       const at = await moving();
       at.pick(FIRST);
-      await run(at.find(review)?.onPress);
       const gate = Promise.withResolvers<void>();
       const answer = at.host.source.preview;
       at.host.source.preview = async (command) => {
         await gate.promise;
         return answer(command);
       };
-      await run(at.find(move)?.onPress);
+      await run(at.find(review)?.onPress);
       at.rejected.add(late === "source" ? at.host.order.id : late);
       gate.resolve();
       await run(() => {});
+      assert.ok(at.find(move)?.disabled);
+      await run(at.find(move)?.onPress);
       assert.deepEqual(at.sent, [], late);
       assert.ok(at.note());
       at.tree.unmount();

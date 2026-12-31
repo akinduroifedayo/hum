@@ -59,14 +59,17 @@ test("review all unpicked units and both jobs before one commit", async () => {
     [id(3)],
   );
   e.select(id(3));
-  await e.submit();
+  await e.reviewChange();
   assert.equal(writes, 0);
   assert.equal(e.view?.warning, true);
   assert.match(
     e.view?.details.join(" "),
     /WO-1.*After.*1 short.*Not ready.*WO-2/,
   );
-  const [first, second] = await Promise.all([e.submit(), e.submit()]);
+  const [first, second] = await Promise.all([
+    e.confirmReview(e.review),
+    e.confirmReview(e.review),
+  ]);
   assert.equal(first?.quantity, 1);
   assert.equal(second, undefined);
   assert.equal(writes, 1);
@@ -80,10 +83,13 @@ test("stale and unavailable previews do not write", async () => {
   };
   const e = new ReservationEditor(h, id(4));
   e.select(id(3));
-  await e.submit();
+  await e.reviewChange();
+  const old = e.review;
   h.source.preview = async () => null;
-  await e.submit();
+  e.select(id(3));
+  await e.reviewChange();
   assert.ok(e.stale);
+  await e.confirmReview(old);
   assert.equal(writes, 0);
 });
 test("preserve demand above stock and resolve uncertain save without reposting", async () => {
@@ -98,10 +104,10 @@ test("preserve demand above stock and resolve uncertain save without reposting",
   e.select(id(5));
   e.quantity = "3";
   assert.match(e.view?.details.join(" ") ?? "", /Expected shortage · 2/);
-  await e.submit();
+  await e.reserveNow();
   assert.ok(e.uncertain);
   assert.equal(e.quantity, "3");
-  assert.equal((await e.submit())?.reservation_id, id(9));
+  assert.equal((await e.checkOutcome())?.reservation_id, id(9));
   assert.equal(writes, 1);
 });
 test("no destination, no command", () => {
@@ -121,7 +127,8 @@ test("a changed destination readiness requires another confirmation", async () =
     return "saved";
   };
   const original = h.source.preview;
-  await editor.submit();
+  await editor.reviewChange();
+  const old = editor.review;
   h.source.preview = async (command) => {
     const result = await original(command);
     if (!result) return null;
@@ -134,10 +141,12 @@ test("a changed destination readiness requires another confirmation", async () =
       ),
     };
   };
-  await editor.submit();
+  editor.select(id(3));
+  await editor.reviewChange();
+  await editor.confirmReview(old);
   assert.equal(writes, 0);
   assert.equal(editor.review?.to.after.ready, false);
-  await editor.submit();
+  await editor.confirmReview(editor.review);
   assert.equal(writes, 1);
 });
 
@@ -154,12 +163,12 @@ test("a stale save discards the move review and refreshes once before another re
   };
   const e = new ReservationEditor(h, id(4));
   e.select(id(3));
-  await e.submit();
+  await e.reviewChange();
   assert.ok(e.review);
-  await e.submit();
+  await e.confirmReview(e.review);
   assert.equal(e.review, null);
   assert.equal(e.stale, true);
-  await e.submit();
+  await e.reviewChange();
   assert.equal(refreshes, 1);
   assert.equal(attempts, 1);
   const updated = { ...h, source: { ...h.source, revision: "2" } };
@@ -175,7 +184,7 @@ test("a stale save discards the move review and refreshes once before another re
   assert.ok(fresh);
   assert.equal(fresh.choice, id(3));
   assert.equal(fresh.review, null);
-  await fresh.submit();
+  await fresh.reviewChange();
   assert.ok(fresh.review);
   assert.equal(attempts, 1);
 });

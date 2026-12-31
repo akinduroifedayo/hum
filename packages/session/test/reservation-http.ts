@@ -81,25 +81,28 @@ export async function checkReviewedMove(
     if (!rejected) e.select(id(3));
     assert.equal(e.choice, id(3));
     assert.equal(Boolean(e.review), false);
-    await e.submit();
+    await e.reviewChange();
     assert.ok(e.review);
     assert.deepEqual(e.view?.command, e.review.command);
     return e;
   };
   const first = await open(7);
-  await first.submit();
+  await first.confirmReview(first.review);
   assert.equal(first.stale, true);
   assert.equal(first.review, null);
   assert.equal(refreshes, 1);
-  await first.submit();
+  await first.reviewChange();
   assert.equal(posts.length, 2);
   const fresh = await open(8, first);
   assert.equal(posts.length, 3);
-  assert.equal((await fresh.submit())?.reservation_id, id(8));
+  assert.equal(
+    (await fresh.confirmReview(fresh.review))?.reservation_id,
+    id(8),
+  );
   const uncertain = await open(9);
-  await uncertain.submit();
+  await uncertain.confirmReview(uncertain.review);
   assert.equal(uncertain.uncertain, true);
-  assert.equal((await uncertain.submit())?.reservation_id, id(9));
+  assert.equal((await uncertain.checkOutcome())?.reservation_id, id(9));
   assert.equal(refreshes, 1);
   assert.deepEqual(
     posts,

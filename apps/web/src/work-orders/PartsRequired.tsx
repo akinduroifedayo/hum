@@ -3,6 +3,7 @@ import { t as words } from "@hum/i18n/web";
 import {
   creditedWords,
   pendingReservations,
+  type ReservationChange,
   type ReservationClient,
   ReservationEditor,
   type ReservationHost,
@@ -175,8 +176,13 @@ export function PartsRequired(
         <ReservationDialog
           editor={editor}
           waiting={waiting}
-          close={() => (waiting ? setAway(true) : setEditor(null))}
+          close={() => {
+            if (waiting) return setAway(true);
+            editor.close();
+            setEditor(null);
+          }}
           open={(id) => {
+            editor.close();
             setEditor(null);
             if (id !== host.order.id) host.open(id);
           }}
@@ -392,9 +398,7 @@ function ReservationDialog({
   // After a refresh that leaves nothing to take, focus is still on the button.
   const unavailable =
     editor.busy || waiting || (editor.refreshed && !view.command);
-  const send = async () => {
-    if (waiting || finished.current === editor) return;
-    const pending = editor.submit();
+  const follow = async (pending: Promise<ReservationChange | undefined>) => {
     render();
     const result = await pending;
     if (result) {
@@ -402,17 +406,20 @@ function ReservationDialog({
       saved(reservationOther(result));
     } else render();
   };
-  /** Reviews, refreshes, checks, or reserves. A review is never confirmed here. */
-  const next = async () => {
-    if (!editor.stale) {
-      if (editor.uncertain || !editor.review) await send();
-      return;
-    }
-    if (waiting) return;
-    const pending = editor.refreshReview();
-    render();
-    await pending;
-    render();
+  const idle = () => waiting || finished.current === editor;
+  /** What the form drawn now does, short of confirming a review. */
+  const { step } = editor;
+  const next = () => {
+    if (review || idle()) return;
+    void follow(
+      step === "refresh"
+        ? editor.refreshReview()
+        : step === "check"
+          ? editor.checkOutcome()
+          : step === "reserve"
+            ? editor.reserveNow()
+            : editor.reviewChange(),
+    );
   };
   /**
    * The confirm button stands where the review button was. A press meant for
@@ -424,7 +431,7 @@ function ReservationDialog({
   const confirmOff = unavailable || !hold.isOn(review);
   /** The only way to confirm. */
   const confirm = () => {
-    if (review && editor.review === review) void send();
+    if (review && !idle()) void follow(editor.confirmReview(review));
   };
   return (
     <>
@@ -440,7 +447,7 @@ function ReservationDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void next();
+            next();
           }}
           onPointerDownCapture={(e) => hold.press("pointer", e.timeStamp)}
           onPointerCancel={() => hold.lift("pointer")}

@@ -190,8 +190,13 @@ export function PartsRequired(
           webOnly={host.webOnly}
           maySend={maySend}
           waiting={waiting}
-          close={() => (waiting ? setAway(true) : setEditor(null))}
+          close={() => {
+            if (waiting) return setAway(true);
+            editor.close();
+            setEditor(null);
+          }}
           open={(id) => {
+            editor.close();
             setEditor(null);
             if (id !== host.order.id) host.open(id);
           }}
@@ -280,16 +285,19 @@ function ReservationSheet({
   const cancel = () => {
     if (canLeave) close();
   };
-  const submit = async () => {
+  /** What the button drawn now does. It can't become another step's press. */
+  const { step } = editor;
+  const act = async () => {
     if (waiting) return;
-    if (editor.stale) {
-      const pending = editor.refreshReview();
-      render();
-      await pending;
-      render();
-      return;
-    }
-    const pending = editor.submit(maySend);
+    const pending = review
+      ? editor.confirmReview(review, maySend)
+      : step === "refresh"
+        ? editor.refreshReview()
+        : step === "check"
+          ? editor.checkOutcome()
+          : step === "reserve"
+            ? editor.reserveNow(maySend)
+            : editor.reviewChange(maySend);
     render();
     const result = await pending;
     if (result) saved(reservationOther(result));
@@ -340,7 +348,7 @@ function ReservationSheet({
                 onPress={() => {
                   // One that began before this review could be confirmed.
                   if (review && !hold.takes(review, "pointer")) return;
-                  void submit();
+                  void act();
                 }}
               />
             </PinnedActionBar>

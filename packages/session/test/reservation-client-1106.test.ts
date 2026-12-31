@@ -66,14 +66,14 @@ test("move preview is readable but the HTTP adapter cannot send an unguarded mov
     id(4),
   );
   editor.select(id(3));
-  await editor.submit();
+  await editor.reviewChange();
   assert.equal(editor.review?.losesReadiness, true);
   assert.ok(editor.review);
   assert.deepEqual(editor.view?.command, editor.review.command);
   const { command } = editor.review;
   assert.ok(command.kind === "move_part_reservation");
   assert.equal(await source.commit(command), "stale");
-  await editor.submit();
+  await editor.confirmReview(editor.review);
   assert.deepEqual(calls, [orderPath, `${orderPath}/preview`]);
 });
 test("reserve posts requested demand and reads back the actual shortage", async () => {
@@ -107,9 +107,9 @@ test("ambiguous reserve checks the same ID without another POST", async () => {
   const editor = new ReservationEditor({ ...host, source }, null);
   editor.select(id(5));
   editor.quantity = "3";
-  await editor.submit();
+  await editor.reserveNow();
   assert.ok(editor.uncertain);
-  assert.deepEqual(await editor.submit(), reserve);
+  assert.deepEqual(await editor.checkOutcome(), reserve);
   assert.equal(writes, 1);
 });
 test("reject wrong job, broken totals, absent data and revoked session", async () => {
@@ -145,10 +145,10 @@ test("missing or malformed review tokens cannot confirm", async () => {
       id(4),
     );
     editor.select(id(3));
-    await editor.submit();
+    await editor.reviewChange();
     assert.equal(editor.review, null);
     assert.equal(editor.stale, true);
-    await editor.submit();
+    await editor.reviewChange();
     assert.equal(writes, 0);
   }
 });

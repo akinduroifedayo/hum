@@ -179,6 +179,11 @@ function sheet(props: () => Props) {
         ?.props.onChange({ target: { value } });
       draw();
     },
+    /** Clears the choice, and draws nothing. */
+    clear: () =>
+      draw()
+        .find((e) => nameOf(e) === "Select")
+        ?.props.onChange({ target: { value: "" } }),
     /** Presses, then presses again before and after the next drawing. */
     pressHard: () => {
       const [drawn, was] = [control("main"), form()];
@@ -663,6 +668,8 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
       };
     };
     clock.pass(HOLD);
+    page.choose(id(3));
+    page.focus("main");
     const old = performance.now();
     unpainted = [];
     page.press();
@@ -825,6 +832,7 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
       };
     },
   };
+  type Sheet = Awaited<ReturnType<(typeof reviewed)["fill" | "move"]>>;
   for (const [kind, label] of [
     ["fill", "Fill shortage"],
     ["move", "Move reservation"],
@@ -1032,6 +1040,57 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
           on.page.press(TAP());
           await on.settle();
           assert.equal(on.saves(), 1);
+        });
+
+      /** Answers come, and nothing new is drawn. */
+      const answered = async () => {
+        for (let i = 0; i < 6; i++) await tick();
+      };
+      for (const [how, press] of [
+        ["a click", TAP()],
+        ["Enter", KEY],
+        ["a form submit", null],
+      ] as const)
+        it(`saves nothing from ${how} on Review change once the review is here but not drawn`, async () => {
+          const on = await reviewed[kind]();
+          on.again();
+          const [drawn, form] = [main(on), on.page.form()];
+          assert.match(drawn.props.children, /^Review /);
+          const again = () =>
+            press
+              ? on.page.pressOn(drawn, form, press)
+              : form.props.onSubmit({ preventDefault() {} });
+          again();
+          await answered();
+          again();
+          await answered();
+          clock.pass(HOLD);
+          again();
+          await answered();
+          assert.equal(on.saves(), 0);
+          assert.equal(main(on).props.children, label);
+          clock.pass(HOLD);
+          on.page.press(TAP());
+          await on.settle();
+          assert.equal(on.saves(), 1);
+        });
+
+      for (const [what, change, saves] of [
+        ["the choice changed", (on: Sheet) => on.page.clear(), 0],
+        ["the sheet was left", (on: Sheet) => on.page.sheetProps()?.close(), 0],
+        ["it saved", (_: Sheet, press: () => void) => press(), 1],
+      ] as const)
+        it(`takes no press on a confirm still drawn after ${what}`, async () => {
+          const on = await reviewed[kind]();
+          clock.pass(HOLD);
+          const [drawn, form] = [main(on), on.page.form()];
+          const press = () => on.page.pressOn(drawn, form, TAP());
+          change(on, press);
+          await answered();
+          press();
+          await answered();
+          await on.settle();
+          assert.equal(on.saves(), saves);
         });
 
       it("leaves no timer behind when closed at 300 ms, and starts again", async () => {

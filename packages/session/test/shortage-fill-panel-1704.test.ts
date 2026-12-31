@@ -156,7 +156,7 @@ describe("Fill shortage (#1704)", () => {
       ["WO-2 · Repair vent · 1 reserved"],
     );
     assert.equal(e.view?.action, "Review change");
-    await e.submit();
+    await e.reviewChange();
     const view = e.view;
     assert.deepEqual(view?.details, [
       "Filter · AF-220 · Give 1 ea to this work order",
@@ -187,7 +187,10 @@ describe("Fill shortage (#1704)", () => {
     assert.equal(view?.action, "Fill shortage");
     assert.equal(hum.posts().length, 1, "a review writes nothing");
 
-    const [saved, twice] = await Promise.all([e.submit(), e.submit()]);
+    const [saved, twice] = await Promise.all([
+      e.confirmReview(e.review),
+      e.confirmReview(e.review),
+    ]);
     assert.ok(saved);
     assert.equal(twice, undefined);
     assert.equal(reservationOther(saved), id(3));
@@ -202,9 +205,9 @@ describe("Fill shortage (#1704)", () => {
     const hum = server();
     const host = await hum.open();
     const e = editorFor(host);
-    await e.submit();
+    await e.reviewChange();
     hum.at.review++;
-    assert.equal(await e.submit(), undefined);
+    assert.equal(await e.confirmReview(e.review), undefined);
     assert.equal(e.stale, true);
     assert.deepEqual(e.view?.sides, [], "the old figures are gone");
     assert.deepEqual([hum.at.pump, hum.at.vent], [0, 1]);
@@ -213,17 +216,17 @@ describe("Fill shortage (#1704)", () => {
     assert.equal(fresh?.choice, HELD);
     assert.equal(fresh?.view?.action, "Review change");
     assert.match(fresh?.view?.refreshedText ?? "", /Review the change again/);
-    await fresh?.submit();
-    assert.ok(await fresh?.submit());
+    await fresh?.reviewChange();
+    assert.ok(await fresh?.confirmReview(fresh.review));
     assert.deepEqual([hum.at.pump, hum.at.vent], [1, 0]);
   });
 
   it("says so when the part has gone, with nothing to confirm", async () => {
     const hum = server();
     const e = editorFor(await hum.open());
-    await e.submit();
+    await e.reviewChange();
     hum.at.vent = 0;
-    await e.submit();
+    await e.confirmReview(e.review);
     const next = e.recover(await hum.open());
     assert.deepEqual(next?.view?.options, []);
     assert.match(next?.view?.details[0] ?? "", /No other open work order/);
@@ -234,12 +237,12 @@ describe("Fill shortage (#1704)", () => {
     const hum = server();
     hum.at.lose = true;
     const e = editorFor(await hum.open());
-    await e.submit();
-    await e.submit();
+    await e.reviewChange();
+    await e.confirmReview(e.review);
     assert.equal(e.uncertain, true);
     e.select("");
     assert.equal(e.choice, HELD, "a sent change can't be edited");
-    assert.ok(await e.submit());
+    assert.ok(await e.checkOutcome());
     assert.deepEqual(
       hum.posts().map((c) => c.path),
       [`${path}/preview`, path, `${path}/preview`],
@@ -249,10 +252,10 @@ describe("Fill shortage (#1704)", () => {
     const other = server();
     other.at.late = true;
     const f = editorFor(await other.open());
-    await f.submit();
-    await f.submit();
+    await f.reviewChange();
+    await f.confirmReview(f.review);
     assert.equal(f.uncertain, true);
-    assert.equal(await f.submit(), undefined);
+    assert.equal(await f.checkOutcome(), undefined);
     assert.deepEqual([f.uncertain, f.stale], [false, true]);
     assert.deepEqual([other.at.pump, other.at.vent], [0, 1]);
   });
@@ -280,7 +283,7 @@ describe("Fill shortage (#1704)", () => {
         );
       };
       const e = editorFor(host);
-      await e.submit();
+      await e.reviewChange();
       assert.equal(e.stale, true);
     }
   });

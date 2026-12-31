@@ -50,6 +50,7 @@ export interface ShortageFills {
   ) => Promise<"saved" | "stale" | "unknown">;
 }
 export type ReservationChange = PartReservationCommand | ReviewedShortageFill;
+type Allowed = (command: ReservationChange) => boolean;
 export interface ReservationSource {
   /** Absent for a reader who can't fill a shortage. */
   fills?: ShortageFills;
@@ -215,11 +216,13 @@ export class ReservationEditor {
     next.refreshed = true;
     return next.view ? next : null;
   }
-  async refreshReview() {
+  async refreshReview(): Promise<undefined> {
     const source = this.host.source;
     if (this.busy || !this.stale || !source.current()) return;
-    if (this.kind === "reserve" || !source.refreshReview)
-      return source.refresh();
+    if (this.kind === "reserve" || !source.refreshReview) {
+      source.refresh();
+      return;
+    }
     this.busy = true;
     try {
       await source.refreshReview();
@@ -231,6 +234,7 @@ export class ReservationEditor {
   }
   review: Review | null = null;
   private reviewedToken?: string;
+  private closed = false;
   /** The jobs offered when a write left, until its answer is known. */
   private sentAmong: readonly Job[] | null = null;
   /** The fill that left, until its answer is known. */
@@ -489,87 +493,141 @@ export class ReservationEditor {
     this.review = null;
   }
   /**
-   * Reviews, then writes. `allowed` is asked about the command itself, before
-   * each send: a job can stop taking parts while a review is on its way.
+   * What the sheet's button does when there is no review to confirm. A screen
+   * asks as it draws the button, so a press does what that button said.
    */
-  async submit(
-    allowed: (command: ReservationChange) => boolean = () => true,
-  ): Promise<ReservationChange | undefined> {
+  get step(): "refresh" | "check" | "reserve" | "review" {
+    if (this.stale) return "refresh";
+    if (this.uncertain) return "check";
+    return this.kind === "reserve" ? "reserve" : "review";
+  }
+  /** The sheet was left: a press on what is still drawn sends nothing. */
+  close() {
+    this.closed = true;
+  }
+  /**
+   * Shows what a move or fill would change. It never writes, whatever it finds:
+   * with a review already here it does nothing. `allowed` is asked about the
+   * command itself before each send: a job can stop taking parts meanwhile.
+   */
+  async reviewChange(allowed: Allowed = () => true): Promise<undefined> {
     const { source, order } = this.host;
     const view = this.view;
     const command = view?.command;
-    if (!command || this.busy || this.stale) return;
-    this.busy = true;
-    let writing = false;
-    try {
-      if (!source.current()) {
-        // A newer load is coming: a sent fill waits for it, still unchecked.
-        if (!this.sentFill) this.stale = true;
+    const part = view?.part;
+    if (!command || command.kind === "reserve_part" || !part) return;
+    if (this.uncertain || this.review) return;
+    await this.run(command, async () => {
+      if (!allowed(command)) return;
+      const fill = command.kind === "fill_part_shortage";
+      const preview = fill
+        ? ((await source.fills?.preview(command)) ?? null)
+        : await source.preview(command);
+      const review = fill
+        ? fillReview(preview, part, order.id, command)
+        : moveReview(
+            preview,
+            part,
+            order.id,
+            command.source_id,
+            command.destination_work_order_id,
+            this.id,
+          );
+      if (
+        !source.current() ||
+        !review ||
+        !preview?.review_token ||
+        review.command.quantity !== command.quantity
+      ) {
+        this.stale = true;
         return;
       }
-      if (!this.uncertain && !allowed(command)) return;
-      if (
-        command.kind !== "reserve_part" &&
-        !this.uncertain &&
-        !this.reviewedToken
-      ) {
-        if (!view.part) return;
-        const fill = command.kind === "fill_part_shortage";
-        const preview = fill
-          ? ((await source.fills?.preview(command)) ?? null)
-          : await source.preview(command);
-        const review = fill
-          ? fillReview(preview, view.part, order.id, command)
-          : moveReview(
-              preview,
-              view.part,
-              order.id,
-              command.source_id,
-              command.destination_work_order_id,
-              this.id,
-            );
-        if (
-          !source.current() ||
-          !review ||
-          review.command.quantity !== command.quantity
-        ) {
-          this.stale = true;
-          return;
-        }
-        if (
-          !this.review ||
-          JSON.stringify(review) !== JSON.stringify(this.review)
-        ) {
-          this.reviewedToken = preview?.review_token;
-          this.refreshed = false;
-          this.review = review;
-          return;
-        }
+      this.reviewedToken = preview.review_token;
+      this.refreshed = false;
+      this.review = review;
+    });
+  }
+  /**
+   * Writes the move or fill this review shows. The caller passes the review its
+   * button was drawn with, and only the one still current is written.
+   */
+  async confirmReview(
+    review: Review | null,
+    allowed: Allowed = () => true,
+  ): Promise<ReservationChange | undefined> {
+    const { source } = this.host;
+    const view = this.view;
+    const command = view?.command;
+    const token = this.reviewedToken;
+    if (!command || command.kind === "reserve_part") return;
+    if (this.uncertain || !token || !review || review !== this.review) return;
+    return this.send(command, () => {
+      if (!allowed(command)) return;
+      const now = reservationAccess(this.host);
+      this.sentAmong = now?.destinations ?? null;
+      if (command.kind !== "fill_part_shortage")
+        return source.commit(command, token);
+      const from = now?.fills.find((f) => f.source_id === this.choice);
+      if (from && view.part) this.sentFill = { from, part: view.part };
+      return source.fills?.commit(command, token);
+    });
+  }
+  /** Reserves a part for this job, which needs no review. */
+  async reserveNow(
+    allowed: Allowed = () => true,
+  ): Promise<ReservationChange | undefined> {
+    const command = this.view?.command;
+    if (command?.kind !== "reserve_part" || this.uncertain) return;
+    return this.send(command, () =>
+      allowed(command) ? this.host.source.commit(command) : undefined,
+    );
+  }
+  /** Asks whether a write already sent was saved. It never sends it again. */
+  async checkOutcome(): Promise<ReservationChange | undefined> {
+    const { source } = this.host;
+    const command = this.view?.command;
+    if (!command || !this.uncertain) return;
+    return this.send(command, () =>
+      command.kind === "fill_part_shortage"
+        ? source.fills?.outcome(command)
+        : source.outcome(command),
+    );
+  }
+  /** Sends a write, or asks after one, and keeps what came of it. */
+  private async send(
+    command: ReservationChange,
+    ask: () => ReturnType<ReservationSource["commit"]> | undefined,
+  ): Promise<ReservationChange | undefined> {
+    let saved = false;
+    await this.run(command, async () => {
+      let result: Awaited<ReturnType<typeof ask>>;
+      try {
+        result = await ask();
+      } catch {
+        this.uncertain = true;
+        return;
       }
-      if (!this.uncertain) {
-        if (!this.view?.command || !allowed(command)) return;
-        const now = reservationAccess(this.host);
-        this.sentAmong = now?.destinations ?? null;
-        const from = now?.fills.find((f) => f.source_id === this.choice);
-        if (command.kind === "fill_part_shortage" && from && view.part)
-          this.sentFill = { from, part: view.part };
-      }
-      writing = true;
-      const result = await (command.kind === "fill_part_shortage"
-        ? this.uncertain
-          ? source.fills?.outcome(command)
-          : source.fills?.commit(command, this.reviewedToken)
-        : this.uncertain
-          ? source.outcome(command)
-          : source.commit(command, this.reviewedToken));
       // A source that was replaced can't say whether the fill was saved.
-      const cutOff = !!this.sentFill && result === "stale" && !source.current();
+      const cutOff =
+        !!this.sentFill && result === "stale" && !this.host.source.current();
       this.uncertain = result === "unknown" || cutOff;
       this.stale = result === "stale" && !cutOff;
-      if (result === "saved") return command;
+      saved = result === "saved";
+    });
+    if (!saved) return;
+    this.close();
+    return command;
+  }
+  /** One step at a time, and none once the sheet is stale or closed. */
+  private async run(command: ReservationChange, step: () => Promise<void>) {
+    if (this.busy || this.stale || this.closed) return;
+    this.busy = true;
+    try {
+      // A newer load is coming: a sent fill waits for it, still unchecked.
+      if (this.host.source.current()) await step();
+      else if (!this.sentFill) this.stale = true;
     } catch {
-      if (writing) this.uncertain = true;
-      else this.stale = true;
+      this.stale = true;
     } finally {
       this.busy = false;
       if (!this.uncertain) {

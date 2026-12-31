@@ -108,10 +108,13 @@ it("a reviewed move opens, saves, and later writes still reload (#1121)", async 
   const before = writeSignal.current();
   const editor = new ReservationEditor(move.host(), id(4));
   editor.select(id(3));
-  await editor.submit();
+  await editor.reviewChange();
   assert.equal(editor.stale, false);
   assert.ok(editor.review);
-  assert.equal((await editor.submit())?.reservation_id, id(7));
+  assert.equal(
+    (await editor.confirmReview(editor.review))?.reservation_id,
+    id(7),
+  );
   assert.equal(writeSignal.current() - before, 1);
   assert.equal(await move.loads(), 1);
   await anotherWrite();
@@ -124,21 +127,24 @@ it("a stock change on commit needs a fresh review before a new commit (#1121)", 
   const before = writeSignal.current();
   const first = new ReservationEditor(move.host(), id(4));
   first.select(id(3));
-  await first.submit();
+  await first.reviewChange();
   assert.ok(first.review);
-  await first.submit();
+  await first.confirmReview(first.review);
   assert.equal(first.stale, true);
   assert.equal(first.review, null);
   assert.equal(writeSignal.current() - before, 1);
   assert.equal(await move.loads(), 2);
-  await first.submit();
+  await first.reviewChange();
   const fresh = first.recover(move.host());
   assert.ok(fresh);
   assert.equal(fresh.review, null);
   assert.equal(await move.loads(), 2);
-  await fresh.submit();
+  await fresh.reviewChange();
   assert.ok(fresh.review);
-  assert.equal((await fresh.submit())?.reservation_id, id(7));
+  assert.equal(
+    (await fresh.confirmReview(fresh.review))?.reservation_id,
+    id(7),
+  );
   assert.deepEqual(move.posts, ["preview", "commit a", "preview", "commit b"]);
   move.leave();
 });
@@ -146,7 +152,7 @@ it("a stock change on commit needs a fresh review before a new commit (#1121)", 
 async function reviewed(move: Awaited<ReturnType<typeof liveMove>>) {
   const editor = new ReservationEditor(move.host(), id(4));
   editor.select(id(3));
-  await editor.submit();
+  await editor.reviewChange();
   assert.ok(editor.review);
   return editor;
 }
@@ -154,7 +160,7 @@ async function reviewed(move: Awaited<ReturnType<typeof liveMove>>) {
 it("an unreadable answer reads the rows again and can still be checked (#1121)", async () => {
   const move = await liveMove([0], anotherWrite);
   const editor = await reviewed(move);
-  await editor.submit();
+  await editor.confirmReview(editor.review);
   assert.equal(editor.uncertain, true);
   assert.equal(await move.loads(), 2);
   assert.equal(editor.host.source.current(), true);
@@ -170,7 +176,7 @@ for (const answer of [0, 409])
     const move = await liveMove([answer], anotherWrite);
     const editor = await reviewed(move);
     move.setOffline(true);
-    await editor.submit();
+    await editor.confirmReview(editor.review);
     assert.equal(await move.loads(), 2);
     assert.equal(move.host().source.failed, true);
     assert.equal(move.host().source.revision, editor.host.source.revision);
@@ -190,7 +196,7 @@ it("another order opened during a save reloads when the save ends (#1121)", asyn
     await anotherWrite();
   });
   const editor = await reviewed(move);
-  await editor.submit();
+  await editor.confirmReview(editor.review);
   assert.equal(await move.loads(), 3);
   move.leave();
 });

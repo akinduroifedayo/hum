@@ -218,6 +218,11 @@ async function sheet(platform: "ios" | "android", kind: "fill" | "move") {
   return {
     at,
     main,
+    /** Answers come, and nothing new is drawn. */
+    answered: async () => {
+      for (let i = 0; i < 6; i++)
+        await new Promise((done) => setImmediate(done));
+    },
     isOff,
     down,
     tap,
@@ -241,6 +246,7 @@ async function sheet(platform: "ios" | "android", kind: "fill" | "move") {
   };
 }
 
+type On = Awaited<ReturnType<typeof sheet>>;
 for (const platform of ["ios", "android"] as const)
   for (const [kind, label] of [
     ["fill", "Fill shortage"],
@@ -370,6 +376,82 @@ for (const platform of ["ios", "android"] as const)
         await on.settle();
         assert.equal(on.saves(), before + 1);
       });
+
+      /** Presses a button as it was drawn, whatever has come since. */
+      const pressDrawn = (drawn: ReturnType<On["main"]>, how: string) => {
+        assert.ok(drawn?.onPress);
+        if (how === "tap") drawn.onPressIn?.();
+        drawn.onPress();
+        if (how === "tap") drawn.onPressOut?.();
+      };
+      for (const how of ["tap", "activate"])
+        it(`saves nothing from ${how} on Review change once the review is here but not drawn`, async () => {
+          const on = await start();
+          on.choose();
+          await on.settle();
+          const drawn = on.main();
+          assert.match(String(drawn?.label), /^Review /);
+          pressDrawn(drawn, how);
+          await on.answered();
+          pressDrawn(drawn, how);
+          await on.answered();
+          clock.pass(HOLD);
+          pressDrawn(drawn, how);
+          await on.answered();
+          assert.equal(on.saves(), 0);
+          assert.equal(on.main()?.label, label, "the review had come");
+          clock.pass(HOLD);
+          on.tap();
+          await on.settle();
+          assert.equal(on.saves(), 1);
+        });
+
+      for (const [step, refuse] of [
+        ["Refresh", true],
+        ["Check outcome", false],
+      ] as const)
+        it(`saves nothing from a ${step} still drawn after its answer came`, async () => {
+          const on = await start();
+          clock.pass(HOLD);
+          on.at.refuse = on.at.down = refuse;
+          on.at.lose = !refuse;
+          on.tap();
+          await on.settle();
+          const drawn = on.main();
+          assert.equal(drawn?.label, step);
+          on.at.refuse = on.at.down = on.at.lose = false;
+          const before = on.saves();
+          for (let i = 0; i < 3; i++) {
+            pressDrawn(drawn, "tap");
+            await on.answered();
+          }
+          // The sheet draws the new review; the old button is pressed again.
+          await on.review();
+          await on.review();
+          clock.pass(HOLD);
+          assert.equal(on.main()?.label, label);
+          pressDrawn(drawn, "tap");
+          await on.answered();
+          assert.equal(on.saves(), before);
+        });
+
+      for (const [what, change, saves] of [
+        ["the choice changed", (on: On) => on.choose(), 0],
+        ["the sheet was left", (on: On) => on.close(), 0],
+        ["it saved", (_: On, press: () => void) => press(), 1],
+      ] as const)
+        it(`takes no press on a confirm still drawn after ${what}`, async () => {
+          const on = await start();
+          clock.pass(HOLD);
+          const drawn = on.main();
+          const press = () => pressDrawn(drawn, "tap");
+          change(on, press);
+          await on.answered();
+          press();
+          await on.answered();
+          await on.settle();
+          assert.equal(on.saves(), saves);
+        });
 
       it("drops four rapid taps from Review change on", async () => {
         const on = await start();
