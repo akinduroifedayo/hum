@@ -1,3 +1,4 @@
+import { reportCalendarUnits } from "@hum/session/report-period";
 import { keyWorkOrderStatuses } from "./key-status.ts";
 import type { ROUTE_RULES } from "./permissions.ts";
 
@@ -18,6 +19,8 @@ export interface ReadTool {
 
 const site = "/api/sites/:siteId";
 const period = ["from", "to"];
+const workDates = ["days", "unit", "from", "to"];
+const workFilters = ["asset", "location", "priority", "assignee"];
 const compliance = ["days", "from", "to", "crew", "location", "asset", "plan"];
 
 // i18n-ignore: MCP protocol names, route patterns and tool descriptions
@@ -135,6 +138,25 @@ export const MCP_READS: readonly ReadTool[] = [
     name: "get_backlog_change",
     path: `${site}/backlog/change`,
     required: period,
+  },
+  {
+    name: "get_work_movement",
+    path: `${site}/work-movement`,
+    query: [...workDates, "compare", ...workFilters],
+    values: {
+      unit: reportCalendarUnits,
+      compare: ["previous", "none"],
+    },
+    description:
+      "How a site's unfinished work changed over chosen dates, by default the last 30 days: opening plus new and returned, minus finished and cancelled, is closing. Also what is unfinished now.",
+  },
+  {
+    name: "list_work_movement_jobs",
+    path: `${site}/work-movement/jobs`,
+    query: [...workDates, ...workFilters],
+    values: { unit: reportCalendarUnits },
+    description:
+      "The work orders behind get_work_movement's figures for the same dates and filters, each once, with every move that counted. Every page has the whole list's figures and total. If the list changes between pages, the next one is refused with records_changed: start again without a cursor.",
   },
   { name: "get_backlog_limits", path: `${site}/backlog-limits` },
   { name: "get_metric_targets", path: `${site}/metric-targets` },

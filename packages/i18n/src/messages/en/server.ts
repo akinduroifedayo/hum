@@ -61,6 +61,8 @@ export const server = {
   "server.audit.partKit.readyBy": "Kit marked ready by",
   "server.backlog.definitionToPlan":
     "Backlog counts To plan and Planned work orders, and Scheduled work orders missing a day or shift. Each work order counts once. Labour hours are estimated duration × planned crew size, or the hours a planner set. Hum adds the exact hours, then rounds the total once to one decimal. Work orders with a missing estimate count as work orders but add no hours.",
+  "server.workMovement.definition":
+    "Unfinished work is To plan, Planned, Scheduled, In progress and On hold. A work order finishes when it moves to Complete, at the time on the device that moved it, so signing it off later changes nothing. Work that is reopened or moved back can finish again, and each finish counts. A request counts once it becomes a work order. Filters use each work order's details as they are now.",
   "server.backlog.countLimit": "Backlog limit, work orders",
   "server.backlog.countLimitValue": "At most {value}",
   "server.backlog.hoursLimit": "Backlog limit, labour hours",
@@ -1816,6 +1818,8 @@ export const server = {
     "This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.",
   "server.key-errors.cursorExpired":
     "This cursor has expired. Start again from the first page.",
+  "server.key-errors.recordsChanged":
+    "This list changed while it was being read. Start again from the first page.",
   "server.key-errors.invalid": "The value of {field} isn’t allowed.",
   "server.key-errors.notAllowed": "This agent’s role doesn’t allow this.",
   "server.key-errors.idTaken": "That id already belongs to another record.",
