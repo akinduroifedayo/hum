@@ -74,6 +74,7 @@ function hum() {
     fail: {} as Record<string, Answer | undefined>,
     /** Runs while a PATCH is on its way. */
     during: null as null | (() => void),
+    attempts: [] as Props[],
     patches: [] as Props[],
     get stored() {
       return closeout;
@@ -174,6 +175,7 @@ function hum() {
         : answer;
     },
     async editCloseOut(_: string, changes: Props) {
+      at.attempts.push(structuredClone(changes));
       const no = failed("edit");
       if (no) return no;
       at.patches.push(structuredClone(changes));
@@ -493,6 +495,10 @@ async function open(server: ReturnType<typeof hum>) {
           | (Drawn & { key: unknown })
           | undefined
       )?.key,
+    partNames: () =>
+      elements(usable())
+        .filter((e) => e.props.className === "co-part-name")
+        .map((_, i) => partInput(words.partNameLabel(i + 1)).value),
     partValue: (label: string) => partInput(label).value,
     removePart: (part: string, row: number) => {
       const remove = elements(usable()).find(
@@ -5149,35 +5155,97 @@ describe("guest recovery across visits", () => {
     const name = words.partNameLabel(1);
     const qty = words.quantityLabel(1);
 
-    // Invariant: a retained row keeps its origin in the held list across
-    // reads. Its position in a draft shortened by removals is not its origin.
-    for (const where of ["appends", "prepends"] as const)
-      it(`retains the surviving row origin after another actor ${where} a part`, async () => {
-        const pin = { name: "Pin", quantity: 1 };
-        const seal = { name: "Seal", quantity: 2 };
-        const gasket = { name: "Gasket", quantity: 1 };
+    // Invariant: absence from a draft is not a removal. Only rows the guest
+    // saw and removed may be omitted from the refreshed server list.
+    describe("guest parts refresh", () => {
+      const pin = { name: "Pin", quantity: 1 };
+      const seal = (quantity: number) => ({ name: "Seal", quantity });
+      const gasket = { name: "Gasket", quantity: 1 };
+      async function read(guest: Guest) {
+        guest.ask();
+        await guest.settled();
+      }
+      for (const where of ["appends", "prepends"])
+        for (const how of ["success", "retry", "newer quantity"])
+          it(`keeps the part staff ${where} on ${how}`, async () => {
+            const server = hum();
+            server.write({ parts_used: [pin, seal(2)] });
+            const guest = await open(server);
+            guest.removePart("Pin", 1);
+            const last = where === "appends";
+            const held = last ? [pin, seal(2), gasket] : [gasket, pin, seal(2)];
+            const expected = (n: number) =>
+              last ? [seal(n), gasket] : [gasket, seal(n)];
+            server.write({ parts_used: held });
+            const names = expected(2).map((p) => p.name);
+            for (let i = 0; i < 2; i++) {
+              await read(guest);
+              assert.deepEqual(guest.partNames(), names);
+            }
+            const newer = how === "newer quantity";
+            if (how !== "success") {
+              const { answer } = await submitAndLeave(server, guest);
+              await guest.reopen();
+              if (newer) guest.part(words.quantityLabel(last ? 2 : 3), "7");
+              await answer(DOWN);
+              assert.deepEqual(server.stored?.parts_used, held);
+              assert.deepEqual(guest.partNames(), names);
+              assert.ok(guest.alert());
+            }
+            await guest.press(words.saveForLater);
+            const final = { parts_used: expected(newer ? 7 : 2) };
+            assert.deepEqual(server.stored?.parts_used, final.parts_used);
+            assert.deepEqual(
+              server.attempts,
+              how === "success"
+                ? [final]
+                : [{ parts_used: expected(2) }, final],
+            );
+            assert.deepEqual(server.patches, [final]);
+          });
+
+      it("keeps duplicate staff additions and honors a subsequent explicit removal", async () => {
         const server = hum();
-        server.write({ parts_used: [pin, seal] });
+        server.write({ parts_used: [pin, seal(2)] });
         const guest = await open(server);
         guest.removePart("Pin", 1);
-        server.write({
-          parts_used:
-            where === "appends" ? [pin, seal, gasket] : [gasket, pin, seal],
-        });
-        for (let read = 0; read < 2; read++) {
-          guest.ask();
-          await guest.settled();
-          assert.equal(guest.partValue(name), "Seal");
-        }
-        const { answer } = await submitAndLeave(server, guest);
-        await guest.reopen();
-        guest.part(words.quantityLabel(where === "appends" ? 2 : 3), "7");
-        await answer(DOWN);
+        server.write({ parts_used: [pin, seal(2), gasket, gasket] });
+        await read(guest);
+        assert.deepEqual(guest.partNames(), ["Seal", "Gasket", "Gasket"]);
+        guest.removePart("Gasket", 2);
+        await read(guest);
         await guest.press(words.saveForLater);
-        assert.deepEqual(server.patches, [
-          { parts_used: [{ name: "Seal", quantity: 7 }] },
+        assert.deepEqual(server.stored?.parts_used, [seal(2), gasket]);
+      });
+
+      it("does not re-add a draft already confirmed by a full-list read", async () => {
+        const server = hum();
+        server.write({ parts_used: [pin, seal(2)] });
+        const guest = await open(server);
+        guest.removePart("Pin", 1);
+        guest.part(qty, "7");
+        server.write({ parts_used: [seal(7)] });
+        await read(guest);
+        assert.deepEqual(guest.partNames(), ["Seal"]);
+        assert.equal(guest.partValue(qty), "7");
+        assert.equal(unsavedDraft(), null);
+        assert.equal(server.attempts.length, 0);
+      });
+
+      it("takes staff edits and removals on untouched rows alongside local changes", async () => {
+        const server = hum();
+        server.write({ parts_used: [pin, seal(2), gasket] });
+        const guest = await open(server);
+        guest.part(qty, "4");
+        server.write({ parts_used: [pin, seal(5)] });
+        await read(guest);
+        await guest.press(words.saveForLater);
+        assert.deepEqual(server.stored?.parts_used, [
+          { ...pin, quantity: 4 },
+          seal(5),
         ]);
       });
+    });
 
     it("keeps a newer single quantity when the same part has trailing space", async () => {
       const { server, guest, answer } = await overlap();

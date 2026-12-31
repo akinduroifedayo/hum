@@ -452,21 +452,43 @@ export function recoverCloseOut(
   };
 }
 
-/** Rebase the full held list, including locally removed rows. A retained
- * draft may already be shorter or contain additions. Only the server lists
- * can tell us which unchanged occurrences shifted on a refresh. */
-function refreshedPartBaseline(form: CloseOutForm, saved: PartRow[]) {
+/** A guest saves the whole list. Replay local changes over the refresh,
+ * consuming each unchanged server occurrence once, even for identical rows.
+ * Only a missing local ID from the previous baseline means removal. */
+function refreshGuestParts(
+  form: CloseOutForm,
+  draft: CloseOutDraft,
+  saved: PartRow[],
+) {
   const submitted = form.recovered?.parts?.submitted;
   if (submitted && sameValue(submitted.map(partValue), saved.map(partValue)))
     return submitted;
 
-  const previous = namedParts(form.beforeParts ?? form.draft.parts);
-  return saved.map((row) => {
+  const previous = namedParts(form.beforeParts ?? []);
+  const local = new Map(draft.parts.map((row) => [row.id, row]));
+  const merged: PartRow[] = [];
+  const baseline = saved.map((row) => {
     const index = previous.findIndex(
       (old) => old.name === row.name && old.quantity === row.quantity,
     );
-    return index < 0 ? row : (previous.splice(index, 1)[0] ?? row);
+    const base = index < 0 ? undefined : previous.splice(index, 1)[0];
+    if (!base) {
+      merged.push(row);
+      return row;
+    }
+    const current = local.get(base.id);
+    if (current) merged.push(current);
+    local.delete(base.id);
+    return base;
   });
+
+  // Staff replaced or removed the remaining baseline occurrences. Drop
+  // untouched copies. Without shared IDs, keep independent typing visible.
+  for (const old of previous)
+    if (local.get(old.id) === old) local.delete(old.id);
+  draft.parts = [...merged, ...local.values()];
+  if (draft.parts.length) draft.noParts = false;
+  return baseline;
 }
 
 /** Whether `was` is a later save than `now`, so `now` was read before it. */
@@ -511,9 +533,11 @@ export function withSaved(
   if (sent !== undefined) return { held, draft };
   if (!sameValue(form.held?.parts_used, held?.parts_used)) {
     const beforeParts =
-      draft.parts === saved.parts
+      !form.beforeParts ||
+      draft.parts === saved.parts ||
+      sameValue(typed.parts_used, held?.parts_used)
         ? undefined
-        : refreshedPartBaseline(form, saved.parts);
+        : refreshGuestParts(form, draft, saved.parts);
     form = { ...form, beforeParts };
   }
   if (!form.recovered) return { ...form, held, draft };
