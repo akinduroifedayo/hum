@@ -35,6 +35,8 @@ export function laggingScreen(behind: number, reports = true, dated = true) {
   let hidden = false;
   let inView = true;
   let painted = true;
+  let silent = false;
+  const names: string[] = [];
   let drawings = 0;
   let next: ReturnType<typeof setTimeout>;
   /** When the newest drawing was really on the screen. */
@@ -89,6 +91,7 @@ export function laggingScreen(behind: number, reports = true, dated = true) {
         setTimeout(() => {
           if (size && drawing === drawings)
             shownAt = report.presentationTime ?? performance.now();
+          if (silent) return;
           for (const say of watchers) say({ getEntries: () => [report] });
         }, behind);
       }
@@ -119,6 +122,7 @@ export function laggingScreen(behind: number, reports = true, dated = true) {
         offsetWidth: 40,
         setAttribute: (name: string, value: string) => {
           if (name !== "elementtiming") return;
+          names.push(value);
           labels.set(element, { name: value, drawn: false });
           redraw(element);
         },
@@ -128,6 +132,40 @@ export function laggingScreen(behind: number, reports = true, dated = true) {
           },
         },
       }),
+    names,
+    // A delivered entry can already be queued when its observer disconnects.
+    queuedPaint() {
+      const pending = [...watchers];
+      const identifier = names.at(-1) ?? "";
+      const [element] = labels.keys();
+      return () => {
+        const entry = {
+          identifier,
+          element,
+          intersectionRect: { width: 40, height: 16 },
+        };
+        for (const say of pending) say({ getEntries: () => [entry] });
+      };
+    },
+    // A browser without Element Timing still presents the next frame.
+    presentNext() {
+      frames.push(() => {
+        setTimeout(() => {
+          shownAt = performance.now();
+        }, behind);
+      });
+    },
+    set silent(value: boolean) {
+      silent = value;
+    },
+    // Disconnect cannot recall a notification already queued by the browser.
+    queued() {
+      const pending = [...views];
+      return (visible: boolean) => {
+        for (const say of pending)
+          say([{ intersectionRatio: visible ? 1 : 0 }]);
+      };
+    },
     shownAt: () => shownAt,
     set behind(ms: number) {
       behind = ms;

@@ -37,10 +37,10 @@ type Props = Record<string, unknown>;
 
 /**
  * A phone whose JavaScript frames keep going while its UI thread is stuck for
- * `stuck` ms, as on iOS. A drawing is mounted, and then shown, by the first UI
- * frame after that.
+ * `stuck` ms, as on iOS. The first free UI frame mounts the drawing. The
+ * display can present it later without slowing either thread.
  */
-function twoThreads(stuck: number) {
+function twoThreads(stuck: number, displayDelay = 0) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let onUI = false;
   let js: (() => void)[] = [];
@@ -67,7 +67,13 @@ function twoThreads(stuck: number) {
       jobs = [];
       all(queued);
       onUI = false;
-      if (Number.isNaN(shownAt)) shownAt = performance.now();
+      if (!timers.has("display"))
+        timers.set(
+          "display",
+          setTimeout(() => {
+            shownAt = performance.now();
+          }, displayDelay),
+        );
     }
     timers.set("ui", setTimeout(uiFrame, 16));
   };
@@ -589,6 +595,24 @@ for (const platform of ["ios", "android"] as const)
         await on.settle();
         assert.equal(on.saves(), 1);
       });
+
+      if (platform === "ios")
+        it("measures UI frames against a separate presentation clock", async () => {
+          const on = await start();
+          on.choose();
+          await on.settle();
+          phone = twoThreads(0, 100);
+          await on.review();
+          clock.pass(664);
+          assert.equal(performance.now() - phone.shownAt(), 548);
+          on.tap();
+          await on.settle();
+          assert.equal(
+            on.saves(),
+            1,
+            "known early acceptance after a display stall",
+          );
+        });
 
       for (const stuck of [0, 50, 100, 500, 1500])
         for (const replaced of [false, true])

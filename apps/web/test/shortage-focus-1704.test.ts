@@ -13,6 +13,7 @@ import {
 } from "../../../packages/session/test/shortage-hum.ts";
 import { observeWrites } from "../src/api-call.ts";
 import { createPartsApi } from "../src/parts-api.ts";
+import { whenShown } from "../src/work-orders/on-screen.ts";
 import { cssRules } from "./css-rules.ts";
 import {
   type Drawn,
@@ -754,6 +755,38 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
 // review shows. Nothing in a press tells a tap meant for the button that was
 // there from one meant for this, so time decides, and these tests hold it.
 describe("the 600 ms before a review can be confirmed (#1704)", () => {
+  for (const reports of [false, true])
+    it(`ignores queued intersections after disconnect on a reused label (reports: ${reports})`, async () => {
+      await fill();
+      const display = laggingScreen(100, reports);
+      screen = display;
+      const label = display.node({}) as unknown as HTMLElement;
+      const seen: string[] = [];
+      const cancel = whenShown(label, () => seen.push("old"));
+      const late = display.queued();
+      const paintOld = display.queuedPaint();
+      cancel();
+      const stop = whenShown(label, () => seen.push("new"));
+      const active = display.queued();
+      const paintAgain = display.queuedPaint();
+      const before = display.names.slice();
+      late(false);
+      late(true);
+      paintOld();
+      cancel();
+      assert.deepEqual(display.names, before);
+      clock.pass(200);
+      assert.deepEqual(seen, ["new"]);
+      active(false);
+      active(true);
+      paintAgain();
+      clock.pass(5000);
+      assert.deepEqual(display.names, before);
+      assert.deepEqual(seen, ["new"]);
+      assert.equal(display.watching(), 0);
+      stop();
+    });
+
   it("comes on in one step, with no fill that fades behind its words (#1766)", () => {
     const css = readFileSync(
       new URL("../src/work-orders.css", import.meta.url),
@@ -1156,6 +1189,63 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
           it(`${behind} ms: refuses a press 599 ms after it was shown, takes one at 600`, async () => {
             await holds(await lagging(behind));
           });
+
+        it("recovers a missing entry only from a fresh drawing", async () => {
+          const on = await lagging(100);
+          up().silent = true;
+          clock.pass(1900);
+          assert.ok(Number.isFinite(up().shownAt()));
+          unavailable(main(on));
+          up().silent = false;
+          clock.pass(200);
+          assert.equal(new Set(up().names).size, 2);
+          await holds(on);
+          clock.pass(10000);
+          assert.equal(up().names.length, 2);
+        });
+
+        it("ignores late reports from before a retry and cancels pending redraws on close", async () => {
+          const on = await lagging(50);
+          up().silent = true;
+          const late = up().queuedPaint();
+          clock.pass(2100);
+          late();
+          clock.pass(600);
+          unavailable(main(on));
+          on.page.sheetProps()?.close();
+          on.page.draw();
+          clock.pass(10000);
+          assert.equal(up().names.length, 2);
+          assert.equal(up().watching(), 0);
+        });
+
+        it("bounds redraws on silent Chromium and never confirms by timeout", async () => {
+          const on = await lagging(50);
+          up().silent = true;
+          clock.pass(60000);
+          assert.equal(up().names.length, 3);
+          unavailable(main(on));
+          on.page.press(TAP());
+          await on.settle();
+          assert.equal(on.saves(), 0);
+          on.page.sheetProps()?.close();
+          on.page.draw();
+          assert.equal(up().watching(), 0);
+        });
+
+        it("measures the four-frame estimate against a separate presentation clock", async () => {
+          const on = await lagging(116, false);
+          up().presentNext();
+          clock.pass(680);
+          assert.equal(performance.now() - up().shownAt(), 548);
+          on.page.press(TAP());
+          await on.settle();
+          assert.equal(
+            on.saves(),
+            1,
+            "known early acceptance without Element Timing",
+          );
+        });
 
         it("counts from the report where it doesn't say when, in an older Chromium", async () => {
           await holds(await lagging(500, true, false));
