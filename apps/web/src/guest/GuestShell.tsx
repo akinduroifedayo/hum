@@ -28,7 +28,6 @@ import {
 import { Badge } from "@/badge.tsx";
 import { draftOpen } from "../close-out-draft-model.ts";
 import {
-  type CloseOutRecovery,
   closeOutTimeRows,
   type PartOrigins,
   savedSince,
@@ -89,6 +88,14 @@ import {
 } from "./notices.ts";
 import { createUnsentPhotos, type UnsentPhoto } from "./unsent-photos.ts";
 
+const unanswered = (): DetailAnswer => ({
+  ok: false,
+  error: { error: "no_connection" },
+});
+type JobReader = {
+  job: string;
+  read: (saved?: DetailAnswer) => Promise<unknown>;
+};
 type DetailAnswer = Awaited<ReturnType<WorkOrdersApi["detail"]>>;
 /** A press that is answered later. */
 interface Act extends Told {
@@ -348,9 +355,7 @@ export function GuestShell({
   useLayoutEffect(() => saves.end, [saves]);
   const [notice, setNotice] = useState<GuestNotice | null>(null);
   /** Reads the job open now again. */
-  const reader = useRef<{ job: string; read: () => Promise<unknown> } | null>(
-    null,
-  );
+  const reader = useRef<JobReader | null>(null);
   // Each person has their own.
   const notices = useMemo(
     () =>
@@ -371,9 +376,13 @@ export function GuestShell({
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
   /** One opening of a job by one person. Opening it again is another visit. */
   const job = page === "today" && !requestLink ? open : null;
-  const [visit, setVisit] = useState({ job, personId });
-  if (visit.job !== job || visit.personId !== personId) {
-    setVisit({ job, personId });
+  const [visit, setVisit] = useState({ job, personId, siteId: site.id });
+  if (
+    visit.job !== job ||
+    visit.personId !== personId ||
+    visit.siteId !== site.id
+  ) {
+    setVisit({ job, personId, siteId: site.id });
   }
   const live = useRef<typeof visit | null>(null);
   useLayoutEffect(() => {
@@ -399,8 +408,9 @@ export function GuestShell({
       saves: saves.visit(
         visit.job ?? "",
         () => live.current === visit,
-        () => {
-          if (reader.current?.job === visit.job) void reader.current.read();
+        (saved) => {
+          if (reader.current?.job === visit.job)
+            void reader.current.read(saved);
         },
       ),
       /** `names`: the job, if the words may name it. */
@@ -472,7 +482,7 @@ export function GuestShell({
               onOpenMySite={() => setRequestLink(false)}
             />
           ) : open ? (
-            <Fragment key={personId}>
+            <Fragment key={`${site.id}:${personId}`}>
               <Work
                 key={open}
                 id={open}
@@ -689,7 +699,7 @@ function Work({
     held: readonly string[] | null,
   ) => readonly string[] | undefined;
   /** Where the shell finds how to read this job again. */
-  reader: { current: { job: string; read: () => Promise<unknown> } | null };
+  reader: { current: JobReader | null };
   /** Now, to tell what was done or sent before something from after. */
   now: () => number;
   onRead: Notices["saw"];
@@ -726,7 +736,7 @@ function Work({
   });
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(false);
-  const [recovery, setRecovery] = useState<CloseOutRecovery>();
+  const [recovery, setRecovery] = useState<ReturnType<GuestSaves["recover"]>>();
   const [cancels, setCancels] = useState(0);
   const photoInput = useRef<HTMLInputElement>(null);
   const [openingCount, setOpeningCount] = useState(false);
@@ -739,6 +749,7 @@ function Work({
    */
   const now = useRef({
     page: OPENING,
+    saved: null as WorkOrderDetail["closeout"],
     refusals: 0,
     flights: new Set<Flight>(),
     settling: null as Promise<DetailAnswer | null> | null,
@@ -812,6 +823,10 @@ function Work({
       const sure = unsure.length === 0;
       const opens = was.access !== "open" || !was.value;
       const next = joined(was.value, value, sure || opens);
+      // A save may have landed while this visit was still checking access.
+      if (savedSince(now.current.saved, next.closeout))
+        next.closeout = now.current.saved;
+      now.current.saved = null;
       const doubt = sure
         ? []
         : [
@@ -856,7 +871,7 @@ function Work({
       const flight = send();
       const since = sentAt();
       const sent = latestPhotos.current.filter((photo) => photo.sent);
-      const got = await works.detail(id);
+      const got = await works.detail(id).catch(unanswered);
       if (settles) now.current.settling = null;
       const stale = land(flight, got);
       const { value, access } = now.current.page;
@@ -901,7 +916,8 @@ function Work({
         if (open && flight.met.length > 0) return askAgain();
         if (!open && !asking) return null;
         setTyping(false);
-        saves.forget();
+        now.current.saved = null;
+        saves.invalidate();
         retract(id);
         onStanding(id, null);
         show({ ...OPENING, access: "failed" });
@@ -948,12 +964,37 @@ function Work({
     if (ended) void load();
   }, [photos, load]);
   useLayoutEffect(() => {
-    const mine = { job: id, read: () => load() };
+    const mine: JobReader = {
+      job: id,
+      read: (saved) => {
+        // A failed reread must not strand a reopened save or roll its answer back.
+        const { access, value } = now.current.page;
+        if (saved?.ok) {
+          if (access !== "open" || !value)
+            now.current.saved = saved.value.closeout;
+          else {
+            if (savedSince(saved.value.closeout, value.closeout))
+              show({ value: { ...value, closeout: saved.value.closeout } });
+            setRecovery(undefined);
+          }
+        } else if (
+          saved &&
+          ["not_found", "work_order_not_assigned", "role_refused"].includes(
+            saved.error.error,
+          )
+        ) {
+          now.current.refusals++;
+          setRecovery(undefined);
+          conceal();
+        }
+        return load();
+      },
+    };
     reader.current = mine;
     return () => {
       if (reader.current === mine) reader.current = null;
     };
-  }, [reader, id, load]);
+  }, [reader, id, load, show, conceal]);
   /** A write's answer joins the page. A refused one asks Hum whether it may stay. */
   const answered = async (call: Promise<DetailAnswer>) => {
     const flight = send();
@@ -1221,7 +1262,7 @@ function Work({
         seen?: CloseOutValues,
       ) =>
         step((act) => {
-          const call = works.editCloseOut(id, changes, seen);
+          const call = works.editCloseOut(id, changes, seen).catch(unanswered);
           if (order.status === "in_progress")
             void saves.track(
               value.closeout,
@@ -1266,7 +1307,9 @@ function Work({
     <CloseOutEditor
       key={`${order.id}-${cancels}`}
       {...shared}
-      recovery={recovery}
+      recovery={recovery?.failure ? recovery : undefined}
+      pendingSave={recovery?.pending}
+      canSubmit={() => saves.canSubmit() && now.current.page.access === "open"}
       guest
       saveForLater={order.status === "in_progress"}
       mayDecideDraft

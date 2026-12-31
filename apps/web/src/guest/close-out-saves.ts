@@ -1,6 +1,7 @@
 import {
   type CloseOut,
   type CloseOutChanges,
+  type CloseOutValues,
   closeOutValueFields,
   type WorkOrderDetail,
 } from "@hum/session";
@@ -15,6 +16,7 @@ interface Save {
   origins: PartOrigins;
   held: CloseOut | null;
   changes: CloseOutChanges;
+  pending?: { values: CloseOutValues; origins: PartOrigins };
   failure?: WorkOrdersFailure;
   from: object;
 }
@@ -24,18 +26,29 @@ export function guestSaves() {
   const saves = new Map<string, Save>();
   return {
     end: () => saves.clear(),
-    visit(id: string, open: () => boolean, reread: () => void) {
+    visit(
+      id: string,
+      open: () => boolean,
+      reread: (
+        answer?: Awaited<ReturnType<WorkOrdersApi["editCloseOut"]>>,
+      ) => void,
+    ) {
       const visit = {};
+      const canSubmit = () => open() && !saves.get(id)?.pending;
       const forget = () => {
-        if (open()) saves.delete(id);
+        if (canSubmit()) saves.delete(id);
       };
       return {
+        canSubmit,
         forget,
+        invalidate() {
+          if (open()) saves.delete(id);
+        },
         recover(detail: WorkOrderDetail) {
           const save = saves.get(id);
           if (!open() || !save) return;
           if (detail.work_order.status !== "in_progress") {
-            forget();
+            saves.delete(id);
             return;
           }
           // A server edit (including our own PATCH with a lost reply) wins
@@ -43,6 +56,8 @@ export function guestSaves() {
           const changed = closeOutChanges(save.held, seenOf(detail.closeout));
           for (const key of closeOutValueFields)
             if (key in changed) delete save.changes[key];
+          if (save.pending && save.from !== visit)
+            return { pending: save.pending };
           if (save.failure && save.from !== visit)
             return {
               changes: { ...save.changes },
@@ -63,10 +78,16 @@ export function guestSaves() {
             held,
             changes: { ...changes },
             from: visit,
+            // Keep the submitted view separate from the fields still recoverable
+            // after other writes. Only Save for later owns a reopened editor.
+            ...(saveForLater && {
+              pending: { values: { ...seenOf(held), ...changes }, origins },
+            }),
           };
           saves.set(id, save);
           const got = await call;
           if (saves.get(id) !== save) return;
+          delete save.pending;
           if (
             got.ok ||
             ["not_found", "work_order_not_assigned", "role_refused"].includes(
@@ -76,7 +97,8 @@ export function guestSaves() {
             saves.delete(id);
           else save.failure = got.error;
           // Complete's failure notice already asks the reopened page to read.
-          if (!open() && (saveForLater || got.ok)) reread();
+          if (!open() && (saveForLater || got.ok))
+            reread(saveForLater ? got : undefined);
         },
       };
     },

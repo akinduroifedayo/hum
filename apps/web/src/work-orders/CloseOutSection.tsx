@@ -4,6 +4,7 @@ import {
   type CloseOut,
   type CloseOutRole,
   type CloseOutSetting,
+  type CloseOutValues,
   type ComponentsKnown,
   type ConfirmReason,
   closeOutFieldLabels,
@@ -175,6 +176,8 @@ export function CloseOutEditor({
   checkpointProgress,
   mayDecideDraft,
   recovery,
+  pendingSave,
+  canSubmit,
   saveForLater = false,
   guest = saveForLater,
   catalogueParts = false,
@@ -188,6 +191,8 @@ export function CloseOutEditor({
   saveForLater?: boolean;
   guest?: boolean;
   recovery?: CloseOutRecovery | undefined;
+  pendingSave?: { values: CloseOutValues; origins: PartOrigins } | undefined;
+  canSubmit?: () => boolean;
   catalogueParts?: boolean;
   onCancel: () => void;
   onCompleted: () => void;
@@ -261,14 +266,30 @@ export function CloseOutEditor({
   const [typing, setTyping] = useState("");
   const [edits, setEdits] = useState<DraftEdits>({});
   const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
-  const { held, draft } = form;
+  const { held } = form;
+  // A pending view is read-only. Keep it out of the editable form so a
+  // refused request is recovered exactly once, with its original row IDs.
+  const submitted = useMemo(() => {
+    if (!pendingSave) return;
+    let row = 0;
+    return draftOfCloseOut(pendingSave.values, () => {
+      const origin = pendingSave.origins[row++];
+      return origin == null
+        ? newId()
+        : (form.draft.parts[origin]?.id ?? newId());
+    });
+  }, [pendingSave, form.draft.parts]);
+  const draft = submitted ?? form.draft;
   const failed = recoveryFailure(form);
-  const dirty = isCloseOutDirty(held, draft);
+  const dirty = isCloseOutDirty(held, form.draft);
   useUnsavedDraft("close-out", dirty || Object.keys(edits).length > 0);
   const inline =
     problem ??
     (failed ? refusalText(failed, codeOf(order), null, checklistFor) : null);
-  const busy = saving || draftBusy === "confirm" || draftBusy === "dismiss";
+  const [savingLater, setSavingLater] = useState(false);
+  const savingGuest = !!submitted || savingLater;
+  const busy =
+    savingGuest || saving || draftBusy === "confirm" || draftBusy === "dismiss";
   const summaryRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLHeadingElement>(null);
   const known = settingOf(setting);
@@ -342,6 +363,7 @@ export function CloseOutEditor({
   }, [typing, online]);
 
   const edit = (next: CloseOutDraft) => {
+    if (submitted) return;
     setForm((form) =>
       saveForLater ? editCloseOutForm(form, next) : { ...form, draft: next },
     );
@@ -371,8 +393,13 @@ export function CloseOutEditor({
     });
   };
 
-  const fail = (failure: WorkOrdersFailure) => {
-    setBusy(false);
+  const fail = (failure: WorkOrdersFailure, retry = false) => {
+    // A proposal retry may finish beside a Save it does not own.
+    if (!retry) {
+      sending.current = false;
+      setBusy(false);
+      setSavingLater(false);
+    }
     setDraftBusy(null);
     if (failure.error === "work_order_closeout_incomplete") {
       onChecklistBlocked();
@@ -412,8 +439,12 @@ export function CloseOutEditor({
     return { current, seen };
   };
 
+  // Recheck ownership at invocation, including callbacks captured before
+  // the disabled controls rendered or on a visit that has since ended.
+  const sending = useRef(false);
+  const blocked = () => busy || sending.current || canSubmit?.() === false;
   const complete = async () => {
-    if (!online || busy || !lists || !check || !checklistReady) return;
+    if (!online || blocked() || !lists || !check || !checklistReady) return;
     setShowErrors(true);
     if (check.checklist?.gap === "blank_required") onChecklistBlocked();
     if (check.summary || check.checklist) {
@@ -422,6 +453,7 @@ export function CloseOutEditor({
     }
     if (saveForLater && quantityWaits(draft))
       return setProblem(words.partBlank);
+    sending.current = true;
     onPress?.("complete", partOrigins(form));
     setBusy(true);
     setProblem(null);
@@ -444,6 +476,7 @@ export function CloseOutEditor({
       current = confirmed.value;
     }
     if (completed) {
+      sending.current = false;
       setBusy(false);
       notify(words.draft.savedToast, true);
       onCompleted();
@@ -454,23 +487,26 @@ export function CloseOutEditor({
       moveFrom(current.work_order.status, "complete"),
     );
     if (!moved.ok) return fail(moved.error);
+    sending.current = false;
     setBusy(false);
     notify(words.completed(codeOf(moved.value.work_order)), true);
     onCompleted();
   };
 
   const saveLater = async () => {
-    if (!online || busy) return;
+    if (!online || blocked()) return;
     const incomplete = quantityWaits(draft);
     if (Object.keys(changes).length === 0)
       return incomplete ? setProblem(words.partBlank) : onCancel();
+    sending.current = true;
     onPress?.("save", partOrigins(form));
-    setBusy(true);
+    setSavingLater(true);
     setProblem(null);
     const edited = await works.editCloseOut(order.id, changes, reviewed);
     if (!edited.ok) return fail(edited.error);
     settle(edited.value.closeout);
-    setBusy(false);
+    sending.current = false;
+    setSavingLater(false);
     setShowErrors(false);
     if (incomplete) setProblem(words.partBlank);
     else notify(words.savedForLater, true);
@@ -481,9 +517,10 @@ export function CloseOutEditor({
   // Typed values win (AI rule 4): what the person typed is saved first, so
   // Hum fills only the fields still empty.
   const confirmAll = async () => {
-    if (!online || busy || draftBusy || proposal?.kind !== "ready") return;
+    if (!online || blocked() || draftBusy || proposal?.kind !== "ready") return;
     if (saveForLater && quantityWaits(draft))
       return setProblem(words.partBlank);
+    sending.current = true;
     onPress?.("confirm_draft", partOrigins(form));
     setDraftBusy("confirm");
     setProblem(null);
@@ -494,6 +531,7 @@ export function CloseOutEditor({
       confirmDraftCommand(proposal.proposal, saved.seen, edits),
     );
     if (!result.ok) return fail(result.error);
+    sending.current = false;
     setDraftBusy(null);
     setEdits({});
     settle(result.value.closeout);
@@ -501,7 +539,7 @@ export function CloseOutEditor({
   };
 
   const dismiss = async () => {
-    if (!online || busy || draftBusy) return;
+    if (!online || blocked() || draftBusy) return;
     setDraftBusy("dismiss");
     setProblem(null);
     const result = await works.confirmCloseOut(order.id, {
@@ -514,11 +552,11 @@ export function CloseOutEditor({
   };
 
   const retry = async () => {
-    if (!online || draftBusy) return;
+    if (!online || savingGuest || draftBusy || canSubmit?.() === false) return;
     setDraftBusy("retry");
     setProblem(null);
     const result = await works.retryDraft(order.id);
-    if (!result.ok) return fail(result.error);
+    if (!result.ok) return fail(result.error, true);
     setDraftBusy(null);
   };
 
@@ -639,7 +677,7 @@ export function CloseOutEditor({
           edits={edits}
           onEdits={setEdits}
           busy={draftBusy}
-          online={online && !saving}
+          online={online && !saving && !savingGuest}
           onConfirmAll={() => void confirmAll()}
           onDismiss={() => void dismiss()}
           onRetry={mayDecideDraft ? () => void retry() : undefined}
@@ -904,16 +942,19 @@ export function CloseOutEditor({
             type="button"
             className="hum-btn hum-btn--secondary"
             disabled={!online || busy}
+            aria-busy={savingGuest || undefined}
             onClick={() => void saveLater()}
           >
-            {words.saveForLater}
+            {savingGuest ? words.draft.saving : words.saveForLater}
           </button>
         ) : null}
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
           disabled={busy}
-          onClick={onCancel}
+          onClick={() => {
+            if (!blocked()) onCancel();
+          }}
         >
           {words.cancel}
         </button>
