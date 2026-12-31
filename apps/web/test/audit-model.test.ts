@@ -839,6 +839,31 @@ describe("What a work order's short entry names", () => {
     );
   });
 
+  it("names the step a finding is on, then the reason or the linked work order (#1701)", () => {
+    const answered = (reason: string | null, linked: string | null) =>
+      change({
+        table: "checklist_finding_response",
+        action: linked
+          ? "Work order linked to finding"
+          : "Finding needs no action",
+        created: true,
+        fields: [
+          field("Why no action is needed", null, reason),
+          field("Step", null, "Guard in place"),
+          field("Decided", null, "Sun 6 Dec, 20:04"),
+          field("Linked work order", null, linked),
+        ],
+      });
+    assert.equal(
+      answered("Cleaned and refitted", null),
+      "Guard in place · Cleaned and refitted",
+    );
+    assert.equal(
+      answered(null, "WO-0012 Repack pump gland"),
+      "Guard in place · WO-0012 Repack pump gland",
+    );
+  });
+
   it("keeps the integration a decided proposal came from, and an agent's as before", () => {
     const decided = (name: string, program?: "integration") =>
       change({
