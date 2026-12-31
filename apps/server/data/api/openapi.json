@@ -6346,7 +6346,7 @@
      "Work orders"
     ],
     "summary": "The summary already written over a work order's similar fixes, and the fixes it was made from.",
-    "description": "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
+    "description": "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `claims` gives each sentence with the work orders it was counted from. `manual_page` is the manual page where Hum found the shared part or remedy word for word, or `null` when there is none, Hum hasn't read the manual yet or the key can't open it. A `same_cause` is what people recorded and a `same_remedy` what they tried; neither says the cause was established. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
     "parameters": [
      {
       "name": "id",
@@ -6438,6 +6438,13 @@
                 "written_at": {
                  "type": "string"
                 },
+                "claims": {
+                 "description": "The sentences of `text`, each with its sources.",
+                 "type": "array",
+                 "items": {
+                  "$ref": "#/components/schemas/SimilarFixClaim"
+                 }
+                },
                 "fixes": {
                  "description": "The list it was written from, as this person may see it.",
                  "type": "array",
@@ -6449,6 +6456,7 @@
                "required": [
                 "text",
                 "written_at",
+                "claims",
                 "fixes"
                ]
               }
@@ -58818,6 +58826,36 @@
      "id"
     ]
    },
+   "ManualPage": {
+    "description": "A manual page that names the shared part or remedy, word for word.",
+    "type": "object",
+    "properties": {
+     "document_id": {
+      "type": "string"
+     },
+     "version_id": {
+      "type": "string"
+     },
+     "title": {
+      "description": "The document's title, as its readers named it.",
+      "type": "string"
+     },
+     "number": {
+      "description": "The version's number.",
+      "type": "number"
+     },
+     "page": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "document_id",
+     "version_id",
+     "title",
+     "number",
+     "page"
+    ]
+   },
    "Media": {
     "type": "object",
     "properties": {
@@ -68930,6 +68968,49 @@
      "other_asset"
     ]
    },
+   "SimilarFixClaim": {
+    "description": "One sentence of the AI lines with what it rests on. `same_cause` is what people recorded and `same_remedy` what they tried: neither says that a cause was established.",
+    "type": "object",
+    "properties": {
+     "about": {
+      "type": "string",
+      "enum": [
+       "same_asset",
+       "same_cause",
+       "same_part",
+       "same_remedy",
+       "usual_minutes"
+      ]
+     },
+     "text": {
+      "type": "string"
+     },
+     "work_order_ids": {
+      "description": "The listed work orders it was counted from, in the list's order.",
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "manual_page": {
+      "description": "Null when no manual this person may open has such a page, or none was read yet.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/ManualPage"
+       }
+      ]
+     }
+    },
+    "required": [
+     "about",
+     "text",
+     "work_order_ids",
+     "manual_page"
+    ]
+   },
    "SiteBreakdown": {
     "type": "object",
     "properties": {
@@ -73916,7 +73997,7 @@
   {
    "name": "get_similar_fixes_summary",
    "title": "Get similar fixes summary",
-   "description": "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
+   "description": "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up and, for each line, the work orders and any manual page behind it. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
    "call": "GET /api/work-orders/:id/similar-fixes/summary",
    "input": {
     "type": "object",

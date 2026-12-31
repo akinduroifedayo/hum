@@ -12,6 +12,41 @@ import {
 } from "./parse.ts";
 import { type WordsBy, wordsByOf } from "./words-by.ts";
 
+/** What a claim in the AI lines is about, as Hum counted it. */
+export const similarFixFacts = [
+  "same_cause",
+  "same_remedy",
+  "same_part",
+  "same_asset",
+  "usual_minutes",
+] as const;
+export type SimilarFixFact = (typeof similarFixFacts)[number];
+
+/** A manual page that names the shared part or remedy, word for word (#1695). */
+export interface ManualPage {
+  document_id: string;
+  version_id: string;
+  /** The document's title, as its readers named it. */
+  title: string;
+  /** The version's number. */
+  number: number;
+  page: number;
+}
+
+/**
+ * One sentence of the AI lines with what it rests on (#1695). `same_cause` is
+ * what people recorded and `same_remedy` what they tried: neither says that a
+ * cause was established.
+ */
+export interface SimilarFixClaim {
+  about: SimilarFixFact;
+  text: string;
+  /** The listed work orders it was counted from, in the list's order. */
+  work_order_ids: string[];
+  /** Null when no manual this person may open has such a page, or none was read yet. */
+  manual_page: ManualPage | null;
+}
+
 /**
  * The AI lines over the list (#1477). `ai_on` is whether this feature's AI is
  * on at the site, whatever the list holds. `ready` is false while Hum wouldn't
@@ -25,6 +60,8 @@ export type SimilarFixSummary =
       summary: {
         text: string;
         written_at: string;
+        /** The sentences of `text`, each with its sources. */
+        claims: SimilarFixClaim[];
         /** The list it was written from, as this person may see it. */
         fixes: SimilarFix[];
       } | null;
@@ -117,6 +154,47 @@ export function parseSimilarFixes(body: unknown): SimilarFix[] {
   });
 }
 
+function parseClaims(raw: unknown, fixes: SimilarFix[]): SimilarFixClaim[] {
+  // A server from before #1695 names no sources for each sentence.
+  if (raw === undefined) return [];
+  const listed = new Set(fixes.map(({ id }) => id));
+  return list(raw, "similar.claims").map((raw) => {
+    const claim = object(raw, "similar.claims");
+    const about = similarFixFacts.find((fact) => fact === claim.about);
+    const ids = list(claim.work_order_ids, "similar.claims.work_order_ids").map(
+      (id) =>
+        isUuid(id) && listed.has(id)
+          ? id
+          : unreadable("similar.claims.work_order_ids"),
+    );
+    if (!about || ids.length === 0) return unreadable("similar.claims");
+    return {
+      about,
+      text: str(claim.text, "similar.claims.text"),
+      work_order_ids: ids,
+      manual_page:
+        claim.manual_page === null ? null : parseManualPage(claim.manual_page),
+    };
+  });
+}
+
+function parseManualPage(raw: unknown): ManualPage {
+  const found = object(raw, "similar.manual_page");
+  const id = (value: unknown) =>
+    isUuid(value) ? value : unreadable("similar.manual_page.id");
+  const from1 = (value: unknown) =>
+    Number.isInteger(value) && Number(value) >= 1
+      ? Number(value)
+      : unreadable("similar.manual_page.page");
+  return {
+    document_id: id(found.document_id),
+    version_id: id(found.version_id),
+    title: str(found.title, "similar.manual_page.title"),
+    number: from1(found.number),
+    page: from1(found.page),
+  };
+}
+
 export function parseSimilarFixSummary(body: unknown): SimilarFixSummary {
   const answer = object(body, "similar.summary");
   const ai_on = bool(answer.ai_on, "similar.ai_on");
@@ -127,13 +205,15 @@ export function parseSimilarFixSummary(body: unknown): SimilarFixSummary {
   if (!ai_on) return unreadable("similar.ai_on");
   if (answer.summary === null) return { ai_on, ready: true, summary: null };
   const summary = object(answer.summary, "similar.summary");
+  const fixes = parseSimilarFixes(summary);
   return {
     ai_on,
     ready: true,
     summary: {
       text: str(summary.text, "similar.text"),
       written_at: str(summary.written_at, "similar.written_at"),
-      fixes: parseSimilarFixes(summary),
+      claims: parseClaims(summary.claims, fixes),
+      fixes,
     },
   };
 }

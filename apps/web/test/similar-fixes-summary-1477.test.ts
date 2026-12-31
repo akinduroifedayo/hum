@@ -38,7 +38,7 @@ const written = (fixes = FIXES, text = TEXT): SimilarFixSummary => ({
   ai_on: true,
   ready: true,
   // As the server sends it: equal to the list on screen, never the same object.
-  summary: { text, written_at: AT, fixes: structuredClone(fixes) },
+  summary: { text, written_at: AT, claims: [], fixes: structuredClone(fixes) },
 });
 const OFF: SimilarFixSummary = { ai_on: false, ready: false, summary: null };
 const UNWRITTEN: SimilarFixSummary = {

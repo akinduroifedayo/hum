@@ -74,7 +74,12 @@ const FIXES = jobs.map((w) => fix(w));
 const written = (fixes = FIXES, text = TEXT): SimilarFixSummary => ({
   ai_on: true,
   ready: true,
-  summary: { text, written_at: WRITTEN, fixes: structuredClone(fixes) },
+  summary: {
+    text,
+    claims: [],
+    written_at: WRITTEN,
+    fixes: structuredClone(fixes),
+  },
 });
 const OFF: SimilarFixSummary = { ai_on: false, ready: false, summary: null };
 /** AI is on, but the list has too little in common to say anything. */

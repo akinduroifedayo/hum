@@ -237,6 +237,8 @@ function freshApp(waitMs?: number) {
         pool: h.appPool,
         gateway: createAiGateway({ pool: h.appPool, config }),
         similarFixes: all.workOrders.similarFixes,
+        workOrderDocuments: all.documents.forWorkOrder,
+        pagesOf: async () => ({ problem: "no_text" }),
         now: () => clock,
         waitMs,
       }),
@@ -523,7 +525,7 @@ describe("what leaves Hum", () => {
 
 describe("the summary", () => {
   it("comes with the list it was written from and when, and changes nothing", async () => {
-    const { open } = await pair();
+    const { open, older, newer } = await pair();
     const state = async () =>
       (
         await h.pool.query(
@@ -538,6 +540,12 @@ describe("the summary", () => {
       summary: {
         text: LINES,
         written_at: "2026-08-20T07:58:00.000Z",
+        claims: ["same_cause", "same_remedy"].map((about, at) => ({
+          about,
+          text: `${LINES.split(". ")[at]?.replace(/\.$/, "")}.`,
+          work_order_ids: [newer, older],
+          manual_page: null,
+        })),
         fixes: await listed(open),
       },
     };
