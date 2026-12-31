@@ -329,6 +329,13 @@ async function open(server: ReturnType<typeof hum>) {
     field(label).props.onChange({ target: { value } });
     drawn();
   };
+  const partInput = (label: string) => {
+    const input = elements(usable()).find(
+      (e) => e.type === "input" && e.props["aria-label"] === label,
+    );
+    assert.ok(input, label);
+    return input.props;
+  };
   const COMPONENT = words.optionalLabel("Failed component");
   const NOTES = words.optionalLabel(words.note);
   const button = (text: string) => {
@@ -475,6 +482,11 @@ async function open(server: ReturnType<typeof hum>) {
     cause: (v: string) => set("Cause", v),
     remedy: (v: string) => set("Remedy", v),
     component: (v: string) => set(COMPONENT, v),
+    partValue: (label: string) => partInput(label).value,
+    part: (label: string, value: string) => {
+      partInput(label).onChange({ target: { value } });
+      drawn();
+    },
     note: (v: string) => set(NOTES, v),
     get shows() {
       return {
@@ -4903,6 +4915,14 @@ describe("guest recovery across visits", () => {
   async function left(server = hum(), finishing = false) {
     const guest = await open(server);
     fill(guest);
+    return submitAndLeave(server, guest, finishing);
+  }
+
+  async function submitAndLeave(
+    server: ReturnType<typeof hum>,
+    guest: Guest,
+    finishing = false,
+  ) {
     server.queue = true;
     if (finishing) await complete(guest);
     else await guest.press(words.saveForLater);
@@ -4917,6 +4937,50 @@ describe("guest recovery across visits", () => {
     };
     return { server, guest, answer };
   }
+
+  describe("guest parts recovery", () => {
+    const name = words.partNameLabel(1);
+    const qty = words.quantityLabel(1);
+
+    for (const [action, part, quantity] of [
+      ["untouched", "Seal", "2"],
+      ["renamed", "Gasket", "7"],
+      ["quantity only", "", "7"],
+      ["quantity cleared", "", ""],
+    ] as const)
+      it(`keeps the right row after a late failure: ${action}`, async () => {
+        const server = hum();
+        const guest = await open(server);
+        guest.note(NOTE);
+        await guest.press(words.addPart);
+        guest.part(name, "Seal");
+        guest.part(qty, "2");
+        const { answer } = await submitAndLeave(server, guest);
+        await guest.reopen();
+        if (action !== "untouched") {
+          await guest.press(words.addPart);
+          if (part) guest.part(name, part);
+          guest.part(qty, "7");
+          if (!quantity) guest.part(qty, "");
+        }
+        await answer(DOWN);
+        assert.deepEqual(
+          [guest.partValue(name), guest.partValue(qty)],
+          [part, quantity],
+        );
+        assert.equal(guest.shows.note, NOTE);
+        assert.equal(server.patches.length, 0);
+        await guest.press(words.saveForLater);
+        assert.deepEqual(server.patches, [
+          {
+            note: NOTE,
+            ...(part && {
+              parts_used: [{ name: part, quantity: Number(quantity) }],
+            }),
+          },
+        ]);
+      });
+  });
 
   for (const early of [false, true])
     it(`recovers a guest save reopened ${early ? "before" : "after"} failure`, async () => {

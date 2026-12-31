@@ -342,7 +342,13 @@ export function CloseOutEditor({
   }, [typing, online]);
 
   const edit = (next: CloseOutDraft) => {
-    onEdit?.(closeOutChanges(values, valuesOfDraft(next)));
+    if (onEdit) {
+      const typed = valuesOfDraft(next);
+      const changed = closeOutChanges(values, typed);
+      // An unnamed row is still an edit, even though the PATCH omits it.
+      if (next.parts !== draft.parts) changed.parts_used = typed.parts_used;
+      onEdit(changed);
+    }
     setForm((form) => ({ ...form, draft: next }));
     setProblem(null);
   };
