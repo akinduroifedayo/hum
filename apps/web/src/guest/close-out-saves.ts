@@ -70,7 +70,12 @@ export function guestSaves() {
       let original: CloseOutForm | undefined;
       const canSubmit = () => open() && !saves.get(id)?.pending;
       const forget = () => {
-        if (canSubmit()) clear(id);
+        if (!open()) return;
+        // Discard owns the unsent edits even while the submitted answers
+        // still belong to a pending request.
+        proposals.delete(id);
+        editors.delete(id);
+        if (!saves.get(id)?.pending) saves.delete(id);
       };
       return {
         canSubmit,

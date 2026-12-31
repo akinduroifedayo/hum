@@ -566,20 +566,15 @@ export function CloseOutEditor({
     setProblem(null);
   };
 
+  // A comparison can end on a PATCH reply or a matching read. Keep its
+  // omissions with the proposal at the press, so neither response can
+  // restore discarded edits or replace newer choices.
+  const retainOmissions = () => {
+    if (review && proposal?.kind === "ready") setEdits(offered);
+  };
+
   /** `values`, as sent, are saved now; typing since then stays. */
   const settle = (saved: CloseOut | null) => {
-    // The proposal outlives this comparison. Retain explicit omissions
-    // when settling the manual fields clears the comparison state.
-    if (review && proposal?.kind === "ready")
-      setEdits((current) => {
-        // The proposal remains editable during Save. Carry over only
-        // omissions from this comparison whose edit has not changed.
-        const next = { ...current };
-        for (const key of [...pickLists, "parts_used"] as const)
-          if (offered[key] === null && current[key] === edits[key])
-            next[key] = null;
-        return next;
-      });
     setForm((form) =>
       withSaved(
         form.review ? { ...form, draft: selectedDraft(form) } : form,
@@ -696,6 +691,7 @@ export function CloseOutEditor({
     };
     refused.current = null;
     sending.current = true;
+    retainOmissions();
     onPress?.(
       press,
       partOrigins(form),
@@ -816,6 +812,7 @@ export function CloseOutEditor({
       if (!Object.values(offered).includes(null)) return onCancel();
       // A choice of the saved value needs no PATCH. Cancel would remount
       // the editor and forget which proposal fields were left out.
+      retainOmissions();
       settle(held);
       setProblem(null);
       return;

@@ -6254,28 +6254,76 @@ describe("guest recovery across visits", () => {
     assert.equal(guest.shows.note, "A");
   });
 
+  function independentProposal() {
+    return {
+      media: [
+        { id: "rec", kind: "recording", created_by: "g1", verified_at: "x" },
+      ],
+      closeout_draft: {
+        id: WO,
+        state: "ready",
+        failed_reason: null,
+        source_media_id: "rec",
+        proposal: {
+          problem: leaking,
+          cause: wear,
+          remedy: null,
+          parts_used: [{ name: "Seal", quantity: 2 }],
+          note: null,
+          follow_up: null,
+        },
+      },
+    };
+  }
+
+  for (const discard of [false, true])
+    for (const reply of ["failed", "success", "delayed"]) {
+      it(`pending manual save with proposal omission, discard=${discard}, reply=${reply}`, async () => {
+        const server = hum();
+        server.extra = independentProposal();
+        const guest = await open(server);
+        guest.proposal().onEdits({ cause: null });
+        guest.note(NOTE);
+        server.queue = true;
+        guest.tap(words.saveForLater);
+        await guest.settled();
+        assert.equal(server.requests[0]?.call, "editCloseOut");
+        assert.equal(guest.proposal().edits.cause, null);
+        assert.equal(unsavedDraft(), "close-out");
+        guest.proposal().onEdits({ cause: null, problem: null });
+        await guest.settled();
+        assert.equal(guest.proposal().edits.problem, null);
+        if (discard) {
+          guest.follow(OTHER);
+          guest.discard();
+        }
+        guest.leave();
+        server.queue = false;
+        if (reply === "failed") server.fail.edit = DOWN;
+        if (reply === "delayed") {
+          await guest.reopen();
+          assert.equal(guest.control(words.draft.saving).disabled, true);
+        }
+        await server.requests.shift()?.process();
+        await guest.settled();
+        if (reply !== "delayed") await guest.reopen();
+        assert.equal(guest.proposal().edits.cause, discard ? undefined : null);
+        assert.equal(
+          guest.proposal().edits.problem,
+          discard ? undefined : null,
+        );
+        assert.equal(guest.shows.note, NOTE);
+        assert.equal(
+          server.stored?.note,
+          reply === "failed" ? undefined : NOTE,
+        );
+      });
+    }
+
   for (const field of ["cause", "parts_used"] as const)
     it(`keeps Leave out for ${field} across saving a note and reopening`, async () => {
       const { server } = guardedHum();
-      server.extra = {
-        media: [
-          { id: "rec", kind: "recording", created_by: "g1", verified_at: "x" },
-        ],
-        closeout_draft: {
-          id: WO,
-          state: "ready",
-          failed_reason: null,
-          source_media_id: "rec",
-          proposal: {
-            problem: leaking,
-            cause: wear,
-            remedy: null,
-            parts_used: [{ name: "Seal", quantity: 2 }],
-            note: null,
-            follow_up: null,
-          },
-        },
-      };
+      server.extra = independentProposal();
       let sent: Props | undefined;
       Object.assign(server.works, {
         confirmCloseOut: async (_: string, command: Props) => {
@@ -6417,9 +6465,17 @@ describe("guest recovery across visits", () => {
     );
   });
 
-  for (const save of ["direct", "note", "unchanged", "manual", "inflight"]) {
+  for (const save of [
+    "direct",
+    "note",
+    "unchanged",
+    "manual",
+    "inflight",
+    "lost",
+    "lost-reopen",
+  ]) {
     it(`keeps a saved empty Cause through Confirm all: ${save}`, async () => {
-      const { server, supplied } = guardedHum();
+      const { server, supplied, outcomes } = guardedHum();
       server.extra = {
         media: [
           {
@@ -6464,7 +6520,8 @@ describe("guest recovery across visits", () => {
         },
       });
       const guest = await open(server);
-      const manual = save === "manual" || save === "inflight";
+      const lost = save.startsWith("lost");
+      const manual = lost || save === "manual" || save === "inflight";
       if (manual) guest.cause("wear");
       else
         guest
@@ -6481,6 +6538,7 @@ describe("guest recovery across visits", () => {
       guest.ask();
       await guest.settled();
       guest.choice("cause", "saved").onChange();
+      if (lost) outcomes.push("commit-and-lose");
       if (save === "inflight") {
         const { CloseOutProposal } = await import(
           "../src/work-orders/CloseOutProposal.tsx"
@@ -6515,6 +6573,18 @@ describe("guest recovery across visits", () => {
         await guest.settled();
       } else if (save !== "direct") await guest.press(words.saveForLater);
       if (save === "unchanged") await guest.press(words.saveForLater);
+      if (lost) {
+        await guest.press("Check again");
+        assert.equal(server.stored?.note, NOTE);
+        assert.equal(server.patches.length, 1);
+        assert.ok(
+          !guest.rows().some((e) => e.props.className === "co-choice-summary"),
+        );
+        if (save === "lost-reopen") {
+          guest.leave();
+          await guest.reopen();
+        }
+      }
       assert.equal(server.stored?.cause, null);
       if (save === "note") assert.equal(server.stored?.note, NOTE);
       guest.draft("ConfirmAll");
