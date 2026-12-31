@@ -261,8 +261,15 @@ const base = {
   RevealField: "reveal",
   TextScaleOverride: "scale",
   createContext: () => ({ Provider: passes }),
-  useContext: (context: string) =>
-    context === "reveal" ? () => {} : context === "scale" ? undefined : {},
+  // A scene's own context says what is around it; these are named by a word.
+  useContext: (context: string | { current?: unknown }) =>
+    typeof context === "object" && "current" in context
+      ? context.current
+      : context === "reveal"
+        ? () => {}
+        : context === "scale"
+          ? undefined
+          : {},
   useSyncExternalStore: (_: unknown, version: () => number) => version(),
   BarScope: { Provider: passes },
   Keyboard: {

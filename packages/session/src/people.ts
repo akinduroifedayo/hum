@@ -7,7 +7,7 @@ import {
   type LoginKind,
 } from "./guests.ts";
 import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
-import { isRole, type Role, roles } from "./roles.ts";
+import { isRole, type Role, roles, stopGrantCounts } from "./roles.ts";
 import { isDay } from "./schedule.ts";
 import { nameProblem } from "./sites.ts";
 
@@ -224,6 +224,8 @@ export interface PersonSite extends SiteRef {
   roles: Role[];
   /** The signed-in person may change their roles here: Admin at this site. */
   may_edit: boolean;
+  /** They may record a stop here without a work order (#1734). Absent from an older server: no. */
+  may_record_stops?: boolean;
 }
 
 /** What `GET /api/people/:id` answers, and the person in every change's answer. */
@@ -260,7 +262,14 @@ export interface PersonDetail extends Omit<PersonRow, "roles"> {
  */
 export type RoleChange =
   | { scope: "company"; role: Role | null; from: Role | null }
-  | { scope: "site"; site_id: string; roles: Role[]; from: Role[] };
+  | {
+      scope: "site";
+      site_id: string;
+      roles: Role[];
+      from: Role[];
+      /** Recording a stop without a work order here (#1734). Left out: as it is. */
+      may_record_stops?: boolean;
+    };
 
 /** What a role change answers: the person, or null once they are out of the Admin's sight. */
 export interface RoleChangeAnswer {
@@ -347,7 +356,11 @@ export function sameRoles(a: readonly Role[], b: readonly Role[]): boolean {
 
 export type RoleEdit =
   | Extract<RoleChange, { scope: "company" }>
-  | (Extract<RoleChange, { scope: "site" }> & { adding: boolean });
+  | (Extract<RoleChange, { scope: "site" }> & {
+      adding: boolean;
+      /** Whether they could record a stop without a work order when the edit opened. */
+      recorded_stops?: boolean;
+    });
 
 /** An edit starting from what they hold there now. */
 export function openRoleEdit(
@@ -366,6 +379,8 @@ export function openRoleEdit(
     site_id: target.site_id,
     roles: site?.roles ?? [],
     from: site?.roles ?? [],
+    may_record_stops: site?.may_record_stops ?? false,
+    recorded_stops: site?.may_record_stops ?? false,
     adding: !site,
   };
 }
@@ -392,7 +407,42 @@ export function roleEditChange(edit: RoleEdit): RoleChange {
     site_id: edit.site_id,
     from: edit.from,
     roles: inRoleOrder(edit.roles),
+    // Sent only when changed, so a server from before #1734 takes the rest.
+    ...(edit.may_record_stops !== undefined &&
+      edit.may_record_stops !== edit.recorded_stops && {
+        may_record_stops: edit.may_record_stops,
+      }),
   };
+}
+
+/**
+ * Whether the grant to record a stop without a work order can be given with
+ * these roles (#1734): to anyone whose role reads the site's assets, so never
+ * to someone who is only a Requester or has no role there.
+ */
+export function stopGrantOffered(
+  siteRoles: readonly Role[],
+  companyRole: Role | null,
+): boolean {
+  return stopGrantCounts(
+    companyRole ? [...siteRoles, companyRole] : siteRoles,
+    true,
+  );
+}
+
+/**
+ * Whether a site edit leaves the person something to save: a role there, or
+ * only the grant for someone who reads the site by a company-level role.
+ */
+export function siteRolesReady(
+  person: Pick<PersonDetail, "company_role">,
+  edit: RoleEdit,
+): boolean {
+  return (
+    edit.scope === "company" ||
+    edit.roles.length > 0 ||
+    (person.company_role !== null && !edit.adding && edit.from.length === 0)
+  );
 }
 
 /** Whether the signed-in person may change any of this person's roles. */
@@ -723,11 +773,14 @@ export function parseRoleChange(body: unknown): RoleChange | PeopleError {
   if (body.scope !== "site") return bad;
   if (
     Object.keys(body).some(
-      (k) => !["scope", "site_id", "roles", "from"].includes(k),
+      (k) =>
+        !["scope", "site_id", "roles", "from", "may_record_stops"].includes(k),
     )
   )
     return bad;
-  const { site_id } = body;
+  const { site_id, may_record_stops } = body;
+  if (may_record_stops !== undefined && typeof may_record_stops !== "boolean")
+    return bad;
   if (typeof site_id !== "string" || !UUID.test(site_id)) return bad;
   const held = readRoles(body.roles);
   const from = readRoles(body.from);
@@ -742,6 +795,7 @@ export function parseRoleChange(body: unknown): RoleChange | PeopleError {
     site_id: site_id.toLowerCase(),
     roles: inRoleOrder(held),
     from: inRoleOrder(from),
+    ...(may_record_stops !== undefined && { may_record_stops }),
   };
 }
 
@@ -849,6 +903,7 @@ export function personSites(value: unknown, path: string): PersonSite[] {
       roles: roleList(site.roles, `${path}[${i}].roles`),
       // A server from before #67 doesn't send it: nothing is editable.
       may_edit: bool(site.may_edit ?? false, `${path}[${i}].may_edit`),
+      ...(site.may_record_stops === true && { may_record_stops: true }),
     };
   });
 }

@@ -4,8 +4,12 @@ import {
   type ConflictDetail,
   conflictFieldLabel,
   type LateReason,
+  type Planned,
   partKitRefusal,
   partMovementRefusal,
+  plannedLabel,
+  siteDayTime,
+  stopStart,
 } from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
 import { assetRefusal, lifecycleCopy } from "../assets/copy.ts";
@@ -418,6 +422,10 @@ export function notAppliedReason(
     if (refusal.detail === "work_order_not_assigned")
       return workOrderCopy.why.notAssigned;
   }
+  if (refusal.change.table === "asset_downtime") {
+    const why = stopRefusal(refusal);
+    if (why) return why;
+  }
   // The work order raised from a step can lose to an earlier answer too (#1701).
   const finding =
     refusal.change.table === "checklist_finding_response" ||
@@ -452,6 +460,72 @@ export function notAppliedReason(
   return refusal.change.table === "asset"
     ? assetRefusal(shown)
     : refusalText(shown);
+}
+
+/** What a person entered about a stop, in the words and the site's time its form used (#1734). */
+export function stopEntered(
+  fields: RefusedChange["change"]["fields"],
+  timeZone: string,
+  show: (value: unknown) => string,
+): { label: string; value: string }[] {
+  const { stopped_at, restarted_at, planned, work_order_id, reason } = fields;
+  const rows: { label: string; value: string }[] = [];
+  if (typeof stopped_at === "string")
+    rows.push({
+      label: t("mobile.assets.DowntimePanel.DowntimeForm.2"),
+      value: stopStart(
+        { stopped_at, start_uncertain: fields.start_uncertain === true },
+        timeZone,
+      ),
+    });
+  if (typeof restarted_at === "string")
+    rows.push({
+      label: t("mobile.assets.DowntimePanel.DowntimeForm.3"),
+      value: siteDayTime(restarted_at, timeZone),
+    });
+  if (typeof planned === "string")
+    rows.push({
+      label: t("mobile.stops.planned"),
+      value: plannedLabel(planned as Planned),
+    });
+  if (typeof work_order_id === "string") {
+    const name = show(work_order_id);
+    // One this phone no longer holds has no name to give, only its ID.
+    if (name !== work_order_id)
+      rows.push({ label: t("mobile.stops.workOrder"), value: name });
+  }
+  if (typeof reason === "string")
+    rows.push({ label: t("mobile.stops.reason"), value: reason });
+  return rows;
+}
+
+/** Why Hum refused a stop, its restart, a correction or a link (#1734). */
+function stopRefusal({
+  reason,
+  detail,
+  change,
+}: Parameters<typeof notAppliedReason>[0]): string | null {
+  switch (detail) {
+    case "downtime_asset_retired":
+      return t("mobile.stops.refused.asset_retired");
+    case "downtime_not_assigned":
+      return t("mobile.stops.refused.not_assigned");
+    case "downtime_already_stopped":
+      return t("mobile.stops.refused.already_stopped");
+    case "downtime_already_restarted":
+      return t("mobile.stops.refused.already_restarted");
+    case "downtime_restart_before_stop":
+      return t("mobile.stops.refused.before_stop");
+    case "downtime_already_linked":
+      return t("mobile.stops.refused.already_linked");
+    case "downtime_changed":
+      return t("mobile.stops.refused.changed");
+  }
+  if (change.fields.kind === "downtime_link" && reason !== "not_a_member")
+    return t("mobile.stops.refused.link");
+  return reason === "not_allowed" && !change.fields.kind
+    ? t("mobile.stops.refused.not_assigned")
+    : null;
 }
 
 export function settledFirstTitle(c: ConflictDetail | null): string {

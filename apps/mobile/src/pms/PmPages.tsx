@@ -52,14 +52,18 @@ import type { PhonePms } from "./PmsScreen";
 /** A layer under a pushed page: still drawn, but out of reach and unread. */
 export function Layer({
   covered,
+  modal,
   children,
 }: {
   covered: boolean;
+  /** VoiceOver stays in it: nothing it was opened over can be read. */
+  modal?: boolean;
   children: ReactNode;
 }) {
   return (
     <View
       style={StyleSheet.absoluteFill}
+      accessibilityViewIsModal={modal}
       pointerEvents={covered ? "none" : "auto"}
       accessibilityElementsHidden={covered}
       importantForAccessibility={covered ? "no-hide-descendants" : "auto"}

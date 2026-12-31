@@ -643,6 +643,7 @@ describe("an invented plant, exported and restored", () => {
         "pm_interval_look",
         "pm_interval_proposal",
         "pm_procedure",
+        "stop_observation",
       ],
     ])
       assert.deepEqual(

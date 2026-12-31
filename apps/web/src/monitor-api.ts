@@ -11,11 +11,16 @@ import {
   type ShortageBoard,
   shortagesPath,
 } from "@hum/session";
-import { createCaller, type Fetch, humFetch } from "./api-call.ts";
+import {
+  createCaller,
+  type Fetch,
+  humFetch,
+  readingStops,
+} from "./api-call.ts";
 import { parseReportError } from "./pm-compliance-api.ts";
 
 function reader(fetchImpl: Fetch) {
-  const call = createCaller(fetchImpl, parseReportError);
+  const call = createCaller(readingStops(fetchImpl), parseReportError);
   return async function read<T>(
     path: string,
     signal: AbortSignal,

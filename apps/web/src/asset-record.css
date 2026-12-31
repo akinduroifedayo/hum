@@ -380,6 +380,74 @@
   background: none;
 }
 
+/* The stops table runs edge to edge, so its first column lines up with the
+   panel's head. */
+.asset-page .stops-table {
+  width: calc(100% + 2 * var(--record-pad));
+  margin: -12px calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+}
+.asset-page .stops-table :is(th, td) {
+  padding-inline: var(--record-pad);
+}
+.asset-page .stops-table:has(+ .stops-show-all) {
+  margin-bottom: 0;
+}
+.asset-page .stops-show-all {
+  width: calc(100% + 2 * var(--record-pad));
+  margin: 0 calc(-1 * var(--record-pad)) calc(-1 * var(--record-pad));
+  padding-inline: var(--record-pad);
+}
+
+/* Large text on a narrow desktop: the start wraps so the row keeps every
+   column. At normal size this is wider than any start, so nothing moves. */
+@media (min-width: 768px) and (max-width: 899px) {
+  .asset-page .stops-table td:first-child .wo-link {
+    width: max-content;
+    max-width: calc(680px - 20em);
+    white-space: normal;
+  }
+}
+
+@media (max-width: 767px) {
+  /* Stacked, the column heads are for screen readers, so the row says what
+     its bare "Unknown" is about. How long it lasted ends the first line, or
+     takes the next one when an unsure start leaves it no room. */
+  .asset-page .stops-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--space-lg);
+    padding-inline: var(--record-pad);
+  }
+  .asset-page .stops-table td {
+    order: 1;
+    flex: 0 0 100%;
+    min-width: 0;
+    padding-inline: 0;
+  }
+  .asset-page .stops-table td:is(:first-child, :last-child) {
+    order: 0;
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+  .asset-page .stops-table td:first-child .wo-link {
+    white-space: normal;
+    text-align: start;
+  }
+  .asset-page .stops-table td:nth-child(2) {
+    color: var(--text-secondary);
+  }
+  .asset-page .stops-table td:nth-child(2)::before {
+    content: attr(data-label) " ";
+  }
+  .asset-page .stops-table td:last-child {
+    margin-inline-start: auto;
+    text-align: end;
+  }
+  .asset-page .stops-table td:nth-child(3):empty {
+    display: none;
+  }
+}
+
 /* Facts: beside the record the name stands left of its value. */
 .asset-fields,
 .side-panel {

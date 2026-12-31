@@ -1263,6 +1263,18 @@ const hosts: Record<string, Host[]> = {
       ["bg-ground", "bg-sheet"],
     ),
   ],
+  "work-orders/AssetStops.tsx": [
+    assetRecordPage("Stops on the asset's record page"),
+    own(
+      "One stop loads in its dialog",
+      [
+        cssPaint("asset-types.css", ".at-dialog", "bg-sheet"),
+        ["asset-types/TypeDialogs.tsx", /`at-dialog is-/],
+        ["work-orders/AssetStops.tsx", /<Modal\s+width=\{520\}/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
   "work-orders/AssetWork.tsx": [
     sheet("Asset work", ["work-orders/AssetWork.tsx", /wo-skel-row/]),
     assetRecordPage("Asset work on the asset's record page"),

@@ -50614,6 +50614,18 @@
       ]
      },
      "downtime": {
+      "description": "The latest stop with a work order this reader can open, a running one first: what version 1 of the API promised.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/LinkedDowntime"
+       }
+      ]
+     },
+     "latest_stop": {
+      "description": "The latest stop of all, a running one first, with or without a work order.",
       "anyOf": [
        {
         "type": "null"
@@ -50790,7 +50802,11 @@
       "type": "string"
      },
      "work_order_id": {
-      "type": "string"
+      "description": "Null for a stop with no work order, or with one this reader can't open.",
+      "type": [
+       "null",
+       "string"
+      ]
      },
      "stopped_at": {
       "type": "string"
@@ -50800,6 +50816,18 @@
        "null",
        "string"
       ]
+     },
+     "planned": {
+      "type": "string",
+      "enum": [
+       "planned",
+       "unknown",
+       "unplanned"
+      ]
+     },
+     "start_uncertain": {
+      "description": "It was already stopped: `stopped_at` is when it was seen, not when it stopped.",
+      "type": "boolean"
      }
     },
     "required": [
@@ -50809,7 +50837,9 @@
      "asset_id",
      "work_order_id",
      "stopped_at",
-     "restarted_at"
+     "restarted_at",
+     "planned",
+     "start_uncertain"
     ]
    },
    "AssetEvent": {
@@ -51142,6 +51172,18 @@
       ]
      },
      "downtime": {
+      "description": "The latest stop with a work order this reader can open, a running one first: what version 1 of the API promised.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/LinkedDowntime"
+       }
+      ]
+     },
+     "latest_stop": {
+      "description": "The latest stop of all, a running one first, with or without a work order.",
       "anyOf": [
        {
         "type": "null"
@@ -51679,6 +51721,13 @@
       }
      },
      "downtime_work_order_ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "downtime_link_work_order_ids": {
+      "description": "Work orders on this asset the viewer may link a stop to. Older servers leave it out.",
       "type": "array",
       "items": {
        "type": "string"
@@ -59845,6 +59894,60 @@
      "expired"
     ]
    },
+   "LinkedDowntime": {
+    "description": "A stop with a work order its reader can open.",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "asset_id": {
+      "type": "string"
+     },
+     "work_order_id": {
+      "description": "Null for a stop with no work order, or with one this reader can't open.",
+      "type": "string"
+     },
+     "stopped_at": {
+      "type": "string"
+     },
+     "restarted_at": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "planned": {
+      "type": "string",
+      "enum": [
+       "planned",
+       "unknown",
+       "unplanned"
+      ]
+     },
+     "start_uncertain": {
+      "description": "It was already stopped: `stopped_at` is when it was seen, not when it stopped.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "site_id",
+     "version",
+     "asset_id",
+     "work_order_id",
+     "stopped_at",
+     "restarted_at",
+     "planned",
+     "start_uncertain"
+    ]
+   },
    "LinkedPlannedPart": {
     "description": "A planned part linked to a catalogue item. Carries the confirmed catalogue item identity, stock unit, and quantity onto the PM, its immutable version snapshots, and newly generated Preventive work orders.",
     "type": "object",
@@ -62108,6 +62211,10 @@
      },
      "may_edit": {
       "description": "The signed-in person may change their roles here: Admin at this site.",
+      "type": "boolean"
+     },
+     "may_record_stops": {
+      "description": "They may record a stop here without a work order. Absent from an older server: no.",
       "type": "boolean"
      },
      "id": {
@@ -83624,7 +83731,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "`GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.\n\nNew reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "`GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. The new read `/work-movement/moves` lists the moves behind the dates or one of those days, weeks or months, newest first and in pages, and agents get it as the MCP tool `list_work_movement_moves`. It answers `figures_changed` when the figures it was opened from are out of date. Too many days, weeks and months for one answer are refused with `too_many_buckets`.\n\nNew reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nAn asset now has `latest_stop`: its running stop, or its latest, including one with no work order. Its `work_order_id` is null then, and also when the key can't open that work order. `downtime` keeps its meaning, the latest stop with a work order, so read `latest_stop` to know whether the machine is stopped now. Both say whether the stop was `planned`, `unplanned` or `unknown`, and `start_uncertain` is true when `stopped_at` is only when the machine was seen stopped.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }

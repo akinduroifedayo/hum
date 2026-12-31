@@ -98,8 +98,35 @@ const nothingSaved: Move = (lines, name) =>
         )
     : lines;
 
+/** Two downtime actions joined the role list, and a permission a site's roles (#1734). */
+const stops: Move = (lines, name) => {
+  const listed = lines.indexOf(
+    "Requester. Record an asset stop and restart on assigned work. Not allowed",
+  );
+  if (listed >= 0)
+    return lines.toSpliced(
+      listed + 1,
+      0,
+      "Requester. Record downtime without a work order. Set for each person at a site, not by role. Not allowed",
+      "Requester. Link downtime to a work order. Not allowed",
+    );
+  const remove = lines.findIndex((line) =>
+    line.startsWith("[Remove site roles]"),
+  );
+  return !name.startsWith("roles: a site") || remove < 0
+    ? lines
+    : lines.toSpliced(
+        remove,
+        0,
+        "Record downtime without a work order",
+        "On any machine at this site. Gives no rights to work orders or to correct downtime.",
+        `[Record downtime without a work order]${name.endsWith("saving") ? " dimmed" : ""}`,
+      );
+};
+
 const moves: Move[] = [
   search,
+  stops,
   roleUnderName,
   lock,
   readOnlySites,

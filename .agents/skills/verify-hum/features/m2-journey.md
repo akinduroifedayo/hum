@@ -48,7 +48,7 @@ With a token from `POST /api/auth/sign-in` (`{email, password, client:"phone", d
 - `GET /api/work-orders/<id>` : `closeout.problem.key` `noise`, `closeout.cause.key` `wear`, `closeout.remedy.key` `replaced`; one `time` entry; one `media` photo with `verified_at` set.
 - `GET /api/work-orders/<id>/labour` : one line for Dana, `ms` 1800000.
 - `GET /api/work-orders/<id>/checklist` : three `results` and a `signoff`.
-- Downtime has no read route outside sync. In the run's own database (`run.json` `endpoints.database`): `select stopped_at, restarted_at from asset_downtime where work_order_id = '<id>'` gives one row with both set.
+- `GET /api/assets/<motor id>/downtime` : one stop, with `stopped_at` and `restarted_at` set and `work_order.id` the job's.
 - `GET /api/assets/<motor id>/documents` : `M-304 bearing replacement`, kept on phones.
 - `M-304 coupling guard refit` (the guest's job, same work-order list) has `status` `closed`. On `GET /api/work-orders/<its id>`: a `closeout`, one `time` entry by Kofi, one `media` photo with `verified_at` set, and Kofi's comment `Guard bolts were seized, freed and refitted. (synthetic demo)` in the activity.
 

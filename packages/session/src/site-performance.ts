@@ -398,7 +398,7 @@ export function reliabilitySiteReading(
     })),
     orders: once(
       reliabilityEvidence(answer, chart).flatMap(({ stops }) =>
-        stops.map(({ work_order }) => work_order.id),
+        stops.map(({ work_order }) => work_order?.id),
       ),
     ),
   };

@@ -1,4 +1,8 @@
-import { AUTOMATIC_READ_HEADER } from "@hum/session";
+import {
+  AUTOMATIC_READ_HEADER,
+  STOP_SHAPES_HEADER,
+  stopShapes,
+} from "@hum/session";
 
 /**
  * A typed server address as the base URL calls go to: `https://` added when
@@ -112,6 +116,15 @@ export function automaticReads(send: Fetch): Fetch {
     send(url, {
       ...init,
       headers: { ...init.headers, [AUTOMATIC_READ_HEADER]: "1" },
+    });
+}
+
+/** `send` for answers that hold a report's stops, saying which later shapes this phone reads. */
+export function readingStops(send: Fetch): Fetch {
+  return (url, init) =>
+    send(url, {
+      ...init,
+      headers: { ...init.headers, [STOP_SHAPES_HEADER]: stopShapes.join(",") },
     });
 }
 

@@ -6,7 +6,12 @@ import {
   criticalityOf,
   criticalitySourceOf,
 } from "./asset-criticality.ts";
-import { type AssetDowntime, assetDowntimeOf } from "./asset-downtime.ts";
+import {
+  type AssetDowntime,
+  assetDowntimeOf,
+  type LinkedDowntime,
+  linkedDowntimeOf,
+} from "./asset-downtime.ts";
 import {
   type AssetEvent,
   type AssetReasonProblem,
@@ -96,7 +101,13 @@ export interface AssetRow extends TreeAsset {
   code: string;
   version: number;
   criticality: CriticalityAnswers | null;
-  downtime?: AssetDowntime | null;
+  /**
+   * The latest stop with a work order this reader can open, a running one
+   * first: what version 1 of the API promised (#170).
+   */
+  downtime?: LinkedDowntime | null;
+  /** The latest stop of all, a running one first, with or without a work order (#1734). */
+  latest_stop?: AssetDowntime | null;
   /** The photo a person picked (#298); null shows the type's icon. Left out by older servers. */
   main_photo?: MainPhoto | null;
   /** At least one reading on this asset is waiting to be checked. */
@@ -416,7 +427,10 @@ export function parseAssetRow(body: unknown, path = "asset"): AssetRow {
     version: count(body.version, `${path}.version`),
     criticality,
     ...(body.downtime !== undefined
-      ? { downtime: assetDowntimeOf(body.downtime) }
+      ? { downtime: linkedDowntimeOf(body.downtime) }
+      : {}),
+    ...(body.latest_stop !== undefined
+      ? { latest_stop: assetDowntimeOf(body.latest_stop) }
       : {}),
     ...(body.main_photo !== undefined
       ? { main_photo: mainPhotoOf(body.main_photo) }

@@ -1,11 +1,16 @@
 import { perLanguage } from "@hum/i18n";
 import { englishRecordText, t } from "@hum/i18n/session";
-import { parseDowntimeCommand } from "./asset-downtime.ts";
+import {
+  type Planned,
+  parseDowntimeCommand,
+  plannedChoices,
+} from "./asset-downtime.ts";
 import { checklistValueOf } from "./checklist.ts";
 import { conflictFieldLabel } from "./conflicts.ts";
 import { isObject } from "./parse.ts";
 import { movementMoney, pendingStockReview } from "./part-issue.ts";
 import { isRequestState } from "./requests.ts";
+import { plannedLabel } from "./stop-view.ts";
 import { parseTriageDecision } from "./triage.ts";
 import {
   nextStatus,
@@ -628,11 +633,43 @@ export function wasNowOf(
       ["restarted_at", t("session.review.wasNowOf.labels.2")],
       ["reason", t("session.review.wasNowOf.labels.3")],
     ] as const;
-    return labels.flatMap(([key, field]) =>
+    const planned = (value: unknown) =>
+      plannedChoices.includes(value as Planned)
+        ? plannedLabel(value as Planned)
+        : null;
+    const unsure = (value: unknown) =>
+      value === true ? t("session.review.stop.uncertain") : null;
+    const rows = labels.flatMap(([key, field]) =>
       key in fields
         ? [{ field, was: was?.[key] ?? null, now: fields[key] }]
         : [],
     );
+    if (fields.planned !== undefined)
+      rows.push({
+        field: t("session.review.stop.planned"),
+        was: planned(was?.planned),
+        now: planned(fields.planned),
+      });
+    if (fields.start_uncertain === true || was?.start_uncertain === true)
+      rows.push({
+        field: t("session.review.stop.start"),
+        was: unsure(was?.start_uncertain),
+        now: unsure(fields.start_uncertain),
+      });
+    // Never which one: the reader may not be able to open it.
+    if (
+      command?.kind === "downtime_link" ||
+      command?.kind === "downtime_unlink"
+    )
+      rows.push({
+        field: t("session.review.stop.workOrder"),
+        was: null,
+        now:
+          command.kind === "downtime_link"
+            ? t("session.review.stop.linked")
+            : t("session.review.stop.unlinked"),
+      });
+    return rows;
   }
   if (entry.op === "command" && entry.table_name === "request") {
     const decision = parseTriageDecision(entry.fields);
