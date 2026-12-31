@@ -25229,6 +25229,26 @@
       }
      },
      {
+      "name": "compare_from",
+      "in": "query",
+      "required": false,
+      "description": "The first of the earlier days to compare with. Send `compare_to` as well. With neither, the same number of days just before.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
+      "name": "compare_to",
+      "in": "query",
+      "required": false,
+      "description": "The last of the earlier days, before the period starts. When both cover as many days and the period ends today, the earlier one counts only what had happened by the same time of day, given as `until`.",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      }
+     },
+     {
       "name": "limit",
       "in": "query",
       "required": false,
@@ -61518,7 +61538,7 @@
     "type": "object",
     "properties": {
      "previous": {
-      "description": "The same number of site days, ending the day before the report starts.",
+      "description": "The same number of site days, ending the day before the report starts, or the days asked for.",
       "type": "object",
       "properties": {
        "from": {
@@ -61535,6 +61555,13 @@
        },
        "left_out": {
         "type": "number"
+       },
+       "until": {
+        "description": "For days asked for: the moment they are measured to, as far into their last day as now is into today. Null when they are measured whole.",
+        "type": [
+         "null",
+         "string"
+        ]
        }
       },
       "required": [
@@ -61546,7 +61573,7 @@
       ]
      },
      "recorded_from": {
-      "description": "The day the site's first PM was made; null with no PMs.",
+      "description": "The first day with a PM or a PM cycle on record; null with neither.",
       "type": [
        "null",
        "string"
@@ -61920,6 +61947,22 @@
        },
        "to": {
         "type": "string"
+       },
+       "compare": {
+        "description": "The earlier days a summary compares with, instead of the ones just before.",
+        "type": "object",
+        "properties": {
+         "from": {
+          "type": "string"
+         },
+         "to": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "from",
+         "to"
+        ]
        }
       },
       "required": [

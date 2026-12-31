@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { filterOptions } from "../src/shell/filter-options.ts";
-import { type Drawn, h, mount } from "./render-bar.ts";
+import { asShipped, type Drawn, h, mount } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
 // After-M2 design review, I5: the Add sheet's white card ran to the bottom of
@@ -77,5 +77,67 @@ describe("the Add sheet's card (I5)", () => {
     const { listEnd, rowEnd } = open(30);
     assert.ok(rowEnd > listEnd, "the list has nothing to scroll");
     assert.ok(listEnd <= sheet.height - home, `the list ends at ${listEnd}`);
+  });
+});
+
+describe("an Android option sheet to a screen reader (#1731)", () => {
+  it("starts at its title, not at the unnamed space behind it, and leaves by Back", () => {
+    let closed = 0;
+    let back: unknown;
+    const drawn = mount(
+      {
+        platform: "android",
+        fontScale: 1,
+        width: sheet.width,
+        sync: { kind: "synced", ago: "just-now" },
+      },
+      "asset-types/ui.tsx",
+      "OptionSheet",
+      {
+        useBottomInset: () => 0,
+        filterOptions,
+        t: (key: string) => key,
+        SheetScrim: asShipped,
+        Animated: { View: "View" },
+        KeyboardAvoidingView: "View",
+        ScrollView: "View",
+        Modal: (props: { children: unknown; onRequestClose: unknown }) => {
+          back = props.onRequestClose;
+          return h("View", { style: sheet, children: props.children });
+        },
+        typePage: {},
+        fieldForm: {},
+      },
+      ["shell/sheet-motion.tsx"],
+    )
+      .show(() => ({
+        title: "Period",
+        options: [{ id: "today", label: "Today" }],
+        selected: "today",
+        onPick() {},
+        onClose: () => {
+          closed += 1;
+        },
+      }))
+      .at(-1) as Drawn;
+    // React Native makes a pressable a control on Android, whatever
+    // `accessible` says: only `importantForAccessibility` takes it out.
+    const reached = drawn.parts.filter(
+      (p) =>
+        typeof p.type === "string" &&
+        typeof p.props.onPress === "function" &&
+        p.props.importantForAccessibility !== "no",
+    );
+    assert.deepEqual(
+      reached.map((p) => p.props.label),
+      ["Today"],
+    );
+    const scrim = drawn.parts.find((p) => p.type === "Pressable");
+    assert.ok(typeof scrim?.props.onPress === "function");
+    scrim.props.onPress();
+    assert.equal(closed, 1, "a tap outside still closes it");
+    assert.ok(typeof back === "function");
+    back();
+    assert.equal(closed, 2, "so does Back");
   });
 });

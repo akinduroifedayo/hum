@@ -28,6 +28,7 @@ const proposal = (target: string, ...values: string[]) => ({
 /** Only an explicit request for proposals should reach the scripted model. */
 export function kilnModel() {
   const requests: string[] = [];
+  let checks = 0;
   const config = parseAiConfig(
     {
       local_servers: [
@@ -44,7 +45,10 @@ export function kilnModel() {
     { HUM_AI_SECRET_KEY: randomBytes(32).toString("base64") },
   );
   const fetch: typeof globalThis.fetch = async (url, init) => {
-    if (String(url).endsWith("/check")) return new Response();
+    if (String(url).endsWith("/check")) {
+      checks++;
+      return new Response();
+    }
     requests.push(String(init?.body));
     return Response.json({
       proposals: [
@@ -55,7 +59,7 @@ export function kilnModel() {
       ],
     });
   };
-  return { ai: { config, fetch }, requests };
+  return { ai: { config, fetch }, requests, checks: () => checks };
 }
 
 export async function seedProposals(

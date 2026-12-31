@@ -2,7 +2,7 @@ import { SQLiteStorage } from "expo-sqlite/kv-store";
 
 let file: SQLiteStorage | null = null;
 
-/** One person's section order at one site, on this phone. It holds no records. */
+/** One person's section order and dates at one site, on this phone. It holds no records. */
 export function phoneArrangement(scope: {
   server: string;
   personId: string;

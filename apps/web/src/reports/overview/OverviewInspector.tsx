@@ -302,7 +302,9 @@ function InspectorFields({
         type="button"
         className="rov-text"
         disabled={sameOverviewSettings(draft, openingReportOverviewSettings)}
-        onClick={() => onDraft(openingReportOverviewSettings)}
+        onClick={() =>
+          onDraft({ ...openingReportOverviewSettings, period: draft.period })
+        }
       >
         {t("web.reports-overview.restore")}
       </button>

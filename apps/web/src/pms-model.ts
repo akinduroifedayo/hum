@@ -42,13 +42,17 @@ export type PmScreen =
       from?: { workOrderId: string; code: string };
     };
 
-const dayFormat = (withYear: boolean) =>
+const dayFormatOf = (year: boolean) =>
   new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
-    ...(withYear && { year: "numeric" }),
+    ...(year && { year: "numeric" }),
     timeZone: "UTC",
   });
+// Building one costs far more than using it, and a report writes hundreds of dates.
+const dayFormats = { plain: dayFormatOf(false), withYear: dayFormatOf(true) };
+const dayFormat = (year: boolean) =>
+  year ? dayFormats.withYear : dayFormats.plain;
 
 const at = (iso: string) => new Date(`${iso}T00:00:00Z`);
 

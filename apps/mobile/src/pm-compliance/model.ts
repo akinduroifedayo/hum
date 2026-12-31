@@ -43,7 +43,11 @@ export const recoveryIcons: Record<PmRecoveryStatus | "unknown", IconName> = {
 };
 
 export function rangeKey(range: PmComplianceRange): string {
-  return range.kind === "days" ? `d${range.days}` : `${range.from}/${range.to}`;
+  if (range.kind === "days") return `d${range.days}`;
+  const { from, to, compare } = range;
+  return compare
+    ? `${from}/${to}/${compare.from}/${compare.to}`
+    : `${from}/${to}`;
 }
 
 /** The whole site keeps its range's own key, so a pin and Reports share a copy. */

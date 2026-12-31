@@ -92,6 +92,29 @@ const times = (
 ): [string, PmCycleOutcome][] =>
   Array.from({ length: count }, () => [on, outcome]);
 
+describe("the day PM records start (#1731)", () => {
+  const entered = (cycles: [string, PmCycleOutcome][], first?: string) =>
+    facts(
+      [
+        {
+          ...pm("a", cycles, "2026-12-30"),
+          first_cycle_day: first ? day(first) : null,
+        },
+      ],
+      "2026-12-01",
+      "2026-12-30",
+    );
+  it("is no later than a cycle Hum counts, whenever its PM was entered", () => {
+    const counted = compare(entered([["2026-12-02", "on_time"]]));
+    assert.equal(counted.comparison.recorded_from, "2026-12-02");
+    // Outside both periods, so only its day was read.
+    const before = compare(entered([["2026-12-02", "on_time"]], "2026-10-29"));
+    assert.equal(before.comparison.recorded_from, "2026-10-29");
+    assert.deepEqual(before.change, { kind: "nothing_due_before" });
+    assert.equal(compare(entered([])).comparison.recorded_from, "2026-12-30");
+  });
+});
+
 describe("the period before a PM compliance range", () => {
   it("has the same number of days and ends the day before", () => {
     for (const [from, to, before, until] of [

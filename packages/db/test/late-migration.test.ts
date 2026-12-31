@@ -162,6 +162,17 @@ const ORDERS_BATCH = "0228_import_work_orders.sql";
 // Replaces a function of ORDERS_UNDO's.
 const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
 const ORDERS = {
+  // Not an order main had, but the files allow it: 0238 and 0239 widen what
+  // 0236 sets, so they wait with it.
+  "an install missing 0218 and everything from 0236 on": [
+    FIRST_WEEK_CHECKS,
+    "0236_import_part_refresh.sql",
+    WEBHOOK_CLAIMS,
+    "0238_import_equipment_refresh.sql",
+    "0239_import_work_order_refresh.sql",
+    "0240_report_overview_period.sql",
+    "0256_part_shortage_fill.sql",
+  ],
   // 0236 landed before every file of #1750's, so an install without it has none.
   "an install missing 0218, 0236 and 0237": [
     FIRST_WEEK_CHECKS,
