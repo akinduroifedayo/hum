@@ -1,0 +1,10 @@
+import {chromium,login,URLS} from "./lib.mjs";
+const b=await chromium.launch(); const c=await b.newContext({viewport:{width:1440,height:900}});
+const p=await login(c,"head"); await p.waitForTimeout(2500); console.log(p.url());
+p.on("request",r=>{const u=new URL(r.url()); if(u.pathname.startsWith("/api")) console.log(r.method(),u.pathname+u.search)});
+await p.goto(URLS.head+"/work-orders"); await p.waitForTimeout(2500); console.log(p.url());
+await p.getByRole("link",{name:"Work orders"}).or(p.getByRole("button",{name:"Work orders"})).first().click().catch(e=>console.log(e.message)); await p.waitForTimeout(2000);
+console.log(p.url());
+console.log((await p.locator("body").ariaSnapshot()).slice(0,6000));
+await p.screenshot({path:"/srv/v/shots/x1.png"});
+await b.close();

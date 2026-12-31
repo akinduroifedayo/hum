@@ -1,0 +1,5 @@
+2026-12-31T08:03:34.433Z SIGINT
+dev child 7909 exited
+web port 5867 free
+server port 4867 free
+postgres port 54867 free

@@ -1,0 +1,180 @@
+doctor: ready to drive http://127.0.0.1:5867 (source, ownership, health and fixture checked)
+exit 0
+doctor: ready to drive http://127.0.0.1:5877 (source, ownership, health and fixture checked)
+exit 0
+http://127.0.0.1:5867/
+GET /api/setup
+GET /api/setup
+GET /api/session
+GET /api/session
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/assigned_work
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/maintenance
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/low_stock
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/recent_activity
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/backlog
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/pins
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/crew
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/home-start
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/home-layout-names
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/home-layouts/web
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/home-filters
+GET /api/first-week
+GET /api/session/status?view=1
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/work-orders?break_in=1
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/schedule-setup
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/locations
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/conflicts
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/work-order-approvals?for=me
+GET /api/session/status
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/assigned_work
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/maintenance
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/low_stock
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/recent_activity
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/backlog
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/pins
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/monitor/crew
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/home-start
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/home-layout-names
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/home-layouts/web
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/home-filters
+GET /api/session/status?view=1
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/work-orders?break_in=1
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/schedule-setup
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/locations
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/conflicts
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/work-order-approvals?for=me
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/work-orders
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/pm-compliance?days=30
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/work-orders
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/pm-compliance?days=30
+GET /api/notifications?site=aeb4fb5f-ffda-4e1a-a394-267383466a78&filter=unread
+GET /api/notifications/waiting?site=aeb4fb5f-ffda-4e1a-a394-267383466a78
+http://127.0.0.1:5867/work-orders
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/work-orders?break_in=1
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/close-out-settings
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/assets
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/asset-types?archived=include
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/work-orders?break_in=1
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/close-out-settings
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/locations
+GET /api/sites/aeb4fb5f-ffda-4e1a-a394-267383466a78/work-orders?break_in=1
+http://127.0.0.1:5867/work-orders
+- navigation "Modules":
+  - img "Hum"
+  - button "Toggle sidebar"
+  - button "Site D02, Dallas Plant 02": D02
+  - list:
+    - listitem:
+      - button "Home"
+    - listitem:
+      - button "Work orders"
+    - listitem:
+      - button "PMs"
+    - listitem:
+      - button "Assets"
+    - listitem:
+      - button "Parts"
+    - listitem:
+      - button "Reports"
+  - button "Notifications"
+  - button "Conflict Inbox"
+  - button "Manage"
+  - button "Your account, PN Priya Nair Planner"
+- banner:
+  - radiogroup "Requests or work orders":
+    - radio "Requests"
+    - radio "Work orders" [checked]
+    - radio "Planner’s week": Week
+  - button "New work order"
+- main:
+  - heading "Work orders" [level=1]
+  - radiogroup "Work order views":
+    - radio "Open 4" [checked]
+    - radio "In progress 0"
+    - radio "Not ready 0"
+    - radio "History 0"
+  - status: 4 open
+  - group "Table layout":
+    - button "Compact rows"
+    - button "Split view"
+  - text: Find a work order by title, ID, asset or location
+  - searchbox "Find a work order by title, ID, asset or location"
+  - button "Priority"
+  - button "Status"
+  - button "Group by"
+  - button "Columns"
+  - table "Work orders":
+    - rowgroup:
+      - row "Priority ID Work order Status Waiting on Lead Day and shift Work orders":
+        - columnheader "Priority":
+          - button "Priority"
+        - columnheader "ID":
+          - button "ID"
+        - columnheader "Work order":
+          - button "Work order"
+        - columnheader "Status":
+          - button "Status"
+        - columnheader "Waiting on"
+        - columnheader "Lead"
+        - columnheader "Day and shift":
+          - button "Day and shift"
+        - columnheader "Work orders"
+    - rowgroup:
+      - row "Next week 4 jobs":
+        - rowheader "Next week 4 jobs":
+          - button "Next week 4 jobs" [expanded]
+      - row "Priority 3 WO-0001 Replace bearing on M-304 Corrective AST-0001, Drive Motor M-304 Scheduled Dana Reyes Thu 31 Dec, Day shift Preview plan for Replace bearing on M-304 Actions for WO-0001":
+        - cell "Priority 3"
+        - cell "WO-0001"
+        - cell "Replace bearing on M-304 Corrective AST-0001, Drive Motor M-304":
+          - button "Replace bearing on M-304 Corrective AST-0001, Drive Motor M-304"
+        - cell "Scheduled"
+        - cell
+        - cell "Dana Reyes"
+        - cell "Thu 31 Dec, Day shift"
+        - cell "Preview plan for Replace bearing on M-304 Actions for WO-0001":
+          - button "Preview plan for Replace bearing on M-304"
+          - button "Actions for WO-0001"
+      - row "Priority 3 WO-0002 Check cooling fan F-304 vibration Corrective AST-0001, Drive Motor M-304 Planned Marco Vélez Not scheduled Preview plan for Check cooling fan F-304 vibration Actions for WO-0002":
+        - cell "Priority 3"
+        - cell "WO-0002"
+        - cell "Check cooling fan F-304 vibration Corrective AST-0001, Drive Motor M-304":
+          - button "Check cooling fan F-304 vibration Corrective AST-0001, Drive Motor M-304"
+        - cell "Planned"
+        - cell
+        - cell "Marco Vélez"
+        - cell "Not scheduled"
+        - cell "Preview plan for Check cooling fan F-304 vibration Actions for WO-0002":
+          - button "Preview plan for Check cooling fan F-304 vibration"
+          - button "Actions for WO-0002"
+      - row "Priority 3 WO-0003 Inspect palletizer PZ-1 guards Corrective AST-0003, Palletizer PZ-1 Planned Dana Reyes Not scheduled Preview plan for Inspect palletizer PZ-1 guards Actions for WO-0003":
+        - cell "Priority 3"
+        - cell "WO-0003"
+        - cell "Inspect palletizer PZ-1 guards Corrective AST-0003, Palletizer PZ-1":
+          - button "Inspect palletizer PZ-1 guards Corrective AST-0003, Palletizer PZ-1"
+        - cell "Planned"
+        - cell
+        - cell "Dana Reyes"
+        - cell "Not scheduled"
+        - cell "Preview plan for Inspect palletizer PZ-1 guards Actions for WO-0003":
+          - button "Preview plan for Inspect palletizer PZ-1 guards"
+          - button "Actions for WO-0003"
+      - row "Priority 3 WO-0004 Secure fan guard on F-304 Corrective AST-0002, Cooling Fan F-304 To plan No lead yet Not scheduled Preview plan for Secure fan guard on F-304 Actions for WO-0004":
+        - cell "Priority 3"
+        - cell "WO-0004"
+        - cell "Secure fan guard on F-304 Corrective AST-0002, Cooling Fan F-304":
+          - button "Secure fan guard on F-304 Corrective AST-0002, Cooling Fan F-304"
+        - cell "To plan"
+        - cell
+        - cell "No lead yet"
+        - cell "Not scheduled"
+        - cell "Preview plan for Secure fan guard on F-304 Actions for WO-0004":
+          - button "Preview plan for Secure fan guard on F-304"
+          - button "Actions for WO-0004"
+  - paragraph: 4 open work orders, soonest finish first
+- text: Dallas Plant 02 02:03 0 on shift Signed in as Priya Nair
+- button "Command menu Ctrl+K"
+- button "Ask Hum"
+- status
+
+[exited with code 0]
