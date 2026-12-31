@@ -1,0 +1,377 @@
+TAP version 13
+# (node:19740) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: iPhone: a job opened from a stop
+    # Subtest: Records, a stop alone, already linked: each window goes, then the job comes, once
+    ok 1 - Records, a stop alone, already linked: each window goes, then the job comes, once
+      ---
+      duration_ms: 1290.346389
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, already linked: pressed twice, one job
+    ok 2 - Records, a stop alone, already linked: pressed twice, one job
+      ---
+      duration_ms: 168.703061
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, already linked: swiped away on its way, no job and nothing left over
+    ok 3 - Records, a stop alone, already linked: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 598.827579
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, already linked: the job taken away on the way, the page is there again
+    ok 4 - Records, a stop alone, already linked: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 188.404237
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: each window goes, then the job comes, once
+    ok 5 - Records, a stop alone, just linked from a short list: each window goes, then the job comes, once
+      ---
+      duration_ms: 327.444086
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: pressed twice, one job
+    ok 6 - Records, a stop alone, just linked from a short list: pressed twice, one job
+      ---
+      duration_ms: 290.879076
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: swiped away on its way, no job and nothing left over
+    ok 7 - Records, a stop alone, just linked from a short list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 1109.987095
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: the job taken away on the way, the page is there again
+    ok 8 - Records, a stop alone, just linked from a short list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 392.822586
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: each window goes, then the job comes, once
+    ok 9 - Records, a stop alone, just linked from a long list: each window goes, then the job comes, once
+      ---
+      duration_ms: 336.552827
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: pressed twice, one job
+    ok 10 - Records, a stop alone, just linked from a long list: pressed twice, one job
+      ---
+      duration_ms: 334.736182
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: swiped away on its way, no job and nothing left over
+    ok 11 - Records, a stop alone, just linked from a long list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 978.193336
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: the job taken away on the way, the page is there again
+    ok 12 - Records, a stop alone, just linked from a long list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 308.127253
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked: each window goes, then the job comes, once
+    ok 13 - Records, a stop among several, already linked: each window goes, then the job comes, once
+      ---
+      duration_ms: 193.226462
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked: pressed twice, one job
+    ok 14 - Records, a stop among several, already linked: pressed twice, one job
+      ---
+      duration_ms: 259.157749
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked: swiped away on its way, no job and nothing left over
+    ok 15 - Records, a stop among several, already linked: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 637.739008
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked: the job taken away on the way, the page is there again
+    ok 16 - Records, a stop among several, already linked: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 181.246262
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: each window goes, then the job comes, once
+    ok 17 - Records, a stop among several, just linked from a short list: each window goes, then the job comes, once
+      ---
+      duration_ms: 403.40776
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: pressed twice, one job
+    ok 18 - Records, a stop among several, just linked from a short list: pressed twice, one job
+      ---
+      duration_ms: 282.775629
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: swiped away on its way, no job and nothing left over
+    ok 19 - Records, a stop among several, just linked from a short list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 977.501822
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: the job taken away on the way, the page is there again
+    ok 20 - Records, a stop among several, just linked from a short list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 333.91078
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: each window goes, then the job comes, once
+    ok 21 - Records, a stop among several, just linked from a long list: each window goes, then the job comes, once
+      ---
+      duration_ms: 289.669281
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: pressed twice, one job
+    ok 22 - Records, a stop among several, just linked from a long list: pressed twice, one job
+      ---
+      duration_ms: 323.386407
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: swiped away on its way, no job and nothing left over
+    ok 23 - Records, a stop among several, just linked from a long list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 1237.648899
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: the job taken away on the way, the page is there again
+    ok 24 - Records, a stop among several, just linked from a long list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 392.349829
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked: each window goes, then the job comes, once
+    ok 25 - a machine’s page, already linked: each window goes, then the job comes, once
+      ---
+      duration_ms: 70.765608
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked: pressed twice, one job
+    ok 26 - a machine’s page, already linked: pressed twice, one job
+      ---
+      duration_ms: 67.355858
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked: swiped away on its way, no job and nothing left over
+    ok 27 - a machine’s page, already linked: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 78.281377
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked: the job taken away on the way, the page is there again
+    ok 28 - a machine’s page, already linked: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 30.481428
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list: each window goes, then the job comes, once
+    ok 29 - a machine’s page, just linked from a short list: each window goes, then the job comes, once
+      ---
+      duration_ms: 102.935828
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list: pressed twice, one job
+    ok 30 - a machine’s page, just linked from a short list: pressed twice, one job
+      ---
+      duration_ms: 86.050973
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list: swiped away on its way, no job and nothing left over
+    ok 31 - a machine’s page, just linked from a short list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 105.924058
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list: the job taken away on the way, the page is there again
+    ok 32 - a machine’s page, just linked from a short list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 201.406558
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list: each window goes, then the job comes, once
+    ok 33 - a machine’s page, just linked from a long list: each window goes, then the job comes, once
+      ---
+      duration_ms: 97.533118
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list: pressed twice, one job
+    ok 34 - a machine’s page, just linked from a long list: pressed twice, one job
+      ---
+      duration_ms: 82.948656
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list: swiped away on its way, no job and nothing left over
+    ok 35 - a machine’s page, just linked from a long list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 117.794305
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list: the job taken away on the way, the page is there again
+    ok 36 - a machine’s page, just linked from a long list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 106.584766
+      type: 'test'
+      ...
+    # Subtest: Link leaves the app nothing the linked stop didn’t have
+    ok 37 - Link leaves the app nothing the linked stop didn’t have
+      ---
+      duration_ms: 660.833572
+      type: 'test'
+      ...
+    # Subtest: pressed while Link’s list of 5 is still going, waits for it too
+    ok 38 - pressed while Link’s list of 5 is still going, waits for it too
+      ---
+      duration_ms: 373.902805
+      type: 'test'
+      ...
+    # Subtest: pressed while Link’s list of 12 is still going, waits for it too
+    ok 39 - pressed while Link’s list of 12 is still going, waits for it too
+      ---
+      duration_ms: 333.598066
+      type: 'test'
+      ...
+    # Subtest: a site left on the way opens no job and leaves no window
+    ok 40 - a site left on the way opens no job and leaves no window
+      ---
+      duration_ms: 162.04645
+      type: 'test'
+      ...
+    1..40
+ok 1 - iPhone: a job opened from a stop
+  ---
+  duration_ms: 14522.523662
+  type: 'suite'
+  ...
+# Subtest: iPhone: a job opened from Records’ own rows
+    # Subtest: alone: Records goes, then the job comes
+    ok 1 - alone: Records goes, then the job comes
+      ---
+      duration_ms: 86.541426
+      type: 'test'
+      ...
+    # Subtest: among several: Records goes, then the job comes
+    ok 2 - among several: Records goes, then the job comes
+      ---
+      duration_ms: 84.42573
+      type: 'test'
+      ...
+    1..2
+ok 2 - iPhone: a job opened from Records’ own rows
+  ---
+  duration_ms: 171.284401
+  type: 'suite'
+  ...
+# Subtest: ios: Back from a job
+    # Subtest: from a stop comes to the same Records, as far down
+    ok 1 - from a stop comes to the same Records, as far down
+      ---
+      duration_ms: 2133.91377
+      type: 'test'
+      ...
+    # Subtest: from a row of its own comes to the same Records, as far down
+    ok 2 - from a row of its own comes to the same Records, as far down
+      ---
+      duration_ms: 1765.76233
+      type: 'test'
+      ...
+    1..2
+ok 3 - ios: Back from a job
+  ---
+  duration_ms: 3900.100897
+  type: 'suite'
+  ...
+# Subtest: android: Back from a job
+    # Subtest: from a stop comes to the same Records, as far down
+    ok 1 - from a stop comes to the same Records, as far down
+      ---
+      duration_ms: 1656.801434
+      type: 'test'
+      ...
+    # Subtest: from a row of its own comes to the same Records, as far down
+    ok 2 - from a row of its own comes to the same Records, as far down
+      ---
+      duration_ms: 1214.161978
+      type: 'test'
+      ...
+    1..2
+ok 4 - android: Back from a job
+  ---
+  duration_ms: 2871.338539
+  type: 'suite'
+  ...
+# Subtest: Android opens the job at once
+    # Subtest: Records, a stop alone, already linked
+    ok 1 - Records, a stop alone, already linked
+      ---
+      duration_ms: 91.586957
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list
+    ok 2 - Records, a stop alone, just linked from a short list
+      ---
+      duration_ms: 250.511134
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list
+    ok 3 - Records, a stop alone, just linked from a long list
+      ---
+      duration_ms: 229.829186
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked
+    ok 4 - Records, a stop among several, already linked
+      ---
+      duration_ms: 97.856737
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list
+    ok 5 - Records, a stop among several, just linked from a short list
+      ---
+      duration_ms: 319.308289
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list
+    ok 6 - Records, a stop among several, just linked from a long list
+      ---
+      duration_ms: 418.300871
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked
+    ok 7 - a machine’s page, already linked
+      ---
+      duration_ms: 30.116773
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list
+    ok 8 - a machine’s page, just linked from a short list
+      ---
+      duration_ms: 63.877059
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list
+    ok 9 - a machine’s page, just linked from a long list
+      ---
+      duration_ms: 75.43628
+      type: 'test'
+      ...
+    1..9
+ok 5 - Android opens the job at once
+  ---
+  duration_ms: 1577.61974
+  type: 'suite'
+  ...
+1..5
+# tests 55
+# suites 5
+# pass 55
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 24467.655627

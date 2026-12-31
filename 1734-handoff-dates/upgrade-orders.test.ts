@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { it } from "node:test";
+import { migrate, migrationsDir } from "../src/migrate.ts";
+import { createRecord, updateRecord, withActor } from "../src/records.ts";
+import { freshDatabase } from "../src/testing.ts";
+const P="0240_report_overview_period.sql", N="0258_stop_without_work_order.sql";
+const settings={title:"Mine",style:"area",height:"standard",compare:true,limit:true,by:"priority"};
+const period={kind:"rolling",days:84};
+const start=async(t:any,without:string[])=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"up-"));
+  for(const f of fs.readdirSync(migrationsDir)) if(!without.includes(f)) fs.copyFileSync(path.join(migrationsDir,f),path.join(dir,f));
+  const db=await freshDatabase(dir); t.after(db.close); const {pool}=db;
+  const m=await withActor(pool,"system:test-setup",async(tx:any)=>{
+    const org=await createRecord(tx,"organisation",{name:"Quay"});
+    const site=await createRecord(tx,"site",{organisation_id:org.id,name:"Yard",code:"Q1",time_zone:"UTC",currency:"EUR"});
+    const place=await createRecord(tx,"location",{site_id:site.id,name:"Hall"});
+    const asset=await createRecord(tx,"asset",{site_id:site.id,location_id:place.id,name:"Packer"});
+    const order=await createRecord(tx,"work_order",{site_id:site.id,location_id:place.id,asset_id:asset.id,title:"Jam",work_type:"breakdown",urgency:"normal",priority:3,target_from:new Date(),finish_by:new Date()});
+    const person=await createRecord(tx,"person",{organisation_id:org.id,name:"Sample Dana"});
+    return {site:site.id,asset:asset.id,order:order.id,person:person.id};
+  });
+  const save=(row:object)=>withActor(pool,m.person as string,(tx:any)=>createRecord(tx,"report_overview_view",{site_id:m.site,person_id:m.person,name:"overview",settings,...row}));
+  const stop=(row:object)=>withActor(pool,"system:test-setup",(tx:any)=>createRecord(tx,"asset_downtime",{site_id:m.site,asset_id:m.asset,...row}));
+  const all=async()=>({views:(await pool.query("SELECT * FROM report_overview_view")).rows,stops:(await pool.query("SELECT * FROM asset_downtime ORDER BY stopped_at")).rows});
+  const last=async()=>(await pool.query("SELECT name FROM schema_migration ORDER BY applied_at DESC, name DESC LIMIT 1")).rows[0].name;
+  return {pool,m,save,stop,all,last};
+};
+const closed={stopped_at:"2026-12-03T08:05:00Z",restarted_at:"2026-12-03T08:25:00Z"};
+it("2: on main with 0240, then 0258",async(t)=>{
+  const d=await start(t,[N]);
+  await d.save({period}); await d.stop({...closed,work_order_id:d.m.order});
+  await assert.rejects(d.stop({...closed,stopped_at:"2026-12-04T08:05:00Z",restarted_at:"2026-12-04T09:00:00Z"}));
+  const was=await d.all(); const applied=await migrate(d.pool); assert.deepEqual(applied,[N]); assert.equal(await d.last(),N);
+  let now=await d.all(); assert.deepEqual(now.views,was.views); assert.deepEqual(now.views[0].period,period);
+  assert.deepEqual(now.stops,was.stops.map((s:any)=>({...s,planned:"unknown",start_uncertain:false})));
+  await d.stop({stopped_at:"2026-12-04T08:05:00Z",restarted_at:"2026-12-04T09:00:00Z"});
+  assert.deepEqual(await migrate(d.pool),[]); now=await d.all();
+  assert.deepEqual(now.stops.map((s:any)=>s.work_order_id),[d.m.order,null]); assert.deepEqual(now.views[0].period,period);
+  console.log("applied",applied);
+});
+it("3: on the branch with 0258, then 0240",async(t)=>{
+  const d=await start(t,[P]);
+  await d.save({}); await d.stop({...closed}); await d.stop({stopped_at:"2026-12-04T08:05:00Z",restarted_at:"2026-12-04T09:00:00Z",work_order_id:d.m.order});
+  const was=await d.all(); const applied=await migrate(d.pool); assert.deepEqual(applied,[P]); assert.equal(await d.last(),P);
+  let now=await d.all(); assert.deepEqual(now.stops,was.stops); assert.deepEqual(now.views,was.views.map((v:any)=>({...v,period:null})));
+  await withActor(d.pool,d.m.person as string,(tx:any)=>updateRecord(tx,"report_overview_view",now.views[0].id,{period}));
+  assert.deepEqual(await migrate(d.pool),[]); now=await d.all();
+  assert.deepEqual(now.views[0].period,period); assert.equal(now.stops[0].work_order_id,null);
+  const fresh=await start(t,[]);
+  const cols=async(p:any)=>(await p.query("SELECT table_name,column_name,data_type,is_nullable,column_default FROM information_schema.columns WHERE table_schema='public' ORDER BY 1,2")).rows;
+  assert.deepEqual(await cols(d.pool),await cols(fresh.pool));
+  console.log("applied",applied);
+});
+it("4: fresh, all in order",async(t)=>{
+  const d=await start(t,[]);
+  const {rows}=await d.pool.query("SELECT name FROM schema_migration ORDER BY applied_at, name");
+  const files=fs.readdirSync(migrationsDir).filter(f=>f.endsWith(".sql")).sort();
+  assert.deepEqual(rows.map((r:any)=>r.name),files); assert.deepEqual(files.slice(-2),[P,N]);
+  await d.save({period}); await d.stop({...closed});
+  const now=await d.all(); assert.deepEqual(now.views[0].period,period); assert.equal(now.stops[0].work_order_id,null);
+  console.log(files.length,"migrations");
+});

@@ -1,0 +1,31 @@
+TAP version 13
+# applied [ '0258_stop_without_work_order.sql' ]
+# Subtest: 2: on main with 0240, then 0258
+ok 1 - 2: on main with 0240, then 0258
+  ---
+  duration_ms: 2851.994881
+  type: 'test'
+  ...
+# applied [ '0240_report_overview_period.sql' ]
+# Subtest: 3: on the branch with 0258, then 0240
+ok 2 - 3: on the branch with 0258, then 0240
+  ---
+  duration_ms: 5130.346292
+  type: 'test'
+  ...
+# 222 migrations
+# Subtest: 4: fresh, all in order
+ok 3 - 4: fresh, all in order
+  ---
+  duration_ms: 2621.702638
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10715.841537

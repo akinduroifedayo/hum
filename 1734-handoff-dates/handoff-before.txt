@@ -1,0 +1,1286 @@
+TAP version 13
+# (node:11219) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: iPhone: a job opened from a stop
+    # Subtest: Records, a stop alone, already linked: each window goes, then the job comes, once
+    not ok 1 - Records, a stop alone, already linked: each window goes, then the job comes, once
+      ---
+      duration_ms: 1724.687908
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:357:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:363:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+      ...
+    # Subtest: Records, a stop alone, already linked: pressed twice, one job
+    not ok 2 - Records, a stop alone, already linked: pressed twice, one job
+      ---
+      duration_ms: 975.283163
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:373:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:379:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop alone, already linked: swiped away on its way, no job and nothing left over
+    not ok 3 - Records, a stop alone, already linked: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 790.251875
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:384:5'
+      failureType: 'testCodeFailure'
+      error: 'no window called stop'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      operator: '=='
+      stack: |-
+        named (file:///home/user/hum/apps/mobile/test/ios-windows.ts:108:12)
+        Object.swipe (file:///home/user/hum/apps/mobile/test/ios-windows.ts:141:8)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:391:20)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop alone, already linked: the job taken away on the way, the page is there again
+    not ok 4 - Records, a stop alone, already linked: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 941.113461
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:409:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + [
+        +   '10000000-0000-4000-8000-000000000801'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: '10000000-0000-4000-8000-000000000801'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:414:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: each window goes, then the job comes, once
+    not ok 5 - Records, a stop alone, just linked from a short list: each window goes, then the job comes, once
+      ---
+      duration_ms: 1664.017991
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:357:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:363:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: pressed twice, one job
+    not ok 6 - Records, a stop alone, just linked from a short list: pressed twice, one job
+      ---
+      duration_ms: 1714.297824
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:373:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:379:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: swiped away on its way, no job and nothing left over
+    not ok 7 - Records, a stop alone, just linked from a short list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 1505.60432
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:384:5'
+      failureType: 'testCodeFailure'
+      error: 'no window called stop'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      operator: '=='
+      stack: |-
+        named (file:///home/user/hum/apps/mobile/test/ios-windows.ts:108:12)
+        Object.swipe (file:///home/user/hum/apps/mobile/test/ios-windows.ts:141:8)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:391:20)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: the job taken away on the way, the page is there again
+    not ok 8 - Records, a stop alone, just linked from a short list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 1698.774214
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:409:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + [
+        +   '10000000-0000-4000-8000-000000000801'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: '10000000-0000-4000-8000-000000000801'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:414:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: each window goes, then the job comes, once
+    not ok 9 - Records, a stop alone, just linked from a long list: each window goes, then the job comes, once
+      ---
+      duration_ms: 1763.231461
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:357:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:363:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: pressed twice, one job
+    not ok 10 - Records, a stop alone, just linked from a long list: pressed twice, one job
+      ---
+      duration_ms: 1660.432605
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:373:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:379:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: swiped away on its way, no job and nothing left over
+    not ok 11 - Records, a stop alone, just linked from a long list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 1527.975741
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:384:5'
+      failureType: 'testCodeFailure'
+      error: 'no window called stop'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      operator: '=='
+      stack: |-
+        named (file:///home/user/hum/apps/mobile/test/ios-windows.ts:108:12)
+        Object.swipe (file:///home/user/hum/apps/mobile/test/ios-windows.ts:141:8)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:391:20)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: the job taken away on the way, the page is there again
+    not ok 12 - Records, a stop alone, just linked from a long list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 1728.815525
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:409:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + [
+        +   '10000000-0000-4000-8000-000000000801'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: '10000000-0000-4000-8000-000000000801'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:414:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, already linked: each window goes, then the job comes, once
+    not ok 13 - Records, a stop among several, already linked: each window goes, then the job comes, once
+      ---
+      duration_ms: 891.813804
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:357:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:363:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, already linked: pressed twice, one job
+    not ok 14 - Records, a stop among several, already linked: pressed twice, one job
+      ---
+      duration_ms: 949.37441
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:373:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:379:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, already linked: swiped away on its way, no job and nothing left over
+    not ok 15 - Records, a stop among several, already linked: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 796.043958
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:384:5'
+      failureType: 'testCodeFailure'
+      error: 'no window called stop'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      operator: '=='
+      stack: |-
+        named (file:///home/user/hum/apps/mobile/test/ios-windows.ts:108:12)
+        Object.swipe (file:///home/user/hum/apps/mobile/test/ios-windows.ts:141:8)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:391:20)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, already linked: the job taken away on the way, the page is there again
+    not ok 16 - Records, a stop among several, already linked: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 982.907191
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:409:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + [
+        +   '10000000-0000-4000-8000-000000000801'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: '10000000-0000-4000-8000-000000000801'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:414:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: each window goes, then the job comes, once
+    not ok 17 - Records, a stop among several, just linked from a short list: each window goes, then the job comes, once
+      ---
+      duration_ms: 1755.859323
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:357:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:363:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: pressed twice, one job
+    not ok 18 - Records, a stop among several, just linked from a short list: pressed twice, one job
+      ---
+      duration_ms: 1721.903192
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:373:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:379:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: swiped away on its way, no job and nothing left over
+    not ok 19 - Records, a stop among several, just linked from a short list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 1519.456722
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:384:5'
+      failureType: 'testCodeFailure'
+      error: 'no window called stop'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      operator: '=='
+      stack: |-
+        named (file:///home/user/hum/apps/mobile/test/ios-windows.ts:108:12)
+        Object.swipe (file:///home/user/hum/apps/mobile/test/ios-windows.ts:141:8)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:391:20)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: the job taken away on the way, the page is there again
+    not ok 20 - Records, a stop among several, just linked from a short list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 1779.180347
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:409:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + [
+        +   '10000000-0000-4000-8000-000000000801'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: '10000000-0000-4000-8000-000000000801'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:414:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: each window goes, then the job comes, once
+    not ok 21 - Records, a stop among several, just linked from a long list: each window goes, then the job comes, once
+      ---
+      duration_ms: 1927.152972
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:357:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:363:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: pressed twice, one job
+    not ok 22 - Records, a stop among several, just linked from a long list: pressed twice, one job
+      ---
+      duration_ms: 1697.258295
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:373:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over Records'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over Records'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:379:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: swiped away on its way, no job and nothing left over
+    not ok 23 - Records, a stop among several, just linked from a long list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 1566.399877
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:384:5'
+      failureType: 'testCodeFailure'
+      error: 'no window called stop'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      operator: '=='
+      stack: |-
+        named (file:///home/user/hum/apps/mobile/test/ios-windows.ts:108:12)
+        Object.swipe (file:///home/user/hum/apps/mobile/test/ios-windows.ts:141:8)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:391:20)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: the job taken away on the way, the page is there again
+    not ok 24 - Records, a stop among several, just linked from a long list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 1785.767986
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:409:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + [
+        +   '10000000-0000-4000-8000-000000000801'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: '10000000-0000-4000-8000-000000000801'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:414:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, already linked: each window goes, then the job comes, once
+    not ok 25 - a machine’s page, already linked: each window goes, then the job comes, once
+      ---
+      duration_ms: 46.821884
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:357:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over stop'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over stop'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:363:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, already linked: pressed twice, one job
+    not ok 26 - a machine’s page, already linked: pressed twice, one job
+      ---
+      duration_ms: 26.867534
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:373:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over stop'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over stop'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:379:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, already linked: swiped away on its way, no job and nothing left over
+    not ok 27 - a machine’s page, already linked: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 26.175499
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:384:5'
+      failureType: 'testCodeFailure'
+      error: 'no window called stop'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      operator: '=='
+      stack: |-
+        named (file:///home/user/hum/apps/mobile/test/ios-windows.ts:108:12)
+        Object.swipe (file:///home/user/hum/apps/mobile/test/ios-windows.ts:141:8)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:391:20)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, already linked: the job taken away on the way, the page is there again
+    not ok 28 - a machine’s page, already linked: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 23.189928
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:409:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + [
+        +   '10000000-0000-4000-8000-000000000801'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: '10000000-0000-4000-8000-000000000801'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:414:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, just linked from a short list: each window goes, then the job comes, once
+    not ok 29 - a machine’s page, just linked from a short list: each window goes, then the job comes, once
+      ---
+      duration_ms: 63.370524
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:357:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over stop'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over stop'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:363:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, just linked from a short list: pressed twice, one job
+    not ok 30 - a machine’s page, just linked from a short list: pressed twice, one job
+      ---
+      duration_ms: 65.238691
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:373:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over stop'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over stop'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:379:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, just linked from a short list: swiped away on its way, no job and nothing left over
+    not ok 31 - a machine’s page, just linked from a short list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 59.220447
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:384:5'
+      failureType: 'testCodeFailure'
+      error: 'no window called stop'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      operator: '=='
+      stack: |-
+        named (file:///home/user/hum/apps/mobile/test/ios-windows.ts:108:12)
+        Object.swipe (file:///home/user/hum/apps/mobile/test/ios-windows.ts:141:8)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:391:20)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, just linked from a short list: the job taken away on the way, the page is there again
+    not ok 32 - a machine’s page, just linked from a short list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 62.506494
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:409:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + [
+        +   '10000000-0000-4000-8000-000000000801'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: '10000000-0000-4000-8000-000000000801'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:414:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, just linked from a long list: each window goes, then the job comes, once
+    not ok 33 - a machine’s page, just linked from a long list: each window goes, then the job comes, once
+      ---
+      duration_ms: 76.769578
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:357:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over stop'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over stop'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:363:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, just linked from a long list: pressed twice, one job
+    not ok 34 - a machine’s page, just linked from a long list: pressed twice, one job
+      ---
+      duration_ms: 67.159973
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:373:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        the phone refused a window
+        + actual - expected
+        
+        + [
+        +   'job over stop'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: 'job over stop'
+      operator: 'deepStrictEqual'
+      stack: |-
+        sound (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:325:10)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:379:7)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, just linked from a long list: swiped away on its way, no job and nothing left over
+    not ok 35 - a machine’s page, just linked from a long list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 64.418335
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:384:5'
+      failureType: 'testCodeFailure'
+      error: 'no window called stop'
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      operator: '=='
+      stack: |-
+        named (file:///home/user/hum/apps/mobile/test/ios-windows.ts:108:12)
+        Object.swipe (file:///home/user/hum/apps/mobile/test/ios-windows.ts:141:8)
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:391:20)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a machine’s page, just linked from a long list: the job taken away on the way, the page is there again
+    not ok 36 - a machine’s page, just linked from a long list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 72.872015
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:409:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + [
+        +   '10000000-0000-4000-8000-000000000801'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: '10000000-0000-4000-8000-000000000801'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:414:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: Link leaves the app nothing the linked stop didn’t have
+    ok 37 - Link leaves the app nothing the linked stop didn’t have
+      ---
+      duration_ms: 3477.05495
+      type: 'test'
+      ...
+    # Subtest: pressed while Link’s list of 5 is still going, waits for it too
+    not ok 38 - pressed while Link’s list of 5 is still going, waits for it too
+      ---
+      duration_ms: 1673.002085
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:439:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+            'Link presented',
+            'Link gone',
+            'stop gone',
+            'Records gone',
+        -   'job presented'
+          ]
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Link presented'
+        1: 'Link gone'
+        2: 'stop gone'
+        3: 'Records gone'
+        4: 'job presented'
+      actual:
+        0: 'Link presented'
+        1: 'Link gone'
+        2: 'stop gone'
+        3: 'Records gone'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:446:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: pressed while Link’s list of 12 is still going, waits for it too
+    not ok 39 - pressed while Link’s list of 12 is still going, waits for it too
+      ---
+      duration_ms: 1632.017623
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:439:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+            'Link presented',
+            'Link gone',
+            'stop gone',
+            'Records gone',
+        -   'job presented'
+          ]
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Link presented'
+        1: 'Link gone'
+        2: 'stop gone'
+        3: 'Records gone'
+        4: 'job presented'
+      actual:
+        0: 'Link presented'
+        1: 'Link gone'
+        2: 'stop gone'
+        3: 'Records gone'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:446:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: a site left on the way opens no job and leaves no window
+    not ok 40 - a site left on the way opens no job and leaves no window
+      ---
+      duration_ms: 1001.982397
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:457:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + [
+        +   '10000000-0000-4000-8000-000000000801'
+        + ]
+        - []
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual:
+        0: '10000000-0000-4000-8000-000000000801'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:464:12)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    1..40
+not ok 1 - iPhone: a job opened from a stop
+  ---
+  duration_ms: 43510.639417
+  type: 'suite'
+  location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:346:1'
+  failureType: 'subtestsFailed'
+  error: '39 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: iPhone: a job opened from Records’ own rows
+    # Subtest: alone: Records goes, then the job comes
+    not ok 1 - alone: Records goes, then the job comes
+      ---
+      duration_ms: 534.989062
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:475:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+            'Records gone',
+        -   'job presented'
+          ]
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Records gone'
+        1: 'job presented'
+      actual:
+        0: 'Records gone'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:483:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: among several: Records goes, then the job comes
+    not ok 2 - among several: Records goes, then the job comes
+      ---
+      duration_ms: 544.970089
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:475:5'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+            'Records gone',
+        -   'job presented'
+          ]
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: 'Records gone'
+        1: 'job presented'
+      actual:
+        0: 'Records gone'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:483:14)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    1..2
+not ok 2 - iPhone: a job opened from Records’ own rows
+  ---
+  duration_ms: 1080.428351
+  type: 'suite'
+  location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:470:1'
+  failureType: 'subtestsFailed'
+  error: '2 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: ios: Back from a job
+    # Subtest: from a stop comes to the same Records, as far down
+    not ok 1 - from a stop comes to the same Records, as far down
+      ---
+      duration_ms: 3049.135211
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:508:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + []
+        - [
+        -   {
+        -     animated: false,
+        -     y: 4200
+        -   }
+        - ]
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0:
+          y: 4200
+          animated: false
+      actual:
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:529:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: from a row of its own comes to the same Records, as far down
+    ok 2 - from a row of its own comes to the same Records, as far down
+      ---
+      duration_ms: 2343.232314
+      type: 'test'
+      ...
+    1..2
+not ok 3 - ios: Back from a job
+  ---
+  duration_ms: 5392.662381
+  type: 'suite'
+  location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:506:3'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: android: Back from a job
+    # Subtest: from a stop comes to the same Records, as far down
+    not ok 1 - from a stop comes to the same Records, as far down
+      ---
+      duration_ms: 2673.377014
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:508:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+        + []
+        - [
+        -   {
+        -     animated: false,
+        -     y: 4200
+        -   }
+        - ]
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0:
+          y: 4200
+          animated: false
+      actual:
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:529:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: from a row of its own comes to the same Records, as far down
+    ok 2 - from a row of its own comes to the same Records, as far down
+      ---
+      duration_ms: 1990.66671
+      type: 'test'
+      ...
+    1..2
+not ok 4 - android: Back from a job
+  ---
+  duration_ms: 4664.318408
+  type: 'suite'
+  location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:506:3'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: Android opens the job at once
+    # Subtest: Records, a stop alone, already linked
+    ok 1 - Records, a stop alone, already linked
+      ---
+      duration_ms: 594.825101
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list
+    ok 2 - Records, a stop alone, just linked from a short list
+      ---
+      duration_ms: 1432.894841
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list
+    ok 3 - Records, a stop alone, just linked from a long list
+      ---
+      duration_ms: 1420.65726
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked
+    ok 4 - Records, a stop among several, already linked
+      ---
+      duration_ms: 779.229764
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list
+    ok 5 - Records, a stop among several, just linked from a short list
+      ---
+      duration_ms: 1517.869437
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list
+    ok 6 - Records, a stop among several, just linked from a long list
+      ---
+      duration_ms: 1614.760086
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked
+    ok 7 - a machine’s page, already linked
+      ---
+      duration_ms: 26.749052
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list
+    ok 8 - a machine’s page, just linked from a short list
+      ---
+      duration_ms: 53.521771
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list
+    ok 9 - a machine’s page, just linked from a long list
+      ---
+      duration_ms: 55.233935
+      type: 'test'
+      ...
+    1..9
+ok 5 - Android opens the job at once
+  ---
+  duration_ms: 7496.881272
+  type: 'suite'
+  ...
+1..5
+# tests 55
+# suites 5
+# pass 12
+# fail 43
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 63048.622877

@@ -1,0 +1,3468 @@
+TAP version 13
+# (node:20423) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: a stop's windows on Android, three buttons
+    # Subtest: keeps Record restart clear of both bars, once
+    ok 1 - keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 1020.392561
+      type: 'test'
+      ...
+    # Subtest: keeps Correct downtime clear of both bars, once
+    ok 2 - keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 80.699267
+      type: 'test'
+      ...
+    # Subtest: keeps Unlink work order clear of both bars, once
+    ok 3 - keeps Unlink work order clear of both bars, once
+      ---
+      duration_ms: 25.114073
+      type: 'test'
+      ...
+    # Subtest: puts the form where the asset's own button does
+    ok 4 - puts the form where the asset's own button does
+      ---
+      duration_ms: 33.166512
+      type: 'test'
+      ...
+    # Subtest: does the same from All stops, and for an earlier one
+    ok 5 - does the same from All stops, and for an earlier one
+      ---
+      duration_ms: 217.901975
+      type: 'test'
+      ...
+    # Subtest: ends Link's list of 1 above the navigation bar
+    ok 6 - ends Link's list of 1 above the navigation bar
+      ---
+      duration_ms: 26.440532
+      type: 'test'
+      ...
+    # Subtest: ends Link's list of 12 above the navigation bar
+    ok 7 - ends Link's list of 12 above the navigation bar
+      ---
+      duration_ms: 18.787265
+      type: 'test'
+      ...
+    # Subtest: does the same for the form's own list of work orders
+    ok 8 - does the same for the form's own list of work orders
+      ---
+      duration_ms: 38.511129
+      type: 'test'
+      ...
+    1..8
+ok 1 - a stop's windows on Android, three buttons
+  ---
+  duration_ms: 1462.375566
+  type: 'suite'
+  ...
+# Subtest: a stop's windows on Android, gestures
+    # Subtest: keeps Record restart clear of both bars, once
+    ok 1 - keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 16.934939
+      type: 'test'
+      ...
+    # Subtest: keeps Correct downtime clear of both bars, once
+    ok 2 - keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 31.30336
+      type: 'test'
+      ...
+    # Subtest: keeps Unlink work order clear of both bars, once
+    ok 3 - keeps Unlink work order clear of both bars, once
+      ---
+      duration_ms: 19.612733
+      type: 'test'
+      ...
+    # Subtest: puts the form where the asset's own button does
+    ok 4 - puts the form where the asset's own button does
+      ---
+      duration_ms: 30.084339
+      type: 'test'
+      ...
+    # Subtest: does the same from All stops, and for an earlier one
+    ok 5 - does the same from All stops, and for an earlier one
+      ---
+      duration_ms: 75.77441
+      type: 'test'
+      ...
+    # Subtest: ends Link's list of 1 above the navigation bar
+    ok 6 - ends Link's list of 1 above the navigation bar
+      ---
+      duration_ms: 41.089684
+      type: 'test'
+      ...
+    # Subtest: ends Link's list of 12 above the navigation bar
+    ok 7 - ends Link's list of 12 above the navigation bar
+      ---
+      duration_ms: 33.267027
+      type: 'test'
+      ...
+    # Subtest: does the same for the form's own list of work orders
+    ok 8 - does the same for the form's own list of work orders
+      ---
+      duration_ms: 46.688953
+      type: 'test'
+      ...
+    1..8
+ok 2 - a stop's windows on Android, gestures
+  ---
+  duration_ms: 295.962761
+  type: 'suite'
+  ...
+# Subtest: a stop's windows on Android, no bars
+    # Subtest: keeps Record restart clear of both bars, once
+    ok 1 - keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 35.795234
+      type: 'test'
+      ...
+    # Subtest: keeps Correct downtime clear of both bars, once
+    ok 2 - keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 68.668386
+      type: 'test'
+      ...
+    # Subtest: keeps Unlink work order clear of both bars, once
+    ok 3 - keeps Unlink work order clear of both bars, once
+      ---
+      duration_ms: 26.250785
+      type: 'test'
+      ...
+    # Subtest: puts the form where the asset's own button does
+    ok 4 - puts the form where the asset's own button does
+      ---
+      duration_ms: 35.317348
+      type: 'test'
+      ...
+    # Subtest: does the same from All stops, and for an earlier one
+    ok 5 - does the same from All stops, and for an earlier one
+      ---
+      duration_ms: 100.792577
+      type: 'test'
+      ...
+    # Subtest: ends Link's list of 1 above the navigation bar
+    ok 6 - ends Link's list of 1 above the navigation bar
+      ---
+      duration_ms: 19.584655
+      type: 'test'
+      ...
+    # Subtest: ends Link's list of 12 above the navigation bar
+    ok 7 - ends Link's list of 12 above the navigation bar
+      ---
+      duration_ms: 20.257633
+      type: 'test'
+      ...
+    # Subtest: does the same for the form's own list of work orders
+    ok 8 - does the same for the form's own list of work orders
+      ---
+      duration_ms: 25.43748
+      type: 'test'
+      ...
+    1..8
+ok 3 - a stop's windows on Android, no bars
+  ---
+  duration_ms: 332.651594
+  type: 'suite'
+  ...
+# Subtest: a stop opened from a report's Records on Android, three buttons
+    # Subtest: alone: keeps Record restart clear of both bars, once
+    ok 1 - alone: keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 57.34545
+      type: 'test'
+      ...
+    # Subtest: alone: keeps Correct downtime clear of both bars, once
+    ok 2 - alone: keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 61.890075
+      type: 'test'
+      ...
+    # Subtest: alone: keeps Unlink work order clear of both bars, once
+    ok 3 - alone: keeps Unlink work order clear of both bars, once
+      ---
+      duration_ms: 24.340337
+      type: 'test'
+      ...
+    # Subtest: alone: ends Link's list of 1 above the navigation bar
+    ok 4 - alone: ends Link's list of 1 above the navigation bar
+      ---
+      duration_ms: 22.473314
+      type: 'test'
+      ...
+    # Subtest: alone: ends Link's list of 12 above the navigation bar
+    ok 5 - alone: ends Link's list of 12 above the navigation bar
+      ---
+      duration_ms: 24.18771
+      type: 'test'
+      ...
+    # Subtest: among several: keeps Record restart clear of both bars, once
+    ok 6 - among several: keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 24.959035
+      type: 'test'
+      ...
+    # Subtest: among several: keeps Correct downtime clear of both bars, once
+    ok 7 - among several: keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 48.862656
+      type: 'test'
+      ...
+    # Subtest: among several: keeps Unlink work order clear of both bars, once
+    ok 8 - among several: keeps Unlink work order clear of both bars, once
+      ---
+      duration_ms: 23.905559
+      type: 'test'
+      ...
+    # Subtest: among several: ends Link's list of 1 above the navigation bar
+    ok 9 - among several: ends Link's list of 1 above the navigation bar
+      ---
+      duration_ms: 20.117352
+      type: 'test'
+      ...
+    # Subtest: among several: ends Link's list of 12 above the navigation bar
+    ok 10 - among several: ends Link's list of 12 above the navigation bar
+      ---
+      duration_ms: 27.955676
+      type: 'test'
+      ...
+    # Subtest: goes back a window at a time, to the same Records
+    ok 11 - goes back a window at a time, to the same Records
+      ---
+      duration_ms: 76.261411
+      type: 'test'
+      ...
+    # Subtest: opens the stop's work order over the report
+    ok 12 - opens the stop's work order over the report
+      ---
+      duration_ms: 17.185143
+      type: 'test'
+      ...
+    1..12
+ok 4 - a stop opened from a report's Records on Android, three buttons
+  ---
+  duration_ms: 430.134451
+  type: 'suite'
+  ...
+# Subtest: a stop opened from a report's Records on Android, gestures
+    # Subtest: alone: keeps Record restart clear of both bars, once
+    ok 1 - alone: keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 29.674454
+      type: 'test'
+      ...
+    # Subtest: alone: keeps Correct downtime clear of both bars, once
+    ok 2 - alone: keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 38.809684
+      type: 'test'
+      ...
+    # Subtest: alone: keeps Unlink work order clear of both bars, once
+    ok 3 - alone: keeps Unlink work order clear of both bars, once
+      ---
+      duration_ms: 17.612323
+      type: 'test'
+      ...
+    # Subtest: alone: ends Link's list of 1 above the navigation bar
+    ok 4 - alone: ends Link's list of 1 above the navigation bar
+      ---
+      duration_ms: 16.992644
+      type: 'test'
+      ...
+    # Subtest: alone: ends Link's list of 12 above the navigation bar
+    ok 5 - alone: ends Link's list of 12 above the navigation bar
+      ---
+      duration_ms: 18.289575
+      type: 'test'
+      ...
+    # Subtest: among several: keeps Record restart clear of both bars, once
+    ok 6 - among several: keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 25.40283
+      type: 'test'
+      ...
+    # Subtest: among several: keeps Correct downtime clear of both bars, once
+    ok 7 - among several: keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 49.412446
+      type: 'test'
+      ...
+    # Subtest: among several: keeps Unlink work order clear of both bars, once
+    ok 8 - among several: keeps Unlink work order clear of both bars, once
+      ---
+      duration_ms: 30.318688
+      type: 'test'
+      ...
+    # Subtest: among several: ends Link's list of 1 above the navigation bar
+    ok 9 - among several: ends Link's list of 1 above the navigation bar
+      ---
+      duration_ms: 23.723289
+      type: 'test'
+      ...
+    # Subtest: among several: ends Link's list of 12 above the navigation bar
+    ok 10 - among several: ends Link's list of 12 above the navigation bar
+      ---
+      duration_ms: 41.247253
+      type: 'test'
+      ...
+    # Subtest: goes back a window at a time, to the same Records
+    ok 11 - goes back a window at a time, to the same Records
+      ---
+      duration_ms: 171.772708
+      type: 'test'
+      ...
+    # Subtest: opens the stop's work order over the report
+    ok 12 - opens the stop's work order over the report
+      ---
+      duration_ms: 15.364398
+      type: 'test'
+      ...
+    1..12
+ok 5 - a stop opened from a report's Records on Android, gestures
+  ---
+  duration_ms: 479.274048
+  type: 'suite'
+  ...
+# Subtest: a stop opened from a report's Records on Android, no bars
+    # Subtest: alone: keeps Record restart clear of both bars, once
+    ok 1 - alone: keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 27.727711
+      type: 'test'
+      ...
+    # Subtest: alone: keeps Correct downtime clear of both bars, once
+    ok 2 - alone: keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 55.490897
+      type: 'test'
+      ...
+    # Subtest: alone: keeps Unlink work order clear of both bars, once
+    ok 3 - alone: keeps Unlink work order clear of both bars, once
+      ---
+      duration_ms: 19.153788
+      type: 'test'
+      ...
+    # Subtest: alone: ends Link's list of 1 above the navigation bar
+    ok 4 - alone: ends Link's list of 1 above the navigation bar
+      ---
+      duration_ms: 18.19752
+      type: 'test'
+      ...
+    # Subtest: alone: ends Link's list of 12 above the navigation bar
+    ok 5 - alone: ends Link's list of 12 above the navigation bar
+      ---
+      duration_ms: 23.2555
+      type: 'test'
+      ...
+    # Subtest: among several: keeps Record restart clear of both bars, once
+    ok 6 - among several: keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 25.612251
+      type: 'test'
+      ...
+    # Subtest: among several: keeps Correct downtime clear of both bars, once
+    ok 7 - among several: keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 42.255339
+      type: 'test'
+      ...
+    # Subtest: among several: keeps Unlink work order clear of both bars, once
+    ok 8 - among several: keeps Unlink work order clear of both bars, once
+      ---
+      duration_ms: 35.455296
+      type: 'test'
+      ...
+    # Subtest: among several: ends Link's list of 1 above the navigation bar
+    ok 9 - among several: ends Link's list of 1 above the navigation bar
+      ---
+      duration_ms: 34.370935
+      type: 'test'
+      ...
+    # Subtest: among several: ends Link's list of 12 above the navigation bar
+    ok 10 - among several: ends Link's list of 12 above the navigation bar
+      ---
+      duration_ms: 45.400669
+      type: 'test'
+      ...
+    # Subtest: goes back a window at a time, to the same Records
+    ok 11 - goes back a window at a time, to the same Records
+      ---
+      duration_ms: 63.868084
+      type: 'test'
+      ...
+    # Subtest: opens the stop's work order over the report
+    ok 12 - opens the stop's work order over the report
+      ---
+      duration_ms: 14.900393
+      type: 'test'
+      ...
+    1..12
+ok 6 - a stop opened from a report's Records on Android, no bars
+  ---
+  duration_ms: 406.383617
+  type: 'suite'
+  ...
+# Subtest: a work order's downtime form on Android, three buttons
+    # Subtest: keeps Record downtime clear of both bars, once
+    ok 1 - keeps Record downtime clear of both bars, once
+      ---
+      duration_ms: 140.546709
+      type: 'test'
+      ...
+    # Subtest: keeps Record restart clear of both bars, once
+    ok 2 - keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 16.979866
+      type: 'test'
+      ...
+    # Subtest: keeps Correct downtime clear of both bars, once
+    ok 3 - keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 19.017263
+      type: 'test'
+      ...
+    1..3
+ok 7 - a work order's downtime form on Android, three buttons
+  ---
+  duration_ms: 176.769046
+  type: 'suite'
+  ...
+# Subtest: a work order's downtime form on Android, gestures
+    # Subtest: keeps Record downtime clear of both bars, once
+    ok 1 - keeps Record downtime clear of both bars, once
+      ---
+      duration_ms: 17.413786
+      type: 'test'
+      ...
+    # Subtest: keeps Record restart clear of both bars, once
+    ok 2 - keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 14.597515
+      type: 'test'
+      ...
+    # Subtest: keeps Correct downtime clear of both bars, once
+    ok 3 - keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 21.526581
+      type: 'test'
+      ...
+    1..3
+ok 8 - a work order's downtime form on Android, gestures
+  ---
+  duration_ms: 53.710033
+  type: 'suite'
+  ...
+# Subtest: a work order's downtime form on Android, no bars
+    # Subtest: keeps Record downtime clear of both bars, once
+    ok 1 - keeps Record downtime clear of both bars, once
+      ---
+      duration_ms: 20.942706
+      type: 'test'
+      ...
+    # Subtest: keeps Record restart clear of both bars, once
+    ok 2 - keeps Record restart clear of both bars, once
+      ---
+      duration_ms: 14.968782
+      type: 'test'
+      ...
+    # Subtest: keeps Correct downtime clear of both bars, once
+    ok 3 - keeps Correct downtime clear of both bars, once
+      ---
+      duration_ms: 29.279245
+      type: 'test'
+      ...
+    1..3
+ok 9 - a work order's downtime form on Android, no bars
+  ---
+  duration_ms: 65.362306
+  type: 'suite'
+  ...
+# Subtest: a stop from Records on an iPhone
+    # Subtest: lays Record restart out as if nothing stood round it
+    ok 1 - lays Record restart out as if nothing stood round it
+      ---
+      duration_ms: 70.856459
+      type: 'test'
+      ...
+    # Subtest: lays Correct downtime out as if nothing stood round it
+    ok 2 - lays Correct downtime out as if nothing stood round it
+      ---
+      duration_ms: 82.106779
+      type: 'test'
+      ...
+    # Subtest: lays Link work order out as if nothing stood round it
+    ok 3 - lays Link work order out as if nothing stood round it
+      ---
+      duration_ms: 45.959657
+      type: 'test'
+      ...
+    1..3
+ok 10 - a stop from Records on an iPhone
+  ---
+  duration_ms: 199.120851
+  type: 'suite'
+  ...
+# Subtest: has the app keep its own insets for them
+ok 11 - has the app keep its own insets for them
+  ---
+  duration_ms: 0.334601
+  type: 'test'
+  ...
+# Subtest: a stop's windows on an iPhone
+    # Subtest: opens Correct downtime (1) from inside the stop's
+    ok 1 - opens Correct downtime (1) from inside the stop's
+      ---
+      duration_ms: 25.602869
+      type: 'test'
+      ...
+    # Subtest: opens Link work order (1) from inside the stop's
+    ok 2 - opens Link work order (1) from inside the stop's
+      ---
+      duration_ms: 14.138486
+      type: 'test'
+      ...
+    # Subtest: opens Link work order (12) from inside the stop's
+    ok 3 - opens Link work order (12) from inside the stop's
+      ---
+      duration_ms: 27.147916
+      type: 'test'
+      ...
+    1..3
+ok 12 - a stop's windows on an iPhone
+  ---
+  duration_ms: 67.069934
+  type: 'suite'
+  ...
+# Subtest: a stop's dates, whole at every width
+    # Subtest: record, 320 wide at 1x, ios
+    ok 1 - record, 320 wide at 1x, ios
+      ---
+      duration_ms: 68.343153
+      type: 'test'
+      ...
+    # Subtest: earlier, 320 wide at 1x, ios
+    ok 2 - earlier, 320 wide at 1x, ios
+      ---
+      duration_ms: 25.058849
+      type: 'test'
+      ...
+    # Subtest: restart, 320 wide at 1x, ios
+    ok 3 - restart, 320 wide at 1x, ios
+      ---
+      duration_ms: 71.700733
+      type: 'test'
+      ...
+    # Subtest: correct, 320 wide at 1x, ios
+    ok 4 - correct, 320 wide at 1x, ios
+      ---
+      duration_ms: 81.2191
+      type: 'test'
+      ...
+    # Subtest: record, 320 wide at 1.15x, ios
+    ok 5 - record, 320 wide at 1.15x, ios
+      ---
+      duration_ms: 57.885541
+      type: 'test'
+      ...
+    # Subtest: earlier, 320 wide at 1.15x, ios
+    ok 6 - earlier, 320 wide at 1.15x, ios
+      ---
+      duration_ms: 25.162633
+      type: 'test'
+      ...
+    # Subtest: restart, 320 wide at 1.15x, ios
+    ok 7 - restart, 320 wide at 1.15x, ios
+      ---
+      duration_ms: 53.82546
+      type: 'test'
+      ...
+    # Subtest: correct, 320 wide at 1.15x, ios
+    ok 8 - correct, 320 wide at 1.15x, ios
+      ---
+      duration_ms: 77.085393
+      type: 'test'
+      ...
+    # Subtest: record, 320 wide at 1.235x, ios
+    ok 9 - record, 320 wide at 1.235x, ios
+      ---
+      duration_ms: 62.436211
+      type: 'test'
+      ...
+    # Subtest: earlier, 320 wide at 1.235x, ios
+    ok 10 - earlier, 320 wide at 1.235x, ios
+      ---
+      duration_ms: 23.844934
+      type: 'test'
+      ...
+    # Subtest: restart, 320 wide at 1.235x, ios
+    ok 11 - restart, 320 wide at 1.235x, ios
+      ---
+      duration_ms: 61.019432
+      type: 'test'
+      ...
+    # Subtest: correct, 320 wide at 1.235x, ios
+    ok 12 - correct, 320 wide at 1.235x, ios
+      ---
+      duration_ms: 76.675341
+      type: 'test'
+      ...
+    # Subtest: record, 320 wide at 1.3x, ios
+    ok 13 - record, 320 wide at 1.3x, ios
+      ---
+      duration_ms: 65.074101
+      type: 'test'
+      ...
+    # Subtest: earlier, 320 wide at 1.3x, ios
+    ok 14 - earlier, 320 wide at 1.3x, ios
+      ---
+      duration_ms: 25.193584
+      type: 'test'
+      ...
+    # Subtest: restart, 320 wide at 1.3x, ios
+    ok 15 - restart, 320 wide at 1.3x, ios
+      ---
+      duration_ms: 94.374395
+      type: 'test'
+      ...
+    # Subtest: correct, 320 wide at 1.3x, ios
+    ok 16 - correct, 320 wide at 1.3x, ios
+      ---
+      duration_ms: 80.566093
+      type: 'test'
+      ...
+    # Subtest: record, 320 wide at 1.353x, ios
+    ok 17 - record, 320 wide at 1.353x, ios
+      ---
+      duration_ms: 59.754839
+      type: 'test'
+      ...
+    # Subtest: earlier, 320 wide at 1.353x, ios
+    ok 18 - earlier, 320 wide at 1.353x, ios
+      ---
+      duration_ms: 31.338737
+      type: 'test'
+      ...
+    # Subtest: restart, 320 wide at 1.353x, ios
+    ok 19 - restart, 320 wide at 1.353x, ios
+      ---
+      duration_ms: 57.904312
+      type: 'test'
+      ...
+    # Subtest: correct, 320 wide at 1.353x, ios
+    ok 20 - correct, 320 wide at 1.353x, ios
+      ---
+      duration_ms: 68.715643
+      type: 'test'
+      ...
+    # Subtest: record, 320 wide at 2x, ios
+    ok 21 - record, 320 wide at 2x, ios
+      ---
+      duration_ms: 46.136924
+      type: 'test'
+      ...
+    # Subtest: earlier, 320 wide at 2x, ios
+    ok 22 - earlier, 320 wide at 2x, ios
+      ---
+      duration_ms: 19.57072
+      type: 'test'
+      ...
+    # Subtest: restart, 320 wide at 2x, ios
+    ok 23 - restart, 320 wide at 2x, ios
+      ---
+      duration_ms: 46.815074
+      type: 'test'
+      ...
+    # Subtest: correct, 320 wide at 2x, ios
+    ok 24 - correct, 320 wide at 2x, ios
+      ---
+      duration_ms: 74.389545
+      type: 'test'
+      ...
+    # Subtest: record, 320 wide at 3.571x, ios
+    ok 25 - record, 320 wide at 3.571x, ios
+      ---
+      duration_ms: 53.832952
+      type: 'test'
+      ...
+    # Subtest: earlier, 320 wide at 3.571x, ios
+    ok 26 - earlier, 320 wide at 3.571x, ios
+      ---
+      duration_ms: 21.012833
+      type: 'test'
+      ...
+    # Subtest: restart, 320 wide at 3.571x, ios
+    ok 27 - restart, 320 wide at 3.571x, ios
+      ---
+      duration_ms: 52.088431
+      type: 'test'
+      ...
+    # Subtest: correct, 320 wide at 3.571x, ios
+    ok 28 - correct, 320 wide at 3.571x, ios
+      ---
+      duration_ms: 74.213967
+      type: 'test'
+      ...
+    # Subtest: record, 360 wide at 1x, ios
+    ok 29 - record, 360 wide at 1x, ios
+      ---
+      duration_ms: 53.583757
+      type: 'test'
+      ...
+    # Subtest: earlier, 360 wide at 1x, ios
+    ok 30 - earlier, 360 wide at 1x, ios
+      ---
+      duration_ms: 23.066766
+      type: 'test'
+      ...
+    # Subtest: restart, 360 wide at 1x, ios
+    ok 31 - restart, 360 wide at 1x, ios
+      ---
+      duration_ms: 60.404766
+      type: 'test'
+      ...
+    # Subtest: correct, 360 wide at 1x, ios
+    ok 32 - correct, 360 wide at 1x, ios
+      ---
+      duration_ms: 78.077594
+      type: 'test'
+      ...
+    # Subtest: record, 360 wide at 1.15x, ios
+    ok 33 - record, 360 wide at 1.15x, ios
+      ---
+      duration_ms: 72.923916
+      type: 'test'
+      ...
+    # Subtest: earlier, 360 wide at 1.15x, ios
+    ok 34 - earlier, 360 wide at 1.15x, ios
+      ---
+      duration_ms: 32.642823
+      type: 'test'
+      ...
+    # Subtest: restart, 360 wide at 1.15x, ios
+    ok 35 - restart, 360 wide at 1.15x, ios
+      ---
+      duration_ms: 57.764263
+      type: 'test'
+      ...
+    # Subtest: correct, 360 wide at 1.15x, ios
+    ok 36 - correct, 360 wide at 1.15x, ios
+      ---
+      duration_ms: 71.063391
+      type: 'test'
+      ...
+    # Subtest: record, 360 wide at 1.235x, ios
+    ok 37 - record, 360 wide at 1.235x, ios
+      ---
+      duration_ms: 57.345773
+      type: 'test'
+      ...
+    # Subtest: earlier, 360 wide at 1.235x, ios
+    ok 38 - earlier, 360 wide at 1.235x, ios
+      ---
+      duration_ms: 22.148436
+      type: 'test'
+      ...
+    # Subtest: restart, 360 wide at 1.235x, ios
+    ok 39 - restart, 360 wide at 1.235x, ios
+      ---
+      duration_ms: 67.503619
+      type: 'test'
+      ...
+    # Subtest: correct, 360 wide at 1.235x, ios
+    ok 40 - correct, 360 wide at 1.235x, ios
+      ---
+      duration_ms: 93.734943
+      type: 'test'
+      ...
+    # Subtest: record, 360 wide at 1.3x, ios
+    ok 41 - record, 360 wide at 1.3x, ios
+      ---
+      duration_ms: 54.427022
+      type: 'test'
+      ...
+    # Subtest: earlier, 360 wide at 1.3x, ios
+    ok 42 - earlier, 360 wide at 1.3x, ios
+      ---
+      duration_ms: 25.750394
+      type: 'test'
+      ...
+    # Subtest: restart, 360 wide at 1.3x, ios
+    ok 43 - restart, 360 wide at 1.3x, ios
+      ---
+      duration_ms: 59.446837
+      type: 'test'
+      ...
+    # Subtest: correct, 360 wide at 1.3x, ios
+    ok 44 - correct, 360 wide at 1.3x, ios
+      ---
+      duration_ms: 76.31568
+      type: 'test'
+      ...
+    # Subtest: record, 360 wide at 1.353x, ios
+    ok 45 - record, 360 wide at 1.353x, ios
+      ---
+      duration_ms: 52.66182
+      type: 'test'
+      ...
+    # Subtest: earlier, 360 wide at 1.353x, ios
+    ok 46 - earlier, 360 wide at 1.353x, ios
+      ---
+      duration_ms: 25.303393
+      type: 'test'
+      ...
+    # Subtest: restart, 360 wide at 1.353x, ios
+    ok 47 - restart, 360 wide at 1.353x, ios
+      ---
+      duration_ms: 56.678054
+      type: 'test'
+      ...
+    # Subtest: correct, 360 wide at 1.353x, ios
+    ok 48 - correct, 360 wide at 1.353x, ios
+      ---
+      duration_ms: 88.000018
+      type: 'test'
+      ...
+    # Subtest: record, 360 wide at 2x, ios
+    ok 49 - record, 360 wide at 2x, ios
+      ---
+      duration_ms: 75.608529
+      type: 'test'
+      ...
+    # Subtest: earlier, 360 wide at 2x, ios
+    ok 50 - earlier, 360 wide at 2x, ios
+      ---
+      duration_ms: 22.511187
+      type: 'test'
+      ...
+    # Subtest: restart, 360 wide at 2x, ios
+    ok 51 - restart, 360 wide at 2x, ios
+      ---
+      duration_ms: 56.367071
+      type: 'test'
+      ...
+    # Subtest: correct, 360 wide at 2x, ios
+    ok 52 - correct, 360 wide at 2x, ios
+      ---
+      duration_ms: 76.048259
+      type: 'test'
+      ...
+    # Subtest: record, 360 wide at 3.571x, ios
+    ok 53 - record, 360 wide at 3.571x, ios
+      ---
+      duration_ms: 49.817006
+      type: 'test'
+      ...
+    # Subtest: earlier, 360 wide at 3.571x, ios
+    ok 54 - earlier, 360 wide at 3.571x, ios
+      ---
+      duration_ms: 22.267332
+      type: 'test'
+      ...
+    # Subtest: restart, 360 wide at 3.571x, ios
+    ok 55 - restart, 360 wide at 3.571x, ios
+      ---
+      duration_ms: 54.32415
+      type: 'test'
+      ...
+    # Subtest: correct, 360 wide at 3.571x, ios
+    ok 56 - correct, 360 wide at 3.571x, ios
+      ---
+      duration_ms: 69.67633
+      type: 'test'
+      ...
+    # Subtest: record, 375 wide at 1x, ios
+    ok 57 - record, 375 wide at 1x, ios
+      ---
+      duration_ms: 45.107475
+      type: 'test'
+      ...
+    # Subtest: earlier, 375 wide at 1x, ios
+    ok 58 - earlier, 375 wide at 1x, ios
+      ---
+      duration_ms: 19.086013
+      type: 'test'
+      ...
+    # Subtest: restart, 375 wide at 1x, ios
+    ok 59 - restart, 375 wide at 1x, ios
+      ---
+      duration_ms: 65.65991
+      type: 'test'
+      ...
+    # Subtest: correct, 375 wide at 1x, ios
+    ok 60 - correct, 375 wide at 1x, ios
+      ---
+      duration_ms: 87.333528
+      type: 'test'
+      ...
+    # Subtest: record, 375 wide at 1.15x, ios
+    ok 61 - record, 375 wide at 1.15x, ios
+      ---
+      duration_ms: 60.408147
+      type: 'test'
+      ...
+    # Subtest: earlier, 375 wide at 1.15x, ios
+    ok 62 - earlier, 375 wide at 1.15x, ios
+      ---
+      duration_ms: 23.164782
+      type: 'test'
+      ...
+    # Subtest: restart, 375 wide at 1.15x, ios
+    ok 63 - restart, 375 wide at 1.15x, ios
+      ---
+      duration_ms: 66.049685
+      type: 'test'
+      ...
+    # Subtest: correct, 375 wide at 1.15x, ios
+    ok 64 - correct, 375 wide at 1.15x, ios
+      ---
+      duration_ms: 74.347808
+      type: 'test'
+      ...
+    # Subtest: record, 375 wide at 1.235x, ios
+    ok 65 - record, 375 wide at 1.235x, ios
+      ---
+      duration_ms: 57.005071
+      type: 'test'
+      ...
+    # Subtest: earlier, 375 wide at 1.235x, ios
+    ok 66 - earlier, 375 wide at 1.235x, ios
+      ---
+      duration_ms: 33.375342
+      type: 'test'
+      ...
+    # Subtest: restart, 375 wide at 1.235x, ios
+    ok 67 - restart, 375 wide at 1.235x, ios
+      ---
+      duration_ms: 76.695788
+      type: 'test'
+      ...
+    # Subtest: correct, 375 wide at 1.235x, ios
+    ok 68 - correct, 375 wide at 1.235x, ios
+      ---
+      duration_ms: 60.746583
+      type: 'test'
+      ...
+    # Subtest: record, 375 wide at 1.3x, ios
+    ok 69 - record, 375 wide at 1.3x, ios
+      ---
+      duration_ms: 50.657658
+      type: 'test'
+      ...
+    # Subtest: earlier, 375 wide at 1.3x, ios
+    ok 70 - earlier, 375 wide at 1.3x, ios
+      ---
+      duration_ms: 18.949396
+      type: 'test'
+      ...
+    # Subtest: restart, 375 wide at 1.3x, ios
+    ok 71 - restart, 375 wide at 1.3x, ios
+      ---
+      duration_ms: 50.146779
+      type: 'test'
+      ...
+    # Subtest: correct, 375 wide at 1.3x, ios
+    ok 72 - correct, 375 wide at 1.3x, ios
+      ---
+      duration_ms: 75.364862
+      type: 'test'
+      ...
+    # Subtest: record, 375 wide at 1.353x, ios
+    ok 73 - record, 375 wide at 1.353x, ios
+      ---
+      duration_ms: 54.280931
+      type: 'test'
+      ...
+    # Subtest: earlier, 375 wide at 1.353x, ios
+    ok 74 - earlier, 375 wide at 1.353x, ios
+      ---
+      duration_ms: 26.611164
+      type: 'test'
+      ...
+    # Subtest: restart, 375 wide at 1.353x, ios
+    ok 75 - restart, 375 wide at 1.353x, ios
+      ---
+      duration_ms: 59.48882
+      type: 'test'
+      ...
+    # Subtest: correct, 375 wide at 1.353x, ios
+    ok 76 - correct, 375 wide at 1.353x, ios
+      ---
+      duration_ms: 76.833772
+      type: 'test'
+      ...
+    # Subtest: record, 375 wide at 2x, ios
+    ok 77 - record, 375 wide at 2x, ios
+      ---
+      duration_ms: 54.462407
+      type: 'test'
+      ...
+    # Subtest: earlier, 375 wide at 2x, ios
+    ok 78 - earlier, 375 wide at 2x, ios
+      ---
+      duration_ms: 23.81968
+      type: 'test'
+      ...
+    # Subtest: restart, 375 wide at 2x, ios
+    ok 79 - restart, 375 wide at 2x, ios
+      ---
+      duration_ms: 58.685939
+      type: 'test'
+      ...
+    # Subtest: correct, 375 wide at 2x, ios
+    ok 80 - correct, 375 wide at 2x, ios
+      ---
+      duration_ms: 84.189418
+      type: 'test'
+      ...
+    # Subtest: record, 375 wide at 3.571x, ios
+    ok 81 - record, 375 wide at 3.571x, ios
+      ---
+      duration_ms: 84.5822
+      type: 'test'
+      ...
+    # Subtest: earlier, 375 wide at 3.571x, ios
+    ok 82 - earlier, 375 wide at 3.571x, ios
+      ---
+      duration_ms: 23.841612
+      type: 'test'
+      ...
+    # Subtest: restart, 375 wide at 3.571x, ios
+    ok 83 - restart, 375 wide at 3.571x, ios
+      ---
+      duration_ms: 55.07135
+      type: 'test'
+      ...
+    # Subtest: correct, 375 wide at 3.571x, ios
+    ok 84 - correct, 375 wide at 3.571x, ios
+      ---
+      duration_ms: 83.990643
+      type: 'test'
+      ...
+    # Subtest: record, 390 wide at 1x, ios
+    ok 85 - record, 390 wide at 1x, ios
+      ---
+      duration_ms: 51.795971
+      type: 'test'
+      ...
+    # Subtest: earlier, 390 wide at 1x, ios
+    ok 86 - earlier, 390 wide at 1x, ios
+      ---
+      duration_ms: 24.906732
+      type: 'test'
+      ...
+    # Subtest: restart, 390 wide at 1x, ios
+    ok 87 - restart, 390 wide at 1x, ios
+      ---
+      duration_ms: 189.593933
+      type: 'test'
+      ...
+    # Subtest: correct, 390 wide at 1x, ios
+    ok 88 - correct, 390 wide at 1x, ios
+      ---
+      duration_ms: 102.862758
+      type: 'test'
+      ...
+    # Subtest: record, 390 wide at 1.15x, ios
+    ok 89 - record, 390 wide at 1.15x, ios
+      ---
+      duration_ms: 74.052725
+      type: 'test'
+      ...
+    # Subtest: earlier, 390 wide at 1.15x, ios
+    ok 90 - earlier, 390 wide at 1.15x, ios
+      ---
+      duration_ms: 22.50224
+      type: 'test'
+      ...
+    # Subtest: restart, 390 wide at 1.15x, ios
+    ok 91 - restart, 390 wide at 1.15x, ios
+      ---
+      duration_ms: 50.965974
+      type: 'test'
+      ...
+    # Subtest: correct, 390 wide at 1.15x, ios
+    ok 92 - correct, 390 wide at 1.15x, ios
+      ---
+      duration_ms: 101.545634
+      type: 'test'
+      ...
+    # Subtest: record, 390 wide at 1.235x, ios
+    ok 93 - record, 390 wide at 1.235x, ios
+      ---
+      duration_ms: 67.874269
+      type: 'test'
+      ...
+    # Subtest: earlier, 390 wide at 1.235x, ios
+    ok 94 - earlier, 390 wide at 1.235x, ios
+      ---
+      duration_ms: 32.753421
+      type: 'test'
+      ...
+    # Subtest: restart, 390 wide at 1.235x, ios
+    ok 95 - restart, 390 wide at 1.235x, ios
+      ---
+      duration_ms: 78.575725
+      type: 'test'
+      ...
+    # Subtest: correct, 390 wide at 1.235x, ios
+    ok 96 - correct, 390 wide at 1.235x, ios
+      ---
+      duration_ms: 84.924109
+      type: 'test'
+      ...
+    # Subtest: record, 390 wide at 1.3x, ios
+    ok 97 - record, 390 wide at 1.3x, ios
+      ---
+      duration_ms: 60.210023
+      type: 'test'
+      ...
+    # Subtest: earlier, 390 wide at 1.3x, ios
+    ok 98 - earlier, 390 wide at 1.3x, ios
+      ---
+      duration_ms: 24.915707
+      type: 'test'
+      ...
+    # Subtest: restart, 390 wide at 1.3x, ios
+    ok 99 - restart, 390 wide at 1.3x, ios
+      ---
+      duration_ms: 63.086282
+      type: 'test'
+      ...
+    # Subtest: correct, 390 wide at 1.3x, ios
+    ok 100 - correct, 390 wide at 1.3x, ios
+      ---
+      duration_ms: 79.227922
+      type: 'test'
+      ...
+    # Subtest: record, 390 wide at 1.353x, ios
+    ok 101 - record, 390 wide at 1.353x, ios
+      ---
+      duration_ms: 53.307233
+      type: 'test'
+      ...
+    # Subtest: earlier, 390 wide at 1.353x, ios
+    ok 102 - earlier, 390 wide at 1.353x, ios
+      ---
+      duration_ms: 21.142781
+      type: 'test'
+      ...
+    # Subtest: restart, 390 wide at 1.353x, ios
+    ok 103 - restart, 390 wide at 1.353x, ios
+      ---
+      duration_ms: 66.596099
+      type: 'test'
+      ...
+    # Subtest: correct, 390 wide at 1.353x, ios
+    ok 104 - correct, 390 wide at 1.353x, ios
+      ---
+      duration_ms: 71.919933
+      type: 'test'
+      ...
+    # Subtest: record, 390 wide at 2x, ios
+    ok 105 - record, 390 wide at 2x, ios
+      ---
+      duration_ms: 53.683423
+      type: 'test'
+      ...
+    # Subtest: earlier, 390 wide at 2x, ios
+    ok 106 - earlier, 390 wide at 2x, ios
+      ---
+      duration_ms: 22.374199
+      type: 'test'
+      ...
+    # Subtest: restart, 390 wide at 2x, ios
+    ok 107 - restart, 390 wide at 2x, ios
+      ---
+      duration_ms: 69.70472
+      type: 'test'
+      ...
+    # Subtest: correct, 390 wide at 2x, ios
+    ok 108 - correct, 390 wide at 2x, ios
+      ---
+      duration_ms: 104.947569
+      type: 'test'
+      ...
+    # Subtest: record, 390 wide at 3.571x, ios
+    ok 109 - record, 390 wide at 3.571x, ios
+      ---
+      duration_ms: 54.42067
+      type: 'test'
+      ...
+    # Subtest: earlier, 390 wide at 3.571x, ios
+    ok 110 - earlier, 390 wide at 3.571x, ios
+      ---
+      duration_ms: 33.110526
+      type: 'test'
+      ...
+    # Subtest: restart, 390 wide at 3.571x, ios
+    ok 111 - restart, 390 wide at 3.571x, ios
+      ---
+      duration_ms: 60.550282
+      type: 'test'
+      ...
+    # Subtest: correct, 390 wide at 3.571x, ios
+    ok 112 - correct, 390 wide at 3.571x, ios
+      ---
+      duration_ms: 85.58731
+      type: 'test'
+      ...
+    # Subtest: record, 399 wide at 1x, ios
+    ok 113 - record, 399 wide at 1x, ios
+      ---
+      duration_ms: 64.965963
+      type: 'test'
+      ...
+    # Subtest: earlier, 399 wide at 1x, ios
+    ok 114 - earlier, 399 wide at 1x, ios
+      ---
+      duration_ms: 26.398194
+      type: 'test'
+      ...
+    # Subtest: restart, 399 wide at 1x, ios
+    ok 115 - restart, 399 wide at 1x, ios
+      ---
+      duration_ms: 81.785113
+      type: 'test'
+      ...
+    # Subtest: correct, 399 wide at 1x, ios
+    ok 116 - correct, 399 wide at 1x, ios
+      ---
+      duration_ms: 87.334757
+      type: 'test'
+      ...
+    # Subtest: record, 399 wide at 1.15x, ios
+    ok 117 - record, 399 wide at 1.15x, ios
+      ---
+      duration_ms: 54.217754
+      type: 'test'
+      ...
+    # Subtest: earlier, 399 wide at 1.15x, ios
+    ok 118 - earlier, 399 wide at 1.15x, ios
+      ---
+      duration_ms: 20.423695
+      type: 'test'
+      ...
+    # Subtest: restart, 399 wide at 1.15x, ios
+    ok 119 - restart, 399 wide at 1.15x, ios
+      ---
+      duration_ms: 52.699902
+      type: 'test'
+      ...
+    # Subtest: correct, 399 wide at 1.15x, ios
+    ok 120 - correct, 399 wide at 1.15x, ios
+      ---
+      duration_ms: 99.124451
+      type: 'test'
+      ...
+    # Subtest: record, 399 wide at 1.235x, ios
+    ok 121 - record, 399 wide at 1.235x, ios
+      ---
+      duration_ms: 64.272743
+      type: 'test'
+      ...
+    # Subtest: earlier, 399 wide at 1.235x, ios
+    ok 122 - earlier, 399 wide at 1.235x, ios
+      ---
+      duration_ms: 27.638368
+      type: 'test'
+      ...
+    # Subtest: restart, 399 wide at 1.235x, ios
+    ok 123 - restart, 399 wide at 1.235x, ios
+      ---
+      duration_ms: 62.342692
+      type: 'test'
+      ...
+    # Subtest: correct, 399 wide at 1.235x, ios
+    ok 124 - correct, 399 wide at 1.235x, ios
+      ---
+      duration_ms: 79.484134
+      type: 'test'
+      ...
+    # Subtest: record, 399 wide at 1.3x, ios
+    ok 125 - record, 399 wide at 1.3x, ios
+      ---
+      duration_ms: 60.424952
+      type: 'test'
+      ...
+    # Subtest: earlier, 399 wide at 1.3x, ios
+    ok 126 - earlier, 399 wide at 1.3x, ios
+      ---
+      duration_ms: 30.614803
+      type: 'test'
+      ...
+    # Subtest: restart, 399 wide at 1.3x, ios
+    ok 127 - restart, 399 wide at 1.3x, ios
+      ---
+      duration_ms: 60.276907
+      type: 'test'
+      ...
+    # Subtest: correct, 399 wide at 1.3x, ios
+    ok 128 - correct, 399 wide at 1.3x, ios
+      ---
+      duration_ms: 71.114197
+      type: 'test'
+      ...
+    # Subtest: record, 399 wide at 1.353x, ios
+    ok 129 - record, 399 wide at 1.353x, ios
+      ---
+      duration_ms: 53.796497
+      type: 'test'
+      ...
+    # Subtest: earlier, 399 wide at 1.353x, ios
+    ok 130 - earlier, 399 wide at 1.353x, ios
+      ---
+      duration_ms: 25.655914
+      type: 'test'
+      ...
+    # Subtest: restart, 399 wide at 1.353x, ios
+    ok 131 - restart, 399 wide at 1.353x, ios
+      ---
+      duration_ms: 62.678803
+      type: 'test'
+      ...
+    # Subtest: correct, 399 wide at 1.353x, ios
+    ok 132 - correct, 399 wide at 1.353x, ios
+      ---
+      duration_ms: 78.356642
+      type: 'test'
+      ...
+    # Subtest: record, 399 wide at 2x, ios
+    ok 133 - record, 399 wide at 2x, ios
+      ---
+      duration_ms: 71.580697
+      type: 'test'
+      ...
+    # Subtest: earlier, 399 wide at 2x, ios
+    ok 134 - earlier, 399 wide at 2x, ios
+      ---
+      duration_ms: 27.739528
+      type: 'test'
+      ...
+    # Subtest: restart, 399 wide at 2x, ios
+    ok 135 - restart, 399 wide at 2x, ios
+      ---
+      duration_ms: 59.277447
+      type: 'test'
+      ...
+    # Subtest: correct, 399 wide at 2x, ios
+    ok 136 - correct, 399 wide at 2x, ios
+      ---
+      duration_ms: 91.136497
+      type: 'test'
+      ...
+    # Subtest: record, 399 wide at 3.571x, ios
+    ok 137 - record, 399 wide at 3.571x, ios
+      ---
+      duration_ms: 144.953112
+      type: 'test'
+      ...
+    # Subtest: earlier, 399 wide at 3.571x, ios
+    ok 138 - earlier, 399 wide at 3.571x, ios
+      ---
+      duration_ms: 30.686412
+      type: 'test'
+      ...
+    # Subtest: restart, 399 wide at 3.571x, ios
+    ok 139 - restart, 399 wide at 3.571x, ios
+      ---
+      duration_ms: 84.8199
+      type: 'test'
+      ...
+    # Subtest: correct, 399 wide at 3.571x, ios
+    ok 140 - correct, 399 wide at 3.571x, ios
+      ---
+      duration_ms: 79.34245
+      type: 'test'
+      ...
+    # Subtest: record, 399.9999929357459 wide at 1x, ios
+    ok 141 - record, 399.9999929357459 wide at 1x, ios
+      ---
+      duration_ms: 67.717986
+      type: 'test'
+      ...
+    # Subtest: earlier, 399.9999929357459 wide at 1x, ios
+    ok 142 - earlier, 399.9999929357459 wide at 1x, ios
+      ---
+      duration_ms: 26.861107
+      type: 'test'
+      ...
+    # Subtest: restart, 399.9999929357459 wide at 1x, ios
+    ok 143 - restart, 399.9999929357459 wide at 1x, ios
+      ---
+      duration_ms: 70.469319
+      type: 'test'
+      ...
+    # Subtest: correct, 399.9999929357459 wide at 1x, ios
+    ok 144 - correct, 399.9999929357459 wide at 1x, ios
+      ---
+      duration_ms: 77.722918
+      type: 'test'
+      ...
+    # Subtest: record, 399.9999929357459 wide at 1.15x, ios
+    ok 145 - record, 399.9999929357459 wide at 1.15x, ios
+      ---
+      duration_ms: 54.999317
+      type: 'test'
+      ...
+    # Subtest: earlier, 399.9999929357459 wide at 1.15x, ios
+    ok 146 - earlier, 399.9999929357459 wide at 1.15x, ios
+      ---
+      duration_ms: 23.397856
+      type: 'test'
+      ...
+    # Subtest: restart, 399.9999929357459 wide at 1.15x, ios
+    ok 147 - restart, 399.9999929357459 wide at 1.15x, ios
+      ---
+      duration_ms: 62.994116
+      type: 'test'
+      ...
+    # Subtest: correct, 399.9999929357459 wide at 1.15x, ios
+    ok 148 - correct, 399.9999929357459 wide at 1.15x, ios
+      ---
+      duration_ms: 92.676576
+      type: 'test'
+      ...
+    # Subtest: record, 399.9999929357459 wide at 1.235x, ios
+    ok 149 - record, 399.9999929357459 wide at 1.235x, ios
+      ---
+      duration_ms: 62.00037
+      type: 'test'
+      ...
+    # Subtest: earlier, 399.9999929357459 wide at 1.235x, ios
+    ok 150 - earlier, 399.9999929357459 wide at 1.235x, ios
+      ---
+      duration_ms: 31.548117
+      type: 'test'
+      ...
+    # Subtest: restart, 399.9999929357459 wide at 1.235x, ios
+    ok 151 - restart, 399.9999929357459 wide at 1.235x, ios
+      ---
+      duration_ms: 56.064935
+      type: 'test'
+      ...
+    # Subtest: correct, 399.9999929357459 wide at 1.235x, ios
+    ok 152 - correct, 399.9999929357459 wide at 1.235x, ios
+      ---
+      duration_ms: 68.668435
+      type: 'test'
+      ...
+    # Subtest: record, 399.9999929357459 wide at 1.3x, ios
+    ok 153 - record, 399.9999929357459 wide at 1.3x, ios
+      ---
+      duration_ms: 50.502954
+      type: 'test'
+      ...
+    # Subtest: earlier, 399.9999929357459 wide at 1.3x, ios
+    ok 154 - earlier, 399.9999929357459 wide at 1.3x, ios
+      ---
+      duration_ms: 23.187349
+      type: 'test'
+      ...
+    # Subtest: restart, 399.9999929357459 wide at 1.3x, ios
+    ok 155 - restart, 399.9999929357459 wide at 1.3x, ios
+      ---
+      duration_ms: 52.672746
+      type: 'test'
+      ...
+    # Subtest: correct, 399.9999929357459 wide at 1.3x, ios
+    ok 156 - correct, 399.9999929357459 wide at 1.3x, ios
+      ---
+      duration_ms: 65.502562
+      type: 'test'
+      ...
+    # Subtest: record, 399.9999929357459 wide at 1.353x, ios
+    ok 157 - record, 399.9999929357459 wide at 1.353x, ios
+      ---
+      duration_ms: 50.743192
+      type: 'test'
+      ...
+    # Subtest: earlier, 399.9999929357459 wide at 1.353x, ios
+    ok 158 - earlier, 399.9999929357459 wide at 1.353x, ios
+      ---
+      duration_ms: 19.692488
+      type: 'test'
+      ...
+    # Subtest: restart, 399.9999929357459 wide at 1.353x, ios
+    ok 159 - restart, 399.9999929357459 wide at 1.353x, ios
+      ---
+      duration_ms: 67.987866
+      type: 'test'
+      ...
+    # Subtest: correct, 399.9999929357459 wide at 1.353x, ios
+    ok 160 - correct, 399.9999929357459 wide at 1.353x, ios
+      ---
+      duration_ms: 77.793492
+      type: 'test'
+      ...
+    # Subtest: record, 399.9999929357459 wide at 2x, ios
+    ok 161 - record, 399.9999929357459 wide at 2x, ios
+      ---
+      duration_ms: 71.163675
+      type: 'test'
+      ...
+    # Subtest: earlier, 399.9999929357459 wide at 2x, ios
+    ok 162 - earlier, 399.9999929357459 wide at 2x, ios
+      ---
+      duration_ms: 40.652369
+      type: 'test'
+      ...
+    # Subtest: restart, 399.9999929357459 wide at 2x, ios
+    ok 163 - restart, 399.9999929357459 wide at 2x, ios
+      ---
+      duration_ms: 74.599963
+      type: 'test'
+      ...
+    # Subtest: correct, 399.9999929357459 wide at 2x, ios
+    ok 164 - correct, 399.9999929357459 wide at 2x, ios
+      ---
+      duration_ms: 70.935916
+      type: 'test'
+      ...
+    # Subtest: record, 399.9999929357459 wide at 3.571x, ios
+    ok 165 - record, 399.9999929357459 wide at 3.571x, ios
+      ---
+      duration_ms: 55.822279
+      type: 'test'
+      ...
+    # Subtest: earlier, 399.9999929357459 wide at 3.571x, ios
+    ok 166 - earlier, 399.9999929357459 wide at 3.571x, ios
+      ---
+      duration_ms: 22.467819
+      type: 'test'
+      ...
+    # Subtest: restart, 399.9999929357459 wide at 3.571x, ios
+    ok 167 - restart, 399.9999929357459 wide at 3.571x, ios
+      ---
+      duration_ms: 59.651993
+      type: 'test'
+      ...
+    # Subtest: correct, 399.9999929357459 wide at 3.571x, ios
+    ok 168 - correct, 399.9999929357459 wide at 3.571x, ios
+      ---
+      duration_ms: 102.269932
+      type: 'test'
+      ...
+    # Subtest: record, 400 wide at 1x, ios
+    ok 169 - record, 400 wide at 1x, ios
+      ---
+      duration_ms: 60.076897
+      type: 'test'
+      ...
+    # Subtest: earlier, 400 wide at 1x, ios
+    ok 170 - earlier, 400 wide at 1x, ios
+      ---
+      duration_ms: 25.612178
+      type: 'test'
+      ...
+    # Subtest: restart, 400 wide at 1x, ios
+    ok 171 - restart, 400 wide at 1x, ios
+      ---
+      duration_ms: 145.053525
+      type: 'test'
+      ...
+    # Subtest: correct, 400 wide at 1x, ios
+    ok 172 - correct, 400 wide at 1x, ios
+      ---
+      duration_ms: 87.118301
+      type: 'test'
+      ...
+    # Subtest: record, 400 wide at 1.15x, ios
+    ok 173 - record, 400 wide at 1.15x, ios
+      ---
+      duration_ms: 74.534831
+      type: 'test'
+      ...
+    # Subtest: earlier, 400 wide at 1.15x, ios
+    ok 174 - earlier, 400 wide at 1.15x, ios
+      ---
+      duration_ms: 28.424754
+      type: 'test'
+      ...
+    # Subtest: restart, 400 wide at 1.15x, ios
+    ok 175 - restart, 400 wide at 1.15x, ios
+      ---
+      duration_ms: 58.600172
+      type: 'test'
+      ...
+    # Subtest: correct, 400 wide at 1.15x, ios
+    ok 176 - correct, 400 wide at 1.15x, ios
+      ---
+      duration_ms: 71.816558
+      type: 'test'
+      ...
+    # Subtest: record, 400 wide at 1.235x, ios
+    ok 177 - record, 400 wide at 1.235x, ios
+      ---
+      duration_ms: 53.395359
+      type: 'test'
+      ...
+    # Subtest: earlier, 400 wide at 1.235x, ios
+    ok 178 - earlier, 400 wide at 1.235x, ios
+      ---
+      duration_ms: 24.002329
+      type: 'test'
+      ...
+    # Subtest: restart, 400 wide at 1.235x, ios
+    ok 179 - restart, 400 wide at 1.235x, ios
+      ---
+      duration_ms: 57.484295
+      type: 'test'
+      ...
+    # Subtest: correct, 400 wide at 1.235x, ios
+    ok 180 - correct, 400 wide at 1.235x, ios
+      ---
+      duration_ms: 81.462683
+      type: 'test'
+      ...
+    # Subtest: record, 400 wide at 1.3x, ios
+    ok 181 - record, 400 wide at 1.3x, ios
+      ---
+      duration_ms: 68.602473
+      type: 'test'
+      ...
+    # Subtest: earlier, 400 wide at 1.3x, ios
+    ok 182 - earlier, 400 wide at 1.3x, ios
+      ---
+      duration_ms: 36.47302
+      type: 'test'
+      ...
+    # Subtest: restart, 400 wide at 1.3x, ios
+    ok 183 - restart, 400 wide at 1.3x, ios
+      ---
+      duration_ms: 69.891432
+      type: 'test'
+      ...
+    # Subtest: correct, 400 wide at 1.3x, ios
+    ok 184 - correct, 400 wide at 1.3x, ios
+      ---
+      duration_ms: 77.94537
+      type: 'test'
+      ...
+    # Subtest: record, 400 wide at 1.353x, ios
+    ok 185 - record, 400 wide at 1.353x, ios
+      ---
+      duration_ms: 64.528201
+      type: 'test'
+      ...
+    # Subtest: earlier, 400 wide at 1.353x, ios
+    ok 186 - earlier, 400 wide at 1.353x, ios
+      ---
+      duration_ms: 26.747472
+      type: 'test'
+      ...
+    # Subtest: restart, 400 wide at 1.353x, ios
+    ok 187 - restart, 400 wide at 1.353x, ios
+      ---
+      duration_ms: 59.022121
+      type: 'test'
+      ...
+    # Subtest: correct, 400 wide at 1.353x, ios
+    ok 188 - correct, 400 wide at 1.353x, ios
+      ---
+      duration_ms: 83.947737
+      type: 'test'
+      ...
+    # Subtest: record, 400 wide at 2x, ios
+    ok 189 - record, 400 wide at 2x, ios
+      ---
+      duration_ms: 58.546198
+      type: 'test'
+      ...
+    # Subtest: earlier, 400 wide at 2x, ios
+    ok 190 - earlier, 400 wide at 2x, ios
+      ---
+      duration_ms: 27.534207
+      type: 'test'
+      ...
+    # Subtest: restart, 400 wide at 2x, ios
+    ok 191 - restart, 400 wide at 2x, ios
+      ---
+      duration_ms: 62.7752
+      type: 'test'
+      ...
+    # Subtest: correct, 400 wide at 2x, ios
+    ok 192 - correct, 400 wide at 2x, ios
+      ---
+      duration_ms: 77.814798
+      type: 'test'
+      ...
+    # Subtest: record, 400 wide at 3.571x, ios
+    ok 193 - record, 400 wide at 3.571x, ios
+      ---
+      duration_ms: 49.388845
+      type: 'test'
+      ...
+    # Subtest: earlier, 400 wide at 3.571x, ios
+    ok 194 - earlier, 400 wide at 3.571x, ios
+      ---
+      duration_ms: 22.671274
+      type: 'test'
+      ...
+    # Subtest: restart, 400 wide at 3.571x, ios
+    ok 195 - restart, 400 wide at 3.571x, ios
+      ---
+      duration_ms: 54.25262
+      type: 'test'
+      ...
+    # Subtest: correct, 400 wide at 3.571x, ios
+    ok 196 - correct, 400 wide at 3.571x, ios
+      ---
+      duration_ms: 76.849783
+      type: 'test'
+      ...
+    # Subtest: record, 402 wide at 1x, ios
+    ok 197 - record, 402 wide at 1x, ios
+      ---
+      duration_ms: 50.739656
+      type: 'test'
+      ...
+    # Subtest: earlier, 402 wide at 1x, ios
+    ok 198 - earlier, 402 wide at 1x, ios
+      ---
+      duration_ms: 21.099107
+      type: 'test'
+      ...
+    # Subtest: restart, 402 wide at 1x, ios
+    ok 199 - restart, 402 wide at 1x, ios
+      ---
+      duration_ms: 53.075357
+      type: 'test'
+      ...
+    # Subtest: correct, 402 wide at 1x, ios
+    ok 200 - correct, 402 wide at 1x, ios
+      ---
+      duration_ms: 72.959799
+      type: 'test'
+      ...
+    # Subtest: record, 402 wide at 1.15x, ios
+    ok 201 - record, 402 wide at 1.15x, ios
+      ---
+      duration_ms: 51.590488
+      type: 'test'
+      ...
+    # Subtest: earlier, 402 wide at 1.15x, ios
+    ok 202 - earlier, 402 wide at 1.15x, ios
+      ---
+      duration_ms: 22.019754
+      type: 'test'
+      ...
+    # Subtest: restart, 402 wide at 1.15x, ios
+    ok 203 - restart, 402 wide at 1.15x, ios
+      ---
+      duration_ms: 61.231996
+      type: 'test'
+      ...
+    # Subtest: correct, 402 wide at 1.15x, ios
+    ok 204 - correct, 402 wide at 1.15x, ios
+      ---
+      duration_ms: 93.813718
+      type: 'test'
+      ...
+    # Subtest: record, 402 wide at 1.235x, ios
+    ok 205 - record, 402 wide at 1.235x, ios
+      ---
+      duration_ms: 56.815496
+      type: 'test'
+      ...
+    # Subtest: earlier, 402 wide at 1.235x, ios
+    ok 206 - earlier, 402 wide at 1.235x, ios
+      ---
+      duration_ms: 23.887812
+      type: 'test'
+      ...
+    # Subtest: restart, 402 wide at 1.235x, ios
+    ok 207 - restart, 402 wide at 1.235x, ios
+      ---
+      duration_ms: 54.432958
+      type: 'test'
+      ...
+    # Subtest: correct, 402 wide at 1.235x, ios
+    ok 208 - correct, 402 wide at 1.235x, ios
+      ---
+      duration_ms: 74.836033
+      type: 'test'
+      ...
+    # Subtest: record, 402 wide at 1.3x, ios
+    ok 209 - record, 402 wide at 1.3x, ios
+      ---
+      duration_ms: 60.28639
+      type: 'test'
+      ...
+    # Subtest: earlier, 402 wide at 1.3x, ios
+    ok 210 - earlier, 402 wide at 1.3x, ios
+      ---
+      duration_ms: 32.083455
+      type: 'test'
+      ...
+    # Subtest: restart, 402 wide at 1.3x, ios
+    ok 211 - restart, 402 wide at 1.3x, ios
+      ---
+      duration_ms: 152.306165
+      type: 'test'
+      ...
+    # Subtest: correct, 402 wide at 1.3x, ios
+    ok 212 - correct, 402 wide at 1.3x, ios
+      ---
+      duration_ms: 88.149988
+      type: 'test'
+      ...
+    # Subtest: record, 402 wide at 1.353x, ios
+    ok 213 - record, 402 wide at 1.353x, ios
+      ---
+      duration_ms: 64.704602
+      type: 'test'
+      ...
+    # Subtest: earlier, 402 wide at 1.353x, ios
+    ok 214 - earlier, 402 wide at 1.353x, ios
+      ---
+      duration_ms: 30.345941
+      type: 'test'
+      ...
+    # Subtest: restart, 402 wide at 1.353x, ios
+    ok 215 - restart, 402 wide at 1.353x, ios
+      ---
+      duration_ms: 64.461842
+      type: 'test'
+      ...
+    # Subtest: correct, 402 wide at 1.353x, ios
+    ok 216 - correct, 402 wide at 1.353x, ios
+      ---
+      duration_ms: 78.2758
+      type: 'test'
+      ...
+    # Subtest: record, 402 wide at 2x, ios
+    ok 217 - record, 402 wide at 2x, ios
+      ---
+      duration_ms: 60.853061
+      type: 'test'
+      ...
+    # Subtest: earlier, 402 wide at 2x, ios
+    ok 218 - earlier, 402 wide at 2x, ios
+      ---
+      duration_ms: 25.311679
+      type: 'test'
+      ...
+    # Subtest: restart, 402 wide at 2x, ios
+    ok 219 - restart, 402 wide at 2x, ios
+      ---
+      duration_ms: 56.728809
+      type: 'test'
+      ...
+    # Subtest: correct, 402 wide at 2x, ios
+    ok 220 - correct, 402 wide at 2x, ios
+      ---
+      duration_ms: 83.841198
+      type: 'test'
+      ...
+    # Subtest: record, 402 wide at 3.571x, ios
+    ok 221 - record, 402 wide at 3.571x, ios
+      ---
+      duration_ms: 69.499876
+      type: 'test'
+      ...
+    # Subtest: earlier, 402 wide at 3.571x, ios
+    ok 222 - earlier, 402 wide at 3.571x, ios
+      ---
+      duration_ms: 37.077893
+      type: 'test'
+      ...
+    # Subtest: restart, 402 wide at 3.571x, ios
+    ok 223 - restart, 402 wide at 3.571x, ios
+      ---
+      duration_ms: 57.894136
+      type: 'test'
+      ...
+    # Subtest: correct, 402 wide at 3.571x, ios
+    ok 224 - correct, 402 wide at 3.571x, ios
+      ---
+      duration_ms: 67.447851
+      type: 'test'
+      ...
+    # Subtest: record, 411 wide at 1x, ios
+    ok 225 - record, 411 wide at 1x, ios
+      ---
+      duration_ms: 45.863425
+      type: 'test'
+      ...
+    # Subtest: earlier, 411 wide at 1x, ios
+    ok 226 - earlier, 411 wide at 1x, ios
+      ---
+      duration_ms: 19.71048
+      type: 'test'
+      ...
+    # Subtest: restart, 411 wide at 1x, ios
+    ok 227 - restart, 411 wide at 1x, ios
+      ---
+      duration_ms: 48.961843
+      type: 'test'
+      ...
+    # Subtest: correct, 411 wide at 1x, ios
+    ok 228 - correct, 411 wide at 1x, ios
+      ---
+      duration_ms: 61.635517
+      type: 'test'
+      ...
+    # Subtest: record, 411 wide at 1.15x, ios
+    ok 229 - record, 411 wide at 1.15x, ios
+      ---
+      duration_ms: 50.492002
+      type: 'test'
+      ...
+    # Subtest: earlier, 411 wide at 1.15x, ios
+    ok 230 - earlier, 411 wide at 1.15x, ios
+      ---
+      duration_ms: 27.184225
+      type: 'test'
+      ...
+    # Subtest: restart, 411 wide at 1.15x, ios
+    ok 231 - restart, 411 wide at 1.15x, ios
+      ---
+      duration_ms: 64.049461
+      type: 'test'
+      ...
+    # Subtest: correct, 411 wide at 1.15x, ios
+    ok 232 - correct, 411 wide at 1.15x, ios
+      ---
+      duration_ms: 76.265494
+      type: 'test'
+      ...
+    # Subtest: record, 411 wide at 1.235x, ios
+    ok 233 - record, 411 wide at 1.235x, ios
+      ---
+      duration_ms: 104.183294
+      type: 'test'
+      ...
+    # Subtest: earlier, 411 wide at 1.235x, ios
+    ok 234 - earlier, 411 wide at 1.235x, ios
+      ---
+      duration_ms: 34.972942
+      type: 'test'
+      ...
+    # Subtest: restart, 411 wide at 1.235x, ios
+    ok 235 - restart, 411 wide at 1.235x, ios
+      ---
+      duration_ms: 62.991923
+      type: 'test'
+      ...
+    # Subtest: correct, 411 wide at 1.235x, ios
+    ok 236 - correct, 411 wide at 1.235x, ios
+      ---
+      duration_ms: 79.530589
+      type: 'test'
+      ...
+    # Subtest: record, 411 wide at 1.3x, ios
+    ok 237 - record, 411 wide at 1.3x, ios
+      ---
+      duration_ms: 57.954131
+      type: 'test'
+      ...
+    # Subtest: earlier, 411 wide at 1.3x, ios
+    ok 238 - earlier, 411 wide at 1.3x, ios
+      ---
+      duration_ms: 24.420231
+      type: 'test'
+      ...
+    # Subtest: restart, 411 wide at 1.3x, ios
+    ok 239 - restart, 411 wide at 1.3x, ios
+      ---
+      duration_ms: 66.052589
+      type: 'test'
+      ...
+    # Subtest: correct, 411 wide at 1.3x, ios
+    ok 240 - correct, 411 wide at 1.3x, ios
+      ---
+      duration_ms: 79.920107
+      type: 'test'
+      ...
+    # Subtest: record, 411 wide at 1.353x, ios
+    ok 241 - record, 411 wide at 1.353x, ios
+      ---
+      duration_ms: 57.190557
+      type: 'test'
+      ...
+    # Subtest: earlier, 411 wide at 1.353x, ios
+    ok 242 - earlier, 411 wide at 1.353x, ios
+      ---
+      duration_ms: 27.391302
+      type: 'test'
+      ...
+    # Subtest: restart, 411 wide at 1.353x, ios
+    ok 243 - restart, 411 wide at 1.353x, ios
+      ---
+      duration_ms: 67.621142
+      type: 'test'
+      ...
+    # Subtest: correct, 411 wide at 1.353x, ios
+    ok 244 - correct, 411 wide at 1.353x, ios
+      ---
+      duration_ms: 79.35768
+      type: 'test'
+      ...
+    # Subtest: record, 411 wide at 2x, ios
+    ok 245 - record, 411 wide at 2x, ios
+      ---
+      duration_ms: 59.267043
+      type: 'test'
+      ...
+    # Subtest: earlier, 411 wide at 2x, ios
+    ok 246 - earlier, 411 wide at 2x, ios
+      ---
+      duration_ms: 23.001577
+      type: 'test'
+      ...
+    # Subtest: restart, 411 wide at 2x, ios
+    ok 247 - restart, 411 wide at 2x, ios
+      ---
+      duration_ms: 60.78042
+      type: 'test'
+      ...
+    # Subtest: correct, 411 wide at 2x, ios
+    ok 248 - correct, 411 wide at 2x, ios
+      ---
+      duration_ms: 75.209067
+      type: 'test'
+      ...
+    # Subtest: record, 411 wide at 3.571x, ios
+    ok 249 - record, 411 wide at 3.571x, ios
+      ---
+      duration_ms: 53.999078
+      type: 'test'
+      ...
+    # Subtest: earlier, 411 wide at 3.571x, ios
+    ok 250 - earlier, 411 wide at 3.571x, ios
+      ---
+      duration_ms: 23.859041
+      type: 'test'
+      ...
+    # Subtest: restart, 411 wide at 3.571x, ios
+    ok 251 - restart, 411 wide at 3.571x, ios
+      ---
+      duration_ms: 56.521255
+      type: 'test'
+      ...
+    # Subtest: correct, 411 wide at 3.571x, ios
+    ok 252 - correct, 411 wide at 3.571x, ios
+      ---
+      duration_ms: 72.085474
+      type: 'test'
+      ...
+    # Subtest: record, 430 wide at 1x, ios
+    ok 253 - record, 430 wide at 1x, ios
+      ---
+      duration_ms: 52.689907
+      type: 'test'
+      ...
+    # Subtest: earlier, 430 wide at 1x, ios
+    ok 254 - earlier, 430 wide at 1x, ios
+      ---
+      duration_ms: 24.279561
+      type: 'test'
+      ...
+    # Subtest: restart, 430 wide at 1x, ios
+    ok 255 - restart, 430 wide at 1x, ios
+      ---
+      duration_ms: 69.427567
+      type: 'test'
+      ...
+    # Subtest: correct, 430 wide at 1x, ios
+    ok 256 - correct, 430 wide at 1x, ios
+      ---
+      duration_ms: 76.964029
+      type: 'test'
+      ...
+    # Subtest: record, 430 wide at 1.15x, ios
+    ok 257 - record, 430 wide at 1.15x, ios
+      ---
+      duration_ms: 56.627786
+      type: 'test'
+      ...
+    # Subtest: earlier, 430 wide at 1.15x, ios
+    ok 258 - earlier, 430 wide at 1.15x, ios
+      ---
+      duration_ms: 43.691615
+      type: 'test'
+      ...
+    # Subtest: restart, 430 wide at 1.15x, ios
+    ok 259 - restart, 430 wide at 1.15x, ios
+      ---
+      duration_ms: 131.09432
+      type: 'test'
+      ...
+    # Subtest: correct, 430 wide at 1.15x, ios
+    ok 260 - correct, 430 wide at 1.15x, ios
+      ---
+      duration_ms: 83.597164
+      type: 'test'
+      ...
+    # Subtest: record, 430 wide at 1.235x, ios
+    ok 261 - record, 430 wide at 1.235x, ios
+      ---
+      duration_ms: 60.229723
+      type: 'test'
+      ...
+    # Subtest: earlier, 430 wide at 1.235x, ios
+    ok 262 - earlier, 430 wide at 1.235x, ios
+      ---
+      duration_ms: 22.601507
+      type: 'test'
+      ...
+    # Subtest: restart, 430 wide at 1.235x, ios
+    ok 263 - restart, 430 wide at 1.235x, ios
+      ---
+      duration_ms: 58.213213
+      type: 'test'
+      ...
+    # Subtest: correct, 430 wide at 1.235x, ios
+    ok 264 - correct, 430 wide at 1.235x, ios
+      ---
+      duration_ms: 95.308153
+      type: 'test'
+      ...
+    # Subtest: record, 430 wide at 1.3x, ios
+    ok 265 - record, 430 wide at 1.3x, ios
+      ---
+      duration_ms: 53.984348
+      type: 'test'
+      ...
+    # Subtest: earlier, 430 wide at 1.3x, ios
+    ok 266 - earlier, 430 wide at 1.3x, ios
+      ---
+      duration_ms: 24.237726
+      type: 'test'
+      ...
+    # Subtest: restart, 430 wide at 1.3x, ios
+    ok 267 - restart, 430 wide at 1.3x, ios
+      ---
+      duration_ms: 55.597079
+      type: 'test'
+      ...
+    # Subtest: correct, 430 wide at 1.3x, ios
+    ok 268 - correct, 430 wide at 1.3x, ios
+      ---
+      duration_ms: 82.31576
+      type: 'test'
+      ...
+    # Subtest: record, 430 wide at 1.353x, ios
+    ok 269 - record, 430 wide at 1.353x, ios
+      ---
+      duration_ms: 64.649262
+      type: 'test'
+      ...
+    # Subtest: earlier, 430 wide at 1.353x, ios
+    ok 270 - earlier, 430 wide at 1.353x, ios
+      ---
+      duration_ms: 31.980603
+      type: 'test'
+      ...
+    # Subtest: restart, 430 wide at 1.353x, ios
+    ok 271 - restart, 430 wide at 1.353x, ios
+      ---
+      duration_ms: 67.908535
+      type: 'test'
+      ...
+    # Subtest: correct, 430 wide at 1.353x, ios
+    ok 272 - correct, 430 wide at 1.353x, ios
+      ---
+      duration_ms: 85.06627
+      type: 'test'
+      ...
+    # Subtest: record, 430 wide at 2x, ios
+    ok 273 - record, 430 wide at 2x, ios
+      ---
+      duration_ms: 75.038675
+      type: 'test'
+      ...
+    # Subtest: earlier, 430 wide at 2x, ios
+    ok 274 - earlier, 430 wide at 2x, ios
+      ---
+      duration_ms: 26.185722
+      type: 'test'
+      ...
+    # Subtest: restart, 430 wide at 2x, ios
+    ok 275 - restart, 430 wide at 2x, ios
+      ---
+      duration_ms: 65.640743
+      type: 'test'
+      ...
+    # Subtest: correct, 430 wide at 2x, ios
+    ok 276 - correct, 430 wide at 2x, ios
+      ---
+      duration_ms: 72.171928
+      type: 'test'
+      ...
+    # Subtest: record, 430 wide at 3.571x, ios
+    ok 277 - record, 430 wide at 3.571x, ios
+      ---
+      duration_ms: 54.896131
+      type: 'test'
+      ...
+    # Subtest: earlier, 430 wide at 3.571x, ios
+    ok 278 - earlier, 430 wide at 3.571x, ios
+      ---
+      duration_ms: 26.609916
+      type: 'test'
+      ...
+    # Subtest: restart, 430 wide at 3.571x, ios
+    ok 279 - restart, 430 wide at 3.571x, ios
+      ---
+      duration_ms: 62.507468
+      type: 'test'
+      ...
+    # Subtest: correct, 430 wide at 3.571x, ios
+    ok 280 - correct, 430 wide at 3.571x, ios
+      ---
+      duration_ms: 75.702948
+      type: 'test'
+      ...
+    # Subtest: record, 834 wide at 1x, ios
+    ok 281 - record, 834 wide at 1x, ios
+      ---
+      duration_ms: 56.026823
+      type: 'test'
+      ...
+    # Subtest: earlier, 834 wide at 1x, ios
+    ok 282 - earlier, 834 wide at 1x, ios
+      ---
+      duration_ms: 24.213172
+      type: 'test'
+      ...
+    # Subtest: restart, 834 wide at 1x, ios
+    ok 283 - restart, 834 wide at 1x, ios
+      ---
+      duration_ms: 54.378274
+      type: 'test'
+      ...
+    # Subtest: correct, 834 wide at 1x, ios
+    ok 284 - correct, 834 wide at 1x, ios
+      ---
+      duration_ms: 79.796934
+      type: 'test'
+      ...
+    # Subtest: record, 834 wide at 1.15x, ios
+    ok 285 - record, 834 wide at 1.15x, ios
+      ---
+      duration_ms: 53.034285
+      type: 'test'
+      ...
+    # Subtest: earlier, 834 wide at 1.15x, ios
+    ok 286 - earlier, 834 wide at 1.15x, ios
+      ---
+      duration_ms: 22.058884
+      type: 'test'
+      ...
+    # Subtest: restart, 834 wide at 1.15x, ios
+    ok 287 - restart, 834 wide at 1.15x, ios
+      ---
+      duration_ms: 58.812998
+      type: 'test'
+      ...
+    # Subtest: correct, 834 wide at 1.15x, ios
+    ok 288 - correct, 834 wide at 1.15x, ios
+      ---
+      duration_ms: 79.9044
+      type: 'test'
+      ...
+    # Subtest: record, 834 wide at 1.235x, ios
+    ok 289 - record, 834 wide at 1.235x, ios
+      ---
+      duration_ms: 62.811674
+      type: 'test'
+      ...
+    # Subtest: earlier, 834 wide at 1.235x, ios
+    ok 290 - earlier, 834 wide at 1.235x, ios
+      ---
+      duration_ms: 23.257863
+      type: 'test'
+      ...
+    # Subtest: restart, 834 wide at 1.235x, ios
+    ok 291 - restart, 834 wide at 1.235x, ios
+      ---
+      duration_ms: 52.244325
+      type: 'test'
+      ...
+    # Subtest: correct, 834 wide at 1.235x, ios
+    ok 292 - correct, 834 wide at 1.235x, ios
+      ---
+      duration_ms: 70.049968
+      type: 'test'
+      ...
+    # Subtest: record, 834 wide at 1.3x, ios
+    ok 293 - record, 834 wide at 1.3x, ios
+      ---
+      duration_ms: 74.398577
+      type: 'test'
+      ...
+    # Subtest: earlier, 834 wide at 1.3x, ios
+    ok 294 - earlier, 834 wide at 1.3x, ios
+      ---
+      duration_ms: 27.676711
+      type: 'test'
+      ...
+    # Subtest: restart, 834 wide at 1.3x, ios
+    ok 295 - restart, 834 wide at 1.3x, ios
+      ---
+      duration_ms: 64.682805
+      type: 'test'
+      ...
+    # Subtest: correct, 834 wide at 1.3x, ios
+    ok 296 - correct, 834 wide at 1.3x, ios
+      ---
+      duration_ms: 80.087615
+      type: 'test'
+      ...
+    # Subtest: record, 834 wide at 1.353x, ios
+    ok 297 - record, 834 wide at 1.353x, ios
+      ---
+      duration_ms: 57.012906
+      type: 'test'
+      ...
+    # Subtest: earlier, 834 wide at 1.353x, ios
+    ok 298 - earlier, 834 wide at 1.353x, ios
+      ---
+      duration_ms: 23.023395
+      type: 'test'
+      ...
+    # Subtest: restart, 834 wide at 1.353x, ios
+    ok 299 - restart, 834 wide at 1.353x, ios
+      ---
+      duration_ms: 58.399107
+      type: 'test'
+      ...
+    # Subtest: correct, 834 wide at 1.353x, ios
+    ok 300 - correct, 834 wide at 1.353x, ios
+      ---
+      duration_ms: 70.831044
+      type: 'test'
+      ...
+    # Subtest: record, 834 wide at 2x, ios
+    ok 301 - record, 834 wide at 2x, ios
+      ---
+      duration_ms: 60.094539
+      type: 'test'
+      ...
+    # Subtest: earlier, 834 wide at 2x, ios
+    ok 302 - earlier, 834 wide at 2x, ios
+      ---
+      duration_ms: 25.153524
+      type: 'test'
+      ...
+    # Subtest: restart, 834 wide at 2x, ios
+    ok 303 - restart, 834 wide at 2x, ios
+      ---
+      duration_ms: 63.414341
+      type: 'test'
+      ...
+    # Subtest: correct, 834 wide at 2x, ios
+    ok 304 - correct, 834 wide at 2x, ios
+      ---
+      duration_ms: 82.222886
+      type: 'test'
+      ...
+    # Subtest: record, 834 wide at 3.571x, ios
+    ok 305 - record, 834 wide at 3.571x, ios
+      ---
+      duration_ms: 62.470461
+      type: 'test'
+      ...
+    # Subtest: earlier, 834 wide at 3.571x, ios
+    ok 306 - earlier, 834 wide at 3.571x, ios
+      ---
+      duration_ms: 24.500059
+      type: 'test'
+      ...
+    # Subtest: restart, 834 wide at 3.571x, ios
+    ok 307 - restart, 834 wide at 3.571x, ios
+      ---
+      duration_ms: 57.969591
+      type: 'test'
+      ...
+    # Subtest: correct, 834 wide at 3.571x, ios
+    ok 308 - correct, 834 wide at 3.571x, ios
+      ---
+      duration_ms: 93.135713
+      type: 'test'
+      ...
+    # Subtest: record, 320 wide at 1x, android
+    ok 309 - record, 320 wide at 1x, android
+      ---
+      duration_ms: 61.94442
+      type: 'test'
+      ...
+    # Subtest: earlier, 320 wide at 1x, android
+    ok 310 - earlier, 320 wide at 1x, android
+      ---
+      duration_ms: 40.02639
+      type: 'test'
+      ...
+    # Subtest: restart, 320 wide at 1x, android
+    ok 311 - restart, 320 wide at 1x, android
+      ---
+      duration_ms: 66.455969
+      type: 'test'
+      ...
+    # Subtest: correct, 320 wide at 1x, android
+    ok 312 - correct, 320 wide at 1x, android
+      ---
+      duration_ms: 87.838766
+      type: 'test'
+      ...
+    # Subtest: record, 320 wide at 1.15x, android
+    ok 313 - record, 320 wide at 1.15x, android
+      ---
+      duration_ms: 51.160618
+      type: 'test'
+      ...
+    # Subtest: earlier, 320 wide at 1.15x, android
+    ok 314 - earlier, 320 wide at 1.15x, android
+      ---
+      duration_ms: 23.825912
+      type: 'test'
+      ...
+    # Subtest: restart, 320 wide at 1.15x, android
+    ok 315 - restart, 320 wide at 1.15x, android
+      ---
+      duration_ms: 66.216922
+      type: 'test'
+      ...
+    # Subtest: correct, 320 wide at 1.15x, android
+    ok 316 - correct, 320 wide at 1.15x, android
+      ---
+      duration_ms: 212.104207
+      type: 'test'
+      ...
+    # Subtest: record, 320 wide at 1.3x, android
+    ok 317 - record, 320 wide at 1.3x, android
+      ---
+      duration_ms: 63.166867
+      type: 'test'
+      ...
+    # Subtest: earlier, 320 wide at 1.3x, android
+    ok 318 - earlier, 320 wide at 1.3x, android
+      ---
+      duration_ms: 28.950685
+      type: 'test'
+      ...
+    # Subtest: restart, 320 wide at 1.3x, android
+    ok 319 - restart, 320 wide at 1.3x, android
+      ---
+      duration_ms: 62.363464
+      type: 'test'
+      ...
+    # Subtest: correct, 320 wide at 1.3x, android
+    ok 320 - correct, 320 wide at 1.3x, android
+      ---
+      duration_ms: 78.824461
+      type: 'test'
+      ...
+    # Subtest: record, 320 wide at 2x, android
+    ok 321 - record, 320 wide at 2x, android
+      ---
+      duration_ms: 59.159087
+      type: 'test'
+      ...
+    # Subtest: earlier, 320 wide at 2x, android
+    ok 322 - earlier, 320 wide at 2x, android
+      ---
+      duration_ms: 32.270979
+      type: 'test'
+      ...
+    # Subtest: restart, 320 wide at 2x, android
+    ok 323 - restart, 320 wide at 2x, android
+      ---
+      duration_ms: 60.86841
+      type: 'test'
+      ...
+    # Subtest: correct, 320 wide at 2x, android
+    ok 324 - correct, 320 wide at 2x, android
+      ---
+      duration_ms: 83.08115
+      type: 'test'
+      ...
+    # Subtest: record, 360 wide at 1x, android
+    ok 325 - record, 360 wide at 1x, android
+      ---
+      duration_ms: 58.504343
+      type: 'test'
+      ...
+    # Subtest: earlier, 360 wide at 1x, android
+    ok 326 - earlier, 360 wide at 1x, android
+      ---
+      duration_ms: 26.036162
+      type: 'test'
+      ...
+    # Subtest: restart, 360 wide at 1x, android
+    ok 327 - restart, 360 wide at 1x, android
+      ---
+      duration_ms: 58.806371
+      type: 'test'
+      ...
+    # Subtest: correct, 360 wide at 1x, android
+    ok 328 - correct, 360 wide at 1x, android
+      ---
+      duration_ms: 75.219951
+      type: 'test'
+      ...
+    # Subtest: record, 360 wide at 1.15x, android
+    ok 329 - record, 360 wide at 1.15x, android
+      ---
+      duration_ms: 56.34159
+      type: 'test'
+      ...
+    # Subtest: earlier, 360 wide at 1.15x, android
+    ok 330 - earlier, 360 wide at 1.15x, android
+      ---
+      duration_ms: 21.296543
+      type: 'test'
+      ...
+    # Subtest: restart, 360 wide at 1.15x, android
+    ok 331 - restart, 360 wide at 1.15x, android
+      ---
+      duration_ms: 49.259806
+      type: 'test'
+      ...
+    # Subtest: correct, 360 wide at 1.15x, android
+    ok 332 - correct, 360 wide at 1.15x, android
+      ---
+      duration_ms: 63.312937
+      type: 'test'
+      ...
+    # Subtest: record, 360 wide at 1.3x, android
+    ok 333 - record, 360 wide at 1.3x, android
+      ---
+      duration_ms: 52.126629
+      type: 'test'
+      ...
+    # Subtest: earlier, 360 wide at 1.3x, android
+    ok 334 - earlier, 360 wide at 1.3x, android
+      ---
+      duration_ms: 23.389134
+      type: 'test'
+      ...
+    # Subtest: restart, 360 wide at 1.3x, android
+    ok 335 - restart, 360 wide at 1.3x, android
+      ---
+      duration_ms: 63.609977
+      type: 'test'
+      ...
+    # Subtest: correct, 360 wide at 1.3x, android
+    ok 336 - correct, 360 wide at 1.3x, android
+      ---
+      duration_ms: 78.040947
+      type: 'test'
+      ...
+    # Subtest: record, 360 wide at 2x, android
+    ok 337 - record, 360 wide at 2x, android
+      ---
+      duration_ms: 55.866743
+      type: 'test'
+      ...
+    # Subtest: earlier, 360 wide at 2x, android
+    ok 338 - earlier, 360 wide at 2x, android
+      ---
+      duration_ms: 21.930051
+      type: 'test'
+      ...
+    # Subtest: restart, 360 wide at 2x, android
+    ok 339 - restart, 360 wide at 2x, android
+      ---
+      duration_ms: 54.616652
+      type: 'test'
+      ...
+    # Subtest: correct, 360 wide at 2x, android
+    ok 340 - correct, 360 wide at 2x, android
+      ---
+      duration_ms: 88.716035
+      type: 'test'
+      ...
+    # Subtest: record, 375 wide at 1x, android
+    ok 341 - record, 375 wide at 1x, android
+      ---
+      duration_ms: 64.911127
+      type: 'test'
+      ...
+    # Subtest: earlier, 375 wide at 1x, android
+    ok 342 - earlier, 375 wide at 1x, android
+      ---
+      duration_ms: 29.540282
+      type: 'test'
+      ...
+    # Subtest: restart, 375 wide at 1x, android
+    ok 343 - restart, 375 wide at 1x, android
+      ---
+      duration_ms: 65.158346
+      type: 'test'
+      ...
+    # Subtest: correct, 375 wide at 1x, android
+    ok 344 - correct, 375 wide at 1x, android
+      ---
+      duration_ms: 81.535666
+      type: 'test'
+      ...
+    # Subtest: record, 375 wide at 1.15x, android
+    ok 345 - record, 375 wide at 1.15x, android
+      ---
+      duration_ms: 74.513671
+      type: 'test'
+      ...
+    # Subtest: earlier, 375 wide at 1.15x, android
+    ok 346 - earlier, 375 wide at 1.15x, android
+      ---
+      duration_ms: 22.840328
+      type: 'test'
+      ...
+    # Subtest: restart, 375 wide at 1.15x, android
+    ok 347 - restart, 375 wide at 1.15x, android
+      ---
+      duration_ms: 67.244569
+      type: 'test'
+      ...
+    # Subtest: correct, 375 wide at 1.15x, android
+    ok 348 - correct, 375 wide at 1.15x, android
+      ---
+      duration_ms: 82.760356
+      type: 'test'
+      ...
+    # Subtest: record, 375 wide at 1.3x, android
+    ok 349 - record, 375 wide at 1.3x, android
+      ---
+      duration_ms: 65.884312
+      type: 'test'
+      ...
+    # Subtest: earlier, 375 wide at 1.3x, android
+    ok 350 - earlier, 375 wide at 1.3x, android
+      ---
+      duration_ms: 22.734541
+      type: 'test'
+      ...
+    # Subtest: restart, 375 wide at 1.3x, android
+    ok 351 - restart, 375 wide at 1.3x, android
+      ---
+      duration_ms: 58.17132
+      type: 'test'
+      ...
+    # Subtest: correct, 375 wide at 1.3x, android
+    ok 352 - correct, 375 wide at 1.3x, android
+      ---
+      duration_ms: 79.491239
+      type: 'test'
+      ...
+    # Subtest: record, 375 wide at 2x, android
+    ok 353 - record, 375 wide at 2x, android
+      ---
+      duration_ms: 52.200847
+      type: 'test'
+      ...
+    # Subtest: earlier, 375 wide at 2x, android
+    ok 354 - earlier, 375 wide at 2x, android
+      ---
+      duration_ms: 25.824423
+      type: 'test'
+      ...
+    # Subtest: restart, 375 wide at 2x, android
+    ok 355 - restart, 375 wide at 2x, android
+      ---
+      duration_ms: 57.475267
+      type: 'test'
+      ...
+    # Subtest: correct, 375 wide at 2x, android
+    ok 356 - correct, 375 wide at 2x, android
+      ---
+      duration_ms: 90.189859
+      type: 'test'
+      ...
+    # Subtest: record, 390 wide at 1x, android
+    ok 357 - record, 390 wide at 1x, android
+      ---
+      duration_ms: 63.883319
+      type: 'test'
+      ...
+    # Subtest: earlier, 390 wide at 1x, android
+    ok 358 - earlier, 390 wide at 1x, android
+      ---
+      duration_ms: 27.865717
+      type: 'test'
+      ...
+    # Subtest: restart, 390 wide at 1x, android
+    ok 359 - restart, 390 wide at 1x, android
+      ---
+      duration_ms: 51.38413
+      type: 'test'
+      ...
+    # Subtest: correct, 390 wide at 1x, android
+    ok 360 - correct, 390 wide at 1x, android
+      ---
+      duration_ms: 73.325364
+      type: 'test'
+      ...
+    # Subtest: record, 390 wide at 1.15x, android
+    ok 361 - record, 390 wide at 1.15x, android
+      ---
+      duration_ms: 52.618654
+      type: 'test'
+      ...
+    # Subtest: earlier, 390 wide at 1.15x, android
+    ok 362 - earlier, 390 wide at 1.15x, android
+      ---
+      duration_ms: 25.447058
+      type: 'test'
+      ...
+    # Subtest: restart, 390 wide at 1.15x, android
+    ok 363 - restart, 390 wide at 1.15x, android
+      ---
+      duration_ms: 67.822896
+      type: 'test'
+      ...
+    # Subtest: correct, 390 wide at 1.15x, android
+    ok 364 - correct, 390 wide at 1.15x, android
+      ---
+      duration_ms: 80.858192
+      type: 'test'
+      ...
+    # Subtest: record, 390 wide at 1.3x, android
+    ok 365 - record, 390 wide at 1.3x, android
+      ---
+      duration_ms: 60.389817
+      type: 'test'
+      ...
+    # Subtest: earlier, 390 wide at 1.3x, android
+    ok 366 - earlier, 390 wide at 1.3x, android
+      ---
+      duration_ms: 24.301952
+      type: 'test'
+      ...
+    # Subtest: restart, 390 wide at 1.3x, android
+    ok 367 - restart, 390 wide at 1.3x, android
+      ---
+      duration_ms: 61.672396
+      type: 'test'
+      ...
+    # Subtest: correct, 390 wide at 1.3x, android
+    ok 368 - correct, 390 wide at 1.3x, android
+      ---
+      duration_ms: 66.322545
+      type: 'test'
+      ...
+    # Subtest: record, 390 wide at 2x, android
+    ok 369 - record, 390 wide at 2x, android
+      ---
+      duration_ms: 53.012351
+      type: 'test'
+      ...
+    # Subtest: earlier, 390 wide at 2x, android
+    ok 370 - earlier, 390 wide at 2x, android
+      ---
+      duration_ms: 20.030828
+      type: 'test'
+      ...
+    # Subtest: restart, 390 wide at 2x, android
+    ok 371 - restart, 390 wide at 2x, android
+      ---
+      duration_ms: 50.948392
+      type: 'test'
+      ...
+    # Subtest: correct, 390 wide at 2x, android
+    ok 372 - correct, 390 wide at 2x, android
+      ---
+      duration_ms: 60.959641
+      type: 'test'
+      ...
+    # Subtest: record, 399 wide at 1x, android
+    ok 373 - record, 399 wide at 1x, android
+      ---
+      duration_ms: 62.78928
+      type: 'test'
+      ...
+    # Subtest: earlier, 399 wide at 1x, android
+    ok 374 - earlier, 399 wide at 1x, android
+      ---
+      duration_ms: 27.071657
+      type: 'test'
+      ...
+    # Subtest: restart, 399 wide at 1x, android
+    ok 375 - restart, 399 wide at 1x, android
+      ---
+      duration_ms: 59.107405
+      type: 'test'
+      ...
+    # Subtest: correct, 399 wide at 1x, android
+    ok 376 - correct, 399 wide at 1x, android
+      ---
+      duration_ms: 88.819067
+      type: 'test'
+      ...
+    # Subtest: record, 399 wide at 1.15x, android
+    ok 377 - record, 399 wide at 1.15x, android
+      ---
+      duration_ms: 70.54372
+      type: 'test'
+      ...
+    # Subtest: earlier, 399 wide at 1.15x, android
+    ok 378 - earlier, 399 wide at 1.15x, android
+      ---
+      duration_ms: 33.385149
+      type: 'test'
+      ...
+    # Subtest: restart, 399 wide at 1.15x, android
+    ok 379 - restart, 399 wide at 1.15x, android
+      ---
+      duration_ms: 67.311133
+      type: 'test'
+      ...
+    # Subtest: correct, 399 wide at 1.15x, android
+    ok 380 - correct, 399 wide at 1.15x, android
+      ---
+      duration_ms: 93.465249
+      type: 'test'
+      ...
+    # Subtest: record, 399 wide at 1.3x, android
+    ok 381 - record, 399 wide at 1.3x, android
+      ---
+      duration_ms: 64.68386
+      type: 'test'
+      ...
+    # Subtest: earlier, 399 wide at 1.3x, android
+    ok 382 - earlier, 399 wide at 1.3x, android
+      ---
+      duration_ms: 24.158939
+      type: 'test'
+      ...
+    # Subtest: restart, 399 wide at 1.3x, android
+    ok 383 - restart, 399 wide at 1.3x, android
+      ---
+      duration_ms: 56.517322
+      type: 'test'
+      ...
+    # Subtest: correct, 399 wide at 1.3x, android
+    ok 384 - correct, 399 wide at 1.3x, android
+      ---
+      duration_ms: 82.211345
+      type: 'test'
+      ...
+    # Subtest: record, 399 wide at 2x, android
+    ok 385 - record, 399 wide at 2x, android
+      ---
+      duration_ms: 61.564039
+      type: 'test'
+      ...
+    # Subtest: earlier, 399 wide at 2x, android
+    ok 386 - earlier, 399 wide at 2x, android
+      ---
+      duration_ms: 24.593898
+      type: 'test'
+      ...
+    # Subtest: restart, 399 wide at 2x, android
+    ok 387 - restart, 399 wide at 2x, android
+      ---
+      duration_ms: 89.226741
+      type: 'test'
+      ...
+    # Subtest: correct, 399 wide at 2x, android
+    ok 388 - correct, 399 wide at 2x, android
+      ---
+      duration_ms: 79.939311
+      type: 'test'
+      ...
+    # Subtest: record, 399.9999929357459 wide at 1x, android
+    ok 389 - record, 399.9999929357459 wide at 1x, android
+      ---
+      duration_ms: 143.08494
+      type: 'test'
+      ...
+    # Subtest: earlier, 399.9999929357459 wide at 1x, android
+    ok 390 - earlier, 399.9999929357459 wide at 1x, android
+      ---
+      duration_ms: 44.530356
+      type: 'test'
+      ...
+    # Subtest: restart, 399.9999929357459 wide at 1x, android
+    ok 391 - restart, 399.9999929357459 wide at 1x, android
+      ---
+      duration_ms: 106.130621
+      type: 'test'
+      ...
+    # Subtest: correct, 399.9999929357459 wide at 1x, android
+    ok 392 - correct, 399.9999929357459 wide at 1x, android
+      ---
+      duration_ms: 98.980363
+      type: 'test'
+      ...
+    # Subtest: record, 399.9999929357459 wide at 1.15x, android
+    ok 393 - record, 399.9999929357459 wide at 1.15x, android
+      ---
+      duration_ms: 74.092819
+      type: 'test'
+      ...
+    # Subtest: earlier, 399.9999929357459 wide at 1.15x, android
+    ok 394 - earlier, 399.9999929357459 wide at 1.15x, android
+      ---
+      duration_ms: 29.049059
+      type: 'test'
+      ...
+    # Subtest: restart, 399.9999929357459 wide at 1.15x, android
+    ok 395 - restart, 399.9999929357459 wide at 1.15x, android
+      ---
+      duration_ms: 73.622934
+      type: 'test'
+      ...
+    # Subtest: correct, 399.9999929357459 wide at 1.15x, android
+    ok 396 - correct, 399.9999929357459 wide at 1.15x, android
+      ---
+      duration_ms: 105.616948
+      type: 'test'
+      ...
+    # Subtest: record, 399.9999929357459 wide at 1.3x, android
+    ok 397 - record, 399.9999929357459 wide at 1.3x, android
+      ---
+      duration_ms: 88.193657
+      type: 'test'
+      ...
+    # Subtest: earlier, 399.9999929357459 wide at 1.3x, android
+    ok 398 - earlier, 399.9999929357459 wide at 1.3x, android
+      ---
+      duration_ms: 24.145992
+      type: 'test'
+      ...
+    # Subtest: restart, 399.9999929357459 wide at 1.3x, android
+    ok 399 - restart, 399.9999929357459 wide at 1.3x, android
+      ---
+      duration_ms: 65.565959
+      type: 'test'
+      ...
+    # Subtest: correct, 399.9999929357459 wide at 1.3x, android
+    ok 400 - correct, 399.9999929357459 wide at 1.3x, android
+      ---
+      duration_ms: 94.657084
+      type: 'test'
+      ...
+    # Subtest: record, 399.9999929357459 wide at 2x, android
+    ok 401 - record, 399.9999929357459 wide at 2x, android
+      ---
+      duration_ms: 78.097866
+      type: 'test'
+      ...
+    # Subtest: earlier, 399.9999929357459 wide at 2x, android
+    ok 402 - earlier, 399.9999929357459 wide at 2x, android
+      ---
+      duration_ms: 28.461877
+      type: 'test'
+      ...
+    # Subtest: restart, 399.9999929357459 wide at 2x, android
+    ok 403 - restart, 399.9999929357459 wide at 2x, android
+      ---
+      duration_ms: 63.843219
+      type: 'test'
+      ...
+    # Subtest: correct, 399.9999929357459 wide at 2x, android
+    ok 404 - correct, 399.9999929357459 wide at 2x, android
+      ---
+      duration_ms: 77.876295
+      type: 'test'
+      ...
+    # Subtest: record, 400 wide at 1x, android
+    ok 405 - record, 400 wide at 1x, android
+      ---
+      duration_ms: 54.436419
+      type: 'test'
+      ...
+    # Subtest: earlier, 400 wide at 1x, android
+    ok 406 - earlier, 400 wide at 1x, android
+      ---
+      duration_ms: 24.560453
+      type: 'test'
+      ...
+    # Subtest: restart, 400 wide at 1x, android
+    ok 407 - restart, 400 wide at 1x, android
+      ---
+      duration_ms: 70.931801
+      type: 'test'
+      ...
+    # Subtest: correct, 400 wide at 1x, android
+    ok 408 - correct, 400 wide at 1x, android
+      ---
+      duration_ms: 87.942359
+      type: 'test'
+      ...
+    # Subtest: record, 400 wide at 1.15x, android
+    ok 409 - record, 400 wide at 1.15x, android
+      ---
+      duration_ms: 62.617397
+      type: 'test'
+      ...
+    # Subtest: earlier, 400 wide at 1.15x, android
+    ok 410 - earlier, 400 wide at 1.15x, android
+      ---
+      duration_ms: 27.961577
+      type: 'test'
+      ...
+    # Subtest: restart, 400 wide at 1.15x, android
+    ok 411 - restart, 400 wide at 1.15x, android
+      ---
+      duration_ms: 57.437124
+      type: 'test'
+      ...
+    # Subtest: correct, 400 wide at 1.15x, android
+    ok 412 - correct, 400 wide at 1.15x, android
+      ---
+      duration_ms: 74.387329
+      type: 'test'
+      ...
+    # Subtest: record, 400 wide at 1.3x, android
+    ok 413 - record, 400 wide at 1.3x, android
+      ---
+      duration_ms: 51.280095
+      type: 'test'
+      ...
+    # Subtest: earlier, 400 wide at 1.3x, android
+    ok 414 - earlier, 400 wide at 1.3x, android
+      ---
+      duration_ms: 23.113455
+      type: 'test'
+      ...
+    # Subtest: restart, 400 wide at 1.3x, android
+    ok 415 - restart, 400 wide at 1.3x, android
+      ---
+      duration_ms: 63.324549
+      type: 'test'
+      ...
+    # Subtest: correct, 400 wide at 1.3x, android
+    ok 416 - correct, 400 wide at 1.3x, android
+      ---
+      duration_ms: 79.113221
+      type: 'test'
+      ...
+    # Subtest: record, 400 wide at 2x, android
+    ok 417 - record, 400 wide at 2x, android
+      ---
+      duration_ms: 55.094718
+      type: 'test'
+      ...
+    # Subtest: earlier, 400 wide at 2x, android
+    ok 418 - earlier, 400 wide at 2x, android
+      ---
+      duration_ms: 24.194782
+      type: 'test'
+      ...
+    # Subtest: restart, 400 wide at 2x, android
+    ok 419 - restart, 400 wide at 2x, android
+      ---
+      duration_ms: 59.277335
+      type: 'test'
+      ...
+    # Subtest: correct, 400 wide at 2x, android
+    ok 420 - correct, 400 wide at 2x, android
+      ---
+      duration_ms: 88.384672
+      type: 'test'
+      ...
+    # Subtest: record, 402 wide at 1x, android
+    ok 421 - record, 402 wide at 1x, android
+      ---
+      duration_ms: 67.599996
+      type: 'test'
+      ...
+    # Subtest: earlier, 402 wide at 1x, android
+    ok 422 - earlier, 402 wide at 1x, android
+      ---
+      duration_ms: 22.251024
+      type: 'test'
+      ...
+    # Subtest: restart, 402 wide at 1x, android
+    ok 423 - restart, 402 wide at 1x, android
+      ---
+      duration_ms: 57.256168
+      type: 'test'
+      ...
+    # Subtest: correct, 402 wide at 1x, android
+    ok 424 - correct, 402 wide at 1x, android
+      ---
+      duration_ms: 72.610358
+      type: 'test'
+      ...
+    # Subtest: record, 402 wide at 1.15x, android
+    ok 425 - record, 402 wide at 1.15x, android
+      ---
+      duration_ms: 54.21673
+      type: 'test'
+      ...
+    # Subtest: earlier, 402 wide at 1.15x, android
+    ok 426 - earlier, 402 wide at 1.15x, android
+      ---
+      duration_ms: 22.018991
+      type: 'test'
+      ...
+    # Subtest: restart, 402 wide at 1.15x, android
+    ok 427 - restart, 402 wide at 1.15x, android
+      ---
+      duration_ms: 52.536979
+      type: 'test'
+      ...
+    # Subtest: correct, 402 wide at 1.15x, android
+    ok 428 - correct, 402 wide at 1.15x, android
+      ---
+      duration_ms: 68.758771
+      type: 'test'
+      ...
+    # Subtest: record, 402 wide at 1.3x, android
+    ok 429 - record, 402 wide at 1.3x, android
+      ---
+      duration_ms: 49.663916
+      type: 'test'
+      ...
+    # Subtest: earlier, 402 wide at 1.3x, android
+    ok 430 - earlier, 402 wide at 1.3x, android
+      ---
+      duration_ms: 27.093457
+      type: 'test'
+      ...
+    # Subtest: restart, 402 wide at 1.3x, android
+    ok 431 - restart, 402 wide at 1.3x, android
+      ---
+      duration_ms: 55.423905
+      type: 'test'
+      ...
+    # Subtest: correct, 402 wide at 1.3x, android
+    ok 432 - correct, 402 wide at 1.3x, android
+      ---
+      duration_ms: 75.84672
+      type: 'test'
+      ...
+    # Subtest: record, 402 wide at 2x, android
+    ok 433 - record, 402 wide at 2x, android
+      ---
+      duration_ms: 60.336997
+      type: 'test'
+      ...
+    # Subtest: earlier, 402 wide at 2x, android
+    ok 434 - earlier, 402 wide at 2x, android
+      ---
+      duration_ms: 23.096653
+      type: 'test'
+      ...
+    # Subtest: restart, 402 wide at 2x, android
+    ok 435 - restart, 402 wide at 2x, android
+      ---
+      duration_ms: 56.520185
+      type: 'test'
+      ...
+    # Subtest: correct, 402 wide at 2x, android
+    ok 436 - correct, 402 wide at 2x, android
+      ---
+      duration_ms: 75.372114
+      type: 'test'
+      ...
+    # Subtest: record, 411 wide at 1x, android
+    ok 437 - record, 411 wide at 1x, android
+      ---
+      duration_ms: 50.643711
+      type: 'test'
+      ...
+    # Subtest: earlier, 411 wide at 1x, android
+    ok 438 - earlier, 411 wide at 1x, android
+      ---
+      duration_ms: 24.921134
+      type: 'test'
+      ...
+    # Subtest: restart, 411 wide at 1x, android
+    ok 439 - restart, 411 wide at 1x, android
+      ---
+      duration_ms: 66.428374
+      type: 'test'
+      ...
+    # Subtest: correct, 411 wide at 1x, android
+    ok 440 - correct, 411 wide at 1x, android
+      ---
+      duration_ms: 77.143534
+      type: 'test'
+      ...
+    # Subtest: record, 411 wide at 1.15x, android
+    ok 441 - record, 411 wide at 1.15x, android
+      ---
+      duration_ms: 59.613606
+      type: 'test'
+      ...
+    # Subtest: earlier, 411 wide at 1.15x, android
+    ok 442 - earlier, 411 wide at 1.15x, android
+      ---
+      duration_ms: 57.000697
+      type: 'test'
+      ...
+    # Subtest: restart, 411 wide at 1.15x, android
+    ok 443 - restart, 411 wide at 1.15x, android
+      ---
+      duration_ms: 71.749236
+      type: 'test'
+      ...
+    # Subtest: correct, 411 wide at 1.15x, android
+    ok 444 - correct, 411 wide at 1.15x, android
+      ---
+      duration_ms: 73.360676
+      type: 'test'
+      ...
+    # Subtest: record, 411 wide at 1.3x, android
+    ok 445 - record, 411 wide at 1.3x, android
+      ---
+      duration_ms: 53.7443
+      type: 'test'
+      ...
+    # Subtest: earlier, 411 wide at 1.3x, android
+    ok 446 - earlier, 411 wide at 1.3x, android
+      ---
+      duration_ms: 24.786019
+      type: 'test'
+      ...
+    # Subtest: restart, 411 wide at 1.3x, android
+    ok 447 - restart, 411 wide at 1.3x, android
+      ---
+      duration_ms: 59.160401
+      type: 'test'
+      ...
+    # Subtest: correct, 411 wide at 1.3x, android
+    ok 448 - correct, 411 wide at 1.3x, android
+      ---
+      duration_ms: 89.317439
+      type: 'test'
+      ...
+    # Subtest: record, 411 wide at 2x, android
+    ok 449 - record, 411 wide at 2x, android
+      ---
+      duration_ms: 64.381578
+      type: 'test'
+      ...
+    # Subtest: earlier, 411 wide at 2x, android
+    ok 450 - earlier, 411 wide at 2x, android
+      ---
+      duration_ms: 20.639537
+      type: 'test'
+      ...
+    # Subtest: restart, 411 wide at 2x, android
+    ok 451 - restart, 411 wide at 2x, android
+      ---
+      duration_ms: 53.909887
+      type: 'test'
+      ...
+    # Subtest: correct, 411 wide at 2x, android
+    ok 452 - correct, 411 wide at 2x, android
+      ---
+      duration_ms: 64.993872
+      type: 'test'
+      ...
+    # Subtest: record, 430 wide at 1x, android
+    ok 453 - record, 430 wide at 1x, android
+      ---
+      duration_ms: 48.995486
+      type: 'test'
+      ...
+    # Subtest: earlier, 430 wide at 1x, android
+    ok 454 - earlier, 430 wide at 1x, android
+      ---
+      duration_ms: 20.815288
+      type: 'test'
+      ...
+    # Subtest: restart, 430 wide at 1x, android
+    ok 455 - restart, 430 wide at 1x, android
+      ---
+      duration_ms: 55.190869
+      type: 'test'
+      ...
+    # Subtest: correct, 430 wide at 1x, android
+    ok 456 - correct, 430 wide at 1x, android
+      ---
+      duration_ms: 75.427411
+      type: 'test'
+      ...
+    # Subtest: record, 430 wide at 1.15x, android
+    ok 457 - record, 430 wide at 1.15x, android
+      ---
+      duration_ms: 48.421379
+      type: 'test'
+      ...
+    # Subtest: earlier, 430 wide at 1.15x, android
+    ok 458 - earlier, 430 wide at 1.15x, android
+      ---
+      duration_ms: 18.954811
+      type: 'test'
+      ...
+    # Subtest: restart, 430 wide at 1.15x, android
+    ok 459 - restart, 430 wide at 1.15x, android
+      ---
+      duration_ms: 47.465217
+      type: 'test'
+      ...
+    # Subtest: correct, 430 wide at 1.15x, android
+    ok 460 - correct, 430 wide at 1.15x, android
+      ---
+      duration_ms: 74.437073
+      type: 'test'
+      ...
+    # Subtest: record, 430 wide at 1.3x, android
+    ok 461 - record, 430 wide at 1.3x, android
+      ---
+      duration_ms: 55.732038
+      type: 'test'
+      ...
+    # Subtest: earlier, 430 wide at 1.3x, android
+    ok 462 - earlier, 430 wide at 1.3x, android
+      ---
+      duration_ms: 23.856449
+      type: 'test'
+      ...
+    # Subtest: restart, 430 wide at 1.3x, android
+    ok 463 - restart, 430 wide at 1.3x, android
+      ---
+      duration_ms: 54.090341
+      type: 'test'
+      ...
+    # Subtest: correct, 430 wide at 1.3x, android
+    ok 464 - correct, 430 wide at 1.3x, android
+      ---
+      duration_ms: 71.845773
+      type: 'test'
+      ...
+    # Subtest: record, 430 wide at 2x, android
+    ok 465 - record, 430 wide at 2x, android
+      ---
+      duration_ms: 50.059809
+      type: 'test'
+      ...
+    # Subtest: earlier, 430 wide at 2x, android
+    ok 466 - earlier, 430 wide at 2x, android
+      ---
+      duration_ms: 23.547239
+      type: 'test'
+      ...
+    # Subtest: restart, 430 wide at 2x, android
+    ok 467 - restart, 430 wide at 2x, android
+      ---
+      duration_ms: 52.472467
+      type: 'test'
+      ...
+    # Subtest: correct, 430 wide at 2x, android
+    ok 468 - correct, 430 wide at 2x, android
+      ---
+      duration_ms: 68.443309
+      type: 'test'
+      ...
+    # Subtest: record, 834 wide at 1x, android
+    ok 469 - record, 834 wide at 1x, android
+      ---
+      duration_ms: 52.952246
+      type: 'test'
+      ...
+    # Subtest: earlier, 834 wide at 1x, android
+    ok 470 - earlier, 834 wide at 1x, android
+      ---
+      duration_ms: 21.853151
+      type: 'test'
+      ...
+    # Subtest: restart, 834 wide at 1x, android
+    ok 471 - restart, 834 wide at 1x, android
+      ---
+      duration_ms: 59.323134
+      type: 'test'
+      ...
+    # Subtest: correct, 834 wide at 1x, android
+    ok 472 - correct, 834 wide at 1x, android
+      ---
+      duration_ms: 74.951335
+      type: 'test'
+      ...
+    # Subtest: record, 834 wide at 1.15x, android
+    ok 473 - record, 834 wide at 1.15x, android
+      ---
+      duration_ms: 60.848795
+      type: 'test'
+      ...
+    # Subtest: earlier, 834 wide at 1.15x, android
+    ok 474 - earlier, 834 wide at 1.15x, android
+      ---
+      duration_ms: 25.614389
+      type: 'test'
+      ...
+    # Subtest: restart, 834 wide at 1.15x, android
+    ok 475 - restart, 834 wide at 1.15x, android
+      ---
+      duration_ms: 68.308137
+      type: 'test'
+      ...
+    # Subtest: correct, 834 wide at 1.15x, android
+    ok 476 - correct, 834 wide at 1.15x, android
+      ---
+      duration_ms: 76.616744
+      type: 'test'
+      ...
+    # Subtest: record, 834 wide at 1.3x, android
+    ok 477 - record, 834 wide at 1.3x, android
+      ---
+      duration_ms: 152.160158
+      type: 'test'
+      ...
+    # Subtest: earlier, 834 wide at 1.3x, android
+    ok 478 - earlier, 834 wide at 1.3x, android
+      ---
+      duration_ms: 55.094635
+      type: 'test'
+      ...
+    # Subtest: restart, 834 wide at 1.3x, android
+    ok 479 - restart, 834 wide at 1.3x, android
+      ---
+      duration_ms: 127.763026
+      type: 'test'
+      ...
+    # Subtest: correct, 834 wide at 1.3x, android
+    ok 480 - correct, 834 wide at 1.3x, android
+      ---
+      duration_ms: 135.350973
+      type: 'test'
+      ...
+    # Subtest: record, 834 wide at 2x, android
+    ok 481 - record, 834 wide at 2x, android
+      ---
+      duration_ms: 61.64425
+      type: 'test'
+      ...
+    # Subtest: earlier, 834 wide at 2x, android
+    ok 482 - earlier, 834 wide at 2x, android
+      ---
+      duration_ms: 28.928821
+      type: 'test'
+      ...
+    # Subtest: restart, 834 wide at 2x, android
+    ok 483 - restart, 834 wide at 2x, android
+      ---
+      duration_ms: 72.424613
+      type: 'test'
+      ...
+    # Subtest: correct, 834 wide at 2x, android
+    ok 484 - correct, 834 wide at 2x, android
+      ---
+      duration_ms: 80.05598
+      type: 'test'
+      ...
+    # Subtest: keeps the room every day of a year needs, in Geist
+    ok 485 - keeps the room every day of a year needs, in Geist
+      ---
+      duration_ms: 4.460577
+      type: 'test'
+      ...
+    # Subtest: leaves other pairs side by side
+    ok 486 - leaves other pairs side by side
+      ---
+      duration_ms: 0.675587
+      type: 'test'
+      ...
+    1..486
+ok 13 - a stop's dates, whole at every width
+  ---
+  duration_ms: 28517.534621
+  type: 'suite'
+  ...
+1..13
+# tests 562
+# suites 12
+# pass 562
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 34067.489949
