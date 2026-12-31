@@ -56,6 +56,7 @@ export function CloseOutProposal({
   online,
   onConfirmAll,
   choiceSummary,
+  choiceInstruction,
   choiceLocked,
   choiceHelp,
   confirmId,
@@ -72,6 +73,7 @@ export function CloseOutProposal({
   busy: "confirm" | "dismiss" | "retry" | null;
   online: boolean;
   choiceSummary?: React.ReactNode;
+  choiceInstruction?: string | null | undefined;
   choiceLocked?: boolean;
   choiceHelp?: string | undefined;
   confirmId?: string;
@@ -241,6 +243,9 @@ export function CloseOutProposal({
             >
               {busy === "dismiss" ? words.dismissing : words.dismiss}
             </button>
+            {choiceInstruction ? (
+              <span className="co-choice-instruction">{choiceInstruction}</span>
+            ) : null}
           </div>
           <p className="co-muted">{choiceHelp ?? words.dismissHelp}</p>
         </>

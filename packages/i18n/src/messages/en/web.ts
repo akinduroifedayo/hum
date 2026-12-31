@@ -2161,7 +2161,7 @@ export const web = {
   "web.guestChoice.check": "Check again",
   "web.guestChoice.first": "Check again first.",
   "web.guestChoice.pending": "Not chosen",
-  "web.guestChoice.again": "Changed again. Not chosen.",
+  "web.guestChoice.againStatus": "Changed again. Not chosen",
   "web.guestChoice.mine": "Keeping yours",
   "web.guestChoice.saved": "Keeping what’s saved",
   "web.guestChoice.list": "Keeping this list",

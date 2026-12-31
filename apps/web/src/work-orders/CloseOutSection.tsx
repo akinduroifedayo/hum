@@ -1062,6 +1062,7 @@ export function CloseOutEditor({
           view={proposal}
           moved={moved}
           choiceSummary={choices?.inProposal ? choices.summary : null}
+          choiceInstruction={choices?.proposalInstruction}
           choiceLocked={!!choices?.locked}
           choiceHelp={helper}
           confirmId={`${base}-confirm_draft`}
@@ -1249,16 +1250,18 @@ export function CloseOutEditor({
                     <Icon id="plus" size={14} />
                     {words.addPart}
                   </button>
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary co-toggle"
-                    aria-pressed={draft.noParts}
-                    disabled={busy}
-                    onClick={() => edit(toggleNoParts(draft))}
-                  >
-                    {draft.noParts ? <Icon id="check" size={14} /> : null}
-                    {words.noPartsUsed}
-                  </button>
+                  {review?.fields.parts_used && draft.noParts ? null : (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary co-toggle"
+                      aria-pressed={draft.noParts}
+                      disabled={busy}
+                      onClick={() => edit(toggleNoParts(draft))}
+                    >
+                      {draft.noParts ? <Icon id="check" size={14} /> : null}
+                      {words.noPartsUsed}
+                    </button>
+                  )}
                 </div>
                 {partsError ? (
                   <p id={errorId("parts")} className="co-error">
@@ -1379,13 +1382,15 @@ export function CloseOutEditor({
           {words.cancel}
         </button>
         {choices?.link}
-        <p className="co-after">
-          {!online
-            ? words.needsConnection
-            : pending && !completed
-              ? words.draft.completeLine
-              : afterCompleteLine(layout, people, viewer.id)}
-        </p>
+        {online && pending && !completed && choices?.locked ? null : (
+          <p className="co-after">
+            {!online
+              ? words.needsConnection
+              : pending && !completed
+                ? words.draft.completeLine
+                : afterCompleteLine(layout, people, viewer.id)}
+          </p>
+        )}
       </div>
     </section>
   );

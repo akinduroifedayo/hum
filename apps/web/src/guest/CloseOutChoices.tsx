@@ -142,7 +142,7 @@ export function choiceControls(
     const field = review.fields[key];
     if (missing.includes(key))
       return field?.again
-        ? t("web.guestChoice.again")
+        ? t("web.guestChoice.againStatus")
         : t("web.guestChoice.pending");
     if (field?.choice === "saved") return t("web.guestChoice.saved");
     if (key !== "parts_used") return t("web.guestChoice.mine");
@@ -159,6 +159,10 @@ export function choiceControls(
       : missing.length === 1
         ? t("web.guestChoice.oneLeft")
         : t("web.guestChoice.remaining", { count: missing.length });
+  const hint =
+    locked && !review.check
+      ? t("web.guestChoice.instruction", { instruction })
+      : null;
   const summary = (
     <div
       className="co-choice-summary"
@@ -168,11 +172,7 @@ export function choiceControls(
     >
       <strong className="co-choice-line">
         <Icon id={locked ? "warning" : "check-circle"} size={18} />
-        {!review.check &&
-        chosen &&
-        !keys.some((k) => review.fields[k]?.again && !review.fields[k]?.choice)
-          ? progress
-          : title}
+        {!review.check && chosen ? progress : title}
       </strong>
       {review.check || !chosen ? <p>{body}</p> : null}
       {review.check ? (
@@ -194,13 +194,17 @@ export function choiceControls(
             >
               {words.goTo(label(k))}
             </button>
-            <span>{state(k)}</span>
+            <span
+              className={
+                review.fields[k]?.again ? "co-choice-again" : undefined
+              }
+            >
+              {state(k)}
+            </span>
           </div>
         ))
       )}
-      {locked && !review.check ? (
-        <p>{t("web.guestChoice.instruction", { instruction })}</p>
-      ) : null}
+      {hint && press !== "confirm_draft" ? <p>{hint}</p> : null}
     </div>
   );
   const field = (key: Field, children: ReactNode) => {
@@ -283,9 +287,9 @@ export function choiceControls(
                   : t("web.guestChoice.thisList")
                 : t("web.guestChoice.yours"),
             )}
-            <div key="control" className="co-choice-indent">
+            <div key="control" className="co-choice-indent co-choice-edit">
               {parts ? (
-                <p>
+                <p className="co-choice-replace">
                   {draft.noParts
                     ? t("web.guestChoice.replaceNone")
                     : t("web.guestChoice.replace")}
@@ -299,10 +303,16 @@ export function choiceControls(
                   ))}
                 </div>
               ) : null}
-              {key === "note" && !draft.note ? (
+              {(key === "note" && !draft.note) ||
+              (key === "component" && !draft.component) ? (
                 <p>{t("web.guestChoice.youCleared")}</p>
               ) : null}
               <Fragment key="input">{children}</Fragment>
+              {key === "note" ? (
+                <p className="co-choice-combine">
+                  {t("web.guestChoice.combine")}
+                </p>
+              ) : null}
               {parts
                 ? repeated.map(({ name, rows, id }) => (
                     <div className="co-choice-repeat" key={id}>
@@ -345,7 +355,6 @@ export function choiceControls(
             </div>
           </div>
         </div>
-        {key === "note" ? <p>{t("web.guestChoice.combine")}</p> : null}
         <button
           type="button"
           className="co-goto"
@@ -361,6 +370,7 @@ export function choiceControls(
     summary,
     locked,
     inProposal: press === "confirm_draft",
+    proposalInstruction: press === "confirm_draft" ? hint : null,
     link: locked ? (
       <button
         type="button"

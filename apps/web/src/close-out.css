@@ -370,6 +370,12 @@
   font-weight: 500;
 }
 @media (width < 600px) {
+  .co-proposal-actions .co-choice-instruction {
+    order: 1;
+  }
+  .co-proposal-actions .hum-btn--secondary {
+    order: 2;
+  }
   .co-proposal-actions {
     flex-direction: column;
     align-items: stretch;
@@ -510,7 +516,7 @@
 .co-choice-summary p,
 .co-choice p,
 .co-choice-jump span,
-.co-choice-value {
+.co-choice-instruction {
   margin: 0;
   color: var(--text-secondary);
   line-height: 1.45;
@@ -518,15 +524,14 @@
 .co-choice-value {
   white-space: pre-wrap;
 }
-.co-choice-line,
-.co-choice-label,
-.co-choice-jump {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-sm);
+.co-choice-value,
+.co-choice-jump .co-choice-again {
+  color: var(--text-primary);
 }
 .co-choice-line,
 .co-choice-label {
+  display: flex;
+  gap: var(--space-sm);
   font-weight: 600;
   align-items: flex-start;
 }
@@ -550,10 +555,17 @@
   padding: 4px 0;
   cursor: pointer;
 }
+/* Align the description and links with the title after the 18px icon. */
+.co-choice-summary > p,
+.co-choice-summary > button,
 .co-choice-jump {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 2px var(--space-md);
+  margin-inline-start: calc(18px + var(--space-sm));
+}
+.co-choice-jump {
+  display: grid;
+  grid-template-columns: min(122px, 50%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-md);
 }
 .co-choice-columns,
 .co-choice-stack,
@@ -599,14 +611,24 @@
   .co-choice-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .co-choice > .co-goto {
+    margin-inline-start: calc(18px + var(--space-sm));
+  }
 }
 @container co-section (width < 30rem) {
   .co-choice,
   .co-choice-summary {
     padding: var(--space-md);
   }
-  .co-choice-jump {
-    display: grid;
+  .co-choice-edit {
+    margin-left: 0;
+  }
+  .co-choice-edit .co-choice-replace {
+    margin-inline-start: 24px;
+  }
+  .co-choice .co-part-row + .co-part-row {
+    border-top: var(--hairline-width) solid var(--border-hairline);
+    padding-top: var(--space-sm);
   }
   .co-choice .co-part-actions {
     gap: 6px;

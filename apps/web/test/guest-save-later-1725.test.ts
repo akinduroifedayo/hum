@@ -6521,6 +6521,88 @@ describe("guest recovery across visits", () => {
     assert.equal(server.patches.length, 1);
     assert.equal(confirmations, 1);
   });
+  it("keeps the remaining count when a chosen part list changes again", async () => {
+    const { server } = guardedHum();
+    server.extra = independentProposal();
+    const guest = await open(server);
+    guest
+      .proposal()
+      .onEdits({ cause: wear, parts_used: [{ name: "Seal", quantity: 2 }] });
+    guest.note(NOTE);
+    server.write({
+      cause: { key: "lubrication", text: "Lubrication" },
+      parts_used: [{ name: "Ring", quantity: 4 }],
+      note: "Staff",
+    });
+    guest.draft("ConfirmAll");
+    await guest.settled();
+    for (const k of ["cause", "parts_used", "note"]) guest.choice(k).onChange();
+    server.write({ parts_used: [{ name: "Ring", quantity: 9 }] });
+    guest.ask();
+    await guest.settled();
+    const rows = elements(guest.proposal().choiceSummary);
+    assert.ok(
+      rows.some((e) =>
+        [e.props.children]
+          .flat()
+          .includes("1 field still to choose. Your choices aren’t saved yet."),
+      ),
+    );
+    assert.ok(
+      rows.some((e) => e.props.children === "Changed again. Not chosen"),
+    );
+    assert.equal(guest.choice("parts_used").checked, false);
+    assert.equal(guest.choice("note").checked, true);
+  });
+
+  it("places the choice instruction with Confirm all and holds the completion advice", async () => {
+    const { server } = guardedHum();
+    server.extra = independentProposal();
+    server.extra = {
+      ...server.extra,
+      media: server.extra.media.map((m: Props) => ({ ...m, deleted_at: null })),
+    };
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.write({ note: "Staff" });
+    guest.draft("ConfirmAll");
+    await guest.settled();
+    const { CloseOutProposal } = await import(
+      "../src/work-orders/CloseOutProposal.tsx"
+    );
+    const panel = mount(CloseOutProposal as Drawn["type"], guest.proposal());
+    const actions = elements(panel.tree()).find(
+      (e) => e.props.className === "co-actions co-proposal-actions",
+    );
+    assert.ok(
+      elements(actions).some(
+        (e) => e.props.children === "Choose in Note first.",
+      ),
+    );
+    assert.ok(
+      !guest.rows().some((e) => e.props.children === words.draft.completeLine),
+    );
+    guest.choice("note").onChange();
+    assert.ok(
+      guest.rows().some((e) => e.props.children === words.draft.completeLine),
+    );
+  });
+
+  it("labels a cleared component inside its comparison", async () => {
+    const server = hum();
+    server.write({ component: casing });
+    const guest = await open(server);
+    guest.component("");
+    server.write({
+      component: { kind: "entry", key: "bearing", text: "Bearing" },
+    });
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.choice("component").checked, false);
+    assert.ok(
+      guest.rows().some((e) => e.props.children === "Empty. You cleared it."),
+    );
+  });
   function independentProposal() {
     return {
       media: [
@@ -7150,7 +7232,23 @@ describe("guest recovery across visits", () => {
       guest.ask();
       await guest.settled();
       assert.deepEqual(guest.partNames(), []);
-      assert.equal(guest.control(words.noPartsUsed)["aria-pressed"], true);
+      assert.ok(
+        !guest
+          .rows()
+          .some(
+            (e) =>
+              e.type === "button" &&
+              [e.props.children].flat().includes(words.noPartsUsed),
+          ),
+      );
+      assert.ok(
+        guest
+          .rows()
+          .some((e) =>
+            [e.props.children].flat().includes("No parts used, not saved"),
+          ),
+      );
+      assert.equal(guest.control(words.addPart).disabled, false);
       assert.equal(guest.choice("parts_used").checked, false);
       guest.choice("parts_used").onChange();
     }
