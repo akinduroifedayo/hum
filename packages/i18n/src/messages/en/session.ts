@@ -4001,6 +4001,26 @@ export const session = {
     "the location changed from {from} to {to}",
   "session.approvalAskedAgain.noPlace": "none",
   "session.approvalAskedAgain.and": "{first} and {last}",
+  // Open requests like a staff report (#1693, DESIGN.md *Similar requests on a staff report*).
+  "session.similarRequests.view": "View similar requests",
+  "session.similarRequests.title": "Similar requests",
+  "session.similarRequests.request": "Request",
+  "session.similarRequests.backToReport": "Back to report",
+  "session.similarRequests.report": "Report",
+  "session.similarRequests.backToList": "Back to similar requests",
+  "session.similarRequests.loadingList": "Loading similar requests",
+  "session.similarRequests.loadingRequest": "Loading request",
+  "session.similarRequests.none": "No similar requests to show.",
+  "session.similarRequests.unavailable": "This request isn’t available.",
+  "session.similarRequests.kept": "Your report is still here.",
+  "session.similarRequests.listFailed": "Couldn’t load similar requests",
+  "session.similarRequests.requestFailed": "Couldn’t load request",
+  "session.similarRequests.failedBody":
+    "Your report is still here. Try again, or go back and send it.",
+  "session.similarRequests.tryAgain": "Try again",
+  "session.similarRequests.connect":
+    "Similar requests load when you’re connected. Your report is still here.",
+  "session.similarRequests.sent": "Sent {at}",
   "session.first-week-suggestion.imported": {
     one: "{count} imported PM is still switched off, and it’s on critical assets: {assets}. Start there.",
     other:

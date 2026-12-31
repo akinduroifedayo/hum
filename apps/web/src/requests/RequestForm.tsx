@@ -36,6 +36,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { isReportDirty, useUnsavedDraft } from "../unsaved-draft.ts";
 import { Frame, PlaceCard } from "./Frame.tsx";
 import { preparePhoto } from "./photo.ts";
+import { SimilarHelp, type SimilarPlace } from "./SimilarRequests.tsx";
 
 const newId = () => crypto.randomUUID();
 const locale = () => navigator.language || "en-US";
@@ -80,12 +81,15 @@ export function ReportForm({
   via,
   frame,
   sendHint = words.followRequestHint,
+  similar,
 }: {
   api: RequestsApi;
   token: string;
   form: RequestForm;
   via: SendVia;
   sendHint?: string;
+  /** For a staff member only: requests like the draft (#1693). */
+  similar?: SimilarPlace;
   frame: (wide: boolean, children: ReactNode) => ReactNode;
 }) {
   const [form, setForm] = useState<FormState>(() => initialForm(newId()));
@@ -179,6 +183,21 @@ export function ReportForm({
         info={info}
         emails={emails}
         sendHint={sendHint}
+        similarHelp={
+          similar
+            ? (fieldId) => (
+                <SimilarHelp
+                  api={api}
+                  token={token}
+                  place={similar}
+                  about={info.place}
+                  draft={form.draft}
+                  fieldId={fieldId}
+                  disabled={form.kind === "sending"}
+                />
+              )
+            : undefined
+        }
         token={token}
         form={form}
         now={now}
@@ -200,11 +219,14 @@ export function RequestTextField({
   id,
   value,
   readOnly = false,
+  help,
   onChange,
 }: {
   id: string;
   value: string;
   readOnly?: boolean;
+  /** The help line's place, under the field, in place of the example inside it. */
+  help?: ReactNode;
   onChange: (text: string) => void;
 }) {
   const tooLong = textProblem(value);
@@ -221,9 +243,11 @@ export function RequestTextField({
         required
         readOnly={readOnly}
         rows={4}
-        placeholder={words.whatsWrongHint}
+        placeholder={help ? undefined : words.whatsWrongHint}
         aria-invalid={over > 0 || undefined}
-        aria-describedby={over > 0 ? `${id}-error` : undefined}
+        aria-describedby={
+          over > 0 ? `${id}-error` : help ? `${id}-help` : undefined
+        }
         onChange={(event) => onChange(event.target.value)}
       />
       {over > 0 ? (
@@ -231,6 +255,7 @@ export function RequestTextField({
           {words.tooLong(MAX_REQUEST_TEXT, over)}
         </p>
       ) : null}
+      {help}
     </div>
   );
 }
@@ -239,6 +264,7 @@ function DraftForm({
   info,
   emails,
   sendHint,
+  similarHelp,
   token,
   form,
   now,
@@ -251,6 +277,7 @@ function DraftForm({
   info: RequestForm;
   emails: boolean;
   sendHint: string;
+  similarHelp?: (fieldId: string) => ReactNode;
   token: string;
   form: Exclude<FormState, { kind: "sent" }>;
   now: number;
@@ -291,6 +318,7 @@ function DraftForm({
         id={textId}
         value={draft.text}
         readOnly={sending}
+        help={similarHelp?.(textId)}
         onChange={onText}
       />
 

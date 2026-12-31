@@ -3,11 +3,12 @@ import {
   MAX_REQUEST_TEXT,
   type RequestForm,
   requestDescriptionProblem,
+  similarRequestsCopy,
   spokenText,
 } from "@hum/session";
 import { iconSize, phoneSizes, radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, type TextInputInstance, View } from "react-native";
 import { formLook } from "../auth/look.ts";
 import { BusyForm, Field, Note, PrimaryButton, TextButton } from "../auth/ui";
 import { flagCopy } from "../flags/copy.ts";
@@ -15,6 +16,7 @@ import { buttonLook } from "../primitives.ts";
 import {
   DetentSheet,
   type DetentSheetHandle,
+  FieldWithLine,
   SheetFirstField,
   SheetScrollView,
 } from "../shell/DetentSheet";
@@ -28,6 +30,11 @@ import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { Panel } from "../work-orders/blocks";
 import { workOrderCopy } from "../work-orders/copy.ts";
+import {
+  type SimilarAccess,
+  SimilarHelp,
+  useDraftMatches,
+} from "./SimilarRequests";
 
 /** What was typed into a report that closed unsent, by site and label (#824 G1). */
 const reportDrafts = sheetDrafts<string>();
@@ -42,6 +49,7 @@ export function ReportProblemSheet({
   place,
   photoLimit,
   paused,
+  similar,
   onClose,
   onSend,
 }: {
@@ -50,6 +58,8 @@ export function ReportProblemSheet({
   place: RequestForm["place"] | null;
   photoLimit: number;
   paused: boolean;
+  /** For a staff member only: requests like the draft (#1693). */
+  similar?: SimilarAccess;
   onClose: () => void;
   onSend: (
     description: string,
@@ -65,11 +75,13 @@ export function ReportProblemSheet({
   // What's wrong? shows whole above the docked bar, measured as it opens.
   const [kept] = useState(() => description !== "");
   const [bar, setBar] = useState<number | null>(null);
+  const matches = useDraftMatches(similar, description);
   const [photos, setPhotos] = useState<string[]>([]);
   const [camera, setCamera] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ReportNotice | null>(null);
   const busy = useRef(false);
+  const field = useRef<TextInputInstance>(null);
   const valid = requestDescriptionProblem(description) === null;
   const hasRoom = photos.length < photoLimit;
   const title = t("mobile.requests.report.title");
@@ -154,6 +166,11 @@ export function ReportProblemSheet({
         ) : null}
       </Press>
     ) : null;
+  const delivery = (
+    <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+      {t("mobile.requests.report.localDelivery")}
+    </HumText>
+  );
   const contents = (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <ScreenBar
@@ -278,25 +295,48 @@ export function ReportProblemSheet({
               </HumText>
             ) : (
               <>
-                <HumText
-                  type="body"
-                  text={type.rowMeta}
-                  color={colors.textSecondary}
-                >
-                  {t("mobile.requests.report.localDelivery")}
-                </HumText>
+                {similar ? null : delivery}
                 {/* What's wrong? and its label: the first field, kept whole
                     together above the keyboard's bar (#824 G1). */}
                 <BusyForm value={sending}>
                   <SheetFirstField bar={bar}>
-                    <Field
-                      label={prompt}
-                      maxLength={MAX_REQUEST_TEXT}
-                      multiline
-                      placeholder={t("mobile.requests.report.placeholder")}
-                      onChangeText={setDescription}
-                      value={description}
-                    />
+                    <FieldWithLine line={similar !== undefined} input={field}>
+                      {(fit) => (
+                        <>
+                          <Field
+                            {...fit}
+                            ref={field}
+                            label={prompt}
+                            // The line under the field, read with it (#1693).
+                            accessibilityHint={
+                              similar &&
+                              (matches.found
+                                ? similarRequestsCopy.view
+                                : spokenText(
+                                    t("mobile.requests.report.localDelivery"),
+                                  ))
+                            }
+                            maxLength={MAX_REQUEST_TEXT}
+                            multiline
+                            placeholder={t(
+                              "mobile.requests.report.placeholder",
+                            )}
+                            onChangeText={setDescription}
+                            value={description}
+                          />
+                          <SimilarHelp
+                            access={similar}
+                            place={place}
+                            description={description}
+                            disabled={sending}
+                            matches={matches}
+                            field={field}
+                          >
+                            {delivery}
+                          </SimilarHelp>
+                        </>
+                      )}
+                    </FieldWithLine>
                   </SheetFirstField>
                 </BusyForm>
                 {error ? (

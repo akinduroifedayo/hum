@@ -5213,6 +5213,26 @@ Anyone scans a label on an asset or location, says what’s wrong, adds a photo 
 - **Do:** keep `What’s wrong?` the only required field; show the asset or location the label belongs to before anything else; keep the draft through every error and limit; give a time, not just “later”, for limits; quote the reason exactly.
 - **Don’t:** ask for a name or account on an open site; colour Rejected red; show a site name, record name or code on a refusal for another site; claim a phone browser saved anything offline; call it a ticket or work request; show names, time worked or parts to a requester.
 
+#### Similar requests on a staff report (#1693)
+
+Ife approved this on 2026-12-30. It applies to `Report a problem` for a signed-in person who sends as staff: the web asset page's form and the phone's report sheet. The public form, a Guest and a Requester see nothing of it, and their forms don't change.
+
+- **The help line** sits directly under `What’s wrong?`, in the usual place for help (*Forms and fields*). Web: `What you see, hear or smell, and when it started.`, which leaves the field empty. Phones: `Saved on this phone · Sends when online`, which moves down from above the field.
+- **The link.** Once an open request like the draft is found, `View similar requests` takes the help line's place. The line is always as tall as the taller of the two, so nothing below it moves at any width or text size. Over a phone's keyboard it stays in sight with the box, and the label gives way first. It is a text link in ink with an underline on web, and the phone's text button. It shows no count. Its target is `44px` on a coarse pointer, `44pt` on iOS and `48dp` on Android. A screen reader hears it politely when it appears, and the field's description (on phones its hint) is whichever line shows. The help coming back isn't announced. The help returns as soon as the words change or the connection goes, until Hum has found a match for the words as they are.
+- **What counts:** a request still waiting for triage, on the same asset (or the same place when there is no asset), that shares words with the draft. Hum checks the person's access first. Nothing ever says that a request was left out. It uses no AI.
+- **Pressing it** opens `Similar requests` over the form: the `520px` dialog on web (full screen below `640px`), a full-screen page over the sheet on phones. It lists at most three, each with its words on up to two lines and `Sent <day, time>`. Pressing one shows its words in full, photos, place, state and time. There is nothing to decide here: triage stays in *Request Triage (#147)*.
+- **Going back.** On phones the bar's back control names where it leads: `Similar requests`, then `Report`. On web `Back to similar requests` returns to the list, and focus lands on the request just read. `Report`, web's `Back to report`, `×` and `Esc`, and Android Back from the list return to the form. The words, photos and scroll place are as they were, and focus returns to the link, or to `What’s wrong?` if the link has gone. On phones that is the screen reader's focus, moved once as the page goes. Losing access closes the page the same way, empty at once. A request's photo open over it goes first.
+- **Send** never waits for any of this and never changes. The link is off only while a request is sending.
+- **Access is checked again** each time the list or a request opens. No row shows before the answer.
+
+| State | What shows |
+|---|---|
+| Looking, nothing found, offline or a failed look | The help line. No spinner and no error |
+| Opening | Still bars after `300ms` on web, at once on phones |
+| Nothing to show now, or access lost | `No similar requests to show.` or `This request isn’t available.`, then `Your report is still here.` The words are the same for every reason |
+| Failed | `Couldn’t load similar requests` or `Couldn’t load request`, with `Try again` |
+| No connection | `Similar requests load when you’re connected. Your report is still here.` It loads by itself once connected |
+
 ### Request Triage (#147)
 
 The planner's queue of new requests: approve one into a work order, merge it into one already open, or reject it with a reason the requester sees, on the web and on the phone, with Hum's urgency and likely-duplicate suggestions and with AI off. Rules: work order rules 1, 3 and 6, AI rule 4 (every AI change is a proposal a person confirms) and stories 3, 39 and 43 in `specs/hum-v1.md`; Foundation rule 9 (no messages before the notifications work). Paper: `M2 · #147 Request Triage` (`p-L-0`), artboards `147-01` to `147-24`, including the open-question board `147-21` and the competitor boards `147-22` to `147-24` (their cropped screenshots sit in the shared `issue-147-request-triage/competitor-crops/` folder). Sample: Northfield Foods, Dallas Plant 02 (`D02`); planner Priya Nair (`PN`, the person triaging), planner Lena Okafor (the other planner, for conflicts), lead Dana Reyes on WO-1042, requester Rosalind Okafor-Abernathy from #146 (names from **Sample Cast**, PR #193). *Inbox and requests to decide* sets its sizes, colours and marks; the behaviour here stands.

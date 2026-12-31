@@ -205,6 +205,8 @@ export function WorkSheet({
   report?: {
     leadOf: (retired: boolean) => AssetLead | null;
     api: RequestsApi;
+    /** The person sends as staff, so their report looks for ones like it (#1693). */
+    staff: boolean;
   };
 }) {
   const { state, dispatch, editable, startAdd } = locations;
@@ -769,6 +771,11 @@ export function WorkSheet({
             key={reportAsset.id}
             assetId={reportAsset.id}
             api={report.api}
+            similar={
+              report.staff
+                ? { timeZone: assets.timeZone, online: assets.online }
+                : undefined
+            }
           />
         ) : asset ? (
           <AssetPage
