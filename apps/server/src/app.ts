@@ -3119,7 +3119,9 @@ export function createApp({
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
       const result = await workOrders.similarFixes(req.personId, req.id);
-      return "error" in result ? workOrderError(c, result) : c.json(result);
+      return "error" in result
+        ? workOrderError(c, result)
+        : c.json({ fixes: result.fixes });
     });
 
     app.get("/api/work-orders/:id/estimated-cost-suggestion", async (c) => {
@@ -3143,7 +3145,9 @@ export function createApp({
           async (c) => {
             const req = await workOrderRequest(c, "id");
             if ("answer" in req) return req.answer;
-            const result = await act(req.personId, req.id);
+            const result = await act(req.personId, req.id, {
+              sources: c.req.query("sources") === "1",
+            });
             return "error" in result
               ? workOrderError(c, result)
               : c.json(result);
