@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/mobile";
 import { t as sessionText } from "@hum/i18n/session";
-import { backlogCopy, spokenText } from "@hum/session";
+import { type BacklogFilters, backlogCopy, spokenText } from "@hum/session";
 import type { WorkMovementKind } from "@hum/session/work-movement";
 import {
   type DatedWorkReport,
@@ -120,7 +120,7 @@ export function WorkReportBody({
   const shown = answer && (online || store.current()) ? answer : null;
   const at: WorkDaysAt = shown
     ? workDaysAt(shown.read)
-    : { today: store.today(), recorded: null };
+    : { today: store.today(), recorded: null, movedBefore: [] };
   const report = shown?.read.report ?? null;
   const jobs = store.jobs();
   const row = report && chosenRow(report, store.row());
@@ -213,6 +213,7 @@ export function WorkReportBody({
       {shown ? (
         <RightNow
           read={shown.read}
+          filters={store.choice().filters}
           timeZone={timeZone}
           opener={(what) => nowOpener(what, shown.read.now.as_of)}
         />
@@ -832,15 +833,17 @@ function Sum({
 /** What is true now, whatever dates are chosen. */
 function RightNow({
   read,
+  filters,
   timeZone,
   opener,
 }: {
   read: WorkReportRead;
+  filters: BacklogFilters;
   timeZone: string;
   opener: (what: NowOpening) => (() => void) | null;
 }) {
   const { colors, type } = useShell();
-  const { time, rows } = nowRows(read.now, timeZone);
+  const { time, rows } = nowRows(read.now, filters, timeZone);
   return (
     <Card>
       <View style={styles.nowHead}>
@@ -856,14 +859,14 @@ function RightNow({
           {time}
         </HumText>
       </View>
-      {rows.map(({ what, label, figure, late }, n) => {
+      {rows.map(({ what, label, figure, spoken, late }, n) => {
         const opens = opener(what);
         const ink = late ? colors.redlineText : colors.textPrimary;
         const icon = late ? "alert" : what === "plan" ? "lock" : null;
         return (
           <OpenRow
             key={what}
-            label={[label, figure].join(", ")}
+            label={spoken}
             rule={n === 0 ? colors.headerRule : colors.hairline}
             onOpen={opens && (() => opens())}
           >
@@ -932,8 +935,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
-    alignContent: "center",
-    minHeight: 36,
+    paddingVertical: spacing.sm,
     paddingHorizontal: 16,
     borderTopWidth: 1,
   },

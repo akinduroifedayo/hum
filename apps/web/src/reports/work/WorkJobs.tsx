@@ -7,6 +7,7 @@ import {
 import type { WorkMoveRead } from "@hum/session/work-report";
 import {
   workJobsCounts,
+  workJobsEmpty,
   workKindText,
   workMoreText,
   workMoveTime,
@@ -138,7 +139,7 @@ export function WorkJobs({
           </div>
         ) : null}
       </header>
-      {!list && notice !== "failed" ? (
+      {!list && notice === null ? (
         <div className="wkr-jobs-wait">
           <SkeletonLines
             rows={8}
@@ -147,11 +148,7 @@ export function WorkJobs({
         </div>
       ) : null}
       {list && current && list.total === 0 ? (
-        <p className="wkr-none">
-          {kind
-            ? t("session.work-report.noKind")
-            : t("session.work-report.noMoves")}
-        </p>
+        <p className="wkr-none">{workJobsEmpty(list.totals, kind)}</p>
       ) : null}
       <ul className="wkr-list" data-old={!current || undefined}>
         {shown.map((row) => (

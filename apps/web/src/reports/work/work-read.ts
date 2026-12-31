@@ -68,6 +68,10 @@ export const moreMoves = (
   cursor: next_cursor,
 });
 
+/** The figures on screen may be old, so reading them again can answer it. */
+export const staleAnswer = (error: string): boolean =>
+  error === "figures_changed" || readRefused(error);
+
 /** Work that moved since the report was read, or a page that no longer fits. */
 export const movesChanged = (error: string): boolean =>
   ["records_changed", "figures_changed", "cursor_invalid"].includes(error);

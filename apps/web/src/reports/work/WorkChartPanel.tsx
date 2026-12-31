@@ -33,12 +33,12 @@ import {
   Suspense,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { ChartEnds } from "@/chart-ends.tsx";
 import { MenuItem } from "@/menu.tsx";
 import type { WorkMarksProps } from "./WorkMarks.tsx";
+import { chartAtEnds, endFigures } from "./work-ends.ts";
 import { workPlot } from "./work-plot.ts";
 
 const NoMarks = (_: WorkMarksProps) => <></>;
@@ -85,6 +85,7 @@ export function WorkChartPanel({
   dates,
   moving,
   onMove,
+  onSettle,
   onDates,
   onChoose,
 }: {
@@ -97,6 +98,8 @@ export function WorkChartPanel({
   moving: boolean;
   /** Where an end is now; null puts the asked dates back. */
   onMove: (dates: ReportDays | null) => void;
+  /** Asks for where the end is now, `after` some rest. */
+  onSettle: (after?: number) => void;
   onDates: (dates: ReportDays) => void;
   onChoose: (end: WorkEnd) => void;
 }) {
@@ -114,11 +117,11 @@ export function WorkChartPanel({
     recorded: at.recorded,
     today: at.today,
   });
-  const latest = useRef({ shown, limits, onDates });
-  latest.current = { shown, limits, onDates };
-
-  const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(wait.current), []);
+  const { from, to } = shown;
+  const ends = useMemo(
+    () => chartAtEnds(chart, report, { from, to }, at.today),
+    [chart, report, from, to, at.today],
+  );
 
   const end = (side: WorkEnd) => {
     const day = endDay(shown, side);
@@ -165,10 +168,7 @@ export function WorkChartPanel({
     chart.labels[0]?.size === "month" ? 34 : 52,
   );
   const chosen = row && chosenRoom(chart, row);
-  const last = chart.line.findLast(({ value }) => value !== null);
-  const opening = chart.line[0]?.value ?? null;
-  /** On a day or two the words at each end would print over each other. */
-  const endsMeet = last !== undefined && x(last.at) - x(chart.start) < 76;
+  const figures = Object.entries(endFigures(plot, ends, workFigure));
   const scale = (value: number, middle: number, id: string) => (
     <span
       key={id}
@@ -212,7 +212,7 @@ export function WorkChartPanel({
             ) : null}
             <div className="wkr-marks">
               <Suspense fallback={null}>
-                <Marks chart={chart} plot={plot} />
+                <Marks chart={chart} ends={ends} plot={plot} />
               </Suspense>
             </div>
             {chart.lineTicks.map((tick) => scale(tick, y(tick), `line${tick}`))}
@@ -234,22 +234,17 @@ export function WorkChartPanel({
               <i />
               {t("session.work-report.wentOut")}
             </p>
-            {opening !== null && !endsMeet ? (
-              <span
-                className="wkr-word"
-                style={{ left: x(chart.start) + 6, top: y(opening) - 25 }}
-              >
-                {workFigure(opening)}
-              </span>
-            ) : null}
-            {last && last.value !== null && last !== chart.line[0] ? (
-              <span
-                className="wkr-word is-end"
-                style={{ left: x(last.at) - 60, top: y(last.value) - 27 }}
-              >
-                {workFigure(last.value)}
-              </span>
-            ) : null}
+            {figures.map(([side, figure]) =>
+              figure ? (
+                <span
+                  key={side}
+                  className="wkr-word"
+                  style={{ left: figure.left, top: figure.top }}
+                >
+                  {figure.text}
+                </span>
+              ) : null,
+            )}
             {chart.gap ? (
               <span
                 className="wkr-gap"
@@ -275,8 +270,7 @@ export function WorkChartPanel({
               height={foot}
               start={end("start")}
               end={end("end")}
-              onDrag={(side, to) => {
-                clearTimeout(wait.current);
+              onDrag={(side, to) =>
                 onMove(
                   moveWorkEnd(
                     shown,
@@ -284,15 +278,14 @@ export function WorkChartPanel({
                     chart.axis.dayAt(side, plot.at(to)),
                     limits,
                   ),
-                );
-              }}
-              onDrop={() => onDates(latest.current.shown)}
+                )
+              }
+              onDrop={() => onSettle()}
               onCancel={() => onMove(null)}
               onKey={(side, event) => {
                 if (event.altKey || event.ctrlKey || event.metaKey)
                   return false;
                 if (event.key === "Escape" && moving) {
-                  clearTimeout(wait.current);
                   onMove(null);
                   return true;
                 }
@@ -304,11 +297,7 @@ export function WorkChartPanel({
                 );
                 if (day === null) return false;
                 onMove(moveWorkEnd(shown, side, day, limits));
-                clearTimeout(wait.current);
-                wait.current = setTimeout(
-                  () => latest.current.onDates(latest.current.shown),
-                  KEY_WAIT,
-                );
+                onSettle(KEY_WAIT);
                 return true;
               }}
             />

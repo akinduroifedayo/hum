@@ -20,6 +20,7 @@ import {
   workDatesName,
   workDay,
   workJobsCounts,
+  workJobsEmpty,
   workJobsTitle,
   workMoreText,
 } from "@hum/session/work-report-words";
@@ -119,7 +120,6 @@ export function WorkJobsSheet({
         row ? row.running : !report.ended,
       )
     : [];
-  const unknown = list?.totals[kind ?? "all"].moves === null;
   const kinds = kindChoices(report, row, jobs.totals, kind).map(
     ({ kind: each, name, figure }) => (
       <Chip
@@ -211,16 +211,14 @@ export function WorkJobsSheet({
             );
           })}
         </View>
-        {list && list.total === 0 && !unknown ? (
+        {list && list.total === 0 ? (
           <HumText
             type="body"
             text={type.fact}
             color={colors.textSecondary}
             style={styles.none}
           >
-            {kind
-              ? sessionText("session.work-report.noKind")
-              : sessionText("session.work-report.noMoves")}
+            {workJobsEmpty(list.totals, kind)}
           </HumText>
         ) : null}
         {!list && busy ? (

@@ -102,7 +102,7 @@ export function workRowSize(days: number): WorkBucketSize {
 
 /** Rows shown before `Show all`. */
 export const WORK_ROWS = 12;
-/** Days either side of the dates, so there is somewhere to drag to. */
+/** Days either side of the dates, so an end has somewhere to go. */
 const QUIET_DAYS = 7;
 /** Moves in one page of the list. */
 export const WORK_MOVES_PAGE = 100;
@@ -129,8 +129,7 @@ export function workReportQuery(
     ...filterQuery(filters),
     compare: "none",
     series: [...sizes].join(","),
-    // Seven days beside months would be a sliver too thin to drag in.
-    ...(bars !== "month" && { quiet_days: String(QUIET_DAYS) }),
+    quiet_days: String(QUIET_DAYS),
   }).toString();
 }
 

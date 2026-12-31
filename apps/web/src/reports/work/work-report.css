@@ -357,6 +357,9 @@
   color: var(--link-fg);
   font: 500 13px / 18px var(--font-sans);
 }
+.wkr-figures > .wkr-more {
+  margin-top: 16px;
+}
 .wkr-more.is-jobs {
   height: 44px;
   padding: 0 20px;

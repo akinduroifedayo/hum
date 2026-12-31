@@ -95,7 +95,7 @@ describe("the Work report on a phone", () => {
           for (const line of [
             "28 unfinished, up 10",
             "21 to 27 Dec, 12 new, 6 finished, 1 cancelled, 27 unfinished at the end",
-            "This week’s plan, 1 of 14 finished",
+            "This week’s plan · opens the whole week, 1 of 14 finished",
             "Later",
           ])
             assert.ok(said.includes(line), `${line}\n${said}`);

@@ -187,7 +187,8 @@ function axisLabels(
     if (last && daysBetween(last, drawn.to) >= 6) days.push(drawn.to);
   } else
     days.push(
-      ...(drawn.from < report.from ? [drawn.from] : []),
+      // The quiet days beside months are part of no month's bar.
+      ...(size === "week" && drawn.from < report.from ? [drawn.from] : []),
       ...barsOf(report).map(({ from }) => from),
     );
   return days.map((day, n) => ({
@@ -245,10 +246,13 @@ export function workChart(
       went: knownSum(bucket.finished, bucket.cancelled),
       quiet,
     });
+  // Beside months a day's bar would be a sliver, so only the line is quiet there.
+  const quietBars = (days: WorkBucketRead[]) =>
+    size === "month" ? [] : days.map(barOf("day", true));
   const bars = [
-    ...before.map(barOf("day", true)),
+    ...quietBars(before),
     ...buckets.map(barOf(size, false)),
-    ...after.map(barOf("day", true)),
+    ...quietBars(after),
   ];
 
   const closings = (list: readonly WorkBucketRead[]): WorkPoint[] =>
@@ -274,7 +278,11 @@ export function workChart(
     values.reduce<number>((top, value) => Math.max(top, value ?? 0), 0);
   return {
     axis,
-    length: Math.max(...bars.map(({ to }) => to), end),
+    length: Math.max(
+      ...bars.map(({ to }) => to),
+      end,
+      ...late.map(({ at }) => at),
+    ),
     start,
     end,
     line,

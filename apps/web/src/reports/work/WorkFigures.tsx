@@ -81,7 +81,7 @@ export function WorkAnswer({
           <span className="wkr-sum-part is-end">
             <b>{sum.start.figure}</b> {sum.start.words}
           </span>
-          {sum.moves.map(({ kind, sign, figure, words }) => (
+          {sum.moves.map(({ kind, sign, count, figure, words }) => (
             <span key={kind} className="wkr-sum-step">
               {sign ? <span className="wkr-sign">{sign}</span> : null}
               <button
@@ -89,12 +89,7 @@ export function WorkAnswer({
                 className="wkr-sum-part"
                 data-opens={`work-${kind}`}
                 aria-pressed={place.row === null && place.kind === kind}
-                aria-label={workFigureName(
-                  report.figures[kind],
-                  "whole",
-                  kind,
-                  days,
-                )}
+                aria-label={workFigureName(count, "whole", kind, days)}
                 onClick={() => onOpen({ kind, row: null })}
               >
                 <b>{figure}</b> <span>{words}</span>
@@ -207,10 +202,13 @@ export function WorkTable({
 export function WorkRightNow({
   now,
   timeZone,
+  filtered,
   onOpen,
 }: {
   now: WorkNowRead;
   timeZone: string;
+  /** The report has a filter on. */
+  filtered: boolean;
   onOpen: ((what: WorkNowKind | "plan") => void) | undefined;
 }) {
   const { time, counts, plan } = workNow(now, timeZone);
@@ -244,7 +242,11 @@ export function WorkRightNow({
         >
           <Icon id="lock" size={14} />
           <span>
-            <Words of={plan} />
+            <Words of={plan} />{" "}
+            {/* The page it opens has no filters, so a filtered count says so. */}
+            <span className={filtered ? undefined : "sr-only"}>
+              {t("session.work-report.planOpens")}
+            </span>
           </span>
           <Icon id="chevron-right" size={12} />
         </button>

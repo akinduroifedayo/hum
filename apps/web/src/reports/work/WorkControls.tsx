@@ -30,16 +30,23 @@ const TYPING_WAIT = 400;
 
 export function WorkControls({
   dates,
+  choice,
+  moving,
   days,
   today,
   filters,
   choices,
   fields,
   onDates,
+  onTyping,
   onFilters,
   onFilterOpen,
 }: {
   dates: WorkDates;
+  /** Changes with every choice on the page. */
+  choice: string;
+  /** An end is moving on the chart. */
+  moving: boolean;
   /** The two days asked for, or where a moving end is now. */
   days: ReportDays;
   today: string;
@@ -47,6 +54,8 @@ export function WorkControls({
   choices: WorkChoices;
   fields: RefObject<HTMLDivElement | null>;
   onDates: (dates: WorkDates) => void;
+  /** A day is being typed, so an end on its way stays where it was. */
+  onTyping: () => void;
   onFilters: (filters: BacklogFilters) => void;
   onFilterOpen: () => void;
 }) {
@@ -82,7 +91,15 @@ export function WorkControls({
             ))}
           </Menu>
         </MenuTrigger>
-        <WorkDays days={days} today={today} fields={fields} onDates={onDates} />
+        <WorkDays
+          days={days}
+          choice={choice}
+          moving={moving}
+          today={today}
+          fields={fields}
+          onDates={onDates}
+          onTyping={onTyping}
+        />
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
@@ -129,33 +146,44 @@ export function WorkControls({
 /** From and To. A day still being typed changes nothing but the field. */
 function WorkDays({
   days,
+  choice,
+  moving,
   today,
   fields,
   onDates,
+  onTyping,
 }: {
   days: ReportDays;
+  choice: string;
+  moving: boolean;
   today: string;
   fields: RefObject<HTMLDivElement | null>;
   onDates: (dates: WorkDates) => void;
+  onTyping: () => void;
 }) {
   const [typed, setTyped] = useState<ReportDays | null>(null);
   const shown = typed ?? days;
   const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
   const error = useId();
   useEffect(() => () => clearTimeout(wait.current), []);
-  // Dates chosen another way replace what was typed.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of the days counts.
+  // Any other choice, or an end that starts to move, replaces what was typed.
   useEffect(() => {
     clearTimeout(wait.current);
     setTyped(null);
-  }, [days.from, days.to]);
+  }, [choice]);
+  useEffect(() => {
+    if (!moving) return;
+    clearTimeout(wait.current);
+    setTyped(null);
+  }, [moving]);
   const type = (next: ReportDays) => {
+    onTyping();
     setTyped(next);
     clearTimeout(wait.current);
     if (typedDatesProblem(next, today) === null)
       wait.current = setTimeout(() => {
-        if (next.from === days.from && next.to === days.to) setTyped(null);
-        else onDates(next);
+        setTyped(null);
+        onDates(next);
       }, TYPING_WAIT);
   };
   const found = typedDatesProblem(shown, today);

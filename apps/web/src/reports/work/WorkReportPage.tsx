@@ -2,12 +2,11 @@ import { t } from "@hum/i18n/session";
 import { t as web } from "@hum/i18n/web";
 import { t as part } from "@hum/i18n/web-ui";
 import { backlogCopy } from "@hum/session";
-import type { ReportDays } from "@hum/session/report-period";
 import {
   dayCount,
-  type WorkDates,
   type WorkEnd,
   workDays,
+  workFilterCount,
   workRowSize,
 } from "@hum/session/work-report";
 import {
@@ -35,7 +34,7 @@ import { WorkChartPanel } from "./WorkChartPanel.tsx";
 import { type WorkChoices, WorkControls } from "./WorkControls.tsx";
 import { WorkAnswer, WorkRightNow, WorkTable } from "./WorkFigures.tsx";
 import { WorkJobs } from "./WorkJobs.tsx";
-import { type WorkPlace, withWorkDates } from "./work-place.ts";
+import type { WorkPlace } from "./work-place.ts";
 import "../../pm-compliance.css";
 import "./work-report.css";
 
@@ -60,26 +59,13 @@ export function WorkReportPage({
   onOpenOrder: ((id: string) => void) | undefined;
   onOpenNow: ((what: WorkNowKind | "plan") => void) | undefined;
 }) {
-  const { place, show, read, today, online, failed, busy } = report;
+  const { place, show, read, today, online, failed, busy, moving } = report;
   const page = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const fields = useRef<HTMLDivElement>(null);
   useRecordReturn(page, heading, report.recordPlace);
   // Where an end is while it moves. Every figure waits until it is let go.
-  const [moving, setMoving] = useState<ReportDays | null>(null);
-  const asked = workDays(place.dates, today);
-  const days = moving ?? asked;
-
-  const chooseDates = (dates: WorkDates) => {
-    setMoving(null);
-    if (
-      typeof dates !== "string" &&
-      dates.from === asked.from &&
-      dates.to === asked.to
-    )
-      return;
-    show(withWorkDates(place, dates));
-  };
+  const days = moving ?? workDays(place.dates, today);
   const chooseDay = (end: WorkEnd) =>
     // After the menu has given its focus back.
     requestAnimationFrame(() =>
@@ -197,13 +183,16 @@ export function WorkReportPage({
         </button>,
       )}
       <WorkControls
-        dates={moving ? moving : place.dates}
+        dates={moving ?? place.dates}
+        choice={report.choice}
+        moving={moving !== null}
         days={days}
         today={today}
         filters={place.filters}
         choices={choices}
         fields={fields}
-        onDates={chooseDates}
+        onDates={report.chooseDates}
+        onTyping={() => report.moveTo(null)}
         onFilters={(filters) => show({ ...place, filters })}
         onFilterOpen={onFilterOpen}
       />
@@ -255,8 +244,9 @@ export function WorkReportPage({
               at={at}
               dates={days}
               moving={moving !== null}
-              onMove={setMoving}
-              onDates={chooseDates}
+              onMove={report.moveTo}
+              onSettle={report.settle}
+              onDates={report.chooseDates}
               onChoose={chooseDay}
             />
             <WorkTable
@@ -271,7 +261,12 @@ export function WorkReportPage({
         </div>
       ) : null}
       {read ? (
-        <WorkRightNow now={read.now} timeZone={timeZone} onOpen={onOpenNow} />
+        <WorkRightNow
+          now={read.now}
+          timeZone={timeZone}
+          filtered={workFilterCount(place.filters) > 0}
+          onOpen={onOpenNow}
+        />
       ) : null}
       {!beside && shown && at && size ? (
         <Drawer

@@ -92,7 +92,7 @@ describe("the dates", () => {
   });
 
   it("offer no day to come, and none before the records start", () => {
-    const at = { today: TODAY, recorded: "2026-12-03" };
+    const at = { today: TODAY, recorded: "2026-12-03", movedBefore: [] };
     const draft = { ...openDatesDraft("days30", TODAY), month: "2026-12-01" };
     const weeks = calendarWeeks(draft, at);
     assert.equal(weeks[0]?.[0], null, "1 Dec is a Tuesday");
@@ -106,7 +106,11 @@ describe("the dates", () => {
     assert.equal(monthStep("2026-12-01", "next", at), null);
     assert.equal(monthStep("2026-12-01", "previous", at), null);
     assert.equal(
-      monthStep("2026-12-01", "previous", { today: TODAY, recorded: null }),
+      monthStep("2026-12-01", "previous", {
+        today: TODAY,
+        recorded: null,
+        movedBefore: [],
+      }),
       "2026-11-01",
     );
   });
@@ -550,12 +554,12 @@ describe("Right now", () => {
       return chip.without;
     };
     assert.deepEqual(show(target.choice), {
-      labels: ["Late", "Case Sealer CS-3"],
+      labels: ["Late", "Asset: Case Sealer CS-3"],
       rows: ["late here"],
     });
     const anyStatus = without(target.choice, "counted");
     assert.deepEqual(show(anyStatus), {
-      labels: ["Case Sealer CS-3"],
+      labels: ["Asset: Case Sealer CS-3"],
       rows: ["due tomorrow", "finished late", "late here"],
     });
     assert.deepEqual(show(without(target.choice, "asset")), {
@@ -584,8 +588,8 @@ describe("Right now", () => {
       chips.map(({ key, label }) => [key, label]),
       [
         ["counted", "Late"],
-        ["asset", name],
-        ["location", name],
+        ["asset", `Asset: ${name}`],
+        ["location", `Location: ${name}`],
       ],
     );
     const left = (key: string) => {
@@ -633,7 +637,13 @@ describe("Right now", () => {
     assert.equal(target.screen, "work");
     assert.deepEqual(
       activeFilters(target.choice).map(({ label }) => label),
-      ["Asset", "Location", "Priority", "Assigned to", "Complete"],
+      [
+        "Asset: Not known",
+        "Location: Not known",
+        "Priority: Not known",
+        "Assigned to: Not known",
+        "Complete",
+      ],
     );
   });
 
@@ -688,11 +698,26 @@ describe("Right now", () => {
     });
   });
 
+  it("always says the plan opens the whole week, and shows it once filtered", () => {
+    const plan = (filters: typeof NO_WORK_FILTERS) => {
+      const row = nowRows(reportOf(MONTH).now, filters, ZONE).rows.at(-1);
+      return [row?.label, row?.spoken];
+    };
+    const spoken = "This week’s plan · opens the whole week, 1 of 14 finished";
+    assert.deepEqual(plan(NO_WORK_FILTERS), ["This week’s plan", spoken]);
+    assert.deepEqual(plan({ ...NO_WORK_FILTERS, asset: "a1" }), [
+      "This week’s plan · opens the whole week",
+      spoken,
+    ]);
+  });
+
   it("is red only while something is late", () => {
     const late = (overdue: number) =>
-      nowRows(reportOf(MONTH, { now: { overdue } }).now, ZONE).rows.filter(
-        (row) => row.late,
-      ).length;
+      nowRows(
+        reportOf(MONTH, { now: { overdue } }).now,
+        NO_WORK_FILTERS,
+        ZONE,
+      ).rows.filter((row) => row.late).length;
     assert.deepEqual([late(13), late(0)], [1, 0]);
   });
 });

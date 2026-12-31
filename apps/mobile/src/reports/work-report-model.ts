@@ -3,6 +3,7 @@ import { t as sessionText } from "@hum/i18n/session";
 import {
   addDays,
   type BacklogFilters,
+  backlogReportCopy,
   isBacklogOrder,
   isoWeekday,
 } from "@hum/session";
@@ -157,8 +158,8 @@ export function sumRows(report: DatedWorkReport, at: WorkDaysAt): SumRow[] {
   };
   return [
     side(start, report.figures.opening),
-    ...moves.map(({ kind, sign, figure }): SumRow => {
-      const known = wholeCount(report, kind) !== null;
+    ...moves.map(({ kind, sign, count, figure }): SumRow => {
+      const known = count !== null;
       const label = workKindText(kind);
       return {
         kind,
@@ -296,15 +297,26 @@ export interface NowRow {
   what: WorkNowKind | "plan";
   label: string;
   figure: string;
+  spoken: string;
   /** Late work there is: in red, with its icon. */
   late: boolean;
 }
 
+/**
+ * The plan's row opens the whole week, which has no filters. Its spoken name
+ * always says so, and its label does under the report's own filters.
+ */
 export function nowRows(
   now: WorkNowRead,
+  filters: BacklogFilters,
   timeZone: string,
 ): { time: string; rows: NowRow[] } {
   const { time, counts, plan } = workNow(now, timeZone);
+  const filtered = Object.values(filters).some((value) => value !== null);
+  const planLabel = t("mobile.workReport.plan");
+  const whole = `${planLabel} ${sessionText("session.work-report.planOpens")}`;
+  const progress =
+    plan && plainText(plan.filter(({ strong }: WorkSegment) => strong));
   return {
     time,
     rows: [
@@ -313,17 +325,17 @@ export function nowRows(
           what: kind,
           label: sentence(words),
           figure,
+          spoken: [sentence(words), figure].join(", "),
           late: kind === "overdue" && now.overdue > 0,
         }),
       ),
-      ...(plan
+      ...(progress
         ? [
             {
               what: "plan" as const,
-              label: t("mobile.workReport.plan"),
-              figure: plainText(
-                plan.filter(({ strong }: WorkSegment) => strong),
-              ),
+              label: filtered ? whole : planLabel,
+              figure: progress,
+              spoken: [whole, progress].join(", "),
               late: false,
             },
           ]
@@ -362,8 +374,7 @@ export function nowTarget(
       {
         field,
         ids: field === "location" ? site.placesUnder(id) : new Set([id]),
-        // A name this phone doesn't hold still leaves a chip to take off.
-        label: site.nameOf(field, id) ?? FIELD_NAMES[field](),
+        label: scopeText(field, site.nameOf(field, id)),
       },
     ];
   });
@@ -373,12 +384,17 @@ export function nowTarget(
   return { screen: "work", choice: { ...startingChoice, counted, scope } };
 }
 
-const FIELD_NAMES: Record<keyof BacklogFilters, () => string> = {
-  asset: () => sessionText("session.backlog.field.asset"),
-  location: () => sessionText("session.backlog.field.location"),
-  priority: () => sessionText("session.backlog.field.priority"),
-  assignee: () => sessionText("session.backlog.field.assignee"),
-};
+/**
+ * `Asset: Line 3`, as an asset and a location can share a name. One this phone
+ * can't name still shows as something to take out.
+ */
+const scopeText = (field: keyof BacklogFilters, name: string | null) =>
+  field === "priority" && name !== null
+    ? name
+    : sessionText("session.report.filter.is", {
+        field: backlogReportCopy.fields[field],
+        values: name ?? sessionText("session.work-report.notKnown"),
+      });
 
 const nowWords = (kind: CountedWork["kind"]): string => {
   const count = 2;
