@@ -406,10 +406,22 @@ async function open(server: ReturnType<typeof hum>) {
     },
     /** Picks a photo, as from the file window. */
     pick: async (file: File) => {
+      // Observe completion even when preparation must end without a send.
+      const { props } = one(shell.tree(), "Work");
+      let outcome: Promise<unknown> | undefined;
+      work.update({
+        ...props,
+        addPhoto: (site: string, job: string, picked: File) => {
+          const sending = props.addPhoto(site, job, picked);
+          outcome = sending?.outcome;
+          return sending;
+        },
+      });
       const input = seen(work.tree()).find((e) => e.props.type === "file");
       assert.ok(input, "a photo can be picked");
       input.props.onChange({ target: { files: [file], value: "" } });
       await settled();
+      return { outcome };
     },
     /** The photo button: its words, `off` while it can't be pressed. */
     get photo() {
@@ -2361,6 +2373,23 @@ describe("a guest's unsent photo", () => {
     return { file, ready: () => ready() };
   }
 
+  async function bounded(event: Promise<unknown>, description: string) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        event,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Timed out waiting for ${description}`)),
+            5000,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** The job open, and each upload Hum was asked for, answered by hand. */
   async function shooting() {
     const server = hum();
@@ -2371,54 +2400,64 @@ describe("a guest's unsent photo", () => {
       words: string;
       answer: (got: unknown) => Promise<void>;
     }[] = [];
+    let recorded = () => {};
     Object.assign(server.guests, {
       addPhoto: async (_: string, job: string, { id, file }: Props) => {
         const words = await file.text();
-        return new Promise((done) =>
+        return new Promise((done) => {
           sent.push({
             job,
             id,
             words,
             answer: async (got) => {
               done(got);
-              await wait();
+              await guest.settled();
             },
-          }),
-        );
+          });
+          recorded();
+        });
       },
     });
-    /** Digests and blobs take their own time. */
-    const wait = async () => {
-      for (let i = 0; i < 4; i++) {
-        await new Promise((done) => setTimeout(done, 2));
-        await guest.settled();
+    const waitForSends = async (count: number) => {
+      if (sent.length < count) {
+        await bounded(
+          new Promise<void>((done) => {
+            recorded = () => {
+              if (sent.length >= count) done();
+            };
+          }),
+          `photo send ${count}`,
+        );
       }
+      await guest.settled();
+      assert.equal(sent.length, count);
     };
     /** Picks a photo and lets it be prepared. */
     const shoot = async (words: string) => {
+      const expected = sent.length + 1;
       const { file, ready } = photo(words);
       await guest.pick(file);
       ready();
-      await wait();
+      await waitForSends(expected);
     };
-    return { server, guest, sent, wait, shoot };
+    return { server, guest, sent, waitForSends, shoot };
   }
 
   it("is kept when it fails after the guest left while it was being prepared", async () => {
-    const { guest, sent, wait } = await shooting();
+    const { guest, sent, waitForSends } = await shooting();
     const { file, ready } = photo("casing");
     await guest.pick(file);
     assert.equal(guest.photo, `${ADD} off`);
     guest.leave();
     ready();
-    await wait();
+    await waitForSends(1);
     assert.equal(sent.length, 1);
     await sent[0]?.answer(DOWN);
     assert.equal(guest.notice, null);
     await guest.reopen();
     assert.equal(guest.photo, AGAIN);
     await guest.again();
-    await wait();
+    await waitForSends(2);
     assert.deepEqual(
       sent.map((s) => [s.job, s.words, s.id]),
       [
@@ -2458,14 +2497,14 @@ describe("a guest's unsent photo", () => {
     ["fails", DOWN, AGAIN],
   ] as const)
     it(`can't be sent twice when the guest is back before it ${how}`, async () => {
-      const { guest, sent, wait } = await shooting();
+      const { guest, sent, waitForSends } = await shooting();
       const { file, ready } = photo("casing");
       await guest.pick(file);
       guest.leave();
       await guest.reopen();
       assert.equal(guest.photo, `${ADD} off`, "being prepared");
       ready();
-      await wait();
+      await waitForSends(1);
       assert.equal(guest.photo, `${ADD} off`, "being sent");
       assert.equal(sent.length, 1);
       await sent[0]?.answer(got);
@@ -2474,7 +2513,7 @@ describe("a guest's unsent photo", () => {
     });
 
   it("stays with its own job", async () => {
-    const { guest, sent, shoot } = await shooting();
+    const { guest, sent, shoot, waitForSends } = await shooting();
     await shoot("casing");
     guest.leave();
     await guest.reopen(OTHER);
@@ -2487,7 +2526,7 @@ describe("a guest's unsent photo", () => {
     guest.leave();
     await guest.reopen();
     await guest.again();
-    await new Promise((done) => setTimeout(done, 5));
+    await waitForSends(3);
     assert.deepEqual(
       sent.map((s) => [s.job, s.words]),
       [
@@ -2515,14 +2554,14 @@ describe("a guest's unsent photo", () => {
   });
 
   it("is kept when refused while the guest was away, to say why, then goes", async () => {
-    const { guest, sent, shoot, wait } = await shooting();
+    const { guest, sent, shoot, waitForSends } = await shooting();
     await shoot("casing");
     guest.leave();
     await sent[0]?.answer(refused("file_too_large"));
     await guest.reopen();
     assert.equal(guest.notice, null);
     await guest.again();
-    await wait();
+    await waitForSends(2);
     await sent[1]?.answer(refused("file_too_large"));
     const said = guest.notice as Props | null;
     assert.equal(said?.text, guestCopy.photoTooLarge);
@@ -2530,14 +2569,16 @@ describe("a guest's unsent photo", () => {
   });
 
   it("isn't shown or sent once access is lost, and comes back with it", async () => {
-    const { server, guest, sent, wait } = await shooting();
+    const { server, guest, sent, waitForSends } = await shooting();
     const { file, ready } = photo("casing");
-    await guest.pick(file);
+    const { outcome } = await guest.pick(file);
     guest.leave();
     server.allowed = false;
     assert.ok((await guest.reopen()).includes("Retry"));
     ready();
-    await wait();
+    assert.ok(outcome);
+    assert.equal(await bounded(outcome, "photo preparation"), null);
+    await guest.settled();
     assert.equal(sent.length, 0, "Hum is known to refuse it");
     assert.equal(guest.photo, undefined);
     assert.equal(guest.notice, null);
@@ -2545,13 +2586,13 @@ describe("a guest's unsent photo", () => {
     await guest.retry();
     assert.equal(guest.photo, AGAIN);
     await guest.again();
-    await wait();
+    await waitForSends(1);
     assert.equal(sent.length, 1);
   });
 
   it("gets a new id once Hum refused it for want of access", async () => {
     // Hum answers a refused id the same way for good.
-    const { server, guest, sent, shoot, wait } = await shooting();
+    const { server, guest, sent, shoot, waitForSends } = await shooting();
     await shoot("casing");
     server.allowed = false;
     await sent[0]?.answer(refused("not_allowed"));
@@ -2559,26 +2600,28 @@ describe("a guest's unsent photo", () => {
     server.allowed = true;
     await guest.retry();
     await guest.again();
-    await wait();
+    await waitForSends(2);
     assert.equal(sent[1]?.words, "casing");
     assert.notEqual(sent[1]?.id, sent[0]?.id);
   });
 
   for (const how of ["signs out", "is changed by another tab"])
     it(`goes, unsent, when the person ${how}`, async () => {
-      const { guest, sent, shoot, wait } = await shooting();
+      const { guest, sent, shoot } = await shooting();
       await shoot("casing");
       await sent[0]?.answer(DOWN);
       assert.equal(guest.photo, AGAIN);
       guest.leave();
       await guest.reopen(OTHER);
       const { file, ready } = photo("motor");
-      await guest.pick(file);
+      const { outcome } = await guest.pick(file);
       guest.leave();
       if (how === "signs out") guest.signIn("g2");
       else await guest.become("g2");
       ready();
-      await wait();
+      assert.ok(outcome);
+      assert.equal(await bounded(outcome, "photo preparation"), null);
+      await guest.settled();
       assert.equal(sent.length, 1, "nothing goes out as someone else");
       for (const job of [WO, OTHER]) {
         await guest.reopen(job);
@@ -2718,7 +2761,7 @@ describe("a guest's unsent photo", () => {
 
   it("shows two that finish together", async () => {
     // One failed and is tried again beside a new one: both are on their way.
-    const { server, guest, sent, shoot, wait } = await shooting();
+    const { server, guest, sent, shoot, waitForSends } = await shooting();
     await shoot("casing");
     await sent[0]?.answer(DOWN);
     const again = guest.given.photos[0].id;
@@ -2728,10 +2771,17 @@ describe("a guest's unsent photo", () => {
       new File(["motor"], "motor.jpg", { type: "image/jpeg" }),
     );
     guest.given.retryPhoto(again);
-    await wait();
+    await waitForSends(3);
     guest.leave();
     await guest.reopen();
-    server.extra = stored(sent[0]?.id, sent[1]?.id);
+    assert.deepEqual(
+      sent
+        .slice(1)
+        .map((s) => s.words)
+        .sort(),
+      ["casing", "motor"],
+    );
+    server.extra = stored(sent[1]?.id, sent[2]?.id);
     await Promise.all([
       sent[1]?.answer({ ok: true }),
       sent[2]?.answer({ ok: true }),
@@ -2841,30 +2891,16 @@ describe("a guest's unsent photo", () => {
   });
 
   it("review probe: a late upload appears on an already reopened job", async () => {
-    const server = hum();
-    const guest = await open(server);
-    let id = "";
-    let answer: (value: unknown) => void = () => {};
-    Object.assign(server.guests, {
-      addPhoto: (_: string, __: string, photo: Props) => {
-        id = photo.id;
-        return new Promise((done) => {
-          answer = done;
-        });
-      },
-    });
-    await guest.pick(new File(["seal"], "seal.jpg", { type: "image/jpeg" }));
-    for (let i = 0; !id && i < 40; i++) {
-      await new Promise((done) => setTimeout(done, 5));
-    }
+    const { server, guest, sent, shoot } = await shooting();
+    await shoot("seal");
+    const id = sent[0]?.id;
     assert.ok(id, "upload has started");
     // The probe was cut off here; the rest follows its description.
     guest.leave();
     await guest.reopen();
     assert.equal(shows(guest), NONE);
     server.extra = stored(id);
-    answer({ ok: true });
-    await guest.settled();
+    await sent[0]?.answer({ ok: true });
     assert.deepEqual(shows(guest), [id]);
     assert.equal(says(guest), DONE);
   });
