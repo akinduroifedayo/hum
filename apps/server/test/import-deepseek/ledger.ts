@@ -1,3 +1,5 @@
+import type { Feature } from "./envelope.ts";
+
 /**
  * The bench's own spending cap, in whole nano-dollars so nothing is rounded.
  * It can't stop what the account is charged elsewhere: limit its balance too.
@@ -11,8 +13,11 @@ export const PRICES = {
 } as const;
 export const PRICES_CHECKED_ON = "2026-12-30";
 
-/** Asked for in every request, so no answer can cost more than was reserved. */
-export const MAX_OUTPUT_TOKENS = 8_192;
+/** Asked for in every request, so no answer can cost more than was reserved. A list of ids is short. */
+export const MAX_OUTPUT_TOKENS: Readonly<Record<Feature, number>> = {
+  import_matching: 8_192,
+  ask_hum: 2_048,
+};
 /** The provider's own words around the messages, which the body doesn't show. */
 export const TEMPLATE_TOKENS = 1_024;
 
@@ -33,8 +38,9 @@ export const inputBound = (bodyBytes: number): number =>
   bodyBytes + TEMPLATE_TOKENS;
 
 /** The most one request can cost: no cache, and the longest answer. */
-export const reservationOf = (bodyBytes: number): number =>
-  inputBound(bodyBytes) * PRICES.input_miss + MAX_OUTPUT_TOKENS * PRICES.output;
+export const reservationOf = (feature: Feature, bodyBytes: number): number =>
+  inputBound(bodyBytes) * PRICES.input_miss +
+  MAX_OUTPUT_TOKENS[feature] * PRICES.output;
 
 export interface Usage {
   hit: number;

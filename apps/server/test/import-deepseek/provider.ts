@@ -61,6 +61,6 @@ export const chatBody = (feature: Feature, gatewayBytes: string): string =>
     response_format: { type: "json_object" },
     thinking: { type: "disabled" },
     stream: false,
-    max_tokens: MAX_OUTPUT_TOKENS,
+    max_tokens: MAX_OUTPUT_TOKENS[feature],
     temperature: 0,
   });

@@ -174,8 +174,11 @@ export async function disclosureAt(
   );
 }
 
-/** Hum with a loopback provider switched on, and a new site for each test. */
-export async function startImportAi() {
+/**
+ * Hum with a loopback provider switched on, and a new site for each test.
+ * Hum sends its requests through `fetchImpl`.
+ */
+export async function startImportAi(fetchImpl: typeof fetch = fetch) {
   const requests: string[] = [];
   let answer: (res: http.ServerResponse) => void | Promise<void> = () => {};
   const server = http.createServer((req, res) => {
@@ -210,7 +213,9 @@ export async function startImportAi() {
     },
     { HUM_AI_SECRET_KEY: randomBytes(32).toString("base64") },
   );
-  const h = await startSyncHarness({ ai: { config, fetch } });
+  const h = await startSyncHarness({
+    ai: { config, fetch: fetchImpl },
+  });
   const sam = await h.person("Sam Sample");
   const headers = h.bearer((await h.signIn(sam)).token);
   const ai = createAiService({ pool: h.appPool, config });

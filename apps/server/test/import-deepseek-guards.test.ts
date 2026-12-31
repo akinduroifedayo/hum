@@ -16,7 +16,6 @@ import {
 } from "./import-deepseek/guard.ts";
 import {
   costOf,
-  MAX_OUTPUT_TOKENS,
   openLedger,
   PRICES,
   readUsd,
@@ -79,8 +78,12 @@ describe("the spend ledger", () => {
   it("reserves every byte as a token at the peak price without a cache", () => {
     assert.deepEqual(PRICES, { input_miss: 300, input_hit: 6, output: 1200 });
     assert.equal(
-      reservationOf(1000),
-      (1000 + TEMPLATE_TOKENS) * 300 + MAX_OUTPUT_TOKENS * 1200,
+      reservationOf("import_matching", 1000),
+      (1000 + TEMPLATE_TOKENS) * 300 + 8_192 * 1200,
+    );
+    assert.equal(
+      reservationOf("ask_hum", 1000),
+      (1000 + TEMPLATE_TOKENS) * 300 + 2_048 * 1200,
     );
   });
 
@@ -468,7 +471,7 @@ describe("the adapter at Hum's fetch boundary", () => {
       response_format: { type: "json_object" },
       thinking: { type: "disabled" },
       stream: false,
-      max_tokens: MAX_OUTPUT_TOKENS,
+      max_tokens: 8_192,
       temperature: 0,
     });
     assert.deepEqual(
@@ -572,6 +575,7 @@ describe("the adapter at Hum's fetch boundary", () => {
       const cap =
         over === "short"
           ? reservationOf(
+              "import_matching",
               Buffer.byteLength(chatBody("import_matching", packet)),
             ) - 1
           : 1_000_000_000;

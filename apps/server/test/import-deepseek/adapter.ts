@@ -174,7 +174,7 @@ export function createAdapter({
     };
     dispatches.push(entry);
     if (entry.failures.length > 0) throw new Stopped();
-    const amount = reservationOf(sent_bytes);
+    const amount = reservationOf(request.feature, sent_bytes);
     const reservation = ledger.reserve(amount);
     if (!reservation) {
       entry.failures.push("budget");
@@ -227,7 +227,7 @@ export function createAdapter({
 
     const read = readEnvelope(text, {
       input: inputBound(sent_bytes),
-      output: MAX_OUTPUT_TOKENS,
+      output: MAX_OUTPUT_TOKENS[request.feature],
     });
     if (!read.ok) return fail(read.failure);
     entry.identity = read.identity;
