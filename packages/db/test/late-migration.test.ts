@@ -340,6 +340,11 @@ describe("every order the restore's files can land in ends the same", () => {
       missing: [...files, ...PM_IMPORTS].sort(),
     })),
     {
+      // 0257 and 0260 ran on a findings install before main had 0240 (#1701).
+      name: "the inspection findings before the saved report dates",
+      missing: ["0240_report_overview_period.sql"],
+    },
+    {
       name: "first week, proposals and part refresh before equipment and work orders",
       missing: [
         ...PM_IMPORTS,
