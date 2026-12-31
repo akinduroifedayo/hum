@@ -73,7 +73,7 @@ const KEY: Press = { detail: 0, began: "now" };
 function sheet(props: () => Props) {
   let dialog: Mounted | undefined;
   // The page's focus, as a browser keeps it: a node that goes takes it along.
-  const body = { is: "body" };
+  const body = { is: "body", nodeType: 1 };
   let active: { is: string } = body;
   const nodes = new Map<string, { is: string }>();
   const nodeOf = (element: Drawn) => {

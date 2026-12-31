@@ -27,6 +27,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { Select } from "@/select.tsx";
 import {
@@ -195,28 +196,33 @@ export function PartsRequired(
           )}
         </p>
       )}
-      {editor && (ready || waiting) && !away && (
-        <ReservationDialog
-          editor={editor}
-          waiting={waiting}
-          close={() => {
-            if (waiting) return setAway(true);
-            editor.close();
-            setEditor(null);
-          }}
-          open={(id) => {
-            editor.close();
-            setEditor(null);
-            if (id !== host.order.id) host.open(id);
-          }}
-          saved={(id) => {
-            setEditor(null);
-            setSaved(id);
-            settled.current = true;
-            host.source.refresh();
-          }}
-        />
-      )}
+      {/* Outside the job's sections: they change order when the job closes, and
+          a browser drops a dialog it has to move from its top layer. */}
+      {editor && (ready || waiting) && !away
+        ? createPortal(
+            <ReservationDialog
+              editor={editor}
+              waiting={waiting}
+              close={() => {
+                if (waiting) return setAway(true);
+                editor.close();
+                setEditor(null);
+              }}
+              open={(id) => {
+                editor.close();
+                setEditor(null);
+                if (id !== host.order.id) host.open(id);
+              }}
+              saved={(id) => {
+                setEditor(null);
+                setSaved(id);
+                settled.current = true;
+                host.source.refresh();
+              }}
+            />,
+            document.body,
+          )
+        : null}
       {purchase &&
         host.may("preparePurchases") &&
         host.renderPurchase?.(purchase, () => setPurchase(null))}

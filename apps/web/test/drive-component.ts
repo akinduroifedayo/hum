@@ -100,7 +100,11 @@ export function mount(
   mounted.add(slots);
   if (!("document" in globalThis)) {
     // A closing dialog looks here for what had the focus before it.
-    page = Object.assign(new EventTarget(), { querySelectorAll: () => [] });
+    page = Object.assign(new EventTarget(), {
+      querySelectorAll: () => [],
+      // What React asks of the place a portal draws into.
+      body: { nodeType: 1 },
+    });
     Object.assign(globalThis, { document: page });
   }
   const slot = (make: () => unknown): Slot => {
@@ -196,10 +200,24 @@ export function mount(
   };
 }
 
+type Portal = { children: unknown; containerInfo: unknown };
+const isPortal = (node: object): node is Portal => "containerInfo" in node;
+
+/** What is drawn somewhere else on the page (`createPortal`), and where. */
+export function portals(tree: unknown): { into: unknown; drawn: Drawn[] }[] {
+  if (Array.isArray(tree)) return tree.flatMap(portals);
+  if (!tree || typeof tree !== "object") return [];
+  if (isPortal(tree))
+    return [{ into: tree.containerInfo, drawn: elements(tree.children) }];
+  return "props" in tree ? portals((tree as Drawn).props.children) : [];
+}
+
 /** Every element drawn, through any prop that holds one, in reading order. */
 export function elements(tree: unknown): Drawn[] {
   if (Array.isArray(tree)) return tree.flatMap(elements);
-  if (!tree || typeof tree !== "object" || !("props" in tree)) return [];
+  if (!tree || typeof tree !== "object") return [];
+  if (isPortal(tree)) return elements(tree.children);
+  if (!("props" in tree)) return [];
   const element = tree as Drawn;
   const { children } = element.props;
   return [

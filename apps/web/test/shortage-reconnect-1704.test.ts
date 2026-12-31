@@ -21,6 +21,7 @@ import {
   mount,
   nameOf,
   type Props,
+  portals,
   unmountAll,
 } from "./drive-component.ts";
 
@@ -110,6 +111,19 @@ function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
   return {
     now,
     draw,
+    /** Where on the page the sheet is drawn, for each one there is. */
+    places: () => {
+      const sheets = (drawn: Drawn[]) =>
+        drawn.filter((e) => nameOf(e) === "ReservationDialog").length;
+      const all = sheets(draw());
+      const moved = portals(drawnPanel?.on.tree()).filter((p) =>
+        sheets(p.drawn),
+      );
+      return [
+        ...moved.map((p) => (p.into === document.body ? "page" : "elsewhere")),
+        ...Array(all - moved.length).fill("in the job"),
+      ];
+    },
     settle,
     sheet,
     editor: () => sheet()?.editor as ReservationEditor | undefined,
@@ -181,6 +195,26 @@ async function sent(
   }
   return { hum, page };
 }
+
+// The job's sections change order when it closes. A browser drops a <dialog> it
+// has to move out of its top layer: still open, but no longer over the page.
+describe("where the sheet is drawn (#1766)", () => {
+  for (const status of ["complete", "closed", "cancelled"])
+    it(`stays out of the job's sections when the job is ${status}`, async () => {
+      const { page } = await sent(1, "lost", false);
+      assert.deepEqual(page.places(), ["page"]);
+      const { editor } = page.sheet() ?? {};
+      page.now.online = false;
+      await page.settle();
+      page.now.status = status;
+      page.now.online = true;
+      await page.settle();
+      assert.deepEqual(page.places(), ["page"]);
+      assert.equal(page.sheet()?.editor.id, editor?.id);
+      await page.press();
+      assert.deepEqual(page.places(), [], "and leaves nothing behind");
+    });
+});
 
 describe("a fill whose answer was lost, after a reconnect (#1704)", () => {
   for (const [need, left] of [
