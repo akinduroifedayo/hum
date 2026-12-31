@@ -558,22 +558,72 @@ for (const kind of ["fill", "move"] as const)
       },
     ];
 
+    const reminder =
+      "Hum couldn’t confirm the reservation change. It may still apply. Stay on this screen without reloading or closing Hum. When you’re back online, choose Check outcome in the window that reopens.";
+    const panelWords = (page: ReturnType<typeof panel>) =>
+      page
+        .draw()
+        .flatMap((e) => e.props.children)
+        .filter((v) => typeof v === "string")
+        .join(" ");
+
+    it("leaves ordinary offline parts alone", async () => {
+      const page = panel(shortageHum());
+      await page.settle();
+      page.now.online = false;
+      await page.settle();
+      assert.ok(!panelWords(page).includes(reminder));
+    });
+
+    for (const change of ["person", "site", "order", "read"] as const)
+      it(`clears the offline reminder on a change of ${change}`, async () => {
+        const { hum, page } = await inDoubt();
+        const asked = hum.posts().length;
+        page.now.online = false;
+        await page.settle();
+        page.cancel();
+        await page.settle();
+        assert.ok(panelWords(page).includes(reminder));
+        if (change === "read") page.now.read = false;
+        else page.now[change] = change === "person" ? "omar" : id(9);
+        await page.settle();
+        assert.ok(!panelWords(page).includes(reminder));
+        assert.equal(hum.posts().length, asked);
+      });
+
     it("waits for the connection put away, and comes back as itself", async () => {
       const { hum, page, sent } = await inDoubt();
       const asked = hum.posts().length;
       page.now.online = false;
       await page.settle();
       assert.match(page.words(), /once you’re connected/);
+      assert.ok(!panelWords(page).includes(reminder));
       page.cancel();
       await page.settle();
       assert.equal(page.sheet(), undefined);
+      const icon = page.draw().find((e) => e.props.id === "alert");
+      assert.equal(icon?.props.size, 16);
+      assert.equal(icon?.props.stroke, 2);
+      const offline = panelWords(page);
+      assert.ok(offline.includes(reminder), offline);
+      assert.ok(
+        offline.indexOf("Offline · Last synced parts") >= 0 &&
+          offline.indexOf("Offline · Last synced parts") <
+            offline.indexOf(reminder),
+      );
       page.open().onFill(id(6));
       await page.settle();
       assert.match(page.words(), /Check outcome/, "no other sheet opens");
+      assert.ok(!panelWords(page).includes(reminder));
       page.cancel();
+      await page.settle();
+      assert.ok(panelWords(page).includes(reminder));
       page.now.online = true;
       await page.settle();
+      assert.ok(!panelWords(page).includes(reminder));
+      assert.equal(hum.posts().length, asked);
       await page.press();
+      assert.ok(!panelWords(page).includes(reminder));
       assert.equal(page.sheet(), undefined, "it was saved");
       assert.deepEqual(hum.posts().slice(asked), [
         { step: "resolve", id: sent },

@@ -184,6 +184,11 @@ export function PartsRequired(
           {t("session.reservations.offline")}
         </StepNote>
       )}
+      {!host.online && waiting && away && (
+        <StepNote icon="alert" strokeWidth={2} color={colors.textPrimary}>
+          {t("session.reservations.awaitingSheet")}
+        </StepNote>
+      )}
       {failure ??
         (!rows && !host.online ? (
           <HumText type="body" color={colors.textSecondary}>

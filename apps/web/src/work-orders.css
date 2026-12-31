@@ -3681,6 +3681,24 @@ td.wo-muted {
 .wo-record-left > section > .wo-plan-head + p.nq-synced {
   margin: 0;
 }
+.wo-reservation-pending {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.wo-reservation-pending-icon {
+  display: grid;
+  place-items: center;
+  height: 18px;
+}
 .wo-record-left > section > .nq-synced + .nq-none {
   margin-top: -8px;
 }

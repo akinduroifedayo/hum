@@ -147,6 +147,14 @@ export function PartsRequired(
       {!host.online && !!rows && (
         <p className="nq-synced">{t("session.reservations.offline")}</p>
       )}
+      {!host.online && waiting && away && (
+        <p className="wo-reservation-pending" role="status">
+          <span className="wo-reservation-pending-icon">
+            <Icon id="alert" size={16} stroke={2} />
+          </span>
+          <span>{t("session.reservations.awaitingWindow")}</span>
+        </p>
+      )}
       {failure ??
         (!rows && !host.online ? (
           <p>{t("session.part-kit.noOfflineCopy")}</p>

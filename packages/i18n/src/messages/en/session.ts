@@ -446,6 +446,10 @@ export const session = {
   "session.reservations.empty": "No parts required",
   "session.reservations.loading": "Loading required parts…",
   "session.reservations.offline": "Offline · Last synced parts",
+  "session.reservations.awaitingWindow":
+    "Hum couldn’t confirm the reservation change. It may still apply. Stay on this screen without reloading or closing Hum. When you’re back online, choose Check outcome in the window that reopens.",
+  "session.reservations.awaitingSheet":
+    "Hum couldn’t confirm the reservation change. It may still apply. Stay on this screen without reloading or closing Hum. When you’re back online, choose Check outcome in the sheet that reopens.",
   "session.reservations.reserve": "Reserve part",
   "session.reservations.save": "Reserve",
   "session.reservations.move": "Move reservation",

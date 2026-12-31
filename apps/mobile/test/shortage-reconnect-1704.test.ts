@@ -310,19 +310,60 @@ for (const platform of ["ios", "android"] as const)
         return { hum, page, sent, asked: hum.posts().length };
       };
 
+      const reminder =
+        "Hum couldn’t confirm the reservation change. It may still apply. Stay on this screen without reloading or closing Hum. When you’re back online, choose Check outcome in the sheet that reopens.";
+
+      it("leaves ordinary offline parts alone", async () => {
+        const page = phone(platform, shortageHum());
+        await page.settle();
+        page.now.online = false;
+        await page.settle();
+        assert.ok(!page.words().includes(reminder));
+      });
+
+      for (const change of ["person", "site", "order", "read"] as const)
+        it(`clears the offline reminder on a change of ${change}`, async () => {
+          const { hum, page } = await inDoubt();
+          const asked = hum.posts().length;
+          page.now.online = false;
+          await page.settle();
+          cancel(page);
+          await page.settle();
+          assert.ok(page.words().includes(reminder));
+          if (change === "read") page.now.read = false;
+          else page.now[change] = change === "person" ? "omar" : id(9);
+          await page.settle();
+          assert.ok(!page.words().includes(reminder));
+          assert.equal(hum.posts().length, asked);
+        });
+
       it("waits for the connection put away, and comes back as itself", async () => {
         const { hum, page, sent, asked } = await inDoubt();
         page.now.online = false;
         await page.settle();
         assert.match(page.words(), /once you’re connected/);
+        assert.ok(!page.words().includes(reminder));
         const cancel = page.draw().find((p) => typeof p.onClose === "function");
         assert.ok(typeof cancel?.onClose === "function");
         cancel.onClose();
         await page.settle();
-        assert.doesNotMatch(page.words(), /Check outcome/);
+        assert.ok(!page.draw().some((p) => p.label === CHECK));
+        const icon = page.draw().find((p) => p.name === "alert");
+        assert.equal(icon?.size, 17);
+        assert.equal(icon?.strokeWidth, 2);
+        const offline = page.words();
+        assert.ok(offline.includes(reminder), offline);
+        assert.ok(
+          offline.indexOf("Offline · Last synced parts") >= 0 &&
+            offline.indexOf("Offline · Last synced parts") <
+              offline.indexOf(reminder),
+        );
         page.now.online = true;
         await page.synced();
+        assert.ok(!page.words().includes(reminder));
+        assert.equal(hum.posts().length, asked);
         await page.press(CHECK);
+        assert.ok(!page.words().includes(reminder));
         assert.match(page.words(), /Reservation updated/);
         assert.deepEqual(hum.posts().slice(asked), [
           { step: "resolve", id: sent },
