@@ -3,6 +3,7 @@ import {
   type CloseOutChanges,
   type CloseOutValues,
   closeOutValueFields,
+  seenMatches,
   type WorkOrderDetail,
 } from "@hum/session";
 import {
@@ -12,7 +13,13 @@ import {
 } from "../close-out-model.ts";
 import type { WorkOrdersApi, WorkOrdersFailure } from "../work-orders-api.ts";
 
+export interface PriorSubmission {
+  expected: CloseOutValues;
+  origins: PartOrigins;
+}
+
 interface Save {
+  prior: PriorSubmission | undefined;
   origins: PartOrigins;
   held: CloseOut | null;
   seen: CloseOutValues;
@@ -54,6 +61,18 @@ export function guestSaves() {
             saves.delete(id);
             return;
           }
+          // A revised attempt may have been dropped while its predecessor
+          // committed. Rebase only on the complete earlier submission, using
+          // its positions for surviving rows. Other edits still supersede.
+          if (save.prior && seenMatches(save.prior.expected, detail.closeout)) {
+            save.held = detail.closeout;
+            save.seen = save.prior.expected;
+            save.origins = save.prior.origins;
+            save.prior = undefined;
+            const remaining = closeOutChanges(save.seen, save.expected);
+            for (const key of closeOutValueFields)
+              if (!(key in remaining)) save.superseded.add(key);
+          }
           // A server edit (including our own PATCH with a lost reply) wins
           // for that field, even if the field later changes back.
           const changed = closeOutChanges(save.held, seenOf(detail.closeout));
@@ -81,9 +100,11 @@ export function guestSaves() {
           origins: PartOrigins,
           seen = seenOf(held),
           expected = { ...seen, ...changes },
+          prior?: PriorSubmission,
         ) {
           if (!open()) return;
           const save: Save = {
+            prior,
             origins,
             held,
             changes: { ...changes },

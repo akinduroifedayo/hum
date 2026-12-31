@@ -64,6 +64,7 @@ import {
   closeOutChanges,
   closeOutCheckpointLine,
   closeOutLayout,
+  closeOutSubmission,
   closeOutSummary,
   componentField,
   componentText,
@@ -72,6 +73,7 @@ import {
   confirmForError,
   draftOfCloseOut,
   editCloseOutForm,
+  finishSubmission,
   firstName,
   isCloseOutDirty,
   lateCloseOutLines,
@@ -210,6 +212,7 @@ export function CloseOutEditor({
     press: "save" | "complete" | "confirm_draft",
     origins: PartOrigins,
     expected: CloseOutValues,
+    prior?: { expected: CloseOutValues; origins: PartOrigins },
   ) => void;
 }) {
   const {
@@ -430,6 +433,18 @@ export function CloseOutEditor({
     seenMatches(reviewed, held)
       ? form.uncertain.expected
       : undefined;
+  const beginPress = (press: "save" | "complete" | "confirm_draft") =>
+    onPress?.(
+      press,
+      partOrigins(form),
+      expected,
+      previous && form.uncertain
+        ? {
+            expected: previous,
+            origins: partOrigins({ ...form, beforeParts: form.uncertain.rows }),
+          }
+        : undefined,
+    );
   // Include edits undone since the lost reply. Whichever baseline Hum
   // holds, this single manual PATCH must describe the same final values.
   const changes = {
@@ -444,18 +459,23 @@ export function CloseOutEditor({
     ),
   };
   const patch = async () => {
+    // Publish the rows before dispatch. A timer or detail read may render
+    // the committed values while the PATCH response is still pending.
+    const submission =
+      reviewed && closeOutSubmission(draft, reviewed, expected);
+    if (submission) setForm((form) => ({ ...form, sending: submission }));
     const result = await works.editCloseOut(
       order.id,
       changes,
       reviewed,
       previous,
     );
-    if (reviewed && !result.ok && unansweredSave(result.error)) {
-      const rows = draft.parts.filter((row) => row.name.trim() !== "");
-      setForm((form) => ({
-        ...form,
-        uncertain: { seen: reviewed, expected, rows },
-      }));
+    if (submission) {
+      const unanswered = !result.ok && unansweredSave(result.error);
+      setForm((form) => finishSubmission(form, submission, unanswered));
+      // Resolve consecutive losses with a read. Editing and manual retry
+      // remain available even if the read never returns.
+      if (unanswered && previous) onRefused();
     }
     return result;
   };
@@ -489,7 +509,7 @@ export function CloseOutEditor({
     if (saveForLater && quantityWaits(draft))
       return setProblem(words.partBlank);
     sending.current = true;
-    onPress?.("complete", partOrigins(form), expected);
+    beginPress("complete");
     setBusy(true);
     setProblem(null);
     const saved = await saveBeforeConfirm();
@@ -534,7 +554,7 @@ export function CloseOutEditor({
     if (Object.keys(changes).length === 0)
       return incomplete ? setProblem(words.partBlank) : onCancel();
     sending.current = true;
-    onPress?.("save", partOrigins(form), expected);
+    beginPress("save");
     setSavingLater(true);
     setProblem(null);
     const edited = await patch();
@@ -556,7 +576,7 @@ export function CloseOutEditor({
     if (saveForLater && quantityWaits(draft))
       return setProblem(words.partBlank);
     sending.current = true;
-    onPress?.("confirm_draft", partOrigins(form), expected);
+    beginPress("confirm_draft");
     setDraftBusy("confirm");
     setProblem(null);
     const saved = await saveBeforeConfirm();

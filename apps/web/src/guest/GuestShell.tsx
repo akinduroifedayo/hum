@@ -79,7 +79,11 @@ import {
   windowLeft,
   windowMayAct,
 } from "./assigned-count.ts";
-import { type GuestSaves, guestSaves } from "./close-out-saves.ts";
+import {
+  type GuestSaves,
+  guestSaves,
+  type PriorSubmission,
+} from "./close-out-saves.ts";
 import { useGuestOrder } from "./guest-order.ts";
 import {
   createNotices,
@@ -104,6 +108,7 @@ interface Act extends Told {
   wanted?: Wanted | null;
   origins?: PartOrigins;
   expected?: CloseOutValues;
+  prior?: PriorSubmission | undefined;
   /** Hum took a step of it. */
   partly?: boolean;
 }
@@ -1277,6 +1282,7 @@ function Work({
               act.origins ?? [],
               seen,
               act.expected,
+              act.prior,
             );
           return act.wanted ? pressed(act.wanted, act, call, false) : call;
         }),
@@ -1328,12 +1334,13 @@ function Work({
         setCancels((count) => count + 1);
       }}
       onCompleted={afterSave}
-      onPress={(press, origins, expected) => {
+      onPress={(press, origins, expected, prior) => {
         saves.forget();
         setRecovery(undefined);
         closing.current = {
           origins,
           expected,
+          prior,
           at: sentAt(),
           about: "save",
           wanted:

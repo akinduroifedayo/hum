@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { defaultCloseOutSetting } from "@hum/session";
+import {
+  type CloseOutValues,
+  defaultCloseOutSetting,
+  normaliseCloseOutChanges,
+  seenMatches,
+} from "@hum/session";
 import {
   type Drawn,
   elements,
@@ -5827,6 +5832,189 @@ describe("guest recovery across visits", () => {
     assert.equal(guest.shows.note, "Other site");
     assert.equal(guest.control(words.saveForLater).disabled, false);
   });
+
+  // Premise under test: recording just the last submission after awaiting
+  // PATCH suffices, even if a read wins or another write never arrives.
+  function guardedHum() {
+    const server = hum();
+    const accepted = server.works.editCloseOut;
+    const outcomes: ("commit-and-lose" | "drop")[] = [];
+    const supplied: (CloseOutValues | undefined)[] = [];
+    Object.assign(server.works, {
+      async editCloseOut(
+        id: string,
+        changes: Props,
+        seen: CloseOutValues,
+        submitted?: CloseOutValues,
+      ) {
+        supplied.push(submitted);
+        const outcome = outcomes.shift();
+        if (outcome === "drop") return DOWN;
+        const normalized = normaliseCloseOutChanges(
+          changes,
+          defaultCloseOutSetting.lists.breakdown,
+        );
+        const expected = { ...seen, ...normalized };
+        const held = server.stored as CloseOutValues | null;
+        if (!seenMatches(seen, held)) {
+          if (seenMatches(expected, held)) return server.now();
+          if (
+            !submitted ||
+            !seenMatches(submitted, held) ||
+            !seenMatches(expected, { ...submitted, ...normalized })
+          )
+            return {
+              ok: false,
+              error: { error: "work_order_closeout_changed" },
+            };
+        }
+        const got = await accepted(id, normalized, seen);
+        return outcome === "commit-and-lose" ? DOWN : got;
+      },
+    });
+    return { server, outcomes, supplied };
+  }
+
+  for (const read of [false, true])
+    it(`keeps a committed note through a dropped revision, refresh=${read}`, async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      outcomes.push("commit-and-lose", "drop");
+      await guest.press(words.saveForLater);
+      guest.note(`${NOTE} twice`);
+      await guest.press(words.saveForLater);
+      assert.equal(supplied[1]?.note, NOTE);
+      if (read) {
+        guest.ask();
+        await guest.settled();
+      }
+      assert.equal(supplied.length, 2);
+      await guest.press(words.saveForLater);
+      await guest.press(words.saveForLater);
+      assert.equal(server.stored?.note, `${NOTE} twice`);
+      assert.equal(server.patches.length, 2);
+    });
+
+  it("keeps the revised draft on reopening over the first committed note", async () => {
+    const { server, outcomes } = guardedHum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    outcomes.push("commit-and-lose", "drop");
+    await guest.press(words.saveForLater);
+    guest.note(`${NOTE} twice`);
+    await guest.press(words.saveForLater);
+    guest.leave();
+    await guest.reopen();
+    assert.equal(guest.shows.note, `${NOTE} twice`);
+    await guest.press(words.saveForLater);
+    assert.equal(server.stored?.note, `${NOTE} twice`);
+  });
+
+  it("rebases identical row origins when the revision never reached Hum", async () => {
+    const { server, outcomes } = guardedHum();
+    const guest = await open(server);
+    const add = async (row: number) => {
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(row), "Seal kit");
+      guest.part(words.quantityLabel(row), "2");
+    };
+    await add(1);
+    outcomes.push("commit-and-lose", "drop");
+    await guest.press(words.saveForLater);
+    await add(2);
+    await guest.press(words.saveForLater);
+    guest.leave();
+    await guest.reopen();
+    assert.deepEqual(guest.partNames(), ["Seal kit", "Seal kit"]);
+    await guest.press(words.saveForLater);
+    const kit = { name: "Seal kit", quantity: 2 };
+    assert.deepEqual(server.stored?.parts_used, [kit, kit]);
+    assert.equal(server.patches.length, 2);
+  });
+
+  it("does not accept the earlier note over an unseen staff change to parts", async () => {
+    const { server, outcomes } = guardedHum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    outcomes.push("commit-and-lose", "drop");
+    await guest.press(words.saveForLater);
+    guest.note(`${NOTE} twice`);
+    server.hold = true;
+    await guest.press(words.saveForLater);
+    const staff = [{ name: "Oil", quantity: 1 }];
+    server.write({ parts_used: staff });
+    await guest.press(words.saveForLater);
+    assert.equal(server.patches.length, 1);
+    assert.equal(server.stored?.note, NOTE);
+    assert.deepEqual(server.stored?.parts_used, staff);
+    assert.ok(guest.alert());
+    server.hold = false;
+    for (const finish of server.waiting.splice(0)) finish();
+    await guest.settled();
+    assert.equal(guest.shows.note, `${NOTE} twice`);
+  });
+
+  it("allows manual retry through repeated drops while reads are held", async () => {
+    const { server, outcomes, supplied } = guardedHum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    outcomes.push("commit-and-lose", "drop", "drop");
+    await guest.press(words.saveForLater);
+    server.hold = true;
+    for (const suffix of ["twice", "again"]) {
+      guest.note(`${NOTE} ${suffix}`);
+      await guest.press(words.saveForLater);
+      assert.ok(guest.alert());
+      assert.equal(guest.control(words.saveForLater).disabled, false);
+    }
+    assert.ok(server.waiting.length);
+    assert.equal(supplied.length, 3);
+    assert.equal(server.patches.length, 1);
+    server.hold = false;
+    await guest.press(words.saveForLater);
+    assert.equal(server.stored?.note, `${NOTE} again`);
+    for (const finish of server.waiting.splice(0)) finish();
+    await guest.settled();
+    assert.equal(guest.shows.note, `${NOTE} again`);
+    assert.equal(server.patches.length, 2);
+    assert.equal(supplied.length, 4);
+  });
+
+  for (const early of [true, false])
+    it(`matches a trimmed part while losing the reply, early read=${early}`, async () => {
+      const { server } = guardedHum();
+      const retry = server.works.editCloseOut;
+      let finish!: (answer: Answer) => void;
+      const kit = { name: "Seal kit", quantity: 2 };
+      Object.assign(server.works, {
+        async editCloseOut() {
+          server.works.editCloseOut = retry;
+          server.write({ parts_used: [kit] });
+          return new Promise<Answer>((resolve) => {
+            finish = resolve;
+          });
+        },
+      });
+      const guest = await open(server);
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(1), " Seal kit ");
+      guest.part(words.quantityLabel(1), "2");
+      guest.tap(words.saveForLater);
+      if (early) {
+        guest.ask();
+        await guest.settled();
+      }
+      finish(DOWN);
+      await guest.settled();
+      if (!early) {
+        guest.ask();
+        await guest.settled();
+      }
+      await guest.press(words.saveForLater);
+      assert.deepEqual(server.stored?.parts_used, [kit]);
+      assert.equal(server.patches.length, 0);
+    });
 
   // The edited draft, original review and latest read alone cannot tell
   // which row was submitted before Oil was added.

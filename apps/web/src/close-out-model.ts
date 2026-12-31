@@ -39,6 +39,7 @@ import {
   type RouteProgress,
   routeDoneOf,
   type SitePerson,
+  seenMatches,
   siteClock,
   timeSheet,
   type WorkOrderDetail,
@@ -295,20 +296,22 @@ export function closeOutChanges(
 export const quantityWaits = (draft: CloseOutDraft): boolean =>
   draft.parts.some((p) => p.name.trim() === "" && p.quantity !== "1");
 
+interface Submission {
+  seen: CloseOutValues;
+  expected: CloseOutValues;
+  rows: readonly PartRow[];
+}
+
 /** What is typed, with the saved close-out it was typed over. */
 export interface CloseOutForm {
   held: CloseOut | null;
   /** The server values actually shown before typing, by field. */
   reviewed?: CloseOutValues;
-  /** A lost response leaves two possible baselines. Rows keep their local
-   * identities even if the guest edits the list before the next read. */
-  uncertain?:
-    | {
-        seen: CloseOutValues;
-        expected: CloseOutValues;
-        rows: readonly PartRow[];
-      }
-    | undefined;
+  /** Only the first unresolved submission can be sent as an alternative.
+   * The latest revision and the in-flight request can explain a read. */
+  uncertain?: Submission | undefined;
+  revision?: Submission | undefined;
+  sending?: Submission | undefined;
   draft: CloseOutDraft;
   /** Only this editor owns unsent typing. The shell retains the last submission. */
   edited?: ReadonlySet<CloseOutValueField>;
@@ -317,6 +320,32 @@ export interface CloseOutForm {
     parts?: PartRecovery;
     unresolved: readonly CloseOutValueField[];
     failure: WorkOrdersFailure;
+  };
+}
+
+export function closeOutSubmission(
+  draft: CloseOutDraft,
+  seen: CloseOutValues,
+  expected: CloseOutValues,
+): Submission {
+  return { seen, expected, rows: namedParts(draft.parts) };
+}
+
+/** A read can settle a submission before its network error arrives. Never
+ * reinstall an already consumed snapshot, or forget a prior possible commit
+ * just because its revision got no answer. */
+export function finishSubmission(
+  form: CloseOutForm,
+  sending: Submission,
+  unanswered: boolean,
+): CloseOutForm {
+  if (form.sending !== sending) return form;
+  if (!unanswered) return { ...form, sending: undefined };
+  return {
+    ...form,
+    sending: undefined,
+    uncertain: form.uncertain ?? sending,
+    revision: form.uncertain ? sending : undefined,
   };
 }
 
@@ -551,7 +580,16 @@ export function withSaved(
   const held = savedSince(form.held, answer) ? form.held : answer;
   // A successful PATCH settles its own raw values, including whitespace.
   // Only a background read needs the earlier uncertain submission.
-  const receipt = sent === undefined ? form.uncertain : undefined;
+  const submissions = [form.sending, form.revision, form.uncertain];
+  const matched = submissions.find(
+    (entry) => entry && seenMatches(entry.expected, held),
+  );
+  // Prefer an exact snapshot. If staff edited a different field, the latest
+  // submission can still identify its complete ordered list of parts.
+  const receipt =
+    sent === undefined
+      ? (matched ?? form.sending ?? form.revision ?? form.uncertain)
+      : undefined;
   const reflected = (key: CloseOutValueField) =>
     !!receipt &&
     !sameValue(form.held?.[key], held?.[key]) &&
@@ -619,14 +657,15 @@ export function withSaved(
     form.reviewed ?? seenOf(form.held),
     hidden,
   );
+  const changed = valueKeys.some(
+    (key) => !sameValue(form.held?.[key], held?.[key]),
+  );
   form = {
     ...form,
     reviewed,
-    uncertain: valueKeys.some(
-      (key) => !sameValue(form.held?.[key], held?.[key]),
-    )
-      ? undefined
-      : receipt,
+    uncertain: changed ? undefined : form.uncertain,
+    revision: changed ? undefined : form.revision,
+    sending: changed && matched === form.sending ? undefined : form.sending,
   };
   if (!form.recovered) return { ...form, held, draft };
   // A changed server field confirms or supersedes the failed answer.
