@@ -68,7 +68,11 @@ import {
   pickEnd,
   pickPreset,
 } from "./work-report-model.ts";
-import type { JobsState, WorkReportStore } from "./work-report-store.ts";
+import {
+  type JobsState,
+  moveKey,
+  type WorkReportStore,
+} from "./work-report-store.ts";
 
 const moveFocus = (node: HostInstance | null) => {
   if (node) AccessibilityInfo.sendAccessibilityEvent(node, "focus");
@@ -116,23 +120,24 @@ export function WorkJobsSheet({
   const scroll = useRef<ScrollViewInstance>(null);
   const rowsTop = useRef(0);
   const tops = useRef(new Map<string, number>());
-  /** Held until the person moves the list themselves. */
-  const returning = useRef(place);
+  /** Where the row to come back to belongs on screen; null to leave the list. */
+  const held = useRef(place?.gap ?? null);
+  /** Where this list last put itself, to tell it from the person's scroll. */
+  const own = useRef(y.current);
   const backRow = useRef<HostInstance>(null);
   const { back } = jobs;
   /** Puts the row back where it stood, wherever newer moves have put it. */
   const settle = useCallback((key: string | null) => {
     const top = key === null ? undefined : tops.current.get(key);
-    if (top === undefined || !returning.current) return;
-    scroll.current?.scrollTo({
-      y: Math.max(0, rowsTop.current + top - returning.current.gap),
-      animated: false,
-    });
+    if (top === undefined || held.current === null) return;
+    own.current = Math.max(0, rowsTop.current + top - held.current);
+    scroll.current?.scrollTo({ y: own.current, animated: false });
   }, []);
   const up = useRef(false);
   useEffect(() => {
     left.current = null;
-    // Once the sheet is up: its window coming up moves the focus first.
+    // Once the sheet is up: its window coming up moves the focus first. It
+    // moves only this once, as the person may have moved it since.
     const timer = setTimeout(() => {
       up.current = true;
       moveFocus(backRow.current ?? title.current);
@@ -140,14 +145,7 @@ export function WorkJobsSheet({
     return () => clearTimeout(timer);
   }, [left]);
   // The row went while the job was open: the one in its place is next.
-  const stood = useRef(back);
-  useEffect(() => {
-    if (stood.current === back) return;
-    stood.current = back;
-    if (!returning.current) return;
-    settle(back);
-    if (up.current) moveFocus(backRow.current ?? title.current);
-  }, [back, settle]);
+  useEffect(() => settle(back), [back, settle]);
 
   const { list, kind, notice, busy } = jobs;
   const openOrder = useRef(onOpenOrder);
@@ -155,6 +153,25 @@ export function WorkJobsSheet({
     openOrder.current = onOpenOrder;
   });
   const rows = list?.rows;
+  /** The person moved the list, so it keeps what they look at from here. */
+  const look = () => {
+    if (!busy) {
+      held.current = null;
+      return;
+    }
+    const first =
+      y.current <= rowsTop.current
+        ? undefined
+        : rows?.findLast(
+            (each) =>
+              rowsTop.current + (tops.current.get(moveKey(each)) ?? Infinity) <=
+              y.current,
+          );
+    const key = first ? moveKey(first) : null;
+    const top = key === null ? undefined : tops.current.get(key);
+    held.current = top === undefined ? null : rowsTop.current + top - y.current;
+    store.hold(key);
+  };
   // A page is 100 rows: drawn when they change, not each time the shell is.
   const drawn = useMemo(
     () =>
@@ -229,11 +246,10 @@ export function WorkJobsSheet({
         ref={scroll}
         style={styles.fill}
         contentOffset={place ? { x: 0, y: place.y } : undefined}
-        onScrollBeginDrag={() => {
-          returning.current = null;
-        }}
         onScroll={(event) => {
           y.current = event.nativeEvent.contentOffset.y;
+          // A screen reader scrolls with no drag, so any move but its own.
+          if (up.current && Math.abs(y.current - own.current) > 1) look();
         }}
         contentContainerStyle={{ paddingBottom: bottom + spacing.lg }}
       >

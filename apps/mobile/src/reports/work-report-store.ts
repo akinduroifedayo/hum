@@ -107,6 +107,11 @@ export interface WorkReportStore {
   jobs(): JobsState | null;
   /** The list closes under a job of its own. It opens on that row again. */
   leaveFor(key: string): void;
+  /**
+   * The person has scrolled while that list is still being read: it comes
+   * back to this row instead, or, at its top, to none.
+   */
+  hold(key: string | null): void;
   openJobs(choice: JobsChoice): void;
   chooseKind(kind: WorkMovementKind | null): void;
   closeJobs(): void;
@@ -221,6 +226,8 @@ export function workReportStore({
   let left: WorkMoveRead | null = null;
   /** The row to come back to: that one, or the next where it has gone. */
   let back: string | null = null;
+  /** From a job being opened until its list has been read again. */
+  let returning = false;
   /** The choice of jobs Hum's changed figures sent back, and how often. */
   let sentBack = { key: "", times: 0 };
 
@@ -251,6 +258,7 @@ export function workReportStore({
     notice = null;
     left = null;
     back = null;
+    returning = false;
   };
   const drop = () => {
     answer = null;
@@ -288,6 +296,8 @@ export function workReportStore({
       kind: opened.kind,
     };
   };
+  const rowOf = (key: string | null) =>
+    list?.rows.find((each) => moveKey(each) === key) ?? null;
   const selection = () => JSON.stringify([keyOf(choice), opened]);
 
   /** What a refused list does next. */
@@ -324,15 +334,13 @@ export function workReportStore({
     // As far down as before if nothing changed. After a job, as far as its
     // row, or as where it would be: newer moves may have pushed it down.
     const wanted = list?.key === ask.key ? list.rows.length : 0;
-    const target = left;
-    const reached = (moves: readonly WorkMoveRead[]) =>
+    const reached = (target: WorkMoveRead | null, moves: WorkMoveRead[]) =>
       !target ||
       moves.some(
         (each) =>
           moveKey(each) === moveKey(target) ||
           newestMoveFirst(each, target) > 0,
       );
-    let far = false;
     changed();
     let next: JobsList | null = null;
     do {
@@ -350,7 +358,6 @@ export function workReportStore({
       const was = next as JobsList | null;
       // A cursor that leads nowhere new would be read for ever.
       const cursor = next_cursor === was?.cursor ? null : next_cursor;
-      far ||= reached(moves);
       next = was
         ? { ...was, rows: [...was.rows, ...moves], cursor }
         : {
@@ -362,16 +369,22 @@ export function workReportStore({
             rows: moves,
             cursor,
           };
-    } while (next.cursor !== null && (next.rows.length < wanted || !far));
+    } while (
+      next.cursor !== null &&
+      (next.rows.length < wanted || !reached(left, next.rows))
+    );
     listing = null;
-    if (target) {
+    if (returning) {
       const { rows } = next;
+      const target = left;
       const row =
-        rows.find((each) => moveKey(each) === moveKey(target)) ??
-        rows.find((each) => newestMoveFirst(each, target) > 0) ??
-        rows.at(-1);
+        target &&
+        (rows.find((each) => moveKey(each) === moveKey(target)) ??
+          rows.find((each) => newestMoveFirst(each, target) > 0) ??
+          rows.at(-1));
       back = row ? moveKey(row) : null;
       left = null;
+      returning = false;
     }
     list = next;
     totals = next.totals;
@@ -498,13 +511,20 @@ export function workReportStore({
       changed();
     },
     leaveFor: (key) => {
-      left = list?.rows.find((each) => moveKey(each) === key) ?? null;
+      left = rowOf(key);
+      back = left && key;
+      returning = left !== null;
+    },
+    hold: (key) => {
+      if (!returning) return;
+      left = rowOf(key);
       back = left && key;
     },
     chooseKind: (kind) => {
       if (!opened || opened.kind === kind) return;
       left = null;
       back = null;
+      returning = false;
       opened = { ...opened, kind };
       stopList();
       notice = null;

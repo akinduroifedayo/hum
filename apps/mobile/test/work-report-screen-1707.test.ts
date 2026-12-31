@@ -20,6 +20,7 @@ import {
   asked,
   down,
   jobId,
+  later,
   movesOf,
   ok,
   phoneWork,
@@ -323,6 +324,108 @@ describe("the jobs sheet", () => {
       assert.equal(y, (row + newer) * HIGH - 200, `row ${row}, ${newer} newer`);
     }
   });
+
+  for (const newer of [3, 110])
+    for (const [how, scrolledTo, expected] of [
+      ["stays undisturbed", null, (99 + newer) * 90 - 200],
+      ["scrolls to the top", 0, null],
+      // Row 141 is below row 100, so its page is one more to read.
+      ["scrolls part way", 140 * 90 + 30, (140 + newer) * 90 + 30],
+      ["scrolls up part way", 60 * 90 + 30, (60 + newer) * 90 + 30],
+    ] as const)
+      it(`lands ${newer} newer rows as the person ${how}`, async () => {
+        const [HIGH, HEAD] = [90, 104];
+        const held = later<void>();
+        let away = false;
+        const phone = phoneWork({
+          report: (query) =>
+            ok(
+              sent(
+                reportOf(
+                  asked(query),
+                  away ? { asOf: "2026-12-29T13:20:00.000Z" } : undefined,
+                ),
+              ),
+            ),
+          moves: async (query) => {
+            if (away) await held.answer;
+            return ok(
+              movesOf(query, away ? 150 + newer : 150, away ? newer : 0),
+            );
+          },
+        });
+        const lists: Record<string, unknown>[] = [];
+        let y: number | null = null;
+        const seen = {
+          SheetScrollView: ({
+            children,
+            ...props
+          }: Record<string, unknown> & { children?: unknown }) => {
+            lists.push(props);
+            (props.ref as { current: unknown }).current = {
+              scrollTo: (to: { y: number }) => {
+                y = to.y;
+              },
+            };
+            return children ?? null;
+          },
+        };
+        const { props, show } = await page(
+          phone,
+          ["21 to 27 Dec", "Show 50 more"],
+          { openable: new Set([jobId(99)]) },
+          {},
+          seen,
+        );
+        const layOut = async () => {
+          const drawn = await show();
+          const rows = phone.store.jobs()?.list?.rows ?? [];
+          // The rows' own box, laid out again each time the sheet opens.
+          const box = drawn.parts.find(
+            ({ props }) =>
+              props.onLayout &&
+              (props.style as { borderTopWidth?: number })?.borderTopWidth,
+          )?.props.onLayout as (event: unknown) => void;
+          box({ nativeEvent: { layout: { y: HEAD } } });
+          for (const { props: row } of drawn.parts) {
+            const at = rows.findIndex((each) => `${each.id}:0` === row.key);
+            const onLayout = row.onLayout as
+              | ((event: unknown) => void)
+              | undefined;
+            if (at >= 0)
+              onLayout?.({ nativeEvent: { layout: { y: at * HIGH } } });
+          }
+          return drawn;
+        };
+        /** With no drag first: a screen reader scrolls so. */
+        const scroll = (to: number) => {
+          const onScroll = lists.at(-1)?.onScroll as (event: unknown) => void;
+          onScroll({ nativeEvent: { contentOffset: { x: 0, y: to } } });
+        };
+        const drawn = await layOut();
+        scroll(99 * HIGH - 200);
+        const part = drawn.parts.find(
+          ({ props }) => props.key === `${jobId(99)}:0`,
+        );
+        const [job] = [part?.props.children].flat() as {
+          props: { onPress: () => void };
+        }[];
+        job?.props.onPress();
+        props.covered = true;
+        await show();
+        away = true;
+        props.covered = false;
+        await layOut();
+        await after(450);
+        if (scrolledTo !== null) scroll(scrolledTo);
+        const moved = focused.length;
+        y = null;
+        held.come();
+        await layOut();
+        await layOut();
+        assert.equal(y, expected);
+        assert.equal(focused.length, moved, "focus stays where it was put");
+      });
 
   it("offers Refresh list when work changed while loading", async () => {
     const phone = phoneWork({
