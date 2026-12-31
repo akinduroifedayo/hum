@@ -527,6 +527,15 @@ for (const kind of ["fill", "move"] as const)
       const hum = shortageHum(2);
       // The pump repair holds one of the two it needs, so it can do either.
       hum.at.pump = 1;
+      const answerRead = hum.fetch;
+      let failure = 0;
+      hum.fetch = async (url, init) =>
+        failure && !init?.body
+          ? Response.json(
+              { error: failure === 404 ? "not_found" : "internal" },
+              { status: failure },
+            )
+          : answerRead(url, init);
       const page = panel(hum);
       await page.settle();
       if (kind === "fill") page.open().onFill(id(6));
@@ -539,7 +548,14 @@ for (const kind of ["fill", "move"] as const)
       assert.equal(page.editor()?.inDoubt, answer !== "refused");
       const sent = hum.posts().at(-1)?.id;
       hum.at.answer = "arrives";
-      return { hum, page, sent };
+      return {
+        hum,
+        page,
+        sent,
+        failReads: (status: number) => {
+          failure = status;
+        },
+      };
     };
     /** Everything on the page that opens a sheet about these parts. */
     const openers = (page: ReturnType<typeof panel>) => [
@@ -566,6 +582,32 @@ for (const kind of ["fill", "move"] as const)
         .flatMap((e) => e.props.children)
         .filter((v) => typeof v === "string")
         .join(" ");
+
+    for (const status of [404, 500]) {
+      it(`handles a ${status} on reconnect before the page learns of any role change`, async () => {
+        const { hum, page, failReads } = await inDoubt("never sent");
+        const posts = hum.posts();
+        page.now.online = false;
+        await page.settle();
+        page.cancel();
+        await page.settle();
+        assert.ok(panelWords(page).includes(reminder));
+
+        failReads(status);
+        page.now.online = true;
+        await page.settle();
+        assert.match(panelWords(page), /Couldn’t load required parts/);
+        page.now.online = false;
+        await page.settle();
+        assert.equal(panelWords(page).includes(reminder), status === 500);
+
+        failReads(0);
+        page.now.online = true;
+        await page.settle();
+        assert.equal(!!page.sheet(), status === 500);
+        assert.deepEqual(hum.posts(), posts);
+      });
+    }
 
     it("leaves ordinary offline parts alone", async () => {
       const page = panel(shortageHum());

@@ -67,6 +67,8 @@ export interface ReservationSource {
   /** Where a page that hides its parts for a while keeps a change in doubt. */
   kept?: { current: ReservationEditor | null };
   failed?: boolean;
+  /** The site catalog is no longer visible to this reader. */
+  lostSite?: boolean;
   refreshing?: boolean;
   kit?: { api: PartKitClient; result: KitRead };
   acceptKit?: (kit: PartKit) => void;

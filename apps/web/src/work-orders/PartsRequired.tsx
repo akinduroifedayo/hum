@@ -97,6 +97,7 @@ export function PartsRequired(
     if (away) setAway(false);
     return null;
   }
+  if (host.source.lostSite && draft) setEditor(null);
   if (had !== rights) {
     setHad(rights);
     setPurchase(null);
@@ -732,6 +733,9 @@ export function useLiveReservations(
     let lookUp = 0;
     const put = (source: ReservationSource) => {
       if (abort.signal.aborted) return;
+      // The site read can be refused before the page learns of a role
+      // change, even while close-out has unmounted the panel.
+      if (source.lostSite) kept.current = null;
       lookUp++;
       // Refresh only the reservation data. A page reload would close the sheet.
       const screen = { signal, read, put, reload };
@@ -789,6 +793,7 @@ export function useLiveReservations(
     epoch,
     syncRevision,
     signal,
+    kept,
   ]);
   if (!client || !orderId) return undefined;
   const active =

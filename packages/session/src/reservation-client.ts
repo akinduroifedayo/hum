@@ -240,13 +240,22 @@ export function reservationClient(
       request(`/api/sites/${encodeURIComponent(siteId)}/parts`, signal),
       kitApi?.read(orderId, signal),
     ]);
+    const lostSite = parsePartsError(parts)?.error === "not_found";
     if (
       !signal.aborted &&
-      (raw === null || (kit && "error" in kit && kit.error === "unavailable"))
+      (lostSite ||
+        raw === null ||
+        (kit && "error" in kit && kit.error === "unavailable"))
     ) {
       cache.delete(key);
       if (viewerId) kitApi?.forget({ siteId, orderId, viewerId });
     }
+    if (lostSite)
+      return {
+        ...pendingReservations(siteId, orderId, refresh),
+        failed: true,
+        lostSite: true,
+      };
     const catalog = parsePartsList(parts).parts.filter(
       (p) => p.site_id === null || p.site_id === siteId,
     );
