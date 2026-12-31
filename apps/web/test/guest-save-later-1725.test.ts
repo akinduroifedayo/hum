@@ -5871,6 +5871,104 @@ describe("guest recovery across visits", () => {
     assert.ok(!("problem" in (server.patches[0] ?? {})));
   });
 
+  for (const failure of [
+    DOWN,
+    { ok: false, error: { error: "server_error", status: 503 } },
+  ])
+    it(`releases a failed save while its detail reread is outstanding: ${failure.error?.error}`, async () => {
+      const { server, guest, answer } = await left();
+      await guest.reopen();
+      server.hold = true;
+      await answer(failure);
+      assert.equal(server.waiting.length, 1);
+      assert.deepEqual(guest.shows, SAVED);
+      assert.ok(guest.alert(), "show the failure before the GET settles");
+      assert.equal(guest.control(words.saveForLater).disabled, false);
+      assert.equal(server.attempts.length, 1);
+      server.hold = false;
+      server.waiting.shift()?.(DOWN);
+      await guest.settled();
+      assert.equal(guest.control(words.saveForLater).disabled, false);
+      assert.ok(guest.alert());
+      assert.deepEqual(guest.shows, SAVED);
+    });
+
+  it("hides recovered answers if the outstanding read finds access ended", async () => {
+    const { server, guest, answer } = await left();
+    await guest.reopen();
+    server.hold = true;
+    await answer(DOWN);
+    assert.ok(guest.alert());
+    assert.equal(guest.control(words.saveForLater).disabled, false);
+    guest.note("Newer inspection");
+    server.hold = false;
+    server.waiting.shift()?.(GONE);
+    await guest.settled();
+    assert.ok(!guest.parts.includes("CloseOutEditor"));
+    assert.ok(guest.parts.includes("Retry"));
+    await guest.retry();
+    assert.equal(guest.shows.note, "");
+  });
+
+  for (const success of [true, false])
+    it(`a held read after ${success ? "success" : "failure"} cannot undo typing or duplicate a retried part`, async () => {
+      const server = hum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(1), "Seal");
+      guest.part(words.quantityLabel(1), "2");
+      const { answer } = await submitAndLeave(server, guest);
+      await guest.reopen();
+      server.hold = true;
+      await answer(success ? undefined : DOWN);
+      const release = server.waiting.shift();
+      assert.ok(release);
+      server.hold = false;
+      assert.equal(guest.control(words.saveForLater).disabled, false);
+      assert.equal(Boolean(guest.alert()), !success);
+      assert.equal(guest.shows.note, NOTE);
+      assert.deepEqual(guest.partNames(), ["Seal"]);
+      assert.equal(guest.partValue(words.quantityLabel(1)), "2");
+      assert.equal(server.attempts.length, 1);
+      guest.note("Checked twice");
+      if (!success) await guest.press(words.saveForLater);
+      release();
+      await guest.settled();
+      assert.equal(guest.shows.note, "Checked twice");
+      assert.deepEqual(guest.partNames(), ["Seal"]);
+      assert.equal(unsavedDraft(), success ? "close-out" : null);
+      assert.equal(server.attempts.length, success ? 1 : 2);
+      assert.equal(server.patches.length, 1);
+      assert.deepEqual(server.stored?.parts_used, [
+        { name: "Seal", quantity: 2 },
+      ]);
+      assert.equal(server.stored?.note, success ? NOTE : "Checked twice");
+    });
+
+  it("keeps the original review when the held read finds a staff note under newer typing", async () => {
+    const { server, guest, answer } = await left();
+    await guest.reopen();
+    server.write({ note: "Staff inspection" });
+    server.hold = true;
+    await answer(DOWN);
+    assert.equal(guest.control(words.saveForLater).disabled, false);
+    guest.note("Guest inspection");
+    server.hold = false;
+    server.waiting.shift()?.();
+    await guest.settled();
+    assert.equal(guest.shows.note, "Guest inspection");
+    server.fail.edit = {
+      ok: false,
+      error: { error: "work_order_closeout_changed" },
+    };
+    await guest.press(words.saveForLater);
+    assert.equal(server.attempts.length, 2);
+    assert.equal((server.reviews[1] as Props).note, null);
+    assert.equal(guest.shows.note, "Guest inspection");
+    assert.equal(server.stored?.note, "Staff inspection");
+  });
+
   for (const success of [true, false])
     it(`unlocks after late ${success ? "success" : "failure"} even when the reread fails`, async () => {
       const { server, guest, answer } = await left();

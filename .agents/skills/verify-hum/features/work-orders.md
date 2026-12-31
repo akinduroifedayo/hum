@@ -36,7 +36,8 @@ Use an assigned, in-progress Corrective job with no parts on a throwaway site. H
 
 1. Enter Seal ×2 and a note. Press Enter on `Save for later`, go back to Today and reopen twice. Check that no answers appear before access is verified. On each return expect the note, one Seal ×2 and `Saving…`. Check the disabled fields, Save, Complete, Cancel and proposal actions with Tab, Enter and Space. Count one PATCH and no confirm or move.
 2. Release a success. Check that editing resumes and the guest's work order GET shows a single Seal ×2. Repeat with a refused PATCH. Check the inline warning, retained answers and no automatic retry. Press Space on `Save for later` once and read the job back. Expect one Seal ×2. Deliberately add a second Seal ×2 and check that both survive.
-3. Repeat with a failed reread, and with a staff change before the PATCH reaches Hum. Check recovery, the 409 and the staff value on the server. Verify a different job, sign-out and loss of access never expose the pending answers. Check Complete's preliminary save separately.
+3. Hold the detail GET that follows a failed PATCH (connection lost or HTTP 503). Before releasing the GET, check the inline warning, editable answers and enabled `Save for later`. Edit the note and retry once. Release the stale GET and check the edited note and single Seal ×2 remain. Repeat with access revoked before the GET answers and check the form disappears. A successful PATCH also unlocks the editor while its GET waits.
+4. Repeat with a failed reread, and with a staff change before the PATCH reaches Hum. Check recovery, the 409 and the staff value on the server. Verify a different job, sign-out and loss of access never expose the pending answers. Check Complete's preliminary save separately.
 
 ### Guest review and retry after a lost reply (#1764)
 

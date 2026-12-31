@@ -986,6 +986,10 @@ function Work({
           now.current.refusals++;
           setRecovery(undefined);
           conceal();
+        } else if (saved && access === "open" && value) {
+          // The PATCH settled. Recover against the verified page now, then
+          // let the normal read merge newer values or withdraw access.
+          setRecovery(saves.recover(value));
         }
         return load();
       },
@@ -994,7 +998,7 @@ function Work({
     return () => {
       if (reader.current === mine) reader.current = null;
     };
-  }, [reader, id, load, show, conceal]);
+  }, [reader, id, load, show, conceal, saves]);
   /** A write's answer joins the page. A refused one asks Hum whether it may stay. */
   const answered = async (call: Promise<DetailAnswer>) => {
     const flight = send();
