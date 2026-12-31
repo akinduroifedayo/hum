@@ -50,7 +50,11 @@ async function sheet(platform: "ios" | "android", kind: "fill" | "move") {
           fetch: async (url, init) => {
             const path = new URL(String(url)).pathname;
             if (path.endsWith("/preview")) await at.gate;
-            if (init?.body && path.endsWith("/part-shortage-fills") && at.refuse)
+            if (
+              init?.body &&
+              path.endsWith("/part-shortage-fills") &&
+              at.refuse
+            )
               return Response.json(
                 { error: "part_reservation_review_required" },
                 { status: 409 },
