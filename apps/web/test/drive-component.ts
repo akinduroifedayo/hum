@@ -62,6 +62,8 @@ export interface Mounted {
   tree: () => unknown;
   /** The next render gets these props. */
   update: (props: Props) => void;
+  /** Takes it off the page: its effects stop, but what it sent still answers. */
+  unmount: () => void;
 }
 
 const mounted = new Set<Slot[]>();
@@ -183,6 +185,10 @@ export function mount(
     update(next) {
       props = next;
       stale = true;
+    },
+    unmount() {
+      for (const s of slots) if (typeof s.stop === "function") s.stop();
+      mounted.delete(slots);
     },
   };
 }

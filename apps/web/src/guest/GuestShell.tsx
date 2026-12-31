@@ -18,6 +18,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -283,6 +284,49 @@ export function GuestShell({
     (job: string) => setToast((was) => (was?.job === job ? null : was)),
     [],
   );
+  /** One opening of a job. Opening the same job again is another visit. */
+  const job = page === "today" && !requestLink ? open : null;
+  const [visit, setVisit] = useState({ job });
+  if (visit.job !== job) {
+    setVisit({ job });
+    // Nobody is left to say whether its job may still be named.
+    if (toast?.job) setToast(null);
+  }
+  const live = useRef<typeof visit | null>(null);
+  useLayoutEffect(() => {
+    live.current = visit;
+    return () => {
+      live.current = null;
+    };
+  }, [visit]);
+  /**
+   * All that a job page can do outside itself. Its requests outlive it, and a
+   * closed page can't know what the page open now has learned, so what it was
+   * given stops working once its visit ends.
+   */
+  const given = useMemo(() => {
+    const whileOpen =
+      <Args extends unknown[]>(run: (...args: Args) => void) =>
+      (...args: Args) => {
+        if (live.current === visit) run(...args);
+      };
+    return {
+      notify: whileOpen(notify),
+      retract: whileOpen(retract),
+      onPendingPhoto: whileOpen((id: string, photo?: DraftPhoto) =>
+        setPendingPhotos((previous) => {
+          const next = new Map(previous);
+          if (photo) next.set(id, photo);
+          else next.delete(id);
+          return next;
+        }),
+      ),
+      onBack: whileOpen(() => setOpen(null)),
+      onFollow: whileOpen((id: string) => {
+        if (visit.job) follow(visit.job, id);
+      }),
+    };
+  }, [visit, notify, retract, setOpen, follow]);
   const labels = { today: guestCopy.today, account: guestCopy.account };
 
   const statusBar = (
@@ -327,23 +371,12 @@ export function GuestShell({
               key={open}
               id={open}
               pendingPhoto={pendingPhotos.get(open)}
-              onPendingPhoto={(id, photo) => {
-                setPendingPhotos((previous) => {
-                  const next = new Map(previous);
-                  if (photo) next.set(id, photo);
-                  else next.delete(id);
-                  return next;
-                });
-              }}
               session={session}
               personId={personId}
               guests={guests}
               works={works}
               online={online}
-              notify={notify}
-              retract={retract}
-              onBack={() => setOpen(null)}
-              onFollow={(id) => follow(open, id)}
+              {...given}
             />
           ) : (
             <Today
@@ -500,7 +533,7 @@ function Today({
 
 function Work({
   id,
-  pendingPhoto,
+  pendingPhoto: unsent,
   onPendingPhoto,
   session,
   personId,
@@ -730,6 +763,12 @@ function Work({
     );
 
   const order = value.work_order;
+  // A photo sent from a page since closed is done once Hum holds it.
+  const pendingPhoto = value.media.some(
+    (media) => media.id === unsent?.id && media.verified_at,
+  )
+    ? undefined
+    : unsent;
   const startHeld = guestStartHeld(value);
   const inDoubt = (part: string) => page.doubt.includes(part);
   const heldId = `${order.id}-held`;

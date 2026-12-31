@@ -20,6 +20,7 @@ Object.assign(globalThis, {
 });
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
+const { guestCopy } = await import("../src/guest-copy.ts");
 const { partsCopy } = await import("../src/parts-copy.ts");
 const { unsavedDraft } = await import("../src/unsaved-draft.ts");
 
@@ -266,8 +267,11 @@ async function open(server: ReturnType<typeof hum>) {
     onSignOut: () => {},
   });
   one(shell.tree(), "Today").props.onOpen(WO);
-  const { type, props } = one(shell.tree(), "Work");
-  const work = mount(type, props);
+  const drawWork = () => {
+    const { type, props } = one(shell.tree(), "Work");
+    return mount(type, props);
+  };
+  let work = drawWork();
   let editor: { key: unknown; at: Mounted } | null = null;
   const drawn = () => {
     const found = elements(work.tree()).find(
@@ -367,6 +371,26 @@ async function open(server: ReturnType<typeof hum>) {
     /** Raises a notice as the job's page would, or as another one's. */
     raise: (text: string, job?: string) =>
       one(shell.tree(), "Work").props.notify(text, true, job),
+    /** What the shell gives the job page open now. */
+    get given(): Props {
+      return one(shell.tree(), "Work").props;
+    },
+    /** Back to Today. What the closed page sent is still on its way. */
+    leave: () => {
+      one(shell.tree(), "Work").props.onBack();
+      one(shell.tree(), "Today");
+      editor?.at.unmount();
+      editor = null;
+      work.unmount();
+      work = mount(() => null, {});
+    },
+    /** Opens a job from Today, and says what a person sees there. */
+    reopen: async (id = WO) => {
+      one(shell.tree(), "Today").props.onOpen(id);
+      work = drawWork();
+      await settled();
+      return seen(work.tree()).map(nameOf);
+    },
     /** One more read, asked for as a refused press does. */
     ask: () => one(work.tree(), "CloseOutEditor").props.onRefused(),
     retry: async () => {
@@ -1682,11 +1706,11 @@ describe("a guest's notice that names a job", () => {
     const server = hum();
     const guest = await saved(server);
     const { move } = server.works;
-    let answer = () => {};
+    let answer: (instead?: Answer) => void = () => {};
     server.works.move = async () => {
       const got = await move();
       return new Promise((done) => {
-        answer = () => done(got);
+        answer = (instead) => done(instead ?? got);
       });
     };
     const pressed = complete(guest);
@@ -1695,8 +1719,8 @@ describe("a guest's notice that names a job", () => {
     return {
       server,
       guest,
-      answer: async () => {
-        answer();
+      answer: async (instead?: Answer) => {
+        answer(instead);
         await guest.settled();
       },
     };
@@ -1800,6 +1824,211 @@ describe("a guest's notice that names a job", () => {
       unmountAll();
     }
   });
+
+  // A closed page can't judge what may show: it knows nothing of what the page
+  // open now has learned. So it has no say, whatever it is answered.
+  const OTHER = "b0000000-0000-4000-8000-00000000000b";
+  const REFUSED: Answer = {
+    ok: false,
+    error: { error: "work_order_closeout_draft_changed" },
+  };
+
+  it("independent: late Complete after leaving and reopening a revoked job is silent", async () => {
+    const { server, guest, answer } = await completing();
+    guest.leave();
+    server.allowed = false;
+    assert.ok((await guest.reopen()).includes("Retry"));
+    assert.equal(guest.notice, null);
+    server.queue = true;
+    await answer();
+    const lateNotice = guest.notice;
+    assert.equal(server.requests.length, 1, "the old instance asked again");
+    await server.requests.shift()?.process();
+    await guest.settled();
+    assert.equal(
+      lateNotice,
+      null,
+      "the closed Work must not post to the live shell after access was denied",
+    );
+  });
+
+  const ANSWERS: [string, Answer | undefined][] = [
+    ["is done", undefined],
+    ["is refused", REFUSED],
+    ["finds the job taken away", GONE],
+    ["never got through", DOWN],
+  ];
+  for (const [how, got] of ANSWERS) {
+    it(`stays unsaid when a closed page's Complete ${how} and access was lost`, async () => {
+      const { server, guest, answer } = await completing();
+      guest.leave();
+      server.allowed = false;
+      await guest.reopen();
+      server.queue = true;
+      await answer(got);
+      assert.equal(guest.notice, null, "not even until it reads again");
+      server.queue = false;
+      for (const { process } of server.requests.splice(0)) await process();
+      await guest.settled();
+      assert.equal(guest.notice, null);
+      assert.ok(guest.parts.includes("Retry"));
+      server.allowed = true;
+      await guest.retry();
+      assert.equal(guest.notice, null, "nor by a Retry later");
+    });
+
+    it(`is left to the page open now when a closed page's Complete ${how}`, async () => {
+      for (const path of [[WO], [OTHER], [OTHER, WO]]) {
+        const { guest, answer } = await completing();
+        for (const job of path) {
+          guest.leave();
+          await guest.reopen(job);
+        }
+        const job = path.at(-1);
+        guest.raise("From the open page", job);
+        const { notice } = guest;
+        await answer(got);
+        assert.equal(guest.notice, notice, path.join());
+        assert.equal(guest.page.id, job);
+        assert.ok(guest.parts.includes("header"), "the job still shows");
+        unmountAll();
+      }
+    });
+  }
+
+  it("goes when the guest leaves the job, but one that names no job stays", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    guest.raise(DONE, WO);
+    guest.leave();
+    assert.equal(guest.notice, null);
+    await guest.reopen();
+    guest.raise("Something else");
+    guest.leave();
+    const left = guest.notice as Props | null;
+    assert.equal(left?.text, "Something else");
+  });
+
+  it("works as usual on a job left and opened again", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    guest.leave();
+    await guest.reopen(OTHER);
+    guest.leave();
+    await guest.reopen();
+    await complete(guest);
+    assert.equal(guest.notice?.text, DONE);
+    server.allowed = false;
+    await guest.reload();
+    assert.equal(guest.notice, null, "and goes with the job");
+  });
+
+  it("can't be touched by anything a closed page was given", async () => {
+    const guest = await open(hum());
+    const photo = { id: "p1" };
+    const { given } = guest;
+    guest.leave();
+    await guest.reopen();
+    guest.given.onPendingPhoto(WO, photo);
+    guest.raise(DONE, WO);
+    const { notice } = guest;
+    const calls: Record<string, unknown[]> = {
+      notify: ["Too late", true, WO],
+      retract: [WO],
+      onPendingPhoto: [WO],
+      onBack: [],
+      onFollow: [OTHER],
+    };
+    assert.deepEqual(
+      Object.keys(given)
+        .filter((name) => typeof given[name] === "function")
+        .sort(),
+      Object.keys(calls).sort(),
+      "every callback the job page gets is tried here",
+    );
+    for (const [name, args] of Object.entries(calls)) {
+      given[name](...args);
+      assert.equal(guest.notice, notice, name);
+      assert.equal(guest.page.id, WO, name);
+      assert.equal(guest.given.pendingPhoto, photo, name);
+    }
+    guest.given.retract(WO);
+    guest.given.onPendingPhoto(WO);
+    assert.equal(guest.notice, null);
+    assert.equal(guest.given.pendingPhoto, undefined);
+  });
+
+  it("isn't raised by a closed page's timer or count", async () => {
+    for (const press of ["timer", "count"]) {
+      const server = hum();
+      server.count = {
+        id: "count-1",
+        bin_id: "bin-1",
+        part_name: "Seal kit",
+        storeroom_name: "Main store",
+        bin_name: "A1",
+        balance_version: 1,
+        state: "ready",
+      };
+      const guest = await open(server);
+      server.queue = true;
+      if (press === "timer") guest.timer("Start my timer");
+      else
+        seen(guest.work())
+          .find((e) => e.props.children === partsCopy.binCount.action)
+          ?.props.onClick();
+      const [late] = server.requests.splice(0);
+      assert.ok(late);
+      server.queue = false;
+      guest.leave();
+      await guest.reopen();
+      server.fail[press === "timer" ? "logTime" : "detail"] = DOWN;
+      await late.process();
+      await guest.settled();
+      assert.equal(guest.notice, null, press);
+      assert.ok(!guest.parts.includes("BinCountDialog"));
+      unmountAll();
+    }
+  });
+
+  for (const [how, got] of [
+    ["is stored", { ok: true }],
+    ["is refused", { ok: false, error: { error: "refused", reason: "x" } }],
+    ["never got through", DOWN],
+  ] as const)
+    it(`isn't raised by a closed page's photo that ${how}, and the photo is kept`, async () => {
+      const server = hum();
+      const guest = await open(server);
+      const photo = { id: "p1" };
+      guest.given.onPendingPhoto(WO, photo);
+      guest.leave();
+      await guest.reopen();
+      let answer = (_: unknown) => {};
+      Object.assign(server.guests, {
+        addPhoto: () => new Promise((done) => (answer = done)),
+      });
+      const offers = (text: string) =>
+        seen(guest.work()).find(
+          (e) => e.type === "button" && e.props.children === text,
+        );
+      offers(guestCopy.retryPhoto)?.props.onClick();
+      guest.leave();
+      await guest.reopen();
+      answer(got);
+      await guest.settled();
+      assert.equal(guest.notice, null);
+      assert.equal(guest.given.pendingPhoto, photo);
+      assert.ok(offers(guestCopy.retryPhoto));
+      // What Hum holds says it is done, on the next read.
+      if (!got.ok) return;
+      server.extra = {
+        media: [{ id: "p1", verified_at: "2026-12-30T10:00:00.000Z" }],
+      };
+      guest.ask();
+      await guest.settled();
+      assert.ok(!offers(guestCopy.retryPhoto));
+      assert.ok(offers(guestCopy.addPhoto));
+    });
 });
 
 // An assignment's id says which count a window was opened for, never whether it
