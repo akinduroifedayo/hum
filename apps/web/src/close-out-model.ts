@@ -397,16 +397,27 @@ export function editCloseOutForm(
 ): CloseOutForm {
   const edited = new Set(form.edited);
   const before = form.draft;
+  // A read settles the last press, not subsequent edits. Track each
+  // control even when the guest types back to its previous value.
+  const review = form.review;
+  const pending = review?.check && review.unanswered;
+  const newer = pending ? new Set(pending.edited) : undefined;
   for (const key of valueKeys) {
     if (
       key === "parts_used"
         ? before.parts !== draft.parts || before.noParts !== draft.noParts
         : before[key] !== draft[key]
-    )
+    ) {
       edited.add(key);
+      newer?.add(key);
+    }
   }
   return {
     ...form,
+    review:
+      review && pending && newer
+        ? { ...review, unanswered: { ...pending, edited: newer } }
+        : review,
     draft,
     edited,
     beforeParts:

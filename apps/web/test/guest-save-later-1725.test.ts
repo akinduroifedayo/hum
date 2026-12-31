@@ -6792,6 +6792,128 @@ describe("guest recovery across visits", () => {
       assert.equal(guest.choice("parts_used").checked, false);
     });
 
+  // Matching the selected saved answer acknowledges only the press. The
+  // guest may already be editing the alternative before the read starts.
+  for (const partial of [true, false]) {
+    for (const when of ["before", "during"] as const) {
+      it(`keeps new typing ${when} Check again on a ${partial ? "partial" : "full"} match`, async () => {
+        const { server, outcomes, supplied } = guardedHum();
+        const guest = await open(server);
+        guest.note("Old guest note");
+        guest.cause("wear");
+        server.write({
+          note: "Staff",
+          cause: { key: "other", text: "Loose fitting" },
+        });
+        guest.ask();
+        await guest.settled();
+        guest.choice("note", "saved").onChange();
+        guest.choice("cause").onChange();
+        outcomes.push("commit-and-lose");
+        await guest.press(words.saveForLater);
+        assert.equal(server.stored?.note, "Staff");
+        assert.deepEqual(server.stored?.cause, wear);
+        if (partial)
+          server.write({ cause: { key: "other", text: "Corrosion" } });
+        const newer = "New note typed during check";
+        if (when === "before") guest.note(newer);
+        server.hold = true;
+        guest.tap("Check again");
+        await guest.settled();
+        assert.equal(server.waiting.length, 1);
+        assert.equal(
+          guest.rows().find((e) => e.type === "textarea")?.props.disabled,
+          false,
+        );
+        if (when === "during") guest.note(newer);
+        assert.equal(guest.shows.note, newer);
+        server.hold = false;
+        server.waiting.shift()?.();
+        await guest.settled();
+        assert.equal(supplied.length, 1);
+        assert.equal(guest.shows.note, newer);
+        if (partial) {
+          assert.equal(guest.choice("cause").checked, false);
+          assert.equal(guest.control(words.saveForLater).disabled, true);
+          guest.choice("cause", "saved").onChange();
+        }
+        await guest.press(words.saveForLater);
+        assert.equal(supplied.length, 2);
+        assert.equal(server.stored?.note, newer);
+        assert.equal(
+          server.stored?.cause?.text,
+          partial ? "Corrosion" : "Wear",
+        );
+      });
+    }
+  }
+
+  for (const partial of [true, false]) {
+    it(`keeps changed controls and retires untouched alternatives on a ${partial ? "partial" : "full"} check`, async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      guest.cause("wear");
+      guest.problem("leaking");
+      guest.remedy("replaced_part");
+      guest.component(CASING);
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(1), "Seal");
+      guest.part(words.quantityLabel(1), "2");
+      const other = { key: "other", text: "Inspect" };
+      server.write({
+        note: "Staff",
+        cause: other,
+        problem: other,
+        remedy: other,
+        component: { kind: "entry", key: "bearing", text: "Bearing" },
+        parts_used: [{ name: "Oil", quantity: 1 }],
+      });
+      guest.ask();
+      await guest.settled();
+      for (const field of [
+        "cause",
+        "problem",
+        "remedy",
+        "component",
+        "parts_used",
+      ])
+        guest.choice(field, "saved").onChange();
+      guest.choice("note").onChange();
+      outcomes.push("commit-and-lose");
+      await guest.press(words.saveForLater);
+      if (partial) server.write({ note: "Staff again" });
+      guest.part(words.quantityLabel(2), "7");
+      guest.component("");
+      server.hold = true;
+      guest.tap("Check again");
+      await guest.settled();
+      guest.cause("");
+      guest.problem("noisy");
+      server.hold = false;
+      server.waiting.shift()?.();
+      await guest.settled();
+      assert.equal(supplied.length, 1);
+      assert.equal(guest.shows.cause, "");
+      assert.equal(guest.shows.problem, "noisy");
+      assert.equal(guest.shows.component, "");
+      assert.deepEqual(guest.partNames(), ["Oil", "Seal"]);
+      assert.equal(guest.partValue(words.quantityLabel(2)), "7");
+      if (partial) {
+        assert.equal(guest.choice("note").checked, false);
+        guest.choice("note", "saved").onChange();
+      }
+      await guest.press(words.saveForLater);
+      assert.equal(supplied.length, 2);
+      assert.equal(server.stored?.note, partial ? "Staff again" : NOTE);
+      assert.deepEqual(server.stored?.remedy, other);
+      assert.deepEqual(server.stored?.parts_used, [
+        { name: "Oil", quantity: 1 },
+        { name: "Seal", quantity: 7 },
+      ]);
+    });
+  }
+
   it("checks a committed conflict submission without a second write", async () => {
     const { server, outcomes, supplied } = guardedHum();
     const guest = await open(server);

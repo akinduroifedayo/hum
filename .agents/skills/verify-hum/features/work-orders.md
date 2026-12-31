@@ -71,6 +71,7 @@ Use an assigned, in-progress Corrective job with no parts on a throwaway site. H
 27. Remove a saved ring and retype its original quantity while staff change it. Verify the comparison before replacement. Delay a refusal read while moving through Cause with the keyboard. Check the list stays open with its highlighted option and that ordinary and comparison groups have accessible names.
 28. On web at 1440 and 390, compare a proposal with three conflicting fields. Check aligned link and status columns, the instruction beside Confirm all and Dismiss on desktop and between them on compact, full-width compact controls, row separators and provenance. Change one saved field again after all are chosen. Check one remaining choice, the darker changed status, and intact input focus and selection. For No parts used verify only Add a part remains and editing works.
 29. Let the first read of a staff edit start after a reopened Save fails. Verify both answers. Lose Complete’s confirmation reply after it commits. Check again must report the saved and confirmed close-out and unfinished job. When the comparison disappears, verify keyboard focus returns to the action unless the guest moved it.
+30. Choose the saved Note and your Cause. Lose the successful save reply. Type a new Note before Check again and repeat while its read waits. Try both an exact match and a later staff edit to Cause. Keep the new text, selection and focus, ask again only about the changed Cause, and send nothing until the next deliberate save.
 
 
 ## Gotchas

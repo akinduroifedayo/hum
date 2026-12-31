@@ -461,7 +461,7 @@ export function CloseOutEditor({
         } else if (
           action &&
           review.unanswered &&
-          seenMatches(review.unanswered, latest.closeout) &&
+          seenMatches(review.unanswered.expected, latest.closeout) &&
           latest.work_order.status === "in_progress" &&
           (action.press !== "confirm_draft" || decided?.state === "ready")
         )
@@ -610,8 +610,8 @@ export function CloseOutEditor({
       const changed = saveForLater
         ? editCloseOutForm(form, next)
         : { ...form, draft: next };
-      return form.review && next.parts !== form.draft.parts
-        ? { ...changed, review: { ...form.review, consent: [] } }
+      return changed.review && next.parts !== form.draft.parts
+        ? { ...changed, review: { ...changed.review, consent: [] } }
         : changed;
     });
     setProblem(null);
@@ -678,7 +678,7 @@ export function CloseOutEditor({
           review: {
             ...(f.review ?? review),
             check: true,
-            unanswered: expected,
+            unanswered: { expected, edited: new Set() },
             action: attempt.current,
           },
         }));

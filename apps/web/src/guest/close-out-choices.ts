@@ -31,7 +31,7 @@ export interface Review {
   moved: (keyof DraftEdits)[];
   proposedRows: string[];
   check: boolean;
-  unanswered?: CloseOutValues;
+  unanswered?: { expected: CloseOutValues; edited: ReadonlySet<Field> };
   revision: number;
 }
 
@@ -90,12 +90,15 @@ function copyField(target: CloseOutDraft, source: CloseOutDraft, key: Field) {
 }
 
 /** Keep the controls independent of what the next explicit press will send. */
-export function selectedDraft(form: CloseOutForm) {
+export function selectedDraft(
+  form: CloseOutForm,
+  preserve?: ReadonlySet<Field>,
+) {
   if (!form.review) return form.draft;
   const selected = { ...form.draft };
   const saved = draftOfCloseOut(form.held, () => "");
   for (const field of reviewFields(form.review))
-    if (form.review.fields[field]?.choice === "saved")
+    if (!preserve?.has(field) && form.review.fields[field]?.choice === "saved")
       copyField(selected, saved, field);
   return selected;
 }
@@ -139,7 +142,11 @@ export function refreshGuest(
     // Check again observed the entire selected list and all other fields.
     // Retire this comparison, without sending the action again.
     return withSaved(
-      { ...form, review: undefined, draft: selectedDraft(form) },
+      {
+        ...form,
+        review: undefined,
+        draft: selectedDraft(form, form.review.unanswered?.edited),
+      },
       answer,
       id,
     );
@@ -220,8 +227,11 @@ export function checkedChoices(form: CloseOutForm): CloseOutForm {
   const fields = { ...review.fields };
   const draft = { ...form.draft };
   if (review.unanswered) {
-    const different = closeOutChanges(review.unanswered, seenOf(form.held));
-    const selected = selectedDraft(form);
+    const different = closeOutChanges(
+      review.unanswered.expected,
+      seenOf(form.held),
+    );
+    const selected = selectedDraft(form, review.unanswered.edited);
     for (const key of reviewFields(review)) {
       if (key in different) continue;
       copyField(draft, selected, key);
