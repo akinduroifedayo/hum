@@ -21,6 +21,7 @@ import {
   type DocumentError,
   type DocumentFile,
   type DocumentFileInput,
+  type DocumentGroup,
   type DocumentNote,
   type DocumentOwner,
   type DocumentOwnerKind,
@@ -117,6 +118,11 @@ export interface DocumentsService {
     personId: string,
     workOrderId: string,
   ): Promise<WorkOrderDocuments | DocumentError>;
+  /** The technical documents of `forWorkOrder` alone, without the rest of its reads. */
+  technicalFor(
+    personId: string,
+    workOrderId: string,
+  ): Promise<{ groups: DocumentGroup[] } | DocumentError>;
   /** A location's, asset type's, PM's or part's own documents. */
   forOwner(
     personId: string,
@@ -1171,6 +1177,25 @@ async function partDocumentsForPhone(
   );
 }
 
+/** Where a work order's technical documents come from. */
+async function workOrderChain(
+  db: Db,
+  order: WorkOrderRow,
+): Promise<DocumentChain> {
+  const chain = order.asset_id ? await assetChain(db, order.asset_id) : null;
+  if (chain) return chain;
+  const place = await db.query<{ id: string; name: string }>(
+    "SELECT id, hum_location_name(location,$2) AS name FROM location WHERE id = $1",
+    [order.location_id, sessionText("session.records.unplacedAssets")],
+  );
+  return {
+    asset: null,
+    parents: [],
+    type: null,
+    location: place.rows[0] ?? { id: order.location_id, name: "" },
+  };
+}
+
 async function workOrderInput(
   db: Db,
   order: WorkOrderRow,
@@ -1179,21 +1204,7 @@ async function workOrderInput(
     site_id: string | null;
   }) => boolean,
 ): Promise<WorkOrderDocumentsInput> {
-  let chain: DocumentChain | null = order.asset_id
-    ? await assetChain(db, order.asset_id)
-    : null;
-  if (!chain) {
-    const place = await db.query<{ id: string; name: string }>(
-      "SELECT id, hum_location_name(location,$2) AS name FROM location WHERE id = $1",
-      [order.location_id, sessionText("session.records.unplacedAssets")],
-    );
-    chain = {
-      asset: null,
-      parents: [],
-      type: null,
-      location: place.rows[0] ?? { id: order.location_id, name: "" },
-    };
-  }
+  const chain = await workOrderChain(db, order);
   return {
     issued_fixed: order.started || order.status === "cancelled",
     instructions: await instructionsOf(db, order.id),
@@ -1412,6 +1423,16 @@ export function createDocumentsService({
       const access = await accessIn(pool, personId, order);
       if (!access.powers.open) return { error: "not_found" };
       return workOrderAnswer(pool, personId, order, access);
+    },
+
+    async technicalFor(personId, workOrderId) {
+      const order = await workOrderRow(pool, workOrderId);
+      if (!order) return { error: "not_found" };
+      if (!(await accessIn(pool, personId, order)).powers.open)
+        return { error: "not_found" };
+      const chain = await workOrderChain(pool, order);
+      const technical = await chainSummaries(pool, chain, () => false);
+      return { groups: groupAssetDocuments(chain, technical).groups };
     },
 
     async forOwner(personId, kind, id) {

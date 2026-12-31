@@ -6346,7 +6346,7 @@
      "Work orders"
     ],
     "summary": "The summary already written over a work order's similar fixes, and the fixes it was made from.",
-    "description": "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
+    "description": "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written. The counts take in the whole list, so work with another problem can be part of them. `sources` gives an answer of its own, written apart from this one: `claims` gives each sentence with the work orders it was counted from. `counted` is the work orders Hum looked for a pattern in: those with this work order's own recorded problem on the same asset where there are any, and otherwise the whole list. One such work order is no pattern, so it gets no summary. `manual_page` is the manual page where Hum found the shared part or remedy word for word, or `null` when there is none, Hum hasn't read the manual yet or the key can't open it. A `same_cause` is what people recorded and a `same_remedy` what they tried; neither says the cause was established. `same_problem` is Hum's own record, never the AI's: the one listed work order with the same recorded problem on the same asset, with what was tried there and any manual page that names its part or remedy. It is left out when none or several match, and when AI is off.",
     "parameters": [
      {
       "name": "id",
@@ -6356,6 +6356,18 @@
       "schema": {
        "type": "string",
        "format": "uuid"
+      }
+     },
+     {
+      "name": "sources",
+      "in": "query",
+      "required": false,
+      "description": "`1` gives the answer with sources: `claims`, `counted` and `same_problem`, which are left out otherwise.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
       }
      },
      {
@@ -6403,6 +6415,10 @@
               },
               "summary": {
                "type": "null"
+              },
+              "same_problem": {
+               "description": "Absent unless exactly one listed work order matches, and with AI off.",
+               "$ref": "#/components/schemas/SameProblemEvidence"
               }
              },
              "required": [
@@ -6438,6 +6454,20 @@
                 "written_at": {
                  "type": "string"
                 },
+                "claims": {
+                 "description": "The sentences of `text`, each with its sources.",
+                 "type": "array",
+                 "items": {
+                  "$ref": "#/components/schemas/SimilarFixClaim"
+                 }
+                },
+                "counted": {
+                 "description": "The listed work orders the sentences count, and so the `all` in \"2 of 3\": those with the open one's recorded problem, or all if none has it.",
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                },
                 "fixes": {
                  "description": "The list it was written from, as this person may see it.",
                  "type": "array",
@@ -6451,6 +6481,10 @@
                 "written_at",
                 "fixes"
                ]
+              },
+              "same_problem": {
+               "description": "As above. Read it apart from `summary`: it holds while there is none.",
+               "$ref": "#/components/schemas/SameProblemEvidence"
               }
              },
              "required": [
@@ -59559,6 +59593,36 @@
      "id"
     ]
    },
+   "ManualPage": {
+    "description": "A manual page that names the shared part or remedy, word for word.",
+    "type": "object",
+    "properties": {
+     "document_id": {
+      "type": "string"
+     },
+     "version_id": {
+      "type": "string"
+     },
+     "title": {
+      "description": "The document's title, as its readers named it.",
+      "type": "string"
+     },
+     "number": {
+      "description": "The version's number.",
+      "type": "number"
+     },
+     "page": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "document_id",
+     "version_id",
+     "title",
+     "number",
+     "page"
+    ]
+   },
    "Media": {
     "type": "object",
     "properties": {
@@ -69236,6 +69300,95 @@
      "role"
     ]
    },
+   "SameProblemEvidence": {
+    "description": "The one listed work order with the same recorded problem as the open one, as the list's own order found it. Hum's record, never the AI's, so no AI mark goes on it. It says what was recorded as tried there: one case shows no cause and nothing usual, so it has neither.",
+    "type": "object",
+    "properties": {
+     "work_order_id": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "problem": {
+      "description": "Its own words for the problem, remedy and parts, as recorded.",
+      "type": "string"
+     },
+     "remedy": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "parts": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "quantity": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "name",
+        "quantity"
+       ]
+      }
+     },
+     "manual_page": {
+      "description": "The page that names one of its parts, or else its remedy.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "document_id": {
+        "type": "string"
+       },
+       "version_id": {
+        "type": "string"
+       },
+       "title": {
+        "description": "The document's title, as its readers named it.",
+        "type": "string"
+       },
+       "number": {
+        "description": "The version's number.",
+        "type": "number"
+       },
+       "page": {
+        "type": "number"
+       },
+       "names": {
+        "type": "string",
+        "enum": [
+         "part",
+         "remedy"
+        ]
+       }
+      },
+      "required": [
+       "document_id",
+       "version_id",
+       "title",
+       "number",
+       "page",
+       "names"
+      ]
+     }
+    },
+    "required": [
+     "work_order_id",
+     "code",
+     "problem",
+     "remedy",
+     "parts",
+     "manual_page"
+    ]
+   },
    "SavedReport": {
     "description": "A report as last published, and what its reader may do with it.",
     "type": "object",
@@ -69771,6 +69924,49 @@
      "worked_ms",
      "completed_at",
      "other_asset"
+    ]
+   },
+   "SimilarFixClaim": {
+    "description": "One sentence of the AI lines with what it rests on. `same_cause` is what people recorded and `same_remedy` what they tried: neither says that a cause was established.",
+    "type": "object",
+    "properties": {
+     "about": {
+      "type": "string",
+      "enum": [
+       "same_asset",
+       "same_cause",
+       "same_part",
+       "same_remedy",
+       "usual_minutes"
+      ]
+     },
+     "text": {
+      "type": "string"
+     },
+     "work_order_ids": {
+      "description": "The listed work orders it was counted from, in the list's order.",
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "manual_page": {
+      "description": "Null when no manual this person may open has such a page, or none was read yet.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/ManualPage"
+       }
+      ]
+     }
+    },
+    "required": [
+     "about",
+     "text",
+     "work_order_ids",
+     "manual_page"
     ]
    },
    "SiteBreakdown": {
@@ -75470,7 +75666,7 @@
   {
    "name": "get_similar_fixes_summary",
    "title": "Get similar fixes summary",
-   "description": "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
+   "description": "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI. With sources 1, a separate answer that names the work orders and any manual page behind each line.",
    "call": "GET /api/work-orders/:id/similar-fixes/summary",
    "input": {
     "type": "object",
@@ -75478,6 +75674,12 @@
      "work_order_id": {
       "type": "string",
       "format": "uuid"
+     },
+     "sources": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
      },
      "limit": {
       "type": "integer",
