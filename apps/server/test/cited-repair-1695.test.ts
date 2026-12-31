@@ -223,10 +223,23 @@ function observed(version: string): ReturnType<PagesOf> {
 }
 /** Until one manual has been read, for what has to happen after it in one answer. */
 const ended = (version: string) =>
-  new Promise<void>((go) => {
-    if (hasRead.has(version)) go();
-    else waitingFor.set(version, go);
-  });
+  comes(
+    `the end of reading ${version}`,
+    new Promise<void>((go) => {
+      if (hasRead.has(version)) go();
+      else waitingFor.set(version, go);
+    }),
+  );
+/** Fails, rather than hangs, when what a test waits for never comes. */
+async function comes(what: string, promise: Promise<void>) {
+  let late: NodeJS.Timeout | undefined;
+  await Promise.race([
+    promise,
+    new Promise((_, fail) => {
+      late = setTimeout(() => fail(new Error(`${what} never came`)), 60_000);
+    }),
+  ]).finally(() => clearTimeout(late));
+}
 /** Until every manual Hum has begun on is read. An answer starts its reads before it leaves. */
 async function manualsRead() {
   do {
@@ -234,15 +247,32 @@ async function manualsRead() {
     await new Promise((done) => setImmediate(done));
   } while (reading.size > 0);
 }
+/** An answer without its manual pages, and those pages in their order. */
+function apart(answer: unknown) {
+  const pages: unknown[] = [];
+  const rest = JSON.stringify(answer, (key, value) => {
+    if (key === "raw") return JSON.parse(value);
+    if (key !== "manual_page") return value;
+    pages.push(value);
+    return null;
+  });
+  return { rest: JSON.parse(rest ?? "null"), pages };
+}
 /**
- * An answer waits only so long for a manual, and a reader's process can start
- * slower than that. So whoever asserts a page, or that there is none, asks
- * once, lets the reads end, and asserts on the next answer.
+ * The answer once the manuals behind it are read. An answer waits only so long
+ * for a manual, and a reader's process can start slower than that, so a page
+ * may still be missing from the first. All else in the first has to be there
+ * already, and any page it has is the very one that stays.
  */
 async function onceRead<T>(answer: () => Promise<T>): Promise<T> {
-  await answer();
+  const first = apart(await answer());
   await manualsRead();
-  return answer();
+  const settled = await answer();
+  const then = apart(settled);
+  assert.deepEqual(first.rest, then.rest);
+  for (const [at, page] of first.pages.entries())
+    if (page !== null) assert.deepEqual(page, then.pages[at]);
+  return settled;
 }
 /** That Hum has a manual's pages, so an answer without one is a choice. */
 const assertRead = (version: string) =>
@@ -355,7 +385,13 @@ describe("what a sentence rests on", () => {
     const other = await job(12, { remedy: "Cleaned", parts: [] });
     const { document_id, version_id } = await manual(PAGES);
     const was = await listed();
-    const written = await onceRead(write);
+    // The AI answers once the manual is read, so this first answer has the page.
+    const pick = answer;
+    answer = async () => {
+      await ended(version_id);
+      return pick();
+    };
+    const written = await write();
     assert.deepEqual(written.summary?.claims, [
       {
         about: "same_part",
@@ -607,7 +643,10 @@ describe("without the AI or a readable manual", () => {
     // The reader starts only after both answers, so neither can have waited for it.
     const started = performance.now();
     const written = await write();
-    assert.ok(performance.now() - started < 2_900);
+    const took = performance.now() - started;
+    assert.ok(took < 2_900, `${took} ms`);
+    // It did give the reader its time, though the AI answered at once.
+    assert.ok(took > 1_400, `${took} ms`);
     assert.deepEqual(written.summary?.claims, about(null));
     assert.deepEqual((await read()).summary?.claims, about(null));
     assert.equal(reading.size, 1);
@@ -702,6 +741,29 @@ describe("one earlier job with the same recorded problem", () => {
       assert.doesNotMatch(raw, /Dry running|cause/);
     }
     assert.equal(sent.length, 0);
+  });
+
+  it("is answered without its page while the reader starts slowly, and has it next", async () => {
+    const { version_id } = await manual(PAGES);
+    let start = () => {};
+    const gate = new Promise<void>((done) => {
+      start = done;
+    });
+    const real = createDocumentPages({ pool: h.appPool });
+    pagesOf = async (version) => {
+      await gate;
+      return real(version);
+    };
+    const started = performance.now();
+    const first = await evidence();
+    const took = performance.now() - started;
+    assert.ok(took > 1_400 && took < 2_900, `${took} ms`);
+    assert.equal(first?.work_order_id, match);
+    assert.equal(first?.manual_page, null);
+    start();
+    await manualsRead();
+    const page = (await evidence())?.manual_page;
+    assert.deepEqual([page?.version_id, page?.page], [version_id, 3]);
   });
 
   it("gets no AI line whatever the list shares, and the six counts are still all there is", async () => {
@@ -994,6 +1056,7 @@ describe("lines over a list where some jobs have the open job's problem", () => 
           await end();
           return pick();
         };
+        await write();
         return onceRead(write);
       };
       const two = await step(goes(third));
@@ -1273,20 +1336,70 @@ describe("what is taken away while an answer is being made", () => {
     const plain = async (method: string) =>
       JSON.parse((await raw(method, plainAt(open), "Technician")).raw);
     assert.deepEqual(await plain("GET"), UNWRITTEN);
-    answer = shows("same_part");
-    // Side by side, each has its own.
+    const { fixes } = (await listed()) as { fixes: unknown[] };
+    // Side by side, each has its own. The AI answers neither before it has been
+    // asked for both, and the real reader starts only after both answers.
     freshApp();
-    const [, whole] = await Promise.all([write(), plain("POST")]);
-    const cited = await onceRead(write);
-    assert.equal(sent.length, 2);
-    assert.deepEqual(sent[0], sent[1], "the very same numbers here");
-    assert.deepEqual(Object.keys(whole.summary), [
-      "text",
-      "written_at",
-      "fixes",
+    hasRead.clear();
+    let start = () => {};
+    const gate = new Promise<void>((done) => {
+      start = done;
+    });
+    const real = createDocumentPages({ pool: h.appPool });
+    pagesOf = async (version) => {
+      await gate;
+      return real(version);
+    };
+    let bothAsked = () => {};
+    const both = new Promise<void>((done) => {
+      bothAsked = done;
+    });
+    answer = async () => {
+      if (sent.length === 2) bothAsked();
+      await comes("the other request", both);
+      return shows("same_part")();
+    };
+    const post = (at: string) => raw("POST", at, "Technician");
+    const [cited, whole] = await Promise.all([
+      post(summaryAt(open)),
+      post(plainAt(open)),
     ]);
-    assert.equal(cited.summary?.claims.length, 1);
-    assert.deepEqual(await plain("GET"), whole);
-    assert.equal((await read()).raw, cited.raw);
+    assert.equal(hasRead.size, 0);
+    const text = "The same part was used on 2 of 2 work orders.";
+    const answered = (body: string, more: object) => {
+      const { written_at } = JSON.parse(body).summary;
+      assert.equal(new Date(written_at).toISOString(), written_at);
+      assert.deepEqual(JSON.parse(body), {
+        ai_on: true,
+        ready: true,
+        summary: { text, written_at, fixes, ...more },
+      });
+    };
+    const sources = (manual_page: object | null) => ({
+      claims: [
+        {
+          about: "same_part",
+          text,
+          work_order_ids: [newer, older],
+          manual_page,
+        },
+      ],
+      counted: [newer, older],
+    });
+    assert.deepEqual([cited.status, whole.status], [200, 200]);
+    answered(cited.raw, sources(null));
+    // Nothing of the cited answer is in the plain one.
+    answered(whole.raw, {});
+    // Each was asked of the AI for itself, with the very same numbers here.
+    assert.equal(sent.length, 2);
+    assert.deepEqual(sent[0], sent[1]);
+    start();
+    await manualsRead();
+    const next = await read();
+    answered(next.raw, sources({ ...doc, title: TITLE, number: 1, page: 3 }));
+    // Only the page is new, and neither is written again.
+    assert.deepEqual(apart(next).rest.raw, apart(cited).rest.raw);
+    assert.deepEqual(await plain("GET"), JSON.parse(whole.raw));
+    assert.equal(sent.length, 2);
   });
 });

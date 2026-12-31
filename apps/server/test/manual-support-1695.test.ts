@@ -195,3 +195,272 @@ describe("reading manuals", () => {
     assert.equal(support.find(all, SEAL), null);
   });
 });
+
+describe("one read of a manual for everything asked of it", () => {
+  const SEAL = ["Shaft seal"];
+  const GASKET = ["Gasket"];
+  const TEN_MINUTES = 600_000;
+  const NAMED = pages("Overview", "Shaft seal", "Gasket");
+  type Gave = Awaited<ReturnType<PagesOf>>;
+
+  /** A reader that ends a read only when told to, and a clock that stands still. */
+  function gated() {
+    const read: string[] = [];
+    const open: { version: string; end: (gave: Gave | Error) => void }[] = [];
+    const clock = { now: 0 };
+    const support = createManualSupport(
+      (version) =>
+        new Promise((done, fail) => {
+          read.push(version);
+          open.push({
+            version,
+            end: (gave) => (gave instanceof Error ? fail(gave) : done(gave)),
+          });
+        }),
+      () => clock.now,
+    );
+    const turn = () => new Promise((done) => setImmediate(done));
+    return {
+      support,
+      read,
+      clock,
+      page: (n: number, phrases: readonly string[]) =>
+        support.find([manual(n)], phrases)?.page ?? null,
+      known: (n: number, phrases: readonly string[]) =>
+        support.read([manual(n)], phrases),
+      /** Asks for each at once, and ends every read that starts with `gave`. */
+      async ask(
+        asked: [n: number, phrases: readonly string[]][],
+        gave: (version: string) => Gave | Error,
+      ) {
+        let over = false;
+        const all = Promise.all(
+          asked.map(([n, phrases]) => support.look([manual(n)], phrases)),
+        ).then(() => {
+          over = true;
+        });
+        await turn();
+        while (!over) {
+          // One file at a time, however many are asked for.
+          assert.ok(open.length <= 1, `${open.length} files at once`);
+          const next = open.shift();
+          next?.end(gave(next.version));
+          await turn();
+        }
+        await all;
+      },
+    };
+  }
+  const cut = (): Gave => ({ problem: "too_large" });
+  const good = (): Gave => ({ pages: NAMED });
+
+  it("reads a manual once for two phrases, and once more ten minutes after it was cut short", async () => {
+    const { ask, read, clock, page } = gated();
+    const both: [number, string[]][] = [
+      [1, SEAL],
+      [1, GASKET],
+    ];
+    const reads: [at: number, read: number][] = [];
+    // Cut short again, it waits again.
+    for (const at of [0, 599_999, 600_000, 1_199_999]) {
+      clock.now = at;
+      await ask(both, cut);
+      reads.push([at, read.length]);
+    }
+    assert.deepEqual(reads, [
+      [0, 1],
+      [599_999, 1],
+      [600_000, 2],
+      [1_199_999, 2],
+    ]);
+    clock.now = 2 * TEN_MINUTES;
+    await ask([...both, [1, ["Impeller"]]], good);
+    assert.equal(read.length, 3);
+    assert.deepEqual([page(1, SEAL), page(1, GASKET)], [2, 3]);
+    assert.equal(page(1, ["Impeller"]), null);
+    clock.now = 9 * TEN_MINUTES;
+    await ask(both, good);
+    assert.equal(read.length, 3);
+  });
+
+  it("starts no read for a phrase first asked during that wait", async () => {
+    const { ask, read, clock, page, known } = gated();
+    await ask([[1, SEAL]], cut);
+    clock.now = TEN_MINUTES - 1;
+    await ask([[1, GASKET]], good);
+    assert.equal(read.length, 1);
+    assert.deepEqual([known(1, GASKET), page(1, GASKET)], [true, null]);
+    clock.now = TEN_MINUTES;
+    await ask([[1, GASKET]], good);
+    assert.equal(read.length, 2);
+    assert.equal(page(1, GASKET), 3);
+  });
+
+  it("shares a good read, and matches each phrase by itself", async () => {
+    const { ask, read, page, known } = gated();
+    await ask(
+      [
+        [1, SEAL],
+        [1, GASKET],
+        [1, ["Impeller"]],
+        [1, SEAL],
+      ],
+      good,
+    );
+    assert.deepEqual(read, ["version-1"]);
+    assert.deepEqual([page(1, SEAL), page(1, GASKET)], [2, 3]);
+    assert.deepEqual(
+      [known(1, ["Impeller"]), page(1, ["Impeller"])],
+      [true, null],
+    );
+  });
+
+  it("lets a phrase join a read that has begun", async () => {
+    const read: string[] = [];
+    let end = (_gave: Gave) => {};
+    const support = createManualSupport((version) => {
+      read.push(version);
+      // A second read would be one too many, and ends by itself.
+      if (read.length > 1) return Promise.resolve(good());
+      return new Promise((done) => {
+        end = done;
+      });
+    });
+    const first = support.look([manual(1)], SEAL);
+    await new Promise((done) => setImmediate(done));
+    assert.deepEqual(read, ["version-1"]);
+    const second = support.look([manual(1)], GASKET);
+    await new Promise((done) => setImmediate(done));
+    end({ problem: "too_large" });
+    await Promise.all([first, second]);
+    assert.deepEqual(read, ["version-1"]);
+  });
+
+  it("reads a new version at once, whatever its old one waits for", async () => {
+    const { ask, read, clock, page } = gated();
+    await ask([[1, SEAL]], cut);
+    await ask(
+      [
+        [2, SEAL],
+        [2, GASKET],
+      ],
+      good,
+    );
+    assert.deepEqual(read, ["version-1", "version-2"]);
+    assert.deepEqual([page(2, SEAL), page(2, GASKET)], [2, 3]);
+    assert.equal(page(1, SEAL), null);
+    // Nor does the new one's page end the old one's wait.
+    clock.now = TEN_MINUTES - 1;
+    await ask([[1, GASKET]], good);
+    assert.equal(read.length, 2);
+  });
+
+  it("keeps two versions in flight apart", async () => {
+    const { ask, read, clock, page } = gated();
+    const all: [number, string[]][] = [
+      [1, SEAL],
+      [2, SEAL],
+      [1, GASKET],
+      [2, GASKET],
+    ];
+    await ask(all, (version) => (version === "version-1" ? cut() : good()));
+    assert.deepEqual(read, ["version-1", "version-2"]);
+    assert.deepEqual(
+      all.map(([n, phrases]) => page(n, phrases)),
+      [null, 2, null, 3],
+    );
+    clock.now = TEN_MINUTES;
+    await ask(all, good);
+    assert.deepEqual(read, ["version-1", "version-2", "version-1"]);
+    assert.deepEqual(
+      all.map(([n, phrases]) => page(n, phrases)),
+      [2, 2, 3, 3],
+    );
+  });
+
+  for (const [what, gave, logged] of [
+    ["was busy", { problem: "busy" }, 0],
+    ["broke", new Error("document_part_missing"), 1],
+  ] as const)
+    it(`tries again at once for both phrases when the read they shared ${what}`, async (t) => {
+      const failed = t.mock.method(console, "error", () => {});
+      const { ask, read, page, known } = gated();
+      const both: [number, string[]][] = [
+        [1, SEAL],
+        [1, GASKET],
+      ];
+      await ask(both, () => gave);
+      assert.equal(read.length, 1);
+      assert.equal(failed.mock.callCount(), logged);
+      assert.deepEqual([known(1, SEAL), known(1, GASKET)], [false, false]);
+      await ask(both, good);
+      assert.equal(read.length, 2);
+      assert.deepEqual([page(1, SEAL), page(1, GASKET)], [2, 3]);
+    });
+
+  for (const problem of ["locked", "no_text", "not_pdf", "unreadable"] as const)
+    it(`never reads again, for any phrase, a manual that is ${problem}`, async () => {
+      const { ask, read, clock, page, known } = gated();
+      await ask([[1, SEAL]], () => ({ problem }));
+      clock.now = 100 * TEN_MINUTES;
+      await ask(
+        [
+          [1, SEAL],
+          [1, GASKET],
+        ],
+        good,
+      );
+      assert.equal(read.length, 1);
+      assert.deepEqual([known(1, GASKET), page(1, GASKET)], [true, null]);
+    });
+
+  it("forgets the oldest of 500 manuals without pages, and never one being read", async () => {
+    const { ask, read, page } = gated();
+    const locked = (): Gave => ({ problem: "locked" });
+    for (let n = 1; n <= 500; n += 1) await ask([[n, SEAL]], locked);
+    await ask([[1, GASKET]], locked);
+    assert.equal(read.length, 500);
+    // The first one's place goes to 501 while 502 waits its turn.
+    await ask(
+      [
+        [501, SEAL],
+        [502, SEAL],
+        [502, GASKET],
+      ],
+      (version) => (version === "version-501" ? locked() : good()),
+    );
+    assert.equal(read.length, 502);
+    assert.deepEqual([page(502, SEAL), page(502, GASKET)], [2, 3]);
+    await ask([[2, SEAL]], locked);
+    assert.equal(read.length, 502);
+    await ask([[1, SEAL]], locked);
+    assert.deepEqual(read.slice(502), ["version-1"]);
+  });
+
+  it("forgets the oldest of 500 answers, and holds the text of the last manual alone", async () => {
+    const { ask, read, page } = gated();
+    for (let n = 0; n <= 500; n += 1) await ask([[1, [`Part ${n}`]]], good);
+    assert.equal(read.length, 1);
+    await ask([[2, SEAL]], good);
+    assert.equal(read.length, 2);
+    await ask([[1, ["Part 500"]]], good);
+    assert.equal(read.length, 2);
+    await ask([[1, ["Part 0"]]], good);
+    assert.deepEqual(read, ["version-1", "version-2", "version-1"]);
+    assert.equal(page(2, SEAL), 2);
+  });
+
+  it("lets ten lookups wait, and the next one asks again later", async () => {
+    const { ask, read, page, known } = gated();
+    const parts = Array.from({ length: 10 }, (_, n) => [`Part ${n}`]);
+    await ask(
+      [...parts, SEAL].map((phrases) => [1, phrases]),
+      good,
+    );
+    assert.equal(read.length, 1);
+    assert.deepEqual([known(1, ["Part 9"]), known(1, SEAL)], [true, false]);
+    await ask([[1, SEAL]], good);
+    assert.equal(read.length, 1);
+    assert.equal(page(1, SEAL), 2);
+  });
+});
