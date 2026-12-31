@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { t } from "@hum/i18n/server";
+import { recordText } from "@hum/i18n/session";
 import {
   addDays,
   isBacklogOrder,
@@ -29,12 +30,14 @@ import {
   type WorkBucketSize,
   type WorkJob,
   type WorkMovement,
+  type WorkMovementKind,
   type WorkPeriod,
   type WorkTally,
   type WorkTrack,
   workBucketDays,
   workBucketSizes,
   workMovement,
+  workMovementKinds,
   workSeries,
 } from "@hum/session/work-movement";
 import type { Pool, PoolClient } from "pg";
@@ -63,6 +66,8 @@ type SeriesRefused = {
   max: number;
   message: string;
 };
+/** The figures aren't the ones a reader opened the list from: read both again. */
+type FiguresRefused = { error: "figures_changed"; message: string };
 type PageRefused =
   | { error: "page_limit_invalid"; max: number; message: string }
   | { error: "cursor_invalid"; message: string }
@@ -105,22 +110,30 @@ const digest = (value: unknown) =>
     .subarray(0, 16)
     .toString("base64url");
 
-const cursorFor = (asked: Asked, list: string, moment: number, start: number) =>
-  [moment, start, digest([asked, moment, start]), list].join(".");
+const cursorFor = (
+  asked: object,
+  list: string,
+  moment: number,
+  start: number,
+) => [moment, start, digest([asked, moment, start]), list].join(".");
 
 /**
  * One page of the whole answer. The digest is of the answer itself, every
  * field a reader is sent for every job, so whatever a later change adds to
  * it is held to the same promise. Add nothing to a page but its cursor.
  */
-function pageOf(
-  whole: Omit<WorkMovementJobs, "next_cursor">,
-  asked: Asked,
+function pageOf<
+  L extends string,
+  W extends { as_of: string } & Record<L, unknown[]>,
+>(
+  whole: W,
+  list: L,
+  asked: object,
   place: Place | null,
   size: number,
-): WorkMovementJobs | PageRefused {
-  const list = digest(whole);
-  if (place && place.list !== list)
+): (W & { next_cursor: string | null }) | PageRefused {
+  const all = digest(whole);
+  if (place && place.list !== all)
     return {
       error: "records_changed",
       message: t("server.key-errors.recordsChanged"),
@@ -129,13 +142,30 @@ function pageOf(
   const end = start + size;
   return {
     ...whole,
-    jobs: whole.jobs.slice(start, end),
+    [list]: whole[list].slice(start, end),
     next_cursor:
-      end < whole.jobs.length
-        ? cursorFor(asked, list, Date.parse(whole.as_of), end)
+      end < whole[list].length
+        ? cursorFor(asked, all, Date.parse(whole.as_of), end)
         : null,
   };
 }
+
+/** The page a reader asked for, before it is known to fit the question. */
+interface PageAsked {
+  cursor: string | undefined;
+  place: Place | null;
+  size: number | null;
+}
+
+const pageAsked = (
+  cursor: string | undefined,
+  limit: string | undefined,
+  keyLimit: number | undefined,
+): PageAsked => ({
+  cursor,
+  place: cursor === undefined ? null : placeOf(cursor),
+  size: keyLimit ?? sizeOf(limit),
+});
 
 function placeOf(cursor: string): Place | null {
   const [, moment, start, asked, list] = CURSOR.exec(cursor) ?? [];
@@ -148,6 +178,29 @@ const cursorInvalid = () => ({
   error: "cursor_invalid" as const,
   message: t("server.key-errors.cursorInvalid"),
 });
+
+/** The moment a page is read at: the first page's, once its cursor fits the question. */
+function pageMoment(
+  asked: object,
+  { cursor, place, size }: PageAsked,
+  now: number,
+  first = now,
+): number | PageRefused {
+  if (size === null)
+    return {
+      error: "page_limit_invalid",
+      max: API_PAGE_MAX,
+      message: t("server.key-errors.pageLimitInvalid", {
+        max: String(API_PAGE_MAX),
+      }),
+    };
+  if (cursor === undefined) return first;
+  return place &&
+    place.moment <= now &&
+    place.asked === digest([asked, place.moment, place.start])
+    ? place.moment
+    : cursorInvalid();
+}
 
 function sizeOf(limit: string | undefined): number | null {
   if (limit === undefined) return API_PAGE_SIZE;
@@ -188,9 +241,13 @@ export interface WorkBucket extends Omit<WorkTally<WorkJob>, "moves"> {
   counted_at: string;
   /** It includes today, so more can still happen in it. */
   running: boolean;
+  /** Changes when its figures or the moves in it do. Send it with `as_of` to open those moves. */
+  version: string;
 }
 
 export interface WorkSeries {
+  /** The same as a bucket's, for all the dates together. */
+  version: string;
   /** Unfinished work where the dates start, for the line's first point. */
   opening: number | null;
   /** The same dates in each size asked for, in that order. */
@@ -232,6 +289,54 @@ export interface WorkMovementJobs extends WorkScope {
   total: number;
   /** This page of the work orders behind the figures, each once. */
   jobs: WorkMovementJob[];
+  /** Null on the last page. */
+  next_cursor: string | null;
+}
+
+/** Moves, and the work orders that made them, each once. */
+export interface WorkMoveTotal {
+  /** Null when none was seen and one may be missing. */
+  moves: number | null;
+  jobs: number | null;
+  /** Some may be left out, as in the series. */
+  may_be_short: boolean;
+}
+
+/** The dates' figures, whichever kinds are listed. */
+export interface WorkMoveTotals
+  extends Record<WorkMovementKind | "all", WorkMoveTotal> {
+  /** Unfinished work where the dates start and end. Null when Hum can't tell. */
+  unfinished_before: number | null;
+  unfinished_after: number | null;
+  /** Whether Hum's records cover the dates, as in the series. */
+  records: WorkTally<WorkJob>["records"];
+}
+
+export interface WorkMovementMove
+  extends Pick<WorkMovementJob, "id" | "code" | "title" | "status" | "asset">,
+    Pick<PlacedWorkJob, "unfinished_at_start" | "moves">,
+    TitleBy {
+  /** With `status`, what says whether it is in Backlog. */
+  scheduled_day: string | null;
+  scheduled_shift_id: string | null;
+  /** Where work with no asset is. Null when it has one. */
+  location: { id: string; code: string | null; name: string } | null;
+  kind: WorkMovementKind;
+  /** Null when it was in the dates but its day isn't recorded. */
+  at: string | null;
+  /** Which of the work order's `moves` in the dates this is, from 0. */
+  index: number;
+}
+
+export interface WorkMovementMoves extends WorkScope {
+  /** The same as the series' for these dates. Null when the period hasn't started. */
+  version: string | null;
+  /** Null when the period hasn't started. */
+  totals: WorkMoveTotals | null;
+  /** How many moves the whole list holds, of the kinds asked for. */
+  total: number;
+  /** This page of the moves, newest first. A work order that moved twice is here twice. */
+  moves: WorkMovementMove[];
   /** Null on the last page. */
   next_cursor: string | null;
 }
@@ -290,6 +395,40 @@ function seriesOf({
   };
 }
 
+/** The kinds a reader asked for, in Hum's own order: all of them when none are named. */
+function kindsOf(
+  kind: string | undefined,
+): WorkMovementKind[] | ReturnType<typeof bad> {
+  if (kind === undefined) return [...workMovementKinds];
+  const names = kind.split(",");
+  const kinds = workMovementKinds.filter((each) => names.includes(each));
+  return kinds.length === names.length ? kinds : bad("kind");
+}
+
+/**
+ * The moment of the figures a reader opened the list from. It comes with the
+ * version of those figures, so work done since can't be counted as if it had
+ * been there: the answer is those figures, or a refusal.
+ */
+function chartOf(
+  { as_of, version }: Query,
+  now: number,
+): { moment: number; version: string | null } | ReturnType<typeof bad> {
+  if (as_of === undefined)
+    return version === undefined
+      ? { moment: now, version: null }
+      : bad("as_of");
+  const moment = Date.parse(as_of);
+  if (
+    !(moment > 0 && moment <= now) ||
+    new Date(moment).toISOString() !== as_of
+  )
+    return bad("as_of");
+  return version !== undefined && /^[\w-]{22}$/.test(version)
+    ? { moment, version }
+    : bad("version");
+}
+
 function scopeOf(query: Query): Scope | ReturnType<typeof bad> {
   const scope: Scope = {
     asset: null,
@@ -330,27 +469,80 @@ const SCOPED = `WITH RECURSIVE place (id) AS (
           WHERE c.id = w.crew_id AND c.member_ids @> jsonb_build_array($5::text)))
   )`;
 
-// i18n-ignore: SQL
-const RECORD = `, w.code, w.title, w.priority,
-  a.id AS asset_id, a.code AS asset_code, a.name AS asset_name`;
+/** What a list says of a work order, read with its moves so nothing reads the same rows again. */
+interface RecordRead<R, T> {
+  columns: string;
+  joins: string;
+  order: string;
+  of: (row: MoveRow & R) => T;
+}
 
-interface RecordRow extends Pick<JobRecord, "code" | "title" | "priority"> {
+interface JobRow extends Pick<JobRecord, "code" | "title" | "priority"> {
   asset_id: string | null;
   asset_code: string | null;
   asset_name: string;
 }
 
-const recordOf = (row: MoveRow & RecordRow): JobRecord => ({
-  id: row.id,
-  code: row.code,
-  title: row.title,
-  status: row.status,
-  priority: row.priority,
-  asset:
-    row.asset_id === null
-      ? null
-      : { id: row.asset_id, code: row.asset_code, name: row.asset_name },
-});
+const assetOf = ({ asset_id, asset_code, asset_name }: JobRow) =>
+  asset_id === null
+    ? null
+    : { id: asset_id, code: asset_code, name: asset_name };
+
+// i18n-ignore: SQL
+const JOB_COLUMNS = `, w.code, w.title, w.priority,
+  a.id AS asset_id, a.code AS asset_code, a.name AS asset_name`;
+
+const JOB_RECORD: RecordRead<JobRow, JobRecord> = {
+  columns: JOB_COLUMNS,
+  // i18n-ignore: SQL
+  joins: "LEFT JOIN asset a ON a.id = w.asset_id",
+  order: "w.priority, w.code NULLS LAST,",
+  of: (row) => ({
+    id: row.id,
+    code: row.code,
+    title: row.title,
+    status: row.status,
+    priority: row.priority,
+    asset: assetOf(row),
+  }),
+};
+
+interface MoverRow extends JobRow {
+  scheduled_day: string | null;
+  scheduled_shift_id: string | null;
+  location_id: string | null;
+  location_code: string | null;
+  location_name: string;
+  location_key: string | null;
+}
+
+const MOVER_RECORD: RecordRead<MoverRow, MoverRecord> = {
+  // i18n-ignore: SQL
+  columns: `${JOB_COLUMNS}, w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id,
+    p.id AS location_id, p.code AS location_code, p.name AS location_name,
+    p.name_message_key AS location_key`,
+  // i18n-ignore: SQL
+  joins: `LEFT JOIN asset a ON a.id = w.asset_id
+    LEFT JOIN location p ON p.id = w.location_id AND w.asset_id IS NULL`,
+  order: "",
+  of: (row) => ({
+    id: row.id,
+    code: row.code,
+    title: row.title,
+    status: row.status,
+    scheduled_day: row.scheduled_day,
+    scheduled_shift_id: row.scheduled_shift_id,
+    asset: assetOf(row),
+    location:
+      row.location_id === null
+        ? null
+        : {
+            id: row.location_id,
+            code: row.location_code,
+            name: recordText(row.location_key, row.location_name),
+          },
+  }),
+};
 
 const scopeValues = (site: string, scope: Scope) => [
   site,
@@ -376,6 +568,10 @@ interface MoveRow {
 
 /** What the list says of a work order besides its moves and whose words its title is. */
 type JobRecord = Omit<WorkMovementJob, keyof PlacedWorkJob | keyof TitleBy>;
+type MoverRecord = Omit<
+  WorkMovementMove,
+  keyof PlacedWorkJob | keyof TitleBy | "kind" | "at" | "index"
+>;
 
 /**
  * The work orders that can matter from `since` on, each with its moves in and
@@ -383,14 +579,14 @@ type JobRecord = Omit<WorkMovementJob, keyof PlacedWorkJob | keyof TitleBy>;
  * adds nothing to any figure. With `record`, each comes with what the list
  * says of it, in the list's order, so nothing reads the same rows again.
  */
-async function jobsSince(
+async function jobsSince<R, T>(
   db: PoolClient,
   site: string,
   scope: Scope,
   since: string,
   timeZone: string,
-  record: true,
-): Promise<(WorkJob & { record: JobRecord })[]>;
+  record: RecordRead<R, T>,
+): Promise<(WorkJob & { record: T })[]>;
 async function jobsSince(
   db: PoolClient,
   site: string,
@@ -398,23 +594,23 @@ async function jobsSince(
   since: string,
   timeZone: string,
 ): Promise<WorkJob[]>;
-async function jobsSince(
+async function jobsSince<R, T>(
   db: PoolClient,
   site: string,
   scope: Scope,
   since: string,
   timeZone: string,
-  record = false,
-): Promise<(WorkJob & { record?: JobRecord })[]> {
-  const { rows } = await db.query<MoveRow & RecordRow>(
+  record?: RecordRead<R, T>,
+): Promise<(WorkJob & { record?: T })[]> {
+  const { rows } = await db.query<MoveRow & R>(
     `${SCOPED}
      SELECT w.id, w.status, e.kind, e.from_status, e.to_status,
        least(e.made_at, e.created_at) AS at, e.created_at AS recorded_at,
        i.status AS imported_status, i.created_on::text AS created_on,
        i.completed_on::text AS completed_on, i.closed_on::text AS closed_on
-       ${record ? RECORD : ""}
+       ${record?.columns ?? ""}
      FROM scoped w
-     ${record ? "LEFT JOIN asset a ON a.id = w.asset_id" : ""}
+     ${record?.joins ?? ""}
      LEFT JOIN work_order_event e ON e.work_order_id = w.id
        AND e.kind <> 'priority_changed'
        AND (e.kind = 'created'
@@ -423,19 +619,19 @@ async function jobsSince(
      WHERE w.status = ANY ($6) OR EXISTS (
        SELECT 1 FROM work_order_event late
        WHERE late.work_order_id = w.id AND late.created_at >= $7)
-     ORDER BY ${record ? "w.priority, w.code NULLS LAST," : ""} w.id, e.created_at, e.sync_seq`,
+     ORDER BY ${record?.order ?? ""} w.id, e.created_at, e.sync_seq`,
     [...scopeValues(site, scope), unfinishedStatuses, since],
   );
   const jobs = new Map<
     string,
-    WorkJob & { events: WorkJob["events"][number][]; record?: JobRecord }
+    WorkJob & { events: WorkJob["events"][number][]; record?: T }
   >();
   for (const row of rows) {
     const job = jobs.get(row.id) ?? {
       id: row.id,
       status: row.status,
       events: [],
-      ...(record && { record: recordOf(row) }),
+      ...(record && { record: record.of(row) }),
     };
     jobs.set(row.id, job);
     if (row.kind === null) continue;
@@ -520,6 +716,65 @@ const windowOf = ({
   end: ended ? end : null,
 });
 
+/**
+ * What the figures of some dates rest on: the numbers, and each move behind
+ * them. Work orders come in the order of their ids, so two reads that found
+ * the same moves give the same version.
+ */
+const versionOf = (
+  before: number | null,
+  { moves, ...tally }: WorkTally<WorkJob>,
+) =>
+  digest([
+    before,
+    tally.closing,
+    workMovementKinds.map((kind) => tally[kind]),
+    tally.may_be_short,
+    tally.records,
+    moves.map(({ job, kind, at }) => [job.id, kind, at]),
+  ]);
+
+/** Those figures for one stretch of dates, with the work orders behind each. */
+function moveTotals({
+  opening,
+  buckets: [tally],
+}: WorkTrack<WorkJob>): WorkMoveTotals | null {
+  if (!tally) return null;
+  const totalOf = (kinds: readonly WorkMovementKind[]): WorkMoveTotal => {
+    const made = tally.moves.filter(({ kind }) => kinds.includes(kind));
+    const may_be_short = kinds.some((kind) =>
+      tally.may_be_short.includes(kind),
+    );
+    return made.length === 0 && may_be_short
+      ? { moves: null, jobs: null, may_be_short }
+      : {
+          moves: made.length,
+          jobs: new Set(made.map(({ job }) => job.id)).size,
+          may_be_short,
+        };
+  };
+  return {
+    unfinished_before: opening,
+    unfinished_after: tally.closing,
+    records: tally.records,
+    all: totalOf(workMovementKinds),
+    new: totalOf(["new"]),
+    returned: totalOf(["returned"]),
+    finished: totalOf(["finished"]),
+    cancelled: totalOf(["cancelled"]),
+  };
+}
+
+/** Newest first, then by work order, then a work order's last move first. One with no day comes last. */
+const newestFirst = (
+  a: Pick<WorkMovementMove, "id" | "at" | "index">,
+  b: Pick<WorkMovementMove, "id" | "at" | "index">,
+) => {
+  if (a.at !== b.at) return (b.at ?? "") < (a.at ?? "") ? -1 : 1;
+  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  return b.index - a.index;
+};
+
 /** Runs of site days as the periods they are counted over, today's up to now. */
 function periodsOn(timeZone: string, today: string) {
   const midnights = new Map<string, string>();
@@ -567,13 +822,17 @@ function seriesPlan(
   if (runs.flat().length > MAX_WORK_BUCKETS) return null;
   const { before, after } = quietDaysOf(period, quietDays, today);
   const periodsOf = periodsOn(time_zone, today);
-  const days = [before, after, ...runs];
+  const whole = { from: period.from, to: period.to };
+  const days = [before, after, [whole], ...runs];
   const periods = days.map(periodsOf);
   const bucketsOf = (
     track: WorkTrack<WorkJob> | undefined,
     n: number,
   ): WorkBucket[] =>
-    (track?.buckets ?? []).flatMap(({ moves: _, ...tally }, at) => {
+    (track?.buckets ?? []).flatMap((bucket, at) => {
+      const { moves: _, ...tally } = bucket;
+      const opening =
+        at === 0 ? track?.opening : track?.buckets[at - 1]?.closing;
       const run = days[n]?.[at];
       const end = periods[n]?.[at]?.end;
       return run && end !== undefined
@@ -582,6 +841,7 @@ function seriesPlan(
               ...run,
               counted_at: end ?? as_of,
               running: end === null,
+              version: versionOf(opening ?? null, bucket),
               ...tally,
             },
           ]
@@ -591,12 +851,15 @@ function seriesPlan(
     /** Where the days before start, when any were asked for. */
     since: periods[0]?.[0]?.start,
     read(jobs: readonly WorkJob[], recorded: string | null): WorkSeries {
-      const [early, late, ...tracks] = workSeries(jobs, periods, recorded);
+      const [early, late, all, ...tracks] = workSeries(jobs, periods, recorded);
+      const opening = all?.opening ?? null;
+      const tally = all?.buckets[0];
       return {
-        opening: tracks[0]?.opening ?? null,
+        version: tally ? versionOf(opening, tally) : "",
+        opening,
         sizes: sizes.map((size, n) => ({
           size,
-          buckets: bucketsOf(tracks[n], n + 2),
+          buckets: bucketsOf(tracks[n], n + 3),
         })),
         quiet:
           quietDays === 0
@@ -631,7 +894,7 @@ export function createWorkMovementService({
         recorded: string | null;
       },
     ) => Promise<T>,
-    momentOf?: (asked: Asked) => number | PageRefused,
+    momentOf?: (asked: Asked) => number | Refused | PageRefused,
   ): Promise<T | Refused | PageRefused> {
     return readSnapshot<T | Refused | PageRefused>(pool, async (client) => {
       if (!(await readablePmSite(client, person, site)))
@@ -750,8 +1013,7 @@ export function createWorkMovementService({
       { cursor, limit, ...query }: Query,
       keyLimit?: number,
     ): Promise<WorkMovementJobs | Refused | PageRefused> {
-      const place = cursor === undefined ? null : placeOf(cursor);
-      const size = keyLimit ?? sizeOf(limit);
+      const page = pageAsked(cursor, limit, keyLimit);
       return reading<WorkMovementJobs | PageRefused>(
         person,
         site,
@@ -768,7 +1030,7 @@ export function createWorkMovementService({
                 asked.scope,
                 window.start,
                 dates.time_zone,
-                true,
+                JOB_RECORD,
               )
             : [];
           const jobs = work.flatMap((job) => {
@@ -787,26 +1049,112 @@ export function createWorkMovementService({
               total: jobs.length,
               jobs: await withTitleBy(client, jobs, ({ id }) => id),
             },
+            "jobs",
             asked,
-            place,
-            size ?? 0,
+            page.place,
+            page.size ?? 0,
+          );
+        },
+        (asked) => pageMoment(asked, page, now()),
+      );
+    },
+
+    /**
+     * The moves in the dates, a page at a time, newest first, with the figures
+     * the series gives for the same dates. Late and imported moves happened
+     * before Hum recorded them, so a move can only be ruled out when it was
+     * recorded before the dates start. Each page reads the whole list again,
+     * as `jobs` does, and refuses when it isn't the same list.
+     */
+    async moves(
+      person: string,
+      site: string,
+      { cursor, limit, kind, as_of, version, ...query }: Query,
+      keyLimit?: number,
+    ): Promise<WorkMovementMoves | Refused | FiguresRefused | PageRefused> {
+      const page = pageAsked(cursor, limit, keyLimit);
+      const kinds = kindsOf(kind);
+      const question = (asked: Asked) => ({
+        list: "moves",
+        ...asked,
+        kinds,
+        as_of,
+        version,
+      });
+      return reading<WorkMovementMoves | FiguresRefused | PageRefused>(
+        person,
+        site,
+        query,
+        false,
+        async (client, { asked, answer, recorded }) => {
+          const { dates } = answer;
+          const window =
+            dates.state === "dated" ? windowOf(dates.current) : null;
+          const work = window
+            ? await jobsSince(
+                client,
+                site,
+                asked.scope,
+                window.start,
+                dates.time_zone,
+                MOVER_RECORD,
+              )
+            : [];
+          const [track] = window ? workSeries(work, [[window]], recorded) : [];
+          const [tally] = track?.buckets ?? [];
+          const current =
+            track && tally ? versionOf(track.opening, tally) : null;
+          if (!page.place && version !== undefined && version !== current)
+            return {
+              error: "figures_changed",
+              message: t("server.key-errors.figuresChanged"),
+            };
+          const isListed = (each: WorkMovementKind) =>
+            "error" in kinds || kinds.includes(each);
+          const listed = (tally?.moves ?? []).filter((each) =>
+            isListed(each.kind),
+          );
+          const movers = await withTitleBy(
+            client,
+            [...new Set(listed.map(({ job }) => job))].map((job) => {
+              const { unfinished_at_start, moves } = placeWorkJob(
+                job,
+                window ?? { start: dates.as_of, end: null },
+              );
+              return { ...job.record, unfinished_at_start, moves };
+            }),
+            ({ id }) => id,
+          );
+          const byId = new Map(movers.map((mover) => [mover.id, mover]));
+          const seen = new Map<string, number>();
+          const moves = (tally?.moves ?? []).flatMap(({ job, kind, at }) => {
+            const index = seen.get(job.id) ?? 0;
+            seen.set(job.id, index + 1);
+            const mover = byId.get(job.id);
+            return mover && isListed(kind)
+              ? [{ ...mover, kind, at, index }]
+              : [];
+          });
+          return pageOf(
+            {
+              ...answer,
+              version: current,
+              totals: track ? moveTotals(track) : null,
+              total: moves.length,
+              moves: moves.sort(newestFirst),
+            },
+            "moves",
+            question(asked),
+            page.place,
+            page.size ?? 0,
           );
         },
         (asked) => {
-          if (size === null)
-            return {
-              error: "page_limit_invalid",
-              max: API_PAGE_MAX,
-              message: t("server.key-errors.pageLimitInvalid", {
-                max: String(API_PAGE_MAX),
-              }),
-            };
-          if (cursor === undefined) return now();
-          return place &&
-            place.moment <= now() &&
-            place.asked === digest([asked, place.moment, place.start])
-            ? place.moment
-            : cursorInvalid();
+          if ("error" in kinds) return kinds;
+          const chart = chartOf({ as_of, version }, now());
+          return "error" in chart
+            ? chart
+            : pageMoment(question(asked), page, now(), chart.moment);
         },
       );
     },

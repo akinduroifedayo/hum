@@ -25,7 +25,10 @@ import {
   reportCalendarUnits,
 } from "../../packages/session/src/report-period.ts";
 import { SITE_MEASURES } from "../../packages/session/src/site-performance.ts";
-import { workBucketSizes } from "../../packages/session/src/work-movement.ts";
+import {
+  workBucketSizes,
+  workMovementKinds,
+} from "../../packages/session/src/work-movement.ts";
 
 const id = { type: "string", format: "uuid" };
 const day = { type: "string", format: "date" };
@@ -756,7 +759,7 @@ export const AREAS = {
     },
     "GET /api/sites/:siteId/work-movement": {
       is: "How unfinished work changed over a period, and what is unfinished now.",
-      more: "The unfinished work at the start, plus new and returned work, minus finished and cancelled work, is the unfinished work at the end. One work order can finish more than once, so `jobs` counts each once. When Hum's records don't reach far enough back, `state` is `incomplete` and `opening` or `closing` is null rather than a guess. The same goes for imported work whose dates can't all be true: completed or closed before it was created, closed before it was completed, or a date after the import. Hum doesn't pick a day. It answers `unknown_dates` for each period the work could affect, and counts it in `jobs.unplaced`. Periods that start after the import aren't affected.\n\nWith `series`, the same dates also come by day, week or month, all from one reading, so two sizes agree. Weeks start on Monday, and the first and last are cut to the dates. `closing` is the unfinished work at `counted_at`, and `opening` is where the dates start. `running` marks one that includes today. `records` is `none` where Hum has no records yet, and `part` where they start inside it. A null is unknown, never zero: `closing` is null while any work order's place is uncertain. A count named in `may_be_short` is the least it can be, because a move's day isn't known or Hum's records start later, and it is null when none was seen. A move known to be in a month but not on which day is counted for the month, and leaves its days marked. `quiet` holds days outside the dates, which are in no total and change no other figure. The series always comes whole: `limit` doesn't cut it, and dates with more than 500 days, weeks and months together are refused with `too_many_buckets`.",
+      more: "The unfinished work at the start, plus new and returned work, minus finished and cancelled work, is the unfinished work at the end. One work order can finish more than once, so `jobs` counts each once. When Hum's records don't reach far enough back, `state` is `incomplete` and `opening` or `closing` is null rather than a guess. The same goes for imported work whose dates can't all be true: completed or closed before it was created, closed before it was completed, or a date after the import. Hum doesn't pick a day. It answers `unknown_dates` for each period the work could affect, and counts it in `jobs.unplaced`. Periods that start after the import aren't affected.\n\nWith `series`, the same dates also come by day, week or month, all from one reading, so two sizes agree. Weeks start on Monday, and the first and last are cut to the dates. `closing` is the unfinished work at `counted_at`, and `opening` is where the dates start. `running` marks one that includes today. `records` is `none` where Hum has no records yet, and `part` where they start inside it. A null is unknown, never zero: `closing` is null while any work order's place is uncertain. A count named in `may_be_short` is the least it can be, because a move's day isn't known or Hum's records start later, and it is null when none was seen. A move known to be in a month but not on which day is counted for the month, and leaves its days marked. `quiet` holds days outside the dates, which are in no total and change no other figure. `version` and the answer's `as_of` open the moves in a bucket. The series always comes whole: `limit` doesn't cut it, and dates with more than 500 days, weeks and months together are refused with `too_many_buckets`.",
       query: {
         ...workDates,
         compare: may(
@@ -781,6 +784,29 @@ export const AREAS = {
       is: "The work orders behind a period's work figures, each once, with every move that counted.",
       more: "They come in pages, by priority, then code, then id. Every page has the whole list's figures in `current` and its length in `total`, whatever the page size, and `current` is the same as in the period's figures read at that moment. The pages together are exactly the list as it was at the first page's `as_of`: dates such as the last 30 days don't move on, and nothing is missing or repeated. If anything these pages say changes before you have it all, on a page you have read or one still to come, the next page is refused with `records_changed`: start again from the first page. A cursor works only for the same site, dates and filters, though `limit` may change. It opens nothing by itself: every page checks what you may read.",
       query: { ...workDates, ...workFilters },
+    },
+    "GET /api/sites/:siteId/work-movement/moves": {
+      is: "The moves behind a period's work figures, or behind one day, week or month of its series, newest first.",
+      more: "One row is one move, so a work order that finished twice is here twice. `moves` in a row is everything that work order did in the dates, and `index` says which of them the row is. Moves at the same instant come by work order id, the latest first. A move known to be in the dates but not on which day has a null `at` and comes last. One that may be in the dates or outside them is left out, and `may_be_short` says so.\n\nEvery page has the `totals` of every kind, whichever ones are listed, and the length of the list in `total`. For the same dates, they are what the series says. `jobs` counts each work order once.\n\nTo open what a series counted, send the bucket's `from`, `to` and `version`, or the series' own `version` for all its dates, with the answer's `as_of` and the same filters. Today then ends where it did in the series. If the figures or the moves in those dates changed since, the answer is `figures_changed`: read the series again, then open the list. `as_of` and `version` come together, and what you may read is always checked as it is now.\n\nA cursor works as it does for the work orders behind the figures: if anything in the list changes before you have it all, the next page is refused with `records_changed`.",
+      query: {
+        ...workDates,
+        ...workFilters,
+        kind: may(
+          {
+            type: "string",
+            pattern: `^(${workMovementKinds.join("|")})(,(${workMovementKinds.join("|")}))*$`,
+          },
+          "Only `new`, `returned`, `finished` or `cancelled` moves, or several with commas between. All of them when left out.",
+        ),
+        as_of: may(
+          instant,
+          "The `as_of` of the series this was opened from. Send `version` with it.",
+        ),
+        version: may(
+          { type: "string" },
+          "The `version` of the bucket or series this was opened from. Send `as_of` with it.",
+        ),
+      },
     },
     "GET /api/sites/:siteId/backlog": {
       is: "The work waiting to be done, now or at a time in the past.",

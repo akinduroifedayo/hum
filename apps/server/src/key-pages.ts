@@ -59,6 +59,11 @@ const OWN_PAGES: Readonly<Record<string, { list: string; next: string }>> = {
     list: "jobs",
     next: "next_cursor",
   },
+  // i18n-ignore: a route
+  "/api/sites/:siteId/work-movement/moves": {
+    list: "moves",
+    next: "next_cursor",
+  },
 };
 
 /** Answers that say how many of one list's items come after the page, as `more`. */

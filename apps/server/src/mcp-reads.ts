@@ -169,6 +169,14 @@ export const MCP_READS: readonly ReadTool[] = [
     description:
       "The work orders behind get_work_movement's figures for the same dates and filters, each once, with every move that counted. Every page has the whole list's figures and total. If the list changes between pages, the next one is refused with records_changed: start again without a cursor.",
   },
+  {
+    name: "list_work_movement_moves",
+    path: `${site}/work-movement/moves`,
+    query: [...workDates, ...workFilters, "kind", "as_of", "version"],
+    values: { unit: reportCalendarUnits },
+    description:
+      "The moves behind get_work_movement's figures for the dates, or for one day, week or month of its series, newest first. kind keeps new, returned, finished or cancelled, or several with commas. Every page has the totals of every kind. To open what a series counted, send its as_of, and the version of the bucket or of the whole series: figures_changed means read the series again. records_changed means start again without a cursor.",
+  },
   { name: "get_backlog_limits", path: `${site}/backlog-limits` },
   { name: "get_metric_targets", path: `${site}/metric-targets` },
   {
