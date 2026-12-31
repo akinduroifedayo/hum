@@ -617,7 +617,6 @@ export class ReservationEditor {
         return;
       }
       this.reviewedToken = preview.review_token;
-      this.refreshed = false;
       this.review = review;
     });
   }
@@ -820,3 +819,18 @@ export const shortagePurchaseWords = {
   addBin: () => t("session.reservations.purchase.addBin"),
   refreshBins: () => t("session.reservations.purchase.refreshBins"),
 };
+
+/** The job and navigation bars sit under the same sheet but in separate trees.
+ * Release the guard if the owning panel leaves before the deadline. */
+let blockedUntil = 0;
+export function guardPartsBars() {
+  const until = performance.now() + 500;
+  blockedUntil = until;
+  return () => {
+    if (blockedUntil === until) blockedUntil = 0;
+  };
+}
+
+export function partsBarBlocked() {
+  return performance.now() < blockedUntil;
+}

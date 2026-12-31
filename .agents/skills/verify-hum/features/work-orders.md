@@ -33,3 +33,12 @@ For #1520, compare the retained-results base and candidate on the same iPhone bu
 ## Gotchas
 
 A company Admin alone cannot create a Planner's order. A newly created offline order gets its WO code after sync. To test closing, first move it through Scheduled, In progress and Complete with the permitted role, then use Sam’s Supervisor session to close it.
+
+## Fill shortage and Move reservation (#1766)
+
+Use a Planner who can move reservations. Open two jobs that need the same part from the same bin. Leave one job short and the other with unpicked reserved units.
+
+1. On web, iPhone and Android, open `Fill shortage` on the short job and choose the other job. For `Move reservation`, start on the job holding the units and choose a destination. Run the following checks for each flow.
+2. Open Review. From a second session change the available reservation while leaving enough to review again. Confirm the old review, then refresh. Check that `Stock refreshed` stays visible when the new review opens. Confirm must ignore presses started in the first 600 ms of each review.
+3. On phones and narrow web, save successfully. Time from the sheet closing. Tap the exposed bottom bar immediately and again just before 500 ms. Check that no status sheet opens, work and timers stay unchanged and the job stays on screen. Repeat with `Change status`, `Start work`, timer and `Assets` as available. At 500 ms or later a fresh tap should work.
+4. Check that an inline action still works immediately after save. Cancel a sheet and immediately tap a bar button. It should work too. On wide web check that the sidebar remains available.

@@ -2,6 +2,7 @@ import { t as mobileText } from "@hum/i18n/mobile";
 import { t } from "@hum/i18n/session";
 import {
   creditedWords,
+  guardPartsBars,
   partsRights,
   pendingReservations,
   type ReservationChange,
@@ -18,7 +19,14 @@ import {
   spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { AppState, ScrollView, StyleSheet, View } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
@@ -58,6 +66,13 @@ export function PartsRequired(
   const { colors } = useShell();
   const [draft, setEditor] = useState<ReservationEditor | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // Start the wait in the commit that removes the sheet, even on a repeat save.
+  const settled = useRef(false);
+  useLayoutEffect(() => {
+    if (!settled.current || draft) return;
+    settled.current = false;
+    return guardPartsBars();
+  }, [draft]);
   // Put away, a sheet that waits for the connection comes back with it.
   const [away, setAway] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
@@ -216,6 +231,7 @@ export function PartsRequired(
             if (id !== host.order.id) host.open(id);
           }}
           saved={(id) => {
+            settled.current = true;
             setSaved(id);
             setEditor(null);
             setMenu(null);

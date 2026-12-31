@@ -9,6 +9,7 @@ import {
   shortageHum,
 } from "../../../packages/session/test/shortage-hum.ts";
 import { partsApi } from "../src/parts/api.ts";
+import { barPress } from "../src/shell/parts-bar.ts";
 import { h, mount } from "./render-bar.ts";
 
 /** A review can't be confirmed until it has been up for 600 ms. */
@@ -410,9 +411,30 @@ for (const platform of ["ios", "android"] as const)
         });
       }
 
+      it("ignores bottom bar taps for 500 ms only after a saved sheet closes", async () => {
+        const { page } = await inDoubt();
+        const actions: string[] = [];
+        const tab = barPress((name: string) => actions.push(name));
+        const start = barPress(() => actions.push("Start work"));
+        assert.equal(session.partsBarBlocked(), false);
+        await page.press(CHECK);
+        assert.match(page.words(), /Reservation updated/);
+        start();
+        clock.pass(499);
+        tab("Assets");
+        assert.deepEqual(actions, []);
+        clock.pass(1);
+        start();
+        tab("Assets");
+        assert.deepEqual(actions, ["Start work", "Assets"]);
+      });
+
       it("refused for the sender's role, is settled before it shows Refresh or a review", async () => {
         const { hum, page, sent } = await inDoubt("refused");
         assert.ok(hum.at.retired.has(sent));
+        assert.match(page.words(), /Stock refreshed. Review the/);
+        await page.press(kind === "fill" ? REVIEW : "Review move");
+        assert.doesNotMatch(page.words(), /Review move|Review change/);
         assert.match(page.words(), /Stock refreshed. Review the/);
         assert.deepEqual([hum.at.pump, hum.at.vent], [1, 1]);
       });

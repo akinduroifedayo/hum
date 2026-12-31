@@ -15,6 +15,7 @@ import {
 } from "../../../packages/session/test/shortage-hum.ts";
 import { observeWrites } from "../src/api-call.ts";
 import { createPartsApi } from "../src/parts-api.ts";
+import { guardBarTap } from "../src/shell/parts-bar.ts";
 import {
   type Drawn,
   elements,
@@ -655,10 +656,39 @@ for (const kind of ["fill", "move"] as const)
       });
     }
 
+    it("ignores bottom bar taps for 500 ms only after a saved sheet closes", async () => {
+      const { page } = await inDoubt();
+      const blocked = (detail = 1, inside = true) => {
+        let stopped = false;
+        guardBarTap({
+          detail,
+          currentTarget: { contains: () => inside },
+          preventDefault() {},
+          stopPropagation() {
+            stopped = true;
+          },
+        } as unknown as Parameters<typeof guardBarTap>[0]);
+        return stopped;
+      };
+      assert.equal(blocked(), false);
+      await page.press();
+      assert.equal(page.sheet(), undefined);
+      assert.equal(blocked(), true);
+      assert.equal(blocked(0), false, "keyboard");
+      assert.equal(blocked(1, false), false, "portal");
+      clock.pass(499);
+      assert.equal(blocked(), true);
+      clock.pass(1);
+      assert.equal(blocked(), false);
+    });
+
     it("refused for the sender's role, is settled before it shows Refresh or a review", async () => {
       const { hum, page, sent } = await inDoubt("refused");
       assert.ok(hum.at.retired.has(sent));
       assert.equal(page.editor()?.inDoubt, false);
+      assert.match(page.words(), /Stock refreshed. Review the/);
+      await page.press();
+      assert.ok(page.editor()?.review);
       assert.match(page.words(), /Stock refreshed. Review the/);
       assert.deepEqual([hum.at.pump, hum.at.vent], [1, 1]);
     });

@@ -297,6 +297,7 @@ import {
 } from "./layout.ts";
 import { HumMarkTile } from "./mark";
 import { BarPill, BarText } from "./parts";
+import { barPress } from "./parts-bar.ts";
 import { BarInPlaceOfTabs, useKeyboardShown } from "./pinned-bar";
 import {
   closePmAt,
@@ -4282,7 +4283,7 @@ function Frame({
             items={layout.bar}
             active={barSelection(tab, layout)}
             badges={badges}
-            onSelect={pressTab}
+            onSelect={barPress(pressTab)}
             add={purchaseVisible ? null : floatingAdd}
             bottom={bottomInset}
             onHeight={setBarHeight}
@@ -4329,7 +4330,7 @@ function Frame({
                   items={layout.bar}
                   active={barSelection(tab, layout)}
                   badges={badges}
-                  onSelect={pressTab}
+                  onSelect={barPress(pressTab)}
                 />
               </View>
             ) : null}

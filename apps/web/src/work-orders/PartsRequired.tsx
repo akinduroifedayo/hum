@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/session";
 import { t as words } from "@hum/i18n/web";
 import {
   creditedWords,
+  guardPartsBars,
   partsRights,
   pendingReservations,
   type ReservationChange,
@@ -83,6 +84,7 @@ export function PartsRequired(
     if (!settled.current || draft) return;
     settled.current = false;
     heading.current?.focus();
+    return guardPartsBars();
   }, [draft]);
   useLayoutEffect(() => {
     if (kept) kept.current = draft?.inDoubt ? draft : null;
