@@ -1,0 +1,256 @@
+import type { ActorTx } from "@hum/db";
+import {
+  type ChecklistFinding,
+  type ChecklistFindingWork,
+  type ChecklistResult,
+  type ChecklistStep,
+  checklistFindings,
+  type FindingResponse,
+  type FindingResponseInput,
+  findingIn,
+  findingResponseOf,
+  mayRecordChecklist,
+  workOrderPlanOf,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import {
+  actAs,
+  heldList,
+  mayDo,
+  rolesOnWorkOrder,
+  workOrderVisibleTo,
+} from "./access.ts";
+import {
+  type ChecklistError,
+  lockOrder,
+  type RecordOptions,
+  resultsOf,
+  stepsOf,
+} from "./checklists.ts";
+import { crewsOf } from "./schedule.ts";
+
+// Findings on an inspection (#1701, Hum M6.5): the failed steps and
+// out-of-range readings of its checklist, and what people decided about them.
+// Every answer goes through `applyFindingResponse` under the inspection's row
+// lock, from the API and from a phone alike, and a follow-up raised from a
+// step asks `stepFollowUpRefusal` under the same lock, so one finding never
+// gets two answers. None of it writes the result, the sign-off or the
+// inspection's status. The database keeps the rules too (`0257`,
+// `0260`).
+
+type Db = Pool | PoolClient;
+
+/** A time as the database keeps it, which `Date` would cut to milliseconds. */
+const wholeTime = (column: string) =>
+  `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+// i18n-ignore: SQL, never shown
+const RESPONSE = `r.*, ${wholeTime("r.created_at")} AS created_at`;
+
+async function responsesOf(
+  db: Db,
+  workOrderId: string,
+): Promise<FindingResponse[]> {
+  const { rows } = await db.query(
+    `SELECT ${RESPONSE} FROM checklist_finding_response r
+     WHERE r.work_order_id = $1 ORDER BY r.sync_seq`,
+    [workOrderId],
+  );
+  return rows
+    .map(findingResponseOf)
+    .filter((r): r is FindingResponse => r !== null);
+}
+
+/** The findings on a work order's checklist, with the work that answers each. */
+export async function findingsOf(
+  db: Db,
+  workOrderId: string,
+  checklist?: {
+    steps: readonly ChecklistStep[];
+    results: readonly ChecklistResult[];
+  },
+): Promise<ChecklistFinding[]> {
+  const steps = checklist?.steps ?? (await stepsOf(db, workOrderId));
+  const results = checklist?.results ?? (await resultsOf(db, workOrderId));
+  const stepById = new Map(steps.map((s) => [s.id, s]));
+  // Most checklists find nothing, so a save there reads nothing more.
+  const found = results.some((r) => {
+    const step = stepById.get(r.step_id);
+    return step !== undefined && findingIn(step, r) !== null;
+  });
+  if (!found) return [];
+  const responses = await responsesOf(db, workOrderId);
+  // Linked work that was removed answers nothing, like cancelled work.
+  const orders = await db.query<ChecklistFindingWork>(
+    `SELECT w.id, CASE WHEN w.undone_at IS NULL AND w.deleted_at IS NULL
+              THEN w.status ELSE 'cancelled' END AS status, w.lead_id, w.follow_up_step_id,
+            ${wholeTime("w.created_at")} AS created_at
+     FROM work_order w
+     WHERE w.id = ANY ($2::uuid[])
+       OR (w.follow_up_of = $1 AND w.follow_up_step_id IS NOT NULL
+           AND w.undone_at IS NULL AND w.deleted_at IS NULL)
+     ORDER BY w.created_at, w.id`,
+    [workOrderId, responses.flatMap((r) => r.linked_work_order_id ?? [])],
+  );
+  return checklistFindings({ steps, results, responses, orders: orders.rows });
+}
+
+/**
+ * Whether a finding is answered already, by work or by a reason, so another
+ * follow-up may not be raised from its step. Call with the source work order
+ * locked; a step of any other work order answers nothing here.
+ */
+export async function stepFollowUpRefusal(
+  tx: ActorTx,
+  orderId: string,
+  stepId: string,
+): Promise<{
+  error: "checklist_finding_linked" | "checklist_finding_decided";
+} | null> {
+  const { rows } = await tx.client.query<{
+    work: string | null;
+    decision: string | null;
+  }>(
+    `SELECT hum_checklist_finding_work(s.id) AS work,
+            hum_checklist_finding_decision(s.id) AS decision
+     FROM checklist_step s
+     WHERE s.id = $1 AND s.work_order_id = $2 AND EXISTS (
+       SELECT 1 FROM checklist_result r WHERE r.step_id = s.id
+         AND (r.outcome = 'fail' OR r.reading > s.reading_max OR r.reading < s.reading_min))`,
+    [stepId, orderId],
+  );
+  if (rows[0]?.work) return { error: "checklist_finding_linked" };
+  return rows[0]?.decision ? { error: "checklist_finding_decided" } : null;
+}
+
+/**
+ * The work Hum kept for a step that refused another follow-up, or null when
+ * this person may not read it now. Work still open comes first; once all of
+ * it is cancelled, the latest, so what was recorded on the refused one can
+ * still be filed there.
+ */
+export async function keptWorkOf(
+  tx: ActorTx,
+  personId: string,
+  stepId: string,
+): Promise<string | null> {
+  const { rows } = await tx.client.query<{ id: string; site_id: string }>(
+    `SELECT w.id, w.site_id FROM work_order w JOIN site s ON s.id = w.site_id
+     WHERE w.id = coalesce(hum_checklist_finding_work($2::uuid), (
+         SELECT c.id FROM work_order c
+         WHERE c.deleted_at IS NULL AND c.undone_at IS NULL
+           AND (c.follow_up_step_id = $2::uuid OR c.id IN (
+             SELECT r.linked_work_order_id FROM checklist_finding_response r
+             WHERE r.step_id = $2::uuid))
+         ORDER BY c.created_at DESC, c.id LIMIT 1))
+       AND ${workOrderVisibleTo("$1")}`,
+    [personId, stepId],
+  );
+  const work = rows[0];
+  if (!work) return null;
+  const held = await rolesOnWorkOrder(tx.client, personId, work);
+  return held.guest || mayDo(held, "readSiteRecords") ? work.id : null;
+}
+
+/**
+ * One answer to a finding: the work that fixes it, or for a failed step why
+ * none is needed. The people who may raise a follow-up from the step may
+ * answer it (WO rule 22): a Planner, or a person who may record on the
+ * inspection. It works after the inspection is finished, and changes nothing
+ * on it. A repeat of the same answer returns it again, and online another
+ * link to the same work reuses the one there is.
+ */
+export async function applyFindingResponse(
+  tx: ActorTx,
+  personId: string,
+  input: FindingResponseInput & {
+    id: string;
+    work_order_id: string;
+    result_id: string;
+  },
+  options: RecordOptions & { reuse?: boolean } = {},
+): Promise<{ response: FindingResponse } | ChecklistError> {
+  const locked = await lockOrder(
+    tx,
+    personId,
+    input.work_order_id,
+    options.siteId,
+  );
+  if ("error" in locked) return locked;
+  const { order, held } = locked;
+  const plans = mayDo(held, "planWorkOrders");
+  if (!plans && !mayDo(held, "startAndCompleteWork"))
+    return { error: "role_refused" };
+  if (
+    !plans &&
+    !mayRecordChecklist(
+      workOrderPlanOf(order),
+      personId,
+      await crewsOf(tx.client, order.site_id),
+      heldList(held),
+    )
+  )
+    return { error: "work_order_not_assigned" };
+
+  const linked = input.kind === "link" ? input.linked_work_order_id : null;
+  const reason = input.kind === "no_action" ? input.reason : null;
+  const earlier = await tx.client.query(
+    `SELECT ${RESPONSE} FROM checklist_finding_response r WHERE r.id = $1`,
+    [input.id],
+  );
+  if (earlier.rows[0]) {
+    const was = findingResponseOf(earlier.rows[0]);
+    return was &&
+      was.decided_by === personId &&
+      was.work_order_id === input.work_order_id &&
+      was.result_id === input.result_id &&
+      was.linked_work_order_id === linked &&
+      was.reason === reason
+      ? { response: was }
+      : { error: "id_taken" };
+  }
+
+  const steps = await stepsOf(tx.client, input.work_order_id);
+  const results = await resultsOf(tx.client, input.work_order_id);
+  const result = results.find((r) => r.id === input.result_id);
+  const step = steps.find((s) => s.id === result?.step_id);
+  if (!result || !step || !findingIn(step, result))
+    return { error: "checklist_finding_invalid" };
+  const finding = (
+    await findingsOf(tx.client, input.work_order_id, { steps, results })
+  ).find((f) => f.step_id === step.id);
+  if (!finding) return { error: "checklist_finding_invalid" };
+  if (finding.work_order_id !== null) {
+    if (options.reuse && finding.work_order_id === linked) {
+      const same = (await responsesOf(tx.client, input.work_order_id)).findLast(
+        (r) => r.linked_work_order_id === linked,
+      );
+      if (same) return { response: same };
+    }
+    return { error: "checklist_finding_linked" };
+  }
+  if (linked === null && finding.kind === "reading")
+    return { error: "checklist_finding_needs_recheck" };
+  if (finding.decision) return { error: "checklist_finding_decided" };
+  await actAs(tx, held, plans ? "planWorkOrders" : "startAndCompleteWork", {
+    siteId: order.site_id,
+    madeAt: options.madeAt ?? null,
+  });
+  const made = await tx.client.query(
+    `INSERT INTO checklist_finding_response AS r (id, site_id, work_order_id, result_id,
+       step_id, kind, linked_work_order_id, reason, decided_at, made_offline)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${RESPONSE}`,
+    [
+      input.id,
+      order.site_id,
+      input.work_order_id,
+      input.result_id,
+      step.id,
+      input.kind,
+      linked,
+      reason,
+      input.decided_at ?? (options.madeAt ?? new Date()).toISOString(),
+      options.offline === true,
+    ],
+  );
+  return { response: findingResponseOf(made.rows[0]) as FindingResponse };
+}

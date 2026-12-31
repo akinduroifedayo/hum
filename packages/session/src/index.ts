@@ -51,6 +51,7 @@ export * from "./crew-time.ts";
 export * from "./default-pm-form.ts";
 export * from "./default-pm-text.ts";
 export * from "./documents.ts";
+export * from "./findings.ts";
 export * from "./first-week.ts";
 export * from "./first-week-suggestion.ts";
 export * from "./flags.ts";

@@ -2400,6 +2400,41 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.checklist_result.recorded_at"),
         ),
       },
+      checklist_finding_response: {
+        ...hidden(
+          "id",
+          "site_id",
+          "work_order_id",
+          "result_id",
+          "kind",
+          "decided_by_name",
+          "made_offline",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        step_id: reference(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.step_id",
+          ),
+        ),
+        linked_work_order_id: reference(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.linked_work_order_id",
+          ),
+        ),
+        reason: literal(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.reason",
+          ),
+        ),
+        decided_at: siteTime(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.decided_at",
+          ),
+        ),
+      },
       checkpoint_result: {
         ...hidden(
           "id",

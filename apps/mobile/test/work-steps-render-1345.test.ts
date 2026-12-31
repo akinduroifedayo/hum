@@ -19,12 +19,14 @@ import * as checklist from "../src/work-orders/checklist.ts";
 import {
   checklistCopy,
   closeOutCopy,
+  findingRefusal,
   workOrderCopy,
 } from "../src/work-orders/copy.ts";
 import {
   suggestionLines,
   typedEstimate,
 } from "../src/work-orders/estimated-cost.ts";
+import { refusalWhy, whyText } from "../src/work-orders/model.ts";
 import { routeRunCopy } from "../src/work-orders/route-copy.ts";
 import type { RouteCheckpoint } from "../src/work-orders/route-run.ts";
 import * as routeRunView from "../src/work-orders/route-run-view.ts";
@@ -166,6 +168,15 @@ const at = (part: Part) => {
 const styleOf = (part: Part): Record<string, unknown> =>
   Object.assign({}, ...[part.props.style].flat(5).filter(Boolean));
 const inkOf = (part: Part) => part.props.color;
+/** Everything in `outer` stays within it. */
+const inside = (drawn: Drawn, outer: Part) => {
+  const box = at(outer);
+  for (const part of drawn.parts)
+    if (part.path !== outer.path && part.path.startsWith(outer.path)) {
+      const { x, right } = at(part);
+      assert.ok(x >= box.x - 1 && right <= box.right + 1, part.path);
+    }
+};
 
 const site = "00000000-0000-4000-8000-000000000002";
 const order = {
@@ -250,9 +261,20 @@ describe("the checklist", () => {
     ...checklist,
     words: checklistCopy,
     closeOutCopy,
+    findingRefusal,
+    refusalWhy,
+    whyText,
     routeRunCopy,
     selectionAsync: async () => {},
-    AccessibilityInfo: { announceForAccessibility: () => {} },
+    AccessibilityInfo: {
+      announceForAccessibility: () => {},
+      sendAccessibilityEvent: () => {},
+    },
+    FindingSheet: function FindingSheet() {
+      return h("View", { children: [] });
+    },
+    requestAnimationFrame: (run: () => void) => run(),
+    afterKeyboard: (_: boolean, run: (was: boolean) => void) => run(keyboard),
     stepRowsOf: (rows: session.StepState[]) =>
       rows.map((r) => ({
         id: r.step.id,
@@ -265,16 +287,34 @@ describe("the checklist", () => {
         : rowPill[state],
     toneInk: (_: unknown, tone: keyof typeof inks) => inks[tone],
   };
+  let keyboard = false;
   const list = () => checklist.checklistOf(store, order, me);
+  const jobs = [
+    {
+      ...order,
+      id: "00000000-0000-4000-8000-000000001060",
+      code: "WO-1060",
+      title: "Replace the seal",
+      title_by: null,
+      status: "approved" as const,
+      lead_id: null,
+      follow_up_step_id: null,
+      created_at: when,
+      sync: "synced",
+      refusal: null,
+    },
+  ];
   const shared = () => ({
     checklist: list(),
     order,
-    orders: [],
+    orders: jobs,
     assetCode: null,
     canRecord: true,
     canFollowUp: false,
+    canAnswer: true,
     showMissing: false,
     onStepLayout: () => {},
+    onReturnTo: () => {},
     onFollowUp: () => {},
     onOpenOrder: () => {},
     onOpenInbox: () => {},
@@ -285,6 +325,11 @@ describe("the checklist", () => {
         input: Parameters<typeof checklist.recordResult>[3],
       ) => checklist.recordResult(store, o, step, input, when),
       signOff: () => ({ ok: true }),
+      answer: (
+        o: typeof order,
+        resultId: string,
+        answer: session.FindingResponseInput,
+      ) => checklist.answerFinding(store, o, resultId, answer, jobs, when),
       syncFailed: false,
       retry: () => {},
       hasInboxItem: () => false,
@@ -364,6 +409,571 @@ describe("the checklist", () => {
     assert.ok(field, "the reading's field");
     (field.props.onChangeText as (v: string) => void)(value);
   };
+
+  const offered = (drawn: Drawn) =>
+    drawn.parts
+      .filter((p) => p.type === "Press")
+      .map((p) => String(p.props.accessibilityLabel ?? p.props.label))
+      .filter((l) => /^(Link existing|No action)/.test(l));
+  type Sheet = {
+    kind: string;
+    number: number;
+    work: { code: string }[];
+    onSave: (answer: session.FindingResponseInput) => string | null;
+  };
+  const sheet = (drawn: Drawn) =>
+    named(drawn, "FindingSheet")[0]?.props as unknown as Sheet | undefined;
+  const open = (drawn: Drawn, label: string) =>
+    press(
+      drawn.parts.find(
+        (p) =>
+          p.type === "Press" &&
+          String(p.props.accessibilityLabel ?? p.props.label).startsWith(label),
+      ) as Part,
+    );
+
+  it("offers a link and a reason on a failed step, and only a link on a reading (#1701)", () => {
+    record(seal, { outcome: "fail" });
+    record(vibration, { reading: 12.4 });
+    for (const drawn of [section()(), checkpoint()]) {
+      const said = offered(drawn);
+      assert.equal(said.length, 3, said.join());
+      assert.ok(said[0]?.startsWith("Link existing work order"));
+      assert.ok(said[1]?.startsWith("No action needed"));
+      assert.ok(said[1]?.includes(seal), "a screen reader hears which step");
+      assert.ok(said[2]?.includes(vibration));
+    }
+    assert.deepEqual(offered(section({ canAnswer: false })()), []);
+  });
+
+  it("keeps the reason on the phone and shows it waiting (#1701)", () => {
+    record(seal, { outcome: "fail" });
+    const draw = section();
+    open(draw(), "No action needed");
+    const asked = sheet(draw());
+    assert.deepEqual([asked?.kind, asked?.number], ["no_action", 1]);
+    assert.equal(
+      asked?.onSave({ kind: "no_action", reason: "Seal is on order" }),
+      null,
+    );
+    const drawn = draw();
+    assert.equal(sheet(drawn), undefined);
+    assert.ok(says(drawn, "No action needed · Seal is on order"));
+    assert.ok(says(drawn, rowPill.saved_on_device));
+    assert.deepEqual(offered(drawn), []);
+    assert.equal(store.outbox().length, 2);
+    // A second press of the same button writes nothing more.
+    assert.match(
+      asked?.onSave({ kind: "no_action", reason: "Again" }) ?? "",
+      /already gave the reason/,
+    );
+    assert.equal(store.outbox().length, 2);
+  });
+
+  it("keeps the chosen job in view once it can't be linked, and asks for another (#1701)", () => {
+    const seen = {} as Record<
+      "sheet" | "group" | "field" | "options",
+      Record<string, unknown>
+    >;
+    const part = (name: keyof typeof seen) => (p: Record<string, unknown>) => {
+      seen[name] = p;
+      return h("View", { children: p.children ?? [] });
+    };
+    const saved: session.FindingResponseInput[] = [];
+    let work = [jobs[0], { ...jobs[0], id: "other", code: "WO-1061" }];
+    const screen = mounted("work-orders/FindingSheet.tsx", "FindingSheet", {
+      words: session.findingWords,
+      largeTextScale: 1.6,
+      useLeaveForm: () => (leave: () => void) => leave(),
+      FormSheet: part("sheet"),
+      FieldGroup: part("group"),
+      ChoiceField: part("field"),
+      OptionSheet: part("options"),
+    });
+    const draw = () => {
+      screen.show(() => ({
+        kind: "link",
+        number: 2,
+        work,
+        onSave: (a: session.FindingResponseInput) => {
+          saved.push(a);
+          return null;
+        },
+        onClose: () => {},
+      }));
+      return seen;
+    };
+    const pick = (id: unknown) => {
+      (draw().field.onPress as () => void)();
+      (draw().options.onPick as (id: unknown) => void)(id);
+    };
+    const confirm = () =>
+      draw().sheet.confirm as { disabled: boolean; onPress: () => void };
+    pick(jobs[0]?.id);
+    assert.equal(confirm().disabled, false);
+    // Closed, cancelled, removed or no longer readable: it leaves the list.
+    for (const left of [work.slice(1), []]) {
+      work = left;
+      assert.equal(confirm().disabled, true);
+      assert.equal(draw().field.value, "WO-1060 · Replace the seal");
+      assert.match(
+        String(draw().field.error),
+        /^WO-1060 can’t be linked now\. It was closed, cancelled or removed/,
+      );
+    }
+    work = [{ ...jobs[0], id: "other", code: "WO-1061" }];
+    pick("other");
+    assert.equal(draw().field.error, undefined);
+    confirm().onPress();
+    assert.deepEqual(saved, [{ kind: "link", linked_work_order_id: "other" }]);
+  });
+
+  /** An answer this phone queued that Hum refused, and what stands instead. */
+  const refusedAnswer = (
+    kind: "link" | "no_action",
+    detail: string | null,
+    reason = "invalid",
+  ) => {
+    record(seal, { outcome: "fail" });
+    const failed = list().results[0]?.id as string;
+    const made = checklist.answerFinding(
+      store,
+      order,
+      failed,
+      kind === "link"
+        ? { kind, linked_work_order_id: (jobs[0] as { id: string }).id }
+        : { kind, reason: "Seal is on order" },
+      jobs,
+      when,
+    );
+    assert.ok(made.ok);
+    store.applyReceipts(
+      store.outbox().map(({ change }) =>
+        change.table === "checklist_result"
+          ? {
+              change_id: change.change_id,
+              outcome: "applied" as const,
+              record_version: 1,
+              field_versions: {},
+              conflicts: [],
+            }
+          : {
+              change_id: change.change_id,
+              outcome: "refused" as const,
+              reason: reason as "invalid",
+              ...(detail && { detail }),
+            },
+      ),
+    );
+    return (first: Record<string, Json>) =>
+      store.applyPull({
+        sites: [site],
+        pages: [
+          {
+            site_id: site,
+            cursor: "later",
+            more: false,
+            rows: [
+              row("checklist_finding_response", {
+                id: "00000000-0000-4000-8000-000000000071",
+                work_order_id: order.id,
+                step_id: "00000000-0000-4000-8000-000000000010",
+                result_id: failed,
+                linked_work_order_id: null,
+                reason: null,
+                created_by: "00000000-0000-4000-8000-000000000006",
+                decided_by_name: "Marco Silva",
+                created_at: when,
+                sync_seq: 9,
+                ...first,
+              }),
+            ],
+          },
+        ],
+      });
+  };
+
+  it("shows a refused answer at its step beside the one that stands, until it is discarded (#1701)", () => {
+    const later = { ...jobs[0], id: "later", code: "WO-1061" };
+    const standsFirst = refusedAnswer("no_action", "checklist_finding_linked");
+    standsFirst({ kind: "link", linked_work_order_id: later.id });
+    const said =
+      "Hum didn’t take this reason. Another work order answered this step first. It’s kept on this phone.";
+    const data = { ...shared().data, hasInboxItem: () => true };
+    for (const status of ["approved", "cancelled"]) {
+      const drawn = section({ orders: [{ ...later, status }], data })();
+      assert.ok(says(drawn, said), status);
+      assert.ok(
+        drawn.parts.some(
+          (p) =>
+            p.type === "Press" && p.props.label === checklistCopy.openInInbox,
+        ),
+        "with its Inbox link",
+      );
+    }
+    const refused = store.notApplied()[0];
+    assert.ok(refused);
+    store.discard(refused.change.change_id);
+    assert.ok(
+      !texts(section({ orders: [later], data })()).some((p) =>
+        words(p.props.children).startsWith("Hum didn’t take"),
+      ),
+    );
+  });
+
+  it("says why for a reason that came first and for access taken away, naming nothing (#1701)", () => {
+    const standsFirst = refusedAnswer("link", "checklist_finding_decided");
+    standsFirst({ kind: "no_action", reason: "Seal was replaced" });
+    assert.ok(
+      says(
+        section()(),
+        "Hum didn’t take this link. This step was marked as needing no action first. It’s kept on this phone.",
+      ),
+    );
+  });
+
+  it("shows each refused answer at its step when another person's result won, on a checkpoint too (#1701)", () => {
+    const standsFirst = refusedAnswer("link", "checklist_finding_decided");
+    const theirs = "00000000-0000-4000-8000-000000000072";
+    const mine = list().results[0]?.id as string;
+    const result = (id: string, sync_seq: number) =>
+      row("checklist_result", {
+        id,
+        work_order_id: order.id,
+        step_id: list().results[0]?.step_id as string,
+        outcome: "fail",
+        reading: null,
+        note: null,
+        recorded_at: when,
+        created_by: "00000000-0000-4000-8000-000000000006",
+        recorded_by_name: "Marco Silva",
+        made_offline: false,
+        sync_seq,
+      });
+    store.applyPull({
+      sites: [site],
+      pages: [
+        {
+          site_id: site,
+          cursor: "both",
+          more: false,
+          rows: [result(theirs, 5), result(mine, 7)],
+        },
+      ],
+    });
+    standsFirst({
+      kind: "no_action",
+      reason: "Seal was replaced",
+      result_id: theirs,
+      decided_at: when,
+    });
+    const second = store.create("checklist_finding_response", site, {
+      work_order_id: order.id,
+      result_id: theirs,
+      kind: "no_action",
+      reason: "Seal is on order",
+      decided_at: when,
+    });
+    store.applyReceipts([
+      {
+        change_id: second.change_id,
+        outcome: "refused",
+        reason: "invalid",
+        detail: "checklist_finding_decided",
+      },
+    ]);
+    const why =
+      "This step was marked as needing no action first. It’s kept on this phone.";
+    const link = `Hum didn’t take this link. ${why}`;
+    const reason = `Hum didn’t take this reason. ${why}`;
+    for (const draw of [() => section()(), () => checkpoint()]) {
+      const drawn = draw();
+      assert.ok(says(drawn, "No action needed · Seal was replaced"));
+      assert.ok(says(drawn, link));
+      assert.ok(says(drawn, reason));
+    }
+    const first = store.notApplied()[0];
+    assert.ok(first);
+    store.discard(first.change.change_id);
+    for (const draw of [() => section()(), () => checkpoint()]) {
+      const drawn = draw();
+      assert.ok(!says(drawn, link));
+      assert.ok(says(drawn, reason), "the other stays");
+    }
+  });
+
+  it("says who may answer once access is gone, at the step (#1701)", () => {
+    refusedAnswer("link", null, "not_allowed");
+    assert.ok(
+      says(
+        section({ canAnswer: false })(),
+        "Hum didn’t take this link. Only a Planner, or someone who may record on this work order, can answer this step. It’s kept on this phone.",
+      ),
+    );
+  });
+
+  it("gives a linked job its status, seen and spoken, also when cancelled (#1701)", () => {
+    record(vibration, { reading: 12.4 });
+    const high = list().results[0]?.id as string;
+    assert.ok(
+      checklist.answerFinding(
+        store,
+        order,
+        high,
+        { kind: "link", linked_work_order_id: (jobs[0] as { id: string }).id },
+        jobs,
+        when,
+      ).ok,
+    );
+    for (const status of ["approved", "cancelled"] as const)
+      for (const look of [{}, { fontScale: 3.1, width: 288 }])
+        for (const drawn of [
+          section({ orders: [{ ...jobs[0], status }] }, look)(),
+          checkpoint({ orders: [{ ...jobs[0], status }] }, look),
+        ]) {
+          const job = drawn.parts.find(
+            (p) =>
+              p.type === "Press" && String(p.props.label).startsWith("WO-1060"),
+          );
+          assert.ok(job);
+          assert.equal(
+            job.props.label,
+            `WO-1060, ${session.workOrderStatusLabels[status]}`,
+          );
+          const [chip] = named(drawn, "StatusChip").filter((p) =>
+            p.path.startsWith(job.path),
+          );
+          assert.equal(chip?.props.status, status);
+          inside(drawn, job);
+        }
+  });
+
+  it("goes back to the answered step after either answer, not after Cancel (#1701)", () => {
+    record(seal, { outcome: "fail" });
+    const went: string[] = [];
+    const draw = section({
+      onReturnTo: (id: string) => went.push(id),
+    });
+    open(draw(), "No action needed");
+    (sheet(draw()) as unknown as { onClose: () => void }).onClose();
+    assert.deepEqual(went, []);
+    open(draw(), "No action needed");
+    sheet(draw())?.onSave({ kind: "no_action", reason: "Seal is on order" });
+    assert.deepEqual(went, ["00000000-0000-4000-8000-000000000010"]);
+    record(vibration, { reading: 12.4 });
+    const high = "00000000-0000-4000-8000-000000000011";
+    // A keyboard moves the page too, so Cancel comes back from that.
+    keyboard = true;
+    open(draw(), "Link existing");
+    (sheet(draw()) as unknown as { onClose: () => void }).onClose();
+    assert.deepEqual(went.slice(1), [high]);
+    open(draw(), "Link existing");
+    sheet(draw())?.onSave({
+      kind: "link",
+      linked_work_order_id: (jobs[0] as { id: string }).id,
+    });
+    assert.deepEqual(went.slice(1), [high, high]);
+  });
+
+  it("tells a route's technician every answer a failed step takes (#1701)", () => {
+    record(seal, { outcome: "fail" });
+    assert.ok(
+      says(
+        checkpoint({ canFollowUp: true }),
+        "This step failed. Raise a work order for the repair, link one, or say why no action is needed.",
+      ),
+    );
+    // Someone who may only raise one hears only that.
+    assert.ok(
+      says(
+        checkpoint({ canFollowUp: true, canAnswer: false }),
+        "This step failed. Raise the repair as its own work order.",
+      ),
+    );
+  });
+
+  it("asks before leaving only while there is something to lose (#1701)", () => {
+    let asks = false;
+    const seen = {} as Record<string, Record<string, unknown>>;
+    const part = (name: string) => (p: Record<string, unknown>) => {
+      seen[name] = p;
+      return h("View", { children: p.children ?? [] });
+    };
+    const form = (kind: "link" | "no_action") => {
+      let work: unknown[] = [jobs[0]];
+      const screen = mounted("work-orders/FindingSheet.tsx", "FindingSheet", {
+        words: session.findingWords,
+        largeTextScale: 1.6,
+        useLeaveForm: (changed: boolean) => {
+          asks = changed;
+          return (leave: () => void) => leave();
+        },
+        FormSheet: part("sheet"),
+        FieldGroup: part("group"),
+        ChoiceField: part("choice"),
+        Field: part("field"),
+        OptionSheet: part("options"),
+      });
+      const draw = () =>
+        screen.show(() => ({
+          kind,
+          number: 1,
+          work,
+          onSave: () => null,
+          onClose: () => {},
+        }));
+      draw();
+      return {
+        draw,
+        lose: () => {
+          work = [];
+          draw();
+        },
+      };
+    };
+    const link = form("link");
+    assert.equal(asks, false);
+    press({ props: seen.choice } as unknown as Part);
+    link.draw();
+    (seen.options as { onPick: (id: unknown) => void }).onPick(jobs[0]?.id);
+    link.draw();
+    assert.equal(asks, true, "a job they chose is theirs to lose");
+    link.lose();
+    assert.equal(asks, false, "a job that is gone isn't");
+    const reason = form("no_action");
+    (seen.field as { onChangeText: (v: string) => void }).onChangeText(
+      "Seal is on order",
+    );
+    reason.lose();
+    assert.equal(asks, true, "a typed reason always is");
+  });
+
+  it("asks its form for the whole title, at every text size (#1701)", () => {
+    for (const platform of platforms)
+      for (const fontScale of [1, 1.35, 2, 3.1])
+        for (const kind of ["link", "no_action"] as const) {
+          let bar: Record<string, unknown> = {};
+          const drawn = last(
+            mounted(
+              "work-orders/FindingSheet.tsx",
+              "FindingSheet",
+              {
+                words: session.findingWords,
+                largeTextScale: 1.6,
+                useLeaveForm: () => () => {},
+                FormSheet: (p: Record<string, unknown>) => {
+                  bar = p;
+                  return h("View", { children: p.children ?? [] });
+                },
+                FieldGroup: () => h("View", {}),
+                ChoiceField: () => h("View", {}),
+                Field: () => h("View", {}),
+              },
+              { platform, fontScale, width: 320 },
+            ).show(() => ({
+              kind,
+              number: 12,
+              work: jobs,
+              onSave: () => null,
+              onClose: () => {},
+            })),
+          );
+          const title =
+            kind === "link"
+              ? "Link work to step 12"
+              : "No action needed on step 12";
+          assert.equal(bar.title, title);
+          // FormSheet draws it as the one heading: finding-sheet-titles-1701.
+          assert.equal(bar.wholeTitle, true);
+          assert.ok(
+            !texts(drawn).some((p) => p.props.accessibilityRole === "header"),
+          );
+        }
+  });
+
+  it("shows what stands beside a refused follow-up, and offers answers only when nothing does (#1701)", () => {
+    record(seal, { outcome: "fail" });
+    const failed = list().results[0]?.id as string;
+    const step = list().results[0]?.step_id as string;
+    const draft = {
+      ...jobs[0],
+      id: "draft",
+      code: null,
+      follow_up_of: order.id,
+      follow_up_step_id: step,
+      refused_create: true,
+      refusal: { change_id: "c", reason: "invalid", detail: null },
+    };
+    const kept = {
+      ...jobs[0],
+      follow_up_of: order.id,
+      follow_up_step_id: step,
+      status: "in_progress",
+      lead_id: "marco",
+    };
+    const drawn = (orders: unknown[]) => {
+      const over = {
+        order: { ...order, status: "complete" },
+        orders,
+        canFollowUp: true,
+        nameOf: () => "Marco Silva",
+      };
+      return [section(over)(), checkpoint(over)];
+    };
+    const refusal = /^Hum didn’t take this work order/;
+    const saysRefused = (d: Drawn) =>
+      texts(d).some((p) => refusal.test(words(p.props.children)));
+    const raise = (d: Drawn) =>
+      d.parts.some(
+        (p) =>
+          p.type === "Press" &&
+          /follow-up/i.test(String(p.props.label ?? "")) &&
+          !/^Hum/.test(String(p.props.label)),
+      );
+    for (const d of drawn([draft])) {
+      assert.equal(offered(d).length, 2, "link and no action");
+      assert.ok(raise(d));
+      assert.ok(saysRefused(d));
+    }
+    for (const d of drawn([draft, kept])) {
+      assert.deepEqual(offered(d), []);
+      assert.ok(!raise(d));
+      assert.ok(saysRefused(d));
+      assert.ok(says(d, "Responsible: Marco Silva"));
+      button(d, `WO-1060, ${session.workOrderStatusLabels.in_progress}`);
+    }
+    store.create("checklist_finding_response", site, {
+      work_order_id: order.id,
+      result_id: failed,
+      kind: "no_action",
+      reason: "Seal was replaced",
+      decided_at: when,
+    });
+    for (const d of drawn([draft])) {
+      assert.deepEqual(offered(d), []);
+      assert.ok(!raise(d));
+      assert.ok(saysRefused(d));
+      assert.ok(says(d, "No action needed · Seal was replaced"));
+    }
+  });
+
+  it("links the work chosen and shows it at the step (#1701)", () => {
+    record(vibration, { reading: 12.4 });
+    const draw = section();
+    open(draw(), "Link existing");
+    assert.deepEqual(
+      sheet(draw())?.work.map((w) => w.code),
+      ["WO-1060"],
+    );
+    sheet(draw())?.onSave({
+      kind: "link",
+      linked_work_order_id: (jobs[0] as { id: string }).id,
+    });
+    const drawn = draw();
+    button(drawn, `WO-1060, ${session.workOrderStatusLabels.approved}`);
+    assert.ok(says(drawn, rowPill.saved_on_device));
+    assert.deepEqual(offered(drawn), []);
+  });
 
   it("outlines only the step in use, in blue", () => {
     const drawn = section()();
@@ -513,7 +1123,7 @@ describe("the checklist", () => {
 
   it("says a flagged checkpoint reading's limits once", () => {
     record(vibration, { reading: 12.4 });
-    const said = under(checkpoint(), vibration);
+    const said = under(checkpoint({ canAnswer: false }), vibration);
     assert.deepEqual(said, [
       [
         `${checklistCopy.outsideLimits} · 12.4 mm/s · 1.4 over the 11.0 limit`,

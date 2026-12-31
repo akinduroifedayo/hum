@@ -17,6 +17,12 @@ Preconditions: fresh fixtures contain no pending clash. Have two signed-in sessi
 1. As Priya, change Model to `Motor phone` offline and save. As Sam in the browser set the same field to `Motor web` and save. Reconnect the phone and wait for Needs review.
 2. As Sam open the clash, verify both values and their origins, and choose `Keep device`. Allow the Undo period to finish. Reopen the motor on both clients after sync and confirm `Motor phone`. Inspect the record’s Activity for the choice. Restore the original Model.
 
+### A refused follow-up with work on it (#1701)
+
+1. On two phones with no signal, raise a follow-up from the same failed step. On the later one also log time and attach a photo to it. Sync the first, then the second, and restart the second.
+2. On the second open Inbox → the refused follow-up. `What you entered` has the form’s labels and no ids, `What you recorded on it` lists the time and the photo, and the button names the job Hum kept. In the list, the time and photo rows say what each is. Discard the follow-up and restart: both entries are still in the Inbox with the same choice.
+3. Move them. The kept job has one time entry and one photo with the first times and author, and the Inbox is empty. Repeat with the kept job closed, cancelled, and at a site the person has lost: closed and cancelled go to the Review queue, and the lost one names nothing and keeps the entries. Move them without discarding first and with no signal: the follow-up’s item says nothing yet. Back online, it says which job took them once Hum has both, then waits for Discard. When someone marked the step `No action needed` first, the item and each entry offer `Choose a work order` instead. It lists open and Complete jobs at the site, nearest first, without the inspection, and `Move` waits for a choice. Leave the sheet: nothing changed. Close the chosen job from the web with the sheet open: it stays in view with why, and `Move` is locked. Choose another and move both: it has one time entry and the whole photo, with the first times and author, and the step still reads `No action needed` with no job. The refused follow-up shows at the step until it is discarded and never answers it: the reason, its author and the missing buttons stay the same throughout.
+
 ### Approvals, on the web
 
 Preconditions: Ada switches approvals on at the site and adds a rule with an estimated cost limit, approver Mei and backup Sam. Priya raises two work orders above it.

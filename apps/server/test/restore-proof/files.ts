@@ -252,7 +252,7 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     title: "Refit the transfer guard",
     work_type: "corrective",
     follow_up_of: belt,
-    follow_up_step_id: beltSteps.guard,
+    follow_up_step_id: beltSteps.clips,
   });
   await move("fitter", burner, "complete", "in_progress");
   await move("supervisor", burner, "close", "complete");
@@ -486,13 +486,14 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
       title: "Anything else",
       required: false,
     });
+    const clips = await addStep(belt, { title: "Guard clips tight" });
     const extra = await addStep(belt, { title: "Paint the frame" });
     await api("planner", "PATCH", on(belt, `checklist/steps/${tension}`), {
       reading_max: 50,
     });
     await api("planner", "POST", on(belt, `checklist/steps/${extra}/remove`));
     await api("planner", "PUT", on(belt, "checklist/order"), {
-      order: [guard, remark, tension],
+      order: [guard, remark, tension, clips],
     });
 
     const save = async (name: string) =>
@@ -511,26 +512,59 @@ export async function seedFiles(h: SyncHarness): Promise<void> {
     await api("planner", "PATCH", `/api/checklist-templates/${retired}`, {
       retired: true,
     });
-    return { beltSteps: { guard, tension, remark } };
+    return { beltSteps: { guard, tension, remark, clips } };
   }
 
   async function walkChecklists() {
-    const record = (who: Who, order: string, step_id: string, value: object) =>
-      api(who, "POST", on(order, "checklist/results"), {
-        id: randomUUID(),
+    const record = async (
+      who: Who,
+      order: string,
+      step_id: string,
+      value: object,
+    ) => {
+      const id = randomUUID();
+      await api(who, "POST", on(order, "checklist/results"), {
+        id,
         step_id,
         ...value,
       });
+      return id;
+    };
     // Still open: a failed step answered twice, and a reading outside its
     // limits that a phone kept while it had no signal.
-    await record("fitter", belt, beltSteps.guard, { outcome: "fail" });
+    const failed = await record("fitter", belt, beltSteps.guard, {
+      outcome: "fail",
+    });
     await record("lead", belt, beltSteps.guard, { outcome: "pass" });
-    await push("fitter", {
+    const high = await push("fitter", {
       table: "checklist_result",
       fields: {
         work_order_id: belt,
         step_id: beltSteps.tension,
         reading: 52.5,
+      },
+      made_offline: true,
+    });
+    // Its own follow-up answers this one.
+    await record("fitter", belt, beltSteps.clips, { outcome: "fail" });
+    // Both other findings answered: a reason, and work linked with no signal.
+    await api(
+      "planner",
+      "POST",
+      on(belt, `checklist/findings/${failed}/responses`),
+      {
+        id: randomUUID(),
+        kind: "no_action",
+        reason: "Guard was off for cleaning.",
+      },
+    );
+    await push("fitter", {
+      table: "checklist_finding_response",
+      fields: {
+        work_order_id: belt,
+        result_id: high,
+        kind: "link",
+        linked_work_order_id: burner,
       },
       made_offline: true,
     });
@@ -957,6 +991,8 @@ async function assertStates(h: SyncHarness, site: string) {
     "checklist_step.from_template_id IS NOT NULL": some,
     "checklist_result.outcome": ["fail", "pass", null],
     "checklist_result.made_offline": some,
+    "checklist_finding_response.kind": ["link", "no_action"],
+    "checklist_finding_response.made_offline": some,
     "checklist_signoff.made_offline": ["false"],
     "comment.CASE WHEN work_order_id IS NOT NULL THEN 'work_order' WHEN request_id IS NOT NULL THEN 'request' WHEN asset_id IS NOT NULL THEN 'asset' ELSE 'purchase_order' END":
       ["asset", "purchase_order", "request", "work_order"],

@@ -123,6 +123,8 @@ export interface WorkOrderNode extends WorkOrder {
   /** A close-out, time or parts change here is pending or still refused. */
   details_unsent?: true;
   refusal: WorkOrderRefusal | null;
+  /** Hum refused to add it, so it is only this phone's draft (#1701). */
+  refused_create?: true;
   /** Its photos and recordings, and how many Hum has verified (#160). */
   media: { verified: number; total: number } | null;
   /** When Hum last said its `approval` waits (#1521). */
@@ -222,9 +224,13 @@ export function workOrdersOf(
 } {
   const setting = prioritySettingOf(store, siteId);
   const made = new Map<string, Change>();
-  for (const { change } of store.outbox())
-    if (change.table === TABLE && change.op === "create")
+  const refusedCreates = new Set<string>();
+  for (const { change, receipt } of store.outbox())
+    if (change.table === TABLE && change.op === "create") {
       made.set(change.record_id, change);
+      if (receipt?.outcome === "refused") refusedCreates.add(change.record_id);
+      else refusedCreates.delete(change.record_id);
+    }
   const raised = raisedOrders(store, siteId);
   const unsentDetails = detailsUnsent(store);
   const nodes: WorkOrderNode[] = [];
@@ -305,6 +311,8 @@ export function workOrdersOf(
       }),
       sync,
       ...(unsentDetails.has(order.id) && { details_unsent: true }),
+      ...(record.version === 0 &&
+        refusedCreates.has(order.id) && { refused_create: true }),
       media,
       refusal: refusal
         ? {

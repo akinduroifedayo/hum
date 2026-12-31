@@ -6950,6 +6950,7 @@
      "Work orders"
     ],
     "summary": "A work order's checklist and what was recorded on it.",
+    "description": "`findings` lists its failed steps and the readings outside their limits. They stay after the work order is finished. `status` is `needs_action`, `linked` while the work that answers it is open, `work_done` once that work is finished, or `no_action` with the reason in `decision`. `open` stays true for a reading after its work is finished. `responsible_id` leads the linked work, and is null when nobody does. `answer_id` is the id of the link or reason that answers it, and is null for a follow-up raised from the step or when nothing answers it.",
     "parameters": [
      {
       "name": "id",
@@ -52831,6 +52832,134 @@
      "at"
     ]
    },
+   "ChecklistFinding": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "description": "The result that found it, so a finding keeps one id for good.",
+      "type": "string"
+     },
+     "inspection_id": {
+      "description": "The inspection.",
+      "type": "string"
+     },
+     "step_id": {
+      "type": "string"
+     },
+     "checkpoint_id": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "failed_step",
+       "reading"
+      ]
+     },
+     "recorded_at": {
+      "type": "string"
+     },
+     "outside": {
+      "description": "For a reading: the limit it passed when it was recorded, and by how much.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "within": {
+        "type": "boolean",
+        "enum": [
+         false
+        ]
+       },
+       "side": {
+        "type": "string",
+        "enum": [
+         "over",
+         "under"
+        ]
+       },
+       "limit": {
+        "description": "The limit it passed.",
+        "type": "number"
+       },
+       "by": {
+        "description": "How far past it, never negative, to the reading's or limit's decimals.",
+        "type": "number"
+       }
+      },
+      "required": [
+       "within",
+       "side",
+       "limit",
+       "by"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "linked",
+       "needs_action",
+       "no_action",
+       "work_done"
+      ]
+     },
+     "open": {
+      "description": "Someone still has to act. A reading stays open after its work is finished: only a recheck settles it.",
+      "type": "boolean"
+     },
+     "work_order_id": {
+      "description": "The work that answers it.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "responsible_id": {
+      "description": "The lead of that work; null is Unassigned.",
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "decision": {
+      "description": "The no-action decision in force.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/FindingResponse"
+       }
+      ]
+     },
+     "answer_id": {
+      "description": "The response that answers it now, by the id its sender gave it, so a sender whose reply was lost knows its own. Null for a follow-up raised from the step, or with no answer.",
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "inspection_id",
+     "step_id",
+     "checkpoint_id",
+     "kind",
+     "recorded_at",
+     "outside",
+     "status",
+     "open",
+     "work_order_id",
+     "responsible_id",
+     "decision",
+     "answer_id"
+    ]
+   },
    "ChecklistResult": {
     "type": "object",
     "properties": {
@@ -53344,6 +53473,13 @@
        "$ref": "#/components/schemas/LateCheckpointResult"
       }
      },
+     "findings": {
+      "description": "Its failed steps and out-of-range readings, who has each and what was decided. They stay after the work order is finished.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ChecklistFinding"
+      }
+     },
      "may": {
       "description": "What the person asking may do here now.",
       "type": "object",
@@ -53375,6 +53511,7 @@
      "checkpoints",
      "checkpoint_results",
      "late_checkpoint_results",
+     "findings",
      "may"
     ]
    },
@@ -55751,6 +55888,78 @@
      "bin_id",
      "bin_name",
      "part_bin_id"
+    ]
+   },
+   "FindingResponse": {
+    "description": "One decision about a finding, as Hum or this phone keeps it.",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "site_id": {
+      "type": "string"
+     },
+     "work_order_id": {
+      "description": "The inspection the result is on.",
+      "type": "string"
+     },
+     "result_id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "link",
+       "no_action"
+      ]
+     },
+     "linked_work_order_id": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "reason": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "decided_at": {
+      "description": "When the person decided, by their device's clock.",
+      "type": "string"
+     },
+     "decided_by": {
+      "type": "string"
+     },
+     "decided_by_name": {
+      "type": "string"
+     },
+     "made_offline": {
+      "type": "boolean"
+     },
+     "created_at": {
+      "description": "When it reached Hum; null while it is only on this phone.",
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "site_id",
+     "work_order_id",
+     "result_id",
+     "kind",
+     "linked_work_order_id",
+     "reason",
+     "decided_at",
+     "decided_by",
+     "decided_by_name",
+     "made_offline",
+     "created_at"
     ]
    },
    "Flag": {
@@ -71094,6 +71303,7 @@
        "asset",
        "asset_downtime",
        "asset_event",
+       "checklist_finding_response",
        "checklist_result",
        "checklist_signoff",
        "checklist_step",
@@ -81786,7 +81996,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "New reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "New reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }
