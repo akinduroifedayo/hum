@@ -8,6 +8,8 @@ import {
   rolesOfferedAt,
   roleToggleNotice,
   sameRoles,
+  siteRolesReady,
+  stopGrantOffered,
   toggleSiteRole,
 } from "@hum/session";
 import { nativeSheet, radius, spacing } from "@hum/tokens";
@@ -25,7 +27,7 @@ import { Notice, Panel } from "../work-orders/blocks";
 import { RoleList } from "./AddPersonSheet";
 import { addPerson, noConnection, roleSheet } from "./copy.ts";
 import { companyRequesterNote, companyRequesterText } from "./model.ts";
-import { ActionRow } from "./ui";
+import { ActionRow, ToggleRow } from "./ui";
 
 /**
  * One role change on a person's page (#67): the add form's role list (51-17,
@@ -101,9 +103,11 @@ export function RolesSheet({
   const changed =
     edit.scope === "company"
       ? edit.role !== edit.from
-      : !sameRoles(edit.roles, edit.from);
-  const ready =
-    changed && !refused && (edit.scope === "company" || edit.roles.length > 0);
+      : !sameRoles(edit.roles, edit.from) ||
+        Boolean(edit.may_record_stops) !== Boolean(edit.recorded_stops);
+  const ready = changed && !refused && siteRolesReady(person, edit);
+  const stops =
+    edit.scope === "site" && stopGrantOffered(edit.roles, person.company_role);
   const leaveForm = useLeaveForm(
     !busy && changed && JSON.stringify(edit) !== JSON.stringify(sent),
     person.name,
@@ -208,6 +212,19 @@ export function RolesSheet({
               }}
             />
             {refusalText}
+            {stops ? (
+              <Panel>
+                <ToggleRow
+                  label={roleSheet.recordStops}
+                  detail={roleSheet.recordStopsHelp}
+                  value={edit.may_record_stops ?? false}
+                  disabled={busy}
+                  onChange={(may_record_stops) =>
+                    onEdit({ ...edit, may_record_stops })
+                  }
+                />
+              </Panel>
+            ) : null}
             {edit.from.length === 0 ? null : (
               <Panel>
                 <ActionRow

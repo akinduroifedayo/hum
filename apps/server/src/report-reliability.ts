@@ -18,6 +18,7 @@ import {
   reliabilityStopsNeeded,
 } from "@hum/session/report-reliability";
 import type { Pool, PoolClient } from "pg";
+import { openStopOrder } from "./access.ts";
 import { pmShared } from "./pms.ts";
 import { shiftsOf } from "./schedule.ts";
 import { shiftRun } from "./shift-instants.ts";
@@ -53,8 +54,9 @@ interface StopRow {
   id: string;
   asset_id: string;
   stopped_at: Date;
+  start_uncertain: boolean;
   restarted_at: Date | null;
-  work_order_id: string;
+  work_order_id: string | null;
   work_order_code: string | null;
   cause: PickValue | null;
 }
@@ -67,9 +69,9 @@ async function stopsAt(
   assetType: string | null,
 ): Promise<ReliabilityStop[]> {
   const { rows } = await db.query<StopRow>(
-    `SELECT d.id, d.asset_id, d.stopped_at, d.restarted_at, d.work_order_id,
+    `SELECT d.id, d.asset_id, d.stopped_at, d.start_uncertain, d.restarted_at, w.id AS work_order_id,
        w.code AS work_order_code, c.cause
-     FROM asset_downtime d JOIN work_order w ON w.id = d.work_order_id
+     FROM asset_downtime d LEFT JOIN work_order w ON w.id = ${openStopOrder("d")}
        LEFT JOIN work_order_closeout c ON c.id = w.id AND c.deleted_at IS NULL
      WHERE d.site_id = $1 AND d.deleted_at IS NULL AND d.stopped_at < $3
        AND ($4::uuid IS NULL OR EXISTS (
@@ -86,8 +88,11 @@ async function stopsAt(
   return rows.map((row) => ({
     id: row.id,
     asset_id: row.asset_id,
-    work_order: { id: row.work_order_id, code: row.work_order_code },
+    work_order: row.work_order_id
+      ? { id: row.work_order_id, code: row.work_order_code }
+      : null,
     stopped_at: row.stopped_at.toISOString(),
+    ...(row.start_uncertain && { start_uncertain: true }),
     restarted_at: row.restarted_at?.toISOString() ?? null,
     cause: row.cause && { key: row.cause.key, text: row.cause.text },
   }));

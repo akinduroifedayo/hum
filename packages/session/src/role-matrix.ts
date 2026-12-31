@@ -85,6 +85,8 @@ export const roleMatrixGroups = perLanguage(
           "decideWorkOrderApproval",
           "overridePriority",
           "recordAssetDowntime",
+          "recordStopWithoutWorkOrder",
+          "linkAssetDowntime",
           "correctAssetDowntime",
           "chooseReadinessChecks",
           "markMachineOrToolsCheck",
@@ -182,6 +184,8 @@ export function roleMatrixQualifier(action: Action): string | null {
     return t("session.role-matrix.serialSpareRelease");
   if (action === "editSites")
     return t("session.role-matrix.roleMatrixQualifier.2");
+  if (action === "recordStopWithoutWorkOrder")
+    return t("session.role-matrix.stopGrant");
   if (action === "sendAppRequest")
     return t("session.role-matrix.roleMatrixQualifier.3");
   return null;

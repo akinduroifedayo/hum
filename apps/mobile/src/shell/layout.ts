@@ -134,9 +134,14 @@ export const titleWordFloor = (
  * estimate for 600 weight, never below the record title's own 2×.
  */
 export function wholeWordScale(title: string, size: number, width: number) {
-  const longest = Math.max(1, ...title.split(/\s+/).map((w) => w.length));
-  return Math.max(recordTextMaxScale, width / (longest * size * 0.68));
+  return Math.max(recordTextMaxScale, width / longestWordWidth(title, size));
 }
+/**
+ * About how wide the longest word of `words` is, on the wide side: `em` is for
+ * one letter, 0.68 for 600 weight.
+ */
+export const longestWordWidth = (words: string, size: number, em = 0.68) =>
+  Math.max(1, ...words.split(/\s+/).map((w) => w.length)) * size * em;
 /**
  * The tighter of a caller's cap and a type role's own (a Barlow title's
  * `nativeTitleMaxScale`); `undefined` when neither caps the text.

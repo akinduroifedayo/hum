@@ -690,6 +690,15 @@ export const server = {
   "server.audit.actionOf.57": "Downtime recorded",
   "server.audit.actionOf.58": "Downtime corrected",
   "server.audit.actionOf.59": "Asset restarted",
+  "server.audit.actionOf.stopLinked": "Work order linked to downtime",
+  "server.audit.actionOf.stopUnlinked": "Work order unlinked from downtime",
+  "server.audit.actionOf.stopAlsoReported": "Same downtime also recorded",
+  "server.stops.planned": "Was it planned?",
+  "server.stops.planned.planned": "Planned",
+  "server.stops.planned.unplanned": "Unplanned",
+  "server.stops.planned.unknown": "Unknown",
+  "server.stops.startUncertain": "Already stopped, exact time not known",
+  "server.stops.mayRecord": "Record downtime without a work order",
   "server.audit.actionOf.60": "Close-out settings changed",
   "server.audit.actionOf.61": "Week locked",
   "server.audit.actionOf.62": "Week unlocked",
@@ -1645,6 +1654,7 @@ export const server = {
   "server.mail.account.reset.lifetime": "This link works once, for 24 hours.",
   "server.mail.account.ignore":
     "If you weren’t expecting this, you can ignore it.",
+  "server.report.noWorkOrderToOpen": "No work order to open",
   "server.report.summaryQuestion":
     "Summarise this report in at most three short sentences of plain text, with no links, markup, symbols or dotted abbreviations. Use only the sources, and copy every number exactly as they give it.",
   "server.mail.report.subject": "Scheduled report: {report}",

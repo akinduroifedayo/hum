@@ -715,10 +715,12 @@ test("a server told to stop finishes the event it is on, then exits", async (t) 
 
 test("an event from before migration 0205 runs no rule, though the rule was on for it", async (t) => {
   const older = fs.mkdtempSync(path.join(os.tmpdir(), "hum-before-0205-"));
-  // Every read of a work order now looks for one an import's undo kept (#1489).
+  // Every read of a work order now looks for one an import's undo kept (#1489),
+  // and every request for who may record a stop (#1734).
   const undone = [
     "0226_work_order_import.sql",
     "0227_work_order_import_undo.sql",
+    "0258_stop_without_work_order.sql",
   ];
   for (const file of fs.readdirSync(migrationsDir))
     if (file < "0205" || undone.includes(file))

@@ -295,6 +295,11 @@ export function advance(glyph: string, mono = false): number {
   );
 }
 
+/** Real widths in em in place of `advance`, for a scene that needs them. */
+export const widths: {
+  by: ((said: string, weight?: string) => number) | null;
+} = { by: null };
+
 export interface Text {
   node: Node;
   /** One line's height: where the glyphs sit from the box's top. */
@@ -332,7 +337,9 @@ export function text(
   const ems =
     said === undefined
       ? (chars ?? 0) * GLYPH
-      : [...said].reduce((sum, glyph) => sum + advance(glyph, mono), 0);
+      : widths.by && !mono
+        ? widths.by(said, style.fontWeight as string | undefined)
+        : [...said].reduce((sum, glyph) => sum + advance(glyph, mono), 0);
   const natural = ems * size * scale;
   const line = size * LEADING * scale;
   node.setMeasureFunc((width, mode) => {

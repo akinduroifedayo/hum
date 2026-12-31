@@ -535,6 +535,10 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
   ],
   asset_downtime: [
     { from: "asset_downtime x JOIN asset a ON a.id = x.asset_id", ...ON_ASSET },
+    {
+      from: "stop_observation x JOIN asset a ON a.id = x.asset_id",
+      ...ON_ASSET,
+    },
   ],
   comment: [
     {

@@ -597,7 +597,45 @@ export async function seedEquipment(h: SyncHarness): Promise<void> {
       stopped_at: api.at(on).toISOString(),
       restarted_at: null,
     });
+    await seenByAnother(asset_id, on);
     return id;
+  }
+
+  /** The operator's own report of a stop Hum holds, and an earlier one no job covers (#1734). */
+  async function seenByAnother(asset_id: string, on: number) {
+    const operator = await member(`EQ Ona Operator ${on}`, "Viewer");
+    await api.send(admin, "PATCH", `/people/${operator.id}/roles`, {
+      scope: "site",
+      site_id: site,
+      from: ["Viewer"],
+      roles: ["Viewer"],
+      may_record_stops: true,
+    });
+    for (const [stopped, restarted, planned] of [
+      [on + 0.01, null, "unknown"],
+      [on + 0.01, null, "planned"],
+      [on + 0.01, null, "unplanned"],
+      [on - 0.5, on - 0.4, "planned"],
+      [on - 0.3, on - 0.2, "unplanned"],
+    ] as const) {
+      const sent = await api.phone(operator.token, "/sync/push", {
+        op: "create",
+        table: "asset_downtime",
+        record_id: randomUUID(),
+        made_at: api.at(on + 0.02).toISOString(),
+        made_offline: true,
+        base: {},
+        fields: {
+          asset_id,
+          work_order_id: null,
+          stopped_at: api.at(stopped).toISOString(),
+          restarted_at: restarted && api.at(restarted).toISOString(),
+          planned,
+          start_uncertain: restarted === null,
+        },
+      });
+      assertOutcome(sent, "applied");
+    }
   }
 
   async function restart(id: string, on: number) {
@@ -733,6 +771,9 @@ const COVERED = {
   "asset_event.kind":
     "move moved_up moved_with_parent restore retire retired_with_parent state",
   "asset_downtime.(restarted_at IS NULL)": "false true",
+  "asset_downtime.(work_order_id IS NULL)": "false true",
+  "asset_downtime.planned": "planned unknown unplanned",
+  "stop_observation.start_uncertain": "true",
   "equipment_flag.status": "added dismissed waiting",
   "equipment_flag.added_new": "false true",
   "equipment_flag.withdrawn": "false true",

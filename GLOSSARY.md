@@ -300,7 +300,7 @@ A note from someone on the floor that equipment exists with no record in Hum: a 
 _Avoid_: Draft asset, pending asset, asset request
 
 **Downtime**:
-A recorded interval between an asset stopping and restarting, or an ongoing stop. A work order can be linked, but it is optional.
+A recorded interval between an asset stopping and restarting, or an ongoing stop. A work order can be linked, but it is optional. It is planned, unplanned or unknown, and its start can be marked as not exactly known.
 _Avoid_: Job duration
 
 **Equipment failure**:

@@ -331,6 +331,7 @@ export function ListRow({
   onPress,
   onLongPress,
   actions,
+  pressRef,
 }: {
   /** Stands in a `rowMark` square before the words; a site's code may be wider. */
   leading?: ReactNode;
@@ -361,6 +362,8 @@ export function ListRow({
   onPress?: () => void;
   onLongPress?: () => void;
   actions?: ComponentProps<typeof Press>["actions"];
+  /** For moving a screen reader's focus to a row that opens something. */
+  pressRef?: ComponentProps<typeof Press>["ref"];
 }) {
   const { colors, platform, type, fontScale } = useShell();
   const { width } = useWindowDimensions();
@@ -459,6 +462,7 @@ export function ListRow({
       </View>
     ) : (
       <Press
+        ref={pressRef}
         label={label}
         hint={hint}
         onPress={onPress}

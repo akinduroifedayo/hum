@@ -5397,10 +5397,45 @@ export const web = {
     "Your role doesn’t allow this downtime change.",
   "web.work-orders.AssetDowntime.problems.no_connection":
     "Reconnect before saving downtime here.",
+  "web.stops.title": "Downtime",
+  "web.stops.loading": "Loading downtime",
+  "web.stops.failed": "Downtime didn’t load.",
+  "web.stops.none": "No downtime recorded.",
+  "web.stops.stopped": "Stopped",
+  "web.stops.planned": "Planned?",
+  "web.stops.lasted": "Lasted",
+  "web.stops.workOrder": "Work order",
+  "web.stops.recordedBy": "Recorded by",
+  "web.stops.reachedHum": "Reached Hum",
+  "web.stops.open": "Open stop",
+  "web.stops.showAll": "Show all {count} stops",
+  "web.stops.openStop": "Open stop, {start}",
+  "web.stops.close": "Close",
+  "web.stops.link": "Link work order",
+  "web.stops.linkTitle": "Link a work order to downtime on {name}",
+  "web.stops.linkIntro":
+    "This adds no downtime. The stop shows on the work order you choose.",
+  "web.stops.unlink": "Unlink work order",
+  "web.stops.unlinkTitle": "Unlink the work order from downtime on {name}",
+  "web.stops.unlinkIntro": "The stop and its times stay as they are.",
+  "web.stops.unlinkReason": "Why it doesn’t belong to this work order",
+  "web.stops.intro":
+    "Enter the actual stop and restart in the site’s time zone ({timeZone}).",
+  "web.stops.uncertain": "It was already stopped. I don’t know exactly when.",
+  "web.stops.wasPlanned": "Was it planned?",
+  "web.stops.noWorkOrder": "None",
+  "web.stops.choose": "Choose a work order",
+  "web.stops.pickOrder": "Choose a work order.",
+  "web.stops.problem.linked": "This stop is already on a work order.",
+  "web.stops.problem.beforeStop": "The restart is before the stop.",
+  "web.stops.problem.retired":
+    "This asset is retired, so its downtime can’t change.",
+  "web.stops.problem.notFound":
+    "That isn’t here for you to change. Close this and look again.",
+  "web.stops.grant": "Record downtime without a work order",
+  "web.stops.grantHelp":
+    "On any machine at this site. Gives no rights to work orders or to correct downtime.",
   "web.work-orders.AssetDowntime.StoppedSignal": "Stopped",
-  "web.work-orders.AssetDowntime.AssetDowntimePanel":
-    "Stopped {siteStepTime} · Restarted {value}",
-  "web.work-orders.AssetDowntime.AssetDowntimePanel.notYet": "not yet",
   "web.work-orders.AssetDowntime.AssetDowntimePanel.2":
     "Open linked work order",
   "web.work-orders.AssetDowntime.AssetDowntimePanel.3": "Record restart",
@@ -5428,8 +5463,6 @@ export const web = {
   "web.work-orders.AssetDowntime.DowntimeDialog.actions.3": "Save downtime",
   "web.work-orders.AssetWork.only": "This asset only",
   "web.work-orders.AssetWork.offlineBody": "Connect to Hum to load work.",
-  "web.work-orders.AssetWork.AssetWork": "Downtime now",
-  "web.work-orders.AssetWork.AssetWork.2": "Asset downtime",
   "web.work-orders.AssetWork.AssetWork.3":
     "Choose the work order for this downtime.",
   "web.work-orders.ChecklistSection.StepRowView.aria-label":

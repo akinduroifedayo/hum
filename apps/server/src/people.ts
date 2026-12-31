@@ -49,6 +49,7 @@ import {
   type SiteRef,
   sameRoles,
   siteToday,
+  stopGrantOffered,
   type TakenPerson,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -348,20 +349,24 @@ export async function sitesOf(
     code: string;
     name: string;
     roles: string[];
+    may_record_stops: boolean;
   }>(
-    `SELECT s.id, s.code, s.name, coalesce(m.roles, '{}') AS roles
+    `SELECT s.id, s.code, s.name, coalesce(m.roles, '{}') AS roles,
+       coalesce(m.may_record_stops, false) AS may_record_stops
      FROM person p JOIN site s ON s.organisation_id = p.organisation_id
      LEFT JOIN site_member m
        ON m.site_id = s.id AND m.person_id = p.id::text
-       AND m.deleted_at IS NULL AND cardinality(m.roles) > 0
+       AND m.deleted_at IS NULL
+       AND (cardinality(m.roles) > 0 OR p.company_role IS NOT NULL)
      WHERE p.id = $2::uuid AND (m.id IS NOT NULL OR p.company_role IS NOT NULL)
        AND ${siteVisibleTo("$1")}
      ORDER BY s.code`,
     [actorId, personId],
   );
-  return res.rows.map((s) => ({
+  return res.rows.map(({ may_record_stops, ...s }) => ({
     ...s,
     roles: s.roles.filter(isRole),
+    ...(may_record_stops && { may_record_stops }),
     may_edit: mayManagePeople(heldAt(actor, s.id)),
   }));
 }
@@ -753,6 +758,17 @@ export async function changeCompanyRole(
   if (current === "Admin" && !(await anotherCompanyAdmin(tx, record.id)))
     return { error: "last_admin" };
   await updateRecord(tx, "person", record.id, { company_role: change.role });
+  // Where only the company role let them read the site, their grant to record
+  // stops goes with it (#1734), and so does the row that held it.
+  if (change.role === null) {
+    const grants = await tx.client.query<{ id: string }>(
+      `SELECT id FROM site_member WHERE person_id = $1 AND deleted_at IS NULL
+         AND may_record_stops AND cardinality(roles) = 0`,
+      [record.id],
+    );
+    for (const { id } of grants.rows)
+      await removeRecord(tx, "site_member", id, { may_record_stops: false });
+  }
   await pauseRulesWithoutAuthor(tx, record.id);
   if (current === "Storekeeper" || change.role === "Storekeeper") {
     const sites = await tx.client.query<{ id: string }>(
@@ -783,14 +799,25 @@ export async function changeSiteRoles(
   if (!site.rowCount) return NOT_FOUND;
   if (!mayManagePeople(heldAt(actor, change.site_id))) return NOT_ALLOWED;
   if (record.access_ended_at) return { error: "access_ended" };
-  const member = await tx.client.query<{ id: string; roles: string[] }>(
-    `SELECT id, roles FROM site_member
+  const member = await tx.client.query<{
+    id: string;
+    roles: string[];
+    may_record_stops: boolean;
+  }>(
+    `SELECT id, roles, may_record_stops FROM site_member
      WHERE site_id = $1 AND person_id = $2 AND deleted_at IS NULL`,
     [change.site_id, record.id],
   );
   const row = member.rows[0];
   const current = (row?.roles ?? []).filter(isRole);
-  if (sameRoles(current, change.roles)) return null;
+  // The grant to record a stop without a work order (#1734) needs a role that
+  // reads the site: it goes when that role does, and is refused without one.
+  const mayHold = stopGrantOffered(change.roles, companyRole(record));
+  if (change.may_record_stops && !mayHold)
+    return { error: "invalid", field: "roles", problem: "bad_role" };
+  const stopsBefore = row?.may_record_stops ?? false;
+  const stops = mayHold && (change.may_record_stops ?? stopsBefore);
+  if (sameRoles(current, change.roles) && stops === stopsBefore) return null;
   if (!sameRoles(current, change.from)) return { error: "roles_changed" };
   // Requester is given only where the site requires sign-in (#287). One they
   // already hold is left to them.
@@ -809,10 +836,18 @@ export async function changeSiteRoles(
       site_id: change.site_id,
       person_id: record.id,
       roles: change.roles,
+      ...(stops && { may_record_stops: true }),
     });
-  else if (change.roles.length === 0)
-    await removeRecord(tx, "site_member", row.id, { roles: [] });
-  else await updateRecord(tx, "site_member", row.id, { roles: change.roles });
+  else if (change.roles.length === 0 && !stops)
+    await removeRecord(tx, "site_member", row.id, {
+      roles: [],
+      may_record_stops: false,
+    });
+  else
+    await updateRecord(tx, "site_member", row.id, {
+      roles: change.roles,
+      may_record_stops: stops,
+    });
   await pauseRulesWithoutAuthor(tx, record.id);
   if (current.includes("Storekeeper") !== change.roles.includes("Storekeeper"))
     await refreshSitePartReadiness(tx, [change.site_id]);

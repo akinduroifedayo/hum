@@ -1444,6 +1444,25 @@ describe("undoing an import (#1478)", () => {
     );
   });
 
+  it("a stop with no work order on an imported asset stops it too", async () => {
+    await run("location", HALLS);
+    const pumps = await run("asset", PUMPS);
+    const { id } = await withActor(h.pool, "system:test-setup", (tx) =>
+      createRecord(tx, "asset_downtime", {
+        site_id: site,
+        asset_id: idOf(pumps, "A1"),
+        stopped_at: "2026-12-03T14:05:00.000Z",
+        restarted_at: "2026-12-03T14:25:00.000Z",
+      }),
+    );
+    const blocked = await look(pumps);
+    assert.ok(blocked.state === "blocked");
+    assert.deepEqual(
+      blocked.dependents.map((d) => [d.kind, d.records.map((r) => r.id)]),
+      [["asset_downtime", [id]]],
+    );
+  });
+
   it("a PM draft on an imported asset stops it until someone decides", async () => {
     await run("location", HALLS);
     const pumps = await run("asset", PUMPS);

@@ -108,6 +108,9 @@ const PERSON_ONLY_ROUTES: readonly RegExp[] = [
   /^\/api\/sites\/:siteId\/report(?:s|-drafts|-templates|-formulas|-combinations|-runs|-handovers|-snapshots|-library|-folders|-transfers|-activity|-trash)(?:\/|$)/,
   /^\/api\/sites\/:siteId\/pm-compliance\/(?:explanation|dismissal)$/,
   /^\/api\/work-orders\/:id\/estimated-cost-suggestion$/,
+  // Who recorded each stop, for the person at the machine. An agent reads the
+  // asset's current stop, and performance for the hours (#1734).
+  /^\/api\/assets\/:id\/downtime$/,
   // Only a person approves, rejects or asks again (Approval rule 12).
   /^\/api\/sites\/:siteId\/work-order-approvals$/,
   /^\/api\/work-order-approvals\//,

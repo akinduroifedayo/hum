@@ -57,10 +57,17 @@ function sourcesOf(result: ReportResult): object[] {
           kind: "asset_stop",
           asset: event.asset.name,
           from: event.from,
+          ...(event.stops.some(
+            (stop) =>
+              stop.start_uncertain &&
+              Date.parse(stop.stopped_at) === Date.parse(event.from),
+          ) && { stopped_before_from: true }),
           to: event.ongoing ? null : event.to,
           ongoing: event.ongoing,
           counted: event.counted,
-          work_orders: event.stops.map(({ work_order }) => work_order.code),
+          work_orders: event.stops.flatMap(({ work_order }) =>
+            work_order ? [work_order.code] : [],
+          ),
         })),
       ];
     }

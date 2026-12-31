@@ -1368,6 +1368,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
     "import_proposal_set",
     ...[...MACHINE_TABLES].sort(),
     "pm_coverage_exception",
+    "stop_observation",
   ]);
 
   await withActor(source.app, admin, async ({ client }) => {

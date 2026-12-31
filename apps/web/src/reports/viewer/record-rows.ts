@@ -6,6 +6,7 @@ import {
   pmComplianceCycleId,
   type ReportEvidencePage,
   reliabilityEventId,
+  stopRecordTime,
   type WordsBy,
   workOrderStatusLabels,
 } from "@hum/session";
@@ -22,6 +23,15 @@ export interface RecordRow {
   facts: string[];
   /** The work orders it opens; a stop may have several. */
   orders: { id: string; code: string }[];
+  /** The stops with no work order it can name, which open themselves (#1734). */
+  stops?: RecordStop[];
+}
+
+export interface RecordStop {
+  id: string;
+  asset_id: string;
+  stopped_at: string;
+  start_uncertain?: boolean;
 }
 
 const orderOf = (
@@ -64,18 +74,31 @@ export function recordRows(
         key: reliabilityEventId(event),
         title: backlogAssetText(event.asset),
         facts: [
-          momentText(event.from, timeZone),
+          stopRecordTime(
+            event.stops,
+            event.from,
+            momentText(event.from, timeZone),
+          ),
           event.ongoing
             ? t("web.report-viewer.records.ongoing")
             : t("web.report-viewer.records.until", {
-                time: momentText(event.to, timeZone),
+                time: stopRecordTime(
+                  event.stops,
+                  event.to,
+                  momentText(event.to, timeZone),
+                ),
               }),
         ],
         orders: [
           ...new Map(
-            event.stops.map(({ work_order }) => [work_order.id, work_order]),
+            event.stops.flatMap(({ work_order }) =>
+              work_order ? [[work_order.id, work_order] as const] : [],
+            ),
           ).values(),
         ].flatMap(orderOf),
+        stops: event.stops.flatMap((stop) =>
+          stop.work_order ? [] : [{ ...stop, asset_id: event.asset.id }],
+        ),
       }));
     case "maintenance_cost":
       return page.rows.map((posting) => ({

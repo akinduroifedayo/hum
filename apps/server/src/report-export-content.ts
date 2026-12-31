@@ -53,6 +53,7 @@ import {
   reportDowntimeRecords,
   reportEvidence,
   sitePhotoTime,
+  stopRecordTime,
   workOrderStatusLabels,
 } from "@hum/session";
 import {
@@ -690,14 +691,16 @@ const cycleRow = (cycle: PmComplianceCycle): DetailRow => ({
 
 const eventHours = ({ from, to }: ReliabilityEvent) =>
   Math.round((Date.parse(to) - Date.parse(from)) / 36_000) / 100;
+const eventTime = (
+  event: ReliabilityEvent,
+  end: "from" | "to",
+  timeZone: string,
+) =>
+  stopRecordTime(event.stops, event[end], sitePhotoTime(event[end], timeZone));
 const eventOrders = ({ stops }: ReliabilityEvent) =>
-  [
-    ...new Set(
-      stops.flatMap(({ work_order: { code } }) =>
-        code === null ? [] : [code],
-      ),
-    ),
-  ].join(", ");
+  [...new Set(stops.flatMap(({ work_order }) => work_order?.code ?? []))].join(
+    ", ",
+  );
 
 const stopEvents = (
   event: ReliabilityEvent,
@@ -853,8 +856,8 @@ function eventRows(
     ...shift,
     workOrder: eventOrders(event),
     asset: backlogAssetText(event.asset),
-    from: sitePhotoTime(event.from, timeZone),
-    to: sitePhotoTime(event.to, timeZone),
+    from: eventTime(event, "from", timeZone),
+    to: eventTime(event, "to", timeZone),
     length: eventHours(event),
     cause: measure === "time_between_stops" ? "" : eventCauses(event, names),
     counted: yesNo(event.counted),
@@ -1034,11 +1037,11 @@ function eventCell(
     case "asset":
       return backlogAssetText(event.asset);
     case "from":
-      return sitePhotoTime(event.from, timeZone);
+      return eventTime(event, "from", timeZone);
     case "to":
       return event.ongoing
         ? t("server.report-export.stillStopped")
-        : sitePhotoTime(event.to, timeZone);
+        : eventTime(event, "to", timeZone);
     case "hours":
       return String(eventHours(event));
     case "workOrder":
