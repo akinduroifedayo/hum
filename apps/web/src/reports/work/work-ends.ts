@@ -95,59 +95,154 @@ interface Box {
 const meet = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-const GRIP = { width: 20, height: 28 };
+/** Whether a straight piece of line passes through a box. */
+function crosses(
+  [ax, ay]: readonly [number, number],
+  [bx, by]: readonly [number, number],
+  { left, top, right, bottom }: Box,
+): boolean {
+  // The part of the piece that is inside every edge met so far.
+  let [first, last] = [0, 1];
+  for (const [from, run, low, high] of [
+    [ax, bx - ax, left, right],
+    [ay, by - ay, top, bottom],
+  ] as const) {
+    if (run === 0) {
+      if (from <= low || from >= high) return false;
+      continue;
+    }
+    const ends = [(low - from) / run, (high - from) / run];
+    first = Math.max(first, Math.min(...ends));
+    last = Math.min(last, Math.max(...ends));
+  }
+  return first < last;
+}
+
 /** A digit at 14px and 600, and the space either side of a line. */
 const DIGIT = 9;
 const GAP = 6;
+/** Half the data line's stroke. A figure's box has air of its own round it. */
+const STROKE = 1;
+/** The dot at the end of the line. */
+const DOT = 4;
+
+type Drawn = Pick<WorkPlot, "x" | "y">;
+
+/** Whether a box is clear of the data line, quiet parts and dot included. */
+function clearOfLine(
+  box: Box,
+  { x, y }: Drawn,
+  { before, line, after, end, closing }: WorkEndsChart,
+): boolean {
+  const room = {
+    left: box.left - STROKE,
+    top: box.top - STROKE,
+    right: box.right + STROKE,
+    bottom: box.bottom + STROKE,
+  };
+  const through = [before, line, after].some((points) =>
+    points.some((b, n) => {
+      const a = points[n - 1];
+      return (
+        a !== undefined &&
+        a.value !== null &&
+        b.value !== null &&
+        crosses([x(a.at), y(a.value)], [x(b.at), y(b.value)], room)
+      );
+    }),
+  );
+  if (through || closing === null) return !through;
+  const [dx, dy] = [x(end), y(closing)];
+  const dot = {
+    left: dx - DOT,
+    right: dx + DOT,
+    top: dy - DOT,
+    bottom: dy + DOT,
+  };
+  return !meet(dot, box);
+}
+
+interface EndFigure {
+  text: string;
+  left: number;
+  top: number;
+}
 
 /**
- * Where the two figures at the ends go, or null where one has no clear room:
- * it would cross the other end's line, sit under its grip or on its figure.
+ * Where the two figures at the ends go, or null where one has no clear room.
+ * Each lies wholly between the two ends' lines, so neither can be read as the
+ * other's or sit under a grip, and off the data line.
  */
 export function endFigures(
-  { x, y, foot }: Pick<WorkPlot, "x" | "y" | "foot">,
-  at: Pick<WorkEndsChart, "start" | "end" | "opening" | "closing">,
+  plot: Drawn,
+  at: WorkEndsChart,
   text: (value: number) => string,
-): Record<"start" | "end", { text: string; left: number; top: number } | null> {
-  const [from, to] = [x(at.start), x(at.end)];
-  const lines: Record<"start" | "end", Box[]> = {
-    start: [
-      { left: from - 1, right: from + GAP, top: 0, bottom: foot },
-      { left: from - GRIP.width, right: from, top: 0, bottom: GRIP.height },
-    ],
-    end: [
-      { left: to - GAP, right: to + 1, top: 0, bottom: foot },
-      { left: to, right: to + GRIP.width, top: 0, bottom: GRIP.height },
-    ],
+): Record<"start" | "end", EndFigure | null> {
+  const from = plot.x(at.start) + GAP;
+  const to = plot.x(at.end) - GAP;
+  const placed = (value: number | null, side: "start" | "end") => {
+    if (value === null) return null;
+    const words = text(value);
+    const wide = words.length * DIGIT;
+    const left = side === "start" ? from : to - wide;
+    const top = plot.y(value) - (side === "start" ? 25 : 27);
+    const box = { left, top, right: left + wide, bottom: top + 20 };
+    return left >= from && box.right <= to && clearOfLine(box, plot, at)
+      ? { text: words, box }
+      : null;
   };
-  const box = (words: string, left: number, top: number): Box => ({
-    left,
-    right: left + words.length * DIGIT,
-    top,
-    bottom: top + 20,
-  });
-  const opening = at.opening === null ? null : text(at.opening);
-  const closing = at.closing === null ? null : text(at.closing);
-  const start = opening
-    ? box(opening, from + GAP, y(at.opening ?? 0) - 25)
-    : null;
-  const end = closing
-    ? box(closing, to - GAP - closing.length * DIGIT, y(at.closing ?? 0) - 27)
-    : null;
-  const endFits = end && !lines.start.some((line) => meet(line, end));
-  // The end's figure is the newer one, so it is the one that stays.
-  const startFits =
-    start &&
-    !lines.end.some((line) => meet(line, start)) &&
-    !(endFits && meet(start, end));
+  const end = placed(at.closing, "end");
+  const start = placed(at.opening, "start");
+  const figure = (each: typeof start) =>
+    each && { text: each.text, left: each.box.left, top: each.box.top };
   return {
-    start:
-      startFits && opening
-        ? { text: opening, left: start.left, top: start.top }
-        : null,
-    end:
-      endFits && closing
-        ? { text: closing, left: end.left, top: end.top }
-        : null,
+    // The end's figure is the newer one, so it is the one that stays.
+    start: start && end && meet(start.box, end.box) ? null : figure(start),
+    end: figure(end),
   };
+}
+
+/** A letter at 12px. */
+const LETTER = 6.5;
+
+/**
+ * Where `No record` goes: inside the days without one, clear of both ends'
+ * lines and of the figures. Null when it has no such room.
+ */
+export function gapWords(
+  plot: Drawn,
+  at: WorkEndsChart,
+  gap: WorkChart["gap"],
+  words: string,
+  figures: ReturnType<typeof endFigures>,
+): { left: number; top: number } | null {
+  if (!gap) return null;
+  const wide = words.length * LETTER;
+  const top = plot.y(0) - 24;
+  const edges = [gap.from, at.start, at.end, gap.to]
+    .map((place) => Math.min(Math.max(place, gap.from), gap.to))
+    .map(plot.x);
+  const taken = Object.values(figures).flatMap((figure) =>
+    figure
+      ? [
+          {
+            ...figure,
+            right: figure.left + figure.text.length * DIGIT,
+            bottom: figure.top + 20,
+          },
+        ]
+      : [],
+  );
+  // Between the ends first: those are the dates being read.
+  for (const n of [1, 0, 2]) {
+    const left = (edges[n] ?? 0) + 8;
+    const box = { left, top, right: left + wide, bottom: top + 16 };
+    if (
+      box.right + GAP <= (edges[n + 1] ?? 0) &&
+      clearOfLine(box, plot, at) &&
+      !taken.some((figure) => meet(figure, box))
+    )
+      return { left, top };
+  }
+  return null;
 }

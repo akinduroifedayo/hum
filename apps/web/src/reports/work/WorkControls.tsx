@@ -21,6 +21,7 @@ import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { pmComplianceDatesProblemText } from "../../pm-compliance-copy.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import { RecordPicker } from "../../shell/RecordPicker.tsx";
+import { clearedOf, pickedIn, pickersFor } from "./work-pickers.ts";
 import { typedDatesProblem } from "./work-place.ts";
 
 export type WorkChoices = Record<BacklogFilterField, readonly BacklogChoice[]>;
@@ -61,6 +62,10 @@ export function WorkControls({
 }) {
   const [filtering, setFiltering] = useState(false);
   const row = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [seen, setPickers] = useState({ filters, round: 0 });
+  const pickers = pickersFor(seen, filters);
+  if (pickers !== seen) setPickers(pickers);
   const on = workFilterCount(filters);
   const name = web("web.activity.filter");
   return (
@@ -103,6 +108,7 @@ export function WorkControls({
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
+          ref={toggle}
           aria-expanded={filtering}
           aria-controls={filtering ? row : undefined}
           data-on={on > 0 || undefined}
@@ -119,20 +125,29 @@ export function WorkControls({
         <div className="wkr-filters pmc-filters" id={row}>
           {backlogFilterFields.map((field) => (
             <RecordPicker
-              key={`${field}:${on === 0}`}
+              key={`${field}:${pickers.round}`}
               label={backlogReportCopy.fields[field]}
               placeholder={backlogReportCopy.all[field]}
               disabled={choices[field].length === 0}
               options={choices[field]}
               value={filters[field]}
-              onChange={(id) => onFilters({ ...filters, [field]: id })}
+              onChange={(id) => {
+                const next = { ...filters, [field]: id };
+                setPickers(pickedIn(pickers, next));
+                onFilters(next);
+              }}
             />
           ))}
           {on > 0 ? (
             <button
               type="button"
               className="wkr-plain"
-              onClick={() => onFilters(NO_WORK_FILTERS)}
+              onClick={() => {
+                // This button goes once nothing is left to clear.
+                toggle.current?.focus({ preventScroll: true });
+                setPickers(clearedOf(pickers, NO_WORK_FILTERS));
+                onFilters(NO_WORK_FILTERS);
+              }}
             >
               {backlogReportCopy.clearFilters}
             </button>

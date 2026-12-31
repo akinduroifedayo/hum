@@ -14,7 +14,14 @@ import {
   workPath,
   workStatusText,
 } from "@hum/session/work-report-words";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -25,8 +32,10 @@ import { Icon } from "../../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../../shell/States.tsx";
 import type { IconId } from "../../shell-model.ts";
 import { workOrderStatusIcon } from "../../work-order-status-icon.ts";
+import { recordPlace, returnToRecord } from "../record-place.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { jobsThatFit } from "./work-place.ts";
+import { backTo, jobsDrawn, type WorkReturn } from "./work-return.ts";
 
 const statusIcon = (row: WorkMoveRead): IconId =>
   isBacklogOrder(row)
@@ -34,6 +43,10 @@ const statusIcon = (row: WorkMoveRead): IconId =>
     : row.status === "complete"
       ? "clock"
       : workOrderStatusIcon[row.status];
+
+/** What had focus has gone from the page. */
+const focusIsLost = () =>
+  !document.activeElement || document.activeElement === document.body;
 
 const rowKey = (row: WorkMoveRead) => `${row.id}:${row.index}`;
 
@@ -45,6 +58,7 @@ export function WorkJobs({
   timeZone,
   room,
   close,
+  pageHeading,
   onOpenOrder,
 }: {
   report: WorkReportControl;
@@ -56,39 +70,86 @@ export function WorkJobs({
   room: number;
   /** The drawer's own way out. */
   close?: ReactNode;
-  onOpenOrder: ((record: string, id: string) => void) | undefined;
+  pageHeading: RefObject<HTMLElement | null>;
+  onOpenOrder: ((place: WorkReturn, id: string) => void) | undefined;
 }) {
   const heading = useId();
   const { moves, place, show, today, online } = report;
   const { list, current, notice } = moves;
+  const section = useRef<HTMLElement>(null);
+  const name = useRef<HTMLHeadingElement>(null);
+  const refresh = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<string | null>(null);
   const listed = list?.key ?? null;
-  const expanded = open !== null && open === listed;
-  // Back from a job further down: its row is among those shown.
-  const { recordPlace } = report;
-  const [returned] = useState(() => recordPlace.current?.record ?? null);
-  useEffect(() => {
-    const at = list?.rows.findIndex((row) => rowKey(row) === returned) ?? -1;
-    if (returned && at >= jobsThatFit(room)) setOpen(listed);
-  }, [returned, list, listed, room]);
-
   const rows = list?.rows ?? [];
-  const shown = expanded ? rows : rows.slice(0, jobsThatFit(room));
+  const keys = rows.map(rowKey);
+  // Back from a job: the list as it was left, until it has been read again.
+  const [left, setLeft] = useState(() => report.recordPlace.current);
+  const [listLeft] = useState(list);
+  const restored = useRef(false);
+  const readSince = (list !== listLeft || notice !== null) && !moves.busy;
+  const drawn = jobsDrawn(
+    keys,
+    jobsThatFit(room),
+    open !== null && open === listed,
+    left,
+  );
+  useLayoutEffect(() => {
+    if (!left) return;
+    const back = backTo(left, keys, readSince);
+    if (back === "there" && !restored.current)
+      restored.current = returnToRecord(section.current, left);
+    if (back === "gone" && focusIsLost())
+      (close ? name : pageHeading).current?.focus({ preventScroll: true });
+    if (!readSince) return;
+    report.recordPlace.current = null;
+    if (drawn > jobsThatFit(room)) setOpen(listed);
+    setLeft(null);
+  });
+
+  const changedAtFoot = notice === "changed" && moves.foundByMore;
+  useLayoutEffect(() => {
+    // The button that was pressed has gone.
+    if (changedAtFoot && focusIsLost())
+      refresh.current?.focus({ preventScroll: true });
+  }, [changedAtFoot]);
+  const changed = (
+    <div className="wkr-changed" role="status">
+      <p>{t("session.work-report.changed")}</p>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        ref={refresh}
+        onClick={() => {
+          // This button goes with the notice, and the list starts again.
+          name.current?.focus();
+          moves.refresh();
+        }}
+      >
+        {t("session.work-report.refreshList")}
+      </button>
+    </div>
+  );
+
+  const shown = rows.slice(0, drawn);
   const held = rows.length - shown.length;
-  const left = list
+  const more = list
     ? held || Math.min(moves.pageSize, list.total - rows.length)
     : 0;
   const kind = place.kind;
   return (
     <section
       className="wkr-jobs"
+      ref={section}
       aria-labelledby={heading}
       aria-busy={moves.busy || !current}
     >
       <header className="wkr-jobs-head">
         <div className="wkr-jobs-top">
           <div>
-            <h2 id={heading}>{title}</h2>
+            <h2 id={heading} ref={name} tabIndex={-1}>
+              {title}
+            </h2>
             <p role="status">
               {list && current ? (
                 workJobsCounts(
@@ -126,18 +187,7 @@ export function WorkJobs({
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
-        {notice === "changed" ? (
-          <div className="wkr-changed" role="status">
-            <p>{t("session.work-report.changed")}</p>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={moves.refresh}
-            >
-              {t("session.work-report.refreshList")}
-            </button>
-          </div>
-        ) : null}
+        {notice === "changed" && !changedAtFoot ? changed : null}
       </header>
       {!list && notice === null ? (
         <div className="wkr-jobs-wait">
@@ -156,7 +206,15 @@ export function WorkJobs({
             <button
               type="button"
               disabled={!onOpenOrder}
-              onClick={() => onOpenOrder?.(rowKey(row), row.id)}
+              onClick={() =>
+                onOpenOrder?.(
+                  {
+                    ...recordPlace(section.current, rowKey(row)),
+                    all: drawn > jobsThatFit(room),
+                  },
+                  row.id,
+                )
+              }
             >
               <span className="wkr-job">
                 <span className="wkr-job-title">
@@ -196,7 +254,9 @@ export function WorkJobs({
             disabled={!online}
           />
         </div>
-      ) : left > 0 && notice !== "changed" ? (
+      ) : changedAtFoot ? (
+        <div className="wkr-foot">{changed}</div>
+      ) : more > 0 && notice !== "changed" ? (
         <button
           type="button"
           className="wkr-more is-jobs"
@@ -207,7 +267,7 @@ export function WorkJobs({
             else moves.more();
           }}
         >
-          {workMoreText(left)}
+          {workMoreText(more)}
           <Icon id="chevron-down" size={14} />
         </button>
       ) : null}

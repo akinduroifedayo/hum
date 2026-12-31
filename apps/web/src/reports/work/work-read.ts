@@ -44,6 +44,20 @@ export interface MovesList {
   cursor: string | null;
 }
 
+/**
+ * How many rows to read before the list is shown again. Back from a job it
+ * goes as far down as before, and a page more if work has moved since, which
+ * can push the job's row down.
+ */
+export function rowsWanted(
+  was: { key: string; selection: string; rows: readonly unknown[] } | null,
+  now: { key: string; selection: string },
+  back: boolean,
+): number {
+  if (was?.key === now.key) return was.rows.length;
+  return back && was?.selection === now.selection ? was.rows.length + 1 : 0;
+}
+
 export type MovesNotice = "changed" | "failed" | null;
 
 export const firstMoves = (

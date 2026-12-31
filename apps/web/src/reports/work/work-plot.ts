@@ -6,7 +6,7 @@ const GUTTER = 116;
 const RIGHT = 44;
 const LINE = 140;
 const COLUMNS = 44;
-/** Below this the names go above their marks and the scale to the right. */
+/** Below this the names go above the chart and the scale to the right. */
 export const NARROW_PLOT = 560;
 
 /** Where everything on the Work report's chart goes, in pixels. */
@@ -38,8 +38,8 @@ export function workPlot(
   const slot = Math.max(0, width - left - RIGHT) / chart.length;
   const top = 36;
   const most = chart.lineTicks.at(-1) ?? 1;
-  const mid = top + LINE + (narrow ? 32 : 24) + COLUMNS;
-  const foot = mid + COLUMNS + (narrow ? 30 : 10);
+  const mid = top + LINE + 24 + COLUMNS;
+  const foot = mid + COLUMNS + 10;
   return {
     narrow,
     width,

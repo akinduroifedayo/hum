@@ -13,6 +13,7 @@ import {
   workReportQuery,
 } from "@hum/session/work-report";
 import {
+  type RefObject,
   useCallback,
   useEffect,
   useMemo,
@@ -21,7 +22,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createWorkReportApi } from "../../work-report-api.ts";
-import type { RecordPlace } from "../record-place.ts";
+import type { OpenerPlace } from "../record-place.ts";
 import {
   isNotStarted,
   openingWorkPlace,
@@ -39,9 +40,11 @@ import {
   type ReadState,
   readRefused,
   readSignedOut,
+  rowsWanted,
   settleRead,
   staleAnswer,
 } from "./work-read.ts";
+import type { WorkReturn } from "./work-return.ts";
 
 const BESIDE = "(min-width: 1200px)";
 const subscribeBeside = (changed: () => void) => {
@@ -106,7 +109,10 @@ export function useWorkReport({
   }, [moveTo, visit]);
   const beside = useSyncExternalStore(subscribeBeside, isBeside);
   const [drawer, setDrawer] = useState(false);
-  const recordPlace = useRef<RecordPlace | null>(null);
+  /** The job a person opened, until its row is back. */
+  const recordPlace = useRef<WorkReturn | null>(null);
+  /** The figure the drawer was opened from, kept while a job is open. */
+  const opener = useRef<OpenerPlace | null>(null);
   const signedOut = useRef(onSignedOut);
   signedOut.current = onSignedOut;
 
@@ -211,6 +217,7 @@ export function useWorkReport({
         ? { stretch, asOf, filters, kind: place.kind }
         : null,
     settled,
+    back: recordPlace,
     onStale: reload,
     onSignedOut,
   });
@@ -239,6 +246,7 @@ export function useWorkReport({
     setDrawer,
     moves,
     recordPlace,
+    opener,
   };
 }
 
@@ -257,6 +265,7 @@ function useMoves({
   visit,
   ask,
   settled,
+  back,
   onStale,
   onSignedOut,
 }: {
@@ -265,22 +274,24 @@ function useMoves({
   visit: string;
   ask: MovesAsk | null;
   settled: boolean;
+  back: RefObject<WorkReturn | null>;
   /** The figures these jobs belong to have changed. */
   onStale: () => void;
   onSignedOut: () => void;
 }) {
-  const [list, setList] = useState<(MovesList & { visit: string }) | null>(
-    null,
-  );
+  const [list, setList] = useState<
+    (MovesList & { visit: string; selection: string }) | null
+  >(null);
   const [notice, setNotice] = useState<MovesNotice>(null);
+  /** `Show more` found what the notice says, so it shows in that place. */
+  const [foundByMore, setFoundByMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // Each new reading takes the next number, so an older answer is let go.
   const turn = useRef(0);
   /** Whether this selection has had its one new reading without being asked. */
   const readAgain = useRef(false);
-  const latest = useRef({ ask, onStale, onSignedOut, list });
-  latest.current = { ask, onStale, onSignedOut, list };
+  const latest = useRef({ ask, onStale, onSignedOut, list, selection: "" });
 
   const key =
     ask &&
@@ -303,11 +314,18 @@ function useMoves({
       ask.filters,
       ask.kind,
     ]);
+  latest.current = {
+    ask,
+    onStale,
+    onSignedOut,
+    list,
+    selection: selection ?? "",
+  };
   useEffect(() => {
     readAgain.current = false;
   }, [selection]);
 
-  const refused = useCallback((error: string) => {
+  const refused = useCallback((error: string, byMore = false) => {
     setBusy(false);
     if (readSignedOut(error)) return latest.current.onSignedOut();
     if (readRefused(error)) setList(null);
@@ -315,6 +333,7 @@ function useMoves({
       readAgain.current = true;
       return latest.current.onStale();
     }
+    setFoundByMore(byMore);
     setNotice(movesChanged(error) ? "changed" : "failed");
   }, []);
 
@@ -323,9 +342,12 @@ function useMoves({
     const now = latest.current.ask;
     if (!key || !asOf || !now || !settled) return;
     const mine = ++turn.current;
-    const was = latest.current.list;
-    // Back from a work order: read as far down as before, so its row is there.
-    const wanted = was?.key === key ? was.rows.length : 0;
+    const { selection } = latest.current;
+    const wanted = rowsWanted(
+      latest.current.list,
+      { key, selection },
+      back.current !== null,
+    );
     setBusy(true);
     setNotice(null);
     void (async () => {
@@ -342,13 +364,13 @@ function useMoves({
           : firstMoves(key, now.asOf, result.value);
       } while (next.cursor && next.rows.length < wanted);
       setBusy(false);
-      setList({ ...next, visit });
+      setList({ ...next, visit, selection });
     })();
     return () => {
       turn.current += 1;
       setBusy(false);
     };
-  }, [api, attempt, asOf, key, refused, settled, siteId, visit]);
+  }, [api, attempt, asOf, back, key, refused, settled, siteId, visit]);
 
   const more = () => {
     if (!ask || !list?.cursor || busy || list.key !== key) return;
@@ -362,9 +384,9 @@ function useMoves({
       )
       .then((result) => {
         if (turn.current !== mine) return;
-        if (!result.ok) return refused(result.error.error);
+        if (!result.ok) return refused(result.error.error, true);
         setBusy(false);
-        setList({ ...moreMoves(list, result.value), visit });
+        setList({ ...list, ...moreMoves(list, result.value) });
       });
   };
 
@@ -373,6 +395,7 @@ function useMoves({
     /** The rows shown answer what is chosen now. */
     current: list !== null && list.key === key,
     notice,
+    foundByMore,
     busy,
     more,
     pageSize: WORK_MOVES_PAGE,
