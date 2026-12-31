@@ -1350,7 +1350,7 @@ function Frame({
   typesCount,
   onSignOut,
   onRetrySync,
-  locations,
+  locations: locationData,
   onAssetsVisible,
   assetCost,
   assetMeters,
@@ -1620,7 +1620,6 @@ function Frame({
     }
     onRetrySync();
   };
-  const assets = useAssets(locations, site);
   // A draft reviewed from Ask Hum closes with the access it was made under.
   const reviewed =
     workOrderOpenIn?.open.kind === "new"
@@ -1647,6 +1646,28 @@ function Frame({
     if (awaitingJob)
       setWorkOrderOpenIn((was) => (was === workOrderOpenIn ? null : was));
   };
+  // Bind navigation at the point where SignedIn hands us the label actions.
+  // The header, tabs, requests and Assets can all open them independently.
+  const navigate =
+    <Args extends unknown[]>(open: (...args: Args) => void) =>
+    (...args: Args) => {
+      leavePendingJob();
+      open(...args);
+    };
+  const labels = locationData.labels;
+  const locations: AssetsData =
+    awaitingJob && labels
+      ? {
+          ...locationData,
+          labels: {
+            ...labels,
+            scan: navigate(labels.scan),
+            editCode: labels.editCode && navigate(labels.editCode),
+            print: labels.print && navigate(labels.print),
+          },
+        }
+      : locationData;
+  const assets = useAssets(locations, site);
   const jobLeft = useJobLeft(jobId, awaitingJob ? undefined : jobHere);
   const orderRemoved =
     jobLeft || (jobId !== null && (workOrders?.removed(jobId) ?? false));
@@ -1970,13 +1991,13 @@ function Frame({
     : null;
   useEffect(() => onAssetsVisible(tab === "assets"), [onAssetsVisible, tab]);
   const selectTab = (id: TabId) => {
-    if (id !== "scan" && id !== "more" && !reaches(layout, id)) return;
-    leavePendingJob();
     // `Scan` is the scanner, opened over the shell (#55).
     if (id === "scan") {
       scan?.();
       return;
     }
+    if (id !== "more" && !reaches(layout, id)) return;
+    leavePendingJob();
     setPurchaseOpen(null);
     // Another tab, or the Inbox tab again, returns the Inbox to its first
     // screen; Requests likewise returns to its list.
@@ -2679,10 +2700,7 @@ function Frame({
         : tab === "requests"
           ? myRequestsTitle
           : tabLabels[tab],
-    onOpenSheet: () => {
-      leavePendingJob();
-      setSheetOpen(true);
-    },
+    onOpenSheet: () => setSheetOpen(true),
     // The header keeps Scan for people without a `Scan` tab (#857).
     onScan: reaches(layout, "scan") ? undefined : scan,
   };
@@ -3330,6 +3348,16 @@ function Frame({
     insightJobs !== null ||
     firstWeekOpen ||
     overReports;
+  // A new foreground screen can also come from outside the shell (for
+  // example a label link). Only leaving the exposed tab ends the wait.
+  // A report or sheet already beneath the job is still its way back.
+  const tabInFront =
+    !rootCovered && !screen && !accessibilityHidden && ask?.place !== "sheet";
+  const waitingInFront = useRef(false);
+  useLayoutEffect(() => {
+    if (waitingInFront.current && !tabInFront) leavePendingJob();
+    waitingInFront.current = !!awaitingJob && tabInFront;
+  });
   // No window goes to move VoiceOver back, so the page under the job does.
   useEffect(() => {
     if (rootCovered) return;

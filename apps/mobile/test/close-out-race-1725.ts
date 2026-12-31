@@ -232,7 +232,7 @@ export async function jobOn(
       return screen.with(props());
     },
     /** The same page again, which has heard of no sync. */
-    idle: () => screen.with({}),
+    idle: (changes: Record<string, unknown> = {}) => screen.with(changes),
     /** What the page said since the last time this was asked. */
     told: () => told.splice(0),
     /** Answers the dialog that is open, as it was when it opened. */

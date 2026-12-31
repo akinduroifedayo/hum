@@ -13,8 +13,12 @@ import {
 } from "./route-phone-522-samples.ts";
 import { hiddenBecause, messageCards } from "./shell-over-job-1725.ts";
 
+type Origin = "Work" | "Viewer" | "Assets";
+
 for (const platform of platforms) {
-  async function openedJob() {
+  async function openedJob(origin: Origin = "Work") {
+    const viewer = origin !== "Work";
+    let scans = 0;
     const store = openStore([]);
     store.beginSession("original");
     pull(store, [orderRow()]);
@@ -25,8 +29,21 @@ for (const platform of platforms) {
         site: { id: SITE, code: "L3", name: "Line Three" },
         person: me,
         people: [me],
-        roles: ["Technician", "Storekeeper"],
+        roles: viewer ? ["Viewer"] : ["Technician", "Storekeeper"],
         shellProps: {
+          ...(viewer && {
+            locations: {
+              nodes: [],
+              assets: [],
+              types: [],
+              events: [],
+              labels: {
+                scan: () => {
+                  scans += 1;
+                },
+              },
+            },
+          }),
           parts: {
             api: {
               listParts: async () => ({ kind: "ok", value: { parts: [] } }),
@@ -34,9 +51,31 @@ for (const platform of platforms) {
           },
         },
         names: {
-          defaultTab: "work",
-          HeaderBar: ({ onOpenSheet }: { onOpenSheet: () => void }) =>
-            h("Press", { label: "Open site", onPress: onOpenSheet }),
+          defaultTab: origin === "Assets" ? "assets" : "work",
+          ...(origin === "Assets" && {
+            AssetsTab: ({
+              data,
+              assetWork,
+            }: {
+              data: { labels: { scan: () => void } };
+              assetWork: (id: string) => unknown;
+            }) => [
+              assetWork("machine"),
+              h("Press", { label: "Asset Scan", onPress: data.labels.scan }),
+            ],
+            AssetWorkSection: ({ onOpen }: { onOpen: (id: string) => void }) =>
+              h("Press", {
+                label: "Open the job",
+                onPress: () => onOpen(ORDER),
+              }),
+          }),
+          HeaderBar: viewer
+            ? ({ onScan }: { onScan?: () => void }) =>
+                onScan
+                  ? h("Press", { label: "Header Scan", onPress: onScan })
+                  : null
+            : ({ onOpenSheet }: { onOpenSheet: () => void }) =>
+                h("Press", { label: "Open site", onPress: onOpenSheet }),
           SiteSheet: ({
             visible,
             onClose,
@@ -75,12 +114,13 @@ for (const platform of platforms) {
       job,
       open,
       reachable,
+      scans: () => scans,
       checkWork: () => reachable("Open the job"),
     };
   }
 
-  async function pendingRestore() {
-    const opened = await openedJob();
+  async function pendingRestore(origin: Origin = "Work") {
+    const opened = await openedJob(origin);
     const { store, job, open, checkWork } = opened;
     store.beginSession("restored");
     store.applyPull({
@@ -110,6 +150,49 @@ for (const platform of platforms) {
       open(),
       "the still-existing job should remain selected after the last page",
     );
+  });
+
+  it(`${platform} keeps a Viewer's untouched job through restore`, async () => {
+    const { open, arrive, scans, job } = await pendingRestore("Viewer");
+    await job.refresh();
+    await job.idle({ syncedAt: 42 });
+    await arrive();
+    assert.equal(scans(), 0);
+    assert.ok(open());
+  });
+
+  it(`${platform} does not reopen the old job after header Scan`, async () => {
+    const { job, open, arrive, reachable, scans } =
+      await pendingRestore("Viewer");
+    reachable("Header Scan");
+    await job.press("Header Scan");
+    assert.equal(scans(), 1);
+    await arrive();
+    assert.equal(
+      open(),
+      false,
+      "the job reappeared after the person left for Scan",
+    );
+  });
+
+  it(`${platform} also retires a job opened from Assets on direct label Scan`, async () => {
+    const { job, open, arrive, reachable, scans } =
+      await pendingRestore("Assets");
+    reachable("Asset Scan");
+    await job.press("Asset Scan");
+    assert.equal(scans(), 1);
+    await arrive();
+    assert.ok(!open());
+  });
+
+  it(`${platform} respects a parent overlay opened and closed programmatically`, async () => {
+    const { job, open, arrive, checkWork } = await pendingRestore("Viewer");
+    // SignedIn covers the shell for both management and label screens.
+    await job.idle({ accessibilityHidden: true });
+    await job.idle({ accessibilityHidden: false });
+    await arrive();
+    assert.ok(!open(), "the parent opened a new destination");
+    checkWork();
   });
 
   for (const destination of [
