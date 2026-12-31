@@ -28,6 +28,7 @@ import {
   isNotificationKind,
   isPriority,
   isWeekStart,
+  type MachineWord,
   mainPhotoOf,
   notificationEventLabel,
   type RuleAction,
@@ -1238,6 +1239,54 @@ export const AUDIT_COLUMNS = perLanguage(
         features: composed(
           t("server.audit-columns.AUDIT_COLUMNS.site_ai_setting.features"),
         ),
+      },
+      machine_feed: {
+        ...RECORD,
+        ...hidden("site_id", "state_since", "state_by"),
+        name: literal(webText("web.machineFeeds.field.name")),
+        sender_id: person(webText("web.machineFeeds.field.sender")),
+        state: oneOf(webText("web.machineFeeds.audit.state"), {
+          testing: webText("web.machineFeeds.state.testing"),
+          on: webText("web.machineFeeds.state.on"),
+          off: webText("web.machineFeeds.state.off"),
+          restored: webText("web.machineFeeds.state.restored"),
+        }),
+      },
+      machine_signal: {
+        ...RECORD,
+        ...hidden("site_id", "feed_id"),
+        name: literal(webText("web.machineFeeds.signal.name")),
+        asset_id: reference(webText("web.machineFeeds.signal.machine")),
+        meaning: oneOf(webText("web.machineFeeds.signal.meaning"), {
+          state: webText("web.machineFeeds.meaning.state"),
+          fault: webText("web.machineFeeds.meaning.fault"),
+          hours: webText("web.machineFeeds.meaning.hours"),
+          cycles: webText("web.machineFeeds.meaning.cycles"),
+          condition: webText("web.machineFeeds.meaning.condition"),
+        }),
+        measures: literal(webText("web.machineFeeds.signal.measures")),
+        unit: literal(webText("web.machineFeeds.signal.unit")),
+        words: {
+          name: webText("web.machineFeeds.audit.words"),
+          show: (value: unknown) =>
+            Array.isArray(value)
+              ? lines(
+                  (value as MachineWord[]).map((word) =>
+                    "means" in word
+                      ? webText("web.machineFeeds.wordState", {
+                          value: word.value,
+                          state:
+                            word.means === "running"
+                              ? webText("web.machineFeeds.running")
+                              : webText("web.machineFeeds.stopped"),
+                        })
+                      : `${word.value} ${word.text}`,
+                  ),
+                )
+              : notAvailable(),
+        },
+        mapping: count(webText("web.machineFeeds.audit.version")),
+        approved: count(webText("web.machineFeeds.audit.approved")),
       },
       webhook: {
         ...RECORD,

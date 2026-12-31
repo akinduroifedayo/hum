@@ -544,6 +544,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Connect outside agents: add agents, issue and revoke keys, grant direct writes, make an agent read-only | no | no | no | no | no | no | no | no | yes |
 | Import records and undo an import batch | no | no | no | no | no | no | no | no | yes |
 | Set up webhooks | no | no | no | no | no | no | no | no | yes |
+| Set up machine feeds: test one, turn it on or off, approve a changed signal, see what arrived | no | no | no | no | no | no | no | no | yes |
 | Set up approval rules and reassign a waiting approval | no | no | no | no | no | no | no | no | yes |
 | Build, switch on and pause automation rules | no | no | no | no | yes | no | no | yes | yes |
 | Make and download a full export (company level only; Import, export and restore rule 30) | no | no | no | no | no | no | no | no | yes |

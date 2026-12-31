@@ -238,10 +238,14 @@ const PM_DRAFT_SUBJECT_SQL = `hum_pm_ai_draft_subject(CASE WHEN e.table_name = '
 const WEBHOOK_SETTINGS_SQL =
   "('webhook', 'webhook_secret', 'site_webhook_setting')";
 
+/** What a site's Admins set up for machine feeds (#1735). What a feed sends has its own list. */
+// i18n-ignore: SQL syntax and audit codes
+const MACHINE_FEED_SQL = "('machine_feed', 'machine_signal')";
+
 /** A site's settings and locked weeks (#175): their entries are about the site. */
 // i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
-  "('webhook', 'webhook_secret', 'site_webhook_setting', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision')";
+  "('machine_feed', 'machine_signal', 'webhook', 'webhook_secret', 'site_webhook_setting', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting', 'approval_rule', 'automation_rule', 'automation_rule_draft_decision')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -257,6 +261,8 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "pm_ai_field",
   "pm_procedure",
   "pm_interval_proposal",
+  "machine_feed",
+  "machine_signal",
   "webhook",
   "webhook_secret",
   "site_webhook_setting",
@@ -360,6 +366,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
   WHEN 'full_export' THEN 'Settings' WHEN 'restore_completion' THEN 'Settings'
+  WHEN 'machine_feed' THEN 'Settings' WHEN 'machine_signal' THEN 'Settings'
   WHEN 'webhook' THEN 'Settings' WHEN 'webhook_secret' THEN 'Settings'
   WHEN 'site_webhook_setting' THEN 'Settings'
   WHEN 'import_proposal_decision' THEN 'Settings'
@@ -812,6 +819,10 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
                 AND ${sql.add(mayDo(viewer.held, "setUpWebhooks"))}::boolean
                 AND EXISTS (SELECT 1 FROM login l WHERE l.person_id = ${me}::text::uuid
                             AND l.kind = 'staff' AND l.deleted_at IS NULL))
+            OR (e.site_id = ${site}::uuid AND e.table_name IN ${MACHINE_FEED_SQL}
+                AND ${sql.add(mayDo(viewer.held, "setUpMachineFeeds"))}::boolean
+                AND EXISTS (SELECT 1 FROM login l WHERE l.person_id = ${me}::text::uuid
+                            AND l.kind = 'staff' AND l.deleted_at IS NULL))
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- A request an agent or integration raised (issue 1475).
@@ -923,6 +934,10 @@ function visibleEntries(sql: Sql, viewer: Viewer, only?: string): string {
        OR (e.site_id IS NULL AND e.table_name IN ('part', 'vendor', 'document', 'document_version', 'document_note'))) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code, pm.code, prt.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
+        WHEN e.table_name = 'machine_feed' THEN e.after_value ->> 'name'
+        WHEN e.table_name = 'machine_signal' THEN
+          (SELECT mf.name FROM machine_feed mf WHERE mf.site_id = e.site_id
+           AND mf.id = (e.after_value ->> 'feed_id')::uuid) || ' · ' || (e.after_value ->> 'name')
         WHEN e.table_name = 'webhook' THEN e.after_value ->> 'name'
         WHEN e.table_name = 'webhook_secret' THEN
           (SELECT wh.name FROM webhook wh WHERE wh.site_id = e.site_id
@@ -4261,12 +4276,17 @@ async function recordProblem(
     case "asset":
     case "location":
     case "pm":
-    case "work_order":
     case "request":
       return one(`SELECT 1 FROM ${table} WHERE id = $1 AND site_id = $2`, [
         id,
         viewer.siteId,
       ]);
+    case "work_order":
+      return one(
+        `SELECT 1 FROM work_order w JOIN site s ON s.id = w.site_id
+         WHERE w.id = $1 AND w.site_id = $2 AND ${workOrderVisibleTo("$3")}`,
+        [id, viewer.siteId, viewer.personId],
+      );
     case "part":
     case "vendor":
       return one(

@@ -1,4 +1,11 @@
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { createPortal, flushSync } from "react-dom";
 
 /** The open modal dialog, the last one in the page when one sits in another. */
@@ -26,11 +33,24 @@ function watchDialogs(changed: () => void) {
   return () => watch.disconnect();
 }
 
+const watchNothing = () => () => {};
+const none = () => null;
+/** The open modal dialog, for a caller that needs one. */
+export const useOpenDialog = (needed = true) =>
+  useSyncExternalStore(
+    needed ? watchDialogs : watchNothing,
+    needed ? openDialog : none,
+    none,
+  );
+
 /** The region toasts go in now. None for a moment after a dialog opens or closes. */
 let region: HTMLElement | null = null;
+/** The dialog that region is in, if any. */
+let regionOver: HTMLElement | null = null;
 const toasts = new Set<() => void>();
-function takeToasts(next: HTMLElement | null) {
+function takeToasts(next: HTMLElement | null, over: HTMLElement | null = null) {
   region = next;
+  regionOver = over;
   // One at a time, so they stack in the order they appeared.
   for (const moved of toasts)
     if (next) flushSync(moved);
@@ -76,14 +96,14 @@ function show(element: HTMLElement) {
  * Aria's dialogs leave `data-react-aria-top-layer` alone.
  */
 export function ToastRegion() {
-  const dialog = useSyncExternalStore(watchDialogs, openDialog, () => null);
+  const dialog = useOpenDialog();
   const inPage = useRef<HTMLDivElement>(null);
   const inDialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = (dialog ? inDialog : inPage).current;
     if (!element) return;
     const stop = show(element);
-    const known = setTimeout(() => takeToasts(element), knownMs);
+    const known = setTimeout(() => takeToasts(element, dialog), knownMs);
     return () => {
       clearTimeout(known);
       stop();
@@ -107,12 +127,48 @@ export function ToastRegion() {
   );
 }
 
-/** Puts one toast in the region. It moves along when a dialog opens or closes. */
-export function InToastRegion({ children }: { children: ReactNode }) {
+/**
+ * Puts one toast in the region. It moves along when a dialog opens or closes.
+ * `over` is the dialog open now, for a toast that must not show for a moment in
+ * the region of the one before. `bottom` is how far up the window's end the
+ * region sits for it, where that isn't its ordinary place.
+ */
+export function InToastRegion({
+  over,
+  bottom,
+  children,
+}: {
+  over?: HTMLElement | null;
+  bottom?: number;
+  children: ReactNode;
+}) {
   const place = useSyncExternalStore(
     watchRegion,
-    () => region,
+    () => (over === undefined || over === regionOver ? region : null),
     () => null,
   );
+  useLayoutEffect(() => {
+    if (!place || bottom === undefined) return;
+    place.style.bottom = `${bottom}px`;
+    return () => place.removeAttribute("style");
+  }, [place, bottom]);
   return place ? createPortal(children, place) : null;
+}
+
+/**
+ * A toast in its ordinary place that nobody sees or hears. It says how much room
+ * the real one needs, before that is in the page to be read out.
+ */
+export function ToastSize({
+  ref,
+  children,
+}: {
+  ref: Ref<HTMLDivElement>;
+  children: ReactNode;
+}) {
+  return (
+    <div ref={ref} className="shell-toast-region is-size" aria-hidden inert>
+      {children}
+    </div>
+  );
 }

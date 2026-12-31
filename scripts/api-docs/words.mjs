@@ -294,6 +294,10 @@ export const PATH_WORDS = {
     "The export's id, from `GET /api/sites/{siteId}/time-sheet/exports`.",
     id,
   ],
+  "machine-events": [
+    "The machine feed's id, in the address its page in Settings shows.",
+    id,
+  ],
   labels: ["The token in the QR label's link.", text],
   "public/requests": ["The token in the request's own status link.", text],
 };
@@ -581,6 +585,29 @@ export const AREAS = {
       is: "The equipment people flagged as not in Hum.",
     },
     "GET /api/flag-photos/:id": { is: "A flag's photo.", file: FILE.picture },
+  },
+  "Machine feeds": {
+    "POST /api/sites/:siteId/machine-events/:feedId": {
+      is: "Send what a gateway read from its machines.",
+      more: "Only the key of the integration the feed belongs to can send, and only once an Admin turned the feed on in Settings: until then it is refused with `feed_off`. A role or another permission gives no feed. Send 1 to 100 events in `events`, each with an `event_id`, the `signal` name, `observed_at` with its UTC offset, a `value`, its `unit` where the signal has one, and `quality`: `good`, `uncertain` or `bad`. Hum answers each event in `receipts`, in the order sent. `accepted` is saved as the signal's reading. `held` is saved, not used, because it leaves a doubt: no quality, a quality other than good, no value, or no unit. `rejected` is saved, not used, because it is wrong: another unit, an unknown signal or a value that isn't one. Hum never converts a unit. `refused` isn't saved: the signal's setup changed and no Admin turned the change on yet, or the event ID was used for other values. After a lost answer, send the same events again with the same `event_id`: Hum saves each once and answers as before, with `repeated` true. An event ID belongs to its feed, so another feed can use the same one. An accepted event changes no meter, PM, job or stop.",
+      example: {
+        receipts: [
+          {
+            event_id: "gw3-000184",
+            result: "accepted",
+            reason: null,
+            message: null,
+            received_at: "2026-12-03T14:05:02.000Z",
+            mapping: 1,
+            repeated: false,
+          },
+        ],
+      },
+    },
+    "POST /api/sites/:siteId/machine-events/:feedId/test": {
+      is: "Send events as a test.",
+      more: "Takes and answers what the live address does, whether or not the feed is on. Hum keeps tests apart for 7 days and shows them only to the site's Admins. They never reach a machine, meter, PM, report, notification, webhook or export, and turning the feed on doesn't bring them in.",
+    },
   },
   Locations: {
     "GET /api/sites/:siteId/locations": { is: "The site's locations." },

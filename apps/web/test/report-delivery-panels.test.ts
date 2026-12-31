@@ -414,11 +414,11 @@ describe("the report header", () => {
     );
     assert.match(
       shell,
-      /setToast\(\(current\) => toastFor\(current, visitKey\)\);\s+\}, \[visitKey\]\);/,
+      /eachToast\(line, \(each\) => toastFor\(each, visitKey\)\)\);\s+\}, \[visitKey\]\);/,
     );
     assert.match(
       shell,
-      /<Toast message=\{toastFor\(toast, visitKey\)\} onDone=\{clearToast\}/,
+      /<Toast\s+message=\{toastFor\(toasts\.now, visitKey\)\}[^/]*onDone=\{clearToast\}/,
     );
     for (const hook of ["ReportDelivery", "ReportViewer", "RunViewer"])
       assert.match(
