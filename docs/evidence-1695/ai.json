@@ -1,0 +1,1 @@
+{"local_servers":[{"id":"stub","label":"Loopback stub","base_url":"http://127.0.0.1:4900","check_path":"/check","request_path":"/hum","no_training":true}]}
