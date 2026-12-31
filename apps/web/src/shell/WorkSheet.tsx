@@ -43,6 +43,7 @@ import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import { draftColumns, type NodeId, type Tree } from "../locations-model.ts";
+import { AssetMachineSignals } from "../machine-feeds/AssetMachineSignals.tsx";
 import {
   AssetMeters,
   MeterPage,
@@ -790,7 +791,16 @@ export function WorkSheet({
             cost={assetCost ? (place) => assetCost(asset, place) : undefined}
             meters={
               meters.actions.read && meterProps ? (
-                <AssetMeters {...meterProps} />
+                <>
+                  <AssetMeters {...meterProps} />
+                  <AssetMachineSignals
+                    key={asset.id}
+                    siteId={asset.site_id}
+                    assetId={asset.id}
+                    timeZone={meterProps.timeZone}
+                    online={meters.online}
+                  />
+                </>
               ) : null
             }
             mainPhoto={mainPhoto}

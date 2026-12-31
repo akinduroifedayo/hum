@@ -79,6 +79,7 @@ export * from "./labels.ts";
 export * from "./labour-cost.ts";
 export * from "./labour-estimate.ts";
 export * from "./locations.ts";
+export * from "./machine-feeds.ts";
 export * from "./manage.ts";
 export * from "./media.ts";
 export * from "./meter-forecast.ts";

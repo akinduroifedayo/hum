@@ -260,6 +260,9 @@ import {
   parseTimeSheetQuery,
 } from "./labour.ts";
 import { type LocationsService, readLocationFields } from "./locations.ts";
+import type { MachineFeedsService } from "./machine-feeds.ts";
+import type { MachineIngest } from "./machine-ingest.ts";
+import { MACHINE_PATHS, mountMachineRoutes } from "./machine-routes.ts";
 import type { MailSetup } from "./mail-setup.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { serveMcp } from "./mcp.ts";
@@ -1292,6 +1295,9 @@ export function createApp({
     deliveryLog?: DeliveryLogService;
     mailSetup?: MailSetup;
     webhookSetup?: WebhookSetup;
+    /** Without them, the machine feed routes don't exist (#1735). */
+    machineFeeds?: MachineFeedsService;
+    machineIngest?: MachineIngest;
     /** Without it, the self-hosted push routes don't exist (#414). */
     push?: PushService;
     /** Without it, the agents routes don't exist and every agent key is refused (#571). */
@@ -1396,6 +1402,8 @@ export function createApp({
     deliveryLog,
     mailSetup,
     webhookSetup,
+    machineFeeds,
+    machineIngest,
     push,
     agents,
     agentProposals,
@@ -1403,6 +1411,7 @@ export function createApp({
   } = services;
 
   app.use("/api/sites/:siteId/webhooks/*", webhookNoStore);
+  for (const path of MACHINE_PATHS) app.use(path, webhookNoStore);
   app.use(
     "/api/*",
     keyAnswers((request) => agentCallers.has(request) || sendsKey(request)),
@@ -5508,6 +5517,12 @@ export function createApp({
   }
 
   if (webhookSetup) mountWebhookRoutes(gate.routes, webhookSetup);
+  if (machineFeeds && machineIngest)
+    mountMachineRoutes(gate.routes, {
+      feeds: machineFeeds,
+      ingest: machineIngest,
+      callerOf: (c) => agentCallers.get(c.req.raw),
+    });
 
   if (notificationSettings) {
     // Notification settings (#413, Notifications rules 4 and 5): a person's
