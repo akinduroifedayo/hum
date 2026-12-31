@@ -535,50 +535,54 @@ function refreshGuestParts(
 
   const previous = namedParts(form.beforeParts ?? []);
   const local = new Map(draft.parts.map((row) => [row.id, row]));
-  // A lost reply leaves no server row IDs. Only reconcile a submission
-  // represented in full, consuming exact occurrences regardless of order.
-  // A different quantity may be a separate staff addition. Leave both in
-  // the comparison for the guest to decide.
+  // Reserve surviving originals first, including removed rows. An exact
+  // match to a pending quantity can also be a separate staff addition.
+  // Each saved occurrence and each local ID can participate only once.
+  const assigned = new Map<PartRow, PartRow>();
+  const reserved = new Set<string>();
+  for (const base of previous) {
+    const row = saved.find(
+      (p) =>
+        !assigned.has(p) &&
+        p.name === base.name &&
+        p.quantity === base.quantity,
+    );
+    if (!row) continue;
+    assigned.set(row, base);
+    reserved.add(base.id);
+  }
+
+  // Try one submission at a time against the unclaimed occurrences.
+  // Use the IDs captured at dispatch, even if another row was removed.
   for (const entry of [form.sending, ...(form.uncertain ?? [])]) {
-    if (!entry || entry.rows.length < previous.length) continue;
-    const available = [...saved];
-    const positions: PartRow[] = [];
+    if (!entry) continue;
+    const matches = new Map<PartRow, PartRow>();
     const aligned = entry.rows.every((row, i) => {
-      const base = previous[i];
+      if (reserved.has(row.id)) return true;
       const sent = entry.expected.parts_used?.[i];
-      if (
-        !sent ||
-        (base &&
-          (base.id !== row.id ||
-            (base.name !== sent.name &&
-              saved.some((p) => p.name === base.name))))
-      )
-        return false;
-      const index = available.findIndex(
-        (p) => p.name === sent.name && quantityOf(p.quantity) === sent.quantity,
+      if (!sent) return false;
+      const found = saved.find(
+        (p) =>
+          !assigned.has(p) &&
+          !matches.has(p) &&
+          p.name === sent.name &&
+          quantityOf(p.quantity) === sent.quantity,
       );
-      if (index < 0) return false;
-      const [found] = available.splice(index, 1);
       if (!found) return false;
-      positions.push(found);
+      matches.set(found, row);
       return true;
     });
-    if (!aligned) continue;
-    for (const [i, sent] of entry.rows.entries()) {
-      const row = positions[i];
-      if (!row) continue;
+    if (!aligned || !matches.size) continue;
+    for (const [row, sent] of matches) {
       const updated = { ...row, id: sent.id };
-      previous[i] = updated;
+      assigned.set(row, updated);
       if (local.get(sent.id) === sent) local.set(sent.id, updated);
     }
     break;
   }
   const merged: PartRow[] = [];
   const baseline = saved.map((row) => {
-    const index = previous.findIndex(
-      (old) => old.name === row.name && old.quantity === row.quantity,
-    );
-    const base = index < 0 ? undefined : previous.splice(index, 1)[0];
+    const base = assigned.get(row);
     if (!base) {
       merged.push(row);
       return row;

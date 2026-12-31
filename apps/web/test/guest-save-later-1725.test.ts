@@ -5961,9 +5961,95 @@ describe("guest recovery across visits", () => {
       });
     }
 
+  // The staff list can contain both the original and the unanswered
+  // quantity. A guest edit follows the surviving original occurrence.
+  for (const { label, original, row, saved, expected, added } of [
+    {
+      label: "prepend",
+      original: [2],
+      row: 1,
+      saved: [5, 2],
+      expected: [5, 7],
+    },
+    { label: "append", original: [2], row: 1, saved: [2, 5], expected: [7, 5] },
+    {
+      label: "reordered",
+      original: [2, 3],
+      row: 1,
+      saved: [3, 5, 2],
+      expected: [3, 5, 7],
+    },
+    {
+      label: "repeated originals",
+      original: [2, 2],
+      row: 2,
+      saved: [5, 2, 2],
+      expected: [5, 2, 7],
+    },
+    {
+      label: "separate addition",
+      original: [2],
+      row: 1,
+      saved: [5, 3, 2],
+      expected: [5, 3, 7],
+      added: true,
+    },
+    {
+      label: "two fives",
+      original: [2, 5],
+      row: 1,
+      saved: [5, 2, 5],
+      expected: [5, 7, 5],
+    },
+  ]) {
+    for (const outcome of ["drop", "commit-and-lose"] as const) {
+      it(`reserves surviving original parts before submitted rows: ${label}, ${outcome}`, async () => {
+        const { server, outcomes, supplied } = guardedHum();
+        const parts = (values: number[]) =>
+          values.map((quantity) => ({ name: "Seal", quantity }));
+        server.write({ parts_used: parts(original) });
+        const guest = await open(server);
+        server.hold = true;
+        outcomes.push(outcome);
+        guest.part(words.quantityLabel(row), "5");
+        if (added) {
+          await guest.press(words.addPart);
+          guest.part(words.partNameLabel(2), "Seal");
+          guest.part(words.quantityLabel(2), "3");
+        }
+        await guest.press(words.saveForLater);
+        assert.equal(server.waiting.length, 1);
+        if (outcome === "drop")
+          assert.deepEqual(server.stored?.parts_used, parts(original));
+        guest.part(words.quantityLabel(row), "7");
+        server.write({ parts_used: parts(saved) });
+        server.hold = false;
+        guest.ask();
+        await guest.settled();
+        server.waiting.shift()?.();
+        await guest.settled();
+        assert.equal(guest.choice("parts_used").checked, false);
+        guest.choice("parts_used").onChange();
+        const consent = guest
+          .rows()
+          .find((e) => e.props.type === "checkbox")?.props;
+        assert.ok(consent);
+        assert.equal(consent.checked, false);
+        await guest.press(words.saveForLater);
+        assert.equal(supplied.length, 1);
+        assert.deepEqual(server.stored?.parts_used, parts(saved));
+        consent.onChange({ target: { checked: true } });
+        await guest.press(words.saveForLater);
+        assert.equal(supplied.length, 2);
+        assert.deepEqual(server.stored?.parts_used, parts(expected));
+      });
+    }
+  }
+
   for (const history of [
     "prepend",
     "prepend before reread",
+    "prepend after failed read",
     "drop",
     "two staff writes",
     "staff correction",
@@ -5981,6 +6067,7 @@ describe("guest recovery across visits", () => {
         guest.part(words.quantityLabel(n), String(row.quantity));
       };
       const prepend = history.startsWith("prepend");
+      if (history === "prepend after failed read") server.fail.detail = DOWN;
       // The two histories ending at a single Seal ×5 have the same visible versions and values.
       server.hold =
         history === "prepend before reread" ||
@@ -5996,6 +6083,7 @@ describe("guest recovery across visits", () => {
       await guest.press(words.saveForLater);
       if (prepend) guest.part(words.quantityLabel(1), "7");
       else await add(2, oil);
+      if (history === "prepend after failed read") delete server.fail.detail;
       if (history === "two staff writes") server.write({ parts_used: [seal] });
       const saved = prepend
         ? [five, seal]
@@ -6006,6 +6094,11 @@ describe("guest recovery across visits", () => {
       server.hold = false;
       guest.ask();
       await guest.settled();
+      if (history === "prepend before reread") {
+        assert.equal(server.waiting.length, 1);
+        server.waiting.shift()?.();
+        await guest.settled();
+      }
       assert.equal(guest.choice("parts_used").checked, false);
       guest.choice("parts_used").onChange();
       const consent = guest
