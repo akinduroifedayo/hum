@@ -12946,9 +12946,9 @@ export const web = {
   "web.machineFeeds.on.keepOff": "Keep off",
   "web.machineFeeds.on.keepAsIs": "Not now",
   "web.machineFeeds.on.go": "Turn on",
-  "web.machineFeeds.turn.since":
-    "This feed has changed since you opened this, so this wasn’t saved. This is how it’s set up now. Check it, then try again.",
-  "web.machineFeeds.turn.unreadTitle": "{name} has changed",
+  "web.machineFeeds.turn.changedTitle": "{name} has changed",
+  "web.machineFeeds.turn.changedNow":
+    "This feed has changed since you opened this, so this wasn’t saved. This is how it’s set up now. To go on, close this, check the setup, and open it again.",
   "web.machineFeeds.turn.sinceUnread":
     "This feed has changed since you opened this, so this wasn’t saved. Hum couldn’t load how it’s set up now. Close this, then open it again.",
   "web.machineFeeds.turn.alreadyOn": "{name} is already on",

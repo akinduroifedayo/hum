@@ -15,6 +15,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { MenuItem } from "@/menu.tsx";
 import { Select } from "@/select.tsx";
 import { automaticFetch } from "../api-call.ts";
@@ -862,7 +863,7 @@ function SignalState({
 }
 
 /** Turning a feed on or off, as it was read when this opened. */
-function TurnAsk({
+export function TurnAsk({
   to,
   feed,
   site,
@@ -875,11 +876,11 @@ function TurnAsk({
   onSaved: (message: string, land?: string) => void;
 } & Pick<ComponentProps<typeof Ask>, "desk" | "busy" | "online" | "onClose">) {
   // A read that lands while this is open doesn't replace what the Admin is answering.
-  const [{ read, look, turns }, setShown] = useState<{
+  // Once Hum has refused it, the dialog only closes. To go on they open it again.
+  const [{ read, look }, setShown] = useState<{
     read: MachineFeedView;
     look: TurnLook;
-    turns: number;
-  }>({ read: feed, look: "opened", turns: 0 });
+  }>({ read: feed, look: "opened" });
   const { name } = read;
   const words = turnWords(to, read, look, site.name, site.time_zone);
   return (
@@ -890,7 +891,7 @@ function TurnAsk({
       keep={words.keep}
       go={words.go}
       notice={words.notice}
-      turns={turns}
+      readFirst={words.readFirst}
       body={
         <>
           {words.lines.length > 0 ? (
@@ -916,7 +917,8 @@ function TurnAsk({
       send={async () => {
         const answer = await ask.desk.turn(to, read);
         if (answer.look === "opened") return answer.failure;
-        setShown({ read: answer.read, look: answer.look, turns: turns + 1 });
+        // Drawn before the next key or tap, so a held Enter can't send it again.
+        flushSync(() => setShown({ read: answer.read, look: answer.look }));
         return "shown";
       }}
       onDone={() =>
@@ -940,7 +942,7 @@ function Ask({
   go,
   destructive = false,
   notice = null,
-  turns = 0,
+  readFirst = false,
   desk,
   busy,
   online,
@@ -957,8 +959,8 @@ function Ask({
   destructive?: boolean;
   /** Why the question is not the one it opened with. */
   notice?: string | null;
-  /** How often the question has changed. Each time, focus leaves the confirm button. */
-  turns?: number;
+  /** The notice takes focus, not Close. */
+  readFirst?: boolean;
   desk: MachineFeedsDesk;
   busy: boolean;
   online: boolean;
@@ -971,10 +973,10 @@ function Ask({
   const [failed, setFailed] = useState<ChangeFailure | null>(null);
   const noticed = useRef<HTMLDivElement>(null);
   const closer = useRef<HTMLButtonElement>(null);
-  // A press meant for the old question must not answer the new one.
+  // The question gave way to a notice, and the button that had focus is gone.
   useLayoutEffect(() => {
-    if (turns > 0) (closer.current ?? noticed.current)?.focus();
-  }, [turns]);
+    if (notice !== null) (readFirst ? noticed : closer).current?.focus();
+  }, [notice, readFirst]);
   async function confirm() {
     setFailed(null);
     const failure = await send();
@@ -1005,11 +1007,7 @@ function Ask({
               tabIndex={-1}
               className="webhook-lost"
             >
-              <SheetNote
-                tone={go === null ? "neutral" : "redline"}
-                icon="alert"
-                body={notice}
-              />
+              <SheetNote tone="neutral" icon="alert" body={notice} />
             </div>
             {body}
           </>
@@ -1046,10 +1044,6 @@ function Ask({
               destructive={destructive}
               label={go}
               busyLabel={go}
-              // The second half of a double click lands after the question changed.
-              onClick={(event) => {
-                if (turns > 0 && event.detail > 1) event.preventDefault();
-              }}
             />
           </>
         )

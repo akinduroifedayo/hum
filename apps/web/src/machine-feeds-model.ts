@@ -359,6 +359,8 @@ export interface TurnWords {
   keep: string;
   /** Null when the only thing left is to close. */
   go: string | null;
+  /** Focus goes to what the dialog says, so a key pressed again can't close it unread. */
+  readFirst?: boolean;
 }
 
 /** The dialog that turns a feed on or off, whatever became of the feed since. */
@@ -379,20 +381,17 @@ export function turnWords(
   if (look === "unread")
     return {
       ...close,
-      title: t("web.machineFeeds.turn.unreadTitle", { name }),
+      title: t("web.machineFeeds.turn.changedTitle", { name }),
       notice: t("web.machineFeeds.turn.sinceUnread"),
     };
-  const lines =
-    look === "changed"
-      ? feed.signals.map((signal) => ({
-          text: signalLine(
-            signal,
-            `${signal.asset_name} ${signal.asset_code}`,
-            setupLine(signal),
-          ),
-          waiting: waitingText(feed, signal),
-        }))
-      : [];
+  const lines = feed.signals.map((signal) => ({
+    text: signalLine(
+      signal,
+      `${signal.asset_name} ${signal.asset_code}`,
+      setupLine(signal),
+    ),
+    waiting: waitingText(feed, signal),
+  }));
   if (look === "changed" && nothingToTurn(to, feed)) {
     if (to === "off")
       return {
@@ -416,13 +415,21 @@ export function turnWords(
       lines,
     };
   }
-  const notice = look === "changed" ? t("web.machineFeeds.turn.since") : null;
+  if (look === "changed")
+    return {
+      ...close,
+      title: t("web.machineFeeds.turn.changedTitle", { name }),
+      intro: stateLine(feed, timeZone),
+      notice: t("web.machineFeeds.turn.changedNow"),
+      lines,
+      readFirst: true,
+    };
   if (to === "off")
     return {
       title: t("web.machineFeeds.off.title", { name, site }),
       intro: t("web.machineFeeds.off.body"),
-      notice,
-      lines,
+      notice: null,
+      lines: [],
       keep: t("web.machineFeeds.off.keep"),
       go: t("web.machineFeeds.off.go"),
     };
@@ -430,10 +437,8 @@ export function turnWords(
   return {
     title: asked.title,
     intro: asked.body,
-    notice,
-    lines: notice
-      ? lines
-      : asked.lines.map((text) => ({ text, waiting: null })),
+    notice: null,
+    lines: asked.lines.map((text) => ({ text, waiting: null })),
     keep: asked.keep,
     go: t("web.machineFeeds.on.go"),
   };

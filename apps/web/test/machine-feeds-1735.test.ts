@@ -320,7 +320,7 @@ describe("the dialog that turns a feed on or off", () => {
       for (const to of ["on", "off"] as const) {
         if (to === "off" && state !== "on") continue;
         const now = { ...feed, state, signals: [changed, running] };
-        const { lines, notice, go } = words(to, now);
+        const { title, lines, notice, keep, go } = words(to, now);
         assert.deepEqual(
           lines.map(({ text }) => text),
           [
@@ -331,9 +331,12 @@ describe("the dialog that turns a feed on or off", () => {
         assert.equal(lines[0]?.waiting !== null, state === "on");
         assert.match(
           notice ?? "",
-          /^This feed has changed since you opened this, so this wasn’t saved/,
+          /^This feed has changed since you opened this, so this wasn’t saved.*close this, check the setup, and open it again\.$/,
         );
-        assert.ok(go);
+        assert.deepEqual(
+          [title, keep, go],
+          ["Line 3 gateway has changed", "Close", null],
+        );
       }
   });
 
@@ -366,23 +369,6 @@ describe("the dialog that turns a feed on or off", () => {
       assert.match(said.notice ?? "", /othing/);
     }
     assert.match(words("on", on).intro, /turned on by Mei Tanaka/);
-  });
-
-  it("moves focus off the confirm button each time the question changes", () => {
-    const page = readFileSync(
-      new URL("../src/machine-feeds/MachineFeedsPage.tsx", import.meta.url),
-      "utf8",
-    );
-    assert.match(
-      page,
-      /if \(turns > 0\) \(closer\.current \?\? noticed\.current\)\?\.focus\(\);\s+\}, \[turns\]\);/,
-    );
-    // The second half of a double click, and a key held down on Close.
-    assert.match(
-      page,
-      /if \(turns > 0 && event\.detail > 1\) event\.preventDefault/,
-    );
-    assert.match(page, /if \(event\.repeat\) event\.preventDefault/);
   });
 });
 
