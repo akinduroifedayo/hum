@@ -3,6 +3,7 @@ import { afterEach, describe, it } from "node:test";
 import {
   type CloseOutValues,
   defaultCloseOutSetting,
+  draftConfirmation,
   normaliseCloseOutChanges,
   seenMatches,
 } from "@hum/session";
@@ -5925,6 +5926,226 @@ describe("guest recovery across visits", () => {
       },
     });
     return { server, outcomes, supplied };
+  }
+
+  // Premise: the same submission history should recover the same guest
+  // intent with or without unrelated writes, a remount or a separate Save.
+  for (const unrelated of [false, true])
+    for (const reopen of [false, true]) {
+      it(`recovers C over B, staff Cause=${unrelated}, reopen=${reopen}`, async () => {
+        const { server, outcomes, supplied } = guardedHum();
+        const guest = await open(server);
+        server.hold = true;
+        outcomes.push("commit-and-lose", "commit-and-lose", "drop");
+        for (const note of "ABC") {
+          guest.note(note);
+          await guest.press(words.saveForLater);
+        }
+        assert.equal(server.stored?.note, "B");
+        if (unrelated) server.write({ cause: wear });
+        server.hold = false;
+        if (reopen) {
+          guest.leave();
+          await guest.reopen();
+        } else {
+          guest.ask();
+          await guest.settled();
+        }
+        assert.equal(guest.shows.cause, unrelated ? "wear" : "");
+        assert.equal(guest.shows.note, "C");
+        assert.equal(supplied.length, 3);
+        await guest.press(words.saveForLater);
+        assert.equal(server.stored?.note, "C");
+        assert.deepEqual(server.stored?.cause, unrelated ? wear : null);
+        assert.equal(supplied.length, 4);
+      });
+    }
+
+  for (const change of [
+    "none",
+    "append",
+    "prepend",
+    "quantity",
+    "deliberate",
+  ]) {
+    it(`keeps only entered rows after a lost append: ${change}`, async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const guest = await open(server);
+      const seal = { name: "Seal", quantity: 2 },
+        oil = { name: "Oil", quantity: 1 },
+        gasket = { name: "Gasket", quantity: 1 };
+      const add = async (p: typeof seal) => {
+        const n = guest.partNames().length + 1;
+        await guest.press(words.addPart);
+        guest.part(words.partNameLabel(n), p.name);
+        guest.part(words.quantityLabel(n), String(p.quantity));
+      };
+      outcomes.push("commit-and-lose");
+      await add(seal);
+      await guest.press(words.saveForLater);
+      const extra = change === "deliberate" ? [seal, oil] : [oil];
+      for (const p of extra) await add(p);
+      const saved =
+        change === "none"
+          ? [seal]
+          : change === "quantity"
+            ? [{ ...seal, quantity: 5 }]
+            : change === "prepend"
+              ? [gasket, seal]
+              : [seal, gasket];
+      if (change !== "none") server.write({ parts_used: saved });
+      guest.ask();
+      await guest.settled();
+      assert.deepEqual(server.stored?.parts_used, saved);
+      if (change !== "none") {
+        assert.equal(guest.choice("parts_used").checked, false);
+        assert.equal(guest.control(words.saveForLater).disabled, true);
+        guest.choice("parts_used").onChange();
+      }
+      const expected = [...saved, ...extra];
+      assert.deepEqual(
+        guest.partNames().map((name, i) => ({
+          name: name.trim(),
+          quantity: Number(guest.partValue(words.quantityLabel(i + 1))),
+        })),
+        expected,
+      );
+      const consent = guest
+        .rows()
+        .find((e) => e.props.type === "checkbox")?.props;
+      assert.equal(!!consent, change === "deliberate");
+      if (consent) {
+        await guest.press(words.saveForLater);
+        await guest.press(words.complete);
+        consent.onChange({ target: { checked: true } });
+      }
+      assert.equal(supplied.length, 1);
+      await guest.press(words.saveForLater);
+      assert.deepEqual(server.stored?.parts_used, expected);
+      assert.equal(server.patches.length, 2);
+    });
+  }
+
+  it("does not replay C over a staff return to A after observing B", async () => {
+    const { server, outcomes } = guardedHum();
+    const guest = await open(server);
+    server.hold = true;
+    outcomes.push("commit-and-lose", "commit-and-lose", "drop");
+    for (const note of "ABC") {
+      guest.note(note);
+      await guest.press(words.saveForLater);
+    }
+    server.hold = false;
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.shows.note, "C");
+    guest.leave();
+    server.write({ note: "A" });
+    await guest.reopen();
+    assert.equal(guest.shows.note, "A");
+  });
+
+  it("checks a committed conflict submission without a second write", async () => {
+    const { server, outcomes, supplied } = guardedHum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.write({ note: "Staff inspection" });
+    guest.ask();
+    await guest.settled();
+    guest.choice("note").onChange();
+    outcomes.push("commit-and-lose");
+    await guest.press(words.saveForLater);
+    assert.equal(guest.control(words.saveForLater).disabled, true);
+    assert.equal(guest.control(words.complete).disabled, true);
+    await guest.press("Check again");
+    assert.equal(supplied.length, 1);
+    assert.equal(server.patches.length, 1);
+    assert.equal(server.stored?.note, NOTE);
+    assert.equal(guest.shows.note, NOTE);
+  });
+
+  for (const save of ["direct", "note", "unchanged", "manual"]) {
+    it(`keeps a saved empty Cause through Confirm all: ${save}`, async () => {
+      const { server, supplied } = guardedHum();
+      server.extra = {
+        media: [
+          {
+            id: "rec-1",
+            kind: "recording",
+            created_by: "g1",
+            verified_at: "x",
+          },
+        ],
+        closeout_draft: {
+          id: WO,
+          state: "ready",
+          failed_reason: null,
+          source_media_id: "rec-1",
+          transcript: "It leaked at the seal.",
+          proposal: {
+            problem: leaking,
+            cause: wear,
+            remedy: null,
+            parts_used: null,
+            note: null,
+            follow_up: null,
+          },
+        },
+      };
+      const confirms: Props[] = [];
+      Object.assign(server.works, {
+        confirmCloseOut: async (_: string, command: Props) => {
+          confirms.push(command);
+          assert.ok(
+            seenMatches(command.seen, server.stored as CloseOutValues | null),
+          );
+          const confirmation = draftConfirmation(
+            command.proposal,
+            server.stored as CloseOutValues | null,
+            command.edits,
+            defaultCloseOutSetting.lists.breakdown,
+          );
+          assert.ok("values" in confirmation, JSON.stringify(confirmation));
+          server.write(confirmation.values);
+          return server.now();
+        },
+      });
+      const guest = await open(server);
+      if (save === "manual") guest.cause("wear");
+      else
+        guest
+          .proposal()
+          .onEdits({ cause: { key: "other", text: "Loose fitting" } });
+      if (save !== "unchanged") guest.note(NOTE);
+      server.write({
+        cause:
+          save === "manual" ? { key: "other", text: "Loose fitting" } : wear,
+      });
+      guest.ask();
+      await guest.settled();
+      assert.deepEqual(
+        guest.proposal().moved,
+        save === "manual" ? [] : ["cause"],
+      );
+      server.write({ cause: null });
+      guest.ask();
+      await guest.settled();
+      guest.choice("cause", "saved").onChange();
+      if (save !== "direct") await guest.press(words.saveForLater);
+      if (save === "unchanged") await guest.press(words.saveForLater);
+      assert.equal(server.stored?.cause, null);
+      if (save === "note") assert.equal(server.stored?.note, NOTE);
+      guest.draft("ConfirmAll");
+      await guest.settled();
+      assert.equal(confirms.length, 1);
+      assert.equal(
+        server.stored?.cause,
+        null,
+        JSON.stringify(confirms[0]?.edits),
+      );
+      assert.equal(confirms[0]?.edits.cause, null);
+      assert.equal(supplied.length, save === "unchanged" ? 0 : 1);
+    });
   }
 
   for (const read of [false, true])

@@ -55,6 +55,9 @@ Use an assigned, in-progress Corrective job with no parts on a throwaway site. H
 11. Drop the reply when submitting choices. Check again must only GET. Fail that read, retry it and check no automatic write or stale overwrite. Also race a staff change between saving a note and confirming a synthetic proposal. Check the partial message and retained edits.
 12. Lose the reply to a rename from Seal ×2 to Seal kit ×2. Add Oil ×1 locally. Have staff append Gasket or change the kit quantity to 5. The first comparison should show one kit in the draft, the staff change and Oil. Keep a deliberately added second kit separate. Require a choice before writing.
 13. Lose A’s reply, change Cause as staff, drop B and fail the reread. Retry with C. After refusal and refresh, check that the next manual save stores C and keeps Cause. Check keyboard focus returns to the failed action unless the guest moved it or the conflict summary opens.
+14. Lose the replies for notes A and B, drop C, then have staff edit Cause. Compare a refresh with reopening. Both should keep C and the staff Cause. Save once manually. If staff restore A after the guest has observed B, a reopen must respect that later change.
+15. Lose the reply after adding Seal ×2 to an empty list. Add Oil locally while staff insert Gasket or change Seal to ×5. Check one Seal, the staff change and Oil. Repeat with an intentionally entered second Seal and check duplicate consent.
+16. Edit a synthetic proposal’s Cause, then have staff set and clear Cause. Choose the empty saved answer. Compare Confirm all directly, after saving a note and after Save with nothing to write. Each confirmation must explicitly leave Cause out and the stored Cause must stay empty.
 
 
 ## Gotchas

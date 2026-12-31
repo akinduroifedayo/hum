@@ -421,10 +421,21 @@ export function CloseOutEditor({
     // A deliberately cleared answer must not fall back to the proposal.
     offered[key] = null;
   }
+  // An explicit blank is also a decision when the guest edited the
+  // ordinary control rather than moving an edit out of the proposal.
+  if (review && detail.closeout_draft?.state === "ready") {
+    for (const key of [...pickLists, "parts_used"] as const)
+      if (
+        review.fields[key]?.choice &&
+        values[key] === null &&
+        detail.closeout_draft.proposal?.[key]
+      )
+        offered[key] = null;
+  }
   const proposal = proposalView({
     draft: detail.closeout_draft ?? null,
     values: visible,
-    edits,
+    edits: offered,
     media: detail.media,
     viewerId: viewer.id,
   });
@@ -487,7 +498,10 @@ export function CloseOutEditor({
   };
 
   /** `values`, as sent, are saved now; typing since then stays. */
-  const settle = (saved: CloseOut | null) =>
+  const settle = (saved: CloseOut | null) => {
+    // The proposal outlives this comparison. Retain explicit omissions
+    // when settling the manual fields clears the comparison state.
+    if (review && proposal?.kind === "ready") setEdits(offered);
     setForm((form) =>
       withSaved(
         form.review ? { ...form, draft: selectedDraft(form) } : form,
@@ -496,6 +510,7 @@ export function CloseOutEditor({
         values,
       ),
     );
+  };
 
   const goTo = (field: CloseOutErrorField) => {
     document.getElementById(fieldId(field))?.focus();
@@ -715,8 +730,15 @@ export function CloseOutEditor({
   const saveLater = async () => {
     if (lock.current || !online || blocked()) return;
     const incomplete = quantityWaits(selected);
-    if (Object.keys(changes).length === 0)
-      return incomplete ? setProblem(words.partBlank) : onCancel();
+    if (Object.keys(changes).length === 0) {
+      if (incomplete) return setProblem(words.partBlank);
+      if (!Object.values(offered).includes(null)) return onCancel();
+      // A choice of the saved value needs no PATCH. Cancel would remount
+      // the editor and forget which proposal fields were left out.
+      settle(held);
+      setProblem(null);
+      return;
+    }
     if (!beginPress("save")) return;
     setSavingLater(true);
     setProblem(null);
@@ -757,8 +779,8 @@ export function CloseOutEditor({
     if (!result.ok) return fail(result.error);
     sending.current = false;
     setDraftBusy(null);
-    setEdits({});
     settle(result.value.closeout);
+    setEdits({});
     notify(words.draft.confirmedToast, true);
   };
 

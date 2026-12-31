@@ -3,7 +3,6 @@ import {
   type CloseOutChanges,
   type CloseOutValues,
   closeOutValueFields,
-  seenMatches,
   type WorkOrderDetail,
 } from "@hum/session";
 import {
@@ -26,6 +25,9 @@ interface Save {
   changes: CloseOutChanges;
   expected: CloseOutValues;
   superseded: Set<keyof CloseOutChanges>;
+  // Prior submissions are newest first. Once a field has reached B, an
+  // older A appearing again is a new change, not evidence of a late save.
+  rebased: Map<keyof CloseOutChanges, number>;
   pending?: { values: CloseOutValues; origins: PartOrigins };
   failure?: WorkOrdersFailure;
   from: object;
@@ -61,26 +63,30 @@ export function guestSaves() {
             saves.delete(id);
             return;
           }
-          // A revised attempt may have been dropped while its predecessor
-          // committed. Rebase only on the complete earlier submission, using
-          // its positions for surviving rows. Other edits still supersede.
-          const prior = save.prior?.find((entry) =>
-            seenMatches(entry.expected, detail.closeout),
-          );
-          if (prior) {
-            save.held = detail.closeout;
-            save.seen = prior.expected;
-            save.origins = prior.origins;
-            save.prior = save.prior?.slice(0, save.prior.indexOf(prior));
-            const remaining = closeOutChanges(save.seen, save.expected);
-            for (const key of closeOutValueFields)
-              if (!(key in remaining)) save.superseded.add(key);
+          // A read can reflect an earlier submission in one field while
+          // staff edited another. Restore later typing over that field only.
+          // Never turn a partial match into a new alternative for the PATCH.
+          const latest = seenOf(detail.closeout);
+          const changed = closeOutChanges(save.held, latest);
+          const remaining = closeOutChanges(save.expected, latest);
+          for (const key of closeOutValueFields) {
+            if (!(key in changed) || !(key in save.changes)) continue;
+            const limit = save.rebased.get(key) ?? Infinity;
+            const index =
+              save.prior?.findIndex(
+                (entry, i) =>
+                  i < limit &&
+                  !(key in closeOutChanges(entry.expected, latest)),
+              ) ?? -1;
+            const prior = save.prior?.[index];
+            if (!prior || !(key in remaining)) {
+              save.superseded.add(key);
+              continue;
+            }
+            save.rebased.set(key, index);
+            if (key === "parts_used") save.origins = prior.origins;
           }
-          // A server edit (including our own PATCH with a lost reply) wins
-          // for that field, even if the field later changes back.
-          const changed = closeOutChanges(save.held, seenOf(detail.closeout));
-          for (const key of closeOutValueFields)
-            if (key in changed) save.superseded.add(key);
+          save.held = detail.closeout;
           if (save.pending && save.from !== visit)
             return { pending: save.pending };
           if (save.failure && save.from !== visit) {
@@ -89,6 +95,7 @@ export function guestSaves() {
             return {
               expected: save.expected,
               seen: save.seen,
+              rebased: new Set(save.rebased.keys()),
               changes,
               origins: save.origins,
               failure: save.failure,
@@ -113,6 +120,7 @@ export function guestSaves() {
             changes: { ...changes },
             expected,
             superseded: new Set(),
+            rebased: new Map(),
             from: visit,
             seen,
             // Keep the submitted view separate from the fields still recoverable

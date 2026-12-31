@@ -366,6 +366,7 @@ export function partOrigins({ beforeParts, draft }: CloseOutForm): PartOrigins {
 }
 
 export interface CloseOutRecovery {
+  rebased: ReadonlySet<CloseOutValueField>;
   expected: CloseOutValues;
   seen: CloseOutValues;
   origins: PartOrigins;
@@ -495,11 +496,17 @@ export function recoverCloseOut(
     parts_used === undefined
       ? undefined
       : recoverParts(form, draft, parts_used, recovery.origins, newId);
+  // Advance the review only for fields recovered over a known submission.
+  // Keep the original whole snapshot for the server's retry guard.
   const reviewed = form.reviewed ?? seenOf(form.held);
   return {
     ...form,
     draft,
-    reviewed: keepReview(reviewed, recovery.seen, unresolved),
+    reviewed: keepReview(
+      reviewed,
+      recovery.seen,
+      unresolved.filter((key) => !recovery.rebased.has(key)),
+    ),
     beforeParts: form.beforeParts ?? (parts ? form.draft.parts : undefined),
     ...(unansweredSave(failure) && {
       uncertain: [
@@ -528,34 +535,40 @@ function refreshGuestParts(
 
   const previous = namedParts(form.beforeParts ?? []);
   const local = new Map(draft.parts.map((row) => [row.id, row]));
-  // A rename can land before staff append a row or correct a quantity.
-  // Use its original IDs only for an in-place rename whose ordered names
-  // are still present. Never coalesce independent additions by name.
-  const rename = [form.sending, ...(form.uncertain ?? [])].find(
-    (entry) =>
-      entry?.rows.length === previous.length &&
-      previous.every(
-        (base, i) =>
-          entry.rows[i]?.id === base.id &&
-          entry.expected.parts_used?.[i]?.name === saved[i]?.name &&
-          entry.expected.parts_used?.[i]?.quantity ===
-            quantityOf(base.quantity),
-      ),
-  );
-  if (rename) {
-    for (const [i, base] of previous.entries()) {
-      const row = saved[i];
+  // Match the submitted sequence in order, allowing staff insertions and
+  // quantity corrections. Each occurrence gets one position. Edits and
+  // additional rows after that submission retain their independent IDs.
+  for (const entry of [form.sending, ...(form.uncertain ?? [])]) {
+    if (!entry || entry.rows.length < previous.length) continue;
+    const positions: PartRow[] = [];
+    let cursor = 0;
+    const aligned = entry.rows.every((row, i) => {
+      const base = previous[i];
+      const sent = entry.expected.parts_used?.[i];
+      if (!sent) return false;
       if (
-        !row ||
-        row.name === base.name ||
-        saved.some((p) => p.name === base.name)
+        base &&
+        (base.id !== row.id ||
+          sent.quantity !== quantityOf(base.quantity) ||
+          (base.name !== sent.name && saved.some((p) => p.name === base.name)))
       )
-        continue;
-      const updated = { ...row, id: base.id };
+        return false;
+      while (cursor < saved.length && saved[cursor]?.name !== sent.name)
+        cursor++;
+      const found = saved[cursor++];
+      if (!found) return false;
+      positions.push(found);
+      return true;
+    });
+    if (!aligned) continue;
+    for (const [i, sent] of entry.rows.entries()) {
+      const row = positions[i];
+      if (!row || previous[i]?.name === row.name) continue;
+      const updated = { ...row, id: sent.id };
       previous[i] = updated;
-      // Preserve typing and removals made after that submission.
-      if (local.get(base.id) === rename.rows[i]) local.set(base.id, updated);
+      if (local.get(sent.id) === sent) local.set(sent.id, updated);
     }
+    break;
   }
   const merged: PartRow[] = [];
   const baseline = saved.map((row) => {
