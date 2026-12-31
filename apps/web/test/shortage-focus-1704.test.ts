@@ -1190,6 +1190,72 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
             await holds(await lagging(behind));
           });
 
+        // Premise under test: “Two seconds without a timing entry proves the previous drawing failed.”
+        for (const onlyFirst of [true, false])
+          it(`accepts a late presentation at 2050 ms when ${onlyFirst ? "only the first" : "every"} drawing reports`, async () => {
+            const on = await lagging(16);
+            const start = performance.now();
+            up().queued()(true);
+            up().delayReports(2018, onlyFirst);
+            clock.pass(32);
+            assert.equal(up().shownAt() - start, 32);
+            clock.pass(2017);
+            unavailable(main(on));
+            // Sample just after delivery, then after any retries and at 60 s.
+            for (const ms of [2051, 4051, 6051, 60000]) {
+              clock.pass(start + ms - performance.now());
+              if (!main(on).props["aria-disabled"]) break;
+            }
+            assert.equal(performance.now() - start, 2051);
+            available(main(on));
+            on.page.press(TAP());
+            await on.settle();
+            assert.equal(on.saves(), 1);
+          });
+
+        it("keeps a pending report through an animation ending on the visible review", async () => {
+          const on = await lagging(16);
+          up().delayReports(2018, true);
+          clock.pass(100);
+          const ended = new Event("animationend");
+          Object.defineProperty(ended, "target", {
+            value: { contains: () => true },
+          });
+          document.dispatchEvent(ended);
+          clock.pass(1951);
+          available(main(on));
+        });
+
+        for (const change of ["tab", "review"] as const)
+          it(`rejects the original late entry after changing ${change} during a retry`, async () => {
+            const on = await lagging(16);
+            up().delayReports(2018, true);
+            clock.pass(2020);
+            if (change === "tab") {
+              for (const hidden of [true, false]) {
+                Object.assign(document, { hidden });
+                document.dispatchEvent(new Event("visibilitychange"));
+              }
+            } else {
+              on.again();
+              await on.review();
+            }
+            clock.pass(1000);
+            unavailable(main(on));
+            on.page.press(TAP());
+            await on.settle();
+            assert.equal(on.saves(), 0);
+          });
+
+        it("keeps the label layout intact while a delivery could still be pending", async () => {
+          const on = await lagging(16);
+          up().silent = true;
+          const layouts = up().layouts();
+          clock.pass(6000);
+          assert.equal(up().layouts(), layouts);
+          unavailable(main(on));
+        });
+
         it("recovers a missing entry only from a fresh drawing", async () => {
           const on = await lagging(100);
           up().silent = true;
@@ -1204,18 +1270,25 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
           assert.equal(up().names.length, 2);
         });
 
-        it("ignores late reports from before a retry and cancels pending redraws on close", async () => {
+        it("ignores reports from before visibility was lost and cancels pending retries on close", async () => {
           const on = await lagging(50);
           up().silent = true;
           const late = up().queuedPaint();
           clock.pass(2100);
+          up().scroll(false);
+          clock.pass(32);
+          late();
+          clock.pass(600);
+          unavailable(main(on));
+          up().scroll(true);
+          clock.pass(32);
           late();
           clock.pass(600);
           unavailable(main(on));
           on.page.sheetProps()?.close();
           on.page.draw();
           clock.pass(10000);
-          assert.equal(up().names.length, 2);
+          assert.equal(up().names.length, 3);
           assert.equal(up().watching(), 0);
         });
 

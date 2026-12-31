@@ -36,8 +36,11 @@ export function laggingScreen(behind: number, reports = true, dated = true) {
   let inView = true;
   let painted = true;
   let silent = false;
+  let deliveryDelay = 0;
+  let firstOnly = false;
   const names: string[] = [];
   let drawings = 0;
+  let layouts = 0;
   let next: ReturnType<typeof setTimeout>;
   /** When the newest drawing was really on the screen. */
   let shownAt = Number.NaN;
@@ -91,8 +94,12 @@ export function laggingScreen(behind: number, reports = true, dated = true) {
         setTimeout(() => {
           if (size && drawing === drawings)
             shownAt = report.presentationTime ?? performance.now();
-          if (silent) return;
-          for (const say of watchers) say({ getEntries: () => [report] });
+          if (silent || (firstOnly && report.identifier !== names[0])) return;
+          const deliver = () => {
+            for (const say of watchers) say({ getEntries: () => [report] });
+          };
+          if (deliveryDelay) setTimeout(deliver, deliveryDelay);
+          else deliver();
         }, behind);
       }
     }
@@ -128,11 +135,19 @@ export function laggingScreen(behind: number, reports = true, dated = true) {
         },
         style: {
           set display(value: string) {
-            if (value === "none") redraw(element);
+            if (value === "none") {
+              layouts++;
+              redraw(element);
+            }
           },
         },
       }),
     names,
+    layouts: () => layouts,
+    delayReports(ms: number, onlyFirst: boolean) {
+      deliveryDelay = ms;
+      firstOnly = onlyFirst;
+    },
     // A delivered entry can already be queued when its observer disconnects.
     queuedPaint() {
       const pending = [...watchers];

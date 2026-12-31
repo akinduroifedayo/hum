@@ -3,6 +3,7 @@ import { afterFrames } from "@hum/session";
 /** What Element Timing reports for each drawing of a watched element. */
 type Shown = PerformanceEntry & {
   identifier: string;
+  element: Element | null;
   /** When the frame was presented. Older Chromium doesn't say. */
   presentationTime?: number | null;
   intersectionRect: DOMRectReadOnly;
@@ -26,6 +27,18 @@ export function whenShown(label: HTMLElement, run: (at: number) => void) {
     PerformanceObserver.supportedEntryTypes?.includes("element");
   let stopped = false;
   let name = "";
+  // Delivery can lag behind presentation. Keep every request for this
+  // uninterrupted view of this review eligible, even after a retry.
+  const eligible = new Set<string>();
+  const caret = label.style.caretColor;
+  // Replacing layout can discard a pending report. Changing the caret
+  // color requests a repaint in Chromium without changing the appearance
+  // of a read-only label. This can recover a first paint at zero opacity.
+  function repaint() {
+    if (stopped || document.hidden || !eligible.size) return;
+    label.style.caretColor =
+      label.style.caretColor === caret ? "transparent" : caret;
+  }
   let retries = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let inView = false;
@@ -37,6 +50,7 @@ export function whenShown(label: HTMLElement, run: (at: number) => void) {
   function stop() {
     if (stopped) return;
     stopped = true;
+    if (reports) label.style.caretColor = caret;
     clearTimeout(retry);
     callOff();
     painted?.disconnect();
@@ -56,12 +70,14 @@ export function whenShown(label: HTMLElement, run: (at: number) => void) {
     if (stopped || !reports || !inView || retries >= 2) return;
     const drawing = name;
     retry = setTimeout(() => {
-      if (stopped || !inView || drawing !== name) return;
+      if (stopped || document.hidden || !inView || drawing !== name) return;
       retries++;
-      ask();
+      // The browser may already have buffered a report we didn't receive.
+      painted?.observe({ type: "element", buffered: true });
+      ask(false);
     }, 2000);
   }
-  function ask() {
+  function ask(fresh = true) {
     if (stopped) return;
     callOff();
     missed = false;
@@ -69,20 +85,24 @@ export function whenShown(label: HTMLElement, run: (at: number) => void) {
       callOff = afterFrames(() => shown(), requestAnimationFrame);
       return;
     }
-    // Each drawing is reported once, so have it drawn anew under a new name. A
-    // late report of an earlier one then has another name.
+    if (fresh) eligible.clear();
     name = `shown-${++asked}`;
+    eligible.add(name);
     label.setAttribute("elementtiming", name);
-    label.style.display = "none";
-    void label.offsetWidth;
-    label.style.display = "";
+    if (fresh) {
+      // A reused label must be drawn for the new review or visibility period.
+      label.style.display = "none";
+      void label.offsetWidth;
+      label.style.display = "";
+    } else repaint();
     retryIfSilent();
   }
   const painted = reports
     ? new PerformanceObserver((list) => {
-        if (stopped) return;
+        if (stopped || document.hidden || label.isConnected === false) return;
         for (const entry of list.getEntries() as Shown[]) {
-          if (entry.identifier !== name) continue;
+          if (entry.element !== label || !eligible.has(entry.identifier))
+            continue;
           const { width, height } = entry.intersectionRect;
           if (width > 0 && height > 0)
             return shown(entry.presentationTime || undefined);
@@ -96,13 +116,17 @@ export function whenShown(label: HTMLElement, run: (at: number) => void) {
   const view = new IntersectionObserver(
     (list) => {
       if (stopped) return;
+      // A batch can include both leaving and re-entering the viewport.
       const wasVisible = inView;
+      const left = list.some((entry) => entry.intersectionRatio < 0.01);
       inView = (list.at(-1)?.intersectionRatio ?? 0) >= 0.01;
-      if (!inView) {
+      if (left) {
+        eligible.clear();
         missed = true;
         clearTimeout(retry);
         if (!reports) callOff();
-      } else if (!wasVisible) {
+      }
+      if (inView && (!wasVisible || left)) {
         retries = 0;
         if (missed || !reports) ask();
         else retryIfSilent();
@@ -113,7 +137,7 @@ export function whenShown(label: HTMLElement, run: (at: number) => void) {
   // What fades in from nothing is drawn before it can be seen, and isn't
   // reported then or later.
   const faded = ({ target }: Event) => {
-    if (!stopped && reports && (target as Element).contains(label)) ask();
+    if (!stopped && reports && (target as Element).contains(label)) repaint();
   };
   document.addEventListener("animationend", faded);
   if (reports) ask();
