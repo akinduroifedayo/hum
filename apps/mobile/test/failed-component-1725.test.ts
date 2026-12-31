@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import {
   type FailedComponent,
   type Role,
@@ -12,7 +13,16 @@ import {
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
-import { valueInWords } from "../src/inbox/copy.ts";
+import {
+  inboxCopy,
+  notAppliedReason,
+  valueInWords,
+} from "../src/inbox/copy.ts";
+import {
+  type InboxItem,
+  inboxOf,
+  notAppliedChoices,
+} from "../src/inbox/model.ts";
 import { componentCorrectionOf } from "../src/work-orders/close-out-correction.ts";
 import {
   closeOutPanelOf,
@@ -32,6 +42,9 @@ import {
   confirmCloseOut,
   saveCloseOut,
 } from "../src/work-orders/store.ts";
+import { platforms, stage } from "./draw-part.ts";
+import { files, phone as phoneParts, ZONE } from "./inbox-1352.ts";
+import { screen } from "./inbox-screen.ts";
 
 // The failed component and Cause unknown on the phone, with no signal
 // (#1725). Sample: Flow Wrapper FW-02 with its seal jaw, Case Packer CP-04
@@ -398,4 +411,101 @@ describe("a refused failed component on the phone (#1725)", () => {
     assert.equal(listsPartMovements({ ...given, guest: true }), false);
     assert.equal(listsPartMovements({ ...given, mayRead: false }), false);
   });
+
+  for (const platform of platforms)
+    it(`keeps its own words and fix beside a refused stop, on ${platform} (#1734)`, () => {
+      const { store } = phone();
+      const stop = store.create("asset_downtime", SITE, {
+        asset_id: PACKER,
+        work_order_id: null,
+        stopped_at: "2026-12-15T14:00:00.000Z",
+        restarted_at: null,
+        planned: "unplanned",
+        start_uncertain: false,
+      });
+      store.create(
+        "work_order_closeout",
+        SITE,
+        { cause: { key: "wear", text: "Wear" }, component: { ...jaw } },
+        undefined,
+        ORDER,
+      );
+      store.applyReceipts(
+        store.outbox().map(({ change }) => ({
+          change_id: change.change_id,
+          outcome: "refused" as const,
+          reason: "invalid" as const,
+          detail:
+            change.record_id === stop.record_id
+              ? "downtime_already_stopped"
+              : "work_order_closeout_entry_invalid",
+        })),
+      );
+      const sheet = (record: string) => {
+        const item = inboxOf(
+          store,
+          SITE,
+          ["Technician"],
+          new Map(),
+          DANA,
+        ).items.find(
+          (i): i is Extract<InboxItem, { kind: "not_applied" }> =>
+            i.kind === "not_applied" && i.refusal.change.record_id === record,
+        );
+        assert.ok(item);
+        const said = screen(
+          stage("inbox/InboxTab.tsx", "NotAppliedSheet", {
+            platform,
+            extra: phoneParts,
+            more: files,
+          })({
+            item,
+            timeZone: ZONE,
+            discardOnly: false,
+            show: (value: unknown) => valueInWords(value, () => undefined),
+            actions: {
+              discard: () => {},
+              move: () => {},
+              jobsToChoose: () => [],
+              componentCorrection: () => ask(store, [order()]),
+            },
+            onChanged: () => {},
+            leave: (go: () => void) => go(),
+            onDone: () => {},
+          }),
+        ).join("\n");
+        return { said, why: notAppliedReason(item.refusal), item };
+      };
+      const ofStop = sheet(stop.record_id);
+      const ofComponent = sheet(ORDER);
+      const stopWords = t("mobile.stops.refused.already_stopped");
+      const componentWords = t("mobile.inbox.copy.notAppliedReason.component", {
+        name: "Seal jaw",
+      });
+      assert.equal(ofStop.why, stopWords);
+      assert.equal(ofComponent.why, componentWords);
+      assert.ok(ofStop.said.includes(stopWords), ofStop.said);
+      assert.ok(!ofStop.said.includes(componentWords));
+      assert.ok(ofComponent.said.includes(componentWords), ofComponent.said);
+      assert.ok(!ofComponent.said.includes(stopWords));
+      // Only the component is corrected here; both can be discarded.
+      assert.ok(ofComponent.said.includes(inboxCopy.correctAndResend));
+      assert.ok(!ofStop.said.includes(inboxCopy.correctAndResend), ofStop.said);
+      assert.deepEqual(notAppliedChoices(ofStop.item.refusal), {
+        correct: false,
+      });
+      for (const { said } of [ofStop, ofComponent]) {
+        assert.equal(said.split(inboxCopy.whatYouEntered).length, 2, said);
+        assert.doesNotMatch(said, /[0-9a-f]{8}-|T1[45]:/);
+      }
+      assert.ok(ofStop.said.includes("8:00"), ofStop.said);
+      assert.ok(ofComponent.said.includes("Seal jaw"));
+
+      // Fixing the component leaves the stop as it was.
+      store.resendRefused("work_order_closeout", ORDER, { component: null });
+      assert.deepEqual(
+        store.notApplied().map((r) => r.change.record_id),
+        [stop.record_id],
+      );
+    });
 });

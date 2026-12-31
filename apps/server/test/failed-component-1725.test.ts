@@ -2656,3 +2656,69 @@ test("Complete with no signal, nothing changed since, goes in one press and is h
 
 mock.timers.reset();
 start();
+
+for (const first of ["component", "stop"] as const)
+  test(`a refused stop and a refused component wait together, and fixing the ${first} first leaves the other (#1734)`, async (t) => {
+    const s = await setUp();
+    t.after(() => s.h.close());
+    const phone = await s.h.device(s.people.dana, "dana");
+    // Dana may record no stop without a work order here.
+    const stop = phone.store.create("asset_downtime", s.site.id, {
+      asset_id: s.assets.packer,
+      work_order_id: null,
+      stopped_at: new Date(Date.now() - 7_200_000).toISOString(),
+      restarted_at: null,
+      planned: "unplanned",
+      start_uncertain: true,
+    });
+    const { order } = await movedJaw(s, phone);
+    const stopWaits = ["asset_downtime", "create", undefined];
+    const jobWaits = [
+      ["work_order_closeout", "create", "work_order_closeout_entry_invalid"],
+      ["work_order_closeout", "confirm", "work_order_closeout_changed"],
+      ["work_order", "complete", "work_order_closeout_incomplete"],
+    ];
+    const held = () =>
+      phone.store
+        .notApplied()
+        .find((r) => r.change.record_id === stop.record_id);
+    const drain = async () => {
+      await phone.engine.syncUntilDrained();
+      await phone.engine.syncUntilDrained();
+      phone.restart();
+    };
+    assert.deepEqual(waiting(phone.store), [stopWaits, ...jobWaits]);
+    const entered = held()?.change;
+    assert.equal(held()?.reason, "not_allowed");
+
+    const steps = {
+      component: async () => {
+        assert.equal(fix(phone.store, order, null).ok, true);
+        await drain();
+        const saved = await s.row(order.id);
+        assert.equal(saved.note, answers.note);
+        assert.deepEqual(saved.cause, answers.cause);
+        assert.equal(await statusOf(s, order.id), "complete");
+      },
+      stop: async () => {
+        assert.ok(entered);
+        phone.store.discard(entered.change_id);
+        await drain();
+      },
+    };
+    await steps[first]();
+    if (first === "component") {
+      assert.deepEqual(waiting(phone.store), [stopWaits]);
+      assert.deepEqual(held()?.change, entered, "as it was recorded");
+      await steps.stop();
+    } else {
+      assert.deepEqual(waiting(phone.store), jobWaits);
+      await steps.component();
+    }
+    assert.deepEqual(waiting(phone.store), []);
+    const stops = await s.h.pool.query("SELECT 1 FROM asset_downtime");
+    assert.equal(stops.rowCount, 0);
+    // The stop was dropped by its author; no component refusal ever was.
+    assert.deepEqual(await discards(s, order.id), []);
+    assert.equal((await discards(s, stop.record_id)).length, 1);
+  });
