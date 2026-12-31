@@ -21,8 +21,12 @@ import {
 const { PartsRequired, useLiveReservations } = await import(
   "../src/work-orders/PartsRequired.tsx"
 );
-// Focus moves to the heading on the next frame, which no test draws.
-globalThis.requestAnimationFrame ??= () => 0;
+// A review can be confirmed once it is painted, which here is at once.
+globalThis.requestAnimationFrame ??= (painted) => {
+  painted(0);
+  return 0;
+};
+globalThis.cancelAnimationFrame ??= () => {};
 afterEach(unmountAll);
 
 /** The parts panel over the real client and hook, as the page wires them. */
@@ -82,13 +86,20 @@ function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
       assert.ok(table, "the parts are listed");
       return table.props;
     },
-    /** What the sheet's own submit button does. */
+    /** Presses the sheet's main button with a key, whichever button it is. */
     press: async () => {
       const props = sheet();
       assert.ok(props, "the review sheet is open");
       const dialog = mount(sheetType(draw()), props);
-      const form = elements(dialog.tree()).find((e) => e.type === "form");
-      form?.props.onSubmit({ preventDefault() {} });
+      const drawn = elements(dialog.tree());
+      const main = drawn.find((e) =>
+        e.props.className?.includes?.("hum-btn--primary"),
+      );
+      if (main?.props.type === "button") main.props.onClick({ detail: 0 });
+      else
+        drawn
+          .find((e) => e.type === "form")
+          ?.props.onSubmit({ preventDefault() {} });
       await settle();
     },
     cancel: () => {

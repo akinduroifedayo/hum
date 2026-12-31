@@ -17,6 +17,7 @@ import {
 import {
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
@@ -64,6 +65,14 @@ export function PartsRequired(
   // Put away, a sheet that waits for the connection comes back with it.
   const [away, setAway] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  // After a save, in the step that takes the sheet away: left on the page, focus
+  // would go back to the opener, and the refreshed parts can take that away.
+  const settled = useRef(false);
+  useLayoutEffect(() => {
+    if (!settled.current || draft) return;
+    settled.current = false;
+    heading.current?.focus();
+  }, [draft]);
   const access = reservationAccess(host);
   if (!access) return null;
   if (purchase && !host.may("preparePurchases")) setPurchase(null);
@@ -173,8 +182,8 @@ export function PartsRequired(
           saved={(id) => {
             setEditor(null);
             setSaved(id);
+            settled.current = true;
             host.source.refresh();
-            requestAnimationFrame(() => heading.current?.focus());
           }}
         />
       )}
@@ -334,6 +343,11 @@ function ReservationDialog({
   const [, render] = useReducer((n) => n + 1, 0);
   /** Saved, and about to close: a press before it does sends nothing more. */
   const finished = useRef<ReservationEditor | null>(null);
+  const main = useRef<HTMLButtonElement>(null);
+  const warning = useRef<HTMLElement>(null);
+  /** When the review now drawn was first on screen, and when a press began. */
+  const shown = useRef(Number.POSITIVE_INFINITY);
+  const began = useRef<number | null>(null);
   const entered = { choice: editor.choice, quantity: editor.quantity };
   const [opened] = useState(entered);
   const leave = useLeaveAsk({
@@ -343,6 +357,34 @@ function ReservationDialog({
   // A sheet that waits is kept, so there is nothing to ask about leaving.
   const put = waiting ? close : leave.close;
   const view = editor.view;
+  /** The review to confirm; null when the next step is anything else. */
+  const review =
+    view?.command && !editor.stale && !editor.uncertain && !waiting
+      ? editor.review
+      : null;
+  // The button pressed for a review goes when the review comes. Focus goes to
+  // what must be read first, unless the person has moved to another control.
+  useLayoutEffect(() => {
+    if (!review) return;
+    // The second frame starts once the first, with this review, is painted.
+    shown.current = Number.POSITIVE_INFINITY;
+    let frame = 0;
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        shown.current = performance.now();
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [review]);
+  useLayoutEffect(() => {
+    if (!ref.current?.open) return;
+    const at = document.activeElement;
+    const dropped = !at || at === document.body || at === ref.current;
+    if (review) {
+      if (dropped || at === main.current)
+        (warning.current ?? title.current)?.focus();
+    } else if (dropped) main.current?.focus();
+  }, [review]);
   if (!view) return null;
   const locked = editor.busy || editor.uncertain;
   const canLeave = !locked || waiting;
@@ -351,15 +393,8 @@ function ReservationDialog({
   // After a refresh that leaves nothing to take, focus is still on the button.
   const unavailable =
     editor.busy || waiting || (editor.refreshed && !view.command);
-  const submit = async () => {
+  const send = async () => {
     if (waiting || finished.current === editor) return;
-    if (editor.stale) {
-      const pending = editor.refreshReview();
-      render();
-      await pending;
-      render();
-      return;
-    }
     const pending = editor.submit();
     render();
     const result = await pending;
@@ -367,6 +402,32 @@ function ReservationDialog({
       finished.current = editor;
       saved(reservationOther(result));
     } else render();
+  };
+  /** Reviews, refreshes, checks, or reserves. A review is never confirmed here. */
+  const next = async () => {
+    if (!editor.stale) {
+      if (editor.uncertain || !editor.review) await send();
+      return;
+    }
+    if (waiting) return;
+    const pending = editor.refreshReview();
+    render();
+    await pending;
+    render();
+  };
+  /**
+   * The confirm button stands where the review button was. A press meant for
+   * that one is not for this: the second of a double click or double tap (its
+   * count carries over), and any press that began before this review showed. A
+   * screen reader's click has no press of its own.
+   */
+  const stray = ({ detail }: { detail: number }) =>
+    detail > 1 ||
+    shown.current === Number.POSITIVE_INFINITY ||
+    (began.current !== null && began.current < shown.current);
+  /** The only way to confirm. */
+  const confirm = () => {
+    if (review && editor.review === review) void send();
   };
   return (
     <>
@@ -382,11 +443,19 @@ function ReservationDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void submit();
+            void next();
+          }}
+          onPointerDownCapture={(e) => {
+            began.current = e.timeStamp;
+          }}
+          onClick={() => {
+            began.current = null;
           }}
           onKeyDown={(e) => {
-            // A held Enter must not confirm the review it has just opened.
-            if (e.key === "Enter" && e.repeat) e.preventDefault();
+            if (e.key !== "Enter" && e.key !== " ") return;
+            // A held key is one press, whatever the button becomes.
+            if (!e.repeat) began.current = e.timeStamp;
+            else if (e.key === "Enter") e.preventDefault();
           }}
         >
           <header className="at-dialog-head">
@@ -470,7 +539,11 @@ function ReservationDialog({
                   ))}
                 </section>
               ))}
-              {view.warning && <strong>{view.warningText}</strong>}
+              {view.warning && (
+                <strong ref={warning} tabIndex={-1}>
+                  {view.warningText}
+                </strong>
+              )}
               {(editor.stale || editor.refreshed) && (
                 <p role="status">
                   {editor.stale
@@ -498,18 +571,39 @@ function ReservationDialog({
             >
               {t("session.reservations.cancel")}
             </button>
-            <button
-              className={`hum-btn hum-btn--primary${unavailable ? " is-locked" : ""}`}
-              type="submit"
-              aria-disabled={unavailable || undefined}
-              disabled={!view.command && !unavailable}
-            >
-              {editor.stale
-                ? t("session.reservations.refresh")
-                : editor.uncertain || waiting
-                  ? t("session.reservations.check")
-                  : view.action}
-            </button>
+            {review ? (
+              <button
+                key="confirm"
+                ref={main}
+                className={`hum-btn hum-btn--primary${unavailable ? " is-locked" : ""}`}
+                type="button"
+                aria-disabled={unavailable || undefined}
+                onMouseDown={(e) => {
+                  // It doesn't take focus off the review either.
+                  if (stray(e)) e.preventDefault();
+                }}
+                onClick={(e) => {
+                  if (!stray(e)) confirm();
+                }}
+              >
+                {view.action}
+              </button>
+            ) : (
+              <button
+                key="next"
+                ref={main}
+                className={`hum-btn hum-btn--primary${unavailable ? " is-locked" : ""}`}
+                type="submit"
+                aria-disabled={unavailable || undefined}
+                disabled={!view.command && !unavailable}
+              >
+                {editor.stale
+                  ? t("session.reservations.refresh")
+                  : editor.uncertain || waiting
+                    ? t("session.reservations.check")
+                    : view.action}
+              </button>
+            )}
           </footer>
         </form>
       </dialog>

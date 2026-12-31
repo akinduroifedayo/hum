@@ -23,21 +23,68 @@ import {
 
 // A browser takes focus off a control the moment it is `disabled`, and leaves
 // a keyboard user at the top of the page (#1704). So nothing in this sheet may
-// be disabled while it holds focus.
+// be disabled while it holds focus. The one button that goes away is the one
+// that asked for a review: focus then goes to the review, and confirming it is
+// a separate press on a button of its own.
 
 const { PartsRequired, useLiveReservations } = await import(
   "../src/work-orders/PartsRequired.tsx"
 );
-globalThis.requestAnimationFrame ??= () => 0;
+/** While it is an array, a review is drawn but not painted yet. */
+let unpainted: FrameRequestCallback[] | null = null;
+globalThis.requestAnimationFrame ??= (painted) => {
+  if (unpainted) unpainted.push(painted);
+  else painted(0);
+  return 0;
+};
+globalThis.cancelAnimationFrame ??= () => {};
+/** Every frame that waits, and those they ask for. */
+function paint() {
+  const frames = unpainted ?? [];
+  unpainted = null;
+  for (const frame of frames) frame(0);
+}
+afterEach(() => {
+  unpainted = null;
+});
 afterEach(unmountAll);
 
 type Control = "main" | "cancel" | "quantity";
+/** What a press on a button is, as Chromium counts it. A key press is 0. */
+type Press = { detail: number; began?: number | "now" };
+const KEY: Press = { detail: 0, began: "now" };
 
 /** The panel and its one open sheet, with focus on one of its controls. */
 function sheet(props: () => Props) {
-  const parent = mount(PartsRequired as Drawn["type"], props());
   let dialog: Mounted | undefined;
+  // The page's focus, as a browser keeps it: a node that goes takes it along.
+  const body = { is: "body" };
+  let active: { is: string } = body;
+  const nodes = new Map<string, { is: string }>();
+  const nodeOf = (element: Drawn) => {
+    const { type, props } = element;
+    if (type === "dialog")
+      return Object.assign(new EventTarget(), { open: true });
+    const is =
+      type === "button" ? `button ${props.type}` : (props.id ?? String(type));
+    if (type === "button" && active.is.startsWith("button "))
+      if (active.is !== "button cancel" && active.is !== is) active = body;
+    const node = nodes.get(is) ?? {
+      is,
+      focus() {
+        active = node;
+      },
+    };
+    nodes.set(is, node);
+    return node;
+  };
   let focus: Control | undefined;
+  const parent = mount(PartsRequired as Drawn["type"], props(), nodeOf);
+  Object.assign(document, { body });
+  Object.defineProperty(document, "activeElement", {
+    configurable: true,
+    get: () => active,
+  });
   const lost: string[] = [];
   const labels: string[] = [];
   const panel = () => {
@@ -50,7 +97,7 @@ function sheet(props: () => Props) {
         ? e.type === "input"
         : e.type === "button" &&
           (which === "main"
-            ? e.props.type === "submit"
+            ? e.props.className.includes("hum-btn--primary")
             : e.props.children === "Cancel"),
     );
   const draw = () => {
@@ -60,7 +107,7 @@ function sheet(props: () => Props) {
       return [];
     }
     if (dialog) dialog.update(drawn.props);
-    else dialog = mount(drawn.type, drawn.props);
+    else dialog = mount(drawn.type, drawn.props, nodeOf);
     const parts = elements(dialog.tree());
     const main = find(parts, "main");
     assert.ok(main);
@@ -79,8 +126,21 @@ function sheet(props: () => Props) {
     assert.ok(found);
     return found;
   };
-  /** Enter, Space and a click on a submit button, and Enter in a field. */
-  const press = () => form().props.onSubmit({ preventDefault() {} });
+  /** Enter in a field, or on the heading or warning: only the form hears it. */
+  const submit = () => form().props.onSubmit({ preventDefault() {} });
+  /** Presses this drawing of the main button, whatever has come since. */
+  const pressOn = (drawn: Drawn, form: Drawn, how: Press) => {
+    if (how.began !== undefined) {
+      const timeStamp = how.began === "now" ? performance.now() : how.began;
+      if (how.detail) form.props.onPointerDownCapture?.({ timeStamp });
+      else form.props.onKeyDown?.({ key: "Enter", timeStamp });
+    }
+    if (drawn.props.type === "submit")
+      form.props.onSubmit({ preventDefault() {} });
+    else drawn.props.onClick(how);
+    form.props.onClick?.({});
+  };
+  const press = (how: Press = KEY) => pressOn(control("main"), form(), how);
   return {
     lost,
     labels,
@@ -88,9 +148,19 @@ function sheet(props: () => Props) {
     draw,
     control,
     form,
+    submit,
     press,
+    pressOn,
+    /** Where the browser's focus is. */
+    at: () => {
+      draw();
+      return active.is;
+    },
     focus: (on: Control) => {
       focus = on;
+      const { type } = control(on).props;
+      const is = on === "main" ? `button ${type}` : `button ${on}`;
+      active = nodes.get(is) ?? { is };
       assert.ok(!control(on).props.disabled, `${on} can take focus`);
     },
     choose: (value: string) => {
@@ -101,11 +171,13 @@ function sheet(props: () => Props) {
     },
     /** Presses, then presses again before and after the next drawing. */
     pressHard: () => {
-      const { onSubmit } = form().props;
-      onSubmit({ preventDefault() {} });
-      onSubmit({ preventDefault() {} });
+      const [drawn, was] = [control("main"), form()];
+      active = nodes.get(`button ${drawn.props.type}`) ?? active;
+      pressOn(drawn, was, KEY);
+      pressOn(drawn, was, KEY);
       press();
       press();
+      submit();
     },
     isOpen: () => draw().length > 0,
   };
@@ -197,13 +269,21 @@ const down: Answer = () =>
   Response.json({ error: "internal" }, { status: 500 });
 
 describe("keyboard focus in Fill shortage (#1704)", () => {
-  it("stays on the button through the review and the fill, which goes once", async () => {
-    const { hum, page, step } = await fill();
+  it("reads the review first, then fills once from a button of its own", async () => {
+    const { hum, page, settle, sent, step } = await fill();
     available(page.control("main"));
+    assert.equal(page.control("main").props.type, "submit");
     await step("Fill shortage");
     available(page.control("main"));
+    assert.equal(page.control("main").props.type, "button");
+    assert.equal(page.at(), "strong", "the readiness warning is read first");
+    page.submit();
+    await settle();
+    assert.equal(sent(), 1, "Enter anywhere else confirms nothing");
+    page.focus("main");
     await step("closed");
     assert.equal(page.isOpen(), false);
+    assert.equal(page.at(), "required-parts");
     assert.deepEqual(page.labels, ["Review change", "Fill shortage"]);
     assert.equal(hum.fills().length, 1);
     assert.deepEqual(page.lost, []);
@@ -214,8 +294,10 @@ describe("keyboard focus in Fill shortage (#1704)", () => {
     await step("Fill shortage");
     instead.fill = refused;
     await step("Review change");
+    assert.equal(page.at(), "button submit");
     instead.fill = undefined;
     await step("Fill shortage");
+    assert.equal(page.at(), "strong");
     await step("closed");
     assert.equal(hum.at.receipts.size, 1);
     assert.deepEqual(page.lost, []);
@@ -334,6 +416,162 @@ describe("keyboard focus in Fill shortage (#1704)", () => {
   });
 });
 
+describe("confirming a review in Fill shortage (#1704)", () => {
+  const cases: [string, Press, boolean][] = [
+    ["Enter or Space", KEY, true],
+    ["one click or tap", { detail: 1, began: "now" }, true],
+    ["a click a screen reader makes", { detail: 1 }, true],
+    ["the second of a double click or tap", { detail: 2, began: "now" }, false],
+    ["the third of three clicks", { detail: 3, began: "now" }, false],
+    ["a tap that began before it showed", { detail: 1, began: 0 }, false],
+    ["a key that went down before it showed", { detail: 0, began: 0 }, false],
+  ];
+  for (const again of [false, true])
+    for (const [name, how, fills] of cases)
+      it(`${fills ? "takes" : "ignores"} ${name}${again ? ", after a stale answer" : ""}`, async () => {
+        const { hum, instead, page, settle, step } = await fill();
+        await step("Fill shortage");
+        if (again) {
+          instead.fill = refused;
+          await step("Review change");
+          instead.fill = undefined;
+        }
+        if (again) await step("Fill shortage");
+        const before = hum.fills().length;
+        page.press(how);
+        await settle();
+        assert.equal(hum.fills().length - before, fills ? 1 : 0);
+        assert.equal(page.isOpen(), !fills);
+        if (fills) return;
+        if (!how.detail) return;
+        // Nor does the browser put focus on the button for it.
+        page.form().props.onPointerDownCapture({ timeStamp: how.began });
+        let kept = false;
+        page.control("main").props.onMouseDown({
+          ...how,
+          preventDefault: () => {
+            kept = true;
+          },
+        });
+        assert.equal(kept, true);
+        assert.equal(page.at(), "strong");
+        page.press({ detail: 1, began: "now" });
+        await settle();
+        assert.equal(hum.fills().length - before, 1, "a press of its own");
+      });
+
+  it("isn't confirmed by a press made after it is drawn but before it shows", async () => {
+    const { hum, page, settle, step } = await fill();
+    unpainted = [];
+    await step("Fill shortage");
+    for (const how of [
+      KEY,
+      { detail: 1, began: "now" } as const,
+      { detail: 1 },
+    ])
+      page.press(how);
+    await settle();
+    assert.equal(hum.fills().length, 0);
+    const early = performance.now();
+    paint();
+    page.press({ detail: 1, began: early - 1 });
+    await settle();
+    assert.equal(hum.fills().length, 0);
+    page.press({ detail: 1, began: "now" });
+    await settle();
+    assert.equal(hum.fills().length, 1);
+  });
+
+  for (const [name, reach] of [
+    ["Refresh", "refresh"],
+    ["Check outcome that finds nothing", "check"],
+    ["a reconnect", "reconnect"],
+  ] as const)
+    it(`takes three presses that start on ${name} no further than the review`, async () => {
+      const { hum, at, instead, page, settle, step } = await fill();
+      await step("Fill shortage");
+      page.focus("main");
+      if (reach === "refresh") {
+        instead.fill = refused;
+        instead.read = down;
+      } else hum.at.answer = "never sent";
+      page.press();
+      await settle();
+      assert.equal(
+        page.control("main").props.children,
+        reach === "refresh" ? "Refresh" : "Check outcome",
+      );
+      if (reach === "reconnect") {
+        at.online = false;
+        await settle();
+        at.online = true;
+        await settle();
+      }
+      instead.fill = instead.read = undefined;
+      hum.at.answer = "arrives";
+      const before = hum.fills().length;
+      // Enter goes to whatever has focus, as a browser sends it.
+      const enter = async () => {
+        if (page.at().startsWith("button ")) page.press();
+        else page.submit();
+        await settle();
+      };
+      for (let i = 0; i < 3; i++) await enter();
+      assert.equal(page.control("main").props.children, "Fill shortage");
+      assert.equal(page.at(), "strong");
+      assert.equal(hum.fills().length, before);
+      page.focus("main");
+      await enter();
+      assert.equal(hum.fills().length, before + 1);
+      assert.equal(hum.at.receipts.size, 1);
+    });
+
+  it("never confirms from the review button, even drawn a moment late", async () => {
+    const { hum, page, settle } = await fill();
+    const [drawn, form] = [page.control("main"), page.form()];
+    page.pressOn(drawn, form, KEY);
+    await settle();
+    assert.equal(page.control("main").props.children, "Fill shortage");
+    page.pressOn(drawn, form, KEY);
+    await settle();
+    assert.equal(hum.fills().length, 0);
+    assert.equal(hum.previews().length, 1);
+  });
+
+  it("leaves focus where the person moved it while the review loaded", async () => {
+    const { hum, page, settle } = await fill();
+    page.press();
+    page.focus("cancel");
+    await settle();
+    assert.equal(page.control("main").props.children, "Fill shortage");
+    assert.equal(page.at(), "button cancel");
+    page.submit();
+    await settle();
+    assert.equal(hum.fills().length, 0);
+  });
+
+  it("goes to the heading when the other job stays ready", async () => {
+    const { hum, instead, page, step } = await fill();
+    instead.preview = async () => {
+      // The real answer, but the job that gives keeps its readiness.
+      const real = await hum.fetch(
+        `https://hum.invalid/api/work-orders/${id(1)}/part-shortage-fills/preview`,
+        { method: "POST", body: JSON.stringify({ fill_id: "x" }) },
+      );
+      const body = (await real.json()) as {
+        work_orders: { readiness: unknown }[];
+        before: { work_orders: { readiness: unknown }[] };
+      };
+      const [giver, was] = [body.work_orders[0], body.before.work_orders[0]];
+      assert.ok(giver && was);
+      giver.readiness = was.readiness;
+      return Response.json(body);
+    };
+    await step("Fill shortage");
+    assert.equal(page.at(), "reserve-title");
+  });
+});
+
 describe("keyboard focus in the sheet's other two uses (#1704)", () => {
   /** Reserve or Move over a stand-in source that waits to be answered. */
   function other(kind: "reserve" | "move") {
@@ -353,7 +591,7 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
         )
         ?.props.onClick();
     page.choose(kind === "move" ? id(3) : id(5));
-    return { page, answers };
+    return { host, page, answers };
   }
   const tick = () => new Promise((done) => setImmediate(done));
 
@@ -378,21 +616,72 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
     assert.equal(page.control("main").props.disabled, true);
   });
 
-  it("Move: stays through the review and the move, which goes once", async () => {
+  it("Move: a renewed review is read, and confirmed by a press of its own", async () => {
+    const { host, page, answers } = other("move");
+    page.focus("main");
+    page.press();
+    await tick();
+    assert.equal(page.at(), "strong");
+    page.focus("main");
+    const { preview } = host.source;
+    host.source.preview = async (command) => {
+      const next = await preview(command);
+      const [from] = next?.work_orders ?? [];
+      assert.ok(next && from);
+      // What the other job keeps has changed since the first review.
+      return {
+        ...next,
+        work_orders: next.work_orders.map((job) =>
+          job === from
+            ? {
+                ...job,
+                reservations: job.reservations.map((l) => ({
+                  ...l,
+                  requested: 3,
+                  shortage: 2,
+                })),
+              }
+            : job,
+        ),
+      };
+    };
+    const old = performance.now();
+    unpainted = [];
+    page.press();
+    await tick();
+    assert.equal(page.at(), "strong", "the new review is read first");
+    page.press({ detail: 1, began: "now" });
+    await tick();
+    assert.equal(answers.length, 0, "it isn't on screen yet");
+    paint();
+    page.press({ detail: 1, began: old });
+    await tick();
+    assert.equal(answers.length, 0);
+    page.press({ detail: 1, began: "now" });
+    await tick();
+    assert.equal(answers.length, 1);
+  });
+
+  it("Move: reads the review first, then moves once from a button of its own", async () => {
     const { page, answers } = other("move");
     page.focus("main");
     page.pressHard();
     unavailable(page.control("main"));
     await tick();
     assert.equal(page.control("main").props.children, "Move reservation");
+    assert.equal(page.control("main").props.type, "button");
+    assert.equal(page.at(), "strong");
+    page.submit();
+    await tick();
+    assert.equal(answers.length, 0);
     page.pressHard();
     unavailable(page.control("main"));
     await tick();
     // The sheet closes a moment after the answer: a press then sends nothing.
-    const { onSubmit } = page.form().props;
+    const [drawn, form] = [page.control("main"), page.form()];
     answers[0]?.("saved");
     await tick();
-    onSubmit({ preventDefault() {} });
+    page.pressOn(drawn, form, KEY);
     await tick();
     assert.equal(answers.length, 1);
     assert.equal(page.isOpen(), false);
