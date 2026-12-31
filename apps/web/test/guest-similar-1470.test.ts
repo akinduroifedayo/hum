@@ -32,6 +32,7 @@ function guestOn(
   tab: ReturnType<typeof fakeTab>,
   asset: string | null = "c14",
   fixes: SimilarFix[] = [],
+  problem: () => { key: string; text: string } | null = () => null,
 ) {
   const asked: string[] = [];
   const detail = async (id: string) =>
@@ -52,7 +53,7 @@ function guestOn(
             time: [],
             holds: [],
             late_closeout: [],
-            closeout: null,
+            closeout: { problem: problem() },
           },
         }
       : { ok: false, error: { error: "not_found" } };
@@ -144,6 +145,22 @@ describe("Similar past fixes on a guest's work order", () => {
     mount(type, props).tree();
     assert.deepEqual(guest.asked, [A]);
     assert.equal(props.siteId, SITE);
+  });
+
+  it("looks again when the recorded problem changes, and not for Other's words (#1694)", async () => {
+    let problem: { key: string; text: string } | null = null;
+    const guest = guestOn(fakeTab(), "c14", [], () => problem);
+    guest.today(A);
+    const panel = async () =>
+      (one(await guest.work(), "SimilarFixes") as Drawn & { key: unknown }).key;
+    const none = await panel();
+    problem = { key: "leaking", text: "Leaking" };
+    const leaking = await panel();
+    assert.notEqual(leaking, none);
+    problem = { key: "leaking", text: "Seal leak" };
+    assert.equal(await panel(), leaking);
+    problem = { key: "other", text: "Seal leak" };
+    assert.equal(await panel(), none);
   });
 
   it("sits beside the estimated cost, which a guest can't edit", async () => {
