@@ -89,7 +89,10 @@ it("takes only PDFs, nearest owner first, five at most", () => {
 
 describe("reading manuals", () => {
   const SEAL = ["Shaft seal"];
-  function reading(answers: Record<string, Awaited<ReturnType<PagesOf>>>) {
+  function reading(
+    answers: Record<string, Awaited<ReturnType<PagesOf>>>,
+    clock?: () => number,
+  ) {
     const read: string[] = [];
     let now = 0;
     let most = 0;
@@ -101,7 +104,7 @@ describe("reading manuals", () => {
       const answer = answers[version];
       if (!answer) throw new Error("document_part_missing");
       return answer;
-    });
+    }, clock);
     return { support, read, most: () => most };
   }
 
@@ -143,5 +146,52 @@ describe("reading manuals", () => {
     await support.look(both, SEAL);
     assert.equal(support.find(both, SEAL)?.document_id, "doc-2");
     assert.equal(read.length, 4);
+  });
+
+  it("reads a manual again some minutes after its read was cut short, and has the others meanwhile", async () => {
+    // What a read stopped by its time or by the host's memory says, too.
+    const answers: Record<string, Awaited<ReturnType<PagesOf>>> = {
+      "version-1": { problem: "too_large" },
+      "version-2": { pages: pages("Shaft seal") },
+    };
+    const clock = { now: 0 };
+    const { support, read } = reading(answers, () => clock.now);
+    const both = [manual(1), manual(2)];
+    const found = async () => {
+      await support.look(both, SEAL);
+      return support.find(both, SEAL);
+    };
+    assert.deepEqual(await found(), { ...manual(2), page: 1 });
+    answers["version-1"] = { pages: pages("", "Shaft seal") };
+    clock.now += 10 * 60_000 - 1;
+    assert.equal((await found())?.document_id, "doc-2");
+    assert.deepEqual(read, ["version-1", "version-2"]);
+    clock.now += 1;
+    // Until it is read again, what is known stays.
+    assert.equal(support.find(both, SEAL)?.document_id, "doc-2");
+    assert.equal(support.read([manual(1)], SEAL), true);
+    assert.deepEqual(await found(), { ...manual(1), page: 2 });
+    clock.now += 60 * 60_000;
+    await found();
+    assert.deepEqual(read, ["version-1", "version-2", "version-1"]);
+  });
+
+  it("never reads again a manual whose own content gives no page", async () => {
+    const clock = { now: 0 };
+    const { support, read } = reading(
+      {
+        "version-1": { problem: "locked" },
+        "version-2": { problem: "no_text" },
+        "version-3": { problem: "unreadable" },
+        "version-4": { pages: pages("Overview") },
+      },
+      () => clock.now,
+    );
+    const all = [1, 2, 3, 4].map(manual);
+    await support.look(all, SEAL);
+    clock.now += 24 * 60 * 60_000;
+    await support.look(all, SEAL);
+    assert.equal(read.length, 4);
+    assert.equal(support.find(all, SEAL), null);
   });
 });

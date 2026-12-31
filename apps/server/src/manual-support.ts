@@ -5,6 +5,8 @@ import type { PagesOf } from "./document-pages.ts";
 const MAX_MANUALS = 5;
 const MAX_KEPT = 500;
 const MAX_WAITING = 10;
+/** How long a read that was cut short stands for "no page" before another. */
+const CUT_SHORT_MS = 10 * 60_000;
 
 /** One manual the reader may open now, at its newest version. */
 export interface Manual {
@@ -79,8 +81,11 @@ export function pageNaming(
  * is kept in memory by version, whose file never changes, and never says who
  * may read it: the caller passes only manuals the reader may open now.
  */
-export function createManualSupport(pagesOf: PagesOf) {
-  const kept = new Map<string, number | null>();
+export function createManualSupport(
+  pagesOf: PagesOf,
+  now: () => number = Date.now,
+) {
+  const kept = new Map<string, { page: number | null; again_at?: number }>();
   const searching = new Map<string, Promise<void>>();
   let queue = Promise.resolve();
   /** The last manual read, since a part and a remedy are often asked for together. */
@@ -105,7 +110,17 @@ export function createManualSupport(pagesOf: PagesOf) {
         if ("problem" in read && read.problem === "busy") return;
         const oldest = kept.size >= MAX_KEPT && kept.keys().next().value;
         if (oldest) kept.delete(oldest);
-        kept.set(key, "pages" in read ? pageNaming(read.pages, phrases) : null);
+        if ("pages" in read)
+          kept.set(key, { page: pageNaming(read.pages, phrases) });
+        // A read that ran out of time or memory says so too, and a slow
+        // moment passes. The others are the file's own, which never changes.
+        else
+          kept.set(key, {
+            page: null,
+            ...(read.problem === "too_large" && {
+              again_at: now() + CUT_SHORT_MS,
+            }),
+          });
       })
       .catch((err) => console.error("reading a manual failed:", err))
       .finally(() => searching.delete(key));
@@ -115,10 +130,16 @@ export function createManualSupport(pagesOf: PagesOf) {
   }
 
   /** What is known now: the first manual with a page, and whether any is unread. */
-  function known(manuals: readonly Manual[], phrases: readonly string[]) {
+  function known(
+    manuals: readonly Manual[],
+    phrases: readonly string[],
+    isDue = (_again_at: number) => false,
+  ) {
     for (const manual of manuals) {
-      const page = kept.get(keyOf(manual, phrases));
-      if (page === undefined) return { found: null, unread: manual };
+      const answer = kept.get(keyOf(manual, phrases));
+      if (!answer || (answer.again_at && isDue(answer.again_at)))
+        return { found: null, unread: manual };
+      const { page } = answer;
       if (page !== null) return { found: { ...manual, page }, unread: null };
     }
     return { found: null, unread: null };
@@ -134,12 +155,14 @@ export function createManualSupport(pagesOf: PagesOf) {
 
     /** Reads manuals in order until one names a phrase, or all are read. */
     async look(manuals: readonly Manual[], phrases: readonly string[]) {
+      const unreadNow = () =>
+        known(manuals, phrases, (again_at) => again_at <= now()).unread;
       for (;;) {
-        const { unread } = known(manuals, phrases);
+        const unread = unreadNow();
         if (!unread) return;
         await search(unread, phrases);
         // It was busy, broke or was refused a place: the next read tries again.
-        if (known(manuals, phrases).unread === unread) return;
+        if (unreadNow() === unread) return;
       }
     },
   };

@@ -39,6 +39,10 @@ const sent: Record<string, unknown>[] = [];
 let ready = true;
 let answer: () => Promise<{ status: number; body: unknown }>;
 let pagesOf: PagesOf;
+/** The manuals being read, and what each read gave once it ended. */
+const reading = new Set<Promise<void>>();
+const hasRead = new Map<string, Awaited<ReturnType<PagesOf>>>();
+const waitingFor = new Map<string, () => void>();
 /** Runs once each thing an answer is made from has been read, before Hum goes on. */
 let afterRead: (what: "list" | "ai" | "documents") => Promise<unknown>;
 const shows =
@@ -201,6 +205,48 @@ async function ask(method: "GET" | "POST", who = "Technician", id = open) {
 }
 const write = (who?: string) => ask("POST", who);
 const read = (who?: string) => ask("GET", who);
+
+/** Reads for the app as `pagesOf` does, and says when each read has ended. */
+function observed(version: string): ReturnType<PagesOf> {
+  const answered = pagesOf(version);
+  const over = () => {
+    reading.delete(read);
+    // Hum has the answer first, and keeps it, before anyone who waits goes on.
+    setImmediate(() => waitingFor.get(version)?.());
+  };
+  const read: Promise<void> = answered.then((gave) => {
+    hasRead.set(version, gave);
+    over();
+  }, over);
+  reading.add(read);
+  return answered;
+}
+/** Until one manual has been read, for what has to happen after it in one answer. */
+const ended = (version: string) =>
+  new Promise<void>((go) => {
+    if (hasRead.has(version)) go();
+    else waitingFor.set(version, go);
+  });
+/** Until every manual Hum has begun on is read. An answer starts its reads before it leaves. */
+async function manualsRead() {
+  do {
+    await Promise.all(reading);
+    await new Promise((done) => setImmediate(done));
+  } while (reading.size > 0);
+}
+/**
+ * An answer waits only so long for a manual, and a reader's process can start
+ * slower than that. So whoever asserts a page, or that there is none, asks
+ * once, lets the reads end, and asserts on the next answer.
+ */
+async function onceRead<T>(answer: () => Promise<T>): Promise<T> {
+  await answer();
+  await manualsRead();
+  return answer();
+}
+/** That Hum has a manual's pages, so an answer without one is a choice. */
+const assertRead = (version: string) =>
+  assert.ok("pages" in (hasRead.get(version) ?? {}), "the manual was not read");
 const pageIn = ({ summary }: Awaited<ReturnType<typeof ask>>) =>
   summary?.claims.find(({ about }) => about === "same_part")?.manual_page;
 const listed = async (who = "Technician") =>
@@ -238,7 +284,7 @@ function freshApp() {
           await afterRead("documents");
           return found;
         },
-        pagesOf: (version) => pagesOf(version),
+        pagesOf: observed,
         waitMs: 1_000,
       }),
     },
@@ -286,6 +332,8 @@ before(async () => {
 });
 after(() => h.close());
 beforeEach(async () => {
+  // A read that outlived its test ends before the next one counts its own.
+  await manualsRead();
   await direct("DELETE FROM work_order_closeout");
   await direct("DELETE FROM work_order");
   await direct("UPDATE document SET deleted_at = now()");
@@ -294,6 +342,8 @@ beforeEach(async () => {
   answer = shows("same_part", "same_remedy");
   pagesOf = createDocumentPages({ pool: h.appPool });
   afterRead = async () => {};
+  hasRead.clear();
+  waitingFor.clear();
   freshApp();
   open = await job(20, { status: "in_progress" });
   newer = await job(9);
@@ -305,7 +355,7 @@ describe("what a sentence rests on", () => {
     const other = await job(12, { remedy: "Cleaned", parts: [] });
     const { document_id, version_id } = await manual(PAGES);
     const was = await listed();
-    const written = await write();
+    const written = await onceRead(write);
     assert.deepEqual(written.summary?.claims, [
       {
         about: "same_part",
@@ -341,9 +391,12 @@ describe("what a sentence rests on", () => {
     await direct("UPDATE work_order_closeout SET cause = $1", [
       JSON.stringify({ key: "other", text: "Dry running" }),
     ]);
-    await manual(["Dry running ruins a seal. Dry running voids the warranty."]);
+    const { version_id } = await manual([
+      "Dry running ruins a seal. Dry running voids the warranty.",
+    ]);
     answer = shows("same_cause");
-    const { summary } = await write();
+    const { summary } = await onceRead(write);
+    assertRead(version_id);
     assert.deepEqual(
       summary?.claims.map(({ about, manual_page }) => [about, manual_page]),
       [["same_cause", null]],
@@ -360,7 +413,8 @@ describe("what a sentence rests on", () => {
       "Once you have replaced both seals, prime it.",
     ]);
     answer = shows("same_remedy");
-    assert.equal((await write()).summary?.claims[0]?.manual_page?.page, 2);
+    const { summary } = await onceRead(write);
+    assert.equal(summary?.claims[0]?.manual_page?.page, 2);
   });
 
   for (const [what, pages] of [
@@ -369,8 +423,9 @@ describe("what a sentence rests on", () => {
     ["lists the part in its contents alone", ["Shaft seal ........ 3"]],
   ] as const)
     it(`cites no page when the manual ${what}`, async () => {
-      await manual(pages);
-      const written = await write();
+      const { version_id } = await manual(pages);
+      const written = await onceRead(write);
+      assertRead(version_id);
       assert.equal(written.summary?.claims.length, 2);
       assert.equal(pageIn(written), null);
       assert.doesNotMatch(written.raw, /service manual/);
@@ -381,21 +436,23 @@ describe("what a sentence rests on", () => {
       title: "Twin's own",
       owner: { kind: "asset", id: twin },
     });
-    assert.equal(pageIn(await write()), null);
+    assert.equal(pageIn(await onceRead(write)), null);
+    // It is not this pump's, so Hum has no reason to open it.
+    assert.equal(hasRead.size, 0);
     freshApp();
     await manual(PAGES, {
       title: "Every pump",
       owner: { kind: "asset_type", id: type },
       by: "Admin",
     });
-    assert.equal(pageIn(await write())?.title, "Every pump");
+    assert.equal(pageIn(await onceRead(write))?.title, "Every pump");
   });
 
   it("gives a guest who may read the work, and not its documents, no manual", async () => {
     await manual(PAGES);
     await inviteGuest();
-    assert.equal(pageIn(await write())?.page, 3);
-    const guest = await write("Guest");
+    assert.equal(pageIn(await onceRead(write))?.page, 3);
+    const guest = await onceRead(() => write("Guest"));
     assert.equal(guest.summary?.claims.length, 2);
     assert.equal(pageIn(guest), null);
     assert.doesNotMatch(guest.raw, /service manual/);
@@ -428,7 +485,7 @@ describe("a manual the reader may no longer open", () => {
 
   it("is gone from the next read, whole, while the lines stay", async () => {
     const { document_id, version_id } = await manual(PAGES);
-    assert.ok(pageIn(await write()));
+    assert.ok(pageIn(await onceRead(write)));
     assert.ok((await archive(document_id)).ok);
     for (const answered of [await read(), await write()]) {
       assert.equal(pageIn(answered), null);
@@ -442,10 +499,12 @@ describe("a manual the reader may no longer open", () => {
   it("is not shown when it went while the AI wrote or the manual was read", async () => {
     for (const during of ["ai", "pages"]) {
       freshApp();
-      const { document_id } = await manual(PAGES);
+      const { document_id, version_id } = await manual(PAGES);
       const real = createDocumentPages({ pool: h.appPool });
       const gone = async () => assert.ok((await archive(document_id)).ok);
       answer = async () => {
+        // The AI answers last, so the manual's page is known by then.
+        await ended(version_id);
         if (during === "ai") await gone();
         return shows("same_part")();
       };
@@ -455,6 +514,7 @@ describe("a manual the reader may no longer open", () => {
         return pages;
       };
       const written = await write();
+      assertRead(version_id);
       assert.equal(written.summary?.claims.length, 1, during);
       assert.equal(pageIn(written), null, during);
       assert.ok(!written.raw.includes(document_id), during);
@@ -463,16 +523,14 @@ describe("a manual the reader may no longer open", () => {
 
   it("gives way to its new version, which has to name the part itself", async () => {
     const { document_id, version_id } = await manual(PAGES);
-    assert.equal(pageIn(await write())?.version_id, version_id);
-    await manual(["Fit the gasket."], { of: document_id });
+    assert.equal(pageIn(await onceRead(write))?.version_id, version_id);
+    const second = await manual(["Fit the gasket."], { of: document_id });
     assert.equal(pageIn(await read()), null);
+    assert.equal(pageIn(await onceRead(read)), null);
+    assertRead(second.version_id);
     const third = await manual(["Shaft seal"], { of: document_id });
-    let page = pageIn(await read());
-    // The lines don't wait for a manual added since; a later read has it.
-    for (let tries = 0; !page && tries < 100; tries += 1) {
-      await new Promise((done) => setTimeout(done, 100));
-      page = pageIn(await read());
-    }
+    // The lines don't wait for a manual added since; the read after it has it.
+    const page = pageIn(await onceRead(read));
     assert.deepEqual(
       [page?.version_id, page?.number, page?.page],
       [third.version_id, 3, 1],
@@ -482,7 +540,7 @@ describe("a manual the reader may no longer open", () => {
 
   it("goes with the work order when the person's access to the site ends", async () => {
     await manual(PAGES);
-    assert.ok(pageIn(await write()));
+    assert.ok(pageIn(await onceRead(write)));
     const set = (value: string) =>
       direct(
         `UPDATE site_member SET deleted_at = ${value} WHERE site_id = $1 AND person_id = $2`,
@@ -521,33 +579,56 @@ describe("without the AI or a readable manual", () => {
     assert.deepEqual(await listed(), was);
   });
 
-  it("shows the lines without waiting for a manual that takes long", async () => {
-    await manual(PAGES);
-    let go = () => {};
+  it("shows the lines without waiting for a reader that starts slowly, and the next read has the page", async () => {
+    const { document_id, version_id } = await manual(PAGES);
+    let start = () => {};
     const gate = new Promise<void>((done) => {
-      go = done;
+      start = done;
     });
     const real = createDocumentPages({ pool: h.appPool });
     pagesOf = async (version) => {
       await gate;
       return real(version);
     };
+    const about = (manual_page: object | null) => [
+      {
+        about: "same_part",
+        text: "The same part was used on 2 of 2 work orders.",
+        work_order_ids: [newer, older],
+        manual_page,
+      },
+      {
+        about: "same_remedy",
+        text: "The same remedy was recorded on 2 of 2 work orders.",
+        work_order_ids: [newer, older],
+        manual_page: null,
+      },
+    ];
+    // The reader starts only after both answers, so neither can have waited for it.
     const started = performance.now();
     const written = await write();
     assert.ok(performance.now() - started < 2_900);
-    assert.equal(written.summary?.claims.length, 2);
-    assert.equal(pageIn(written), null);
-    go();
-    let page = null;
-    for (let tries = 0; !page && tries < 100; tries += 1) {
-      await new Promise((done) => setTimeout(done, 100));
-      page = pageIn(await read());
-    }
-    assert.equal(page?.page, 3);
+    assert.deepEqual(written.summary?.claims, about(null));
+    assert.deepEqual((await read()).summary?.claims, about(null));
+    assert.equal(reading.size, 1);
+    assert.equal(hasRead.size, 0);
+    start();
+    await manualsRead();
+    assert.deepEqual(
+      (await read()).summary?.claims,
+      about({
+        document_id,
+        version_id,
+        title: "Pump service manual",
+        number: 1,
+        page: 3,
+      }),
+    );
+    assert.equal(sent.length, 1);
   });
 
   it("keeps the lines when the manual can't be read", async () => {
-    await manual(PAGES);
+    const { version_id } = await manual(PAGES);
     for (const problem of [
       "locked",
       "no_text",
@@ -557,7 +638,9 @@ describe("without the AI or a readable manual", () => {
     ] as const) {
       freshApp();
       pagesOf = async () => ({ problem });
-      const written = await write();
+      hasRead.clear();
+      const written = await onceRead(write);
+      assert.deepEqual(hasRead.get(version_id), { problem });
       assert.equal(written.summary?.claims.length, 2, problem);
       assert.equal(pageIn(written), null, problem);
     }
@@ -585,17 +668,10 @@ describe("one earlier job with the same recorded problem", () => {
     ]);
   const evidence = async (method: "GET" | "POST" = "GET", who?: string) =>
     (await ask(method, who)).same_problem;
-  /** The page can come a read later than the manual. */
-  async function until(page: number | null) {
-    let found = await evidence();
-    for (
-      let i = 0;
-      i < 100 && (found?.manual_page?.page ?? null) !== page;
-      i++
-    ) {
-      await new Promise((done) => setTimeout(done, 50));
-      found = await evidence();
-    }
+  /** The evidence once the manual there is now has been read. */
+  async function withPage(page: number | null, { version_id = "" } = {}) {
+    const found = await onceRead(evidence);
+    if (version_id) assertRead(version_id);
     assert.equal(found?.manual_page?.page ?? null, page);
     return found;
   }
@@ -603,7 +679,7 @@ describe("one earlier job with the same recorded problem", () => {
   it("is named alone, with what was tried and the page, and asks the AI nothing", async () => {
     const { document_id, version_id } = await manual(PAGES);
     for (const method of ["GET", "POST"] as const) {
-      const { raw } = await ask(method);
+      const { raw } = await onceRead(() => ask(method));
       assert.deepEqual(JSON.parse(raw), {
         ...NONE,
         same_problem: {
@@ -660,9 +736,9 @@ describe("one earlier job with the same recorded problem", () => {
       "Dry running",
       "Replaced the gland?",
     ]);
-    assert.equal((await until(2))?.manual_page?.names, "remedy");
-    await manual(["Dry running"], { of: document_id });
-    assert.equal((await until(null))?.work_order_id, match);
+    assert.equal((await withPage(2))?.manual_page?.names, "remedy");
+    const second = await manual(["Dry running"], { of: document_id });
+    assert.equal((await withPage(null, second))?.work_order_id, match);
   });
 
   for (const [what, value] of [
@@ -708,12 +784,12 @@ describe("one earlier job with the same recorded problem", () => {
 
   it("follows the problem, the job, its part, its remedy and the manual's version", async () => {
     const { document_id } = await manual([...PAGES, "Fit the gasket"]);
-    await until(3);
+    await withPage(3);
     await direct(
       "UPDATE work_order_closeout SET parts_used = $1 WHERE id = $2",
       [JSON.stringify([{ name: "Gasket", quantity: 1 }]), match],
     );
-    assert.deepEqual((await until(4))?.parts, [
+    assert.deepEqual((await withPage(4))?.parts, [
       { name: "Gasket", quantity: 1 },
     ]);
     await direct("UPDATE work_order_closeout SET remedy = $1 WHERE id = $2", [
@@ -722,7 +798,7 @@ describe("one earlier job with the same recorded problem", () => {
     ]);
     assert.equal((await evidence())?.remedy, "Adjusted");
     await manual(["Gasket"], { of: document_id });
-    assert.equal((await until(1))?.manual_page?.number, 2);
+    assert.equal((await withPage(1))?.manual_page?.number, 2);
     await problemOf(match, { key: "noisy", text: "Noisy" });
     assert.equal(await evidence(), undefined);
     await problemOf(open, { key: "noisy", text: "Noisy" });
@@ -760,8 +836,15 @@ describe("one earlier job with the same recorded problem", () => {
         doc = made.document_id;
         const real = createDocumentPages({ pool: h.appPool });
         pagesOf = real;
+        let looks = 0;
+        // After the first look, Hum is at its last check. That one waits here
+        // until the manual is read and access has ended, however long it took.
+        afterRead = async (read) => {
+          if (when !== "before a read" && read === "documents" && ++looks > 1)
+            await ended(made.version_id);
+        };
         if (when === "before a read") {
-          assert.ok((await evidence())?.manual_page, what);
+          assert.ok((await onceRead(evidence))?.manual_page, what);
           await end();
         } else
           pagesOf = async (version) => {
@@ -776,7 +859,9 @@ describe("one earlier job with the same recorded problem", () => {
           "Technician",
         );
         const raw = await res.text();
+        afterRead = none;
         await back();
+        assertRead(made.version_id);
         assert.doesNotMatch(raw, /service manual/, what);
         assert.ok(!raw.includes(made.version_id), what);
         if (what === "document") {
@@ -900,7 +985,7 @@ describe("lines over a list where some jobs have the open job's problem", () => 
         if (when === "before a read") {
           assert.ok((await write()).summary);
           await end();
-          return write();
+          return onceRead(write);
         }
         freshApp();
         const pick = answer;
@@ -909,8 +994,7 @@ describe("lines over a list where some jobs have the open job's problem", () => 
           await end();
           return pick();
         };
-        await write();
-        return write();
+        return onceRead(write);
       };
       const two = await step(goes(third));
       assert.deepEqual(two.summary?.counted, [second, kept]);
@@ -932,6 +1016,8 @@ describe("lines over a list where some jobs have the open job's problem", () => 
     const { document_id, version_id } = await manual(PAGES);
     const pick = answer;
     answer = async () => {
+      // Its page is known by now, so only the last check keeps it out.
+      await ended(version_id);
       await direct("UPDATE work_order SET deleted_at = now() WHERE id = $1", [
         gone,
       ]);
@@ -1116,7 +1202,7 @@ describe("what is taken away while an answer is being made", () => {
       if (who === "Guest") await time(id, "Guest", 41 + n);
     }
     doc = await manual(PAGES);
-    const { raw: before } = await raw("POST", at(open), who);
+    const { raw: before } = await onceRead(() => raw("POST", at(open), who));
     assert.ok(before.includes(older), before);
     if (at === summaryAt && who !== "Guest")
       assert.ok(before.includes(doc.version_id), before);
@@ -1190,7 +1276,8 @@ describe("what is taken away while an answer is being made", () => {
     answer = shows("same_part");
     // Side by side, each has its own.
     freshApp();
-    const [cited, whole] = await Promise.all([write(), plain("POST")]);
+    const [, whole] = await Promise.all([write(), plain("POST")]);
+    const cited = await onceRead(write);
     assert.equal(sent.length, 2);
     assert.deepEqual(sent[0], sent[1], "the very same numbers here");
     assert.deepEqual(Object.keys(whole.summary), [
