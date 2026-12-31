@@ -216,30 +216,50 @@ function holds(view: ReturnType<typeof drawn>, what: string) {
     for (const box of [...ink, ...marks, start, end])
       assert.ok(!box || !touch(box, words), `no record: ${what}`);
   }
-  // A figure is left out only when neither place, above or below, is clear.
+  const near = (box: Box, by: number) => ({
+    left: box.left - by,
+    right: box.right + by,
+    top: box.top - by,
+    bottom: box.bottom + by,
+  });
+  // A figure is left out only when no place near its end is clear.
   for (const [side, value, other] of [
     ["end", at.closing, null],
     ["start", at.opening, end],
   ] as const) {
     if (value === null || figures[side]) continue;
     const text = String(value);
-    const wide = figureWide(text);
-    const left = side === "start" ? from + 6 : to - 6 - wide;
-    const off = side === "start" ? 5 : 7;
-    for (const top of [plot.y(value) - off - 20, plot.y(value) + off]) {
-      const box = boxOf({ text, left, top });
-      const near = {
-        left: box.left - 1,
-        right: box.right + 1,
-        top: box.top - 1,
-        bottom: box.bottom + 1,
-      };
-      const taken =
-        left < from + 6 ||
-        box.right > to - 6 ||
-        [...ink, ...marks].some((each) => touch(each, near)) ||
-        (other && touch(other, near));
-      assert.ok(taken, `${side} left out of a clear place: ${what}`);
+    const room = to - from - 12 - figureWide(text);
+    const { y } = plot;
+    for (let along = 0; along <= Math.min(24, room / 2); along += 2)
+      for (let down = -48; down <= 28; down += 2) {
+        const left = side === "start" ? from + 6 + along : to - 6 - along;
+        const top = y(value) + down;
+        if (top < 0 || top + 20 > y(0) + 5) continue;
+        const box = boxOf({
+          text,
+          left: side === "start" ? left : left - figureWide(text),
+          top,
+        });
+        const clear =
+          ![...ink, ...marks].some((each) => touch(each, near(box, 3))) &&
+          !(other && touch(other, near(box, 3)));
+        assert.ok(!clear, `${side} left out of a clear place: ${what}`);
+      }
+  }
+  // And `No record`, only when nowhere over those days is.
+  const { gap: none } = view.chart;
+  if (!none || gap) return;
+  const [first, last] = [plot.x(none.from), plot.x(none.to)];
+  for (let left = plot.narrow ? 0 : first; left < last; left += 1) {
+    const right = left + NO_RECORD;
+    if (right <= first || right > plot.x(view.chart.length)) continue;
+    for (let top = plot.y(0) - 24; top >= 32; top -= 8) {
+      const box = near({ left, right, top, bottom: top + 16 }, 3);
+      const clear = ![...ink, ...marks, start, end].some(
+        (each) => each && touch(each, box),
+      );
+      assert.ok(!clear, `no record left out of ${left}, ${top}: ${what}`);
     }
   }
 }
@@ -375,12 +395,34 @@ describe("The figures at the ends, on every kind of day (#1707, F3 and F4)", () 
       assert.equal(end.top, view.plot.y(12) + 7, window);
       holds(view, `peak ${window}`);
     }
-    // A peak and then a dip take both.
+    // A peak and then a dip take both, so it goes to the next place along.
     const both: Closing = (day) =>
       day === today ? 12 : day === "2026-12-28" ? 5 : 20;
     const view = drawn(days, days, read, today, both, 324);
-    assert.equal(view.figures.end, null);
+    assert.ok(view.figures.end);
     holds(view, "peak and dip");
+  });
+
+  it("finds a place beside the line for a start that goes up and down", () => {
+    const today = "2026-12-29";
+    const days = { from: "2026-11-30", to: "2026-12-13" };
+    const read = {
+      as_of: "2026-12-29T13:02:00.000Z",
+      time_zone: "America/Chicago",
+    };
+    const path = [10, 13, 6, 5, 7, 6, 8, 9, 8, 11, 12, 14, 13, 15, 17];
+    const upAndDown: Closing = (day) =>
+      path[Math.max(0, (Date.parse(day) - Date.parse("2026-11-29")) / 864e5)] ??
+      17;
+    for (const [window, width] of Object.entries(WINDOWS)) {
+      const view = drawn(days, days, read, today, upAndDown, width);
+      holds(view, `up and down at ${window}`);
+      const { start } = view.figures;
+      assert.equal(start?.text, "10", window);
+      // Still beside its own end, and level with it.
+      assert.ok(start.left - view.from <= 30, window);
+      assert.ok(Math.abs(start.top + 10 - view.plot.y(10)) <= 40, window);
+    }
   });
 
   it("holds for ended dates and for a start nobody knows", () => {
@@ -443,7 +485,7 @@ describe("`No record` on the chart (#1707, F2)", () => {
             { from: day, to: today },
             { from: days.from, to: day },
           ]) {
-            const { left, plot, chart, ink, from, to } = place(
+            const { left, gap, plot, chart, ink, from, to } = place(
               first,
               width,
               asked,
@@ -453,15 +495,14 @@ describe("`No record` on the chart (#1707, F2)", () => {
               continue;
             }
             there += 1;
-            const box = {
-              left,
-              right: left + 54,
-              top: plot.y(0) - 24,
-              bottom: plot.y(0) - 8,
-            };
+            const top = gap?.top ?? 0;
+            const box = { left, right: left + 53.75, top, bottom: top + 16 };
             const what = `${first} ${asked.from} ${asked.to} ${width}`;
             assert.ok(chart.gap, what);
-            assert.ok(box.left >= plot.x(chart.gap.from), what);
+            // A narrow chart has nothing before its first day but margin.
+            const edge = plot.narrow ? 0 : plot.x(chart.gap.from);
+            assert.ok(box.left >= edge, what);
+            assert.ok(box.right > plot.x(chart.gap.from), what);
             assert.ok(box.left < plot.x(chart.gap.to), what);
             assert.ok(!ink.some((dot) => touch(dot, box)), what);
             for (const line of [from, to])
@@ -492,6 +533,29 @@ describe("`No record` on the chart (#1707, F2)", () => {
         holds(view, `${first} at ${window}`);
         assert.ok(view.left, `${first} at ${window}`);
       }
+  });
+
+  it("begins in a narrow chart's empty margin when a start cuts it short", () => {
+    // Dragged, the start leaves 56px of days, and 24px before them.
+    const asked = { from: "2026-12-09", to: today };
+    for (const width of [WINDOWS[320], WINDOWS[390]]) {
+      const view = place("2026-12-04", width, asked, 12);
+      holds(view, `cut short at ${width}`);
+      const { left, plot, chart, from } = view;
+      assert.ok(left !== undefined && chart.gap, `${width}`);
+      assert.ok(left >= 0 && left + NO_RECORD <= from - 3, `${width}`);
+      assert.ok(left + NO_RECORD > plot.x(chart.gap.from), `${width}`);
+    }
+  });
+
+  it("goes over a line that runs along the bottom", () => {
+    for (const width of Object.values(WINDOWS)) {
+      const low: Closing = (day) =>
+        day < "2026-12-02" ? null : day > "2026-12-20" ? 30 : 2;
+      const view = drawn(days, days, read, today, low, width);
+      holds(view, `low at ${width}`);
+      assert.ok(view.gap, `${width}`);
+    }
   });
 
   it("stays in the days without one while it fits there", () => {
