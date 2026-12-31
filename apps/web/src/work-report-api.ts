@@ -12,6 +12,7 @@ export function createWorkReportApi(fetchImpl: Fetch = humFetch) {
       call(`${base(site)}?${query}`, { method: "GET" }, parseWorkReport),
     /** `query` comes from `workMovesQuery`. */
     moves: (site: string, query: string) =>
+      // i18n-ignore: an address
       call(`${base(site)}/moves?${query}`, { method: "GET" }, parseWorkMoves),
   };
 }

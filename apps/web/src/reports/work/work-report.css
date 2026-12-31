@@ -435,6 +435,7 @@
 }
 .wkr-jobs-top p > span {
   display: block;
+  min-height: 20px;
 }
 .wkr-kinds {
   display: flex;

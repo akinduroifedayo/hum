@@ -96,7 +96,7 @@ export function WorkJobs({
                   now,
                 ).map((line) => <span key={line}>{line}</span>)
               ) : (
-                <span>&nbsp;</span>
+                <span />
               )}
             </p>
           </div>
