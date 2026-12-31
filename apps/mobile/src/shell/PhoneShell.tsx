@@ -1641,6 +1641,12 @@ function Frame({
   // A restore clears server rows before the first page. Keep the selection
   // without covering the shell while a later page could still bring it back.
   const awaitingJob = jobId !== null && !jobHere && workOrders?.restorePending;
+  // The exposed shell is interactive. A new destination supersedes this
+  // selection even if the person comes back before the download finishes.
+  const leavePendingJob = () => {
+    if (awaitingJob)
+      setWorkOrderOpenIn((was) => (was === workOrderOpenIn ? null : was));
+  };
   const jobLeft = useJobLeft(jobId, awaitingJob ? undefined : jobHere);
   const orderRemoved =
     jobLeft || (jobId !== null && (workOrders?.removed(jobId) ?? false));
@@ -1964,12 +1970,13 @@ function Frame({
     : null;
   useEffect(() => onAssetsVisible(tab === "assets"), [onAssetsVisible, tab]);
   const selectTab = (id: TabId) => {
+    if (id !== "scan" && id !== "more" && !reaches(layout, id)) return;
+    leavePendingJob();
     // `Scan` is the scanner, opened over the shell (#55).
     if (id === "scan") {
       scan?.();
       return;
     }
-    if (id !== "more" && !reaches(layout, id)) return;
     setPurchaseOpen(null);
     // Another tab, or the Inbox tab again, returns the Inbox to its first
     // screen; Requests likewise returns to its list.
@@ -2672,7 +2679,10 @@ function Frame({
         : tab === "requests"
           ? myRequestsTitle
           : tabLabels[tab],
-    onOpenSheet: () => setSheetOpen(true),
+    onOpenSheet: () => {
+      leavePendingJob();
+      setSheetOpen(true);
+    },
     // The header keeps Scan for people without a `Scan` tab (#857).
     onScan: reaches(layout, "scan") ? undefined : scan,
   };
@@ -2970,6 +2980,7 @@ function Frame({
   };
   const badges = tabBadges(layout, tabBadge);
   const openScreen = (id: ScreenId, back?: string) => {
+    leavePendingJob();
     if (id === "locations") {
       setSheetOpen(false);
       assets.open(null);

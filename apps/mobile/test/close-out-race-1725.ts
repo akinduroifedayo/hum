@@ -34,6 +34,7 @@ export async function jobOn(
     may?: (action: string) => boolean;
     /** The shipped shell opens the job, as from Work, and shows its messages. */
     shell?: true;
+    shellProps?: Record<string, unknown>;
     /** More of what the phone holds for its work orders, read on each draw. */
     data?: () => object;
     fontScale?: number;
@@ -183,6 +184,7 @@ export async function jobOn(
           job: id,
           workOrders: () => props().data,
         }),
+        given: who.shellProps,
         start: async () => {},
         names: { ...record.names, ...shellNames(id), ...who.names },
       }

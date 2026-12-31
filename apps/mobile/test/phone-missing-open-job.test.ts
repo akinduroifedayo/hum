@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { jobOn } from "./close-out-race-1725.ts";
 import { platforms } from "./draw-part.ts";
+import { h } from "./render-bar.ts";
 import {
   me,
   ORDER,
@@ -24,15 +25,39 @@ for (const platform of platforms) {
         site: { id: SITE, code: "L3", name: "Line Three" },
         person: me,
         people: [me],
-        roles: ["Technician"],
+        roles: ["Technician", "Storekeeper"],
+        shellProps: {
+          parts: {
+            api: {
+              listParts: async () => ({ kind: "ok", value: { parts: [] } }),
+            },
+          },
+        },
+        names: {
+          defaultTab: "work",
+          HeaderBar: ({ onOpenSheet }: { onOpenSheet: () => void }) =>
+            h("Press", { label: "Open site", onPress: onOpenSheet }),
+          SiteSheet: ({
+            visible,
+            onClose,
+          }: {
+            visible: boolean;
+            onClose: () => void;
+          }) =>
+            visible
+              ? h("Press", { label: "Close site", onPress: onClose })
+              : null,
+        },
         shell: true,
       },
       platform,
     );
-    const checkWork = () => {
+    const reachable = (label: string) => {
       const drawn = job.drawn();
-      const row = drawn.parts.find((p) => p.props.label === "Open the job");
-      assert.ok(row);
+      const row = drawn.parts.find(
+        (p) => p.props.label === label && p.props.onPress,
+      );
+      assert.ok(row, label);
       assert.equal(hiddenBecause(drawn, row), null);
       assert.ok(
         !drawn.parts.some(
@@ -45,11 +70,18 @@ for (const platform of platforms) {
       job.says().some((line) => line.includes("Line 3 weekly checks"));
     await job.press("Open the job");
     assert.ok(open());
-    return { store, job, open, checkWork };
+    return {
+      store,
+      job,
+      open,
+      reachable,
+      checkWork: () => reachable("Open the job"),
+    };
   }
 
-  it(`${platform} keeps the open job through a restored install whose later page has it`, async () => {
-    const { store, job, open } = await openedJob();
+  async function pendingRestore() {
+    const opened = await openedJob();
+    const { store, job, open, checkWork } = opened;
     store.beginSession("restored");
     store.applyPull({
       sites: [SITE],
@@ -59,15 +91,70 @@ for (const platform of platforms) {
     await job.refresh();
     assert.ok(!open());
     assert.equal(messageCards(job.drawn()).length, 0);
-    pull(store, [orderRow()]);
-    assert.equal(store.restorePending(), false);
-    await job.refresh();
+    checkWork();
+    return {
+      ...opened,
+      arrive: async () => {
+        pull(store, [orderRow()]);
+        assert.equal(store.restorePending(), false);
+        await job.refresh();
+        assert.equal(messageCards(job.drawn()).length, 0);
+      },
+    };
+  }
+
+  it(`${platform} keeps the open job through a restored install whose later page has it`, async () => {
+    const { arrive, open } = await pendingRestore();
+    await arrive();
     assert.ok(
       open(),
       "the still-existing job should remain selected after the last page",
     );
-    assert.equal(messageCards(job.drawn()).length, 0);
   });
+
+  for (const destination of [
+    "Stock",
+    "Stock then Work",
+    "Home",
+    "Site sheet",
+  ]) {
+    it(`${platform} leaves the restored job closed after visiting ${destination}`, async () => {
+      const { job, open, checkWork, arrive } = await pendingRestore();
+      if (destination === "Site sheet") await job.press("Open site");
+      else if (destination === "Stock then Work") {
+        await job.press("Stock");
+        await job.press("Work");
+      } else await job.press(destination);
+      await arrive();
+      assert.ok(!open(), "arrival must respect the newer navigation");
+      if (destination === "Site sheet") await job.press("Close site");
+      if (destination === "Stock" || destination === "Home")
+        await job.press("Work");
+      checkWork();
+    });
+  }
+
+  for (const exit of ["Cancel", "Discard"]) {
+    it(`${platform} keeps Add part in front on arrival and releases Stock after ${exit}`, async () => {
+      const { job, open, checkWork, reachable, arrive } =
+        await pendingRestore();
+      await job.press("Stock");
+      await job.press("Add part");
+      if (exit === "Discard") await job.type("Part name", "Oil filter");
+      await arrive();
+      assert.ok(!open());
+      await job.press("Cancel");
+      if (exit === "Discard") {
+        job.answer("Discard");
+        await job.idle();
+      }
+      reachable("Add part");
+      reachable("Work");
+      await job.press("Work");
+      checkWork();
+      assert.ok(!open());
+    });
+  }
 
   for (const download of ["cursor reset", "restored install"])
     it(`${platform} releases Work when a ${download} omits the open job`, async () => {
