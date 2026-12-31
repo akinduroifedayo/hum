@@ -47,6 +47,9 @@ export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
  * rejection, once each, and nobody reads it back.
  * `import_proposal_claim` (#1486) marks a request for import proposals that is
  * being asked now, and is deleted with its answer.
+ * `machine_event_repeat` (#1735) counts how often a machine's event came again,
+ * and `machine_test` holds an Admin's test events for 7 days, apart from
+ * every record.
  */
 export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "api_page",
@@ -54,6 +57,8 @@ export const BOOKKEEPING_TABLES: ReadonlyArray<string> = [
   "full_export",
   "full_export_part",
   "import_proposal_claim",
+  "machine_event_repeat",
+  "machine_test",
   "pm_interval_look",
   "restore_completion",
   "restore_off",

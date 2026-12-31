@@ -26,6 +26,7 @@ import { closeOutSettingsCopy } from "../close-out-settings-copy.ts";
 import { FullExportTrayRow } from "../full-export/FullExportTray.tsx";
 import { holdReasonsCopy } from "../hold-reasons-copy.ts";
 import { ImportTrayRow } from "../import/ImportTray.tsx";
+import { MachineFeedsTrayRow } from "../machine-feeds/MachineFeedsTray.tsx";
 import { MailServiceTrayRow } from "../mail-service/MailServiceTray.tsx";
 import { AgentsTrayRow } from "../people/AgentsTray.tsx";
 import { peopleCopy } from "../people-copy.ts";
@@ -134,6 +135,7 @@ export function SettingsTray({
     | "crews"
     | "mail-service"
     | "webhooks"
+    | "machine-feeds"
     | "import"
     | "full-export";
   organisation: string;
@@ -466,6 +468,7 @@ export function SettingsTray({
         <ImportTrayRow current={current === "import"} />
         <MailServiceTrayRow current={current === "mail-service"} />
         <WebhooksTrayRow current={current === "webhooks"} />
+        <MachineFeedsTrayRow current={current === "machine-feeds"} />
         {openProfile && (
           <>
             <p className="settings-group">{sitesCopy.you}</p>
