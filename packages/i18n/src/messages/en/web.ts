@@ -139,6 +139,7 @@ export const web = {
   "web.workQueue.ascending": "{column} ascending",
   "web.workQueue.descending": "{column} descending",
   "web.workQueue.chosenStatuses": "Status: {statuses}",
+  "web.workQueue.lateStatus": "Status: Late",
   "web.purchase-approval.section": "Purchasing",
   "web.purchase-approval.title": "Limits and escalation",
   "web.purchase-approval.loading": "Loading purchasing settings",

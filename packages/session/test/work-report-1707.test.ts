@@ -829,6 +829,72 @@ describe("dates before the first record, and dates when nothing moved", () => {
   });
 });
 
+describe("moves an import dated before the first record", () => {
+  // Hum counts them on their own day, so they aren't counted from its first record.
+  const RECORDED = "2026-12-03";
+  const imported = (from: string, to: string, days: string[]) => {
+    const read = answer(from, to, { recorded: RECORDED });
+    for (const { buckets } of read.report.series.sizes)
+      for (const bucket of buckets) {
+        const held = days.filter((d) => bucket.from <= d && d <= bucket.to);
+        if (held.length > 0) bucket.new = (bucket.new ?? 0) + held.length;
+      }
+    read.report.figures.new += days.length;
+    return read;
+  };
+  const said = ({ report, ...read }: ReturnType<typeof imported>) => {
+    const at = workDaysAt({ report, ...read });
+    const why = workWhy(report, at);
+    return {
+      note: workNote(report, at) ?? "",
+      why: why && plainText(why),
+      title: workJobsTitle(report, null, "week", at),
+    };
+  };
+
+  it("never says dates that end before it are counted from it", () => {
+    const read = imported("2026-11-20", "2026-11-28", ["2026-11-24"]);
+    read.report.figures.new = 4;
+    read.report.figures.finished = 1;
+    read.report.figures.jobs = { moved: 5, finished: 1, unplaced: 0 };
+    assert.equal(
+      said(read).note,
+      "Opening balance isn’t known before Thu 3 Dec. 5 moves by 5 jobs. 1 finish by 1 job.",
+    );
+  });
+
+  it("keeps the words for dates that cross it when nothing came earlier", () => {
+    const { note, why, title } = said(imported("2026-11-30", TODAY, []));
+    assert.match(note, /Moves are counted from then: /);
+    assert.match(why ?? "", /^Since Thu 3 Dec, /);
+    assert.equal(title, "3 Dec to 29 Dec");
+  });
+
+  it("says the dates themselves when some did", () => {
+    const read = imported("2026-11-30", TODAY, ["2026-12-01"]);
+    const { note, why, title } = said(read);
+    assert.doesNotMatch(note, /counted from then/);
+    assert.match(
+      note,
+      /^Opening balance isn’t known before Thu 3 Dec\. \d+ moves by /,
+    );
+    assert.match(why ?? "", /^Since Mon 30 Nov, /);
+    assert.equal(title, "30 Nov to 29 Dec");
+    const week = read.report.series.sizes.at(-1)?.buckets[0];
+    assert.ok(week);
+    assert.equal(
+      workRowText(week, "week", workDaysAt(read)),
+      "30 Nov to 6 Dec",
+    );
+  });
+
+  it("makes no claim when only a whole week says when they came", () => {
+    // Over 45 days there is no figure for a day, and this week has both sides.
+    const read = imported("2026-10-14", TODAY, ["2026-12-01"]);
+    assert.doesNotMatch(said(read).note, /counted from then/);
+  });
+});
+
 describe("the jobs behind a figure", () => {
   const total = (moves: number | null, jobs: number | null) => ({
     moves,

@@ -134,28 +134,49 @@ export const recordedDay = (
     ? null
     : siteToday(new Date(report.figures.recorded_from), timeZone);
 
-/** The dates from the first record, when it came after they began. */
-const recordedDates = <D extends ReportDays>(
-  days: D,
-  recorded: string | null,
-): ReportDays =>
-  recorded !== null && recorded > days.from && recorded <= days.to
-    ? { from: recorded, to: days.to }
-    : { from: days.from, to: days.to };
-
 export interface WorkDaysAt {
   today: string;
   recorded: string | null;
+  /** Days before the first record that hold moves, or may: an import can date work earlier. */
+  movedBefore: ReportDays[];
+}
+
+/** The dates from the first record, when it came after they began and no move did. */
+const recordedDates = (
+  { from, to }: ReportDays,
+  { recorded, movedBefore }: Pick<WorkDaysAt, "recorded" | "movedBefore">,
+): ReportDays =>
+  recorded !== null &&
+  recorded > from &&
+  recorded <= to &&
+  !movedBefore.some((days) => days.from <= to && days.to >= from)
+    ? { from: recorded, to }
+    : { from, to };
+
+/** By the smallest size Hum sent. A bucket with both sides of the first record can't tell. */
+function movedBefore(report: DatedWorkReport, recorded: string): ReportDays[] {
+  const [finest] = report.series.sizes.toSorted(
+    (a, b) => b.buckets.length - a.buckets.length,
+  );
+  return (finest?.buckets ?? []).filter(
+    (bucket) =>
+      bucket.from < recorded && workMovementKinds.some((kind) => bucket[kind]),
+  );
 }
 
 export const workDaysAt = ({
   as_of,
   time_zone,
   report,
-}: WorkReportRead): WorkDaysAt => ({
-  today: siteToday(new Date(as_of), time_zone),
-  recorded: report && recordedDay(report, time_zone),
-});
+}: WorkReportRead): WorkDaysAt => {
+  const recorded = report && recordedDay(report, time_zone);
+  return {
+    today: siteToday(new Date(as_of), time_zone),
+    recorded,
+    movedBefore:
+      report && recorded !== null ? movedBefore(report, recorded) : [],
+  };
+};
 
 const wholeMonth = ({ from, to, running }: WorkBucketRead): boolean => {
   const [month] = workBucketDays(
@@ -170,10 +191,14 @@ const wholeMonth = ({ from, to, running }: WorkBucketRead): boolean => {
 export function workRowText(
   bucket: WorkBucketRead,
   size: WorkBucketSize,
-  { today, recorded }: WorkDaysAt,
+  at: WorkDaysAt,
 ): string {
-  const partial = bucket.records === "part";
-  const days = partial ? recordedDates(bucket, recorded) : bucket;
+  const { today } = at;
+  const days = bucket.records === "part" ? recordedDates(bucket, at) : bucket;
+  // A day has no part to name, but it can still start at the first record.
+  const partial =
+    bucket.records === "part" &&
+    (days.from > bucket.from || bucket.from === at.recorded);
   const period =
     size === "day"
       ? workDay(bucket.from, today)
@@ -200,10 +225,11 @@ export function workJobsTitle(
   report: DatedWorkReport,
   row: WorkBucketRead | null,
   size: WorkBucketSize,
-  { today, recorded }: WorkDaysAt,
+  at: WorkDaysAt,
 ): string {
-  if (!row) return workDatesText(recordedDates(report, recorded), today);
-  const days = recordedDates(row, recorded);
+  const { today } = at;
+  if (!row) return workDatesText(recordedDates(report, at), today);
+  const days = recordedDates(row, at);
   return size === "month" ? workDatesText(days, today) : weekText(days, today);
 }
 
@@ -291,15 +317,16 @@ export function workHeadline(
 /** `Since Mon 30 Nov, 52 came in and 42 went out`. Null when it can't be said. */
 export function workWhy(
   report: DatedWorkReport,
-  { today, recorded }: WorkDaysAt,
+  at: WorkDaysAt,
 ): WorkSegment[] | null {
+  const { today } = at;
   const [inward, outward] = [came(report), went(report)];
   if (inward === null || outward === null) return null;
   const figures = {
     came: strong(cameText(inward)),
     went: strong(wentText(outward)),
   };
-  const { from } = recordedDates(report, recorded);
+  const { from } = recordedDates(report, at);
   const day = workDay(from, today);
   if (!report.ended)
     return segments(t("session.work-report.why.since", { day, ...figures }));
@@ -381,37 +408,43 @@ const finishesText = (n: number) =>
 /** Tells moves from jobs, and says what Hum can't. Null with nothing to say. */
 export function workNote(
   report: DatedWorkReport,
-  { today, recorded }: WorkDaysAt,
+  at: WorkDaysAt,
 ): string | null {
+  const { today, recorded } = at;
   const { figures } = report;
   const { jobs, why, finished } = figures;
   const total = workMovementKinds.reduce((sum, kind) => sum + figures[kind], 0);
   const moves = byJobs(movesText(total), jobs.moved);
   const finishes = byJobs(finishesText(finished), jobs.finished);
   const notes: string[] = [];
-  if (why === "before_history" && recorded !== null) {
-    const day = workDay(recorded, today);
+  const day =
+    why === "before_history" && recorded !== null
+      ? workDay(recorded, today)
+      : null;
+  if (day !== null && total > 0 && recordedDates(report, at).from === recorded)
     notes.push(
-      total > 0
-        ? wholeCount(report, "finished") === null
-          ? t("session.work-report.note.beforeMoves", { day, moves })
-          : t("session.work-report.note.before", { day, moves, finishes })
-        : t("session.work-report.note.beforeOnly", { day }),
+      wholeCount(report, "finished") === null
+        ? t("session.work-report.note.beforeMoves", { day, moves })
+        : t("session.work-report.note.before", { day, moves, finishes }),
     );
-  } else if (total > 0) {
-    notes.push(t("session.work-report.note.moves", { moves }));
-    const repeats = finished - jobs.finished;
-    if (finished > 0)
-      notes.push(
-        repeats === 0
-          ? t("session.work-report.note.finishes", { finishes })
-          : repeats === 1
-            ? t("session.work-report.note.twice", { finishes })
-            : t("session.work-report.note.repeats", {
-                finishes,
-                n: whole(repeats),
-              }),
-      );
+  else {
+    if (day !== null)
+      notes.push(t("session.work-report.note.beforeOnly", { day }));
+    if (total > 0) {
+      notes.push(t("session.work-report.note.moves", { moves }));
+      const repeats = finished - jobs.finished;
+      if (finished > 0)
+        notes.push(
+          repeats === 0
+            ? t("session.work-report.note.finishes", { finishes })
+            : repeats === 1
+              ? t("session.work-report.note.twice", { finishes })
+              : t("session.work-report.note.repeats", {
+                  finishes,
+                  n: whole(repeats),
+                }),
+        );
+    }
   }
   if (jobs.unplaced > 0)
     notes.push(t("session.work-report.note.undated", counted(jobs.unplaced)));

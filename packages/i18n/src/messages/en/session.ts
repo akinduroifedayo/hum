@@ -4275,6 +4275,7 @@ export const session = {
   },
   "session.work-report.plan": "This week’s plan: {progress}",
   "session.work-report.planProgress": "{done} of {n} finished",
+  "session.work-report.planOpens": "· opens the whole week",
   "session.work-report.file.name": "work-{from}-to-{to}.csv",
   "session.work-report.file.from": "From",
   "session.work-report.file.to": "To",
