@@ -462,6 +462,8 @@ export interface PhoneWorkOrders {
     lastSyncedAt: number | null;
   } | null;
   orders: readonly WorkOrderNode[];
+  /** A restored server copy may still have more orders to send. */
+  restorePending: boolean;
   /** Undoing its import took it out (#1489). */
   removed: (id: string) => boolean;
   subTypes: readonly WorkSubType[];

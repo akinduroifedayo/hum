@@ -1636,10 +1636,12 @@ function Frame({
     workOrderOpenIn?.open.kind === "page" && workOrderOpenIn.siteId === site.id
       ? workOrderOpenIn.open.id
       : null;
-  const jobLeft = useJobLeft(
-    jobId,
-    jobId !== null && workOrders?.orders.some((order) => order.id === jobId),
-  );
+  const jobHere =
+    jobId !== null && workOrders?.orders.some((order) => order.id === jobId);
+  // A restore clears server rows before the first page. Keep the selection
+  // without covering the shell while a later page could still bring it back.
+  const awaitingJob = jobId !== null && !jobHere && workOrders?.restorePending;
+  const jobLeft = useJobLeft(jobId, awaitingJob ? undefined : jobHere);
   const orderRemoved =
     jobLeft || (jobId !== null && (workOrders?.removed(jobId) ?? false));
   // Only a job drawn under iPhone sheets must close the records beneath it:
@@ -1660,6 +1662,7 @@ function Frame({
     workOrderOpenIn !== null &&
     workOrderOpenIn.siteId === site.id &&
     !reviewLost &&
+    !awaitingJob &&
     !orderRemoved
       ? workOrderOpenIn.open
       : null;
