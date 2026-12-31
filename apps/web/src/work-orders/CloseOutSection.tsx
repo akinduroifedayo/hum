@@ -324,6 +324,16 @@ export function CloseOutEditor({
   const savingGuest = !!submitted || savingLater;
   const busy =
     savingGuest || saving || draftBusy === "confirm" || draftBusy === "dismiss";
+  // Disabling a focused native button can leave focus on the document.
+  // Return only to the pressed control, never away from a newer target.
+  const pressedControl = useRef<Element | null>(null);
+  useEffect(() => {
+    if (busy) return;
+    const control = pressedControl.current;
+    pressedControl.current = null;
+    if (control && problem && document.activeElement === document.body)
+      (control as HTMLElement).focus();
+  }, [busy, problem]);
   const [checking, setChecking] = useState(false);
   const choices =
     review &&
@@ -580,6 +590,12 @@ export function CloseOutEditor({
       fail({ error: "work_order_closeout_changed" });
       return false;
     }
+    if (
+      guest &&
+      typeof document !== "undefined" &&
+      document.activeElement?.id === `${base}-${press}`
+    )
+      pressedControl.current = document.activeElement;
     attempt.current = {
       press,
       partial: false,

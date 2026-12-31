@@ -6248,6 +6248,93 @@ describe("guest recovery across visits", () => {
     assert.equal(server.stored?.note, "Guest typing");
   });
 
+  it("recognizes the earlier note after a dropped revision and a staff Cause edit", async () => {
+    const { server, outcomes, supplied } = guardedHum();
+    const guest = await open(server);
+    outcomes.push("commit-and-lose", "drop");
+    guest.note("A");
+    await guest.press(words.saveForLater);
+    server.write({ cause: wear });
+    guest.note("B");
+    server.fail.detail = DOWN;
+    await guest.press(words.saveForLater);
+    guest.note("C");
+    await guest.press(words.saveForLater);
+    assert.equal(server.stored?.note, "A");
+    assert.equal(guest.shows.cause, "wear");
+    assert.equal(guest.shows.note, "C");
+    await guest.press(words.saveForLater);
+    assert.equal(server.stored?.note, "C");
+    assert.deepEqual(server.stored?.cause, wear);
+    assert.equal(supplied.length, 4);
+  });
+
+  for (const change of ["append", "quantity", "duplicate"]) {
+    it(`replays only edits after the lost rename when staff change parts: ${change}`, async () => {
+      const { server, outcomes } = guardedHum();
+      const kit = { name: "Seal kit", quantity: 2 };
+      const oil = { name: "Oil", quantity: 1 };
+      const gasket = { name: "Gasket", quantity: 1 };
+      server.write({ parts_used: [{ name: "Seal", quantity: 2 }] });
+      const guest = await open(server);
+      guest.part(words.partNameLabel(1), " Seal kit ");
+      outcomes.push("commit-and-lose");
+      await guest.press(words.saveForLater);
+      const additions = change === "duplicate" ? [kit, oil] : [oil];
+      for (const [i, row] of additions.entries()) {
+        await guest.press(words.addPart);
+        guest.part(words.partNameLabel(i + 2), row.name);
+        guest.part(words.quantityLabel(i + 2), String(row.quantity));
+      }
+      const staff =
+        change === "quantity" ? [{ ...kit, quantity: 5 }] : [kit, gasket];
+      server.write({ parts_used: staff });
+      await guest.press(words.saveForLater);
+      assert.deepEqual(server.stored?.parts_used, staff);
+      assert.equal(guest.choice("parts_used").checked, false);
+      const expected = [...staff, ...additions];
+      assert.deepEqual(
+        guest.partNames().map((name, i) => ({
+          name: name.trim(),
+          quantity: Number(guest.partValue(words.quantityLabel(i + 1))),
+        })),
+        expected,
+      );
+      guest.choice("parts_used").onChange();
+      if (change === "duplicate") {
+        assert.equal(guest.control(words.saveForLater).disabled, true);
+        guest
+          .rows()
+          .find((e) => e.props.type === "checkbox")
+          ?.props.onChange({ target: { checked: true } });
+      }
+      await guest.press(words.saveForLater);
+      assert.deepEqual(server.stored?.parts_used, expected);
+    });
+  }
+
+  for (const moved of [false, true]) {
+    it(`restores focus lost to a disabled Save only when focus stayed, moved=${moved}`, async () => {
+      const server = hum();
+      const guest = await open(server);
+      guest.note(NOTE);
+      const body = {};
+      const button = {
+        id: guest.control(words.saveForLater).id,
+        focus: () => Object.assign(document, { activeElement: button }),
+      };
+      const elsewhere = {};
+      Object.assign(document, { body, activeElement: button });
+      server.works.editCloseOut = async () => {
+        Object.assign(document, { activeElement: moved ? elsewhere : body });
+        return DOWN;
+      };
+      await guest.press(words.saveForLater);
+      assert.ok(guest.alert());
+      assert.equal(document.activeElement, moved ? elsewhere : button);
+    });
+  }
+
   it("keeps the revised draft on reopening over the first committed note", async () => {
     const { server, outcomes } = guardedHum();
     const guest = await open(server);

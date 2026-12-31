@@ -528,6 +528,35 @@ function refreshGuestParts(
 
   const previous = namedParts(form.beforeParts ?? []);
   const local = new Map(draft.parts.map((row) => [row.id, row]));
+  // A rename can land before staff append a row or correct a quantity.
+  // Use its original IDs only for an in-place rename whose ordered names
+  // are still present. Never coalesce independent additions by name.
+  const rename = [form.sending, ...(form.uncertain ?? [])].find(
+    (entry) =>
+      entry?.rows.length === previous.length &&
+      previous.every(
+        (base, i) =>
+          entry.rows[i]?.id === base.id &&
+          entry.expected.parts_used?.[i]?.name === saved[i]?.name &&
+          entry.expected.parts_used?.[i]?.quantity ===
+            quantityOf(base.quantity),
+      ),
+  );
+  if (rename) {
+    for (const [i, base] of previous.entries()) {
+      const row = saved[i];
+      if (
+        !row ||
+        row.name === base.name ||
+        saved.some((p) => p.name === base.name)
+      )
+        continue;
+      const updated = { ...row, id: base.id };
+      previous[i] = updated;
+      // Preserve typing and removals made after that submission.
+      if (local.get(base.id) === rename.rows[i]) local.set(base.id, updated);
+    }
+  }
   const merged: PartRow[] = [];
   const baseline = saved.map((row) => {
     const index = previous.findIndex(
@@ -592,16 +621,16 @@ export function withSaved(
   const matched = submissions.find(
     (entry) => entry && seenMatches(entry.expected, held),
   );
-  // Prefer an exact snapshot. If staff edited a different field, the latest
-  // submission can still identify its complete ordered list of parts.
-  const receipt =
-    sent === undefined
-      ? (matched ?? form.sending ?? form.uncertain?.[0])
+  // A later revision may have been dropped and staff may have edited
+  // a different field. Match the same candidates as the guest comparison.
+  // Only an entire snapshot can settle the submission itself.
+  const receiptFor = (key: CloseOutValueField) =>
+    sent === undefined && !sameValue(form.held?.[key], held?.[key])
+      ? (matched ??
+        submissions.find(
+          (entry) => entry && sameValue(entry.expected[key], held?.[key]),
+        ))
       : undefined;
-  const reflected = (key: CloseOutValueField) =>
-    !!receipt &&
-    !sameValue(form.held?.[key], held?.[key]) &&
-    sameValue(receipt.expected[key], held?.[key]);
   const baseline = sent === undefined ? form.held : sent;
   const typed = valuesOfDraft(form.draft);
   const saved = draftOfCloseOut(held, newId);
@@ -612,7 +641,7 @@ export function withSaved(
     (form.recovered?.unresolved.includes(key) &&
       !form.edited?.has(key) &&
       !sameValue(form.held?.[key], held?.[key])) ||
-    (!reflected(key) &&
+    (!receiptFor(key) &&
       sameValue(typed[key], baseline?.[key]) &&
       !sameValue(typed[key], held?.[key]));
   for (const key of ["problem", "cause", "remedy"] as const)
@@ -626,11 +655,8 @@ export function withSaved(
   if (sent !== undefined) return { held, draft };
   if (!sameValue(form.held?.parts_used, held?.parts_used)) {
     let beforeParts: readonly PartRow[] | undefined;
-    if (
-      receipt &&
-      reflected("parts_used") &&
-      receipt.rows.length === saved.parts.length
-    ) {
+    const receipt = receiptFor("parts_used");
+    if (receipt && receipt.rows.length === saved.parts.length) {
       // Match the complete ordered list once, then replay edits by ID.
       // A later, even identical, addition has its own ID.
       const rows = new Map<PartRow, PartRow>();
@@ -657,7 +683,7 @@ export function withSaved(
       // The parts merge above brings staff rows onto the screen alongside
       // local ones. A scalar field can only show one answer at a time.
       !(key === "parts_used" && form.beforeParts && !draft.noParts) &&
-      !reflected(key) &&
+      !receiptFor(key) &&
       !sameValue(visible[key], held?.[key]),
   );
   const reviewed = keepReview(

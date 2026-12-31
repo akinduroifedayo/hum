@@ -53,6 +53,8 @@ Use an assigned, in-progress Corrective job with no parts on a throwaway site. H
 9. At 1440 and 390px use Enter on Save, Complete or Confirm all after staff change Cause, Parts used and Note. Check summary focus, jumps, return focus, stacked compact controls and readable long values. Edit without choosing. Check no writes. Use Space on each radio and check progress. Verify edited proposal values appear once, provenance and dismissal text agree and unaffected suggestions remain.
 10. Add Packing ring ×4 while staff add Packing ring ×5. Check both quantities need consent only for the guest list. Remove a row, change a quantity and try No parts used. Check omitted lines count identical occurrences. Update saved parts again. Only parts choice and consent reset, the draft stays untouched. Choose explicitly and verify the entire stored list.
 11. Drop the reply when submitting choices. Check again must only GET. Fail that read, retry it and check no automatic write or stale overwrite. Also race a staff change between saving a note and confirming a synthetic proposal. Check the partial message and retained edits.
+12. Lose the reply to a rename from Seal ×2 to Seal kit ×2. Add Oil ×1 locally. Have staff append Gasket or change the kit quantity to 5. The first comparison should show one kit in the draft, the staff change and Oil. Keep a deliberately added second kit separate. Require a choice before writing.
+13. Lose A’s reply, change Cause as staff, drop B and fail the reread. Retry with C. After refusal and refresh, check that the next manual save stores C and keeps Cause. Check keyboard focus returns to the failed action unless the guest moved it or the conflict summary opens.
 
 
 ## Gotchas
