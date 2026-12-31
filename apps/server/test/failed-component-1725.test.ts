@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { test } from "node:test";
+import { before, mock, test } from "node:test";
 import { createRecord, removeRecord, updateRecord, withActor } from "@hum/db";
 import type {
   CloseOut,
@@ -19,11 +19,26 @@ import { PASSWORD, readyToSchedule, startSyncHarness } from "./sync-harness.ts";
 // beside it. Dana Reyes and Marco Velez do the work, Sam Kim supervises,
 // Theo Novak is a contractor.
 
+// The phone's samples stop the clock for the whole process as they load, and a
+// test already running would wait for good on a real wait. So no test starts
+// until this file has loaded and the clock runs.
+let start = () => {};
+const loaded = new Promise<void>((resolve) => {
+  start = resolve;
+});
+before(() => loaded);
+
 type Answer = Partial<WorkOrderDetail> &
   Partial<CloseOutSetting> & { error?: string; field?: string };
 
 async function setUp() {
-  const h = await startSyncHarness();
+  const harness = await startSyncHarness();
+  // Closing waits on the clock, which a drawn page stopped (`onScreen`).
+  const close = () => {
+    mock.timers.reset();
+    return harness.close();
+  };
+  const h = { ...harness, close };
   const people = {
     ana: await h.person("Ana Admin"),
     dana: await h.person("Dana Reyes"),
@@ -2398,6 +2413,8 @@ async function onScreen(
   const phone = await s.h.device(s.people[who], who);
   await phone.engine.syncUntilDrained();
   const names = { dana: "Dana Reyes", ana: "Ana Admin" };
+  // The page's own tick stays stopped, or the tests never end.
+  mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   const job = await jobOn(
     phone,
     id,
@@ -2636,3 +2653,6 @@ test("Complete with no signal, nothing changed since, goes in one press and is h
   assert.equal(await statusOf(s, id), "complete");
   assert.deepEqual(waiting(phone.store), []);
 });
+
+mock.timers.reset();
+start();
