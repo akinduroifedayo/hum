@@ -9,7 +9,12 @@
  * when a control's guard didn't fire and 4 when the bench itself broke.
  */
 import { pathToFileURL } from "node:url";
-import { type Aim, runBench, runOneControl } from "./import-deepseek/bench.ts";
+import {
+  type Aim,
+  runBench,
+  runOneControl,
+  type TryControl,
+} from "./import-deepseek/bench.ts";
 import { KEY_VARIABLE, readCommand } from "./import-deepseek/command.ts";
 import { openLedger, usdOf } from "./import-deepseek/ledger.ts";
 import { everyPacket, type Packet } from "./import-deepseek/packets.ts";
@@ -53,10 +58,11 @@ function summaryOf(report: Report): string[] {
   ];
 }
 
-/** `only` is for tests, which need a few of the requests. No option reaches it. */
+/** `only` and `tryControl` are for tests, which need a few of the requests or a dead guard. No option reaches them. */
 export async function main(
   world: World,
   only?: readonly Packet[],
+  tryControl?: TryControl,
 ): Promise<number> {
   const clean = redactorOf(world.env[KEY_VARIABLE]);
   const parsed = readCommand(world.argv, world.env, world);
@@ -73,7 +79,7 @@ export async function main(
   const { command } = parsed;
   const packets = only ?? (await everyPacket());
   if (command.mode === "control") {
-    const result = await runOneControl(command.control, packets);
+    const result = await runOneControl(command.control, packets, tryControl);
     print(result);
     say([
       result.fired
@@ -136,6 +142,7 @@ export async function main(
       targets,
       preflight,
       ledger,
+      tryControl,
     });
     print(report);
     say(summaryOf(report));

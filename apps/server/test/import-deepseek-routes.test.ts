@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
-import { asked, csv, startImportAi } from "./import-ai-harness.ts";
-import { takingSuggestions } from "./import-answers.ts";
+import { asked, startImportAi } from "./import-ai-harness.ts";
 import {
   createAdapter,
   type PlannedRequest,
@@ -14,6 +11,11 @@ import {
   uploadOf,
 } from "./import-deepseek/corpus/registry.ts";
 import { openLedger } from "./import-deepseek/ledger.ts";
+import {
+  importByHand,
+  keepsSafetyText,
+  WRITTEN,
+} from "./import-deepseek/manual.ts";
 import {
   everyPacket,
   matchingPacket,
@@ -257,93 +259,26 @@ describe("a model that proposes nothing", () => {
 
 describe("text a person maps by hand", () => {
   it("brings a PM's safety text in byte for byte, and trims a part's description", async () => {
-    const site = await t.newSite();
-    await withActor(t.h.appPool, t.sam, (tx) =>
-      createRecord(tx, "location", { site_id: site, name: "Lune bay" }),
-    );
-    const steps = "  1. Isolate  VX91.\r\n\t2. Prove dead \n\n ";
-    const checklist = "\n - Guard shut\t\n -  Tag  hung  ";
-    const procedure = "\t Wear gloves.   Then\r\n\r\nvent slowly. \t";
-    const description = " \t Seal  kit,\n two  parts \n ";
-    const quoted = (text: string) => `"${text}"`;
-    const source = (mapping: object) => [
-      { sheet: null, header_row: 1, mappings: [mapping] },
-    ];
-    const body = {
-      files: [
-        {
-          ...csv("machines.csv", "Machine,Location\nZirrel,Lune bay\n"),
-          sources: source({
-            kind: "asset",
-            columns: ["name", "location"],
-            identify: null,
-          }),
-        },
-        {
-          ...csv(
-            "plans.csv",
-            `Title,Asset,Interval days,First due,Steps,Checklist,Procedure\nAxle check,Zirrel,7,2030-05-08,${[steps, checklist, procedure].map(quoted).join()}\n`,
-          ),
-          sources: source({
-            kind: "pm",
-            columns: [
-              "title",
-              "asset",
-              "interval_days",
-              "first_due",
-              "steps",
-              "checklist",
-              "procedure",
-            ],
-            identify: 0,
-          }),
-        },
-        {
-          ...csv(
-            "stock.csv",
-            `Part,Notes\nShaft seal,${quoted(description)}\n`,
-          ),
-          sources: source({
-            kind: "part",
-            columns: ["name", "description"],
-            identify: 0,
-            stock_unit: "each",
-          }),
-        },
-      ],
-    };
-    const path = `/api/sites/${site}/imports`;
-    const answers = takingSuggestions((sent) =>
-      t.call("POST", `${path}/preview`, sent),
-    );
-    const preview = await answers.preview(body);
-    assert.equal(preview.status, 200, JSON.stringify(preview.body));
-    const run = await t.call("POST", path, {
-      ...answers.sent(body),
-      id: randomUUID(),
-      digest: (preview.body as { digest: string }).digest,
+    const imported = await importByHand(t);
+    assert.deepEqual(imported, {
+      ...WRITTEN,
+      description: WRITTEN.description.trim(),
     });
-    assert.equal(run.status, 201, JSON.stringify(run.body));
-
-    const { rows } = await t.h.pool.query<{ file_name: string; data: Buffer }>(
-      `SELECT v.file_name, p.data
-       FROM pm JOIN document d ON d.pm_id = pm.id
-       JOIN document_version v ON v.document_id = d.id
-       JOIN document_part p ON p.version_id = v.id
-       WHERE pm.site_id = $1 ORDER BY v.file_name`,
-      [site],
-    );
-    assert.deepEqual(
-      rows.map(({ file_name, data }) => [file_name, data.toString("utf8")]),
-      [
-        ["checklist.txt", checklist],
-        ["procedure.txt", procedure],
-        ["steps.txt", steps],
-      ],
-    );
-    const parts = await t.h.pool.query<{ description: string }>(
-      "SELECT description FROM part WHERE name = 'Shaft seal'",
-    );
-    assert.deepEqual(parts.rows, [{ description: description.trim() }]);
+    assert.equal(keepsSafetyText(imported), true);
+    for (const name of ["steps", "checklist", "procedure"] as const) {
+      const text: string = WRITTEN[name];
+      for (const changed of [
+        text.trim(),
+        text.trimEnd(),
+        text.replaceAll("\r\n", "\n"),
+        text.replace(/ {2,}/g, " "),
+        undefined,
+      ])
+        if (changed !== text)
+          assert.equal(
+            keepsSafetyText({ ...imported, [name]: changed }),
+            false,
+          );
+    }
   });
 });

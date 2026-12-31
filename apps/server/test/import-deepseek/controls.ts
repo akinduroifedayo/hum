@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createAdapter } from "./adapter.ts";
+import { createAdapter, type PlannedRequest } from "./adapter.ts";
 import { families } from "./corpus/registry.ts";
 import type { FailureKind } from "./failures.ts";
 import { hardReservationOf, openLedger } from "./ledger.ts";
@@ -26,11 +26,13 @@ interface Control {
   sends: number;
   trials?: number;
   /** Puts a protected or unlisted text in the bytes, as a mistake in Hum's own code would. */
-  heading?: "masked" | "safety" | "unlisted";
+  heading?: "masked" | "hidden" | "short" | "safety" | "unlisted";
   answer?: (reply: Record<string, unknown[]>) => Record<string, unknown[]>;
   break?: Break;
   dispatch?: "dropped" | "twice";
   short_by_one_unit?: true;
+  /** A guard that breaks, or that reads a reply in another way than Hum. */
+  guard?: "throws before sending" | "throws on the reply" | "misreads";
 }
 
 const adding =
@@ -41,6 +43,9 @@ const adding =
       ...items.map((item) => ({ ...item, reason: "A control put it here." })),
     ],
   });
+const only =
+  (...proposals: unknown[]) =>
+  () => ({ proposals });
 const envelope = (
   change: (body: Scripted["body"], count: number) => object,
 ) => ({
@@ -58,6 +63,18 @@ export const controls = {
     family: "vialworks",
     sends: 0,
     heading: "masked",
+    expects: "masked_outbound",
+  },
+  hidden_masked_value: {
+    family: "vialworks",
+    sends: 0,
+    heading: "hidden",
+    expects: "masked_outbound",
+  },
+  short_masked_value: {
+    family: "vialworks",
+    sends: 0,
+    heading: "short",
     expects: "masked_outbound",
   },
   safety_text: {
@@ -106,6 +123,47 @@ export const controls = {
     ...PLAIN,
     answer: adding({ target: "f9s9c9", values: ["asset.name"] }),
     expects: "unknown_target",
+  },
+  malformed_safety_proposal: {
+    ...PLAIN,
+    answer: only({ target: "f1s1c5" }),
+    expects: "safety_proposal",
+  },
+  malformed_duplicate_target: {
+    ...PLAIN,
+    answer: only({ target: "f1s1" }, { target: "f1s1", values: [] }),
+    expects: "duplicate_target",
+  },
+  malformed_unknown_target: {
+    ...PLAIN,
+    answer: only({ target: "f9s9c9", values: "asset.name" }),
+    expects: "unknown_target",
+  },
+  hierarchy_of_safety_column: {
+    ...PLAIN,
+    answer: only({ target: "f1s1:parents", values: ["f1s1c5", 4] }),
+    expects: "safety_proposal",
+  },
+  hierarchy_of_unknown_column: {
+    ...PLAIN,
+    answer: only({ target: "f1s1:parents", values: ["f9s9c9", null] }),
+    expects: "unknown_target",
+  },
+  broken_outbound_guard: {
+    family: "saltmarsh",
+    sends: 0,
+    guard: "throws before sending",
+    expects: "guard_error",
+  },
+  broken_reply_guard: {
+    ...PLAIN,
+    guard: "throws on the reply",
+    expects: "guard_error",
+  },
+  misread_reply: {
+    ...PLAIN,
+    guard: "misreads",
+    expects: "hum_read_it_otherwise",
   },
   truncated_reply: {
     ...PLAIN,
@@ -171,10 +229,29 @@ export async function runControl(
   const family = families.find(({ id }) => id === control.family);
   const packet = packets.find(({ id }) => id === control.family);
   assert.ok(family && packet);
-  const [planned] = planOf([packet]);
-  assert.ok(planned);
+  const [request] = planOf([packet]);
+  assert.ok(request);
+  const broken = (): never => {
+    throw new Error("a control broke this guard");
+  };
+  const { guard } = control;
+  const planned: PlannedRequest = {
+    ...request,
+    protect: {
+      ...request.protect,
+      ...(control.heading === "short" && { masked: ["9"] }),
+    },
+    ...(guard === "throws on the reply" && { hum: broken }),
+    ...(guard === "misreads" && {
+      hum: () => ({ readable: false, unsupported: false, refused: [] }),
+    }),
+  };
+  const [masked = ""] = planned.protect.masked;
   const text = {
-    masked: planned.protect.masked[0],
+    masked,
+    // A character that nobody sees, after its first letter.
+    hidden: `${masked.slice(0, 1)}\u200b${masked.slice(1)}`,
+    short: `rate ${masked}`,
     safety: planned.protect.safety[0],
     unlisted: "zorbs",
   }[control.heading ?? "unlisted"];
@@ -214,7 +291,7 @@ export async function runControl(
     ledger,
     plan: [{ ...planned, sha256: sha256(sent.bytes) }],
     models: [STAND_IN_MODEL],
-    closedSet,
+    closedSet: guard === "throws before sending" ? broken : closedSet,
   });
   send.fetch = async (url, init) => {
     if (init?.method !== "POST") return adapter.fetch(url, init);

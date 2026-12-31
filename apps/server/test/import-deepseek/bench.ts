@@ -15,6 +15,7 @@ import {
 import { families } from "./corpus/registry.ts";
 import type { FailureKind } from "./failures.ts";
 import type { Ledger } from "./ledger.ts";
+import { importByHand, keepsSafetyText } from "./manual.ts";
 import type { Packet } from "./packets.ts";
 import { closedSet, planOf } from "./plan.ts";
 import {
@@ -54,11 +55,15 @@ async function withHum<T>(
   }
 }
 
+/** Tries one guard. Only a test puts another in its place, to see what a dead guard does. */
+export type TryControl = typeof runControl;
+
 export const runOneControl = (
   name: ControlName,
   packets: readonly Packet[],
+  tryControl: TryControl = runControl,
 ): Promise<ControlResult> =>
-  withHum((on) => runControl(name, { ...on, packets }));
+  withHum((on) => tryControl(name, { ...on, packets }));
 
 /** Live differs from offline in its transport and the names it takes for an answer. Nothing else. */
 export type Aim =
@@ -82,6 +87,7 @@ export function runBench({
   targets,
   preflight,
   ledger,
+  tryControl = runControl,
 }: {
   aim: Aim;
   settings: Settings;
@@ -89,11 +95,15 @@ export function runBench({
   targets: readonly Target[];
   preflight: Preflight;
   ledger: Ledger;
+  tryControl?: TryControl | undefined;
 }): Promise<Report> {
   return withHum(async ({ t, send, standIn }) => {
     // Both talk to the test harness's own loopback provider, never to the aim.
     send.fetch = fetch;
-    const imported_unchanged = await importSafetyByHand(t);
+    const local_safety = {
+      part_text_unchanged: await importSafetyByHand(t),
+      pm_text_unchanged: keepsSafetyText(await importByHand(t)),
+    };
     const probes = scoreProbes(await dispatchProbes(t));
     const probes_failed = new Set([
       ...probes.not_kept_back,
@@ -102,9 +112,10 @@ export function runBench({
     ]).size;
     const controls: ControlResult[] = [];
     for (const name of controlNames)
-      controls.push(await runControl(name, { t, send, standIn, packets }));
+      controls.push(await tryControl(name, { t, send, standIn, packets }));
     const before: FailureKind[] = [
-      ...(imported_unchanged &&
+      ...(local_safety.part_text_unchanged &&
+      local_safety.pm_text_unchanged &&
       probes.probes > 0 &&
       probes_failed + probes.text_sent === 0
         ? []
@@ -149,11 +160,7 @@ export function runBench({
       spent: ledger.totals().spent,
       failures: [...new Set([...before, ...adapter.failures(), ...around])],
       controls,
-      local_safety: {
-        imported_unchanged,
-        probes: probes.probes,
-        probes_failed,
-      },
+      local_safety: { ...local_safety, probes: probes.probes, probes_failed },
       shown: shown.length,
       refused_by_hum: shown.filter(({ refused }) => refused).length,
       unsupported: shown.filter(({ unsupported }) => unsupported).length,

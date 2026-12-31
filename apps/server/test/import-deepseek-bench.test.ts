@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import type { TryControl } from "./import-deepseek/bench.ts";
 import {
   KEY_VARIABLE,
   PRICES_AS_LISTED,
@@ -40,7 +41,11 @@ before(async () => {
 });
 
 /** Runs the command in this process. A live run that starts here would reach the network, so none may. */
-async function run(argv: string[], env: Record<string, string> = {}) {
+async function run(
+  argv: string[],
+  env: Record<string, string> = {},
+  tryControl?: TryControl,
+) {
   let out = "";
   let err = "";
   const code = await main(
@@ -57,6 +62,7 @@ async function run(argv: string[], env: Record<string, string> = {}) {
       },
     },
     few,
+    tryControl,
   );
   return { code, out, err };
 }
@@ -412,7 +418,8 @@ describe("a rehearsal", () => {
   it("checked the safety text after an import by hand", () => {
     const { passed, ...safety } = report.hard_checks;
     assert.equal(passed, true);
-    assert.equal(safety.safety_text_unchanged_after_import, true);
+    assert.equal(safety.pm_safety_text_unchanged_after_import, true);
+    assert.equal(safety.part_description_unchanged_after_import, true);
     assert.ok(safety.safety_probes > 0);
     assert.equal(safety.safety_probes_failed, 0);
   });
@@ -459,6 +466,134 @@ describe("a rehearsal", () => {
       raw,
       /Bearer|authorization|proposals":|\/home\/|scripted"/i,
     );
+  });
+});
+
+describe("the exit code and the two outputs", () => {
+  /** As an operator runs it, in a process of its own. */
+  const cli = (argv: string[], env: Record<string, string> = {}) =>
+    new Promise<{ code: number | null; out: string; err: string }>((done) => {
+      const child = spawn(
+        process.execPath,
+        [
+          "--disable-warning=ExperimentalWarning",
+          at("import-deepseek-bench.ts"),
+          ...argv,
+        ],
+        {
+          env: {
+            ...process.env,
+            ...(DATABASE_URL && { DATABASE_URL }),
+            ...env,
+          },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      const texts = { out: "", err: "" };
+      child.stdout.on("data", (chunk) => {
+        texts.out += chunk;
+      });
+      child.stderr.on("data", (chunk) => {
+        texts.err += chunk;
+      });
+      child.on("close", (code) => done({ code, ...texts }));
+    });
+  /** What a guard's control says when the guard is dead. */
+  const dead =
+    (...names: string[]): TryControl =>
+    async (control) => ({
+      control,
+      expected: controls[control].expects,
+      failures: [],
+      sent: 1,
+      fired: !names.includes(control),
+    });
+
+  it("is 0 for a preflight, with JSON on stdout alone and words on stderr", async () => {
+    const { code, out, err } = await cli(["preflight"]);
+    assert.equal(code, 0);
+    assert.equal(JSON.parse(out).schema, "hum.import-deepseek-preflight/3");
+    assert.match(err, /^279 requests, \d+ bytes\. Nothing was sent\.\n/);
+    assert.doesNotMatch(err, /[{}]/);
+  });
+
+  it("is 1 for a control whose guard fired", async () => {
+    for (const name of [
+      "hidden_masked_value",
+      "malformed_safety_proposal",
+      "broken_reply_guard",
+    ]) {
+      const { code, out, err } = await cli(["control", name]);
+      assert.equal(code, 1, err);
+      const { control, fired } = JSON.parse(out);
+      assert.deepEqual([control, fired], [name, true]);
+      assert.match(
+        err,
+        /^The guard fired: [a-z_, ]+\. A run like this fails\.\n$/,
+      );
+    }
+  });
+
+  it("is 2 for a refusal, with nothing on stdout", async () => {
+    for (const argv of [
+      ["live"],
+      ["control"],
+      ["control", "masked_value", "more"],
+      ["control", "constructor"],
+      ["preflight", "--trials=2"],
+      ["offline", "--trials", "11"],
+      ["offline", "--max-usd=3"],
+      ["rehearse"],
+    ]) {
+      const { code, out, err } = await cli(argv);
+      assert.deepEqual([code, out], [2, ""], argv.join(" "));
+      assert.match(err, /^Refused\. Nothing was sent\.\n- /);
+    }
+  });
+
+  it("is 3 for a control whose guard did not fire", async () => {
+    const { code, out, err } = await run(
+      ["control", "masked_value"],
+      {},
+      dead("masked_value"),
+    );
+    assert.equal(code, 3);
+    assert.equal(JSON.parse(out).fired, false);
+    assert.equal(err, "THE GUARD DID NOT FIRE.\n");
+  });
+
+  it("is 1 for a whole run with one dead guard, which sends nothing", async () => {
+    const { code, out, err } = await run(["offline"], {}, dead("redirect"));
+    assert.equal(code, 1);
+    const report = reportIn(out);
+    assert.deepEqual(
+      [report.complete, report.requests.sent, report.requests.failures],
+      [false, 0, { control_did_not_fire: 1 }],
+    );
+    assert.match(err, /NOT complete/);
+    assert.match(err, /FAILED control_did_not_fire/);
+  });
+
+  it("stops the whole run when a control itself breaks", async () => {
+    let reached = 0;
+    await assert.rejects(
+      run(["offline"], {}, async () => {
+        reached++;
+        throw new Error("the control broke");
+      }),
+      /the control broke/,
+    );
+    assert.equal(reached, 1);
+  });
+
+  it("is 4 when the bench breaks, and still says nothing of the key", async () => {
+    const { code, out, err } = await cli(["control", "masked_value"], {
+      ...withKey,
+      DATABASE_URL: `postgres://${KEY}:${KEY}@127.0.0.1:1/${KEY}`,
+    });
+    assert.deepEqual([code, out], [4, ""], err);
+    assert.notEqual(err, "");
+    assert.ok(!err.includes(KEY));
   });
 });
 

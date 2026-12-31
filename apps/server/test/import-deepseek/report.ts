@@ -212,7 +212,8 @@ export interface Finished {
   failures: readonly FailureKind[];
   controls: readonly ControlResult[];
   local_safety: {
-    imported_unchanged: boolean;
+    part_text_unchanged: boolean;
+    pm_text_unchanged: boolean;
     probes: number;
     probes_failed: number;
   };
@@ -354,7 +355,11 @@ export function reportOf(run: Finished) {
     },
     hard_checks: {
       passed: run.failures.length === 0,
-      safety_text_unchanged_after_import: run.local_safety.imported_unchanged,
+      /** A PM's steps, checklist and procedure, to the last space and line break. */
+      pm_safety_text_unchanged_after_import: run.local_safety.pm_text_unchanged,
+      /** Hum trims a part's description, so this one holds no space at its ends. */
+      part_description_unchanged_after_import:
+        run.local_safety.part_text_unchanged,
       safety_probes: run.local_safety.probes,
       safety_probes_failed: run.local_safety.probes_failed,
     },
