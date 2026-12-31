@@ -174,6 +174,7 @@ export * from "./report-sharing.ts";
 export * from "./report-snapshot.ts";
 export * from "./report-trash.ts";
 export * from "./report-versions.ts";
+export * from "./request-matches.ts";
 export * from "./request-suggestions.ts";
 export * from "./requests.ts";
 export * from "./reservation-client.ts";

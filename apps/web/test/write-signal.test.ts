@@ -6,6 +6,7 @@ import { activityAsk, activityFilter, requestKey } from "../src/audit-model.ts";
 import { createConflictsApi } from "../src/conflicts-api.ts";
 import { createPeopleApi } from "../src/people-api.ts";
 import { createPmRecoveryPlanApi } from "../src/pm-recovery-plan-api.ts";
+import { createRequestsApi } from "../src/requests-api.ts";
 import { createWorkOrdersApi } from "../src/work-orders-api.ts";
 
 // Activity used to load again only when each screen passed and bumped a
@@ -52,6 +53,60 @@ describe("the write signal (api-call.ts)", () => {
       await moved(() => refused("/api/x", { method: "PATCH" }, () => null)),
       1,
     );
+  });
+
+  it("stays put while a report looks for requests like it (#1693)", async () => {
+    const api = createRequestsApi(
+      observeWrites(answering(200, { matches: [] })),
+    );
+    assert.equal(
+      await moved(() => api.matches("label", "Seal leaking", ORDER)),
+      0,
+    );
+  });
+
+  it("stays put for just those looks, and moves for the writes beside them (#1693, #1502, #1505)", async () => {
+    const post = (
+      path: string,
+      method: "POST" | "PUT" | "PATCH" | "DELETE" = "POST",
+      status = 200,
+    ) =>
+      moved(() =>
+        createCaller(observeWrites(answering(status)), () => null)(
+          path,
+          { method },
+          () => null,
+        ),
+      );
+    const label = "/api/requester/labels/label-1";
+    const rules = `/api/sites/${SITE}/automation-rules`;
+    for (const look of [
+      `${label}/matches`,
+      `${rules}/preview`,
+      `${rules}/draft`,
+    ]) {
+      assert.equal(await post(look), 0, look);
+      // Only as a POST, and only that path to its end.
+      assert.equal(await post(look, "PATCH"), 1, `PATCH ${look}`);
+      assert.equal(await post(`${look}/x`), 1, `${look}/x`);
+    }
+    for (const write of [
+      "/api/requester/requests",
+      label,
+      `/api/requester/labels/a/b/matches`,
+      `/api/sites/${SITE}/matches`,
+      rules,
+      `${rules}/draft/decision`,
+      `${rules}/rule-1/pause`,
+      `${rules}/rule-1/preview`,
+      `${rules}/rule-1/draft`,
+      `/api/automation-rules/preview`,
+    ]) {
+      assert.equal(await post(write), 1, write);
+      assert.equal(await post(write, "POST", 409), 1, `refused ${write}`);
+    }
+    assert.equal(await post(`${rules}/rule-1`, "PUT"), 1);
+    assert.equal(await post(`${rules}/rule-1`, "DELETE"), 1);
   });
 
   it("stays put for a read and with no connection", async () => {
