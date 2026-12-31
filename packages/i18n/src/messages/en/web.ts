@@ -1861,6 +1861,10 @@ export const web = {
     "That photo is larger than this site takes.",
   "web.guest-copy.guestCopy.refused":
     "Hum didn’t take that. Reload and try again.",
+  "web.guest-copy.guestCopy.timerUnanswered":
+    "Hum didn’t answer, so your timer may have changed. Open the work order to check.",
+  "web.guest-copy.guestCopy.closeOutRefused":
+    "Your close-out didn’t go through. Open the work order and check it.",
   "web.guest-copy.guestCopy.startHeld":
     "Can’t start yet. This is waiting for approval.",
   "web.guest-copy.guestCopy.back": "Back to Today",

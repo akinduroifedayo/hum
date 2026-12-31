@@ -69,17 +69,30 @@ export function guestActions(
   now: string,
 ): GuestAction[] {
   const order = detail.work_order;
-  const mine = timeSheet(detail.time, detail.holds, now).people.find(
-    (p) => p.person_id === guestId,
-  );
   switch (order.status) {
     case "scheduled":
       return [{ kind: "move", move: { kind: "start", from: "scheduled" } }];
     case "in_progress":
-      return [{ kind: "timer", entry: mine?.running ? "stop" : "start" }];
+      return [
+        {
+          kind: "timer",
+          entry: guestRunning(detail, guestId, now) ? "stop" : "start",
+        },
+      ];
     default:
       return [];
   }
+}
+
+/** Whether their own timer runs on the work order. */
+export function guestRunning(
+  detail: WorkOrderDetail,
+  guestId: string,
+  now: string,
+): boolean {
+  return timeSheet(detail.time, detail.holds, now).people.some(
+    (p) => p.person_id === guestId && p.running,
+  );
 }
 
 /** Whether an approval locks the guest's Start, which stays in its place. */

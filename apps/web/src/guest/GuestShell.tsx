@@ -34,6 +34,7 @@ import {
   type GuestAction,
   guestActions,
   guestMinutes,
+  guestRunning,
   guestStartHeld,
   guestToday,
 } from "../guest-model.ts";
@@ -72,12 +73,14 @@ import {
   windowMayAct,
 } from "./assigned-count.ts";
 import { useGuestOrder } from "./guest-order.ts";
+import { createLateFailures, type Wanted } from "./late-failures.ts";
 import { createUnsentPhotos, type UnsentPhoto } from "./unsent-photos.ts";
 
 type DetailAnswer = Awaited<ReturnType<WorkOrdersApi["detail"]>>;
 /** A notice, and the job it may name: it goes when that job is taken away. */
 type GuestNotice = ToastMessage & { job?: string };
 type Sending = ReturnType<ReturnType<typeof createUnsentPhotos>["add"]>;
+type LateFailures = ReturnType<typeof createLateFailures>;
 type GuestSession = Session & { guest: { ends_on: string } };
 /**
  * What the page may show. `held` keeps the job mounted out of sight, with what
@@ -214,6 +217,27 @@ function KeptWindow({
   );
 }
 
+type Refusal = Extract<DetailAnswer, { ok: false }>["error"];
+
+/** Hum refused a timer press because the timer already stands as wanted. */
+const alreadySo = (wanted: Wanted, { error }: Refusal) =>
+  (wanted === "start" && error === "work_order_timer_running") ||
+  (wanted === "stop" && error === "work_order_timer_not_running");
+
+/** What to say of a failed press once its page is closed; null: nothing. */
+function lateText(wanted: Wanted, refusal: Refusal): string | null {
+  const { error } = refusal;
+  if (wanted === "draft" || wanted === "complete")
+    return error.startsWith("work_order_closeout_draft_")
+      ? guestCopy.closeOutRefused
+      : null;
+  if (alreadySo(wanted, refusal)) return null;
+  // No answer, or none that says what Hum did.
+  return error === "no_connection" || error === "server_error"
+    ? guestCopy.timerUnanswered
+    : guestCopy.timerRefused;
+}
+
 const subscribeOnline = (onChange: () => void) => {
   window.addEventListener("online", onChange);
   window.addEventListener("offline", onChange);
@@ -276,6 +300,25 @@ export function GuestShell({
   );
   // They end with this person's sign-in, not with a job page.
   useLayoutEffect(() => () => photos.end(), [photos, personId]);
+  const [late, setLate] = useState<readonly ToastMessage[]>([]);
+  /** Reads the job open now again. */
+  const reader = useRef<{ job: string; read: () => Promise<unknown> } | null>(
+    null,
+  );
+  // Each person has their own.
+  const failures = useMemo(
+    () =>
+      createLateFailures({
+        show: setLate,
+        reread: (job) =>
+          reader.current?.job === job ? reader.current.read() : null,
+      }),
+    [personId],
+  );
+  useLayoutEffect(() => {
+    failures.signIn();
+    return () => failures.signOut();
+  }, [failures]);
   const [toast, setToast] = useState<GuestNotice | null>(null);
   const toastId = useRef(0);
   const layout = useLayout();
@@ -294,11 +337,11 @@ export function GuestShell({
     (job: string) => setToast((was) => (was?.job === job ? null : was)),
     [],
   );
-  /** One opening of a job. Opening the same job again is another visit. */
+  /** One opening of a job by one person. Opening it again is another visit. */
   const job = page === "today" && !requestLink ? open : null;
-  const [visit, setVisit] = useState({ job });
-  if (visit.job !== job) {
-    setVisit({ job });
+  const [visit, setVisit] = useState({ job, personId });
+  if (visit.job !== job || visit.personId !== personId) {
+    setVisit({ job, personId });
     // Nobody is left to say whether its job may still be named.
     if (toast?.job) setToast(null);
   }
@@ -312,8 +355,9 @@ export function GuestShell({
   /**
    * All that a job page can do outside itself. Its requests outlive it, and a
    * closed page can't know what the page open now has learned, so what it was
-   * given stops working once its visit ends. A photo already picked goes on:
-   * `photos` owns it.
+   * given stops working once its visit ends. What the guest started there goes
+   * on: `photos` owns a photo already picked, and `failures` hears how a press
+   * ended, so `begin` works even for a step sent after the page closed.
    */
   const given = useMemo(() => {
     const whileOpen =
@@ -331,8 +375,11 @@ export function GuestShell({
       onFollow: whileOpen((id: string) => {
         if (visit.job) follow(visit.job, id);
       }),
+      onRead: whileOpen(failures.saw),
+      begin: (id: string, wanted: Wanted) =>
+        failures.begin(id, wanted, () => live.current === visit),
     };
-  }, [visit, notify, retract, photos, setOpen, follow]);
+  }, [visit, notify, retract, photos, failures, setOpen, follow]);
   const labels = { today: guestCopy.today, account: guestCopy.account };
 
   const statusBar = (
@@ -382,6 +429,8 @@ export function GuestShell({
               guests={guests}
               works={works}
               online={online}
+              reader={reader}
+              now={failures.now}
               {...given}
             />
           ) : (
@@ -389,6 +438,7 @@ export function GuestShell({
               session={session}
               guests={guests}
               online={online}
+              failures={failures}
               onOpen={setOpen}
             />
           )}
@@ -403,7 +453,13 @@ export function GuestShell({
         />
       ) : null}
       <ToastRegion />
-      <Toast message={toast} onDone={() => setToast(null)} />
+      <Toast
+        message={toast ?? late[0] ?? null}
+        onDone={() => {
+          if (toast) setToast(null);
+          else if (late[0]) failures.dismiss(late[0].id);
+        }}
+      />
     </div>
   );
 }
@@ -430,23 +486,29 @@ function Today({
   session,
   guests,
   online,
+  failures,
   onOpen,
 }: {
   session: GuestSession;
   guests: GuestsApi;
   online: boolean;
+  failures: LateFailures;
   onOpen: (id: string) => void;
 }) {
   const [rows, setRows] = useState<Load<GuestWorkRow[]>>({ kind: "loading" });
   const load = useCallback(async () => {
     setRows({ kind: "loading" });
+    const since = failures.now();
     const got = await guests.work();
+    if (got.ok)
+      for (const { id, status } of got.value.work_orders)
+        failures.saw(id, { status }, since);
     setRows(
       got.ok
         ? { kind: "ready", value: got.value.work_orders }
         : { kind: "failed" },
     );
-  }, [guests]);
+  }, [guests, failures]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -541,6 +603,10 @@ function Work({
   id,
   photos,
   onStanding,
+  reader,
+  now: sentAt,
+  onRead,
+  begin,
   addPhoto,
   retryPhoto,
   dropPhoto,
@@ -558,6 +624,11 @@ function Work({
   /** This job's photos that Hum doesn't hold yet. */
   photos: readonly UnsentPhoto[];
   onStanding: (id: string, held: readonly string[] | null) => void;
+  /** Where the shell finds how to read this job again. */
+  reader: { current: { job: string; read: () => Promise<unknown> } | null };
+  now: LateFailures["now"];
+  onRead: LateFailures["saw"];
+  begin: (id: string, wanted: Wanted) => ReturnType<LateFailures["begin"]>;
   addPhoto: (site: string, id: string, file: File) => Sending | undefined;
   retryPhoto: (photo: string) => Sending | undefined;
   dropPhoto: (photo: string) => void;
@@ -681,6 +752,7 @@ function Work({
       /** Sent to find out whether the job may show. */
       const asking = now.current.page.access !== "open";
       const flight = send();
+      const since = sentAt();
       const got = await works.detail(id);
       if (settles) now.current.settling = null;
       const stale = land(flight, got);
@@ -701,6 +773,19 @@ function Work({
           if (open && value && ahead(got.value, value)) void settle();
           return asking && !open ? askAgain() : null;
         }
+        onRead(
+          id,
+          {
+            status: got.value.work_order.status,
+            running: guestRunning(
+              got.value,
+              personId,
+              new Date().toISOString(),
+            ),
+            drafted: got.value.closeout_draft?.state === "confirmed",
+          },
+          since,
+        );
         return join(got.value, flight) ? settle() : got;
       }
       if (got.error.error === "not_found") {
@@ -716,8 +801,28 @@ function Work({
       else if (asking && !open) show({ access: "failed" });
       return got;
     },
-    [works, id, show, conceal, retract, onStanding, send, land, join],
+    [
+      works,
+      id,
+      personId,
+      show,
+      conceal,
+      retract,
+      onStanding,
+      onRead,
+      sentAt,
+      send,
+      land,
+      join,
+    ],
   );
+  useLayoutEffect(() => {
+    const mine = { job: id, read: () => load() };
+    reader.current = mine;
+    return () => {
+      if (reader.current === mine) reader.current = null;
+    };
+  }, [reader, id, load]);
   /** A write's answer joins the page. A refused one asks Hum whether it may stay. */
   const answered = async (call: Promise<DetailAnswer>) => {
     const flight = send();
@@ -734,6 +839,23 @@ function Work({
       conceal();
       void load();
     }
+    return got;
+  };
+  /**
+   * Says what the guest wanted of a press, so that they hear of a failure even
+   * after they left. A close-out says so only for Hum's draft.
+   */
+  const pressed = async (
+    wanted: Wanted,
+    call: Promise<DetailAnswer>,
+    lastStep = true,
+  ): Promise<DetailAnswer> => {
+    const press = begin(id, wanted);
+    const got = await call;
+    const text = got.ok ? null : lateText(wanted, got.error);
+    if (text) void press.failed(text);
+    else if (lastStep && (got.ok || alreadySo(wanted, got.error))) press.done();
+    else press.end();
     return got;
   };
   // A window left open over the job would keep Retry out of reach unseen. It
@@ -848,7 +970,10 @@ function Work({
     const got = await answered(
       action.kind === "move"
         ? works.move(order.id, action.move)
-        : works.logTime(order.id, { kind: action.entry }),
+        : pressed(
+            action.entry,
+            works.logTime(order.id, { kind: action.entry }),
+          ),
     );
     setBusy(false);
     if (got.ok) return;
@@ -918,8 +1043,17 @@ function Work({
       editCloseOut: (id: string, changes: CloseOutChanges) =>
         answered(works.editCloseOut(id, changes)),
       confirmCloseOut: (id: string, command: CloseOutCommand) =>
-        answered(works.confirmCloseOut(id, command)),
-      move: (id: string, move: WorkOrderMove) => answered(works.move(id, move)),
+        answered(
+          command.kind === "confirm_draft"
+            ? pressed("draft", works.confirmCloseOut(id, command))
+            : command.kind === "confirm"
+              ? // Complete goes on to its move.
+                pressed("complete", works.confirmCloseOut(id, command), false)
+              : works.confirmCloseOut(id, command),
+        ),
+      // The close-out moves the job only to Complete.
+      move: (id: string, move: WorkOrderMove) =>
+        answered(pressed("complete", works.move(id, move))),
       retryDraft: (id: string) => answered(works.retryDraft(id)),
     },
     notify: tell,
