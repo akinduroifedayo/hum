@@ -448,6 +448,13 @@ describe("what a call made with an agent's key may do (#571, AI rule 7)", () => 
       "/api/work-order-approvals/:id/brief": "person_only",
       "/api/work-order-approvals/:id/similar-fixes": "person_only",
     });
+    // Neither a part change nor asking what came of one is an agent's (#1766).
+    for (const path of ["part-reservations", "part-shortage-fills"])
+      for (const step of ["", "/preview", "/resolve"])
+        assert.equal(
+          agentCall("POST", `/api/work-orders/:id/${path}${step}`),
+          "not_yet",
+        );
     // The work order itself, its estimated cost included, stays readable (#1469).
     assert.equal(agentCall("GET", "/api/work-orders/:id"), "read");
     for (const path of [
