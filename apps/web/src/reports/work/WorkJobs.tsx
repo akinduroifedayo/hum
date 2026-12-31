@@ -37,6 +37,7 @@ import { workOrderStatusIcon } from "../../work-order-status-icon.ts";
 import { recordPlace, returnToRecord, toPageTop } from "../record-place.ts";
 import {
   focusRecord,
+  followScroll,
   hasScrolled,
   keepStill,
   onlyHumKeepsStill,
@@ -109,6 +110,19 @@ export function WorkJobs({
   const stay = useRef<Stay | null>(null);
   /** What the person has done since. Once they chose, focus is theirs. */
   const moved = useRef<"scrolled" | "chose" | null>(null);
+  /** Their own scroll, which the page can hear of after Hum has scrolled it. */
+  const theirs = useRef<ReturnType<typeof followScroll> | null>(null);
+  useLayoutEffect(() => {
+    theirs.current = followScroll(
+      () => section.current,
+      () => {
+        if (!stay.current) return;
+        moved.current ??= "scrolled";
+        stay.current = whatTheyAreOn(section.current);
+      },
+    );
+    return () => theirs.current?.stop();
+  }, []);
   /** Hum is moving focus, not the person. */
   const byHum = useRef(false);
   const focusTheRow = (record: string) => {
@@ -151,6 +165,7 @@ export function WorkJobs({
     } else if (stay.current) {
       const kept = keepStill(section.current, stay.current);
       stay.current = kept.stay;
+      theirs.current?.scrolledByHum(kept.by);
       // The rows drawn end too soon to scroll it back to its place.
       if (kept.short && drawn < rows.length) return setOpen(listed);
       if (readSince && moved.current !== "chose" && focusIsLost())
@@ -200,7 +215,9 @@ export function WorkJobs({
       if (!stay.current) return;
       if (hasScrolled(section.current, stay.current))
         moved.current ??= "scrolled";
-      stay.current = keepStill(section.current, stay.current).stay;
+      const kept = keepStill(section.current, stay.current);
+      stay.current = kept.stay;
+      theirs.current?.scrolledByHum(kept.by);
     });
     for (const part of [section.current, section.current?.parentElement])
       if (part) settle.observe(part);

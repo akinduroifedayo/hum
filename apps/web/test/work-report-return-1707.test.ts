@@ -285,11 +285,14 @@ beforeEach(() => {
   Object.assign(globalThis, {
     document: page,
     CSS: { escape: (text: string) => text },
-    requestAnimationFrame: (call: () => void) => setImmediate(call),
+    requestAnimationFrame: (call: (at: number) => void) =>
+      setImmediate(() => call(performance.now())),
+    Element: Object,
     cancelAnimationFrame: clearImmediate,
     Node: Object,
     HTMLElement: class {},
     window: Object.assign(new EventTarget(), {
+      onscrollend: null,
       history: tab,
       matchMedia: () => ({
         matches: beside,
@@ -1666,6 +1669,211 @@ describe("What a person is on while the list is read again (#1707)", () => {
     assert.equal(scroll, 0, "nothing is held at the top");
     await finish();
     assert.equal(scroll, 0);
+  });
+});
+
+describe("A scroll that is ahead of the page (#1707)", () => {
+  // The browser takes the input and scrolls on its own. The page hears of both
+  // a frame later, when that scroll is added to any that Hum has made since.
+  const frames = async (n = 4) => {
+    for (let at = 0; at < n; at++) await new Promise((ok) => setImmediate(ok));
+  };
+  const input = (type: string, more: object = {}) => {
+    const event = Object.assign(new Event(type), { deltaX: 0, ...more });
+    // Over the list, with nothing between it and what scrolls the page.
+    const target = {
+      closest: () => null,
+      parentElement: document.scrollingElement,
+    };
+    Object.defineProperty(event, "target", { value: target });
+    window.dispatchEvent(event);
+  };
+  const heard = () => window.dispatchEvent(new Event("scroll"));
+  /** Back to a row part way down, with the last page of the list still to come. */
+  const loading = async (count: number, wide = true, key = "job012:0") => {
+    beside = wide;
+    work = run("job", 250);
+    const at = open();
+    await at.settle();
+    if (!wide) await at.openFigure();
+    await at.more();
+    at.leave(key);
+    change([...work, ...run("new", count, 500)]);
+    let letGo = () => {};
+    figuresHeld = new Promise((done) => {
+      letGo = done;
+    });
+    at.land(-1);
+    await at.settle();
+    return {
+      at,
+      from: scroll,
+      top: topOf(key),
+      /** New rows are drawn, and nothing has been heard of since. */
+      draw: async () => {
+        figuresHeld = null;
+        letGo();
+        for (let n = 0; n < 200 && drawnRows[0] !== "new001:0"; n++) {
+          await new Promise((ok) => setImmediate(ok));
+          void at.control;
+          at.jobs();
+        }
+        assert.equal(drawnRows[0], "new001:0");
+      },
+    };
+  };
+
+  for (const wide of [true, false])
+    for (const count of [3, 110])
+      for (const type of ["wheel", "keydown", "touchmove"]) {
+        const how = `${type}, ${count} newer, ${wide ? "beside" : "drawer"}`;
+        const act = () => {
+          input("touchstart", { touches: [{ clientX: 9, clientY: 90 }] });
+          const touches = [{ clientX: 9, clientY: 800 }];
+          input(type, { deltaY: -900, key: "Home", touches });
+        };
+        it(`ends at the top when the rows come between a scroll and its news: ${how}`, async () => {
+          const { at, from, draw } = await loading(count, wide);
+          await draw();
+          assert.equal(scroll, from + count * ROW, "Hum held the page still");
+          scroll -= from;
+          act();
+          heard();
+          assert.equal(scroll, 0);
+          heard();
+          await at.settle(5);
+          assert.equal(scroll, 0);
+        });
+
+        it(`ends at the top when the news comes first: ${how}`, async () => {
+          const { at, draw } = await loading(count, wide);
+          act();
+          scroll = 0;
+          heard();
+          await draw();
+          await at.settle(5);
+          assert.equal(scroll, 0);
+        });
+      }
+
+  it("ends at the top when the input is heard, but not its scroll", async () => {
+    const { from, draw } = await loading(3);
+    input("wheel", { deltaY: -900 });
+    await draw();
+    scroll -= from;
+    heard();
+    assert.equal(scroll, 0);
+  });
+
+  it("lets a scroll go on that has not reached the top, with no snap back", async () => {
+    const { at, from, top, draw } = await loading(110);
+    await draw();
+    for (const by of [60, 60, 60]) {
+      scroll -= by;
+      input("wheel", { deltaY: -by });
+      heard();
+      await frames(1);
+    }
+    await at.settle(5);
+    assert.equal(topOf("job012:0"), top + 180);
+    // The same movement reaches what was the top.
+    scroll -= from - 180;
+    heard();
+    assert.equal(scroll, 0);
+  });
+
+  it("knows a scroll made after the new rows showed", async () => {
+    const { at, from, draw } = await loading(110);
+    await draw();
+    await at.settle();
+    await frames();
+    input("wheel", { deltaY: -from });
+    scroll -= from;
+    heard();
+    assert.equal(scroll, 110 * ROW, "only as far as they went");
+  });
+
+  it("is not fooled by an input that came to nothing", async () => {
+    const { at, from, draw } = await loading(110);
+    input("wheel", { deltaY: -90 });
+    await draw();
+    await at.settle();
+    await frames();
+    input("wheel", { deltaY: -from });
+    scroll -= from;
+    heard();
+    assert.equal(scroll, 110 * ROW, "only as far as they went");
+  });
+
+  it("is not a scroll when focus moves the page", async () => {
+    const { from, draw } = await loading(110);
+    await draw();
+    scroll -= from;
+    rowNode("job002:0").focus();
+    heard();
+    assert.equal(scroll, 110 * ROW);
+  });
+
+  it("never takes Hum's own scroll for theirs", async () => {
+    const { at, top, draw } = await loading(110);
+    await draw();
+    for (let n = 0; n < 5; n++) {
+      heard();
+      window.dispatchEvent(new Event("scrollend"));
+      await frames(1);
+    }
+    await at.settle();
+    assert.equal(topOf("job012:0"), top);
+    assert.equal(focusName(), "job012:0");
+  });
+
+  const inputs: [string, () => void, boolean][] = [
+    ["a wheel up", () => input("wheel", { deltaY: -90 }), true],
+    ["Page Up", () => input("keydown", { key: "PageUp" }), true],
+    [
+      "a finger moving down",
+      () => {
+        input("touchstart", { touches: [{ clientX: 9, clientY: 90 }] });
+        input("touchmove", { touches: [{ clientX: 9, clientY: 190 }] });
+      },
+      true,
+    ],
+    [
+      "a finger moving across",
+      () => {
+        input("touchstart", { touches: [{ clientX: 9, clientY: 90 }] });
+        input("touchmove", { touches: [{ clientX: 190, clientY: 80 }] });
+      },
+      false,
+    ],
+    [
+      "a sideways wheel",
+      () => input("wheel", { deltaY: 0, deltaX: 90 }),
+      false,
+    ],
+    ["a pinch", () => input("wheel", { deltaY: -90, ctrlKey: true }), false],
+    ["another key", () => input("keydown", { key: "a" }), false],
+  ];
+  for (const [name, act, counts] of inputs)
+    it(`${counts ? "counts" : "does not count"} ${name} as moving, before the page shows it`, async () => {
+      const { at, draw } = await loading(3);
+      const next = topOf("job013:0");
+      change(work.filter(({ id }) => id !== "job012"));
+      act();
+      await draw();
+      await at.settle();
+      // The row has gone. Only someone who hasn't moved starts at the top.
+      if (counts) assert.equal(topOf("job013:0"), next, "the nearest left");
+      else assert.equal(scroll, 0);
+    });
+
+  it("does not count a wheel up that is at the top already", async () => {
+    const { at, draw } = await loading(3, true, "job001:0");
+    assert.equal(scroll, 0);
+    input("wheel", { deltaY: -90 });
+    await draw();
+    await at.settle();
+    assert.equal(topOf("job001:0"), HEAD, "an untouched return");
   });
 });
 
