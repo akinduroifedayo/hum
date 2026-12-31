@@ -12,13 +12,20 @@ import { storeFileName } from "../sync/person-store.ts";
 import type { PhoneFix } from "./similar-fixes.ts";
 import type { WorkOrderNode } from "./store.ts";
 
-/** The AI lines' own calls (#1477): `read` asks the AI nothing, `write` has it write them. */
+const refusal = (body: unknown) =>
+  isObject(body) && body.error === "not_found" ? ("not_found" as const) : null;
+
+/**
+ * The AI lines' own calls (#1477): `read` asks the AI nothing, `write` has it
+ * write them. They don't ask for `?sources=1`: that answer counts other work,
+ * and must never be kept in place of this one (#1695).
+ */
 export function summaryApi(
   server: string,
   token: string,
   options: ApiOptions = {},
 ) {
-  const call = apiCaller(server, () => null, options);
+  const call = apiCaller(server, refusal, options);
   const at = (method: "GET" | "POST") => (id: string, signal: AbortSignal) =>
     call(
       `/api/work-orders/${encodeURIComponent(id)}/similar-fixes/summary`,
@@ -48,10 +55,21 @@ export interface KeptSummary {
 export interface KeptSummaries {
   /** The lines kept for a work order, if the phone still holds the same earlier work. */
   read(id: string, copy: string | null): KeptSummary | null;
-  save(entry: KeptSummary): void;
-  /** Forgets one work order's lines, or the whole site's. */
-  drop(id?: string): void;
+  /**
+   * Notes that Hum is asked now. Answers can land in another order than they
+   * were asked for, so one says nothing about a work order that a later ask
+   * already settled.
+   */
+  ask(): number;
+  save(entry: KeptSummary, asked?: number): void;
+  /**
+   * Forgets one work order's lines, or the whole site's. `unless` are the lines
+   * Hum just gave: those same ones stay.
+   */
+  drop(id?: string, asked?: number, unless?: SummaryLines): void;
 }
+
+type SummaryLines = Pick<KeptSummary, "text" | "written_at">;
 
 /** The part of expo-sqlite's key-value file this uses. */
 export interface SummaryFile {
@@ -82,6 +100,11 @@ export const summaryFileName = (server: string, personId: string) =>
  */
 export function summaryShelf(file: (name: string) => SummaryFile) {
   const cleared = new Map<string, number>();
+  let asks = 0;
+  /** The roles each file and site was last opened under. */
+  const opened = new Map<string, string>();
+  /** The latest ask that settled each work order, or a whole site. */
+  const settled = new Map<string, number>();
   const attempt = <T>(act: () => T): T | null => {
     try {
       return act();
@@ -95,6 +118,11 @@ export function summaryShelf(file: (name: string) => SummaryFile) {
       const name = summaryFileName(scope.server, scope.personId);
       const since = cleared.get(name);
       const key = `similar-fixes:${scope.siteId}`;
+      const at = (...id: string[]) => JSON.stringify([name, key, ...id]);
+      opened.set(at(), scope.access);
+      const ask = () => ++asks;
+      const settledAt = (id: string) =>
+        Math.max(settled.get(at()) ?? 0, settled.get(at(id)) ?? 0);
       const load = (): KeptSummary[] => {
         const body: unknown = attempt(() =>
           JSON.parse(file(name).getItemSync(key) ?? "null"),
@@ -109,7 +137,7 @@ export function summaryShelf(file: (name: string) => SummaryFile) {
           : [];
       };
       const store = (kept: KeptSummary[]) => {
-        if (cleared.get(name) === since)
+        if (cleared.get(name) === since && opened.get(at()) === scope.access)
           attempt(() =>
             file(name).setItemSync(key, JSON.stringify({ ...scope, kept })),
           );
@@ -117,14 +145,30 @@ export function summaryShelf(file: (name: string) => SummaryFile) {
       return {
         read: (id, copy) =>
           load().find((kept) => kept.id === id && kept.copy === copy) ?? null,
-        save: (entry) =>
+        ask,
+        save: (entry, asked = ask()) => {
+          if (asked < settledAt(entry.id)) return;
+          settled.set(at(entry.id), asked);
           store(
             [entry, ...load().filter(({ id }) => id !== entry.id)].slice(
               0,
               MAX_KEPT,
             ),
-          ),
-        drop: (id) => store(id ? load().filter((kept) => kept.id !== id) : []),
+          );
+        },
+        drop: (id, asked = ask(), unless) => {
+          if (asked < (id ? settledAt(id) : (settled.get(at()) ?? 0))) return;
+          settled.set(id ? at(id) : at(), asked);
+          const all = load();
+          const left = all.filter((kept) =>
+            id
+              ? kept.id !== id ||
+                (kept.text === unless?.text &&
+                  kept.written_at === unless.written_at)
+              : settledAt(kept.id) > asked,
+          );
+          if (left.length < all.length) store(left);
+        },
       };
     },
     clear(server: string, personId: string) {
@@ -244,33 +288,50 @@ export function followSummary({
     control.abort();
     clearTimeout(timer);
   };
-  const end = (answer: Answer<SimilarFixSummary, null> | null) => {
-    stop();
-    const found = answer?.kind === "ok" ? answer.value : null;
-    if (found && !found.ready) kept.drop(found.ai_on ? id : undefined);
-    const summary = found?.ready ? found.summary : null;
-    if (!summary || JSON.stringify(summary.fixes) !== list) return show(null);
-    const { text, written_at } = summary;
-    const held = copy();
+  /** What Hum said when asked then. No answer at all leaves the kept lines as they are. */
+  const hear = (
+    answer: Answer<SimilarFixSummary, "not_found">,
+    asked: number,
+  ): SummaryShown => {
+    if (answer.kind === "unreachable") return null;
+    const found = answer.kind === "ok" ? answer.value : null;
+    if (!found?.summary) {
+      kept.drop(found && !found.ai_on ? undefined : id, asked);
+      return null;
+    }
+    const { text, written_at, fixes } = found.summary;
+    const listed = JSON.stringify(fixes) === list;
+    const held = listed ? copy() : null;
     if (held)
-      kept.save({
-        id,
-        text,
-        written_at,
-        fetched_at: new Date().toISOString(),
-        copy: held,
-      });
-    show({ text, written_at });
+      kept.save(
+        {
+          id,
+          text,
+          written_at,
+          fetched_at: new Date().toISOString(),
+          copy: held,
+        },
+        asked,
+      );
+    else kept.drop(id, asked, { text, written_at });
+    return listed ? { text, written_at } : null;
+  };
+  const end = (shown: SummaryShown) => {
+    stop();
+    show(shown);
   };
   const timer = setTimeout(() => end(null), SUMMARY_WAIT_MS);
   void (async () => {
+    const readAt = kept.ask();
     const found = await summaries.api.read(id, signal);
     if (signal.aborted) return;
+    const shown = hear(found, readAt);
     if (found.kind !== "ok" || !found.value.ready || found.value.summary)
-      return end(found);
+      return end(shown);
     show("writing");
+    const writeAt = kept.ask();
     const written = await summaries.api.write(id, signal);
-    if (!signal.aborted) end(written);
+    if (!signal.aborted) end(hear(written, writeAt));
   })();
   return stop;
 }

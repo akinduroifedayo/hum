@@ -4,6 +4,7 @@ import {
   DELETE_RECORDING_ROLES,
   MARK_MEDIA_MISSING_ROLES,
   MARK_READINESS_ACTIONS,
+  PM_COVERAGE_EXCEPTION_ROLES,
   type Role,
 } from "@hum/session";
 import { PURCHASE_ACTIONS, type PurchasingPolicy } from "./purchasing.ts";
@@ -151,6 +152,11 @@ const reservationCommand = {
   why: "issue 1106: reserve and move each require their own action, including previews",
 } as const;
 const kitParts = { kind: "action", action: "kitPartReservations" } as const;
+const pmCoverageExceptions = {
+  kind: "roles",
+  roles: PM_COVERAGE_EXCEPTION_ROLES,
+  why: "M6.5 Work and PM (issue 1709): a Supervisor, at the site or for the company, documents a coverage exception",
+} as const;
 const approvalRules = { kind: "action", action: "setUpApprovalRules" } as const;
 /** The approval must also ask them, which its own answer checks (Approval rule 2). */
 const decideApproval = {
@@ -447,6 +453,12 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/pm-compliance/explanation": read,
   "PUT /api/sites/:siteId/pm-compliance/dismissal": read,
   "GET /api/sites/:siteId/pm-compliance": read,
+  "GET /api/sites/:siteId/pm-coverage": read,
+  "POST /api/sites/:siteId/pm-coverage/exceptions": pmCoverageExceptions,
+  "PUT /api/sites/:siteId/pm-coverage/exceptions/:exceptionId":
+    pmCoverageExceptions,
+  "POST /api/sites/:siteId/pm-coverage/exceptions/:exceptionId/withdraw":
+    pmCoverageExceptions,
   "GET /api/sites/:siteId/pm-compliance/cycles": read,
   "GET /api/sites/:siteId/pm-compliance/recovery": read,
   "POST /api/sites/:siteId/pm-compliance/recovery/review": {

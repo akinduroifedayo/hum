@@ -100,6 +100,12 @@ export const server = {
   "server.audit.approvalRule.on": "Approval rule “{rule}” switched on",
   "server.audit.approvalRule.off": "Approval rule “{rule}” switched off",
   "server.audit.approvalRule.changed": "Approval rule “{rule}” changed",
+  "server.audit.pmCoverageException.added": "PM coverage exception added",
+  "server.audit.pmCoverageException.changed":
+    "PM coverage exception reason changed",
+  "server.audit.pmCoverageException.withdrawn":
+    "PM coverage exception withdrawn",
+  "server.audit.pmCoverageException.reason": "Why no PM covers it",
   "server.audit.automationRule.added": "Automation rule “{rule}” added",
   "server.audit.automationRule.removed": "Automation rule “{rule}” removed",
   "server.audit.automationRule.moved":

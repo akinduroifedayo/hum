@@ -1965,6 +1965,12 @@ export const AUDIT_COLUMNS = perLanguage(
           ),
         ),
       },
+      pm_coverage_exception: {
+        ...RECORD,
+        // The entry says who and when itself.
+        ...hidden("site_id", "asset_id", "reason_by_name", "reason_at"),
+        reason: literal(t("server.audit.pmCoverageException.reason")),
+      },
       work_order_closeout: {
         ...RECORD,
         ...hidden(

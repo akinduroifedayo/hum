@@ -308,6 +308,8 @@ import type { PmDraftsService } from "./pm-ai-draft.ts";
 import type { PmComplianceService } from "./pm-compliance.ts";
 import { mountPmComplianceViewRoutes } from "./pm-compliance-view-routes.ts";
 import type { PmComplianceViewsService } from "./pm-compliance-views.ts";
+import type { PmCoverageService } from "./pm-coverage.ts";
+import { mountPmCoverageRoutes } from "./pm-coverage-routes.ts";
 import type { PmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import { readRecoveryConfirm } from "./pm-recovery-suggestion.ts";
 import type { createRoutesService } from "./pm-routes.ts";
@@ -1271,6 +1273,7 @@ export function createApp({
     reportVersions?: ReportVersionsService;
     pmCompliance?: PmComplianceService;
     pmComplianceViews?: PmComplianceViewsService;
+    pmCoverage?: PmCoverageService;
     pmDrafts?: PmDraftsService;
     /** Without it, the PM interval proposal routes don't exist (#526). */
     pmIntervalProposals?: PmIntervalProposalsService;
@@ -1384,6 +1387,7 @@ export function createApp({
     reportVersions,
     pmCompliance,
     pmComplianceViews,
+    pmCoverage,
     pmDrafts,
     pmIntervalProposals,
     aiAcceptance,
@@ -3128,7 +3132,9 @@ export function createApp({
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
       const result = await workOrders.similarFixes(req.personId, req.id);
-      return "error" in result ? workOrderError(c, result) : c.json(result);
+      return "error" in result
+        ? workOrderError(c, result)
+        : c.json({ fixes: result.fixes });
     });
 
     app.get("/api/work-orders/:id/estimated-cost-suggestion", async (c) => {
@@ -3152,7 +3158,9 @@ export function createApp({
           async (c) => {
             const req = await workOrderRequest(c, "id");
             if ("answer" in req) return req.answer;
-            const result = await act(req.personId, req.id);
+            const result = await act(req.personId, req.id, {
+              sources: c.req.query("sources") === "1",
+            });
             return "error" in result
               ? workOrderError(c, result)
               : c.json(result);
@@ -4408,6 +4416,7 @@ export function createApp({
   if (backlogViews) mountBacklogViewRoutes(gate.routes, backlogViews);
   if (pmComplianceViews)
     mountPmComplianceViewRoutes(gate.routes, pmComplianceViews);
+  if (pmCoverage) mountPmCoverageRoutes(gate.routes, pmCoverage);
   if (reportOverviewViews)
     mountReportOverviewViewRoutes(gate.routes, reportOverviewViews);
   if (homePins) mountHomePinRoutes(gate.routes, homePins);

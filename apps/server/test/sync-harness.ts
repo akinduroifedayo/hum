@@ -75,6 +75,7 @@ import { hashPassword, verifyPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
 import { createPmComplianceService } from "../src/pm-compliance.ts";
 import { createPmComplianceViewsService } from "../src/pm-compliance-views.ts";
+import { createPmCoverageService } from "../src/pm-coverage.ts";
 import { createRoutesService } from "../src/pm-routes.ts";
 import { createPmsService } from "../src/pms.ts";
 import { createPurchasingService } from "../src/purchasing.ts";
@@ -357,6 +358,7 @@ export function services(
     }),
     pmCompliance,
     pmComplianceViews: createPmComplianceViewsService({ pool, now }),
+    pmCoverage: createPmCoverageService({ pool, now }),
     notifications,
     deliveryLog: createDeliveryLogService({ pool }),
     notificationSettings: createNotificationSettingsService({

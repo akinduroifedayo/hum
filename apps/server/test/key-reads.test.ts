@@ -88,6 +88,7 @@ const PER_CALL: Readonly<Record<string, readonly string[]>> = {
   get_backlog: ["as_of"],
   get_performance: ["as_of"],
   get_performance_measure: ["as_of"],
+  get_pm_coverage: ["as_of.at"],
   get_stock_target_suggestion: ["observed_at"],
   get_report_numbers: ["combined.*.as_of"],
   get_agent: ["keys.*.last_used_at"],
@@ -410,6 +411,8 @@ describe("every read a key is offered is open to it (#1467)", () => {
             },
           },
           similarFixes: svc.workOrders.similarFixes,
+          technicalDocuments: svc.documents.technicalFor,
+          pagesOf: async () => ({ problem: "no_text" }),
         }),
       },
     });
@@ -1140,6 +1143,32 @@ describe("every read a key is offered is open to it (#1467)", () => {
     for (const who of [key, technician.key, planner.key])
       assert.deepEqual(await readBy(who), written.body);
     assert.equal(summariesAsked, asked + 1);
+    assert.deepEqual(Object.keys(written.body.summary), [
+      "text",
+      "written_at",
+      "fixes",
+    ]);
+
+    // Its sources are another answer, had only by asking for it (#1695).
+    const cited = `${url}/summary?sources=1`;
+    const citedBy = async (who: Headers) => {
+      const byKey = await call(who, "GET", cited);
+      const byTool = await tool(who, "get_similar_fixes_summary", {
+        work_order_id: literal.id,
+        sources: "1",
+      });
+      assert.deepEqual(byTool.body, byKey.body);
+      return byKey.body;
+    };
+    assert.equal((await citedBy(key)).summary, null);
+    const withSources = await call(technician.person, "POST", cited, {});
+    assert.equal(summariesAsked, asked + 2);
+    const both = fixes.map((fix: Answer) => fix.id);
+    assert.deepEqual(withSources.body.summary.counted, both);
+    for (const who of [key, technician.key, planner.key]) {
+      assert.deepEqual(await citedBy(who), withSources.body);
+      assert.deepEqual(await readBy(who), written.body);
+    }
   });
 
   it("gives a key each combined record its reader sees on the report page", async () => {

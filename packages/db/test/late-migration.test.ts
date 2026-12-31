@@ -163,6 +163,8 @@ const FINDINGS = [
   "0260_checklist_first_answer.sql",
 ];
 const MACHINE_FEEDS = "0259_machine_feeds.sql";
+// Uses 0169's link check (#1709).
+const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 // Widens the kinds PEOPLE_BATCH sets.
 const ORDERS_BATCH = "0228_import_work_orders.sql";
 // Replaces a function of ORDERS_UNDO's.
@@ -327,6 +329,7 @@ const ORDERS = {
     ...FINDINGS,
     // Uses 0169's guard.
     MACHINE_FEEDS,
+    EXCEPTIONS,
   ],
 };
 
@@ -349,7 +352,7 @@ describe("every order the restore's files can land in ends the same", () => {
     },
     {
       name: "the inspection findings before the machine feeds",
-      missing: [MACHINE_FEEDS],
+      missing: [MACHINE_FEEDS, EXCEPTIONS],
     },
     {
       name: "the machine feeds before the inspection findings",
@@ -358,6 +361,26 @@ describe("every order the restore's files can land in ends the same", () => {
     {
       name: "neither the inspection findings nor the machine feeds",
       missing: [...FINDINGS, MACHINE_FEEDS].sort(),
+    },
+    {
+      name: "main's findings and coverage exceptions before the machine feeds",
+      missing: [MACHINE_FEEDS],
+    },
+    {
+      name: "the machine feeds before main's findings and coverage exceptions",
+      missing: [...FINDINGS, EXCEPTIONS],
+    },
+    {
+      name: "a Hum from before the findings, the machine feeds and the coverage exceptions",
+      missing: [...FINDINGS, MACHINE_FEEDS, EXCEPTIONS].sort(),
+    },
+    {
+      name: "the coverage exceptions before the inspection findings",
+      missing: FINDINGS,
+    },
+    {
+      name: "the inspection findings before the coverage exceptions",
+      missing: [EXCEPTIONS],
     },
     {
       name: "first week, proposals and part refresh before equipment and work orders",

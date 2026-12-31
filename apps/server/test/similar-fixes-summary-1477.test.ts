@@ -237,6 +237,8 @@ function freshApp(waitMs?: number) {
         pool: h.appPool,
         gateway: createAiGateway({ pool: h.appPool, config }),
         similarFixes: all.workOrders.similarFixes,
+        technicalDocuments: all.documents.technicalFor,
+        pagesOf: async () => ({ problem: "no_text" }),
         now: () => clock,
         waitMs,
       }),
@@ -1064,5 +1066,83 @@ describe("who gets it", () => {
     ]);
     for (const method of ["GET", "POST"])
       assert.equal((await call(method, open, "Guest")).status, 404);
+  });
+});
+
+/**
+ * What an app or key that asks for no sources gets (#1695): the answer from
+ * before it, whatever problem the open work order has.
+ */
+describe("the answer when no sources are asked for", () => {
+  const SEAL = { name: "Shaft seal", quantity: 1 };
+  const LINE = "The same part was used on 2 of 3 work orders.";
+  const FACTS = {
+    work_orders: 3,
+    same_cause: 3,
+    same_remedy: 3,
+    same_part: 2,
+    same_asset: 3,
+    usual_minutes: 40,
+  };
+  const problemOf = (id: string, key: string) =>
+    direct(
+      `INSERT INTO work_order_closeout (id, site_id, problem) VALUES ($1, $2, $3)
+       ON CONFLICT (id) DO UPDATE SET problem = EXCLUDED.problem`,
+      [id, site, JSON.stringify({ key, text: "Leaking" })],
+    );
+  async function three(own: string | null, matching: number) {
+    const open = await job({ status: "in_progress", day: 20 });
+    // The newest are the first to match, so the list keeps its order.
+    const listed = [
+      await job({ day: 9, minutes: 40 }),
+      await job({ day: 5, minutes: 41, parts: [SEAL] }),
+      await job({ day: 2, minutes: 39, parts: [SEAL] }),
+    ];
+    if (own) await problemOf(open, own);
+    for (const id of listed.slice(0, matching)) await problemOf(id, "leaking");
+    return open;
+  }
+  const raw = async (method: string, id: string) =>
+    (await call(method, id)).json();
+
+  for (const [what, own, matching] of [
+    ["one listed job has its problem", "leaking", 1],
+    ["two listed jobs have its problem", "leaking", 2],
+    ["no listed job has its problem", "leaking", 0],
+    ["it names Other", "other", 2],
+    ["it has no recorded problem", null, 2],
+  ] as const)
+    it(`counts the whole list, and has no new field, when ${what}`, async () => {
+      answer = chooses({ show: ["same_part"] });
+      const open = await three(own, matching);
+      const unwritten = { ai_on: true, ready: true, summary: null };
+      assert.deepEqual(await raw("GET", open), unwritten);
+      const expected = {
+        ai_on: true,
+        ready: true,
+        summary: {
+          text: LINE,
+          written_at: "2026-08-20T07:58:00.000Z",
+          fixes: await listed(open),
+        },
+      };
+      assert.equal(expected.summary.fixes.length, 3);
+      assert.deepEqual(await raw("POST", open), expected);
+      assert.deepEqual(await raw("GET", open), expected);
+      assert.deepEqual(
+        requests.map(({ body }) => JSON.parse(body).data),
+        [FACTS],
+      );
+    });
+
+  it("is the same list, and only says so, with AI off", async () => {
+    const open = await three("leaking", 1);
+    const was = await listed(open);
+    await setAi("off");
+    const off = { ai_on: false, ready: false, summary: null };
+    for (const method of ["GET", "POST"])
+      assert.deepEqual(await raw(method, open), off);
+    assert.deepEqual(await listed(open), was);
+    assert.equal(requests.length, 0);
   });
 });

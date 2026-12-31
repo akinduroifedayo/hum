@@ -886,6 +886,7 @@ export const importDependentKinds = [
   "pm_ai_draft",
   "agent_proposal",
   "approval_rule",
+  "pm_coverage_exception",
   "part_opening_balance",
   "part_bin",
   "part_transfer",

@@ -6349,7 +6349,7 @@
      "Work orders"
     ],
     "summary": "The summary already written over a work order's similar fixes, and the fixes it was made from.",
-    "description": "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written.",
+    "description": "Hum counts what those fixes have in common and words `summary.text` itself. The AI only picks which counts to show. `summary` is `null` until someone opens the work order in Hum and one is written, and again after the fixes change or the server restarts. When `ready` is false, `ai_on` tells a list with nothing to sum up (true) from AI that is off for this feature at the site (false). This call never asks the AI, and a key can't have a summary written. The counts take in the whole list, so work with another problem can be part of them. `sources` gives an answer of its own, written apart from this one: `claims` gives each sentence with the work orders it was counted from. `counted` is the work orders Hum looked for a pattern in: those with this work order's own recorded problem on the same asset where there are any, and otherwise the whole list. One such work order is no pattern, so it gets no summary. `manual_page` is the manual page where Hum found the shared part or remedy word for word, or `null` when there is none, Hum hasn't read the manual yet or the key can't open it. A `same_cause` is what people recorded and a `same_remedy` what they tried; neither says the cause was established. `same_problem` is Hum's own record, never the AI's: the one listed work order with the same recorded problem on the same asset, with what was tried there and any manual page that names its part or remedy. It is left out when none or several match, and when AI is off.",
     "parameters": [
      {
       "name": "id",
@@ -6359,6 +6359,18 @@
       "schema": {
        "type": "string",
        "format": "uuid"
+      }
+     },
+     {
+      "name": "sources",
+      "in": "query",
+      "required": false,
+      "description": "`1` gives the answer with sources: `claims`, `counted` and `same_problem`, which are left out otherwise.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
       }
      },
      {
@@ -6406,6 +6418,10 @@
               },
               "summary": {
                "type": "null"
+              },
+              "same_problem": {
+               "description": "Absent unless exactly one listed work order matches, and with AI off.",
+               "$ref": "#/components/schemas/SameProblemEvidence"
               }
              },
              "required": [
@@ -6441,6 +6457,20 @@
                 "written_at": {
                  "type": "string"
                 },
+                "claims": {
+                 "description": "The sentences of `text`, each with its sources.",
+                 "type": "array",
+                 "items": {
+                  "$ref": "#/components/schemas/SimilarFixClaim"
+                 }
+                },
+                "counted": {
+                 "description": "The listed work orders the sentences count, and so the `all` in \"2 of 3\": those with the open one's recorded problem, or all if none has it.",
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                },
                 "fixes": {
                  "description": "The list it was written from, as this person may see it.",
                  "type": "array",
@@ -6454,6 +6484,10 @@
                 "written_at",
                 "fixes"
                ]
+              },
+              "same_problem": {
+               "description": "As above. Read it apart from `summary`: it holds while there is none.",
+               "$ref": "#/components/schemas/SameProblemEvidence"
               }
              },
              "required": [
@@ -26796,6 +26830,159 @@
     },
     "x-hum-mcp-tools": [
      "list_pm_cycles"
+    ]
+   }
+  },
+  "/api/sites/{siteId}/pm-coverage": {
+   "get": {
+    "operationId": "get-api-sites-siteid-pm-coverage",
+    "tags": [
+     "PMs and routes"
+    ],
+    "summary": "The site's in-service machines now, critical first, and whether an active PM or route stop covers each.",
+    "description": "Each machine counts once in `counts.in_service`, which is `covered` + `excepted` + `gaps`. An `excepted` machine has nothing covering it and a person's reason why. A `gap` has neither. A machine that gains cover counts as `covered`, and its exception stays on file until a person withdraws it. Machines in storage and out of service are listed apart, with their PMs `paused`. Retired ones are left out. This is the state at `as_of`, never a past day. `may_except` is true for a person who is a Supervisor at the site or for the company, the only ones who add, change or withdraw an exception. A key can only read one.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/PmCoverageAnswer"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    },
+    "x-hum-mcp-tools": [
+     "get_pm_coverage"
     ]
    }
   },
@@ -60386,6 +60573,36 @@
      "id"
     ]
    },
+   "ManualPage": {
+    "description": "A manual page that names the shared part or remedy, word for word.",
+    "type": "object",
+    "properties": {
+     "document_id": {
+      "type": "string"
+     },
+     "version_id": {
+      "type": "string"
+     },
+     "title": {
+      "description": "The document's title, as its readers named it.",
+      "type": "string"
+     },
+     "number": {
+      "description": "The version's number.",
+      "type": "number"
+     },
+     "page": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "document_id",
+     "version_id",
+     "title",
+     "number",
+     "page"
+    ]
+   },
    "Media": {
     "type": "object",
     "properties": {
@@ -63458,6 +63675,321 @@
      "range",
      "filters",
      "presentation"
+    ]
+   },
+   "PmCoverageAnswer": {
+    "description": "`GET /api/sites/:siteId/pm-coverage`, and what each change to an exception answers.",
+    "type": "object",
+    "properties": {
+     "as_of": {
+      "description": "Coverage is only known now, never for a past day.",
+      "type": "object",
+      "properties": {
+       "day": {
+        "type": "string"
+       },
+       "at": {
+        "type": "string"
+       },
+       "time_zone": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "day",
+       "at",
+       "time_zone"
+      ]
+     },
+     "may_except": {
+      "description": "The reader may document, change and withdraw an exception here.",
+      "type": "boolean"
+     },
+     "counts": {
+      "$ref": "#/components/schemas/PmCoverageCounts"
+     },
+     "machines": {
+      "description": "The in-service machines, critical first.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PmCoverageMachine"
+      }
+     },
+     "in_storage": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PmCoverageRow"
+      }
+     },
+     "out_of_service": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PmCoverageRow"
+      }
+     }
+    },
+    "required": [
+     "as_of",
+     "may_except",
+     "counts",
+     "machines",
+     "in_storage",
+     "out_of_service"
+    ]
+   },
+   "PmCoverageAsset": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "location": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "code": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "name",
+       "code"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "code",
+     "location"
+    ]
+   },
+   "PmCoverageCounts": {
+    "type": "object",
+    "properties": {
+     "in_service": {
+      "description": "Every machine in the count: `covered + excepted + gaps`.",
+      "type": "number"
+     },
+     "covered": {
+      "type": "number"
+     },
+     "excepted": {
+      "type": "number"
+     },
+     "gaps": {
+      "type": "number"
+     },
+     "in_storage": {
+      "description": "Outside the count.",
+      "type": "number"
+     },
+     "out_of_service": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "in_service",
+     "covered",
+     "excepted",
+     "gaps",
+     "in_storage",
+     "out_of_service"
+    ]
+   },
+   "PmCoverageException": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "by_name": {
+      "description": "Who last gave the reason, by their name then, and when.",
+      "type": "string"
+     },
+     "at": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "version",
+     "reason",
+     "by_name",
+     "at"
+    ]
+   },
+   "PmCoverageMachine": {
+    "type": "object",
+    "properties": {
+     "cover": {
+      "type": "string",
+      "enum": [
+       "covered",
+       "excepted",
+       "gap"
+      ]
+     },
+     "asset": {
+      "$ref": "#/components/schemas/PmCoverageAsset"
+     },
+     "criticality": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "A",
+       "B",
+       "C",
+       "D",
+       null
+      ]
+     },
+     "plans": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PmCoveragePlan"
+      }
+     },
+     "exception": {
+      "description": "On file until someone withdraws it, also while the machine is covered.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/PmCoverageException"
+       }
+      ]
+     }
+    },
+    "required": [
+     "cover",
+     "asset",
+     "criticality",
+     "plans",
+     "exception"
+    ]
+   },
+   "PmCoveragePlan": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "number": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "asset",
+       "route"
+      ]
+     },
+     "state": {
+      "description": "For this machine: a route still on reads `paused` on its stored stop.",
+      "type": "string",
+      "enum": [
+       "ended",
+       "on",
+       "paused",
+       "switched_off"
+      ]
+     },
+     "switched_off_because": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "import",
+       "person",
+       "type_default",
+       null
+      ]
+     },
+     "covers": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "number",
+     "name",
+     "kind",
+     "state",
+     "switched_off_because",
+     "covers"
+    ]
+   },
+   "PmCoverageRow": {
+    "type": "object",
+    "properties": {
+     "asset": {
+      "$ref": "#/components/schemas/PmCoverageAsset"
+     },
+     "criticality": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "A",
+       "B",
+       "C",
+       "D",
+       null
+      ]
+     },
+     "plans": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PmCoveragePlan"
+      }
+     },
+     "exception": {
+      "description": "On file until someone withdraws it, also while the machine is covered.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/PmCoverageException"
+       }
+      ]
+     }
+    },
+    "required": [
+     "asset",
+     "criticality",
+     "plans",
+     "exception"
     ]
    },
    "PmDraftField": {
@@ -69961,6 +70493,95 @@
      "role"
     ]
    },
+   "SameProblemEvidence": {
+    "description": "The one listed work order with the same recorded problem as the open one, as the list's own order found it. Hum's record, never the AI's, so no AI mark goes on it. It says what was recorded as tried there: one case shows no cause and nothing usual, so it has neither.",
+    "type": "object",
+    "properties": {
+     "work_order_id": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "problem": {
+      "description": "Its own words for the problem, remedy and parts, as recorded.",
+      "type": "string"
+     },
+     "remedy": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "parts": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "quantity": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "name",
+        "quantity"
+       ]
+      }
+     },
+     "manual_page": {
+      "description": "The page that names one of its parts, or else its remedy.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "document_id": {
+        "type": "string"
+       },
+       "version_id": {
+        "type": "string"
+       },
+       "title": {
+        "description": "The document's title, as its readers named it.",
+        "type": "string"
+       },
+       "number": {
+        "description": "The version's number.",
+        "type": "number"
+       },
+       "page": {
+        "type": "number"
+       },
+       "names": {
+        "type": "string",
+        "enum": [
+         "part",
+         "remedy"
+        ]
+       }
+      },
+      "required": [
+       "document_id",
+       "version_id",
+       "title",
+       "number",
+       "page",
+       "names"
+      ]
+     }
+    },
+    "required": [
+     "work_order_id",
+     "code",
+     "problem",
+     "remedy",
+     "parts",
+     "manual_page"
+    ]
+   },
    "SavedReport": {
     "description": "A report as last published, and what its reader may do with it.",
     "type": "object",
@@ -70496,6 +71117,49 @@
      "worked_ms",
      "completed_at",
      "other_asset"
+    ]
+   },
+   "SimilarFixClaim": {
+    "description": "One sentence of the AI lines with what it rests on. `same_cause` is what people recorded and `same_remedy` what they tried: neither says that a cause was established.",
+    "type": "object",
+    "properties": {
+     "about": {
+      "type": "string",
+      "enum": [
+       "same_asset",
+       "same_cause",
+       "same_part",
+       "same_remedy",
+       "usual_minutes"
+      ]
+     },
+     "text": {
+      "type": "string"
+     },
+     "work_order_ids": {
+      "description": "The listed work orders it was counted from, in the list's order.",
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "manual_page": {
+      "description": "Null when no manual this person may open has such a page, or none was read yet.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/ManualPage"
+       }
+      ]
+     }
+    },
+    "required": [
+     "about",
+     "text",
+     "work_order_ids",
+     "manual_page"
     ]
    },
    "SiteBreakdown": {
@@ -75489,7 +76153,7 @@
   {
    "name": "get_similar_fixes_summary",
    "title": "Get similar fixes summary",
-   "description": "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI.",
+   "description": "What a work order's similar fixes have in common, in lines already written from the AI's picks, with the fixes they sum up. Empty when none are written, and ai_on says whether this AI feature is on at the site; reading never asks the AI. With sources 1, a separate answer that names the work orders and any manual page behind each line.",
    "call": "GET /api/work-orders/:id/similar-fixes/summary",
    "input": {
     "type": "object",
@@ -75497,6 +76161,12 @@
      "work_order_id": {
       "type": "string",
       "format": "uuid"
+     },
+     "sources": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
      },
      "limit": {
       "type": "integer",
@@ -76545,6 +77215,34 @@
      },
      "outcome": {
       "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "site_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "get_pm_coverage",
+   "title": "Get pm coverage",
+   "description": "The site's in-service machines now, critical first, and whether an active PM or route stop covers each. excepted means nothing covers it and a person said why; gap means nobody has. Separate from PM compliance, which scores the cycles that fell due.",
+   "call": "GET /api/sites/:siteId/pm-coverage",
+   "input": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "format": "uuid"
      },
      "limit": {
       "type": "integer",
