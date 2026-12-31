@@ -1,0 +1,23 @@
+after, 477e56f7 (iPhone job)
+undone Repack pump gland iPhone
+Viewer | job 404 | own Activity 404 not_found | site trail 403 not_allowed
+Supervisor | job 404 | own Activity 404 not_found | site trail 403 not_allowed
+Admin | job 404 | own Activity 404 not_found | site trail 200 3 entries
+
+after, 477e56f7 (Android job)
+undone Repack pump gland Pixel2
+Viewer | job 404 | own Activity 404 not_found | site trail 403 not_allowed
+Supervisor | job 404 | own Activity 404 not_found | site trail 403 not_allowed
+Admin | job 404 | own Activity 404 not_found | site trail 200 3 entries
+
+before, ddcb9a6b (iPhone job)
+undone Repack pump gland iPhone2
+Viewer | job 404 | own Activity 200 3 entries | site trail 403 not_allowed
+Supervisor | job 404 | own Activity 200 3 entries | site trail 403 not_allowed
+Admin | job 404 | own Activity 200 3 entries | site trail 200 3 entries
+
+before, ddcb9a6b (Android job)
+undone Repack pump gland Pixel
+Viewer | job 404 | own Activity 200 3 entries | site trail 403 not_allowed
+Supervisor | job 404 | own Activity 200 3 entries | site trail 403 not_allowed
+Admin | job 404 | own Activity 200 3 entries | site trail 200 3 entries
