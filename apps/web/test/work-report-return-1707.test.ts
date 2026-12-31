@@ -138,6 +138,8 @@ const HEAD = 120;
 const VIEW = 844;
 /** Where the kinds of move are: lower once the counts take another line. */
 let kindsAt = 80;
+/** The room under the last row. */
+let under = VIEW;
 /** Focus moves with its event, whoever moves it. */
 const focusOn = (on: unknown) => {
   focus = on;
@@ -249,6 +251,7 @@ beforeEach(() => {
   [pages, queries, drawnRows, seen, held] = [[], [], [], [], null];
   [entries, on, replaced] = [[{ address: OPENING, state: null }], 0, 0];
   kindsAt = 80;
+  under = VIEW;
   [written, beside, figuresHeld] = [[], true, null];
   instead = () => undefined;
   focus = BODY;
@@ -263,17 +266,18 @@ beforeEach(() => {
     scrollingElement: {
       clientHeight: VIEW,
       get scrollHeight() {
-        return HEAD + drawnRows.length * ROW + VIEW;
+        return Math.max(VIEW, HEAD + drawnRows.length * ROW + under);
       },
       contains: (node: unknown) => node !== BODY,
       get scrollTop() {
         return scroll;
       },
-      scrollBy: ({ top }: { top: number }) => {
-        scroll += top;
+      scrollBy({ top }: { top: number }) {
+        this.scrollTo({ top: scroll + top });
       },
-      scrollTo: ({ top }: { top: number }) => {
-        scroll = top;
+      scrollTo({ top }: { top: number }) {
+        const end = this.scrollHeight - VIEW;
+        scroll = Math.max(0, Math.min(end, top));
       },
     },
   });
@@ -1494,6 +1498,26 @@ describe("What a person is on while the list is read again (#1707)", () => {
       await at.back();
       assert.equal(drawnRows.indexOf("job001:0"), count);
       assert.equal(topOf("job001:0"), top);
+      neverLeft("job001:0");
+    });
+
+  for (const retry of [false, true])
+    it(`draws on when ten rows are too few to put it back${retry ? ", after Try again" : ""}`, async () => {
+      under = 40;
+      work = run("job", 250);
+      const at = open();
+      await at.settle();
+      at.leave("job001:0");
+      assert.equal(topOf("job001:0"), HEAD);
+      change([...work, ...run("new", 3, 500)]);
+      if (retry) instead = () => refusal(500, "failed");
+      await at.back();
+      if (retry) {
+        instead = () => undefined;
+        at.tryAgain();
+        await at.settle();
+      }
+      assert.equal(topOf("job001:0"), HEAD);
       neverLeft("job001:0");
     });
 

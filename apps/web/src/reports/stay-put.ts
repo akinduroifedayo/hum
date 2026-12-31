@@ -105,19 +105,21 @@ export function rowsToDraw(
 /**
  * Puts what the person is on back where it was on screen. Their own scroll can
  * be ahead of its event, so what they are on has moved by that much since.
+ * `short` when the page ends too soon to scroll that far.
  */
 export function keepStill(
   section: HTMLElement | null,
   stay: Stay,
-): { stay: Stay; scrolled: boolean } {
+): { stay: Stay; short: boolean } {
   const area = areaOf(section);
-  if (!area) return { stay, scrolled: false };
+  if (!area) return { stay, short: false };
   const by = scrolledBy(area, stay);
-  const scrolled = by !== 0;
-  if (scrolled && area.scrollTop < 1)
-    return { stay: whatTheyAreOn(section), scrolled };
+  if (by !== 0 && area.scrollTop < 1)
+    return { stay: whatTheyAreOn(section), short: false };
+  const marks = stay.marks.map((mark) => ({ ...mark, top: mark.top - by }));
   const rows = new Map(rowsOf(section).map((row) => [nameOf(row), row]));
-  for (const mark of stay.marks) {
+  let short = false;
+  for (const mark of marks) {
     const el =
       "row" in mark
         ? rows.get(mark.row)
@@ -125,14 +127,16 @@ export function keepStill(
           ? mark.el
           : undefined;
     if (!el) continue;
-    area.scrollBy({ top: topOf(el) - (mark.top - by), behavior: "instant" });
+    area.scrollBy({ top: topOf(el) - mark.top, behavior: "instant" });
+    short = topOf(el) - mark.top >= 1;
     break;
   }
   return {
-    stay: scrolled
-      ? whatTheyAreOn(section)
-      : { ...stay, scroll: area.scrollTop },
-    scrolled,
+    stay:
+      by !== 0 && !short
+        ? whatTheyAreOn(section)
+        : { ...stay, marks, scroll: area.scrollTop },
+    short,
   };
 }
 

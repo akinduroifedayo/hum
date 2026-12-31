@@ -149,7 +149,10 @@ export function WorkJobs({
     } else if (back === "gone" && !moved.current) {
       if (focusIsLost()) startAt((close ? name : pageHeading).current);
     } else if (stay.current) {
-      stay.current = keepStill(section.current, stay.current).stay;
+      const kept = keepStill(section.current, stay.current);
+      stay.current = kept.stay;
+      // The rows drawn end too soon to scroll it back to its place.
+      if (kept.short && drawn < rows.length) return setOpen(listed);
       if (readSince && moved.current !== "chose" && focusIsLost())
         if (!focusTheRow(left.record))
           (close ? name : pageHeading).current?.focus({ preventScroll: true });
@@ -195,9 +198,9 @@ export function WorkJobs({
     // The page around it can still be finding its size.
     const settle = new ResizeObserver(() => {
       if (!stay.current) return;
-      const kept = keepStill(section.current, stay.current);
-      stay.current = kept.stay;
-      if (kept.scrolled) moved.current ??= "scrolled";
+      if (hasScrolled(section.current, stay.current))
+        moved.current ??= "scrolled";
+      stay.current = keepStill(section.current, stay.current).stay;
     });
     for (const part of [section.current, section.current?.parentElement])
       if (part) settle.observe(part);
