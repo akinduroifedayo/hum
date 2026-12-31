@@ -1905,7 +1905,10 @@ describe("a guest's notice that names a job", () => {
   });
 
   it("review probe: leaving still reports that Complete was refused", async () => {
-    const { guest, answer } = await completing();
+    const { server, guest, answer } = await completing();
+    // `completing` has Hum do it. A refusal leaves the job as it was, or the
+    // next read would show it Complete and there would be nothing to report.
+    server.become("in_progress");
     guest.leave();
     await guest.reopen();
     await answer(REFUSED);
