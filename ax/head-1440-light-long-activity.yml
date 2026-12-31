@@ -1,0 +1,13 @@
+- list "Activity on WO-0007 Weekly guard and interlock inspection on Line 3":
+  - listitem:
+    - paragraph: Finding needs no action
+    - paragraph: Read the interlock controller log, INTERLOCK_CONTROLLER_SELFTEST_COMPLETED_WITHOUT_FAULT_AFTER_WASHDOWN_AND_RESTART_SEQUENCE_NUMBER_0000418
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:58
+  - listitem:
+    - paragraph: Checklist result recorded
+    - paragraph: Read the interlock controller log, Fail
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:58
+  - listitem:
+    - paragraph: Work order linked to finding
+    - paragraph: Check that the emergency stop pull cord along the full length of the transfer conveyor trips the drive from both ends and from the middle, WO-0008 Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow
+    - paragraph: Priya Nair, Planner, 30 Dec 23:58

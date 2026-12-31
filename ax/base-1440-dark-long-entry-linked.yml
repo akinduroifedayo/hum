@@ -1,0 +1,12 @@
+- complementary "Entry":
+  - heading "Entry" [level=2]
+  - button "Close entry"
+  - paragraph: Work order linked to finding
+  - paragraph: WO-0007 Weekly guard and interlock inspection on Line 3
+  - heading "Who" [level=3]
+  - paragraph: Priya Nair
+  - paragraph: Planner at Dallas Plant 02 when this happened
+  - paragraph: priya.nair@example.test
+  - heading "When" [level=3]
+  - paragraph: 30 Dec 2026, 23:58, Central Time (Chicago)
+  - paragraph: Entries can’t be edited or deleted. Every entry is in the export.

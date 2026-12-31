@@ -1,0 +1,381 @@
+- main:
+  - navigation "Breadcrumb":
+    - list:
+      - listitem: Manage
+      - listitem: ›Audit trail
+  - button "Export CSV"
+  - heading "Audit trail" [level=1]
+  - paragraph: "Every change at Dallas Plant 02: who, when, and the value before and after. Entries are kept for good and can’t be edited. 108 entries"
+  - group "Filters":
+    - text: Filters Find by code or name
+    - searchbox "Find by code or name /"
+    - text: /
+    - button "Date"
+    - button "Person"
+    - button "Record"
+    - button "Change"
+    - 'button "Source: All"'
+  - table "Audit trail for Dallas Plant 02":
+    - rowgroup:
+      - row "When Who Record Change Before and after":
+        - columnheader "When"
+        - columnheader "Who"
+        - columnheader "Record"
+        - columnheader "Change"
+        - columnheader "Before and after"
+    - rowgroup:
+      - row "Wed 30 Dec":
+        - rowheader "Wed 30 Dec"
+      - row "23:58 Dana Reyes , Technician WO-0007 Weekly guard and interlock inspection on Line 3 Finding needs no action, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 none":
+        - cell "23:58"
+        - cell "Dana Reyes , Technician"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Finding needs no action, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Finding needs no action, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Finding needs no action
+        - cell "none"
+      - row "23:58 Dana Reyes , Technician WO-0007 Weekly guard and interlock inspection on Line 3 Checklist result recorded, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 Now Read the interlock controller log +1 more field , Result":
+        - cell "23:58"
+        - cell "Dana Reyes , Technician"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Checklist result recorded, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Checklist result recorded, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Checklist result recorded
+        - cell "Now Read the interlock controller log +1 more field , Result"
+      - row "23:58 Priya Nair , Planner WO-0007 Weekly guard and interlock inspection on Line 3 Work order linked to finding, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 none":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Work order linked to finding, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Work order linked to finding, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Work order linked to finding
+        - cell "none"
+      - row "23:58 Dana Reyes , Technician WO-0007 Weekly guard and interlock inspection on Line 3 Checklist result recorded, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 Now Check that the emergency stop pull cord along the full length of the transfer conveyor trips the drive from both ends and from the middle +1 more field , Result":
+        - cell "23:58"
+        - cell "Dana Reyes , Technician"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Checklist result recorded, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Checklist result recorded, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Checklist result recorded
+        - cell "Now Check that the emergency stop pull cord along the full length of the transfer conveyor trips the drive from both ends and from the middle +1 more field , Result"
+      - row "23:58 Dana Reyes , Technician WO-0007 Weekly guard and interlock inspection on Line 3 Finding needs no action, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 none":
+        - cell "23:58"
+        - cell "Dana Reyes , Technician"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Finding needs no action, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Finding needs no action, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Finding needs no action
+        - cell "none"
+      - row "23:58 Dana Reyes , Technician WO-0007 Weekly guard and interlock inspection on Line 3 Checklist result recorded, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 Now Confirm that every hinged guard panel on the infeed side of the palletizer closes fully, latches without force and cannot be opened while the drive is running +1 more field , Result":
+        - cell "23:58"
+        - cell "Dana Reyes , Technician"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Checklist result recorded, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Checklist result recorded, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Checklist result recorded
+        - cell "Now Confirm that every hinged guard panel on the infeed side of the palletizer closes fully, latches without force and cannot be opened while the drive is running +1 more field , Result"
+      - row "23:58 Dana Reyes , Technician WO-0007 Weekly guard and interlock inspection on Line 3 Status changed, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 Scheduled , Now In progress":
+        - cell "23:58"
+        - cell "Dana Reyes , Technician"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Status changed, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Status changed, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Status changed
+        - cell "Scheduled , Now In progress"
+      - row "23:58 Priya Nair , Planner WO-0007 Weekly guard and interlock inspection on Line 3 Status changed, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 Planned , Now Scheduled":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Status changed, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Status changed, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Status changed
+        - cell "Planned , Now Scheduled"
+      - row "23:58 Priya Nair , Planner WO-0007 Weekly guard and interlock inspection on Line 3 Status changed, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 To plan , Now Planned":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Status changed, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Status changed, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Status changed
+        - cell "To plan , Now Planned"
+      - row "23:58 Priya Nair , Planner WO-0007 Weekly guard and interlock inspection on Line 3 Edited 5 fields, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 Now Crew A +4 more fields , Estimated duration":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Edited 5 fields, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Edited 5 fields, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Edited 5 fields
+        - cell "Now Crew A +4 more fields , Estimated duration"
+      - row "23:58 Priya Nair , Planner WO-0007 Weekly guard and interlock inspection on Line 3 Checklist step added, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 none":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Checklist step added, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Checklist step added, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Checklist step added
+        - cell "none"
+      - row "23:58 Priya Nair , Planner WO-0007 Weekly guard and interlock inspection on Line 3 Checklist step added, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 none":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Checklist step added, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Checklist step added, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Checklist step added
+        - cell "none"
+      - row "23:58 Priya Nair , Planner WO-0007 Weekly guard and interlock inspection on Line 3 Checklist step added, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 none":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Checklist step added, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Checklist step added, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Checklist step added
+        - cell "none"
+      - row "23:58 Priya Nair , Planner WO-0008 Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow Work order created, WO-0008, Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow, 23:58 Now Wed 6 Jan, 23:58 +1 more field , Priority given":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0008 Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow"
+        - cell "Work order created, WO-0008, Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow, 23:58":
+          - button "Work order created, WO-0008, Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow, 23:58": Work order created
+        - cell "Now Wed 6 Jan, 23:58 +1 more field , Priority given"
+      - row "23:58 Priya Nair , Planner WO-0007 Weekly guard and interlock inspection on Line 3 Work order created, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58 Now Wed 6 Jan, 23:58 +1 more field , Priority given":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0007 Weekly guard and interlock inspection on Line 3"
+        - cell "Work order created, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Work order created, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58": Work order created
+        - cell "Now Wed 6 Jan, 23:58 +1 more field , Priority given"
+      - row "23:58 Priya Nair , Planner WO-0005 Weekly guard and interlock inspection on Line 3 Status changed, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58 To plan , Now Planned":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0005 Weekly guard and interlock inspection on Line 3"
+        - cell "Status changed, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Status changed, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58": Status changed
+        - cell "To plan , Now Planned"
+      - row "23:58 Priya Nair , Planner WO-0005 Weekly guard and interlock inspection on Line 3 Lead and others set, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58 Now Dana Reyes":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0005 Weekly guard and interlock inspection on Line 3"
+        - cell "Lead and others set, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Lead and others set, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58": Lead and others set
+        - cell "Now Dana Reyes"
+      - row "23:58 Priya Nair , Planner WO-0005 Weekly guard and interlock inspection on Line 3 Checklist step added, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58 none":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0005 Weekly guard and interlock inspection on Line 3"
+        - cell "Checklist step added, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Checklist step added, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58": Checklist step added
+        - cell "none"
+      - row "23:58 Priya Nair , Planner WO-0005 Weekly guard and interlock inspection on Line 3 Checklist step added, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58 none":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0005 Weekly guard and interlock inspection on Line 3"
+        - cell "Checklist step added, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Checklist step added, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58": Checklist step added
+        - cell "none"
+      - row "23:58 Priya Nair , Planner WO-0005 Weekly guard and interlock inspection on Line 3 Checklist step added, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58 none":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0005 Weekly guard and interlock inspection on Line 3"
+        - cell "Checklist step added, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Checklist step added, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58": Checklist step added
+        - cell "none"
+      - row "23:58 Priya Nair , Planner WO-0006 Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow Work order created, WO-0006, Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow, 23:58 Now Wed 6 Jan, 23:58 +1 more field , Priority given":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0006 Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow"
+        - cell "Work order created, WO-0006, Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow, 23:58":
+          - button "Work order created, WO-0006, Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow, 23:58": Work order created
+        - cell "Now Wed 6 Jan, 23:58 +1 more field , Priority given"
+      - row "23:58 Priya Nair , Planner WO-0005 Weekly guard and interlock inspection on Line 3 Work order created, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58 Now Wed 6 Jan, 23:58 +1 more field , Priority given":
+        - cell "23:58"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0005 Weekly guard and interlock inspection on Line 3"
+        - cell "Work order created, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58":
+          - button "Work order created, WO-0005, Weekly guard and interlock inspection on Line 3, 23:58": Work order created
+        - cell "Now Wed 6 Jan, 23:58 +1 more field , Priority given"
+      - row "23:57 Priya Nair , Planner WO-0001 Replace bearing on M-304 Work order linked to finding, WO-0001, Replace bearing on M-304, 23:57 none":
+        - cell "23:57"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Work order linked to finding, WO-0001, Replace bearing on M-304, 23:57":
+          - button "Work order linked to finding, WO-0001, Replace bearing on M-304, 23:57": Work order linked to finding
+        - cell "none"
+      - row "23:57 Dana Reyes , Technician WO-0001 Replace bearing on M-304 Finding needs no action, WO-0001, Replace bearing on M-304, 23:57 none":
+        - cell "23:57"
+        - cell "Dana Reyes , Technician"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Finding needs no action, WO-0001, Replace bearing on M-304, 23:57":
+          - button "Finding needs no action, WO-0001, Replace bearing on M-304, 23:57": Finding needs no action
+        - cell "none"
+      - row "23:57 Dana Reyes , Technician WO-0001 Replace bearing on M-304 Checklist result recorded, WO-0001, Replace bearing on M-304, 23:57 Now Light curtain stops the infeed +1 more field , Result":
+        - cell "23:57"
+        - cell "Dana Reyes , Technician"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Checklist result recorded, WO-0001, Replace bearing on M-304, 23:57":
+          - button "Checklist result recorded, WO-0001, Replace bearing on M-304, 23:57": Checklist result recorded
+        - cell "Now Light curtain stops the infeed +1 more field , Result"
+      - row "23:57 Dana Reyes , Technician WO-0001 Replace bearing on M-304 Checklist result recorded, WO-0001, Replace bearing on M-304, 23:57 Now Guard panels fitted and undamaged +1 more field , Result":
+        - cell "23:57"
+        - cell "Dana Reyes , Technician"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Checklist result recorded, WO-0001, Replace bearing on M-304, 23:57":
+          - button "Checklist result recorded, WO-0001, Replace bearing on M-304, 23:57": Checklist result recorded
+        - cell "Now Guard panels fitted and undamaged +1 more field , Result"
+      - row "23:57 Dana Reyes , Technician WO-0001 Replace bearing on M-304 Status changed, WO-0001, Replace bearing on M-304, 23:57 Scheduled , Now In progress":
+        - cell "23:57"
+        - cell "Dana Reyes , Technician"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Status changed, WO-0001, Replace bearing on M-304, 23:57":
+          - button "Status changed, WO-0001, Replace bearing on M-304, 23:57": Status changed
+        - cell "Scheduled , Now In progress"
+      - row "23:57 Priya Nair , Planner WO-0001 Replace bearing on M-304 Checklist step added, WO-0001, Replace bearing on M-304, 23:57 none":
+        - cell "23:57"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Checklist step added, WO-0001, Replace bearing on M-304, 23:57":
+          - button "Checklist step added, WO-0001, Replace bearing on M-304, 23:57": Checklist step added
+        - cell "none"
+      - row "23:57 Priya Nair , Planner WO-0001 Replace bearing on M-304 Checklist step added, WO-0001, Replace bearing on M-304, 23:57 none":
+        - cell "23:57"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Checklist step added, WO-0001, Replace bearing on M-304, 23:57":
+          - button "Checklist step added, WO-0001, Replace bearing on M-304, 23:57": Checklist step added
+        - cell "none"
+      - row "23:56 Priya Nair , Planner Palletizer light curtain beeps Request rejected, Palletizer light curtain beeps, 23:56 Now The beep is the normal start warning. +1 more field , Request state":
+        - cell "23:56"
+        - cell "Priya Nair , Planner"
+        - cell "Palletizer light curtain beeps"
+        - cell "Request rejected, Palletizer light curtain beeps, 23:56":
+          - button "Request rejected, Palletizer light curtain beeps, 23:56": Request rejected
+        - cell "Now The beep is the normal start warning. +1 more field , Request state"
+      - row "23:56 Priya Nair , Planner WO-0001 Replace bearing on M-304 Request merged into this work order, WO-0001, Replace bearing on M-304, 23:56 Sent , Now Merged":
+        - cell "23:56"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Request merged into this work order, WO-0001, Replace bearing on M-304, 23:56":
+          - button "Request merged into this work order, WO-0001, Replace bearing on M-304, 23:56": Request merged into this work order
+        - cell "Sent , Now Merged"
+      - row "23:56 Priya Nair , Planner WO-0004 Secure fan guard on F-304 Request approved into this work order, WO-0004, Secure fan guard on F-304, 23:56 Sent , Now Approved":
+        - cell "23:56"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0004 Secure fan guard on F-304"
+        - cell "Request approved into this work order, WO-0004, Secure fan guard on F-304, 23:56":
+          - button "Request approved into this work order, WO-0004, Secure fan guard on F-304, 23:56": Request approved into this work order
+        - cell "Sent , Now Approved"
+      - row "23:56 Priya Nair , Planner WO-0004 Secure fan guard on F-304 Work order created, WO-0004, Secure fan guard on F-304, 23:56 Now Wed 6 Jan, 23:56 +1 more field , Priority given":
+        - cell "23:56"
+        - cell "Priya Nair , Planner"
+        - cell "WO-0004 Secure fan guard on F-304"
+        - cell "Work order created, WO-0004, Secure fan guard on F-304, 23:56":
+          - button "Work order created, WO-0004, Secure fan guard on F-304, 23:56": Work order created
+        - cell "Now Wed 6 Jan, 23:56 +1 more field , Priority given"
+      - row "23:56 Ada Admin WO-0003 Inspect palletizer PZ-1 guards Lead and others set, WO-0003, Inspect palletizer PZ-1 guards, 23:56 Now Dana Reyes":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "WO-0003 Inspect palletizer PZ-1 guards"
+        - cell "Lead and others set, WO-0003, Inspect palletizer PZ-1 guards, 23:56":
+          - button "Lead and others set, WO-0003, Inspect palletizer PZ-1 guards, 23:56": Lead and others set
+        - cell "Now Dana Reyes"
+      - row "23:56 Ada Admin WO-0003 Inspect palletizer PZ-1 guards Status changed, WO-0003, Inspect palletizer PZ-1 guards, 23:56 To plan , Now Planned":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "WO-0003 Inspect palletizer PZ-1 guards"
+        - cell "Status changed, WO-0003, Inspect palletizer PZ-1 guards, 23:56":
+          - button "Status changed, WO-0003, Inspect palletizer PZ-1 guards, 23:56": Status changed
+        - cell "To plan , Now Planned"
+      - row "23:56 Ada Admin WO-0003 Inspect palletizer PZ-1 guards Work order created, WO-0003, Inspect palletizer PZ-1 guards, 23:56 Now Wed 6 Jan, 23:56 +1 more field , Priority given":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "WO-0003 Inspect palletizer PZ-1 guards"
+        - cell "Work order created, WO-0003, Inspect palletizer PZ-1 guards, 23:56":
+          - button "Work order created, WO-0003, Inspect palletizer PZ-1 guards, 23:56": Work order created
+        - cell "Now Wed 6 Jan, 23:56 +1 more field , Priority given"
+      - row "23:56 Ada Admin WO-0002 Check cooling fan F-304 vibration Lead and others set, WO-0002, Check cooling fan F-304 vibration, 23:56 Now Marco Vélez":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "WO-0002 Check cooling fan F-304 vibration"
+        - cell "Lead and others set, WO-0002, Check cooling fan F-304 vibration, 23:56":
+          - button "Lead and others set, WO-0002, Check cooling fan F-304 vibration, 23:56": Lead and others set
+        - cell "Now Marco Vélez"
+      - row "23:56 Ada Admin WO-0002 Check cooling fan F-304 vibration Status changed, WO-0002, Check cooling fan F-304 vibration, 23:56 To plan , Now Planned":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "WO-0002 Check cooling fan F-304 vibration"
+        - cell "Status changed, WO-0002, Check cooling fan F-304 vibration, 23:56":
+          - button "Status changed, WO-0002, Check cooling fan F-304 vibration, 23:56": Status changed
+        - cell "To plan , Now Planned"
+      - row "23:56 Ada Admin WO-0002 Check cooling fan F-304 vibration Work order created, WO-0002, Check cooling fan F-304 vibration, 23:56 Now Wed 6 Jan, 23:56 +1 more field , Priority given":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "WO-0002 Check cooling fan F-304 vibration"
+        - cell "Work order created, WO-0002, Check cooling fan F-304 vibration, 23:56":
+          - button "Work order created, WO-0002, Check cooling fan F-304 vibration, 23:56": Work order created
+        - cell "Now Wed 6 Jan, 23:56 +1 more field , Priority given"
+      - row "23:56 Ada Admin WO-0001 Replace bearing on M-304 Status changed, WO-0001, Replace bearing on M-304, 23:56 Planned , Now Scheduled":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Status changed, WO-0001, Replace bearing on M-304, 23:56":
+          - button "Status changed, WO-0001, Replace bearing on M-304, 23:56": Status changed
+        - cell "Planned , Now Scheduled"
+      - row "23:56 Ada Admin WO-0001 Replace bearing on M-304 Assigned and scheduled, WO-0001, Replace bearing on M-304, 23:56 None , Now Marco Vélez, Ahmed Siddiqui +4 more fields , Crew":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Assigned and scheduled, WO-0001, Replace bearing on M-304, 23:56":
+          - button "Assigned and scheduled, WO-0001, Replace bearing on M-304, 23:56": Assigned and scheduled
+        - cell "None , Now Marco Vélez, Ahmed Siddiqui +4 more fields , Crew"
+      - row "23:56 Ada Admin WO-0001 Replace bearing on M-304 Status changed, WO-0001, Replace bearing on M-304, 23:56 To plan , Now Planned":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Status changed, WO-0001, Replace bearing on M-304, 23:56":
+          - button "Status changed, WO-0001, Replace bearing on M-304, 23:56": Status changed
+        - cell "To plan , Now Planned"
+      - row "23:56 Ada Admin WO-0001 Replace bearing on M-304 Work order created, WO-0001, Replace bearing on M-304, 23:56 Now Wed 6 Jan, 23:56 +1 more field , Priority given":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "WO-0001 Replace bearing on M-304"
+        - cell "Work order created, WO-0001, Replace bearing on M-304, 23:56":
+          - button "Work order created, WO-0001, Replace bearing on M-304, 23:56": Work order created
+        - cell "Now Wed 6 Jan, 23:56 +1 more field , Priority given"
+      - row "23:56 Ada Admin D02 Dallas Plant 02 Crew added, D02, Dallas Plant 02, 23:56 Now None +3 more fields , Members":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "D02 Dallas Plant 02"
+        - cell "Crew added, D02, Dallas Plant 02, 23:56":
+          - button "Crew added, D02, Dallas Plant 02, 23:56": Crew added
+        - cell "Now None +3 more fields , Members"
+      - row "23:56 Ada Admin D02 Dallas Plant 02 Crew added, D02, Dallas Plant 02, 23:56 Now None +3 more fields , Members":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "D02 Dallas Plant 02"
+        - cell "Crew added, D02, Dallas Plant 02, 23:56":
+          - button "Crew added, D02, Dallas Plant 02, 23:56": Crew added
+        - cell "Now None +3 more fields , Members"
+      - row "23:56 Ada Admin D02 Dallas Plant 02 Shift added, D02, Dallas Plant 02, 23:56 Now 4 on / 4 off +5 more fields , Takes effect":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "D02 Dallas Plant 02"
+        - cell "Shift added, D02, Dallas Plant 02, 23:56":
+          - button "Shift added, D02, Dallas Plant 02, 23:56": Shift added
+        - cell "Now 4 on / 4 off +5 more fields , Takes effect"
+      - row "23:56 Ada Admin D02 Dallas Plant 02 Shift added, D02, Dallas Plant 02, 23:56 Now Mon, Tue, Wed, Thu, Fri +5 more fields , Takes effect":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "D02 Dallas Plant 02"
+        - cell "Shift added, D02, Dallas Plant 02, 23:56":
+          - button "Shift added, D02, Dallas Plant 02, 23:56": Shift added
+        - cell "Now Mon, Tue, Wed, Thu, Fri +5 more fields , Takes effect"
+      - row "23:56 Ada Admin AST-0004 Dock Leveller DL-1 Added in Dock 1, AST-0004, Dock Leveller DL-1, 23:56 none":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "AST-0004 Dock Leveller DL-1"
+        - cell "Added in Dock 1, AST-0004, Dock Leveller DL-1, 23:56":
+          - button "Added in Dock 1, AST-0004, Dock Leveller DL-1, 23:56": Added in Dock 1
+        - cell "none"
+      - row "23:56 Ada Admin AST-0003 Palletizer PZ-1 Added in Line 3, AST-0003, Palletizer PZ-1, 23:56 none":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "AST-0003 Palletizer PZ-1"
+        - cell "Added in Line 3, AST-0003, Palletizer PZ-1, 23:56":
+          - button "Added in Line 3, AST-0003, Palletizer PZ-1, 23:56": Added in Line 3
+        - cell "none"
+      - row "23:56 Ada Admin AST-0002 Cooling Fan F-304 Added in Line 3, AST-0002, Cooling Fan F-304, 23:56 none":
+        - cell "23:56"
+        - cell "Ada Admin"
+        - cell "AST-0002 Cooling Fan F-304"
+        - cell "Added in Line 3, AST-0002, Cooling Fan F-304, 23:56":
+          - button "Added in Line 3, AST-0002, Cooling Fan F-304, 23:56": Added in Line 3
+        - cell "none"
+  - text: Showing 50 of 108, newest first
+  - button "Load older entries"
+  - paragraph: Times are Dallas Plant 02 time, Central Time (Chicago). Nobody can edit or delete an entry.

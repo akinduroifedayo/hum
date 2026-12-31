@@ -1,0 +1,65 @@
+{
+ "which": "head",
+ "theme": "light",
+ "w": "390",
+ "axe trail": [],
+ "focusRow": [
+  "Work order linked to finding, WO-0001, Replace bearing on M-304, 23:56",
+  "3px none rgb(25, 34, 57)",
+  "none",
+  "2px solid rgb(48, 79, 211)",
+  "none",
+  "3px none rgb(25, 34, 57)",
+  "none"
+ ],
+ "axe entry": [],
+ "entryContrast": [
+  "audit-field-label|Step|14.60|14px/600",
+  "|Now|5.36|12.5px/400",
+  "audit-value is-now|Light curtain stops the infe|14.60|14px/600",
+  "audit-field-label|Linked work order|14.60|14px/600",
+  "|Now|5.36|12.5px/400",
+  "audit-value is-now|WO-0002 Check cooling fan F-|14.60|14px/600"
+ ],
+ "closeBox": {
+  "x": 354,
+  "y": 1,
+  "width": 28,
+  "height": 28
+ },
+ "focusClose": "2px solid rgb(48, 79, 211)",
+ "rowBox": [
+  356,
+  132.40625
+ ],
+ "escCount": 0,
+ "escFocus": "BODY",
+ "axe wo": [],
+ "actContrast": [
+  "activity-record is-change|Light curtain stops the infe|5.80|13px/400",
+  "activity-record is-change|Guard panels fitted and unda|5.80|13px/400",
+  "activity-record is-change|Light curtain stops the infe|5.80|13px/400"
+ ],
+ "allBox": {
+  "x": 33,
+  "y": 1494,
+  "width": 63.953125,
+  "height": 32
+ },
+ "openTrailBox": {
+  "x": 33,
+  "y": 211,
+  "width": 107.875,
+  "height": 18.5625
+ },
+ "axe all": [],
+ "allContrast": [
+  "audit-field-label|Step|5.80|12px/600",
+  "|Now|5.80|12px/500",
+  "audit-value is-now|Light curtain stops the infe|15.80|13px/600",
+  "audit-field-label|Linked work order|5.80|12px/600",
+  "|Now|5.80|12px/500",
+  "audit-value is-now|WO-0002 Check cooling fan F-|15.80|13px/600"
+ ],
+ "errs": []
+}

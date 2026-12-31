@@ -1,0 +1,10 @@
+## base-390-dark B
+{"iw":390,"dpr":1,"root":"16px","dark":true}
+collapse focus BUTTON:All activity
+from record focus BODY:Manage Ask Hum D02 Home Work orders PMs Assets Mor
+from-record-no-action focus on open BUTTON:Close entry
+from-record-no-action focus after close BODY:Manage Ask Hum D02 Home Work orders PMs Assets Mor
+from-record-linked focus on open BUTTON:Close entry
+from-record-linked focus after close BODY:Manage Ask Hum D02 Home Work orders PMs Assets Mor
+long-collapse focus BUTTON:All activity
+console errors ["Failed to load resource: the server responded with a status of 401 (Unauthorized)","Failed to load resource: the server responded with a status of 401 (Unauthorized)"]

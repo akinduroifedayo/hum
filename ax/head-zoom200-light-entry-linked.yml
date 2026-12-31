@@ -1,0 +1,18 @@
+- complementary "Entry":
+  - heading "Entry" [level=2]
+  - button "Close entry"
+  - paragraph: Work order linked to finding
+  - paragraph: WO-0001 Replace bearing on M-304
+  - heading "Who" [level=3]
+  - paragraph: Priya Nair
+  - paragraph: Planner at Dallas Plant 02 when this happened
+  - paragraph: priya.nair@example.test
+  - heading "When" [level=3]
+  - paragraph: 30 Dec 2026, 23:56, Central Time (Chicago)
+  - paragraph: Step
+  - term: Now
+  - definition: Light curtain stops the infeed
+  - paragraph: Linked work order
+  - term: Now
+  - definition: WO-0002 Check cooling fan F-304 vibration
+  - paragraph: Entries can’t be edited or deleted. Every entry is in the export.

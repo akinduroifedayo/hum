@@ -1,0 +1,12 @@
+## base-1440-light A
+{"iw":1440,"dpr":1,"root":"16px","dark":false}
+entry-no-action focus on open BUTTON:Finding needs no action, WO-0001, Replace bearing on M-304, 23:57
+entry-no-action focus after close BUTTON:Finding needs no action, WO-0001, Replace bearing on M-304, 23:57
+entry-linked focus on open BUTTON:Work order linked to finding, WO-0001, Replace bearing on M-304, 23:57
+entry-linked focus after close BUTTON:Work order linked to finding, WO-0001, Replace bearing on M-304, 23:57
+long-entry-unbreakable focus on open BUTTON:Finding needs no action, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58
+long-entry-unbreakable focus after close BUTTON:Finding needs no action, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58
+long full buttons 0
+long-entry-linked focus on open BUTTON:Work order linked to finding, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58
+long-entry-linked focus after close BUTTON:Work order linked to finding, WO-0007, Weekly guard and interlock inspection on Line 3, 23:58
+console errors ["Failed to load resource: the server responded with a status of 401 (Unauthorized)","Failed to load resource: the server responded with a status of 401 (Unauthorized)"]

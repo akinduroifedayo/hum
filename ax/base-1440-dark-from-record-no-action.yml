@@ -1,0 +1,12 @@
+- complementary "Entry":
+  - heading "Entry" [level=2]
+  - button "Close entry"
+  - paragraph: Finding needs no action
+  - paragraph: WO-0001 Replace bearing on M-304
+  - heading "Who" [level=3]
+  - paragraph: Dana Reyes
+  - paragraph: Technician at Dallas Plant 02 when this happened
+  - paragraph: dana.reyes@example.test
+  - heading "When" [level=3]
+  - paragraph: 30 Dec 2026, 23:57, Central Time (Chicago)
+  - paragraph: Entries can’t be edited or deleted. Every entry is in the export.

@@ -1,0 +1,18 @@
+- complementary "Entry":
+  - heading "Entry" [level=2]
+  - button "Close entry"
+  - paragraph: Finding needs no action
+  - paragraph: WO-0007 Weekly guard and interlock inspection on Line 3
+  - heading "Who" [level=3]
+  - paragraph: Dana Reyes
+  - paragraph: Technician at Dallas Plant 02 when this happened
+  - paragraph: dana.reyes@example.test
+  - heading "When" [level=3]
+  - paragraph: 30 Dec 2026, 23:58, Central Time (Chicago)
+  - paragraph: Step
+  - term: Now
+  - definition: Confirm that every hinged guard panel on the infeed side of the palletizer closes fully, latches without force and cannot be opened while the drive is running
+  - paragraph: Why no action is needed
+  - term: Now
+  - definition: The latch on the third panel was left open on purpose while the cleaning crew washed down the infeed rollers. The crew lead confirmed the drive was isolated for the whole job, the panel was refitted and latched at the end of the wash, and the interlock was tested three times with the line stopped and once at crawl speed. All four tests stopped the drive as expected, so nothing is left to repair and the line went back into normal use.
+  - paragraph: Entries can’t be edited or deleted. Every entry is in the export.

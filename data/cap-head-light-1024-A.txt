@@ -1,0 +1,25 @@
+## head-1024-light A
+{"iw":1024,"dpr":1,"root":"16px","dark":false}
+1024 nav - main:
+  - button "Open settings"
+  - navigation "Breadcrumb":
+    - list:
+      - listitem: Settings
+      - listitem: ›Sites
+  - button "New site"
+  - text: D02
+  - heading "Dallas Plant 02" [level=1]
+  - paragraph: Current site
+  - button "Edit site"
+  - term: Time zone
+  - definition: Central T
+entry-no-action focus on open BUTTON:Close entry
+entry-no-action focus after close BODY:D02 Home Work orders PMs Assets Parts Reports Noti
+entry-linked focus on open BUTTON:Close entry
+entry-linked focus after close BODY:D02 Home Work orders PMs Assets Parts Reports Noti
+long-entry-unbreakable focus on open BUTTON:Close entry
+long-entry-unbreakable focus after close BODY:D02 Home Work orders PMs Assets Parts Reports Noti
+long full buttons 1
+long-entry-linked focus on open BUTTON:Close entry
+long-entry-linked focus after close BODY:D02 Home Work orders PMs Assets Parts Reports Noti
+console errors ["Failed to load resource: the server responded with a status of 401 (Unauthorized)","Failed to load resource: the server responded with a status of 401 (Unauthorized)"]

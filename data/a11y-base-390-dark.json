@@ -1,0 +1,56 @@
+{
+ "which": "base",
+ "theme": "dark",
+ "w": "390",
+ "axe trail": [],
+ "focusRow": [
+  "Work order linked to finding, WO-0001, Replace bearing on M-304, 23:57",
+  "3px none rgb(239, 244, 255)",
+  "none",
+  "2px solid rgb(156, 182, 255)",
+  "none",
+  "3px none rgb(239, 244, 255)",
+  "none"
+ ],
+ "axe entry": [],
+ "entryContrast": [],
+ "closeBox": {
+  "x": 354,
+  "y": 1,
+  "width": 28,
+  "height": 28
+ },
+ "focusClose": "2px solid rgb(156, 182, 255)",
+ "rowBox": [
+  356,
+  90.140625
+ ],
+ "escCount": 0,
+ "escFocus": "BODY",
+ "axe wo": [],
+ "actContrast": [
+  "activity-record is-change|Light curtain stops the infe|8.70|13px/400"
+ ],
+ "allBox": {
+  "x": 33,
+  "y": 1418,
+  "width": 63.953125,
+  "height": 32
+ },
+ "openTrailBox": {
+  "x": 33,
+  "y": 287,
+  "width": 107.875,
+  "height": 18.5625
+ },
+ "axe all": [],
+ "allContrast": [
+  "audit-field-label|Step|8.70|12px/600",
+  "|Now|8.70|12px/500",
+  "audit-value is-now|Light curtain stops the infe|15.33|13px/600",
+  "audit-field-label|Result|8.70|12px/600",
+  "|Now|8.70|12px/500",
+  "audit-value is-now|Fail|15.33|13px/600"
+ ],
+ "errs": []
+}

@@ -1,0 +1,121 @@
+- list "Activity on WO-0007 Weekly guard and interlock inspection on Line 3":
+  - listitem:
+    - paragraph: Finding needs no action
+    - paragraph: WO-0007 , Weekly guard and interlock inspection on Line 3
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:58
+    - paragraph: Step
+    - term: Now
+    - definition: Read the interlock controller log
+    - paragraph: Why no action is needed
+    - term: Now
+    - definition: INTERLOCK_CONTROLLER_SELFTEST_COMPLETED_WITHOUT_FAULT_AFTER_WASHDOWN_AND_RESTART_SEQUENCE_NUMBER_0000418
+  - listitem:
+    - paragraph: Checklist result recorded
+    - paragraph: WO-0007 , Weekly guard and interlock inspection on Line 3
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:58
+    - paragraph: Step
+    - term: Now
+    - definition: Read the interlock controller log
+    - paragraph: Result
+    - term: Now
+    - definition: Fail
+  - listitem:
+    - paragraph: Work order linked to finding
+    - paragraph: WO-0007 , Weekly guard and interlock inspection on Line 3
+    - paragraph: Priya Nair, Planner, 30 Dec 23:58
+    - paragraph: Step
+    - term: Now
+    - definition: Check that the emergency stop pull cord along the full length of the transfer conveyor trips the drive from both ends and from the middle
+    - paragraph: Linked work order
+    - term: Now
+    - definition: WO-0008 Replace the drive-side bearing, coupling insert and both shaft seals on the packaging hall transfer conveyor before the next planned washdow
+  - listitem:
+    - paragraph: Checklist result recorded
+    - paragraph: WO-0007 , Weekly guard and interlock inspection on Line 3
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:58
+    - paragraph: Step
+    - term: Now
+    - definition: Check that the emergency stop pull cord along the full length of the transfer conveyor trips the drive from both ends and from the middle
+    - paragraph: Result
+    - term: Now
+    - definition: Fail
+  - listitem:
+    - paragraph: Finding needs no action
+    - paragraph: WO-0007 , Weekly guard and interlock inspection on Line 3
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:58
+    - paragraph: Step
+    - term: Now
+    - definition: Confirm that every hinged guard panel on the infeed side of the palletizer closes fully, latches without force and cannot be opened while the drive is running
+    - paragraph: Why no action is needed
+    - term: Now
+    - definition: The latch on the third panel was left open on purpose while the cleaning crew washed down the infeed rollers. The crew lead confirmed the drive was isolated for the whole job, the panel was refitted and latched at the end of the wash, and the interlock was tested three times with the line stopped and once at crawl speed. All four tests stopped the drive as expected, so nothing is left to repair and the line went back into normal use.
+  - listitem:
+    - paragraph: Checklist result recorded
+    - paragraph: WO-0007 , Weekly guard and interlock inspection on Line 3
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:58
+    - paragraph: Step
+    - term: Now
+    - definition: Confirm that every hinged guard panel on the infeed side of the palletizer closes fully, latches without force and cannot be opened while the drive is running
+    - paragraph: Result
+    - term: Now
+    - definition: Fail
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:58
+    - term: Was
+    - definition: Scheduled
+    - term: Now
+    - definition: In progress
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Priya Nair, Planner, 30 Dec 23:58
+    - term: Was
+    - definition: Planned
+    - term: Now
+    - definition: Scheduled
+  - listitem:
+    - paragraph: Status changed
+    - paragraph: Priya Nair, Planner, 30 Dec 23:58
+    - term: Was
+    - definition: To plan
+    - term: Now
+    - definition: Planned
+  - listitem:
+    - paragraph: Edited 5 fields
+    - paragraph: Priya Nair, Planner, 30 Dec 23:58
+    - paragraph: Crew
+    - term: Now
+    - definition: Crew A
+    - paragraph: Estimated duration
+    - term: Now
+    - definition: 2 h
+    - paragraph: Lead
+    - term: Now
+    - definition: Dana Reyes
+    - paragraph: Day
+    - term: Now
+    - definition: Thu 31 Dec 2026
+    - paragraph: Shift
+    - term: Now
+    - definition: Day shift
+  - listitem:
+    - paragraph: Checklist step added
+    - paragraph: WO-0007 , Weekly guard and interlock inspection on Line 3
+    - paragraph: Priya Nair, Planner, 30 Dec 23:58
+  - listitem:
+    - paragraph: Checklist step added
+    - paragraph: WO-0007 , Weekly guard and interlock inspection on Line 3
+    - paragraph: Priya Nair, Planner, 30 Dec 23:58
+  - listitem:
+    - paragraph: Checklist step added
+    - paragraph: WO-0007 , Weekly guard and interlock inspection on Line 3
+    - paragraph: Priya Nair, Planner, 30 Dec 23:58
+  - listitem:
+    - paragraph: Work order created
+    - paragraph: Priya Nair, Planner, 30 Dec 23:58
+    - paragraph: Finish by
+    - term: Now
+    - definition: Wed 6 Jan, 23:58
+    - paragraph: Priority given
+    - term: Now
+    - definition: Priority 3

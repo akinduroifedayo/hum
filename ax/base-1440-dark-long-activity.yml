@@ -1,0 +1,11 @@
+- list "Activity on WO-0007 Weekly guard and interlock inspection on Line 3":
+  - listitem:
+    - paragraph: Finding needs no action
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:58
+  - listitem:
+    - paragraph: Checklist result recorded
+    - paragraph: Read the interlock controller log, Fail
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:58
+  - listitem:
+    - paragraph: Work order linked to finding
+    - paragraph: Priya Nair, Planner, 30 Dec 23:58

@@ -1,0 +1,11 @@
+- list "Activity on WO-0001 Replace bearing on M-304":
+  - listitem:
+    - paragraph: Work order linked to finding
+    - paragraph: Priya Nair, Planner, 30 Dec 23:57
+  - listitem:
+    - paragraph: Finding needs no action
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:57
+  - listitem:
+    - paragraph: Checklist result recorded
+    - paragraph: Light curtain stops the infeed, Fail
+    - paragraph: Dana Reyes, Technician, 30 Dec 23:57

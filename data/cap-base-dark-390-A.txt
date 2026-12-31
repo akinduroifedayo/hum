@@ -1,0 +1,12 @@
+## base-390-dark A
+{"iw":390,"dpr":1,"root":"16px","dark":true}
+entry-no-action focus on open BUTTON:Close entry
+entry-no-action focus after close BODY:Manage Ask Hum D02 Home Work orders PMs Assets Mor
+entry-linked focus on open BUTTON:Close entry
+entry-linked focus after close BODY:Manage Ask Hum D02 Home Work orders PMs Assets Mor
+long-entry-unbreakable focus on open BUTTON:Close entry
+long-entry-unbreakable focus after close BODY:Manage Ask Hum D02 Home Work orders PMs Assets Mor
+long full buttons 0
+long-entry-linked focus on open BUTTON:Close entry
+long-entry-linked focus after close BODY:Manage Ask Hum D02 Home Work orders PMs Assets Mor
+console errors ["Failed to load resource: the server responded with a status of 401 (Unauthorized)","Failed to load resource: the server responded with a status of 401 (Unauthorized)"]
