@@ -47,9 +47,27 @@ at 132 ms. Four frames after intersection the wait starts at 80 ms, so a
 press at 680 ms succeeds after only 548 ms of visible time. The separate
 iOS display simulation shows the same shortfall.
 
-In three headless Chromium runs with the fallback forced, an independent
-Element Timing observer measured 657.3, 640.8 and 647.8 ms from presentation
-to activation. These runs did not reproduce the simulated delay. Safari,
-Firefox and native iOS were unavailable. Frame callbacks and intersection
-describe rendering progress and geometry. Neither establishes when this
-label reached the display. The fallback remains an estimate.
+The earlier headless Chromium runs forced the fallback in a browser that
+supports Element Timing. They did not reproduce the shortfall. A browser
+with presentation reports has no exception, even if a report arrives late
+or never arrives.
+
+Later Cloud checks on Firefox ESR 153.5.1 and WebKitGTK 2.52.6 used Hum’s
+fallback without overrides. Virtual display sampling found no early activation
+during normal or slowed rendering. Freezing the display compositor while
+the page continued producing frames allowed early presses in both engines.
+This reproduced the failure mode. The 548 ms figure comes from the simulation.
+These checks used isolated review controls on Linux and did not test Safari
+or native iPhone.
+
+## When the exception applies
+
+For Fill shortage and Move reservation, keep the 600 ms hold. On web, the
+exception covers only a frozen display process while the page continues
+producing frames. The browser must lack presentation reports and pass
+both normal and slowed rendering checks. Ordinary display delays and JavaScript or
+UI thread stalls still require the full visible interval. Intersection and
+frame callbacks alone cannot prove when the review reached the display.
+
+The separate iPhone exception covers the same freeze and requires both
+normal and slowed native checks to pass. Both are pending. Android has no exception.
