@@ -1,4 +1,6 @@
-# #1734: the direct job on iPhone, and the merge with #1771
+# #1734: the direct job on iPhone, and the merges with #1771, #1776 and #1778
+
+**Newest head: `664d439214d136d9bddeaad5a914da55871fa125`**, a merge of `e60730542` and main `affeff959`. Section 7 covers it. Sections 1 to 6 describe `e60730542`, and the direct job is unchanged since.
 
 PR branch head `e60730542f90a6a9f7c22288166aa815ea5e834a`, a merge of `099c3e0a8186bc1d9ae715d8bd0210b597964951` (this branch) and `d6ce2e88d` (main, #1771). It also carries `32563e205`, the failing tests. No device was used.
 
@@ -140,7 +142,6 @@ The first whole phone run, on the transition alone, failed. PostgreSQL was off, 
 - Everything under "What the tests can't show".
 - A notification pressed within half a second of the row.
 - A restart recorded with no signal for a stop on a refused follow-up doesn't move with that stop. It stays under Needs review. Main has this already.
-- Main moved again to `e4d7aaaf8` (#1776) before the push. It isn't merged here; a trial merge has no conflict.
 - The whole server and web suites weren't run here, only the files listed. CI runs them.
 
 ## 6. Device recheck
@@ -153,3 +154,60 @@ The first whole phone run, on the transition alone, failed. PostgreSQL was off, 
 6. With VoiceOver, focus lands on the job's title, and on the row after Back.
 7. On the job: a rejection, a message at the bottom, light to dark, the keyboard, the safe areas, Reduce Motion.
 8. Right after the sheets leave, open status, hold and Ask Hum.
+
+## 7. The merge with #1776 and #1778 (`664d43921`)
+
+One merge of main `affeff959`, which contains both. #1776 was first merged alone and checked, then dropped before a commit.
+
+### Conflicts
+
+| File | Settled |
+| --- | --- |
+| `audit.ts`, seven places | `stop_observation` and `pm_coverage_exception` in every list, and both `case` branches with their own words and #1734's comment. |
+| `restore-imports.test.ts` | Both tables, in alphabetical order. |
+| `restore-states.test.ts` | Both names, and measured totals. |
+| `restore-trigger-review.md` | Measured totals through 0261, both sides' text, a row for each table. |
+| `comments-from-keys-order-1473.test.ts` | 0258, then 0261. Both need 0169's link check, and the comment says so. |
+| `late-migration.test.ts` | 0257, 0258, 0260, 0261. Every older case is kept and two are added: 0258 and 0261 in either order. Only the case that lacks 0169 needs 0261, as on main. |
+
+### Counts, measured on a freshly migrated database
+
+| Total | Main | Branch | Measured |
+| --- | --- | --- | --- |
+| triggers | 960 | 961 | **967** |
+| tables with a trigger | 176 | 176 | **177** (Git merged 176 without a conflict) |
+| rows in the document's list | 176 | 176 | **177**, the same names as the database |
+| tables guarded against an undone work order | 36 | 37 | **37** (35 at 0227) |
+| all public tables (not written down) | 197 | 197 | **198** |
+| tables with an audit trigger (not written down) | 154 | 154 | **155** |
+
+The last two rows and main's guard count of 36 are worked out from the measured total, not measured on main.
+
+### What Git merged alone
+
+Each of the other files both sides changed holds exactly both sides' lines, with none doubled or missing. The API reference rebuilds with no difference. The wrong "176 tables" was the only silent error.
+
+### Migrations
+
+0240, 0257, 0258, 0260 and 0261 are byte for byte. 0261 makes only its own table, function and triggers, so it replaces nothing of 0258's. `stops-and-findings-upgrade-1734` now also takes 0261 before and after 0258, and keeps every record.
+
+PM coverage reads no downtime, so a stop with no work order can't affect it.
+
+### Sync
+
+The same 12 files are listed. Of those, only `work-orders.ts` changed: #1776's similar-fixes read, which is no modelled step. The model wasn't run.
+
+### Runs
+
+| Run | Result |
+| --- | --- |
+| Server, 77 files (`server-files-1778.txt`): restore, upgrades, export, audit, permissions, undo, stops, findings, and #1776's and #1778's own | 1,177 pass, 0 fail |
+| db: late migrations, upgrades, schema contract, comment order | 90 pass, 0 fail |
+| Phone: handoff, both Inbox kinds, and #1776's three | 457 pass, 0 fail |
+| API docs and session | 40 pass, 0 fail |
+| Web: the two import files that read the web catalog. #1778 has no web test of its own. | 111 pass, 0 fail |
+| Lint, typecheck | pass |
+
+In an earlier run, `cited-repair-1695` failed two tests with lint, typecheck and three other test runs going at once. It passed alone, as root and as `postgres`, and in the final run. The likely cause is its PDF reading running out of time under load; I didn't confirm that.
+
+No whole suite and no build ran on this head.
