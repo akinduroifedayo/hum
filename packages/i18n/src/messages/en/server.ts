@@ -1813,6 +1813,10 @@ export const server = {
     "This cursor has expired. Start again from the first page.",
   "server.key-errors.recordsChanged":
     "This list changed while it was being read. Start again from the first page.",
+  "server.key-errors.figuresChanged":
+    "These figures changed since they were read. Read them again, then open this list.",
+  "server.key-errors.tooManyBuckets":
+    "These dates have more than {max} days, weeks or months in these sizes. Ask for a larger size, one size or shorter dates.",
   "server.key-errors.invalid": "The value of {field} isn’t allowed.",
   "server.key-errors.notAllowed": "This agent’s role doesn’t allow this.",
   "server.key-errors.idTaken": "That id already belongs to another record.",
