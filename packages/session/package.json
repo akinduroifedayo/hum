@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./chart-marks": "./src/chart-marks.ts",
+    "./report-overview-dates": "./src/report-overview-dates.ts",
     "./report-period": "./src/report-period.ts",
     "./report-reliability": "./src/report-reliability.ts",
     "./report-cost": "./src/report-cost.ts",

@@ -150,6 +150,12 @@ export const pmComplianceSummaryQuery = (
   range: PmComplianceRange,
   filters: PmComplianceFilters = openingPmComplianceView.filters,
 ): string =>
-  [pmComplianceQuery(range), pmComplianceFiltersQuery(filters)]
+  [
+    pmComplianceQuery(range),
+    range.kind === "dates" &&
+      range.compare &&
+      `compare_from=${range.compare.from}&compare_to=${range.compare.to}`,
+    pmComplianceFiltersQuery(filters),
+  ]
     .filter(Boolean)
     .join("&");

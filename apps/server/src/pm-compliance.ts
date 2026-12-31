@@ -22,6 +22,7 @@ import {
   type PmMode,
   type PmState,
   type PmTrigger,
+  pmComplianceCompareRange,
   pmComplianceComparison,
   pmComplianceCycles,
   pmCompliancePeriods,
@@ -34,6 +35,7 @@ import {
   pmIsoDay,
   siteToday,
 } from "@hum/session";
+import { matchedInstant } from "@hum/session/report-period";
 import type { Pool, PoolClient } from "pg";
 import { actAs, mayDo } from "./access.ts";
 import { readPmRecovery } from "./pm-recovery.ts";
@@ -67,6 +69,7 @@ interface PmRow {
   switched_off_at: Date | null;
   switched_off_by_import: boolean;
   not_switched_on_yet: boolean;
+  first_cycle_on: string | null;
 }
 
 interface OutcomeRow {
@@ -85,6 +88,7 @@ interface OutcomeRow {
   governing: PmTrigger | null;
   checkpoints: { asset_id: string; outcome: PmCycleOutcome }[];
   created_at: Date;
+  happened_at: Date;
   actor_name: string | null;
   actor_role: string | null;
 }
@@ -114,7 +118,10 @@ async function loadFacts(
     await db.query<PmRow>(
       `SELECT id, code, title, kind, mode, asset_id, schedule, switched_off,
          switched_off_reason, switched_off_by_name, switched_off_at,
-         switched_off_by_import, not_switched_on_yet
+         switched_off_by_import, not_switched_on_yet,
+         (SELECT min(CASE WHEN o.governing = 'meter' THEN o.ended_on
+            ELSE coalesce(o.due_on, o.ended_on) END)::text
+          FROM pm_cycle_outcome o WHERE o.pm_id = pm.id) AS first_cycle_on
        FROM pm WHERE site_id=$1 AND deleted_at IS NULL`,
       [site],
     )
@@ -136,7 +143,13 @@ async function loadFacts(
     `SELECT o.pm_id, o.cycle_index, o.due_on::text, o.ended_on::text, o.outcome,
        o.reason, o.switched_off_at, o.work_order_id, w.code AS work_order_code,
        w.pm_tolerance_days AS window_days, o.due_reading::float8, o.governing,
-       o.checkpoints, o.created_at, a.actor_name, a.actor_role,
+       o.checkpoints, o.created_at,
+       -- The order's own step ends its cycle, with the device's time offline.
+       coalesce((SELECT least(e.made_at, e.created_at) FROM work_order_event e
+         WHERE e.work_order_id = o.work_order_id AND e.created_at = o.created_at
+           AND e.to_status IN ('complete', 'closed', 'cancelled')
+         ORDER BY 1 LIMIT 1), o.created_at) AS happened_at,
+       a.actor_name, a.actor_role,
        CASE WHEN o.outcome = 'switched_off' THEN (
          SELECT CASE WHEN (previous.after_value->>'switched_off')::boolean
            THEN coalesce((previous.after_value->>'switched_off_by_import')::boolean, true)
@@ -290,6 +303,8 @@ async function loadFacts(
         versions: versions.rows
           .filter((v) => v.pm_id === p.id)
           .map((v) => ({ day: dayOf(v.created_at), default_crew_id: v.crew })),
+        first_cycle_day:
+          p.first_cycle_on === null ? null : pmDay(p.first_cycle_on),
         ended: outcomesThatMayCount.rows
           .filter((e) => e.pm_id === p.id)
           .map(
@@ -315,6 +330,7 @@ async function loadFacts(
                 ? { name: e.actor_name, role: e.actor_role }
                 : null,
               at: asIso(e.created_at),
+              happened_at: asIso(e.happened_at),
             }),
           ),
         switches: switches.rows
@@ -408,6 +424,7 @@ export function createPmComplianceService({
     site: string,
     query: Query,
     summarized?: PmComplianceGroupFilter,
+    compare: { from?: string; to?: string } = {},
   ): Promise<
     | { report: PmComplianceReport; comparison: PmComplianceComparison | null }
     | PmError
@@ -428,13 +445,28 @@ export function createPmComplianceService({
       );
       const at = found.rows[0];
       if (!at) return { error: "not_found" };
-      const today = pmDay(siteToday(new Date(now()), at.time_zone));
+      const clock = { time_zone: at.time_zone, now: new Date(now()) };
+      const today = pmDay(siteToday(clock.now, clock.time_zone));
       const range = pmComplianceRange(
         { days: query.days, from: query.from, to: query.to },
         today,
       );
       if ("problem" in range) return { error: "bad_request", ...range };
-      const before = summarized ? pmCompliancePreviousRange(range) : null;
+      const asked = pmComplianceCompareRange(compare, range);
+      if (asked && "problem" in asked)
+        return { error: "bad_request", ...asked };
+      const before =
+        asked ?? (summarized ? pmCompliancePreviousRange(range) : null);
+      // A shorter earlier month is whole by the day its successor has reached.
+      const until =
+        asked &&
+        range.to === today &&
+        asked.to - asked.from === range.to - range.from
+          ? {
+              day: asked.to,
+              instant: matchedInstant(pmIsoDay(asked.to), clock).toISOString(),
+            }
+          : undefined;
       const loaded = await loadFacts(client, site, at.time_zone, {
         from: before?.from ?? range.from,
         to: range.to,
@@ -447,10 +479,11 @@ export function createPmComplianceService({
         ...loaded,
       };
       const report = pmComplianceReport(facts);
-      return {
-        report,
-        comparison: before && pmComplianceComparison(facts, before, report),
-      };
+      const comparison =
+        before && pmComplianceComparison(facts, before, report, until);
+      if (comparison && asked)
+        comparison.previous.until = until?.instant ?? null;
+      return { report, comparison };
     } finally {
       await client.query("ROLLBACK");
       client.release();
@@ -471,7 +504,10 @@ export function createPmComplianceService({
     async summary(person: string, site: string, query: Query) {
       const filter = groupFilterOf(query);
       if ("error" in filter) return filter;
-      const found = await reportFor(person, site, query, filter);
+      const found = await reportFor(person, site, query, filter, {
+        from: query.compare_from,
+        to: query.compare_to,
+      });
       if ("error" in found) return found;
       const { report, comparison } = found;
       const { cycles, ...numbers } = report;

@@ -40,6 +40,7 @@ const settings = (
   compare: false,
   limit: true,
   by: "age",
+  period: { kind: "to_date", unit: "month" },
   ...over,
 });
 const path = (id = "", at = site) =>
@@ -52,7 +53,8 @@ async function call(token: string, method: string, to: string, body?: unknown) {
   });
   return {
     status: res.status,
-    body: res.status === 204 ? null : await res.json(),
+    // biome-ignore lint/suspicious/noExplicitAny: the helper reads several response shapes
+    body: (res.status === 204 ? null : await res.json()) as any,
   };
 }
 const save = (
@@ -60,15 +62,19 @@ const save = (
   over: Record<string, unknown> = {},
   token = phone,
   at = site,
-) =>
-  call(token, "PUT", path(id, at), {
+) => {
+  const { settings: asked = settings(), ...rest } = over;
+  const { period, ...layout } = asked as Record<string, unknown>;
+  const sent = new URLSearchParams({ period: JSON.stringify(period) });
+  return call(token, "PUT", `${path(id, at)}?${sent}`, {
     name: REPORT_OVERVIEW_LAYOUT,
     revision: 0,
-    settings: settings(),
-    ...over,
+    settings: layout,
+    ...rest,
   });
+};
 const layouts = async (token: string, at = site) => {
-  const res = await call(token, "GET", path("", at));
+  const res = await call(token, "GET", `${path("", at)}?with=period`);
   assert.equal(res.status, 200);
   return parseSavedReportOverviewViews(res.body);
 };
@@ -110,6 +116,7 @@ it("refuses a layout it can't keep whole", async () => {
     { ...settings(), style: "pie" },
     { ...settings(), compare: "yes" },
     { ...settings(), extra: true },
+    { ...settings(), period: { kind: "rolling", days: 0 } },
   ]) {
     const res = await save(
       randomUUID(),
@@ -121,6 +128,38 @@ it("refuses a layout it can't keep whole", async () => {
     assert.deepEqual(res.body, { error: "bad_request", field: "settings" });
   }
   assert.deepEqual(await layouts(phone, otherSite), []);
+});
+
+it("opens a layout saved before the overview kept dates, and keeps the dates chosen next", async () => {
+  const person = await h.person("Sample Earlier Owner");
+  const { id: at } = await h.createSite("Example Bottling 3", [person]);
+  const { token } = await h.signIn(person);
+  const { period, ...before } = settings();
+  assert.ok(period);
+  const { id } = await withActor(h.appPool, person, (tx) =>
+    createRecord(tx, "report_overview_view", {
+      site_id: at,
+      person_id: person,
+      name: REPORT_OVERVIEW_LAYOUT,
+      settings: JSON.stringify(before),
+    }),
+  );
+  const [found] = await layouts(token, at);
+  assert.deepEqual(found?.settings, {
+    ...before,
+    period: { kind: "rolling", days: 30 },
+  });
+  const fixed = settings({
+    period: { kind: "fixed", from: "2026-11-01", to: "2026-11-30" },
+  });
+  const saved = await save(
+    id,
+    { revision: found?.revision, settings: fixed },
+    token,
+    at,
+  );
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual((await layouts(token, at))[0]?.settings, fixed);
 });
 
 it("has the database hold a layout to its owner and site", async () => {
@@ -145,4 +184,84 @@ it("has the database hold a layout to its owner and site", async () => {
     ),
     /report_overview_view_scope_kept/,
   );
+});
+
+/** The settings a Hum from before the period reads, and nothing else. */
+const OLDER = ["title", "style", "height", "compare", "limit", "by"];
+const older = () => {
+  const { period: _, ...rest } = settings();
+  return rest;
+};
+const stored = async (id: string) =>
+  (
+    await h.pool.query(
+      "SELECT settings, period FROM report_overview_view WHERE id = $1",
+      [id],
+    )
+  ).rows[0];
+
+const ownSite = async () =>
+  (await h.createSite("Example Bottling 4", [owner])).id;
+
+it("#1731: keeps the period where an older Hum still reads and saves the row", async () => {
+  const at = await ownSite();
+  const id = randomUUID();
+  const made = await save(id, {}, phone, at);
+  assert.equal(made.status, 200);
+  const row = await stored(id);
+  assert.deepEqual(Object.keys(row.settings).sort(), [...OLDER].sort());
+  assert.deepEqual(row.period, settings().period);
+
+  // What the older Hum runs when it saves the layout again.
+  await withActor(h.appPool, owner, (tx) =>
+    updateRecord(tx, "report_overview_view", id, {
+      name: REPORT_OVERVIEW_LAYOUT,
+      settings: JSON.stringify({ ...older(), title: "Saved by the older Hum" }),
+    }),
+  );
+  const [read] = await layouts(phone, at);
+  assert.equal(read?.settings.title, "Saved by the older Hum");
+  assert.deepEqual(read?.settings.period, settings().period);
+});
+
+it("#1731: answers a tab from before the period in its own shape, and keeps the period it can't send", async () => {
+  const at = await ownSite();
+  await save(randomUUID(), {}, phone, at);
+  const [mine] = await layouts(phone, at);
+  assert.ok(mine);
+  const listed = await call(phone, "GET", path("", at));
+  assert.deepEqual(Object.keys(listed.body.views[0]).sort(), [
+    "id",
+    "name",
+    "revision",
+    "settings",
+  ]);
+  assert.deepEqual(
+    Object.keys(listed.body.views[0].settings).sort(),
+    [...OLDER].sort(),
+  );
+  const body = {
+    name: REPORT_OVERVIEW_LAYOUT,
+    revision: mine.revision,
+    settings: { ...older(), title: "Saved by an older tab" },
+  };
+  const put = await call(phone, "PUT", path(mine.id, at), body);
+  assert.equal(put.status, 200);
+  assert.equal("period" in put.body, false);
+  const [after] = await layouts(phone, at);
+  assert.equal(after?.settings.title, "Saved by an older tab");
+  assert.deepEqual(after?.settings.period, settings().period);
+});
+
+it("#1731: refuses a period it can't read", async () => {
+  for (const period of ["{", '{"kind":"rolling","days":0}']) {
+    const res = await call(
+      phone,
+      "PUT",
+      `${path(randomUUID())}?period=${encodeURIComponent(period)}`,
+      { name: "x", revision: 0, settings: older() },
+    );
+    assert.equal(res.status, 400);
+    assert.equal(res.body.field, "settings");
+  }
 });

@@ -7,6 +7,7 @@ import {
   currentSite,
   dayWithYear,
   type GuestWorkRow,
+  recordedProblem,
   type Session,
   type WorkOrderDetail,
   type WorkOrderMove,
@@ -700,6 +701,7 @@ function Work({
       </section>
 
       <SimilarFixes
+        key={recordedProblem(value.closeout)}
         api={works}
         workOrderId={order.id}
         siteId={site.id}

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { t } from "@hum/i18n/mobile";
 import * as session from "@hum/session";
 import * as chartMarks from "@hum/session/chart-marks";
+import * as overviewDates from "@hum/session/report-overview-dates";
 import { humTheme } from "@hum/tokens";
 import * as chartScope from "../src/ask/chart-scope.ts";
 import * as typeCopy from "../src/asset-types/copy.ts";
@@ -173,6 +174,7 @@ const base = {
   ...contents,
   ...exporting,
   ...overviewCopy,
+  ...overviewDates,
   ...overviewModel,
   ...overviewStore,
   ...viewsModel,

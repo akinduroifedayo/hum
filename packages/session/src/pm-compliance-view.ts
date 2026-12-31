@@ -254,6 +254,9 @@ function comparison(value: unknown): PmComplianceComparison {
     previous: {
       ...scoredPeriod(previous),
       left_out: num(previous.left_out, "comparison.left_out"),
+      ...(previous.until !== undefined && {
+        until: optStr(previous.until, "comparison.until"),
+      }),
     },
     recorded_from: optStr(c.recorded_from, "comparison.recorded_from"),
     trend: {
@@ -456,7 +459,13 @@ export type PmComplianceNumber = PmCycleOutcome | "due";
 
 export type PmComplianceRange =
   | { kind: "days"; days: 7 | 30 | 90 }
-  | { kind: "dates"; from: string; to: string };
+  | {
+      kind: "dates";
+      from: string;
+      to: string;
+      /** The earlier days a summary compares with, instead of the ones just before. */
+      compare?: { from: string; to: string };
+    };
 
 export type PmComplianceSubset =
   | { kind: "crew"; crew: PmComplianceCrew | null }

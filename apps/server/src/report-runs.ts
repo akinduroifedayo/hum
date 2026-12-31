@@ -51,6 +51,7 @@ import {
 import {
   type ReportClock,
   type ReportEffectivePeriod,
+  type ReportPeriod,
   type ReportPeriodDates,
   resolveReportDates,
   widgetDatesIn,
@@ -359,12 +360,15 @@ export function createReportRuns({
     async function daysOf(
       dates: ReportChartDates,
     ): Promise<ReportDates | null> {
-      if (dates.kind === "days" || dates.kind === "fixed") return dates;
+      if (dates.kind === "fixed") return dates;
       const clock = await siteClock();
-      const followed = widgetDatesIn(dates, dashboard);
-      if (!clock || !followed) return null;
+      const period: ReportPeriod | undefined =
+        dates.kind === "days"
+          ? { kind: "rolling", days: dates.days }
+          : widgetDatesIn(dates, dashboard)?.period;
+      if (!clock || !period) return null;
       const resolved = resolveReportDates(
-        { period: followed.period, comparison: { kind: "none" } },
+        { period, comparison: { kind: "none" } },
         clock,
       );
       const { from, to } =
@@ -442,8 +446,8 @@ export function createReportRuns({
     ): Promise<ReportResult | null> {
       const { chart, as_of } = result;
       const { answer: history } = await siteHistory(null);
-      if (!history) return null;
-      const clock = { time_zone: history.time_zone, now: new Date(as_of) };
+      const clock = await siteClock();
+      if (!history || !clock) return null;
       const dates = reportComparedDates(chart, clock, dashboard);
       if (!dates) return result;
       const recorded_from = history.recorded_from?.toISOString() ?? null;

@@ -1,3 +1,4 @@
+import { type CloseOutValues, OTHER_KEY } from "./close-out.ts";
 import {
   amount,
   bool,
@@ -45,6 +46,45 @@ export interface SimilarFix {
   /** Set when the work was on another asset of the same type. */
   other_asset: { code: string | null; name: string } | null;
 }
+
+/**
+ * The reason a person recorded as the problem, or null without a specific one.
+ * It is the list entry's key, which outlives a rename and is new for each
+ * reason a site adds, so two reasons of one name stay apart. Other names no
+ * problem.
+ */
+export function recordedProblem(
+  closeOut: Pick<CloseOutValues, "problem"> | null | undefined,
+): string | null {
+  const key = closeOut?.problem?.key;
+  return key && key !== OTHER_KEY ? key : null;
+}
+
+/** What orders an earlier work order in the list. */
+export interface FixRank {
+  id: string;
+  /** On the open work order's own asset, or its place when it has no asset. */
+  own: boolean;
+  /** `recordedProblem` is the open one's, on the same asset. */
+  same_problem: boolean;
+  same_type: boolean;
+  /** When it was completed, in ms. */
+  at: number;
+  /** Only a guest's phone can hold work with no completion date. */
+  undated?: boolean;
+}
+
+/**
+ * The order of the list (AI rule 14), which the server's SQL repeats: its own
+ * asset, the same recorded problem there, the same work type, then the newest.
+ */
+export const compareFixes = (a: FixRank, b: FixRank): number =>
+  Number(b.own) - Number(a.own) ||
+  Number(b.same_problem) - Number(a.same_problem) ||
+  Number(a.undated ?? false) - Number(b.undated ?? false) ||
+  Number(b.same_type) - Number(a.same_type) ||
+  b.at - a.at ||
+  b.id.localeCompare(a.id);
 
 export function parseSimilarFixes(body: unknown): SimilarFix[] {
   return list(object(body, "similar").fixes, "similar.fixes").map((raw) => {

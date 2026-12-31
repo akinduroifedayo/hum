@@ -420,3 +420,47 @@ it("takes labour out of the earlier period too, for a reader who may not see it"
   ]);
   assert.ok(!JSON.stringify(closed).includes(WORKER));
 });
+
+it("keeps one set of site days for a run that crosses the site's midnight", async () => {
+  let at = Date.parse("2026-12-16T05:59:59.000Z"); // 23:59:59 on 15 December
+  const now = () => at;
+  const pool = h.appPool;
+  const runs = createReportRuns({
+    pool,
+    backlog: createBacklogService({ pool, now }),
+    pmCompliance: createPmComplianceService({ pool, now }),
+    now,
+    step: async () => {
+      at = Date.parse("2026-12-16T06:00:01.000Z");
+    },
+  });
+  const charts = (["cost_total", "pm_compliance", "parts_issued"] as const).map(
+    (measure) => newReportChart(randomUUID(), measure),
+  );
+  const id = randomUUID();
+  const started = await runs.start(manager, site, id, {
+    kind: "definition",
+    name: "Example midnight",
+    definition: { charts },
+  });
+  assert.ok(!("error" in started), JSON.stringify(started));
+  await runs.idle();
+  const run = parseReportRun(
+    JSON.parse(JSON.stringify(await runs.read(manager, site, id))),
+  );
+  assert.equal(run.state, "ready");
+  const ranges = (run.results ?? []).map((result) => {
+    const { from, to } =
+      result.source === "pm_compliance"
+        ? result.compliance.range
+        : result.source === "maintenance_cost"
+          ? result.cost.range
+          : result.source === "part_usage"
+            ? result.usage.range
+            : assert.fail(result.source);
+    return { from, to };
+  });
+  assert.equal(ranges.length, 3);
+  for (const range of ranges)
+    assert.deepEqual(range, { from: "2026-11-16", to: "2026-12-15" });
+});

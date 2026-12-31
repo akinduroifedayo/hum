@@ -228,9 +228,9 @@ describe("a measure’s figure", () => {
       const pm = await screens["PM compliance"]?.(look);
       assert.ok(page && pm);
       for (const [drawn, name, value, below] of [
-        [page, "Open backlog", "12", "Up from 10"],
+        [page, "Open backlog", "12", "Up from 9"],
         [page, "PM compliance", "60%", "3 of 5 on time"],
-        [page, "Labour to clear", "77.5 h", "Up from 53.5 h"],
+        [page, "Labour to clear", "77.5 h", "Up from 43.0 h"],
         [pm, "On time", "60%", "6 of 10 due cycles were done on time."],
       ] as const) {
         const figure = lines(drawn, value).find(
@@ -297,7 +297,7 @@ describe("the filters", () => {
     if (look.fontScale === 1)
       for (const { box } of [mine, theirs])
         assert.ok(
-          frame(box.node).height <=
+          Math.round(frame(box.node).height) <=
             3 * phoneSizes.target[look.platform ?? "ios"] + 2 * 8,
           `the filters are ${frame(box.node).height} high`,
         );
@@ -310,7 +310,7 @@ describe("the filters", () => {
   for (const platform of platforms)
     it(`${platform}: a priority picked on the chart is taken off by its chip`, async () => {
       const look = { platform, scheme: "light", fontScale: 1 } as const;
-      const picked = ["P2, now 5, 29 Sept 2026 4"];
+      const picked = ["P2, now 5, 22 Nov 2026 4"];
       const on = await reports(undefined, ...picked)(look);
       assert.ok(heard(on).includes("[Remove filter, P2] chosen"));
       const off = await reports(
