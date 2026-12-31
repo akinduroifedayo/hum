@@ -1020,7 +1020,7 @@ Its tools, each one API call that returns its JSON answer word for word:
 - Sites, work orders and requests: `get_label`, `list_sites`, `list_work_orders`, `get_work_order`, `list_comments`, `get_work_order_labour`, `get_similar_fixes`, `get_similar_fixes_summary`, `list_assets`, `get_asset`, `list_locations`, `get_location`, `list_requests`, `get_request`, `list_my_proposals`.
 - Asset types and meters: `list_asset_types`, `get_asset_type`, `list_meters`, `get_meter`.
 - PMs and routes: `list_pms`, `get_pm`, `list_pm_versions`, `get_pm_version`, `get_pm_interval_proposal`, `list_pm_drafts`, `get_pm_draft`, `list_routes`, `get_route`, `get_pm_tolerance`.
-- Reports and performance: `get_backlog`, `get_backlog_change`, `get_backlog_limits`, `get_metric_targets`, `get_performance`, `get_performance_measure`, `get_pm_compliance`, `list_pm_cycles`, `get_pm_coverage`, `get_pm_recovery`, `list_reports`, `get_report`, `get_report_numbers`.
+- Reports and performance: `get_backlog`, `get_backlog_change`, `get_backlog_limits`, `get_work_movement`, `list_work_movement_jobs`, `get_metric_targets`, `get_performance`, `get_performance_measure`, `get_pm_compliance`, `list_pm_cycles`, `get_pm_coverage`, `get_pm_recovery`, `list_reports`, `get_report`, `get_report_numbers`.
 - People and agents: `list_people`, `get_person`, `get_agent`, `list_guests`.
 - Activity and flags: `list_asset_photos`, `get_asset_activity`, `get_location_activity`, `list_conflicts`, `list_flags`, `list_asset_flags`.
 - Scheduling: `get_week`, `get_week_draft`, `get_recovery_plan`, `list_week_pms`, `get_bin_count_assignment`, `get_work_order_close_out_settings`.

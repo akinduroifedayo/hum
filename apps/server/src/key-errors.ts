@@ -109,6 +109,7 @@ const MESSAGES = {
     t("server.key-errors.pageLimitInvalid", { max: String(d.max) }),
   cursor_invalid: () => t("server.key-errors.cursorInvalid"),
   cursor_expired: () => t("server.key-errors.cursorExpired"),
+  records_changed: () => t("server.key-errors.recordsChanged"),
   invalid: (d) => t("server.key-errors.invalid", { field: String(d.field) }),
   not_allowed: () => t("server.key-errors.notAllowed"),
   id_taken: () => t("server.key-errors.idTaken"),

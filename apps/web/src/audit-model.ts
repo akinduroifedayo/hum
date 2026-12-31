@@ -667,12 +667,16 @@ const BRIEF_CHANGES = 2;
 
 /**
  * What a work order's short entry leaves unsaid: the check and its state, the
- * new status, the integration a decided proposal came from, or the step and
- * its result. Names two changes, then `N more`.
+ * new status, the integration a decided proposal came from, the step and its
+ * result, or the step and what was decided about its finding. Names two
+ * changes, then `N more`.
  */
 export function briefChange(entry: AuditEntryView): string | null {
   const fields = auditDisplayFields(entry);
-  if (entry.table === "checklist_result")
+  if (
+    entry.table === "checklist_result" ||
+    entry.table === "checklist_finding_response"
+  )
     return (
       fields
         .filter(({ name }) => name !== auditDisplayWords.note)
