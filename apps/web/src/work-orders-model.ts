@@ -230,41 +230,52 @@ export const withStatuses = (
   statuses: readonly WorkOrderStatus[],
 ): QueueFilters => ({ ...filters, statuses: [...statuses], late: false });
 
+/** Between two parts of the box, and never inside one: see `boxPart`. */
 const CARRIED_BETWEEN = " · ";
+const NO_BREAK = "\u00a0";
+/**
+ * A carried record as its part of the box. A name can hold a dot of its own, so
+ * the spaces around one there don't break, which looks the same.
+ */
+const boxPart = ({ text }: CarriedRecord) =>
+  text
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/ (?=·)|(?<=·) /g, NO_BREAK);
+/** Words as a person would type them. */
+const plainDots = (words: string) =>
+  words.replace(/\u00a0(?=·)|(?<=·)\u00a0/g, " ");
+
 /** What a report carried in, as the search box shows it. */
 export const carriedText = (carried: readonly CarriedRecord[]) =>
-  carried.map(({ text }) => text).join(CARRIED_BETWEEN);
+  carried.map(boxPart).join(CARRIED_BETWEEN);
 
 /**
- * The carried records still in the search box, each a part of its own, and the
- * words left to search for. A part says its field, so two records of one name
- * stay apart, and it is matched by its id, so it never finds a namesake. Taken
- * out of the box, it no longer narrows the list.
+ * The carried records still in the search box, and the words left to search
+ * for. A part says its field, so two records of one name stay apart, and only a
+ * whole part counts, so no name is taken for another. Rows match by its id.
+ * Taken out of the box, a record no longer narrows the list.
  */
 export function carriedIn(
   query: string,
   carried: readonly CarriedRecord[],
 ): { records: CarriedRecord[]; words: string } {
-  let left = `${CARRIED_BETWEEN}${query.trim()}${CARRIED_BETWEEN}`;
+  const left = new Map(carried.map((record) => [boxPart(record), record]));
   const found = new Set<CarriedRecord>();
-  // The longest first: a name can hold a dot, or all of another part.
-  for (const record of carried.toSorted(
-    (a, b) => b.text.length - a.text.length,
-  )) {
-    const part = `${CARRIED_BETWEEN}${record.text}${CARRIED_BETWEEN}`;
-    if (!left.includes(part)) continue;
-    // The gap keeps what was on either side from reading as one part.
-    left = left.replace(part, () => `${CARRIED_BETWEEN}\n${CARRIED_BETWEEN}`);
-    found.add(record);
-  }
-  if (found.size === 0) return { records: [], words: query };
+  const words = query
+    // No name holds a dot between ordinary spaces, so each of these is a boundary.
+    .split(/(?<=^| )·(?= |$)/)
+    .map((part) => part.trim())
+    .filter((part) => {
+      const record = left.get(part);
+      if (!record) return part !== "";
+      left.delete(part);
+      found.add(record);
+      return false;
+    });
   return {
     records: carried.filter((record) => found.has(record)),
-    words: left
-      .split(/(?<=^|\s)·(?=\s|$)/)
-      .map((part) => part.trim())
-      .filter(Boolean)
-      .join(CARRIED_BETWEEN),
+    words: plainDots(found.size === 0 ? query : words.join(CARRIED_BETWEEN)),
   };
 }
 

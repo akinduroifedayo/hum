@@ -68,10 +68,7 @@ export function workNowQueue(
         {
           field,
           id,
-          // A box holds one line with single spaces.
-          text: t("session.report.filter.is", { field: label, values: value })
-            .replace(/\s+/g, " ")
-            .trim(),
+          text: t("session.report.filter.is", { field: label, values: value }),
         },
       ];
     }),

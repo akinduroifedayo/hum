@@ -11,6 +11,7 @@ import {
   workBarSize,
 } from "@hum/session/work-report";
 import { workChart } from "@hum/session/work-report-chart";
+import { keptChoices } from "../src/activity-return.ts";
 import { chartAtEnds, endFigures } from "../src/reports/work/work-ends.ts";
 import { workNowQueue } from "../src/reports/work/work-now.ts";
 import { workPlot } from "../src/reports/work/work-plot.ts";
@@ -554,6 +555,159 @@ describe("What Right now opens (#1707)", () => {
       location: "Bay · Asset: Lee · Assigned to: Lee",
       assignee: "Lee",
     });
+  });
+
+  it("keeps the asset and the person around a location that spans both", () => {
+    const { carried } = carriedCase({
+      asset: "Pump · Location: Hall",
+      location: "Hall · Assigned to: Dana",
+      assignee: "Dana",
+    });
+    const kept = carried.filter(({ field }) => field !== "location");
+    assert.deepEqual(carriedIn(carriedText(kept), carried), {
+      records: kept,
+      words: "",
+    });
+  });
+
+  it("finds exactly the parts left, for every subset in every order", () => {
+    const fields = ["asset", "location", "assignee"] as const;
+    const orders = <T>(items: readonly T[]): T[][] =>
+      items.length < 2
+        ? [[...items]]
+        : items.flatMap((item, at) =>
+            orders(items.filter((_, n) => n !== at)).map((rest) => [
+              item,
+              ...rest,
+            ]),
+          );
+    const label = {
+      asset: "Asset",
+      location: "Location",
+      assignee: "Assigned to",
+    };
+    // The middle one's label spans the boundary between the other two.
+    const spanning = orders(fields).map(([a, b, c]) => {
+      assert.ok(a && b && c);
+      return {
+        [a]: `Pump · ${label[b]}: Hall`,
+        [b]: `Hall · ${label[c]}: Dana`,
+        [c]: "Dana",
+      };
+    });
+    const cases: Partial<Record<CarriedField, string>>[] = [
+      ...spanning,
+      { asset: "Location: Hall", location: "Hall", assignee: "Asset: Pump" },
+      {
+        asset: "Bay · Location: Hall · Assigned to: Dana",
+        location: "Hall",
+        assignee: "Dana",
+      },
+      { asset: "· Pump", location: "Hall ·", assignee: "·Dana·" },
+      { asset: "Pump·", location: "·Hall", assignee: "Da ·na" },
+      { asset: "·", location: "·", assignee: "·" },
+      { asset: "· ·", location: "·· ·", assignee: "· · ·" },
+      {
+        asset: "Big   Pump",
+        location: "Hall\u00a0·\u00a0East",
+        assignee: " D ",
+      },
+      { asset: "Hall\u00a0", location: "\u00a0Hall  · East", assignee: "Hall" },
+      { asset: "Pump", location: "Hall", assignee: "Dana" },
+      { asset: "Line 3", location: "Line 3", assignee: "Line 3" },
+    ];
+    let checked = 0;
+    for (const names of cases) {
+      const { carried } = carriedCase(names);
+      assert.equal(carried.length, 3);
+      for (const known of orders(carried))
+        for (const shown of orders(carried))
+          for (let size = 0; size <= 3; size += 1) {
+            const kept = shown.slice(0, size);
+            const box = carriedText(kept);
+            const { records, words } = carriedIn(box, known);
+            assert.deepEqual(
+              [records.map(({ id }) => id).toSorted(), words],
+              [kept.map(({ id }) => id).toSorted(), ""],
+              box,
+            );
+            checked += 1;
+          }
+    }
+    assert.equal(checked, cases.length * 6 * 6 * 4);
+  });
+
+  it("shows a name as it was, whatever dots it holds", () => {
+    const { carried } = carriedCase({ asset: "Pump 4", location: "Hall-2, B" });
+    assert.equal(carriedText(carried), "Asset: Pump 4 · Location: Hall-2, B");
+    const dotted = carriedText(carriedCase({ asset: "Pump · North" }).carried);
+    assert.notEqual(dotted, "Asset: Pump · North");
+    assert.equal(dotted.replaceAll("\u00a0", " "), "Asset: Pump · North");
+  });
+
+  it("still knows a part beside a dot a person left behind", () => {
+    const { carried } = carriedCase({ asset: "Pump", assignee: "Dana" });
+    for (const box of [
+      "Asset: Pump · · Assigned to: Dana",
+      "Asset: Pump ·  · Assigned to: Dana ·",
+      " · Asset: Pump · Assigned to: Dana · ",
+    ])
+      assert.deepEqual(carriedIn(box, carried), {
+        records: carried,
+        words: "",
+      });
+  });
+
+  it("searches for what is left of a half-deleted part", () => {
+    const { carried } = carriedCase({
+      asset: "Pump · North",
+      assignee: "Dana",
+    });
+    const box = carriedText(carried).replace("Asset: ", "");
+    const left = carriedIn(box, carried);
+    assert.deepEqual(left, {
+      records: carried.filter(({ field }) => field === "assignee"),
+      words: "Pump · North",
+    });
+    const alone = carriedText(carried.slice(0, 1)).replace("Asset: ", "");
+    const jobs = [order("titled", { title: "Oil Pump · North" }), order("no")];
+    assert.deepEqual(
+      queueOf(jobs, "open", alone, [], { ...initialQueue, carried }).rows.map(
+        ({ id }) => id,
+      ),
+      ["titled"],
+    );
+  });
+
+  it("brings no carried record back after Clear filters", () => {
+    const { carried, orders, list } = carriedCase({
+      asset: "Pump · Location: Hall",
+      location: "Hall · Assigned to: Dana",
+      assignee: "Dana",
+    });
+    const { filters, query, chosen } = clearedQueue({
+      ...initialQueue,
+      carried,
+    });
+    assert.deepEqual([filters.carried ?? [], query, chosen], [[], "", []]);
+    // What the page saves, and a Back or Forward's fresh mount starts from.
+    const choices = { filters, query, chosen };
+    const restored = keptChoices(
+      { siteId: "d02", replays: 1, choices },
+      "d02",
+      2,
+    );
+    assert.ok(restored);
+    assert.deepEqual(restored.filters.carried ?? [], []);
+    for (const record of carried) {
+      const typed = carriedText([record]);
+      const { records, words } = carriedIn(typed, filters.carried ?? []);
+      assert.deepEqual(records, []);
+      assert.equal(words, record.text);
+      assert.equal(queueNarrowed(filters, [], typed), false);
+      assert.deepEqual(list(typed, filters.carried ?? []), []);
+    }
+    assert.equal(list("", filters.carried ?? []).length, orders.length);
   });
 
   it("keeps the right ones when no name clashes", () => {
