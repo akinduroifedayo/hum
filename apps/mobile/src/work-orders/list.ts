@@ -24,6 +24,7 @@ import {
   workOrderLists,
   workOrderStatusLabels,
 } from "@hum/session";
+import { isUnfinished } from "@hum/session/work-movement";
 import { workOrderStatusIcon } from "@hum/tokens";
 import type { Pill } from "../locations/view.ts";
 import type { IconName } from "../shell/icons";
@@ -61,6 +62,21 @@ export interface ListChoice {
   /** Only work that is complete, so ready to close. */
   complete: boolean;
   plan: boolean;
+  /** Only the work a `Right now` count on the Work report is made of. */
+  counted: CountedWork | null;
+}
+
+/** One `Right now` count: its rule, the report's filters and when it was counted. */
+export interface CountedWork {
+  kind: "unfinished" | "overdue" | "on_hold" | "awaiting_sign_off";
+  asOf: string;
+  asset: string | null;
+  /** The filter's location and every one under it. */
+  places: ReadonlySet<string> | null;
+  priority: number | null;
+  assignee: string | null;
+  /** What it is called, as its removable chip says it. */
+  label: string;
 }
 
 export const startingChoice: ListChoice = {
@@ -71,12 +87,13 @@ export const startingChoice: ListChoice = {
   unplanned: false,
   complete: false,
   plan: false,
+  counted: null,
 };
 
 export const completeWork: ListChoice = { ...startingChoice, complete: true };
 
 export const isNarrowed = (choice: ListChoice): boolean =>
-  choice.mine || choice.unplanned || choice.complete;
+  choice.mine || choice.unplanned || choice.complete || choice.counted !== null;
 
 /** What the rows need to know of the site. `PhoneWorkOrders` has it all. */
 export interface ListSite {
@@ -85,6 +102,7 @@ export interface ListSite {
     id: string;
     name: string;
     code: string | null;
+    location_id?: string | null;
     downtime?: { restarted_at: string | null } | null;
   }[];
   places: readonly { id: string; name: string }[];
@@ -159,6 +177,49 @@ export function finishDayOf(
   };
 }
 
+type Counted = Pick<
+  WorkOrderNode,
+  | "status"
+  | "finish_by"
+  | "asset_id"
+  | "location_id"
+  | "priority"
+  | "lead_id"
+  | "assignee_ids"
+  | "crew_id"
+>;
+
+/** Whether an order is in the count, by the rule Hum counts it with. */
+export function isCounted(
+  order: Counted,
+  counted: CountedWork,
+  site: {
+    placeOf: (assetId: string) => string | null;
+    crews: PhoneSchedule["crews"];
+  },
+): boolean {
+  const inKind =
+    counted.kind === "awaiting_sign_off"
+      ? order.status === "complete"
+      : counted.kind === "on_hold"
+        ? order.status === "on_hold"
+        : isUnfinished(order.status) &&
+          (counted.kind === "unfinished" ||
+            Date.parse(order.finish_by) < Date.parse(counted.asOf));
+  const place = order.asset_id
+    ? site.placeOf(order.asset_id)
+    : order.location_id;
+  return (
+    inKind &&
+    (counted.asset === null || order.asset_id === counted.asset) &&
+    (counted.places === null ||
+      (place !== null && counted.places.has(place))) &&
+    (counted.priority === null || order.priority === counted.priority) &&
+    (counted.assignee === null ||
+      isAssignedTo(order, counted.assignee, site.crews))
+  );
+}
+
 export interface WorkList {
   rows: WorkOrderNode[];
   counts: Record<ListTab, number>;
@@ -187,9 +248,15 @@ export function workListOf(
   });
   const mine = (w: WorkOrderNode) =>
     isAssignedTo(w, site.personId, site.schedule.crews);
+  const { counted } = choice;
+  const at = {
+    placeOf: (id: string) => assets.get(id)?.location_id ?? null,
+    crews: site.schedule.crews,
+  };
   const keeps = (on: Pick<ListChoice, "mine" | "unplanned" | "complete">) =>
     found.filter(
       (w) =>
+        (!counted || isCounted(w, counted, at)) &&
         (!on.mine || mine(w)) &&
         (!on.unplanned || Boolean(w.unplanned)) &&
         (!on.complete || w.status === "complete"),
@@ -233,13 +300,25 @@ export const withoutFilters = (choice: ListChoice): ListChoice => ({
   query: choice.query,
 });
 
-export type FilterKey = "sort" | "mine" | "unplanned" | "complete" | "plan";
+export type FilterKey =
+  | "counted"
+  | "sort"
+  | "mine"
+  | "unplanned"
+  | "complete"
+  | "plan";
 
 /** What is on, as its removable chip says it. Marks the filter icon too. */
 export function activeFilters(
   choice: ListChoice,
 ): { key: FilterKey; label: string; without: ListChoice }[] {
   const on: { key: FilterKey; label: string; without: ListChoice }[] = [];
+  if (choice.counted)
+    on.push({
+      key: "counted",
+      label: choice.counted.label,
+      without: { ...choice, counted: null },
+    });
   if (choice.mine)
     on.push({
       key: "mine",

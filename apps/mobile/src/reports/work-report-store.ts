@@ -1,0 +1,506 @@
+import { type BacklogFilters, siteToday } from "@hum/session";
+import type { ReportDays } from "@hum/session/report-period";
+import type { WorkMovementKind } from "@hum/session/work-movement";
+import {
+  type DatedWorkReport,
+  DEFAULT_WORK_PRESET,
+  NO_WORK_FILTERS,
+  parseWorkReport,
+  rowsOf,
+  shiftWorkDates,
+  type WorkBucketRead,
+  type WorkDates,
+  type WorkMoveRead,
+  type WorkMovesRead,
+  type WorkMoveTotalsRead,
+  type WorkReportRead,
+  type WorkStretch,
+  wholeStretch,
+  workDays,
+  workMovesQuery,
+  workPresets,
+  workReportQuery,
+} from "@hum/session/work-report";
+import type { Answer } from "../auth/api.ts";
+import type { ComplianceError } from "../pm-compliance/api.ts";
+import type { ComplianceCache } from "../pm-compliance/cache.ts";
+import { readStatus } from "../pms/contents.ts";
+import type { WorkReportApi } from "./work-report-api.ts";
+
+/** What the Work report is asked for. */
+export interface WorkChoice {
+  dates: WorkDates;
+  filters: BacklogFilters;
+}
+
+export interface WorkAnswer {
+  /** The choice it answers. */
+  key: string;
+  read: WorkReportRead;
+  savedAt: number;
+}
+
+export type WorkStatus = "idle" | "loading" | "failed" | "gone";
+
+/** The jobs a sheet is opened on: a row's first day, or all the dates. */
+export interface JobsChoice {
+  row: string | null;
+  kind: WorkMovementKind | null;
+}
+
+export interface JobsList {
+  /** The figures it was read for. */
+  key: string;
+  /** The dates, row and kind it was opened on, whatever the figures say since. */
+  selection: string;
+  asOf: string;
+  totals: WorkMoveTotalsRead;
+  total: number;
+  rows: WorkMoveRead[];
+  cursor: string | null;
+}
+
+export type JobsNotice = "changed" | "failed" | null;
+
+export interface JobsState extends JobsChoice {
+  /** Null until the first page of this choice has come. */
+  list: JobsList | null;
+  /** Every kind's count, kept while another kind of the same dates loads. */
+  totals: WorkMoveTotalsRead | null;
+  busy: boolean;
+  notice: JobsNotice;
+}
+
+export interface WorkReportStore {
+  now(): number;
+  choice(): WorkChoice;
+  /** The site's day, by Hum's clock once it has answered. */
+  today(): string;
+  days(): ReportDays;
+  /** The dates `Earlier` or `Later` goes to; null when it is off. */
+  shifted(way: "earlier" | "later"): ReportDays | null;
+  choose(change: Partial<WorkChoice>): void;
+  shift(way: "earlier" | "later"): void;
+  status(): WorkStatus;
+  /** The last report loaded. It stays while another loads or fails. */
+  answer(): WorkAnswer | null;
+  /** The last report answers what is chosen now. */
+  current(): boolean;
+  /**
+   * The page is on screen with a connection. It asks as this turns true, and
+   * lets go of what is on its way as it turns false.
+   */
+  follow(on: boolean): void;
+  reload(): void;
+  /** The row whose jobs were opened last, marked in the table and the chart. */
+  row(): string | null;
+  /** Null with no list open. */
+  jobs(): JobsState | null;
+  openJobs(choice: JobsChoice): void;
+  chooseKind(kind: WorkMovementKind | null): void;
+  closeJobs(): void;
+  moreJobs(): void;
+  retryJobs(): void;
+  /** Reads the figures and the jobs again, so they agree. */
+  refreshJobs(): void;
+  /** Leaves the page: nothing on its way is used, and its list closes. */
+  leave(): void;
+  subscribe(listener: () => void): () => void;
+  version(): number;
+  close(): void;
+}
+
+const keyOf = ({ dates, filters }: WorkChoice): string =>
+  JSON.stringify([
+    typeof dates === "string" ? dates : [dates.from, dates.to],
+    filters.asset,
+    filters.location,
+    filters.priority,
+    filters.assignee,
+  ]);
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A saved choice, or an error, which reads as nothing saved. */
+function readChoice(value: unknown): WorkChoice {
+  const { dates, filters } = value as {
+    dates: unknown;
+    filters: Record<string, unknown>;
+  };
+  const id = (field: string) => {
+    const each = filters[field];
+    if (each === null || typeof each === "string") return each;
+    throw new Error("filters");
+  };
+  const preset = workPresets.find((each) => each === dates);
+  const { from, to } = (preset ? {} : dates) as Partial<ReportDays>;
+  if (!preset && !(DAY.test(from ?? "") && DAY.test(to ?? "")))
+    throw new Error("dates");
+  return {
+    dates: preset ?? { from: String(from), to: String(to) },
+    filters: {
+      asset: id("asset"),
+      location: id("location"),
+      priority: id("priority"),
+      assignee: id("assignee"),
+    },
+  };
+}
+
+/** The row a list is open on, when the report still has it. */
+export const chosenRow = (
+  report: DatedWorkReport,
+  row: string | null,
+): WorkBucketRead | null =>
+  (row !== null && rowsOf(report).find(({ from }) => from === row)) || null;
+
+/** Work that moved since the report was read, or a page that no longer fits. */
+const CHANGED = ["records_changed", "figures_changed", "cursor_invalid"];
+/** How often one choice reads the figures again by itself. */
+const SENT_BACK = 1;
+
+const errorOf = (answer: Answer<unknown, ComplianceError>): string | null =>
+  answer.kind === "refused" ? answer.error.error : null;
+
+/**
+ * The Work report as one person reads it at one site. Every request takes the
+ * next turn, so an answer to an older choice is dropped when it comes.
+ */
+export function workReportStore({
+  api,
+  cache,
+  timeZone,
+  now,
+  onLost,
+}: {
+  api: WorkReportApi;
+  cache: ComplianceCache;
+  timeZone: string;
+  now: () => number;
+  onLost: (error: "signed_out" | "session_ended") => void;
+}): WorkReportStore {
+  const listeners = new Set<() => void>();
+  const kept = cache.work((value) => {
+    const { choice, sent } = value as { choice: unknown; sent: unknown };
+    return { choice: readChoice(choice), read: parseWorkReport(sent) };
+  });
+  let answer: WorkAnswer | null = kept && {
+    key: keyOf(kept.value.choice),
+    read: kept.value.read,
+    savedAt: kept.savedAt,
+  };
+  // The dates of the report this phone holds, so it opens on them offline.
+  let choice: WorkChoice = kept?.value.choice ?? {
+    dates: DEFAULT_WORK_PRESET,
+    filters: NO_WORK_FILTERS,
+  };
+  let status: WorkStatus = "idle";
+  let version = 0;
+  let on = false;
+  let closed = false;
+  let asking: AbortController | null = null;
+  let listing: AbortController | null = null;
+
+  let row: string | null = null;
+  let opened: JobsChoice | null = null;
+  let totals: WorkMoveTotalsRead | null = null;
+  let list: JobsList | null = null;
+  let notice: JobsNotice = null;
+  /** The choice of jobs Hum's changed figures sent back, and how often. */
+  let sentBack = { key: "", times: 0 };
+
+  const changed = () => {
+    version += 1;
+    for (const listener of listeners) listener();
+  };
+  const today = () =>
+    siteToday(new Date(answer?.read.as_of ?? now()), timeZone);
+  const days = () => workDays(choice.dates, today());
+  const current = () => answer?.key === keyOf(choice);
+  const settled = () => current() && asking === null;
+
+  const stopList = () => {
+    listing?.abort();
+    listing = null;
+  };
+  const stop = () => {
+    asking?.abort();
+    asking = null;
+    stopList();
+    if (status === "loading") status = "idle";
+  };
+  const shut = () => {
+    opened = null;
+    list = null;
+    totals = null;
+    notice = null;
+  };
+  const drop = () => {
+    answer = null;
+    row = null;
+    shut();
+  };
+  const lost = (error: string | null) => {
+    drop();
+    onLost(error === "session_ended" ? "session_ended" : "signed_out");
+  };
+
+  /** The figures the open list belongs to, once they are settled. */
+  const asked = (): {
+    key: string;
+    stretch: WorkStretch;
+    asOf: string;
+    filters: BacklogFilters;
+    kind: WorkMovementKind | null;
+  } | null => {
+    const report = answer?.read.report;
+    if (!opened || !answer || !report || !current()) return null;
+    const row = chosenRow(report, opened.row);
+    const stretch: WorkStretch = row ?? wholeStretch(report);
+    return {
+      key: JSON.stringify([
+        stretch.from,
+        stretch.to,
+        stretch.version,
+        choice.filters,
+        opened.kind,
+      ]),
+      stretch,
+      asOf: answer.read.as_of,
+      filters: choice.filters,
+      kind: opened.kind,
+    };
+  };
+  const selection = () => JSON.stringify([keyOf(choice), opened]);
+
+  /** What a refused list does next. */
+  const refused = (result: Answer<unknown, ComplianceError>) => {
+    const error = errorOf(result);
+    const read = readStatus(result);
+    if (read === "signed_out") return lost(error);
+    const denied = read === "gone" || error === "access_ended";
+    if (denied) {
+      list = null;
+      totals = null;
+    }
+    // The report itself says whether this person may still see it, or what
+    // its figures are now. Work that keeps moving would ask for ever.
+    if (denied || error === "figures_changed") {
+      const key = selection();
+      const times = sentBack.key === key ? sentBack.times : 0;
+      if (times < SENT_BACK) {
+        sentBack = { key, times: times + 1 };
+        return void load();
+      }
+    }
+    notice = error !== null && CHANGED.includes(error) ? "changed" : "failed";
+  };
+
+  const loadJobs = async () => {
+    const ask = asked();
+    if (!ask || !settled() || !on) return;
+    stopList();
+    const mine = new AbortController();
+    listing = mine;
+    notice = null;
+    // Read as far down as before, so the row a job was opened from is there.
+    const selected = selection();
+    const wanted = list?.key === ask.key ? list.rows.length : 0;
+    changed();
+    let next: JobsList | null = null;
+    do {
+      const result: Answer<WorkMovesRead, ComplianceError> = await api.moves(
+        workMovesQuery({ ...ask, cursor: next?.cursor ?? null }),
+        mine.signal,
+      );
+      if (listing !== mine) return;
+      if (result.kind !== "ok") {
+        listing = null;
+        refused(result);
+        return changed();
+      }
+      const { totals: counts, total, moves, next_cursor } = result.value;
+      const was = next as JobsList | null;
+      next = was
+        ? { ...was, rows: [...was.rows, ...moves], cursor: next_cursor }
+        : {
+            key: ask.key,
+            selection: selected,
+            asOf: ask.asOf,
+            totals: counts,
+            total,
+            rows: moves,
+            cursor: next_cursor,
+          };
+    } while (next.cursor !== null && next.rows.length < wanted);
+    listing = null;
+    list = next;
+    totals = next.totals;
+    sentBack = { key: "", times: 0 };
+    changed();
+  };
+
+  const moreJobs = async () => {
+    const ask = asked();
+    const was = list;
+    if (!ask || !on || listing || !settled()) return;
+    if (!was || was.cursor === null || was.key !== ask.key) return;
+    const mine = new AbortController();
+    listing = mine;
+    notice = null;
+    changed();
+    const result = await api.moves(
+      workMovesQuery({ ...ask, asOf: was.asOf, cursor: was.cursor }),
+      mine.signal,
+    );
+    if (listing !== mine) return;
+    listing = null;
+    if (result.kind === "ok")
+      list = {
+        ...was,
+        rows: [...was.rows, ...result.value.moves],
+        cursor: result.value.next_cursor,
+      };
+    else refused(result);
+    changed();
+  };
+
+  const load = async (again = false): Promise<void> => {
+    if (closed || !on) return;
+    stop();
+    const mine = new AbortController();
+    asking = mine;
+    status = "loading";
+    const chosen = choice;
+    const query = workReportQuery(chosen, today());
+    changed();
+    const result = await api.report(query, mine.signal);
+    if (asking !== mine) return;
+    asking = null;
+    const read = readStatus(result);
+    if (result.kind === "ok") {
+      status = "idle";
+      answer = { key: keyOf(chosen), read: result.value.read, savedAt: now() };
+      cache.saveWork({ choice: chosen, sent: result.value.sent }, now());
+      // Hum's day can cut the dates up another way than this phone's clock.
+      if (!again && workReportQuery(chosen, today()) !== query)
+        return load(true);
+      void loadJobs();
+    } else if (read === "gone" || errorOf(result) === "access_ended") {
+      drop();
+      cache.forget();
+      status = "gone";
+    } else if (read === "signed_out") {
+      status = "idle";
+      lost(errorOf(result));
+    } else {
+      status = "failed";
+      if (opened) notice = "failed";
+    }
+    changed();
+  };
+
+  const choose = (change: Partial<WorkChoice>) => {
+    const next = { ...choice, ...change };
+    if (keyOf(next) === keyOf(choice)) return;
+    stop();
+    choice = next;
+    row = null;
+    shut();
+    if (status === "failed") status = "idle";
+    void load();
+    changed();
+  };
+  const shifted = (way: "earlier" | "later") =>
+    shiftWorkDates(days(), way, today());
+
+  return {
+    now,
+    choice: () => choice,
+    today,
+    days,
+    shifted,
+    choose,
+    shift: (way) => {
+      const dates = shifted(way);
+      if (dates) choose({ dates });
+    },
+    status: () => status,
+    answer: () => answer,
+    current,
+    follow: (next) => {
+      if (closed || next === on) return;
+      on = next;
+      if (on) void load();
+      else {
+        stop();
+        changed();
+      }
+    },
+    reload: () => void load(),
+    row: () => row,
+    jobs: () => {
+      if (!opened) return null;
+      return {
+        ...opened,
+        list: list?.selection === selection() ? list : null,
+        totals,
+        busy: listing !== null || (status === "loading" && on),
+        notice,
+      };
+    },
+    openJobs: (next) => {
+      stopList();
+      shut();
+      opened = next;
+      row = next.row;
+      void loadJobs();
+      changed();
+    },
+    chooseKind: (kind) => {
+      if (!opened || opened.kind === kind) return;
+      opened = { ...opened, kind };
+      stopList();
+      notice = null;
+      void loadJobs();
+      changed();
+    },
+    closeJobs: () => {
+      if (!opened) return;
+      stopList();
+      shut();
+      changed();
+    },
+    moreJobs: () => void moreJobs(),
+    retryJobs: () => {
+      if (!settled()) return void load();
+      if (list && list.key === asked()?.key) void moreJobs();
+      else void loadJobs();
+    },
+    refreshJobs: () => {
+      notice = null;
+      sentBack = { key: "", times: 0 };
+      void load();
+    },
+    leave: () => {
+      on = false;
+      stop();
+      row = null;
+      shut();
+      changed();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    version: () => version,
+    close: () => {
+      closed = true;
+      on = false;
+      stop();
+      listeners.clear();
+    },
+  };
+}

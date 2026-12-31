@@ -26,6 +26,9 @@ export interface ComplianceCache {
     answer: PmComplianceCyclesAnswer,
     at: number,
   ): void;
+  /** The Work report last loaded, as Hum sent it with what was asked. */
+  work<T>(parse: (value: unknown) => T): Saved<T> | null;
+  saveWork(value: unknown, at: number): void;
   /** Empties the person's file: Hum refused them a report it holds. */
   forget(): void;
 }
@@ -42,6 +45,7 @@ export function complianceCache(
   scope: ComplianceScope,
 ): ComplianceCache {
   const prefix = `pm-compliance:${scope.siteId}`;
+  const work = `work-report:${scope.siteId}`;
   const read = <T>(key: string, parse: (value: unknown) => T) => {
     try {
       const body: unknown = JSON.parse(kv.get(key) ?? "null");
@@ -71,6 +75,8 @@ export function complianceCache(
       read(`${prefix}:cycles:${range}:${key}`, parsePmComplianceCyclesAnswer),
     saveCycles: (range, key, answer, at) =>
       write(`${prefix}:cycles:${range}:${key}`, answer, at),
+    work: (parse) => read(work, parse),
+    saveWork: (value, at) => write(work, value, at),
     forget: () => kv.clear(),
   };
 }

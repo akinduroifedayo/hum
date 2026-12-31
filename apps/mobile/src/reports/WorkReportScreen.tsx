@@ -1,0 +1,948 @@
+import { t } from "@hum/i18n/mobile";
+import { t as sessionText } from "@hum/i18n/session";
+import { backlogCopy, spokenText } from "@hum/session";
+import type { WorkMovementKind } from "@hum/session/work-movement";
+import {
+  type DatedWorkReport,
+  dayCount,
+  WORK_ROWS,
+  type WorkReportRead,
+  workRowSize,
+} from "@hum/session/work-report";
+import {
+  type WorkDaysAt,
+  type WorkNowKind,
+  workDatesName,
+  workDatesText,
+  workDaysAt,
+  workHeadline,
+  workNote,
+  workShowAllText,
+  workUnitText,
+  workWhy,
+} from "@hum/session/work-report-words";
+import { phoneSizes, spacing } from "@hum/tokens";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  type HostInstance,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import Svg, { Circle, Path } from "react-native-svg";
+import { SkeletonRows } from "../asset-types/ui";
+import { Note } from "../auth/ui";
+import { axisText } from "../charts/plot.ts";
+import {
+  LoadFailed,
+  OfflineLines,
+  useComplianceStore,
+} from "../pm-compliance/PmComplianceScreens";
+import { Layer, PushedPage, usePad } from "../pms/PmPages";
+import { Icon, type IconName } from "../shell/icons";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { WorkDatesSheet, WorkJobsSheet } from "./WorkReportSheets";
+import {
+  chartText,
+  nowRows,
+  periodRows,
+  sumRows,
+} from "./work-report-model.ts";
+import { type PlotWord, workPlot } from "./work-report-plot.ts";
+import { chosenRow, type WorkReportStore } from "./work-report-store.ts";
+
+export type NowOpening = WorkNowKind | "plan";
+
+interface WorkReportProps {
+  store: WorkReportStore;
+  timeZone: string;
+  online: boolean;
+  /** Another page is over it. */
+  covered: boolean;
+  /** The work orders this phone holds. */
+  openable: ReadonlySet<string> | null;
+  onOpenOrder: (id: string) => void;
+  /** What a `Right now` row opens; null where the phone has no such list. */
+  nowOpener: (what: NowOpening, asOf: string) => (() => void) | null;
+}
+
+/** The Work report, day by day (DESIGN.md › *Work report, day by day*). */
+export function WorkReportScreen({
+  siteName,
+  backLabel,
+  onClose,
+  ...view
+}: WorkReportProps & {
+  siteName: string;
+  backLabel: string;
+  onClose: () => void;
+}) {
+  return (
+    <Layer covered={view.covered}>
+      <PushedPage
+        title={sessionText("session.work-report.title")}
+        detail={siteName}
+        back={{ label: backLabel, onPress: onClose }}
+      >
+        <WorkReportBody {...view} />
+      </PushedPage>
+    </Layer>
+  );
+}
+
+export function WorkReportBody({
+  store,
+  timeZone,
+  online,
+  covered,
+  openable,
+  onOpenOrder,
+  nowOpener,
+}: WorkReportProps) {
+  useComplianceStore(store);
+  const pad = usePad();
+  const [dating, setDating] = useState(false);
+  const datesButton = useRef<HostInstance>(null);
+  /** What opened the list, to go back to as it closes. */
+  const opener = useRef<HostInstance | null>(null);
+  /** The job the list was left for, to go back to. */
+  const left = useRef<string | null>(null);
+  const reading = online && !covered;
+  useEffect(() => store.follow(reading), [store, reading]);
+  useEffect(() => () => store.leave(), [store]);
+
+  const answer = store.answer();
+  const status = store.status();
+  // With no connection only the report for these dates is shown, never
+  // another's figures under them.
+  const shown = answer && (online || store.current()) ? answer : null;
+  const at: WorkDaysAt = shown
+    ? workDaysAt(shown.read)
+    : { today: store.today(), recorded: null };
+  const report = shown?.read.report ?? null;
+  const jobs = store.jobs();
+  const row = report && chosenRow(report, store.row());
+
+  const focus = (node: HostInstance | null) => {
+    // The sheet's window goes first, or its going would take the focus.
+    setTimeout(() => {
+      if (node) AccessibilityInfo.sendAccessibilityEvent(node, "focus");
+    }, 100);
+  };
+  const open =
+    (from: string | null, kind: WorkMovementKind | null) =>
+    (node: HostInstance | null) => {
+      opener.current = node;
+      store.openJobs({ row: from, kind });
+    };
+
+  if (status === "gone")
+    return (
+      <View style={pad}>
+        <Note
+          tone="redline"
+          icon="alert"
+          title={sessionText("session.work-report.refused")}
+          body={backlogCopy.accessBody}
+        />
+      </View>
+    );
+  const failed = online && status === "failed";
+  return (
+    <View style={[styles.page, pad]}>
+      <DatesControl
+        store={store}
+        buttonRef={datesButton}
+        onChoose={() => setDating(true)}
+      />
+      {shown && !online ? (
+        <OfflineLines savedAt={shown.savedAt} timeZone={timeZone} />
+      ) : null}
+      {failed ? (
+        <LoadFailed
+          title={sessionText("session.work-report.failed")}
+          body={backlogCopy.errorBody}
+          onRetry={store.reload}
+        />
+      ) : null}
+      {!shown && !online ? (
+        <LoadFailed
+          title={sessionText("session.work-report.connect")}
+          body=""
+        />
+      ) : null}
+      {!shown && online && !failed ? (
+        <SkeletonRows
+          rows={6}
+          flush
+          label={sessionText("session.work-report.loading")}
+        />
+      ) : null}
+      {shown && !report ? (
+        <Card>
+          <Line>{sessionText("session.work-report.notStarted")}</Line>
+        </Card>
+      ) : null}
+      {shown && report ? (
+        <>
+          <Card>
+            <Answer report={report} at={at} />
+            <MovementChart
+              read={shown.read}
+              report={report}
+              at={at}
+              row={row}
+            />
+            <Periods
+              key={`${report.from}:${report.to}`}
+              report={report}
+              at={at}
+              chosen={row?.from ?? null}
+              onOpen={(from, node) => open(from, null)(node)}
+            />
+          </Card>
+          <Sum
+            report={report}
+            at={at}
+            onOpen={(kind, node) => open(null, kind)(node)}
+          />
+        </>
+      ) : null}
+      {shown ? (
+        <RightNow
+          read={shown.read}
+          timeZone={timeZone}
+          opener={(what) => nowOpener(what, shown.read.now.as_of)}
+        />
+      ) : null}
+      {dating ? (
+        <WorkDatesSheet
+          dates={store.choice().dates}
+          at={at}
+          onShow={(dates) => store.choose({ dates })}
+          onClose={() => {
+            setDating(false);
+            focus(datesButton.current);
+          }}
+        />
+      ) : null}
+      {jobs && report && !covered ? (
+        <WorkJobsSheet
+          store={store}
+          jobs={jobs}
+          report={report}
+          row={chosenRow(report, jobs.row)}
+          at={at}
+          timeZone={timeZone}
+          online={online}
+          openable={openable}
+          left={left}
+          onOpenOrder={onOpenOrder}
+          onClose={() => {
+            store.closeJobs();
+            focus(opener.current);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function Card({ children }: { children: ReactNode }) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+function Line({ children }: { children: string }) {
+  const { colors, type } = useShell();
+  return (
+    <HumText
+      type="body"
+      text={type.fact}
+      color={colors.textPrimary}
+      style={styles.line}
+    >
+      {children}
+    </HumText>
+  );
+}
+
+/** Earlier, the dates and Later. The ends move by as many days as are shown. */
+function DatesControl({
+  store,
+  buttonRef,
+  onChoose,
+}: {
+  store: WorkReportStore;
+  buttonRef: React.Ref<HostInstance>;
+  onChoose: () => void;
+}) {
+  const { colors, type, platform, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  const today = store.today();
+  const words = workDatesText(store.days(), today);
+  const target = touchTarget[platform].size;
+  const end = (way: "earlier" | "later", icon: IconName) => {
+    const to = store.shifted(way);
+    const name =
+      way === "earlier"
+        ? t("mobile.workReport.earlier")
+        : t("mobile.workReport.later");
+    return (
+      <Press
+        label={
+          to
+            ? t("mobile.workReport.step", {
+                way: name,
+                dates: workDatesText(to, today),
+              })
+            : name
+        }
+        largeContentTitle={name}
+        state={to ? undefined : { disabled: true }}
+        onPress={to ? () => store.shift(way) : undefined}
+        style={[styles.end, { width: large ? 48 : target }]}
+      >
+        <Icon
+          name={icon}
+          size={large ? 26 : 20}
+          color={to ? colors.textPrimary : colors.controlLine}
+        />
+      </Press>
+    );
+  };
+  const rule = { width: 1, backgroundColor: colors.hairline };
+  return (
+    <View
+      style={[
+        styles.dates,
+        {
+          minHeight: large ? 60 : target,
+          borderColor: colors.controlLine,
+          backgroundColor: colors.surface,
+        },
+      ]}
+    >
+      {end("earlier", "chevron-left")}
+      <View style={rule} />
+      <Press
+        ref={buttonRef}
+        label={t("mobile.workReport.chooseDates", {
+          dates: words,
+          name: workDatesName(store.choice().dates),
+        })}
+        onPress={onChoose}
+        style={styles.choose}
+      >
+        {large ? null : (
+          <Icon name="calendar" size={18} color={colors.textSecondary} />
+        )}
+        <HumText
+          type="body-large"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+          style={styles.datesText}
+        >
+          {words}
+        </HumText>
+      </Press>
+      <View style={rule} />
+      {end("later", "chevron-right")}
+    </View>
+  );
+}
+
+function Answer({ report, at }: { report: DatedWorkReport; at: WorkDaysAt }) {
+  const { colors, type } = useShell();
+  const why = workWhy(report, at);
+  return (
+    <View style={styles.answer}>
+      <HumText
+        type="title-page"
+        text={type.recordTitle}
+        color={colors.textPrimary}
+        accessibilityRole="header"
+        accessibilityLiveRegion="polite"
+      >
+        {workHeadline(report, at)}
+      </HumText>
+      {why ? (
+        <HumText type="body" text={type.fact} color={colors.textSecondary}>
+          {why.map(({ text, strong }) =>
+            strong ? (
+              <HumText
+                key={text}
+                type="body"
+                text={type.rowTitle}
+                color={colors.textPrimary}
+              >
+                {text}
+              </HumText>
+            ) : (
+              text
+            ),
+          )}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
+const chartWord = {
+  axis: axisText,
+  key: { ...axisText, fontSize: 13, lineHeight: 18, fontWeight: "500" },
+  reading: { ...axisText, fontSize: 14, lineHeight: 20, fontWeight: "600" },
+} as const;
+/** Past this the chart's own words would leave its marks no room. */
+const CHART_WORDS = 2;
+
+/** Unfinished work over what came in and went out. The rows say every figure. */
+function MovementChart({
+  read,
+  report,
+  at,
+  row,
+}: {
+  read: WorkReportRead;
+  report: DatedWorkReport;
+  at: WorkDaysAt;
+  row: { from: string; to: string } | null;
+}) {
+  const { colors, fontScale } = useShell();
+  const window = useWindowDimensions();
+  const [width, setWidth] = useState(window.width - 2 * spacing.lg - 2);
+  const scale = Math.min(Math.max(fontScale, 1), CHART_WORDS);
+  const plot = useMemo(
+    () =>
+      workPlot({
+        read,
+        report,
+        row,
+        width,
+        scale,
+        large: fontScale >= largeTextScale,
+        today: at.today,
+      }),
+    [read, report, row, width, scale, fontScale, at.today],
+  );
+  const word = (
+    { text, left, right, top, strong }: PlotWord,
+    look: "axis" | "reading",
+  ) => (
+    <HumText
+      key={`${look}:${text}:${left ?? right}:${top}`}
+      type="meta"
+      text={look === "axis" ? chartWord.axis : chartWord.reading}
+      maxScale={CHART_WORDS}
+      color={strong ? colors.textPrimary : colors.textSecondary}
+      // One figure or date on a mark. The rows below say the same whole.
+      lines={{ normal: 1, large: 1 }}
+      tabular
+      style={[styles.word, { left, right, top }, strong && styles.strong]}
+    >
+      {text}
+    </HumText>
+  );
+  const key = (text: string, color: string, top: number, square: boolean) => (
+    <View key={text} style={[styles.key, { top }]}>
+      <View
+        style={{
+          width: square ? 10 : 12,
+          height: square ? 10 : 2,
+          backgroundColor: color,
+        }}
+      />
+      <HumText
+        type="meta"
+        text={chartWord.key}
+        maxScale={CHART_WORDS}
+        color={colors.textPrimary}
+      >
+        {text}
+      </HumText>
+    </View>
+  );
+  const { chosen, last } = plot;
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={spokenText(chartText(report, at))}
+      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+      style={{ height: plot.height }}
+    >
+      {chosen ? (
+        <View
+          style={[
+            styles.chosen,
+            {
+              left: chosen.x,
+              width: chosen.width,
+              top: chosen.top,
+              height: chosen.foot - chosen.top,
+              backgroundColor: colors.focusBg,
+            },
+          ]}
+        />
+      ) : null}
+      <Svg width={width} height={plot.height} style={styles.marks}>
+        <Path
+          d={plot.guides.map((y) => `M16 ${y}H${plot.right}`).join("")}
+          stroke={colors.hairline}
+          strokeWidth={1}
+        />
+        <Path
+          d={`M16 ${plot.zero}H${plot.right}M16 ${plot.middle}H${plot.right}`}
+          stroke={colors.controlLine}
+          strokeWidth={1}
+        />
+        <Path d={plot.came} fill={colors.dataSeries1} />
+        <Path d={plot.went} fill={colors.dataSeries2} />
+        <Path
+          d={plot.line}
+          fill="none"
+          stroke={colors.textPrimary}
+          strokeWidth={1.75}
+          strokeLinejoin="round"
+        />
+        {last ? (
+          <Circle cx={last.x} cy={last.y} r={4} fill={colors.textPrimary} />
+        ) : null}
+        {chosen ? (
+          <Path
+            d={`M${chosen.x} ${plot.height - 3 * scale}h${chosen.width}`}
+            stroke={colors.dataSeries1}
+            strokeWidth={2}
+          />
+        ) : null}
+      </Svg>
+      {[...plot.scale, ...plot.labels, ...(plot.gap ? [plot.gap] : [])].map(
+        (each) => word(each, "axis"),
+      )}
+      {plot.readings.map((each) => word(each, "reading"))}
+      {key(
+        sessionText("session.work-report.unfinished"),
+        colors.textPrimary,
+        plot.keys.unfinished,
+        false,
+      )}
+      {key(
+        sessionText("session.work-report.cameIn"),
+        colors.dataSeries1,
+        plot.keys.came,
+        true,
+      )}
+      {key(
+        sessionText("session.work-report.wentOut"),
+        colors.dataSeries2,
+        plot.keys.went,
+        true,
+      )}
+    </View>
+  );
+}
+
+/** A row that opens something, and hands over its own node to come back to. */
+function OpenRow({
+  label,
+  chosen = false,
+  rule,
+  onOpen,
+  style,
+  children,
+}: {
+  label: string;
+  chosen?: boolean;
+  /** The line over it. */
+  rule: string | null;
+  onOpen: ((node: HostInstance | null) => void) | null;
+  style?: object;
+  children: ReactNode;
+}) {
+  const { colors, platform } = useShell();
+  const node = useRef<HostInstance>(null);
+  const look = [
+    styles.row,
+    { minHeight: touchTarget[platform].size },
+    rule !== null && { borderTopWidth: 1, borderTopColor: rule },
+    chosen && { backgroundColor: colors.focusBg },
+    style,
+  ];
+  return onOpen ? (
+    <Press
+      ref={node}
+      label={label}
+      state={chosen ? { selected: true } : undefined}
+      onPress={() => onOpen(node.current)}
+      pressedStyle={{ backgroundColor: colors.surfaceSubtle }}
+      style={look}
+    >
+      {children}
+    </Press>
+  ) : (
+    <View accessible accessibilityLabel={spokenText(label)} style={look}>
+      {children}
+    </View>
+  );
+}
+
+/** The exact figures, newest first. Each row opens its jobs. */
+function Periods({
+  report,
+  at,
+  chosen,
+  onOpen,
+}: {
+  report: DatedWorkReport;
+  at: WorkDaysAt;
+  chosen: string | null;
+  onOpen: (from: string, node: HostInstance | null) => void;
+}) {
+  const { colors, type, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  const [all, setAll] = useState(false);
+  const size = workRowSize(dayCount(report));
+  const rows = periodRows(report, at);
+  const shown = all ? rows : rows.slice(0, WORK_ROWS);
+  return (
+    <View>
+      {large ? null : (
+        <View
+          // Each row says both words itself.
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.head, { borderTopColor: colors.headerRule }]}
+        >
+          <HumText
+            type="meta"
+            text={type.rowMeta}
+            color={colors.textSecondary}
+            style={styles.medium}
+          >
+            {workUnitText(size)}
+          </HumText>
+          <HumText
+            type="meta"
+            text={type.rowMeta}
+            color={colors.textSecondary}
+            style={[styles.medium, styles.atEnd]}
+          >
+            {sessionText("session.work-report.atEnd")}
+          </HumText>
+        </View>
+      )}
+      {shown.map((row, n) => (
+        <OpenRow
+          key={row.key}
+          label={row.spoken}
+          chosen={row.key === chosen}
+          rule={n === 0 ? colors.headerRule : colors.hairline}
+          onOpen={(node) => onOpen(row.key, node)}
+          style={large ? styles.largeRow : styles.periodRow}
+        >
+          <View style={styles.fill}>
+            <HumText
+              type="body-large"
+              text={type.rowTitle}
+              color={colors.textPrimary}
+            >
+              {row.period}
+            </HumText>
+            <HumText
+              type="body"
+              text={type.rowMeta}
+              color={colors.textSecondary}
+            >
+              {row.split}
+            </HumText>
+            {large ? (
+              <HumText
+                type="body"
+                text={type.fact}
+                color={row.known ? colors.textPrimary : colors.textSecondary}
+              >
+                {row.end}
+              </HumText>
+            ) : null}
+          </View>
+          {large ? null : (
+            <HumText
+              type="body-large"
+              text={row.known ? type.rowTitle : type.fact}
+              color={row.known ? colors.textPrimary : colors.textSecondary}
+              tabular
+            >
+              {row.figure}
+            </HumText>
+          )}
+          <Icon
+            name="chevron-right"
+            size={large ? 24 : 16}
+            color={colors.textSecondary}
+          />
+        </OpenRow>
+      ))}
+      {shown.length < rows.length ? (
+        <OpenRow
+          label={workShowAllText(size, rows.length)}
+          rule={colors.hairline}
+          onOpen={() => setAll(true)}
+        >
+          <HumText type="body" text={type.rowTitle} color={colors.link}>
+            {workShowAllText(size, rows.length)}
+          </HumText>
+        </OpenRow>
+      ) : null}
+    </View>
+  );
+}
+
+/** One label and its figure, whose figure goes under it at large text. */
+function FigureLine({
+  label,
+  figure,
+  color,
+  figureColor,
+  strong = false,
+  quiet = false,
+}: {
+  label: string;
+  figure: string;
+  color: string;
+  figureColor: string;
+  /** The label is as heavy as its figure. */
+  strong?: boolean;
+  /** Not known, in words. */
+  quiet?: boolean;
+}) {
+  const { type, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  return (
+    <View style={[styles.fill, large ? null : styles.across]}>
+      <HumText
+        type="body"
+        text={strong ? type.rowTitle : type.fact}
+        color={color}
+        style={large ? null : styles.fill}
+      >
+        {label}
+      </HumText>
+      <HumText
+        type="body"
+        text={quiet ? type.fact : type.rowTitle}
+        color={figureColor}
+        tabular
+      >
+        {figure}
+      </HumText>
+    </View>
+  );
+}
+
+function Chevron({ shown = true }: { shown?: boolean }) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.chevron}>
+      {shown ? (
+        <Icon name="chevron-right" size={16} color={colors.textSecondary} />
+      ) : null}
+    </View>
+  );
+}
+
+function Sum({
+  report,
+  at,
+  onOpen,
+}: {
+  report: DatedWorkReport;
+  at: WorkDaysAt;
+  onOpen: (kind: WorkMovementKind, node: HostInstance | null) => void;
+}) {
+  const { colors, type } = useShell();
+  const rows = sumRows(report, at);
+  const note = workNote(report, at);
+  return (
+    <Card>
+      {rows.map(({ kind, label, figure, known, spoken }, n) => (
+        <OpenRow
+          key={kind ?? label}
+          label={spoken}
+          rule={
+            n === 0
+              ? null
+              : n === rows.length - 1
+                ? colors.headerRule
+                : colors.hairline
+          }
+          onOpen={kind ? (node) => onOpen(kind, node) : null}
+        >
+          <FigureLine
+            label={label}
+            figure={figure}
+            strong={n === rows.length - 1}
+            quiet={!known}
+            color={kind ? colors.link : colors.textPrimary}
+            figureColor={known ? colors.textPrimary : colors.textSecondary}
+          />
+          <Chevron shown={kind !== null} />
+        </OpenRow>
+      ))}
+      {note ? (
+        <View style={[styles.note, { borderTopColor: colors.hairline }]}>
+          <HumText type="meta" text={type.rowMeta} color={colors.textSecondary}>
+            {note}
+          </HumText>
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+/** What is true now, whatever dates are chosen. */
+function RightNow({
+  read,
+  timeZone,
+  opener,
+}: {
+  read: WorkReportRead;
+  timeZone: string;
+  opener: (what: NowOpening) => (() => void) | null;
+}) {
+  const { colors, type } = useShell();
+  const { time, rows } = nowRows(read.now, timeZone);
+  return (
+    <Card>
+      <View style={styles.nowHead}>
+        <HumText
+          type="body"
+          text={type.rowTitle}
+          color={colors.textPrimary}
+          accessibilityRole="header"
+        >
+          {sessionText("session.work-report.rightNow")}
+        </HumText>
+        <HumText type="meta" text={type.rowMeta} color={colors.textSecondary}>
+          {time}
+        </HumText>
+      </View>
+      {rows.map(({ what, label, figure, late }, n) => {
+        const opens = opener(what);
+        const ink = late ? colors.redlineText : colors.textPrimary;
+        const icon = late ? "alert" : what === "plan" ? "lock" : null;
+        return (
+          <OpenRow
+            key={what}
+            label={[label, figure].join(", ")}
+            rule={n === 0 ? colors.headerRule : colors.hairline}
+            onOpen={opens && (() => opens())}
+          >
+            {icon ? (
+              <Icon
+                name={icon}
+                size={17}
+                color={late ? colors.redlineText : colors.textSecondary}
+              />
+            ) : null}
+            <FigureLine
+              label={label}
+              figure={figure}
+              color={ink}
+              figureColor={ink}
+            />
+            <Chevron shown={opens !== null} />
+          </OpenRow>
+        );
+      })}
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { gap: spacing.lg },
+  fill: { flex: 1 },
+  strong: { fontWeight: "600" },
+  medium: { fontWeight: "500" },
+  card: {
+    borderWidth: 1,
+    borderRadius: phoneSizes.card.radius,
+    overflow: "hidden",
+  },
+  line: { padding: spacing.lg },
+  dates: {
+    flexDirection: "row",
+    borderWidth: 1,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  end: { alignItems: "center", justifyContent: "center" },
+  choose: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: 10,
+    paddingHorizontal: spacing.unit,
+  },
+  datesText: { flexShrink: 1, textAlign: "center" },
+  answer: { gap: 4, paddingTop: 18, paddingHorizontal: 16, paddingBottom: 16 },
+  marks: { position: "absolute", left: 0, top: 0 },
+  chosen: { position: "absolute" },
+  word: { position: "absolute" },
+  key: {
+    position: "absolute",
+    left: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  head: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    alignItems: "center",
+    minHeight: 36,
+    paddingHorizontal: 16,
+    borderTopWidth: 1,
+  },
+  atEnd: { paddingRight: 24 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  periodRow: { minHeight: 60 },
+  largeRow: { paddingVertical: 14 },
+  across: { flexDirection: "row", alignItems: "center", gap: 8 },
+  chevron: { width: 16 },
+  note: {
+    borderTopWidth: 1,
+    paddingTop: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+  },
+  nowHead: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    columnGap: 8,
+    paddingTop: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+  },
+});

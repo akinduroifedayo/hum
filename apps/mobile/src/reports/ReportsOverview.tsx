@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type Backlog,
   type BacklogFilterField,
@@ -174,6 +175,8 @@ export interface ReportsOverviewProps {
   change?: ReactNode;
   onOpenOrder: (id: string) => void;
   onOpenBacklog: () => void;
+  /** The Work report, from the trend. */
+  onOpenWork?: () => void;
   onOpenCompliance: () => void;
   onOpenComplianceView: ViewsSheetProps["onOpenCompliance"];
   onHomeChanged: () => void;
@@ -381,6 +384,7 @@ function Report({
   change,
   onOpenOrder,
   onOpenBacklog,
+  onOpenWork,
   onOpenCompliance,
   onOpenComplianceView,
   onHomeChanged,
@@ -561,6 +565,12 @@ function Report({
                 overview.show({ since: at, tab: "work", all: false })
               }
             />
+            {onOpenWork ? (
+              <InfoRow
+                label={t("mobile.workReport.open")}
+                onPress={onOpenWork}
+              />
+            ) : null}
           </Section>
           {change}
         </>

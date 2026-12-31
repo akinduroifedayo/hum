@@ -4,6 +4,7 @@ import type {
   FirstWeekSuggestion,
 } from "@hum/session";
 import type { TabId } from "../shell/tabs.ts";
+import type { ListChoice } from "../work-orders/list.ts";
 
 /** The page of all six steps, and where it was opened. */
 export interface FirstWeekPlace {
@@ -15,9 +16,13 @@ export interface FirstWeekPlace {
   step: FirstWeekStep | null;
 }
 
-/** A visit to Work for its complete work orders. Each press makes a new one. */
+/**
+ * A visit to Work for its complete work orders, or for what `choice` names.
+ * Each press makes a new one.
+ */
 export interface ReadyWork {
   siteId: string;
+  choice?: ListChoice;
 }
 
 export const afterTab = (

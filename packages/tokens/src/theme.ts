@@ -53,6 +53,7 @@ export const themeKeyToCssToken = {
   inverseBg: "bg-inverse",
   navHairline: "nav-hairline",
   dataSeries1: "data-series-1",
+  dataSeries2: "data-series-2",
   dataLastPeriod: "data-last-period",
   dataLimit: "data-limit",
   link: "link-fg",

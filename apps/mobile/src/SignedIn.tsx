@@ -242,6 +242,8 @@ import { reportLibraryApi } from "./reports/library-api.ts";
 import { overviewApi } from "./reports/overview-api.ts";
 import { overviewStore } from "./reports/overview-store.ts";
 import { shareReportCsv } from "./reports/share-report-csv.ts";
+import { workReportApi } from "./reports/work-report-api.ts";
+import { workReportStore } from "./reports/work-report-store.ts";
 import {
   assetReportOf,
   requestSignInRequired,
@@ -1050,12 +1052,25 @@ export function SignedIn({
     onLost: (error) => callbacks.current.onLost(error),
   });
   firstWeekNow.current = firstWeek;
+  const siteZone = session ? currentSite(session).time_zone : null;
   const reportsOverview = useMemo(() => {
-    if (!siteId || !backlogFor) return null;
+    if (!siteId || !backlogFor || !siteZone) return null;
     const api = overviewApi(server, token, siteId);
     const pins = homePinsApi(server, token, siteId);
     const lost = callbacks.current.onLost;
     return {
+      work: workReportStore({
+        api: workReportApi(server, token, siteId),
+        cache: phoneCompliance.cache({
+          server,
+          personId,
+          siteId,
+          access: backlogFor,
+        }),
+        timeZone: siteZone,
+        now: Date.now,
+        onLost: lost,
+      }),
       overview: overviewStore({
         api,
         saved: phoneArrangement({ server, personId, siteId }),
@@ -1081,10 +1096,11 @@ export function SignedIn({
       combined: combinedReportSource(server, token, siteId, lost),
       onLost: lost,
     };
-  }, [server, token, personId, siteId, backlogFor]);
+  }, [server, token, personId, siteId, siteZone, backlogFor]);
   useEffect(
     () => () => {
       reportsOverview?.overview.close();
+      reportsOverview?.work.close();
       reportsOverview?.exporter.close();
       reportsOverview?.reader.close();
     },

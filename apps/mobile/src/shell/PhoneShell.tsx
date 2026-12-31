@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import { t as sessionText } from "@hum/i18n/session";
 import {
   type AppRequestSender,
   backlogCopy,
@@ -15,6 +16,7 @@ import {
   openingBacklogView,
   type PmComplianceViewSettings,
   type PmRecoveryPlanApi,
+  type Priority,
   purchaseCopy,
   type Session,
   siteToday,
@@ -233,6 +235,9 @@ import {
   ReportsOverview,
   type ReportsOverviewProps,
 } from "../reports/ReportsOverview";
+import { type NowOpening, WorkReportScreen } from "../reports/WorkReportScreen";
+import { nowTarget } from "../reports/work-report-model.ts";
+import type { WorkReportStore } from "../reports/work-report-store.ts";
 import {
   type ChosenRequestFilter,
   requestFilterOf,
@@ -1307,6 +1312,7 @@ export interface PhoneShellProps {
         | "library"
         | "onLost"
       > & {
+        work: WorkReportStore;
         /** The published custom report the person has open. */
         reader: CustomReportStore;
         combined: CombinedReportSource;
@@ -1471,6 +1477,12 @@ function Frame({
   // Held by its store, so another site, role or sign-in closes the page.
   const [customIn, setCustomIn] = useState<CustomReportStore | null>(null);
   const customOpen = reader !== null && customIn === reader;
+  const workReport = reportsOverview?.work ?? null;
+  /** The Work report as it was opened. Another site or reader has its own. */
+  const [workReportIn, setWorkReportIn] = useState<WorkReportStore | null>(
+    null,
+  );
+  const workReportOpen = workReport !== null && workReportIn === workReport;
   const [askedChart, setAskedChart] = useState<AskedChart | null>(null);
   const backlogBefore = useBacklogBefore(phoneHome);
   const homeMonitor = useHomeMonitor(phoneHome);
@@ -1695,7 +1707,8 @@ function Frame({
     backlog?.leave();
     backlogChange?.compareNow();
   }, [backlogOpen, backlog, backlogChange]);
-  const reportOpen = complianceOpen || backlogOpen || customOpen;
+  const reportOpen =
+    complianceOpen || backlogOpen || customOpen || workReportOpen;
   const linksOrders = reportOpen || insightJobs !== null || tab === "reports";
   const orders = workOrders?.orders;
   const reportOrders = useMemo(
@@ -2283,6 +2296,7 @@ function Frame({
     setMyRequestsSite(null);
     setComplianceSite(null);
     setBacklogSite(null);
+    setWorkReportIn(null);
     if (customOpen) reader?.leave();
     setCustomIn(null);
     setFirstWeekIn(null);
@@ -2538,11 +2552,12 @@ function Frame({
       : reportOpen || tab === "reports"
         ? "reports"
         : null,
-    filters: customOpen
-      ? undefined
-      : complianceOpen
-        ? askPmFilters(complianceFilters)
-        : backlog?.view().filters,
+    filters:
+      customOpen || (workReportOpen && !backlogOpen)
+        ? undefined
+        : complianceOpen
+          ? askPmFilters(complianceFilters)
+          : backlog?.view().filters,
     asset: tab === "assets" ? (assets.asset?.id ?? null) : null,
   });
   const askHere =
@@ -2563,6 +2578,7 @@ function Frame({
       requestOpen,
       complianceOpen,
       customOpen,
+      workReportOpen,
       workOrderOpen?.kind ?? null,
       pmTrail.length,
       pmShown,
@@ -2601,14 +2617,16 @@ function Frame({
           ? complianceCopy.title
           : backlogOpen
             ? backlogCopy.title
-            : firstWeekOpen
-              ? t("mobile.firstWeek.title")
-              : insightJobs
-                ? t("mobile.home.m5.insight.title")
-                : visibleMyRequests
-                  ? myRequestsTitle
-                  : ((tab === "assets" ? assets.asset?.code : null) ??
-                    tabLabels[tab]);
+            : workReportOpen
+              ? sessionText("session.work-report.title")
+              : firstWeekOpen
+                ? t("mobile.firstWeek.title")
+                : insightJobs
+                  ? t("mobile.home.m5.insight.title")
+                  : visibleMyRequests
+                    ? myRequestsTitle
+                    : ((tab === "assets" ? assets.asset?.code : null) ??
+                      tabLabels[tab]);
   // Over another order, Back still goes where that order's Back went.
   const openCited = (id: string) =>
     setWorkOrderOpen(
@@ -2743,6 +2761,46 @@ function Frame({
       pmTrail.length > 0 ||
       workOrderOpen !== null,
     openable: reportOrders,
+  };
+  /** What a `Right now` row on the Work report opens, if this phone has it. */
+  const openCounted = (what: NowOpening, asOf: string) => {
+    if (!workReport) return null;
+    const { filters } = workReport.choice();
+    const { locations: placeTree } = assets.assetTree;
+    const target = nowTarget(what, filters, asOf, {
+      placesUnder: (id) => new Set([id, ...placeTree.descendantIds(id)]),
+      nameOf: (field, id) =>
+        field === "priority"
+          ? workOrderCopy.priority(Number(id) as Priority)
+          : field === "assignee"
+            ? (workOrders?.schedule.people.find((p) => p.id === id)?.name ??
+              null)
+            : locations.nameOf(id),
+    });
+    if (!target) return null;
+    if (target.screen === "backlog")
+      return backlog
+        ? () => {
+            backlog.visit({
+              ...openingBacklogView,
+              filters: target.filters,
+            });
+            setBacklogSite(site.id);
+          }
+        : null;
+    if (!workOrders) return null;
+    if (target.screen === "week")
+      return () =>
+        setWorkOrderOpen({
+          kind: "week",
+          returnLabel: sessionText("session.work-report.title"),
+        });
+    if (!reaches(layout, "work")) return null;
+    return () => {
+      setWorkReportIn(null);
+      selectTab("work");
+      setReadyWork({ siteId: site.id, choice: target.choice });
+    };
   };
   const backlogView = backlog
     ? (() => {
@@ -4160,11 +4218,14 @@ function Frame({
                       compliance={compliance}
                       timeZone={backlogView.timeZone}
                       online={backlogView.online}
-                      covered={backlogView.covered || backlogOpen}
+                      covered={
+                        backlogView.covered || backlogOpen || workReportOpen
+                      }
                       openable={backlogView.openable}
                       change={backlogView.change}
                       onOpenOrder={backlogView.onOpenOrder}
                       onOpenBacklog={() => setBacklogSite(site.id)}
+                      onOpenWork={() => setWorkReportIn(workReport)}
                       onOpenCompliance={() => setComplianceSite(site.id)}
                       onOpenComplianceView={(settings) => {
                         setComplianceView(settings);
@@ -4461,13 +4522,38 @@ function Frame({
           onRetry={retryFirstWeek}
         />
       ) : null}
+      {workReport && workReportOpen ? (
+        <WorkReportScreen
+          key={`work-report:${site.id}`}
+          store={workReport}
+          siteName={site.name}
+          timeZone={site.time_zone}
+          online={status.connection === "online"}
+          covered={backlogOpen || overReports}
+          openable={reportOrders}
+          backLabel={tabLabels[tab]}
+          onOpenOrder={(id) =>
+            setWorkOrderOpen({
+              kind: "page",
+              id,
+              returnLabel: sessionText("session.work-report.title"),
+            })
+          }
+          nowOpener={openCounted}
+          onClose={() => setWorkReportIn(null)}
+        />
+      ) : null}
       {backlogView && backlogOpen ? (
         <BacklogScreen
           key={`backlog:${site.id}`}
           {...backlogView}
           ask={askParts}
           siteName={site.name}
-          backLabel={tabLabels[tab]}
+          backLabel={
+            workReportOpen
+              ? sessionText("session.work-report.title")
+              : tabLabels[tab]
+          }
           onClose={() => setBacklogSite(null)}
         />
       ) : null}

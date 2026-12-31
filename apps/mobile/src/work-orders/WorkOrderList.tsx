@@ -363,23 +363,27 @@ export function WorkOrderList({
   /** Offered when no work is open. */
   add: { label: string; onPress: () => void } | null;
   /**
-   * The person came for the complete work only. The visit has its own choice,
-   * starting there, and their own is as they left it once it ends.
+   * The person came for some of the work: the complete work, or what `choice`
+   * names. The visit has its own choice, starting there, and their own is as
+   * they left it once it ends.
    */
-  visit?: object | null;
+  visit?: { choice?: ListChoice } | null;
   onOpen: (id: string) => void;
   onOpenWeek?: () => void;
 }) {
   const { colors, type, platform, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
   const [own, setOwn] = useState<ListChoice>(startingChoice);
-  const [visited, setVisited] = useState({ visit, choice: completeWork });
+  const [visited, setVisited] = useState({
+    visit,
+    choice: visit?.choice ?? completeWork,
+  });
   const choice =
     visit === null
       ? own
       : visited.visit === visit
         ? visited.choice
-        : completeWork;
+        : (visit.choice ?? completeWork);
   const setChoice = (next: ListChoice) =>
     visit === null ? setOwn(next) : setVisited({ visit, choice: next });
   const [searching, setSearching] = useState(false);
@@ -419,6 +423,7 @@ export function WorkOrderList({
             mine: false,
             unplanned: false,
             complete: false,
+            counted: null,
           }),
       }}
     />
