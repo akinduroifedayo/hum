@@ -25,7 +25,7 @@ export interface Seen {
 }
 
 /** What a notice is about, on its job. */
-type Thing = Wanted | "save" | "count" | "open count" | `photo ${string}`;
+type Thing = Wanted | "save" | "count" | "openCount" | `photo:${string}`;
 
 /** What is on screen. */
 export interface GuestNotice extends ToastMessage {

@@ -799,7 +799,7 @@ function Work({
       for (const photo of landed ?? []) {
         const upload = uploads.current.get(photo);
         if (!upload) continue;
-        const told = { at: upload.at, about: `photo ${photo}` as const };
+        const told = { at: upload.at, about: `photo:${photo}` as const };
         // Its own failure too: the answer was lost.
         settled(id, told.about, told.at + 1);
         if (!upload.own)
@@ -1057,11 +1057,11 @@ function Work({
             : guestCopy.refused,
           false,
           undefined,
-          { at, about: "open count" },
+          { at, about: "openCount" },
         );
         return;
       }
-      settled(id, "open count", at);
+      settled(id, "openCount", at);
       const count = countToMake(now.current.page);
       if (count)
         show({
@@ -1145,7 +1145,7 @@ function Work({
       }[outcome],
       outcome === "sent",
       undefined,
-      { at, about: `photo ${sending.id}`, shows: outcome === "sent" },
+      { at, about: `photo:${sending.id}`, shows: outcome === "sent" },
     );
     // Told while the job is open: a photo that can't be used ends here.
     if (["unreadable", "too_large", "refused"].includes(outcome))

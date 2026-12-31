@@ -1,4 +1,5 @@
 import type { Role } from "@hum/session";
+import { onJobLayer, sameLayer } from "../src/work-orders/job-layer.ts";
 import type { Drawn } from "./render-bar.ts";
 import { h } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
@@ -102,6 +103,9 @@ export const shellNames = (job: string) => {
       syncError: null,
     }),
     PurchaseHarness: { current: null },
+    onJobLayer,
+    sameLayer,
+    useJobLeft: () => false,
     PurchaseOrderLinkContext: { Provider: within },
     RecordCovered: { current: false, Provider: within },
     PushIn: within,

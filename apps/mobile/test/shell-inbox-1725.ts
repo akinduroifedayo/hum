@@ -3,6 +3,7 @@ import type { Role } from "@hum/session";
 import type { DeviceStore } from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
 import * as inboxModel from "../src/inbox/model.ts";
+import { onJobLayer, sameLayer } from "../src/work-orders/job-layer.ts";
 import {
   closeOutShown,
   workOrderRemoved,
@@ -134,6 +135,9 @@ export async function shellOn(
           h("View", { accessible: true, accessibilityLabel: "Assets list" }),
         __DEV__: false,
         PurchaseHarness: { current: null },
+        onJobLayer,
+        sameLayer,
+        useJobLeft: () => false,
         PurchaseOrderLinkContext: { Provider: within },
         RecordCovered: { current: false, Provider: within },
         PushIn: within,
