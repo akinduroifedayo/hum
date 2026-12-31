@@ -397,10 +397,7 @@ export function WorkJobs({
                   kind,
                   now,
                 ).map((line) => (
-                  <span
-                    key={old ? `old ${line}` : line}
-                    data-old={old || undefined}
-                  >
+                  <span key={`${old}:${line}`} data-old={old || undefined}>
                     {line}
                   </span>
                 ))
