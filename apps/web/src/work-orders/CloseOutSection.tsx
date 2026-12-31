@@ -95,6 +95,12 @@ import {
   withSaved,
   workedMsOf,
 } from "../close-out-model.ts";
+import { choiceControls, dismissHelp } from "../guest/CloseOutChoices.tsx";
+import {
+  type Attempt,
+  refreshGuest,
+  selectedDraft,
+} from "../guest/close-out-choices.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { reconnectWatch } from "../shell/reconnect.ts";
 import { OfflineNote, TryAgain } from "../shell/States.tsx";
@@ -186,6 +192,7 @@ export function CloseOutEditor({
   guest = saveForLater,
   catalogueParts = false,
   onPress,
+  onCheck,
   ...shared
 }: Shared & {
   /**
@@ -208,6 +215,7 @@ export function CloseOutEditor({
   checklistReady: boolean;
   checkpointProgress?: RouteProgress | null;
   mayDecideDraft: boolean;
+  onCheck?: () => Promise<boolean>;
   /** A press is about to send its first step: all three can save first. */
   onPress?: (
     press: "save" | "complete" | "confirm_draft",
@@ -258,11 +266,17 @@ export function CloseOutEditor({
       newId,
     ),
   );
+  const [edits, setEdits] = useState<DraftEdits>({});
+  const attempt = useRef<Attempt | null>(null);
+  const refused = useRef<Attempt | null>(null);
   const [read, setRead] = useState({ detail, recovery });
   if (read.detail !== detail || read.recovery !== recovery) {
     setRead({ detail, recovery });
     setForm((form) => {
-      const next = withSaved(form, detail.closeout, newId);
+      const next =
+        guest && !pendingSave
+          ? refreshGuest(form, detail.closeout, newId, edits, refused.current)
+          : withSaved(form, detail.closeout, newId);
       // A successful read may still show the original row (even null)
       // when every attempt was dropped. A failed read retains the page.
       if (
@@ -278,7 +292,7 @@ export function CloseOutEditor({
   const [problem, setProblem] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [typing, setTyping] = useState("");
-  const [edits, setEdits] = useState<DraftEdits>({});
+
   const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
   const { held } = form;
   // A pending view is read-only. Keep it out of the editable form so a
@@ -294,6 +308,8 @@ export function CloseOutEditor({
     });
   }, [pendingSave, form.draft.parts]);
   const draft = submitted ?? form.draft;
+  const review = guest && !submitted ? form.review : undefined;
+  const selected = review ? selectedDraft(form) : draft;
   const failed = recoveryFailure(form);
   const dirty = isCloseOutDirty(held, form.draft);
   useUnsavedDraft("close-out", dirty || Object.keys(edits).length > 0);
@@ -304,6 +320,46 @@ export function CloseOutEditor({
   const savingGuest = !!submitted || savingLater;
   const busy =
     savingGuest || saving || draftBusy === "confirm" || draftBusy === "dismiss";
+  const [checking, setChecking] = useState(false);
+  const choices =
+    review &&
+    choiceControls(
+      review,
+      draft,
+      seenOf(held),
+      base,
+      busy,
+      (next) =>
+        setForm((f) => (f.review === review ? { ...f, review: next } : f)),
+      async () => {
+        if (!onCheck || checking) return;
+        setChecking(true);
+        const ok = await onCheck();
+        setChecking(false);
+        if (ok) {
+          setProblem(null);
+          setForm((f) =>
+            f.review
+              ? {
+                  ...f,
+                  review: {
+                    ...f.review,
+                    check: false,
+                    revision: f.review.revision + 1,
+                  },
+                }
+              : f,
+          );
+        }
+      },
+      online && !checking,
+      detail.closeout_draft?.state === "ready",
+      saveForLater,
+    );
+  const lock = useRef(false);
+  lock.current = !!choices?.locked;
+  const wrap = (key: keyof CloseOutValues, content: React.ReactNode) =>
+    choices ? choices.field(key, content) : content;
   const summaryRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLHeadingElement>(null);
   const known = settingOf(setting);
@@ -320,7 +376,7 @@ export function CloseOutEditor({
       ),
     [known, order, shared.assets, draft.component],
   );
-  const values = valuesOfDraft(draft);
+  const values = valuesOfDraft(selected);
   const workedMs = workedMsOf(detail, nowIso);
   const layout = closeOutLayout(
     order.work_type,
@@ -332,7 +388,7 @@ export function CloseOutEditor({
   const pending = webDraftPending(detail);
   const check = lists
     ? checkCloseOut({
-        draft,
+        draft: selected,
         rule,
         lists,
         workedMs,
@@ -344,13 +400,33 @@ export function CloseOutEditor({
         catalogueParts,
       })
     : null;
+  const visible = { ...values };
+  const offered = { ...edits };
+  for (const key of review?.moved ?? []) {
+    if (key !== "follow_up") visible[key] = null;
+    // A deliberately cleared answer must not fall back to the proposal.
+    offered[key] = null;
+  }
   const proposal = proposalView({
     draft: detail.closeout_draft ?? null,
-    values,
+    values: visible,
     edits,
     media: detail.media,
     viewerId: viewer.id,
   });
+  const moved = review?.moved ?? [];
+  const retained = Object.keys(
+    closeOutChanges(null, valuesOfDraft(draft)),
+  ) as (keyof CloseOutValues)[];
+  const helper =
+    review && proposal?.kind === "ready" && retained.length
+      ? dismissHelp(
+          proposal.rows
+            .filter((row) => !moved.includes(row.field))
+            .map((row) => row.field),
+          retained,
+        )
+      : undefined;
   const provenance = provenanceLines(values, detail.closeout_ai_fields);
   const errors = showErrors && check ? check.errors : {};
   const fieldId = (field: CloseOutErrorField) => `${base}-${field}`;
@@ -360,6 +436,13 @@ export function CloseOutEditor({
   useEffect(() => {
     firstFieldRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (!review || typeof document === "undefined") return;
+    refused.current = null;
+    if (review.action || review.check)
+      document.getElementById?.(`${base}-review`)?.focus();
+  }, [base, review?.revision, review?.check]);
 
   // Part names typed earlier at the site (Q11), for the row being typed.
   useEffect(() => {
@@ -378,15 +461,27 @@ export function CloseOutEditor({
 
   const edit = (next: CloseOutDraft) => {
     if (submitted) return;
-    setForm((form) =>
-      saveForLater ? editCloseOutForm(form, next) : { ...form, draft: next },
-    );
+    setForm((form) => {
+      const changed = saveForLater
+        ? editCloseOutForm(form, next)
+        : { ...form, draft: next };
+      return form.review && next.parts !== form.draft.parts
+        ? { ...changed, review: { ...form.review, consent: [] } }
+        : changed;
+    });
     setProblem(null);
   };
 
   /** `values`, as sent, are saved now; typing since then stays. */
   const settle = (saved: CloseOut | null) =>
-    setForm((form) => withSaved(form, saved, newId, values));
+    setForm((form) =>
+      withSaved(
+        form.review ? { ...form, draft: selectedDraft(form) } : form,
+        saved,
+        newId,
+        values,
+      ),
+    );
 
   const goTo = (field: CloseOutErrorField) => {
     document.getElementById(fieldId(field))?.focus();
@@ -418,8 +513,26 @@ export function CloseOutEditor({
     if (failure.error === "work_order_closeout_incomplete") {
       onChecklistBlocked();
     }
+    if (guest && !retry) {
+      if (
+        failure.error === "work_order_closeout_changed" ||
+        failure.error === "work_order_closeout_unconfirmed"
+      )
+        refused.current = attempt.current;
+      if (review && unansweredSave(failure))
+        setForm((f) => ({
+          ...f,
+          review: {
+            ...(f.review ?? review),
+            check: true,
+            action: attempt.current,
+          },
+        }));
+    }
     const message = refusalText(failure, codeOf(order), null, checklistFor);
-    setProblem(message);
+    setProblem(
+      review && (refused.current || unansweredSave(failure)) ? null : message,
+    );
     if (
       failure.error.startsWith("work_order_closeout_draft_") &&
       refusalReloads(failure)
@@ -463,6 +576,12 @@ export function CloseOutEditor({
       fail({ error: "work_order_closeout_changed" });
       return false;
     }
+    attempt.current = {
+      press,
+      partial: false,
+      noteOnly: Object.keys(changes).length === 1 && "note" in changes,
+    };
+    refused.current = null;
     sending.current = true;
     onPress?.(
       press,
@@ -479,7 +598,7 @@ export function CloseOutEditor({
     // Publish the rows before dispatch. A timer or detail read may render
     // the committed values while the PATCH response is still pending.
     const submission =
-      reviewed && closeOutSubmission(draft, reviewed, expected);
+      reviewed && closeOutSubmission(selected, reviewed, expected);
     if (submission) setForm((form) => ({ ...form, sending: submission }));
     const result = await works.editCloseOut(
       order.id,
@@ -492,7 +611,7 @@ export function CloseOutEditor({
       setForm((form) => finishSubmission(form, submission, unanswered));
       // Resolve consecutive losses with a read. Editing and manual retry
       // remain available even if the read never returns.
-      if (unanswered && previous.length) onRefused();
+      if (!review && unanswered && previous.length) onRefused();
     }
     return result;
   };
@@ -501,6 +620,7 @@ export function CloseOutEditor({
       return { current: detail, seen: reviewed ?? seenOf(detail.closeout) };
     const edited = await patch();
     if (!edited.ok) return fail(edited.error);
+    if (attempt.current) attempt.current.partial = true;
     const current = edited.value;
     // A guest only reviewed the original fields plus their own normalized
     // changes. A detail response cannot grant consent to any other values.
@@ -516,14 +636,22 @@ export function CloseOutEditor({
   const sending = useRef(false);
   const blocked = () => busy || sending.current || canSubmit?.() === false;
   const complete = async () => {
-    if (!online || blocked() || !lists || !check || !checklistReady) return;
+    if (
+      lock.current ||
+      !online ||
+      blocked() ||
+      !lists ||
+      !check ||
+      !checklistReady
+    )
+      return;
     setShowErrors(true);
     if (check.checklist?.gap === "blank_required") onChecklistBlocked();
     if (check.summary || check.checklist) {
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
-    if (saveForLater && quantityWaits(draft))
+    if (saveForLater && quantityWaits(selected))
       return setProblem(words.partBlank);
     if (!beginPress("complete")) return;
     setBusy(true);
@@ -565,8 +693,8 @@ export function CloseOutEditor({
   };
 
   const saveLater = async () => {
-    if (!online || blocked()) return;
-    const incomplete = quantityWaits(draft);
+    if (lock.current || !online || blocked()) return;
+    const incomplete = quantityWaits(selected);
     if (Object.keys(changes).length === 0)
       return incomplete ? setProblem(words.partBlank) : onCancel();
     if (!beginPress("save")) return;
@@ -587,8 +715,15 @@ export function CloseOutEditor({
   // Typed values win (AI rule 4): what the person typed is saved first, so
   // Hum fills only the fields still empty.
   const confirmAll = async () => {
-    if (!online || blocked() || draftBusy || proposal?.kind !== "ready") return;
-    if (saveForLater && quantityWaits(draft))
+    if (
+      lock.current ||
+      !online ||
+      blocked() ||
+      draftBusy ||
+      proposal?.kind !== "ready"
+    )
+      return;
+    if (saveForLater && quantityWaits(selected))
       return setProblem(words.partBlank);
     if (!beginPress("confirm_draft")) return;
     setDraftBusy("confirm");
@@ -597,7 +732,7 @@ export function CloseOutEditor({
     if (!saved) return;
     const result = await works.confirmCloseOut(
       order.id,
-      confirmDraftCommand(proposal.proposal, saved.seen, edits),
+      confirmDraftCommand(proposal.proposal, saved.seen, offered),
     );
     if (!result.ok) return fail(result.error);
     sending.current = false;
@@ -642,46 +777,51 @@ export function CloseOutEditor({
         >
           {label}
         </label>
-        {lists ? (
-          <Select
-            id={id}
-            className="hum-input co-select"
-            value={current?.key ?? ""}
-            disabled={busy}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId(which) : undefined}
-            onChange={(e) =>
-              edit(choosePick(draft, which, e.target.value, lists[which]))
-            }
-          >
-            <option value="">{words.choose}</option>
-            {pickChoices(lists[which], which, current).map((o) => (
-              <option key={o.key} value={o.key}>
-                {o.name}
-              </option>
-            ))}
-          </Select>
-        ) : (
-          <span className="hum-skeleton co-skeleton" aria-hidden="true" />
+        {wrap(
+          which,
+          <>
+            {lists ? (
+              <Select
+                id={id}
+                className="hum-input co-select"
+                value={current?.key ?? ""}
+                disabled={busy}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? errorId(which) : undefined}
+                onChange={(e) =>
+                  edit(choosePick(draft, which, e.target.value, lists[which]))
+                }
+              >
+                <option value="">{words.choose}</option>
+                {pickChoices(lists[which], which, current).map((o) => (
+                  <option key={o.key} value={o.key}>
+                    {o.name}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <span className="hum-skeleton co-skeleton" aria-hidden="true" />
+            )}
+            {current?.key === OTHER_KEY ? (
+              <input
+                type="text"
+                className="hum-input co-other"
+                aria-label={words.otherLabel(label)}
+                placeholder={words.otherPlaceholder}
+                value={current.text}
+                disabled={busy}
+                aria-invalid={error ? true : undefined}
+                onChange={(e) => edit(typeOther(draft, which, e.target.value))}
+              />
+            ) : null}
+            {error ? (
+              <p id={errorId(which)} className="co-error">
+                {error}
+              </p>
+            ) : null}
+            <Provenance line={provenance[which]} />
+          </>,
         )}
-        {current?.key === OTHER_KEY ? (
-          <input
-            type="text"
-            className="hum-input co-other"
-            aria-label={words.otherLabel(label)}
-            placeholder={words.otherPlaceholder}
-            value={current.text}
-            disabled={busy}
-            aria-invalid={error ? true : undefined}
-            onChange={(e) => edit(typeOther(draft, which, e.target.value))}
-          />
-        ) : null}
-        {error ? (
-          <p id={errorId(which)} className="co-error">
-            {error}
-          </p>
-        ) : null}
-        <Provenance line={provenance[which]} />
       </div>
     );
   };
@@ -691,29 +831,32 @@ export function CloseOutEditor({
       <label htmlFor={`${base}-component`} className="hum-label">
         {words.optionalLabel(failedComponentLabel())}
       </label>
-      <Select
-        id={`${base}-component`}
-        className="hum-input co-select"
-        value={draft.component ? componentId(draft.component) : ""}
-        disabled={busy}
-        onChange={(e) =>
-          edit(chooseComponent(draft, e.target.value, components))
-        }
-      >
-        <option value="">{words.choose}</option>
-        {components.kept ? (
-          <option value={components.kept.id}>{components.kept.name}</option>
-        ) : null}
-        {components.groups.map((g) => (
-          <optgroup key={g.label} label={g.label}>
-            {g.choices.map((c) => (
-              <option key={c.id} value={c.id}>
-                {componentText(c)}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </Select>
+      {wrap(
+        "component",
+        <Select
+          id={`${base}-component`}
+          className="hum-input co-select"
+          value={draft.component ? componentId(draft.component) : ""}
+          disabled={busy}
+          onChange={(e) =>
+            edit(chooseComponent(draft, e.target.value, components))
+          }
+        >
+          <option value="">{words.choose}</option>
+          {components.kept ? (
+            <option value={components.kept.id}>{components.kept.name}</option>
+          ) : null}
+          {components.groups.map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {g.choices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {componentText(c)}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </Select>,
+      )}
     </div>
   ) : null;
 
@@ -741,6 +884,11 @@ export function CloseOutEditor({
       {proposal ? (
         <CloseOutProposal
           view={proposal}
+          moved={moved}
+          choiceSummary={choices?.inProposal ? choices.summary : null}
+          choiceLocked={!!choices?.locked}
+          choiceHelp={helper}
+          confirmId={`${base}-confirm_draft`}
           decide={mayDecideDraft}
           lists={lists}
           edits={edits}
@@ -828,7 +976,11 @@ export function CloseOutEditor({
         </div>
       ) : null}
 
-      {layout.failure ? (
+      {layout.failure ||
+      review?.fields.parts_used ||
+      review?.fields.problem ||
+      review?.fields.cause ||
+      review?.fields.remedy ? (
         <>
           {layout.pickCount && !(showErrors && check?.summary) ? (
             <p className="co-count">{layout.pickCount}</p>
@@ -846,88 +998,100 @@ export function CloseOutEditor({
               {closeOutFieldLabels.parts}
               <span className="co-help">{words.partsHelp(siteCode)}</span>
             </legend>
-            {draft.parts.map((part, i) => (
-              <div key={part.id} className="co-part-row">
-                <div className="co-part-name">
-                  <Icon id="part" size={16} />
-                  <input
-                    id={i === 0 ? fieldId("parts") : undefined}
-                    type="text"
-                    className="hum-input"
-                    list={listId}
-                    aria-label={words.partNameLabel(i + 1)}
-                    placeholder={words.partName}
-                    value={part.name}
+            {wrap(
+              "parts_used",
+              <>
+                {draft.parts.map((part, i) => (
+                  <div key={part.id} className="co-part-row">
+                    <div className="co-part-name">
+                      <Icon id="part" size={16} />
+                      <input
+                        id={i === 0 ? fieldId("parts") : undefined}
+                        type="text"
+                        className="hum-input"
+                        list={listId}
+                        aria-label={words.partNameLabel(i + 1)}
+                        placeholder={words.partName}
+                        value={part.name}
+                        disabled={busy}
+                        aria-invalid={partsError ? true : undefined}
+                        onFocus={() => setTyping(part.name)}
+                        onChange={(e) => {
+                          edit(
+                            changePartRow(draft, part.id, {
+                              name: e.target.value,
+                            }),
+                          );
+                          setTyping(e.target.value);
+                        }}
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className="hum-input co-quantity wo-mono"
+                      aria-label={words.quantityLabel(i + 1)}
+                      value={part.quantity}
+                      disabled={busy}
+                      onChange={(e) =>
+                        edit(
+                          changePartRow(draft, part.id, {
+                            quantity: e.target.value,
+                          }),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="co-icon-button"
+                      aria-label={words.removePart(part.name, i + 1)}
+                      disabled={busy}
+                      onClick={() => edit(removePartRow(draft, part.id))}
+                    >
+                      <Icon id="close" size={16} />
+                    </button>
+                    {review?.proposedRows.includes(part.id) ? (
+                      <strong className="co-choice-origin">
+                        {t("web.guestChoice.origin")}
+                      </strong>
+                    ) : null}
+                  </div>
+                ))}
+                <datalist id={listId}>
+                  {suggestions.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+                <div className="co-part-actions">
+                  <button
+                    id={draft.parts.length === 0 ? fieldId("parts") : undefined}
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
                     disabled={busy}
-                    aria-invalid={partsError ? true : undefined}
-                    onFocus={() => setTyping(part.name)}
-                    onChange={(e) => {
-                      edit(
-                        changePartRow(draft, part.id, { name: e.target.value }),
-                      );
-                      setTyping(e.target.value);
-                    }}
-                  />
+                    onClick={() => edit(addPartRow(draft, newId()))}
+                  >
+                    <Icon id="plus" size={14} />
+                    {words.addPart}
+                  </button>
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary co-toggle"
+                    aria-pressed={draft.noParts}
+                    disabled={busy}
+                    onClick={() => edit(toggleNoParts(draft))}
+                  >
+                    {draft.noParts ? <Icon id="check" size={14} /> : null}
+                    {words.noPartsUsed}
+                  </button>
                 </div>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  className="hum-input co-quantity wo-mono"
-                  aria-label={words.quantityLabel(i + 1)}
-                  value={part.quantity}
-                  disabled={busy}
-                  onChange={(e) =>
-                    edit(
-                      changePartRow(draft, part.id, {
-                        quantity: e.target.value,
-                      }),
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="co-icon-button"
-                  aria-label={words.removePart(part.name, i + 1)}
-                  disabled={busy}
-                  onClick={() => edit(removePartRow(draft, part.id))}
-                >
-                  <Icon id="close" size={16} />
-                </button>
-              </div>
-            ))}
-            <datalist id={listId}>
-              {suggestions.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
-            <div className="co-part-actions">
-              <button
-                id={draft.parts.length === 0 ? fieldId("parts") : undefined}
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                disabled={busy}
-                onClick={() => edit(addPartRow(draft, newId()))}
-              >
-                <Icon id="plus" size={14} />
-                {words.addPart}
-              </button>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary co-toggle"
-                aria-pressed={draft.noParts}
-                disabled={busy}
-                onClick={() => edit(toggleNoParts(draft))}
-              >
-                {draft.noParts ? <Icon id="check" size={14} /> : null}
-                {words.noPartsUsed}
-              </button>
-            </div>
-            {partsError ? (
-              <p id={errorId("parts")} className="co-error">
-                {partsError}
-              </p>
-            ) : null}
-            <Provenance line={provenance.parts} />
+                {partsError ? (
+                  <p id={errorId("parts")} className="co-error">
+                    {partsError}
+                  </p>
+                ) : null}
+                <Provenance line={provenance.parts} />
+              </>,
+            )}
           </fieldset>
         </>
       ) : componentPick ? (
@@ -967,32 +1131,42 @@ export function CloseOutEditor({
         <label htmlFor={fieldId("note")} className="hum-label">
           {words.optionalLabel(words.note)}
         </label>
-        <textarea
-          id={fieldId("note")}
-          className="hum-input co-note"
-          rows={2}
-          placeholder={words.notePlaceholder}
-          value={draft.note}
-          disabled={busy}
-          aria-invalid={errors.note ? true : undefined}
-          onChange={(e) => edit({ ...draft, note: e.target.value })}
-        />
+        {wrap(
+          "note",
+          <textarea
+            id={fieldId("note")}
+            className="hum-input co-note"
+            rows={2}
+            placeholder={words.notePlaceholder}
+            value={draft.note}
+            disabled={busy}
+            aria-invalid={errors.note ? true : undefined}
+            onChange={(e) => edit({ ...draft, note: e.target.value })}
+          />,
+        )}
         {errors.note ? <p className="co-error">{errors.note}</p> : null}
       </div>
 
-      {inline ? (
+      {inline && (!review || (!choices?.locked && problem)) ? (
         <div className="wo-note is-redline" role="alert">
           <Icon id="alert" size={16} />
           <p>{inline}</p>
         </div>
       ) : null}
 
+      {choices && !choices.inProposal ? choices.summary : null}
       <div className="co-actions">
         <button
+          id={`${base}-complete`}
           type="button"
           className={`hum-btn ${proposal?.kind === "ready" ? "hum-btn--secondary" : "hum-btn--primary"}`}
           disabled={
-            !online || busy || draftBusy !== null || !lists || !checklistReady
+            choices?.locked ||
+            !online ||
+            busy ||
+            draftBusy !== null ||
+            !lists ||
+            !checklistReady
           }
           aria-busy={saving ? true : undefined}
           onClick={() => void complete()}
@@ -1010,7 +1184,8 @@ export function CloseOutEditor({
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
-            disabled={!online || busy}
+            id={`${base}-save`}
+            disabled={choices?.locked || !online || busy}
             aria-busy={savingGuest || undefined}
             onClick={() => void saveLater()}
           >
@@ -1027,6 +1202,7 @@ export function CloseOutEditor({
         >
           {words.cancel}
         </button>
+        {choices?.link}
         <p className="co-after">
           {!online
             ? words.needsConnection

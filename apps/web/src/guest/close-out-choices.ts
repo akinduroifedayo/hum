@@ -1,0 +1,177 @@
+import {
+  type CloseOut,
+  closeOutValueFields,
+  type DraftEdits,
+  type CloseOutValueField as Field,
+  type PartUsed,
+  pickLists,
+  seenMatches,
+} from "@hum/session";
+import {
+  type CloseOutDraft,
+  type CloseOutForm,
+  closeOutChanges,
+  draftOfCloseOut,
+  editCloseOutForm,
+  savedSince,
+  seenOf,
+  valuesOfDraft,
+  withSaved,
+} from "../close-out-model.ts";
+
+export type Press = "save" | "complete" | "confirm_draft";
+export type Attempt = { press: Press; partial: boolean; noteOnly?: boolean };
+type Choice = "mine" | "saved";
+export interface Review {
+  action: Attempt | null;
+  fields: Partial<Record<Field, { choice?: Choice; again: boolean }>>;
+  consent: string[];
+  moved: (keyof DraftEdits)[];
+  proposedRows: string[];
+  check: boolean;
+  revision: number;
+}
+
+export function reviewFields(review: Review) {
+  return closeOutValueFields.filter((key) => review.fields[key]);
+}
+
+/** Occurrences, not a set: a second identical saved line needs a second match. */
+export function omissions(saved: PartUsed[] | null, draft: CloseOutDraft) {
+  const left = [...(valuesOfDraft(draft).parts_used ?? [])];
+  return (saved ?? []).filter((row) => {
+    const i = left.findIndex(
+      (p) => p.name.trim() === row.name && p.quantity === row.quantity,
+    );
+    if (i < 0) return true;
+    left.splice(i, 1);
+    return false;
+  });
+}
+
+export function duplicates(draft: CloseOutDraft) {
+  const groups = new Map<string, string[]>();
+  for (const row of draft.parts) {
+    const name = row.name.trim();
+    if (name) groups.set(name, [...(groups.get(name) ?? []), row.quantity]);
+  }
+  return [...groups]
+    .filter(([, rows]) => rows.length > 1)
+    .map(([name, rows]) => ({ name, rows, id: JSON.stringify([name, rows]) }));
+}
+
+export function outstanding(review: Review, draft: CloseOutDraft) {
+  return reviewFields(review).filter((key) => {
+    const choice = review.fields[key]?.choice;
+    return (
+      !choice ||
+      (key === "parts_used" &&
+        choice === "mine" &&
+        duplicates(draft).some((d) => !review.consent.includes(d.id)))
+    );
+  });
+}
+
+export function choose(review: Review, field: Field, choice: Choice): Review {
+  return {
+    ...review,
+    fields: { ...review.fields, [field]: { choice, again: false } },
+  };
+}
+
+function copyField(target: CloseOutDraft, source: CloseOutDraft, key: Field) {
+  if (key === "parts_used") {
+    target.parts = source.parts;
+    target.noParts = source.noParts;
+  } else Object.assign(target, { [key]: source[key] });
+}
+
+/** Keep the controls independent of what the next explicit press will send. */
+export function selectedDraft(form: CloseOutForm) {
+  if (!form.review) return form.draft;
+  const selected = { ...form.draft };
+  const saved = draftOfCloseOut(form.held, () => "");
+  for (const field of reviewFields(form.review))
+    if (form.review.fields[field]?.choice === "saved")
+      copyField(selected, saved, field);
+  return selected;
+}
+
+export function refreshGuest(
+  form: CloseOutForm,
+  answer: CloseOut | null,
+  id: () => string,
+  edits: DraftEdits,
+  action: Attempt | null,
+): CloseOutForm {
+  if (savedSince(form.held, answer)) return form;
+  const latest = seenOf(answer);
+  const changed = closeOutChanges(form.held, latest);
+  if (!Object.keys(changed).length) return { ...form, held: answer };
+  const receipts = [form.sending, ...(form.uncertain ?? [])];
+  const own = receipts.find((r) => r && seenMatches(r.expected, answer));
+  if (own && !form.review) return withSaved(form, answer, id);
+  const old = form.review;
+  const fields = { ...old?.fields };
+  const moved = [...(old?.moved ?? [])];
+  const proposedRows = [...(old?.proposedRows ?? [])];
+  const local = closeOutChanges(form.held, valuesOfDraft(form.draft));
+  const different = closeOutChanges(answer, valuesOfDraft(form.draft));
+  let reopened = false;
+  for (const key of closeOutValueFields) {
+    if (!(key in changed)) continue;
+    const fromProposal =
+      key in edits && !moved.includes(key as keyof DraftEdits);
+    const mine =
+      key in local &&
+      key in different &&
+      (!form.recovered?.unresolved.includes(key) || form.edited?.has(key));
+    if (!fields[key] && !mine && !fromProposal && !action?.partial) continue;
+    if (
+      !fields[key] &&
+      receipts.some((r) => r && !(key in closeOutChanges(r.expected, latest)))
+    )
+      continue;
+    fields[key] = { again: !!fields[key] };
+    reopened = true;
+  }
+  if (!old && !reopened) return withSaved(form, answer, id);
+  // Move proposal edits into their ordinary controls once, keeping row IDs.
+  const typed = { ...form.draft };
+  for (const key of [...pickLists, "parts_used"] as const) {
+    const value = edits[key];
+    if (!value || moved.includes(key) || key in local) continue;
+    moved.push(key);
+    if (key === "parts_used") {
+      const parts = draftOfCloseOut(
+        { ...latest, parts_used: edits.parts_used ?? null },
+        id,
+      );
+      copyField(typed, parts, key);
+      proposedRows.push(...parts.parts.map((p) => p.id));
+    } else Object.assign(typed, { [key]: value });
+  }
+  const base = editCloseOutForm(form, typed);
+  const next = withSaved(base, answer, id);
+  // Only the initial parts comparison uses the occurrence-aware merge.
+  for (const key of closeOutValueFields) {
+    if (
+      fields[key] &&
+      (key !== "parts_used" || old?.fields.parts_used || typed.noParts)
+    )
+      copyField(next.draft, typed, key);
+  }
+  return {
+    ...next,
+    reviewed: latest,
+    review: {
+      fields,
+      moved,
+      proposedRows,
+      action: action ?? old?.action ?? null,
+      consent: "parts_used" in changed ? [] : (old?.consent ?? []),
+      revision: (old?.revision ?? 0) + Number(reopened),
+      check: old?.check ?? false,
+    },
+  };
+}

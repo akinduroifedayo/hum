@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type DraftEdits,
   type DraftProposal,
@@ -54,6 +55,11 @@ export function CloseOutProposal({
   busy,
   online,
   onConfirmAll,
+  choiceSummary,
+  choiceLocked,
+  choiceHelp,
+  confirmId,
+  moved,
   onDismiss,
   onRetry,
 }: {
@@ -65,6 +71,11 @@ export function CloseOutProposal({
   onEdits: (edits: DraftEdits) => void;
   busy: "confirm" | "dismiss" | "retry" | null;
   online: boolean;
+  choiceSummary?: React.ReactNode;
+  choiceLocked?: boolean;
+  choiceHelp?: string | undefined;
+  confirmId?: string;
+  moved?: readonly ProposalField[];
   onConfirmAll: () => void;
   onDismiss: () => void;
   /** Try again, for the technician or a stand-in; undefined hides it. */
@@ -155,7 +166,22 @@ export function CloseOutProposal({
       ) : null}
       <ul className="co-proposal-rows">
         {view.rows.map((row) =>
-          editing === row.field && decide ? (
+          moved?.includes(row.field) ? (
+            <li key={row.field}>
+              <RowLine
+                row={{
+                  ...row,
+                  state: "edited",
+                  value:
+                    row.field === "parts_used"
+                      ? t("web.guestChoice.partsBelow")
+                      : t("web.guestChoice.below", { field: row.label }),
+                }}
+                editable={false}
+                onEdit={() => {}}
+              />
+            </li>
+          ) : editing === row.field && decide ? (
             <li key={row.field} className="co-proposal-row is-editing">
               <RowEditor
                 row={row}
@@ -191,11 +217,15 @@ export function CloseOutProposal({
       </ul>
       {decide ? (
         <>
+          {choiceSummary}
           <div className="co-actions co-proposal-actions">
             <button
               type="button"
               className="hum-btn hum-btn--primary"
-              disabled={!online || busy !== null || editing !== null}
+              id={confirmId}
+              disabled={
+                choiceLocked || !online || busy !== null || editing !== null
+              }
               aria-busy={busy === "confirm" ? true : undefined}
               onClick={onConfirmAll}
             >
@@ -212,7 +242,7 @@ export function CloseOutProposal({
               {busy === "dismiss" ? words.dismissing : words.dismiss}
             </button>
           </div>
-          <p className="co-muted">{words.dismissHelp}</p>
+          <p className="co-muted">{choiceHelp ?? words.dismissHelp}</p>
         </>
       ) : null}
     </section>

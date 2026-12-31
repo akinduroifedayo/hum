@@ -1,0 +1,338 @@
+import { t } from "@hum/i18n/web";
+import {
+  type CloseOutValues,
+  type DraftEdits,
+  type CloseOutValueField as Field,
+  failedComponentLabel,
+  proposalFieldLabels,
+} from "@hum/session";
+import type { ReactNode } from "react";
+import { closeOutCopy as words } from "../close-out-copy.ts";
+import type { CloseOutDraft } from "../close-out-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import {
+  choose,
+  duplicates,
+  omissions,
+  outstanding,
+  type Review,
+  reviewFields,
+} from "./close-out-choices.ts";
+
+const label = (key: Field) =>
+  key === "component"
+    ? failedComponentLabel()
+    : key === "note"
+      ? words.note
+      : proposalFieldLabels[key];
+const list = (items: string[]) =>
+  items.length < 2
+    ? items.join("")
+    : t("web.close-out-copy.listOf", {
+        join: items.slice(0, -1).join(", "),
+        at: items.at(-1) ?? "",
+      });
+export function dismissHelp(removed: (keyof DraftEdits)[], kept: Field[]) {
+  const names = list(kept.map(label));
+  return removed.length
+    ? t("web.guestChoice.dismiss", {
+        removed: list(removed.map((k) => proposalFieldLabels[k])),
+        kept: names,
+      })
+    : t("web.guestChoice.dismissEmpty", { kept: names });
+}
+function focus(id: string) {
+  const node = document.getElementById(id);
+  node?.focus({ preventScroll: true });
+  node?.scrollIntoView({ block: "center" });
+}
+
+function message(review: Review) {
+  const a = review.action;
+  if (review.check)
+    return [t("web.guestChoice.unanswered"), t("web.guestChoice.checkBody")];
+  if (!a)
+    return [t("web.guestChoice.passive"), t("web.guestChoice.passiveBody")];
+  if (a.press === "complete")
+    return a.partial
+      ? [t("web.guestChoice.partial"), t("web.guestChoice.partialBody")]
+      : [t("web.guestChoice.complete"), t("web.guestChoice.completeBody")];
+  if (a.press === "confirm_draft")
+    return a.partial
+      ? [
+          a.noteOnly
+            ? t("web.guestChoice.confirmPartial")
+            : t("web.guestChoice.somePartial"),
+          t("web.guestChoice.confirmPartialBody"),
+        ]
+      : [t("web.guestChoice.confirm"), t("web.guestChoice.confirmBody")];
+  return [t("web.guestChoice.save"), t("web.guestChoice.saveBody")];
+}
+
+export function choiceControls(
+  review: Review,
+  draft: CloseOutDraft,
+  saved: CloseOutValues,
+  base: string,
+  busy: boolean,
+  update: (next: Review) => void,
+  check: () => void,
+  canCheck: boolean,
+  hasProposal: boolean,
+  canSave: boolean,
+) {
+  const keys = reviewFields(review);
+  const missing = outstanding(review, draft);
+  const repeated = duplicates(draft);
+  const omitted = omissions(saved.parts_used, draft);
+  const press =
+    review.action?.press === "confirm_draft" && hasProposal
+      ? "confirm_draft"
+      : !canSave || review.action?.press === "complete"
+        ? "complete"
+        : "save";
+  const action =
+    press === "confirm_draft"
+      ? words.draft.confirmAll
+      : press === "complete"
+        ? words.complete
+        : words.saveForLater;
+  const summaryId = `${base}-review`;
+  const locked = review.check || missing.length > 0;
+  const chosen = keys.some((k) => review.fields[k]?.choice);
+  const instruction = review.check
+    ? t("web.guestChoice.first")
+    : missing.length === 1 && missing[0]
+      ? t("web.guestChoice.chooseOne", { field: label(missing[0]) })
+      : t("web.guestChoice.choose", { count: missing.length });
+  const state = (key: Field) => {
+    const field = review.fields[key];
+    if (missing.includes(key))
+      return field?.again
+        ? t("web.guestChoice.again")
+        : t("web.guestChoice.pending");
+    if (field?.choice === "saved") return t("web.guestChoice.saved");
+    if (key !== "parts_used") return t("web.guestChoice.mine");
+    return repeated.length === 1 && repeated[0]?.rows.length === 2
+      ? t("web.guestChoice.both", { name: repeated[0].name })
+      : t("web.guestChoice.list");
+  };
+  const [title, body] = message(review);
+  const progress =
+    missing.length === 0
+      ? keys.length === 1
+        ? t("web.guestChoice.chosen")
+        : t("web.guestChoice.all", { count: keys.length })
+      : missing.length === 1
+        ? t("web.guestChoice.oneLeft")
+        : t("web.guestChoice.remaining", { count: missing.length });
+  const summary = (
+    <div
+      className="co-choice-summary"
+      id={summaryId}
+      tabIndex={-1}
+      role={locked ? "alert" : "status"}
+    >
+      <strong className="co-choice-line">
+        <Icon id={locked ? "warning" : "check-circle"} size={18} />
+        {!review.check &&
+        chosen &&
+        !keys.some((k) => review.fields[k]?.again && !review.fields[k]?.choice)
+          ? progress
+          : title}
+      </strong>
+      {review.check || !chosen ? <p>{body}</p> : null}
+      {review.check ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={!canCheck || busy}
+          onClick={check}
+        >
+          {t("web.guestChoice.check")}
+        </button>
+      ) : (
+        keys.map((k) => (
+          <div className="co-choice-jump" key={k}>
+            <button
+              type="button"
+              className="co-goto"
+              onClick={() => focus(`${base}-choice-${k}`)}
+            >
+              {words.goTo(label(k))}
+            </button>
+            <span>{state(k)}</span>
+          </div>
+        ))
+      )}
+      {locked && !review.check ? (
+        <p>{t("web.guestChoice.instruction", { instruction })}</p>
+      ) : null}
+    </div>
+  );
+  const field = (key: Field, children: ReactNode) => {
+    const item = review.fields[key];
+    if (!item) return children;
+    const parts = key === "parts_used";
+    const unresolved = missing.includes(key);
+    const radio = (side: "saved" | "mine", text: string) => (
+      <label className="co-choice-label">
+        <input
+          type="radio"
+          name={`${base}-keep-${key}`}
+          data-field={key}
+          value={side}
+          checked={item.choice === side}
+          disabled={busy || review.check}
+          onChange={() => update(choose(review, key, side))}
+        />
+        {text}
+      </label>
+    );
+    const savedValue =
+      key === "note"
+        ? saved.note
+        : key === "parts_used"
+          ? null
+          : saved[key]?.text;
+    return (
+      <fieldset
+        className="co-choice"
+        id={`${base}-choice-${key}`}
+        tabIndex={-1}
+        aria-label={label(key)}
+      >
+        <strong
+          className={unresolved ? "co-choice-line" : "co-choice-line co-chosen"}
+        >
+          <Icon id={unresolved ? "warning" : "check-circle"} size={16} />
+          {!unresolved
+            ? t("web.guestChoice.keeping", { choice: state(key) })
+            : item.choice === "mine"
+              ? t("web.guestChoice.verify")
+              : item.again
+                ? t("web.guestChoice.changedAgain")
+                : t("web.guestChoice.changed")}
+        </strong>
+        <div className={parts ? "co-choice-stack" : "co-choice-columns"}>
+          <div>
+            {radio("saved", t("web.guestChoice.current"))}
+            <div className="co-choice-indent">
+              {parts ? (
+                saved.parts_used?.length ? (
+                  saved.parts_used.map((p, i) => (
+                    <div key={i}>{words.partLine(p.name, p.quantity)}</div>
+                  ))
+                ) : saved.parts_used ? (
+                  words.noPartsUsed
+                ) : (
+                  t("web.guestChoice.empty")
+                )
+              ) : (
+                <div className="co-choice-value">
+                  {savedValue ||
+                    (key === "note"
+                      ? t("web.guestChoice.cleared")
+                      : t("web.guestChoice.empty"))}
+                </div>
+              )}
+            </div>
+          </div>
+          <div>
+            {radio(
+              "mine",
+              parts
+                ? draft.noParts
+                  ? t("web.guestChoice.none")
+                  : t("web.guestChoice.thisList")
+                : t("web.guestChoice.yours"),
+            )}
+            <div className="co-choice-indent">
+              {parts ? (
+                <p>
+                  {draft.noParts
+                    ? t("web.guestChoice.replaceNone")
+                    : t("web.guestChoice.replace")}
+                </p>
+              ) : null}
+              {parts && omitted.length ? (
+                <div>
+                  <strong>{t("web.guestChoice.omissions")}</strong>
+                  {omitted.map((p, i) => (
+                    <div key={i}>{words.partLine(p.name, p.quantity)}</div>
+                  ))}
+                </div>
+              ) : null}
+              {key === "note" && !draft.note ? (
+                <p>{t("web.guestChoice.youCleared")}</p>
+              ) : null}
+              {children}
+              {parts
+                ? repeated.map(({ name, rows, id }) => (
+                    <div className="co-choice-repeat" key={id}>
+                      <strong>
+                        {rows.length === 2
+                          ? t("web.guestChoice.twice", { name })
+                          : t("web.guestChoice.many", {
+                              name,
+                              count: rows.length,
+                            })}
+                      </strong>
+                      <p>{t("web.guestChoice.remove")}</p>
+                      <label className="co-choice-label">
+                        <input
+                          type="checkbox"
+                          disabled={
+                            busy || review.check || item.choice === "saved"
+                          }
+                          checked={review.consent.includes(id)}
+                          onChange={(e) =>
+                            update({
+                              ...review,
+                              consent: e.target.checked
+                                ? [...review.consent, id]
+                                : review.consent.filter((k) => k !== id),
+                            })
+                          }
+                        />
+                        {rows.length === 2
+                          ? t("web.guestChoice.right", {
+                              quantities: list(rows),
+                            })
+                          : t("web.guestChoice.allRight", {
+                              quantities: list(rows),
+                            })}
+                      </label>
+                    </div>
+                  ))
+                : null}
+            </div>
+          </div>
+        </div>
+        {key === "note" ? <p>{t("web.guestChoice.combine")}</p> : null}
+        <button
+          type="button"
+          className="co-goto"
+          onClick={() => focus(locked ? summaryId : `${base}-${press}`)}
+        >
+          {t("web.guestChoice.back", { action })}
+        </button>
+      </fieldset>
+    );
+  };
+  return {
+    field,
+    summary,
+    locked,
+    inProposal: press === "confirm_draft",
+    link: locked ? (
+      <button
+        type="button"
+        className="co-goto co-choice-link"
+        onClick={() => focus(summaryId)}
+      >
+        {instruction}
+      </button>
+    ) : null,
+  };
+}

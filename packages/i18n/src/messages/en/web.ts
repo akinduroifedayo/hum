@@ -2129,6 +2129,83 @@ export const web = {
     "That template is no longer offered.",
   "web.checklist-copy.checklistCopy.refused.checklist_template_name_taken":
     "A template at this site already has that name.",
+  "web.guestChoice.save": "Nothing was saved",
+  "web.guestChoice.complete":
+    "Nothing was saved, and the work order isn’t complete",
+  "web.guestChoice.partial":
+    "Your close-out was saved. The work order isn’t complete.",
+  "web.guestChoice.confirm": "Nothing was saved or confirmed",
+  "web.guestChoice.confirmPartial":
+    "Your note was saved. The proposal wasn’t confirmed.",
+  "web.guestChoice.somePartial":
+    "Your close-out was saved. The proposal wasn’t confirmed.",
+  "web.guestChoice.passive": "This changed in Hum while you were editing",
+  "web.guestChoice.passiveBody":
+    "You haven’t sent anything. Choose what to keep before you save.",
+  "web.guestChoice.saveBody":
+    "These changed in Hum while you were editing. Choose what to keep in each, then save again. What you typed is still here.",
+  "web.guestChoice.completeBody":
+    "These changed in Hum while you were editing. Choose what to keep in each, then complete it again. What you typed is still here.",
+  "web.guestChoice.partialBody":
+    "This changed in Hum after your save. Choose what to keep, then complete it again.",
+  "web.guestChoice.confirmBody":
+    "These changed in Hum while you were editing. Choose what to keep in each, then confirm again. What you typed is still here.",
+  "web.guestChoice.confirmPartialBody":
+    "These changed in Hum while you were editing. Choose what to keep in each, then confirm again. Your edits are still here.",
+  "web.guestChoice.unanswered":
+    "Hum didn’t answer. Some or all of it may be saved.",
+  "web.guestChoice.checkBody":
+    "What you typed is still here. Checking shows what Hum has now and sends nothing.",
+  "web.guestChoice.check": "Check again",
+  "web.guestChoice.first": "Check again first.",
+  "web.guestChoice.pending": "Not chosen",
+  "web.guestChoice.again": "Changed again. Not chosen.",
+  "web.guestChoice.mine": "Keeping yours",
+  "web.guestChoice.saved": "Keeping what’s saved",
+  "web.guestChoice.list": "Keeping this list",
+  "web.guestChoice.both": "Keeping this list, both {name} rows",
+  "web.guestChoice.changed":
+    "Changed while you were editing. Which should Hum keep?",
+  "web.guestChoice.changedAgain": "Changed again. Which should Hum keep?",
+  "web.guestChoice.keeping": "{choice}. Not saved yet.",
+  "web.guestChoice.remaining":
+    "{count} fields still to choose. Your choices aren’t saved yet.",
+  "web.guestChoice.oneLeft":
+    "1 field still to choose. Your choices aren’t saved yet.",
+  "web.guestChoice.all": "All {count} chosen. Your choices aren’t saved yet.",
+  "web.guestChoice.chosen": "Choice made. Your choice isn’t saved yet.",
+  "web.guestChoice.choose": "Choose in {count} fields first",
+  "web.guestChoice.chooseOne": "Choose in {field} first",
+  "web.guestChoice.instruction": "{instruction}.",
+  "web.guestChoice.back": "Back to {action}",
+  "web.guestChoice.current": "Saved in Hum now",
+  "web.guestChoice.yours": "Yours, not saved",
+  "web.guestChoice.thisList": "This list, not saved",
+  "web.guestChoice.none": "No parts used, not saved",
+  "web.guestChoice.replace":
+    "Choosing this replaces the whole saved list. Make it match the parts used on this job.",
+  "web.guestChoice.replaceNone":
+    "Choosing this replaces the whole saved list with No parts used.",
+  "web.guestChoice.omissions": "Saved parts this list leaves out",
+  "web.guestChoice.empty": "Empty.",
+  "web.guestChoice.cleared": "Empty. The note was cleared.",
+  "web.guestChoice.youCleared": "Empty. You cleared it.",
+  "web.guestChoice.combine":
+    "Need both? Add the saved words to yours, then choose yours.",
+  "web.guestChoice.origin": "Your edit to Hum’s proposal",
+  "web.guestChoice.twice": "{name} is listed twice",
+  "web.guestChoice.many": "{name} is listed {count} times",
+  "web.guestChoice.remove":
+    "If only one is right, change or remove the other. Hum won’t add them together.",
+  "web.guestChoice.right": "Both rows are right, {quantities}",
+  "web.guestChoice.allRight": "All rows are right, {quantities}",
+  "web.guestChoice.verify": "Check the repeated rows before keeping this list.",
+  "web.guestChoice.below": "Your edit is in {field} below",
+  "web.guestChoice.partsBelow": "Your edits are in Parts used below",
+  "web.guestChoice.dismiss":
+    "Dismissing removes Hum’s {removed}. It keeps your {kept} below, the recording and photos.",
+  "web.guestChoice.dismissEmpty":
+    "Dismissing keeps your {kept} below, the recording and photos.",
   "web.close-out-copy.closeOutCopy.heading": "Close out",
   "web.close-out-copy.closeOutCopy.needs":
     "{type} needs nothing more to complete",

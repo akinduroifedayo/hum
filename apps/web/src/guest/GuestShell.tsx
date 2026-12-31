@@ -1320,6 +1320,7 @@ function Work({
     <CloseOutEditor
       key={`${order.id}-${cancels}`}
       {...shared}
+      onCheck={async () => !!(await load())?.ok}
       recovery={recovery?.failure ? recovery : undefined}
       pendingSave={recovery?.pending}
       canSubmit={() => saves.canSubmit() && now.current.page.access === "open"}

@@ -358,6 +358,15 @@ async function open(server: ReturnType<typeof hum>) {
   return {
     settled,
     control: (label: string) => button(label).props,
+    choice: (field: string, value = "mine") => {
+      const radio = elements(usable()).find(
+        (e) => e.props["data-field"] === field && e.props.value === value,
+      );
+      assert.ok(radio, field);
+      return radio.props;
+    },
+
+    rows: () => elements(usable()),
     input: partInput,
     press: async (text: string) => {
       button(text).props.onClick();
@@ -3187,7 +3196,7 @@ describe("a failure after the guest left", () => {
   }
 
   for (const action of ["save", "complete", "draft"]) {
-    it(`keeps the reviewed note through a timer refresh and repeated ${action} refusals`, async () => {
+    it(`holds the note after a timer refresh through repeated ${action} refusals`, async () => {
       const server = hum();
       if (action === "draft") server.extra = drafted("ready");
       server.write({ note: "First inspection" });
@@ -3204,20 +3213,16 @@ describe("a failure after the guest left", () => {
       assert.equal(guest.shows.note, NOTE);
       assert.equal(guest.shows.problem, "leaking");
       for (let attempt = 0; attempt < 2; attempt++) {
-        server.fail.edit = no("work_order_closeout_changed");
-        if (action === "complete" && attempt === 0) await complete(guest);
-        else if (action === "complete") await guest.press(words.complete);
-        else if (action === "draft") guest.draft("ConfirmAll");
-        else await guest.press(words.saveForLater);
+        assert.equal(guest.choice("note").checked, false);
+        assert.equal(guest.control(words.saveForLater).disabled, true);
+        assert.equal(guest.control(words.complete).disabled, true);
+        if (action === "draft") guest.draft("ConfirmAll");
+        else
+          await guest.press(
+            action === "complete" ? words.complete : words.saveForLater,
+          );
         await guest.settled();
-        assert.equal(server.reviews.length, attempt + 1);
-        assert.deepEqual(server.reviews[attempt], {
-          problem: leaking,
-          cause: null,
-          remedy: null,
-          parts_used: null,
-          note: "First inspection",
-        });
+        assert.equal(server.reviews.length, 0);
         assert.equal(guest.shows.note, NOTE);
         assert.equal(guest.shows.component, CASING);
         assert.equal(server.stored?.note, "Staff inspection");
@@ -3230,6 +3235,39 @@ describe("a failure after the guest left", () => {
       assert.equal((server.reviews.at(-1) as Props).note, "Staff inspection");
     });
   }
+
+  it("moves edited suggestions once and keeps them after dismissal", async () => {
+    const server = hum();
+    const ready = drafted("ready");
+    const parts_used = [{ name: "Packing ring", quantity: 4 }];
+    server.extra = {
+      ...ready,
+      closeout_draft: {
+        ...ready.closeout_draft,
+        proposal: { ...ready.closeout_draft.proposal, parts_used },
+      },
+    };
+    const guest = await open(server);
+    guest.note(NOTE);
+    guest.proposal().onEdits({ cause: wear, parts_used });
+    server.write({
+      cause: { key: "other", text: "Pressure" },
+      parts_used: [{ name: "Seal", quantity: 2 }],
+      note: "Staff inspection",
+    });
+    guest.ask();
+    await guest.settled();
+    assert.deepEqual(guest.proposal().moved, ["cause", "parts_used"]);
+    assert.equal(guest.proposal().choiceLocked, true);
+    assert.equal(guest.shows.cause, "wear");
+    assert.deepEqual(guest.partNames(), ["Seal", "Packing ring"]);
+    guest.draft("Dismiss");
+    await guest.settled();
+    assert.equal(guest.shows.note, NOTE);
+    assert.equal(guest.shows.cause, "wear");
+    assert.deepEqual(guest.partNames(), ["Seal", "Packing ring"]);
+    assert.equal(guest.control(words.complete).disabled, true);
+  });
 
   it("reloads a lost confirmation before another deliberate Complete", async () => {
     const server = hum();
@@ -3247,9 +3285,12 @@ describe("a failure after the guest left", () => {
     };
     await complete(guest);
     assert.equal(moves, 1);
-    assert.equal(guest.shows.note, "Staff inspection");
+    assert.equal(guest.shows.note, "");
     assert.ok(guest.alert());
+    assert.equal(guest.control(words.complete).disabled, true);
+    guest.choice("note", "saved").onChange();
     await guest.press(words.complete);
+    assert.equal(server.stored?.note, "Staff inspection");
     assert.equal(server.status, "complete");
     assert.equal(moves, 2);
   });
@@ -5221,6 +5262,7 @@ describe("guest recovery across visits", () => {
     guest.ask();
     await guest.settled();
     assert.deepEqual(guest.shows, { ...SAVED, problem: "noisy" });
+    guest.choice("note").onChange();
     await guest.press(words.saveForLater);
     assert.equal(server.patches[0]?.note, NOTE);
     assert.ok(!("problem" in (server.patches[0] ?? {})));
@@ -5390,6 +5432,7 @@ describe("guest recovery across visits", () => {
               await read(guest);
               assert.deepEqual(guest.partNames(), names);
             }
+            guest.choice("parts_used").onChange();
             const newer = how === "newer quantity";
             if (how !== "success") {
               const { answer } = await submitAndLeave(server, guest, "parts");
@@ -5422,6 +5465,7 @@ describe("guest recovery across visits", () => {
         assert.deepEqual(guest.partNames(), ["Seal", "Gasket", "Gasket"]);
         guest.removePart("Gasket", 2);
         await read(guest);
+        guest.choice("parts_used").onChange();
         await guest.press(words.saveForLater);
         assert.deepEqual(server.stored?.parts_used, [seal(2), gasket]);
       });
@@ -5447,6 +5491,7 @@ describe("guest recovery across visits", () => {
         guest.part(qty, "4");
         server.write({ parts_used: [pin, seal(5)] });
         await read(guest);
+        guest.choice("parts_used").onChange();
         await guest.press(words.saveForLater);
         assert.deepEqual(server.stored?.parts_used, [
           { ...pin, quantity: 4 },
@@ -6019,23 +6064,108 @@ describe("guest recovery across visits", () => {
     assert.equal(server.stored?.note, "E");
   });
 
-  it("bounds dropped submissions even when a hidden staff edit rules out all alternatives", async () => {
+  for (const saved of [true, false])
+    it(`keeps an independent list through later edits and counts duplicates, saved=${saved}`, async () => {
+      const server = hum();
+      const ring = (quantity: number) => ({ name: "Packing ring", quantity });
+      const bolt = { name: "Bolt", quantity: 1 };
+      server.write({ parts_used: [bolt] });
+      const guest = await open(server);
+      guest.removePart("Bolt", 1);
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(1), "Packing ring");
+      guest.part(words.quantityLabel(1), "4");
+      guest.note(NOTE);
+      server.write({ note: "Staff", parts_used: [bolt, ring(5)] });
+      guest.ask();
+      await guest.settled();
+      assert.deepEqual(guest.partNames(), ["Packing ring", "Packing ring"]);
+      const tick = () =>
+        guest.rows().find((e) => e.props.type === "checkbox")?.props;
+      guest.choice("note").onChange();
+      guest.choice("parts_used").onChange();
+      assert.equal(guest.control(words.saveForLater).disabled, true);
+      tick()?.onChange({ target: { checked: true } });
+      assert.equal(guest.control(words.saveForLater).disabled, false);
+      const latest = [ring(7), ring(7), bolt];
+      server.write({ parts_used: latest });
+      guest.ask();
+      await guest.settled();
+      assert.equal(guest.choice("note").checked, true);
+      assert.equal(guest.choice("parts_used").checked, false);
+      assert.equal(tick()?.checked, false);
+      assert.equal(
+        guest.rows().filter((e) => e.props.children === "Packing ring × 7")
+          .length,
+        4,
+      );
+      assert.equal(guest.partValue(words.quantityLabel(1)), "5");
+      guest.choice("parts_used", saved ? "saved" : "mine").onChange();
+      if (!saved) tick()?.onChange({ target: { checked: true } });
+      assert.equal(guest.control(words.saveForLater).disabled, false);
+      assert.equal(server.attempts.length, 0);
+      await guest.press(words.saveForLater);
+      assert.deepEqual(
+        server.stored?.parts_used,
+        saved ? latest : [ring(5), ring(4)],
+      );
+      assert.equal(server.stored?.note, NOTE);
+    });
+
+  it("preserves No parts used through two staff changes", async () => {
+    const server = hum();
+    const guest = await open(server);
+    await guest.press(words.noPartsUsed);
+    for (const quantity of [1, 2]) {
+      server.write({ parts_used: [{ name: "Oil", quantity }] });
+      guest.ask();
+      await guest.settled();
+      assert.deepEqual(guest.partNames(), []);
+      assert.equal(guest.control(words.noPartsUsed)["aria-pressed"], true);
+      assert.equal(guest.choice("parts_used").checked, false);
+      guest.choice("parts_used").onChange();
+    }
+    await guest.press(words.saveForLater);
+    assert.deepEqual(server.stored?.parts_used, []);
+  });
+
+  it("never sends repeated edits over a hidden staff answer without a choice", async () => {
+    const { server, supplied } = guardedHum();
+    const guest = await open(server);
+    guest.note("A");
+    server.write({ note: "Staff inspection" });
+    guest.ask();
+    await guest.settled();
+    for (const letter of "ABCDE") {
+      guest.note(letter);
+      await guest.press(words.saveForLater);
+    }
+    assert.equal(supplied.length, 0);
+    assert.equal(guest.shows.note, "E");
+    assert.equal(server.stored?.note, "Staff inspection");
+  });
+
+  it("requires a read after losing a conflict save reply without sending on Check again", async () => {
     const { server, outcomes, supplied } = guardedHum();
     const guest = await open(server);
     guest.note("Guest typing");
     server.write({ note: "Staff inspection" });
     guest.ask();
     await guest.settled();
-    server.hold = true;
-    for (const note of ["A", "B", "C", "D", "E"]) {
-      outcomes.push("drop");
-      guest.note(note);
-      await guest.press(words.saveForLater);
-    }
-    assert.equal(supplied.length, 4);
-    assert.ok(supplied.every((entries) => entries.length === 0));
-    assert.equal(guest.shows.note, "E");
-    assert.equal(server.stored?.note, "Staff inspection");
+    guest.choice("note").onChange();
+    outcomes.push("drop");
+    await guest.press(words.saveForLater);
+    assert.equal(guest.control(words.saveForLater).disabled, true);
+    assert.equal(guest.control(words.complete).disabled, true);
+    server.fail.detail = DOWN;
+    await guest.press("Check again");
+    assert.equal(guest.control(words.saveForLater).disabled, true);
+    await guest.press("Check again");
+    assert.equal(guest.shows.note, "Guest typing");
+    assert.equal(supplied.length, 1);
+    assert.equal(guest.control(words.saveForLater).disabled, false);
+    await guest.press(words.saveForLater);
+    assert.equal(server.stored?.note, "Guest typing");
   });
 
   it("keeps the revised draft on reopening over the first committed note", async () => {
@@ -6234,6 +6364,7 @@ describe("guest recovery across visits", () => {
     server.write({ note: "Staff inspection" });
     guest.ask();
     await guest.settled();
+    guest.choice("note").onChange();
     const { answer } = await submitAndLeave(server, guest);
     await guest.reopen();
     assert.equal(guest.shows.note, NOTE);
@@ -6249,7 +6380,7 @@ describe("guest recovery across visits", () => {
     await guest.press(words.saveForLater);
     assert.deepEqual(
       server.reviews.map((r) => (r as Props).note),
-      [null, null],
+      ["Staff inspection", "Staff inspection"],
     );
     assert.equal(server.stored?.note, "Staff inspection");
   });
@@ -6362,8 +6493,12 @@ describe("guest recovery across visits", () => {
       error: { error: "work_order_closeout_changed" },
     };
     await guest.press(words.saveForLater);
+    assert.equal(server.attempts.length, 1);
+    assert.equal(guest.choice("note").checked, false);
+    guest.choice("note").onChange();
+    await guest.press(words.saveForLater);
     assert.equal(server.attempts.length, 2);
-    assert.equal((server.reviews[1] as Props).note, null);
+    assert.equal((server.reviews[1] as Props).note, "Staff inspection");
     assert.equal(guest.shows.note, "Guest inspection");
     assert.equal(server.stored?.note, "Staff inspection");
   });

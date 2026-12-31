@@ -304,6 +304,7 @@ interface Submission {
 
 /** What is typed, with the saved close-out it was typed over. */
 export interface CloseOutForm {
+  review?: import("./guest/close-out-choices.ts").Review | undefined;
   held: CloseOut | null;
   /** The server values actually shown before typing, by field. */
   reviewed?: CloseOutValues;

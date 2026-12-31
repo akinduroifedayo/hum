@@ -1,6 +1,6 @@
 /* Close-out by hand in the work order sheet (#162, boards W1–W4, P12, P13)
    and Settings › Close-out. Existing Quiet Flow tokens only: hairlines, no
-   coloured edges or tinted panels; redline only for validation. */
+   coloured edges, tint only for #1764 choices, redline only for validation. */
 
 .co-section {
   display: grid;
@@ -482,4 +482,133 @@
 }
 .co-section > .co-time-row + :is(.co-time-row, .co-time) {
   margin-top: calc(-1 * var(--space-lg));
+}
+
+/* Guest comparison (#1764), inside the existing close-out container. */
+.co-field:has(.co-choice) {
+  grid-column: 1 / -1;
+}
+.co-choice,
+.co-choice-summary {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background: var(--bg-ground);
+  padding: var(--space-lg);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 5rem;
+}
+.co-choice-summary {
+  margin: 0;
+  background: var(--bg-sheet);
+  gap: var(--space-sm);
+}
+.co-choice-summary p,
+.co-choice p,
+.co-choice-jump span,
+.co-choice-value {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.co-choice-value {
+  white-space: pre-wrap;
+}
+.co-choice-line,
+.co-choice-label,
+.co-choice-jump {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+.co-choice-line,
+.co-choice-label {
+  font-weight: 600;
+  align-items: flex-start;
+}
+.co-section .co-choice-line .shell-icon {
+  flex: none;
+  color: var(--signal-amber-text);
+  margin-top: 2px;
+}
+.co-choice-line.co-chosen .shell-icon,
+.co-choice-summary[role="status"] .shell-icon {
+  color: var(--signal-clear-text);
+}
+.co-choice-label input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  flex: none;
+  accent-color: var(--signal-focus);
+}
+.co-choice-label {
+  padding: 4px 0;
+  cursor: pointer;
+}
+.co-choice-jump {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px var(--space-md);
+}
+.co-choice-columns,
+.co-choice-stack,
+.co-choice-indent,
+.co-choice-repeat {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+}
+.co-choice-indent {
+  margin-left: 24px;
+  gap: var(--space-sm);
+}
+.co-choice-repeat {
+  border-top: 1px solid var(--border-hairline);
+  padding-top: var(--space-md);
+  gap: 4px;
+}
+.co-choice-origin {
+  grid-column: 1 / -1;
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+}
+:is(.co-choice, .co-choice-summary) button,
+.co-choice-link {
+  justify-self: start;
+}
+:is(.co-choice, .co-choice-summary) .co-goto,
+.co-choice-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-align: left;
+}
+.co-choice:focus,
+.co-choice-summary:focus,
+.co-choice input:focus-visible,
+.co-section:has(.co-choice) button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@container co-section (width >= 30rem) {
+  .co-choice-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container co-section (width < 30rem) {
+  .co-choice,
+  .co-choice-summary {
+    padding: var(--space-md);
+  }
+  .co-choice-jump {
+    display: grid;
+  }
+  .co-choice .co-part-actions {
+    gap: 6px;
+  }
 }
