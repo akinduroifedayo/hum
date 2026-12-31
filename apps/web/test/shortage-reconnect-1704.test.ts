@@ -39,6 +39,9 @@ globalThis.requestAnimationFrame ??= (painted) => {
 globalThis.cancelAnimationFrame ??= () => {};
 afterEach(unmountAll);
 
+/** The page's root, which every rule for a toast hangs from. */
+const shell = { nodeType: 1 };
+
 /** The parts panel over the real client and hook, as the page wires them. */
 function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
   const client = createPartsApi(observeWrites(hum.fetch)).reservations;
@@ -81,6 +84,9 @@ function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
     };
     return { ...hum.host, order, may, online: now.online, source };
   };
+  Object.assign(document, {
+    querySelector: (what: string) => (what === ".shell" ? shell : null),
+  });
   let drawnPanel: { key: string; on: ReturnType<typeof mount> } | undefined;
   /** As the page draws it: by its key, and only with the parts in view. */
   const draw = () => {
@@ -120,7 +126,13 @@ function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
         sheets(p.drawn),
       );
       return [
-        ...moved.map((p) => (p.into === document.body ? "page" : "elsewhere")),
+        ...moved.map(({ into }) =>
+          into === shell
+            ? "page root"
+            : into === document.body
+              ? "body"
+              : "elsewhere",
+        ),
         ...Array(all - moved.length).fill("in the job"),
       ];
     },
@@ -199,17 +211,30 @@ async function sent(
 // The job's sections change order when it closes. A browser drops a <dialog> it
 // has to move out of its top layer: still open, but no longer over the page.
 describe("where the sheet is drawn (#1766)", () => {
+  // The page's styles keep a notice clear of its buttons, and they reach only
+  // what is in the page's root.
+  for (const kind of ["Fill shortage", "Move reservation"])
+    it(`draws ${kind} in the page's root, or the body where there is none`, async () => {
+      const page = panel(shortageHum());
+      await page.settle();
+      if (kind === "Fill shortage") page.open().onFill(id(6));
+      else page.open().onMove(id(4));
+      assert.deepEqual(page.places(), ["page root"]);
+      Object.assign(document, { querySelector: () => null });
+      assert.deepEqual(page.places(), ["body"]);
+    });
+
   for (const status of ["complete", "closed", "cancelled"])
     it(`stays out of the job's sections when the job is ${status}`, async () => {
       const { page } = await sent(1, "lost", false);
-      assert.deepEqual(page.places(), ["page"]);
+      assert.deepEqual(page.places(), ["page root"]);
       const { editor } = page.sheet() ?? {};
       page.now.online = false;
       await page.settle();
       page.now.status = status;
       page.now.online = true;
       await page.settle();
-      assert.deepEqual(page.places(), ["page"]);
+      assert.deepEqual(page.places(), ["page root"]);
       assert.equal(page.sheet()?.editor.id, editor?.id);
       await page.press();
       assert.deepEqual(page.places(), [], "and leaves nothing behind");

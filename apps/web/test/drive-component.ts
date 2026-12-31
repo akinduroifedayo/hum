@@ -101,6 +101,7 @@ export function mount(
   if (!("document" in globalThis)) {
     // A closing dialog looks here for what had the focus before it.
     page = Object.assign(new EventTarget(), {
+      querySelector: () => null,
       querySelectorAll: () => [],
       // What React asks of the place a portal draws into.
       body: { nodeType: 1 },

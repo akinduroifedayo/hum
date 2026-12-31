@@ -197,7 +197,8 @@ export function PartsRequired(
         </p>
       )}
       {/* Outside the job's sections: they change order when the job closes, and
-          a browser drops a dialog it has to move from its top layer. */}
+          a browser drops a dialog it has to move from its top layer. Still in
+          the page's root, whose styles place the sheet's notices. */}
       {editor && (ready || waiting) && !away
         ? createPortal(
             <ReservationDialog
@@ -220,7 +221,8 @@ export function PartsRequired(
                 host.source.refresh();
               }}
             />,
-            document.body,
+            // i18n-ignore: a CSS selector
+            document.querySelector(".shell") ?? document.body,
           )
         : null}
       {purchase &&
