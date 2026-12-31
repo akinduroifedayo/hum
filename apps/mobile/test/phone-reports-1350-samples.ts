@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import * as session from "@hum/session";
 import type { Answer } from "../src/auth/api.ts";
 import type { BacklogError } from "../src/backlog/api.ts";
@@ -436,6 +437,12 @@ const overview =
       ),
     );
 const plain = () => ({});
+/** Opens the choices for the period, whatever it is now. */
+export const choosesPeriod: Step = ({ drawn }) => {
+  const label = heard(drawn).find((line) => line.startsWith("[Range: "));
+  assert.ok(label, "the period can be changed");
+  tap(drawn, label.slice(1, -1));
+};
 const change = h("HumText", {
   type: "body",
   children: "What changed, from its own part.",
@@ -487,7 +494,7 @@ export const overviewShows: Record<string, Show> = {
   "Reports, no access": overview(() => ({
     live: async () => refused("not_found"),
   })),
-  "Reports, twelve weeks": overview(plain, "12 weeks"),
+  "Reports, twelve weeks": overview(plain, choosesPeriod, "Last 12 weeks"),
   "Reports, by labour hours": overview(plain, "Labour hours"),
   "Reports, priority": overview(plain, "All priorities"),
   "Reports, one priority": overview(plain, "All priorities", "P2"),

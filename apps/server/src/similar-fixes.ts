@@ -1,4 +1,9 @@
-import { type PartUsed, type SimilarFix, timeSheet } from "@hum/session";
+import {
+  OTHER_KEY,
+  type PartUsed,
+  type SimilarFix,
+  timeSheet,
+} from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import { workOrderVisibleTo } from "./access.ts";
 import { withTitleBy } from "./agent-fields.ts";
@@ -75,7 +80,9 @@ async function stockUsed(
 /**
  * Up to three earlier finished work orders most like this one (AI rule 14):
  * its own asset first, then others of the type at its site; in each, the same
- * work type first, then the newest. Work on a location matches that location.
+ * work type first, then the newest. On its own asset, work with the same
+ * recorded problem comes before both. `compareFixes` is this order for phones.
+ * Work on a location matches that location, whatever the problem.
  * Imported work with no closing day is left out, and has no earlier work itself.
  * The caller has checked that the person may read the work order. A guest gets
  * only work assigned to them, and only their own time on it.
@@ -108,13 +115,17 @@ export async function readSimilarFixes(
      CROSS JOIN LATERAL (SELECT ${completedAt("w")} AS at) done
      LEFT JOIN asset a ON a.id = w.asset_id
      LEFT JOIN work_order_closeout c ON c.id = w.id AND c.deleted_at IS NULL
+     LEFT JOIN work_order_closeout own_c ON own_c.id = o.id AND own_c.deleted_at IS NULL
      WHERE o.id = $2::uuid AND w.status IN ('complete', 'closed') AND w.deleted_at IS NULL
        AND ${workOrderVisibleTo("$1")}
        AND done.at > '-infinity'
        AND (o.status NOT IN ('complete', 'closed') OR (done.at, w.id) < (own.at, o.id))
-     ORDER BY other, (w.work_type = o.work_type) DESC, done.at DESC, w.id DESC
+     ORDER BY other,
+       (w.asset_id = o.asset_id AND c.problem ->> 'key' = own_c.problem ->> 'key'
+        AND own_c.problem ->> 'key' <> $3) IS TRUE DESC,
+       (w.work_type = o.work_type) DESC, done.at DESC, w.id DESC
      LIMIT ${MAX_FIXES}`,
-    [personId, workOrderId],
+    [personId, workOrderId, OTHER_KEY],
   );
   const rows = await withTitleBy(db, found.rows, ({ id }) => id);
   const ids = rows.map((row) => row.id);

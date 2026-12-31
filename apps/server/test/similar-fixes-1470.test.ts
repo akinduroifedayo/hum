@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
+  compareFixes,
   parseSimilarFixes,
   type Role,
   type SimilarFix,
@@ -101,7 +102,12 @@ const ids = async (id: string, token?: string) =>
 
 before(async () => {
   h = await startSyncHarness();
-  for (const role of ["Technician", "Planner", "Requester"] as const) {
+  for (const role of [
+    "Technician",
+    "Planner",
+    "Requester",
+    "Supervisor",
+  ] as const) {
     const id = await h.person(`Sample ${role}`);
     people.set(role, { id, token: (await h.signIn(id)).token });
   }
@@ -109,7 +115,7 @@ before(async () => {
   site = (await h.createSite("Lakeside Plant", [member("Technician")])).id;
   elsewhere = (await h.createSite("Hillside Plant", [])).id;
   await withActor(h.pool, h.admin, async (tx) => {
-    for (const role of ["Planner", "Requester"] as const)
+    for (const role of ["Planner", "Requester", "Supervisor"] as const)
       await createRecord(tx, "site_member", {
         site_id: site,
         person_id: member(role),
@@ -340,6 +346,11 @@ describe("similar past fixes (#1470)", () => {
       (await fixes(open, token)).map((fix) => [fix.id, fix.worked_ms]),
       [[theirs, 20 * 60_000]],
     );
+    // A matching problem lifts nothing they may not see (#1694).
+    const hidden = await job({ day: 5 });
+    for (const id of [open, hidden]) await recorded(id, "leaking");
+    assert.deepEqual(await ids(open, token), [theirs]);
+    assert.equal((await ids(open))[0], hidden);
   });
 
   it("refuses whoever may not read the work order", async () => {
@@ -369,5 +380,173 @@ describe("similar past fixes (#1470)", () => {
     const was = await state();
     assert.equal((await fixes(open)).length, 1);
     assert.deepEqual(await state(), was);
+  });
+});
+
+/** What a person recorded as the problem: a listed reason, or Other in their words. */
+const recorded = (id: string, key: string, text = "Sample reason") =>
+  direct(
+    `INSERT INTO work_order_closeout (id, site_id, problem)
+     SELECT id, site_id, $2 FROM work_order WHERE id = $1
+     ON CONFLICT (id) DO UPDATE SET problem = excluded.problem`,
+    [id, JSON.stringify({ key, text })],
+  );
+
+describe("the same recorded problem (#1694)", () => {
+  /** An open job, an old one with the same problem, and three newer without. */
+  async function seal() {
+    const open = await job({ status: "in_progress", day: 20 });
+    const older = await job({ type: "corrective", day: 1 });
+    await recorded(older, "leaking");
+    const newer = [await job({ day: 9 }), await job({ day: 8 })];
+    newer.push(await job({ day: 7 }));
+    await recorded(newer[0] ?? "", "noise");
+    return { open, older, newer };
+  }
+
+  it("comes before work type and recency, and before the list stops at three", async () => {
+    const { open, older, newer } = await seal();
+    assert.deepEqual(await ids(open), newer);
+    await recorded(open, "leaking");
+    assert.deepEqual(await ids(open), [older, ...newer.slice(0, 2)]);
+  });
+
+  it("follows the problem as a person records, changes and clears it, and a repeated save", async () => {
+    const { older, newer } = await seal();
+    const as = (role: Role) => ({
+      ...h.bearer(people.get(role)?.token ?? ""),
+      "content-type": "application/json",
+    });
+    const made = await h.app.request(`/api/sites/${site}/work-orders`, {
+      method: "POST",
+      headers: as("Planner"),
+      body: JSON.stringify({
+        title: "Seal leak",
+        asset_id: mine,
+        location_id: null,
+        sub_type_id: null,
+        description: null,
+        estimated_hours: 2,
+        work_type: "breakdown",
+        urgency: "normal",
+      }),
+    });
+    assert.equal(made.status, 201, await made.clone().text());
+    const { work_order } = (await made.json()) as {
+      work_order: { id: string };
+    };
+    const open = work_order.id;
+    const save = async (problem: { key: string; text: string } | null) => {
+      const res = await h.app.request(`/api/work-orders/${open}/close-out`, {
+        method: "PATCH",
+        headers: as("Supervisor"),
+        body: JSON.stringify({ problem }),
+      });
+      assert.equal(res.status, 200, await res.text());
+    };
+    const first = [older, ...newer.slice(0, 2)];
+    for (const [problem, expected] of [
+      [{ key: "leaking", text: "" }, first],
+      [{ key: "leaking", text: "" }, first],
+      [{ key: "noise", text: "" }, newer],
+      [{ key: "leaking", text: "" }, first],
+      [null, newer],
+      [null, newer],
+    ] as const) {
+      await save(problem);
+      assert.deepEqual(await ids(open), expected, JSON.stringify(problem));
+    }
+  });
+
+  it("goes by the reason, never its words, a title or Other", async () => {
+    const open = await job({ status: "in_progress", title: "Seal leak" });
+    const older = await job({ day: 1, title: "Seal leak" });
+    const newer = await job({ day: 9 });
+    await recorded(open, "other", "Seal leak");
+    await recorded(older, "other", "Seal leak");
+    assert.deepEqual(await ids(open), [newer, older]);
+    // Two lists may each have a reason of the same name.
+    await recorded(open, "e-1a2b3c4d", "Seal leak");
+    await recorded(older, "e-5e6f7a8b", "Seal leak");
+    assert.deepEqual(await ids(open), [newer, older]);
+    // A renamed reason is the same one.
+    await recorded(older, "e-1a2b3c4d", "Seal weeping");
+    assert.deepEqual(await ids(open), [older, newer]);
+  });
+
+  it("lifts nothing on another asset of the type, or on a location", async () => {
+    const open = await job({ status: "in_progress" });
+    await recorded(open, "leaking");
+    const ownOld = await job({ day: 1 });
+    const twinSame = await job({ asset: twin, day: 2 });
+    await recorded(twinSame, "leaking");
+    const twinNew = await job({ asset: twin, day: 9 });
+    assert.deepEqual(await ids(open), [ownOld, twinNew, twinSame]);
+    const onDock = await job({
+      asset: null,
+      location: dock,
+      status: "in_progress",
+    });
+    await recorded(onDock, "leaking");
+    const dockSame = await job({ asset: null, location: dock, day: 1 });
+    await recorded(dockSame, "leaking");
+    const dockNew = await job({ asset: null, location: dock, day: 9 });
+    assert.deepEqual(await ids(onDock), [dockNew, dockSame]);
+  });
+
+  it("lifts nothing that isn't finished, is out of reach or came later", async () => {
+    const open = await job({ status: "in_progress" });
+    await recorded(open, "leaking");
+    const listed = await job({ day: 1 });
+    const removed = await job({ day: 2 });
+    await direct("UPDATE work_order SET deleted_at = now() WHERE id = $1", [
+      removed,
+    ]);
+    for (const id of [
+      removed,
+      await job({ status: "in_progress" }),
+      await job({ status: "cancelled" }),
+      await job({ at: elsewhere }),
+    ])
+      await recorded(id, "leaking");
+    assert.deepEqual(await ids(open), [listed]);
+    const done = await job({ day: 5 });
+    await recorded(done, "leaking");
+    const later = await job({ day: 6 });
+    await recorded(later, "leaking");
+    assert.deepEqual(await ids(done), [listed]);
+  });
+
+  it("puts all the finished work in the order phones use", async () => {
+    const open = await job({ status: "in_progress", day: 20 });
+    for (const key of ["leaking", "other", null]) {
+      await direct("DELETE FROM work_order_closeout WHERE id = $1", [open]);
+      if (key) await recorded(open, key);
+      const jobs = [];
+      for (const asset of [mine, twin])
+        for (const problem of ["leaking", "other", "noise", null])
+          for (const type of ["breakdown", "preventive"] as const)
+            for (const day of [3, 3, 5]) {
+              const id = await job({ asset, type, day });
+              if (problem) await recorded(id, problem);
+              jobs.push({
+                id,
+                own: asset === mine,
+                same_problem:
+                  asset === mine && key === "leaking" && problem === key,
+                same_type: type === "breakdown",
+                at: Date.parse(on(day)),
+              });
+            }
+      const expected = jobs.sort(compareFixes).map(({ id }) => id);
+      for (let n = 0; n < expected.length; n += 3) {
+        const found = await ids(open);
+        assert.deepEqual(found, expected.slice(n, n + 3), `${key} at ${n}`);
+        await direct(
+          "UPDATE work_order SET deleted_at = now() WHERE id = ANY($1::uuid[])",
+          [found],
+        );
+      }
+    }
   });
 });

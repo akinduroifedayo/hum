@@ -10,8 +10,15 @@ import {
   judgeBacklogSelection,
   openingReportOverviewSettings,
   type PmComplianceAnswer,
+  type ReportOverviewSettings,
   type SavedReportOverviewView,
+  splitReportOverviewSettings,
 } from "@hum/session";
+import {
+  reportOverviewDates,
+  reportOverviewInstants,
+} from "@hum/session/report-overview-dates";
+import type { ReportPeriod } from "@hum/session/report-period";
 import ts from "typescript";
 import { observeWrites, writeSignal } from "../src/api-call.ts";
 import { createReportOverviewViewsApi } from "../src/report-overview-views-api.ts";
@@ -24,18 +31,14 @@ import {
 import {
   chooseOverviewOpenedBy,
   type OverviewSource,
-  type OverviewView,
   openingOverviewView,
+  overviewEarlier,
   overviewGap,
   overviewGroups,
-  overviewInstant,
-  overviewInstants,
   overviewLead,
   overviewOpened,
   overviewOpenedOn,
   overviewOpenRecords,
-  overviewPeriodRead,
-  overviewPmRange,
   overviewSort,
   overviewTicks,
   overviewTrend,
@@ -83,7 +86,7 @@ registerHooks({
 
 const { createElement } = createRequire(import.meta.url)("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { ReportsOverview, OrdersTable } = await import(
+const { ReportsOverview, OrdersTable, OpenedChoice } = await import(
   "../src/reports/overview/ReportsOverview.tsx"
 );
 const { OverviewInspector } = await import(
@@ -95,9 +98,8 @@ const { overviewFilterChips } = await import(
 const { overviewCsv, overviewFile } = await import(
   "../src/reports/overview/overview-file.ts"
 );
-const { readOverviewLayout, saveOverviewLayout } = await import(
-  "../src/reports/overview/useOverviewLayout.ts"
-);
+const { readOverviewLayout, saveOverviewDates, saveOverviewLayout } =
+  await import("../src/reports/overview/useOverviewLayout.ts");
 
 const AS_OF = "2026-12-21T15:00:00.000Z";
 const order = (
@@ -151,20 +153,31 @@ const guard = order("2", "Fix guard", {
 });
 const gone = order("3", "Replace seal", { opened_at: null });
 const opened = overviewOpened([belt, guard, gone], "America/Chicago");
-const readings = (byWeek: Record<number, BacklogAnswer>) =>
+const datesOf = (period: ReportPeriod, compare = true, at = AS_OF) =>
+  reportOverviewDates(period, compare, {
+    time_zone: "America/Chicago",
+    now: new Date(at),
+  });
+/** Ten points three days apart, each period ending on the 21st. */
+const dates = datesOf({ kind: "rolling", days: 30 });
+/** Answers by how many points back they are, in one period or the other. */
+const readings = (
+  byPoint: Record<number, BacklogAnswer>,
+  line: "current" | "previous" = "current",
+) =>
   new Map(
-    Object.entries(byWeek).map(([ago, answer]) => [
-      overviewInstant(AS_OF, Number(ago)),
+    Object.entries(byPoint).map(([back, answer]) => [
+      dates.points.at(-1 - Number(back))?.[line]?.at ?? "",
       answer,
     ]),
   );
-const four: OverviewView = { ...openingOverviewView, weeks: 4 };
+const start = openingOverviewView;
 const source = (over: Partial<OverviewSource> = {}): OverviewSource => ({
   backlog: backlog([belt, guard]),
-  anchor: AS_OF,
+  dates,
   readings: new Map(),
   opened,
-  view: four,
+  view: start,
   timeZone: "America/Chicago",
   ...over,
 });
@@ -194,33 +207,41 @@ describe("the overview's numbers", () => {
       }),
     );
     assert.deepEqual(
-      points.map(({ ago, current }) => [ago, current.reading]),
+      points.slice(-4).map(({ current }) => [current.day, current.reading]),
       [
-        [3, { kind: "unread" }],
-        [2, { kind: "unrecorded" }],
-        [1, { kind: "count", count: 0 }],
-        [0, { kind: "count", count: 2 }],
+        ["2026-12-12", { kind: "unread" }],
+        ["2026-12-15", { kind: "unrecorded" }],
+        ["2026-12-18", { kind: "count", count: 0 }],
+        ["2026-12-21", { kind: "count", count: 2 }],
       ],
     );
-    assert.equal(points[2]?.current.day, "2026-12-14");
-    assert.equal(points[2]?.previous.day, "2026-11-16");
+    assert.equal(points.at(-1)?.current.now, true);
+    assert.equal(points.at(-2)?.previous?.day, "2026-11-18");
   });
 
   it("says when records start, and only about dates it shows", () => {
-    const early = source({ readings: readings({ 5: unavailable }) });
+    const early = source({
+      readings: readings({ 5: unavailable }, "previous"),
+    });
     assert.deepEqual(overviewGap(early, true), { recordedFrom: "2026-12-10" });
     assert.equal(overviewGap(early, false), null);
   });
 
-  it("reads each earlier week of both periods once", () => {
-    const instants = overviewInstants(AS_OF, 4);
-    assert.equal(instants.length, 7);
-    assert.equal(instants[0], "2026-12-14T15:00:00.000Z");
-    assert.deepEqual(overviewPmRange("2026-12-21", 4), {
-      kind: "dates",
-      from: "2026-11-24",
-      to: "2026-12-21",
+  it("compares now with the matching moment, and an ended period with nothing", () => {
+    const then = readings({ 0: backlog([belt]) }, "previous");
+    assert.deepEqual(overviewEarlier(source({ readings: then })), {
+      day: "2026-11-21",
+      now: false,
+      reading: { kind: "count", count: 1 },
     });
+    for (const period of [
+      datesOf({ kind: "rolling", days: 30 }, false),
+      datesOf({ kind: "fixed", from: "2026-11-01", to: "2026-11-30" }),
+    ])
+      assert.equal(
+        overviewEarlier(source({ dates: period, readings: then })),
+        null,
+      );
   });
 
   it("takes the opened date from the work order, on the site's own day", () => {
@@ -233,13 +254,13 @@ describe("the overview's numbers", () => {
   });
 
   it("lists work opened on or before a date, and counts what has no date", () => {
-    const view = chooseOverviewOpenedBy(four, 1);
+    const view = chooseOverviewOpenedBy(start, "2026-12-14");
     const all = { backlog: backlog([belt, guard, gone]) };
     const picked = overviewOpenRecords(source({ ...all, view }));
     assert.deepEqual(ids(picked.orders), ["1"]);
     assert.equal(picked.undated, 1);
     assert.equal(overviewOpenRecords(source(all)).orders.length, 3);
-    assert.equal(chooseOverviewOpenedBy(view, 1).openedBy, null);
+    assert.equal(chooseOverviewOpenedBy(view, "2026-12-14").openedBy, null);
   });
 
   it("groups by age, narrows to one age and puts the oldest first", () => {
@@ -257,12 +278,12 @@ describe("the overview's numbers", () => {
         ["unknown", ["3"]],
       ],
     );
-    const month = toggleOverviewFilter(four, "age", "month");
+    const month = toggleOverviewFilter(start, "age", "month");
     assert.deepEqual(
       ids(overviewOpenRecords(source({ ...all, view: month })).orders),
       ["1"],
     );
-    const sorted = sortOverview(four, four.backlog.sort, "opened");
+    const sorted = sortOverview(start, start.backlog.sort, "opened");
     const listed = source({ ...all, view: sorted });
     assert.deepEqual(ids(overviewOpenRecords(listed).orders), ["1", "2", "3"]);
     const turned = sortOverview(sorted, overviewSort(sorted), "opened");
@@ -273,10 +294,10 @@ describe("the overview's numbers", () => {
   });
 
   it("filters the trend and the records, but keeps every priority's bar", () => {
-    const view = toggleOverviewFilter(four, "priority", "1");
+    const view = toggleOverviewFilter(start, "priority", "1");
     const filtered = source({
       view,
-      readings: readings({ 4: backlog([belt, guard, gone]) }),
+      readings: readings({ 0: backlog([belt, guard, gone]) }, "previous"),
     });
     assert.equal(overviewOpenRecords(filtered).orders.length, 1);
     assert.deepEqual(overviewTrend(filtered).at(-1)?.current.reading, {
@@ -327,7 +348,7 @@ describe("the overview's numbers", () => {
 
   it("turns a column round, and opens labour with the most hours first", () => {
     const first = sortOverview(
-      { ...four, openedSort: "asc" },
+      { ...start, openedSort: "asc" },
       { field: "opened", direction: "asc" },
       "labour",
     );
@@ -342,20 +363,6 @@ describe("the overview's numbers", () => {
     );
   });
 
-  it("keeps the last period's answer only while the new one loads here", () => {
-    const held = { siteId: "site-1", value: 90 };
-    const kept = { value: 90, stale: true };
-    const none = { value: null, stale: false };
-    assert.deepEqual(overviewPeriodRead(null, true, "site-1", held), kept);
-    assert.deepEqual(overviewPeriodRead(80, true, "site-1", held), {
-      value: 80,
-      stale: false,
-    });
-    assert.deepEqual(overviewPeriodRead(null, false, "site-1", held), none);
-    assert.deepEqual(overviewPeriodRead(null, true, "site-2", held), none);
-    assert.deepEqual(overviewPeriodRead(null, true, "site-1", null), none);
-  });
-
   it("draws whole-number ticks above the highest mark", () => {
     assert.deepEqual(overviewTicks(0), [0, 1]);
     for (const peak of [1, 7, 12, 99, 480]) {
@@ -368,7 +375,7 @@ describe("the overview's numbers", () => {
 });
 
 describe("the earlier readings", () => {
-  const instants = overviewInstants(AS_OF, 12);
+  const instants = reportOverviewInstants(dates);
   const answers = (site_id: string, asked: readonly string[] = instants) =>
     asked.map((as_of) => backlog([belt], { as_of, site_id }));
   const refusal = (error: string) => ({ ok: false, error: { error } }) as const;
@@ -391,7 +398,7 @@ describe("the earlier readings", () => {
         return Response.json({ readings: answers("site-1") });
       }),
     ).read("site-1", instants);
-    assert.equal(instants.length, 23);
+    assert.equal(instants.length, 19);
     assert.deepEqual(asked, [
       {
         path: "/api/sites/site-1/backlog/history",
@@ -456,7 +463,7 @@ describe("the earlier readings", () => {
   });
 
   it("adds dates to its own site, and keeps them through a failed read", () => {
-    const earlier = overviewInstant(AS_OF, 1);
+    const earlier = "2026-12-14T15:00:00.000Z";
     const more = keepOverviewHistory(loaded("site-1"), "site-1", {
       ok: true,
       value: new Map([[earlier, backlog([], { as_of: earlier })]]),
@@ -493,7 +500,7 @@ describe("the CSV file", () => {
   it("holds the rows on screen in their order, with the same words", async () => {
     const shown = source({
       backlog: backlog([guard, belt, gone]),
-      view: { ...four, openedSort: "asc" },
+      view: { ...start, openedSort: "asc" },
     });
     const file = overviewFile(
       {
@@ -536,6 +543,9 @@ describe("the saved layout", () => {
     return { api, sent };
   };
 
+  const layoutOf = (settings: ReportOverviewSettings) =>
+    splitReportOverviewSettings(settings).layout;
+
   it("tells no saved layout from one that didn't load", async () => {
     const none = await readOverviewLayout(
       answering(200, { views: [] }).api,
@@ -566,7 +576,7 @@ describe("the saved layout", () => {
     await saveOverviewLayout(api, "site-1", { saved: null }, "new", draft);
     assert.deepEqual(
       sent.map(({ path, body }) => [
-        path,
+        path.split("?")[0],
         (body as { revision: number }).revision,
       ]),
       [
@@ -577,7 +587,7 @@ describe("the saved layout", () => {
     assert.deepEqual(sent[0]?.body, {
       name: "overview",
       revision: 3,
-      settings: { ...draft, title: "Line 3" },
+      settings: layoutOf({ ...draft, title: "Line 3" }),
     });
   });
 
@@ -597,6 +607,114 @@ describe("the saved layout", () => {
       assert.deepEqual(await save(409, { error }), { state: "changed" });
     assert.equal((await save(500, {})).state, "failed");
   });
+
+  const fixed: ReportPeriod = {
+    kind: "fixed",
+    from: "2026-11-01",
+    to: "2026-11-30",
+  };
+  const kept = { period: fixed, compare: false };
+  const keeping = (answers: { status: number; body: unknown }[]) => {
+    const sent: { method: string; body: Record<string, unknown> | null }[] = [];
+    const api = createReportOverviewViewsApi(async (_path, init) => {
+      sent.push({
+        method: init?.method ?? "GET",
+        body: init?.body ? JSON.parse(String(init.body)) : null,
+      });
+      const { status, body } = answers.shift() ?? { status: 500, body: {} };
+      return new Response(JSON.stringify(body), { status });
+    });
+    const names = ["new", "newer"];
+    return {
+      sent,
+      save: () =>
+        saveOverviewDates(
+          api,
+          "site-1",
+          { saved: mine },
+          () => names.shift() ?? "none",
+          kept,
+        ),
+    };
+  };
+
+  it("keeps the chosen dates over the rest of the saved layout", async () => {
+    const view = {
+      ...mine,
+      revision: 4,
+      settings: { ...mine.settings, ...kept },
+    };
+    const { sent, save } = keeping([{ status: 200, body: view }]);
+    assert.deepEqual(await save(), { state: "saved", view });
+    assert.deepEqual(sent[0]?.body?.settings, layoutOf(view.settings));
+  });
+
+  it("sends the period beside settings an older Hum can read", async () => {
+    const paths: string[] = [];
+    let settings: Record<string, unknown> = {};
+    const { period, ...older } = { ...mine.settings, ...kept };
+    const api = createReportOverviewViewsApi(async (path, init) => {
+      paths.push(String(path));
+      if (init?.body) settings = JSON.parse(String(init.body)).settings;
+      return new Response(JSON.stringify({ ...mine, settings: older }));
+    });
+    const result = await saveOverviewDates(
+      api,
+      "site-1",
+      { saved: mine },
+      () => "new",
+      kept,
+    );
+    assert.deepEqual(settings, older);
+    const { searchParams } = new URL(paths[0] ?? "", "http://hum.test");
+    assert.deepEqual(JSON.parse(searchParams.get("period") ?? ""), period);
+    // It answered without the period, so the choice stays unsaved on screen.
+    assert.deepEqual(result, { state: "failed", error: "dates_not_kept" });
+  });
+
+  it("takes another device's newer layout, and changes only its dates", async () => {
+    const theirs = {
+      ...mine,
+      revision: 7,
+      settings: { ...mine.settings, title: "Night shift", by: "age" as const },
+    };
+    const both = {
+      ...theirs,
+      revision: 8,
+      settings: { ...theirs.settings, ...kept },
+    };
+    const { sent, save } = keeping([
+      { status: 409, body: { error: "report_overview_view_changed" } },
+      { status: 200, body: { views: [theirs] } },
+      { status: 200, body: both },
+    ]);
+    assert.deepEqual(await save(), { state: "saved", view: both });
+    assert.deepEqual(
+      sent.map(({ method, body }) => [method, body?.revision]),
+      [
+        ["PUT", 3],
+        ["GET", undefined],
+        ["PUT", 7],
+      ],
+    );
+    assert.deepEqual(sent[2]?.body?.settings, layoutOf(both.settings));
+  });
+
+  it("says a choice isn't kept when Hum can't save it or access has ended", async () => {
+    for (const [status, error] of [
+      [500, "server_error"],
+      [401, "session_ended"],
+    ] as const)
+      assert.partialDeepStrictEqual(
+        await keeping([{ status, body: { error } }]).save(),
+        { state: "failed" },
+      );
+    const lost = await keeping([
+      { status: 409, body: { error: "report_overview_view_changed" } },
+      { status: 500, body: {} },
+    ]).save();
+    assert.equal(lost.state, "failed");
+  });
 });
 
 const noop = () => {};
@@ -608,24 +726,31 @@ const layout = {
   busy: false,
   reload: noop,
   save: async () => ({ state: "failed", error: "unused" }),
+  saveDates: async () => ({ state: "failed", error: "unused" }),
 };
 const report = (over: Record<string, unknown> = {}) => ({
   layout,
   opened,
   may: true,
   online: true,
-  view: four,
+  view: start,
   show: noop,
   backlog: backlog([belt, guard]),
   failed: null,
   loading: false,
-  anchor: AS_OF,
+  dates,
+  settings: openingReportOverviewSettings,
+  chooseDates: noop,
+  preview: noop,
+  settleDates: noop,
+  datesUnsaved: null,
+  retryDates: noop,
+  pmFilters: undefined,
   history: { readings: new Map(), failed: null, busy: false, reload: noop },
-  range: overviewPmRange("2026-12-21", 4),
-  pm: { value: pmAnswer(90, null), stale: false, failed: null, busy: false },
+  pm: { value: pmAnswer(90, null), waiting: false, failed: null, busy: false },
   cycles: {
     value: null,
-    stale: false,
+    waiting: false,
     failed: null,
     busy: false,
     reload: noop,
@@ -650,7 +775,7 @@ const draw = (
 afterEach(unmountAll);
 
 describe("the Reports overview", () => {
-  it("shows the site, the four figures and the records behind them", () => {
+  it("shows the site, the start figures and the records behind them", () => {
     const html = draw();
     assert.match(html, /<h1[^>]*>Reports<\/h1>/);
     assert.match(html, /Example Bottling, 21 Dec 2026/);
@@ -679,8 +804,8 @@ describe("the Reports overview", () => {
     const filtered = draw({
       backlog: over,
       view: {
-        ...four,
-        backlog: filterBacklog(four.backlog, "priority", "1"),
+        ...start,
+        backlog: filterBacklog(start.backlog, "priority", "1"),
       },
     });
     assert.equal(amber(filtered), 0);
@@ -715,7 +840,7 @@ describe("the Reports overview", () => {
         backlog: backlog([belt, unestimated]),
         ...(pm ? { pm } : {}),
       });
-      const [count, , compliance, labour] = notes(html);
+      const [count, , labour, compliance] = notes(html);
       assert.deepEqual(
         [count, compliance, labour],
         ["No target set", "No target set", "No target set"],
@@ -736,17 +861,17 @@ describe("the Reports overview", () => {
         }),
       ).slice(2);
     assert.deepEqual(labour(5), [
-      "target at least 90%",
       "target at most 5.0 h · No data",
+      "target at least 90%",
     ]);
-    assert.equal(labour(2)[1], "1.0 h above the limit of 2.0 h");
+    assert.equal(labour(2)[0], "1.0 h above the limit of 2.0 h");
   });
 
   it("judges no part of the site, with or without a limit", () => {
     const subset = "Targets apply to the whole site";
     const view = {
-      ...four,
-      backlog: filterBacklog(four.backlog, "priority", "1"),
+      ...start,
+      backlog: filterBacklog(start.backlog, "asset", "as-1"),
     };
     for (const limits of [
       { count: null, hours: null },
@@ -761,7 +886,7 @@ describe("the Reports overview", () => {
           busy: false,
         },
       });
-      const [count, , compliance, labour] = notes(html);
+      const [count, , labour, compliance] = notes(html);
       assert.deepEqual([count, compliance, labour], [subset, subset, subset]);
       assert.doesNotMatch(html, /is-amber/);
     }
@@ -799,18 +924,19 @@ describe("the Reports overview", () => {
     const html = row(
       draw({
         view: {
-          ...toggleOverviewFilter(four, "age", "month"),
-          backlog: filterBacklog(four.backlog, "assignee", "p-1"),
+          ...toggleOverviewFilter(start, "age", "month"),
+          backlog: filterBacklog(start.backlog, "assignee", "p-1"),
         },
       }),
     );
     const places = [
-      "4 weeks",
-      "Compared with the previous 4 weeks",
+      "Last 30 days",
+      'aria-label="Comparison"',
       'aria-label="Opened"',
       'aria-label="Remove filter: 15 to 28 days"',
       'aria-label="Remove filter: Dana Reyes"',
       "Clear filters",
+      "22 Nov to 21 Dec 2026, today so far. Compared with 23 Oct to 21 Nov 2026, up to 09:00",
     ].map((part) => html.indexOf(part));
     assert.ok(!places.includes(-1), String(places));
     assert.deepEqual(
@@ -822,8 +948,8 @@ describe("the Reports overview", () => {
 
   it("takes out one filter and leaves the others", () => {
     const view = {
-      ...toggleOverviewFilter(four, "age", "month"),
-      backlog: filterBacklog(four.backlog, "assignee", "p-1"),
+      ...toggleOverviewFilter(start, "age", "month"),
+      backlog: filterBacklog(start.backlog, "assignee", "p-1"),
     };
     const [age, person] = overviewFilterChips(view, [belt]);
     assert.equal(age?.without.age, null);
@@ -838,7 +964,7 @@ describe("the Reports overview", () => {
       { layout: { ...layout, loaded: false, waiting: true } },
     ]) {
       const html = draw(over);
-      assert.match(row(html), /4 weeks[\s\S]*12 weeks/);
+      assert.match(row(html), /Last 30 days/);
       assert.doesNotMatch(row(html), / disabled=""/);
       assert.equal(
         html.match(/role="status"[^>]*aria-busy="true"/g)?.length,
@@ -849,16 +975,16 @@ describe("the Reports overview", () => {
     assert.doesNotMatch(lost, /rov-filters|hum-skeleton/);
   });
 
-  it("never exports the last period's cycles as the new period's", () => {
-    const exports = (stale: boolean) => {
+  it("exports PM cycles only once the chosen period's are in", () => {
+    const exports = (waiting: boolean) => {
       const html = draw(
         {
-          view: { ...four, records: "pm" },
+          view: { ...start, records: "pm" },
           cycles: {
-            value: { cycles: [] },
-            stale,
+            value: waiting ? null : { cycles: [] },
+            waiting,
             failed: null,
-            busy: stale,
+            busy: waiting,
             reload: noop,
           },
         },
@@ -879,8 +1005,8 @@ describe("the Reports overview", () => {
         reload: noop,
       },
     });
-    assert.match(html, /14 Dec(?:<[^>]+>)+0</);
-    assert.match(html, /7 Dec(?:<[^>]+>)+No record</);
+    assert.match(html, /18 Dec(?:<[^>]+>)+0</);
+    assert.match(html, /15 Dec(?:<[^>]+>)+No record</);
     assert.match(html, /30 Nov(?:<[^>]+>)+Not loaded</);
     assert.match(html, /Backlog records start on 10 Dec 2026/);
   });
@@ -916,8 +1042,8 @@ describe("the Reports overview", () => {
     assert.match(draw({ backlog: backlog([]) }), /Backlog is clear/);
     const none = draw({
       view: {
-        ...four,
-        backlog: filterBacklog(four.backlog, "priority", "4"),
+        ...start,
+        backlog: filterBacklog(start.backlog, "priority", "4"),
       },
     });
     assert.match(none, /No work orders match these filters/);
@@ -932,9 +1058,10 @@ describe("the Reports overview", () => {
       /rov-compact">[^<]*<span class="rov-opened">, Opened 1 Dec 2026<\/span>, 20 days open</,
     );
     assert.ok(
-      choices(deep(ReportsOverview, given()), "Opened").some(
-        ({ words }) => words === "Opened on or before 14 Dec",
-      ),
+      choices(
+        deep(OpenedChoice, { source: source(), view: start, onChange: noop }),
+        "Opened",
+      ).some(({ words }) => words === "Opened on or before 18 Dec"),
     );
     assert.doesNotMatch(html, /[Oo]pen since|Still open/);
     const without = draw({ backlog: backlog([gone]) });
@@ -977,7 +1104,7 @@ describe("the Reports overview", () => {
     );
     assert.match(html, /<h2[^>]*>Line 3 backlog<\/h2>/);
     assert.match(html, /Open by age/);
-    assert.doesNotMatch(html, /Previous 4 weeks/);
+    assert.doesNotMatch(html, /Previous period/);
   });
 
   it("opens a row's own work order", () => {
@@ -985,7 +1112,7 @@ describe("the Reports overview", () => {
     const table = OrdersTable({
       orders: [guard],
       openedOn: () => null,
-      sort: four.backlog.sort,
+      sort: start.backlog.sort,
       onSort: noop,
       onOpen: (record: string, id: string) => opened.push(record, id),
     });
@@ -1006,6 +1133,88 @@ describe("the Reports overview", () => {
     };
     find(table)?.props.onOpen();
     assert.deepEqual(opened, ["2", "2"]);
+  });
+});
+
+describe("the overview's dates and filter scope", () => {
+  const filtered = (field: "priority" | "assignee" | "asset", id: string) => ({
+    view: { ...start, backlog: filterBacklog(start.backlog, field, id) },
+  });
+  const parts = (html: string) => {
+    const at = html.indexOf('class="rov-apart"');
+    return at < 0
+      ? { group: html, apart: "" }
+      : { group: html.slice(0, at), apart: html.slice(at) };
+  };
+
+  it("dates current conditions apart from the period's PM cycles", () => {
+    const html = draw();
+    assert.match(
+      html,
+      /Now, 21 Dec 2026, 09:00<\/h2>[\s\S]*Open backlog[\s\S]*Labour to clear[\s\S]*PM cycles due, 22 Nov to 21 Dec 2026, today so far<\/h2>[\s\S]*PM compliance/,
+    );
+  });
+
+  it("compares nothing when comparison is off", () => {
+    const html = draw({
+      dates: datesOf({ kind: "rolling", days: 30 }, false),
+      settings: { ...openingReportOverviewSettings, compare: false },
+      history: {
+        readings: readings({ 0: backlog([belt]) }, "previous"),
+        failed: null,
+        busy: false,
+        reload: noop,
+      },
+    });
+    assert.doesNotMatch(html, /Compared with|Up from|Previous period/);
+  });
+
+  it("moves PM compliance below a priority filter, named and unjudged by it", () => {
+    const answer = { ...pmAnswer(50, 90), scope: "site" };
+    const html = draw({
+      ...filtered("priority", "1"),
+      pm: {
+        value: answer,
+        comparison: null,
+        waiting: false,
+        failed: null,
+        busy: false,
+      },
+    });
+    const { group, apart } = parts(html);
+    assert.doesNotMatch(group, /PM compliance|PM cycles due/);
+    assert.match(apart, /Not filtered by priority<\/h2>/);
+    assert.match(apart, /PM compliance[\s\S]*10 of 20 on time/);
+    assert.doesNotMatch(html, /is-amber/);
+    assert.match(
+      parts(draw(filtered("assignee", "p-1"))).apart,
+      /Not filtered by assigned person/,
+    );
+  });
+
+  it("keeps PM compliance in the group for an asset it can follow", () => {
+    const { apart } = parts(draw(filtered("asset", "as-1")));
+    assert.equal(apart, "");
+  });
+
+  it("counts priority 1 among the work the other filters leave", () => {
+    const html = draw({
+      ...filtered("assignee", "p-1"),
+      backlog: backlog([belt, order("5", "Swap valve", { priority: 1 })]),
+    });
+    assert.match(html, /<strong>1<\/strong> <small>of 1 open<\/small>/);
+  });
+
+  it("says when the dates aren't kept yet", () => {
+    assert.match(
+      draw({ datesUnsaved: "offline", online: false }),
+      /These dates will be saved when you reconnect/,
+    );
+    assert.match(
+      draw({ datesUnsaved: "failed" }),
+      /weren’t saved for next time[\s\S]*Try again/,
+    );
+    assert.doesNotMatch(draw(), /dates will be saved|weren’t saved/);
   });
 });
 
@@ -1058,6 +1267,8 @@ describe("the layout inspector", () => {
     const base = openingReportOverviewSettings;
     assert.ok(sameOverviewSettings(base, { ...base, title: "  " }));
     assert.ok(!sameOverviewSettings(base, { ...base, by: "age" }));
+    const other: ReportPeriod = { kind: "rolling", days: 84 };
+    assert.ok(sameOverviewSettings(base, { ...base, period: other }));
   });
 });
 

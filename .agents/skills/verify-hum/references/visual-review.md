@@ -12,6 +12,14 @@ The lane owner names the task a person should be able to finish, the affected pl
 4. Check hierarchy, typography, spacing, density, alignment and consistency with Hum components. Follow focus and scroll position, keyboard and touch targets, feedback, motion, reduced motion, readable labels, contrast and assistive navigation. Can someone tell what changed, what to do next and how to recover?
 5. Exercise light and dark themes, narrow layouts, enlarged text and long content. Cover applicable empty, loading, failure, offline, permission and recovery states. Record platform, build, viewport, theme, text size, steps and results. Explain any inapplicable state. Missing required coverage is BLOCKED.
 
+## M6.5 phone accessibility
+
+On each M6.5 PR, inspect the running app's accessibility tree on each affected phone platform. Check names, roles, values, states, order and reachable actions. Exercise the interaction, including dismissal, recovery and focus return. Record the tree and interaction results, distinguishing observed focus from expected announcements. Missing tree or interaction evidence blocks the PR. A known accessibility defect still fails review.
+
+Test spoken navigation with VoiceOver on iOS and TalkBack on Android together at the milestone gate. For each affected PR, record the paths to replay, expected announcements and focus destinations in its description. A reviewer can pass the PR with those spoken checks outstanding if all other coverage passes. Never report a screen reader run based on a tree inspection.
+
+Before M6.5 sign-off or release, the milestone owner collects those paths from merged PRs, combines duplicates and runs them on the integrated build with each relevant screen reader enabled. Record the build, device, reader, observed speech and focus, results and linked PRs in the milestone design review. Missing runs or failures block sign-off and release. Fix and recheck failures before clearing the gate.
+
 ## Report and ship
 
 Keep the existing PR comparison first. Record the reviewer session, actual model, commit, references, state coverage and evidence. For each finding give severity, platform, exact steps, expected and observed behavior, annotated or clearly identified screenshot, recording time and recommended correction. Block on broken tasks, misleading states, inaccessible controls or material deviations. Track minor observations separately. Escalate unresolved preferences to Ife.

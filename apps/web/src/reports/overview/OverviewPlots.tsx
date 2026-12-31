@@ -30,9 +30,9 @@ export interface TrendPlotProps {
   points: OverviewPoint[];
   settings: ReportOverviewSettings;
   limit: number | null;
-  selected: number | null;
+  selected: string | null;
   /** Absent while a date can't narrow the list. */
-  onSelect?: (ago: number) => void;
+  onSelect?: (day: string) => void;
 }
 
 const countOf = (reading: OverviewReading): number | null =>
@@ -45,10 +45,10 @@ export function OverviewTrendPlot({
   selected,
   onSelect,
 }: TrendPlotProps) {
-  const rows = points.map(({ ago, current, previous }) => ({
-    ago,
+  const rows = points.map(({ current, previous }) => ({
+    day: current.now ? null : current.day,
     current: countOf(current.reading),
-    previous: countOf(previous.reading),
+    previous: previous && countOf(previous.reading),
   }));
   const ticks = overviewTicks(
     Math.max(
@@ -61,7 +61,7 @@ export function OverviewTrendPlot({
     ),
   );
   const last = rows.findLast(({ current }) => current !== null)?.current;
-  const place = rows.findIndex(({ ago }) => ago === selected);
+  const place = rows.findIndex(({ day }) => day !== null && day === selected);
   return (
     <plain.PlainTrend
       className="rov-chart"
@@ -85,7 +85,7 @@ export function OverviewTrendPlot({
       selected={place < 0 ? undefined : place}
       onSelect={(at) => {
         const row = rows[at];
-        if (row) onSelect?.(row.ago);
+        if (row?.day) onSelect?.(row.day);
       }}
       tooltip={(at) => {
         const point = points[at];
@@ -114,7 +114,7 @@ function TrendTooltip({
         {t("web.reports-overview.current")}
         <b>{overviewReadingText(current.reading)}</b>
       </p>
-      {compare ? (
+      {compare && previous ? (
         <p>
           <i className="rov-key is-previous" />
           {pmDayText(previous.day)}

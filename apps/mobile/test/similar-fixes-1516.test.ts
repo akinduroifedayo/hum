@@ -1056,3 +1056,373 @@ it("names the program whose title a fix quotes, live and held, and not over a pe
   uncredited(own.row);
   assert.ok(own.spoken.startsWith("Loose guard. WO-1. "), own.spoken);
 });
+
+/** Close-outs as the phone shows them: a reason by work order number. */
+function reasons(by: Record<number, string | null>) {
+  return {
+    shown: (id: string) => {
+      const key = by[Number(id.slice(-12))];
+      return key
+        ? {
+            problem: { key, text: "Sample reason" },
+            cause: null,
+            remedy: null,
+            parts_used: null,
+          }
+        : null;
+    },
+  } as unknown as Parameters<typeof model.heldFixes>[0]["closeOut"];
+}
+
+it("held work with the same recorded problem comes first, before the limit of three (#1694)", () => {
+  const old = job(1, {
+    status_since: "2026-01-02T08:00:00Z",
+    work_type: "safety",
+  });
+  const listed = (
+    by: Record<number, string | null>,
+    order = current,
+    orders = [old, job(2), job(3), job(4)],
+  ) =>
+    model
+      .heldFixes(
+        { ...source([order, ...orders]), closeOut: reasons(by) },
+        order,
+        at,
+      )
+      .map((f) => f.code);
+  const usual = ["WO-4", "WO-3", "WO-2"];
+  assert.deepEqual(listed({ 1: "leaking" }), usual);
+  assert.deepEqual(listed({ 7: "leaking", 1: "leaking", 4: "noise" }), [
+    "WO-1",
+    "WO-4",
+    "WO-3",
+  ]);
+  assert.deepEqual(listed({ 7: "noise", 1: "leaking" }), usual);
+  assert.deepEqual(listed({ 7: "other", 1: "other" }), usual);
+  // A place is no machine: two leaks there may be two different things.
+  const place = { asset_id: null };
+  assert.deepEqual(
+    listed({ 7: "leaking", 1: "leaking" }, job(7, { ...current, ...place }), [
+      { ...old, ...place },
+      job(2, place),
+      job(3, place),
+      job(4, place),
+    ]),
+    usual,
+  );
+});
+
+it("asks again when the problem is recorded, changed or cleared, once the phone has sent it (#1694)", async () => {
+  const draw = screen();
+  const calls: string[] = [];
+  let finish = () => {};
+  const problems: Record<number, string | null> = { 1: "leaking" };
+  const sync = () =>
+    new Promise<boolean>((resolve) => {
+      calls.push("sync");
+      finish = () => resolve(true);
+    });
+  const phone = (unsent: boolean) => {
+    const order: WorkOrderNode = {
+      ...current,
+      ...(unsent && { details_unsent: true }),
+    };
+    return {
+      order,
+      data: {
+        ...source([order, ...prior]),
+        closeOut: reasons({ ...problems }),
+        similar: { sync, completions: () => new Map() },
+      },
+    };
+  };
+  const props = {
+    ...phone(false),
+    reader: async () => {
+      calls.push("read");
+      return { kind: "ok", value: [fix(job(2))] };
+    },
+  };
+  const settle = async () => {
+    await new Promise((resolve) => setImmediate(resolve));
+    draw(props);
+    await new Promise((resolve) => setImmediate(resolve));
+    draw(props);
+  };
+  draw(props);
+  await settle();
+  assert.deepEqual(calls.splice(0), ["read"]);
+  for (const key of ["leaking", "noise", null]) {
+    problems[7] = key;
+    Object.assign(props, phone(true));
+    draw(props);
+    await settle();
+    // Hum would still rank by the old problem.
+    assert.deepEqual(calls.splice(0), ["sync"], String(key));
+    Object.assign(props, phone(false));
+    draw(props);
+    finish();
+    await settle();
+    assert.deepEqual(calls.splice(0), ["read"], String(key));
+  }
+  // Recorded by someone else: it came with a sync, so there is nothing to send.
+  problems[7] = "leaking";
+  Object.assign(props, phone(false));
+  draw(props);
+  await settle();
+  assert.deepEqual(calls.splice(0), ["read"]);
+});
+
+it("asks once more when a change still unsent at the first look arrives, and never loops on a refused one (#1694)", async () => {
+  const draw = screen();
+  let reads = 0;
+  const phone = (unsent: boolean) => {
+    const order: WorkOrderNode = {
+      ...current,
+      ...(unsent && { details_unsent: true }),
+    };
+    return {
+      order,
+      data: {
+        ...source([order, ...prior]),
+        closeOut: reasons({ 7: "leaking" }),
+      },
+    };
+  };
+  const props = {
+    ...phone(true),
+    reader: async () => {
+      reads++;
+      return { kind: "ok", value: [fix(job(1))] };
+    },
+  };
+  for (const [unsent, expected] of [
+    [true, 1],
+    [true, 1],
+    [false, 2],
+    [false, 2],
+  ] as const) {
+    Object.assign(props, phone(unsent));
+    draw(props);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(words(draw(props)), /Similar past fixes/);
+    await new Promise((resolve) => setImmediate(resolve));
+    draw(props);
+    assert.equal(reads, expected);
+  }
+});
+
+it("counts a source's own problem as a change only while it can move the list (#1694)", () => {
+  const held = (by: Record<number, string | null>, unsent = false) => ({
+    ...source([
+      current,
+      { ...job(1), ...(unsent && { details_unsent: true as const }) },
+      job(2),
+      job(3),
+      job(4),
+    ]),
+    closeOut: reasons(by),
+  });
+  type Data = Parameters<typeof model.basisOf>[0];
+  const changed = (from: unknown, to: unknown) => {
+    const [was, now] = [from as Data, to as Data];
+    const asked = model.basisOf(was, current, []);
+    const basis = model.answeredBasis(asked, was, current, []);
+    return model.changedSince(basis, now, current, []);
+  };
+  // WO-1 isn't among the likely three, so only its problem can bring it in.
+  assert.equal(
+    changed(held({ 7: "leaking" }), held({ 7: "leaking", 1: "leaking" })),
+    "sources",
+  );
+  assert.equal(
+    changed(
+      held({ 7: "leaking", 1: "leaking" }, true),
+      held({ 7: "leaking", 1: "leaking" }),
+    ),
+    "sources",
+  );
+  assert.equal(
+    changed(held({ 7: "leaking" }), held({ 7: "leaking", 1: "noise" })),
+    null,
+  );
+  assert.equal(changed(held({}), held({ 1: "leaking" })), null);
+  assert.equal(changed(held({ 7: "other" }), held({ 1: "other" })), null);
+  // A match is among the likely three, so its words count while Hum answers.
+  const basis = model.basisOf(
+    held({ 7: "leaking", 1: "leaking" }) as unknown as Data,
+    current,
+    [],
+  );
+  assert.deepEqual(
+    [...basis.words.keys()],
+    [job(1), job(4), job(3)].map(({ id }) => id),
+  );
+});
+
+/** An older repair, WO-1, with the open job's leak, and newer work on other problems. */
+function editing(newer = [2, 3, 4, 5]) {
+  const draw = screen();
+  const problems: Record<number, string | null> = {
+    7: "leaking",
+    1: "leaking",
+  };
+  const causes: Record<number, string> = { 1: "Worn seal" };
+  const pending = new Set<number>();
+  const props = {
+    online: false,
+    data: source(),
+    order: current,
+    reader: async (): Promise<unknown> => assert.fail("asked Hum"),
+  };
+  const similar: { completions: () => Map<string, string>; sync?: unknown } = {
+    completions: () => new Map(),
+  };
+  const show = () => {
+    const node = (n: number, extra: Partial<WorkOrder> = {}) => ({
+      ...job(n, extra),
+      ...(pending.has(n) && { details_unsent: true as const }),
+    });
+    const orders = [
+      current,
+      node(1, { status_since: "2026-01-02T08:00:00Z" }),
+      ...newer.map((n) => node(n)),
+    ];
+    props.data = Object.assign(source(orders), {
+      similar,
+      closeOut: {
+        shown: (id: string) => {
+          const n = Number(id.slice(-12));
+          const key = problems[n];
+          return {
+            problem: key ? { key, text: `Reason ${key}` } : null,
+            cause: causes[n] ? { text: causes[n] } : null,
+            remedy: null,
+            parts_used: null,
+          };
+        },
+      },
+    });
+    const drawn = draw(props);
+    const count = drawn.parts.find((p) =>
+      String(p.props.spoken).startsWith("Similar past fixes, "),
+    )?.props.spoken;
+    const codes = drawn.parts.flatMap((p) =>
+      p.type === "Press"
+        ? (/ (WO-\d+)\. This conveyor/.exec(String(p.props.label))?.[1] ?? [])
+        : [],
+    );
+    const said = drawn.parts.map((p) => p.props.label).join(" ");
+    return { count, codes, text: `${words(drawn)} ${said}` };
+  };
+  tap(draw(props), `Similar past fixes, 3`);
+  return { problems, causes, pending, props, similar, show };
+}
+
+it("fills the offline list past a match whose edit hasn't been sent, then puts it back (#1694)", () => {
+  const { causes, pending, problems, show } = editing();
+  assert.deepEqual(show().codes, ["WO-1", "WO-5", "WO-4"]);
+
+  causes[1] = "Cracked casing";
+  pending.add(1);
+  const edited = show();
+  assert.deepEqual(edited.codes, ["WO-5", "WO-4", "WO-3"]);
+  assert.equal(edited.count, "Similar past fixes, 3");
+  assert.doesNotMatch(edited.text, /WO-1\b|Worn seal|Cracked casing|leaking/);
+
+  pending.delete(1);
+  const sent = show();
+  assert.deepEqual(sent.codes, ["WO-1", "WO-5", "WO-4"]);
+  assert.match(sent.text, /Cracked casing/);
+
+  // The open job's problem is cleared while the edit waits, and after it went.
+  problems[7] = null;
+  pending.add(1);
+  assert.deepEqual(show().codes, ["WO-5", "WO-4", "WO-3"]);
+  pending.delete(1);
+  assert.deepEqual(show().codes, ["WO-5", "WO-4", "WO-3"]);
+});
+
+it("fills the offline list past every unsent edit, matching or not (#1694)", () => {
+  const { pending, problems, show } = editing([2, 3, 4, 5, 6]);
+  problems[2] = "leaking";
+  assert.deepEqual(show().codes, ["WO-2", "WO-1", "WO-6"]);
+  for (const [unsent, expected] of [
+    [
+      [1, 2],
+      ["WO-6", "WO-5", "WO-4"],
+    ],
+    [
+      [2, 6],
+      ["WO-1", "WO-5", "WO-4"],
+    ],
+    [
+      [1, 2, 6],
+      ["WO-5", "WO-4", "WO-3"],
+    ],
+    [[1, 2, 4, 5, 6], ["WO-3"]],
+  ] as const) {
+    pending.clear();
+    for (const n of unsent) pending.add(n);
+    const { codes, count } = show();
+    assert.deepEqual(codes, expected);
+    assert.equal(count, `Similar past fixes, ${expected.length}`);
+  }
+});
+
+it("says only No signal when every candidate has an unsent edit (#1694)", () => {
+  const { pending, show } = editing([2, 3, 4, 5]);
+  for (const n of [1, 2, 3, 4, 5]) pending.add(n);
+  const all = show();
+  assert.deepEqual([all.codes, all.count], [[], "Similar past fixes, 0"]);
+  assert.match(all.text, /No signal/);
+  assert.doesNotMatch(all.text, /WO-[1-5]\b|No earlier work|Worn seal/);
+});
+
+it("says only No signal when the sole candidate has an unsent edit (#1694)", () => {
+  const draw = screen();
+  const sole = { ...job(1), details_unsent: true as const };
+  const props = { online: false, reader: async () => assert.fail("asked Hum") };
+  const show = (orders: WorkOrderNode[]) =>
+    words(draw({ ...props, data: source(orders) }));
+  tap(
+    draw({ ...props, data: source([current, sole]) }),
+    "Similar past fixes, 0",
+  );
+  const text = show([current, sole]);
+  assert.match(text, /No signal/);
+  assert.doesNotMatch(text, /WO-1\b|No earlier work/);
+  assert.match(show([current]), /No earlier work/);
+});
+
+it("puts a sent edit back in Hum's order after reconnecting (#1694)", async () => {
+  const { causes, pending, props, similar, show } = editing();
+  causes[1] = "Cracked casing";
+  pending.add(1);
+  assert.deepEqual(show().codes, ["WO-5", "WO-4", "WO-3"]);
+  let finish = () => {};
+  similar.sync = () =>
+    new Promise<boolean>((resolve) => {
+      finish = () => resolve(true);
+    });
+  props.reader = async () => ({
+    kind: "ok",
+    value: [1, 5, 4].map((n) => fix(job(n))),
+  });
+  props.online = true;
+  const settle = async () => {
+    for (let n = 0; n < 4; n++) {
+      show();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return show();
+  };
+  const waiting = await settle();
+  assert.ok(!waiting.codes.includes("WO-1"));
+  assert.doesNotMatch(waiting.text, /Worn seal|Cracked casing/);
+  pending.delete(1);
+  show();
+  finish();
+  assert.deepEqual((await settle()).codes, ["WO-1", "WO-5", "WO-4"]);
+});

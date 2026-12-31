@@ -4363,9 +4363,13 @@ export function Shell({
                   setReportView("backlog");
                 })
               }
-              onOpenPmCompliance={(range) =>
+              onOpenPmCompliance={(range, filters) =>
                 guard(() => {
-                  pmCompliance.choose(range);
+                  pmCompliance.openView({
+                    range,
+                    filters: filters ?? openingPmComplianceView.filters,
+                    presentation: pmCompliance.settings.presentation,
+                  });
                   setReportView("pm-compliance");
                 })
               }

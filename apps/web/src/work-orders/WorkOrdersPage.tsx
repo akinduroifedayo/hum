@@ -38,6 +38,7 @@ import {
   type ReservationClient,
   type ReservationSource,
   readinessCheckLabels,
+  recordedProblem,
   reservationAccess,
   routeProgress,
   type Session,
@@ -2484,6 +2485,7 @@ export function WorkOrdersPage({
                         order.asset_id ?? order.location_id,
                         asset?.asset_type_id,
                         order.work_type,
+                        recordedProblem(detail.closeout),
                       ].join("/")}
                       api={api}
                       workOrderId={order.id}

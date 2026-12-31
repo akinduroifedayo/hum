@@ -114,7 +114,14 @@ export function SheetScrim({
           <View />
         </Press>
       ) : onPress ? (
-        <Pressable accessible={false} style={styles.fill} onPress={onPress} />
+        // Android makes any pressable a control, so `accessible` alone leaves
+        // a nameless one ahead of the sheet. TalkBack leaves by Back.
+        <Pressable
+          accessible={false}
+          importantForAccessibility="no"
+          style={styles.fill}
+          onPress={onPress}
+        />
       ) : null}
     </Animated.View>
   );
