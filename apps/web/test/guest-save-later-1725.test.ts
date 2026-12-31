@@ -253,7 +253,7 @@ function seen(tree: unknown): Drawn[] {
 async function open(server: ReturnType<typeof hum>) {
   // A link another test followed stays in the address.
   history.replaceState(null, "", "/");
-  const shell = mount(GuestShell as Drawn["type"], {
+  const signedIn = {
     session: {
       guest: { ends_on: "2027-01-15" },
       person: { id: "g1", name: "Noor Haddad", email: "noor@example.test" },
@@ -265,7 +265,8 @@ async function open(server: ReturnType<typeof hum>) {
     guests: server.guests,
     works: server.works,
     onSignOut: () => {},
-  });
+  };
+  let shell = mount(GuestShell as Drawn["type"], signedIn);
   one(shell.tree(), "Today").props.onOpen(WO);
   const drawWork = () => {
     const { type, props } = one(shell.tree(), "Work");
@@ -274,6 +275,8 @@ async function open(server: ReturnType<typeof hum>) {
   let work = drawWork();
   let editor: { key: unknown; at: Mounted } | null = null;
   const drawn = () => {
+    const given = elements(shell.tree()).find((e) => nameOf(e) === "Work");
+    if (given) work.update(given.props);
     const found = elements(work.tree()).find(
       (e) => nameOf(e) === "CloseOutEditor",
     ) as (Drawn & { key: unknown }) | undefined;
@@ -374,6 +377,46 @@ async function open(server: ReturnType<typeof hum>) {
     /** What the shell gives the job page open now. */
     get given(): Props {
       return one(shell.tree(), "Work").props;
+    },
+    /** Picks a photo, as from the file window. */
+    pick: async (file: File) => {
+      const input = seen(work.tree()).find((e) => e.props.type === "file");
+      assert.ok(input, "a photo can be picked");
+      input.props.onChange({ target: { files: [file], value: "" } });
+      await settled();
+    },
+    /** The photo button: its words, `off` while it can't be pressed. */
+    get photo() {
+      const found = seen(work.tree()).find(
+        (e) =>
+          e.type === "button" &&
+          [guestCopy.addPhoto, guestCopy.retryPhoto].includes(e.props.children),
+      );
+      return (
+        found && `${found.props.children}${found.props.disabled ? " off" : ""}`
+      );
+    },
+    again: async () => {
+      const found = seen(work.tree()).find(
+        (e) => e.props.children === guestCopy.retryPhoto,
+      );
+      assert.ok(found && !found.props.disabled, "Try again is offered");
+      found.props.onClick();
+      await settled();
+    },
+    /** Signs out, then someone signs in on the same page. */
+    signIn: (personId: string) => {
+      const props = { ...signedIn, personId };
+      shell.unmount();
+      editor = null;
+      work = mount(() => null, {});
+      history.replaceState(null, "", "/");
+      shell = mount(GuestShell as Drawn["type"], props);
+    },
+    /** Another tab changed who is signed in, and this page follows. */
+    become: async (personId: string) => {
+      shell.update({ ...signedIn, personId });
+      await settled();
     },
     /** Back to Today. What the closed page sent is still on its way. */
     leave: () => {
@@ -1925,17 +1968,19 @@ describe("a guest's notice that names a job", () => {
 
   it("can't be touched by anything a closed page was given", async () => {
     const guest = await open(hum());
-    const photo = { id: "p1" };
     const { given } = guest;
     guest.leave();
     await guest.reopen();
-    guest.given.onPendingPhoto(WO, photo);
     guest.raise(DONE, WO);
     const { notice } = guest;
+    const { photos } = guest.given;
     const calls: Record<string, unknown[]> = {
       notify: ["Too late", true, WO],
       retract: [WO],
-      onPendingPhoto: [WO],
+      onStanding: [WO, null],
+      addPhoto: [SITE, WO, new File(["x"], "a.jpg", { type: "image/jpeg" })],
+      retryPhoto: ["p1"],
+      dropPhoto: ["p1"],
       onBack: [],
       onFollow: [OTHER],
     };
@@ -1950,12 +1995,10 @@ describe("a guest's notice that names a job", () => {
       given[name](...args);
       assert.equal(guest.notice, notice, name);
       assert.equal(guest.page.id, WO, name);
-      assert.equal(guest.given.pendingPhoto, photo, name);
+      assert.deepEqual(guest.given.photos, photos, name);
     }
     guest.given.retract(WO);
-    guest.given.onPendingPhoto(WO);
     assert.equal(guest.notice, null);
-    assert.equal(guest.given.pendingPhoto, undefined);
   });
 
   it("isn't raised by a closed page's timer or count", async () => {
@@ -1990,45 +2033,6 @@ describe("a guest's notice that names a job", () => {
       unmountAll();
     }
   });
-
-  for (const [how, got] of [
-    ["is stored", { ok: true }],
-    ["is refused", { ok: false, error: { error: "refused", reason: "x" } }],
-    ["never got through", DOWN],
-  ] as const)
-    it(`isn't raised by a closed page's photo that ${how}, and the photo is kept`, async () => {
-      const server = hum();
-      const guest = await open(server);
-      const photo = { id: "p1" };
-      guest.given.onPendingPhoto(WO, photo);
-      guest.leave();
-      await guest.reopen();
-      let answer = (_: unknown) => {};
-      Object.assign(server.guests, {
-        addPhoto: () => new Promise((done) => (answer = done)),
-      });
-      const offers = (text: string) =>
-        seen(guest.work()).find(
-          (e) => e.type === "button" && e.props.children === text,
-        );
-      offers(guestCopy.retryPhoto)?.props.onClick();
-      guest.leave();
-      await guest.reopen();
-      answer(got);
-      await guest.settled();
-      assert.equal(guest.notice, null);
-      assert.equal(guest.given.pendingPhoto, photo);
-      assert.ok(offers(guestCopy.retryPhoto));
-      // What Hum holds says it is done, on the next read.
-      if (!got.ok) return;
-      server.extra = {
-        media: [{ id: "p1", verified_at: "2026-12-30T10:00:00.000Z" }],
-      };
-      guest.ask();
-      await guest.settled();
-      assert.ok(!offers(guestCopy.retryPhoto));
-      assert.ok(offers(guestCopy.addPhoto));
-    });
 });
 
 // An assignment's id says which count a window was opened for, never whether it
@@ -2268,4 +2272,255 @@ describe("a guest's bin count window", () => {
     assert.ok(offered(at.guest));
     assert.ok(!shown(at.guest));
   });
+});
+
+// A notice belongs to one visit. A photo is the guest's own, so it belongs to
+// its job, for as long as they are signed in.
+describe("a guest's unsent photo", () => {
+  afterEach(unmountAll);
+  const OTHER = "b0000000-0000-4000-8000-00000000000b";
+  const ADD = guestCopy.addPhoto;
+  const AGAIN = guestCopy.retryPhoto;
+  const refused = (reason: string) => ({
+    ok: false,
+    error: { error: "refused", reason },
+  });
+
+  /** A photo whose preparing waits for `ready`. */
+  function photo(words: string) {
+    const file = new File([words], `${words}.jpg`, { type: "image/jpeg" });
+    const read = file.arrayBuffer.bind(file);
+    let ready = () => {};
+    const wait = new Promise<void>((done) => {
+      ready = done;
+    });
+    file.arrayBuffer = () => wait.then(read);
+    return { file, ready: () => ready() };
+  }
+
+  /** The job open, and each upload Hum was asked for, answered by hand. */
+  async function shooting() {
+    const server = hum();
+    const guest = await open(server);
+    const sent: {
+      job: string;
+      id: string;
+      words: string;
+      answer: (got: unknown) => Promise<void>;
+    }[] = [];
+    Object.assign(server.guests, {
+      addPhoto: async (_: string, job: string, { id, file }: Props) => {
+        const words = await file.text();
+        return new Promise((done) =>
+          sent.push({
+            job,
+            id,
+            words,
+            answer: async (got) => {
+              done(got);
+              await wait();
+            },
+          }),
+        );
+      },
+    });
+    /** Digests and blobs take their own time. */
+    const wait = async () => {
+      for (let i = 0; i < 4; i++) {
+        await new Promise((done) => setTimeout(done, 2));
+        await guest.settled();
+      }
+    };
+    /** Picks a photo and lets it be prepared. */
+    const shoot = async (words: string) => {
+      const { file, ready } = photo(words);
+      await guest.pick(file);
+      ready();
+      await wait();
+    };
+    return { server, guest, sent, wait, shoot };
+  }
+
+  it("is kept when it fails after the guest left while it was being prepared", async () => {
+    const { guest, sent, wait } = await shooting();
+    const { file, ready } = photo("casing");
+    await guest.pick(file);
+    assert.equal(guest.photo, `${ADD} off`);
+    guest.leave();
+    ready();
+    await wait();
+    assert.equal(sent.length, 1);
+    await sent[0]?.answer(DOWN);
+    assert.equal(guest.notice, null);
+    await guest.reopen();
+    assert.equal(guest.photo, AGAIN);
+    await guest.again();
+    await wait();
+    assert.deepEqual(
+      sent.map((s) => [s.job, s.words, s.id]),
+      [
+        [WO, "casing", sent[0]?.id],
+        [WO, "casing", sent[0]?.id],
+      ],
+    );
+    await sent[1]?.answer({ ok: true });
+    assert.equal(guest.photo, ADD);
+    const said = guest.notice as Props | null;
+    assert.equal(said?.text, guestCopy.photoAdded);
+  });
+
+  it("is kept when it fails after the guest left while it was being sent", async () => {
+    const { guest, sent, shoot } = await shooting();
+    await shoot("casing");
+    guest.leave();
+    await sent[0]?.answer(DOWN);
+    await guest.reopen();
+    assert.equal(guest.photo, AGAIN);
+    assert.equal(guest.notice, null);
+  });
+
+  it("is done, and not offered again, when it is sent after the guest left", async () => {
+    const { guest, sent, shoot } = await shooting();
+    await shoot("casing");
+    guest.leave();
+    await sent[0]?.answer({ ok: true });
+    await guest.reopen();
+    assert.equal(guest.photo, ADD);
+    assert.equal(guest.notice, null);
+    assert.equal(sent.length, 1);
+  });
+
+  for (const [how, got, then] of [
+    ["is stored", { ok: true }, ADD],
+    ["fails", DOWN, AGAIN],
+  ] as const)
+    it(`can't be sent twice when the guest is back before it ${how}`, async () => {
+      const { guest, sent, wait } = await shooting();
+      const { file, ready } = photo("casing");
+      await guest.pick(file);
+      guest.leave();
+      await guest.reopen();
+      assert.equal(guest.photo, `${ADD} off`, "being prepared");
+      ready();
+      await wait();
+      assert.equal(guest.photo, `${ADD} off`, "being sent");
+      assert.equal(sent.length, 1);
+      await sent[0]?.answer(got);
+      assert.equal(guest.photo, then);
+      assert.equal(guest.notice, null);
+    });
+
+  it("stays with its own job", async () => {
+    const { guest, sent, shoot } = await shooting();
+    await shoot("casing");
+    guest.leave();
+    await guest.reopen(OTHER);
+    assert.equal(guest.photo, ADD);
+    await shoot("motor");
+    await sent[0]?.answer(DOWN);
+    assert.equal(guest.photo, `${ADD} off`, "the other job's own photo");
+    await sent[1]?.answer({ ok: true });
+    assert.equal(guest.photo, ADD);
+    guest.leave();
+    await guest.reopen();
+    await guest.again();
+    await new Promise((done) => setTimeout(done, 5));
+    assert.deepEqual(
+      sent.map((s) => [s.job, s.words]),
+      [
+        [WO, "casing"],
+        [OTHER, "motor"],
+        [WO, "casing"],
+      ],
+    );
+  });
+
+  it("is dropped once Hum turns out to hold it, though its answer was lost", async () => {
+    const { server, guest, sent, shoot } = await shooting();
+    await shoot("casing");
+    guest.leave();
+    await sent[0]?.answer(DOWN);
+    const held = { id: sent[0]?.id, verified_at: "2026-12-30T10:00:00.000Z" };
+    server.extra = { media: [held] };
+    await guest.reopen();
+    assert.equal(guest.photo, ADD);
+    // A supervisor deletes it: it was sent, so it doesn't come back.
+    server.extra = { media: [] };
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.photo, ADD);
+  });
+
+  it("is kept when refused while the guest was away, to say why, then goes", async () => {
+    const { guest, sent, shoot, wait } = await shooting();
+    await shoot("casing");
+    guest.leave();
+    await sent[0]?.answer(refused("file_too_large"));
+    await guest.reopen();
+    assert.equal(guest.notice, null);
+    await guest.again();
+    await wait();
+    await sent[1]?.answer(refused("file_too_large"));
+    const said = guest.notice as Props | null;
+    assert.equal(said?.text, guestCopy.photoTooLarge);
+    assert.equal(guest.photo, ADD);
+  });
+
+  it("isn't shown or sent once access is lost, and comes back with it", async () => {
+    const { server, guest, sent, wait } = await shooting();
+    const { file, ready } = photo("casing");
+    await guest.pick(file);
+    guest.leave();
+    server.allowed = false;
+    assert.ok((await guest.reopen()).includes("Retry"));
+    ready();
+    await wait();
+    assert.equal(sent.length, 0, "Hum is known to refuse it");
+    assert.equal(guest.photo, undefined);
+    assert.equal(guest.notice, null);
+    server.allowed = true;
+    await guest.retry();
+    assert.equal(guest.photo, AGAIN);
+    await guest.again();
+    await wait();
+    assert.equal(sent.length, 1);
+  });
+
+  it("gets a new id once Hum refused it for want of access", async () => {
+    // Hum answers a refused id the same way for good.
+    const { server, guest, sent, shoot, wait } = await shooting();
+    await shoot("casing");
+    server.allowed = false;
+    await sent[0]?.answer(refused("not_allowed"));
+    assert.equal(guest.photo, undefined);
+    server.allowed = true;
+    await guest.retry();
+    await guest.again();
+    await wait();
+    assert.equal(sent[1]?.words, "casing");
+    assert.notEqual(sent[1]?.id, sent[0]?.id);
+  });
+
+  for (const how of ["signs out", "is changed by another tab"])
+    it(`goes, unsent, when the person ${how}`, async () => {
+      const { guest, sent, shoot, wait } = await shooting();
+      await shoot("casing");
+      await sent[0]?.answer(DOWN);
+      assert.equal(guest.photo, AGAIN);
+      guest.leave();
+      await guest.reopen(OTHER);
+      const { file, ready } = photo("motor");
+      await guest.pick(file);
+      guest.leave();
+      if (how === "signs out") guest.signIn("g2");
+      else await guest.become("g2");
+      ready();
+      await wait();
+      assert.equal(sent.length, 1, "nothing goes out as someone else");
+      for (const job of [WO, OTHER]) {
+        await guest.reopen(job);
+        assert.equal(guest.photo, ADD);
+        guest.leave();
+      }
+    });
 });

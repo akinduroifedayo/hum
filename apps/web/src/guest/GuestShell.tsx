@@ -45,7 +45,6 @@ import { WordsBy } from "../people/WordsBy.tsx";
 import { LeaveDialog } from "../priority/PrioritySettingsPage.tsx";
 import { preparePhoto } from "../requests/photo.ts";
 import { RequestRefused } from "../requests/RequestViewPage.tsx";
-import type { DraftPhoto } from "../requests-model.ts";
 import { GuestDock, type GuestPage } from "../shell/Dock.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { useLayout, useNav } from "../shell/Shell.tsx";
@@ -73,10 +72,12 @@ import {
   windowMayAct,
 } from "./assigned-count.ts";
 import { useGuestOrder } from "./guest-order.ts";
+import { createUnsentPhotos, type UnsentPhoto } from "./unsent-photos.ts";
 
 type DetailAnswer = Awaited<ReturnType<WorkOrdersApi["detail"]>>;
 /** A notice, and the job it may name: it goes when that job is taken away. */
 type GuestNotice = ToastMessage & { job?: string };
+type Sending = ReturnType<ReturnType<typeof createUnsentPhotos>["add"]>;
 type GuestSession = Session & { guest: { ends_on: string } };
 /**
  * What the page may show. `held` keeps the job mounted out of sight, with what
@@ -263,9 +264,18 @@ export function GuestShell({
       setRequestLink(false);
     }, []),
   );
-  const [pendingPhotos, setPendingPhotos] = useState(
-    new Map<string, DraftPhoto>(),
+  const [unsent, setUnsent] = useState<readonly UnsentPhoto[]>([]);
+  const photos = useMemo(
+    () =>
+      createUnsentPhotos({
+        prepare: preparePhoto,
+        send: (...photo) => guests.addPhoto(...photo),
+        show: setUnsent,
+      }),
+    [guests],
   );
+  // They end with this person's sign-in, not with a job page.
+  useLayoutEffect(() => () => photos.end(), [photos, personId]);
   const [toast, setToast] = useState<GuestNotice | null>(null);
   const toastId = useRef(0);
   const layout = useLayout();
@@ -302,31 +312,27 @@ export function GuestShell({
   /**
    * All that a job page can do outside itself. Its requests outlive it, and a
    * closed page can't know what the page open now has learned, so what it was
-   * given stops working once its visit ends.
+   * given stops working once its visit ends. A photo already picked goes on:
+   * `photos` owns it.
    */
   const given = useMemo(() => {
     const whileOpen =
-      <Args extends unknown[]>(run: (...args: Args) => void) =>
-      (...args: Args) => {
-        if (live.current === visit) run(...args);
-      };
+      <Args extends unknown[], Got>(run: (...args: Args) => Got) =>
+      (...args: Args) =>
+        live.current === visit ? run(...args) : undefined;
     return {
       notify: whileOpen(notify),
       retract: whileOpen(retract),
-      onPendingPhoto: whileOpen((id: string, photo?: DraftPhoto) =>
-        setPendingPhotos((previous) => {
-          const next = new Map(previous);
-          if (photo) next.set(id, photo);
-          else next.delete(id);
-          return next;
-        }),
-      ),
+      onStanding: whileOpen(photos.standing),
+      addPhoto: whileOpen(photos.add),
+      retryPhoto: whileOpen(photos.retry),
+      dropPhoto: whileOpen(photos.drop),
       onBack: whileOpen(() => setOpen(null)),
       onFollow: whileOpen((id: string) => {
         if (visit.job) follow(visit.job, id);
       }),
     };
-  }, [visit, notify, retract, setOpen, follow]);
+  }, [visit, notify, retract, photos, setOpen, follow]);
   const labels = { today: guestCopy.today, account: guestCopy.account };
 
   const statusBar = (
@@ -370,7 +376,7 @@ export function GuestShell({
             <Work
               key={open}
               id={open}
-              pendingPhoto={pendingPhotos.get(open)}
+              photos={unsent.filter((photo) => photo.job === open)}
               session={session}
               personId={personId}
               guests={guests}
@@ -533,8 +539,11 @@ function Today({
 
 function Work({
   id,
-  pendingPhoto: unsent,
-  onPendingPhoto,
+  photos,
+  onStanding,
+  addPhoto,
+  retryPhoto,
+  dropPhoto,
   session,
   personId,
   guests,
@@ -546,8 +555,12 @@ function Work({
   onFollow,
 }: {
   id: string;
-  pendingPhoto?: DraftPhoto;
-  onPendingPhoto: (id: string, photo?: DraftPhoto) => void;
+  /** This job's photos that Hum doesn't hold yet. */
+  photos: readonly UnsentPhoto[];
+  onStanding: (id: string, held: readonly string[] | null) => void;
+  addPhoto: (site: string, id: string, file: File) => Sending | undefined;
+  retryPhoto: (photo: string) => Sending | undefined;
+  dropPhoto: (photo: string) => void;
   session: GuestSession;
   personId: string;
   guests: GuestsApi;
@@ -646,11 +659,15 @@ function Work({
             ...(opens || !was.value ? unsure : differs(was.value, value)),
           ];
       show({ access: "open", held: true, value: next, doubt });
+      onStanding(
+        id,
+        value.media.flatMap((media) => (media.verified_at ? media.id : [])),
+      );
       if (unsaid.current) tell(unsaid.current.text, unsaid.current.done);
       unsaid.current = null;
       return doubt.length > 0 || met.some((m) => ahead(m.value, next));
     },
-    [show, tell],
+    [show, tell, onStanding, id],
   );
   /**
    * Reads the work order, and answers with what the page now stands on, or
@@ -692,13 +709,14 @@ function Work({
         setTyping(false);
         unsaid.current = null;
         retract(id);
+        onStanding(id, null);
         show({ ...OPENING, access: "failed" });
       }
       // A reload that couldn't be made leaves the page, and what is typed on it.
       else if (asking && !open) show({ access: "failed" });
       return got;
     },
-    [works, id, show, conceal, retract, send, land, join],
+    [works, id, show, conceal, retract, onStanding, send, land, join],
   );
   /** A write's answer joins the page. A refused one asks Hum whether it may stay. */
   const answered = async (call: Promise<DetailAnswer>) => {
@@ -763,12 +781,8 @@ function Work({
     );
 
   const order = value.work_order;
-  // A photo sent from a page since closed is done once Hum holds it.
-  const pendingPhoto = value.media.some(
-    (media) => media.id === unsent?.id && media.verified_at,
-  )
-    ? undefined
-    : unsent;
+  const sendingPhoto = photos.some((photo) => photo.busy);
+  const failedPhoto = photos.find((photo) => photo.failed);
   const startHeld = guestStartHeld(value);
   const inDoubt = (part: string) => page.doubt.includes(part);
   const heldId = `${order.id}-held`;
@@ -848,33 +862,28 @@ function Work({
           : guestCopy.refused,
       );
   };
-  const uploadPhoto = async (photo: DraftPhoto) => {
+  const sendPhoto = async (start: () => Sending | undefined) => {
+    if (!online || busy || sendingPhoto) return;
     setBusy(true);
-    onPendingPhoto(order.id, photo);
-    const sent = await guests.addPhoto(site.id, order.id, photo);
+    const sending = start();
+    const outcome = await sending?.outcome;
     setBusy(false);
-    if (sent.ok || sent.error.error === "refused") onPendingPhoto(order.id);
-    if (sent.ok) notify(guestCopy.photoAdded, true);
-    else
-      notify(
-        sent.error.error === "refused"
-          ? sent.error.reason === "file_too_large"
-            ? guestCopy.photoTooLarge
-            : guestCopy.refused
-          : guestCopy.reconnect,
-      );
-    void load();
-  };
-  const addPhoto = async (file: File) => {
-    if (!online || busy) return;
-    setBusy(true);
-    const photo = await preparePhoto(file, crypto.randomUUID());
-    if (photo) {
-      await uploadPhoto(photo);
-    } else {
-      setBusy(false);
-      notify(guestCopy.photoUnreadable);
-    }
+    if (!sending || !outcome) return;
+    notify(
+      {
+        sent: guestCopy.photoAdded,
+        unreachable: guestCopy.reconnect,
+        no_access: guestCopy.refused,
+        unreadable: guestCopy.photoUnreadable,
+        too_large: guestCopy.photoTooLarge,
+        refused: guestCopy.refused,
+      }[outcome],
+      outcome === "sent",
+    );
+    // Told while the job is open: a photo that can't be used ends here.
+    if (["unreadable", "too_large", "refused"].includes(outcome))
+      dropPhoto(sending.id);
+    if (outcome !== "unreadable") void load();
   };
   const label = (action: GuestAction) =>
     action.kind === "timer"
@@ -1111,19 +1120,20 @@ function Work({
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = "";
-                  if (file) void addPhoto(file);
+                  if (file) void sendPhoto(() => addPhoto(site.id, id, file));
                 }}
               />
               <button
                 type="button"
                 className="hum-btn hum-btn--secondary"
-                disabled={!online || busy}
+                disabled={!online || busy || sendingPhoto}
                 onClick={() => {
-                  if (pendingPhoto) void uploadPhoto(pendingPhoto);
+                  if (failedPhoto)
+                    void sendPhoto(() => retryPhoto(failedPhoto.id));
                   else photoInput.current?.click();
                 }}
               >
-                {pendingPhoto ? guestCopy.retryPhoto : guestCopy.addPhoto}
+                {failedPhoto ? guestCopy.retryPhoto : guestCopy.addPhoto}
               </button>
             </>
           ) : null}
