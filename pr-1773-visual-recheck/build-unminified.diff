@@ -1,0 +1,109 @@
+Unminified main script, fae2d5519 to bf9c7b3cd (hashed file names blanked)
+@@ -9414,0 +9415,4 @@
++	"web.import.undo.made.pm_coverage_exception": {
++		one: "{n} PM coverage exception",
++		other: "{n} PM coverage exceptions"
++	},
+@@ -28144,0 +28149,8 @@
++/** What a claim in the AI lines is about, as Hum counted it. */
++var similarFixFacts = [
++	"same_cause",
++	"same_remedy",
++	"same_part",
++	"same_asset",
++	"usual_minutes"
++];
+@@ -28154,0 +28167,7 @@
++var parseParts$1 = (raw) => list$18(raw, "similar.parts").map((raw) => {
++	const part = object$16(raw, "similar.parts");
++	return {
++		name: str$5(part.name, "similar.parts.name"),
++		quantity: amount$2(part.quantity, "similar.parts.quantity")
++	};
++});
+@@ -28167,7 +28186 @@
+-			parts: list$18(fix.parts, "similar.parts").map((raw) => {
+-				const part = object$16(raw, "similar.parts");
+-				return {
+-					name: str$5(part.name, "similar.parts.name"),
+-					quantity: amount$2(part.quantity, "similar.parts.quantity")
+-				};
+-			}),
++			parts: parseParts$1(fix.parts),
+@@ -28182,0 +28196,48 @@
++function parseCounted(raw, fixes) {
++	const listed = fixes.map(({ id }) => id);
++	return list$18(raw, "similar.counted").map((id) => listed.find((one) => one === id) ?? unreadable("similar.counted"));
++}
++function parseClaims(raw, fixes) {
++	const listed = new Set(fixes.map(({ id }) => id));
++	return list$18(raw, "similar.claims").map((raw) => {
++		const claim = object$16(raw, "similar.claims");
++		const about = similarFixFacts.find((fact) => fact === claim.about);
++		const ids = list$18(claim.work_order_ids, "similar.claims.work_order_ids").map((id) => isUuid(id) && listed.has(id) ? id : unreadable("similar.claims.work_order_ids"));
++		if (!about || ids.length === 0) return unreadable("similar.claims");
++		return {
++			about,
++			text: str$5(claim.text, "similar.claims.text"),
++			work_order_ids: ids,
++			manual_page: claim.manual_page === null ? null : parseManualPage(claim.manual_page)
++		};
++	});
++}
++function parseManualPage(raw) {
++	const found = object$16(raw, "similar.manual_page");
++	const id = (value) => isUuid(value) ? value : unreadable("similar.manual_page.id");
++	const from1 = (value) => Number.isInteger(value) && Number(value) >= 1 ? Number(value) : unreadable("similar.manual_page.page");
++	return {
++		document_id: id(found.document_id),
++		version_id: id(found.version_id),
++		title: str$5(found.title, "similar.manual_page.title"),
++		number: from1(found.number),
++		page: from1(found.page)
++	};
++}
++function parseSameProblem(raw) {
++	if (raw === void 0) return {};
++	const found = object$16(raw, "similar.same_problem");
++	const page = found.manual_page;
++	const names = isObject$15(page) ? page.names : null;
++	return { same_problem: {
++		work_order_id: isUuid(found.work_order_id) ? found.work_order_id : unreadable("similar.same_problem.work_order_id"),
++		code: str$5(found.code, "similar.same_problem.code"),
++		problem: str$5(found.problem, "similar.same_problem.problem"),
++		remedy: strOrNull$1(found.remedy, "similar.same_problem.remedy"),
++		parts: parseParts$1(found.parts),
++		manual_page: page === null ? null : {
++			...parseManualPage(page),
++			names: names === "part" || names === "remedy" ? names : unreadable("similar.same_problem.names")
++		}
++	} };
++}
+@@ -28185,0 +28247,2 @@
++	const same = parseSameProblem(answer.same_problem);
++	if (same.same_problem && !ai_on) return unreadable("similar.same_problem");
+@@ -28189 +28252,2 @@
+-		summary: null
++		summary: null,
++		...same
+@@ -28195 +28259,2 @@
+-		summary: null
++		summary: null,
++		...same
+@@ -28197,0 +28263 @@
++	const fixes = parseSimilarFixes(summary);
+@@ -28204,2 +28270,5 @@
+-			fixes: parseSimilarFixes(summary)
+-		}
++			...summary.claims !== void 0 && { claims: parseClaims(summary.claims, fixes) },
++			...summary.counted !== void 0 && { counted: parseCounted(summary.counted, fixes) },
++			fixes
++		},
++		...same
+@@ -49221,0 +49291 @@
++	"pm_coverage_exception",
+@@ -54574,0 +54645,4 @@
++new Intl.Collator("en", {
++	numeric: true,
++	sensitivity: "base"
++});

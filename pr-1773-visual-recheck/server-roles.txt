@@ -1,0 +1,10 @@
+15 routes
+Requester: {"404 not_found":15}
+Viewer: {"403 role_refused":15}
+Technician: {"403 role_refused":15}
+Team lead: {"403 role_refused":15}
+Planner: {"403 role_refused":15}
+Storekeeper: {"403 role_refused":15}
+Supervisor: {"403 role_refused":15}
+Manager (Sam, site role Manager, company role none): {"role_refused":15}
+Admin (Ada): 200 on GET /, /senders, /93f19ee5-e171-46e1-a1e3-f6bdab5d3bb3, /93f19ee5-e171-46e1-a1e3-f6bdab5d3bb3/events, /93f19ee5-e171-46e1-a1e3-f6bdab5d3bb3/tests; created a feed, added signals and turned it on; feed now on v2: m304.temp °C setup 1 approved true, m304.wind °C setup 1 approved true

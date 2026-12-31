@@ -1,0 +1,5 @@
+head 83 rows, main 82 rows
+only on the head: People and sites | Set up machine feeds: test one, turn it on or off, approve a changed signal, see what arrived | Not allowed | Not allowed | Not allowed | Not allowed | Not allowed | Not allowed | Not allowed | Not allowed | Allowed
+all other rows the same and in the same order: True
+row before: Set up webhooks; row after: Set up approval rules and reassign a waiting approval
+group counts that differ: [('People and sites11', 'People and sites10')]

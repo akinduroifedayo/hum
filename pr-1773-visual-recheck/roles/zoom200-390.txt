@@ -1,0 +1,4 @@
+bf9c7b3c-390-zoom200-light left: region 163x114 at 16,157, name column 285 wide, role cells a person can see in this row: 0 of 9
+bf9c7b3c-390-zoom200-light right: region 163x114 at 16,157, name column 285 wide, role cells a person can see in this row: 0 of 9
+main-affeff95-390-zoom200-light left: region 163x114 at 16,157, name column 285 wide, role cells a person can see in this row: 0 of 9
+main-affeff95-390-zoom200-light right: region 163x114 at 16,157, name column 285 wide, role cells a person can see in this row: 0 of 9
