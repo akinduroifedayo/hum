@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
   openingWorkPlace,
   type WorkPlace,
+  workReportAddress,
+  workReportLink,
 } from "../src/reports/work/work-place.ts";
 import {
   isTraversal,
@@ -190,20 +192,28 @@ let refused = false;
 /** What runs once the browser has laid the page out, before it is seen. */
 const laidOut = new Set<() => void>();
 
-/** The tab's entries: the report's hold the choices their address would. */
-let entries: { place: WorkPlace | null; state: unknown }[] = [];
+/** The tab's entries, each at the address Shell gives it. */
+const JOB = "/?work-order=job";
+let entries: { address: string; state: unknown }[] = [];
+/** Every address an entry was given while the report was up. */
+let written: string[] = [];
 let on = 0;
 let replaced = 0;
 const tab = {
   get state() {
     return entries[on]?.state ?? null;
   },
-  replaceState(state: unknown) {
+  replaceState(state: unknown, _: string, address = entries[on]?.address) {
     replaced += 1;
     // As the browser keeps it: a copy, which survives a reload.
-    entries[on] = { place: entries[on]?.place ?? null, state: copy(state) };
+    entries[on] = { address: address ?? JOB, state: copy(state) };
   },
 };
+const OPENING = workReportAddress(SITE, openingWorkPlace);
+/** The jobs show beside the report, or in a drawer over it. */
+let beside = true;
+/** Holds the figures back until the test lets them go. */
+let figuresHeld: Promise<void> | null = null;
 const copy = (state: unknown) => JSON.parse(JSON.stringify(state));
 
 const was = {
@@ -211,20 +221,26 @@ const was = {
   window: globalThis.window,
   document: globalThis.document,
 };
+/** What this computer says the time is. Hum's own is always the 29th. */
+const setClock = (day: string) => {
+  mock.timers.reset();
+  mock.timers.enable({
+    apis: ["setTimeout", "Date"],
+    now: Date.parse(`${day}T13:02:00.000Z`),
+  });
+};
 beforeEach(() => {
   [version, figures, scroll, clock] = [1, 0, 0, 0];
   [pages, queries, drawnRows, seen, held] = [[], [], [], [], null];
-  [entries, on, replaced] = [[{ place: openingWorkPlace, state: null }], 0, 0];
+  [entries, on, replaced] = [[{ address: OPENING, state: null }], 0, 0];
+  [written, beside, figuresHeld] = [[], true, null];
   instead = () => undefined;
   focus = BODY;
   rowNodes.clear();
   above = 0;
   refused = false;
   laidOut.clear();
-  mock.timers.enable({
-    apis: ["setTimeout", "Date"],
-    now: Date.parse("2026-12-29T13:02:00.000Z"),
-  });
+  setClock("2026-12-29");
   const page = Object.assign(new EventTarget(), {
     body: BODY,
     querySelectorAll: () => [],
@@ -247,10 +263,11 @@ beforeEach(() => {
     requestAnimationFrame: (call: () => void) => setImmediate(call),
     cancelAnimationFrame: clearImmediate,
     Node: Object,
+    HTMLElement: class {},
     window: Object.assign(new EventTarget(), {
       history: tab,
       matchMedia: () => ({
-        matches: true,
+        matches: beside,
         addEventListener() {},
         removeEventListener() {},
       }),
@@ -286,6 +303,7 @@ beforeEach(() => {
             body: report(url.searchParams, asOf, true, `v${version}`),
           };
       if (moves && held) await held;
+      if (!moves && figuresHeld) await figuresHeld;
       return new Response(JSON.stringify(said.body), { status: said.status });
     },
   });
@@ -298,7 +316,18 @@ afterEach(() => {
 
 type Control = ReturnType<typeof useWorkReport>;
 
-function open(reader = "a") {
+/** The figure a drawer is opened from. */
+const figure = Object.assign(named("figure"), {
+  getClientRects: () => [1],
+  getBoundingClientRect: () => ({ top: 90 }),
+});
+const reportNode = {
+  parentElement: null,
+  querySelector: () => null,
+  querySelectorAll: () => [figure],
+};
+
+function open(reader = "a", siteId = SITE) {
   let control: Control | undefined;
   let signedOut = 0;
   let given = { active: true };
@@ -306,7 +335,7 @@ function open(reader = "a") {
     ((at: typeof given) => {
       control = useWorkReport({
         may: true,
-        siteId: SITE,
+        siteId,
         timeZone: "America/Chicago",
         accessKey: reader,
         online: true,
@@ -326,7 +355,8 @@ function open(reader = "a") {
       });
     }) as never,
     given,
-    ({ type }) => (type === "h1" ? nodes.page : null),
+    ({ type }) =>
+      type === "h1" ? nodes.page : type === "main" ? reportNode : null,
   );
   let list: ReturnType<typeof mount> | null = null;
   const section = {
@@ -348,9 +378,14 @@ function open(reader = "a") {
             : nodes.refresh;
   /** The jobs as drawn now. What isn't drawn any more loses focus. */
   const jobs = () => {
-    const at =
-      given.active &&
-      elements(whole.tree()).find((each) => nameOf(each) === "WorkJobs");
+    const drawnPage = given.active ? elements(whole.tree()) : [];
+    const drawer = drawnPage.find((each) => nameOf(each) === "Drawer");
+    const at = [
+      ...drawnPage,
+      ...(drawer?.props.isOpen
+        ? elements(drawer.props.children({ close() {} }))
+        : []),
+    ].find((each) => nameOf(each) === "WorkJobs");
     if (!at) {
       list = null;
       drawnRows = [];
@@ -384,10 +419,18 @@ function open(reader = "a") {
     }
     return nodeOf(element);
   };
+  /** As Shell does: while the report is up, its choices are the tab's address. */
+  const keepAddress = () => {
+    const address = control?.address;
+    if (!given.active || !address || entries[on]?.address === address) return;
+    written.push(address);
+    tab.replaceState(tab.state, "", address);
+  };
   const settle = async (turns = 60) => {
     for (let n = 0; n < turns; n++) {
       await new Promise((done) => setImmediate(done));
       whole.tree();
+      keepAddress();
       jobs();
     }
   };
@@ -408,10 +451,10 @@ function open(reader = "a") {
   const land = (by: number) => {
     [pages, queries, seen, figures] = [[], [], [], 0];
     on += by;
-    const place = entries[on]?.place;
-    if (!place) return go(false);
+    const link = workReportLink((entries[on]?.address ?? "").slice(1));
+    if (!link) return go(false);
     whole.tree();
-    control?.arrive(place);
+    control?.arrive(link.place);
     // The shell's key for the page changes with each arrival.
     list = null;
     go(true);
@@ -442,16 +485,38 @@ function open(reader = "a") {
     },
     /** Opens the job on a row, a third of the way down the screen. */
     leave: (key: string) => {
-      const { place } = control as Control;
-      entries[on] = { place, state: entries[on]?.state ?? null };
+      keepAddress();
       jobs();
       scroll = drawnRows.indexOf(key) * ROW - 300;
       press(key);
       // The job's own entry, as `openedScreens` adds it.
-      entries = [...entries.slice(0, on + 1), { place: null, state: null }];
+      entries = [...entries.slice(0, on + 1), { address: JOB, state: null }];
       on += 1;
       go(false);
       [pages, queries, seen, figures] = [[], [], [], 0];
+    },
+    /** Follows a link to the report. */
+    follow: async (address: string) => {
+      entries[on] = { address, state: null };
+      land(0);
+      await settle();
+    },
+    /** Opens the drawer from a figure. */
+    openFigure: async () => {
+      const answer = elements(whole.tree()).find(
+        (each) => nameOf(each) === "WorkAnswer",
+      );
+      assert.ok(answer);
+      answer.props.onOpen({ kind: "new", row: null });
+      await settle();
+    },
+    /** Hum's own Back, in a browser whose history can't be gone back in. */
+    comeBack: async () => {
+      [pages, queries, seen, figures] = [[], [], [], 0];
+      control?.comeBack();
+      list = null;
+      go(true);
+      await settle();
     },
     /** Back and Forward to the entry `by` away, and what Hum then reads. */
     land,
@@ -975,10 +1040,10 @@ describe("Back, Forward and Back again (#1707, F1)", () => {
     at.leave("job100:0");
     // Another report after that job, with other dates and another job.
     entries.push({
-      place: {
+      address: workReportAddress(SITE, {
         ...openingWorkPlace,
         dates: { from: "2026-12-01", to: "2026-12-29" },
-      },
+      }),
       state: null,
     });
     at.land(1);
@@ -1101,7 +1166,7 @@ describe("Back, Forward and Back again (#1707, F1)", () => {
 
   it("holds ids and positions, and nothing a record says", async () => {
     const at = await opened(250);
-    tab.replaceState({ humReturn: { token: "tok" } });
+    tab.replaceState({ humReturn: { token: "tok" } }, "");
     at.leave("job100:0");
     const { humReturn, humWorkReturn, ...rest } = Object(
       entries[0]?.state,
@@ -1157,4 +1222,171 @@ describe("Back, Forward and Back again (#1707, F1)", () => {
     ])
       assert.equal(readReturn(bad, "here"), null);
   });
+});
+
+describe("Back to a report from a saved link (#1707)", () => {
+  const linkTo = (to: string, more: Partial<WorkPlace> = {}) =>
+    workReportAddress(SITE, {
+      ...openingWorkPlace,
+      dates: { from: "2026-11-30", to },
+      ...more,
+    });
+  const TODAY = linkTo("2026-12-29");
+  /** Days still to come. Hum ends it today. */
+  const LATER = linkTo("2027-01-03");
+  const both = [
+    ["today", TODAY],
+    ["after today", LATER],
+  ] as const;
+  const marked = () => /humWorkReturn.*job100/.test(JSON.stringify(entries[0]));
+  const isBack = () => {
+    assert.ok(drawnRows.includes("job100:0"), "the row is on the page");
+    assert.equal(focusName(), "job100:0");
+    assert.equal(topOf("job100:0"), 300, "it sits where it was");
+    assert.ok(marked(), "the entry still holds its place");
+  };
+  const rounds = async (at: ReturnType<typeof open>) => {
+    for (let n = 0; n < 3; n++) {
+      await at.back();
+      isBack();
+      scroll = 0;
+      at.land(1);
+      await at.settle(5);
+      assert.ok(marked(), "and while the job is open");
+    }
+  };
+  const onLink = async (link: string) => {
+    work = run("job", 250);
+    const at = open();
+    await at.follow(link);
+    return at;
+  };
+  /** The jobs of a link, with the 100th opened. */
+  const left = async (link: string) => {
+    const at = await onLink(link);
+    await at.more();
+    at.leave("job100:0");
+    return at;
+  };
+  /** The page loaded again on the job, as for Back from another site. */
+  const loadedAgain = (reader?: string, site?: string) => {
+    unmountAll();
+    focus = BODY;
+    scroll = 0;
+    const at = open(reader, site);
+    at.go(false);
+    return at;
+  };
+
+  for (const [ends, link] of both) {
+    it(`finds the row three times over when it ends ${ends}`, async () => {
+      const at = await left(link);
+      assert.equal(entries[0]?.address, TODAY);
+      await rounds(at);
+      assert.deepEqual([entries.length, on], [2, 1]);
+    });
+
+    it(`finds it in the drawer when it ends ${ends}`, async () => {
+      beside = false;
+      const at = await onLink(link);
+      assert.deepEqual(drawnRows, []);
+      await at.openFigure();
+      await at.more();
+      at.leave("job100:0");
+      await rounds(at);
+      await at.back();
+      assert.equal(at.control.drawer, true);
+    });
+
+    // Every way there is to open the drawer today chooses again, with the
+    // dates Hum ended. This one doesn't, so the place can't rest on that.
+    it(`finds it in a drawer opened with no new choice, ${ends}`, async () => {
+      beside = false;
+      const at = await onLink(link);
+      at.control.opener.current = { opens: "work-", nth: 0, top: 90 };
+      at.control.setDrawer(true);
+      await at.settle();
+      await at.more();
+      at.leave("job100:0");
+      await rounds(at);
+    });
+
+    it(`finds it with Hum's own Back when it ends ${ends}`, async () => {
+      const at = await left(link);
+      await at.comeBack();
+      assert.equal(focusName(), "job100:0");
+      assert.equal(topOf("job100:0"), 300);
+      assert.equal(entries[1]?.address, TODAY);
+      at.leave("job040:0");
+      await at.comeBack();
+      assert.equal(focusName(), "job040:0");
+    });
+
+    for (const day of ["2026-12-28", "2026-12-29", "2026-12-30"])
+      it(`finds it on a page load, ends ${ends}, clock at ${day}`, async () => {
+        setClock(day);
+        await left(link);
+        const at = loadedAgain();
+        written = [];
+        await rounds(at);
+        assert.deepEqual(written, [], "the entry keeps its address");
+      });
+  }
+
+  for (const day of ["2026-12-28", "2026-12-30"])
+    it(`ends the link on Hum's day, not this computer's ${day}`, async () => {
+      setClock(day);
+      const at = await onLink(LATER);
+      assert.deepEqual(written, [TODAY]);
+      assert.deepEqual(pages, [0], "the jobs are read once");
+      assert.equal(at.control.moves.list?.rows.length, 100);
+    });
+
+  it("keeps it when a person goes on before Hum has said what day it is", async () => {
+    await left(LATER);
+    setClock("2026-12-28");
+    const at = loadedAgain();
+    let letGo = () => {};
+    figuresHeld = new Promise((done) => {
+      letGo = done;
+    });
+    at.land(-1);
+    await at.settle();
+    assert.equal(entries[0]?.address, TODAY, "its address is as it was");
+    at.land(1);
+    figuresHeld = null;
+    letGo();
+    await at.settle();
+    await rounds(at);
+  });
+
+  const others: [string, string, string?, string?][] = [
+    ["another end date", linkTo("2026-12-28")],
+    [
+      "another filter",
+      linkTo("2026-12-29", {
+        filters: { ...openingWorkPlace.filters, priority: "1" },
+      }),
+    ],
+    ["another kind of move", linkTo("2026-12-29", { kind: "new" })],
+    ["another reader or role", TODAY, "b"],
+    [
+      "another site",
+      TODAY.replace(SITE, "1c9f7d2f-6b63-4e1d-8a4f-3a2a7a1b8d22"),
+      "a",
+      "1c9f7d2f-6b63-4e1d-8a4f-3a2a7a1b8d22",
+    ],
+  ];
+  for (const [name, address, reader, site] of others)
+    it(`is no place for ${name}`, async () => {
+      await left(LATER);
+      assert.ok(marked());
+      const at = loadedAgain(reader, site);
+      entries[0] = { address, state: entries[0]?.state };
+      await at.back();
+      assert.equal(at.control.recordPlace.current, null);
+      assert.ok(!marked(), "it is dropped");
+      assert.deepEqual(pages, [0], "nothing is looked for");
+      assert.notEqual(focusName(), "job100:0");
+    });
 });

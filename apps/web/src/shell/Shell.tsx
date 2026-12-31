@@ -2179,9 +2179,7 @@ export function Shell({
 
   // The Work report's dates, filters and chosen row are the tab's address
   // while it shows (#1707). A new choice replaces it, so Back leaves the report.
-  const workAddress = showsWorkReport
-    ? workReportAddress(site.id, workReport.place)
-    : null;
+  const workAddress = showsWorkReport ? workReport.address : null;
   useEffect(() => {
     // Not until a link to the report has landed.
     if (workLink) return;
@@ -2209,11 +2207,13 @@ export function Shell({
   }, [inReportsPage]);
   const openWorkOrderFromReport = workOrders
     ? (orderId: string) => {
-        const address = workReportAddress(site.id, workReport.place);
         const stamped = activityHistory.openedScreens(
           "work-report",
           `work_order:${orderId}`,
-          { source: address, destination: workOrderAddress(site.id, orderId) },
+          {
+            source: workReport.address,
+            destination: workOrderAddress(site.id, orderId),
+          },
         );
         openWorkOrder(orderId);
         setReportSource({

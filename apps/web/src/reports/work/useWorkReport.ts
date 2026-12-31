@@ -125,12 +125,11 @@ export function useWorkReport({
   const [drawer, setDrawer] = useState(false);
   /** The row this visit goes back to, until it is there. */
   const recordPlace = useRef<WorkReturn | null>(null);
+  /** Whose place it is, and the address of the report it was left from. */
   const whereOf = useCallback(
-    (place: WorkPlace) =>
-      JSON.stringify([accessKey, workReportAddress(siteId, place)]),
-    [accessKey, siteId],
+    (address: string) => JSON.stringify([accessKey, address]),
+    [accessKey],
   );
-  const where = whereOf(asked);
   /** The figure the drawer was opened from, kept while a job is open. */
   const opener = useRef<OpenerPlace | null>(null);
   /** Each arrival at the report starts its page anew. */
@@ -143,7 +142,10 @@ export function useWorkReport({
     (next: WorkPlace, returning = true) => {
       show(next);
       const back = returning
-        ? readReturn(window.history.state, whereOf(next))
+        ? readReturn(
+            window.history.state,
+            whereOf(workReportAddress(siteId, next)),
+          )
         : null;
       // Another reader's, or other choices': it is no use to this entry now.
       if (returning && !back) dropReturn();
@@ -152,7 +154,7 @@ export function useWorkReport({
       setDrawer(Boolean(back?.opener) && !isBeside());
       setArrivals((n) => n + 1);
     },
-    [show, whereOf],
+    [show, siteId, whereOf],
   );
   /** The last job opened, for a browser whose history Hum can't go back in. */
   const lastOpened = useRef<WorkReturn | null>(null);
@@ -161,10 +163,6 @@ export function useWorkReport({
     lastOpened.current = place;
     setAddress(undefined, withReturn(window.history.state, place));
   }, []);
-  const comeBack = useCallback(() => {
-    setAddress(undefined, withReturn(window.history.state, lastOpened.current));
-    arrive(asked);
-  }, [arrive, asked]);
   /** What a person may no longer see is no place to go back to. */
   const forgetPlace = useCallback(() => {
     recordPlace.current = null;
@@ -191,6 +189,18 @@ export function useWorkReport({
   const dates = startedDates(asked.dates, today);
   const place = dates === asked.dates ? asked : { ...asked, dates };
   const { filters } = place;
+  /**
+   * What the tab's address says. Until Hum has said what day it is, that is
+   * what was asked: this computer's day could be wrong, and would change it.
+   */
+  const addressed = read.value ? place : asked;
+  const address = workReportAddress(siteId, addressed);
+  // A job is gone back to by the address its own entry has, and no other.
+  const where = whereOf(address);
+  const comeBack = useCallback(() => {
+    setAddress(undefined, withReturn(window.history.state, lastOpened.current));
+    arrive(addressed);
+  }, [arrive, addressed]);
   // What a timer or a let go end acts on: the choices as they are by then.
   const now = useRef({ place, today });
   now.current = { place, today };
@@ -311,6 +321,7 @@ export function useWorkReport({
     moves,
     recordPlace,
     where,
+    address,
     leave,
     arrive,
     arrivals,
