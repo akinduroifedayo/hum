@@ -114,6 +114,7 @@ export * from "./pm-compliance-comparison.ts";
 export * from "./pm-compliance-saved-view.ts";
 export * from "./pm-compliance-view.ts";
 export * from "./pm-contents.ts";
+export * from "./pm-coverage.ts";
 export * from "./pm-draft-review.ts";
 export * from "./pm-interval-decision.ts";
 export * from "./pm-interval-proposal.ts";

@@ -38,6 +38,7 @@ import {
   editArchive,
   exported,
   limits,
+  omitEmpty,
   readArchive,
   replace,
   server,
@@ -1353,6 +1354,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   await exported(source.app, admin, now);
   const path = await editArchive(await readArchive(now), dir, (m, files) => {
     before0230(m, files);
+    omitEmpty(m, files, "pm_coverage_exception");
     m.hum.migrations = m.hum.migrations.filter((name) => name < "0230_");
   });
   const older = await checkRestore(path, server, limits);
@@ -1360,6 +1362,7 @@ test("an export with import proposals and an unapproved PM keeps both, and one f
   assert.deepEqual([...older.missingTables].sort(), [
     "import_proposal_decision",
     "import_proposal_set",
+    "pm_coverage_exception",
   ]);
 
   await withActor(source.app, admin, async ({ client }) => {

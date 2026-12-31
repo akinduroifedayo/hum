@@ -90,6 +90,7 @@ import { createPeopleService } from "./people.ts";
 import { createPmDraftsService } from "./pm-ai-draft.ts";
 import { createPmComplianceService } from "./pm-compliance.ts";
 import { createPmComplianceViewsService } from "./pm-compliance-views.ts";
+import { createPmCoverageService } from "./pm-coverage.ts";
 import { sweepIntervalProposals } from "./pm-interval-look.ts";
 import { createPmIntervalProposalsService } from "./pm-interval-proposal.ts";
 import { createRoutesService } from "./pm-routes.ts";
@@ -557,6 +558,7 @@ const services = databaseUrl
       }),
       pmCompliance,
       pmComplianceViews: createPmComplianceViewsService({ pool }),
+      pmCoverage: createPmCoverageService({ pool }),
       nameplate: createNameplateService({
         pool,
         proofs: nameplateProofs,

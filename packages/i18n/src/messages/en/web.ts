@@ -11425,6 +11425,10 @@ export const web = {
     one: "{n} approval rule",
     other: "{n} approval rules",
   },
+  "web.import.undo.made.pm_coverage_exception": {
+    one: "{n} PM coverage exception",
+    other: "{n} PM coverage exceptions",
+  },
   "web.import.undo.made.person_use": {
     one: "{n} other record that names them",
     other: "{n} other records that name them",

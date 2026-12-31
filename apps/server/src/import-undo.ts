@@ -564,6 +564,12 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
       name: "x.name",
     },
   ],
+  pm_coverage_exception: [
+    {
+      from: "pm_coverage_exception x JOIN asset a ON a.id = x.asset_id",
+      ...ON_ASSET,
+    },
+  ],
   part_opening_balance: [
     { ...onPart("part_opening_balance"), where: "x.batch_id <> $4" },
   ],

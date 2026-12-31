@@ -475,6 +475,7 @@ test("0228 stops at a kind check it doesn't know, and changes nothing", async (t
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
     "0240_report_overview_period.sql",
+    "0261_pm_coverage_exceptions.sql",
   ]);
 });
 

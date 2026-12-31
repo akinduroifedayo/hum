@@ -1106,6 +1106,15 @@ describe("undoing an import (#1478)", () => {
           backup_person_id: h.admin,
         }),
       ],
+      [
+        "pm_coverage_exception",
+        (asset_id) => ({
+          asset_id,
+          reason: "The vendor maintains it",
+          reason_by_name: "Ada Admin",
+          reason_at: new Date(),
+        }),
+      ],
     ];
     const yard = await make("location", { name: "Yard" });
     for (const [kind, values] of cases) {

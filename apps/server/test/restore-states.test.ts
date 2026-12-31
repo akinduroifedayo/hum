@@ -206,7 +206,7 @@ part_bin_count_reversal part_issue_hole part_movement part_opening_balance part_
 part_stock_alert part_stock_target part_transfer part_transfer_site part_vendor person
 person_insight_setting person_notification_setting planner_week planner_week_baseline
 planner_week_change planner_week_event pm pm_ai_draft pm_ai_field pm_compliance_view
-pm_cycle_outcome pm_interval_proposal pm_procedure pm_version purchase_allocated_order
+pm_coverage_exception pm_cycle_outcome pm_interval_proposal pm_procedure pm_version purchase_allocated_order
 purchase_authority purchase_balance_closure purchase_held_amendment purchase_held_return
 purchase_history purchase_order purchase_order_allocation purchase_order_allocation_job
 purchase_receipt purchase_request purchase_request_job purchase_service_date
@@ -237,7 +237,7 @@ test("imports are history, record events stay quiet and the receiving install ow
     FROM pg_trigger JOIN pg_class ON pg_class.oid=tgrelid
     WHERE relnamespace='public'::regnamespace AND NOT tgisinternal`)
     ).rows,
-    [{ triggers: "948", tables: "174" }],
+    [{ triggers: "954", tables: "175" }],
   );
   for (const name of [
     "hum_undone_link()",
@@ -306,7 +306,7 @@ test("imports are history, record events stay quiet and the receiving install ow
   );
   assert.deepEqual(
     links.rows.map((r) => r.name),
-    "agent_proposal approval_rule asset asset_downtime asset_event asset_part comment document equipment_flag location meter part_movement pm pm_ai_draft request work_order work_order_checkpoint".split(
+    "agent_proposal approval_rule asset asset_downtime asset_event asset_part comment document equipment_flag location meter part_movement pm pm_ai_draft pm_coverage_exception request work_order work_order_checkpoint".split(
       " ",
     ),
   );
