@@ -78,6 +78,13 @@ function hum() {
       return status;
     },
     waiting,
+    /** Whether the guest is on the work order: each request is judged as it is processed. */
+    allowed: true,
+    /** Requests not processed yet, in the order asked, while `queue` is on. */
+    queue: false,
+    requests: [] as { call: string; process: () => Promise<void> }[],
+    /** Detail reads asked for. */
+    reads: 0,
     /** A bin the planner asked this guest to count. */
     count: null as Props | null,
     /** A supervisor sends the work back, or the guest completes it. */
@@ -200,11 +207,42 @@ function hum() {
       },
     }),
   };
+  /** Each call waits its turn, then is judged and answered in one step. */
+  for (const [call, run] of Object.entries(works)) {
+    const doIt = run as (...args: unknown[]) => Promise<Answer>;
+    const judged = async (...args: unknown[]) =>
+      at.allowed || at.fail[call] ? doIt(...args) : GONE;
+    Object.assign(works, {
+      [call]: (...args: unknown[]) => {
+        if (call === "detail") at.reads += 1;
+        return at.queue
+          ? new Promise<Answer>((done) =>
+              at.requests.push({
+                call,
+                process: async () => done(await judged(...args)),
+              }),
+            )
+          : judged(...args);
+      },
+    });
+  }
   return Object.assign(at, { works, guests });
+}
+
+/** What a person can see and press: a hidden `Activity` keeps its parts, unseen. */
+function seen(tree: unknown): Drawn[] {
+  const hidden = new Set(
+    elements(tree)
+      .filter((e) => e.props.mode === "hidden")
+      .flatMap((e) => elements(e.props.children)),
+  );
+  return elements(tree).filter((e) => !hidden.has(e));
 }
 
 /** The guest's work order page as the browser keeps it: one editor per key. */
 async function open(server: ReturnType<typeof hum>) {
+  // A link another test followed stays in the address.
+  history.replaceState(null, "", "/");
   const shell = mount(GuestShell as Drawn["type"], {
     session: {
       guest: { ends_on: "2027-01-15" },
@@ -235,6 +273,13 @@ async function open(server: ReturnType<typeof hum>) {
     editor = same ?? { key: found.key, at: mount(found.type, found.props) };
     return editor.at.tree();
   };
+  /** A form the guest can use now, not one kept out of sight. */
+  const usable = () => {
+    const tree = drawn();
+    return seen(work.tree()).some((e) => nameOf(e) === "CloseOutEditor")
+      ? tree
+      : null;
+  };
   const settled = async () => {
     for (let i = 0; i < 12; i++) {
       drawn();
@@ -243,7 +288,7 @@ async function open(server: ReturnType<typeof hum>) {
     return drawn();
   };
   const field = (label: string) => {
-    const tree = drawn();
+    const tree = usable();
     assert.ok(tree, "the form is on screen");
     const id = elements(tree).find(
       (e) => e.type === "label" && [e.props.children].flat().join("") === label,
@@ -261,7 +306,7 @@ async function open(server: ReturnType<typeof hum>) {
   const COMPONENT = words.optionalLabel("Failed component");
   const NOTES = words.optionalLabel(words.note);
   const button = (text: string) => {
-    const found = elements(drawn()).find(
+    const found = elements(usable()).find(
       (e) => e.type === "button" && [e.props.children].flat().includes(text),
     );
     assert.ok(found, `no ${text} button`);
@@ -277,7 +322,7 @@ async function open(server: ReturnType<typeof hum>) {
     tap: (text: string) => button(text).props.onClick(),
     /** Presses the page's own timer button. */
     timer: (text: string) => {
-      const found = elements(work.tree()).find(
+      const found = seen(work.tree()).find(
         (e) => e.type === "button" && e.props.children === text,
       );
       assert.ok(found, `no ${text} button`);
@@ -285,7 +330,7 @@ async function open(server: ReturnType<typeof hum>) {
     },
     /** What the page offers to press: the form, and the timer as it stands. */
     get offers() {
-      return elements(work.tree())
+      return seen(work.tree())
         .filter(
           (e) =>
             nameOf(e) === "CloseOutEditor" ||
@@ -312,9 +357,9 @@ async function open(server: ReturnType<typeof hum>) {
       one(work.tree(), "Retry").props.onRetry();
       await settled();
     },
-    /** Names of the parts on the page. */
+    /** Names of the parts a person can see on the page. */
     get parts() {
-      return elements(work.tree()).map(nameOf);
+      return seen(work.tree()).map(nameOf);
     },
     work: () => work.tree(),
     problem: (v: string) => set("Problem", v),
@@ -851,5 +896,334 @@ describe("a guest's reads that answer out of order", () => {
     assert.deepEqual(guest.page, { key: other, id: other });
     await land(0, GONE);
     assert.deepEqual(guest.page, { key: other, id: other });
+  });
+});
+
+// The order requests are sent in says nothing of the order Hum processes them.
+// So these process each request by hand, in either order, and Hum judges
+// access and reads the work order at that moment.
+describe("a guest's requests that Hum processes in any order", () => {
+  afterEach(unmountAll);
+
+  const TYPED = { ...SAVED, note: "Seal replaced" };
+  const gone = (guest: Guest) => {
+    assert.ok(guest.parts.includes("Retry"), "the load error shows");
+    assert.ok(!guest.parts.includes("header"), "the job is off the page");
+    assert.deepEqual(guest.offers, []);
+  };
+  const checking = (guest: Guest) => {
+    assert.ok(!guest.parts.includes("Retry"), "it says it is loading");
+    assert.ok(!guest.parts.includes("header"), "the job is out of sight");
+    assert.deepEqual(guest.offers, []);
+  };
+  const there = (guest: Guest, shows: Props = TYPED) => {
+    assert.ok(guest.parts.includes("header"), "the job shows");
+    assert.ok(!guest.parts.includes("Retry"));
+    assert.deepEqual(guest.shows, shows);
+  };
+  const completed = (guest: Guest) => {
+    assert.ok(guest.parts.includes("CloseOutSummary"), "it shows as complete");
+    assert.ok(!guest.parts.includes("CloseOutEditor"), "the editor is gone");
+  };
+
+  /** A page with an edit typed, and `sent` asked for in order, none processed. */
+  async function sending(...sent: ("read" | "timer")[]) {
+    const server = hum();
+    const guest = await saved(server);
+    guest.note(TYPED.note);
+    server.queue = true;
+    for (const press of sent)
+      if (press === "read") guest.ask();
+      else guest.timer("Start my timer");
+    await guest.settled();
+    const asked = server.requests.splice(0);
+    assert.equal(asked.length, sent.length);
+    const process = async (at: number) => {
+      await asked[at]?.process();
+      await guest.settled();
+    };
+    /** Processes everything asked for since, one at a time. */
+    const rest = async () => {
+      let count = 0;
+      for (let next = server.requests.shift(); next; count++) {
+        assert.ok(count < 20, "it stops asking");
+        await next.process();
+        await guest.settled();
+        next = server.requests.shift();
+      }
+      return count;
+    };
+    server.reads = 0;
+    return { server, guest, process, rest };
+  }
+
+  const PAIRS = [
+    ["read", "read"],
+    ["read", "timer"],
+    ["timer", "read"],
+  ] as const;
+  for (const pair of PAIRS)
+    for (const [first, second] of [
+      [0, 1],
+      [1, 0],
+    ] as const) {
+      const name = `${pair.join(" then ")}, ${first ? "the second" : "the first"} processed first`;
+
+      it(`takes the job away when access is lost between: ${name}`, async () => {
+        const { server, guest, process, rest } = await sending(...pair);
+        await process(first);
+        there(guest);
+        server.allowed = false;
+        await process(second);
+        checking(guest);
+        assert.equal(await rest(), 1, "one fresh read");
+        gone(guest);
+        // Access lost for good drops what was typed.
+        server.allowed = true;
+        server.queue = false;
+        await guest.retry();
+        there(guest, SAVED);
+      });
+
+      it(`brings the job and the typing back when access is restored: ${name}`, async () => {
+        const { server, guest, process, rest } = await sending(...pair);
+        await process(first);
+        server.allowed = false;
+        await process(second);
+        checking(guest);
+        server.allowed = true;
+        assert.equal(await rest(), 1, "one fresh read");
+        there(guest);
+      });
+
+      it(`shows it complete when it is completed between: ${name}`, async () => {
+        const { server, guest, process, rest } = await sending(...pair);
+        await process(first);
+        there(guest);
+        server.become("complete");
+        await process(second);
+        completed(guest);
+        assert.equal(await rest(), 0, "no fresh read");
+      });
+
+      it(`takes no restored job from a request already sent: ${name}`, async () => {
+        const { server, guest, process, rest } = await sending(...pair);
+        server.allowed = false;
+        await process(first);
+        server.allowed = true;
+        const wrote = pair[first] === "timer";
+        await process(second);
+        // A refused write asks once itself; a refused read is final.
+        if (wrote) checking(guest);
+        else gone(guest);
+        assert.equal(await rest(), wrote ? 1 : 0);
+        if (!wrote) {
+          server.queue = false;
+          await guest.retry();
+        }
+        there(guest, wrote ? TYPED : SAVED);
+      });
+    }
+
+  it("takes the newest of each part when two reads each hold one", async () => {
+    // Hum reads the order first and the time after it, so reads can cross.
+    const { server, guest } = await sending();
+    server.queue = false;
+    server.hold = true;
+    const crossed = server.now();
+    guest.ask();
+    guest.ask();
+    await guest.settled();
+    const [early, late] = server.waiting.splice(0);
+    server.hold = false;
+    crossed.value?.time.push(entry("start", "2026-12-30T11:00:00.000Z"));
+    early?.(crossed);
+    await guest.settled();
+    assert.deepEqual(guest.offers, ["Stop my timer", words.heading]);
+    server.become("complete");
+    late?.(server.now());
+    await guest.settled();
+    completed(guest);
+    assert.equal(
+      one(guest.work(), "CloseOutSummary").props.detail.time.length,
+      crossed.value?.time.length,
+    );
+  });
+
+  it("keeps the job and typing out of sight, not lost, when the check can't be made", async () => {
+    const { server, guest, process } = await sending("read", "read");
+    await process(1);
+    server.allowed = false;
+    await process(0);
+    server.fail.detail = DOWN;
+    await server.requests.shift()?.process();
+    await guest.settled();
+    gone(guest);
+    // Retry fails the same way, then access is confirmed.
+    server.queue = false;
+    server.fail.detail = DOWN;
+    await guest.retry();
+    gone(guest);
+    server.allowed = true;
+    await guest.retry();
+    there(guest);
+  });
+
+  it("drops the typing when a Retry after a failed check is refused", async () => {
+    const { server, guest, process } = await sending("read", "read");
+    await process(1);
+    server.allowed = false;
+    await process(0);
+    server.fail.detail = DOWN;
+    await server.requests.shift()?.process();
+    await guest.settled();
+    server.queue = false;
+    await guest.retry();
+    gone(guest);
+    server.allowed = true;
+    await guest.retry();
+    there(guest, SAVED);
+  });
+
+  it("asks again when another refusal lands during the check", async () => {
+    const { server, guest, process, rest } = await sending(
+      "read",
+      "read",
+      "read",
+    );
+    await process(2);
+    server.allowed = false;
+    await process(1);
+    checking(guest);
+    await process(0);
+    checking(guest);
+    assert.equal(server.reads, 1, "one check at a time");
+    server.allowed = true;
+    // The first check was sent before the second refusal landed.
+    assert.equal(await rest(), 2);
+    there(guest);
+  });
+
+  it("stops asking after a run of refusals", async () => {
+    const { server, guest, process, rest } = await sending(
+      "read",
+      "read",
+      "read",
+      "read",
+      "read",
+      "read",
+    );
+    await process(5);
+    server.allowed = false;
+    for (const at of [4, 3, 2, 1, 0]) await process(at);
+    assert.equal(server.reads, 1, "one check for them all");
+    assert.equal(await rest(), 1, "its refusal is the last word");
+    gone(guest);
+    await guest.settled();
+    assert.equal(server.requests.length, 0);
+  });
+
+  it("asks at most once for each refusal when access flickers", async () => {
+    const { server, guest, process } = await sending(
+      "read",
+      "read",
+      "read",
+      "read",
+    );
+    await process(3);
+    for (const at of [2, 1, 0]) {
+      server.allowed = false;
+      await process(at);
+      checking(guest);
+      server.allowed = true;
+      await server.requests.shift()?.process();
+      await guest.settled();
+      there(guest);
+    }
+    assert.equal(server.reads, 3);
+    assert.equal(server.requests.length, 0);
+  });
+
+  it("takes a Retry's word again after an old refusal lands on it", async () => {
+    const { server, guest, process, rest } = await sending("read", "read");
+    server.allowed = false;
+    await process(0);
+    gone(guest);
+    await guest.retry();
+    await process(1);
+    server.allowed = true;
+    assert.equal(await rest(), 2, "the Retry, then one read after the refusal");
+    there(guest, SAVED);
+  });
+
+  it("keeps the first load off the page until Hum answers for it", async () => {
+    const server = hum();
+    server.queue = true;
+    const guest = await open(server);
+    checking(guest);
+    server.allowed = false;
+    await server.requests.shift()?.process();
+    await guest.settled();
+    gone(guest);
+    assert.equal(server.requests.length, 0);
+  });
+
+  it("closes a window left open over the job, so Retry can be pressed", async () => {
+    const { server, guest, process } = await sending("read", "read");
+    await process(1);
+    let shut = 0;
+    const { querySelectorAll } = document;
+    document.querySelectorAll = ((what: string) => {
+      assert.equal(what, ".guest-main dialog[open]");
+      return [{ close: () => shut++ }];
+    }) as unknown as typeof querySelectorAll;
+    server.allowed = false;
+    await process(0);
+    checking(guest);
+    document.querySelectorAll = querySelectorAll;
+    assert.equal(shut, 1);
+  });
+
+  it("opens the count only from a read sent after the refusal", async () => {
+    const { server, guest, rest } = await sending();
+    server.count = {
+      id: "count-1",
+      bin_id: "bin-1",
+      part_name: "Seal kit",
+      storeroom_name: "Main store",
+      bin_name: "A1",
+      balance_version: 1,
+      state: "ready",
+    };
+    guest.ask();
+    await guest.settled();
+    await rest();
+    const press = () => {
+      const found = seen(guest.work()).find(
+        (e) =>
+          e.type === "button" && e.props.children === partsCopy.binCount.action,
+      );
+      assert.ok(found, "the count button");
+      found.props.onClick();
+    };
+    press();
+    guest.ask();
+    await guest.settled();
+    const [count, newer] = server.requests.splice(0);
+    await newer?.process();
+    await guest.settled();
+    server.allowed = false;
+    await count?.process();
+    await guest.settled();
+    checking(guest);
+    await rest();
+    gone(guest);
+    server.allowed = true;
+    server.queue = false;
+    await guest.retry();
+    assert.ok(!guest.parts.includes("BinCountDialog"));
+    press();
+    await guest.settled();
+    assert.ok(guest.parts.includes("BinCountDialog"));
   });
 });

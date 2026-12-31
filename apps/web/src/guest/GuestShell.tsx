@@ -13,8 +13,10 @@ import {
   type WorkOrderMove,
 } from "@hum/session";
 import {
+  Activity,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -64,19 +66,37 @@ import { estimatedCostFact } from "../work-orders-model.ts";
 import { useGuestOrder } from "./guest-order.ts";
 
 type GuestSession = Session & { guest: { ends_on: string } };
+/**
+ * What the page may show. `held` keeps the job mounted out of sight, with what
+ * is typed on it, while Hum is asked again whether it is still theirs.
+ */
+interface WorkPage {
+  access: "checking" | "open" | "failed";
+  held: boolean;
+  value: WorkOrderDetail | null;
+}
+const OPENING: WorkPage = { access: "checking", held: false, value: null };
 type Load<T> =
   | { kind: "loading" }
   | { kind: "failed" }
   | { kind: "ready"; value: T };
 
 /**
- * Whether `was` was read after `now`. Each of these only counts up: a move
- * or an edit, a close-out save, and a timer entry, which changes neither.
+ * The newest of each part of two answers. Hum's own counts say which is newer,
+ * and each only goes up: a move or an edit, a close-out save, and a timer
+ * entry. One read can hold a newer order and an older timer than another.
  */
-const readSince = (was: WorkOrderDetail, now: WorkOrderDetail): boolean =>
-  was.work_order.version > now.work_order.version ||
-  savedSince(was.closeout, now.closeout) ||
-  was.time.length > now.time.length;
+const newest = (was: WorkOrderDetail | null, now: WorkOrderDetail) => {
+  if (!was) return now;
+  const moved = was.work_order.version - now.work_order.version;
+  const saved = savedSince(was.closeout, now.closeout);
+  const timed = was.time.length > now.time.length;
+  return {
+    ...(moved > 0 || (moved === 0 && (saved || timed)) ? was : now),
+    closeout: saved ? was.closeout : now.closeout,
+    time: timed ? was.time : now.time,
+  };
+};
 
 const subscribeOnline = (onChange: () => void) => {
   window.addEventListener("online", onChange);
@@ -380,9 +400,7 @@ function Work({
   onFollow: (id: string) => void;
 }) {
   const site = currentSite(session);
-  const [detail, setDetail] = useState<Load<WorkOrderDetail>>({
-    kind: "loading",
-  });
+  const [page, setPage] = useState<WorkPage>(OPENING);
   const [setting, setSetting] = useState<CloseOutSettingState>({
     kind: "loading",
   });
@@ -394,48 +412,86 @@ function Work({
   const [openingCount, setOpeningCount] = useState(false);
 
   /**
-   * Every read and write is numbered as it is asked for. `newest` is the
-   * latest one Hum has answered with the work, so an older refusal is out of
-   * date. `lost` counts those asked for before Hum last said the work isn't
-   * theirs: none may show it.
+   * The page as it stands now, and how many refusals and good answers have
+   * arrived. Hum judges each request when it gets to it, so the order they
+   * were sent in says nothing. Only a request sent after an answer arrived is
+   * known to be judged after it.
    */
-  const asks = useRef({ last: 0, newest: 0, lost: 0 });
-  /** Shows a write's answer, unless the page has a later one or has gone. */
-  const answered = async (call: ReturnType<WorkOrdersApi["editCloseOut"]>) => {
-    const ask = ++asks.current.last;
-    const got = await call;
+  const now = useRef({ page: OPENING, refusals: 0, answers: 0 });
+  const show = useCallback((change: Partial<WorkPage>) => {
+    now.current.page = { ...now.current.page, ...change };
+    setPage(now.current.page);
+  }, []);
+  const take = useCallback(
+    (value: WorkOrderDetail) => {
+      if (now.current.page.access === "open") now.current.answers += 1;
+      show({ value: newest(now.current.page.value, value) });
+    },
+    [show],
+  );
+  /**
+   * Reads the work order, and answers with what the page now stands on, or
+   * null. A refusal has no version. One that overlaps a good answer may be the
+   * older or the newer, so the job goes out of sight and Hum is asked once
+   * more. Each fresh read uses up a refusal, so a run of them ends.
+   */
+  const load = useCallback(async (): Promise<Awaited<
+    ReturnType<WorkOrdersApi["detail"]>
+  > | null> => {
+    const { page: from, refusals, answers } = now.current;
+    /** Sent to find out whether the job may show. */
+    const asking = from.access !== "open";
+    const askAgain = () => {
+      show({ access: "checking" });
+      return load();
+    };
+    const got = await works.detail(id);
+    const open = now.current.page.access === "open";
     if (got.ok) {
-      asks.current.newest = Math.max(asks.current.newest, ask);
-      setDetail((was) =>
-        was.kind === "ready" && !readSince(was.value, got.value)
-          ? { kind: "ready", value: got.value }
-          : was,
-      );
+      const current = now.current.refusals === refusals;
+      take(got.value);
+      if (open || (asking && current)) {
+        now.current.answers += open ? 0 : 1;
+        show({ access: "open", held: true });
+        return current ? got : null;
+      }
+      return asking ? askAgain() : null;
+    }
+    if (got.error.error === "not_found") {
+      now.current.refusals += 1;
+      if (open && now.current.answers !== answers) return askAgain();
+      if (!open && !asking) return null;
+      setTyping(false);
+      setCountForm(null);
+      show({ access: "failed", held: false });
+    }
+    // A reload that couldn't be made leaves the page, and what is typed on it.
+    else if (asking && !open) show({ access: "failed" });
+    return got;
+  }, [works, id, show, take]);
+  /** A write's answer joins the page. A refused one asks Hum whether it may stay. */
+  const answered = async (call: ReturnType<WorkOrdersApi["editCloseOut"]>) => {
+    const got = await call;
+    if (got.ok) take(got.value);
+    else if (got.error.error === "not_found") {
+      now.current.refusals += 1;
+      if (now.current.page.access === "open") {
+        show({ access: "checking" });
+        void load();
+      }
     }
     return got;
   };
-  /** Reads the work order; null when access was lost while it was on its way. */
-  const load = useCallback(async () => {
-    const ask = ++asks.current.last;
-    const got = await works.detail(id);
-    if (ask <= asks.current.lost) return null;
-    const older = ask < asks.current.newest;
-    if (got.ok) {
-      asks.current.newest = Math.max(asks.current.newest, ask);
-      setDetail((was) =>
-        was.kind === "ready" && (older || readSince(was.value, got.value))
-          ? was
-          : { kind: "ready", value: got.value },
-      );
-    } else if (got.error.error === "not_found") {
-      if (older) return got;
-      asks.current.lost = asks.current.last;
-      setDetail({ kind: "failed" });
-    }
-    // A reload that couldn't be made leaves the page, and what is typed on it.
-    else setDetail((was) => (was.kind === "ready" ? was : { kind: "failed" }));
-    return got;
-  }, [works, id]);
+  // A window left open over the job would keep Retry out of reach unseen. It
+  // opens again, with what was typed, when the job comes back.
+  const unseen = page.access !== "open";
+  useLayoutEffect(() => {
+    if (!unseen) return;
+    for (const dialog of document.querySelectorAll<HTMLDialogElement>(
+      ".guest-main dialog[open]",
+    ))
+      dialog.close();
+  }, [unseen]);
   const loadSetting = useCallback(async () => {
     setSetting({ kind: "loading" });
     const got = await guests.closeOutSetting(id);
@@ -453,24 +509,23 @@ function Work({
       {guestCopy.back}
     </button>
   );
-  if (detail.kind === "loading")
+  const instead =
+    page.access === "checking" ? (
+      <p className="guest-panel is-plain guest-note" aria-busy="true">
+        {guestCopy.loading}
+      </p>
+    ) : page.access === "failed" ? (
+      <Retry offline={!online} onRetry={() => void load()} />
+    ) : null;
+  const value = page.value;
+  if (!page.held || !value)
     return (
       <>
         {back}
-        <p className="guest-panel is-plain guest-note" aria-busy="true">
-          {guestCopy.loading}
-        </p>
-      </>
-    );
-  if (detail.kind === "failed")
-    return (
-      <>
-        {back}
-        <Retry offline={!online} onRetry={() => void load()} />
+        {instead}
       </>
     );
 
-  const value = detail.value;
   const order = value.work_order;
   const startHeld = guestStartHeld(value);
   const heldId = `${order.id}-held`;
@@ -641,180 +696,185 @@ function Work({
   return (
     <>
       {back}
-      <header className="guest-work-head">
-        <p className="guest-row-meta">
-          {order.code ? <span className="hum-tag-id">{order.code}</span> : null}
-          <span>{site.name}</span>
-          <WordsBy by={order.title_by} />
-        </p>
-        <h1 className="guest-title">{order.title}</h1>
-        <StatusPill status={order.status} />
-      </header>
-      {order.status === "complete" ? (
-        <p className="guest-note">{guestCopy.waiting}</p>
-      ) : null}
-      {value.guest_rejections?.length ? (
-        <details className="wo-note is-redline">
-          <summary className="guest-group-title">
-            <Icon id="alert" size={16} />
-            {conflictsCopy.needsReview}
-          </summary>
-          <ul>
-            {value.guest_rejections.map(({ id, reason }) => (
-              <li key={id}>{reason}</li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-      {order.description ? (
-        <p className="guest-body">
-          {order.description} <WordsBy by={order.request_raised_by} />
-        </p>
-      ) : null}
-      <dl className="nq-facts">
-        <div>
-          <dt>{t("web.estimatedCost.label")}</dt>
-          <dd>{estimatedCostFact(order, site.currency)}</dd>
-        </div>
-      </dl>
+      {instead}
+      <Activity mode={instead ? "hidden" : "visible"}>
+        <header className="guest-work-head">
+          <p className="guest-row-meta">
+            {order.code ? (
+              <span className="hum-tag-id">{order.code}</span>
+            ) : null}
+            <span>{site.name}</span>
+            <WordsBy by={order.title_by} />
+          </p>
+          <h1 className="guest-title">{order.title}</h1>
+          <StatusPill status={order.status} />
+        </header>
+        {order.status === "complete" ? (
+          <p className="guest-note">{guestCopy.waiting}</p>
+        ) : null}
+        {value.guest_rejections?.length ? (
+          <details className="wo-note is-redline">
+            <summary className="guest-group-title">
+              <Icon id="alert" size={16} />
+              {conflictsCopy.needsReview}
+            </summary>
+            <ul>
+              {value.guest_rejections.map(({ id, reason }) => (
+                <li key={id}>{reason}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+        {order.description ? (
+          <p className="guest-body">
+            {order.description} <WordsBy by={order.request_raised_by} />
+          </p>
+        ) : null}
+        <dl className="nq-facts">
+          <div>
+            <dt>{t("web.estimatedCost.label")}</dt>
+            <dd>{estimatedCostFact(order, site.currency)}</dd>
+          </div>
+        </dl>
 
-      {assignedCount ? (
-        <section
-          className="guest-panel"
-          aria-labelledby={`${order.id}-assigned-count`}
-        >
-          <h2 id={`${order.id}-assigned-count`} className="guest-group-title">
-            {guestCopy.assignedBinCount}
+        {assignedCount ? (
+          <section
+            className="guest-panel"
+            aria-labelledby={`${order.id}-assigned-count`}
+          >
+            <h2 id={`${order.id}-assigned-count`} className="guest-group-title">
+              {guestCopy.assignedBinCount}
+            </h2>
+            <p className="guest-body">
+              {assignedCount.part_name} · {assignedCount.storeroom_name} ·{" "}
+              {assignedCount.bin_name}
+            </p>
+            <p className="guest-note">{countState}</p>
+            {assignedCount.state === "ready" ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={!online || openingCount}
+                onClick={() => void openCount()}
+              >
+                {partsCopy.binCount.action}
+              </button>
+            ) : null}
+            {countForm?.id === assignedCount.id ? (
+              <BinCountDialog
+                siteId={site.id}
+                siteName={site.name}
+                part={countForm.part_name}
+                bin={{ ...countForm, id: countForm.bin_id }}
+                balanceVersion={countForm.balance_version}
+                assignmentId={countForm.id}
+                online={online}
+                onClose={closeCount}
+                onSaved={closeCount}
+                onSignedOut={closeCount}
+              />
+            ) : null}
+          </section>
+        ) : null}
+
+        <section className="guest-panel" aria-labelledby={`${order.id}-time`}>
+          <h2 id={`${order.id}-time`} className="guest-group-title">
+            {guestCopy.timeWorked}
           </h2>
           <p className="guest-body">
-            {assignedCount.part_name} · {assignedCount.storeroom_name} ·{" "}
-            {assignedCount.bin_name}
+            {guestCopy.yourTime(guestMinutes(value, personId, nowIso))}
           </p>
-          <p className="guest-note">{countState}</p>
-          {assignedCount.state === "ready" ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              disabled={!online || openingCount}
-              onClick={() => void openCount()}
-            >
-              {partsCopy.binCount.action}
-            </button>
+          {startHeld ? (
+            <p id={heldId} className="guest-note">
+              {guestCopy.startHeld}
+            </p>
           ) : null}
-          {countForm?.id === assignedCount.id ? (
-            <BinCountDialog
-              siteId={site.id}
-              siteName={site.name}
-              part={countForm.part_name}
-              bin={{ ...countForm, id: countForm.bin_id }}
-              balanceVersion={countForm.balance_version}
-              assignmentId={countForm.id}
-              online={online}
-              onClose={closeCount}
-              onSaved={closeCount}
-              onSignedOut={closeCount}
+          <div className="guest-actions">
+            {guestActions(value, personId, nowIso).map((action) => (
+              <button
+                key={label(action)}
+                type="button"
+                className={
+                  editing
+                    ? "hum-btn hum-btn--secondary"
+                    : "hum-btn hum-btn--primary"
+                }
+                disabled={!online || busy || startHeld}
+                aria-describedby={startHeld ? heldId : undefined}
+                onClick={() => void act(action)}
+              >
+                {label(action)}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <SimilarFixes
+          key={recordedProblem(value.closeout)}
+          api={works}
+          workOrderId={order.id}
+          siteId={site.id}
+          scope={similarScopeOf(order, undefined)}
+          timeZone={site.time_zone}
+          online={online}
+          onOpen={onFollow}
+        />
+
+        <GuestCommentActivity
+          record={order.id}
+          personId={personId}
+          name={session.person.name}
+          label={order.code ?? creditedWords(order.title, order.title_by)}
+          zone={site.time_zone}
+          online={online}
+        />
+
+        <UploadCard detail={value} />
+        <section className="guest-panel" aria-label={guestCopy.photos}>
+          {value.media.length === 0 ? (
+            <>
+              <h2 className="guest-group-title">{guestCopy.photos}</h2>
+              <p className="guest-note">{guestCopy.noPhotos}</p>
+            </>
+          ) : (
+            <Attachments
+              detail={value}
+              viewer={{ roles: [], personId, timeZone: site.time_zone }}
+              onDelete={() => undefined}
+              onMarkMissing={() => undefined}
             />
+          )}
+          {order.status !== "closed" && order.status !== "cancelled" ? (
+            <>
+              <input
+                ref={photoInput}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void addPhoto(file);
+                }}
+              />
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={!online || busy}
+                onClick={() => {
+                  if (pendingPhoto) void uploadPhoto(pendingPhoto);
+                  else photoInput.current?.click();
+                }}
+              >
+                {pendingPhoto ? guestCopy.retryPhoto : guestCopy.addPhoto}
+              </button>
+            </>
           ) : null}
         </section>
-      ) : null}
 
-      <section className="guest-panel" aria-labelledby={`${order.id}-time`}>
-        <h2 id={`${order.id}-time`} className="guest-group-title">
-          {guestCopy.timeWorked}
-        </h2>
-        <p className="guest-body">
-          {guestCopy.yourTime(guestMinutes(value, personId, nowIso))}
-        </p>
-        {startHeld ? (
-          <p id={heldId} className="guest-note">
-            {guestCopy.startHeld}
-          </p>
-        ) : null}
-        <div className="guest-actions">
-          {guestActions(value, personId, nowIso).map((action) => (
-            <button
-              key={label(action)}
-              type="button"
-              className={
-                editing
-                  ? "hum-btn hum-btn--secondary"
-                  : "hum-btn hum-btn--primary"
-              }
-              disabled={!online || busy || startHeld}
-              aria-describedby={startHeld ? heldId : undefined}
-              onClick={() => void act(action)}
-            >
-              {label(action)}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <SimilarFixes
-        key={recordedProblem(value.closeout)}
-        api={works}
-        workOrderId={order.id}
-        siteId={site.id}
-        scope={similarScopeOf(order, undefined)}
-        timeZone={site.time_zone}
-        online={online}
-        onOpen={onFollow}
-      />
-
-      <GuestCommentActivity
-        record={order.id}
-        personId={personId}
-        name={session.person.name}
-        label={order.code ?? creditedWords(order.title, order.title_by)}
-        zone={site.time_zone}
-        online={online}
-      />
-
-      <UploadCard detail={value} />
-      <section className="guest-panel" aria-label={guestCopy.photos}>
-        {value.media.length === 0 ? (
-          <>
-            <h2 className="guest-group-title">{guestCopy.photos}</h2>
-            <p className="guest-note">{guestCopy.noPhotos}</p>
-          </>
-        ) : (
-          <Attachments
-            detail={value}
-            viewer={{ roles: [], personId, timeZone: site.time_zone }}
-            onDelete={() => undefined}
-            onMarkMissing={() => undefined}
-          />
-        )}
-        {order.status !== "closed" && order.status !== "cancelled" ? (
-          <>
-            <input
-              ref={photoInput}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) void addPhoto(file);
-              }}
-            />
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              disabled={!online || busy}
-              onClick={() => {
-                if (pendingPhoto) void uploadPhoto(pendingPhoto);
-                else photoInput.current?.click();
-              }}
-            >
-              {pendingPhoto ? guestCopy.retryPhoto : guestCopy.addPhoto}
-            </button>
-          </>
-        ) : null}
-      </section>
-
-      {closeOut}
-      {!online ? <OfflineNote body={statesCopy.connectGuestWork} /> : null}
+        {closeOut}
+        {!online ? <OfflineNote body={statesCopy.connectGuestWork} /> : null}
+      </Activity>
     </>
   );
 }
