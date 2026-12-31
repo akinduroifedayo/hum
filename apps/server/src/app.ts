@@ -3348,10 +3348,13 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const body = await readBody(c);
       if (!isObject(body)) return workOrderError(c, { error: "bad_request" });
-      const { seen, ...fields } = body;
+      const { seen, submitted, ...fields } = body;
       const reviewed =
         seen === undefined ? undefined : parseCloseOutValues(seen);
-      if (reviewed === null) return workOrderError(c, { error: "bad_request" });
+      const previous =
+        submitted === undefined ? undefined : parseCloseOutValues(submitted);
+      if (reviewed === null || previous === null || (previous && !reviewed))
+        return workOrderError(c, { error: "bad_request" });
       const changes = parseCloseOutChanges(fields);
       if (!changes) return workOrderError(c, { error: "bad_request" });
       const result = await workOrders.editCloseOut(
@@ -3359,6 +3362,7 @@ export function createApp({
         req.id,
         changes,
         reviewed,
+        previous,
       );
       return "error" in result
         ? workOrderError(c, result)

@@ -234,6 +234,7 @@ export interface WorkOrdersApi {
     id: string,
     changes: CloseOutChanges,
     seen?: CloseOutValues,
+    submitted?: CloseOutValues,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
   /** #162: confirming the close-out, by the technician or in their place (Q8); #165: confirming or dismissing Hum's draft. */
   confirmCloseOut(
@@ -718,10 +719,13 @@ export function createWorkOrdersApi(
         { method: "POST", body: { met, note } },
         detail,
       ),
-    editCloseOut: (id, changes, seen) =>
+    editCloseOut: (id, changes, seen, submitted) =>
       call(
         `${orderPath(id)}/close-out`,
-        { method: "PATCH", body: seen ? { ...changes, seen } : changes },
+        {
+          method: "PATCH",
+          body: seen ? { ...changes, seen, submitted } : changes,
+        },
         detail,
       ),
     confirmCloseOut: (id, { kind, ...body }) =>

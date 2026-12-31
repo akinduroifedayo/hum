@@ -86,6 +86,7 @@ import {
   seenOf,
   toggleNoParts,
   typeOther,
+  unansweredSave,
   valuesOfDraft,
   waitingForConfirmation,
   withSaved,
@@ -208,6 +209,7 @@ export function CloseOutEditor({
   onPress?: (
     press: "save" | "complete" | "confirm_draft",
     origins: PartOrigins,
+    expected: CloseOutValues,
   ) => void;
 }) {
   const {
@@ -419,24 +421,53 @@ export function CloseOutEditor({
   };
 
   const reviewed = guest ? (form.reviewed ?? seenOf(held)) : undefined;
-  const changes = closeOutChanges(held, values);
+  // A new review supersedes the alternative. Never replay fields from a
+  // different review over a later staff edit.
+  const previous =
+    reviewed &&
+    form.uncertain &&
+    seenMatches(form.uncertain.seen, reviewed) &&
+    seenMatches(reviewed, held)
+      ? form.uncertain.expected
+      : undefined;
+  // Include edits undone since the lost reply. Whichever baseline Hum
+  // holds, this single manual PATCH must describe the same final values.
+  const changes = {
+    ...(previous && closeOutChanges(previous, values)),
+    ...closeOutChanges(held, values),
+  };
+  const expected = {
+    ...(reviewed ?? seenOf(held)),
+    ...normaliseCloseOutChanges(
+      changes,
+      lists ?? defaultCloseOutSetting.lists[order.work_type],
+    ),
+  };
+  const patch = async () => {
+    const result = await works.editCloseOut(
+      order.id,
+      changes,
+      reviewed,
+      previous,
+    );
+    if (reviewed && !result.ok && unansweredSave(result.error)) {
+      const rows = draft.parts.filter((row) => row.name.trim() !== "");
+      setForm((form) => ({
+        ...form,
+        uncertain: { seen: reviewed, expected, rows },
+      }));
+    }
+    return result;
+  };
   const saveBeforeConfirm = async () => {
     if (Object.keys(changes).length === 0)
       return { current: detail, seen: reviewed ?? seenOf(detail.closeout) };
-    const edited = await works.editCloseOut(order.id, changes, reviewed);
+    const edited = await patch();
     if (!edited.ok) return fail(edited.error);
     const current = edited.value;
     // A guest only reviewed the original fields plus their own normalized
     // changes. A detail response cannot grant consent to any other values.
-    const seen = reviewed
-      ? {
-          ...reviewed,
-          ...normaliseCloseOutChanges(
-            changes,
-            lists ?? defaultCloseOutSetting.lists[order.work_type],
-          ),
-        }
-      : seenOf(current.closeout);
+    const seen = reviewed ? expected : seenOf(current.closeout);
     if (reviewed && !seenMatches(seen, current.closeout))
       return fail({ error: "work_order_closeout_changed" });
     settle(current.closeout);
@@ -458,7 +489,7 @@ export function CloseOutEditor({
     if (saveForLater && quantityWaits(draft))
       return setProblem(words.partBlank);
     sending.current = true;
-    onPress?.("complete", partOrigins(form));
+    onPress?.("complete", partOrigins(form), expected);
     setBusy(true);
     setProblem(null);
     const saved = await saveBeforeConfirm();
@@ -503,10 +534,10 @@ export function CloseOutEditor({
     if (Object.keys(changes).length === 0)
       return incomplete ? setProblem(words.partBlank) : onCancel();
     sending.current = true;
-    onPress?.("save", partOrigins(form));
+    onPress?.("save", partOrigins(form), expected);
     setSavingLater(true);
     setProblem(null);
-    const edited = await works.editCloseOut(order.id, changes, reviewed);
+    const edited = await patch();
     if (!edited.ok) return fail(edited.error);
     settle(edited.value.closeout);
     sending.current = false;
@@ -525,7 +556,7 @@ export function CloseOutEditor({
     if (saveForLater && quantityWaits(draft))
       return setProblem(words.partBlank);
     sending.current = true;
-    onPress?.("confirm_draft", partOrigins(form));
+    onPress?.("confirm_draft", partOrigins(form), expected);
     setDraftBusy("confirm");
     setProblem(null);
     const saved = await saveBeforeConfirm();

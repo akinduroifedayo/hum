@@ -17,6 +17,8 @@ interface Save {
   held: CloseOut | null;
   seen: CloseOutValues;
   changes: CloseOutChanges;
+  expected: CloseOutValues;
+  superseded: Set<keyof CloseOutChanges>;
   pending?: { values: CloseOutValues; origins: PartOrigins };
   failure?: WorkOrdersFailure;
   from: object;
@@ -56,16 +58,20 @@ export function guestSaves() {
           // for that field, even if the field later changes back.
           const changed = closeOutChanges(save.held, seenOf(detail.closeout));
           for (const key of closeOutValueFields)
-            if (key in changed) delete save.changes[key];
+            if (key in changed) save.superseded.add(key);
           if (save.pending && save.from !== visit)
             return { pending: save.pending };
-          if (save.failure && save.from !== visit)
+          if (save.failure && save.from !== visit) {
+            const changes = { ...save.changes };
+            for (const key of save.superseded) delete changes[key];
             return {
+              expected: save.expected,
               seen: save.seen,
-              changes: { ...save.changes },
+              changes,
               origins: save.origins,
               failure: save.failure,
             };
+          }
         },
         async track(
           held: CloseOut | null,
@@ -74,12 +80,15 @@ export function guestSaves() {
           saveForLater: boolean,
           origins: PartOrigins,
           seen = seenOf(held),
+          expected = { ...seen, ...changes },
         ) {
           if (!open()) return;
           const save: Save = {
             origins,
             held,
             changes: { ...changes },
+            expected,
+            superseded: new Set(),
             from: visit,
             seen,
             // Keep the submitted view separate from the fields still recoverable

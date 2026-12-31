@@ -300,6 +300,15 @@ export interface CloseOutForm {
   held: CloseOut | null;
   /** The server values actually shown before typing, by field. */
   reviewed?: CloseOutValues;
+  /** A lost response leaves two possible baselines. Rows keep their local
+   * identities even if the guest edits the list before the next read. */
+  uncertain?:
+    | {
+        seen: CloseOutValues;
+        expected: CloseOutValues;
+        rows: readonly PartRow[];
+      }
+    | undefined;
   draft: CloseOutDraft;
   /** Only this editor owns unsent typing. The shell retains the last submission. */
   edited?: ReadonlySet<CloseOutValueField>;
@@ -322,6 +331,7 @@ export function partOrigins({ beforeParts, draft }: CloseOutForm): PartOrigins {
 }
 
 export interface CloseOutRecovery {
+  expected: CloseOutValues;
   seen: CloseOutValues;
   origins: PartOrigins;
   changes: CloseOutChanges;
@@ -424,6 +434,9 @@ function recoverParts(
   return result;
 }
 
+export const unansweredSave = ({ error }: WorkOrdersFailure) =>
+  error === "no_connection" || error === "server_error";
+
 /** Only the fields still missing from a guest's failed PATCH. */
 export function recoverCloseOut(
   form: CloseOutForm,
@@ -453,6 +466,13 @@ export function recoverCloseOut(
     draft,
     reviewed: keepReview(reviewed, recovery.seen, unresolved),
     beforeParts: form.beforeParts ?? (parts ? form.draft.parts : undefined),
+    ...(unansweredSave(failure) && {
+      uncertain: {
+        seen: recovery.seen,
+        expected: recovery.expected,
+        rows: parts?.submitted ?? [],
+      },
+    }),
     recovered: { parts, unresolved, failure },
   };
 }
@@ -529,6 +549,13 @@ export function withSaved(
   sent?: CloseOutValues | null,
 ): CloseOutForm {
   const held = savedSince(form.held, answer) ? form.held : answer;
+  // A successful PATCH settles its own raw values, including whitespace.
+  // Only a background read needs the earlier uncertain submission.
+  const receipt = sent === undefined ? form.uncertain : undefined;
+  const reflected = (key: CloseOutValueField) =>
+    !!receipt &&
+    !sameValue(form.held?.[key], held?.[key]) &&
+    sameValue(receipt.expected[key], held?.[key]);
   const baseline = sent === undefined ? form.held : sent;
   const typed = valuesOfDraft(form.draft);
   const saved = draftOfCloseOut(held, newId);
@@ -539,7 +566,8 @@ export function withSaved(
     (form.recovered?.unresolved.includes(key) &&
       !form.edited?.has(key) &&
       !sameValue(form.held?.[key], held?.[key])) ||
-    (sameValue(typed[key], baseline?.[key]) &&
+    (!reflected(key) &&
+      sameValue(typed[key], baseline?.[key]) &&
       !sameValue(typed[key], held?.[key]));
   for (const key of ["problem", "cause", "remedy"] as const)
     if (takes(key)) draft[key] = saved[key];
@@ -551,12 +579,30 @@ export function withSaved(
   }
   if (sent !== undefined) return { held, draft };
   if (!sameValue(form.held?.parts_used, held?.parts_used)) {
-    const beforeParts =
-      !form.beforeParts ||
-      draft.parts === saved.parts ||
-      sameValue(typed.parts_used, held?.parts_used)
-        ? undefined
-        : refreshGuestParts(form, draft, saved.parts);
+    let beforeParts: readonly PartRow[] | undefined;
+    if (
+      receipt &&
+      reflected("parts_used") &&
+      receipt.rows.length === saved.parts.length
+    ) {
+      // Match the complete ordered list once, then replay edits by ID.
+      // A later, even identical, addition has its own ID.
+      const rows = new Map<PartRow, PartRow>();
+      beforeParts = receipt.rows.map((old, i) => {
+        const row = { ...old, name: saved.parts[i]?.name ?? old.name };
+        rows.set(old, row);
+        return row;
+      });
+      if (draft.parts !== saved.parts)
+        draft.parts = draft.parts.map((row) => rows.get(row) ?? row);
+      else beforeParts = undefined;
+    } else
+      beforeParts =
+        !form.beforeParts ||
+        draft.parts === saved.parts ||
+        sameValue(typed.parts_used, held?.parts_used)
+          ? undefined
+          : refreshGuestParts(form, draft, saved.parts);
     form = { ...form, beforeParts };
   }
   const visible = valuesOfDraft(draft);
@@ -565,6 +611,7 @@ export function withSaved(
       // The parts merge above brings staff rows onto the screen alongside
       // local ones. A scalar field can only show one answer at a time.
       !(key === "parts_used" && form.beforeParts && !draft.noParts) &&
+      !reflected(key) &&
       !sameValue(visible[key], held?.[key]),
   );
   const reviewed = keepReview(
@@ -572,7 +619,15 @@ export function withSaved(
     form.reviewed ?? seenOf(form.held),
     hidden,
   );
-  form = { ...form, reviewed };
+  form = {
+    ...form,
+    reviewed,
+    uncertain: valueKeys.some(
+      (key) => !sameValue(form.held?.[key], held?.[key]),
+    )
+      ? undefined
+      : receipt,
+  };
   if (!form.recovered) return { ...form, held, draft };
   // A changed server field confirms or supersedes the failed answer.
   // Compare against held, which already excludes stale reads.

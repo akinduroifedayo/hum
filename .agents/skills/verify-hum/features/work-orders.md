@@ -43,7 +43,8 @@ Use an assigned, in-progress Corrective job with no parts on a throwaway site. H
 
 1. Drop a successful close-out PATCH response after Hum commits it. Retry manually with the same note and surrounding spaces. Check that the saved note is trimmed, the version stays the same and the retry succeeds. Repeat with a staff edit to another field between requests. Expect 409 and no write.
 2. Type a note, have staff change that note, then start and stop the timer. While the guest still sees their own text, try Save for later, Complete and Confirm all on separate jobs. Use a synthetic proposal only. Expect 409 on each preliminary save. Check both versions, unrelated typing and proposal edits. Cancel to read the staff note.
-3. Hold the move to Complete after confirmation, then edit a part as staff and release the move. Expect 409 and a refreshed part. Only another deliberate Complete should confirm the revised answers and move the job.
+3. Compare two histories on separate jobs. Drop the PATCH before it reaches Hum in one and drop the successful reply in the other. Append words to the submitted note or rename Seal ×2 to “ Seal kit ” before submission and add Oil ×1 afterwards. Try Save for later, Complete and Confirm all separately. Check the first manual retry succeeds in both histories and stores one Seal kit ×2 and one Oil ×1. Repeat with a detail refresh before retry, including after reopening. Check intentional duplicates separately. A conflicting staff note must still give 409.
+4. Hold the move to Complete after confirmation, then edit a part as staff and release the move. Expect 409 and a refreshed part. Only another deliberate Complete should confirm the revised answers and move the job.
 
 ## Gotchas
 

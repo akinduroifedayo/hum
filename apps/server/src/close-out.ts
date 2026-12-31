@@ -325,6 +325,7 @@ export async function applyCloseOutEdit(
   workOrderId: string,
   changes: CloseOutChanges,
   seen?: CloseOutValues,
+  submitted?: CloseOutValues,
 ): Promise<{ closeout: CloseOut } | CloseOutError> {
   const checked = await checkCloseOutEdit(tx, personId, workOrderId, changes);
   if ("error" in checked) return checked;
@@ -335,7 +336,18 @@ export async function applyCloseOutEdit(
     // the entire normalized result, without touching the row or its signature.
     if (current && seenMatches({ ...seen, ...checked.values }, current))
       return { closeout: current };
-    return { error: "work_order_closeout_changed" };
+    // A revised retry may also start at the entire previous submission.
+    // Both starting points must produce the same reviewed result. No
+    // assumption about who wrote the matching values is needed.
+    if (
+      !submitted ||
+      !seenMatches(submitted, current) ||
+      !seenMatches(
+        { ...submitted, ...checked.values },
+        { ...seen, ...checked.values },
+      )
+    )
+      return { error: "work_order_closeout_changed" };
   }
   const next = Object.fromEntries(
     Object.entries(checked.values).filter(

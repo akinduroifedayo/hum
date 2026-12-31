@@ -5828,6 +5828,75 @@ describe("guest recovery across visits", () => {
     assert.equal(guest.control(words.saveForLater).disabled, false);
   });
 
+  // The edited draft, original review and latest read alone cannot tell
+  // which row was submitted before Oil was added.
+  for (const reopen of [false, true])
+    it(`preserves edits over a normalized lost save, reopened=${reopen}`, async () => {
+      const server = hum();
+      server.write({ parts_used: [{ name: "Seal", quantity: 2 }] });
+      const guest = await open(server);
+      guest.note(NOTE);
+      guest.part(words.partNameLabel(1), " Seal kit ");
+      server.fail.edit = DOWN;
+      await guest.press(words.saveForLater);
+      if (reopen) {
+        guest.leave();
+        await guest.reopen();
+      }
+      guest.note(`${NOTE} twice`);
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(2), "Oil");
+      guest.part(words.quantityLabel(2), "1");
+      server.write({
+        note: NOTE,
+        parts_used: [{ name: "Seal kit", quantity: 2 }],
+      });
+      guest.ask();
+      await guest.settled();
+      assert.deepEqual(guest.partNames(), ["Seal kit", "Oil"]);
+      assert.equal(guest.shows.note, `${NOTE} twice`);
+      assert.equal(server.attempts.length, 1);
+      await guest.press(words.saveForLater);
+      assert.equal((server.reviews[1] as Props).note, NOTE);
+      assert.deepEqual(server.stored?.parts_used, [
+        { name: "Seal kit", quantity: 2 },
+        { name: "Oil", quantity: 1 },
+      ]);
+    });
+
+  it("settles a trimmed note on exact retry after a lost reply", async () => {
+    const server = hum();
+    const guest = await open(server);
+    guest.note(`  ${NOTE}  `);
+    server.fail.edit = DOWN;
+    await guest.press(words.saveForLater);
+    server.write({ note: NOTE });
+    await guest.press(words.saveForLater);
+    assert.equal(guest.shows.note, NOTE);
+    assert.equal(unsavedDraft(), null);
+  });
+
+  it("keeps a normalized part once when staff change another field after a lost reply", async () => {
+    const server = hum();
+    const guest = await open(server);
+    await guest.press(words.addPart);
+    guest.part(words.partNameLabel(1), " Seal kit ");
+    guest.part(words.quantityLabel(1), "2");
+    server.fail.edit = DOWN;
+    await guest.press(words.saveForLater);
+    server.write({
+      note: "Staff inspection",
+      parts_used: [{ name: "Seal kit", quantity: 2 }],
+    });
+    guest.ask();
+    await guest.settled();
+    assert.deepEqual(guest.partNames(), ["Seal kit"]);
+    assert.equal(guest.shows.note, "Staff inspection");
+    guest.problem("noisy");
+    await guest.press(words.saveForLater);
+    assert.deepEqual(Object.keys(server.attempts[1] ?? {}), ["problem"]);
+  });
+
   it("carries the review into a pending save reopened over a hidden staff note", async () => {
     const server = hum();
     const guest = await open(server);

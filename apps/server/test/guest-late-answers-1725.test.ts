@@ -302,6 +302,54 @@ describe("what Hum answers a guest's late press (#1725)", () => {
     assert.deepEqual(detail.closeout, staff.closeout);
   });
 
+  it("accepts a revised retry only over the reviewed or submitted snapshot", async () => {
+    for (const history of ["missing", "applied", "staff", "other"]) {
+      const job = await f.inProgress();
+      await assign(job, true);
+      const path = `/api/work-orders/${job}/close-out`;
+      const submitted = { ...NOTHING_TYPED, note: "Guard aligned" };
+      if (history !== "missing")
+        await ok(
+          noor("PATCH", path, {
+            seen: NOTHING_TYPED,
+            note: "  Guard aligned ",
+          }),
+        );
+      const retry = {
+        seen: NOTHING_TYPED,
+        submitted,
+        note: "Guard aligned twice",
+      };
+      if (history === "staff" || history === "other") {
+        const staff = await ok(
+          f.call(
+            "Dana",
+            "PATCH",
+            path,
+            history === "staff"
+              ? { note: "Checked by staff" }
+              : { parts_used: [{ name: "Oil", quantity: 1 }] },
+          ),
+        );
+        assert.deepEqual(await refusal(noor("PATCH", path, retry)), [
+          409,
+          "work_order_closeout_changed",
+        ]);
+        assert.deepEqual(
+          (await ok(noor("GET", `/api/work-orders/${job}`))).closeout,
+          staff.closeout,
+        );
+      } else {
+        const saved = await ok(noor("PATCH", path, retry));
+        assert.equal(saved.closeout.note, retry.note);
+        assert.deepEqual(
+          (await ok(noor("PATCH", path, retry))).closeout,
+          saved.closeout,
+        );
+      }
+    }
+  });
+
   it("guards a guest PATCH against the whole review, including an absent row", async () => {
     const job = await f.inProgress();
     await assign(job, true);

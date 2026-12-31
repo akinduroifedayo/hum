@@ -318,6 +318,7 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     id: string,
     changes: CloseOutChanges,
     seen?: CloseOutValues,
+    submitted?: CloseOutValues,
   ): Promise<{ closeout: CloseOut; detail: WorkOrderDetail } | WorkOrderError>;
   /** Confirming the close-out, by the technician or in their place (Q8). */
   confirmCloseOut(
@@ -1945,9 +1946,16 @@ export function createWorkOrdersService({
             | WorkOrderError);
     },
 
-    async editCloseOut(personId, id, changes, seen) {
+    async editCloseOut(personId, id, changes, seen, submitted) {
       const result = await write(personId, async (tx) => {
-        const edited = await applyCloseOutEdit(tx, personId, id, changes, seen);
+        const edited = await applyCloseOutEdit(
+          tx,
+          personId,
+          id,
+          changes,
+          seen,
+          submitted,
+        );
         return "error" in edited
           ? edited
           : { ...edited, detail: await readDetailFor(tx, id, personId) };

@@ -29,6 +29,7 @@ import { Badge } from "@/badge.tsx";
 import { draftOpen } from "../close-out-draft-model.ts";
 import {
   closeOutTimeRows,
+  unansweredSave as isUnanswered,
   type PartOrigins,
   savedSince,
 } from "../close-out-model.ts";
@@ -102,6 +103,7 @@ interface Act extends Told {
   /** What the close-out's steps are for; null: Save for later. */
   wanted?: Wanted | null;
   origins?: PartOrigins;
+  expected?: CloseOutValues;
   /** Hum took a step of it. */
   partly?: boolean;
 }
@@ -249,10 +251,6 @@ type Refusal = Extract<DetailAnswer, { ok: false }>["error"];
 const alreadySo = (wanted: Wanted, { error }: Refusal) =>
   (wanted === "start" && error === "work_order_timer_running") ||
   (wanted === "stop" && error === "work_order_timer_not_running");
-
-/** No answer, or none that says what Hum did. */
-const isUnanswered = ({ error }: Refusal) =>
-  error === "no_connection" || error === "server_error";
 
 /**
  * What to say of a failed press once its page can't; null: nothing. `partly`:
@@ -1264,9 +1262,12 @@ function Work({
         id: string,
         changes: CloseOutChanges,
         seen?: CloseOutValues,
+        submitted?: CloseOutValues,
       ) =>
         step((act) => {
-          const call = works.editCloseOut(id, changes, seen).catch(unanswered);
+          const call = works
+            .editCloseOut(id, changes, seen, submitted)
+            .catch(unanswered);
           if (order.status === "in_progress")
             void saves.track(
               value.closeout,
@@ -1275,6 +1276,7 @@ function Work({
               !act.wanted,
               act.origins ?? [],
               seen,
+              act.expected,
             );
           return act.wanted ? pressed(act.wanted, act, call, false) : call;
         }),
@@ -1326,11 +1328,12 @@ function Work({
         setCancels((count) => count + 1);
       }}
       onCompleted={afterSave}
-      onPress={(press, origins) => {
+      onPress={(press, origins, expected) => {
         saves.forget();
         setRecovery(undefined);
         closing.current = {
           origins,
+          expected,
           at: sentAt(),
           about: "save",
           wanted:
