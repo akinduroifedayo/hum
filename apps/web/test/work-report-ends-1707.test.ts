@@ -1,0 +1,341 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { addDays, type BacklogFilters, type WorkOrder } from "@hum/session";
+import {
+  type WorkBucketSize,
+  workBucketDays,
+} from "@hum/session/work-movement";
+import {
+  type DatedWorkReport,
+  dayCount,
+  workBarSize,
+} from "@hum/session/work-report";
+import { workChart } from "@hum/session/work-report-chart";
+import { chartAtEnds, endFigures } from "../src/reports/work/work-ends.ts";
+import { workNowQueue } from "../src/reports/work/work-now.ts";
+import { workPlot } from "../src/reports/work/work-plot.ts";
+import { chartEndTip } from "../src/ui/chart-end-tip.ts";
+import { filtersBeyondTab, tabFilters } from "../src/work-orders/queue-tabs.ts";
+import {
+  initialQueue,
+  locationsHolding,
+  queueOf,
+} from "../src/work-orders-model.ts";
+
+const TODAY = "2026-12-29";
+const AT = {
+  as_of: "2026-12-29T13:02:00.000Z",
+  time_zone: "America/Chicago",
+};
+/** Unfinished at the end of a day: a figure that names its day. */
+const after = (day: string) => Number(day.slice(8)) + 10;
+
+function report(from: string, to: string): DatedWorkReport {
+  const cut = (a: string, b: string, size: WorkBucketSize) =>
+    workBucketDays(a, b, size).map((days) => ({
+      ...days,
+      version: "v",
+      counted_at: AT.as_of,
+      running: days.to === TODAY,
+      new: 1,
+      returned: 0,
+      finished: 1,
+      cancelled: 0,
+      closing: after(days.to),
+      may_be_short: [],
+      records: "whole" as const,
+    }));
+  const size = workBarSize(dayCount({ from, to }));
+  const opening = after(addDays(from, -1));
+  return {
+    from,
+    to,
+    ended: to < TODAY,
+    figures: {
+      state: "known",
+      why: null,
+      recorded_from: null,
+      opening,
+      closing: after(to),
+      new: 1,
+      returned: 0,
+      finished: 1,
+      cancelled: 0,
+      jobs: { moved: 1, finished: 1, unplaced: 0 },
+    },
+    series: {
+      version: "v",
+      opening,
+      sizes: [{ size, buckets: cut(from, to, size) }],
+      quiet: {
+        opening: after(addDays(from, -8)),
+        before: cut(addDays(from, -7), addDays(from, -1), "day"),
+        after: to < TODAY ? cut(addDays(to, 1), addDays(to, 7), "day") : [],
+      },
+    },
+  };
+}
+const inDays = report("2026-11-30", TODAY);
+const chart = workChart(AT, inDays);
+const lit = (at: ReturnType<typeof chartAtEnds>, of = chart) =>
+  of.bars.filter(
+    ({ from, to }) => from >= at.bars.from - 1e-9 && to <= at.bars.to + 1e-9,
+  ).length;
+
+describe("The chart while an end moves (#1707, board D1)", () => {
+  it("is the chart Hum sent when no end has moved", () => {
+    for (const each of [
+      inDays,
+      report("2026-11-30", "2026-12-13"),
+      report("2026-10-14", TODAY),
+      report("2026-01-01", TODAY),
+    ]) {
+      const rest = workChart(AT, each);
+      const at = chartAtEnds(rest, each, each, TODAY);
+      assert.deepEqual(at.line, rest.line);
+      assert.deepEqual(at.before, rest.before);
+      assert.deepEqual(at.after, rest.after);
+      assert.equal(lit(at, rest), rest.bars.filter((bar) => !bar.quiet).length);
+      assert.equal(at.opening, each.figures.opening);
+      assert.equal(at.closing, each.figures.closing);
+    }
+  });
+
+  it("turns everything before the start quiet, and takes its figure along", () => {
+    const at = chartAtEnds(
+      chart,
+      inDays,
+      { from: "2026-12-07", to: TODAY },
+      TODAY,
+    );
+    assert.equal(at.start, chart.axis.startOf("2026-12-07"));
+    assert.equal(at.line[0]?.at, at.start);
+    assert.equal(at.before.at(-1)?.at, at.start);
+    assert.equal(lit(at), 23);
+    assert.equal(at.opening, after("2026-12-06"));
+  });
+
+  it("does the same for the end, and colours days pulled in", () => {
+    const at = chartAtEnds(
+      chart,
+      inDays,
+      { from: "2026-11-23", to: "2026-12-13" },
+      TODAY,
+    );
+    assert.equal(at.before.length, 0);
+    assert.equal(at.after[0]?.at, chart.axis.endOf("2026-12-13"));
+    assert.equal(lit(at), 21);
+    assert.equal(at.closing, after("2026-12-13"));
+  });
+
+  it("leaves the figure out on a day Hum sent none for", () => {
+    const weeks = report("2026-10-14", TODAY);
+    const at = (from: string) =>
+      chartAtEnds(workChart(AT, weeks), weeks, { from, to: TODAY }, TODAY);
+    // Bars are weeks from Monday, so a Wednesday has no figure of its own.
+    assert.equal(at("2026-11-04").opening, null);
+    assert.equal(at("2026-11-02").opening, after("2026-11-01"));
+    // The line still turns at the end, on its own straight mark.
+    assert.ok(at("2026-11-04").line[0]?.value);
+  });
+});
+
+describe("The figures at the ends (#1707)", () => {
+  const plot = workPlot(chart, 848);
+  const placed = (from: string, to: string) =>
+    endFigures(plot, chartAtEnds(chart, inDays, { from, to }, TODAY), String);
+
+  it("shows both when they have room", () => {
+    const { start, end } = placed("2026-11-30", TODAY);
+    assert.equal(start?.text, "39");
+    assert.equal(end?.text, "39");
+  });
+
+  it("hides a figure that would sit under a grip or cross the other line", () => {
+    const { start, end } = placed(TODAY, TODAY);
+    assert.equal(end, null);
+    assert.equal(start, null);
+  });
+
+  it("hides a figure squeezed between two lines", () => {
+    // Today chosen alone early in the morning: the ends are 25px apart.
+    const today = report(TODAY, TODAY);
+    const alone = workChart(AT, today);
+    const narrow = workPlot(alone, 848);
+    const at = chartAtEnds(alone, today, today, TODAY);
+    assert.ok(narrow.x(at.end) - narrow.x(at.start) < 30);
+    assert.deepEqual(endFigures(narrow, at, String), {
+      start: null,
+      end: null,
+    });
+  });
+
+  it("keeps the newer figure when the two would touch", () => {
+    // Two weeks across a year are too close for both.
+    const year = report("2026-01-01", TODAY);
+    const months = workChart(AT, year);
+    const at = chartAtEnds(
+      months,
+      year,
+      { from: "2026-12-01", to: TODAY },
+      TODAY,
+    );
+    assert.ok(at.opening !== null && at.closing !== null);
+    const { start, end } = endFigures(workPlot(months, 600), at, String);
+    assert.equal(start, null);
+    assert.ok(end);
+  });
+});
+
+describe("The words beside a dragged end (#1707, board D1)", () => {
+  const place = (side: "start" | "end", start: number, end: number) => {
+    const { left, top } = chartEndTip({
+      side,
+      start,
+      end,
+      width: 848,
+      words: 151,
+    });
+    return { left, right: left + 151, top };
+  };
+
+  it("sits over the chosen days, near its line", () => {
+    assert.equal(place("start", 376, 804).left, 386);
+    assert.equal(place("end", 246, 791).right, 781);
+  });
+
+  it("goes left of the start's grip at today, with both grips showing", () => {
+    // D1: the line at 786, the words from 598 to about 749.
+    const { right, top } = place("start", 786, 791);
+    assert.equal(right, 750);
+    assert.equal(top, 1);
+  });
+
+  it("never covers either grip, wherever the ends are", () => {
+    for (let start = 116; start <= 804; start += 4)
+      for (let end = start; end <= 804; end += 4)
+        for (const side of ["start", "end"] as const) {
+          const { left, right, top } = place(side, start, end);
+          assert.ok(left >= 0 && right <= 848);
+          if (top >= 28) continue;
+          assert.ok(right <= start - 20 || left >= start, `${side} ${start}`);
+          assert.ok(right <= end || left >= end + 20, `${side} ${end}`);
+        }
+  });
+
+  it("drops under the grips when there is no room beside them", () => {
+    const { left, top } = chartEndTip({
+      side: "start",
+      start: 100,
+      end: 140,
+      width: 240,
+      words: 151,
+    });
+    assert.ok(left >= 0 && left + 151 <= 240);
+    assert.ok(top >= 28);
+  });
+});
+
+describe("What Right now opens (#1707)", () => {
+  const NOW = new Date(AT.as_of);
+  const order = (id: string, over: Partial<WorkOrder> = {}) =>
+    ({
+      id,
+      code: id,
+      title: id,
+      status: "scheduled",
+      priority: 3,
+      asset_id: "pump",
+      location_id: "bay",
+      finish_by: "2026-12-28T12:00:00.000Z",
+      lead_id: null,
+      assignee_ids: [],
+      crew_id: null,
+      readiness: [],
+      ...over,
+    }) as unknown as WorkOrder;
+  const none = { asset: null, location: null, priority: null, assignee: null };
+  const places = new Map([
+    ["plant", { parent_id: null }],
+    ["hall", { parent_id: "plant" }],
+    ["bay", { parent_id: "hall" }],
+    ["yard", { parent_id: "plant" }],
+  ]);
+  const opened = (
+    orders: WorkOrder[],
+    what: Parameters<typeof workNowQueue>[0],
+    filters: Partial<BacklogFilters>,
+  ) => {
+    const { priorities, ...queue } = workNowQueue(what, {
+      ...none,
+      ...filters,
+    });
+    return queueOf(
+      orders,
+      "open",
+      "",
+      priorities as (1 | 2 | 3 | 4)[],
+      { ...initialQueue, ...queue, statuses: [...queue.statuses] },
+      undefined,
+      { personId: "me", crews: [{ id: "crew", member_ids: ["lee"] }] },
+      {
+        now: NOW,
+        locationsOf: (w) => locationsHolding(w.location_id, places),
+      },
+    )
+      .rows.map(({ id }) => id)
+      .toSorted();
+  };
+
+  it("lists exactly the one late job of the filtered asset", () => {
+    const orders = [
+      order("late"),
+      order("other-asset", { asset_id: "press" }),
+      order("tomorrow", { finish_by: "2026-12-30T12:00:00.000Z" }),
+    ];
+    assert.deepEqual(opened(orders, "overdue", { asset: "pump" }), ["late"]);
+    assert.deepEqual(opened(orders, "unfinished", { asset: "pump" }), [
+      "late",
+      "tomorrow",
+    ]);
+  });
+
+  it("counts late as Hum does: not a request, not work that is complete", () => {
+    const orders = [
+      order("held", { status: "on_hold" }),
+      order("asked", { status: "requested" }),
+      order("done", { status: "complete" }),
+      order("shut", { status: "closed" }),
+    ];
+    assert.deepEqual(opened(orders, "overdue", {}), ["held"]);
+    assert.deepEqual(opened(orders, "awaiting_sign_off", {}), ["done"]);
+  });
+
+  it("carries location, priority and person", () => {
+    const orders = [
+      order("bay"),
+      order("yard", { location_id: "yard" }),
+      order("crew", { crew_id: "crew", location_id: "yard", priority: 1 }),
+      order("lead", { lead_id: "lee", location_id: "yard" }),
+    ];
+    assert.deepEqual(opened(orders, "unfinished", { location: "hall" }), [
+      "bay",
+    ]);
+    assert.equal(opened(orders, "unfinished", { location: "plant" }).length, 4);
+    assert.deepEqual(opened(orders, "unfinished", { priority: "1" }), ["crew"]);
+    assert.deepEqual(opened(orders, "unfinished", { assignee: "lee" }), [
+      "crew",
+      "lead",
+    ]);
+  });
+
+  it("says the list is narrowed, and another tab ends it", () => {
+    const late = { ...initialQueue, late: true };
+    assert.equal(filtersBeyondTab("open", late, []), true);
+    const tab = tabFilters("open", {
+      ...late,
+      scope: { asset: "pump", location: null, assignee: null },
+    });
+    assert.equal(filtersBeyondTab("open", tab, []), false);
+  });
+});

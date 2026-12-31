@@ -4,10 +4,12 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { Popover as AriaPopover } from "react-aria-components";
+import { chartEndTip } from "./chart-end-tip.ts";
 import { cx } from "./cx.ts";
 import { useDirection } from "./direction.tsx";
 import {
@@ -70,25 +72,26 @@ export interface ChartEndsProps {
 }
 
 const AREA = 44;
+const GRIP = 20;
 /** A shorter move is a press. */
 const SLOP = 4;
-/** Room the words need before they turn to the other side of the line. */
-const TIP_ROOM = 220;
 
 // i18n-ignore: Tailwind classes, not words
 const styles = {
   area: [
     "group/end absolute top-0 z-1 m-0 box-border flex w-11 cursor-ew-resize touch-pan-y p-0",
-    "outline-none select-none aria-disabled:cursor-default",
+    // The ring is on the grip alone, so this beats the page's own focus outline.
+    "outline-none! select-none aria-disabled:cursor-default",
   ].join(" "),
-  line: "pointer-events-none absolute top-0 h-full w-0.5 bg-text-primary group-focus-visible/end:bg-link group-data-dragging/end:bg-link",
+  line: "pointer-events-none absolute top-0 h-full w-0.5 bg-text-primary group-focus-visible/end:bg-link group-data-dragging/end:bg-link group-data-open/end:bg-link",
   grip: [
     "box-border flex h-7 w-5 shrink-0 items-center justify-center gap-[3px] border-2 border-solid border-text-primary bg-sheet text-text-primary",
     "group-focus-visible/end:ui-focus-ring group-focus-visible/end:border-link group-focus-visible/end:text-link",
+    "group-data-open/end:ui-focus-ring group-data-open/end:border-link group-data-open/end:text-link",
     "group-data-dragging/end:border-link group-data-dragging/end:bg-signal-focus-bg group-data-dragging/end:text-link",
   ].join(" "),
   notch: "h-2.5 w-0.5 bg-current",
-  tip: "pointer-events-none absolute top-px z-2 flex h-6.5 items-center rounded-sm bg-text-primary px-2 font-sans text-meta font-semibold whitespace-nowrap text-sheet tabular-nums",
+  tip: "pointer-events-none absolute z-2 flex h-6.5 items-center rounded-sm bg-text-primary px-2 font-sans text-meta font-semibold whitespace-nowrap text-sheet tabular-nums",
 } as const;
 
 export function ChartEnds({ start, end, ...props }: ChartEndsProps) {
@@ -96,8 +99,8 @@ export function ChartEnds({ start, end, ...props }: ChartEndsProps) {
   const held = useRef<number | null>(null);
   return (
     <>
-      <End side="start" held={held} {...start} {...props} />
-      <End side="end" held={held} {...end} {...props} />
+      <End side="start" held={held} other={end.x} {...start} {...props} />
+      <End side="end" held={held} other={start.x} {...end} {...props} />
     </>
   );
 }
@@ -105,6 +108,7 @@ export function ChartEnds({ start, end, ...props }: ChartEndsProps) {
 function End({
   side,
   held,
+  other,
   name,
   x,
   value,
@@ -125,6 +129,8 @@ function End({
   Omit<ChartEndsProps, "start" | "end"> & {
     side: ChartEndSide;
     held: RefObject<number | null>;
+    /** Where the other end's line is. */
+    other: number;
   }) {
   const area = useRef<HTMLDivElement>(null);
   const grip = useRef<HTMLSpanElement>(null);
@@ -197,7 +203,18 @@ function End({
   };
 
   const isStart = side === "start";
-  const tipLeft = isStart ? x > width - TIP_ROOM : x > TIP_ROOM;
+  const words = useRef<HTMLSpanElement>(null);
+  const [wordsWide, setWordsWide] = useState(0);
+  useLayoutEffect(() => {
+    setWordsWide(words.current?.offsetWidth ?? 0);
+  }, [isDragging, tip]);
+  const tipAt = chartEndTip({
+    side,
+    start: isStart ? x : other,
+    end: isStart ? other : x,
+    width,
+    words: wordsWide,
+  });
   return (
     <>
       <div
@@ -249,7 +266,8 @@ function End({
       {isDragging ? (
         <span
           className={styles.tip}
-          style={tipLeft ? { right: width - x + 10 } : { left: x + 10 }}
+          ref={words}
+          style={tipAt}
           aria-hidden="true"
         >
           {tip}
@@ -263,6 +281,7 @@ function End({
         // i18n-ignore: React Aria placement, not words
         placement={isStart ? "bottom start" : "bottom end"}
         offset={4}
+        crossOffset={isStart ? GRIP : -GRIP}
         containerPadding={8}
         UNSTABLE_portalContainer={
           isOpen ? dialogAround(area.current) : undefined
@@ -274,6 +293,8 @@ function End({
             ACTION_MENU_WIDTH,
             popMotion(),
             "w-58 min-w-0",
+            // Clear of the line. An offset this far would be held at its edge.
+            isStart && "ml-2",
           )
         }
       >
@@ -283,7 +304,11 @@ function End({
             autoFocus="first"
             onClose={() => setOpen(false)}
           >
-            <MenuSection title={menuTitle}>{menu}</MenuSection>
+            <MenuSection
+              title={<span className="font-semibold">{menuTitle}</span>}
+            >
+              {menu}
+            </MenuSection>
           </MenuList>
         </MenuReturnContext.Provider>
       </AriaPopover>

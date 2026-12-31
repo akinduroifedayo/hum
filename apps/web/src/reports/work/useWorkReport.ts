@@ -1,11 +1,14 @@
 import type { BacklogFilters } from "@hum/session";
 import { siteToday } from "@hum/session";
+import type { ReportDays } from "@hum/session/report-period";
 import type { WorkMovementKind } from "@hum/session/work-movement";
 import {
   rowsOf,
   WORK_MOVES_PAGE,
+  type WorkDates,
   type WorkReportRead,
   wholeStretch,
+  workDays,
   workMovesQuery,
   workReportQuery,
 } from "@hum/session/work-report";
@@ -24,6 +27,7 @@ import {
   openingWorkPlace,
   startedDates,
   type WorkPlace,
+  withWorkDates,
 } from "./work-place.ts";
 import {
   firstMoves,
@@ -36,6 +40,7 @@ import {
   readRefused,
   readSignedOut,
   settleRead,
+  staleAnswer,
 } from "./work-read.ts";
 
 const BESIDE = "(min-width: 1200px)";
@@ -69,16 +74,36 @@ export function useWorkReport({
   const visit = `${siteId}/${accessKey}`;
   const [chosen, setChosen] = useState({ siteId, place: openingWorkPlace });
   const asked = chosen.siteId === siteId ? chosen.place : openingWorkPlace;
+  /** Changes with every choice, so what was still being typed or moved ends. */
+  const [choices, setChoices] = useState(0);
+  // Where an end of the dates is while it moves. Only `settle` asks for it.
+  const [moving, setMoving] = useState<ReportDays | null>(null);
+  const move = useRef<{
+    dates: ReportDays | null;
+    wait?: ReturnType<typeof setTimeout>;
+  }>({ dates: null });
+  const moveTo = useCallback((dates: ReportDays | null) => {
+    clearTimeout(move.current.wait);
+    move.current = { dates };
+    setMoving(dates);
+  }, []);
+  // Another site or reader, or leaving the page, ends a move on its way.
+  useEffect(() => () => moveTo(null), [visit, active, moveTo]);
   const show = useCallback(
     (next: WorkPlace) => {
+      moveTo(null);
+      setChoices((n) => n + 1);
       setRefusedAt(null);
       setChosen({ siteId, place: next });
     },
-    [siteId],
+    [moveTo, siteId],
   );
   /** A link to a site the reader can't open. */
   const [refusedAt, setRefusedAt] = useState<string | null>(null);
-  const refuse = useCallback(() => setRefusedAt(visit), [visit]);
+  const refuse = useCallback(() => {
+    moveTo(null);
+    setRefusedAt(visit);
+  }, [moveTo, visit]);
   const beside = useSyncExternalStore(subscribeBeside, isBeside);
   const [drawer, setDrawer] = useState(false);
   const recordPlace = useRef<RecordPlace | null>(null);
@@ -102,6 +127,35 @@ export function useWorkReport({
   const dates = startedDates(asked.dates, today);
   const place = dates === asked.dates ? asked : { ...asked, dates };
   const { filters } = place;
+  // What a timer or a let go end acts on: the choices as they are by then.
+  const now = useRef({ place, today });
+  now.current = { place, today };
+  const chooseDates = useCallback(
+    (next: WorkDates) => {
+      const { place, today } = now.current;
+      const asked = workDays(place.dates, today);
+      if (
+        typeof next !== "string" &&
+        next.from === asked.from &&
+        next.to === asked.to
+      )
+        return moveTo(null);
+      show(withWorkDates(place, next));
+    },
+    [moveTo, show],
+  );
+  /** Asks for the dates a moving end is on, `after` some rest. */
+  const settle = useCallback(
+    (after = 0) => {
+      clearTimeout(move.current.wait);
+      const ask = () => {
+        if (move.current.dates) chooseDates(move.current.dates);
+      };
+      if (after === 0) ask();
+      else move.current.wait = setTimeout(ask, after);
+    },
+    [chooseDates],
+  );
   /** Hum has no figures for days to come, so only what is true now is read. */
   const notStarted = isNotStarted(dates, today);
   const query = workReportQuery(
@@ -167,6 +221,11 @@ export function useWorkReport({
     online,
     place,
     show,
+    chooseDates,
+    choice: `${visit}/${choices}`,
+    moving,
+    moveTo,
+    settle,
     today,
     read: read.value,
     report,
@@ -218,8 +277,8 @@ function useMoves({
   const [attempt, setAttempt] = useState(0);
   // Each new reading takes the next number, so an older answer is let go.
   const turn = useRef(0);
-  /** The report time a stale answer already sent back, so it is asked once. */
-  const sentBack = useRef<string | null>(null);
+  /** Whether this selection has had its one new reading without being asked. */
+  const readAgain = useRef(false);
   const latest = useRef({ ask, onStale, onSignedOut, list });
   latest.current = { ask, onStale, onSignedOut, list };
 
@@ -234,16 +293,26 @@ function useMoves({
       ask.kind,
     ]);
   const asOf = ask?.asOf ?? null;
+  // What the person chose, without the version Hum gives it at each reading.
+  const selection =
+    ask &&
+    JSON.stringify([
+      visit,
+      ask.stretch.from,
+      ask.stretch.to,
+      ask.filters,
+      ask.kind,
+    ]);
+  useEffect(() => {
+    readAgain.current = false;
+  }, [selection]);
 
-  const refused = useCallback((error: string, at: string) => {
+  const refused = useCallback((error: string) => {
     setBusy(false);
     if (readSignedOut(error)) return latest.current.onSignedOut();
-    if (readRefused(error)) {
-      setList(null);
-      return latest.current.onStale();
-    }
-    if (error === "figures_changed" && sentBack.current !== at) {
-      sentBack.current = at;
+    if (readRefused(error)) setList(null);
+    if (staleAnswer(error) && !readAgain.current) {
+      readAgain.current = true;
       return latest.current.onStale();
     }
     setNotice(movesChanged(error) ? "changed" : "failed");
@@ -267,7 +336,7 @@ function useMoves({
           workMovesQuery({ ...now, cursor: next?.cursor ?? null }),
         );
         if (turn.current !== mine) return;
-        if (!result.ok) return refused(result.error.error, now.asOf);
+        if (!result.ok) return refused(result.error.error);
         next = next
           ? moreMoves(next, result.value)
           : firstMoves(key, now.asOf, result.value);
@@ -293,7 +362,7 @@ function useMoves({
       )
       .then((result) => {
         if (turn.current !== mine) return;
-        if (!result.ok) return refused(result.error.error, list.asOf);
+        if (!result.ok) return refused(result.error.error);
         setBusy(false);
         setList({ ...moreMoves(list, result.value), visit });
       });
@@ -310,9 +379,12 @@ function useMoves({
     /** Reads the figures and the jobs again, so they agree. */
     refresh: () => {
       setNotice(null);
-      sentBack.current = null;
+      readAgain.current = false;
       onStale();
     },
-    retry: () => setAttempt((n) => n + 1),
+    retry: () => {
+      readAgain.current = false;
+      setAttempt((n) => n + 1);
+    },
   };
 }

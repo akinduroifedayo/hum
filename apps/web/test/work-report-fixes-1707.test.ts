@@ -1,0 +1,404 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { addDays } from "@hum/session";
+import { workBucketDays } from "@hum/session/work-movement";
+import { openingWorkPlace } from "../src/reports/work/work-place.ts";
+// Before any screen, so it can hold React's hooks.
+import { type Drawn, elements, mount, nameOf, one } from "./drive-component.ts";
+
+const { useWorkReport } = await import("../src/reports/work/useWorkReport.ts");
+const { WorkReportPage } = await import(
+  "../src/reports/work/WorkReportPage.tsx"
+);
+const SITE = "0b8f6c1e-5a52-4d0c-9f3e-2f1f6f0a7c11";
+const ASSET = "3d0c9a52-77e1-4b8c-8c39-9b1f4a6e2d10";
+const TODAY = "2026-12-29";
+
+/** The answer Hum gives for a query: two moves a day, or no record at all. */
+function report(query: URLSearchParams, asOf: string, recorded = true) {
+  const from =
+    query.get("from") ??
+    (query.get("unit") === "year" ? "2026-01-01" : "2026-11-30");
+  const to = query.get("to") ?? TODAY;
+  const n = recorded ? 1 : null;
+  const bucket = (days: { from: string; to: string }) => ({
+    ...days,
+    version: `${asOf}:${days.from}`,
+    counted_at: asOf,
+    running: days.to === TODAY,
+    new: n,
+    returned: n,
+    finished: n,
+    cancelled: n,
+    closing: recorded ? 20 : null,
+    may_be_short: recorded ? [] : ["new", "returned", "finished", "cancelled"],
+    records: recorded ? "whole" : "none",
+  });
+  const seen = recorded ? 1 : 0;
+  return {
+    site_id: SITE,
+    as_of: asOf,
+    dates: {
+      state: "dated",
+      time_zone: "America/Chicago",
+      current: { from, to, ended: to < TODAY },
+    },
+    current: {
+      state: recorded ? "known" : "incomplete",
+      why: "before_history",
+      recorded_from: "2026-12-29T01:00:00.000Z",
+      opening: recorded ? 20 : null,
+      closing: recorded ? 20 : null,
+      new: seen,
+      returned: seen,
+      finished: seen,
+      cancelled: seen,
+      jobs: { moved: seen, finished: seen, unplaced: 0 },
+    },
+    series: {
+      version: asOf,
+      opening: recorded ? 20 : null,
+      sizes: (query.get("series") ?? "").split(",").map((size) => ({
+        size,
+        buckets: workBucketDays(from, to, size as "day").map(bucket),
+      })),
+      quiet: query.has("quiet_days")
+        ? {
+            opening: 20,
+            before: workBucketDays(
+              addDays(from, -7),
+              addDays(from, -1),
+              "day",
+            ).map(bucket),
+            after: [],
+          }
+        : null,
+    },
+    now: {
+      as_of: asOf,
+      unfinished: 28,
+      overdue: 2,
+      on_hold: 1,
+      awaiting_sign_off: 1,
+      backlog: 1,
+      locked_plan: null,
+    },
+  };
+}
+
+const page = (moves: number | null) => {
+  const each = { moves, jobs: moves, may_be_short: moves === null };
+  return {
+    totals: {
+      unfinished_before: moves,
+      unfinished_after: moves,
+      all: each,
+      new: each,
+      returned: each,
+      finished: each,
+      cancelled: each,
+    },
+    total: 0,
+    moves: [],
+    next_cursor: null,
+  };
+};
+
+const was = { fetch: globalThis.fetch, window: globalThis.window };
+let asked: string[] = [];
+let moves: (n: number) => { status: number; body: unknown };
+let recorded = true;
+const reports = () => asked.filter((url) => !url.includes("/moves"));
+const lists = () => asked.filter((url) => url.includes("/moves"));
+
+beforeEach(() => {
+  asked = [];
+  recorded = true;
+  moves = () => ({ status: 200, body: page(0) });
+  mock.timers.enable({
+    apis: ["setTimeout", "Date"],
+    now: Date.parse("2026-12-29T13:02:00.000Z"),
+  });
+  Object.assign(globalThis, {
+    window: Object.assign(new EventTarget(), {
+      matchMedia: () => ({
+        matches: true,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    }),
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    fetch: async (input: string) => {
+      asked.push(input);
+      const url = new URL(input, "https://hum.invalid");
+      // Every reading of the figures has a later time than the last.
+      const asOf = new Date(
+        Date.parse("2026-12-29T13:02:00.000Z") + asked.length,
+      ).toISOString();
+      const { status, body } = url.pathname.endsWith("/moves")
+        ? moves(lists().length)
+        : { status: 200, body: report(url.searchParams, asOf, recorded) };
+      return new Response(JSON.stringify(body), { status });
+    },
+  });
+});
+afterEach(() => {
+  mock.timers.reset();
+  Object.assign(globalThis, was);
+});
+
+type Control = ReturnType<typeof useWorkReport>;
+
+/** The page and its state as the shell holds them, with a chart 850 wide. */
+function open(props: { siteId?: string; active?: boolean } = {}) {
+  let control: Control | undefined;
+  let given = { siteId: SITE, active: true, ...props };
+  const whole = mount(
+    ((at: typeof given) => {
+      control = useWorkReport({
+        may: true,
+        timeZone: "America/Chicago",
+        accessKey: "a",
+        online: true,
+        onSignedOut() {},
+        ...at,
+      });
+      return WorkReportPage({
+        report: control,
+        timeZone: "America/Chicago",
+        choices: { asset: [], location: [], priority: [], assignee: [] },
+        onFilterOpen() {},
+        onBack() {},
+        onOpenOrder: undefined,
+        onOpenNow: undefined,
+      });
+    }) as never,
+    given,
+  );
+  const parts = new Map<string, ReturnType<typeof mount>>();
+  /** A part of the page, with its own state kept between readings. */
+  const part = (name: string, of: unknown = whole.tree()) => {
+    const drawn = one(of, name);
+    const held = parts.get(name);
+    if (held) held.update(drawn.props);
+    else parts.set(name, mount(drawn.type, drawn.props));
+    return (parts.get(name) as ReturnType<typeof mount>).tree();
+  };
+  const settle = async () => {
+    for (let n = 0; n < 40; n++) {
+      await new Promise((done) => setImmediate(done));
+      whole.tree();
+    }
+  };
+  const ends = () => {
+    part("WorkChartPanel");
+    const box = elements(part("WorkChartPanel")).find(
+      ({ props }) => props.className === "wkr-plot",
+    );
+    // A test gives no element a ref of its own, so the chart's room is said here.
+    const ref = (box as Drawn & { props: { ref: (at: unknown) => void } }).props
+      .ref;
+    ref({ clientWidth: 850 });
+    return one(part("WorkChartPanel"), "ChartEnds").props;
+  };
+  /** The page after a change, and the chart in it while there is one. */
+  const redraw = () => {
+    if (
+      elements(whole.tree()).some((each) => nameOf(each) === "WorkChartPanel")
+    )
+      ends();
+  };
+  return {
+    settle,
+    part,
+    redraw,
+    ends,
+    whole,
+    get control() {
+      whole.tree();
+      return control as Control;
+    },
+    key: (key: string, side = "start") => {
+      ends().onKey(side, { key });
+      redraw();
+    },
+    /** From and To, as they are typed in. */
+    days: () => part("WorkDays", part("WorkControls")),
+    change: (next: Partial<typeof given>) => {
+      given = { ...given, ...next };
+      whole.update(given);
+      whole.tree();
+    },
+  };
+}
+const day = (tree: unknown, label: string) =>
+  elements(tree).find(
+    (each) =>
+      nameOf(each) === "DateField" && each.props["aria-label"] === label,
+  )?.props;
+
+describe("A moving end and a newer choice (#1707)", () => {
+  const newer: [string, (at: ReturnType<typeof open>) => void][] = [
+    [
+      "a preset",
+      (at) => one(at.whole.tree(), "WorkControls").props.onDates("year"),
+    ],
+    [
+      "a filter",
+      (at) =>
+        one(at.whole.tree(), "WorkControls").props.onFilters({
+          ...openingWorkPlace.filters,
+          asset: ASSET,
+        }),
+    ],
+    ["Back", (at) => at.control.show({ ...openingWorkPlace, dates: "week" })],
+    ["another site", (at) => at.change({ siteId: ASSET })],
+    ["leaving the page", (at) => at.change({ active: false })],
+  ];
+  for (const [name, choose] of newer)
+    for (const how of ["a key", "a drag"])
+      it(`gives way to ${name} after ${how}`, async () => {
+        const at = open();
+        await at.settle();
+        if (how === "a key") at.key("ArrowRight");
+        else {
+          at.ends().onDrag("start", 400);
+          at.redraw();
+        }
+        const { onDrop } = at.ends();
+        choose(at);
+        at.redraw();
+        const { dates } = at.control.place;
+        if (how === "a drag") onDrop("start");
+        mock.timers.tick(1000);
+        at.whole.tree();
+        assert.deepEqual(at.control.place.dates, dates);
+        assert.equal(typeof at.control.place.dates, "string");
+      });
+
+  it("asks for the dates once the keys have been still", async () => {
+    const at = open();
+    await at.settle();
+    at.key("ArrowRight");
+    mock.timers.tick(300);
+    at.key("ArrowRight");
+    mock.timers.tick(300);
+    assert.equal(at.control.place.dates, "days30");
+    mock.timers.tick(100);
+    assert.deepEqual(at.control.place.dates, {
+      from: "2026-12-02",
+      to: TODAY,
+    });
+  });
+
+  it("gives way to a typed date, which keeps what was typed", async () => {
+    const at = open();
+    await at.settle();
+    at.key("ArrowRight");
+    day(at.days(), "From")?.onChange({ target: { value: "2026-12-10" } });
+    at.whole.tree();
+    assert.equal(day(at.days(), "From")?.value, "2026-12-10");
+    mock.timers.tick(1000);
+    assert.deepEqual(at.control.place.dates, { from: "2026-12-10", to: TODAY });
+  });
+
+  it("drops a typed date for a newer filter, and keeps the filter", async () => {
+    const at = open();
+    await at.settle();
+    day(at.days(), "From")?.onChange({ target: { value: "2026-12-10" } });
+    at.days();
+    one(at.whole.tree(), "WorkControls").props.onFilters({
+      ...openingWorkPlace.filters,
+      asset: ASSET,
+    });
+    at.whole.tree();
+    at.days();
+    mock.timers.tick(1000);
+    assert.equal(at.control.place.filters.asset, ASSET);
+    assert.equal(at.control.place.dates, "days30");
+  });
+});
+
+describe("Figures that keep changing (#1707)", () => {
+  const changed = {
+    status: 409,
+    body: { error: "figures_changed", message: "x" },
+  };
+
+  it("reads again once, then keeps the rows and offers Refresh list", async () => {
+    const at = open();
+    await at.settle();
+    assert.equal(lists().length, 1);
+    moves = () => changed;
+    at.control.show({ ...openingWorkPlace, kind: "finished" });
+    await at.settle();
+    const count = asked.length;
+    await at.settle();
+    assert.equal(asked.length, count, "it stops asking");
+    assert.equal(lists().length, 3);
+    assert.equal(reports().length, 2);
+    assert.equal(at.control.moves.notice, "changed");
+    assert.ok(at.control.moves.list, "the rows stay");
+
+    at.control.moves.refresh();
+    await at.settle();
+    assert.equal(lists().length, 5, "a press starts a new limit");
+    at.control.show({ ...openingWorkPlace, kind: "new" });
+    await at.settle();
+    assert.equal(lists().length, 7, "so does another choice");
+
+    moves = () => ({ status: 200, body: page(0) });
+    at.control.moves.refresh();
+    await at.settle();
+    assert.equal(at.control.moves.notice, null);
+    assert.equal(at.control.moves.current, true);
+  });
+
+  it("stops too when the list is refused but the figures are not", async () => {
+    moves = () => ({ status: 404, body: { error: "not_found", message: "x" } });
+    const at = open();
+    await at.settle();
+    assert.equal(lists().length, 2);
+    assert.equal(at.control.moves.notice, "failed");
+  });
+
+  it("shows no endless grey rows when the first list never arrives", async () => {
+    moves = () => changed;
+    const at = open();
+    await at.settle();
+    const jobs = elements(at.part("WorkJobs")).map(nameOf);
+    assert.ok(!jobs.includes("SkeletonLines"));
+  });
+});
+
+describe("Figures Hum can't know (#1707)", () => {
+  const said = async (known: boolean) => {
+    recorded = known;
+    moves = () => ({ status: 200, body: page(known ? 0 : null) });
+    const at = open();
+    await at.settle();
+    const answer = elements(at.part("WorkAnswer"));
+    const jobs = elements(at.part("WorkJobs"));
+    return {
+      names: answer.flatMap(({ props }) =>
+        props["data-opens"] ? [props["aria-label"]] : [],
+      ),
+      empty: jobs.find(({ props }) => props.className === "wkr-none")?.props
+        .children,
+    };
+  };
+
+  it("never says zero or no moves of them", async () => {
+    const { names, empty } = await said(false);
+    assert.equal(names.length, 4);
+    for (const name of names) assert.match(String(name), /^Not known /);
+    assert.equal(empty, "Not known");
+  });
+
+  it("says nothing moved when it knows that", async () => {
+    assert.equal((await said(true)).empty, "No work moved in these dates.");
+  });
+});
