@@ -190,6 +190,12 @@ export const MCP_READS: readonly ReadTool[] = [
     path: `${site}/pm-compliance/cycles`,
     query: [...compliance, "outcome"],
   },
+  {
+    name: "get_pm_coverage",
+    path: `${site}/pm-coverage`,
+    description:
+      "The site's in-service machines now, critical first, and whether an active PM or route stop covers each. excepted means nothing covers it and a person said why; gap means nobody has. Separate from PM compliance, which scores the cycles that fell due.",
+  },
   { name: "get_pm_recovery", path: `${site}/pm-compliance/recovery` },
   { name: "list_reports", path: `${site}/reports` },
   { name: "get_report", path: `${site}/reports/:id`, id: "report_id" },

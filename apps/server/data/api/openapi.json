@@ -26457,6 +26457,159 @@
     ]
    }
   },
+  "/api/sites/{siteId}/pm-coverage": {
+   "get": {
+    "operationId": "get-api-sites-siteid-pm-coverage",
+    "tags": [
+     "PMs and routes"
+    ],
+    "summary": "The site's in-service machines now, critical first, and whether an active PM or route stop covers each.",
+    "description": "Each machine counts once in `counts.in_service`, which is `covered` + `excepted` + `gaps`. An `excepted` machine has nothing covering it and a person's reason why. A `gap` has neither. A machine that gains cover counts as `covered`, and its exception stays on file until a person withdraws it. Machines in storage and out of service are listed apart, with their PMs `paused`. Retired ones are left out. This is the state at `as_of`, never a past day. `may_except` is true for a person who is a Supervisor at the site or for the company, the only ones who add, change or withdraw an exception. A key can only read one.",
+    "parameters": [
+     {
+      "name": "siteId",
+      "in": "path",
+      "required": true,
+      "description": "The site's id, from `GET /api/sites`.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "description": "How many items a page holds when the response contains a list.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "description": "`next_cursor` from the page before, for the next one.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/PmCoverageAnswer"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      }
+     },
+     "400": {
+      "description": "`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "page_limit_invalid",
+        "fields": [
+         "max"
+        ]
+       },
+       {
+        "code": "cursor_invalid"
+       },
+       {
+        "code": "cursor_expired"
+       }
+      ]
+     },
+     "401": {
+      "$ref": "#/components/responses/401"
+     },
+     "404": {
+      "description": "`not_found`: There is nothing here that this key can see.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "X-Hum-Api-Version": {
+        "$ref": "#/components/headers/X-Hum-Api-Version"
+       }
+      },
+      "x-hum-errors": [
+       {
+        "code": "not_found"
+       }
+      ]
+     },
+     "429": {
+      "$ref": "#/components/responses/429"
+     },
+     "500": {
+      "$ref": "#/components/responses/500"
+     }
+    },
+    "x-hum-access": {
+     "actions": [
+      "readSiteRecords"
+     ],
+     "roles": [
+      "Viewer",
+      "Technician",
+      "Team lead",
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin"
+     ],
+     "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
+    },
+    "x-hum-mcp-tools": [
+     "get_pm_coverage"
+    ]
+   }
+  },
   "/api/sites/{siteId}/pm-compliance/recovery": {
    "get": {
     "operationId": "get-api-sites-siteid-pm-compliance-recovery",
@@ -62697,6 +62850,321 @@
      "presentation"
     ]
    },
+   "PmCoverageAnswer": {
+    "description": "`GET /api/sites/:siteId/pm-coverage`, and what each change to an exception answers.",
+    "type": "object",
+    "properties": {
+     "as_of": {
+      "description": "Coverage is only known now, never for a past day.",
+      "type": "object",
+      "properties": {
+       "day": {
+        "type": "string"
+       },
+       "at": {
+        "type": "string"
+       },
+       "time_zone": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "day",
+       "at",
+       "time_zone"
+      ]
+     },
+     "may_except": {
+      "description": "The reader may document, change and withdraw an exception here.",
+      "type": "boolean"
+     },
+     "counts": {
+      "$ref": "#/components/schemas/PmCoverageCounts"
+     },
+     "machines": {
+      "description": "The in-service machines, critical first.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PmCoverageMachine"
+      }
+     },
+     "in_storage": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PmCoverageRow"
+      }
+     },
+     "out_of_service": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PmCoverageRow"
+      }
+     }
+    },
+    "required": [
+     "as_of",
+     "may_except",
+     "counts",
+     "machines",
+     "in_storage",
+     "out_of_service"
+    ]
+   },
+   "PmCoverageAsset": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "location": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "code": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "name",
+       "code"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "code",
+     "location"
+    ]
+   },
+   "PmCoverageCounts": {
+    "type": "object",
+    "properties": {
+     "in_service": {
+      "description": "Every machine in the count: `covered + excepted + gaps`.",
+      "type": "number"
+     },
+     "covered": {
+      "type": "number"
+     },
+     "excepted": {
+      "type": "number"
+     },
+     "gaps": {
+      "type": "number"
+     },
+     "in_storage": {
+      "description": "Outside the count.",
+      "type": "number"
+     },
+     "out_of_service": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "in_service",
+     "covered",
+     "excepted",
+     "gaps",
+     "in_storage",
+     "out_of_service"
+    ]
+   },
+   "PmCoverageException": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "version": {
+      "type": "number"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "by_name": {
+      "description": "Who last gave the reason, by their name then, and when.",
+      "type": "string"
+     },
+     "at": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "version",
+     "reason",
+     "by_name",
+     "at"
+    ]
+   },
+   "PmCoverageMachine": {
+    "type": "object",
+    "properties": {
+     "cover": {
+      "type": "string",
+      "enum": [
+       "covered",
+       "excepted",
+       "gap"
+      ]
+     },
+     "asset": {
+      "$ref": "#/components/schemas/PmCoverageAsset"
+     },
+     "criticality": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "A",
+       "B",
+       "C",
+       "D",
+       null
+      ]
+     },
+     "plans": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PmCoveragePlan"
+      }
+     },
+     "exception": {
+      "description": "On file until someone withdraws it, also while the machine is covered.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/PmCoverageException"
+       }
+      ]
+     }
+    },
+    "required": [
+     "cover",
+     "asset",
+     "criticality",
+     "plans",
+     "exception"
+    ]
+   },
+   "PmCoveragePlan": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "number": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "asset",
+       "route"
+      ]
+     },
+     "state": {
+      "description": "For this machine: a route still on reads `paused` on its stored stop.",
+      "type": "string",
+      "enum": [
+       "ended",
+       "on",
+       "paused",
+       "switched_off"
+      ]
+     },
+     "switched_off_because": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "import",
+       "person",
+       "type_default",
+       null
+      ]
+     },
+     "covers": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "number",
+     "name",
+     "kind",
+     "state",
+     "switched_off_because",
+     "covers"
+    ]
+   },
+   "PmCoverageRow": {
+    "type": "object",
+    "properties": {
+     "asset": {
+      "$ref": "#/components/schemas/PmCoverageAsset"
+     },
+     "criticality": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "A",
+       "B",
+       "C",
+       "D",
+       null
+      ]
+     },
+     "plans": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PmCoveragePlan"
+      }
+     },
+     "exception": {
+      "description": "On file until someone withdraws it, also while the machine is covered.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/PmCoverageException"
+       }
+      ]
+     }
+    },
+    "required": [
+     "asset",
+     "criticality",
+     "plans",
+     "exception"
+    ]
+   },
    "PmDraftField": {
     "type": "object",
     "properties": {
@@ -76851,6 +77319,34 @@
      },
      "outcome": {
       "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "site_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "get_pm_coverage",
+   "title": "Get pm coverage",
+   "description": "The site's in-service machines now, critical first, and whether an active PM or route stop covers each. excepted means nothing covers it and a person said why; gap means nobody has. Separate from PM compliance, which scores the cycles that fell due.",
+   "call": "GET /api/sites/:siteId/pm-coverage",
+   "input": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "format": "uuid"
      },
      "limit": {
       "type": "integer",

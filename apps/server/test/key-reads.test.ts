@@ -97,6 +97,7 @@ const PER_CALL: Readonly<Record<string, readonly string[]>> = {
   list_work_movement_jobs: ["as_of", "dates.as_of", "dates.current.end"],
   get_performance: ["as_of"],
   get_performance_measure: ["as_of"],
+  get_pm_coverage: ["as_of.at"],
   get_stock_target_suggestion: ["observed_at"],
   get_report_numbers: ["combined.*.as_of"],
   get_agent: ["keys.*.last_used_at"],
