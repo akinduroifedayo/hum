@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/web";
 import {
   type ChecklistState,
+  type CloseOut,
   type CloseOutRole,
   type CloseOutSetting,
   type ComponentsKnown,
@@ -50,6 +51,7 @@ import {
   afterCompleteLine,
   type CloseOutDraft,
   type CloseOutErrorField,
+  type CloseOutForm,
   type CloseOutTimeRow,
   changePartRow,
   checkCloseOut,
@@ -76,6 +78,7 @@ import {
   typeOther,
   valuesOfDraft,
   waitingForConfirmation,
+  withSaved,
   workedMsOf,
 } from "../close-out-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -215,9 +218,16 @@ export function CloseOutEditor({
   const base = useId();
   const nextRow = useRef(1);
   const newId = () => `${base}-part-${nextRow.current++}`;
-  const [draft, setDraft] = useState<CloseOutDraft>(() =>
-    draftOfCloseOut(detail.closeout, newId),
-  );
+  const [{ held, draft }, setForm] = useState<CloseOutForm>(() => ({
+    held: detail.closeout,
+    draft: draftOfCloseOut(detail.closeout, newId),
+  }));
+  // Each later answer joins the form, so a blank never reads as a clear (#1725).
+  const [read, setRead] = useState(detail.closeout);
+  if (read !== detail.closeout) {
+    setRead(detail.closeout);
+    setForm((form) => withSaved(form, detail.closeout, newId));
+  }
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -227,7 +237,7 @@ export function CloseOutEditor({
   const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
   useUnsavedDraft(
     "close-out",
-    isCloseOutDirty(detail.closeout, draft) || Object.keys(edits).length > 0,
+    isCloseOutDirty(held, draft) || Object.keys(edits).length > 0,
   );
   const busy = saving || draftBusy === "confirm" || draftBusy === "dismiss";
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -303,9 +313,13 @@ export function CloseOutEditor({
   }, [typing, online]);
 
   const edit = (next: CloseOutDraft) => {
-    setDraft(next);
+    setForm((form) => ({ ...form, draft: next }));
     setProblem(null);
   };
+
+  /** `values`, as sent, are saved now; typing since then stays. */
+  const settle = (saved: CloseOut | null) =>
+    setForm((form) => withSaved(form, saved, newId, values));
 
   const goTo = (field: CloseOutErrorField) => {
     document.getElementById(fieldId(field))?.focus();
@@ -353,10 +367,11 @@ export function CloseOutEditor({
     setBusy(true);
     setProblem(null);
     let current = detail;
-    const changes = closeOutChanges(detail.closeout, values);
+    const changes = closeOutChanges(held, values);
     if (Object.keys(changes).length > 0) {
       const edited = await works.editCloseOut(order.id, changes);
       if (!edited.ok) return fail(edited.error);
+      settle(edited.value.closeout);
       current = edited.value;
     }
     const state = closeOutMissing({
@@ -392,14 +407,17 @@ export function CloseOutEditor({
 
   const saveLater = async () => {
     if (!online || busy) return;
-    const changes = closeOutChanges(detail.closeout, values);
+    const changes = closeOutChanges(held, values);
     if (Object.keys(changes).length === 0) return onCancel();
     setBusy(true);
     setProblem(null);
     const edited = await works.editCloseOut(order.id, changes);
     if (!edited.ok) return fail(edited.error);
+    settle(edited.value.closeout);
     setBusy(false);
+    setShowErrors(false);
     notify(words.savedForLater, true);
+    firstFieldRef.current?.focus();
     onCompleted();
   };
 
@@ -410,10 +428,11 @@ export function CloseOutEditor({
     setDraftBusy("confirm");
     setProblem(null);
     let current = detail;
-    const changes = closeOutChanges(detail.closeout, values);
+    const changes = closeOutChanges(held, values);
     if (Object.keys(changes).length > 0) {
       const edited = await works.editCloseOut(order.id, changes);
       if (!edited.ok) return fail(edited.error);
+      settle(edited.value.closeout);
       current = edited.value;
     }
     const result = await works.confirmCloseOut(
@@ -423,7 +442,7 @@ export function CloseOutEditor({
     if (!result.ok) return fail(result.error);
     setDraftBusy(null);
     setEdits({});
-    setDraft(draftOfCloseOut(result.value.closeout, newId));
+    settle(result.value.closeout);
     notify(words.draft.confirmedToast, true);
   };
 

@@ -268,6 +268,9 @@ const valueKeys = [
   "component",
 ] as const satisfies readonly CloseOutValueField[];
 
+const sameValue = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
 /** Only the fields that differ from what Hum holds, for one PATCH. */
 export function closeOutChanges(
   saved: CloseOutValues | null,
@@ -276,9 +279,7 @@ export function closeOutChanges(
   const was = saved ?? EMPTY;
   const out: CloseOutChanges = {};
   for (const key of valueKeys)
-    if (
-      JSON.stringify(was[key] ?? null) !== JSON.stringify(values[key] ?? null)
-    )
+    if (!sameValue(was[key], values[key]))
       (out as Record<string, unknown>)[key] = values[key] ?? null;
   return out;
 }
@@ -286,6 +287,47 @@ export function closeOutChanges(
 /** Whether a quantity is typed for a part with no name yet: not an answer. */
 export const quantityWaits = (draft: CloseOutDraft): boolean =>
   draft.parts.some((p) => p.name.trim() === "" && p.quantity !== "1");
+
+/** What is typed, with the saved close-out it was typed over. */
+export interface CloseOutForm {
+  held: CloseOut | null;
+  draft: CloseOutDraft;
+}
+
+/** Whether `was` is a later save than `now`, so `now` was read before it. */
+export const savedSince = (
+  was: CloseOut | null,
+  now: CloseOut | null,
+): boolean => (was?.version ?? 0) > (now?.version ?? 0);
+
+/**
+ * The form once Hum answers with the close-out as saved: a field left as it
+ * was takes the saved answer, and one typed in since keeps its typing, an
+ * emptied one too. `sent` is what a save sent, which its answer replaces. An
+ * answer read before the last save changes nothing.
+ */
+export function withSaved(
+  form: CloseOutForm,
+  answer: CloseOut | null,
+  newId: () => string,
+  sent: CloseOutValues | null = form.held,
+): CloseOutForm {
+  const held = savedSince(form.held, answer) ? form.held : answer;
+  const typed = valuesOfDraft(form.draft);
+  const saved = draftOfCloseOut(held, newId);
+  const draft = { ...form.draft };
+  const takes = (key: CloseOutValueField) =>
+    sameValue(typed[key], sent?.[key]) && !sameValue(typed[key], held?.[key]);
+  for (const key of ["problem", "cause", "remedy"] as const)
+    if (takes(key)) draft[key] = saved[key];
+  if (takes("note")) draft.note = saved.note;
+  if (takes("component")) draft.component = saved.component;
+  if (takes("parts_used") && !quantityWaits(form.draft)) {
+    draft.parts = saved.parts;
+    draft.noParts = saved.noParts;
+  }
+  return { held, draft };
+}
 
 export function isCloseOutDirty(
   saved: CloseOutValues | null,

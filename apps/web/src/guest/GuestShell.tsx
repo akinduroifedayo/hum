@@ -21,7 +21,7 @@ import {
 } from "react";
 import { Badge } from "@/badge.tsx";
 import { draftOpen } from "../close-out-draft-model.ts";
-import { closeOutTimeRows } from "../close-out-model.ts";
+import { closeOutTimeRows, savedSince } from "../close-out-model.ts";
 import { GuestCommentActivity } from "../comments/Thread.tsx";
 import { conflictsCopy } from "../conflicts-copy.ts";
 import type { GuestsApi } from "../guest-api.ts";
@@ -379,17 +379,29 @@ function Work({
   });
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(false);
-  const [saves, setSaves] = useState(0);
+  const [cancels, setCancels] = useState(0);
   const photoInput = useRef<HTMLInputElement>(null);
   const [countForm, setCountForm] = useState<AssignedBinCount | null>(null);
   const [openingCount, setOpeningCount] = useState(false);
 
+  /** Shows an answer, unless the close-out was saved again after it was read. */
+  const keep = useCallback(
+    (value: WorkOrderDetail) =>
+      setDetail((was) =>
+        was.kind === "ready" && savedSince(was.value.closeout, value.closeout)
+          ? was
+          : { kind: "ready", value },
+      ),
+    [],
+  );
   const load = useCallback(async () => {
     const got = await works.detail(id);
-    setDetail(
-      got.ok ? { kind: "ready", value: got.value } : { kind: "failed" },
-    );
-  }, [works, id]);
+    if (got.ok) keep(got.value);
+    // A reload that couldn't be made leaves the page, and what is typed on it.
+    else if (got.error.error === "not_found") setDetail({ kind: "failed" });
+    else setDetail((was) => (was.kind === "ready" ? was : { kind: "failed" }));
+    return got;
+  }, [works, id, keep]);
   const loadSetting = useCallback(async () => {
     setSetting({ kind: "loading" });
     const got = await guests.closeOutSetting(id);
@@ -440,12 +452,15 @@ function Work({
   const openCount = async () => {
     setOpeningCount(true);
     try {
-      const got = await works.detail(id);
+      const got = await load();
       if (!got.ok) {
-        setDetail({ kind: "failed" });
+        notify(
+          got.error.error === "no_connection"
+            ? guestCopy.reconnect
+            : guestCopy.refused,
+        );
         return;
       }
-      setDetail({ kind: "ready", value: got.value });
       const fresh = got.value.assigned_bin_count;
       if (fresh?.state === "ready") setCountForm(fresh);
     } finally {
@@ -465,7 +480,7 @@ function Work({
         ? await works.move(order.id, action.move)
         : await works.logTime(order.id, { kind: action.entry });
     setBusy(false);
-    if (got.ok) setDetail({ kind: "ready", value: got.value });
+    if (got.ok) keep(got.value);
     else if (got.error.error === "work_order_waiting_approval") {
       notify(guestCopy.startHeld);
       void load();
@@ -511,6 +526,12 @@ function Work({
         : guestCopy.stopTimer
       : guestCopy.start;
 
+  /** A write's answer is the work order as saved, so no reload is waited for. */
+  const answered = async (call: ReturnType<WorkOrdersApi["editCloseOut"]>) => {
+    const got = await call;
+    if (got.ok) keep(got.value);
+    return got;
+  };
   const shared = {
     detail: value,
     setting,
@@ -535,11 +556,11 @@ function Work({
         value: [] as string[],
       }),
       editCloseOut: (id: string, changes: CloseOutChanges) =>
-        works.editCloseOut(id, changes),
+        answered(works.editCloseOut(id, changes)),
       confirmCloseOut: (id: string, command: CloseOutCommand) =>
-        works.confirmCloseOut(id, command),
-      move: (id: string, move: WorkOrderMove) => works.move(id, move),
-      retryDraft: (id: string) => works.retryDraft(id),
+        answered(works.confirmCloseOut(id, command)),
+      move: (id: string, move: WorkOrderMove) => answered(works.move(id, move)),
+      retryDraft: (id: string) => answered(works.retryDraft(id)),
     },
     notify,
     onRefused: () => void load(),
@@ -548,21 +569,20 @@ function Work({
   };
   const afterSave = () => {
     setTyping(false);
-    setSaves((n) => n + 1);
     void load();
   };
   const editing =
     order.status === "in_progress" || (order.status === "complete" && typing);
   const closeOut = editing ? (
     <CloseOutEditor
-      key={`${order.id}-${saves}`}
+      key={`${order.id}-${cancels}`}
       {...shared}
       saveForLater={order.status === "in_progress"}
       mayDecideDraft
       checklistReady
       onCancel={() => {
         setTyping(false);
-        setSaves((count) => count + 1);
+        setCancels((count) => count + 1);
       }}
       onCompleted={afterSave}
       onChecklistBlocked={() => undefined}
@@ -577,7 +597,7 @@ function Work({
       value.late_closeout.length > 0 ||
       draftOpen(value)) ? (
     <CloseOutSummary
-      key={`${order.id}-${saves}`}
+      key={`${order.id}-${cancels}`}
       {...shared}
       draftRole="edit"
       mayConfirmOwn
