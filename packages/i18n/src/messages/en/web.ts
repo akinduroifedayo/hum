@@ -7471,6 +7471,8 @@ export const web = {
   "web.asset-pms.loadFailed": "Couldn’t load this asset’s PMs",
   "web.reports-overview.title": "Reports",
   "web.reports-overview.facts": "{site}, {date}",
+  "web.workReport.open": "Work that came in and went out",
+  "web.workReport.back": "Back to Reports",
   "web.reports-overview.views": "Views",
   "web.reports-overview.export": "Export CSV",
   "web.reports-overview.edit": "Edit report",

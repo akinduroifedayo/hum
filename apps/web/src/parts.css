@@ -3,11 +3,11 @@
  * SegmentedControl and Checkbox (#881 part PRs); Menu, Popover and
  * ContextMenu (#870); CommandPalette (#871); CloseButton for search and photo viewing;
  * ComboBox for equipment selection; Select, DateField and TimeField in the
- * forms (#1360). The theme map scans all of src/ui; shipped styles take only the utilities these
+ * forms (#1360); Drawer and ChartEnds in the Work report (#1707). The theme map scans all of src/ui; shipped styles take only the utilities these
  * parts and what they import use, so a part no screen ships adds nothing
  * here. Keep this list beside SHIPPED_PARTS in
  * test/ui-boundary-881.test.ts.
  */
 @import "./ui/theme.css";
 @source not "./ui/**";
-@source "./ui/{badge,button-group,button,chart,checkbox,checkbox-glyph,close-button,combobox,command-palette,context-menu,counter,cx,date-field,date-value,direction,empty,form-check,glyph,hint-text,icon-button,input,input-group,item,kbd,keep-typing,label,menu,menu-styles,popover,radio,segmented-control,select-options,select,spinner,switch,table,tabs,time-field,tooltip,use-dismiss-on-outside-press}.{ts,tsx}";
+@source "./ui/{badge,button-group,button,chart,chart-ends,checkbox,checkbox-glyph,close-button,combobox,command-palette,context-menu,counter,cx,date-field,date-value,dialog-busy,direction,drawer,empty,form-check,glyph,hint-text,icon-button,input,input-group,item,kbd,keep-typing,label,menu,menu-styles,modal,popover,radio,segmented-control,select-options,select,sheet-drag-slot,spinner,switch,table,tabs,time-field,tooltip,use-dismiss-on-outside-press}.{ts,tsx}";

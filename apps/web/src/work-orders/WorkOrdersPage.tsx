@@ -52,6 +52,7 @@ import {
   unmetChecks,
   type WorkOrder,
   type WorkOrderDetail,
+  type WorkOrderStatus,
   type WorkSubType,
   workOrderStatusLabels,
   workTypeLine,
@@ -334,12 +335,13 @@ export interface WorkOrderChoices {
   scroll: { list: number; queue: number };
 }
 
-/** The board to open once: the queue, its new work order form (#1285), the ones ready to close (#1493), the week, one of its days (#1312), or the week with its recovery plan (#1265). */
+/** The board to open once: the queue, its new work order form (#1285), the ones ready to close (#1493) or at some statuses (#1707), the week, one of its days (#1312), or the week with its recovery plan (#1265). */
 export type WorkOrdersOpening =
   | boolean
   | "new"
   | "complete"
   | "week"
+  | { statuses: readonly WorkOrderStatus[] }
   | { weekDay: string }
   | { recoveryWeek: string };
 
@@ -698,15 +700,20 @@ export function WorkOrdersPage({
     );
     setWeekDay(at && "weekDay" in at ? at.weekDay : undefined);
     const creating = workOrdersOpening === "new";
-    const complete = workOrdersOpening === "complete";
+    const statuses =
+      workOrdersOpening === "complete"
+        ? (["complete"] as const)
+        : at && "statuses" in at
+          ? at.statuses
+          : null;
     setBoard(
-      workOrdersOpening === true || creating || complete
+      workOrdersOpening === true || creating || statuses
         ? "work_orders"
         : "week",
     );
-    if (complete) {
+    if (statuses) {
       changeView("open");
-      setFilters({ ...initialQueue, statuses: ["complete"] });
+      setFilters({ ...initialQueue, statuses: [...statuses] });
     }
     if (creating && online && may("planWorkOrders")) setDialog({ kind: "new" });
     onWorkOrdersOpened?.();

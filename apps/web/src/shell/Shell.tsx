@@ -12,6 +12,8 @@ import "../request-view.css";
 import {
   type AssetFlagsView,
   backlogCopy,
+  backlogLocationText,
+  backlogPriorityText,
   can,
   currentSite,
   documentPowersIn,
@@ -21,13 +23,17 @@ import {
   type LabelKind,
   type LabelRecord,
   mayHere,
+  openingBacklogView,
   openingPmComplianceView,
   type ProposalTarget,
+  priorities,
   type Session,
   type Site,
   type WebhookInstall,
 } from "@hum/session";
 import type { SiteApproval } from "@hum/session/site-home";
+import { unfinishedStatuses } from "@hum/session/work-movement";
+import type { WorkNowKind } from "@hum/session/work-report-words";
 import {
   type ContextType,
   type KeyboardEvent,
@@ -220,7 +226,7 @@ import {
 } from "../notifications-model.ts";
 import { createOffSinceApi } from "../off-since-restore-api.ts";
 import type { RestoreLanding } from "../off-since-restore-model.ts";
-import { clearAddress } from "../order-address.ts";
+import { clearAddress, setAddress } from "../order-address.ts";
 import { PartsPage } from "../parts/PartsPage.tsx";
 import {
   AssetSparePartsSection,
@@ -287,6 +293,14 @@ import {
 import { runDeliverable } from "../reports/viewer/run-viewer.ts";
 import { useReportViewer } from "../reports/viewer/useReportViewer.ts";
 import { useRunViewer } from "../reports/viewer/useRunViewer.ts";
+import { useWorkReport } from "../reports/work/useWorkReport.ts";
+import type { WorkChoices } from "../reports/work/WorkControls.tsx";
+import { WorkReportPage } from "../reports/work/WorkReportPage.tsx";
+import {
+  openingWorkPlace,
+  workReportAddress,
+  workReportLink,
+} from "../reports/work/work-place.ts";
 import { createRequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
 import { requestRoute } from "../request-view-model.ts";
@@ -627,6 +641,7 @@ export function Shell({
       } & (
         | { view: "overview" }
         | { view: "backlog" }
+        | { view: "work"; stamped: boolean }
         | { view: "custom"; place: ReportPlacePage; label: string }
         | {
             view: "pm-compliance";
@@ -1521,6 +1536,19 @@ export function Shell({
         });
       }
     : undefined;
+  const workReport = useWorkReport({
+    may: pms.may.read,
+    siteId: site.id,
+    timeZone: site.time_zone,
+    accessKey: visitKey,
+    active: settings === "reports" && !reportPage && reportView === "work",
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+  });
+  const showsWorkReport =
+    settings === "reports" && !reportPage && reportView === "work";
+  /** Its own entry in the tab's history, so Back returns to Reports. */
+  const [workStamped, setWorkStamped] = useState(false);
   const openOverviewOrder = workOrders
     ? (orderId: string) => {
         openWorkOrder(orderId);
@@ -1548,7 +1576,8 @@ export function Shell({
     settings === "reports" &&
     pms.may.read &&
     !reportPage &&
-    reportView !== "overview"
+    reportView !== "overview" &&
+    reportView !== "work"
       ? reportView
       : null;
   const { reader: handoverRecords } = reportDelivery.records;
@@ -1682,9 +1711,11 @@ export function Shell({
           : reportPage.kind === "run"
             ? runDeliverable(openRun)
             : null
-        : reportView === "backlog"
-          ? backlogScreenReport(backlog.view)
-          : complianceReport({ range: reportRange, filters: reportFilters }),
+        : reportView === "work"
+          ? null
+          : reportView === "backlog"
+            ? backlogScreenReport(backlog.view)
+            : complianceReport({ range: reportRange, filters: reportFilters }),
     [
       reportPage,
       openReport,
@@ -2055,7 +2086,14 @@ export function Shell({
       const link = workOrderLink(window.location.search);
       if (link && link.siteId !== site.id) return openLinkedOrder(link);
       const screen = screenOf(shows);
-      if (shows === "part-activity") {
+      if (shows === "work-report") {
+        const work = workReportLink(window.location.search);
+        if (work?.siteId === site.id) workReport.show(work.place);
+        showWorkReport();
+      } else if (shows === "reports") {
+        setPage("reports");
+        setReportView((view) => (view === "work" ? "overview" : view));
+      } else if (shows === "part-activity") {
         if (activePartActivitySource) partActivityReturn();
         else setPage("parts");
       } else if (shows === "conflicts" && approvalVisit.seen()) {
@@ -2117,7 +2155,9 @@ export function Shell({
             ? "part-activity"
             : page === "automation-rules" && ruleOpening.rule
               ? `automation_rule:${ruleOpening.rule}`
-              : page,
+              : showsWorkReport
+                ? "work-report"
+                : page,
     settling:
       workOrderOpening !== null || pendingAsset !== null || assets.rechecking,
     order:
@@ -2129,6 +2169,138 @@ export function Shell({
         : null,
   });
   const { opened: openedFromActivity, openedScreens } = activityHistory;
+
+  // The Work report's dates, filters and chosen row are the tab's address
+  // while it shows (#1707). A new choice replaces it, so Back leaves the report.
+  const workAddress = showsWorkReport
+    ? workReportAddress(site.id, workReport.place)
+    : null;
+  const workLinkRef = useRef(workReportLink(window.location.search));
+  useEffect(() => {
+    // Not until the address the tab opened with has been read.
+    if (workLinkRef.current) return;
+    const here = window.location.pathname + window.location.search;
+    if (workAddress) {
+      if (here !== workAddress) setAddress(workAddress);
+    } else if (workReportLink(window.location.search)) setAddress("/");
+  });
+  const showWorkReport = () => {
+    setPage("reports");
+    setReportPlace(null);
+    setReportView("work");
+  };
+  const openWorkReport = () => {
+    setWorkStamped(activityHistory.openedScreens("reports", "work-report"));
+    workReport.show(openingWorkPlace);
+    showWorkReport();
+  };
+  // Reports opens on the overview again once the person has gone elsewhere.
+  const inReportsPage = settings === "reports";
+  useEffect(() => {
+    if (!inReportsPage)
+      setReportView((view) => (view === "work" ? "overview" : view));
+  }, [inReportsPage]);
+  const openWorkOrderFromReport = workOrders
+    ? (orderId: string) => {
+        const address = workReportAddress(site.id, workReport.place);
+        const stamped = activityHistory.openedScreens(
+          "work-report",
+          `work_order:${orderId}`,
+          { source: address, destination: workOrderAddress(site.id, orderId) },
+        );
+        openWorkOrder(orderId);
+        setReportSource({
+          siteId: site.id,
+          orderId,
+          view: "work",
+          stamped,
+          fromHome: fromHome !== null,
+        });
+      }
+    : undefined;
+  const landWorkReport = (link: NonNullable<typeof workLinkRef.current>) => {
+    if (link.siteId === site.id) {
+      workReport.show(link.place);
+      return showWorkReport();
+    }
+    if (!session.sites.some(({ id }) => id === link.siteId)) {
+      // The same page a person without access to the report sees.
+      workReport.refuse();
+      return showWorkReport();
+    }
+    setPendingWork(link);
+    sites.onSwitchSite(link.siteId);
+  };
+  const [pendingWork, setPendingWork] =
+    useState<ReturnType<typeof workReportLink>>(null);
+  const landWorkRef = useRef(landWorkReport);
+  landWorkRef.current = landWorkReport;
+  useEffect(() => {
+    const link = workLinkRef.current;
+    workLinkRef.current = null;
+    if (link) landWorkRef.current(link);
+  }, []);
+  useEffect(() => {
+    if (pendingWork?.siteId !== site.id) return;
+    setPendingWork(null);
+    landWorkRef.current(pendingWork);
+  }, [pendingWork, site.id]);
+  // An entry from before a reload has no stamp of this visit's to read.
+  const showsWork = useRef(showsWorkReport);
+  showsWork.current = showsWorkReport;
+  useEffect(() => {
+    const onPop = () => {
+      const link = workReportLink(window.location.search);
+      if (link) {
+        if (!showsWork.current) landWorkRef.current(link);
+      } else if (showsWork.current) setReportView("overview");
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const [workFiltering, setWorkFiltering] = useState(false);
+  const [workPeople, setWorkPeople] = useState<{
+    siteId: string;
+    people: readonly { id: string; name: string }[];
+  } | null>(null);
+  const readsWorkPeople =
+    showsWorkReport &&
+    sites.online &&
+    workPeople?.siteId !== site.id &&
+    (workFiltering || workReport.place.filters.assignee !== null);
+  useEffect(() => {
+    if (!readsWorkPeople || !scheduleApi) return;
+    let live = true;
+    void scheduleApi.setup(site.id).then((result) => {
+      if (live && result.ok)
+        setWorkPeople({ siteId: site.id, people: result.value.people });
+    });
+    return () => {
+      live = false;
+    };
+  }, [readsWorkPeople, scheduleApi, site.id]);
+  const places = locations.state.load;
+  const workChoices = useMemo<WorkChoices>(
+    () => ({
+      asset: assets.rows,
+      location:
+        places.kind === "loaded"
+          ? places.rows.map((row) => ({
+              id: row.id,
+              code: row.code,
+              name: row.name,
+              detail: backlogLocationText([...places.tree.path(row.id), row]),
+            }))
+          : [],
+      priority: priorities.map((priority) => ({
+        id: String(priority),
+        name: backlogPriorityText(priority),
+      })),
+      assignee: workPeople?.siteId === site.id ? workPeople.people : [],
+    }),
+    [assets.rows, places, workPeople, site.id],
+  );
   /** Opens a record or Reports from Home, so its Back and the browser's both return. */
   const openFromHome = (opened: string, open: () => void, pickList = false) => {
     const stamped = activityHistory.openedScreens("home", opened);
@@ -2254,6 +2426,7 @@ export function Shell({
           loaded: {
             overview: reportsOverview.backlog !== null,
             backlog: backlog.backlog !== null,
+            work: workReport.read !== null,
             "pm-compliance": pmCompliance.report !== null,
           },
           report:
@@ -2538,6 +2711,25 @@ export function Shell({
         if (page !== "work-orders" || requestView) setPage("work-orders");
       }),
     );
+  /** What is true now, in the place that already lists it. */
+  const openWorkNow = (what: WorkNowKind | "plan") => {
+    const board = {
+      unfinished: { statuses: unfinishedStatuses },
+      overdue: true,
+      on_hold: { statuses: ["on_hold"] },
+      awaiting_sign_off: "complete",
+      plan: "week",
+    } as const;
+    if (what !== "backlog") {
+      activityHistory.openedScreens("work-report", "work_order:");
+      return openBoard(board[what]);
+    }
+    guard(() => {
+      activityHistory.openedScreens("work-report", "reports");
+      backlog.show(openingBacklogView);
+      setReportView("backlog");
+    });
+  };
   // Each command runs the entry it names in DESIGN.md › Command menu.
   const commandRuns: Record<CommandId, () => void> = {
     "work-orders": () => openBoard(true),
@@ -4028,12 +4220,19 @@ export function Shell({
                             ? backlogCopy.title
                             : reportSource.view === "overview"
                               ? t("web.reports-overview.title")
-                              : reportSource.sheet
-                                ? pmComplianceSheetTitle(reportSource.sheet)
-                                : reportSource.records
-                                  ? t("web.pm-compliance.title")
-                                  : t("web.pm-recovery.title"),
-                      onBack: () =>
+                              : reportSource.view === "work"
+                                ? sessionText("session.work-report.title")
+                                : reportSource.sheet
+                                  ? pmComplianceSheetTitle(reportSource.sheet)
+                                  : reportSource.records
+                                    ? t("web.pm-compliance.title")
+                                    : t("web.pm-recovery.title"),
+                      onBack: () => {
+                        if (
+                          reportSource.view === "work" &&
+                          reportSource.stamped
+                        )
+                          return history.back();
                         guard(() =>
                           leavePage(() => {
                             if (reportSource.view === "custom") {
@@ -4058,7 +4257,8 @@ export function Shell({
                                 reportSource.records,
                               );
                           }),
-                        ),
+                        );
+                      },
                     }
                   : activePartActivitySource
                     ? {
@@ -4344,6 +4544,25 @@ export function Shell({
               onOpenOrder={openBacklogOrder}
               onAsk={ask.enabled ? () => ask.open(ask.context) : undefined}
             />
+          ) : settings === "reports" && reportView === "work" ? (
+            <WorkReportPage
+              key={site.id}
+              report={workReport}
+              timeZone={site.time_zone}
+              choices={workChoices}
+              onFilterOpen={() => setWorkFiltering(true)}
+              onBack={() => {
+                if (workStamped) history.back();
+                else guard(() => setReportView("overview"));
+                setLanding(document.body);
+              }}
+              onOpenOrder={
+                openWorkOrderFromReport
+                  ? (orderId) => guard(() => openWorkOrderFromReport(orderId))
+                  : undefined
+              }
+              onOpenNow={workOrders ? openWorkNow : undefined}
+            />
           ) : settings === "reports" && reportView === "overview" ? (
             <ReportsOverviewPage
               key={site.id}
@@ -4357,6 +4576,7 @@ export function Shell({
               onOpenCustomReport={() =>
                 guard(() => showBuilder({ kind: "new", ...blankReport }))
               }
+              onOpenWork={() => guard(openWorkReport)}
               onOpenBacklog={(view) =>
                 guard(() => {
                   backlog.show(view);
