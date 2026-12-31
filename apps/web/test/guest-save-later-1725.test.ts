@@ -20,6 +20,7 @@ Object.assign(globalThis, {
 });
 const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
+const { partsCopy } = await import("../src/parts-copy.ts");
 const { unsavedDraft } = await import("../src/unsaved-draft.ts");
 
 // A contractor guest's `Save for later`, then Complete or a later visit, on a
@@ -36,6 +37,7 @@ const NOTE = "Seal weeps when hot";
 
 type Answer = { ok: boolean; value?: Props; error?: { error: string } };
 const DOWN: Answer = { ok: false, error: { error: "no_connection" } };
+const GONE: Answer = { ok: false, error: { error: "not_found" } };
 
 const entry = (kind: string, at: string) => ({
   id: at,
@@ -76,6 +78,8 @@ function hum() {
       return status;
     },
     waiting,
+    /** A bin the planner asked this guest to count. */
+    count: null as Props | null,
     /** A supervisor sends the work back, or the guest completes it. */
     become(next: string) {
       status = next;
@@ -117,6 +121,7 @@ function hum() {
         holds: [],
         late_closeout: [],
         closeout,
+        ...(at.count && { assigned_bin_count: at.count }),
       }),
     }),
   };
@@ -292,6 +297,24 @@ async function open(server: ReturnType<typeof hum>) {
     reload: async () => {
       one(work.tree(), "CloseOutSummary").props.onRefused();
       await settled();
+    },
+    /** The key and id the shell gives the open work order's page. */
+    get page() {
+      const { key, props } = one(shell.tree(), "Work") as Drawn & {
+        key: unknown;
+      };
+      return { key, id: props.id };
+    },
+    follow: (id: string) => one(shell.tree(), "Work").props.onFollow(id),
+    /** One more read, asked for as a refused press does. */
+    ask: () => one(work.tree(), "CloseOutEditor").props.onRefused(),
+    retry: async () => {
+      one(work.tree(), "Retry").props.onRetry();
+      await settled();
+    },
+    /** Names of the parts on the page. */
+    get parts() {
+      return elements(work.tree()).map(nameOf);
     },
     work: () => work.tree(),
     problem: (v: string) => set("Problem", v),
@@ -546,7 +569,7 @@ describe("a guest's close-out form under other reloads", () => {
       ok: false,
       error: { error: "work_order_not_assigned" },
     };
-    server.fail.detail = { ok: false, error: { error: "not_found" } };
+    server.fail.detail = GONE;
     await guest.press(words.saveForLater).catch(() => {});
     assert.ok(elements(guest.work()).some((e) => nameOf(e) === "Retry"));
   });
@@ -609,7 +632,7 @@ describe("a guest's timer answer that comes late", () => {
 
   it("leaves the load error when the work is no longer theirs", async () => {
     const { server, guest, land } = await completed("Stop my timer");
-    server.fail.detail = { ok: false, error: { error: "not_found" } };
+    server.fail.detail = GONE;
     await guest.reload();
     await land();
     assert.ok(elements(guest.work()).some((e) => nameOf(e) === "Retry"));
@@ -631,5 +654,202 @@ describe("a guest's timer answer that comes late", () => {
     await guest.settled();
     assert.deepEqual(guest.offers, ["Stop my timer", words.heading]);
     assert.deepEqual(guest.shows, { ...SAVED, note: "Seal replaced" });
+  });
+});
+
+describe("a guest's reads that answer out of order", () => {
+  afterEach(unmountAll);
+
+  /** A page with `n` reads asked for and none answered; `answers[0]` is the oldest. */
+  async function reading(n: number, server = hum()) {
+    const guest = await saved(server);
+    server.hold = true;
+    for (let i = 0; i < n; i++) guest.ask();
+    await guest.settled();
+    const answers = server.waiting.splice(0);
+    assert.equal(answers.length, n);
+    server.hold = false;
+    const land = async (at: number, answer?: Answer) => {
+      answers[at]?.(answer);
+      await guest.settled();
+    };
+    return { server, guest, land };
+  }
+  const gone = (guest: Guest) => {
+    assert.ok(guest.parts.includes("Retry"), "the load error shows");
+    assert.ok(!guest.parts.includes("header"), "the job is off the page");
+    assert.deepEqual(guest.offers, []);
+  };
+  const there = (guest: Guest) => {
+    assert.ok(!guest.parts.includes("Retry"));
+    assert.deepEqual(guest.shows, SAVED);
+  };
+
+  it("keeps the load error when an older read succeeds after access is lost", async () => {
+    const { guest, land } = await reading(2);
+    await land(1, GONE);
+    gone(guest);
+    await land(0);
+    gone(guest);
+  });
+
+  it("keeps it over every read under way, one asked for later too", async () => {
+    const { guest, land } = await reading(3);
+    await land(1, GONE);
+    await land(2);
+    gone(guest);
+    await land(0);
+    gone(guest);
+  });
+
+  it("loads the job on a Retry once access is back, and no older answer undoes it", async () => {
+    const { guest, land } = await reading(3);
+    await land(1, GONE);
+    await guest.retry();
+    there(guest);
+    await land(0, GONE);
+    there(guest);
+    await land(2);
+    there(guest);
+  });
+
+  it("doesn't take an older read for a Retry still on its way", async () => {
+    const { server, guest, land } = await reading(2);
+    await land(1, GONE);
+    server.hold = true;
+    await guest.retry();
+    await land(0);
+    gone(guest);
+    server.hold = false;
+    for (const answer of server.waiting.splice(0)) answer();
+    await guest.settled();
+    there(guest);
+  });
+
+  it("keeps the job when an older refusal lands after a newer read", async () => {
+    const { guest, land } = await reading(2);
+    guest.note("Seal replaced");
+    await land(1);
+    await land(0, GONE);
+    assert.ok(!guest.parts.includes("Retry"));
+    assert.deepEqual(guest.shows, { ...SAVED, note: "Seal replaced" });
+  });
+
+  it("keeps the job when an older refusal lands after a newer timer press", async () => {
+    const { guest, land } = await reading(1);
+    guest.timer("Start my timer");
+    await guest.settled();
+    await land(0, GONE);
+    there(guest);
+    assert.deepEqual(guest.offers, ["Stop my timer", words.heading]);
+  });
+
+  it("goes when a read asked for after a press is refused, though the press answers last", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    const { logTime } = server.works;
+    let late = () => {};
+    server.works.logTime = async (id, input) => {
+      const answer = await logTime(id, input);
+      return new Promise((done) => {
+        late = () => done(answer);
+      });
+    };
+    guest.timer("Start my timer");
+    server.fail.detail = GONE;
+    guest.ask();
+    await guest.settled();
+    gone(guest);
+    late();
+    await guest.settled();
+    gone(guest);
+  });
+
+  it("takes a Retry's answer though a Complete under way went on after it was asked for", async () => {
+    const server = hum();
+    const guest = await saved(server);
+    const { editCloseOut } = server.works;
+    let late = () => {};
+    server.works.editCloseOut = async (id, changes) => {
+      await new Promise<void>((done) => {
+        late = done;
+      });
+      return editCloseOut(id, changes);
+    };
+    const under = complete(guest);
+    await land();
+    server.fail.detail = GONE;
+    guest.ask();
+    await under;
+    gone(guest);
+    server.hold = true;
+    await guest.retry();
+    late();
+    await guest.settled();
+    assert.equal(server.status, "complete");
+    gone(guest);
+    server.waiting[0]?.();
+    await guest.settled();
+    assert.ok(!guest.parts.includes("Retry"), "the job is back");
+  });
+
+  it("takes an older read when the newer one couldn't be made", async () => {
+    const { server, guest, land } = await reading(2);
+    await land(1, DOWN);
+    there(guest);
+    server.write({ note: "Isolated at the pump" });
+    await land(0, server.now());
+    assert.equal(guest.shows.note, "Isolated at the pump");
+  });
+
+  const bin = {
+    id: "count-1",
+    bin_id: "bin-1",
+    part_name: "Seal kit",
+    storeroom_name: "Main store",
+    bin_name: "A1",
+    balance_version: 1,
+    state: "ready",
+  };
+  const pressCount = (guest: Guest) => {
+    const found = elements(guest.work()).find(
+      (e) =>
+        e.type === "button" && e.props.children === partsCopy.binCount.action,
+    );
+    assert.ok(found, "the count button");
+    found.props.onClick();
+  };
+
+  it("opens no count from a read that access was lost under", async () => {
+    const server = hum();
+    server.count = bin;
+    const guest = await saved(server);
+    server.hold = true;
+    pressCount(guest);
+    guest.ask();
+    await guest.settled();
+    const [count, newer] = server.waiting.splice(0);
+    server.hold = false;
+    newer?.(GONE);
+    await guest.settled();
+    count?.();
+    await guest.settled();
+    gone(guest);
+    await guest.retry();
+    there(guest);
+    assert.ok(!guest.parts.includes("BinCountDialog"));
+    pressCount(guest);
+    await guest.settled();
+    assert.ok(guest.parts.includes("BinCountDialog"));
+  });
+
+  it("gives each work order a page of its own, which another's read can't reach", async () => {
+    const { guest, land } = await reading(1);
+    const other = "b0000000-0000-4000-8000-00000000000b";
+    assert.deepEqual(guest.page, { key: WO, id: WO });
+    guest.follow(other);
+    assert.deepEqual(guest.page, { key: other, id: other });
+    await land(0, GONE);
+    assert.deepEqual(guest.page, { key: other, id: other });
   });
 });

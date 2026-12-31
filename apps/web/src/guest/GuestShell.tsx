@@ -393,24 +393,49 @@ function Work({
   const [countForm, setCountForm] = useState<AssignedBinCount | null>(null);
   const [openingCount, setOpeningCount] = useState(false);
 
-  /** Shows an answer, unless the page has a later one or, for a write, has gone. */
-  const keep = useCallback(
-    (value: WorkOrderDetail, fromRead = false) =>
+  /**
+   * Every read and write is numbered as it is asked for. `newest` is the
+   * latest one Hum has answered with the work, so an older refusal is out of
+   * date. `lost` counts those asked for before Hum last said the work isn't
+   * theirs: none may show it.
+   */
+  const asks = useRef({ last: 0, newest: 0, lost: 0 });
+  /** Shows a write's answer, unless the page has a later one or has gone. */
+  const answered = async (call: ReturnType<WorkOrdersApi["editCloseOut"]>) => {
+    const ask = ++asks.current.last;
+    const got = await call;
+    if (got.ok) {
+      asks.current.newest = Math.max(asks.current.newest, ask);
       setDetail((was) =>
-        (was.kind === "ready" ? readSince(was.value, value) : !fromRead)
-          ? was
-          : { kind: "ready", value },
-      ),
-    [],
-  );
+        was.kind === "ready" && !readSince(was.value, got.value)
+          ? { kind: "ready", value: got.value }
+          : was,
+      );
+    }
+    return got;
+  };
+  /** Reads the work order; null when access was lost while it was on its way. */
   const load = useCallback(async () => {
+    const ask = ++asks.current.last;
     const got = await works.detail(id);
-    if (got.ok) keep(got.value, true);
+    if (ask <= asks.current.lost) return null;
+    const older = ask < asks.current.newest;
+    if (got.ok) {
+      asks.current.newest = Math.max(asks.current.newest, ask);
+      setDetail((was) =>
+        was.kind === "ready" && (older || readSince(was.value, got.value))
+          ? was
+          : { kind: "ready", value: got.value },
+      );
+    } else if (got.error.error === "not_found") {
+      if (older) return got;
+      asks.current.lost = asks.current.last;
+      setDetail({ kind: "failed" });
+    }
     // A reload that couldn't be made leaves the page, and what is typed on it.
-    else if (got.error.error === "not_found") setDetail({ kind: "failed" });
     else setDetail((was) => (was.kind === "ready" ? was : { kind: "failed" }));
     return got;
-  }, [works, id, keep]);
+  }, [works, id]);
   const loadSetting = useCallback(async () => {
     setSetting({ kind: "loading" });
     const got = await guests.closeOutSetting(id);
@@ -462,6 +487,7 @@ function Work({
     setOpeningCount(true);
     try {
       const got = await load();
+      if (!got) return;
       if (!got.ok) {
         notify(
           got.error.error === "no_connection"
@@ -484,13 +510,14 @@ function Work({
   const act = async (action: GuestAction) => {
     if (!online || busy) return;
     setBusy(true);
-    const got =
+    const got = await answered(
       action.kind === "move"
-        ? await works.move(order.id, action.move)
-        : await works.logTime(order.id, { kind: action.entry });
+        ? works.move(order.id, action.move)
+        : works.logTime(order.id, { kind: action.entry }),
+    );
     setBusy(false);
-    if (got.ok) keep(got.value);
-    else if (got.error.error === "work_order_waiting_approval") {
+    if (got.ok) return;
+    if (got.error.error === "work_order_waiting_approval") {
       notify(guestCopy.startHeld);
       void load();
     } else
@@ -535,12 +562,6 @@ function Work({
         : guestCopy.stopTimer
       : guestCopy.start;
 
-  /** A write's answer is the work order as saved, so no reload is waited for. */
-  const answered = async (call: ReturnType<WorkOrdersApi["editCloseOut"]>) => {
-    const got = await call;
-    if (got.ok) keep(got.value);
-    return got;
-  };
   const shared = {
     detail: value,
     setting,
