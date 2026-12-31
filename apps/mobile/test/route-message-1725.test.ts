@@ -68,6 +68,8 @@ async function walk(
   fontScale = 1,
   reduceMotion = false,
   keyboard = false,
+  /** The job is drawn in the app's own window, as from a stop's sheet (#1734). */
+  layer = false,
 ) {
   const store: DeviceStore = openStore([
     orderRow(),
@@ -98,6 +100,11 @@ async function walk(
           type: phoneType[platform],
         }),
         useKeyboardShown: () => keyboard,
+        ...(layer && {
+          onJobLayer: (open: { kind: string } | null) => open?.kind === "page",
+          LayerWindow: ({ children }: { children: unknown }) =>
+            h("View", { style: { flex: 1 }, children }),
+        }),
         // A window is as tall as the phone, and a page in it fills it.
         Modal: ({ visible = true, ...props }: Record<string, unknown>) =>
           visible
@@ -208,6 +215,15 @@ for (const platform of platforms)
         clear("checkpoint 4 from the work order");
         await job.goBack();
         clear("the work order again");
+      });
+
+    if (platform === "ios")
+      it("shows once, over a job drawn in the app's own window", async () => {
+        const { job, clear } = await walk(platform, 1, false, false, true);
+        await job.press("Continue route");
+        await job.pressOnTop("Complete checkpoint");
+        clear("checkpoint 2");
+        assert.equal(messageCards(job.drawn()).length, 1);
       });
 
     it("clears the bar while the keyboard is up", async () => {
