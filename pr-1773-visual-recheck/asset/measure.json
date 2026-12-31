@@ -1,0 +1,1741 @@
+{
+ "none-tech-390-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,349,358,109",
+    "Open work 3 16,474,358,334",
+    "Work history 0 16,824,358,98",
+    "PMs 0 16,938,358,98",
+    "Child assets 16,1052,358,150",
+    "Nameplate 16,2018,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Flag equipment Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Record downtime No downtime recorded.",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td - |  | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,118,358,126",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1462,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Flag equipment Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "none-admin-390-dark": {
+  "Maintenance": {
+   "sections": [
+    "Open work 3 16,395,358,334",
+    "Work history 0 16,745,358,98",
+    "PMs 0 16,859,358,109",
+    "Child assets 16,984,358,150",
+    "Nameplate 16,2081,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": null,
+   "style": []
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,42,358,202",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1593,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 600 20px rgb(239, 244, 255) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "none-admin-390-light": {
+  "Maintenance": {
+   "sections": [
+    "Open work 3 16,395,358,334",
+    "Work history 0 16,745,358,98",
+    "PMs 0 16,859,358,109",
+    "Child assets 16,984,358,150",
+    "Nameplate 16,2081,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": null,
+   "style": []
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,42,358,202",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1593,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "none-admin-1440-dark": {
+  "Maintenance": {
+   "sections": [
+    "Open work 3 100,253,1026,223",
+    "Work history 0 100,492,1026,98",
+    "PMs 0 100,606,1026,98",
+    "Child assets 100,720,1026,122",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": null,
+   "style": []
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,253,1026,170",
+    "Machine signals 100,439,1026,208",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 400 20px rgb(239, 244, 255) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "none-admin-1440-light": {
+  "Maintenance": {
+   "sections": [
+    "Open work 3 100,253,1026,223",
+    "Work history 0 100,492,1026,98",
+    "PMs 0 100,606,1026,98",
+    "Child assets 100,720,1026,122",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": null,
+   "style": []
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,253,1026,170",
+    "Machine signals 100,439,1026,208",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "none-viewer-390-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,263,358,109",
+    "Open work 3 16,388,358,334",
+    "Work history 0 16,738,358,98",
+    "PMs 0 16,852,358,98",
+    "Child assets 16,966,358,138",
+    "Nameplate 16,1868,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Record downtime No downtime recorded.",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td - |  | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,118,358,126",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1410,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "none-viewer-1440-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,249,1026,98",
+    "Open work 3 100,363,1026,223",
+    "Work history 0 100,602,1026,98",
+    "PMs 0 100,716,1026,98",
+    "Child assets 100,830,1026,122",
+    "Nameplate 1142,910,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Record downtime No downtime recorded.",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td - |  | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,249,1026,126",
+    "Machine signals 100,391,1026,208",
+    "Nameplate 1142,910,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "none-tech-1440-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,249,1026,98",
+    "Open work 3 100,363,1026,223",
+    "Work history 0 100,602,1026,98",
+    "PMs 0 100,716,1026,98",
+    "Child assets 100,830,1026,122",
+    "Nameplate 1142,950,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Print QR label Flag equipment Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Record downtime No downtime recorded.",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td - |  | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,249,1026,126",
+    "Machine signals 100,391,1026,208",
+    "Nameplate 1142,950,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Print QR label Flag equipment Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "long-admin-320-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,122,288,659",
+    "Open work 1 16,797,288,205",
+    "Work history 0 16,1018,288,98",
+    "PMs 0 16,1132,288,109",
+    "Child assets 16,1257,288,98",
+    "Nameplate 16,2444,288,266"
+   ],
+   "overlap": [],
+   "outside": [
+    "Downtime: Lasted"
+   ],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Stopped Planned? Work order Lasted Before Wed 30 Dec, 22:20 Unplanned At least 3 h so far Before Mon 28 Dec, 01:20 Unplanned WO-0007 · Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor WO-0007, Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor At least 12 h Fri 25 Dec, 01:20 Planned 4 h Wed 23 Dec, 01:20 Unplanned 1 h Sun 20 Dec, 01:20",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 0px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,-96,288,202",
+    "Machine signals 16,122,288,446",
+    "Nameplate 16,1657,288,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Gearbox output shaft drive end bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip on the infeed conveyor drive, reset at the panel Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "long-admin-768-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,345,644,415",
+    "Open work 1 100,776,644,145",
+    "Work history 0 100,937,644,98",
+    "PMs 0 100,1051,644,98",
+    "Child assets 100,1165,644,98",
+    "Nameplate 100,2052,644,166"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Stopped Planned? Work order Lasted Before Wed 30 Dec, 22:20 Unplanned At least 3 h so far Before Mon 28 Dec, 01:20 Unplanned WO-0007 · Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor WO-0007, Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor At least 12 h Fri 25 Dec, 01:20 Planned 4 h Wed 23 Dec, 01:20 Unplanned 1 h Sun 20 Dec, 01:20",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 16px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,345,644,170",
+    "Machine signals 100,531,644,386",
+    "Nameplate 100,1706,644,166"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Gearbox output shaft drive end bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip on the infeed conveyor drive, reset at the panel Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "long-admin-830-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,345,706,415",
+    "Open work 1 100,776,706,145",
+    "Work history 0 100,937,706,98",
+    "PMs 0 100,1051,706,98",
+    "Child assets 100,1165,706,98",
+    "Nameplate 100,2032,706,166"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Stopped Planned? Work order Lasted Before Wed 30 Dec, 22:20 Unplanned At least 3 h so far Before Mon 28 Dec, 01:20 Unplanned WO-0007 · Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor WO-0007, Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor At least 12 h Fri 25 Dec, 01:20 Planned 4 h Wed 23 Dec, 01:20 Unplanned 1 h Sun 20 Dec, 01:20",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 16px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,345,706,170",
+    "Machine signals 100,531,706,305",
+    "Nameplate 100,1605,706,166"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Gearbox output shaft drive end bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip on the infeed conveyor drive, reset at the panel Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "long-admin-899-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,383,775,395",
+    "Open work 1 100,794,775,125",
+    "Work history 0 100,935,775,98",
+    "PMs 0 100,1049,775,98",
+    "Child assets 100,1163,775,98",
+    "Nameplate 100,2012,775,166"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Stopped Planned? Work order Lasted Before Wed 30 Dec, 22:20 Unplanned At least 3 h so far Before Mon 28 Dec, 01:20 Unplanned WO-0007 · Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor WO-0007, Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor At least 12 h Fri 25 Dec, 01:20 Planned 4 h Wed 23 Dec, 01:20 Unplanned 1 h Sun 20 Dec, 01:20",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 16px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,383,775,170",
+    "Machine signals 100,569,775,285",
+    "Nameplate 100,1605,775,166"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Gearbox output shaft drive end bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip on the infeed conveyor drive, reset at the panel Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "long-admin-390-zoom200-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,167,163,836",
+    "Open work 1 16,1019,163,401",
+    "Work history 0 16,1436,163,118",
+    "PMs 0 16,1570,163,153",
+    "Child assets 16,1739,163,98",
+    "Nameplate 16,3334,163,266"
+   ],
+   "overlap": [],
+   "outside": [
+    "Downtime: Planned?",
+    "Downtime: Work order",
+    "Downtime: Lasted"
+   ],
+   "clipped": [],
+   "textOverText": [
+    "Stopped / Before Wed 30 Dec, 22:20",
+    "Planned? / Before Wed 30 Dec, 22:20"
+   ],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Stopped Planned? Work order Lasted Before Wed 30 Dec, 22:20 Unplanned At least 3 h so far Before Mon 28 Dec, 01:20 Unplanned WO-0007 · Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor WO-0007, Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor At least 12 h Fri 25 Dec, 01:20 Planned 4 h Wed 23 Dec, 01:20 Unplanned 1 h Sun 20 Dec, 01:20",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 0px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,-111,163,262",
+    "Machine signals 16,167,163,686",
+    "Nameplate 16,2350,163,266"
+   ],
+   "overlap": [],
+   "outside": [
+    "Machine signals: Happened",
+    "Machine signals: From"
+   ],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Gearbox output shaft drive end bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip on the infeed conveyor drive, reset at the panel Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "long-admin-1440-zoom200-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,134,688,455",
+    "Open work 1 16,605,688,145",
+    "Work history 0 16,766,688,98",
+    "PMs 0 16,880,688,109",
+    "Child assets 16,1005,688,98",
+    "Nameplate 16,1892,688,166"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Stopped / Before Wed 30 Dec, 22:20",
+    "Planned? / Before Wed 30 Dec, 22:20"
+   ],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Stopped Planned? Work order Lasted Before Wed 30 Dec, 22:20 Unplanned At least 3 h 1 min so far Before Mon 28 Dec, 01:20 Unplanned WO-0007 · Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor WO-0007, Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor At least 12 h Fri 25 Dec, 01:20 Planned 4 h Wed 23 Dec, 01:20 Unplanned 1 h Sun 20 Dec,",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 0px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,-52,688,170",
+    "Machine signals 16,134,688,325",
+    "Nameplate 16,1248,688,166"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored Choose main photo Edit ",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Gearbox output shaft drive end bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip on the infeed conveyor drive, reset at the panel Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "long-viewer-320-dark": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,122,288,694",
+    "Open work 1 16,832,288,205",
+    "Work history 0 16,1053,288,98",
+    "PMs 0 16,1167,288,98",
+    "Child assets 16,1281,288,98",
+    "Nameplate 16,2237,288,266"
+   ],
+   "overlap": [],
+   "outside": [
+    "Downtime: Lasted"
+   ],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Record restart Stopped Planned? Work order Lasted Before Wed 30 Dec, 22:20 Unplanned At least 3 h 1 min so far Before Mon 28 Dec, 01:20 Unplanned WO-0007 · Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor WO-0007, Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor At least 12 h Fri 25 Dec, 01:20 Planned 4 h Wed 23 Dec, 01:20 Unplanned ",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 400 20.0004px rgb(239, 244, 255) 0px | link 14px 400 20.0004px rgb(239, 244, 255) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,-20,288,126",
+    "Machine signals 16,122,288,446",
+    "Nameplate 16,1426,288,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Gearbox output shaft drive end bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip on the infeed conveyor drive, reset at the panel Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 600 20px rgb(239, 244, 255) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "long-viewer-830-dark": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,293,706,415",
+    "Open work 1 100,724,706,145",
+    "Work history 0 100,885,706,98",
+    "PMs 0 100,999,706,98",
+    "Child assets 100,1113,706,98",
+    "Nameplate 100,1841,706,166"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Record restart Stopped Planned? Work order Lasted Before Wed 30 Dec, 22:20 Unplanned At least 3 h 1 min so far Before Mon 28 Dec, 01:20 Unplanned WO-0007 · Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor WO-0007, Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor At least 12 h Fri 25 Dec, 01:20 Planned 4 h Wed 23 Dec, 01:20 Unplanned ",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 400 20.0004px rgb(239, 244, 255) 16px | link 14px 400 20.0004px rgb(239, 244, 255) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,293,706,126",
+    "Machine signals 100,435,706,305",
+    "Nameplate 100,1370,706,166"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Gearbox output shaft drive end bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip on the infeed conveyor drive, reset at the panel Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 400 20px rgb(239, 244, 255) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "long-viewer-390-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,137,358,632",
+    "Open work 1 16,785,358,185",
+    "Work history 0 16,986,358,98",
+    "PMs 0 16,1100,358,98",
+    "Child assets 16,1214,358,98",
+    "Nameplate 16,2132,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Record restart Stopped Planned? Work order Lasted Before Wed 30 Dec, 22:20 Unplanned At least 3 h 1 min so far Before Mon 28 Dec, 01:20 Unplanned WO-0007 · Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor WO-0007, Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor At least 12 h Fri 25 Dec, 01:20 Planned 4 h Wed 23 Dec, 01:20 Unplanned ",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 0px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,98,358,126",
+    "Machine signals 16,240,358,426",
+    "Nameplate 16,1486,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Gearbox output shaft drive end bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip on the infeed conveyor drive, reset at the panel Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "long-viewer-1440-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,249,1026,395",
+    "Open work 1 100,660,1026,107",
+    "Work history 0 100,783,1026,98",
+    "PMs 0 100,897,1026,98",
+    "Child assets 100,1011,1026,98",
+    "Nameplate 1142,1026,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Record restart Stopped Planned? Work order Lasted Before Wed 30 Dec, 22:20 Unplanned At least 3 h 1 min so far Before Mon 28 Dec, 01:20 Unplanned WO-0007 · Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor WO-0007, Replace the gearbox output shaft drive end bearing and seal on the infeed conveyor At least 12 h Fri 25 Dec, 01:20 Planned 4 h Wed 23 Dec, 01:20 Unplanned ",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 16px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,249,1026,126",
+    "Machine signals 100,391,1026,245",
+    "Nameplate 1142,1026,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Packing hall palletizer and stretch wrapper infeed conveyor drive motor for lines three, four, five and six AST-0011 In service Stopped Not scored",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:09 Integration Meter Bridge Gearbox output shaft drive end bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip on the infeed conveyor drive, reset at the panel Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "running-admin-1440-dark": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,253,1026,126",
+    "Open work 3 100,395,1026,223",
+    "Work history 0 100,634,1026,98",
+    "PMs 0 100,748,1026,98",
+    "Child assets 100,862,1026,122",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Stopped Planned? Work order Lasted Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 0 min so far",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 400 20.0004px rgb(239, 244, 255) 16px | link 14px 400 20.0004px rgb(239, 244, 255) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,253,1026,170",
+    "Machine signals 100,439,1026,208",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 400 20px rgb(239, 244, 255) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "running-tech-390-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,354,358,197",
+    "Open work 3 16,567,358,370",
+    "Work history 0 16,953,358,98",
+    "PMs 0 16,1067,358,98",
+    "Child assets 16,1181,358,150",
+    "Nameplate 16,2147,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Flag equipment Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Record restart Stopped Planned? Work order Lasted Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 0 min so far",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 0px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,118,358,126",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1462,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Flag equipment Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "running-admin-390-dark": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,360,358,186",
+    "Open work 3 16,562,358,370",
+    "Work history 0 16,948,358,98",
+    "PMs 0 16,1062,358,109",
+    "Child assets 16,1187,358,150",
+    "Nameplate 16,2284,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Stopped Planned? Work order Lasted Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 0 min so far",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 400 20.0004px rgb(239, 244, 255) 0px | link 14px 400 20.0004px rgb(239, 244, 255) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,42,358,202",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1593,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 600 20px rgb(239, 244, 255) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "running-admin-1440-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,253,1026,126",
+    "Open work 3 100,395,1026,223",
+    "Work history 0 100,634,1026,98",
+    "PMs 0 100,748,1026,98",
+    "Child assets 100,862,1026,122",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Stopped Planned? Work order Lasted Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 0 min so far",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 16px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,253,1026,170",
+    "Machine signals 100,439,1026,208",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "running-admin-390-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,360,358,186",
+    "Open work 3 16,562,358,370",
+    "Work history 0 16,948,358,98",
+    "PMs 0 16,1062,358,109",
+    "Child assets 16,1187,358,150",
+    "Nameplate 16,2284,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Stopped Planned? Work order Lasted Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 0 min so far",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 0px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,42,358,202",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1593,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "running-viewer-390-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,263,358,197",
+    "Open work 3 16,476,358,370",
+    "Work history 0 16,862,358,98",
+    "PMs 0 16,976,358,98",
+    "Child assets 16,1090,358,138",
+    "Nameplate 16,1992,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Record restart Stopped Planned? Work order Lasted Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 0 min so far",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 0px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,118,358,126",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1410,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "running-tech-1440-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,249,1026,126",
+    "Open work 3 100,391,1026,223",
+    "Work history 0 100,630,1026,98",
+    "PMs 0 100,744,1026,98",
+    "Child assets 100,858,1026,122",
+    "Nameplate 1142,950,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Print QR label Flag equipment Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Record restart Stopped Planned? Work order Lasted Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 0 min so far",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 16px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,249,1026,126",
+    "Machine signals 100,391,1026,208",
+    "Nameplate 1142,950,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Print QR label Flag equipment Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "running-viewer-1440-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,249,1026,126",
+    "Open work 3 100,391,1026,223",
+    "Work history 0 100,630,1026,98",
+    "PMs 0 100,744,1026,98",
+    "Child assets 100,858,1026,122",
+    "Nameplate 1142,910,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Record restart Stopped Planned? Work order Lasted Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 0 min so far",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 16px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,249,1026,126",
+    "Machine signals 100,391,1026,208",
+    "Nameplate 1142,910,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "past-admin-390-dark": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,153,358,599",
+    "Open work 3 16,768,358,334",
+    "Work history 0 16,1118,358,98",
+    "PMs 0 16,1232,358,109",
+    "Child assets 16,1357,358,150",
+    "Nameplate 16,2454,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Planned? Work order Lasted Before Thu 31 Dec, 01:29 Unknown At least 0 min Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 6 min Tue 29 Dec, 01:29 Unplanned 4 h Sun 27 Dec, 01:29 Unknown 3 h Before Thu 24 Dec, 01:29 Unplanned At least 2 h Show all 6 stops",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 400 20.0004px rgb(239, 244, 255) 0px | link 14px 400 20.0004px rgb(239, 244, 255) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,42,358,202",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1593,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 600 20px rgb(239, 244, 255) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "past-tech-390-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,148,358,610",
+    "Open work 3 16,774,358,334",
+    "Work history 0 16,1124,358,98",
+    "PMs 0 16,1238,358,98",
+    "Child assets 16,1352,358,150",
+    "Nameplate 16,2318,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Flag equipment Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Record downtime Stopped Planned? Work order Lasted Before Thu 31 Dec, 01:29 Unknown At least 0 min Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 6 min Tue 29 Dec, 01:29 Unplanned 4 h Sun 27 Dec, 01:29 Unknown 3 h Before Thu 24 Dec, 01:29 Unplanned At least 2 h Show all 6 stops",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 0px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,118,358,126",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1462,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Flag equipment Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "past-admin-390-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,153,358,599",
+    "Open work 3 16,768,358,334",
+    "Work history 0 16,1118,358,98",
+    "PMs 0 16,1232,358,109",
+    "Child assets 16,1357,358,150",
+    "Nameplate 16,2454,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Planned? Work order Lasted Before Thu 31 Dec, 01:29 Unknown At least 0 min Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 6 min Tue 29 Dec, 01:29 Unplanned 4 h Sun 27 Dec, 01:29 Unknown 3 h Before Thu 24 Dec, 01:29 Unplanned At least 2 h Show all 6 stops",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 0px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,42,358,202",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1593,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "past-admin-1440-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,253,1026,355",
+    "Open work 3 100,624,1026,223",
+    "Work history 0 100,863,1026,98",
+    "PMs 0 100,977,1026,98",
+    "Child assets 100,1091,1026,122",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Planned? Work order Lasted Before Thu 31 Dec, 01:29 Unknown At least 0 min Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 6 min Tue 29 Dec, 01:29 Unplanned 4 h Sun 27 Dec, 01:29 Unknown 3 h Before Thu 24 Dec, 01:29 Unplanned At least 2 h Show all 6 stops",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 16px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,253,1026,170",
+    "Machine signals 100,439,1026,208",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "past-admin-1440-dark": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,253,1026,355",
+    "Open work 3 100,624,1026,223",
+    "Work history 0 100,863,1026,98",
+    "PMs 0 100,977,1026,98",
+    "Child assets 100,1091,1026,122",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Stopped Planned? Work order Lasted Before Thu 31 Dec, 01:29 Unknown At least 0 min Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 6 min Tue 29 Dec, 01:29 Unplanned 4 h Sun 27 Dec, 01:29 Unknown 3 h Before Thu 24 Dec, 01:29 Unplanned At least 2 h Show all 6 stops",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 400 20.0004px rgb(239, 244, 255) 16px | link 14px 400 20.0004px rgb(239, 244, 255) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,253,1026,170",
+    "Machine signals 100,439,1026,208",
+    "Nameplate 1142,1097,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Choose main photo Print QR label Edit Add child asset Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(239, 244, 255) 0px | td 14px 400 20px rgb(239, 244, 255) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "past-viewer-390-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 16,148,358,610",
+    "Open work 3 16,774,358,334",
+    "Work history 0 16,1124,358,98",
+    "PMs 0 16,1238,358,98",
+    "Child assets 16,1352,358,138",
+    "Nameplate 16,2254,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Record downtime Stopped Planned? Work order Lasted Before Thu 31 Dec, 01:29 Unknown At least 0 min Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 6 min Tue 29 Dec, 01:29 Unplanned 4 h Sun 27 Dec, 01:29 Unknown 3 h Before Thu 24 Dec, 01:29 Unplanned At least 2 h Show all 6 stops",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 0px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 16,118,358,126",
+    "Machine signals 16,260,358,386",
+    "Nameplate 16,1410,358,266"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [
+    "Signal / State"
+   ],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 600 20px rgb(25, 34, 57) 0px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "past-tech-1440-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,249,1026,355",
+    "Open work 3 100,620,1026,223",
+    "Work history 0 100,859,1026,98",
+    "PMs 0 100,973,1026,98",
+    "Child assets 100,1087,1026,122",
+    "Nameplate 1142,950,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Print QR label Flag equipment Report a problem",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Record downtime Stopped Planned? Work order Lasted Before Thu 31 Dec, 01:29 Unknown At least 0 min Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 6 min Tue 29 Dec, 01:29 Unplanned 4 h Sun 27 Dec, 01:29 Unknown 3 h Before Thu 24 Dec, 01:29 Unplanned At least 2 h Show all 6 stops",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 16px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,249,1026,126",
+    "Machine signals 100,391,1026,208",
+    "Nameplate 1142,950,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset Print QR label Flag equipment Report a problem",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ },
+ "past-viewer-1440-light": {
+  "Maintenance": {
+   "sections": [
+    "Downtime 100,249,1026,355",
+    "Open work 3 100,620,1026,223",
+    "Work history 0 100,859,1026,98",
+    "PMs 0 100,973,1026,98",
+    "Child assets 100,1087,1026,122",
+    "Nameplate 1142,910,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset",
+   "selected": [
+    "Maintenance",
+    "Details"
+   ],
+   "downtime": "Downtime Record downtime Stopped Planned? Work order Lasted Before Thu 31 Dec, 01:29 Unknown At least 0 min Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 6 min Tue 29 Dec, 01:29 Unplanned 4 h Sun 27 Dec, 01:29 Unknown 3 h Before Thu 24 Dec, 01:29 Unplanned At least 2 h Show all 6 stops",
+   "signals": null,
+   "style": [
+    "Downtime title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20.0004px rgb(25, 34, 57) 16px | link 14px 400 20.0004px rgb(25, 34, 57) 0px | border 1px radius 10px"
+   ]
+  },
+  "Meters": {
+   "sections": [
+    "Meters 0 100,249,1026,126",
+    "Machine signals 100,391,1026,208",
+    "Nameplate 1142,910,274,214"
+   ],
+   "overlap": [],
+   "outside": [],
+   "clipped": [],
+   "textOverText": [],
+   "pageSideways": 0,
+   "head": "Drive Motor M-304 AST-0001 In service Not scored 1 child asset",
+   "selected": [
+    "Meters",
+    "Details"
+   ],
+   "downtime": null,
+   "signals": "Machine signals Signal Last good reading Happened From State Running Thu 31 Dec, 01:23 Integration Meter Bridge Bearing temperature 61.4 °C Thu 31 Dec, 01:10 Integration Meter Bridge Fault E17 Overload trip Thu 31 Dec, 01:11 Integration Meter Bridge",
+   "style": [
+    "Machine signals title 14px 600 20px rgb(25, 34, 57) 0px | td 14px 400 20px rgb(25, 34, 57) 16px |  | border 1px radius 10px"
+   ]
+  },
+  "errors": []
+ }
+}

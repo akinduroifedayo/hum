@@ -1,0 +1,4 @@
+320: 50 elements on the head, 50 on main, 0 with a different box or style
+390: 50 elements on the head, 50 on main, 0 with a different box or style
+830: 50 elements on the head, 50 on main, 0 with a different box or style
+1440: 50 elements on the head, 50 on main, 0 with a different box or style

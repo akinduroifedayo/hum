@@ -1,0 +1,6 @@
+- Technician restarts at 390: dialogs 0, Downtime Record downtime Stopped Planned? Work order Lasted Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 6 min; head Drive Motor M-304 AST-0001 In service Not scored 1 child asset Flag equipment Report a problem; focus button "Record downtime"
+- server: ["4a2f02 v2 2026-12-31T07:23:01.532Z 2026-12-31T07:29:08.895Z unplanned false WO-0001 Dana Reyes"] in_service v1 latest 4a2f02; signals unchanged true
+- Viewer with the permission records an unsure stop with no work order: saved
+- focus button "Record downtime"
+- all stops: ["ce1de3 v1 2026-12-31T07:29:16.234Z 2026-12-31T07:29:16.827Z unknown true - Luis Ortega","4a2f02 v2 2026-12-31T07:23:01.532Z 2026-12-31T07:29:08.895Z unplanned false WO-0001 Dana Reyes","af9518 v1 2026-12-29T07:29:18.843Z 2026-12-29T11:29:18.843Z unplanned false - Luis Ortega","00a595 v1 2026-12-27T07:29:18.835Z 2026-12-27T10:29:18.835Z unknown false - Luis Ortega","c7f745 v1 2026-12-24T07:29:18.826Z 2026-12-24T09:29:18.826Z unplanned true - Luis Ortega","6844e1 v1 2026-12-22T07:29:18.813Z 2026-12-22T11:29:18.813Z planned false - Luis Ortega"]
+- signals unchanged true, asset in_service v1 latest ce1de3

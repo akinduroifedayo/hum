@@ -1,0 +1,9 @@
+head 85 rows, main 84
+only on the head: Set up machine feeds: test one, turn it on or off, approve a changed signal, see what arrived | Not allowed | Not allowed | Not allowed | Not allowed | Not allowed | Not allowed | Not allowed | Not allowed | Allowed (1 row)
+only on main: []
+others same and same order: True
+groups head: Records1, Assets and locations12, Audit trail2, Conflicts2, People and sites11, Documents and work instructions3, Work orders and requests21, Labour and cost5, Comments2, Parts and storerooms26
+groups main: Records1, Assets and locations12, Audit trail2, Conflicts2, People and sites10, Documents and work instructions3, Work orders and requests21, Labour and cost5, Comments2, Parts and storerooms26
+all head captures alike: True, all main alike: True
+around the stop rows: Override a work order’s priority with a reason > Record an asset stop and restart on assigned work > Record downtime without a work orderSet for each person at a > Link downtime to a work order > Correct downtime with a reason > Choose which readiness checks a work order needs in Work orders and requests21
+around machine feeds: Set up webhooks > Set up machine feeds: test one, turn it on or off, approve a > Set up approval rules and reassign a waiting approval in People and sites11

@@ -1,0 +1,6 @@
+- Technician records a stop on WO-0001 in the page: {"stops":["4a2f02 v1 2026-12-31T07:23:01.532Z  unplanned false WO-0001 Dana Reyes"],"asset":"in_service v1 latest 4a2f02","signals":["state {\"kind\":\"state\",\"state\":\"stopped\"} 2026-12-31T07:20:13.070Z","Bearing temperature {\"kind\":\"number\",\"value\":61.4,\"unit\":\"°C\"} 2026-12-31T07:10:53.837Z","fault {\"kind\":\"fault\",\"code\":\"E17\",\"text\":\"Overload trip\"} 2026-12-31T07:11:53.837Z"]}
+- signals unchanged by the stop: true
+- focus after save: button "Record restart"
+- head: Drive Motor M-304 AST-0001 In service Stopped Not scored 1 child asset Print QR label Flag equipment Report a problem | Downtime Stopped Record restart Stopped Planned? Work order Lasted Thu 31 Dec, 01:23 Unplanned WO-0001 · Replace bearing on M-304 WO-0001, Replace bearing on M-304 0 min so far
+- feed sends 1 (running) while stopped: ed","reason":null,"message":null,"received_at":"2026-12-31T07:23:03.73
+- stop unchanged by the running reading: true; signal now state {"kind":"state","state":"running"} 2026-12-31T07:23:03.722Z
