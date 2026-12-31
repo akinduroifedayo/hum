@@ -1,0 +1,604 @@
+{
+ "head": "new",
+ "flow": "move",
+ "size": "320",
+ "steps": [
+  {
+   "step": "review, no warning",
+   "key": "Enter",
+   "video_second": 3.2,
+   "during": {
+    "on": "button:Review move",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     198,
+     673,
+     105,
+     32
+    ]
+   },
+   "after": {
+    "on": "h2:Move reservation",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     17,
+     21,
+     114,
+     20
+    ]
+   },
+   "main": "Move reservation",
+   "path": [
+    "h2:Move reservation"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "confirm a stale review (409)",
+   "key": "Enter",
+   "video_second": 5.4,
+   "during": {
+    "on": "button:Move reservation",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     175,
+     673,
+     128,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Refresh",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     231,
+     673,
+     72,
+     32
+    ]
+   },
+   "main": "Refresh",
+   "path": [
+    "button:Refresh"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Refresh",
+   "key": "Enter",
+   "video_second": 7.6,
+   "during": {
+    "on": "button:Review move",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     198,
+     673,
+     105,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Review move",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     198,
+     673,
+     105,
+     32
+    ]
+   },
+   "main": "Review move",
+   "path": [
+    "button:Review move"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "review again, warning",
+   "key": "Enter",
+   "video_second": 9.1,
+   "during": {
+    "on": "button:Review move",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     198,
+     673,
+     105,
+     32
+    ]
+   },
+   "after": {
+    "on": "strong:The original work order will no longer be ready.",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     17,
+     435,
+     267,
+     38
+    ]
+   },
+   "main": "Move reservation",
+   "path": [
+    "strong:The original work order will no longer be ready."
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "deliberate confirm",
+   "key": "Enter",
+   "video_second": 12.7,
+   "during": {
+    "on": "button:Move reservation",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     175,
+     673,
+     128,
+     32
+    ]
+   },
+   "after": {
+    "on": "h2:Parts",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     33,
+     262,
+     35,
+     20
+    ]
+   },
+   "main": "(closed)",
+   "path": [
+    "h2:Parts"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "confirm a stale review, reads work",
+   "key": "Enter",
+   "video_second": 19.1,
+   "during": {
+    "on": "button:Review move",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     198,
+     673,
+     105,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Review move",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     198,
+     673,
+     105,
+     32
+    ]
+   },
+   "main": "Review move",
+   "path": [
+    "button:Refresh",
+    "button:Review move"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "review after it",
+   "key": "Enter",
+   "video_second": 20.4,
+   "during": {
+    "on": "strong:The original work order will no longer be ready.",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     17,
+     435,
+     267,
+     38
+    ]
+   },
+   "after": {
+    "on": "strong:The original work order will no longer be ready.",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     17,
+     435,
+     267,
+     38
+    ]
+   },
+   "main": "Move reservation",
+   "path": [
+    "strong:The original work order will no longer be ready."
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "confirm, reply lost",
+   "key": "Enter",
+   "video_second": 24.1,
+   "during": {
+    "on": "button:Check outcome",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     183,
+     673,
+     120,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Check outcome",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     183,
+     673,
+     120,
+     32
+    ]
+   },
+   "main": "Check outcome",
+   "path": [
+    "button:Check outcome"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Check outcome",
+   "key": "Enter",
+   "video_second": 25.2,
+   "during": {
+    "on": "h2:Parts",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     33,
+     262,
+     35,
+     20
+    ]
+   },
+   "after": {
+    "on": "h2:Parts",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     33,
+     262,
+     35,
+     20
+    ]
+   },
+   "main": "(closed)",
+   "path": [
+    "h2:Parts"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Cancel",
+   "key": "Shift+Tab",
+   "video_second": 29.9,
+   "during": {
+    "on": "button:Cancel",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     99,
+     673,
+     68,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Cancel",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     99,
+     673,
+     68,
+     32
+    ]
+   },
+   "main": "Move reservation",
+   "path": [
+    "button:Cancel"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Cancel",
+   "key": "Enter",
+   "video_second": 30.4,
+   "during": {
+    "on": "button:Keep editing",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     16,
+     664,
+     288,
+     44
+    ]
+   },
+   "after": {
+    "on": "button:Keep editing",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     16,
+     664,
+     288,
+     44
+    ]
+   },
+   "main": "Move reservation",
+   "path": [
+    "button:Keep editing"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Cancel: leave",
+   "key": "Enter",
+   "video_second": 31,
+   "during": {
+    "on": "button:Actions for Shaft seal F myb4m03v4, PRT-1300, each",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     288,
+     337,
+     32,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Actions for Shaft seal F myb4m03v4, PRT-1300, each",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     288,
+     337,
+     32,
+     32
+    ]
+   },
+   "main": "(closed)",
+   "path": [
+    "button:Actions for Shaft seal F myb4m03v4, PRT-1300, each"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Escape",
+   "key": "Escape",
+   "video_second": 34.3,
+   "during": {
+    "on": "button:Keep editing",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     16,
+     664,
+     288,
+     44
+    ]
+   },
+   "after": {
+    "on": "button:Keep editing",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     16,
+     664,
+     288,
+     44
+    ]
+   },
+   "main": "Move reservation",
+   "path": [
+    "button:Keep editing"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Escape: leave",
+   "key": "Enter",
+   "video_second": 35,
+   "during": {
+    "on": "button:Actions for Shaft seal F myb4m3qo5, PRT-1304, each",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     288,
+     337,
+     32,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Actions for Shaft seal F myb4m3qo5, PRT-1304, each",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     288,
+     337,
+     32,
+     32
+    ]
+   },
+   "main": "(closed)",
+   "path": [
+    "button:Actions for Shaft seal F myb4m3qo5, PRT-1304, each"
+   ],
+   "reached_body": false
+  }
+ ],
+ "checks": [
+  {
+   "stale": "Destination work order\nWO-0002 · Feed pump repair F myb4lf321\nWO-0002, Feed pump repair F myb4lf321\n\nStock or access may have changed. Refresh and review again.",
+   "held": {
+    "standby": 1,
+    "pump": 0
+   }
+  },
+  {
+   "refreshed": "Destination work order\nWO-0002 · Feed pump repair F myb4lf321\nWO-0002, Feed pump repair F myb4lf321\n\nShaft seal F myb4lf321 · PRT-1288 · Move 1 each\nShaft seal F myb4lf321, PRT-1288, Move 1 each\n\nStock refreshed. Review the move again before confirming."
+  },
+  {
+   "warning_again": "Destination work order\nWO-0002 · Feed pump repair F myb4lf321\nWO-0002, Feed pump repair F myb4lf321\n\nShaft seal F myb4lf321 · PRT-1288 · Move 1 each\nShaft seal F myb4lf321, PRT-1288, Move 1 each\n\nFrom · WO-0001 · Standby pump service F myb4lf321\nFrom, WO-0001, Standby pump service F myb4lf321\n\nBefore · Covered 1 of 1 · 0 short · Parts kitted · Met · Ready\nBefore, Covered 1 of 1, 0 short, Parts kitted, Met, Ready\n\nAfter · Covered 0 of 1 · 1 short · Parts kitted · Not met · Not ready\nAfter, Covered 0 of 1, 1 short, Parts kitted, Not met, Not ready\n\nTo · WO-0002 · Feed pump repair F myb4lf321\nTo, WO-0002, Feed pump repair F myb4lf321\n\nBefore · Covered 0 of 1 · 1 short · Parts kitted · Not met · Not ready\nBefore, Covered 0 of 1, 1 short, Parts kitted, Not met, Not ready\n\nAfter · Covered 1 of 2 · 1 short · Parts kitted · Not met · Not ready\nAfter, Covered 1 of 2, 1 short, Parts kitted, Not met, Not ready\n\nThe original work order will no longer be ready."
+  },
+  {
+   "tabs_to_confirm": 2,
+   "focus": {
+    "on": "button:Move reservation",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     175,
+     673,
+     128,
+     32
+    ]
+   }
+  },
+  {
+   "held": {
+    "standby": 0,
+    "pump": 1
+   },
+   "confirms": 1
+  },
+  {
+   "auto": "Destination work order\nWO-0004 · Feed pump repair F myb4lqyu2\nWO-0004, Feed pump repair F myb4lqyu2\n\nShaft seal F myb4lqyu2 · PRT-1292 · Move 1 each\nShaft seal F myb4lqyu2, PRT-1292, Move 1 each\n\nStock refreshed. Review the move again before confirming.",
+   "held": {
+    "standby": 1,
+    "pump": 0
+   }
+  },
+  {
+   "lost_then_checked": {
+    "standby": 0,
+    "pump": 1
+   }
+  },
+  {
+   "Cancel": {
+    "standby": 1,
+    "pump": 0
+   }
+  },
+  {
+   "Escape": {
+    "standby": 1,
+    "pump": 0
+   }
+  }
+ ]
+}

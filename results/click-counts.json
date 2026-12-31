@@ -1,0 +1,67 @@
+{"input":"x11 mouse","dx":0,"gap":120,"details":[1,2],"trusted":true}
+{"input":"x11 mouse","dx":0,"gap":301,"details":[1,2],"trusted":true}
+{"input":"x11 mouse","dx":2,"gap":121,"details":[1,2],"trusted":true}
+{"input":"x11 mouse","dx":2,"gap":300,"details":[1,2],"trusted":true}
+{"input":"x11 mouse","dx":3,"gap":120,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","dx":3,"gap":301,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","dx":4,"gap":121,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","dx":4,"gap":301,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","dx":5,"gap":120,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","dx":5,"gap":301,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","dx":6,"gap":121,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","dx":6,"gap":301,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","dx":8,"gap":120,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","dx":8,"gap":301,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","dx":12,"gap":120,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","dx":12,"gap":300,"details":[1,1],"trusted":true}
+{"input":"x11 mouse","presses":3,"details":[1,2,3]}
+{"input":"x11 mouse","presses":4,"details":[1,2,3,1]}
+{"input":"x11 mouse","presses":5,"details":[1,2,3,1,2]}
+{"input":"touch","dx":0,"gap":144,"details":[1,2]}
+{"input":"touch","dx":0,"gap":217,"details":[1,2]}
+{"input":"touch","dx":0,"gap":296,"details":[1,2]}
+{"input":"touch","dx":0,"gap":367,"details":[1,2]}
+{"input":"touch","dx":0,"gap":469,"details":[1,1]}
+{"input":"touch","dx":5,"gap":136,"details":[1,2]}
+{"input":"touch","dx":5,"gap":217,"details":[1,2]}
+{"input":"touch","dx":5,"gap":297,"details":[1,2]}
+{"input":"touch","dx":5,"gap":366,"details":[1,2]}
+{"input":"touch","dx":5,"gap":467,"details":[1,1]}
+{"input":"touch","dx":10,"gap":137,"details":[1,2]}
+{"input":"touch","dx":10,"gap":216,"details":[1,2]}
+{"input":"touch","dx":10,"gap":297,"details":[1,2]}
+{"input":"touch","dx":10,"gap":366,"details":[1,2]}
+{"input":"touch","dx":10,"gap":466,"details":[1,1]}
+{"input":"touch","dx":15,"gap":136,"details":[1,2]}
+{"input":"touch","dx":15,"gap":217,"details":[1,2]}
+{"input":"touch","dx":15,"gap":298,"details":[1,2]}
+{"input":"touch","dx":15,"gap":366,"details":[1,2]}
+{"input":"touch","dx":15,"gap":467,"details":[1,1]}
+{"input":"touch","dx":20,"gap":137,"details":[1,2]}
+{"input":"touch","dx":20,"gap":218,"details":[1,2]}
+{"input":"touch","dx":20,"gap":297,"details":[1,2]}
+{"input":"touch","dx":20,"gap":365,"details":[1,2]}
+{"input":"touch","dx":20,"gap":468,"details":[1,1]}
+{"input":"touch","dx":25,"gap":136,"details":[1,1]}
+{"input":"touch","dx":25,"gap":218,"details":[1,1]}
+{"input":"touch","dx":25,"gap":296,"details":[1,1]}
+{"input":"touch","dx":25,"gap":367,"details":[1,1]}
+{"input":"touch","dx":25,"gap":466,"details":[1,1]}
+{"input":"touch","dx":30,"gap":136,"details":[1,1]}
+{"input":"touch","dx":30,"gap":216,"details":[1,1]}
+{"input":"touch","dx":30,"gap":297,"details":[1,1]}
+{"input":"touch","dx":30,"gap":367,"details":[1,1]}
+{"input":"touch","dx":30,"gap":466,"details":[1,1]}
+{"input":"touch","dx":40,"gap":137,"details":[1,1]}
+{"input":"touch","dx":40,"gap":217,"details":[1,1]}
+{"input":"touch","dx":40,"gap":297,"details":[1,1]}
+{"input":"touch","dx":40,"gap":366,"details":[1,1]}
+{"input":"touch","dx":40,"gap":467,"details":[1,1]}
+{"input":"touch","dx":60,"gap":136,"details":[1,1]}
+{"input":"touch","dx":60,"gap":216,"details":[1,1]}
+{"input":"touch","dx":60,"gap":296,"details":[1,1]}
+{"input":"touch","dx":60,"gap":367,"details":[1,1]}
+{"input":"touch","dx":60,"gap":467,"details":[1,1]}
+{"input":"touch","presses":3,"details":[1,2,3]}
+{"input":"touch","presses":4,"details":[1,2,3,1]}
+{"input":"touch","presses":5,"details":[1,2,3,1,2]}

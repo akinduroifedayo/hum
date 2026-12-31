@@ -1,0 +1,138 @@
+{
+ "quick_at": 3,
+ "quick": {
+  "head": "new",
+  "flow": "fill",
+  "size": "320",
+  "case": "recorded",
+  "input": "enter",
+  "gap": 150,
+  "presses": [
+   0,
+   151
+  ],
+  "on": [
+   "button:Review change",
+   "strong:WO-0001 will no longer be ready. It keeps its need and its p"
+  ],
+  "trusted": true,
+  "clicks": [
+   {
+    "at": 0,
+    "detail": 0,
+    "on": "button:Review change"
+   }
+  ],
+  "preview_ms": [
+   11
+  ],
+  "painted": [
+   32
+  ],
+  "warning": true,
+  "confirms": 0,
+  "confirm_status": [],
+  "paint_to_confirming_press_ms": null,
+  "before": {
+   "standby": 1,
+   "pump": 0
+  },
+  "after": {
+   "standby": 1,
+   "pump": 0
+  },
+  "moved": false,
+  "ended": "Fill shortage",
+  "focus": {
+   "on": "strong:WO-0001 will no longer be ready. It keeps its need and its place in th",
+   "on_screen": true,
+   "uncovered": true,
+   "focus_visible": true,
+   "outline": "solid 2px rgb(48, 79, 211)",
+   "shadow": "none",
+   "box": [
+    17,
+    483,
+    278,
+    38
+   ]
+  },
+  "body": false,
+  "focus_path": [
+   "31 strong:WO-0001 will no longer be ready. It keeps its need and its p"
+  ],
+  "labels": [
+   "Review change (unavailable)",
+   "Fill shortage"
+  ],
+  "boxes": [
+   "Review change@187,673,116,32",
+   "Fill shortage@203,673,100,32"
+  ]
+ },
+ "deliberate": {
+  "video_second": 6.8,
+  "head": "new",
+  "flow": "fill",
+  "size": "320",
+  "case": "recorded deliberate",
+  "input": "enter",
+  "presses": [
+   0
+  ],
+  "on": [
+   "button:Fill shortage"
+  ],
+  "trusted": true,
+  "clicks": [
+   {
+    "at": 0,
+    "detail": 0,
+    "on": "button:Fill shortage"
+   }
+  ],
+  "preview_ms": [],
+  "painted": [],
+  "warning": null,
+  "confirms": 1,
+  "confirm_status": [
+   200
+  ],
+  "paint_to_confirming_press_ms": "before paint",
+  "before": {
+   "standby": 1,
+   "pump": 0
+  },
+  "after": {
+   "standby": 0,
+   "pump": 1
+  },
+  "moved": true,
+  "ended": "(closed)",
+  "focus": {
+   "on": "h2:Parts",
+   "on_screen": true,
+   "uncovered": true,
+   "focus_visible": true,
+   "outline": "solid 2px rgb(48, 79, 211)",
+   "shadow": "none",
+   "box": [
+    33,
+    176,
+    35,
+    20
+   ]
+  },
+  "body": false,
+  "focus_path": [
+   "148 h2:Parts"
+  ],
+  "labels": [
+   "Fill shortage (unavailable)",
+   "(closed)"
+  ],
+  "boxes": [
+   "Fill shortage@203,673,100,32"
+  ]
+ }
+}

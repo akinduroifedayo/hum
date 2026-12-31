@@ -1,0 +1,85 @@
+{
+ "quick_at": 2.8,
+ "quick": {
+  "head": "old",
+  "flow": "fill",
+  "size": "320",
+  "case": "recorded",
+  "input": "tap",
+  "gap": 150,
+  "presses": [
+   0,
+   149
+  ],
+  "on": [
+   "button:Review change",
+   "button:Fill shortage"
+  ],
+  "trusted": true,
+  "clicks": [
+   {
+    "at": 30,
+    "detail": 1,
+    "on": "button:Review change"
+   },
+   {
+    "at": 180,
+    "detail": 2,
+    "on": "button:Fill shortage"
+   }
+  ],
+  "preview_ms": [
+   10
+  ],
+  "painted": [
+   69
+  ],
+  "warning": true,
+  "confirms": 1,
+  "confirm_status": [
+   200
+  ],
+  "paint_to_confirming_press_ms": 80,
+  "before": {
+   "standby": 1,
+   "pump": 0
+  },
+  "after": {
+   "standby": 0,
+   "pump": 1
+  },
+  "moved": true,
+  "ended": "(closed)",
+  "focus": {
+   "on": "h2:Parts",
+   "on_screen": true,
+   "uncovered": true,
+   "focus_visible": true,
+   "outline": "solid 2px rgb(48, 79, 211)",
+   "shadow": "none",
+   "box": [
+    33,
+    161,
+    35,
+    20
+   ]
+  },
+  "body": false,
+  "focus_path": [
+   "69 button:Fill shortage",
+   "261 button:Fill shortage of Shaft seal Demo myb4ngc71",
+   "267 h2:Parts"
+  ],
+  "labels": [
+   "Review change (unavailable)",
+   "Fill shortage",
+   "Fill shortage (unavailable)",
+   "(closed)"
+  ],
+  "boxes": [
+   "Review change@187,661,116,44",
+   "Fill shortage@203,661,100,44"
+  ]
+ },
+ "deliberate": null
+}

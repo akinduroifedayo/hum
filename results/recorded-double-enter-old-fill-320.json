@@ -1,0 +1,74 @@
+{
+ "quick_at": 3.2,
+ "quick": {
+  "head": "old",
+  "flow": "fill",
+  "size": "320",
+  "case": "recorded",
+  "input": "enter",
+  "gap": 150,
+  "presses": [
+   0,
+   150
+  ],
+  "on": [
+   "button:Review change",
+   "button:Fill shortage"
+  ],
+  "trusted": true,
+  "clicks": [
+   {
+    "at": 0,
+    "detail": 0,
+    "on": "button:Review change"
+   },
+   {
+    "at": 150,
+    "detail": 0,
+    "on": "button:Fill shortage"
+   }
+  ],
+  "preview_ms": [
+   14
+  ],
+  "painted": [
+   46
+  ],
+  "warning": true,
+  "confirms": 1,
+  "confirm_status": [
+   200
+  ],
+  "paint_to_confirming_press_ms": 104,
+  "before": {
+   "standby": 1,
+   "pump": 0
+  },
+  "after": {
+   "standby": 0,
+   "pump": 1
+  },
+  "moved": true,
+  "ended": "(closed)",
+  "focus": {
+   "on": "BODY"
+  },
+  "body": true,
+  "focus_path": [
+   "36 button:Fill shortage",
+   "264 button:Fill shortage of Shaft seal Demo myb4n9wy1",
+   "348 BODY"
+  ],
+  "labels": [
+   "Review change (unavailable)",
+   "Fill shortage",
+   "Fill shortage (unavailable)",
+   "(closed)"
+  ],
+  "boxes": [
+   "Review change@187,673,116,32",
+   "Fill shortage@203,673,100,32"
+  ]
+ },
+ "deliberate": null
+}

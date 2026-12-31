@@ -1,0 +1,362 @@
+[
+ {
+  "head": "new",
+  "flow": "fill",
+  "window": "320x720",
+  "review": [
+   187,
+   673,
+   116,
+   32
+  ],
+  "confirm": [
+   203,
+   673,
+   100,
+   32
+  ],
+  "middle_of_review_hits_confirm": true
+ },
+ {
+  "head": "new",
+  "flow": "fill",
+  "window": "390x844",
+  "review": [
+   257,
+   797,
+   116,
+   32
+  ],
+  "confirm": [
+   273,
+   797,
+   100,
+   32
+  ],
+  "middle_of_review_hits_confirm": true
+ },
+ {
+  "head": "new",
+  "flow": "fill",
+  "window": "560x800",
+  "review": [
+   427,
+   753,
+   116,
+   32
+  ],
+  "confirm": [
+   443,
+   753,
+   100,
+   32
+  ],
+  "middle_of_review_hits_confirm": true
+ },
+ {
+  "head": "new",
+  "flow": "fill",
+  "window": "700x900",
+  "review": [
+   567,
+   853,
+   116,
+   32
+  ],
+  "confirm": [
+   583,
+   853,
+   100,
+   32
+  ],
+  "middle_of_review_hits_confirm": true
+ },
+ {
+  "head": "new",
+  "flow": "fill",
+  "window": "768x1024",
+  "review": [
+   487,
+   593,
+   116,
+   32
+  ],
+  "confirm": [
+   503,
+   681,
+   100,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ },
+ {
+  "head": "new",
+  "flow": "fill",
+  "window": "1024x768",
+  "review": [
+   615,
+   465,
+   116,
+   32
+  ],
+  "confirm": [
+   631,
+   553,
+   100,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ },
+ {
+  "head": "new",
+  "flow": "fill",
+  "window": "1280x720",
+  "review": [
+   743,
+   441,
+   116,
+   32
+  ],
+  "confirm": [
+   759,
+   529,
+   100,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ },
+ {
+  "head": "new",
+  "flow": "fill",
+  "window": "1366x640",
+  "review": [
+   786,
+   401,
+   116,
+   32
+  ],
+  "confirm": [
+   802,
+   489,
+   100,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ },
+ {
+  "head": "new",
+  "flow": "fill",
+  "window": "1440x900",
+  "review": [
+   823,
+   531,
+   116,
+   32
+  ],
+  "confirm": [
+   839,
+   619,
+   100,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ },
+ {
+  "head": "new",
+  "flow": "fill",
+  "window": "1440x500",
+  "review": [
+   823,
+   331,
+   116,
+   32
+  ],
+  "confirm": [
+   839,
+   419,
+   100,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ },
+ {
+  "head": "new",
+  "flow": "move",
+  "window": "320x720",
+  "review": [
+   198,
+   673,
+   105,
+   32
+  ],
+  "confirm": [
+   175,
+   673,
+   128,
+   32
+  ],
+  "middle_of_review_hits_confirm": true
+ },
+ {
+  "head": "new",
+  "flow": "move",
+  "window": "390x844",
+  "review": [
+   268,
+   797,
+   105,
+   32
+  ],
+  "confirm": [
+   245,
+   797,
+   128,
+   32
+  ],
+  "middle_of_review_hits_confirm": true
+ },
+ {
+  "head": "new",
+  "flow": "move",
+  "window": "560x800",
+  "review": [
+   438,
+   753,
+   105,
+   32
+  ],
+  "confirm": [
+   415,
+   753,
+   128,
+   32
+  ],
+  "middle_of_review_hits_confirm": true
+ },
+ {
+  "head": "new",
+  "flow": "move",
+  "window": "700x900",
+  "review": [
+   578,
+   853,
+   105,
+   32
+  ],
+  "confirm": [
+   555,
+   853,
+   128,
+   32
+  ],
+  "middle_of_review_hits_confirm": true
+ },
+ {
+  "head": "new",
+  "flow": "move",
+  "window": "768x1024",
+  "review": [
+   498,
+   593,
+   105,
+   32
+  ],
+  "confirm": [
+   475,
+   663,
+   128,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ },
+ {
+  "head": "new",
+  "flow": "move",
+  "window": "1024x768",
+  "review": [
+   626,
+   465,
+   105,
+   32
+  ],
+  "confirm": [
+   603,
+   535,
+   128,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ },
+ {
+  "head": "new",
+  "flow": "move",
+  "window": "1280x720",
+  "review": [
+   754,
+   441,
+   105,
+   32
+  ],
+  "confirm": [
+   731,
+   511,
+   128,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ },
+ {
+  "head": "new",
+  "flow": "move",
+  "window": "1366x640",
+  "review": [
+   797,
+   401,
+   105,
+   32
+  ],
+  "confirm": [
+   774,
+   471,
+   128,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ },
+ {
+  "head": "new",
+  "flow": "move",
+  "window": "1440x900",
+  "review": [
+   834,
+   531,
+   105,
+   32
+  ],
+  "confirm": [
+   811,
+   601,
+   128,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ },
+ {
+  "head": "new",
+  "flow": "move",
+  "window": "1440x500",
+  "review": [
+   834,
+   331,
+   105,
+   32
+  ],
+  "confirm": [
+   811,
+   401,
+   128,
+   32
+  ],
+  "middle_of_review_hits_confirm": false
+ }
+]

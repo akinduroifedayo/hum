@@ -1,0 +1,138 @@
+{
+ "quick_at": 3.4,
+ "quick": {
+  "head": "new",
+  "flow": "move",
+  "size": "1440",
+  "case": "recorded",
+  "input": "enter",
+  "gap": 150,
+  "presses": [
+   0,
+   149
+  ],
+  "on": [
+   "button:Review move",
+   "strong:The original work order will no longer be ready."
+  ],
+  "trusted": true,
+  "clicks": [
+   {
+    "at": 0,
+    "detail": 0,
+    "on": "button:Review move"
+   }
+  ],
+  "preview_ms": [
+   21
+  ],
+  "painted": [
+   70
+  ],
+  "warning": true,
+  "confirms": 0,
+  "confirm_status": [],
+  "paint_to_confirming_press_ms": null,
+  "before": {
+   "standby": 1,
+   "pump": 0
+  },
+  "after": {
+   "standby": 1,
+   "pump": 0
+  },
+  "moved": false,
+  "ended": "Move reservation",
+  "focus": {
+   "on": "strong:The original work order will no longer be ready.",
+   "on_screen": true,
+   "uncovered": true,
+   "focus_visible": true,
+   "outline": "solid 2px rgb(48, 79, 211)",
+   "shadow": "none",
+   "box": [
+    501,
+    547,
+    311,
+    18
+   ]
+  },
+  "body": false,
+  "focus_path": [
+   "59 strong:The original work order will no longer be ready."
+  ],
+  "labels": [
+   "Review move (unavailable)",
+   "Move reservation"
+  ],
+  "boxes": [
+   "Review move@834,531,105,32",
+   "Move reservation@811,601,128,32"
+  ]
+ },
+ "deliberate": {
+  "video_second": 7.2,
+  "head": "new",
+  "flow": "move",
+  "size": "1440",
+  "case": "recorded deliberate",
+  "input": "enter",
+  "presses": [
+   0
+  ],
+  "on": [
+   "button:Move reservation"
+  ],
+  "trusted": true,
+  "clicks": [
+   {
+    "at": 0,
+    "detail": 0,
+    "on": "button:Move reservation"
+   }
+  ],
+  "preview_ms": [],
+  "painted": [],
+  "warning": null,
+  "confirms": 1,
+  "confirm_status": [
+   200
+  ],
+  "paint_to_confirming_press_ms": "before paint",
+  "before": {
+   "standby": 1,
+   "pump": 0
+  },
+  "after": {
+   "standby": 0,
+   "pump": 1
+  },
+  "moved": true,
+  "ended": "(closed)",
+  "focus": {
+   "on": "h2:Parts",
+   "on_screen": true,
+   "uncovered": true,
+   "focus_visible": true,
+   "outline": "solid 2px rgb(48, 79, 211)",
+   "shadow": "none",
+   "box": [
+    493,
+    518,
+    35,
+    20
+   ]
+  },
+  "body": false,
+  "focus_path": [
+   "218 h2:Parts"
+  ],
+  "labels": [
+   "Move reservation (unavailable)",
+   "(closed)"
+  ],
+  "boxes": [
+   "Move reservation@811,601,128,32"
+  ]
+ }
+}

@@ -1,0 +1,11 @@
+// node table.mjs : every run in results/, as a Markdown table. Unintended = a part moved by a press not meant to confirm.
+import { readdirSync, readFileSync } from "node:fs"; const g = {}, J = { enter: "Enter", space: "Space", "enter-space": "Enter then Space", mouse: "click, same spot", slip: "click, moves 4 px", tap: "tap, 2 px apart", tapslip: "tap, 26 px apart", "hold-enter": "held Enter", "hold-space": "held Space" };
+let multi = 0, err = 0, n = 0, untrusted = 0;
+for (const f of readdirSync("results").filter((f) => f.endsWith(".jsonl") && !/^(looks|fallthrough)/.test(f))) for (const l of readFileSync("results/" + f, "utf8").trim().split("\n")) { const r = JSON.parse(l); if (r.error) { err++; continue; } n++; multi += r.confirms > 1; untrusted += !r.trusted;
+  const mode = r.case !== "review" ? "" : r.mode === "near" ? ", reply timed just before press 2" : r.mode === "late" ? ", reply after press 2" : r.mode === "600" ? ", 600 ms reply, pressed again while waiting" : r.gap >= 300 ? ", presses 300-900 ms apart" : "";
+  const k = [r.case === "x11" ? "review, real X11 mouse" : r.case + mode, r.flow === "fill" ? "Fill shortage" : "Move reservation", r.size, r.case === "x11" ? `${r.count} clicks, ${r.input.replace("real mouse, ", "")}` : (J[r.input] ?? r.input) + (r.count > 1 ? ` x${r.count}` : "")].join(" | ");
+  const c = ((g[k] ??= {})[r.head] ??= { n: 0, m: 0, ms: [], ok: 0 }); c.n++; c.m += r.moved; c.ok += r.confirms === 1 && r.moved && r.after.pump === 1 && r.after.standby === 0; if (r.moved && typeof r.paint_to_confirming_press_ms === "number") c.ms.push(r.paint_to_confirming_press_ms); }
+const cell = (c, want) => !c ? "not run" : want ? `${c.ok} of ${c.n} moved once` : `${c.m} of ${c.n} moved${c.ms.length ? `, ${Math.min(...c.ms)} to ${Math.max(...c.ms)} ms after paint` : ""}`;
+console.log("| Case | Flow | Size | Input | OLD | NEW | Unintended on NEW |\n|---|---|---|---|---|---|---|");
+for (const [k, v] of Object.entries(g).sort()) { const want = /^(confirm|deliberate)/.test(k); console.log(`| ${k} | ${cell(v.old, want)} | ${cell(v.new, want)} | ${want ? 0 : v.new?.m ?? "-"} |`); }
+console.log(`\nRuns: ${n}. Runs with more than one confirm request: ${multi}. Runs with an error: ${err}. Runs with an untrusted press: ${untrusted}.`);

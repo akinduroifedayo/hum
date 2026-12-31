@@ -1,0 +1,605 @@
+{
+ "head": "new",
+ "flow": "fill",
+ "size": "1440",
+ "steps": [
+  {
+   "step": "review, no warning",
+   "key": "Enter",
+   "video_second": 2.8,
+   "during": {
+    "on": "button:Review change",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     823,
+     531,
+     116,
+     32
+    ]
+   },
+   "after": {
+    "on": "h2:Fill shortage",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     501,
+     275,
+     82,
+     20
+    ]
+   },
+   "main": "Fill shortage",
+   "path": [
+    "h2:Fill shortage"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "confirm a stale review (409)",
+   "key": "Enter",
+   "video_second": 4.8,
+   "during": {
+    "on": "button:Fill shortage",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     839,
+     599,
+     100,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Refresh",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     867,
+     531,
+     72,
+     32
+    ]
+   },
+   "main": "Refresh",
+   "path": [
+    "button:Refresh"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Refresh",
+   "key": "Enter",
+   "video_second": 7,
+   "during": {
+    "on": "button:Review change",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     823,
+     541,
+     116,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Review change",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     823,
+     541,
+     116,
+     32
+    ]
+   },
+   "main": "Review change",
+   "path": [
+    "button:Review change"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "review again, warning",
+   "key": "Enter",
+   "video_second": 8.5,
+   "during": {
+    "on": "button:Review change",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     823,
+     541,
+     116,
+     32
+    ]
+   },
+   "after": {
+    "on": "strong:WO-0001 will no longer be ready. It keeps its need and its place in th",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     501,
+     545,
+     423,
+     38
+    ]
+   },
+   "main": "Fill shortage",
+   "path": [
+    "strong:WO-0001 will no longer be ready. It keeps its need and its p"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "deliberate confirm",
+   "key": "Enter",
+   "video_second": 12.2,
+   "during": {
+    "on": "button:Fill shortage",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     839,
+     619,
+     100,
+     32
+    ]
+   },
+   "after": {
+    "on": "h2:Parts",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     493,
+     470,
+     35,
+     20
+    ]
+   },
+   "main": "(closed)",
+   "path": [
+    "h2:Parts"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "confirm a stale review, reads work",
+   "key": "Enter",
+   "video_second": 17.9,
+   "during": {
+    "on": "button:Review change",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     823,
+     541,
+     116,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Review change",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     823,
+     541,
+     116,
+     32
+    ]
+   },
+   "main": "Review change",
+   "path": [
+    "button:Refresh",
+    "button:Review change"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "review after it",
+   "key": "Enter",
+   "video_second": 19.4,
+   "during": {
+    "on": "strong:WO-0003 will no longer be ready. It keeps its need and its place in th",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     501,
+     545,
+     427,
+     38
+    ]
+   },
+   "after": {
+    "on": "strong:WO-0003 will no longer be ready. It keeps its need and its place in th",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     501,
+     545,
+     427,
+     38
+    ]
+   },
+   "main": "Fill shortage",
+   "path": [
+    "strong:WO-0003 will no longer be ready. It keeps its need and its p"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "confirm, reply lost",
+   "key": "Enter",
+   "video_second": 22.8,
+   "during": {
+    "on": "button:Check outcome",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     819,
+     629,
+     120,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Check outcome",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     819,
+     629,
+     120,
+     32
+    ]
+   },
+   "main": "Check outcome",
+   "path": [
+    "button:Check outcome"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Check outcome",
+   "key": "Enter",
+   "video_second": 24.1,
+   "during": {
+    "on": "h2:Parts",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     493,
+     470,
+     35,
+     20
+    ]
+   },
+   "after": {
+    "on": "h2:Parts",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "none",
+    "box": [
+     493,
+     470,
+     35,
+     20
+    ]
+   },
+   "main": "(closed)",
+   "path": [
+    "h2:Parts"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Cancel",
+   "key": "Shift+Tab",
+   "video_second": 28.3,
+   "during": {
+    "on": "button:Cancel",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     764,
+     619,
+     68,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Cancel",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     764,
+     619,
+     68,
+     32
+    ]
+   },
+   "main": "Fill shortage",
+   "path": [
+    "button:Cancel"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Cancel",
+   "key": "Enter",
+   "video_second": 28.8,
+   "during": {
+    "on": "button:Keep editing",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     759,
+     475,
+     100,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Keep editing",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     759,
+     475,
+     100,
+     32
+    ]
+   },
+   "main": "Fill shortage",
+   "path": [
+    "button:Keep editing"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Cancel: leave",
+   "key": "Enter",
+   "video_second": 29.5,
+   "during": {
+    "on": "button:Fill shortage of Shaft seal F myb4lzge4",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(16, 21, 31, 0.06) 0px 0px 0px 999px inset, rg",
+    "box": [
+     1001,
+     600,
+     100,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Fill shortage of Shaft seal F myb4lzge4",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(16, 21, 31, 0.06) 0px 0px 0px 999px inset, rg",
+    "box": [
+     1001,
+     600,
+     100,
+     32
+    ]
+   },
+   "main": "(closed)",
+   "path": [
+    "button:Fill shortage of Shaft seal F myb4lzge4"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Escape",
+   "key": "Escape",
+   "video_second": 33.2,
+   "during": {
+    "on": "button:Keep editing",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     759,
+     475,
+     100,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Keep editing",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     759,
+     475,
+     100,
+     32
+    ]
+   },
+   "main": "Fill shortage",
+   "path": [
+    "button:Keep editing"
+   ],
+   "reached_body": false
+  },
+  {
+   "step": "Escape: leave",
+   "key": "Enter",
+   "video_second": 33.9,
+   "during": {
+    "on": "button:Fill shortage of Shaft seal F myb4m2qg5",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(16, 21, 31, 0.06) 0px 0px 0px 999px inset, rg",
+    "box": [
+     1001,
+     600,
+     100,
+     32
+    ]
+   },
+   "after": {
+    "on": "button:Fill shortage of Shaft seal F myb4m2qg5",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(16, 21, 31, 0.06) 0px 0px 0px 999px inset, rg",
+    "box": [
+     1001,
+     600,
+     100,
+     32
+    ]
+   },
+   "main": "(closed)",
+   "path": [
+    "button:Discard",
+    "button:Fill shortage of Shaft seal F myb4m2qg5"
+   ],
+   "reached_body": false
+  }
+ ],
+ "checks": [
+  {
+   "stale": "Take it from\nWO-0001 · Standby pump service F myb4lfdw1 · 1 reserved\nWO-0001, Standby pump service F myb4lfdw1, 1 reserved\n\nStock or access may have changed. Refresh and review again.",
+   "held": {
+    "standby": 1,
+    "pump": 0
+   }
+  },
+  {
+   "refreshed": "Take it from\nWO-0001 · Standby pump service F myb4lfdw1 · 1 reserved\nWO-0001, Standby pump service F myb4lfdw1, 1 reserved\n\nShaft seal F myb4lfdw1 · PRT-1289 · Give 1 each to this work order\nShaft seal F myb4lfdw1, PRT-1289, Give 1 each to this work order\n\nStock refreshed. Review the change again before confirming."
+  },
+  {
+   "warning_again": "Take it from\nWO-0001 · Standby pump service F myb4lfdw1 · 1 reserved\nWO-0001, Standby pump service F myb4lfdw1, 1 reserved\n\nShaft seal F myb4lfdw1 · PRT-1289 · Give 1 each to this work order\nShaft seal F myb4lfdw1, PRT-1289, Give 1 each to this work order\n\nFrom WO-0001 · Standby pump service F myb4lfdw1\nWO-0001, Standby pump service F myb4lfdw1\n\nBefore · Covered 1 of 1 · 0 short · Parts kitted · Met · Ready\nBefore, Covered 1 of 1, 0 short, Parts kitted, Met, Ready\n\nAfter · Covered 0 of 1 · 1 short · Parts kitted · Not met · Not ready\nAfter, Covered 0 of 1, 1 short, Parts kitted, Not met, Not ready\n\nTo WO-0002 · Feed pump repair F myb4lfdw1\nWO-0002, Feed pump repair F myb4lfdw1\n\nBefore · Covered 0 of 1 · 1 short · Parts kitted · Not met · Not ready\nBefore, Covered 0 of 1, 1 short, Parts kitted, Not met, Not ready\n\nAfter · Covered 1 of 1 · 0 short · Parts kitted · Met · Ready\nAfter, Covered 1 of 1, 0 short, Parts kitted, Met, Ready\n\nWO-0001 will no longer be ready. It keeps its need and its place in the queue."
+  },
+  {
+   "tabs_to_confirm": 2,
+   "focus": {
+    "on": "button:Fill shortage",
+    "on_screen": true,
+    "uncovered": true,
+    "focus_visible": true,
+    "outline": "solid 2px rgb(48, 79, 211)",
+    "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 999px inset, rgb(255,",
+    "box": [
+     839,
+     619,
+     100,
+     32
+    ]
+   }
+  },
+  {
+   "held": {
+    "standby": 0,
+    "pump": 1
+   },
+   "confirms": 1
+  },
+  {
+   "auto": "Take it from\nWO-0003 · Standby pump service F myb4lqsm2 · 1 reserved\nWO-0003, Standby pump service F myb4lqsm2, 1 reserved\n\nShaft seal F myb4lqsm2 · PRT-1291 · Give 1 each to this work order\nShaft seal F myb4lqsm2, PRT-1291, Give 1 each to this work order\n\nStock refreshed. Review the change again before confirming.",
+   "held": {
+    "standby": 1,
+    "pump": 0
+   }
+  },
+  {
+   "lost_then_checked": {
+    "standby": 0,
+    "pump": 1
+   }
+  },
+  {
+   "Cancel": {
+    "standby": 1,
+    "pump": 0
+   }
+  },
+  {
+   "Escape": {
+    "standby": 1,
+    "pump": 0
+   }
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+{"head":"old","gap":100,"held":{"standby":0,"pump":1},"confirms":1,"path":"/","left_the_job":true}
+{"head":"new","gap":100,"held":{"standby":0,"pump":1},"confirms":1,"path":"/?work-order=<id>&site=<id>","left_the_job":false}
+{"head":"old","gap":150,"held":{"standby":0,"pump":1},"confirms":1,"path":"/","left_the_job":true}
+{"head":"new","gap":150,"held":{"standby":0,"pump":1},"confirms":1,"path":"/","left_the_job":true}
+{"head":"old","gap":200,"held":{"standby":0,"pump":1},"confirms":1,"path":"/","left_the_job":true}
+{"head":"new","gap":200,"held":{"standby":0,"pump":1},"confirms":1,"path":"/","left_the_job":true}
+{"head":"old","gap":250,"held":{"standby":0,"pump":1},"confirms":1,"path":"/","left_the_job":true}
+{"head":"new","gap":250,"held":{"standby":0,"pump":1},"confirms":1,"path":"/","left_the_job":true}
+{"head":"old","gap":300,"held":{"standby":0,"pump":1},"confirms":1,"path":"/","left_the_job":true}
+{"head":"new","gap":300,"held":{"standby":0,"pump":1},"confirms":1,"path":"/","left_the_job":true}
