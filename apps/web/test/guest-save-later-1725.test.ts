@@ -6463,6 +6463,38 @@ describe("guest recovery across visits", () => {
         !guest.rows().some((e) => e.props.className === "co-choice-summary"),
       );
     });
+  for (const action of ["complete", "confirm"])
+    it(`distinguishes newer edits from the earlier ${action} receipt`, async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      if (action === "confirm") server.extra = independentProposal();
+      const guest = await open(server);
+      guest.note(NOTE);
+      server.write({ note: "Staff" });
+      guest.ask();
+      await guest.settled();
+      guest.choice("note").onChange();
+      outcomes.push("commit-and-lose");
+      if (action === "complete") await complete(guest);
+      else {
+        guest.draft("ConfirmAll");
+        await guest.settled();
+      }
+      server.hold = true;
+      guest.tap("Check again");
+      await guest.settled();
+      guest.note("Check the gasket");
+      server.hold = false;
+      server.waiting.shift()?.();
+      await guest.settled();
+      assert.equal(supplied.length, 1);
+      assert.equal(server.stored?.note, NOTE);
+      assert.equal(guest.shows.note, "Check the gasket");
+      assert.match(guest.notice?.text ?? "", /newer edits aren’t saved/);
+      assert.match(
+        guest.notice?.text ?? "",
+        action === "complete" ? /isn’t complete/ : /wasn’t confirmed/,
+      );
+    });
   it("does not repeat the stale refusal once the guest makes the requested choice", async () => {
     const { server } = guardedHum();
     const guest = await open(server);
@@ -6792,6 +6824,61 @@ describe("guest recovery across visits", () => {
       assert.equal(guest.choice("parts_used").checked, false);
     });
 
+  for (const receipt of ["direct", "full", "partial"] as const) {
+    it(`edits saved part occurrences independently after a ${receipt} receipt`, async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const insert = { name: "Coupling insert", quantity: 1 };
+      const ring = { name: "Packing ring", quantity: 5 };
+      server.write({ parts_used: [insert] });
+      const guest = await open(server);
+      guest.part(words.quantityLabel(1), "3");
+      guest.note(NOTE);
+      server.write({ parts_used: [insert, ring, ring] });
+      await guest.press(words.saveForLater);
+      guest.choice("parts_used", "saved").onChange();
+      if (receipt !== "direct") outcomes.push("commit-and-lose");
+      await guest.press(words.saveForLater);
+      if (receipt !== "direct") {
+        if (receipt === "partial") server.write({ note: "Staff again" });
+        await guest.press("Check again");
+      }
+      assert.equal(supplied.length, 2);
+      assert.deepEqual(server.stored?.parts_used, [insert, ring, ring]);
+      const key = guest.partKey();
+      guest.part(words.quantityLabel(1), "7");
+      assert.equal(guest.partValue(words.quantityLabel(2)), "5");
+      guest.part(words.partNameLabel(2), "Oil");
+      assert.deepEqual(guest.partNames(), [insert.name, "Oil", ring.name]);
+      guest.removePart("Oil", 2);
+      assert.deepEqual(guest.partNames(), [insert.name, ring.name]);
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(3), "Seal");
+      assert.equal(guest.partKey(), key);
+      if (receipt === "partial") guest.choice("note", "saved").onChange();
+      await guest.press(words.saveForLater);
+      const saved = [
+        { ...insert, quantity: 7 },
+        ring,
+        { name: "Seal", quantity: 1 },
+      ];
+      assert.deepEqual(server.stored?.parts_used, saved);
+      // A second comparison and later addition must not reuse row IDs.
+      guest.note("Checked clearance");
+      guest.part(words.quantityLabel(1), "8");
+      server.write({ parts_used: [...saved, ring] });
+      guest.ask();
+      await guest.settled();
+      guest.choice("parts_used", "saved").onChange();
+      await guest.press(words.saveForLater);
+      guest.part(words.quantityLabel(4), "9");
+      await guest.press(words.saveForLater);
+      assert.deepEqual(server.stored?.parts_used, [
+        ...saved,
+        { ...ring, quantity: 9 },
+      ]);
+    });
+  }
+
   // Matching the selected saved answer acknowledges only the press. The
   // guest may already be editing the alternative before the read starts.
   for (const partial of [true, false]) {
@@ -6832,6 +6919,8 @@ describe("guest recovery across visits", () => {
         await guest.settled();
         assert.equal(supplied.length, 1);
         assert.equal(guest.shows.note, newer);
+        if (!partial)
+          assert.match(guest.notice?.text ?? "", /newer edits aren’t saved/);
         if (partial) {
           assert.equal(guest.choice("cause").checked, false);
           assert.equal(guest.control(words.saveForLater).disabled, true);

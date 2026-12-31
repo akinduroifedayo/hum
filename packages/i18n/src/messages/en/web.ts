@@ -2129,6 +2129,8 @@ export const web = {
     "That template is no longer offered.",
   "web.checklist-copy.checklistCopy.refused.checklist_template_name_taken":
     "A template at this site already has that name.",
+  "web.guestChoice.newer": "{result} Your newer edits aren’t saved.",
+  "web.guestChoice.earlier": "Your earlier answers are saved.",
   "web.guestChoice.save": "Nothing was saved",
   "web.guestChoice.complete":
     "Nothing was saved, and the work order isn’t complete",

@@ -414,6 +414,26 @@ export function CloseOutEditor({
       (control as HTMLElement).focus();
   }, [busy, problem]);
   const [checking, setChecking] = useState(false);
+  // A matching read proves the earlier answers. Only the reconciled
+  // editor can say whether there is still work to save.
+  const [receipt, setReceipt] = useState<{
+    text: string;
+    saveOnly?: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (!receipt) return;
+    setReceipt(null);
+    notify(
+      dirty
+        ? t("web.guestChoice.newer", {
+            result: receipt.saveOnly
+              ? t("web.guestChoice.earlier")
+              : receipt.text,
+          })
+        : receipt.text,
+      !dirty,
+    );
+  }, [receipt, dirty, notify]);
   const checkReturn = useRef<string | null>(null);
   useEffect(() => {
     if (checking || !checkReturn.current) return;
@@ -457,7 +477,7 @@ export function CloseOutEditor({
           decided.source_media_id === detail.closeout_draft?.source_media_id
         ) {
           checkReturn.current = `${base}-complete`;
-          notify(words.draft.confirmedToast, true);
+          setReceipt({ text: words.draft.confirmedToast });
         } else if (
           action &&
           review.unanswered &&
@@ -465,12 +485,13 @@ export function CloseOutEditor({
           latest.work_order.status === "in_progress" &&
           (action.press !== "confirm_draft" || decided?.state === "ready")
         )
-          notify(
-            action.press === "complete" && latest.closeout?.confirmed_at
-              ? t("web.guestChoice.confirmedIncomplete")
-              : checkedMessage(action.press, action.noteOnly),
-            true,
-          );
+          setReceipt({
+            saveOnly: action.press === "save",
+            text:
+              action.press === "complete" && latest.closeout?.confirmed_at
+                ? t("web.guestChoice.confirmedIncomplete")
+                : checkedMessage(action.press, action.noteOnly),
+          });
       },
       online && !checking,
       detail.closeout_draft?.state === "ready",

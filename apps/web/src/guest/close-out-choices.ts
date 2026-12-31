@@ -30,6 +30,7 @@ export interface Review {
   consent: string[];
   moved: (keyof DraftEdits)[];
   proposedRows: string[];
+  saved: CloseOutDraft;
   check: boolean;
   unanswered?: { expected: CloseOutValues; edited: ReadonlySet<Field> };
   revision: number;
@@ -96,7 +97,7 @@ export function selectedDraft(
 ) {
   if (!form.review) return form.draft;
   const selected = { ...form.draft };
-  const saved = draftOfCloseOut(form.held, () => "");
+  const saved = form.review.saved;
   for (const field of reviewFields(form.review))
     if (!preserve?.has(field) && form.review.fields[field]?.choice === "saved")
       copyField(selected, saved, field);
@@ -202,11 +203,16 @@ export function refreshGuest(
     )
       copyField(next.draft, typed, key);
   }
+  // The saved alternative can become the editable draft on a reply or
+  // on a read. Allocate once per occurrence, including identical rows.
+  const saved = draftOfCloseOut(latest, id);
+  if (old && !("parts_used" in changed)) saved.parts = old.saved.parts;
   return {
     ...next,
     reviewed: latest,
     review: {
       fields,
+      saved,
       moved,
       proposedRows,
       action: action ?? old?.action ?? null,
