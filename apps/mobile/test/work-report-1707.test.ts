@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { siteDayBoundary } from "@hum/session";
 import { NO_WORK_FILTERS } from "@hum/session/work-report";
 import { workDaysAt } from "@hum/session/work-report-words";
 import {
@@ -416,6 +417,139 @@ describe("before the records start", () => {
       "No moves",
     );
   });
+});
+
+describe("the words on the chart", () => {
+  const DIGIT = 8;
+  const drawn = (
+    { read, report }: ReturnType<typeof dated>,
+    { width = 360, scale = 1, today = TODAY } = {},
+  ) => {
+    const plot = workPlot({
+      read,
+      report,
+      row: null,
+      width,
+      scale,
+      large: scale > 1.4,
+      today,
+    });
+    const spots = [...plot.line.matchAll(/([ML])([\d.]+) ([\d.]+)/g)].map(
+      ([, step, x, y]) => ({ step, x: Number(x), y: Number(y) }),
+    );
+    const room = (
+      word: { text: string; left?: number; right?: number; top: number },
+      letter: number,
+      tall: number,
+    ) => {
+      const wide = word.text.length * letter * scale;
+      const left = word.left ?? width - (word.right ?? 0) - wide;
+      return { left, right: left + wide, top: word.top, foot: word.top + tall };
+    };
+    /** Whether the line, walked a quarter of a pixel at a time, enters it. */
+    const onLine = (box: ReturnType<typeof room>) =>
+      spots.some((to, n) => {
+        const from = spots[n - 1];
+        if (!from || to.step === "M") return false;
+        const steps = Math.ceil((to.x - from.x) * 4) + 1;
+        return Array.from({ length: steps + 1 }, (_, i) => i / steps).some(
+          (part) => {
+            const x = from.x + (to.x - from.x) * part;
+            const y = from.y + (to.y - from.y) * part;
+            return x > box.left && x < box.right && y > box.top && y < box.foot;
+          },
+        );
+      });
+    const figures = plot.readings.map((each) => room(each, DIGIT, 18 * scale));
+    return { plot, spots, room, onLine, figures };
+  };
+  const sizes = [
+    { width: 286, scale: 1 },
+    { width: 326, scale: 1 },
+    { width: 286, scale: 2 },
+    { width: 378, scale: 2 },
+  ];
+  const choices = {
+    "30 days": dated(MONTH),
+    "this week": dated({ from: "2026-12-28", to: TODAY }),
+    "a week that ended": dated({ from: "2026-12-14", to: "2026-12-20" }),
+    "12 weeks": dated({ from: "2026-10-07", to: TODAY }),
+    "a year": dated({ from: "2026-01-01", to: TODAY }),
+    "an unknown opening": dated(MONTH, { recorded: "2026-12-03" }),
+    "most of it unknown": dated(MONTH, { recorded: "2026-12-24" }),
+  };
+  for (const [name, choice] of Object.entries(choices))
+    it(`print no word over the line: ${name}`, () => {
+      for (const size of sizes) {
+        const { plot, room, onLine, figures } = drawn(choice, size);
+        for (const box of figures) assert.equal(onLine(box), false);
+        if (plot.gap)
+          assert.equal(onLine(room(plot.gap, 6.5, 17 * size.scale)), false);
+        // The keys have rows of their own, clear of the plot and the bars.
+        const tall = 18 * size.scale;
+        const tallest = Math.min(...plot.guides);
+        assert.ok(plot.keys.unfinished + tall <= tallest);
+        assert.ok(plot.keys.came >= plot.zero);
+        assert.ok(plot.keys.came + tall <= plot.middle - 36);
+        assert.ok(plot.keys.went >= plot.middle + 36);
+        const under = Math.min(...plot.labels.map(({ top }) => top));
+        assert.ok(plot.keys.went + tall <= under);
+      }
+    });
+
+  it("keep both ends where the board does, and leave one out on the line", () => {
+    const texts = (choice: ReturnType<typeof dated>) =>
+      drawn(choice).plot.readings.map(({ text }) => text);
+    assert.deepEqual(texts(dated(MONTH)), ["18", "28"]);
+    const steep = dated(MONTH);
+    steep.report.series.opening = 2;
+    assert.deepEqual(texts(steep), ["28"], "the line climbs through the start");
+  });
+
+  for (const [zone, day] of [
+    ["America/Chicago", TODAY],
+    ["Pacific/Auckland", TODAY],
+  ] as const)
+    for (const clock of ["00:05", "01:00", "03:59", "12:00"])
+      it(`never swap sides today at ${clock} in ${zone}`, () => {
+        const [hours = 0, minutes = 0] = clock.split(":").map(Number);
+        const asOf = new Date(
+          Date.parse(siteDayBoundary(day, zone)) +
+            (hours * 60 + minutes) * 60_000,
+        ).toISOString();
+        for (const [opening, closing] of [
+          [29, 34],
+          [34, 29],
+        ] as const)
+          for (const size of sizes) {
+            const today = dated({ from: day, to: day }, { asOf });
+            today.read.time_zone = zone;
+            const { series, figures } = today.report;
+            figures.opening = series.opening = opening;
+            figures.closing = closing;
+            for (const { buckets } of series.sizes)
+              for (const bucket of buckets) bucket.closing = closing;
+            const { plot, spots, figures: boxes } = drawn(today, size);
+            const [begun] = spots;
+            const now = spots.at(-1);
+            assert.ok(begun && now);
+            plot.readings.forEach(({ text }, n) => {
+              const box = boxes[n];
+              assert.ok(box && box.left >= begun.x && box.right <= now.x + 0.1);
+              assert.ok([opening, closing].map(String).includes(text));
+            });
+            if (plot.readings.length === 2) {
+              assert.deepEqual(
+                plot.readings.map(({ text }) => text),
+                [String(opening), String(closing)],
+              );
+              assert.ok((boxes[0]?.right ?? 0) < (boxes[1]?.left ?? 0));
+            }
+            if (clock === "00:05") assert.equal(plot.readings.length, 0);
+            if (clock === "12:00" && size.width === 326)
+              assert.equal(plot.readings.length, 2);
+          }
+      });
 });
 
 describe("quiet days", () => {

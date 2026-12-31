@@ -56,6 +56,7 @@ const page = async (
   steps: Step[] = [],
   props: Record<string, unknown> = {},
   drawn: Look = {},
+  extra: Record<string, unknown> = {},
 ) =>
   walk(
     "reports/WorkReportScreen.tsx",
@@ -72,7 +73,7 @@ const page = async (
     },
     steps,
     look(drawn),
-    words,
+    { ...words, ...extra },
   );
 const text = async (...asks: Parameters<typeof page>) =>
   heard((await page(...asks)).drawn).join("\n");
@@ -184,6 +185,46 @@ describe("the jobs sheet", () => {
     assert.ok(focused[0], "to the row that opened it");
   });
 
+  it("comes back from a job to its row, as far down as it was", async () => {
+    const phone = phoneWork({ moves: (query) => ok(movesOf(query, 120)) });
+    const lists: Record<string, unknown>[] = [];
+    const seen = {
+      // The list of jobs is the only one in a sheet here.
+      SheetScrollView: ({
+        children,
+        ...props
+      }: Record<string, unknown> & { children?: unknown }) => {
+        lists.push(props);
+        return children ?? null;
+      },
+    };
+    const place = () => lists.at(-1)?.contentOffset;
+    const { drawn, props, show } = await page(
+      phone,
+      [
+        "21 to 27 Dec",
+        "Show 20 more",
+        () => {
+          assert.equal(place(), undefined, "a new list starts at its top");
+          const scrolled = lists.at(-1)?.onScroll as (event: unknown) => void;
+          scrolled({ nativeEvent: { contentOffset: { x: 0, y: 6400 } } });
+        },
+      ],
+      {},
+      {},
+      seen,
+    );
+    press(drawn, "Replace the infeed belt");
+    props.covered = true;
+    lists.length = 0;
+    await show();
+    assert.deepEqual(lists, [], "closed under the job");
+    props.covered = false;
+    await show();
+    assert.deepEqual(place(), { x: 0, y: 6400 });
+    assert.equal(phone.store.jobs()?.list?.rows.length, 120);
+  });
+
   it("offers Refresh list when work changed while loading", async () => {
     const phone = phoneWork({
       moves: (query, ask) =>
@@ -192,6 +233,11 @@ describe("the jobs sheet", () => {
     const said = await text(phone, ["21 to 27 Dec", "Show 20 more"]);
     assert.match(said, /Work changed while loading/);
     assert.match(said, /Replace the infeed belt/, "the rows stay");
+    assert.ok(
+      said.indexOf("Work changed while loading") >
+        said.lastIndexOf("Replace the infeed belt"),
+      "under the last row, where Show more was pressed",
+    );
     assert.doesNotMatch(
       await text(phone, ["Refresh list"]),
       /Work changed while loading/,

@@ -43,7 +43,11 @@ import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { WorkDatesSheet, WorkJobsSheet } from "./WorkReportSheets";
+import {
+  type JobsPlace,
+  WorkDatesSheet,
+  WorkJobsSheet,
+} from "./WorkReportSheets";
 import {
   chartText,
   nowRows,
@@ -107,8 +111,8 @@ export function WorkReportBody({
   const datesButton = useRef<HostInstance>(null);
   /** What opened the list, to go back to as it closes. */
   const opener = useRef<HostInstance | null>(null);
-  /** The job the list was left for, to go back to. */
-  const left = useRef<string | null>(null);
+  /** Where the list was left for a job, to go back to. */
+  const left = useRef<JobsPlace | null>(null);
   const reading = online && !covered;
   useEffect(() => store.follow(reading), [store, reading]);
   useEffect(() => () => store.leave(), [store]);

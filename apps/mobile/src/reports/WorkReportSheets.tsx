@@ -66,6 +66,12 @@ const moveFocus = (node: HostInstance | null) => {
   if (node) AccessibilityInfo.sendAccessibilityEvent(node, "focus");
 };
 
+/** The job a list was left for, and how far down it was. */
+export interface JobsPlace {
+  job: string;
+  y: number;
+}
+
 /** The jobs behind a figure: one row for each move, newest first. */
 export function WorkJobsSheet({
   store,
@@ -88,8 +94,8 @@ export function WorkJobsSheet({
   timeZone: string;
   online: boolean;
   openable: ReadonlySet<string> | null;
-  /** The job this list was left for. Read as it opens, then forgotten. */
-  left: RefObject<string | null>;
+  /** Where this list was left. Read as it opens, then forgotten. */
+  left: RefObject<JobsPlace | null>;
   onOpenOrder: (id: string) => void;
   onClose: () => void;
 }) {
@@ -98,6 +104,7 @@ export function WorkJobsSheet({
   const bottom = useBottomInset();
   const title = useRef<HostInstance>(null);
   const [back] = useState(() => left.current);
+  const y = useRef(back?.y ?? 0);
   const backRow = useRef<HostInstance>(null);
   useEffect(() => {
     left.current = null;
@@ -145,6 +152,10 @@ export function WorkJobsSheet({
       />
       <SheetScrollView
         style={styles.fill}
+        contentOffset={back ? { x: 0, y: back.y } : undefined}
+        onScroll={(event) => {
+          y.current = event.nativeEvent.contentOffset.y;
+        }}
         contentContainerStyle={{ paddingBottom: bottom + spacing.lg }}
       >
         <View style={styles.counts} accessibilityLiveRegion="polite">
@@ -182,13 +193,6 @@ export function WorkJobsSheet({
             {kinds}
           </ScrollView>
         )}
-        {notice === "changed" ? (
-          <Told
-            words={sessionText("session.work-report.changed")}
-            action={sessionText("session.work-report.refreshList")}
-            onPress={online ? store.refreshJobs : undefined}
-          />
-        ) : null}
         <View style={{ borderTopWidth: 1, borderTopColor: colors.headerRule }}>
           {list?.rows.map((each) => {
             const job = jobRow(each, { kind, timeZone, today: at.today });
@@ -198,11 +202,11 @@ export function WorkJobsSheet({
                 job={job}
                 by={each.title_by}
                 spoken={creditedWords(job.spoken, each.title_by)}
-                rowRef={job.key === back ? backRow : undefined}
+                rowRef={job.key === back?.job ? backRow : undefined}
                 onPress={
                   openable?.has(job.id)
                     ? () => {
-                        left.current = job.key;
+                        left.current = { job: job.key, y: y.current };
                         onOpenOrder(job.id);
                       }
                     : null
@@ -229,6 +233,13 @@ export function WorkJobsSheet({
         ) : null}
         {!online && (!list || more > 0) ? (
           <Told words={t("mobile.workReport.connectJobs")} />
+        ) : notice === "changed" ? (
+          // In the place of the button that was pressed for more.
+          <Told
+            words={sessionText("session.work-report.changed")}
+            action={sessionText("session.work-report.refreshList")}
+            onPress={store.refreshJobs}
+          />
         ) : notice === "failed" ? (
           <Told
             words={sessionText("session.work-report.listFailed")}

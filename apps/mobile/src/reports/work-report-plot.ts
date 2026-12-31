@@ -54,6 +54,46 @@ const withoutQuiet = (report: DatedWorkReport): DatedWorkReport => ({
   series: { ...report.series, quiet: null },
 });
 
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  foot: number;
+}
+interface Spot {
+  x: number;
+  y: number;
+}
+
+/** A digit's width on the chart: every figure there is in even digits. */
+const DIGIT = 8.8;
+/** A letter's, taken wide, so a word is never given too little room. */
+const LETTER = 7.5;
+/** Clear space kept between words and a mark. */
+const CLEAR = 2;
+
+const meet = (a: Box, b: Box) =>
+  a.left < b.right && b.left < a.right && a.top < b.foot && b.top < a.foot;
+
+/** Whether any stretch of the line comes into the box. */
+function crossed(box: Box, line: readonly (Spot | null)[]): boolean {
+  return line.some((to, n) => {
+    const from = line[n - 1] ?? to;
+    if (!from || !to) return false;
+    const [a, b] = from.x <= to.x ? [from, to] : [to, from];
+    const left = Math.max(a.x, box.left - CLEAR);
+    const right = Math.min(b.x, box.right + CLEAR);
+    if (left > right) return false;
+    const y = (x: number) =>
+      b.x === a.x ? a.y : a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+    const ends = b.x === a.x ? [a.y, b.y] : [y(left), y(right)];
+    return (
+      Math.min(...ends) < box.foot + CLEAR &&
+      Math.max(...ends) > box.top - CLEAR
+    );
+  });
+}
+
 const at = (n: number) => Number(n.toFixed(1));
 
 export function workPlot({
@@ -123,6 +163,65 @@ export function workPlot({
     strong: false,
   });
   const chosen = row && chosenRoom(chart, row);
+
+  const spots = chart.line.map(({ at: place, value }) =>
+    value === null ? null : { x: x(place), y: y(value) },
+  );
+  const key: Box = {
+    left: PLOT_LEFT,
+    right:
+      PLOT_LEFT +
+      18 +
+      sessionText("session.work-report.unfinished").length * LETTER * scale,
+    top: 0,
+    // Where its letters end, not its line.
+    foot: 15 * scale,
+  };
+  const begun = x(chart.start);
+  const now = x(chart.end);
+  /** A figure beside its end of the line, or null with no clear room there. */
+  const figure = (value: number, end: "start" | "end") => {
+    const text = workFigure(value);
+    const wide = text.length * DIGIT * scale;
+    const left = end === "start" ? begun + 6 : now - 6 - wide;
+    const top = y(value) - (end === "start" ? 25 : 27) * scale;
+    const box = { left, right: left + wide, top, foot: top + 20 * scale };
+    // Early in the day the ends are too near for a figure to keep its side.
+    return left < begun ||
+      box.right > now ||
+      meet(box, key) ||
+      crossed(box, spots)
+      ? null
+      : { text, box };
+  };
+  const ended =
+    final && final.value !== null ? figure(final.value, "end") : null;
+  const opened =
+    first && first.value !== null ? figure(first.value, "start") : null;
+  // With room for one, the latest stays.
+  const started =
+    opened && ended && opened.box.right + CLEAR > ended.box.left
+      ? null
+      : opened;
+
+  const gapText = workFigure(null, "none");
+  const gapLeft = chart.gap && x(chart.gap.from);
+  /** Low in the plot, or high in it when the line runs through there. */
+  const gapTop =
+    gapLeft === null
+      ? undefined
+      : [zero - 24 * scale, top + 4 * scale].find((high) => {
+          const box = {
+            left: gapLeft,
+            right: gapLeft + gapText.length * LETTER * scale,
+            top: high,
+            foot: high + 18 * scale,
+          };
+          return (
+            !crossed(box, spots) &&
+            ![started, ended].some((each) => each && meet(each.box, box))
+          );
+        });
   return {
     height: foot + 28 * scale,
     right,
@@ -147,34 +246,32 @@ export function workPlot({
       beside(chart.barTop, middle + BAR_PLOT),
     ],
     readings: [
-      ...(first && first.value !== null
+      ...(started
         ? [
             {
-              text: workFigure(first.value),
-              left: x(first.at) + 6,
-              top: y(first.value) - 25 * scale,
+              text: started.text,
+              left: started.box.left,
+              top: started.box.top,
               strong: true,
             },
           ]
         : []),
-      ...(last && final && final.value !== null
+      ...(ended
         ? [
             {
-              text: workFigure(final.value),
-              right: width - last.x + 6,
-              top: last.y - 27 * scale,
+              text: ended.text,
+              right: width - ended.box.right,
+              top: ended.box.top,
               strong: true,
             },
           ]
         : []),
     ],
     labels: axisWords(),
-    gap: chart.gap && {
-      text: workFigure(null, "none"),
-      left: x(chart.gap.from),
-      top: zero - 24 * scale,
-      strong: false,
-    },
+    gap:
+      gapLeft === null || gapTop === undefined
+        ? null
+        : { text: gapText, left: gapLeft, top: gapTop, strong: false },
     keys: {
       unfinished: 0,
       came: zero + 7 * scale,
