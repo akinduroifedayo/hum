@@ -308,6 +308,35 @@ describe("audit display fields", () => {
     );
   });
 
+  const answer = (reason: string | null, linked: string | null) => ({
+    ...created,
+    table: "checklist_finding_response",
+    action: linked ? "Work order linked to finding" : "Finding needs no action",
+    fields: [
+      field("Why no action is needed", reason),
+      field("Step", "Guard in place"),
+      field("Decided", "Sun 6 Dec, 20:04"),
+      field("Linked work order", linked),
+    ],
+  });
+
+  it("shows the step and the reason when a finding needs no action (#1701)", () => {
+    assert.deepEqual(auditDisplayFields(answer("Cleaned and refitted", null)), [
+      field("Step", "Guard in place"),
+      field("Why no action is needed", "Cleaned and refitted"),
+    ]);
+  });
+
+  it("shows the step and the work order when one is linked to a finding (#1701)", () => {
+    assert.deepEqual(
+      auditDisplayFields(answer(null, "WO-0012 Repack pump gland")),
+      [
+        field("Step", "Guard in place"),
+        field("Linked work order", "WO-0012 Repack pump gland"),
+      ],
+    );
+  });
+
   it("keeps before and after values on a priority override", () => {
     const fields = [
       { name: "Finish by", before: finishBy.after, after: "Sun 6 Dec, 00:04" },

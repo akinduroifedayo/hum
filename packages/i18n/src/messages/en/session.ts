@@ -663,6 +663,7 @@ export const session = {
   "session.audit.display.result": "Result",
   "session.audit.display.reading": "Reading",
   "session.audit.display.note": "Note",
+  "session.audit.display.linkedWorkOrder": "Linked work order",
   "session.labels.pdfTitle": "Hum QR labels",
   "session.work-order-priority.targetText.hours": {
     one: "{count} hour",
