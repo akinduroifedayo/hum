@@ -4188,6 +4188,8 @@ export const session = {
   "session.work-report.note.repeats": "{finishes}: {n} were repeat finishes.",
   "session.work-report.note.before":
     "Opening balance isn’t known before {day}. Moves are counted from then: {moves}, {finishes}.",
+  "session.work-report.note.beforeMoves":
+    "Opening balance isn’t known before {day}. Moves are counted from then: {moves}.",
   "session.work-report.note.beforeOnly":
     "Opening balance isn’t known before {day}.",
   "session.work-report.note.undated": {

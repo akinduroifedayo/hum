@@ -43,9 +43,11 @@ import {
   workEndTip,
   workEndTitle,
   workFigure,
+  workFigureName,
   workFileRows,
   workHeadline,
   workJobsCounts,
+  workJobsEmpty,
   workJobsTitle,
   workNote,
   workNow,
@@ -217,7 +219,7 @@ describe("which dates and which sizes", () => {
     ]);
   });
 
-  it("asks for each size once, and for no quiet days beside months", () => {
+  it("asks for each size once, and for quiet days beside every size", () => {
     const query = (dates: Parameters<typeof workDays>[0]) =>
       workReportQuery({ dates, filters: NO_WORK_FILTERS }, TODAY);
     assert.equal(
@@ -225,7 +227,10 @@ describe("which dates and which sizes", () => {
       "days=30&compare=none&series=day%2Cweek&quiet_days=7",
     );
     assert.equal(query("today"), "days=1&compare=none&series=day&quiet_days=7");
-    assert.equal(query("year"), "unit=year&compare=none&series=month");
+    assert.equal(
+      query("year"),
+      "unit=year&compare=none&series=month&quiet_days=7",
+    );
     assert.equal(
       workReportQuery(
         {
@@ -283,6 +288,13 @@ describe("how far each end can go", () => {
     assert.equal(limits(MONTH, "2026-11-27").start.min, "2026-11-27");
     // Dates that began before the first record can only be brought closer.
     assert.equal(limits(EARLY, "2026-12-03").start.min, "2026-11-30");
+  });
+
+  it("lets both ends out by a week beside month bars", () => {
+    const months = answer("2026-02-10", "2026-11-20");
+    const { start, end } = limits(months);
+    assert.equal(start.min, "2026-02-03");
+    assert.equal(end.max, "2026-11-27");
   });
 
   it("moves by keys: a day, a week with Shift, and the limits", () => {
@@ -433,6 +445,25 @@ describe("the chart", () => {
       byMonth.axis.dayAt("end", byMonth.axis.endOf("2026-02-28")),
       "2026-02-28",
     );
+  });
+
+  it("keeps quiet days out of the month bars, their labels and their scale", () => {
+    const months = answer("2026-02-10", "2026-11-20");
+    const quiet = months.report.series.quiet;
+    assert.ok(quiet?.before[0]);
+    // A busy day outside the dates may not stretch the bars' scale.
+    quiet.before[0].new = 900;
+    const chart = workChart(months, months.report);
+    assert.equal(chart.bars.length, 10);
+    assert.ok(chart.bars.every((bar) => !bar.quiet));
+    assert.ok(chart.barTop < 900);
+    assert.equal(chart.labels[0]?.day, "2026-02-10");
+    assert.equal(chart.labels.length, 10);
+    // The week either side is on the line, and has room to drag into.
+    assert.equal(chart.before.length, 8);
+    assert.equal(chart.after.length, 8);
+    assert.ok(chart.start > 0 && chart.end < chart.length);
+    assert.equal(chart.axis.dayAt("end", chart.length), "2026-11-27");
   });
 
   it("measures today by the site's own hours when the clocks change", () => {
@@ -733,6 +764,68 @@ describe("rows, titles and ends", () => {
       workFileRows(byDay, "day", workDaysAt(EARLY))[1]?.slice(3),
       Array(5).fill("No record"),
     );
+  });
+});
+
+describe("dates before the first record, and dates when nothing moved", () => {
+  const before = answer("2026-11-24", "2026-11-28", { recorded: "2026-12-03" });
+  for (const { buckets } of before.report.series.sizes)
+    for (const bucket of buckets) bucket.may_be_short = [...workMovementKinds];
+  const still = answer("2026-12-27", "2026-12-27");
+  for (const { buckets } of still.report.series.sizes)
+    for (const bucket of buckets) bucket.new = bucket.finished = 0;
+  still.report.figures.new = still.report.figures.finished = 0;
+
+  it("keeps an unknown figure unknown in the sum and its spoken name", () => {
+    const names = ({ report }: typeof before) =>
+      workSum(report, workDaysAt(before)).moves.map(
+        ({ kind, count, figure }) => [
+          figure,
+          workFigureName(count, "whole", kind, "those days"),
+        ],
+      );
+    assert.deepEqual(names(before)[0], [
+      "Not known",
+      "Not known new, those days",
+    ]);
+    assert.ok(names(before).every((each) => !/\b0\b/.test(each.join())));
+    assert.deepEqual(names(still)[0], ["0", "0 new, those days"]);
+  });
+
+  it("says nothing moved only when Hum knows it", () => {
+    const totals = (n: number | null) => {
+      const each = { moves: n, jobs: n, may_be_short: n === null };
+      return {
+        unfinished_before: n,
+        unfinished_after: n,
+        all: each,
+        new: each,
+        returned: each,
+        finished: each,
+        cancelled: each,
+      };
+    };
+    for (const kind of [null, "new", "cancelled"] as const)
+      assert.equal(workJobsEmpty(totals(null), kind), "Not known");
+    assert.equal(
+      workJobsEmpty(totals(0), null),
+      "No work moved in these dates.",
+    );
+    assert.equal(workJobsEmpty(totals(0), "new"), "None in these dates.");
+  });
+
+  it("counts no finishes when Hum can't tell if there were any", () => {
+    const part = answer("2026-11-30", TODAY, { recorded: "2026-12-03" });
+    part.report.figures.finished = part.report.figures.jobs.finished = 0;
+    const [first] = part.report.series.sizes.flatMap(({ buckets }) => buckets);
+    assert.ok(first);
+    first.may_be_short = ["finished"];
+    part.report.series.sizes.forEach(({ buckets }) => {
+      if (buckets[0]) buckets[0].may_be_short = ["finished"];
+    });
+    const note = workNote(part.report, workDaysAt(part));
+    assert.match(note ?? "", /moves by 63 jobs\.$/);
+    assert.doesNotMatch(note ?? "", /finish/);
   });
 });
 

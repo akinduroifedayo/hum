@@ -326,6 +326,8 @@ export interface WorkSum {
     kind: WorkMovementKind;
     /** Null when an end isn't known: then nothing can be added up. */
     sign: "+" | "−" | null;
+    /** Null when Hum can't tell: `figure` then says so, and no name may say 0. */
+    count: number | null;
     figure: string;
     words: string;
   }[];
@@ -351,6 +353,7 @@ export function workSum(
       return {
         kind,
         sign: !known ? null : kind === "new" || kind === "returned" ? "+" : "−",
+        count,
         figure: workFigure(count),
         words: MOVED_WORDS[kind](count ?? 0),
       };
@@ -390,7 +393,9 @@ export function workNote(
     const day = workDay(recorded, today);
     notes.push(
       total > 0
-        ? t("session.work-report.note.before", { day, moves, finishes })
+        ? wholeCount(report, "finished") === null
+          ? t("session.work-report.note.beforeMoves", { day, moves })
+          : t("session.work-report.note.before", { day, moves, finishes })
         : t("session.work-report.note.beforeOnly", { day }),
     );
   } else if (total > 0) {
@@ -488,6 +493,17 @@ export function workJobsCounts(
         ? t("session.work-report.after.now", { n })
         : t("session.work-report.after.known", { n });
   return [count, t("session.work-report.beforeAfter", { before, after })];
+}
+
+/** In place of the list when it has no rows. Says nothing moved only when Hum knows. */
+export function workJobsEmpty(
+  totals: WorkMovesRead["totals"],
+  kind: WorkMovementKind | null,
+): string {
+  if (totals[kind ?? "all"].moves === null) return workFigure(null);
+  return kind
+    ? t("session.work-report.noKind")
+    : t("session.work-report.noMoves");
 }
 
 export const workMoreText = (left: number): string =>
