@@ -727,15 +727,19 @@ export function useLiveReservations(
       previous.source.siteId === siteId &&
       previous.source.orderId === orderId;
     const refresh = () => reload();
-    const read = () =>
-      client(siteId, orderId, abort.signal, refresh, personId, mayFill);
+    let lostSite = false;
+    const read = (): Promise<ReservationSource> =>
+      client(siteId, orderId, abort.signal, refresh, personId, mayFill, put);
     // Only the newest look-up of who can give a part may be shown.
     let lookUp = 0;
     const put = (source: ReservationSource) => {
-      if (abort.signal.aborted) return;
+      if (abort.signal.aborted || lostSite) return;
       // The site read can be refused before the page learns of a role
       // change, even while close-out has unmounted the panel.
-      if (source.lostSite) kept.current = null;
+      if (source.lostSite) {
+        lostSite = true;
+        kept.current = null;
+      }
       lookUp++;
       // Refresh only the reservation data. A page reload would close the sheet.
       const screen = { signal, read, put, reload };
@@ -766,7 +770,7 @@ export function useLiveReservations(
         : previous,
     );
     void read().then(put, () => {
-      if (abort.signal.aborted) return;
+      if (abort.signal.aborted || lostSite) return;
       setLoaded((previous) => {
         const priorKit = matches(previous) ? previous?.source.kit : undefined;
         return {

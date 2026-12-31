@@ -528,6 +528,7 @@ for (const kind of ["fill", "move"] as const)
       // The pump repair holds one of the two it needs, so it can do either.
       hum.at.pump = 1;
       const answerRead = hum.fetch;
+      let read: ((path: string) => Promise<Response> | undefined) | undefined;
       let failure = 0;
       hum.fetch = async (url, init) =>
         failure && !init?.body
@@ -535,7 +536,8 @@ for (const kind of ["fill", "move"] as const)
               { error: failure === 404 ? "not_found" : "internal" },
               { status: failure },
             )
-          : answerRead(url, init);
+          : ((!init?.body ? read?.(String(url)) : undefined) ??
+            answerRead(url, init));
       const page = panel(hum);
       await page.settle();
       if (kind === "fill") page.open().onFill(id(6));
@@ -552,6 +554,9 @@ for (const kind of ["fill", "move"] as const)
         hum,
         page,
         sent,
+        intercept: (next: typeof read) => {
+          read = next;
+        },
         failReads: (status: number) => {
           failure = status;
         },
@@ -582,6 +587,93 @@ for (const kind of ["fill", "move"] as const)
         .flatMap((e) => e.props.children)
         .filter((v) => typeof v === "string")
         .join(" ");
+
+    const deferredResponse = () => {
+      let resolve!: (response: Response) => void;
+      const promise = new Promise<Response>((done) => {
+        resolve = done;
+      });
+      return { promise, resolve };
+    };
+
+    // Premise under test: a catalog refusal always reaches the access check,
+    // even when the reservation or kit read fails first or never finishes.
+    for (const sibling of ["part-reservations", "part-kit"]) {
+      for (const mode of [
+        "stalled",
+        "failed first",
+        "failed last",
+        "unmounted",
+        "replaced",
+      ]) {
+        it(`settles a delayed catalog refusal with ${sibling} ${mode}`, async () => {
+          const { hum, page, intercept } = await inDoubt("never sent");
+          const posts = hum.posts();
+          page.now.online = false;
+          await page.settle();
+          page.cancel();
+          await page.settle();
+          assert.ok(panelWords(page).includes(reminder));
+          page.now.closingOut = mode === "unmounted";
+          await page.settle();
+
+          const catalog = deferredResponse();
+          const other = deferredResponse();
+          const failed = () =>
+            Response.json({ error: "internal" }, { status: 500 });
+          const seen = new Set<string>();
+          intercept((path) => {
+            seen.add(path);
+            if (path.endsWith("/parts")) return catalog.promise;
+            if (path.endsWith(`/${sibling}`)) return other.promise;
+          });
+          page.now.online = true;
+          await page.settle();
+          assert.ok(seen.has(`/api/sites/${id(2)}/parts`));
+          assert.ok(seen.has(`/api/work-orders/${id(1)}/${sibling}`));
+          if (mode === "failed first" || mode === "replaced") {
+            other.resolve(failed());
+            await page.settle();
+            // Kit failures alone normally leave the rest of the panel usable.
+            if (sibling === "part-reservations")
+              assert.match(panelWords(page), /Couldn’t load required parts/);
+          }
+          if (mode === "replaced") {
+            intercept(undefined);
+            page.now.online = false;
+            await page.settle();
+            page.now.online = true;
+            await page.settle();
+            assert.ok(page.sheet());
+          }
+          catalog.resolve(
+            Response.json({ error: "not_found" }, { status: 404 }),
+          );
+          await page.settle();
+          if (mode === "failed last") {
+            other.resolve(failed());
+            await page.settle();
+          }
+          if (mode === "replaced") {
+            assert.ok(page.sheet());
+          } else {
+            page.now.online = false;
+            await page.settle();
+            page.now.closingOut = false;
+            await page.settle();
+            const revived = panelWords(page).includes(reminder);
+            intercept(undefined);
+            page.now.online = true;
+            await page.settle();
+            assert.deepEqual(
+              { revived, reopened: !!page.sheet() },
+              { revived: false, reopened: false },
+            );
+          }
+          assert.deepEqual(hum.posts(), posts);
+        });
+      }
+    }
 
     for (const status of [404, 500]) {
       it(`handles a ${status} on reconnect before the page learns of any role change`, async () => {

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { partKitClient } from "../src/part-kit-client.ts";
 import {
   type ReservationRequest,
   reservationClient,
 } from "../src/reservation-client.ts";
 import { ReservationEditor } from "../src/reservation-panel.ts";
+import { kitFixture } from "./part-kit-fixture.ts";
 import { id, reservationFixture } from "./reservation-fixture.ts";
 
 const host = reservationFixture();
@@ -152,3 +154,37 @@ test("missing or malformed review tokens cannot confirm", async () => {
     assert.equal(writes, 0);
   }
 });
+
+for (const old of ["allowed", "refused", "aborted"]) {
+  test(`a replaced ${old} catalog read cannot change the new offline copy`, async () => {
+    let finish!: (answer: unknown) => void;
+    const delayed = new Promise<unknown>((done) => {
+      finish = done;
+    });
+    const denied = { error: "not_found" };
+    const kit = kitFixture();
+    let parts: unknown = catalog;
+    const client = reservationClient(
+      async (path) =>
+        path === orderPath ? { reservations: kit.reservations } : parts,
+      () => id(9),
+      partKitClient(async () => ({ value: kit })),
+    );
+    const read = (viewer: string, signal = new AbortController().signal) =>
+      client(id(2), id(1), signal, () => {}, viewer);
+    const cached = (viewer: string) => client.cached?.(id(2), id(1), viewer);
+    await read("priya");
+    await read("omar");
+    parts = delayed;
+    const controller = new AbortController();
+    const prior = read("priya", controller.signal);
+    if (old === "aborted") controller.abort();
+    parts = old === "allowed" ? denied : catalog;
+    await read("priya");
+    assert.equal(!!cached("priya"), old !== "allowed");
+    finish(old === "allowed" ? catalog : denied);
+    assert.ok(!(await prior).lostSite);
+    assert.equal(!!cached("priya"), old !== "allowed");
+    assert.ok(cached("omar"));
+  });
+}

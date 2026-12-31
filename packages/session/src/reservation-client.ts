@@ -210,6 +210,8 @@ export type ReservationClient = ((
   viewerId?: string,
   /** The reader may fill a shortage, so ask who can give the part. */
   mayFill?: boolean,
+  /** The catalog denied access after a sibling had already failed the load. */
+  onLateSiteLoss?: (source: ReservationSource) => void,
 ) => Promise<ReservationSource>) & {
   cached?: (
     siteId: string,
@@ -223,6 +225,7 @@ export function reservationClient(
   kitApi?: PartKitClient,
 ): ReservationClient {
   const cache = new Map<string, ReservationSource>();
+  const latest = new Map<string, symbol>();
   const cacheKey = (siteId: string, orderId: string, viewerId?: string) =>
     JSON.stringify([siteId, orderId, viewerId]);
   const load: ReservationClient = async (
@@ -232,30 +235,67 @@ export function reservationClient(
     refresh: () => void,
     viewerId?: string,
     mayFill = false,
+    onLateSiteLoss?: (source: ReservationSource) => void,
   ): Promise<ReservationSource> => {
     const path = `/api/work-orders/${encodeURIComponent(orderId)}/part-reservations`;
     const key = cacheKey(siteId, orderId, viewerId);
-    const [raw, parts, kit] = await Promise.all([
-      request(path, signal),
-      request(`/api/sites/${encodeURIComponent(siteId)}/parts`, signal),
-      kitApi?.read(orderId, signal),
-    ]);
-    const lostSite = parsePartsError(parts)?.error === "not_found";
-    if (
-      !signal.aborted &&
-      (lostSite ||
-        raw === null ||
-        (kit && "error" in kit && kit.error === "unavailable"))
-    ) {
+    // A retry can supersede a still-running read of the same job. Only the
+    // latest read for this viewer may evict or refill the offline copy.
+    const mine = Symbol();
+    if (!signal.aborted) latest.set(key, mine);
+    const active = () => !signal.aborted && latest.get(key) === mine;
+    const release = () => {
+      if (latest.get(key) === mine) latest.delete(key);
+      signal.removeEventListener("abort", release);
+    };
+    signal.addEventListener("abort", release, { once: true });
+    const forget = () => {
       cache.delete(key);
       if (viewerId) kitApi?.forget({ siteId, orderId, viewerId });
-    }
-    if (lostSite)
-      return {
+    };
+    // Never wait for siblings to establish loss of access. Conversely, a
+    // failed reservation read must surface even if the catalog never answers.
+    let failed = false;
+    let lost: ReservationSource | undefined;
+    const readCatalog = async () => {
+      const parts = await request(
+        `/api/sites/${encodeURIComponent(siteId)}/parts`,
+        signal,
+      );
+      if (parsePartsError(parts)?.error !== "not_found") return parts;
+      lost = {
         ...pendingReservations(siteId, orderId, refresh),
         failed: true,
-        lostSite: true,
+        lostSite: active(),
       };
+      if (active()) {
+        forget();
+        if (failed) onLateSiteLoss?.(lost);
+      }
+      throw Error("reservation_site_lost");
+    };
+    const catalogRead = readCatalog();
+    const answers = await Promise.all([
+      request(path, signal),
+      catalogRead,
+      kitApi?.read(orderId, signal),
+    ]).catch((error: unknown) => {
+      // A sibling may have rejected in the same turn as the catalog.
+      if (lost) return lost;
+      failed = true;
+      void catalogRead.then(release, release);
+      throw error;
+    });
+    if (!Array.isArray(answers)) {
+      release();
+      return answers;
+    }
+    const [raw, parts, kit] = answers;
+    if (
+      active() &&
+      (raw === null || (kit && "error" in kit && kit.error === "unavailable"))
+    )
+      forget();
     const catalog = parsePartsList(parts).parts.filter(
       (p) => p.site_id === null || p.site_id === siteId,
     );
@@ -417,7 +457,7 @@ export function reservationClient(
         return confirmed(command, result) ? "saved" : "unknown";
       },
     };
-    if (!signal.aborted && viewerId && kit && "kit" in kit)
+    if (active() && viewerId && kit && "kit" in kit)
       cache.set(key, {
         ...pendingReservations(siteId, orderId, () => {}),
         revision: source.revision,
@@ -426,6 +466,7 @@ export function reservationClient(
         newId,
         ...(source.kit && { kit: source.kit }),
       });
+    release();
     return source;
   };
   load.cached = (siteId, orderId, viewerId) =>
