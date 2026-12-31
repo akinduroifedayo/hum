@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { createRecord, migrate, updateRecord, withActor } from "@hum/db";
+import type { PartShortageFill } from "@hum/session";
 import type pg from "pg";
 import {
   applyPartReservationCommand,
@@ -46,7 +47,7 @@ it("restores a filled shortage as it stood, and still knows its retry (#1704)", 
   const dir = await mkdtemp(join(tmpdir(), "hum-part-fill-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const path = join(dir, "export.zip");
-  const retired: object[] = [];
+  const retired: PartShortageFill[] = [];
   const made: { planner: string; pump: string; fill: object }[] = [];
   let before: Awaited<ReturnType<typeof state>> | undefined;
   const admin = await fixture(path, async (pool, admin, site, _local, h) => {
@@ -190,19 +191,16 @@ it("restores a filled shortage as it stood, and still knows its retry (#1704)", 
   );
   assert.ok(!("error" in again), JSON.stringify(again));
   assert.deepEqual(await state(h.app), before);
-  assert.equal(retired.length, 1);
-  for (const preview of [true, false])
+  const [late] = retired;
+  assert.ok(late && retired.length === 1);
+  for (const preview of [true, false]) {
+    const refused: unknown = await withActor(h.app, kept.planner, (tx) =>
+      applyPartShortageFill(tx, kept.planner, kept.pump, late, preview),
+    );
     assert.deepEqual(
-      await withActor(h.app, kept.planner, (tx) =>
-        applyPartShortageFill(
-          tx,
-          kept.planner,
-          kept.pump,
-          retired[0] as never,
-          preview,
-        ),
-      ),
+      refused,
       { error: "part_reservation_review_required" },
       "a fill that was retired stays so",
     );
+  }
 });

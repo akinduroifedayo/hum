@@ -31,7 +31,7 @@ function page(kind: Kind) {
     ids: 0,
   };
   // The fixture's own reservation, which its preview moves.
-  const [held] = base.source.lines;
+  const [held] = base.source.lines ?? [];
   assert.ok(held);
   const line = (of: string, job: string, held: number) => ({
     id: of,
