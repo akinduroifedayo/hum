@@ -4268,12 +4268,17 @@ async function recordProblem(
     case "asset":
     case "location":
     case "pm":
-    case "work_order":
     case "request":
       return one(`SELECT 1 FROM ${table} WHERE id = $1 AND site_id = $2`, [
         id,
         viewer.siteId,
       ]);
+    case "work_order":
+      return one(
+        `SELECT 1 FROM work_order w JOIN site s ON s.id = w.site_id
+         WHERE w.id = $1 AND w.site_id = $2 AND ${workOrderVisibleTo("$3")}`,
+        [id, viewer.siteId, viewer.personId],
+      );
     case "part":
     case "vendor":
       return one(

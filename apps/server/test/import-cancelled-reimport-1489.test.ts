@@ -232,6 +232,110 @@ describe("importing a kept Cancelled order again (#1489)", () => {
     });
   };
 
+  it("keeps each order's own Activity to who may open the order, and the site's trail whole", async () => {
+    const viewer = await h.person(`Viewer ${n}`);
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: viewer,
+        roles: ["Viewer"],
+      }),
+    );
+    // Someone at both sites still gets each one's work in its own trail.
+    const elsewhere = await h.createSite(
+      `Other plant ${n}`,
+      [importer],
+      ["Admin", "Planner"],
+    );
+    const bay = await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "location", { site_id: elsewhere.id, name: "Far bay" }),
+    );
+    const made = await call("POST", `/sites/${elsewhere.id}/work-orders`, {
+      asset_id: null,
+      location_id: bay.id,
+      work_type: "corrective",
+      sub_type_id: null,
+      title: "Far work",
+      description: null,
+      estimated_hours: 2,
+      urgency: "normal",
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const afar = (made.body.work_order as { id: string }).id;
+    const readers = [ada, h.bearer((await h.signIn(viewer)).token)];
+    const trail = (query: string, who: Record<string, string>) =>
+      call("GET", `/sites/${site.id}/audit?${query}`, undefined, who);
+    /** Whether an Admin and a Viewer each get the order's own Activity. */
+    const activity = async (id: string) =>
+      Promise.all(
+        readers.map(async (who) => {
+          const own = await trail(`table=work_order&record=${id}`, who);
+          const page = await call("GET", `/work-orders/${id}`, undefined, who);
+          assert.equal(own.status, page.status, "as the order itself");
+          if (own.status === 200)
+            assert.ok((own.body.entries as unknown[]).length > 0);
+          else assert.deepEqual(own.body, { error: "not_found" });
+          return own.status;
+        }),
+      );
+    /** The order's entries in the site's trail and in its CSV, for an Admin. */
+    const kept = async (id: string) => {
+      const { status, body } = await trail(`record=${id}`, ada);
+      assert.equal(status, 200);
+      const csv = await h.app.request(
+        `http://hum.test/api/sites/${site.id}/audit/exports`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", ...ada },
+          body: JSON.stringify({ record: id }),
+        },
+      );
+      assert.equal(csv.status, 200);
+      const actions = (body.entries as { action: string }[]).map(
+        (e) => e.action,
+      );
+      const text = await csv.text();
+      for (const action of actions) assert.ok(text.includes(action), action);
+      return actions;
+    };
+    const stored = (id: string) =>
+      rows(
+        "SELECT to_jsonb(e) AS row FROM audit_entry e WHERE record_id = $1 ORDER BY id",
+        id,
+      );
+
+    const first = await load(plant());
+    const [open, cancelled] = [idOf(first, "X1"), idOf(first, "X2")];
+    await cancel(cancelled);
+    assert.deepEqual(await activity(open), [200, 200]);
+    assert.deepEqual(await activity(cancelled), [200, 200]);
+    const far = `table=work_order&record=${afar}`;
+    assert.equal((await trail(far, ada)).status, 404);
+    assert.equal(
+      (await call("GET", `/sites/${elsewhere.id}/audit?${far}`)).status,
+      200,
+    );
+    const was = await Promise.all([open, cancelled].map(kept));
+    const before = await Promise.all([open, cancelled].map(stored));
+
+    await undo(first.id);
+    assert.deepEqual(await activity(open), [404, 404]);
+    assert.deepEqual(await activity(cancelled), [404, 404]);
+    for (const [i, id] of [open, cancelled].entries()) {
+      const now = await kept(id);
+      assert.equal(now.length, (was[i]?.length ?? 0) + 1, "and the undo");
+      assert.deepEqual(now.slice(1), was[i]);
+      assert.deepEqual((await stored(id)).slice(0, -1), before[i]);
+      const site = await trail(`record=${id}`, readers[1] ?? {});
+      assert.equal(site.status, 403);
+    }
+
+    const again = await load(plant());
+    assert.equal(idOf(again, "X2"), cancelled);
+    assert.deepEqual(await activity(cancelled), [200, 200]);
+    assert.deepEqual(await activity(open), [404, 404]);
+  });
+
   it("brings back the same order, Cancelled and as Hum has it, with its history", async () => {
     const { id, cancelled, hidden } = await kept();
     const was = await story(id);
