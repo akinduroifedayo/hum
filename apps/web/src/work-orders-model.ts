@@ -242,10 +242,6 @@ const boxPart = ({ text }: CarriedRecord) =>
     .replace(/\s+/g, " ")
     .trim()
     .replace(/ (?=·)|(?<=·) /g, NO_BREAK);
-/** Words as a person would type them. */
-const plainDots = (words: string) =>
-  words.replace(/\u00a0(?=·)|(?<=·)\u00a0/g, " ");
-
 /** What a report carried in, as the search box shows it. */
 export const carriedText = (carried: readonly CarriedRecord[]) =>
   carried.map(boxPart).join(CARRIED_BETWEEN);
@@ -254,7 +250,8 @@ export const carriedText = (carried: readonly CarriedRecord[]) =>
  * The carried records still in the search box, and the words left to search
  * for. A part says its field, so two records of one name stay apart, and only a
  * whole part counts, so no name is taken for another. Rows match by its id.
- * Taken out of the box, a record no longer narrows the list.
+ * Taken out of the box, a record no longer narrows the list. The person's own
+ * words stay as they are, to the character.
  */
 export function carriedIn(
   query: string,
@@ -262,20 +259,40 @@ export function carriedIn(
 ): { records: CarriedRecord[]; words: string } {
   const left = new Map(carried.map((record) => [boxPart(record), record]));
   const found = new Set<CarriedRecord>();
-  const words = query
-    // No name holds a dot between ordinary spaces, so each of these is a boundary.
-    .split(/(?<=^| )·(?= |$)/)
-    .map((part) => part.trim())
-    .filter((part) => {
-      const record = left.get(part);
-      if (!record) return part !== "";
-      left.delete(part);
-      found.add(record);
-      return false;
-    });
+  // No name holds a dot between ordinary spaces, so each of these is a boundary.
+  const segments = query.split(/(?<=^| )·(?= |$)/).map((text) => {
+    const part = text.trim();
+    const record = left.get(part);
+    if (!record) return text;
+    left.delete(part);
+    found.add(record);
+    return null;
+  });
+  // What is left of a half-deleted part gets back the spaces its name has.
+  const cut = [...left.keys()];
+  const typed = segments.map((text) =>
+    text !== null && cut.some((part) => part.includes(text.trim()))
+      ? text.replace(/\u00a0(?=·)|(?<=·)\u00a0/g, " ")
+      : text,
+  );
+  if (found.size === 0) return { records: [], words: typed.join("·") };
+  // The words between two records are one run, without the dots around it.
+  const runs: string[][] = [[]];
+  for (const text of typed)
+    if (text === null) runs.push([]);
+    else runs.at(-1)?.push(text);
+  const isWord = (text: string) => text.trim() !== "";
   return {
     records: carried.filter((record) => found.has(record)),
-    words: plainDots(found.size === 0 ? query : words.join(CARRIED_BETWEEN)),
+    words: runs
+      .filter((run) => run.some(isWord))
+      .map((run) =>
+        run
+          .slice(run.findIndex(isWord), run.findLastIndex(isWord) + 1)
+          .join("·")
+          .replace(/^ +| +$/g, ""),
+      )
+      .join(CARRIED_BETWEEN),
   };
 }
 

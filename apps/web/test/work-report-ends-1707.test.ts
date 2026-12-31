@@ -679,6 +679,81 @@ describe("What Right now opens (#1707)", () => {
     );
   });
 
+  describe("a person's own no-break spaces", () => {
+    const PLAIN = "Replace seal \u00b7 North line";
+    const NO_BREAK = "Replace seal\u00a0\u00b7\u00a0North line";
+    const titled = [
+      order("plain", { title: PLAIN }),
+      order("no-break", { title: NO_BREAK }),
+    ];
+    const { carried } = carriedCase({ asset: "Pump \u00b7 North" });
+    const found = (query: string, filters: QueueFilters) =>
+      queueOf(titled, "open", query, [], filters).rows.map(({ id }) => id);
+
+    it("find their own title, with nothing carried or after Clear filters", () => {
+      const cleared = clearedQueue({ ...initialQueue, carried }).filters;
+      for (const filters of [initialQueue, cleared]) {
+        assert.deepEqual(found(NO_BREAK, filters), ["no-break"]);
+        assert.deepEqual(found(PLAIN, filters), ["plain"]);
+      }
+    });
+
+    it("come back character for character with nothing carried", () => {
+      for (const query of [
+        NO_BREAK,
+        PLAIN,
+        "",
+        "  ",
+        "\u00a0",
+        " \u00b7 ",
+        "\u00a0\u00b7\u00a0",
+        "  Pump  \u00b7  seal  ",
+        "\u00a0Pump \u00b7\u00a0seal \u00b7",
+        "\u00b7 Pump\u00a0\u00b7 \u00b7 seal\u00a0",
+        carriedText(carried),
+      ])
+        assert.deepEqual(carriedIn(query, []), { records: [], words: query });
+    });
+
+    it("stay beside a carried record, and once its part is deleted", () => {
+      // Every job is on the record, so only the words tell the two apart.
+      const [record] = carried;
+      assert.ok(record);
+      const jobs = titled.map((job) => ({ ...job, asset_id: record.id }));
+      const part = carriedText(carried);
+      for (const [text, id] of [
+        [NO_BREAK, "no-break"],
+        [PLAIN, "plain"],
+        ["seal\u00a0\u00b7\u00a0North", "no-break"],
+      ] as const)
+        for (const [query, records] of [
+          [`${part} \u00b7 ${text}`, carried],
+          [`${text} \u00b7 ${part}`, carried],
+          [`${text} \u00b7 `, []],
+          [text, []],
+        ] as const) {
+          const read = carriedIn(query, carried);
+          assert.deepEqual(read.records, records, query);
+          if (records.length > 0) assert.equal(read.words, text);
+          const { rows } = queueOf(
+            jobs,
+            "open",
+            records.length > 0 ? query : text,
+            [],
+            { ...initialQueue, carried },
+          );
+          assert.deepEqual(
+            rows.map((row) => row.id),
+            [id],
+            query,
+          );
+        }
+      // Its spacing too, and a piece of a part that is still whole in the box.
+      for (const text of ["a  \u00b7  b", "Pump\u00a0\u00b7\u00a0North"])
+        assert.equal(carriedIn(`${part} \u00b7 ${text}`, carried).words, text);
+    });
+  });
+
   it("brings no carried record back after Clear filters", () => {
     const { carried, orders, list } = carriedCase({
       asset: "Pump · Location: Hall",
@@ -703,7 +778,7 @@ describe("What Right now opens (#1707)", () => {
       const typed = carriedText([record]);
       const { records, words } = carriedIn(typed, filters.carried ?? []);
       assert.deepEqual(records, []);
-      assert.equal(words, record.text);
+      assert.equal(words, typed);
       assert.equal(queueNarrowed(filters, [], typed), false);
       assert.deepEqual(list(typed, filters.carried ?? []), []);
     }
