@@ -416,6 +416,7 @@ function open(reader = "a", siteId = SITE) {
     parentElement: null,
     querySelectorAll: () => drawnRows.map(rowNode),
     querySelector: (what: string) => {
+      if (what === ".wkr-close") return nodes.close;
       const key = /data-record="([^"]+)"/.exec(what)?.[1] ?? "";
       return drawnRows.includes(key) ? rowNode(key) : null;
     },
@@ -1788,6 +1789,41 @@ describe("Focus that Hum's own update puts out of view (#1707)", () => {
         assert.equal(opensOnEnter(), stays ? "job001:0" : null);
         if (!stays) assert.equal(focusName(), "jobs heading");
       });
+
+  it("goes to Close on Shift+Tab from the heading in the drawer, and nowhere else by itself", async () => {
+    const press = async (wide: boolean, more: object) => {
+      unmountAll();
+      pages = [];
+      const at = await landOn(first(), 110, { wide });
+      assert.equal(focusName(), "jobs heading");
+      const heading = at.jobs().find(({ type }) => type === "h2");
+      const did: string[] = [];
+      heading?.props.onKeyDown?.({
+        key: "Tab",
+        shiftKey: false,
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        preventDefault: () => did.push("prevented"),
+        stopPropagation: () => did.push("stopped"),
+        ...more,
+      });
+      assert.equal(scroll, 0);
+      return [focusName(), ...did];
+    };
+    const shiftKey = true;
+    assert.deepEqual(await press(false, { shiftKey }), [
+      "Close",
+      "prevented",
+      "stopped",
+    ]);
+    // The browser and the drawer do the rest as they always have.
+    const left = ["jobs heading"];
+    assert.deepEqual(await press(false, {}), left);
+    assert.deepEqual(await press(false, { shiftKey, ctrlKey: true }), left);
+    assert.deepEqual(await press(false, { shiftKey, key: "Enter" }), left);
+    assert.deepEqual(await press(true, { shiftKey }), left);
+  });
 
   it("counts what sticks over the page as out of view", async () => {
     foot = 60;

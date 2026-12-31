@@ -15,6 +15,7 @@ import {
   workStatusText,
 } from "@hum/session/work-report-words";
 import {
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -347,6 +348,21 @@ export function WorkJobs({
     </div>
   );
 
+  /**
+   * Nothing in the drawer comes before the heading, so Shift+Tab would go
+   * round to the last control, far below. Hum put them here: it goes to Close.
+   */
+  const backFromHeading = (event: KeyboardEvent) => {
+    if (event.key !== "Tab" || !event.shiftKey) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const way = section.current?.querySelector<HTMLElement>(".wkr-close");
+    if (!way) return;
+    event.preventDefault();
+    // The drawer goes round by itself when it hears the key.
+    event.stopPropagation();
+    way.focus();
+  };
+
   const shown = rows.slice(0, drawn);
   const held = rows.length - shown.length;
   const more = list
@@ -364,7 +380,12 @@ export function WorkJobs({
       <header className="wkr-jobs-head">
         <div className="wkr-jobs-top">
           <div>
-            <h2 id={heading} ref={name} tabIndex={-1}>
+            <h2
+              id={heading}
+              ref={name}
+              tabIndex={-1}
+              onKeyDown={close ? backFromHeading : undefined}
+            >
               {title}
             </h2>
             <p role="status">
