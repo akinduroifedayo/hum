@@ -1,0 +1,43 @@
+{
+ "input": "key",
+ "gap": 120,
+ "video_second": 8.589,
+ "size": 320,
+ "presses": [
+  0,
+  119
+ ],
+ "repeat": false,
+ "trusted": true,
+ "preview_ms": [
+  7
+ ],
+ "painted": [
+  44
+ ],
+ "warning": true,
+ "previews": 1,
+ "confirms": 1,
+ "confirm_status": [
+  200
+ ],
+ "confirm_at": [
+  139
+ ],
+ "painted_to_confirm_press_ms": 75,
+ "before": {
+  "standby": 1,
+  "pump": 0
+ },
+ "after": {
+  "standby": 0,
+  "pump": 1
+ },
+ "moved": true,
+ "ended": "(closed)",
+ "boxes": [
+  "Review change@187,673,116,32",
+  "Fill shortage@203,673,100,32"
+ ],
+ "body": false
+}
