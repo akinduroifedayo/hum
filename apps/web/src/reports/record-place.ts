@@ -7,7 +7,7 @@ export interface RecordPlace {
   top: number;
 }
 
-const rowOf = (page: HTMLElement | null, record: string) =>
+export const rowOf = (page: HTMLElement | null, record: string) =>
   page?.querySelector<HTMLElement>(`[data-record="${CSS.escape(record)}"]`) ??
   null;
 
@@ -69,7 +69,7 @@ const scrollBackTo = (area: Element | null, el: Element, top: number) =>
   });
 
 /** What scrolls a part of the page. */
-function areaOf(part: Element | null): Element | null {
+export function areaOf(part: Element | null): Element | null {
   let area = part;
   while (
     area &&
@@ -88,12 +88,6 @@ export const pageTop = (page: HTMLElement | null): number =>
 
 export const toPageTop = (page: HTMLElement | null, top: number): void =>
   areaOf(page)?.scrollTo({ top, behavior: "instant" });
-
-/** Keeps a row where it was on screen when rows above it come or go. */
-export function keepRecord(page: HTMLElement | null, place: RecordPlace): void {
-  const row = rowOf(page, place.record);
-  if (row) scrollBackTo(areaOf(row.parentElement), row, place.top);
-}
 
 /** Puts the opened row back where it was, with focus on it. */
 export function returnToRecord(

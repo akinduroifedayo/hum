@@ -133,6 +133,14 @@ function answer(query: URLSearchParams): Answer {
 /* ----------------------------------- a page with rows, a scroll and a focus */
 
 const BODY = { closest: () => null };
+/** The title, Close and the kinds of move, above the rows. */
+const HEAD = 120;
+const VIEW = 844;
+/** Focus moves with its event, whoever moves it. */
+const focusOn = (on: unknown) => {
+  focus = on;
+  window.dispatchEvent(new Event("focusin"));
+};
 let focus: unknown = BODY;
 let scroll = 0;
 let drawnRows: string[] = [];
@@ -142,16 +150,17 @@ let seen: { focus: string; first: string | undefined; old: boolean }[] = [];
 class Row {
   closest = () => this;
   key: string;
+  dataset: { record: string };
   constructor(key: string) {
     this.key = key;
+    this.dataset = { record: key };
   }
   parentElement = null;
-  getBoundingClientRect = () => ({
-    top: drawnRows.indexOf(this.key) * ROW - scroll + above,
-  });
-  focus = () => {
-    focus = this;
+  getBoundingClientRect = () => {
+    const top = HEAD + drawnRows.indexOf(this.key) * ROW - scroll + above;
+    return { top, bottom: top + ROW };
   };
+  focus = () => focusOn(this);
   querySelector = () => this;
   contains = (other: unknown) => other === this;
 }
@@ -161,13 +170,14 @@ const rowNode = (key: string) => {
   rowNodes.set(key, node);
   return node;
 };
-const named = (name: string) => {
+/** A control, `y` down the page. */
+const named = (name: string, y = 0) => {
   const node = {
     name,
+    isConnected: true,
     closest: () => null,
-    focus: () => {
-      focus = node;
-    },
+    getBoundingClientRect: () => ({ top: y - scroll, bottom: y + 30 - scroll }),
+    focus: () => focusOn(node),
   };
   return node;
 };
@@ -177,6 +187,8 @@ const nodes = {
   refresh: named("Refresh list"),
   retry: named("Try again"),
   more: named("Show more"),
+  close: named("Close", 20),
+  kinds: named("All", 80),
 };
 const focusName = () =>
   focus === BODY
@@ -245,6 +257,11 @@ beforeEach(() => {
     body: BODY,
     querySelectorAll: () => [],
     scrollingElement: {
+      clientHeight: VIEW,
+      get scrollHeight() {
+        return HEAD + drawnRows.length * ROW + VIEW;
+      },
+      contains: (node: unknown) => node !== BODY,
       get scrollTop() {
         return scroll;
       },
@@ -319,7 +336,7 @@ type Control = ReturnType<typeof useWorkReport>;
 /** The figure a drawer is opened from. */
 const figure = Object.assign(named("figure"), {
   getClientRects: () => [1],
-  getBoundingClientRect: () => ({ top: 90 }),
+  getBoundingClientRect: () => ({ top: 90, bottom: 120 }),
 });
 const reportNode = {
   parentElement: null,
@@ -361,6 +378,7 @@ function open(reader = "a", siteId = SITE) {
   let list: ReturnType<typeof mount> | null = null;
   const section = {
     parentElement: null,
+    querySelectorAll: () => drawnRows.map(rowNode),
     querySelector: (what: string) => {
       const key = /data-record="([^"]+)"/.exec(what)?.[1] ?? "";
       return drawnRows.includes(key) ? rowNode(key) : null;
@@ -374,7 +392,10 @@ function open(reader = "a", siteId = SITE) {
         : String(props.className).includes("wkr-more")
           ? nodes.more
           : props.className === "wkr-list-failed"
-            ? { querySelector: () => nodes.retry }
+            ? {
+                querySelector: () => nodes.retry,
+                contains: () => focus === nodes.retry,
+              }
             : nodes.refresh;
   /** The jobs as drawn now. What isn't drawn any more loses focus. */
   const jobs = () => {
@@ -427,11 +448,26 @@ function open(reader = "a", siteId = SITE) {
     tab.replaceState(tab.state, "", address);
   };
   const settle = async (turns = 60) => {
-    for (let n = 0; n < turns; n++) {
+    // Nothing here waits longer than a few turns, so ten the same is the end.
+    let was = "";
+    let same = 0;
+    for (let n = 0; n < turns && same < 10; n++) {
       await new Promise((done) => setImmediate(done));
       whole.tree();
       keepAddress();
       jobs();
+      const { busy, moves } = control as Control;
+      const now = [
+        pages.length,
+        figures,
+        busy,
+        moves.busy,
+        scroll,
+        focusName(),
+      ];
+      const is = `${now} ${moves.ended} ${drawnRows.length} ${drawnRows[0]}`;
+      same = is === was ? same + 1 : 0;
+      was = is;
     }
   };
   const press = (key: string) => {
@@ -487,7 +523,7 @@ function open(reader = "a", siteId = SITE) {
     leave: (key: string) => {
       keepAddress();
       jobs();
-      scroll = drawnRows.indexOf(key) * ROW - 300;
+      scroll = HEAD + drawnRows.indexOf(key) * ROW - 300;
       press(key);
       // The job's own entry, as `openedScreens` adds it.
       entries = [...entries.slice(0, on + 1), { address: JOB, state: null }];
@@ -1221,6 +1257,180 @@ describe("Back, Forward and Back again (#1707, F1)", () => {
       { humWorkReturn: { ...place, top: "1" } },
     ])
       assert.equal(readReturn(bad, "here"), null);
+  });
+});
+
+describe("What a person is on while the list is read again (#1707)", () => {
+  const scrollTo = (to: number) => {
+    scroll = to;
+    window.dispatchEvent(new Event("scroll"));
+  };
+  const pressNothing = () => {
+    window.dispatchEvent(new Event("pointerdown"));
+    focus = BODY;
+    window.dispatchEvent(new Event("focusout"));
+  };
+  const firstShown = () =>
+    drawnRows.find((key) => rowNode(key).getBoundingClientRect().bottom > 1);
+  /** Back to row 100, held before the figures or after the first new page. */
+  const reading = async (
+    when: "before" | "after",
+    newer: Move[],
+    wide = true,
+  ) => {
+    beside = wide;
+    work = run("job", 250);
+    const at = open();
+    await at.settle();
+    if (!wide) await at.openFigure();
+    await at.more();
+    if (wide) await at.more();
+    at.leave("job100:0");
+    change([...work, ...newer]);
+    let letGo = () => {};
+    const gate = new Promise<void>((done) => {
+      letGo = done;
+    });
+    if (when === "before") figuresHeld = gate;
+    else
+      instead = (_, start) => {
+        if (start === 100) held = gate;
+        return undefined;
+      };
+    at.land(-1);
+    await at.settle();
+    assert.equal(focusName(), "job100:0");
+    assert.equal(drawnRows[0], "job001:0", "the old list still shows");
+    return {
+      at,
+      finish: async () => {
+        [figuresHeld, held] = [null, null];
+        letGo();
+        await at.settle();
+        assert.equal(at.control.moves.busy, false);
+      },
+    };
+  };
+  const moves: [string, () => void][] = [
+    ["scrolled to the top", () => scrollTo(0)],
+    ["scrolled part way", () => scrollTo(scroll - 1500)],
+    ["scrolled a little", () => scrollTo(scroll - 90)],
+    [
+      "on Close",
+      () => {
+        scrollTo(0);
+        nodes.close.focus();
+      },
+    ],
+    [
+      "on Close, before the scroll to it is heard of",
+      () => {
+        scroll = 0;
+        nodes.close.focus();
+      },
+    ],
+    [
+      "on a control above the list",
+      () => {
+        scrollTo(40);
+        nodes.kinds.focus();
+      },
+    ],
+    ["pressed on nothing", pressNothing],
+    [
+      "scrolled, and it isn't heard of yet",
+      () => {
+        scroll -= 700;
+      },
+    ],
+    [
+      "at the top, and it isn't heard of yet",
+      () => {
+        scroll = 0;
+      },
+    ],
+  ];
+  for (const wide of [true, false])
+    for (const count of [3, 110])
+      for (const when of ["before", "after"] as const)
+        for (const [name, move] of moves)
+          it(`stays: ${name}, ${when} the first page, ${count} newer, ${wide ? "beside" : "drawer"}`, async () => {
+            const { at, finish } = await reading(
+              when,
+              run("new", count, 500),
+              wide,
+            );
+            move();
+            const shown = scroll === 0 ? undefined : firstShown();
+            const was = {
+              focus: focusName(),
+              scroll,
+              close: nodes.close.getBoundingClientRect().top,
+              kinds: nodes.kinds.getBoundingClientRect().top,
+              row: shown && topOf(shown),
+            };
+            seen = [];
+            await finish();
+            // Hum's own scroll is heard of late.
+            window.dispatchEvent(new Event("scroll"));
+            await at.settle(5);
+            assert.equal(drawnRows[0], "new001:0", "the new list shows");
+            assert.equal(focusName(), was.focus);
+            assert.ok(seen.every(({ focus }) => focus === was.focus));
+            if (was.focus === "Close" || was.focus === "All" || !shown)
+              assert.equal(scroll, was.scroll);
+            else assert.equal(topOf(shown), was.row);
+          });
+
+  it("holds the nearest row left when the one looked at has gone", async () => {
+    const { finish } = await reading("before", run("new", 110, 500));
+    scrollTo(scroll - 1500);
+    const shown = firstShown() ?? "";
+    const next = drawnRows[drawnRows.indexOf(shown) + 1] ?? "";
+    const top = topOf(next);
+    change(work.filter(({ id }) => `${id}:0` !== shown));
+    await finish();
+    assert.ok(!drawnRows.includes(shown));
+    assert.equal(topOf(next), top);
+  });
+
+  it("does not jump to the top for a row that has gone once they scrolled", async () => {
+    const { finish } = await reading("before", run("new", 110, 500));
+    scrollTo(scroll - 1500);
+    const shown = firstShown() ?? "";
+    const top = topOf(shown);
+    change(work.filter(({ id }) => id !== "job100"));
+    await finish();
+    assert.equal(topOf(shown), top);
+    // Focus went with the row. It has somewhere to go on from.
+    assert.equal(focusName(), "page heading");
+  });
+
+  it("moves no focus for a row that has gone once they pressed elsewhere", async () => {
+    const { finish } = await reading("before", run("new", 110, 500));
+    pressNothing();
+    const shown = firstShown() ?? "";
+    const top = topOf(shown);
+    change(work.filter(({ id }) => id !== "job100"));
+    await finish();
+    assert.equal(topOf(shown), top);
+    assert.equal(focusName(), "nothing");
+  });
+
+  it("keeps it still too while the page finds its size", async () => {
+    const { finish } = await reading("before", run("new", 3, 500));
+    scrollTo(scroll - 1500);
+    const shown = firstShown() ?? "";
+    const top = topOf(shown);
+    above = 26;
+    for (const call of laidOut) call();
+    assert.equal(topOf(shown), top);
+    scrollTo(0);
+    above = 60;
+    for (const call of laidOut) call();
+    assert.equal(scroll, 0, "nothing is held at the top");
+    await finish();
+    assert.equal(scroll, 0);
   });
 });
 

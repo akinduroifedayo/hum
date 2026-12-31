@@ -34,14 +34,17 @@ import { Icon } from "../../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../../shell/States.tsx";
 import type { IconId } from "../../shell-model.ts";
 import { workOrderStatusIcon } from "../../work-order-status-icon.ts";
+import { recordPlace, returnToRecord, toPageTop } from "../record-place.ts";
 import {
-  keepRecord,
-  pageTop,
-  type RecordPlace,
-  recordPlace,
-  returnToRecord,
-  toPageTop,
-} from "../record-place.ts";
+  focusRecord,
+  hasScrolled,
+  keepStill,
+  onlyHumKeepsStill,
+  onRecord,
+  rowToKeep,
+  type Stay,
+  whatTheyAreOn,
+} from "../stay-put.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { jobsThatFit } from "./work-place.ts";
 import { backTo, jobsDrawn, moveKey, type WorkReturn } from "./work-return.ts";
@@ -102,10 +105,18 @@ export function WorkJobs({
   const [left, setLeft] = useState(() => report.recordPlace.current);
   const [endedLeft] = useState(moves.ended);
   const readSince = moves.ended !== endedLeft;
-  /** Where its row is on screen, once it has been put back. */
-  const at = useRef<RecordPlace | null>(null);
-  /** How far down the page was then, so the person's own scroll can be told apart. */
-  const putAt = useRef(0);
+  /** What stays still on screen, once their row has been put back. */
+  const stay = useRef<Stay | null>(null);
+  /** What the person has done since. Once they chose, focus is theirs. */
+  const moved = useRef<"scrolled" | "chose" | null>(null);
+  /** Hum is moving focus, not the person. */
+  const byHum = useRef(false);
+  const focusTheRow = (record: string) => {
+    byHum.current = true;
+    const there = focusRecord(section.current, record);
+    byHum.current = false;
+    return there;
+  };
   const old = !current || (left !== null && !readSince);
   const drawn = jobsDrawn(
     keys,
@@ -123,47 +134,84 @@ export function WorkJobs({
     // Another choice has its own list, which starts where the person is.
     if (report.where !== left.where) return forget();
     const back = backTo(left, keys, readSince);
-    if (back === "there") {
-      if (!at.current || (readSince && focusIsLost()))
-        returnToRecord(section.current, at.current ?? left);
-      else if (readSince) keepRecord(section.current, at.current);
-      at.current ??= left;
-      putAt.current = pageTop(section.current);
-    } else at.current = null;
-    if (back === "gone" && focusIsLost())
-      startAt((close ? name : pageHeading).current);
+    if (back === "there" && !stay.current) {
+      byHum.current = true;
+      returnToRecord(section.current, left);
+      byHum.current = false;
+      stay.current = onRecord(section.current, left);
+    } else if (back === "gone" && !moved.current) {
+      if (focusIsLost()) startAt((close ? name : pageHeading).current);
+    } else if (stay.current) {
+      const row = rowToKeep(stay.current, keys);
+      // What they are on can be further down the new list than is drawn.
+      if (row && keys.indexOf(row) >= drawn) return setOpen(listed);
+      const kept = keepStill(section.current, stay.current);
+      stay.current = kept.stay;
+      if (kept.scrolled) moved.current ??= "scrolled";
+      if (readSince && moved.current !== "chose" && focusIsLost())
+        if (!focusTheRow(left.record))
+          (close ? name : pageHeading).current?.focus({ preventScroll: true });
+    }
     if (readSince) forget();
   });
+  useLayoutEffect(
+    () => (left ? onlyHumKeepsStill(section.current) : undefined),
+    [left],
+  );
   useEffect(() => {
     if (!left) return;
-    // The person can scroll while the list is read again.
-    const moved = () => {
-      const top = pageTop(section.current);
-      if (!at.current || Math.abs(top - putAt.current) < 1) return;
-      putAt.current = top;
-      at.current = recordPlace(section.current, left.record);
+    const note = () => {
+      stay.current = whatTheyAreOn(section.current);
     };
-    // The page around it can still be finding its size.
-    const settle = new ResizeObserver(() => {
-      if (!at.current) return;
-      keepRecord(section.current, at.current);
-      putAt.current = pageTop(section.current);
-    });
-    if (section.current) settle.observe(section.current);
+    // Hum's own scroll leaves the page where `stay` has it, however late this is.
+    const scrolled = () => {
+      if (!stay.current || !hasScrolled(section.current, stay.current)) return;
+      moved.current ??= "scrolled";
+      note();
+    };
+    /** Try again goes on with the return, so it is no choice of another place. */
+    const isAgain = ({ target }: Event) =>
+      target instanceof Node && failure.current?.contains(target);
+    let pressed = false;
+    const chose = (event: Event) => {
+      pressed = event.type === "pointerdown";
+      if (!stay.current || byHum.current || isAgain(event)) return;
+      moved.current = "chose";
+      note();
+    };
+    // A press on nothing takes focus from where it was, after it began.
+    const unfocused = () => {
+      if (pressed && stay.current) note();
+      pressed = false;
+    };
     // With no row to show yet, they have moved on once they act.
-    const act = ({ target }: Event) => {
-      const again = target instanceof Node && failure.current?.contains(target);
-      if (at.current || again) return;
+    const act = (event: Event) => {
+      if (stay.current || isAgain(event)) return;
       report.recordPlace.current = null;
       setLeft(null);
     };
+    // The page around it can still be finding its size.
+    const settle = new ResizeObserver(() => {
+      if (!stay.current) return;
+      const kept = keepStill(section.current, stay.current);
+      stay.current = kept.stay;
+      if (kept.scrolled) moved.current ??= "scrolled";
+    });
+    for (const part of [section.current, section.current?.parentElement])
+      if (part) settle.observe(part);
     const all = { capture: true, passive: true };
-    window.addEventListener("scroll", moved, all);
-    for (const type of STOPS) window.addEventListener(type, act, all);
+    const heard: [string, (event: Event) => void][] = [
+      ...STOPS.map((type) => [type, act] as [string, typeof act]),
+      ["scroll", scrolled],
+      ["pointerdown", chose],
+      ["focusin", chose],
+      ["focusout", unfocused],
+    ];
+    for (const [type, hear] of heard) window.addEventListener(type, hear, all);
     return () => {
       settle.disconnect();
-      window.removeEventListener("scroll", moved, all);
-      for (const type of STOPS) window.removeEventListener(type, act, all);
+      for (const [type, hear] of heard)
+        window.removeEventListener(type, hear, all);
     };
   }, [left, report.recordPlace]);
 
@@ -328,7 +376,10 @@ export function WorkJobs({
             onClick={() => {
               if (moves.foundByMore && current) return moves.more();
               // This button goes, and the row is still being looked for.
-              if (left) returnToRecord(section.current, at.current);
+              if (left && stay.current && focusTheRow(left.record)) {
+                moved.current &&= "scrolled";
+                stay.current = whatTheyAreOn(section.current);
+              }
               moves.retry();
             }}
             busy={moves.busy}
