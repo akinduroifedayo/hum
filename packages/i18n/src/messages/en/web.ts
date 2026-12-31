@@ -2144,16 +2144,29 @@ export const web = {
   "web.guestChoice.somePartial":
     "Your close-out was saved. The proposal wasn’t confirmed.",
   "web.guestChoice.passive": "This changed in Hum while you were editing",
-  "web.guestChoice.passiveBody":
-    "You haven’t sent anything. Choose what to keep before you save.",
+  "web.guestChoice.changedFields":
+    "These changed in Hum while you were editing",
+  "web.guestChoice.beforeSave": "Choose what to keep before you save.",
+  "web.guestChoice.retrySave": "Choose what to keep, then save again.",
+  "web.guestChoice.retryComplete":
+    "Choose what to keep, then complete it again.",
+  "web.guestChoice.retryConfirm": "Choose what to keep, then confirm again.",
+  "web.guestChoice.saveOne":
+    "This changed in Hum while you were editing. Choose what to keep, then save again. What you typed is still here.",
   "web.guestChoice.saveBody":
     "These changed in Hum while you were editing. Choose what to keep in each, then save again. What you typed is still here.",
+  "web.guestChoice.completeOne":
+    "This changed in Hum while you were editing. Choose what to keep, then complete it again. What you typed is still here.",
   "web.guestChoice.completeBody":
     "These changed in Hum while you were editing. Choose what to keep in each, then complete it again. What you typed is still here.",
   "web.guestChoice.partialBody":
     "This changed in Hum after your save. Choose what to keep, then complete it again.",
+  "web.guestChoice.confirmOne":
+    "This changed in Hum while you were editing. Choose what to keep, then confirm again. What you typed is still here.",
   "web.guestChoice.confirmBody":
     "These changed in Hum while you were editing. Choose what to keep in each, then confirm again. What you typed is still here.",
+  "web.guestChoice.confirmPartialOne":
+    "This changed in Hum while you were editing. Choose what to keep, then confirm again. Your edits are still here.",
   "web.guestChoice.confirmPartialBody":
     "These changed in Hum while you were editing. Choose what to keep in each, then confirm again. Your edits are still here.",
   "web.guestChoice.unanswered":
@@ -2190,7 +2203,7 @@ export const web = {
     "Choosing this replaces the whole saved list. Make it match the parts used on this job.",
   "web.guestChoice.replaceNone":
     "Choosing this replaces the whole saved list with No parts used.",
-  "web.guestChoice.omissions": "Saved parts this list leaves out",
+  "web.guestChoice.leftOut": "Saved parts this leaves out",
   "web.guestChoice.empty": "Empty.",
   "web.guestChoice.cleared": "Empty. The note was cleared.",
   "web.guestChoice.youCleared": "Empty. You cleared it.",

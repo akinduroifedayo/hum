@@ -6620,6 +6620,94 @@ describe("guest recovery across visits", () => {
     );
   });
 
+  it("keeps the saved omissions heading and puts Failed component before Note", async () => {
+    const server = hum();
+    server.write({
+      component: casing,
+      parts_used: [{ name: "Ring", quantity: 1 }],
+    });
+    const guest = await open(server);
+    guest.note(NOTE);
+    guest.component("");
+    guest.removePart("Ring", 1);
+    server.write({
+      note: "Staff",
+      component: { kind: "entry", key: "bearing", text: "Bearing" },
+      parts_used: [{ name: "Ring", quantity: 5 }],
+    });
+    guest.ask();
+    await guest.settled();
+    const links = elements(
+      guest.rows().find((e) => e.props.className === "co-choice-summary"),
+    )
+      .filter((e) => e.type === "button" && e.props.className === "co-goto")
+      .map((e) => e.props.children);
+    assert.deepEqual(
+      links.slice(0, 3),
+      ["Failed component", "Parts used", "Note"].map((k) => words.goTo(k)),
+    );
+    assert.ok(
+      guest
+        .rows()
+        .some((e) => e.props.children === "Saved parts this leaves out"),
+    );
+  });
+
+  it("uses singular refusal copy for one changed answer", async () => {
+    const { server } = guardedHum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.write({ note: "Staff" });
+    await guest.press(words.saveForLater);
+    assert.ok(
+      guest
+        .rows()
+        .some(
+          (e) =>
+            e.type === "p" &&
+            String(e.props.children).startsWith(
+              "This changed in Hum while you were editing.",
+            ),
+        ),
+    );
+  });
+
+  it("avoids claiming a guest sent nothing after a failed save", async () => {
+    const server = hum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    const { answer } = await submitAndLeave(server, guest);
+    await guest.reopen();
+    server.write({ note: "Staff" });
+    await answer(DOWN);
+    guest.ask();
+    await guest.settled();
+    assert.equal(guest.choice("note").checked, false);
+    assert.ok(
+      !guest
+        .rows()
+        .some((e) =>
+          String(e.props.children).includes("You haven’t sent anything"),
+        ),
+    );
+  });
+
+  it("keeps Check again first beside both blocked action groups", async () => {
+    const { server, outcomes } = guardedHum();
+    server.extra = independentProposal();
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.write({ note: "Staff" });
+    guest.ask();
+    await guest.settled();
+    guest.choice("note").onChange();
+    outcomes.push("commit-and-lose");
+    guest.draft("ConfirmAll");
+    await guest.settled();
+    assert.equal(guest.proposal().choiceInstruction, "Check again first.");
+    assert.equal(guest.control("Check again first.").disabled ?? false, false);
+  });
+
   it("labels a cleared component inside its comparison", async () => {
     const server = hum();
     server.write({ component: casing });
@@ -6632,7 +6720,14 @@ describe("guest recovery across visits", () => {
     await guest.settled();
     assert.equal(guest.choice("component").checked, false);
     assert.ok(
-      guest.rows().some((e) => e.props.children === "Empty. You cleared it."),
+      guest
+        .rows()
+        .some(
+          (e) =>
+            e.type === "option" &&
+            e.props.value === "" &&
+            e.props.children === "Empty. You cleared it.",
+        ),
     );
   });
   function independentProposal() {

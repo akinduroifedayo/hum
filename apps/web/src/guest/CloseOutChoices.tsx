@@ -73,33 +73,51 @@ export function checkedMessage(press: Press, noteOnly?: boolean) {
   return words.savedForLater;
 }
 
-function message(review: Review) {
+function message(review: Review, single: boolean) {
   const a = review.action;
   if (review.check)
     return [t("web.guestChoice.unanswered"), t("web.guestChoice.checkBody")];
-  if (review.unanswered)
+  if (!a || review.unanswered) {
+    const title = single
+      ? t("web.guestChoice.passive")
+      : t("web.guestChoice.changedFields");
+    if (!a) return [title, t("web.guestChoice.beforeSave")];
     return [
-      t("web.guestChoice.passive"),
-      a?.press === "complete"
-        ? t("web.guestChoice.completeBody")
-        : a?.press === "confirm_draft"
-          ? t("web.guestChoice.confirmBody")
-          : t("web.guestChoice.saveBody"),
+      title,
+      a.press === "complete"
+        ? t("web.guestChoice.retryComplete")
+        : a.press === "confirm_draft"
+          ? t("web.guestChoice.retryConfirm")
+          : t("web.guestChoice.retrySave"),
     ];
-  if (!a)
-    return [t("web.guestChoice.passive"), t("web.guestChoice.passiveBody")];
+  }
   if (a.press === "complete")
     return a.partial
       ? [checkedMessage(a.press), t("web.guestChoice.partialBody")]
-      : [t("web.guestChoice.complete"), t("web.guestChoice.completeBody")];
+      : [
+          t("web.guestChoice.complete"),
+          single
+            ? t("web.guestChoice.completeOne")
+            : t("web.guestChoice.completeBody"),
+        ];
   if (a.press === "confirm_draft")
     return a.partial
       ? [
           checkedMessage(a.press, a.noteOnly),
-          t("web.guestChoice.confirmPartialBody"),
+          single
+            ? t("web.guestChoice.confirmPartialOne")
+            : t("web.guestChoice.confirmPartialBody"),
         ]
-      : [t("web.guestChoice.confirm"), t("web.guestChoice.confirmBody")];
-  return [t("web.guestChoice.save"), t("web.guestChoice.saveBody")];
+      : [
+          t("web.guestChoice.confirm"),
+          single
+            ? t("web.guestChoice.confirmOne")
+            : t("web.guestChoice.confirmBody"),
+        ];
+  return [
+    t("web.guestChoice.save"),
+    single ? t("web.guestChoice.saveOne") : t("web.guestChoice.saveBody"),
+  ];
 }
 
 export function choiceControls(
@@ -150,7 +168,7 @@ export function choiceControls(
       ? t("web.guestChoice.both", { name: repeated[0].name })
       : t("web.guestChoice.list");
   };
-  const [title, body] = message(review);
+  const [title, body] = message(review, keys.length === 1);
   const progress =
     missing.length === 0
       ? keys.length === 1
@@ -159,10 +177,11 @@ export function choiceControls(
       : missing.length === 1
         ? t("web.guestChoice.oneLeft")
         : t("web.guestChoice.remaining", { count: missing.length });
-  const hint =
-    locked && !review.check
-      ? t("web.guestChoice.instruction", { instruction })
-      : null;
+  const hint = !locked
+    ? null
+    : review.check
+      ? instruction
+      : t("web.guestChoice.instruction", { instruction });
   const summary = (
     <div
       className="co-choice-summary"
@@ -204,7 +223,9 @@ export function choiceControls(
           </div>
         ))
       )}
-      {hint && press !== "confirm_draft" ? <p>{hint}</p> : null}
+      {hint && !review.check && press !== "confirm_draft" ? (
+        <p className="co-choice-instruction">{hint}</p>
+      ) : null}
     </div>
   );
   const field = (key: Field, children: ReactNode) => {
@@ -269,7 +290,13 @@ export function choiceControls(
                   t("web.guestChoice.empty")
                 )
               ) : (
-                <div className="co-choice-value">
+                <div
+                  className={
+                    savedValue
+                      ? "co-choice-value"
+                      : "co-choice-value co-choice-empty"
+                  }
+                >
                   {savedValue ||
                     (key === "note"
                       ? t("web.guestChoice.cleared")
@@ -297,14 +324,13 @@ export function choiceControls(
               ) : null}
               {parts && omitted.length ? (
                 <div>
-                  <strong>{t("web.guestChoice.omissions")}</strong>
+                  <strong>{t("web.guestChoice.leftOut")}</strong>
                   {omitted.map((p, i) => (
                     <div key={i}>{words.partLine(p.name, p.quantity)}</div>
                   ))}
                 </div>
               ) : null}
-              {(key === "note" && !draft.note) ||
-              (key === "component" && !draft.component) ? (
+              {key === "note" && !draft.note ? (
                 <p>{t("web.guestChoice.youCleared")}</p>
               ) : null}
               <Fragment key="input">{children}</Fragment>
@@ -370,7 +396,8 @@ export function choiceControls(
     summary,
     locked,
     inProposal: press === "confirm_draft",
-    proposalInstruction: press === "confirm_draft" ? hint : null,
+    proposalInstruction:
+      review.check || press === "confirm_draft" ? hint : null,
     link: locked ? (
       <button
         type="button"

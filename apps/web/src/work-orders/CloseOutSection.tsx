@@ -1023,6 +1023,7 @@ export function CloseOutEditor({
     );
   };
 
+  const clearedComponent = review?.fields.component && !draft.component;
   const componentPick = components ? (
     <div className="co-field">
       <label htmlFor={`${base}-component`} className="hum-label">
@@ -1032,14 +1033,20 @@ export function CloseOutEditor({
         "component",
         <Select
           id={`${base}-component`}
-          className="hum-input co-select"
+          className={
+            clearedComponent
+              ? "hum-input co-select co-choice-empty"
+              : "hum-input co-select"
+          }
           value={draft.component ? componentId(draft.component) : ""}
           disabled={busy}
           onChange={(e) =>
             edit(chooseComponent(draft, e.target.value, components))
           }
         >
-          <option value="">{words.choose}</option>
+          <option value="">
+            {clearedComponent ? t("web.guestChoice.youCleared") : words.choose}
+          </option>
           {components.kept ? (
             <option value={components.kept.id}>{components.kept.name}</option>
           ) : null}

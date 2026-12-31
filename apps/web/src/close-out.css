@@ -521,11 +521,17 @@
   color: var(--text-secondary);
   line-height: 1.45;
 }
+.co-choice-empty [data-slot="field-value"],
+.co-choice-value.co-choice-empty {
+  color: var(--text-secondary);
+}
 .co-choice-value {
   white-space: pre-wrap;
 }
 .co-choice-value,
-.co-choice-jump .co-choice-again {
+.co-choice-jump .co-choice-again,
+.co-choice-summary .co-choice-instruction,
+.co-proposal-actions .co-choice-instruction {
   color: var(--text-primary);
 }
 .co-choice-line,
@@ -620,6 +626,14 @@
   .co-choice-summary {
     padding: var(--space-md);
   }
+  .co-choice-label {
+    gap: 6px;
+    padding-block: 2px;
+  }
+  .co-choice-columns,
+  .co-choice-stack {
+    gap: var(--space-sm);
+  }
   .co-choice-edit {
     margin-left: 0;
   }
@@ -632,6 +646,17 @@
   }
   .co-choice .co-part-actions {
     gap: 6px;
+  }
+}
+
+/* Keep the stacked fallback for narrow panels and enlarged text. */
+@container co-section (20rem <= width < 30rem) {
+  .co-choice .co-part-row {
+    grid-template-columns: minmax(0, 1fr) 4rem var(--height-input);
+  }
+  .co-choice .co-part-name {
+    grid-column: auto;
+    min-width: 0;
   }
 }
 

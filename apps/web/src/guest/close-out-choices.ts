@@ -37,7 +37,9 @@ export interface Review {
 }
 
 export function reviewFields(review: Review) {
-  return closeOutValueFields.filter((key) => review.fields[key]);
+  // Follow the controls on the page, independently of the API field order.
+  const order = [...pickLists, "component", "parts_used", "note"] as const;
+  return order.filter((key) => review.fields[key]);
 }
 
 /** Occurrences, not a set: a second identical saved line needs a second match. */
