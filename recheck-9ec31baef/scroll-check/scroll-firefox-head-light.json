@@ -1,0 +1,99 @@
+{
+ "engine": "firefox",
+ "version": "162.0.2",
+ "which": "head",
+ "theme": "light",
+ "entries": {
+  "Work order linked to finding": {
+   "openFocus": "Close entry",
+   "before": {
+    "clientHeight": 307,
+    "footerVisible": true,
+    "last": "WO-0002 Check cooling fan F-304 vibration",
+    "lastVisible": false,
+    "scrollHeight": 473,
+    "scrollTop": 0
+   },
+   "tabs": [
+    "rail-body audit-rail-body"
+   ],
+   "after": {
+    "clientHeight": 307,
+    "footerVisible": true,
+    "last": "WO-0002 Check cooling fan F-304 vibration",
+    "lastVisible": true,
+    "scrollHeight": 473,
+    "scrollTop": 166.5
+   }
+  },
+  "Finding needs no action": {
+   "openFocus": "Close entry",
+   "before": {
+    "clientHeight": 307,
+    "footerVisible": true,
+    "last": "Panel was off for cleaning and is refitted",
+    "lastVisible": false,
+    "scrollHeight": 453,
+    "scrollTop": 0
+   },
+   "tabs": [
+    "rail-body audit-rail-body"
+   ],
+   "after": {
+    "clientHeight": 307,
+    "footerVisible": true,
+    "last": "Panel was off for cleaning and is refitted",
+    "lastVisible": true,
+    "scrollHeight": 453,
+    "scrollTop": 146.5
+   }
+  },
+  "Checklist result recorded": {
+   "openFocus": "Close entry",
+   "before": {
+    "clientHeight": 307,
+    "footerVisible": true,
+    "last": "Fail",
+    "lastVisible": false,
+    "scrollHeight": 453,
+    "scrollTop": 0
+   },
+   "tabs": [
+    "rail-body audit-rail-body"
+   ],
+   "after": {
+    "clientHeight": 307,
+    "footerVisible": true,
+    "last": "Fail",
+    "lastVisible": true,
+    "scrollHeight": 453,
+    "scrollTop": 146.5
+   }
+  }
+ },
+ "env": {
+  "dark": false,
+  "dpr": 2,
+  "h": 450,
+  "w": 720
+ },
+ "activityStart": {
+  "text": "Light curtain stops the infeed \u00b7 WO-0002 Check cooling fan F-304 vibration",
+  "top": 995,
+  "visible": false
+ },
+ "activityByTab": {
+  "stops": 10,
+  "lastFocus": "All activity",
+  "decision": {
+   "text": "Light curtain stops the infeed \u00b7 WO-0002 Check cooling fan F-304 vibration",
+   "top": 50,
+   "visible": false
+  }
+ },
+ "allActivityByKeys": {
+  "text": "WO-0002",
+  "top": 214,
+  "visible": true
+ }
+}

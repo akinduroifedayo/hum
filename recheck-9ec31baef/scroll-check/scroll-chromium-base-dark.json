@@ -1,0 +1,100 @@
+{
+ "which": "base",
+ "theme": "dark",
+ "browser": "Chrome/159.0.0.0",
+ "entries": {
+  "Work order linked to finding": {
+   "axe": [],
+   "scrollHeight": 307,
+   "clientHeight": 307,
+   "tabindexAttr": null,
+   "focusableChildren": [],
+   "keyboard": {
+    "openFocus": "Close entry",
+    "before": {
+     "last": " 31 Dec 2026, 00:29, Central Time (Chicago) ",
+     "lastVisible": true,
+     "footerVisible": true,
+     "footerInsideScroller": false,
+     "scrollTop": 0
+    },
+    "tabs": [
+     "BODY",
+     "Search and commands",
+     "hum-btn ask-trigger",
+     "Notifications"
+    ],
+    "after": {
+     "last": " 31 Dec 2026, 00:29, Central Time (Chicago) ",
+     "lastVisible": true,
+     "footerVisible": true,
+     "footerInsideScroller": false,
+     "scrollTop": 0
+    },
+    "escapeClosed": false
+   }
+  },
+  "Finding needs no action": {
+   "axe": [],
+   "scrollHeight": 307,
+   "clientHeight": 307,
+   "tabindexAttr": null,
+   "focusableChildren": [],
+   "keyboard": {
+    "openFocus": "Close entry",
+    "before": {
+     "last": " 31 Dec 2026, 00:29, Central Time (Chicago) ",
+     "lastVisible": true,
+     "footerVisible": true,
+     "footerInsideScroller": false,
+     "scrollTop": 0
+    },
+    "tabs": [
+     "BODY",
+     "Search and commands",
+     "hum-btn ask-trigger",
+     "Notifications"
+    ],
+    "after": {
+     "last": " 31 Dec 2026, 00:29, Central Time (Chicago) ",
+     "lastVisible": true,
+     "footerVisible": true,
+     "footerInsideScroller": false,
+     "scrollTop": 0
+    },
+    "escapeClosed": false
+   }
+  },
+  "Checklist result recorded": {
+   "axe": [
+    "scrollable-region-focusable [serious] x1 .rail-body"
+   ],
+   "scrollHeight": 453,
+   "clientHeight": 307,
+   "tabindexAttr": null,
+   "focusableChildren": [],
+   "keyboard": {
+    "openFocus": "Close entry",
+    "before": {
+     "last": "Fail",
+     "lastVisible": false,
+     "footerVisible": true,
+     "footerInsideScroller": false,
+     "scrollTop": 0
+    },
+    "tabs": [
+     "rail-body audit-rail-body"
+    ],
+    "after": {
+     "last": "Fail",
+     "lastVisible": true,
+     "footerVisible": true,
+     "footerInsideScroller": false,
+     "scrollTop": 146
+    },
+    "escapeClosed": true
+   }
+  }
+ },
+ "zoom": 2
+}

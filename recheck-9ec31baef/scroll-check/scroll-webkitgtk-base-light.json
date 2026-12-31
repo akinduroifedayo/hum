@@ -1,0 +1,126 @@
+{
+ "engine": "webkitgtk",
+ "version": "2.52.6",
+ "which": "base",
+ "theme": "light",
+ "entries": {
+  "Work order linked to finding": {
+   "openFocus": "Close entry",
+   "before": {
+    "scrollTop": 0,
+    "lastVisible": null,
+    "scrollHeight": 307,
+    "last": null,
+    "clientHeight": 307,
+    "footerVisible": true
+   },
+   "tabs": [
+    "Search and commands"
+   ],
+   "after": {
+    "scrollTop": 0,
+    "lastVisible": null,
+    "scrollHeight": 307,
+    "last": null,
+    "clientHeight": 307,
+    "footerVisible": true
+   },
+   "keyPageDown": 0,
+   "keyEnd": 0,
+   "controlWithTabindex0": {
+    "scrollTop": 0,
+    "lastVisible": null,
+    "scrollHeight": 307,
+    "last": null,
+    "clientHeight": 307,
+    "footerVisible": true
+   }
+  },
+  "Finding needs no action": {
+   "openFocus": "Close entry",
+   "before": {
+    "scrollTop": 0,
+    "lastVisible": null,
+    "scrollHeight": 307,
+    "last": null,
+    "clientHeight": 307,
+    "footerVisible": true
+   },
+   "tabs": [
+    "Search and commands"
+   ],
+   "after": {
+    "scrollTop": 0,
+    "lastVisible": null,
+    "scrollHeight": 307,
+    "last": null,
+    "clientHeight": 307,
+    "footerVisible": true
+   },
+   "keyPageDown": 0,
+   "keyEnd": 0,
+   "controlWithTabindex0": {
+    "scrollTop": 0,
+    "lastVisible": null,
+    "scrollHeight": 307,
+    "last": null,
+    "clientHeight": 307,
+    "footerVisible": true
+   }
+  },
+  "Checklist result recorded": {
+   "openFocus": "Close entry",
+   "before": {
+    "scrollTop": 0,
+    "lastVisible": false,
+    "scrollHeight": 453,
+    "last": "Fail",
+    "clientHeight": 307,
+    "footerVisible": true
+   },
+   "tabs": [
+    "Search and commands",
+    "hum-btn ask-trigger",
+    "Notifications",
+    "Site D02, Dallas Plant 02"
+   ],
+   "scrollTopPerTab": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "after": {
+    "scrollTop": 0,
+    "lastVisible": false,
+    "scrollHeight": 453,
+    "last": "Fail",
+    "clientHeight": 307,
+    "footerVisible": true
+   },
+   "keyPageDown": 0,
+   "keyEnd": 0,
+   "controlWithTabindex0": {
+    "scrollTop": 146,
+    "lastVisible": true,
+    "scrollHeight": 453,
+    "last": "Fail",
+    "clientHeight": 307,
+    "footerVisible": true
+   }
+  }
+ },
+ "env": {
+  "dpr": 1,
+  "w": 720,
+  "dark": false,
+  "h": 450
+ },
+ "activityStart": "no text",
+ "activityByTab": {
+  "stops": 9,
+  "lastFocus": "All activity",
+  "decision": "no text"
+ },
+ "allActivityByKeys": "no text"
+}
