@@ -47,7 +47,7 @@ import {
   figureBoxes,
   gapWords,
 } from "./work-ends.ts";
-import { SCALE, tipRoom, workPlot } from "./work-plot.ts";
+import { lineNameTop, SCALE, tipRoom, workPlot } from "./work-plot.ts";
 
 const NoMarks = (_: WorkMarksProps) => <></>;
 const Marks = memo(
@@ -179,8 +179,15 @@ export function WorkChartPanel({
   );
   const chosen = row && chosenRoom(chart, row);
   const noRecord = t("session.work-report.noRecord");
+  const names = {
+    line: t("session.work-report.unfinished"),
+    came: t("session.work-report.cameIn"),
+    went: t("session.work-report.wentOut"),
+  };
   const wide = useWordWidths(room, [
     ["wkr-gap", noRecord],
+    ["wkr-key", names.line],
+    ...chart.lineTicks.map((tick): Words => ["wkr-label", workFigure(tick)]),
     ...[ends.opening, ends.closing].flatMap((value): Words[] =>
       value === null ? [] : [["wkr-word", workFigure(value)]],
     ),
@@ -196,11 +203,6 @@ export function WorkChartPanel({
     placed,
     figureWide,
   );
-  const names = {
-    line: t("session.work-report.unfinished"),
-    came: t("session.work-report.cameIn"),
-    went: t("session.work-report.wentOut"),
-  };
   const name = (of: keyof typeof names, top?: number) => (
     <p key={`name-${of}`} className="wkr-key" data-of={of} style={{ top }}>
       <i />
@@ -233,7 +235,13 @@ export function WorkChartPanel({
           {name("went")}
         </div>
       ) : (
-        name("line", 97)
+        name(
+          "line",
+          lineNameTop(plot, chart.lineTicks, {
+            name: wide("wkr-key", names.line),
+            tick: (value) => wide("wkr-label", workFigure(value)),
+          }),
+        )
       )}
       <div
         className="wkr-plot"

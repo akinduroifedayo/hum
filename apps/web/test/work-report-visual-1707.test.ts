@@ -26,7 +26,11 @@ import {
   pickedIn,
   pickersFor,
 } from "../src/reports/work/work-pickers.ts";
-import { tipRoom, workPlot } from "../src/reports/work/work-plot.ts";
+import {
+  lineNameTop,
+  tipRoom,
+  workPlot,
+} from "../src/reports/work/work-plot.ts";
 import { backTo, jobsDrawn } from "../src/reports/work/work-return.ts";
 import { chartEndTip } from "../src/ui/chart-end-tip.ts";
 
@@ -649,6 +653,61 @@ describe("The filter fields (#1707, F6)", () => {
     assert.deepEqual(after, { filters: none, round: 1 });
     // Forward to the same choice is from outside too.
     assert.equal(pickersFor(after, asset).round, 2);
+  });
+});
+
+describe("The line's name beside its scale (#1707)", () => {
+  /** As drawn at 12px and 13px: a digit is under 7px wide, a comma under 4. */
+  const tick = (value: number) =>
+    [...value.toLocaleString("en-US")].reduce(
+      (wide, letter) => wide + (letter === "," ? 3.3 : 6.7),
+      0,
+    );
+  const widths = [560, 640, 760, 900, 1200];
+  const steps = [1, 2, 2.5, 5].flatMap((step) =>
+    [1, 10, 100, 1000, 10_000, 100_000].map((power) => step * power),
+  );
+  // Longer and shorter words too, for other languages.
+  const names = [40, 66, 70];
+
+  it("never lies on a figure, whatever the amounts, and stays put when clear", () => {
+    let moved = 0;
+    for (const step of steps.filter(Number.isInteger))
+      for (const count of [1, 2, 3, 4])
+        for (const width of widths)
+          for (const name of names) {
+            const lineTicks = Array.from(
+              { length: count },
+              (_, n) => (n + 1) * step,
+            );
+            const plot = workPlot({ length: 30, lineTicks, barTop: 10 }, width);
+            const top = lineNameTop(plot, lineTicks, { name, tick });
+            const lies = (at: number) =>
+              lineTicks.some((value) => {
+                // The figure ends 108 across, and is 16 high round its line.
+                const left = Math.max(76, 108 - tick(value));
+                const y = plot.y(value);
+                return left < 18 + name && at < y + 8 && at + 18 > y - 8;
+              });
+            const what = `${lineTicks} at ${width}, name ${name}: ${top}`;
+            assert.ok(!lies(top), what);
+            assert.ok(top >= 0 && top + 18 <= plot.mid - 31, what);
+            if (top !== 97) {
+              moved += 1;
+              // It goes no further than the next place between two figures.
+              assert.ok(Math.abs(top - 97) <= 18, what);
+            }
+          }
+    assert.ok(moved > 0);
+  });
+
+  it("goes just under 1,000 when that is the second of four", () => {
+    const lineTicks = [500, 1000, 1500, 2000];
+    const plot = workPlot({ length: 30, lineTicks, barTop: 10 }, 760);
+    assert.equal(lineNameTop(plot, lineTicks, { name: 66, tick }), 114);
+    const low = [20, 40, 60, 80];
+    const small = workPlot({ length: 30, lineTicks: low, barTop: 10 }, 760);
+    assert.equal(lineNameTop(small, low, { name: 66, tick }), 97);
   });
 });
 
