@@ -206,11 +206,11 @@ export function endFigures(
 const LETTER = 6.5;
 
 /**
- * Where `No record` goes: inside the days without one, clear of both ends'
- * lines and of the figures. Null when it has no such room.
+ * Where `No record` goes: from the days without one, clear of the data line,
+ * both ends' lines and the figures. Null when it has no such room.
  */
 export function gapWords(
-  plot: Drawn,
+  plot: Drawn & Pick<WorkPlot, "narrow">,
   at: WorkEndsChart,
   gap: WorkChart["gap"],
   words: string,
@@ -219,8 +219,13 @@ export function gapWords(
   if (!gap) return null;
   const wide = words.length * LETTER;
   const top = plot.y(0) - 24;
-  const edges = [gap.from, at.start, at.end, gap.to]
-    .map((place) => Math.min(Math.max(place, gap.from), gap.to))
+  // A narrow chart keeps it from running under the line too.
+  const line = [...at.before, ...at.line, ...at.after].find(
+    ({ at: place, value }) => place >= gap.from && value !== null,
+  );
+  const far = plot.narrow ? (line?.at ?? gap.to) : Number.POSITIVE_INFINITY;
+  const edges = [gap.from, at.start, at.end, far]
+    .map((place) => Math.min(Math.max(place, gap.from), far))
     .map(plot.x);
   const taken = Object.values(figures).flatMap((figure) =>
     figure
@@ -238,6 +243,7 @@ export function gapWords(
     const left = (edges[n] ?? 0) + 8;
     const box = { left, top, right: left + wide, bottom: top + 16 };
     if (
+      left < plot.x(gap.to) &&
       box.right + GAP <= (edges[n + 1] ?? 0) &&
       clearOfLine(box, plot, at) &&
       !taken.some((figure) => meet(figure, box))

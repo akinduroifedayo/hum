@@ -303,13 +303,13 @@ describe("`No record` on the chart (#1707, F2)", () => {
     time_zone: "America/Chicago",
   };
   const days = { from: "2026-11-30", to: today };
-  const place = (first: string, width: number, asked = days) => {
+  const place = (first: string, width: number, asked = days, least = 2) => {
     const view = drawn(
       days,
       asked,
       read,
       today,
-      (day) => (day < first ? null : 2 + Number(day.slice(8)) / 3),
+      (day) => (day < first ? null : least + Number(day.slice(8)) / 3),
       width,
     );
     const { plot, at, chart, figures } = view;
@@ -349,7 +349,15 @@ describe("`No record` on the chart (#1707, F2)", () => {
             const what = `${first} ${asked.from} ${asked.to} ${width}`;
             assert.ok(chart.gap, what);
             assert.ok(box.left >= plot.x(chart.gap.from), what);
-            assert.ok(box.right <= plot.x(chart.gap.to), what);
+            assert.ok(box.left < plot.x(chart.gap.to), what);
+            // In a narrow chart it never runs under the line either.
+            if (plot.narrow)
+              assert.ok(
+                !ink.some(
+                  (dot) => dot.left < box.right && dot.right > box.left,
+                ),
+                what,
+              );
             assert.ok(!ink.some((dot) => touch(dot, box)), what);
             for (const line of [from, to])
               assert.ok(line + 1 <= box.left || line - 1 >= box.right, what);
@@ -358,9 +366,22 @@ describe("`No record` on the chart (#1707, F2)", () => {
     assert.ok(there > 0 && gone > 0);
   });
 
-  it("stays where it was when the days without one are wide enough", () => {
-    const { left, plot, chart } = place("2026-12-14", 848);
-    assert.equal(left, plot.x(chart.gap?.from ?? -1) + 8);
+  it("stays where it was on a wide chart, unless something is there", () => {
+    // The line starts well above the words, as in the review.
+    for (const width of [735, 848, 902])
+      for (const first of ["2026-12-02", "2026-12-03", "2026-12-14"]) {
+        const { left, plot, chart } = place(first, width, days, 12);
+        assert.equal(
+          left,
+          plot.x(chart.gap?.from ?? -1) + 8,
+          `${first} ${width}`,
+        );
+      }
+  });
+
+  it("is there in a narrow chart that has room for it", () => {
+    assert.ok(place("2026-12-14", 324).left);
+    assert.equal(place("2026-12-02", 258).left, undefined);
   });
 });
 
