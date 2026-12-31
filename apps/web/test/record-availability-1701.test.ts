@@ -4,10 +4,11 @@ import {
   type Availability,
   confirmed,
   isGone,
-  openRecord,
+  isRefused,
   type Read,
   type Rule,
   refused,
+  UNKNOWN,
 } from "../src/record-availability.ts";
 import {
   comments,
@@ -29,7 +30,7 @@ const COMMENTS_ONLY: Rule = { reads: ["comments"], together: false };
 
 /** Plays asks and answers: `ask` numbers itself from 1. */
 function play(rule: Rule, steps: (["ask"] | ["ok" | "gone", Read, number])[]) {
-  let now: Availability = openRecord("r");
+  let now: Availability = UNKNOWN;
   for (const step of steps)
     if (step[0] === "ask") now = { ...now, asked: now.asked + 1 };
     else
@@ -127,17 +128,85 @@ describe("whether Hum still has a record", () => {
     assert.deepEqual(twice.dropped, { history: 1, comments: 1 });
   });
 
-  it("starts over with the next record, where no older answer counts", () => {
-    const first = refused(
-      { ...openRecord("a"), asked: 3 },
-      "history",
-      3,
-      ORDER,
-    );
-    const next = openRecord("b", first);
-    assert.equal(isGone(next, "history", ORDER), false);
-    assert.equal(refused(next, "history", 3, ORDER), next);
-    assert.equal(confirmed(next, "history", 2), next);
+  it("never takes an answer from before a refusal, even once the record is back", () => {
+    // A comment is sent (1), history refused (2), then both reads confirm it.
+    let now: Availability = { ...UNKNOWN, asked: 2 };
+    now = refused(now, "history", 2, ORDER);
+    now = confirmed({ ...now, asked: 4 }, "history", 3);
+    now = confirmed(now, "comments", 4);
+    assert.equal(isGone(now, "comments", ORDER), false);
+    assert.equal(confirmed(now, "comments", 1), now);
+    assert.equal(refused(now, "comments", 1, ORDER), now);
+    assert.equal(isRefused(now, "comments", 1), true);
+  });
+
+  it("never takes an answer older than the newest, with nothing refused", () => {
+    const now = confirmed({ ...UNKNOWN, asked: 2 }, "comments", 2);
+    assert.equal(confirmed(now, "comments", 1), now);
+    assert.equal(isRefused(now, "comments", 1), false);
+  });
+
+  it("holds both over any order of asks, answers and refusals", () => {
+    let seed = 1701;
+    const random = (n: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    const reads: Read[] = ["history", "comments"];
+    for (let run = 0; run < 3000; run++) {
+      const rule = [ORDER, ASSET, HISTORY_ONLY, COMMENTS_ONLY][run % 4] as Rule;
+      let now: Availability = UNKNOWN;
+      const out: { read: Read; ask: number }[] = [];
+      /** What a screen would hold, and every ask from before a refusal. */
+      const shown: Partial<Record<Read, number>> = {};
+      const past: Record<Read, number> = { history: 0, comments: 0 };
+      for (let step = 0; step < 30; step++) {
+        const read = rule.reads[random(rule.reads.length)] as Read;
+        if (random(3) === 0 || out.length === 0) {
+          now = { ...now, asked: now.asked + 1 };
+          out.push({ read, ask: now.asked });
+          continue;
+        }
+        const [late] = out.splice(random(out.length), 1);
+        assert.ok(late);
+        const kind = random(3);
+        if (kind === 0) {
+          const next = confirmed(now, late.read, late.ask);
+          if (next !== now) {
+            assert.ok(late.ask > past[late.read]);
+            assert.ok(late.ask > (shown[late.read] ?? 0));
+            shown[late.read] = late.ask;
+          }
+          now = next;
+        } else if (kind === 1) {
+          const next = refused(now, late.read, late.ask, rule);
+          if (next !== now) {
+            assert.ok(late.ask > (now.confirmed[late.read] ?? 0));
+            assert.equal(isGone(next, late.read, rule), true);
+            for (const r of reads)
+              if (next.dropped[r] !== now.dropped[r]) past[r] = now.asked;
+          }
+          now = next;
+        } // Else it timed out.
+        for (const r of rule.reads)
+          if (!isGone(now, r, rule) && shown[r] !== undefined)
+            assert.ok(
+              (shown[r] as number) > past[r] ||
+                isRefused(now, r, shown[r] as number),
+            );
+      }
+      // Fresh answers to the reads there are always bring it back.
+      for (const read of rule.reads) {
+        now = { ...now, asked: now.asked + 1 };
+        now = confirmed(now, read, now.asked);
+      }
+      for (const read of rule.reads)
+        assert.equal(isGone(now, read, rule), false);
+      for (const { read, ask } of out) {
+        assert.equal(confirmed(now, read, ask), now);
+        assert.equal(refused(now, read, ask, rule), now);
+      }
+    }
   });
 });
 
@@ -155,11 +224,11 @@ describe("a comment thread with no history beside it", () => {
       return null;
     }, {});
     const turn = async () => {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 5; i++) {
+        drawn.update({});
         drawn.tree();
         await settle();
       }
-      drawn.tree();
       assert.ok(shown);
       return { gone: shown.gone, comments: shown.comments.map((c) => c.body) };
     };

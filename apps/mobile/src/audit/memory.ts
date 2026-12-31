@@ -44,35 +44,98 @@ export function accessKey(
 /** Enough recent filter sets to step back through, small enough to forget fast. */
 const KEEP = 24;
 
+/** One person's site, whatever roles they hold there. */
+const placeKey = ({ server, personId, siteId }: AuditScope): string =>
+  JSON.stringify([server, personId, siteId]);
+const recordAt = (scope: AuditScope, record: AuditFilter): string =>
+  `${placeKey(scope)} ${recordKey(record)}`;
+
 /**
  * The audit answers this phone has had, for showing with no connection.
  * Held in memory only, never written to disk, and only for one scope at a
  * time: another person, site or set of roles finds it empty, so entries
  * a person could once see never outlive their access (#74).
+ *
+ * What Hum said about whether a record is there is kept apart (#1701), by
+ * the order it was asked. A refusal is a boundary for good: nothing asked for
+ * before it is used again, wherever the person has been since. It holds the
+ * record back until an answer to a later ask, and only ever hides.
  */
 export class AuditMemory {
   private scope: string | null = null;
-  private readonly trails = new Map<string, Trail>();
-  /** Records Hum said aren't available, until it gives one of them again. */
-  private readonly gone = new Set<string>();
+  private place: string | null = null;
+  private readonly trails = new Map<string, { trail: Trail; asked: number }>();
+  private readonly records = new Map<
+    string,
+    {
+      /** The last ask before the record was last refused. */
+      refused: number;
+      /** The newest ask Hum answered with its Activity. */
+      confirmed: number;
+    }
+  >();
+  private asked = 0;
+  /** The last ask before signing out. */
+  private ended = 0;
+  private changes = 0;
+  private readonly listeners = new Set<() => void>();
 
   private enter(scope: AuditScope): void {
     const key = scopeKey(scope);
     if (key === this.scope) return;
     this.trails.clear();
-    this.gone.clear();
     this.scope = key;
+    this.place = placeKey(scope);
+  }
+
+  private of(scope: AuditScope, record: AuditFilter) {
+    return (
+      this.records.get(recordAt(scope, record)) ?? { refused: 0, confirmed: 0 }
+    );
+  }
+
+  private changed(): void {
+    this.changes += 1;
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Redraws what shows a record when what Hum said about one changes. */
+  readonly listen = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  readonly version = () => this.changes;
+
+  /** Numbers a request as it starts. */
+  ask(): number {
+    this.asked += 1;
+    return this.asked;
+  }
+
+  /** The person signed out since: the answer is no one's. */
+  isOver(ask: number): boolean {
+    return ask <= this.ended;
+  }
+
+  /** From before the record was refused, or before someone signed out. */
+  isRefused(scope: AuditScope, record: AuditFilter, ask: number): boolean {
+    return this.isOver(ask) || ask <= this.of(scope, record).refused;
   }
 
   read(scope: AuditScope, key: string): Trail | null {
     this.enter(scope);
-    return this.trails.get(key) ?? null;
+    return this.trails.get(key)?.trail ?? null;
   }
 
-  write(scope: AuditScope, trail: Trail): void {
+  /** Keeps an answer, unless this filter set has one to a later ask. */
+  write(scope: AuditScope, trail: Trail, ask = this.ask()): void {
+    if (this.isOver(ask)) return;
     this.enter(scope);
+    if ((this.trails.get(trail.key)?.asked ?? 0) > ask) return;
     this.trails.delete(trail.key);
-    this.trails.set(trail.key, trail);
+    this.trails.set(trail.key, { trail, asked: ask });
     while (this.trails.size > KEEP) {
       const oldest = this.trails.keys().next().value;
       if (oldest === undefined) break;
@@ -86,30 +149,47 @@ export class AuditMemory {
     this.trails.delete(key);
   }
 
-  /** The record isn't available any more: every Kind held for it goes, and it is remembered. */
-  forgetRecord(scope: AuditScope, record: AuditFilter): void {
-    this.enter(scope);
-    const of = recordKey(record);
-    for (const key of [...this.trails.keys()])
-      if (anyKind(key) === of) this.trails.delete(key);
-    this.gone.add(of);
+  /**
+   * Hum said the record isn't available: every Kind held for it goes. False
+   * when a later ask has been answered since, so it is old news.
+   */
+  refuse(scope: AuditScope, record: AuditFilter, ask: number): boolean {
+    const now = this.of(scope, record);
+    if (this.isRefused(scope, record, ask) || ask < now.confirmed) return false;
+    this.records.set(recordAt(scope, record), { ...now, refused: this.asked });
+    // Another site's trails aren't this record's, and stay as they are.
+    if (placeKey(scope) === this.place) {
+      const of = recordKey(record);
+      for (const key of [...this.trails.keys()])
+        if (anyKind(key) === of) this.trails.delete(key);
+    }
+    this.changed();
+    return true;
+  }
+
+  /** Hum gave the record's Activity. False when a refusal or a later answer passed it. */
+  confirm(scope: AuditScope, record: AuditFilter, ask: number): boolean {
+    const now = this.of(scope, record);
+    if (this.isRefused(scope, record, ask) || ask < now.confirmed) return false;
+    const was = this.isGone(scope, record);
+    this.records.set(recordAt(scope, record), { ...now, confirmed: ask });
+    if (was) this.changed();
+    return true;
   }
 
   isGone(scope: AuditScope, record: AuditFilter): boolean {
-    this.enter(scope);
-    return this.gone.has(recordKey(record));
+    const { refused, confirmed } = this.of(scope, record);
+    return refused > 0 && confirmed <= refused;
   }
 
-  /** Hum gave the record's Activity again. */
-  isBack(scope: AuditScope, record: AuditFilter): void {
-    this.enter(scope);
-    this.gone.delete(recordKey(record));
-  }
-
+  /** Signed out: nothing stays, and nothing still on its way counts. */
   clear(): void {
     this.trails.clear();
-    this.gone.clear();
+    this.records.clear();
     this.scope = null;
+    this.place = null;
+    this.ended = this.asked;
+    this.changed();
   }
 
   get size(): number {

@@ -175,6 +175,8 @@ export function useRecordActivity(
   const [allCount, setAllCount] = useState<{
     key: string;
     total: number;
+    /** The ask it answers. */
+    read: number;
   } | null>(null);
   const [reloads, setReloads] = useState({ asked: 0, again: 0 });
   const writes = useSyncExternalStore(
@@ -190,7 +192,9 @@ export function useRecordActivity(
       : null;
   const scope = context?.scope ?? "";
   const recordKey = requestKey(scope, activityFilter(table, recordId, null));
-  const available = useAvailability(recordKey, {
+  // Without the role its scope ends in: a new role doesn't undo a refusal.
+  const who = scope.split("/").slice(0, 3).join("/");
+  const available = useAvailability(`${who} ${table} ${recordId}`, {
     reads: commentRef ? ["history", "comments"] : ["history"],
     together: table === "work_order",
   });
@@ -214,8 +218,10 @@ export function useRecordActivity(
   const key = requestKey(scope, filter);
   const ask = activityAsk(key, writes);
   const recordAsk = activityAsk(recordKey, writes);
-  const currentAsk = useRef(ask);
-  currentAsk.current = ask;
+  const current = useRef({ ask, available });
+  current.current = { ask, available };
+  /** The newest page this Activity took. */
+  const newest = useRef(0);
   /** What the person last asked for, and the last of it Hum answered. */
   const opened = useRef("");
   const answered = useRef("");
@@ -227,11 +233,11 @@ export function useRecordActivity(
   }, []);
   // A refusal takes every Kind, the count and any open entry with it.
   const dropped = available.dropped("history");
-  const [cleared, setCleared] = useState(dropped);
-  if (cleared !== dropped) {
-    setCleared(dropped);
-    dispatch({ type: "gone", key });
+  const [cleared, setCleared] = useState({ recordKey, dropped });
+  if (cleared.recordKey !== recordKey || cleared.dropped !== dropped) {
+    setCleared({ recordKey, dropped });
     setAllCount(null);
+    if (cleared.recordKey === recordKey) dispatch({ type: "gone", key });
   }
   const cursor = useRef<string | null>(null);
   cursor.current = state.key === key ? state.nextCursor : null;
@@ -247,14 +253,31 @@ export function useRecordActivity(
         // It is about the record, whatever Kind was asked for.
         if (!result.ok && recordGone(result.error))
           return available.refuse("history", read);
-        if (currentAsk.current !== ask) return;
-        if (available.overtaken("history", read)) return;
+        // A first page counts for the record wherever it lands, so an older
+        // refusal can't undo it; only this opening's own page may show.
+        const usable = append
+          ? !available.refusedSince("history", read)
+          : result.ok
+            ? available.confirm("history", read)
+            : available.usable("history", read);
+        const { current: now } = current;
+        if (now.ask !== ask || now.available !== available) return;
+        if (!usable) {
+          // Overtaken by an answer this Activity never saw: ask again.
+          if (!append && !available.gone("history") && newest.current < read)
+            readAgain();
+          return;
+        }
         if (result.ok) {
           answered.current = asking;
-          if (!append) available.confirm("history", read);
+          if (!append) newest.current = read;
           dispatch({ type: "loaded", key, page: result.value, append });
           if (kind === null && !append)
-            setAllCount({ key: recordAsk, total: result.value.total });
+            setAllCount({
+              key: recordAsk,
+              total: result.value.total,
+              read,
+            });
           return;
         }
         if (failureEffect(result.error) === "signed_out") onSignedOut?.();
@@ -273,6 +296,7 @@ export function useRecordActivity(
       recordAsk,
       available,
       onSignedOut,
+      readAgain,
     ],
   );
 
@@ -284,6 +308,19 @@ export function useRecordActivity(
     fetchPage(false, answered.current === own);
   }, [allowed, key, fetchPage, reloads]);
 
+  // Another view of the record brought it back: this one has nothing of it yet.
+  const gone = available.gone("history");
+  const wasGone = useRef(gone);
+  useEffect(() => {
+    if (
+      wasGone.current &&
+      !gone &&
+      available.refusedSince("history", newest.current)
+    )
+      readAgain();
+    wasGone.current = gone;
+  }, [gone, available, readAgain]);
+
   // Comes back with the link: what loaded stays until the new page answers.
   const wasOnline = useRef(online);
   useEffect(() => {
@@ -294,10 +331,10 @@ export function useRecordActivity(
   if (!context || !allowed) return null;
   const kinds = activityKinds(table);
   const mine = state.key === key ? state : { ...EMPTY_TRAIL, key };
-  const gone = available.gone("history");
   const shownTotal = gone
     ? null
-    : allCount?.key === recordAsk
+    : allCount?.key === recordAsk &&
+        !available.refusedSince("history", allCount.read)
       ? allCount.total
       : kind === null && state.key === key && state.status === "loaded"
         ? state.total

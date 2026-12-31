@@ -194,7 +194,7 @@ describe("answers asked for before the refusal", () => {
     const a = open();
     await a.turn();
     const waiting = held("post");
-    const sending = a.now().thread?.write({ body: "On my way" });
+    const sending = a.now().thread?.write({ id: "sent", body: "On my way" });
     allFail(GONE);
     a.now().retry();
     a.now().readAgain();
@@ -512,7 +512,11 @@ describe("an unsent comment while its record isn't available", () => {
     assert.equal(b.closed(), 0);
     assert.equal(b.field()?.props.body, "Not sent yet");
     hum.audit = LOADED_PAGE;
-    hum.comments = LOADED_COMMENTS;
+    const back = comments("Not sent yet");
+    hum.comments = [
+      200,
+      { ...back, comments: [{ ...back.comments[0], id: draft().id }] },
+    ];
     a.now().retry();
     await a.turn();
     b.now()
@@ -623,7 +627,10 @@ describe("what the page says about it", () => {
     // The reads still have the record: it was about something in it.
     assert.deepEqual(a.sees(), LOADED);
     assert.ok(!b.says().includes(LOST), b.says());
-    assert.ok(b.says().includes("Your draft is kept."));
+    assert.ok(
+      b.says().includes("Hum didn’t apply this change. Your draft is kept."),
+      "never kept without saying why",
+    );
     assert.equal(b.submit()?.props.disabled, false);
   });
 

@@ -46,6 +46,8 @@ export function running<Given>(hook: (given: Given) => void) {
       }
       return s.value;
     },
+    // Each turn runs the hook often enough to see a change.
+    useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
     useContext: (context: { _currentValue: unknown }) => context._currentValue,
     useEffect(run: () => unknown, deps: readonly unknown[]) {
       const s = slot(() => undefined);

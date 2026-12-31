@@ -31,6 +31,12 @@ import { createCaller, humFetch, writeSignal } from "../api-call.ts";
 import { SourceTile } from "../audit/AuditEntry.tsx";
 import { recordGoneText } from "../audit-copy.ts";
 import { recordGone } from "../audit-model.ts";
+import {
+  type CommentWrite,
+  holdsWrite,
+  type Row,
+  withWrites,
+} from "../comment-writes.ts";
 import { ProgramName } from "../people/ProgramBadge.tsx";
 import { requesterReach } from "../requester-reach.ts";
 import { preparePhoto } from "../requests/photo.ts";
@@ -47,9 +53,9 @@ import { MentionField, type MentionFieldActions } from "./MentionField.tsx";
 import "./comments.css";
 
 type ThreadRows = {
-  comments: unknown[];
-  versions: unknown[];
-  media: unknown[];
+  comments: Row[];
+  versions: Row[];
+  media: Row[];
   carried: CarriedFrom[];
   viewer: {
     may_comment: boolean;
@@ -69,6 +75,10 @@ interface CommentDraft {
   photos: DraftPhoto[];
   /** The words are in; only photos are left to send. */
   saved: boolean;
+  /** The ask that showed they are. */
+  savedAt?: number;
+  /** Hum took them before a refusal: a read asked for after this one says whether they are in. */
+  unproven?: number | null;
   /** The comment these words change; null for a new one. */
   edit: CommentView | null;
 }
@@ -114,8 +124,13 @@ export function useCommentThread(
   const [state, setState] = useState<{
     key: string;
     rows: ThreadRows | null;
+    /** The ask these rows answer. */
+    asked: number;
     failed?: boolean;
   }>();
+  const [taken, setTaken] = useState<
+    (CommentWrite<ThreadRows> & { key: string; asked: number })[]
+  >([]);
   const [reload, setReload] = useState(0);
   const [now, setNow] = useState(Date.now);
   /** The caret is in the comment box, so the page mustn't take it away. */
@@ -124,13 +139,29 @@ export function useCommentThread(
   const available = shared ?? own;
   // A refusal takes the rows with it, whichever read it answered.
   const dropped = available.dropped("comments");
-  const [cleared, setCleared] = useState(dropped);
-  if (cleared !== dropped) {
-    setCleared(dropped);
-    setState(undefined);
+  const [cleared, setCleared] = useState({ key, dropped });
+  if (cleared.key !== key || cleared.dropped !== dropped) {
+    setCleared({ key, dropped });
+    if (cleared.key === key) setState(undefined);
+    setTaken([]);
   }
-  const current = useRef(key);
-  current.current = key;
+  /** This opening of the record: an answer to another has nowhere to show. */
+  const current = useRef({ key, available });
+  current.current = { key, available };
+  /** The newest ask whose rows this thread took. */
+  const newest = useRef(0);
+  const gone = available.gone("comments");
+  // Another view of the record brought it back: this one has nothing of it yet.
+  const wasGone = useRef(gone);
+  useEffect(() => {
+    if (
+      wasGone.current &&
+      !gone &&
+      available.refusedSince("comments", newest.current)
+    )
+      setReload((n) => n + 1);
+    wasGone.current = gone;
+  }, [gone, available]);
   // Kept here, not in the box: the record moves its Activity to another column
   // when the window changes width, and Edit takes the box over.
   const typed = useRef({ key, drafts: new Map<string, CommentDraft>() });
@@ -145,15 +176,22 @@ export function useCommentThread(
       { method: "GET", signal: controller.signal },
       parseThread,
     ).then((result) => {
-      if (controller.signal.aborted || current.current !== key) return;
+      if (controller.signal.aborted) return;
       if (result.ok) {
-        if (available.confirm("comments", asked))
-          setState({ key, rows: result.value });
+        if (available.confirm("comments", asked)) {
+          newest.current = asked;
+          setState({ key, rows: result.value, asked });
+          setTaken((all) => all.filter((w) => w.landed >= asked));
+        }
+        // Overtaken by an answer this thread never saw: ask again.
+        else if (!available.gone("comments") && newest.current < asked)
+          setReload((n) => n + 1);
       } else if (recordGone(result.error)) available.refuse("comments", asked);
       else
         setState((previous) => ({
           key,
           rows: previous?.key === key ? previous.rows : null,
+          asked: previous?.key === key ? previous.asked : 0,
           failed: true,
         }));
     });
@@ -165,8 +203,23 @@ export function useCommentThread(
     return () => clearInterval(tick);
   }, [id]);
   if (!ref) return null;
-  const gone = available.gone("comments");
-  const rows = state?.key === key && !gone ? state.rows : null;
+  // Checked as it is drawn too, whatever it was kept through.
+  const read =
+    state?.key === key &&
+    state.rows &&
+    !gone &&
+    !available.refusedSince("comments", state.asked)
+      ? { rows: state.rows, asked: state.asked }
+      : null;
+  const rows =
+    read &&
+    withWrites(
+      read.rows,
+      read.asked,
+      taken.filter(
+        (w) => w.key === key && !available.refusedSince("comments", w.asked),
+      ),
+    );
   const comments = rows
     ? commentThread({
         comments: rows.comments.map(commentRowOf).filter((r) => r !== null),
@@ -190,31 +243,52 @@ export function useCommentThread(
     gone,
     /** The same as of now, for a send that began in an earlier render. */
     isGone: () => available.gone("comments"),
+    /** Refused since this ask, whether or not the record is back. */
+    refusedSince: (ask: number) => available.refusedSince("comments", ask),
+    /** Whether Hum holds this write. Only a read asked for after `ask` can say no. */
+    holds: (id: string, ask: number) =>
+      read && holdsWrite(read.rows, id)
+        ? true
+        : read && read.asked > ask
+          ? false
+          : null,
+    readAt: read?.asked ?? 0,
     writing,
     setWriting,
     online,
     reload: () => {
       setState((previous) =>
         previous?.key === key && previous.failed
-          ? { key, rows: previous.rows }
+          ? { key, rows: previous.rows, asked: previous.asked }
           : previous,
       );
       setReload((n) => n + 1);
     },
-    async write(body: object, parent?: string) {
+    async write(
+      body: { id: string; [field: string]: unknown },
+      parent?: string,
+    ) {
       const asked = available.ask();
       const result = await call(
         parent ? `/api/comments/${parent}/versions` : "/api/comments",
         { method: "POST", body },
         parseThread,
       );
-      if (result.ok) {
-        if (current.current === key && available.confirm("comments", asked))
-          setState({ key, rows: result.value });
+      const landed = available.latest();
+      const refused = available.refusedSince("comments", asked);
+      const here =
+        current.current.key === key && current.current.available === available;
+      if (result.ok && here && !refused) {
+        const rows = result.value;
+        setTaken((all) => [...all, { key, id: body.id, rows, asked, landed }]);
+        if (available.confirm("comments", asked)) {
+          newest.current = asked;
+          setState({ key, rows, asked });
+        } else setReload((n) => n + 1);
       }
-      // It can be about the comment, not the record: the read says which.
-      else if (recordGone(result.error)) setReload((n) => n + 1);
-      return result;
+      // Too old to use, or about the comment and not the record: a read says.
+      else if (result.ok || recordGone(result.error)) setReload((n) => n + 1);
+      return { ...result, asked, landed, refused };
     },
   };
 }
@@ -504,6 +578,10 @@ export function CommentComposer({
   /** Someone changed what the box holds, so none of it is only Hum's. */
   const [touched, setTouched] = useState(kept !== undefined || !edit);
   const [saved, setSaved] = useState(kept?.saved ?? false);
+  const [savedAt, setSavedAt] = useState(kept?.savedAt);
+  /** Sent before a refusal: the words may be in, so they stay as they are. */
+  const [unproven, setUnproven] = useState(kept?.unproven ?? null);
+  const locked = busy || saved || unproven !== null;
   const typed =
     busy ||
     photos.length > 0 ||
@@ -511,7 +589,17 @@ export function CommentComposer({
   const [id] = useState(() => kept?.id ?? crypto.randomUUID());
   useEffect(() => {
     if (typed)
-      drafts.set(box, { id, body, mentions, toRequester, photos, saved, edit });
+      drafts.set(box, {
+        id,
+        body,
+        mentions,
+        toRequester,
+        photos,
+        saved,
+        savedAt,
+        unproven,
+        edit,
+      });
     else drafts.delete(box);
     onDraftChange?.(drafts.size > 0);
   }, [
@@ -524,6 +612,8 @@ export function CommentComposer({
     toRequester,
     photos,
     saved,
+    savedAt,
+    unproven,
     edit,
     onDraftChange,
   ]);
@@ -572,12 +662,47 @@ export function CommentComposer({
     if (!shown && gone && inBox.current) focusGone(place.current);
     if (!shown) inBox.current = false;
   }, [shown, gone]);
+  /** The words are in, as this ask showed: what is left is the photos. */
+  const finish = async (at: number) => {
+    setBusy(true);
+    try {
+      await uploadPhotos(photos, () => thread.refusedSince(at));
+      thread.reload();
+      closeEdit();
+    } catch {
+      setFailure("upload");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const settling = useRef(false);
+  useEffect(() => {
+    if (busy || settling.current) return;
+    if (saved && savedAt !== undefined && thread.refusedSince(savedAt)) {
+      setSaved(false);
+      setUnproven(savedAt);
+      return;
+    }
+    const held = unproven === null ? null : thread.holds(id, unproven);
+    if (held === null) return;
+    setUnproven(null);
+    if (!held) return setFailure("not_found");
+    setSaved(true);
+    setSavedAt(thread.readAt);
+    // Photos a refusal stopped wait for Try again, as before.
+    if (failure === "upload") return;
+    settling.current = true;
+    void finish(thread.readAt).finally(() => {
+      settling.current = false;
+    });
+  });
   if (!shown) return null;
   const send = async (asNew = false) => {
     if ((!valid && !saved) || !thread.online || busy || thread.isGone()) return;
     setBusy(true);
     setFailure(null);
     try {
+      let at = savedAt ?? 0;
       if (!saved) {
         const result =
           edit && !asNew
@@ -601,11 +726,16 @@ export function CommentComposer({
           setFailure(result.error.error);
           return;
         }
+        if (result.refused) {
+          setUnproven(result.landed);
+          return;
+        }
+        at = result.asked;
+        setUnproven(null);
         setSaved(true);
+        setSavedAt(at);
       }
-      await uploadPhotos(photos, thread.isGone);
-      thread.reload();
-      closeEdit();
+      await finish(at);
     } catch {
       setFailure("upload");
     } finally {
@@ -637,7 +767,7 @@ export function CommentComposer({
             type="button"
             aria-pressed={!toRequester}
             onClick={() => setToRequester(false)}
-            disabled={busy || saved}
+            disabled={locked}
           >
             {t("web.comments.internal")}
           </button>
@@ -645,7 +775,7 @@ export function CommentComposer({
             type="button"
             aria-pressed={toRequester}
             onClick={() => setToRequester(true)}
-            disabled={busy || saved}
+            disabled={locked}
           >
             {t("web.comments.toRequester")}
           </button>
@@ -682,14 +812,14 @@ export function CommentComposer({
             void send();
           }
         }}
-        readOnly={busy || saved}
+        readOnly={locked}
       />
       {photos.map((photo) => (
         <div key={photo.id} className="comment-meta">
           {photo.name}{" "}
           <button
             type="button"
-            disabled={busy || saved}
+            disabled={locked}
             onClick={() => {
               if (gone) form.current?.querySelector("textarea")?.focus();
               setPhotos((previous) =>
@@ -701,14 +831,14 @@ export function CommentComposer({
           </button>
         </div>
       ))}
-      {failure && !(gone && failure === "upload") ? (
+      {failure && !(failure === "upload" && (gone || unproven !== null)) ? (
         <div role="status" className="comment-meta">
           {failure === "comment_edit_window"
             ? t("web.comments.lateEdit")
             : failure === "upload"
               ? t("web.comments.uploadFailed")
               : failure === "not_found"
-                ? t("web.comments.draftKept")
+                ? `${t("web.requests-copy.requestsCopy.refusedOther")} ${t("web.comments.draftKept")}`
                 : t("web.comments.writeFailed")}
         </div>
       ) : null}
@@ -748,7 +878,7 @@ export function CommentComposer({
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
-              disabled={busy || saved || gone}
+              disabled={locked || gone}
               aria-label={t("web.comments.attachPhoto")}
               onClick={() => file.current?.click()}
             >
@@ -759,7 +889,7 @@ export function CommentComposer({
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
-          disabled={busy || saved || gone}
+          disabled={locked || gone}
           aria-label={t("web.comments.mention")}
           onClick={() => words.current?.mention()}
         >
@@ -944,7 +1074,7 @@ export function useCommentControls(thread: WebThread | null) {
             );
             // Not found isn't a lost change: the list, read again, says it.
             setWithdrawError(!result.ok && !recordGone(result.error));
-            if (!result.ok) return;
+            if (!result.ok || result.refused) return;
             thread.drafts.delete(comment.id);
             if (editing?.id === comment.id) setEditing(unsent());
           }

@@ -136,7 +136,9 @@ const answering = (
     return Response.json(reply[1], { status: reply[0] });
   }) as Fetch;
 
-export function open(first: Props = {}) {
+let people = 0;
+/** Someone new each time, unless told who: what Hum refused is kept by person. */
+export function open(first: Props = {}, who = `org/p-1/s${++people}`) {
   globalThis.fetch = answering((path, method) => {
     if (method === "GET") return said(hum.comments);
     sent.push(`${method} ${path}`);
@@ -146,7 +148,6 @@ export function open(first: Props = {}) {
   const shell = {
     api: createAuditApi(answering(() => said(hum.audit))),
     session: withRole(sampleSession, "Manager"),
-    scope: "org/p-1/s1",
     siteId: "s1",
     timeZone: "UTC",
     onSignedOut() {},
@@ -154,20 +155,28 @@ export function open(first: Props = {}) {
   let shown: ReturnType<typeof useRecordActivity> = null;
   /** What each render since the last `since()` would have shown. */
   const renders: ReturnType<typeof sees>[] = [];
-  let props: Props = { table: "work_order", id: W1, online: true, ...first };
-  const drawn = mount(({ table, id, online }) => {
-    context._currentValue = { ...shell, online };
+  let props: Props = {
+    table: "work_order",
+    id: W1,
+    online: true,
+    scope: who,
+    ...first,
+  };
+  const drawn = mount(({ table, id, online, scope }) => {
+    context._currentValue = { ...shell, scope, online };
     shown = useRecordActivity(table, id, "Example job");
     renders.push(sees());
     return null;
   }, props);
   const turn = async (next: Props = {}) => {
     props = { ...props, ...next };
-    drawn.update(props);
+    // Drawn again each time: what Hum said is kept outside React's own state.
     for (let i = 0; i < 4; i++) {
+      drawn.update(props);
       drawn.tree();
       await settle();
     }
+    drawn.update(props);
     drawn.tree();
   };
   const now = () => shown ?? assert.fail("no Activity");
@@ -177,7 +186,7 @@ export function open(first: Props = {}) {
     total: now().total,
     gone: Boolean((now() as { gone?: unknown }).gone),
   });
-  return { turn, now, sees, since: () => renders.splice(0) };
+  return { turn, now, sees, who, since: () => renders.splice(0) };
 }
 export const LOADED = {
   entries: ["e1", "e2"],

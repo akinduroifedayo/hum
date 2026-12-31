@@ -270,16 +270,6 @@ describe("a record's Activity once Hum says the record isn't available", () => {
     assert.deepEqual(other.sees(), LOADED, "another record");
     await again.turn({ online: true });
     assert.deepEqual(again.sees(), LOADED);
-    // It goes with the scope, as the entries do.
-    first.say(GONE);
-    const third = open();
-    third.say(GONE);
-    await third.turn();
-    assert.equal(third.sees().gone, true);
-    auditMemory.read({ ...scope, access: "-|Technician" }, "any");
-    const after = open({ online: false });
-    await after.turn();
-    assert.equal(after.sees().gone, false);
   });
 
   it("ignores an answer to an older ask, either way", async () => {

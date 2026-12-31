@@ -149,6 +149,7 @@ const rows = () => [
   },
 ];
 
+const OTHER_SITE = id("c9");
 type Says = "ok" | "gone" | "unreachable";
 /** The record's Activity over a real store, on answers the test chooses. */
 function open(store: DeviceStore, localEdits: unknown[] = []) {
@@ -180,7 +181,7 @@ function open(store: DeviceStore, localEdits: unknown[] = []) {
     unsent: () => false,
   };
   const localsOf = () => localEdits;
-  PhoneComments._currentValue = {
+  const phoneComments = {
     store,
     viewer: { id: ME, name: "Mina Park", roles: ["Manager"] },
     siteId: SITE,
@@ -190,10 +191,17 @@ function open(store: DeviceStore, localEdits: unknown[] = []) {
     content: (key: string) => ({ uri: `hum:${key}`, headers: {} }),
   } as unknown as PhoneCommentAccess;
   let shown!: RecordActivity;
-  let given = { online: true, writes: 0 };
-  const turn = running(({ online, writes }: typeof given) => {
+  let given = { online: true, writes: 0, siteId: SITE };
+  const turn = running(({ online, writes, siteId }: typeof given) => {
+    PhoneComments._currentValue = { ...phoneComments, siteId };
     shown = ui.useRecordActivity(
-      { ...access, online, writes, localEdits: localsOf },
+      {
+        ...access,
+        scope: { ...access.scope, siteId },
+        online,
+        writes,
+        localEdits: localsOf,
+      },
       "work_order",
       W1,
     );
@@ -468,6 +476,51 @@ describe("a phone's own comments while their record isn't available", () => {
     again.say("unreachable");
     await again.turn();
     noneConfirmed(again, "reopened");
+  });
+
+  it("holds through another site and back, until Hum confirms it", async () => {
+    const store = openStore();
+    change(store, MINE, "Bearing is quiet now");
+    const a = open(store);
+    await a.turn();
+    const before = a.now().thread?.views;
+    await a.refuse();
+    noneConfirmed(a);
+    a.say("ok");
+    await a.turn({ siteId: OTHER_SITE });
+    assert.equal(a.now().gone, false);
+    for (const says of ["unreachable", "gone"] as const) {
+      a.say(says);
+      await a.turn({ siteId: SITE });
+      noneConfirmed(a, `back, ${says}`);
+      assert.equal(a.view(MINE)?.body, "Bearing is quiet now");
+      await a.turn({ siteId: OTHER_SITE });
+    }
+    await a.turn({ siteId: SITE, online: false });
+    noneConfirmed(a, "back with no connection");
+    a.say("ok");
+    await a.turn({ online: true });
+    assert.equal(a.now().gone, false);
+    assert.deepEqual(a.now().thread?.views, before);
+  });
+
+  it("shows the phone's saved comments again after signing out and in", async () => {
+    const store = openStore();
+    const a = open(store);
+    await a.turn();
+    await a.refuse();
+    noneConfirmed(a);
+    a.close();
+    auditMemory.clear();
+    // The same person, before the first sync: what the phone saved, and no entries.
+    const again = open(store);
+    await again.turn({ online: false });
+    assert.equal(again.now().gone, false);
+    assert.equal(again.view(MINE)?.body, CONFIRMED);
+    assert.equal(again.now().trail, null);
+    again.say("gone");
+    await again.turn({ online: true });
+    noneConfirmed(again, "once Hum has said so again");
   });
 
   it("gives everything back once Hum has it again", async () => {
