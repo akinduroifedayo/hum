@@ -875,13 +875,19 @@ function Work({
    * the last one was out, so a run of them ends.
    */
   const load = useCallback(
-    async (settles = false): Promise<DetailAnswer | null> => {
+    async (
+      settles = false,
+      mode?: "observeParts",
+    ): Promise<DetailAnswer | null> => {
       /** Sent to find out whether the job may show. */
       const asking = now.current.page.access !== "open";
       const flight = send();
       const since = sentAt();
       const sent = latestPhotos.current.filter((photo) => photo.sent);
-      const readAfterPatch = now.current.lastUnanswered;
+      // A first look may catch the saved parts before staff change them.
+      // An unchanged list can also precede the commit. Keep its row origins.
+      const readAfterPatch =
+        mode === "observeParts" ? undefined : now.current.lastUnanswered;
       const got = await works.detail(id).catch(unanswered);
       if (settles) now.current.settling = null;
       const stale = land(flight, got);
@@ -1321,7 +1327,7 @@ function Work({
         step((act) => pressed("retry", act, works.retryDraft(id)), true),
     },
     notify: tell,
-    onRefused: () => void load(),
+    onRefused: (mode?: "observeParts") => void load(false, mode),
     checklist: null,
     mayBuildChecklists: false,
   };

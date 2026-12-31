@@ -535,27 +535,30 @@ function refreshGuestParts(
 
   const previous = namedParts(form.beforeParts ?? []);
   const local = new Map(draft.parts.map((row) => [row.id, row]));
-  // Match the submitted sequence in order, allowing staff insertions and
-  // quantity corrections. Each occurrence gets one position. Edits and
-  // additional rows after that submission retain their independent IDs.
+  // A lost reply leaves no server row IDs. Only reconcile a submission
+  // represented in full, consuming exact occurrences regardless of order.
+  // A different quantity may be a separate staff addition. Leave both in
+  // the comparison for the guest to decide.
   for (const entry of [form.sending, ...(form.uncertain ?? [])]) {
     if (!entry || entry.rows.length < previous.length) continue;
+    const available = [...saved];
     const positions: PartRow[] = [];
-    let cursor = 0;
     const aligned = entry.rows.every((row, i) => {
       const base = previous[i];
       const sent = entry.expected.parts_used?.[i];
-      if (!sent) return false;
       if (
-        base &&
-        (base.id !== row.id ||
-          sent.quantity !== quantityOf(base.quantity) ||
-          (base.name !== sent.name && saved.some((p) => p.name === base.name)))
+        !sent ||
+        (base &&
+          (base.id !== row.id ||
+            (base.name !== sent.name &&
+              saved.some((p) => p.name === base.name))))
       )
         return false;
-      while (cursor < saved.length && saved[cursor]?.name !== sent.name)
-        cursor++;
-      const found = saved[cursor++];
+      const index = available.findIndex(
+        (p) => p.name === sent.name && quantityOf(p.quantity) === sent.quantity,
+      );
+      if (index < 0) return false;
+      const [found] = available.splice(index, 1);
       if (!found) return false;
       positions.push(found);
       return true;
@@ -563,7 +566,7 @@ function refreshGuestParts(
     if (!aligned) continue;
     for (const [i, sent] of entry.rows.entries()) {
       const row = positions[i];
-      if (!row || previous[i]?.name === row.name) continue;
+      if (!row) continue;
       const updated = { ...row, id: sent.id };
       previous[i] = updated;
       if (local.get(sent.id) === sent) local.set(sent.id, updated);

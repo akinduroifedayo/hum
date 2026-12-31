@@ -136,7 +136,7 @@ interface Shared {
     | "retryDraft"
   >;
   notify: (text: string, done?: boolean) => void;
-  onRefused: () => void;
+  onRefused: (mode?: "observeParts") => void;
   /** The work order's checklist as read (#171); null when not read yet. */
   checklist: ChecklistState | null;
   /** The viewer may add a checklist (`buildChecklists`, #400). */
@@ -501,7 +501,16 @@ export function CloseOutEditor({
   const settle = (saved: CloseOut | null) => {
     // The proposal outlives this comparison. Retain explicit omissions
     // when settling the manual fields clears the comparison state.
-    if (review && proposal?.kind === "ready") setEdits(offered);
+    if (review && proposal?.kind === "ready")
+      setEdits((current) => {
+        // The proposal remains editable during Save. Carry over only
+        // omissions from this comparison whose edit has not changed.
+        const next = { ...current };
+        for (const key of [...pickLists, "parts_used"] as const)
+          if (offered[key] === null && current[key] === edits[key])
+            next[key] = null;
+        return next;
+      });
     setForm((form) =>
       withSaved(
         form.review ? { ...form, draft: selectedDraft(form) } : form,
@@ -644,9 +653,12 @@ export function CloseOutEditor({
     if (submission) {
       const unanswered = !result.ok && unansweredSave(result.error);
       setForm((form) => finishSubmission(form, submission, unanswered));
-      // Resolve consecutive losses with a read. Editing and manual retry
-      // remain available even if the read never returns.
-      if (!review && unanswered && previous.length) onRefused();
+      // Observe the first lost list while it may still be visible. As
+      // before, a read after consecutive losses settles the retry window.
+      if (!review && unanswered) {
+        if (previous.length) onRefused();
+        else if ("parts_used" in changes) onRefused("observeParts");
+      }
     }
     return result;
   };

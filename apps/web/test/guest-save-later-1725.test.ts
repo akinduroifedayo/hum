@@ -5961,6 +5961,69 @@ describe("guest recovery across visits", () => {
       });
     }
 
+  for (const history of [
+    "prepend",
+    "prepend before reread",
+    "drop",
+    "two staff writes",
+    "staff correction",
+  ]) {
+    it(`keeps distinct quantities through an unanswered guest save: ${history}`, async () => {
+      const { server, outcomes, supplied } = guardedHum();
+      const guest = await open(server);
+      const seal = { name: "Seal", quantity: 2 };
+      const five = { ...seal, quantity: 5 };
+      const oil = { name: "Oil", quantity: 1 };
+      const gasket = { name: "Gasket", quantity: 1 };
+      const add = async (n: number, row: typeof seal) => {
+        await guest.press(words.addPart);
+        guest.part(words.partNameLabel(n), row.name);
+        guest.part(words.quantityLabel(n), String(row.quantity));
+      };
+      const prepend = history.startsWith("prepend");
+      // The two histories ending at a single Seal ×5 have the same visible versions and values.
+      server.hold =
+        history === "prepend before reread" ||
+        history === "two staff writes" ||
+        history === "staff correction";
+      outcomes.push(
+        history === "drop" || history === "two staff writes"
+          ? "drop"
+          : "commit-and-lose",
+      );
+      await add(1, seal);
+      if (history === "drop") guest.note("Guest inspected the casing");
+      await guest.press(words.saveForLater);
+      if (prepend) guest.part(words.quantityLabel(1), "7");
+      else await add(2, oil);
+      if (history === "two staff writes") server.write({ parts_used: [seal] });
+      const saved = prepend
+        ? [five, seal]
+        : history === "drop"
+          ? [five, gasket]
+          : [five];
+      server.write({ parts_used: saved });
+      server.hold = false;
+      guest.ask();
+      await guest.settled();
+      assert.equal(guest.choice("parts_used").checked, false);
+      guest.choice("parts_used").onChange();
+      const consent = guest
+        .rows()
+        .find((row) => row.props.type === "checkbox")?.props;
+      assert.ok(consent);
+      await guest.press(words.saveForLater);
+      assert.equal(supplied.length, 1);
+      assert.deepEqual(server.stored?.parts_used, saved);
+      consent.onChange({ target: { checked: true } });
+      await guest.press(words.saveForLater);
+      assert.deepEqual(
+        server.stored?.parts_used,
+        prepend ? [five, { ...seal, quantity: 7 }] : [...saved, seal, oil],
+      );
+    });
+  }
+
   for (const change of [
     "none",
     "append",
@@ -6064,7 +6127,7 @@ describe("guest recovery across visits", () => {
     assert.equal(guest.shows.note, NOTE);
   });
 
-  for (const save of ["direct", "note", "unchanged", "manual"]) {
+  for (const save of ["direct", "note", "unchanged", "manual", "inflight"]) {
     it(`keeps a saved empty Cause through Confirm all: ${save}`, async () => {
       const { server, supplied } = guardedHum();
       server.extra = {
@@ -6111,27 +6174,56 @@ describe("guest recovery across visits", () => {
         },
       });
       const guest = await open(server);
-      if (save === "manual") guest.cause("wear");
+      const manual = save === "manual" || save === "inflight";
+      if (manual) guest.cause("wear");
       else
         guest
           .proposal()
           .onEdits({ cause: { key: "other", text: "Loose fitting" } });
       if (save !== "unchanged") guest.note(NOTE);
       server.write({
-        cause:
-          save === "manual" ? { key: "other", text: "Loose fitting" } : wear,
+        cause: manual ? { key: "other", text: "Loose fitting" } : wear,
       });
       guest.ask();
       await guest.settled();
-      assert.deepEqual(
-        guest.proposal().moved,
-        save === "manual" ? [] : ["cause"],
-      );
+      assert.deepEqual(guest.proposal().moved, manual ? [] : ["cause"]);
       server.write({ cause: null });
       guest.ask();
       await guest.settled();
       guest.choice("cause", "saved").onChange();
-      if (save !== "direct") await guest.press(words.saveForLater);
+      if (save === "inflight") {
+        const { CloseOutProposal } = await import(
+          "../src/work-orders/CloseOutProposal.tsx"
+        );
+        server.queue = true;
+        guest.tap(words.saveForLater);
+        await guest.settled();
+        assert.equal(server.requests[0]?.call, "editCloseOut");
+        const panel = mount(
+          CloseOutProposal as Drawn["type"],
+          guest.proposal(),
+        );
+        const row = elements(panel.tree()).find(
+          (node) =>
+            nameOf(node) === "RowLine" && node.props.row.field === "problem",
+        );
+        assert.ok(row?.props.editable);
+        const line = mount(row.type, row.props);
+        one(line.tree(), "button").props.onClick();
+        const editor = one(panel.tree(), "RowEditor");
+        const control = mount(editor.type, editor.props);
+        const leave = elements(control.tree()).find(
+          (node) =>
+            node.type === "button" &&
+            node.props.children === words.draft.leaveOut,
+        );
+        assert.ok(leave);
+        leave.props.onClick();
+        assert.equal(guest.proposal().edits.problem, null);
+        server.queue = false;
+        await server.requests.shift()?.process();
+        await guest.settled();
+      } else if (save !== "direct") await guest.press(words.saveForLater);
       if (save === "unchanged") await guest.press(words.saveForLater);
       assert.equal(server.stored?.cause, null);
       if (save === "note") assert.equal(server.stored?.note, NOTE);
@@ -6144,6 +6236,10 @@ describe("guest recovery across visits", () => {
         JSON.stringify(confirms[0]?.edits),
       );
       assert.equal(confirms[0]?.edits.cause, null);
+      if (save === "inflight") {
+        assert.equal(server.stored?.problem, null);
+        assert.equal(confirms[0]?.edits.problem, null);
+      }
       assert.equal(supplied.length, save === "unchanged" ? 0 : 1);
     });
   }
