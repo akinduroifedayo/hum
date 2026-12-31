@@ -28771,7 +28771,10 @@
       "Admin"
      ],
      "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
-    }
+    },
+    "x-hum-mcp-tools": [
+     "get_work_movement"
+    ]
    }
   },
   "/api/sites/{siteId}/work-movement/jobs": {
@@ -29014,7 +29017,10 @@
       "Admin"
      ],
      "words": "“Read the site’s records”: Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager or Admin."
-    }
+    },
+    "x-hum-mcp-tools": [
+     "list_work_movement_jobs"
+    ]
    }
   },
   "/api/sites/{siteId}/backlog": {
@@ -75834,6 +75840,129 @@
    }
   },
   {
+   "name": "get_work_movement",
+   "title": "Get work movement",
+   "description": "How a site's unfinished work changed over chosen dates, by default the last 30 days: opening plus new and returned, minus finished and cancelled, is closing. Also what is unfinished now.",
+   "call": "GET /api/sites/:siteId/work-movement",
+   "input": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "days": {
+      "type": "string"
+     },
+     "unit": {
+      "type": "string",
+      "enum": [
+       "week",
+       "month",
+       "quarter",
+       "year"
+      ]
+     },
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "compare": {
+      "type": "string",
+      "enum": [
+       "previous",
+       "none"
+      ]
+     },
+     "asset": {
+      "type": "string"
+     },
+     "location": {
+      "type": "string"
+     },
+     "priority": {
+      "type": "string"
+     },
+     "assignee": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "site_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "list_work_movement_jobs",
+   "title": "List work movement jobs",
+   "description": "The work orders behind get_work_movement's figures for the same dates and filters, each once, with every move that counted.",
+   "call": "GET /api/sites/:siteId/work-movement/jobs",
+   "input": {
+    "type": "object",
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "days": {
+      "type": "string"
+     },
+     "unit": {
+      "type": "string",
+      "enum": [
+       "week",
+       "month",
+       "quarter",
+       "year"
+      ]
+     },
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "asset": {
+      "type": "string"
+     },
+     "location": {
+      "type": "string"
+     },
+     "priority": {
+      "type": "string"
+     },
+     "assignee": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The most items to return in each list: 100 when left out, 500 at most, unless this Hum sets other numbers."
+     },
+     "cursor": {
+      "type": "string",
+      "description": "For the next page: `next_cursor` from the last answer. It is null once you have everything."
+     }
+    },
+    "required": [
+     "site_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
    "name": "get_backlog_limits",
    "title": "Get backlog limits",
    "description": "Get backlog limits.",
@@ -81469,7 +81598,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "New reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "New reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }
