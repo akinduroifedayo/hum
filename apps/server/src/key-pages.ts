@@ -74,6 +74,15 @@ export const WHOLE: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Parts of an answer that make one picture with its totals, so none of their
+ * lists is paged, whatever `limit` says. Each caps its own length.
+ */
+const WHOLE_PARTS: Readonly<Record<string, string>> = {
+  // i18n-ignore: a route
+  "/api/sites/:siteId/work-movement": "series.",
+};
+
+/**
  * A paging route's own query and size: for a key, its cursor under the name
  * the route calls it and the page size it asked for; else as sent.
  */
@@ -367,7 +376,10 @@ export function createKeyPages(pool: Pool, { size, max }: PageSizes) {
     const body: unknown = await res.clone().json();
     if (!isObject(body)) return;
 
-    const lists = listsIn(body);
+    const part = WHOLE_PARTS[route];
+    const lists = listsIn(body).filter(
+      ({ path }) => part === undefined || !path.startsWith(part),
+    );
     const paged = lists.filter(
       (l) =>
         l.path !== own?.list &&

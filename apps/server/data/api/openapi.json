@@ -28728,7 +28728,7 @@
      "Planning and performance"
     ],
     "summary": "How unfinished work changed over a period, and what is unfinished now.",
-    "description": "The unfinished work at the start, plus new and returned work, minus finished and cancelled work, is the unfinished work at the end. One work order can finish more than once, so `jobs` counts each once. When Hum's records don't reach far enough back, `state` is `incomplete` and `opening` or `closing` is null rather than a guess. The same goes for imported work whose dates can't all be true: completed or closed before it was created, closed before it was completed, or a date after the import. Hum doesn't pick a day. It answers `unknown_dates` for each period the work could affect, and counts it in `jobs.unplaced`. Periods that start after the import aren't affected.",
+    "description": "The unfinished work at the start, plus new and returned work, minus finished and cancelled work, is the unfinished work at the end. One work order can finish more than once, so `jobs` counts each once. When Hum's records don't reach far enough back, `state` is `incomplete` and `opening` or `closing` is null rather than a guess. The same goes for imported work whose dates can't all be true: completed or closed before it was created, closed before it was completed, or a date after the import. Hum doesn't pick a day. It answers `unknown_dates` for each period the work could affect, and counts it in `jobs.unplaced`. Periods that start after the import aren't affected.\n\nWith `series`, the same dates also come by day, week or month, all from one reading, so two sizes agree. Weeks start on Monday, and the first and last are cut to the dates. `closing` is the unfinished work at `counted_at`, and `opening` is where the dates start. `running` marks one that includes today. `records` is `none` where Hum has no records yet, and `part` where they start inside it. A null is unknown, never zero: `closing` is null while any work order's place is uncertain. A count named in `may_be_short` is the least it can be, because a move's day isn't known or Hum's records start later, and it is null when none was seen. A move known to be in a month but not on which day is counted for the month, and leaves its days marked. `quiet` holds days outside the dates, which are in no total and change no other figure. The series always comes whole: `limit` doesn't cut it, and dates with more than 500 days, weeks and months together are refused with `too_many_buckets`.",
     "parameters": [
      {
       "name": "siteId",
@@ -28841,6 +28841,27 @@
       }
      },
      {
+      "name": "series",
+      "in": "query",
+      "required": false,
+      "description": "Also answers the dates by `day`, `week` or `month`, or in two of them with a comma between, such as `day,week`. At most 500 of them together.",
+      "schema": {
+       "type": "string",
+       "pattern": "^(day|week|month)(,(day|week|month))?$"
+      }
+     },
+     {
+      "name": "quiet_days",
+      "in": "query",
+      "required": false,
+      "description": "With `series`, also up to so many days before the dates and after them, none after today.",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 7
+      }
+     },
+     {
       "name": "limit",
       "in": "query",
       "required": false,
@@ -28868,7 +28889,23 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/WorkMovementAnswer"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/WorkMovementAnswer"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "next_cursor": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "description": "Send it back as `cursor` for the next page. Null on the last one."
+            }
+           }
+          }
+         ]
         }
        }
       },
@@ -28879,7 +28916,7 @@
       }
      },
      "400": {
-      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
+      "description": "`bad_request`: Hum couldn’t read this request. Check its fields and send it again.\n\n`too_many_buckets`: These dates have more than 500 days, weeks or months in these sizes. Ask for a larger size, one size or shorter dates.\n\n`page_limit_invalid`: limit is a whole number from 1 to 500.\n\n`cursor_invalid`: This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.\n\n`cursor_expired`: This cursor has expired. Start again from the first page.",
       "content": {
        "application/json": {
         "schema": {
@@ -28898,6 +28935,12 @@
         "fields": [
          "field",
          "problem"
+        ]
+       },
+       {
+        "code": "too_many_buckets",
+        "fields": [
+         "max"
         ]
        },
        {
@@ -46933,6 +46976,7 @@
        "cursor_invalid",
        "cursor_expired",
        "records_changed",
+       "too_many_buckets",
        "invalid",
        "not_allowed",
        "id_taken",
@@ -73324,6 +73368,93 @@
      "kind"
     ]
    },
+   "WorkBucket": {
+    "description": "One day, week or month of the dates asked for.",
+    "type": "object",
+    "properties": {
+     "from": {
+      "description": "The site days it covers, cut to the dates asked for.",
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "counted_at": {
+      "description": "The instant `closing` is counted at: the site's midnight after `to`, or `as_of` while it runs.",
+      "type": "string"
+     },
+     "running": {
+      "description": "It includes today, so more can still happen in it.",
+      "type": "boolean"
+     },
+     "records": {
+      "description": "Whether Hum's records cover it: not at all, from part way through, or all of it.",
+      "type": "string",
+      "enum": [
+       "none",
+       "part",
+       "whole"
+      ]
+     },
+     "cancelled": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "new": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "returned": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "finished": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "closing": {
+      "description": "Null when Hum can't tell where a work order was, or has no records yet.",
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "may_be_short": {
+      "description": "The counts that may leave a move out, because its day isn't known or Hum was not recording yet. Such a count is at least what it says, and null when that would be nothing at all.",
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "cancelled",
+        "finished",
+        "new",
+        "returned"
+       ]
+      }
+     }
+    },
+    "required": [
+     "from",
+     "to",
+     "counted_at",
+     "running",
+     "records",
+     "cancelled",
+     "new",
+     "returned",
+     "finished",
+     "closing",
+     "may_be_short"
+    ]
+   },
    "WorkMove": {
     "type": "object",
     "properties": {
@@ -73650,6 +73781,17 @@
      },
      "now": {
       "$ref": "#/components/schemas/WorkNow"
+     },
+     "series": {
+      "description": "Only when `series` is asked for. Null when the period hasn't started.",
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/components/schemas/WorkSeries"
+       }
+      ]
      },
      "site_id": {
       "type": "string"
@@ -75228,6 +75370,83 @@
      "created_at"
     ]
    },
+   "WorkSeries": {
+    "type": "object",
+    "properties": {
+     "opening": {
+      "description": "Unfinished work where the dates start, for the line's first point.",
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "sizes": {
+      "description": "The same dates in each size asked for, in that order.",
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "size": {
+         "type": "string",
+         "enum": [
+          "day",
+          "month",
+          "week"
+         ]
+        },
+        "buckets": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/WorkBucket"
+         }
+        }
+       },
+       "required": [
+        "size",
+        "buckets"
+       ]
+      }
+     },
+     "quiet": {
+      "description": "Days outside the dates, in no total. Null unless asked for.",
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "opening": {
+        "description": "Unfinished work where the first of the days before starts.",
+        "type": [
+         "null",
+         "number"
+        ]
+       },
+       "before": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/WorkBucket"
+        }
+       },
+       "after": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/WorkBucket"
+        }
+       }
+      },
+      "required": [
+       "opening",
+       "before",
+       "after"
+      ]
+     }
+    },
+    "required": [
+     "opening",
+     "sizes",
+     "quiet"
+    ]
+   },
    "WorkSubType": {
     "type": "object",
     "properties": {
@@ -75742,6 +75961,10 @@
   {
    "code": "records_changed",
    "message": "This list changed while it was being read. Start again from the first page."
+  },
+  {
+   "code": "too_many_buckets",
+   "message": "These dates have more than 500 days, weeks or months in these sizes. Ask for a larger size, one size or shorter dates."
   },
   {
    "code": "invalid",
@@ -76910,7 +77133,7 @@
   {
    "name": "get_work_movement",
    "title": "Get work movement",
-   "description": "How a site's unfinished work changed over chosen dates, by default the last 30 days: opening plus new and returned, minus finished and cancelled, is closing. Also what is unfinished now.",
+   "description": "How a site's unfinished work changed over chosen dates, by default the last 30 days: opening plus new and returned, minus finished and cancelled, is closing. Also what is unfinished now. With series, the same dates by day, week or month too, in one or two sizes and always whole; with quiet_days, up to 7 days either side, in no total.",
    "call": "GET /api/sites/:siteId/work-movement",
    "input": {
     "type": "object",
@@ -76955,6 +77178,32 @@
      },
      "assignee": {
       "type": "string"
+     },
+     "series": {
+      "type": "string",
+      "enum": [
+       "day",
+       "day,week",
+       "day,month",
+       "week",
+       "week,day",
+       "week,month",
+       "month",
+       "month,day",
+       "month,week"
+      ]
+     },
+     "quiet_days": {
+      "type": "string",
+      "enum": [
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7"
+      ]
      },
      "limit": {
       "type": "integer",
@@ -82694,7 +82943,7 @@
  "x-hum-changelog": [
   {
    "title": "Version 1",
-   "text": "New reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
+   "text": "`GET /api/sites/:siteId/work-movement` can also answer the dates by day, week or month: send `series` with one size or two, such as `day,week`, and `quiet_days` for up to 7 days either side. Without `series` the answer is as before. Too many days, weeks and months for one answer are refused with `too_many_buckets`.\n\nNew reads: `GET /api/sites/:siteId/work-movement` answers how unfinished work changed over chosen dates, with what is unfinished now, and `/work-movement/jobs` lists the work orders behind those figures, in pages that each carry the whole list's figures. If the list changes between pages, the next page answers `records_changed`: start again from the first. Agents get both as the MCP tools `get_work_movement` and `list_work_movement_jobs`.\n\nA work order's checklist (`GET /api/work-orders/{id}/checklist`) now includes `findings`: its failed steps and out-of-range readings, the work that answers each, who leads that work and any reason no action is needed. `answer_id` is the id its answer was sent with.\n\nThe automation rules list can now include an optional `unavailable` array when Hum cannot read a rule. Each entry gives its id, name, version and position in the full list. An entry still off since the restore includes `restored_on`, the site date or null when unknown.\n\nA rule in that list can now have an action of the new kind `webhook`. Its `webhook` is always null for a key: which webhook a rule calls, and its name, are for the people who build rules.\n\nThe first version: reads of the records an agent's roles may see, proposals and granted direct writes for work orders, assets, locations, requests, meter readings and comments on work orders, new requests raised for triage, audit trail exports, QR labels, and the MCP server."
   }
  ]
 }

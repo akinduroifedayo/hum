@@ -109,6 +109,8 @@ const MESSAGES = {
   cursor_invalid: () => t("server.key-errors.cursorInvalid"),
   cursor_expired: () => t("server.key-errors.cursorExpired"),
   records_changed: () => t("server.key-errors.recordsChanged"),
+  too_many_buckets: (d) =>
+    t("server.key-errors.tooManyBuckets", { max: String(d.max) }),
   invalid: (d) => t("server.key-errors.invalid", { field: String(d.field) }),
   not_allowed: () => t("server.key-errors.notAllowed"),
   id_taken: () => t("server.key-errors.idTaken"),

@@ -14,7 +14,10 @@ import {
   type WorkOrderMoveKind,
   type WorkOrderStatus,
 } from "@hum/session";
-import type { WorkMovement } from "@hum/session/work-movement";
+import {
+  type WorkMovement,
+  workMovementKinds,
+} from "@hum/session/work-movement";
 import type { Pool } from "pg";
 import {
   type ValidWorkOrder,
@@ -23,8 +26,11 @@ import {
 import { undoImportedWorkOrders } from "../src/import-work-order-undo.ts";
 import {
   createWorkMovementService,
+  MAX_WORK_BUCKETS,
+  type WorkBucket,
   type WorkMovementAnswer,
   type WorkMovementJobs,
+  type WorkSeries,
 } from "../src/work-movement.ts";
 import {
   callHeaders,
@@ -1573,5 +1579,496 @@ describe("pages of the work behind the figures (#1707)", () => {
       for (let n = 0; n < 20; n++) await make(`More ${n}`);
     });
     assert.equal((await count({ limit: "25" })).reads, first.reads);
+  });
+});
+
+/** The service with every query it sends noted. */
+function counting() {
+  const asked: string[] = [];
+  const pool = {
+    connect: async () => {
+      const client = await h.appPool.connect();
+      return {
+        query: (sql: string, values?: unknown[]) => {
+          asked.push(sql);
+          return client.query(sql, values);
+        },
+        release: () => client.release(),
+      };
+    },
+  } as unknown as Pool;
+  return {
+    asked,
+    service: createWorkMovementService({ pool, now: () => clock }),
+  };
+}
+
+describe("the dates day by day (#1707)", () => {
+  const WEDNESDAY = "2026-12-09T15:00:00Z";
+  const seriesOf = async (query: string, person = planner) => {
+    const { series } = await read(query, person);
+    assert.ok(series);
+    return series;
+  };
+  const daysOf = (series: WorkSeries, size = 0) => {
+    const buckets = series.sizes[size]?.buckets;
+    assert.ok(buckets);
+    return buckets;
+  };
+  const counts = (b: WorkBucket) => workMovementKinds.map((kind) => b[kind]);
+
+  /** Every bucket beside a separate summary for its dates. */
+  async function matchesSummaries(
+    { opening, sizes }: Omit<WorkSeries, "quiet">,
+    filter = "",
+    person = planner,
+  ) {
+    for (const { size, buckets } of sizes) {
+      let before = opening;
+      for (const b of buckets) {
+        const label = `${size} ${b.from} ${filter}`;
+        const { current } = await read(
+          `from=${b.from}&to=${b.to}&compare=none${filter}`,
+          person,
+        );
+        assert.ok(current, label);
+        assert.deepEqual(
+          [before, ...counts(b).map((n) => n ?? 0), b.closing],
+          [
+            current.opening,
+            ...workMovementKinds.map((kind) => current[kind]),
+            current.closing,
+          ],
+          label,
+        );
+        before = b.closing;
+      }
+    }
+  }
+
+  /** Work that starts, finishes, returns and is cancelled from 8 to 14 December. */
+  async function week() {
+    const [old, twice, dropped] = await on(BEFORE, async () => [
+      await make("Replace belt", { priority: 1, lead_id: technician }),
+      await make("Fit guard"),
+      await make("Grease chain", { asset_id: filler }),
+    ]);
+    assert.ok(old && twice && dropped);
+    await on(THURSDAY, () => finish(twice));
+    await on("2026-12-10T19:00:00Z", () =>
+      move(twice, "back", "complete", REASON),
+    );
+    await on(FRIDAY, async () => {
+      await complete(twice);
+      await cancel(dropped, "approved");
+      await make("Oil bearing");
+    });
+    await on("2026-12-13T18:00:00Z", () => close(twice));
+    await on(MONDAY, () => finish(old));
+    return { old, twice, dropped };
+  }
+
+  it("is left out unless asked for, and changes nothing else in the answer", async () => {
+    await week();
+    const plain = await read(DAYS);
+    assert.ok(!("series" in plain));
+    const { series, ...rest } = await read(`${DAYS}&series=day&quiet_days=7`);
+    assert.deepEqual(rest, plain);
+    assert.ok(series);
+  });
+
+  it("adds up in every bucket at every size, as separate summaries for its dates do", async () => {
+    await week();
+    const query = "from=2026-12-02&to=2026-12-15";
+    const { current } = await read(query);
+    const figures = known(current);
+    assert.deepEqual(
+      [figures.opening, figures.closing, figures.finished, figures.returned],
+      [0, 1, 3, 1],
+    );
+    for (const sizes of ["day,week", "month"]) {
+      const series = await seriesOf(`${query}&series=${sizes}`);
+      assert.equal(series.quiet, null);
+      assert.deepEqual(
+        series.sizes.map(({ size }) => size),
+        sizes.split(","),
+      );
+      await matchesSummaries(series);
+      for (const { buckets } of series.sizes) {
+        assert.equal(series.opening, figures.opening);
+        assert.equal(buckets.at(-1)?.closing, figures.closing);
+        for (const kind of workMovementKinds)
+          assert.equal(
+            buckets.reduce((sum, b) => sum + (b[kind] ?? 0), 0),
+            figures[kind],
+            kind,
+          );
+      }
+    }
+    const weeks = daysOf(await seriesOf(`${query}&series=week`));
+    assert.deepEqual(
+      weeks.map(({ from, to, running }) => [from, to, running]),
+      [
+        ["2026-12-02", "2026-12-06", false],
+        ["2026-12-07", "2026-12-13", false],
+        ["2026-12-14", "2026-12-15", true],
+      ],
+    );
+    assert.deepEqual(weeks[1], {
+      from: "2026-12-07",
+      to: "2026-12-13",
+      counted_at: "2026-12-14T06:00:00.000Z",
+      running: false,
+      records: "whole",
+      new: 4,
+      returned: 1,
+      finished: 2,
+      cancelled: 1,
+      closing: 2,
+      may_be_short: [],
+    });
+    assert.equal(weeks[2]?.counted_at, NOW);
+  });
+
+  it("ends each day at the site's midnight, on days of 23 and 25 hours too", async () => {
+    await on("2026-11-01T04:59:59Z", () => make("Late on 31 October"));
+    await on("2026-11-01T05:00:00Z", () => make("First on 1 November"));
+    await on("2026-11-02T05:59:59Z", () => make("Last on 1 November"));
+    const autumn = await seriesOf("from=2026-10-31&to=2026-11-02&series=day");
+    assert.deepEqual(
+      daysOf(autumn).map((b) => [b.new, b.counted_at]),
+      [
+        [1, "2026-11-01T05:00:00.000Z"],
+        [2, "2026-11-02T06:00:00.000Z"],
+        [0, "2026-11-03T06:00:00.000Z"],
+      ],
+    );
+    clock = Date.parse("2027-03-20T15:00:00Z");
+    await on("2027-03-15T04:59:59Z", () => make("Last on 14 March"));
+    await on("2027-03-15T05:00:00Z", () => make("First on 15 March"));
+    const spring = await seriesOf("from=2027-03-13&to=2027-03-15&series=day");
+    assert.deepEqual(
+      daysOf(spring).map((b) => [b.new, b.counted_at]),
+      [
+        [0, "2027-03-14T06:00:00.000Z"],
+        [1, "2027-03-15T05:00:00.000Z"],
+        [1, "2027-03-16T05:00:00.000Z"],
+      ],
+    );
+    await matchesSummaries(autumn);
+    await matchesSummaries(spring);
+  });
+
+  it("counts today so far, and has no day still to come", async () => {
+    await week();
+    await on(NOW, () => make("Found this morning"));
+    for (const query of [
+      "unit=week",
+      "from=2026-12-14&to=2026-12-31",
+      "days=2",
+    ]) {
+      const series = await seriesOf(`${query}&series=day&quiet_days=7`);
+      assert.deepEqual(
+        daysOf(series).map(({ from, running, counted_at }) => [
+          from,
+          running,
+          counted_at,
+        ]),
+        [
+          ["2026-12-14", false, "2026-12-15T06:00:00.000Z"],
+          ["2026-12-15", true, NOW],
+        ],
+        query,
+      );
+      assert.deepEqual(series.quiet?.after, [], query);
+      assert.equal(daysOf(series).at(-1)?.closing, 2, query);
+    }
+    const today = await seriesOf("days=1&series=day,month");
+    assert.deepEqual(daysOf(today), daysOf(today, 1));
+    const ahead = await read("from=2027-01-01&to=2027-01-31&series=day");
+    assert.equal(ahead.series, null);
+  });
+
+  it("has up to seven quiet days either side, that change no figure", async () => {
+    await week();
+    await on("2026-12-05T18:00:00Z", async () =>
+      cancel(await make("Dropped before the dates"), "approved"),
+    );
+    const undated = () => on(MONDAY, () => bring({ created_on: "2026-12-01" }));
+    for (const step of [async () => {}, undated]) {
+      await step();
+      for (const query of [
+        "from=2026-12-09&to=2026-12-10",
+        "from=2026-12-01&to=2026-12-03",
+        "from=2026-12-14&to=2026-12-14",
+      ])
+        for (const compare of ["", "&compare=none"]) {
+          const asked = `${query}${compare}`;
+          const { series, ...rest } = await read(
+            `${asked}&series=day&quiet_days=7`,
+          );
+          assert.deepEqual(rest, await read(asked), asked);
+          assert.ok(series?.quiet);
+          const { quiet, ...own } = series;
+          const { quiet: none, ...alone } = await seriesOf(
+            `${asked}&series=day`,
+          );
+          assert.equal(none, null);
+          assert.deepEqual(own, alone, asked);
+          assert.equal(quiet.before.length, 7);
+          assert.equal(quiet.before.at(-1)?.closing, own.opening, asked);
+          await matchesSummaries({
+            ...own,
+            opening: quiet.opening,
+            sizes: [{ size: "day", buckets: quiet.before }],
+          });
+          await matchesSummaries({
+            ...own,
+            opening: daysOf(series).at(-1)?.closing ?? null,
+            sizes: [{ size: "day", buckets: quiet.after }],
+          });
+        }
+    }
+    const { quiet } = await seriesOf(
+      "from=2026-12-09&to=2026-12-10&series=week&quiet_days=7",
+    );
+    assert.deepEqual(
+      [quiet?.before[0]?.from, quiet?.before.at(-1)?.from],
+      ["2026-12-02", "2026-12-08"],
+    );
+    // Five days are left until today, which is still running.
+    assert.deepEqual(
+      quiet?.after.map(({ from, running }) => [from, running]),
+      [
+        ["2026-12-11", false],
+        ["2026-12-12", false],
+        ["2026-12-13", false],
+        ["2026-12-14", false],
+        ["2026-12-15", true],
+      ],
+    );
+    const two = await seriesOf(
+      "from=2026-12-09&to=2026-12-10&series=day&quiet_days=2",
+    );
+    assert.deepEqual(
+      [two.quiet?.before.length, two.quiet?.after.length],
+      [2, 2],
+    );
+  });
+
+  it("shows no record before the first one, never zero, in quiet days too", async () => {
+    await on(THURSDAY, () => make("Fit guard"));
+    await rewrite("DELETE FROM audit_entry WHERE site_id = $1", [site]);
+    await on(WEDNESDAY, () =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "asset", press, { name: "Press PR-2" }),
+      ),
+    );
+    const { series, current } = await read(
+      "from=2026-12-08&to=2026-12-12&series=day,week&quiet_days=2",
+    );
+    assert.ok(series && current?.state === "incomplete");
+    assert.equal(current.why, "before_history");
+    const nothing = [null, null, null, null];
+    assert.deepEqual(
+      daysOf(series).map((b) => [b.records, counts(b), b.closing]),
+      [
+        ["none", nothing, null],
+        ["part", nothing, 0],
+        ["whole", [1, 0, 0, 0], 1],
+        ["whole", [0, 0, 0, 0], 1],
+        ["whole", [0, 0, 0, 0], 1],
+      ],
+    );
+    assert.deepEqual(
+      daysOf(series, 1).map((b) => [b.records, counts(b), b.closing]),
+      [["part", [1, null, null, null], 1]],
+    );
+    assert.deepEqual(daysOf(series, 1)[0]?.may_be_short, [
+      ...workMovementKinds,
+    ]);
+    assert.deepEqual(
+      series.quiet?.before.map((b) => [b.records, counts(b), b.closing]),
+      [
+        ["none", nothing, null],
+        ["none", nothing, null],
+      ],
+    );
+    assert.equal(series.quiet?.opening, null);
+    await matchesSummaries(series);
+  });
+
+  it("leaves gaps only where an imported day isn't known", async () => {
+    await on(BEFORE, () => make("Fit guard"));
+    // Created on 9 December, closed on a day that can't be true.
+    await on(MONDAY, () =>
+      bring({
+        created_on: "2026-12-09",
+        completed_on: "2026-12-11",
+        closed_on: "2026-12-10",
+      }),
+    );
+    const series = await seriesOf(
+      "from=2026-12-07&to=2026-12-15&series=day,week",
+    );
+    assert.deepEqual(
+      daysOf(series).map((b) => [b.new, b.finished, b.closing]),
+      [
+        [0, 0, 0],
+        [1, 0, 1],
+        [1, null, null],
+        [0, null, null],
+        [0, null, null],
+        [0, null, null],
+        [0, null, null],
+        [0, null, 1],
+        [0, 0, 1],
+      ],
+    );
+    assert.deepEqual(
+      daysOf(series).map((b) => b.may_be_short.join()),
+      ["", "", ...Array(6).fill("finished"), ""],
+    );
+    // It finished in this month or didn't: known by month, though not by day.
+    const [month] = daysOf(
+      await seriesOf("from=2026-12-01&to=2026-12-15&series=month"),
+    );
+    assert.deepEqual(
+      [month?.finished, month?.closing, month?.may_be_short],
+      [1, 1, []],
+    );
+    await matchesSummaries(series);
+    // With no day at all it could have come any time before the import.
+    await on(MONDAY, () => bring({ status: "approved" }));
+    const open = await seriesOf("from=2026-12-12&to=2026-12-15&series=day");
+    assert.deepEqual(
+      [open.opening, ...daysOf(open).map(({ closing }) => closing)],
+      [null, null, null, 2, 2],
+    );
+    assert.deepEqual(
+      daysOf(open).map((b) => b.new),
+      [null, null, null, 0],
+    );
+  });
+
+  it("follows the same filters and access, for people and agents", async () => {
+    await week();
+    const query = "from=2026-12-08&to=2026-12-14";
+    for (const filter of [
+      `&asset=${press}`,
+      `&location=${line}`,
+      "&priority=1",
+      `&assignee=${technician}`,
+    ])
+      await matchesSummaries(
+        await seriesOf(`${query}&series=day,week${filter}`),
+        filter,
+      );
+    const path = `/sites/${site}/work-movement?${query}&series=day`;
+    for (const person of [outsider, requester])
+      assert.equal((await call(person, "GET", path)).status, 404);
+    assert.equal((await call(technician, "GET", path)).status, 200);
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "site_member", members.get(technician) ?? "", {
+        roles: ["Requester"],
+      }),
+    );
+    assert.equal((await call(technician, "GET", path)).status, 404);
+  });
+
+  it("gives an agent the whole series in one answer, whatever its page size", async () => {
+    await week();
+    const { key } = await addAgent();
+    const query = "from=2026-06-01&to=2026-12-10";
+    const asked = `${query}&series=day,week&quiet_days=7`;
+    const person = await seriesOf(asked);
+    assert.ok(daysOf(person).length > 100);
+    for (const limit of ["", "&limit=1", "&limit=3"]) {
+      const answer = await ok<WorkMovementAnswer>(
+        key.key,
+        "GET",
+        `/sites/${site}/work-movement?${asked}${limit}`,
+      );
+      assert.deepEqual(answer.series, person, limit);
+      assert.ok(!("next_cursor" in answer), limit);
+      const overMcp = await tool<typeof answer>(key.key, "get_work_movement", {
+        site_id: site,
+        from: "2026-06-01",
+        to: "2026-12-10",
+        series: "day,week",
+        quiet_days: "7",
+        ...(limit && { limit: Number(limit.slice(-1)) }),
+      });
+      assert.equal(overMcp.refused, false, JSON.stringify(overMcp.body));
+      assert.deepEqual(overMcp.body.series, person, limit);
+      assert.ok(!("next_cursor" in overMcp.body), limit);
+    }
+  });
+
+  it("refuses sizes and quiet days it can't read, and more buckets than an answer holds", async () => {
+    const path = (query: string) => `/sites/${site}/work-movement?${query}`;
+    for (const [query, field] of [
+      ["series=", "series"],
+      ["series=hour", "series"],
+      ["series=day,day", "series"],
+      ["series=day,week,month", "series"],
+      ["series=day,", "series"],
+      ["quiet_days=7", "quiet_days"],
+      ...["0", "8", "-1", "1.5", "07", "", "seven"].map((n) => [
+        `series=day&quiet_days=${n}`,
+        "quiet_days",
+      ]),
+    ])
+      assert.deepEqual(
+        await call(planner, "GET", path(`${DAYS}&${query}`)),
+        {
+          status: 400,
+          body: { error: "bad_request", field, problem: "not_allowed" },
+        },
+        query,
+      );
+    const TEN_YEARS = "from=2016-12-16&to=2026-12-15";
+    for (const query of [
+      `${TEN_YEARS}&series=day`,
+      `${TEN_YEARS}&series=week`,
+      `${TEN_YEARS}&series=month,week`,
+      `days=${MAX_WORK_BUCKETS + 1}&series=day`,
+    ])
+      assert.deepEqual(await refusal(planner, path(query)), {
+        status: 400,
+        error: "too_many_buckets",
+        message:
+          "These dates have more than 500 days, weeks or months in these sizes. Ask for a larger size, one size or shorter dates.",
+      });
+    const years = await seriesOf(`${TEN_YEARS}&series=month`);
+    assert.equal(daysOf(years).length, 121);
+    const most = await seriesOf(`days=${MAX_WORK_BUCKETS}&series=day`);
+    assert.equal(daysOf(most).length, MAX_WORK_BUCKETS);
+    assert.equal(
+      daysOf(await seriesOf("days=366&series=day,week")).length,
+      366,
+    );
+  });
+
+  it("asks the database the same number of questions for any number of days", async () => {
+    await week();
+    const { asked, service } = counting();
+    const count = async (query: { [name: string]: string | undefined }) => {
+      asked.length = 0;
+      const answer = await service.summary(planner, site, query);
+      assert.ok(!("error" in answer));
+      return asked.length;
+    };
+    const plain = await count({ days: "30" });
+    for (const days of ["1", "30", "366"])
+      for (const more of [
+        { series: "day" },
+        { series: "day,week", quiet_days: "7" },
+      ])
+        assert.equal(await count({ days, ...more }), plain, days);
+    await on(THURSDAY, async () => {
+      for (let n = 0; n < 20; n++) await make(`More ${n}`);
+    });
+    assert.equal(await count({ days: "366", series: "day" }), plain);
   });
 });

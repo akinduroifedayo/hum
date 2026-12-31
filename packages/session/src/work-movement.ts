@@ -1,3 +1,6 @@
+import { weekStartOf } from "./planner-week.ts";
+import type { ReportDays } from "./report-period.ts";
+import { addDays } from "./schedule.ts";
 import { siteDayBoundary } from "./sites.ts";
 import type { WorkOrderStatus } from "./work-order-lifecycle.ts";
 
@@ -235,6 +238,217 @@ export function workMovement(
         closing,
         ...figures,
       };
+}
+
+export const workBucketSizes = ["day", "week", "month"] as const;
+export type WorkBucketSize = (typeof workBucketSizes)[number];
+
+/** The site days from `from` to `to` in days, weeks from Monday or months, the first and last cut short. */
+export function workBucketDays(
+  from: string,
+  to: string,
+  size: WorkBucketSize,
+): ReportDays[] {
+  const lastOf = (day: string) => {
+    if (size === "day") return day;
+    if (size === "week") return addDays(weekStartOf(day), 6);
+    const nextMonth = addDays(`${day.slice(0, 7)}-01`, 31);
+    return addDays(`${nextMonth.slice(0, 7)}-01`, -1);
+  };
+  const buckets: ReportDays[] = [];
+  for (let day = from; day <= to; ) {
+    const last = lastOf(day);
+    buckets.push({ from: day, to: last < to ? last : to });
+    day = addDays(last, 1);
+  }
+  return buckets;
+}
+
+export interface WorkTallyMove<J extends WorkJob> extends WorkMove {
+  job: J;
+  /** Which of the job's moves it is, in the order they happened. */
+  index: number;
+}
+
+/** One stretch of time: the moves in it, and the work left unfinished at its end. */
+export interface WorkTally<J extends WorkJob>
+  extends Record<WorkMovementKind, number | null> {
+  /** Null when Hum can't tell where a work order was, or has no records yet. */
+  closing: number | null;
+  /**
+   * The counts that may leave a move out, because its day isn't known or Hum
+   * was not recording yet. Such a count is at least what it says, and null
+   * when that would be nothing at all.
+   */
+  may_be_short: WorkMovementKind[];
+  /** Whether Hum's records cover it: not at all, from part way through, or all of it. */
+  records: "none" | "part" | "whole";
+  moves: WorkTallyMove<J>[];
+}
+
+export interface WorkTrack<J extends WorkJob> {
+  /** Unfinished work where the first stretch starts. */
+  opening: number | null;
+  buckets: WorkTally<J>[];
+}
+
+/** The first of `length` places where `test` is true, which stays true after it. */
+function firstWhere(length: number, test: (at: number) => boolean): number {
+  let low = 0;
+  let high = length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (test(middle)) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
+const emptyTotals = (length: number) => new Array<number>(length + 1).fill(0);
+
+/** Each step's change added up. */
+const running = (steps: readonly number[]) => {
+  let total = 0;
+  return steps.map((step) => {
+    total += step;
+    return total;
+  });
+};
+
+/**
+ * Unfinished work along each track, a run of periods that each start where
+ * the last one ended. Each work order's moves are gone through once a track,
+ * under the rules `placeWorkJob` follows. A place on a track says the same
+ * whatever the periods around it, so tracks of different sizes agree.
+ */
+export function workSeries<J extends WorkJob>(
+  jobs: readonly J[],
+  tracks: readonly (readonly WorkPeriod[])[],
+  recordedFrom: string | null,
+): WorkTrack<J>[] {
+  const recorded =
+    recordedFrom === null ? Number.POSITIVE_INFINITY : Date.parse(recordedFrom);
+  const drawn = tracks.map((periods) => {
+    const [first] = periods;
+    const bounds = first
+      ? [Date.parse(first.start), ...periods.map(({ end }) => instantOf(end))]
+      : [];
+    return {
+      periods,
+      bounds,
+      level: emptyTotals(bounds.length),
+      unknown: emptyTotals(bounds.length),
+      counts: periods.map(() => ({
+        new: 0,
+        returned: 0,
+        finished: 0,
+        cancelled: 0,
+      })),
+      short: {
+        new: emptyTotals(periods.length),
+        returned: emptyTotals(periods.length),
+        finished: emptyTotals(periods.length),
+        cancelled: emptyTotals(periods.length),
+      },
+      moves: periods.map((): WorkTallyMove<J>[] => []),
+    };
+  });
+  const step = (steps: number[], at: number, by: number) => {
+    steps[at] = (steps[at] ?? 0) + by;
+  };
+  for (const job of jobs) {
+    const crossings = crossingsOf(job);
+    const unfinished = isUnfinished(job.status);
+    const heard = Math.max(
+      ...job.events.map(({ recorded_at }) => Date.parse(recorded_at)),
+    );
+    for (const { bounds, level, unknown, counts, short, moves } of drawn) {
+      const last = counts.length - 1;
+      const mayBeIn = (kind: WorkMovementKind, from: number, to: number) => {
+        if (from > last || to < 0) return;
+        step(short[kind], Math.max(from, 0), 1);
+        step(short[kind], Math.min(to, last) + 1, -1);
+      };
+      if (!crossings) {
+        // Finished and untouched since is known, and so is where it is now.
+        const known = firstWhere(bounds.length, (at) => {
+          const moment = bounds[at] ?? 0;
+          return moment === Number.POSITIVE_INFINITY
+            ? true
+            : !unfinished && heard < moment;
+        });
+        step(unknown, 0, 1);
+        step(unknown, known, -1);
+        step(level, known, Number(unfinished));
+        for (const kind of workMovementKinds) mayBeIn(kind, 0, known - 1);
+        continue;
+      }
+      let there = false;
+      for (const [index, crossing] of crossings.entries()) {
+        const before = (at: number) => isBefore(crossing, bounds[at] ?? 0);
+        const maybe = firstWhere(bounds.length, (at) => before(at) !== false);
+        const surely = firstWhere(bounds.length, (at) => before(at) === true);
+        there = !there;
+        step(level, surely, there ? 1 : -1);
+        step(unknown, maybe, 1);
+        step(unknown, surely, -1);
+        const { kind, at } = crossing;
+        if (maybe < surely) mayBeIn(kind, maybe - 1, surely - 1);
+        const count = counts[maybe - 1];
+        if (maybe === surely && count) {
+          count[kind] += 1;
+          moves[maybe - 1]?.push({ job, index, kind, at });
+        }
+      }
+    }
+  }
+  return drawn.map(
+    ({ periods, bounds, level, unknown, counts, short, moves }) => {
+      const levels = running(level);
+      const unknowns = running(unknown);
+      const missing = {
+        new: running(short.new),
+        returned: running(short.returned),
+        finished: running(short.finished),
+        cancelled: running(short.cancelled),
+      };
+      const unfinishedAt = (at: number) => {
+        const moment = bounds[at] ?? 0;
+        return unknowns[at] === 0 &&
+          (recorded < moment || moment === Number.POSITIVE_INFINITY)
+          ? (levels[at] ?? 0)
+          : null;
+      };
+      return {
+        opening: unfinishedAt(0),
+        buckets: periods.map((_, n) => {
+          const records =
+            recorded < (bounds[n] ?? 0)
+              ? "whole"
+              : recorded < (bounds[n + 1] ?? 0)
+                ? "part"
+                : "none";
+          const may_be_short = workMovementKinds.filter(
+            (kind) => records !== "whole" || (missing[kind][n] ?? 0) > 0,
+          );
+          const count = (kind: WorkMovementKind) => {
+            const seen = counts[n]?.[kind] ?? 0;
+            return seen === 0 && may_be_short.includes(kind) ? null : seen;
+          };
+          return {
+            new: count("new"),
+            returned: count("returned"),
+            finished: count("finished"),
+            cancelled: count("cancelled"),
+            closing: unfinishedAt(n + 1),
+            may_be_short,
+            records,
+            moves: moves[n] ?? [],
+          };
+        }),
+      };
+    },
+  );
 }
 
 /**

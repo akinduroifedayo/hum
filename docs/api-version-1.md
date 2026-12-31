@@ -82,7 +82,7 @@ Checked on a running Hum on 2026-12-26, against the 141 reads a key can call wit
 
 **Not paged:**
 
-- No list in the answer: `/api/sites/:siteId/pm-tolerance`, `/api/sites/:siteId/work-movement`, `/api/sites/:siteId/backlog-limits`, `/api/sites/:siteId/metric-targets`, `/api/assets/:id`, `/api/sites/:siteId/nameplate-reads/availability`, `/api/sites/:siteId/audit/exports`, `/api/labels/:token`, `/api/work-orders/:id/cost`, `/api/sites/:siteId/time-sheet/exports`, `/api/sites/:siteId/part-kitting`, `/api/sites/:siteId/priority-setting`, `/api/sites/:siteId/ai`, `/api/sites/:siteId/requests/:id/email`. The lists inside `/api/assets/:id` and `/api/sites/:siteId/ai` are short fixed ones that belong to the record, and are paged only if longer than `limit`.
+- No list in the answer: `/api/sites/:siteId/pm-tolerance`, `/api/sites/:siteId/work-movement`, `/api/sites/:siteId/backlog-limits`, `/api/sites/:siteId/metric-targets`, `/api/assets/:id`, `/api/sites/:siteId/nameplate-reads/availability`, `/api/sites/:siteId/audit/exports`, `/api/labels/:token`, `/api/work-orders/:id/cost`, `/api/sites/:siteId/time-sheet/exports`, `/api/sites/:siteId/part-kitting`, `/api/sites/:siteId/priority-setting`, `/api/sites/:siteId/ai`, `/api/sites/:siteId/requests/:id/email`. The lists inside `/api/assets/:id` and `/api/sites/:siteId/ai` are short fixed ones that belong to the record, and are paged only if longer than `limit`. The `series` in `/api/sites/:siteId/work-movement` is never paged, whatever `limit` says: its days, weeks and months belong with its totals, and it holds at most 500 of them and 14 quiet days.
 - Files: `/api/assets/:id/main-photo/:photoId`, `/api/sites/:siteId/audit/exports/:id`, `/api/flag-photos/:id`, `/api/sites/:siteId/time-sheet/exports/:pressId`, `/api/media/:id/content`, `/api/media/:id/peaks`, `/api/document-versions/:id/content`. `peaks` is one waveform and comes whole.
 - `POST /api/sync/pull`, the phone's protocol, keeps its own pages of 500 rows a site.
 
@@ -202,6 +202,7 @@ On a status proposal, `move.blocked` gives the current reason Confirm is unavail
 | `page_limit_invalid` | limit is a whole number from 1 to 500. |
 | `cursor_invalid` | This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters. |
 | `cursor_expired` | This cursor has expired. Start again from the first page. |
+| `too_many_buckets` | These dates have more than 500 days, weeks or months in these sizes. Ask for a larger size, one size or shorter dates. |
 | `records_changed` | This list changed while it was being read. Start again from the first page. |
 | `invalid` | The value of name isn’t allowed. |
 | `not_allowed` | This agent’s role doesn’t allow this. |

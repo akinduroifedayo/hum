@@ -46,6 +46,7 @@ No screen shows these figures yet. Read `GET /api/sites/:siteId/work-movement?fr
 5. Add `limit=2` to `/jobs` and send each `next_cursor` back as `cursor` until it is null. The pages join up to the list read with `limit=500`, and each has the same `total` and `current`. Finish an order in the list between two pages: the next page answers 409 `records_changed`. Send the cursor with other dates or filters: 400 `cursor_invalid`.
 6. Approve a request an agent raised, keeping its words as the title, so the job has `title_by`. Rename that agent between two pages: 409 `records_changed`, whichever page the job is on. Renaming an agent no title quotes changes nothing.
 7. Import a Closed work order completed the day before it was created. Dates that start before the import answer `incomplete` with `unknown_dates`, and `jobs.unplaced` counts it. Dates that start after the import are known.
+8. Add `series=day,week&quiet_days=7`. Each bucket's counts and `closing` are what a separate read of its `from` and `to` answers, and each `closing` is the next bucket's opening. Everything outside `series` is the same as without it. Today's bucket is `running`, and nothing comes after today. Days before the first record are null, not 0.
 
 ## Custom reports on web
 

@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { t } from "@hum/i18n/server";
 import {
+  addDays,
   isBacklogOrder,
   isPriority,
   type Priority,
+  siteDayBoundary,
   siteToday,
   type TitleBy,
   type WorkOrderStatus,
@@ -12,6 +14,7 @@ import {
 import {
   DEFAULT_REPORT_COMPARISON,
   parseReportPeriod,
+  type ReportDays,
   type ReportEffectivePeriod,
   type ReportPeriod,
   type ReportPeriodDates,
@@ -23,10 +26,16 @@ import {
   type PlacedWorkJob,
   placeWorkJob,
   unfinishedStatuses,
+  type WorkBucketSize,
   type WorkJob,
   type WorkMovement,
   type WorkPeriod,
+  type WorkTally,
+  type WorkTrack,
+  workBucketDays,
+  workBucketSizes,
   workMovement,
+  workSeries,
 } from "@hum/session/work-movement";
 import type { Pool, PoolClient } from "pg";
 import { withTitleBy } from "./agent-fields.ts";
@@ -39,12 +48,21 @@ const { readablePmSite } = pmShared;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LAST_30_DAYS: ReportPeriod = { kind: "rolling", days: 30 };
 
+/** A year by day with its weeks fits. Ten years take months. */
+export const MAX_WORK_BUCKETS = 500;
+const MAX_QUIET_DAYS = 7;
+
 export type WorkMovementService = ReturnType<typeof createWorkMovementService>;
 
 type Query = Record<string, string | undefined>;
 type Refused =
   | { error: "not_found" }
   | { error: "bad_request"; field: string; problem: "not_allowed" };
+type SeriesRefused = {
+  error: "too_many_buckets";
+  max: number;
+  message: string;
+};
 type PageRefused =
   | { error: "page_limit_invalid"; max: number; message: string }
   | { error: "cursor_invalid"; message: string }
@@ -161,12 +179,39 @@ interface WorkScope {
   dates: ReportPeriodDates;
 }
 
+/** One day, week or month of the dates asked for. */
+export interface WorkBucket extends Omit<WorkTally<WorkJob>, "moves"> {
+  /** The site days it covers, cut to the dates asked for. */
+  from: string;
+  to: string;
+  /** The instant `closing` is counted at: the site's midnight after `to`, or `as_of` while it runs. */
+  counted_at: string;
+  /** It includes today, so more can still happen in it. */
+  running: boolean;
+}
+
+export interface WorkSeries {
+  /** Unfinished work where the dates start, for the line's first point. */
+  opening: number | null;
+  /** The same dates in each size asked for, in that order. */
+  sizes: { size: WorkBucketSize; buckets: WorkBucket[] }[];
+  /** Days outside the dates, in no total. Null unless asked for. */
+  quiet: {
+    /** Unfinished work where the first of the days before starts. */
+    opening: number | null;
+    before: WorkBucket[];
+    after: WorkBucket[];
+  } | null;
+}
+
 export interface WorkMovementAnswer extends WorkScope {
   /** Null when the period hasn't started. */
   current: WorkMovement | null;
   /** Null with no comparison. */
   previous: WorkMovement | null;
   now: WorkNow;
+  /** Only when `series` is asked for. Null when the period hasn't started. */
+  series?: WorkSeries | null;
 }
 
 export interface WorkMovementJob
@@ -216,6 +261,33 @@ function periodOf(query: Query): ReportPeriod | ReturnType<typeof bad> {
       days !== undefined ? "days" : unit !== undefined ? "unit" : "from",
     );
   }
+}
+
+interface SeriesAsked {
+  sizes: WorkBucketSize[];
+  quietDays: number;
+}
+
+/** The series a reader asked for: null for none. */
+function seriesOf({
+  series,
+  quiet_days,
+}: Query): SeriesAsked | null | ReturnType<typeof bad> {
+  if (series === undefined)
+    return quiet_days === undefined ? null : bad("quiet_days");
+  const names = series.split(",");
+  const sizes = workBucketSizes.filter((size) => names.includes(size));
+  if (names.length > 2 || sizes.length !== names.length) return bad("series");
+  const quietDays = Number(quiet_days ?? 0);
+  if (
+    quiet_days !== undefined &&
+    (!/^[1-9]$/.test(quiet_days) || quietDays > MAX_QUIET_DAYS)
+  )
+    return bad("quiet_days");
+  return {
+    sizes: sizes.sort((a, b) => names.indexOf(a) - names.indexOf(b)),
+    quietDays,
+  };
 }
 
 function scopeOf(query: Query): Scope | ReturnType<typeof bad> {
@@ -448,6 +520,97 @@ const windowOf = ({
   end: ended ? end : null,
 });
 
+/** Runs of site days as the periods they are counted over, today's up to now. */
+function periodsOn(timeZone: string, today: string) {
+  const midnights = new Map<string, string>();
+  const midnight = (day: string) => {
+    const at = midnights.get(day) ?? siteDayBoundary(day, timeZone);
+    midnights.set(day, at);
+    return at;
+  };
+  return (runs: readonly ReportDays[]) =>
+    runs.map(
+      ({ from, to }): WorkPeriod => ({
+        start: midnight(from),
+        end: to < today ? midnight(addDays(to, 1)) : null,
+      }),
+    );
+}
+
+/** The days outside the dates: none after today, so none after dates that still run. */
+function quietDaysOf(
+  { from, to, ended }: ReportEffectivePeriod,
+  count: number,
+  today: string,
+) {
+  const ahead = addDays(to, count);
+  return count === 0
+    ? { before: [], after: [] }
+    : {
+        before: workBucketDays(addDays(from, -count), addDays(from, -1), "day"),
+        after: ended
+          ? workBucketDays(addDays(to, 1), ahead < today ? ahead : today, "day")
+          : [],
+      };
+}
+
+/** How the series is laid out, before anything is read for it. */
+function seriesPlan(
+  { sizes, quietDays }: SeriesAsked,
+  period: ReportEffectivePeriod,
+  { as_of, time_zone }: ReportPeriodDates,
+) {
+  const today = siteToday(new Date(as_of), time_zone);
+  const runs = sizes.map((size) =>
+    workBucketDays(period.from, period.to, size),
+  );
+  if (runs.flat().length > MAX_WORK_BUCKETS) return null;
+  const { before, after } = quietDaysOf(period, quietDays, today);
+  const periodsOf = periodsOn(time_zone, today);
+  const days = [before, after, ...runs];
+  const periods = days.map(periodsOf);
+  const bucketsOf = (
+    track: WorkTrack<WorkJob> | undefined,
+    n: number,
+  ): WorkBucket[] =>
+    (track?.buckets ?? []).flatMap(({ moves: _, ...tally }, at) => {
+      const run = days[n]?.[at];
+      const end = periods[n]?.[at]?.end;
+      return run && end !== undefined
+        ? [
+            {
+              ...run,
+              counted_at: end ?? as_of,
+              running: end === null,
+              ...tally,
+            },
+          ]
+        : [];
+    });
+  return {
+    /** Where the days before start, when any were asked for. */
+    since: periods[0]?.[0]?.start,
+    read(jobs: readonly WorkJob[], recorded: string | null): WorkSeries {
+      const [early, late, ...tracks] = workSeries(jobs, periods, recorded);
+      return {
+        opening: tracks[0]?.opening ?? null,
+        sizes: sizes.map((size, n) => ({
+          size,
+          buckets: bucketsOf(tracks[n], n + 2),
+        })),
+        quiet:
+          quietDays === 0
+            ? null
+            : {
+                opening: early?.opening ?? null,
+                before: bucketsOf(early, 0),
+                after: bucketsOf(late, 1),
+              },
+      };
+    },
+  };
+}
+
 export function createWorkMovementService({
   pool,
   now = Date.now,
@@ -518,23 +681,42 @@ export function createWorkMovementService({
       person: string,
       site: string,
       query: Query,
-    ): Promise<WorkMovementAnswer | Refused | PageRefused> {
+    ): Promise<WorkMovementAnswer | Refused | SeriesRefused | PageRefused> {
       const { compare } = query;
       if (compare !== undefined && compare !== "previous" && compare !== "none")
         return (await readablePmSite(pool, person, site))
           ? bad("compare")
           : { error: "not_found" };
-      return reading(
+      return reading<WorkMovementAnswer | Refused | SeriesRefused>(
         person,
         site,
         query,
         compare !== "none",
         async (client, { asked: { scope }, answer, recorded }) => {
           const { dates } = answer;
+          const series = seriesOf(query);
+          if (series && "error" in series) return series;
+          const plan =
+            series && dates.state === "dated"
+              ? seriesPlan(series, dates.current, dates)
+              : undefined;
+          if (plan === null)
+            return {
+              error: "too_many_buckets",
+              max: MAX_WORK_BUCKETS,
+              message: t("server.key-errors.tooManyBuckets", {
+                max: String(MAX_WORK_BUCKETS),
+              }),
+            };
           const periods =
             dates.state === "dated" ? [dates.current, dates.previous] : [];
           const starts = periods.flatMap((each) => (each ? [each.start] : []));
-          const since = starts.sort()[0];
+          // Quiet days only widen the read: a work order from before the dates
+          // that adds nothing to a figure still adds nothing.
+          const since = [
+            ...starts,
+            ...(plan?.since ? [plan.since] : []),
+          ].sort()[0];
           const jobs =
             since === undefined
               ? []
@@ -551,6 +733,7 @@ export function createWorkMovementService({
               today: siteToday(new Date(dates.as_of), dates.time_zone),
               time_zone: dates.time_zone,
             }),
+            ...(series && { series: plan?.read(jobs, recorded) ?? null }),
           };
         },
       );
