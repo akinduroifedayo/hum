@@ -119,6 +119,7 @@ const watched: unknown[] = [];
 const globals = globalThis as Record<string, unknown>;
 Object.assign(client, {
   createElement: (name: string) => new Box(name),
+  createElementNS: (_namespace: string, name: string) => new Box(name),
   createTextNode: (text: string) =>
     Object.assign(new Box("#text"), { nodeType: 3, textContent: text }),
   querySelectorAll: () => dialogs,
@@ -375,6 +376,49 @@ describe("a toast that waits for a dialog it would lie on", () => {
           assert.deepEqual(read, ["Saved Dismiss"]);
         } else await close(sheet);
       });
+
+  for (const flow of ["fill", "move"])
+    it(`${flow} resumes only the unused time after a clear notice takes its turn`, async () => {
+      performance.now = () => passed;
+      await draw(null, false);
+      const sheet = await open(page, 20);
+      let top = 170;
+      const warning = Object.assign(new Box("strong"), {
+        getBoundingClientRect: () => ({ ...rest, top, bottom: top + 26 }),
+      });
+      warning.setAttribute("data-reservation-warning", flow);
+      sheet.appendChild(warning);
+      Object.assign(sheet, {
+        querySelector: (selector: string) =>
+          selector === "[data-reservation-warning]" ? warning : null,
+      });
+      await draw(saved, false);
+      assert.deepEqual(showing(), ["Saved"]);
+      passed += 1500;
+      top = 246;
+      await act(async () => sizes.at(-1)?.());
+      assert.deepEqual(showing(), []);
+      top = 170;
+      const other = {
+        id: 2,
+        text: "Ready",
+        action: { label: "Open", run: onDone },
+      };
+      await draw(other, false);
+      assert.deepEqual(given, [4000, 10000]);
+      passed += 10000;
+      await draw(saved, false);
+      assert.deepEqual(showing(), []);
+      passed += 60000;
+      await close(sheet);
+      assert.deepEqual(showing(), ["Saved"]);
+      assert.deepEqual(given, [4000, 10000, 2500]);
+      assert.equal(read.filter((words) => words === "Saved Dismiss").length, 1);
+      await draw(null, false);
+      await draw({ ...saved }, false);
+      assert.equal(given.at(-1), 4000);
+      assert.equal(read.filter((words) => words === "Saved Dismiss").length, 2);
+    });
 
   it("waits for a dialog in the page and the shell's beside it, then has its full time", async () => {
     await draw(null);

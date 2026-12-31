@@ -157,8 +157,9 @@ export function Toast({
   onWarningWait?: (message: ToastMessage | null) => void;
   onDone: () => void;
 }) {
-  const clock = useRef<Clock | null>(null);
-  const heard = useRef<ToastMessage | null>(null);
+  // A clear notice can take its turn while an earlier one waits. Remember
+  // each by identity only as long as the message itself is still around.
+  const [clocks] = useState(() => new WeakMap<ToastMessage, Clock>());
   const size = useRef<HTMLDivElement>(null);
   const open = useOpenDialog(!!message || !!onWait);
   const warning = useReservationWarning(onWait ? null : open);
@@ -237,9 +238,8 @@ export function Toast({
         >
           <ToastCard
             message={message}
-            clock={clock}
-            heard={heard}
-            once={onWait !== undefined}
+            clocks={clocks}
+            once={!!onWait || !!warning || deferred?.messages.has(message)}
             onDone={onDone}
           />
         </InToastRegion>
@@ -251,24 +251,20 @@ export function Toast({
 /** The message itself, once the region is there to take it. */
 export function ToastCard({
   message,
-  clock,
-  heard,
+  clocks,
   once = false,
   onDone,
 }: {
   message: ToastMessage;
-  clock: { current: Clock | null };
-  /** The last message a screen reader was given. Drawn again, it isn't read again. */
-  heard?: { current: ToastMessage | null };
+  clocks: WeakMap<ToastMessage, Clock>;
   /** This page has a screen reader read it once, also when it moves or waits. */
   once?: boolean;
   onDone: () => void;
 }) {
   const [held, setHeld] = useState(false);
-  const [quiet] = useState(() => heard?.current === message);
-  useEffect(() => {
-    if (heard && once) heard.current = message;
-  }, [heard, once, message]);
+  // Only a card mounted in the live region starts a clock. Measuring a
+  // hidden copy must leave the first announcement available.
+  const [quiet] = useState(() => once && clocks.has(message));
   const card = useRef<HTMLDivElement>(null);
   // The time stops while the pointer or the keyboard is on the toast.
   useEffect(() => {
@@ -284,15 +280,15 @@ export function ToastCard({
   }, []);
   useEffect(() => {
     if (held) return;
-    const left = clockFor(clock.current, message);
-    clock.current = left;
+    const left = clockFor(clocks.get(message) ?? null, message);
+    clocks.set(message, left);
     const startedAt = performance.now();
     const timer = setTimeout(onDone, left.ms);
     return () => {
       clearTimeout(timer);
       left.ms = Math.max(0, left.ms - (performance.now() - startedAt));
     };
-  }, [clock, held, message, onDone]);
+  }, [clocks, held, message, onDone]);
 
   return (
     <div
