@@ -331,6 +331,51 @@ describe("a toast that waits for a dialog it would lie on", () => {
     return under(root).map((card) => textOf(card).replace(/ Dismiss$/, ""));
   };
 
+  for (const flow of ["fill", "move"])
+    for (const [width, top, overlaps] of [
+      [320, 246, true],
+      [320, 170, false],
+      [1280, 246, false],
+    ] as const)
+      it(`${flow} at ${width}px with warning at ${top}: ${overlaps ? "waits through dismissal" : "keeps ordinary timing"}`, async () => {
+        await draw(null, false);
+        const sheet = await open(page, 20);
+        const warning = new Box("strong");
+        warning.setAttribute("data-reservation-warning", flow);
+        warning.setAttribute("tabindex", "-1");
+        warning.textContent = "The other job will no longer be ready.";
+        const left = width === 320 ? 24 : 480;
+        Object.assign(warning, {
+          getBoundingClientRect: () => ({
+            left,
+            right: left + 260,
+            top,
+            bottom: top + 26,
+            height: 26,
+            width: 260,
+          }),
+        });
+        sheet.appendChild(warning);
+        Object.assign(sheet, {
+          querySelector: (selector: string) =>
+            selector === "[data-reservation-warning]" ? warning : null,
+        });
+        await draw(saved, false);
+        await known();
+        assert.deepEqual(showing(), overlaps ? [] : ["Saved"]);
+        assert.deepEqual(given, overlaps ? [] : [4000]);
+        assert.equal(warning.isConnected, true);
+        assert.equal(warning.attributes["aria-hidden"], undefined);
+        if (overlaps) {
+          passed += 60000;
+          assert.deepEqual(read, []);
+          await close(sheet);
+          assert.deepEqual(showing(), ["Saved"]);
+          assert.deepEqual(given, [4000]);
+          assert.deepEqual(read, ["Saved Dismiss"]);
+        } else await close(sheet);
+      });
+
   it("waits for a dialog in the page and the shell's beside it, then has its full time", async () => {
     await draw(null);
     const form = await open(page, 40);
@@ -472,6 +517,17 @@ describe("the shell's messages", () => {
     line = nextToast(nextToast(nextToast(line)));
     assert.deepEqual(texts(line), [null]);
     assert.equal(line.waited, false);
+  });
+
+  it("keeps an overlapping notice while a later clear one shows immediately", () => {
+    const first = say(noToasts, "Long notice");
+    const line = say(
+      { ...first, covered: first.now?.id ?? null },
+      "Short notice",
+      false,
+    );
+    assert.deepEqual(texts(line), ["Short notice", "Long notice"]);
+    assert.deepEqual(texts(nextToast(line)), ["Long notice"]);
   });
 
   it("has a new one take the place of the one that shows, as on every page", () => {

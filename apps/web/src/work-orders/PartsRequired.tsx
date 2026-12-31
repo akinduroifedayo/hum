@@ -592,7 +592,11 @@ function ReservationDialog({
                 </section>
               ))}
               {view.warning && (
-                <strong ref={warning} tabIndex={-1}>
+                <strong
+                  ref={warning}
+                  tabIndex={-1}
+                  data-reservation-warning={editor.kind}
+                >
                   {view.warningText}
                 </strong>
               )}

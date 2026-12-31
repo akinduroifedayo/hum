@@ -1,5 +1,12 @@
 import { iconSize } from "@hum/tokens";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { copy } from "../shell-model.ts";
 import { Icon } from "./Icon.tsx";
 import { InToastRegion, ToastSize, useOpenDialog } from "./ToastRegion.tsx";
@@ -116,6 +123,22 @@ export function clockFor(last: Clock | null, message: ToastMessage): Clock {
     : { message, ms: message.action ? actionMs : visibleMs };
 }
 
+// Review can add a warning after the sheet and a toast are already open.
+function useReservationWarning(dialog: HTMLElement | null) {
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      if (!dialog?.classList?.contains("wo-kit-dialog")) return () => {};
+      const observer = new MutationObserver(changed);
+      observer.observe(dialog, { childList: true, subtree: true });
+      return () => observer.disconnect();
+    },
+    [dialog],
+  );
+  const read = () =>
+    dialog?.querySelector?.<HTMLElement>("[data-reservation-warning]") ?? null;
+  return useSyncExternalStore(subscribe, read, () => null);
+}
+
 /**
  * With `onWait`, a toast never lies on an open dialog. It shows in its ordinary
  * place or above the dialog. Where all of it fits in neither, it waits until no
@@ -125,17 +148,37 @@ export function clockFor(last: Clock | null, message: ToastMessage): Clock {
 export function Toast({
   message,
   onWait,
+  onWarningWait,
   onDone,
 }: {
   message: ToastMessage | null;
-  /** The message has to wait. A page without it shows every message at once. */
+  /** Machine feeds keeps notices clear of the whole dialog. */
   onWait?: () => void;
+  onWarningWait?: (message: ToastMessage | null) => void;
   onDone: () => void;
 }) {
   const clock = useRef<Clock | null>(null);
   const heard = useRef<ToastMessage | null>(null);
   const size = useRef<HTMLDivElement>(null);
-  const dialog = useOpenDialog(onWait !== undefined);
+  const open = useOpenDialog(!!message || !!onWait);
+  const warning = useReservationWarning(onWait ? null : open);
+  const [deferred, setDeferred] = useState<{
+    sheet: HTMLElement;
+    messages: Set<ToastMessage>;
+  } | null>(null);
+  const behind =
+    !!message &&
+    !!deferred &&
+    deferred.messages.has(message) &&
+    (deferred.sheet === open ||
+      (deferred.sheet.isConnected && deferred.sheet.matches("dialog:modal")));
+  const dialog = onWait || warning || behind ? open : null;
+  useLayoutEffect(() => {
+    if (deferred && !message) setDeferred(null);
+    if (!behind || !message || !onWarningWait) return;
+    onWarningWait(message);
+    return () => onWarningWait(null);
+  }, [open, deferred, behind, message, onWarningWait]);
   const [waits, setWaits] = useState(false);
   /** Where `message` goes by `dialog`, once that is known. */
   const [spot, setSpot] = useState<{
@@ -149,21 +192,33 @@ export function Toast({
       setSpot(null);
       return;
     }
-    if (!message) return;
+    if (!message || behind) return;
     // Also for a later message, when the one before it went while it waited.
     if (waits) return onWait?.();
     if (!size.current) return;
-    return watchPlace(size.current, dialog, (place) => {
-      if (place === null) setWaits(true);
-      else
-        setSpot({
-          message,
-          dialog,
-          ...(place !== "rest" && { bottom: place }),
-        });
-    });
-  }, [dialog, message, waits, onWait]);
-  if (!message) return null;
+    return watchPlace(
+      size.current,
+      dialog,
+      (place) => {
+        if (place === null && warning) {
+          setDeferred((last) => ({
+            sheet: dialog,
+            messages: new Set(last?.sheet === dialog ? last.messages : []).add(
+              message,
+            ),
+          }));
+        } else if (place === null) setWaits(true);
+        else
+          setSpot({
+            message,
+            dialog,
+            ...(place !== "rest" && { bottom: place }),
+          });
+      },
+      warning,
+    );
+  }, [dialog, message, waits, onWait, warning, behind]);
+  if (!message || behind) return null;
   const by = spot?.message === message && spot.dialog === dialog ? spot : null;
   return (
     <>
@@ -177,7 +232,7 @@ export function Toast({
       {!dialog || (by && !waits) ? (
         <InToastRegion
           key={message.id}
-          over={onWait ? dialog : undefined}
+          over={onWait || deferred?.messages.has(message) ? open : undefined}
           bottom={by?.bottom}
         >
           <ToastCard

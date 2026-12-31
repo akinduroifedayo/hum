@@ -15,7 +15,7 @@ import {
 } from "../../../packages/session/test/shortage-hum.ts";
 import { observeWrites } from "../src/api-call.ts";
 import { createPartsApi } from "../src/parts-api.ts";
-import { guardBarTap } from "../src/shell/parts-bar.ts";
+import { barTapHandlers, guardBarTap } from "../src/shell/parts-bar.ts";
 import {
   type Drawn,
   elements,
@@ -655,6 +655,95 @@ for (const kind of ["fill", "move"] as const)
         assert.ok(!page.draw().some((e) => e.props.role === "status"));
       });
     }
+
+    // Attack the Premise: “Each down event is a fresh physical press.”
+    for (const pointer of [true, false])
+      it(`rejects the whole compatibility mouse sequence ${pointer ? "with" : "without"} pointerdown`, async () => {
+        const { page } = await inDoubt();
+        await page.press();
+        const bar = { contains: (target: unknown) => target === bar };
+        const send = (
+          type: string,
+          detail = 0,
+          target: object = bar,
+          touch?: boolean,
+        ) => {
+          let stopped = false;
+          const capture = Object.entries(barTapHandlers).find(
+            ([key]) => key.toLowerCase() === `on${type}capture`,
+          )?.[1];
+          capture?.({
+            type,
+            detail,
+            target,
+            currentTarget: bar,
+            nativeEvent: {
+              sourceCapabilities:
+                touch === undefined ? null : { firesTouchEvents: touch },
+            },
+            preventDefault() {},
+            stopPropagation() {
+              stopped = true;
+            },
+          } as unknown as Parameters<typeof guardBarTap>[0]);
+          return stopped;
+        };
+        clock.pass(499);
+        if (pointer) assert.ok(send("pointerdown"));
+        assert.ok(send("touchstart"));
+        clock.pass(2);
+        if (pointer) send("pointerup");
+        send("touchend");
+        assert.equal(
+          send("click", 0),
+          false,
+          "keyboard and assistive activation",
+        );
+        assert.equal(send("mousedown", 1, {}), false, "portal");
+        const more = send("mousedown", 1);
+        send("mouseup", 1);
+        const assets = send("click", 1);
+        assert.deepEqual(
+          [more, assets],
+          [true, true],
+          "More on down and Assets on click",
+        );
+        assert.equal(send("pointerdown"), false);
+        assert.equal(send("mousedown", 1), false);
+        assert.equal(send("click", 1), false);
+        assert.equal(send("touchstart"), false);
+        assert.equal(send("mousedown", 1, bar, true), false);
+        assert.equal(send("click", 1), false);
+      });
+
+    it("releases cancelled touches and accepts a fresh mouse or touch at 500 ms", async () => {
+      const { page } = await inDoubt();
+      await page.press();
+      const bar = { contains: () => true };
+      const fire = (type: string, mouse = false) => {
+        let stopped = false;
+        guardBarTap({
+          type,
+          detail: 1,
+          currentTarget: bar,
+          nativeEvent: {
+            sourceCapabilities: mouse ? { firesTouchEvents: false } : null,
+          },
+          preventDefault() {},
+          stopPropagation() {
+            stopped = true;
+          },
+        } as unknown as Parameters<typeof guardBarTap>[0]);
+        return stopped;
+      };
+      assert.ok(fire("touchstart"));
+      fire("touchcancel");
+      clock.pass(500);
+      assert.equal(fire("mousedown"), false);
+      assert.equal(fire("click"), false);
+      assert.equal(fire("touchstart"), false);
+      assert.equal(fire("mousedown", true), false);
+    });
 
     it("ignores bottom bar taps for 500 ms only after a saved sheet closes", async () => {
       const { page } = await inDoubt();

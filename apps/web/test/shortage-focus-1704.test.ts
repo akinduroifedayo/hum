@@ -1568,6 +1568,9 @@ describe("the 600 ms before a review can be confirmed (#1704)", () => {
       it("keeps focus where it was as it goes off and on", async () => {
         const on = await reviewed[kind]();
         assert.equal(on.page.at(), "strong");
+        const warning = on.page.draw().find((e) => e.type === "strong");
+        assert.equal(warning?.props["data-reservation-warning"], kind);
+        assert.equal(warning?.props.tabIndex, -1);
         on.page.focus("main");
         clock.pass(HOLD);
         on.page.draw();

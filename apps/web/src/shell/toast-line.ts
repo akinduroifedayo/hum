@@ -9,6 +9,8 @@ export interface ToastLine {
    * all are done. That goes on once it shows again: a new one would cut it short.
    */
   waited: boolean;
+  /** Only this message would cover the reservation warning. Measure the next independently. */
+  covered?: number | null;
   /** The last `id` given, so none comes back. */
   last: number;
 }
@@ -54,6 +56,14 @@ export function sayToast(
     each.about.site === about.site;
   if ([line.now, ...line.after].some(older))
     return eachToast({ ...line, last }, (each) => (older(each) ? next : each));
+  if (line.now && line.covered === line.now.id)
+    return {
+      ...line,
+      last,
+      now: next,
+      covered: null,
+      after: [...line.after, line.now],
+    };
   return keeps && line.waited
     ? { ...line, last, after: [...line.after, next] }
     : { ...line, last, now: next };
