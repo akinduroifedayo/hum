@@ -292,9 +292,11 @@ export const quantityWaits = (draft: CloseOutDraft): boolean =>
 export interface CloseOutForm {
   held: CloseOut | null;
   draft: CloseOutDraft;
+  /** Only this editor owns unsent typing. The shell retains the last submission. */
+  edited?: ReadonlySet<CloseOutValueField>;
+  beforeParts?: readonly PartRow[];
   recovered?: {
-    /** Typing takes ownership. Only a server answer settles a failed field. */
-    untouched: ReadonlySet<CloseOutValueField>;
+    parts?: PartRecovery;
     unresolved: readonly CloseOutValueField[];
     failure: WorkOrdersFailure;
   };
@@ -305,13 +307,83 @@ export interface CloseOutRecovery {
   failure: WorkOrdersFailure;
 }
 
-/** Draft edits count even when they serialize to the same answer. */
-export function editedFields(before: CloseOutDraft, after: CloseOutDraft) {
-  return valueKeys.filter((key) =>
-    key === "parts_used"
-      ? before.parts !== after.parts || before.noParts !== after.noParts
-      : before[key] !== after[key],
-  );
+/** Raw edits count even if they serialize to the same answer. */
+export function editCloseOutForm(
+  form: CloseOutForm,
+  draft: CloseOutDraft,
+): CloseOutForm {
+  const edited = new Set(form.edited);
+  const before = form.draft;
+  for (const key of valueKeys) {
+    if (
+      key === "parts_used"
+        ? before.parts !== draft.parts || before.noParts !== draft.noParts
+        : before[key] !== draft[key]
+    )
+      edited.add(key);
+  }
+  return {
+    ...form,
+    draft,
+    edited,
+    beforeParts:
+      form.beforeParts ?? (edited.has("parts_used") ? before.parts : undefined),
+  };
+}
+
+interface PartRecovery {
+  rows: Map<string, { name: string; previous?: number }>;
+  removed: string[];
+  empty: boolean;
+}
+
+/** No row IDs cross the wire. Match each baseline name once, keeping
+ * local row IDs and raw quantities, then append distinct submitted rows. */
+function recoverParts(
+  form: CloseOutForm,
+  draft: CloseOutDraft,
+  submitted: PartUsed[] | null,
+  newId: () => string,
+): PartRecovery {
+  const pending = draftOfCloseOut({ ...EMPTY, parts_used: submitted }, newId);
+  const result: PartRecovery = { rows: new Map(), removed: [], empty: false };
+  const before = form.beforeParts;
+  if (before && draft.noParts) return result;
+  const remaining = [...pending.parts];
+  const current = [...draft.parts];
+  for (const base of before ?? draft.parts) {
+    const index = remaining.findIndex(
+      (row) => row.name.trim() === base.name.trim(),
+    );
+    const saved = index < 0 ? undefined : remaining.splice(index, 1)[0];
+    // Editing, renaming or removing a baseline row wins on this visit.
+    const at = current.indexOf(base);
+    if (at < 0) continue;
+    if (!saved) {
+      result.removed.push(base.name.trim());
+      current.splice(at, 1);
+    } else if (saved.quantity !== base.quantity) {
+      current[at] = saved;
+      result.rows.set(saved.id, {
+        name: saved.name.trim(),
+        previous: quantityOf(base.quantity),
+      });
+    }
+  }
+  for (const row of remaining) {
+    if (before && current.some((part) => part.name.trim() === row.name.trim()))
+      continue;
+    result.rows.set(row.id, { name: row.name.trim() });
+    current.push(row);
+  }
+  if (before) {
+    draft.parts = current;
+  } else {
+    draft.parts = pending.parts;
+    draft.noParts = pending.noParts;
+    result.empty = !pending.parts.length;
+  }
+  return result;
 }
 
 /** Only the fields still missing from a guest's failed PATCH. */
@@ -321,7 +393,10 @@ export function recoverCloseOut(
   newId: () => string,
 ): CloseOutForm {
   if (!recovery || form.recovered) return form;
-  const { changes, failure } = recovery;
+  const { failure } = recovery;
+  const changes = { ...recovery.changes };
+  for (const key of form.edited ?? [])
+    if (key !== "parts_used") delete changes[key];
   const unresolved = valueKeys.filter((key) => key in changes);
   if (!unresolved.length) return form;
   const { parts_used, ...answers } = changes;
@@ -330,16 +405,11 @@ export function recoverCloseOut(
     ...answers,
     note: "note" in changes ? (changes.note ?? "") : form.draft.note,
   };
-  if (parts_used !== undefined) {
-    const parts = draftOfCloseOut({ ...EMPTY, parts_used }, newId);
-    draft.parts = parts.parts;
-    draft.noParts = parts.noParts;
-  }
-  return {
-    held: form.held,
-    draft,
-    recovered: { untouched: new Set(unresolved), unresolved, failure },
-  };
+  const parts =
+    parts_used === undefined
+      ? undefined
+      : recoverParts(form, draft, parts_used, newId);
+  return { ...form, draft, recovered: { parts, unresolved, failure } };
 }
 
 /** Whether `was` is a later save than `now`, so `now` was read before it. */
@@ -368,7 +438,8 @@ export function withSaved(
   const takes = (key: CloseOutValueField) =>
     // An untouched recovery yields to a real server change. A read of
     // the same server answer acknowledges nothing about the local draft.
-    (form.recovered?.untouched.has(key) &&
+    (form.recovered?.unresolved.includes(key) &&
+      !form.edited?.has(key) &&
       !sameValue(form.held?.[key], held?.[key])) ||
     (sameValue(typed[key], baseline?.[key]) &&
       !sameValue(typed[key], held?.[key]));
@@ -380,29 +451,47 @@ export function withSaved(
     draft.parts = saved.parts;
     draft.noParts = saved.noParts;
   }
-  if (sent !== undefined || !form.recovered) return { held, draft };
+  if (sent !== undefined) return { held, draft };
+  if (!form.recovered) return { ...form, held, draft };
   // A changed server field confirms or supersedes the failed answer.
   // Compare against held, which already excludes stale reads.
   const unresolved = form.recovered.unresolved.filter((key) =>
     sameValue(form.held?.[key], held?.[key]),
   );
   return unresolved.length
-    ? { held, draft, recovered: { ...form.recovered, unresolved } }
-    : { held, draft };
+    ? { ...form, held, draft, recovered: { ...form.recovered, unresolved } }
+    : { ...form, held, draft, recovered: undefined };
+}
+
+/** Only rows still carrying a failed change can keep its warning visible. */
+function pendingParts(parts: PartRecovery, draft: CloseOutDraft) {
+  if (parts.empty && !draft.parts.length) return true;
+  for (const part of draft.parts) {
+    const row = parts.rows.get(part.id);
+    if (
+      row &&
+      row.name === part.name.trim() &&
+      row.previous !== quantityOf(part.quantity)
+    )
+      return true;
+  }
+  return parts.removed.some(
+    (name) => !draft.parts.some((part) => part.name.trim() === name),
+  );
 }
 
 /** A later edit elsewhere on the form has no bearing on a failed PATCH. */
 export function recoveryFailure({ held, draft, recovered }: CloseOutForm) {
   if (!recovered) return;
   const values = valuesOfDraft(draft);
-  if (
-    recovered.unresolved.some(
-      (key) =>
-        !sameValue(values[key], held?.[key]) ||
-        (key === "parts_used" && quantityWaits(draft)),
+  for (const key of recovered.unresolved) {
+    if (sameValue(values[key], held?.[key])) continue;
+    if (
+      key !== "parts_used" ||
+      (recovered.parts && pendingParts(recovered.parts, draft))
     )
-  )
-    return recovered.failure;
+      return recovered.failure;
+  }
 }
 
 export function isCloseOutDirty(

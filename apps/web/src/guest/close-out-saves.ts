@@ -1,7 +1,6 @@
 import {
   type CloseOut,
   type CloseOutChanges,
-  type CloseOutValueField,
   closeOutValueFields,
   type WorkOrderDetail,
 } from "@hum/session";
@@ -22,17 +21,11 @@ export function guestSaves() {
     end: () => saves.clear(),
     visit(id: string, open: () => boolean, reread: () => void) {
       const visit = {};
-      const supersede = (fields: readonly CloseOutValueField[]) => {
-        const save = saves.get(id);
-        if (!open() || !save) return;
-        for (const key of fields) delete save.changes[key];
-      };
       const forget = () => {
         if (open()) saves.delete(id);
       };
       return {
         forget,
-        supersede,
         recover(detail: WorkOrderDetail) {
           const save = saves.get(id);
           if (!open() || !save) return;
@@ -43,7 +36,8 @@ export function guestSaves() {
           // A server edit (including our own PATCH with a lost reply) wins
           // for that field, even if the field later changes back.
           const changed = closeOutChanges(save.held, seenOf(detail.closeout));
-          supersede(closeOutValueFields.filter((key) => key in changed));
+          for (const key of closeOutValueFields)
+            if (key in changed) delete save.changes[key];
           if (save.failure && save.from !== visit)
             return { changes: { ...save.changes }, failure: save.failure };
         },

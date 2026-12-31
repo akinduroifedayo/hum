@@ -1254,7 +1254,6 @@ function Work({
       key={`${order.id}-${cancels}`}
       {...shared}
       recovery={recovery}
-      onEdit={saves.supersede}
       saveForLater={order.status === "in_progress"}
       mayDecideDraft
       checklistReady

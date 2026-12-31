@@ -488,6 +488,16 @@ async function open(server: ReturnType<typeof hum>) {
     remedy: (v: string) => set("Remedy", v),
     component: (v: string) => set(COMPONENT, v),
     partValue: (label: string) => partInput(label).value,
+    removePart: (part: string, row: number) => {
+      const remove = elements(usable()).find(
+        (e) =>
+          e.type === "button" &&
+          e.props["aria-label"] === words.removePart(part, row),
+      );
+      assert.ok(remove);
+      remove.props.onClick();
+      drawn();
+    },
     part: (label: string, value: string) => {
       partInput(label).onChange({ target: { value } });
       drawn();
@@ -5114,11 +5124,160 @@ describe("guest recovery across visits", () => {
     assert.equal(unsavedDraft(), null);
   });
 
+  // Premise 1: does an edit on this visit replace the last failed submission?
+  for (const undo of [false, true])
+    it(`recovers the submitted note after leaving a later ${undo ? "edit and undo" : "edit"}`, async () => {
+      const { server, guest, answer } = await left();
+      await answer(DOWN);
+      await guest.reopen();
+      guest.note("Another note");
+      if (undo) guest.note(NOTE);
+      guest.leave();
+      await guest.reopen();
+      assert.deepEqual(guest.shows, SAVED);
+      assert.ok(guest.alert());
+      assert.equal(server.patches.length, 0);
+    });
+
   describe("guest parts recovery", () => {
     const name = words.partNameLabel(1);
     const qty = words.quantityLabel(1);
 
-    it("saves just the named part and recovered note while another quantity waits", async () => {
+    // Premise 2: does adding one row replace all the submitted parts?
+    async function overlap(server = hum()) {
+      const guest = await open(server);
+      await guest.press(words.addPart);
+      const row = server.stored?.parts_used?.length ? 2 : 1;
+      guest.part(words.partNameLabel(row), "Seal");
+      guest.part(words.quantityLabel(row), "2");
+      const { answer } = await submitAndLeave(server, guest);
+      await guest.reopen();
+      return { server, guest, answer };
+    }
+
+    it("keeps distinct additions once across repeated reads and saves", async () => {
+      const { server, guest, answer } = await overlap();
+      await guest.press(words.addPart);
+      guest.part(name, "Gasket");
+      await answer(DOWN);
+      guest.ask();
+      await guest.settled();
+      assert.equal(guest.partValue(name), "Gasket");
+      assert.equal(guest.partValue(words.partNameLabel(2)), "Seal");
+      assert.equal(guest.partValue(words.quantityLabel(2)), "2");
+      assert.ok(guest.alert());
+      assert.equal(server.patches.length, 0);
+      await guest.press(words.saveForLater);
+      await guest.press(words.saveForLater);
+      assert.deepEqual(server.patches, [
+        {
+          parts_used: [
+            { name: "Gasket", quantity: 1 },
+            { name: "Seal", quantity: 2 },
+          ],
+        },
+      ]);
+    });
+
+    it("keeps the newer quantity for the same name, without duplicating it", async () => {
+      const { server, guest, answer } = await overlap();
+      await guest.press(words.addPart);
+      guest.part(name, "Seal");
+      guest.part(qty, "7");
+      await answer(DOWN);
+      assert.equal(guest.partValue(qty), "7");
+      await guest.press(words.saveForLater);
+      assert.deepEqual(server.patches, [
+        { parts_used: [{ name: "Seal", quantity: 7 }] },
+      ]);
+    });
+
+    it("keeps a newer baseline edit alongside the recovered addition", async () => {
+      const server = hum();
+      server.write({ parts_used: [{ name: "Pin", quantity: 1 }] });
+      const { guest, answer } = await overlap(server);
+      guest.part(qty, "4");
+      await answer(DOWN);
+      await guest.press(words.saveForLater);
+      assert.deepEqual(server.patches, [
+        {
+          parts_used: [
+            { name: "Pin", quantity: 4 },
+            { name: "Seal", quantity: 2 },
+          ],
+        },
+      ]);
+    });
+
+    it("doesn't attach a removed Seal's warning to a new Gasket", async () => {
+      const { guest, answer } = await overlap();
+      await answer(DOWN);
+      assert.ok(guest.alert());
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(2), "Gasket");
+      guest.removePart("Seal", 1);
+      guest.ask();
+      await guest.settled();
+      assert.equal(guest.partValue(name), "Gasket");
+      assert.equal(unsavedDraft(), "close-out");
+      assert.equal(guest.alert(), undefined);
+      guest.leave();
+      await guest.reopen();
+      assert.equal(guest.partValue(name), "Seal");
+      assert.ok(guest.alert());
+    });
+
+    it("drops the warning when a recovered quantity returns to its baseline beside a new part", async () => {
+      const server = hum();
+      server.write({ parts_used: [{ name: "Pin", quantity: 1 }] });
+      const guest = await open(server);
+      guest.part(qty, "2");
+      const { answer } = await submitAndLeave(server, guest);
+      await guest.reopen();
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(2), "Gasket");
+      await answer(DOWN);
+      assert.equal(guest.partValue(qty), "2");
+      assert.ok(guest.alert());
+      guest.part(qty, "1");
+      assert.equal(guest.alert(), undefined);
+      assert.equal(unsavedDraft(), "close-out");
+      await guest.press(words.saveForLater);
+      assert.deepEqual(server.patches, [
+        {
+          parts_used: [
+            { name: "Pin", quantity: 1 },
+            { name: "Gasket", quantity: 1 },
+          ],
+        },
+      ]);
+    });
+
+    it("respects No parts used on this visit without discarding the earlier submission", async () => {
+      const { guest, answer } = await overlap();
+      await guest.press(words.noPartsUsed);
+      await answer(DOWN);
+      assert.equal(guest.alert(), undefined);
+      guest.leave();
+      await guest.reopen();
+      assert.equal(guest.partValue(name), "Seal");
+      assert.ok(guest.alert());
+    });
+
+    it("keeps a removed baseline row out of the merged parts", async () => {
+      const server = hum();
+      server.write({ parts_used: [{ name: "Pin", quantity: 1 }] });
+      const { guest, answer } = await overlap(server);
+      guest.removePart("Pin", 1);
+      await answer(DOWN);
+      assert.equal(guest.partValue(name), "Seal");
+      await guest.press(words.saveForLater);
+      assert.deepEqual(server.patches, [
+        { parts_used: [{ name: "Seal", quantity: 2 }] },
+      ]);
+    });
+
+    it("saves both named parts and the recovered note while another quantity waits", async () => {
       const server = hum();
       const guest = await open(server);
       guest.note(NOTE);
@@ -5134,6 +5293,7 @@ describe("guest recovery across visits", () => {
       assert.equal(guest.partValue(name), "");
       assert.equal(guest.partValue(qty), "7");
       assert.equal(guest.partValue(words.partNameLabel(2)), "Gasket");
+      assert.equal(guest.partValue(words.partNameLabel(3)), "Seal");
       assert.equal(guest.shows.note, NOTE);
       assert.equal(server.patches.length, 0);
       await guest.press(words.saveForLater);
@@ -5143,7 +5303,13 @@ describe("guest recovery across visits", () => {
       assert.equal(guest.partValue(qty), "7");
       assert.equal(unsavedDraft(), "close-out");
       assert.deepEqual(server.patches, [
-        { note: NOTE, parts_used: [{ name: "Gasket", quantity: 1 }] },
+        {
+          note: NOTE,
+          parts_used: [
+            { name: "Gasket", quantity: 1 },
+            { name: "Seal", quantity: 1 },
+          ],
+        },
       ]);
       guest.part(name, "Pin");
       await guest.press(words.saveForLater);
@@ -5184,9 +5350,12 @@ describe("guest recovery across visits", () => {
         assert.deepEqual(server.patches, [
           {
             note: NOTE,
-            ...(part && {
-              parts_used: [{ name: part, quantity: Number(quantity) }],
-            }),
+            parts_used: [
+              ...(part && part !== "Seal"
+                ? [{ name: part, quantity: Number(quantity) }]
+                : []),
+              { name: "Seal", quantity: 2 },
+            ],
           },
         ]);
       });

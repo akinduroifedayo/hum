@@ -4,7 +4,6 @@ import {
   type CloseOut,
   type CloseOutRole,
   type CloseOutSetting,
-  type CloseOutValueField,
   type ComponentsKnown,
   type ConfirmReason,
   closeOutFieldLabels,
@@ -69,7 +68,7 @@ import {
   confirmForCommand,
   confirmForError,
   draftOfCloseOut,
-  editedFields,
+  editCloseOutForm,
   firstName,
   isCloseOutDirty,
   lateCloseOutLines,
@@ -172,7 +171,6 @@ export function CloseOutEditor({
   checkpointProgress,
   mayDecideDraft,
   recovery,
-  onEdit,
   saveForLater = false,
   catalogueParts = false,
   onPress,
@@ -184,7 +182,6 @@ export function CloseOutEditor({
    */
   saveForLater?: boolean;
   recovery?: CloseOutRecovery | undefined;
-  onEdit?: (fields: readonly CloseOutValueField[]) => void;
   catalogueParts?: boolean;
   onCancel: () => void;
   onCompleted: () => void;
@@ -336,18 +333,9 @@ export function CloseOutEditor({
   }, [typing, online]);
 
   const edit = (next: CloseOutDraft) => {
-    const fields = editedFields(draft, next);
-    onEdit?.(fields);
-    setForm((form) => {
-      if (!form.recovered) return { ...form, draft: next };
-      const untouched = new Set(form.recovered.untouched);
-      for (const key of fields) untouched.delete(key);
-      return {
-        ...form,
-        draft: next,
-        recovered: { ...form.recovered, untouched },
-      };
-    });
+    setForm((form) =>
+      saveForLater ? editCloseOutForm(form, next) : { ...form, draft: next },
+    );
     setProblem(null);
   };
 
