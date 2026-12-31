@@ -1,0 +1,279 @@
+{
+ "name": "Toast",
+ "code": "WO-0051",
+ "events": [
+  [
+   8285,
+   "planner removes guest: 200"
+  ],
+  [
+   23785,
+   "planner restores guest: 200"
+  ]
+ ],
+ "requests": [
+  {
+   "n": 1,
+   "call": "GET (read)",
+   "sent": 3599,
+   "reached": 3599,
+   "answered": 3657,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 3658
+  },
+  {
+   "n": 2,
+   "call": "GET /close-out-settings",
+   "sent": 3600,
+   "reached": 3600,
+   "answered": 3629,
+   "status": 200,
+   "delivered": 3632
+  },
+  {
+   "n": 3,
+   "call": "GET (read)",
+   "sent": 3600,
+   "reached": 3600,
+   "answered": 3657,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 3658
+  },
+  {
+   "n": 4,
+   "call": "GET /close-out-settings",
+   "sent": 3610,
+   "reached": 3610,
+   "answered": 3632,
+   "status": 200,
+   "delivered": 3645
+  },
+  {
+   "n": 5,
+   "call": "GET /similar-fixes",
+   "sent": 3765,
+   "reached": 3765,
+   "answered": 3800,
+   "status": 200,
+   "delivered": 3801
+  },
+  {
+   "n": 6,
+   "call": "GET /similar-fixes",
+   "sent": 3772,
+   "reached": 3772,
+   "answered": 3803,
+   "status": 200,
+   "delivered": 3804
+  },
+  {
+   "n": 7,
+   "call": "GET /similar-fixes/summary",
+   "sent": 3844,
+   "reached": 3844,
+   "answered": 3869,
+   "status": 200,
+   "delivered": 3870
+  },
+  {
+   "n": 8,
+   "call": "GET /similar-fixes/summary",
+   "sent": 3846,
+   "reached": 3846,
+   "answered": 3867,
+   "status": 200,
+   "delivered": 3869
+  },
+  {
+   "n": 9,
+   "call": "POST /similar-fixes/summary",
+   "sent": 3871,
+   "reached": 3871,
+   "answered": 3911,
+   "status": 200,
+   "delivered": 3912
+  },
+  {
+   "n": 10,
+   "call": "PATCH /close-out",
+   "sent": 8000,
+   "body": {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "remedy": {
+     "key": "replaced",
+     "text": "Replaced part"
+    },
+    "parts_used": [],
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-acb75457",
+     "text": "Casing"
+    }
+   },
+   "reached": 8001,
+   "answered": 8031,
+   "status": 200,
+   "delivered": 8032
+  },
+  {
+   "n": 11,
+   "call": "POST /close-out/confirm",
+   "sent": 8044,
+   "body": {
+    "seen": {
+     "problem": {
+      "key": "leaking",
+      "text": "Leaking"
+     },
+     "cause": {
+      "key": "wear",
+      "text": "Wear"
+     },
+     "remedy": {
+      "key": "replaced",
+      "text": "Replaced part"
+     },
+     "parts_used": [],
+     "note": "Seal weeps when hot",
+     "component": {
+      "kind": "entry",
+      "key": "e-acb75457",
+      "text": "Casing"
+     }
+    }
+   },
+   "reached": 8044,
+   "answered": 8081,
+   "status": 200,
+   "delivered": 8083
+  },
+  {
+   "n": 12,
+   "call": "GET /similar-fixes",
+   "sent": 8094,
+   "reached": 8094,
+   "answered": 8128,
+   "status": 200,
+   "delivered": 8133
+  },
+  {
+   "n": 13,
+   "call": "GET /similar-fixes",
+   "sent": 8096,
+   "reached": 8096,
+   "answered": 8113,
+   "status": 200,
+   "delivered": 8114
+  },
+  {
+   "n": 14,
+   "call": "POST /complete",
+   "sent": 8120,
+   "body": {
+    "from": "in_progress"
+   },
+   "reached": 8120,
+   "answered": 8187,
+   "status": 200,
+   "delivered": 8189
+  },
+  {
+   "n": 15,
+   "call": "GET /similar-fixes/summary",
+   "sent": 8209,
+   "reached": 8209,
+   "answered": 8272,
+   "status": 200,
+   "delivered": 8278
+  },
+  {
+   "n": 16,
+   "call": "GET /similar-fixes/summary",
+   "sent": 8209,
+   "reached": 8209,
+   "answered": 8261,
+   "status": 200,
+   "delivered": 8262
+  },
+  {
+   "n": 17,
+   "call": "GET (read)",
+   "sent": 8212,
+   "label": "read after Complete",
+   "reached": 8285,
+   "answered": 8313,
+   "status": 404,
+   "delivered": 8314
+  },
+  {
+   "n": 18,
+   "call": "POST /similar-fixes/summary",
+   "sent": 8302,
+   "reached": 8302,
+   "answered": 8313,
+   "status": 404,
+   "delivered": 8314
+  }
+ ],
+ "frames": {},
+ "focus": {},
+ "form": {},
+ "ax": {
+  "refused, message up": {
+   "trees": 1,
+   "nodes": 59,
+   "inTree": [
+    "WO-0051"
+   ],
+   "inIgnoredNodes": [],
+   "visible": [
+    "WO-0051",
+    "WO-0051 (innerText)"
+   ],
+   "inDom": 1
+  }
+ },
+ "tabs": {},
+ "records": {},
+ "checks": {},
+ "other": {
+  "GET /api/setup": 2,
+  "GET /api/session": 2,
+  "GET /api/guest/work-orders": 2,
+  "GET /api/session/status": 5
+ },
+ "toast": [
+  "Load failed\nCouldn’t load your work\n\nHum couldn’t reach the server. Nothing was changed.\n\nTry again",
+  "WO-0051 marked Complete.\nDismiss"
+ ],
+ "found": {
+  "trees": 1,
+  "nodes": 59,
+  "inTree": [
+   "WO-0051"
+  ],
+  "inIgnoredNodes": [],
+  "visible": [
+   "WO-0051",
+   "WO-0051 (innerText)"
+  ],
+  "inDom": 1
+ },
+ "visible": [
+  "WO-0051",
+  "WO-0051 (innerText)"
+ ],
+ "msUntilGone": 0,
+ "ok": true,
+ "reads": 3
+}

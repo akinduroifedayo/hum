@@ -1,0 +1,482 @@
+{
+ "name": "X5",
+ "code": "WO-0040",
+ "events": [
+  [
+   11717,
+   "planner removes guest: 200"
+  ]
+ ],
+ "requests": [
+  {
+   "n": 1,
+   "call": "GET (read)",
+   "sent": 4711,
+   "reached": 4711,
+   "answered": 4760,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 4764
+  },
+  {
+   "n": 2,
+   "call": "GET /close-out-settings",
+   "sent": 4717,
+   "reached": 4717,
+   "answered": 4736,
+   "status": 200,
+   "delivered": 4739
+  },
+  {
+   "n": 3,
+   "call": "GET (read)",
+   "sent": 4717,
+   "reached": 4717,
+   "answered": 4762,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 4764
+  },
+  {
+   "n": 4,
+   "call": "GET /close-out-settings",
+   "sent": 4717,
+   "reached": 4717,
+   "answered": 4755,
+   "status": 200,
+   "delivered": 4759
+  },
+  {
+   "n": 5,
+   "call": "GET /similar-fixes",
+   "sent": 4949,
+   "reached": 4949,
+   "answered": 4989,
+   "status": 200,
+   "delivered": 4990
+  },
+  {
+   "n": 6,
+   "call": "GET /similar-fixes",
+   "sent": 4951,
+   "reached": 4951,
+   "answered": 4988,
+   "status": 200,
+   "delivered": 4990
+  },
+  {
+   "n": 7,
+   "call": "GET /similar-fixes/summary",
+   "sent": 5031,
+   "reached": 5031,
+   "answered": 5075,
+   "status": 200,
+   "delivered": 5077
+  },
+  {
+   "n": 8,
+   "call": "GET /similar-fixes/summary",
+   "sent": 5031,
+   "reached": 5031,
+   "answered": 5073,
+   "status": 200,
+   "delivered": 5074
+  },
+  {
+   "n": 9,
+   "call": "POST /similar-fixes/summary",
+   "sent": 5080,
+   "reached": 5080,
+   "answered": 5119,
+   "status": 200,
+   "delivered": 5121
+  },
+  {
+   "n": 10,
+   "call": "PATCH /close-out",
+   "sent": 8448,
+   "body": {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-acb75457",
+     "text": "Casing"
+    }
+   },
+   "reached": 8448,
+   "answered": 8525,
+   "status": 200,
+   "delivered": 8535
+  },
+  {
+   "n": 11,
+   "call": "GET (read)",
+   "sent": 8554,
+   "reached": 8554,
+   "answered": 8597,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 8598
+  },
+  {
+   "n": 12,
+   "call": "GET /similar-fixes",
+   "sent": 8631,
+   "reached": 8631,
+   "answered": 8682,
+   "status": 200,
+   "delivered": 8690
+  },
+  {
+   "n": 13,
+   "call": "GET /similar-fixes",
+   "sent": 8633,
+   "reached": 8633,
+   "answered": 8670,
+   "status": 200,
+   "delivered": 8676
+  },
+  {
+   "n": 14,
+   "call": "GET /similar-fixes/summary",
+   "sent": 8734,
+   "reached": 8734,
+   "answered": 8778,
+   "status": 200,
+   "delivered": 8779
+  },
+  {
+   "n": 15,
+   "call": "GET /similar-fixes/summary",
+   "sent": 8739,
+   "reached": 8739,
+   "answered": 8775,
+   "status": 200,
+   "delivered": 8779
+  },
+  {
+   "n": 16,
+   "call": "POST /similar-fixes/summary",
+   "sent": 8789,
+   "reached": 8789,
+   "answered": 8853,
+   "status": 200,
+   "delivered": 8856
+  },
+  {
+   "n": 17,
+   "call": "PATCH /close-out",
+   "sent": 9478,
+   "body": {
+    "note": "Seal weeps when hot."
+   },
+   "reached": 9478,
+   "answered": 9523,
+   "status": 200,
+   "delivered": 9526
+  },
+  {
+   "n": 18,
+   "call": "GET (read)",
+   "sent": 9535,
+   "label": "read 0",
+   "reached": 11724,
+   "answered": 11734,
+   "status": 404,
+   "delivered": 11735
+  },
+  {
+   "n": 19,
+   "call": "PATCH /close-out",
+   "sent": 9929,
+   "body": {
+    "note": "Seal weeps when hot.."
+   },
+   "reached": 9929,
+   "answered": 9965,
+   "status": 200,
+   "delivered": 9966
+  },
+  {
+   "n": 20,
+   "call": "GET (read)",
+   "sent": 9976,
+   "label": "read 1",
+   "reached": 11855,
+   "answered": 11863,
+   "status": 404,
+   "delivered": 11865
+  },
+  {
+   "n": 21,
+   "call": "PATCH /close-out",
+   "sent": 10347,
+   "body": {
+    "note": "Seal weeps when hot..."
+   },
+   "reached": 10347,
+   "answered": 10382,
+   "status": 200,
+   "delivered": 10384
+  },
+  {
+   "n": 22,
+   "call": "GET (read)",
+   "sent": 10392,
+   "label": "read 2",
+   "reached": 11985,
+   "answered": 11998,
+   "status": 404,
+   "delivered": 11999
+  },
+  {
+   "n": 23,
+   "call": "PATCH /close-out",
+   "sent": 10774,
+   "body": {
+    "note": "Seal weeps when hot...."
+   },
+   "reached": 10774,
+   "answered": 10812,
+   "status": 200,
+   "delivered": 10813
+  },
+  {
+   "n": 24,
+   "call": "GET (read)",
+   "sent": 10823,
+   "label": "read 3",
+   "reached": 12119,
+   "answered": 12128,
+   "status": 404,
+   "delivered": 12129
+  },
+  {
+   "n": 25,
+   "call": "PATCH /close-out",
+   "sent": 11200,
+   "body": {
+    "note": "Seal weeps when hot....."
+   },
+   "reached": 11200,
+   "answered": 11234,
+   "status": 200,
+   "delivered": 11235
+  },
+  {
+   "n": 26,
+   "call": "GET (read)",
+   "sent": 11251,
+   "label": "read 4",
+   "reached": 12249,
+   "answered": 12258,
+   "status": 404,
+   "delivered": 12259
+  },
+  {
+   "n": 27,
+   "call": "POST /time",
+   "sent": 11592,
+   "body": {
+    "kind": "start"
+   },
+   "reached": 11592,
+   "answered": 11632,
+   "status": 201,
+   "delivered": 11633
+  },
+  {
+   "n": 28,
+   "call": "GET (read)",
+   "sent": 11741,
+   "reached": 11741,
+   "answered": 11749,
+   "status": 404,
+   "delivered": 11750
+  }
+ ],
+ "frames": {
+  "6 s": {
+   "frames": 401,
+   "states": [
+    [
+     11708,
+     {
+      "checking": false,
+      "error": false,
+      "job": true,
+      "pill": "In progress",
+      "form": true,
+      "timer": "Stop my timer",
+      "complete": true,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [
+       "WO-0040",
+       "Pump casing leaks",
+       "Leaking",
+       "Replaced part",
+       "Gasket lip is scored",
+       "Casing",
+       "Seal weeps when hot",
+       "Pump casing leaks (innerText)",
+       "Casing (innerText)",
+       "Gasket lip is scored (innerText)",
+       "Replaced part (innerText)",
+       "Leaking (innerText)",
+       "WO-0040 (innerText)"
+      ],
+      "inDom": 7,
+      "focusHidden": false
+     },
+     1
+    ],
+    [
+     11733,
+     {
+      "checking": true,
+      "error": false,
+      "job": false,
+      "pill": null,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [],
+      "inDom": 7,
+      "focusHidden": false
+     },
+     3
+    ],
+    [
+     11767,
+     {
+      "checking": false,
+      "error": true,
+      "job": false,
+      "pill": null,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [],
+      "inDom": 0,
+      "focusHidden": false
+     },
+     5
+    ]
+   ],
+   "framesFocusInHidden": []
+  }
+ },
+ "focus": {},
+ "form": {},
+ "ax": {},
+ "tabs": {},
+ "records": {},
+ "checks": {
+  "6 s: focus leaves the hidden job by the next frame": "ok",
+  "6 s: nothing of the job on any hidden frame": "ok",
+  "one or two rechecks for five refusals, then quiet": "ok",
+  "no request of any kind on this job in 4 more seconds": "ok"
+ },
+ "other": {
+  "GET /api/setup": 2,
+  "GET /api/session": 2,
+  "GET /api/guest/work-orders": 2,
+  "GET /api/session/status": 4
+ },
+ "rechecks": 1,
+ "after": {
+  "frames": 401,
+  "states": [
+   [
+    11708,
+    {
+     "checking": false,
+     "error": false,
+     "job": true,
+     "pill": "In progress",
+     "form": true,
+     "timer": "Stop my timer",
+     "complete": true,
+     "dialogs": 0,
+     "popovers": 0,
+     "visible": [
+      "WO-0040",
+      "Pump casing leaks",
+      "Leaking",
+      "Replaced part",
+      "Gasket lip is scored",
+      "Casing",
+      "Seal weeps when hot",
+      "Pump casing leaks (innerText)",
+      "Casing (innerText)",
+      "Gasket lip is scored (innerText)",
+      "Replaced part (innerText)",
+      "Leaking (innerText)",
+      "WO-0040 (innerText)"
+     ],
+     "inDom": 7,
+     "focusHidden": false
+    },
+    1
+   ],
+   [
+    11733,
+    {
+     "checking": true,
+     "error": false,
+     "job": false,
+     "pill": null,
+     "form": false,
+     "timer": null,
+     "complete": false,
+     "dialogs": 0,
+     "popovers": 0,
+     "visible": [],
+     "inDom": 7,
+     "focusHidden": false
+    },
+    3
+   ],
+   [
+    11767,
+    {
+     "checking": false,
+     "error": true,
+     "job": false,
+     "pill": null,
+     "form": false,
+     "timer": null,
+     "complete": false,
+     "dialogs": 0,
+     "popovers": 0,
+     "visible": [],
+     "inDom": 0,
+     "focusHidden": false
+    },
+    5
+   ]
+  ],
+  "framesFocusInHidden": []
+ },
+ "otherBefore": {
+  "GET /api/setup": 2,
+  "GET /api/session": 2,
+  "GET /api/guest/work-orders": 2,
+  "GET /api/session/status": 3
+ },
+ "ok": true,
+ "reads": 9
+}

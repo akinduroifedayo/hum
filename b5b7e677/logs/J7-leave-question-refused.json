@@ -1,0 +1,290 @@
+{
+ "name": "X4",
+ "code": "WO-0039",
+ "events": [
+  [
+   10422,
+   "B (save and its read) shown"
+  ],
+  [
+   10615,
+   "planner removes guest: 200"
+  ],
+  [
+   13695,
+   "planner restores guest: 200"
+  ]
+ ],
+ "requests": [
+  {
+   "n": 1,
+   "call": "GET (read)",
+   "sent": 4615,
+   "reached": 4615,
+   "answered": 4676,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 4678
+  },
+  {
+   "n": 2,
+   "call": "GET /close-out-settings",
+   "sent": 4620,
+   "reached": 4620,
+   "answered": 4642,
+   "status": 200,
+   "delivered": 4645
+  },
+  {
+   "n": 3,
+   "call": "GET (read)",
+   "sent": 4622,
+   "reached": 4622,
+   "answered": 4682,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 4687
+  },
+  {
+   "n": 4,
+   "call": "GET /close-out-settings",
+   "sent": 4623,
+   "reached": 4623,
+   "answered": 4656,
+   "status": 200,
+   "delivered": 4657
+  },
+  {
+   "n": 5,
+   "call": "GET /similar-fixes",
+   "sent": 4825,
+   "reached": 4825,
+   "answered": 4871,
+   "status": 200,
+   "delivered": 4872
+  },
+  {
+   "n": 6,
+   "call": "GET /similar-fixes",
+   "sent": 4829,
+   "reached": 4829,
+   "answered": 4871,
+   "status": 200,
+   "delivered": 4873
+  },
+  {
+   "n": 7,
+   "call": "GET /similar-fixes/summary",
+   "sent": 4931,
+   "reached": 4931,
+   "answered": 4982,
+   "status": 200,
+   "delivered": 4983
+  },
+  {
+   "n": 8,
+   "call": "GET /similar-fixes/summary",
+   "sent": 4935,
+   "reached": 4935,
+   "answered": 4971,
+   "status": 200,
+   "delivered": 4977
+  },
+  {
+   "n": 9,
+   "call": "POST /similar-fixes/summary",
+   "sent": 4980,
+   "reached": 4980,
+   "answered": 5026,
+   "status": 200,
+   "delivered": 5035
+  },
+  {
+   "n": 10,
+   "call": "PATCH /close-out",
+   "sent": 8391,
+   "body": {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-acb75457",
+     "text": "Casing"
+    }
+   },
+   "reached": 8392,
+   "answered": 8461,
+   "status": 200,
+   "delivered": 8462
+  },
+  {
+   "n": 11,
+   "call": "GET (read)",
+   "sent": 8479,
+   "reached": 8479,
+   "answered": 8531,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 8539
+  },
+  {
+   "n": 12,
+   "call": "GET /similar-fixes",
+   "sent": 8556,
+   "reached": 8556,
+   "answered": 8583,
+   "status": 200,
+   "delivered": 8584
+  },
+  {
+   "n": 13,
+   "call": "GET /similar-fixes",
+   "sent": 8556,
+   "reached": 8556,
+   "answered": 8588,
+   "status": 200,
+   "delivered": 8589
+  },
+  {
+   "n": 14,
+   "call": "GET /similar-fixes/summary",
+   "sent": 8641,
+   "reached": 8641,
+   "answered": 8697,
+   "status": 200,
+   "delivered": 8700
+  },
+  {
+   "n": 15,
+   "call": "GET /similar-fixes/summary",
+   "sent": 8645,
+   "reached": 8645,
+   "answered": 8686,
+   "status": 200,
+   "delivered": 8689
+  },
+  {
+   "n": 16,
+   "call": "POST /similar-fixes/summary",
+   "sent": 8700,
+   "reached": 8700,
+   "answered": 8767,
+   "status": 200,
+   "delivered": 8769
+  },
+  {
+   "n": 17,
+   "call": "POST /time",
+   "sent": 9370,
+   "body": {
+    "kind": "start"
+   },
+   "label": "A",
+   "reached": 10622,
+   "answered": 10631,
+   "status": 404,
+   "delivered": 10633
+  },
+  {
+   "n": 18,
+   "call": "PATCH /close-out",
+   "sent": 9516,
+   "body": {
+    "note": "Seal weeps when hot."
+   },
+   "reached": 9516,
+   "answered": 9567,
+   "status": 200,
+   "delivered": 9568
+  },
+  {
+   "n": 19,
+   "call": "GET (read)",
+   "sent": 9582,
+   "reached": 9582,
+   "answered": 9626,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 9630
+  },
+  {
+   "n": 20,
+   "call": "GET (read)",
+   "sent": 10646,
+   "reached": 10646,
+   "answered": 10658,
+   "status": 404,
+   "delivered": 10660
+  },
+  {
+   "n": 21,
+   "call": "GET (read)",
+   "sent": 13750,
+   "reached": 13750,
+   "answered": 13781,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 13783
+  },
+  {
+   "n": 22,
+   "call": "GET /similar-fixes",
+   "sent": 13839,
+   "reached": 13839
+  },
+  {
+   "n": 23,
+   "call": "GET /similar-fixes",
+   "sent": 13842,
+   "reached": 13842
+  }
+ ],
+ "frames": {},
+ "focus": {},
+ "form": {},
+ "ax": {
+  "refused with question open": {
+   "trees": 1,
+   "nodes": 30,
+   "inTree": [],
+   "inIgnoredNodes": [],
+   "visible": [],
+   "inDom": 0
+  }
+ },
+ "tabs": {},
+ "records": {},
+ "checks": {
+  "refused with question open: tree and screen clean": "ok"
+ },
+ "other": {
+  "GET /api/setup": 2,
+  "GET /api/session": 2,
+  "GET /api/guest/work-orders": 2,
+  "GET /api/session/status": 2
+ },
+ "question": "Discard your changes?\n\nWhat you entered in this close-out isn’t saved. Leaving discards it.\n\nKeep editing\nDiscard\nHum didn’t take that. Reload and try again.\nDismiss",
+ "st": {
+  "checking": false,
+  "error": true,
+  "job": false,
+  "pill": null,
+  "form": false,
+  "timer": null,
+  "complete": false,
+  "dialogs": 1,
+  "popovers": 0,
+  "visible": [],
+  "inDom": 0,
+  "focusHidden": false
+ },
+ "ok": true,
+ "reads": 6
+}

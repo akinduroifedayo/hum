@@ -1,6 +1,11 @@
 # Web visual recheck evidence, PR #1764 (#1725)
 
-Revision: `b0f15a2e9cbbcfd3bfeea6e83c54a5d351b136d7`. Evidence only, not for merging. Invented data.
+| Folder | Revision |
+| --- | --- |
+| this folder, `a11y/`, `logs/` | `b0f15a2e9cbbcfd3bfeea6e83c54a5d351b136d7` |
+| `b5b7e677/` | `b5b7e677f58b18fa24c7a15d87b48cd87b3dc187` (its own README) |
+
+What follows is for `b0f15a2e`. Evidence only, not for merging. Invented data.
 Real guest page on a local Hum (verify-hum), Chromium 1280x1700, PNGs at 2x.
 
 Answers were held or replaced only in the browser's network layer. Held answers are the server's own. Only the `Down` 503 was made up. Access was removed and restored on the server by a planner unassigning and reassigning the guest.

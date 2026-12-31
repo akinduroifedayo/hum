@@ -1,0 +1,16 @@
+RootWebArea "Hum" [focused]
+  dialog "Discard your changes?"
+    form
+      banner
+        heading "Discard your changes?"
+          StaticText "Discard your changes?"
+        paragraph
+          StaticText "What you entered in this close-out isn’t saved. Leaving discards it."
+        button "Close"
+      contentinfo
+        paragraph
+        button "Keep editing" [focused]
+          StaticText "Keep editing"
+        button "Discard"
+          StaticText "Discard"
+    status

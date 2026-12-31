@@ -1,0 +1,30 @@
+RootWebArea "Hum" [focused]
+  navigation "Modules"
+    image "Hum"
+    image "Site D02, Dallas Plant 02"
+      StaticText "D02"
+    list
+      listitem
+        button "Today"
+          StaticText "Today"
+      listitem
+        button "Your account"
+          StaticText "Your account"
+  main
+    button "Back to Today"
+      StaticText "Back to Today"
+    alert
+      StaticText "Load failed"
+      heading "Couldn’t load your work"
+        StaticText "Couldn’t load your work"
+      paragraph
+        StaticText "Hum couldn’t reach the server. Nothing was changed."
+      button "Try again"
+        StaticText "Try again"
+  StaticText "Dallas Plant 02"
+  status
+  StaticText "Signed in as Noor Haddad"
+  status
+    StaticText "WO-0051 marked Complete."
+    button "Dismiss"
+      StaticText "Dismiss"

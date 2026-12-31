@@ -1,0 +1,323 @@
+{
+ "name": "J6stop",
+ "code": "WO-0017",
+ "events": [],
+ "requests": [
+  {
+   "n": 1,
+   "call": "GET (read)",
+   "sent": 5580,
+   "reached": 5580,
+   "answered": 5625,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 5626
+  },
+  {
+   "n": 2,
+   "call": "GET /close-out-settings",
+   "sent": 5582,
+   "reached": 5582,
+   "answered": 5601,
+   "status": 200,
+   "delivered": 5603
+  },
+  {
+   "n": 3,
+   "call": "GET (read)",
+   "sent": 5583,
+   "reached": 5583,
+   "answered": 5618,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 5619
+  },
+  {
+   "n": 4,
+   "call": "GET /close-out-settings",
+   "sent": 5584,
+   "reached": 5584,
+   "answered": 5603,
+   "status": 200,
+   "delivered": 5608
+  },
+  {
+   "n": 5,
+   "call": "GET /similar-fixes",
+   "sent": 5720,
+   "reached": 5720,
+   "answered": 5761,
+   "status": 200,
+   "delivered": 5765
+  },
+  {
+   "n": 6,
+   "call": "GET /similar-fixes",
+   "sent": 5724,
+   "reached": 5724,
+   "answered": 5761,
+   "status": 200,
+   "delivered": 5765
+  },
+  {
+   "n": 7,
+   "call": "GET /similar-fixes/summary",
+   "sent": 5799,
+   "reached": 5799,
+   "answered": 5818,
+   "status": 200,
+   "delivered": 5819
+  },
+  {
+   "n": 8,
+   "call": "GET /similar-fixes/summary",
+   "sent": 5800,
+   "reached": 5800,
+   "answered": 5817,
+   "status": 200,
+   "delivered": 5819
+  },
+  {
+   "n": 9,
+   "call": "POST /similar-fixes/summary",
+   "sent": 5822,
+   "reached": 5822,
+   "answered": 5856,
+   "status": 200,
+   "delivered": 5857
+  },
+  {
+   "n": 10,
+   "call": "POST /time",
+   "sent": 6758,
+   "body": {
+    "kind": "start"
+   },
+   "reached": 6758,
+   "answered": 6796,
+   "status": 201,
+   "delivered": 6797
+  },
+  {
+   "n": 11,
+   "call": "POST /time",
+   "sent": 10224,
+   "body": {
+    "kind": "stop"
+   },
+   "label": "late timer",
+   "reached": 10224,
+   "answered": 10268,
+   "status": 201,
+   "delivered": 11201
+  },
+  {
+   "n": 12,
+   "call": "PATCH /close-out",
+   "sent": 10360,
+   "body": {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "remedy": {
+     "key": "replaced",
+     "text": "Replaced part"
+    },
+    "parts_used": [],
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-acb75457",
+     "text": "Casing"
+    }
+   },
+   "reached": 10360,
+   "answered": 10391,
+   "status": 200,
+   "delivered": 10392
+  },
+  {
+   "n": 13,
+   "call": "POST /close-out/confirm",
+   "sent": 10401,
+   "body": {
+    "seen": {
+     "problem": {
+      "key": "leaking",
+      "text": "Leaking"
+     },
+     "cause": {
+      "key": "wear",
+      "text": "Wear"
+     },
+     "remedy": {
+      "key": "replaced",
+      "text": "Replaced part"
+     },
+     "parts_used": [],
+     "note": "Seal weeps when hot",
+     "component": {
+      "kind": "entry",
+      "key": "e-acb75457",
+      "text": "Casing"
+     }
+    }
+   },
+   "reached": 10401,
+   "answered": 10466,
+   "status": 200,
+   "delivered": 10467
+  },
+  {
+   "n": 14,
+   "call": "GET /similar-fixes",
+   "sent": 10440,
+   "reached": 10440,
+   "answered": 10475,
+   "status": 200,
+   "delivered": 10476
+  },
+  {
+   "n": 15,
+   "call": "GET /similar-fixes",
+   "sent": 10447,
+   "reached": 10447,
+   "answered": 10475,
+   "status": 200,
+   "delivered": 10476
+  },
+  {
+   "n": 16,
+   "call": "POST /complete",
+   "sent": 10487,
+   "body": {
+    "from": "in_progress"
+   },
+   "reached": 10487,
+   "answered": 10547,
+   "status": 200,
+   "delivered": 10553
+  },
+  {
+   "n": 17,
+   "call": "GET /similar-fixes/summary",
+   "sent": 10564,
+   "reached": 10564,
+   "answered": 10606,
+   "status": 200,
+   "delivered": 10609
+  },
+  {
+   "n": 18,
+   "call": "GET /similar-fixes/summary",
+   "sent": 10565,
+   "reached": 10565,
+   "answered": 10602,
+   "status": 200,
+   "delivered": 10604
+  },
+  {
+   "n": 19,
+   "call": "GET (read)",
+   "sent": 10587,
+   "reached": 10587,
+   "answered": 10624,
+   "status": 200,
+   "saw": "complete",
+   "delivered": 10625
+  },
+  {
+   "n": 20,
+   "call": "POST /similar-fixes/summary",
+   "sent": 10649,
+   "reached": 10649,
+   "answered": 10699,
+   "status": 200,
+   "delivered": 10700
+  }
+ ],
+ "frames": {
+  "late answer": {
+   "frames": 182,
+   "states": [
+    [
+     11180,
+     {
+      "checking": false,
+      "error": false,
+      "job": true,
+      "pill": "Complete",
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [
+       "WO-0017",
+       "Pump casing leaks",
+       "Leaking",
+       "Replaced part",
+       "WO-0005",
+       "Gasket lip is scored",
+       "Casing",
+       "Seal weeps when hot",
+       "Pump casing leaks (innerText)",
+       "Casing (innerText)",
+       "Seal weeps when hot (innerText)",
+       "Gasket lip is scored (innerText)",
+       "WO-0005 (innerText)",
+       "Replaced part (innerText)",
+       "Leaking (innerText)",
+       "WO-0017 (innerText)"
+      ],
+      "inDom": 8,
+      "focusHidden": false
+     },
+     1
+    ]
+   ],
+   "framesFocusInHidden": []
+  }
+ },
+ "focus": {},
+ "form": {},
+ "ax": {},
+ "tabs": {},
+ "records": {
+  "end": {
+   "status": "complete",
+   "version": 7,
+   "closeout": {
+    "version": 2,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "remedy": "Replaced part",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": [],
+    "confirmed_at": true
+   },
+   "time": "manual,start,stop:stopped_by_me"
+  }
+ },
+ "checks": {
+  "complete: closed form": "ok",
+  "late answer: focus leaves the hidden job by the next frame": "ok",
+  "late answer: nothing of the job on any hidden frame": "ok",
+  "stayed Complete every frame": "ok",
+  "after: closed form": "ok"
+ },
+ "other": {
+  "GET /api/setup": 2,
+  "GET /api/session": 2,
+  "GET /api/guest/work-orders": 2,
+  "GET /api/session/status": 2
+ },
+ "ok": true,
+ "reads": 3
+}

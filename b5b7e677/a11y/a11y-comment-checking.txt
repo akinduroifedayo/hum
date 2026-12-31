@@ -1,0 +1,24 @@
+RootWebArea "Hum" [focused]
+  navigation "Modules"
+    image "Hum"
+    image "Site D02, Dallas Plant 02"
+      StaticText "D02"
+    list
+      listitem
+        button "Today"
+          StaticText "Today"
+      listitem
+        button "Your account"
+          StaticText "Your account"
+  main
+    button "Back to Today"
+      StaticText "Back to Today"
+    paragraph
+      StaticText "Loading your assigned work orders"
+  StaticText "Dallas Plant 02"
+  status
+  StaticText "Signed in as Noor Haddad"
+  status
+    StaticText "Hum didn’t take that. Reload and try again."
+    button "Dismiss"
+      StaticText "Dismiss"

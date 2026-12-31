@@ -1,0 +1,904 @@
+{
+ "name": "J9f",
+ "code": "WO-0029",
+ "events": [
+  [
+   11882,
+   "planner removes guest: 200"
+  ],
+  [
+   11946,
+   "planner restores guest: 200"
+  ],
+  [
+   12593,
+   "planner removes guest: 200"
+  ],
+  [
+   12647,
+   "planner restores guest: 200"
+  ],
+  [
+   13304,
+   "planner removes guest: 200"
+  ],
+  [
+   13349,
+   "planner restores guest: 200"
+  ],
+  [
+   14001,
+   "planner removes guest: 200"
+  ],
+  [
+   14045,
+   "planner restores guest: 200"
+  ]
+ ],
+ "requests": [
+  {
+   "n": 1,
+   "call": "GET (read)",
+   "sent": 4968,
+   "reached": 4968,
+   "answered": 5056,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 5061
+  },
+  {
+   "n": 2,
+   "call": "GET /close-out-settings",
+   "sent": 4969,
+   "reached": 4969,
+   "answered": 5028,
+   "status": 200,
+   "delivered": 5035
+  },
+  {
+   "n": 3,
+   "call": "GET (read)",
+   "sent": 4969,
+   "reached": 4969,
+   "answered": 5044,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 5049
+  },
+  {
+   "n": 4,
+   "call": "GET /close-out-settings",
+   "sent": 4969,
+   "reached": 4969,
+   "answered": 5028,
+   "status": 200,
+   "delivered": 5031
+  },
+  {
+   "n": 5,
+   "call": "GET /similar-fixes",
+   "sent": 5244,
+   "reached": 5244,
+   "answered": 5339,
+   "status": 200,
+   "delivered": 5343
+  },
+  {
+   "n": 6,
+   "call": "GET /similar-fixes",
+   "sent": 5246,
+   "reached": 5246,
+   "answered": 5339,
+   "status": 200,
+   "delivered": 5343
+  },
+  {
+   "n": 7,
+   "call": "GET /similar-fixes/summary",
+   "sent": 5363,
+   "reached": 5363,
+   "answered": 5418,
+   "status": 200,
+   "delivered": 5419
+  },
+  {
+   "n": 8,
+   "call": "GET /similar-fixes/summary",
+   "sent": 5364,
+   "reached": 5364,
+   "answered": 5420,
+   "status": 200,
+   "delivered": 5420
+  },
+  {
+   "n": 9,
+   "call": "POST /similar-fixes/summary",
+   "sent": 5426,
+   "reached": 5426,
+   "answered": 5482,
+   "status": 200,
+   "delivered": 5488
+  },
+  {
+   "n": 10,
+   "call": "PATCH /close-out",
+   "sent": 8790,
+   "body": {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-acb75457",
+     "text": "Casing"
+    }
+   },
+   "reached": 8790,
+   "answered": 8820,
+   "status": 200,
+   "delivered": 8821
+  },
+  {
+   "n": 11,
+   "call": "GET (read)",
+   "sent": 8831,
+   "reached": 8831,
+   "answered": 8857,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 8858
+  },
+  {
+   "n": 12,
+   "call": "GET /similar-fixes",
+   "sent": 8875,
+   "reached": 8875,
+   "answered": 8903,
+   "status": 200,
+   "delivered": 8905
+  },
+  {
+   "n": 13,
+   "call": "GET /similar-fixes",
+   "sent": 8876,
+   "reached": 8876,
+   "answered": 8903,
+   "status": 200,
+   "delivered": 8905
+  },
+  {
+   "n": 14,
+   "call": "GET /similar-fixes/summary",
+   "sent": 8944,
+   "reached": 8944,
+   "answered": 8966,
+   "status": 200,
+   "delivered": 8968
+  },
+  {
+   "n": 15,
+   "call": "GET /similar-fixes/summary",
+   "sent": 8947,
+   "reached": 8947,
+   "answered": 8968,
+   "status": 200,
+   "delivered": 8969
+  },
+  {
+   "n": 16,
+   "call": "POST /similar-fixes/summary",
+   "sent": 8974,
+   "reached": 8974,
+   "answered": 9016,
+   "status": 200,
+   "delivered": 9018
+  },
+  {
+   "n": 17,
+   "call": "PATCH /close-out",
+   "sent": 9868,
+   "body": {
+    "note": "Seal weeps when hot."
+   },
+   "reached": 9868,
+   "answered": 9923,
+   "status": 200,
+   "delivered": 9925
+  },
+  {
+   "n": 18,
+   "call": "GET (read)",
+   "sent": 9944,
+   "label": "read 0",
+   "reached": 11882,
+   "answered": 11889,
+   "status": 404,
+   "delivered": 11890
+  },
+  {
+   "n": 19,
+   "call": "PATCH /close-out",
+   "sent": 10333,
+   "body": {
+    "note": "Seal weeps when hot.."
+   },
+   "reached": 10333,
+   "answered": 10369,
+   "status": 200,
+   "delivered": 10370
+  },
+  {
+   "n": 20,
+   "call": "GET (read)",
+   "sent": 10379,
+   "label": "read 1",
+   "reached": 12593,
+   "answered": 12601,
+   "status": 404,
+   "delivered": 12602
+  },
+  {
+   "n": 21,
+   "call": "PATCH /close-out",
+   "sent": 10779,
+   "body": {
+    "note": "Seal weeps when hot..."
+   },
+   "reached": 10779,
+   "answered": 10819,
+   "status": 200,
+   "delivered": 10821
+  },
+  {
+   "n": 22,
+   "call": "GET (read)",
+   "sent": 10837,
+   "label": "read 2",
+   "reached": 13304,
+   "answered": 13310,
+   "status": 404,
+   "delivered": 13312
+  },
+  {
+   "n": 23,
+   "call": "PATCH /close-out",
+   "sent": 11279,
+   "body": {
+    "note": "Seal weeps when hot...."
+   },
+   "reached": 11280,
+   "answered": 11357,
+   "status": 200,
+   "delivered": 11358
+  },
+  {
+   "n": 24,
+   "call": "GET (read)",
+   "sent": 11376,
+   "label": "read 3",
+   "reached": 14002,
+   "answered": 14008,
+   "status": 404,
+   "delivered": 14009
+  },
+  {
+   "n": 25,
+   "call": "POST /time",
+   "sent": 11745,
+   "body": {
+    "kind": "start"
+   },
+   "reached": 11745,
+   "answered": 11779,
+   "status": 201,
+   "delivered": 11781
+  },
+  {
+   "n": 26,
+   "call": "GET (read)",
+   "sent": 11892,
+   "label": "r",
+   "reached": 11946,
+   "answered": 11969,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 11970
+  },
+  {
+   "n": 27,
+   "call": "GET /similar-fixes/summary",
+   "sent": 12044,
+   "reached": 12044,
+   "answered": 12083,
+   "status": 200,
+   "delivered": 12085
+  },
+  {
+   "n": 28,
+   "call": "GET /similar-fixes",
+   "sent": 12045,
+   "reached": 12045,
+   "answered": 12085,
+   "status": 200,
+   "delivered": 12088
+  },
+  {
+   "n": 29,
+   "call": "GET /similar-fixes/summary",
+   "sent": 12050,
+   "reached": 12050,
+   "answered": 12085,
+   "status": 200,
+   "delivered": 12088
+  },
+  {
+   "n": 30,
+   "call": "GET /similar-fixes",
+   "sent": 12050,
+   "reached": 12050,
+   "answered": 12085,
+   "status": 200,
+   "delivered": 12087
+  },
+  {
+   "n": 31,
+   "call": "POST /similar-fixes/summary",
+   "sent": 12092,
+   "reached": 12092,
+   "answered": 12141,
+   "status": 200,
+   "delivered": 12142
+  },
+  {
+   "n": 32,
+   "call": "GET /similar-fixes/summary",
+   "sent": 12096,
+   "reached": 12096,
+   "answered": 12117,
+   "status": 200,
+   "delivered": 12118
+  },
+  {
+   "n": 33,
+   "call": "POST /similar-fixes/summary",
+   "sent": 12127,
+   "reached": 12127,
+   "answered": 12165,
+   "status": 200,
+   "delivered": 12166
+  },
+  {
+   "n": 34,
+   "call": "GET (read)",
+   "sent": 12605,
+   "label": "r",
+   "reached": 12647,
+   "answered": 12678,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 12679
+  },
+  {
+   "n": 35,
+   "call": "GET /similar-fixes/summary",
+   "sent": 12741,
+   "reached": 12741,
+   "answered": 12774,
+   "status": 200,
+   "delivered": 12777
+  },
+  {
+   "n": 36,
+   "call": "GET /similar-fixes",
+   "sent": 12743,
+   "reached": 12743,
+   "answered": 12779,
+   "status": 200,
+   "delivered": 12781
+  },
+  {
+   "n": 37,
+   "call": "GET /similar-fixes/summary",
+   "sent": 12743,
+   "reached": 12743,
+   "answered": 12779,
+   "status": 200,
+   "delivered": 12781
+  },
+  {
+   "n": 38,
+   "call": "GET /similar-fixes",
+   "sent": 12743,
+   "reached": 12743,
+   "answered": 12774,
+   "status": 200,
+   "delivered": 12777
+  },
+  {
+   "n": 39,
+   "call": "GET /similar-fixes/summary",
+   "sent": 12790,
+   "reached": 12790,
+   "answered": 12811,
+   "status": 200,
+   "delivered": 12812
+  },
+  {
+   "n": 40,
+   "call": "POST /similar-fixes/summary",
+   "sent": 12816,
+   "reached": 12816,
+   "answered": 12861,
+   "status": 200,
+   "delivered": 12862
+  },
+  {
+   "n": 41,
+   "call": "GET (read)",
+   "sent": 13315,
+   "label": "r",
+   "reached": 13349,
+   "answered": 13373,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 13374
+  },
+  {
+   "n": 42,
+   "call": "GET /similar-fixes/summary",
+   "sent": 13439,
+   "reached": 13439,
+   "answered": 13469,
+   "status": 200,
+   "delivered": 13472
+  },
+  {
+   "n": 43,
+   "call": "GET /similar-fixes",
+   "sent": 13443,
+   "reached": 13443,
+   "answered": 13473,
+   "status": 200,
+   "delivered": 13474
+  },
+  {
+   "n": 44,
+   "call": "GET /similar-fixes/summary",
+   "sent": 13444,
+   "reached": 13444,
+   "answered": 13473,
+   "status": 200,
+   "delivered": 13475
+  },
+  {
+   "n": 45,
+   "call": "GET /similar-fixes",
+   "sent": 13447,
+   "reached": 13447,
+   "answered": 13473,
+   "status": 200,
+   "delivered": 13475
+  },
+  {
+   "n": 46,
+   "call": "POST /similar-fixes/summary",
+   "sent": 13479,
+   "reached": 13479,
+   "answered": 13514,
+   "status": 200,
+   "delivered": 13515
+  },
+  {
+   "n": 47,
+   "call": "GET /similar-fixes/summary",
+   "sent": 13486,
+   "reached": 13486,
+   "answered": 13508,
+   "status": 200,
+   "delivered": 13508
+  },
+  {
+   "n": 48,
+   "call": "POST /similar-fixes/summary",
+   "sent": 13512,
+   "reached": 13512,
+   "answered": 13555,
+   "status": 200,
+   "delivered": 13556
+  },
+  {
+   "n": 49,
+   "call": "GET (read)",
+   "sent": 14011,
+   "label": "r",
+   "reached": 14045,
+   "answered": 14067,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 14069
+  },
+  {
+   "n": 50,
+   "call": "GET /similar-fixes/summary",
+   "sent": 14121,
+   "reached": 14121,
+   "answered": 14168,
+   "status": 200,
+   "delivered": 14170
+  },
+  {
+   "n": 51,
+   "call": "GET /similar-fixes",
+   "sent": 14122,
+   "reached": 14122,
+   "answered": 14168,
+   "status": 200,
+   "delivered": 14170
+  },
+  {
+   "n": 52,
+   "call": "GET /similar-fixes/summary",
+   "sent": 14131,
+   "reached": 14131,
+   "answered": 14168,
+   "status": 200,
+   "delivered": 14170
+  },
+  {
+   "n": 53,
+   "call": "GET /similar-fixes",
+   "sent": 14132,
+   "reached": 14132,
+   "answered": 14159,
+   "status": 200,
+   "delivered": 14166
+  },
+  {
+   "n": 54,
+   "call": "GET /similar-fixes/summary",
+   "sent": 14171,
+   "reached": 14171,
+   "answered": 14187,
+   "status": 200,
+   "delivered": 14188
+  },
+  {
+   "n": 55,
+   "call": "POST /similar-fixes/summary",
+   "sent": 14191,
+   "reached": 14191,
+   "answered": 14223,
+   "status": 200,
+   "delivered": 14224
+  }
+ ],
+ "frames": {
+  "flicker": {
+   "frames": 341,
+   "states": [
+    [
+     11840,
+     {
+      "checking": false,
+      "error": false,
+      "job": true,
+      "pill": "In progress",
+      "form": true,
+      "timer": "Stop my timer",
+      "complete": true,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [
+       "WO-0029",
+       "Pump casing leaks",
+       "Leaking",
+       "Replaced part",
+       "Gasket lip is scored",
+       "Casing",
+       "Seal weeps when hot",
+       "re-torqued",
+       "Pump casing leaks (innerText)",
+       "Casing (innerText)",
+       "Gasket lip is scored (innerText)",
+       "Replaced part (innerText)",
+       "Leaking (innerText)",
+       "WO-0029 (innerText)"
+      ],
+      "inDom": 8,
+      "focusHidden": false
+     },
+     1
+    ],
+    [
+     11898,
+     {
+      "checking": true,
+      "error": false,
+      "job": false,
+      "pill": null,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [],
+      "inDom": 8,
+      "focusHidden": false
+     },
+     5
+    ],
+    [
+     12037,
+     {
+      "checking": false,
+      "error": false,
+      "job": true,
+      "pill": "In progress",
+      "form": true,
+      "timer": "Stop my timer",
+      "complete": true,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [
+       "WO-0029",
+       "Pump casing leaks",
+       "Leaking",
+       "Replaced part",
+       "Gasket lip is scored",
+       "Casing",
+       "Seal weeps when hot",
+       "re-torqued",
+       "Pump casing leaks (innerText)",
+       "Casing (innerText)",
+       "Gasket lip is scored (innerText)",
+       "Replaced part (innerText)",
+       "Leaking (innerText)",
+       "WO-0029 (innerText)"
+      ],
+      "inDom": 8,
+      "focusHidden": false
+     },
+     10
+    ],
+    [
+     12619,
+     {
+      "checking": true,
+      "error": false,
+      "job": false,
+      "pill": null,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [],
+      "inDom": 8,
+      "focusHidden": true
+     },
+     46
+    ],
+    [
+     12632,
+     {
+      "checking": true,
+      "error": false,
+      "job": false,
+      "pill": null,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [],
+      "inDom": 8,
+      "focusHidden": false
+     },
+     47
+    ],
+    [
+     12734,
+     {
+      "checking": false,
+      "error": false,
+      "job": true,
+      "pill": "In progress",
+      "form": true,
+      "timer": "Stop my timer",
+      "complete": true,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [
+       "WO-0029",
+       "Pump casing leaks",
+       "Leaking",
+       "Replaced part",
+       "Gasket lip is scored",
+       "Casing",
+       "Seal weeps when hot",
+       "re-torqued",
+       "Pump casing leaks (innerText)",
+       "Casing (innerText)",
+       "Gasket lip is scored (innerText)",
+       "Replaced part (innerText)",
+       "Leaking (innerText)",
+       "WO-0029 (innerText)"
+      ],
+      "inDom": 8,
+      "focusHidden": false
+     },
+     50
+    ],
+    [
+     13318,
+     {
+      "checking": true,
+      "error": false,
+      "job": false,
+      "pill": null,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [],
+      "inDom": 8,
+      "focusHidden": true
+     },
+     86
+    ],
+    [
+     13333,
+     {
+      "checking": true,
+      "error": false,
+      "job": false,
+      "pill": null,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [],
+      "inDom": 8,
+      "focusHidden": false
+     },
+     87
+    ],
+    [
+     13432,
+     {
+      "checking": false,
+      "error": false,
+      "job": true,
+      "pill": "In progress",
+      "form": true,
+      "timer": "Stop my timer",
+      "complete": true,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [
+       "WO-0029",
+       "Pump casing leaks",
+       "Leaking",
+       "Replaced part",
+       "Gasket lip is scored",
+       "Casing",
+       "Seal weeps when hot",
+       "re-torqued",
+       "Pump casing leaks (innerText)",
+       "Casing (innerText)",
+       "Gasket lip is scored (innerText)",
+       "Replaced part (innerText)",
+       "Leaking (innerText)",
+       "WO-0029 (innerText)"
+      ],
+      "inDom": 8,
+      "focusHidden": false
+     },
+     90
+    ],
+    [
+     14015,
+     {
+      "checking": true,
+      "error": false,
+      "job": false,
+      "pill": null,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [],
+      "inDom": 8,
+      "focusHidden": true
+     },
+     126
+    ],
+    [
+     14028,
+     {
+      "checking": true,
+      "error": false,
+      "job": false,
+      "pill": null,
+      "form": false,
+      "timer": null,
+      "complete": false,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [],
+      "inDom": 8,
+      "focusHidden": false
+     },
+     127
+    ],
+    [
+     14114,
+     {
+      "checking": false,
+      "error": false,
+      "job": true,
+      "pill": "In progress",
+      "form": true,
+      "timer": "Stop my timer",
+      "complete": true,
+      "dialogs": 0,
+      "popovers": 0,
+      "visible": [
+       "WO-0029",
+       "Pump casing leaks",
+       "Leaking",
+       "Replaced part",
+       "Gasket lip is scored",
+       "Casing",
+       "Seal weeps when hot",
+       "re-torqued",
+       "Pump casing leaks (innerText)",
+       "Casing (innerText)",
+       "Gasket lip is scored (innerText)",
+       "Replaced part (innerText)",
+       "Leaking (innerText)",
+       "WO-0029 (innerText)"
+      ],
+      "inDom": 8,
+      "focusHidden": false
+     },
+     130
+    ]
+   ],
+   "framesFocusInHidden": [
+    1,
+    1,
+    1
+   ]
+  }
+ },
+ "focus": {},
+ "form": {},
+ "ax": {},
+ "tabs": {},
+ "records": {},
+ "checks": {
+  "flicker: focus leaves the hidden job by the next frame": "ok",
+  "flicker: nothing of the job on any hidden frame": "ok",
+  "one recheck for each refusal": "ok",
+  "typing kept through four cycles": "ok"
+ },
+ "other": {
+  "GET /api/setup": 2,
+  "GET /api/session": 2,
+  "GET /api/guest/work-orders": 2,
+  "GET /api/session/status": 3
+ },
+ "rechecks": 4,
+ "ok": true,
+ "reads": 11
+}

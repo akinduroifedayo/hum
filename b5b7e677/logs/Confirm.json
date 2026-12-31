@@ -1,0 +1,239 @@
+{
+ "name": "Confirm",
+ "events": [
+  [
+   4843,
+   "png confirm-all-ready-proposal"
+  ],
+  [
+   4851,
+   "button",
+   "Confirm all"
+  ],
+  [
+   6930,
+   "png confirm-all-completed"
+  ]
+ ],
+ "requests": [
+  [
+   2538,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   2538,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   2734,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   2737,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   2904,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   2949,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   4937,
+   "PATCH",
+   "/api/work-orders/<id>/close-out",
+   {
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-acb75457",
+     "text": "Casing"
+    }
+   }
+  ],
+  [
+   4958,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   4964,
+   "POST",
+   "/api/work-orders/<id>/close-out/draft/confirm",
+   {
+    "seen": {
+     "problem": null,
+     "cause": null,
+     "remedy": null,
+     "parts_used": null,
+     "note": "Seal weeps when hot",
+     "component": {
+      "kind": "entry",
+      "key": "e-acb75457",
+      "text": "Casing"
+     }
+    },
+    "proposal": {
+     "problem": {
+      "key": "leaking",
+      "text": "Leaking"
+     },
+     "cause": {
+      "key": "wear",
+      "text": "Wear"
+     },
+     "remedy": {
+      "key": "replaced",
+      "text": "Replaced part"
+     },
+     "parts_used": [],
+     "follow_up": null
+    },
+    "edits": {}
+   }
+  ],
+  [
+   5019,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   5120,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   5164,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   6285,
+   "POST",
+   "/api/work-orders/<id>/complete",
+   {
+    "from": "in_progress"
+   }
+  ],
+  [
+   6304,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   6304,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   9220,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   9221,
+   "GET",
+   "/api/work-orders/<id>",
+   null
+  ],
+  [
+   9272,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   9274,
+   "GET",
+   "/api/comments",
+   null
+  ],
+  [
+   9387,
+   "POST",
+   "/api/work-orders/<id>/similar-fixes/summary",
+   {}
+  ],
+  [
+   9451,
+   "GET",
+   "/api/comments",
+   null
+  ]
+ ],
+ "focus": {
+  "after Confirm all": "BODY D02\nToday\nYour account\nBack to Today\n\nWO-0006\nDall",
+  "end": "BODY D02\nToday\nYour account\nBack to Today\n\nWO-0006\nDall"
+ },
+ "frames": {},
+ "records": {
+  "form after confirm": {
+   "problem": "Leaking",
+   "cause": "Wear",
+   "component": "Casing",
+   "note": "Seal weeps when hot"
+  },
+  "after confirm": {
+   "status": "in_progress",
+   "version": 6,
+   "closeout": {
+    "version": 2,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "remedy": "Replaced part",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": [],
+    "confirmed_at": true
+   },
+   "time": "manual"
+  },
+  "end": {
+   "status": "complete",
+   "version": 7,
+   "closeout": {
+    "version": 2,
+    "problem": "Leaking",
+    "cause": "Wear",
+    "remedy": "Replaced part",
+    "component": "Casing",
+    "note": "Seal weeps when hot",
+    "parts_used": [],
+    "confirmed_at": true
+   },
+   "time": "manual"
+  },
+  "page after reload": [
+   "Complete",
+   "Complete, waiting to be closed",
+   "Close out",
+   "Failed component",
+   "Casing",
+   "Seal weeps when hot",
+   "Confirmed by Noor Haddad · 20:58",
+   "Confirmed by Noor Haddad, 20:58"
+  ]
+ },
+ "ok": true
+}

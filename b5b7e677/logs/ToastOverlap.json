@@ -1,0 +1,278 @@
+{
+ "name": "ToastOverlap",
+ "code": "WO-0052",
+ "events": [
+  [
+   8702,
+   "planner removes guest: 200"
+  ],
+  [
+   12748,
+   "planner restores guest: 200"
+  ]
+ ],
+ "requests": [
+  {
+   "n": 1,
+   "call": "GET (read)",
+   "sent": 3420,
+   "reached": 3420,
+   "answered": 3477,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 3478
+  },
+  {
+   "n": 2,
+   "call": "GET /close-out-settings",
+   "sent": 3421,
+   "reached": 3421,
+   "answered": 3462,
+   "status": 200,
+   "delivered": 3466
+  },
+  {
+   "n": 3,
+   "call": "GET (read)",
+   "sent": 3421,
+   "reached": 3421,
+   "answered": 3472,
+   "status": 200,
+   "saw": "in_progress",
+   "delivered": 3476
+  },
+  {
+   "n": 4,
+   "call": "GET /close-out-settings",
+   "sent": 3421,
+   "reached": 3421,
+   "answered": 3463,
+   "status": 200,
+   "delivered": 3466
+  },
+  {
+   "n": 5,
+   "call": "GET /similar-fixes",
+   "sent": 3569,
+   "reached": 3569,
+   "answered": 3598,
+   "status": 200,
+   "delivered": 3600
+  },
+  {
+   "n": 6,
+   "call": "GET /similar-fixes",
+   "sent": 3573,
+   "reached": 3573,
+   "answered": 3606,
+   "status": 200,
+   "delivered": 3607
+  },
+  {
+   "n": 7,
+   "call": "GET /similar-fixes/summary",
+   "sent": 3647,
+   "reached": 3647,
+   "answered": 3676,
+   "status": 200,
+   "delivered": 3679
+  },
+  {
+   "n": 8,
+   "call": "GET /similar-fixes/summary",
+   "sent": 3648,
+   "reached": 3648,
+   "answered": 3678,
+   "status": 200,
+   "delivered": 3679
+  },
+  {
+   "n": 9,
+   "call": "POST /similar-fixes/summary",
+   "sent": 3685,
+   "reached": 3685,
+   "answered": 3727,
+   "status": 200,
+   "delivered": 3729
+  },
+  {
+   "n": 10,
+   "call": "PATCH /close-out",
+   "sent": 6990,
+   "body": {
+    "problem": {
+     "key": "leaking",
+     "text": "Leaking"
+    },
+    "cause": {
+     "key": "wear",
+     "text": "Wear"
+    },
+    "note": "Seal weeps when hot",
+    "component": {
+     "kind": "entry",
+     "key": "e-acb75457",
+     "text": "Casing"
+    }
+   },
+   "reached": 6990,
+   "answered": 7025,
+   "status": 200,
+   "delivered": 7027
+  },
+  {
+   "n": 11,
+   "call": "GET (read)",
+   "sent": 7037,
+   "label": "A",
+   "reached": 8702,
+   "answered": 8710,
+   "status": 404,
+   "delivered": 8711
+  },
+  {
+   "n": 12,
+   "call": "GET /similar-fixes",
+   "sent": 7085,
+   "reached": 7085,
+   "answered": 7120,
+   "status": 200,
+   "delivered": 7121
+  },
+  {
+   "n": 13,
+   "call": "GET /similar-fixes",
+   "sent": 7085,
+   "reached": 7085,
+   "answered": 7119,
+   "status": 200,
+   "delivered": 7120
+  },
+  {
+   "n": 14,
+   "call": "GET /similar-fixes/summary",
+   "sent": 7136,
+   "reached": 7136,
+   "answered": 7161,
+   "status": 200,
+   "delivered": 7162
+  },
+  {
+   "n": 15,
+   "call": "GET /similar-fixes/summary",
+   "sent": 7136,
+   "reached": 7136,
+   "answered": 7161,
+   "status": 200,
+   "delivered": 7163
+  },
+  {
+   "n": 16,
+   "call": "POST /similar-fixes/summary",
+   "sent": 7166,
+   "reached": 7166,
+   "answered": 7208,
+   "status": 200,
+   "delivered": 7209
+  },
+  {
+   "n": 17,
+   "call": "PATCH /close-out",
+   "sent": 8087,
+   "body": {
+    "remedy": {
+     "key": "replaced",
+     "text": "Replaced part"
+    },
+    "parts_used": []
+   },
+   "reached": 8087,
+   "answered": 8120,
+   "status": 200,
+   "delivered": 8125
+  },
+  {
+   "n": 18,
+   "call": "POST /close-out/confirm",
+   "sent": 8143,
+   "body": {
+    "seen": {
+     "problem": {
+      "key": "leaking",
+      "text": "Leaking"
+     },
+     "cause": {
+      "key": "wear",
+      "text": "Wear"
+     },
+     "remedy": {
+      "key": "replaced",
+      "text": "Replaced part"
+     },
+     "parts_used": [],
+     "note": "Seal weeps when hot",
+     "component": {
+      "kind": "entry",
+      "key": "e-acb75457",
+      "text": "Casing"
+     }
+    }
+   },
+   "reached": 8144,
+   "answered": 8192,
+   "status": 200,
+   "delivered": 8194
+  },
+  {
+   "n": 19,
+   "call": "POST /complete",
+   "sent": 8207,
+   "body": {
+    "from": "in_progress"
+   },
+   "reached": 8207,
+   "answered": 8269,
+   "status": 200,
+   "delivered": 8274
+  },
+  {
+   "n": 20,
+   "call": "GET (read)",
+   "sent": 8292,
+   "reached": 8292,
+   "answered": 8335,
+   "status": 200,
+   "saw": "complete",
+   "delivered": 8339
+  },
+  {
+   "n": 21,
+   "call": "GET (read)",
+   "sent": 8715,
+   "label": "r",
+   "reached": 12706,
+   "answered": 12715,
+   "status": 404,
+   "delivered": 12716
+  }
+ ],
+ "frames": {},
+ "focus": {},
+ "form": {},
+ "ax": {},
+ "tabs": {},
+ "records": {},
+ "checks": {},
+ "other": {
+  "GET /api/setup": 2,
+  "GET /api/session": 2,
+  "GET /api/guest/work-orders": 2,
+  "GET /api/session/status": 2
+ },
+ "visible": [
+  "WO-0052",
+  "WO-0052 (innerText)"
+ ],
+ "ok": true,
+ "reads": 5
+}
