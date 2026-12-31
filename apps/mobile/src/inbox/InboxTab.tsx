@@ -4,14 +4,14 @@ import {
   auditMonoValue,
   checklistValueOf,
   codeDifference,
+  componentId,
   conflictFieldLabel,
   correctedValue,
   correctionFor,
   creditedWords,
-  dayWithYear,
   documentTextProblem,
+  type FailedComponent,
   isApprovalHold,
-  isDay,
   isWorkOrderStatus,
   type Keep,
   MAX_DOCUMENT_NOTE,
@@ -82,12 +82,15 @@ import { QuietLine } from "../shell/parts";
 import { HumText, LargeTitle, RecordTag, useShell } from "../shell/ui";
 import { useFormChanged, useSentDraft } from "../sites/leave-form.ts";
 import { ListRow, Notice, Panel, PanelRow } from "../work-orders/blocks";
+import type { ComponentCorrection } from "../work-orders/close-out-correction.ts";
+import { componentEntered } from "../work-orders/close-out-model.ts";
 import { WorkSheet } from "../work-orders/FindingSheet";
 import { StatusChip } from "../work-orders/StatusChip";
 import {
   ChoiceCard,
   ChoiceRow,
   FieldWithButton,
+  StepNote,
 } from "../work-orders/step-blocks";
 import type { WorkOrderNode } from "../work-orders/store.ts";
 import {
@@ -95,6 +98,7 @@ import {
   inboxCopy as copy,
   decisionText,
   deviceLabel,
+  enteredRows,
   notAppliedReason,
   notAppliedRowTitle,
   notAppliedTitle,
@@ -102,6 +106,7 @@ import {
   settledFirstBody,
   settledFirstTitle,
   stopEntered,
+  valueInWords,
 } from "./copy.ts";
 import { ItemButton } from "./ItemButton";
 import {
@@ -256,6 +261,18 @@ export interface InboxActions {
   correctedOnWeb?: (
     change: Pick<Change, "table" | "record_id" | "fields">,
   ) => boolean;
+  /** What a refused failed component can become (#1725); null leaves Discard only. */
+  componentCorrection?: (change: Change) => ComponentCorrection | null;
+  /**
+   * Sends the close-out again with this component, as the person agreed to:
+   * `completes` is what the screen said when they chose to correct it. What
+   * stopped it, `moved` when the job no longer fits that, or null when it went.
+   */
+  correctComponent?: (
+    change: Change,
+    component: FailedComponent | null,
+    agreed: Pick<ComponentCorrection, "known" | "completes">,
+  ) => string | { moved: true } | null;
   openRecord: (record: RecordRef) => void;
   partRechargeAssets?: readonly { id: string; name: string }[];
   /** Accepts or rejects a late entry (#77); saved on this phone, sent when it syncs. */
@@ -333,7 +350,7 @@ export function InboxTab({
   );
   const items = inbox.items.filter((i) => shownAt(i, now));
   const review = inbox.review.filter((i) => lateShownAt(i, now));
-  const show = (value: unknown) => shownValue(value, nameOf);
+  const show = (value: unknown) => valueInWords(value, nameOf);
   const item = items.find((i) => i.id === openId);
   const reviewing = review.find((i) => i.id === openId);
   const late = reviewing ?? inbox.sent.find((i) => i.id === openId);
@@ -1368,25 +1385,6 @@ function isBlank(value: unknown): boolean {
 const isInstant = (value: string) =>
   /^\d{4}-\d\d-\d\dT\d\d:\d\d.*Z$/.test(value);
 
-function shownValue(
-  value: unknown,
-  nameOf: (id: string) => string | undefined,
-): string {
-  if (value === null || value === undefined || value === "") return copy.none;
-  if (typeof value === "string")
-    return nameOf(value) ?? (isDay(value) ? dayWithYear(value) : value);
-  // A list of people (#157): their names, in order.
-  if (Array.isArray(value))
-    return value.length === 0
-      ? copy.none
-      : value.map((v) => shownValue(v, nameOf)).join(", ");
-  if (typeof value === "object")
-    return Object.entries(value)
-      .map(([k, v]) => `${nameOf(k) ?? k}: ${shownValue(v, nameOf)}`)
-      .join("\n");
-  return String(value);
-}
-
 function rowLine(item: InboxItem, timeZone: string, now: number): string {
   const at = (iso: string) => timeText(iso, new Date(now), timeZone);
   switch (item.kind) {
@@ -2005,13 +2003,26 @@ function NotAppliedSheet({
   const { colors, platform, type } = useShell();
   const { refusal } = item;
   const { change } = refusal;
-  const choices = notAppliedChoices(refusal, !discardOnly);
+  const correction =
+    change.table === "work_order_closeout" && !discardOnly
+      ? (actions.componentCorrection?.(change) ?? null)
+      : null;
+  const choices = notAppliedChoices(
+    refusal,
+    !discardOnly &&
+      (change.table !== "work_order_closeout" || correction !== null),
+  );
   const { move } = item;
   const followUp = change.table === "work_order";
   const movementBalance = !discardOnly ? item.movementBalance : undefined;
   const readingUnavailable =
     Boolean(change.nameplate) && refusal.detail === "nameplate_read_not_found";
   const [correcting, setCorrecting] = useState(false);
+  // What the screen said a corrected component would do when it was agreed to.
+  const [agreed, setAgreed] = useState(false);
+  // Here, not in its form: what is picked outlives the form when the job moves.
+  const [component, setComponent] = useState<ComponentDraft | null>(null);
+  const [jobMoved, setJobMoved] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const chooser = useRef<HostInstance>(null);
   const [openedAt] = useState<Record<string, string>>(() =>
@@ -2023,7 +2034,12 @@ function NotAppliedSheet({
     ),
   );
   const [drafts, setDrafts] = useState(openedAt);
-  useFormChanged(useSentDraft(drafts).changed, onChanged);
+  const typed = useSentDraft(drafts).changed;
+  const picked =
+    correction !== null &&
+    component !== null &&
+    component.picked !== component.openedAt;
+  useFormChanged(typed || picked, onChanged);
   const [problem, setProblem] = useState<{
     field: string;
     text: string;
@@ -2032,7 +2048,9 @@ function NotAppliedSheet({
   const checklistValue = checklistEntry
     ? checklistValueOf(change.fields)
     : null;
+  const worded = enteredRows(refusal);
   const entered =
+    worded !== null ||
     item.lines ||
     change.table === "sync_conflict" ||
     change.table === "request" ||
@@ -2095,6 +2113,15 @@ function NotAppliedSheet({
               value={decisionText(change.fields)}
             />
           </PanelRow>
+        </Section>
+      ) : null}
+      {worded && worded.length > 0 ? (
+        <Section flush title={copy.whatYouEntered}>
+          {worded.map(({ label, value }) => (
+            <PanelRow key={label}>
+              <PlainField label={label} value={value} />
+            </PanelRow>
+          ))}
         </Section>
       ) : null}
       {stopRows.length > 0 ? (
@@ -2211,7 +2238,30 @@ function NotAppliedSheet({
           />
         </View>
       ) : null}
-      {correcting && choices.correct ? (
+      {correcting && choices.correct && correction && component ? (
+        <CorrectComponent
+          change={change}
+          correction={correction}
+          agreed={agreed}
+          picked={component.picked}
+          onPick={(key) => setComponent({ ...component, picked: key })}
+          send={actions.correctComponent}
+          onDone={() => {
+            setComponent(null);
+            onDone();
+          }}
+          onMoved={() => {
+            setJobMoved(true);
+            setCorrecting(false);
+          }}
+          onCancel={() =>
+            leave(() => {
+              setComponent(null);
+              setCorrecting(false);
+            })
+          }
+        />
+      ) : correcting && choices.correct ? (
         <View style={styles.form}>
           <FieldGroup>
             {choices.fields.map((f) => (
@@ -2262,6 +2312,13 @@ function NotAppliedSheet({
         </View>
       ) : (
         <>
+          {jobMoved ? (
+            <StepNote icon="alert">
+              {correction
+                ? copy.correctComponentChanged
+                : copy.correctComponentGone}
+            </StepNote>
+          ) : null}
           {readingUnavailable ? (
             <ItemButton
               tone="primary"
@@ -2277,11 +2334,30 @@ function NotAppliedSheet({
               title={t("mobile.approvals.planner")}
             />
           ) : choices.correct && !movementBalance ? (
-            <Choose help={copy.correctHelp}>
+            <Choose
+              help={
+                correction
+                  ? correction.completes
+                    ? copy.correctComponentCompletes
+                    : correction.review
+                      ? copy.correctComponentReview
+                      : copy.correctComponentHelp
+                  : copy.correctHelp
+              }
+            >
               <ItemButton
                 tone="primary"
                 label={copy.correctAndResend}
-                onPress={() => setCorrecting(true)}
+                onPress={() => {
+                  if (correction) {
+                    setAgreed(correction.completes);
+                    setComponent(
+                      (was) => was ?? componentDraft(change, correction),
+                    );
+                  }
+                  setJobMoved(false);
+                  setCorrecting(true);
+                }}
               />
             </Choose>
           ) : null}
@@ -2368,6 +2444,106 @@ function NotAppliedSheet({
           }}
         />
       ) : null}
+    </View>
+  );
+}
+
+const LEFT_OUT = "left-out";
+
+/** The component picked for a refused close-out, and what was picked as it opened. */
+interface ComponentDraft {
+  openedAt: string | null;
+  picked: string | null;
+}
+
+/** What was entered starts chosen only when Hum would take it now. */
+function componentDraft(
+  change: Change,
+  { options }: ComponentCorrection,
+): ComponentDraft {
+  const entered = componentEntered(change);
+  const key =
+    options.find((o) => entered && o.key === componentId(entered))?.key ?? null;
+  return { openedAt: key, picked: key };
+}
+
+/**
+ * Another failed component, or none, for a close-out Hum refused (#1725).
+ * When sending would no longer do what was agreed to, nothing goes and the
+ * person sees what it does now before choosing again.
+ */
+function CorrectComponent({
+  change,
+  correction,
+  agreed,
+  picked,
+  onPick,
+  send,
+  onDone,
+  onMoved,
+  onCancel,
+}: {
+  change: Change;
+  correction: ComponentCorrection;
+  agreed: boolean;
+  picked: string | null;
+  onPick: (key: string) => void;
+  send: InboxActions["correctComponent"];
+  onDone: () => void;
+  onMoved: () => void;
+  onCancel: () => void;
+}) {
+  const { colors, type } = useShell();
+  const { options, intro, known } = correction;
+  const [problem, setProblem] = useState<string | null>(null);
+  const pick = (key: string) => {
+    onPick(key);
+    setProblem(null);
+  };
+  const label = conflictFieldLabel(change.table, "component");
+  const resend = () => {
+    if (correction.completes !== agreed) return onMoved();
+    const option = options.find((o) => o.key === picked);
+    if (!option && picked !== LEFT_OUT)
+      return setProblem(copy.componentNotPicked);
+    const stopped =
+      send?.(change, option?.value ?? null, { known, completes: agreed }) ??
+      null;
+    if (stopped === null) onDone();
+    else if (typeof stopped === "string") setProblem(stopped);
+    else onMoved();
+  };
+  return (
+    <View style={styles.form}>
+      <View>
+        <HumText type="body-large" text={type.fact} color={colors.textPrimary}>
+          {label}
+        </HumText>
+        {intro ? (
+          <HumText type="body" text={type.rowMeta} color={colors.textSecondary}>
+            {intro}
+          </HumText>
+        ) : null}
+      </View>
+      <ChoiceCard label={label} invalid={problem !== null}>
+        {options.map((option) => (
+          <ChoiceRow
+            key={option.key}
+            label={option.name}
+            detail={option.hint}
+            chosen={picked === option.key}
+            onPress={() => pick(option.key)}
+          />
+        ))}
+        <ChoiceRow
+          label={copy.leaveComponentOut}
+          chosen={picked === LEFT_OUT}
+          onPress={() => pick(LEFT_OUT)}
+        />
+      </ChoiceCard>
+      {problem ? <StepNote icon="alert">{problem}</StepNote> : null}
+      <ItemButton label={copy.resend} tone="primary" onPress={resend} />
+      <TextButton align="stretch" label={copy.cancel} onPress={onCancel} />
     </View>
   );
 }

@@ -99,6 +99,7 @@ describe("phone proposal from a close-out voice note", () => {
       speaker: "dana",
       viewer: { id: "sam", roles: ["Supervisor"] as const },
       canEdit: true,
+      status: "complete" as const,
       plan: { lead_id: "alex", assignee_ids: [], crew_id: "repair" },
       people: [{ id: "dana", name: "Dana Reyes" }],
       crews: [{ id: "repair", member_ids: ["dana"] }],

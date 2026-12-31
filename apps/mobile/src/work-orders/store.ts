@@ -11,6 +11,7 @@ import {
   type CloseOutState,
   type CloseOutValueField,
   type CloseOutValues,
+  type ComponentsKnown,
   type ConfirmReason,
   checklistGate,
   checkWorkOrderStart,
@@ -20,6 +21,7 @@ import {
   closeOutMissing,
   closeOutOf,
   closeOutRuleFor,
+  componentOffered,
   confirmProblem,
   crewTimersOf,
   type DraftConfirmProblem,
@@ -31,11 +33,13 @@ import {
   draftConfirmation,
   draftPendingFor,
   emptyCloseOut,
+  type FailedComponent,
   finishBy,
   type HoldableStatus,
   type HoldReasons,
   holdNoteProblem,
   isHoldable,
+  isLocked,
   isUrgency,
   type LabourSetting,
   liveHoldReasons,
@@ -88,6 +92,7 @@ import {
   type WorkOrderHold,
   type WorkOrderMove,
   type WorkOrderProblem,
+  type WorkOrderStatus,
   type WorkOrderTime,
   type WorkSubType,
   workOrderEventOf,
@@ -98,8 +103,14 @@ import {
   workOrderTimeOf,
   workSubTypeOf,
 } from "@hum/session";
-import type { Change, Json, RefusalReason } from "@hum/sync";
+import {
+  type Change,
+  type Json,
+  type RefusalReason,
+  sameCommandAgain,
+} from "@hum/sync";
 import type { DeviceStore, RefusedChange, SyncState } from "@hum/sync/device";
+import { assetsOf } from "../assets/store.ts";
 import { newDeviceId } from "../auth/device-id.ts";
 import { hasCatalogueParts } from "../parts/part-issue-queue.ts";
 import { quotedTitle, raisedOrders } from "../requests/model.ts";
@@ -572,6 +583,8 @@ export function moveWorkOrder(
   id: string,
   move: WorkOrderMove,
   approval: WorkOrder["approval"] = null,
+  queue: typeof commandAgain = (to, table, record, fields) =>
+    to.command(table, record, fields),
 ): MoveResult {
   if ("reason" in move) {
     const problem = moveReasonProblem(move.reason);
@@ -583,7 +596,7 @@ export function moveWorkOrder(
   const shown = workOrderPlanOf(store.record(TABLE, id)?.data ?? {});
   if (to !== undefined && moveNeedsDayAndShift(shown, to))
     return { ok: false, plan: "needs_schedule" };
-  store.command(TABLE, id, {
+  queue(store, TABLE, id, {
     ...move,
     ...("reason" in move ? { reason: move.reason.trim() } : {}),
   });
@@ -1081,6 +1094,29 @@ export function closeOutSettingOf(
   );
 }
 
+/**
+ * What a failed component can name on this work order (#1725): what this
+ * phone holds inside its machine, and the site's list. Work that doesn't
+ * ask reads no asset. A guest names only the list, as Hum checks.
+ */
+export function componentsKnownOf(
+  store: DeviceStore,
+  order: { id: string; site_id: string; work_type: string },
+  guest = false,
+): ComponentsKnown {
+  const asks = componentOffered(order.work_type);
+  const machine = store.record(TABLE, order.id)?.data.asset_id;
+  return {
+    workType: order.work_type,
+    assetId: typeof machine === "string" ? machine : null,
+    assets:
+      asks && !guest && typeof machine === "string"
+        ? assetsOf(store, order.site_id)
+        : [],
+    entries: closeOutSettingOf(store, order.site_id).components,
+  };
+}
+
 function pendingCloseOutEditSeq(
   store: DeviceStore,
   workOrderId: string,
@@ -1270,25 +1306,106 @@ export type CloseOutResult =
   | { ok: true; change_id: string }
   | { ok: false; field: CloseOutValueField; problem: CloseOutProblem };
 
+/** Close-out fields Hum refused that nobody has corrected or discarded, oldest first. */
+function refusedEdits(store: DeviceStore, workOrderId: string): Change[] {
+  return store
+    .refusedChanges(CLOSE_OUT_TABLE, workOrderId)
+    .map(({ change }) => change)
+    .filter(({ op }) => op === "create" || op === "update");
+}
+
+/** Why Hum refuses a confirm or a move when only the close-out behind it was wrong. */
+const CLOSE_OUT_REFUSALS: readonly string[] = [
+  "work_order_closeout_changed",
+  "work_order_closeout_incomplete",
+  "work_order_closeout_unconfirmed",
+];
+
+/**
+ * Whether correcting the close-out can answer this refused command: Hum
+ * refused it for its close-out, or it is already a correction itself. One
+ * kept from before a restore is never sent again: Hum may not hold it.
+ */
+const correctable = ({ change, detail }: RefusedChange) =>
+  change.op === "command" &&
+  !change.before_restore &&
+  (change.resends !== undefined || CLOSE_OUT_REFUSALS.includes(detail ?? ""));
+
+/**
+ * The one refused command that doing `fields` again corrects (#1725): the
+ * latest `correctable` one with the same kind and person confirmed for. Any
+ * other refusal, of the same kind too, waits for its own Discard.
+ */
+function correctedBy(
+  store: DeviceStore,
+  table: string,
+  id: string,
+  fields: Record<string, Json>,
+): string | undefined {
+  return store
+    .refusedChanges(table, id)
+    .findLast(
+      (refusal) =>
+        correctable(refusal) &&
+        sameCommandAgain(table, refusal.change.fields, fields),
+    )?.change.change_id;
+}
+
+/** Queues a command, as the correction of the refused one it answers if there is one. */
+function commandAgain(
+  store: DeviceStore,
+  table: string,
+  id: string,
+  fields: Record<string, Json>,
+): string {
+  const corrects = correctedBy(store, table, id, fields);
+  return corrects
+    ? store.resendCommand(corrects, fields)
+    : store.command(table, id, fields);
+}
+
 /**
  * Queues close-out fields typed on the phone: the first save creates the
  * close-out under the work order's id, later ones edit it. A pick is from
- * the work type's list on the site, or Other in words.
+ * the work type's list on the site, or Other in words. `known` is what the
+ * sheet offered as components, so a save doesn't read every asset again.
+ * Fields Hum refused go again with it, checked against the lists as they
+ * are now.
  */
 export function saveCloseOut(
   store: DeviceStore,
   order: { id: string; site_id: string; work_type: string },
   changes: CloseOutChanges,
+  known?: ComponentsKnown,
 ): CloseOutResult {
   const lists = closeOutSettingOf(store, order.site_id).lists;
   const forType =
     lists[order.work_type as keyof typeof lists] ?? lists.corrective;
-  const problem = closeOutChangesProblem(changes, forType);
+  const refused = refusedEdits(store, order.id);
+  const shown = store.record(CLOSE_OUT_TABLE, order.id)?.data ?? {};
+  const sent = {
+    ...Object.fromEntries(
+      refused
+        .flatMap((change) => Object.keys(change.fields))
+        .map((field) => [field, shown[field] ?? null]),
+    ),
+    ...changes,
+  } as CloseOutChanges;
+  const components = sent.component
+    ? (known ?? componentsKnownOf(store, order))
+    : undefined;
+  const problem = closeOutChangesProblem(sent, forType, components);
   if (problem) return { ok: false, ...problem };
-  const fields = normaliseCloseOutChanges(changes, forType) as Record<
-    string,
-    Json
-  >;
+  const fields = normaliseCloseOutChanges(
+    changes,
+    forType,
+    components,
+  ) as Record<string, Json>;
+  if (refused.length > 0)
+    return {
+      ok: true,
+      change_id: store.resendRefused(CLOSE_OUT_TABLE, order.id, fields),
+    };
   const change_id = store.record(CLOSE_OUT_TABLE, order.id)
     ? store.update(CLOSE_OUT_TABLE, order.id, fields)
     : store.create(CLOSE_OUT_TABLE, order.site_id, fields, undefined, order.id)
@@ -1302,21 +1419,84 @@ const valuesOf = (c: CloseOut): CloseOutValues => ({
   remedy: c.remedy,
   parts_used: c.parts_used,
   note: c.note,
+  ...(c.component ? { component: c.component } : {}),
 });
+
+/** Hum's close-out changed under the person: nothing was written, and they read it again. */
+type CloseOutChanged = { ok: false; problem: "closeout_changed" };
+
+/** The job takes no confirm now, or none for that person: nothing was written. */
+type CantConfirm = { ok: false; problem: "cant_confirm" };
+const CANT_CONFIRM: CantConfirm = { ok: false, problem: "cant_confirm" };
+
+/**
+ * Whether the job takes a confirm as the phone holds it at this moment, asked
+ * wherever one is queued: a screen's own copy can be older than the last pull
+ * (#1725). Hum refuses one on a Closed or Cancelled job, and one made for
+ * somebody who isn't on it (`onTheWork` on the server).
+ */
+export function takesConfirm(
+  store: DeviceStore,
+  workOrderId: string,
+  confirmFor?: string,
+): boolean {
+  const siteId = store.record(TABLE, workOrderId)?.site_id;
+  if (siteId === undefined) return false;
+  const actor = { id: "", name: "", role: null };
+  const { orders } = workOrdersOf(store, siteId, actor, []);
+  const order = orders.find(({ id }) => id === workOrderId);
+  if (!order || isLocked(order.status)) return false;
+  if (confirmFor === undefined) return true;
+  return (
+    order.lead_id === confirmFor ||
+    order.assignee_ids.includes(confirmFor) ||
+    crewsOf(store, siteId).some(
+      ({ id, member_ids }) =>
+        id === order.crew_id && member_ids.includes(confirmFor),
+    ) ||
+    timeSheetOf(store, workOrderId, [], new Date().toISOString()).people.some(
+      ({ person_id }) => person_id === confirmFor,
+    )
+  );
+}
+
+/**
+ * Whether the close-out still says what this person had on screen
+ * (`reviewed`, null for none). A sync can land between reading it and
+ * confirming it, and a confirm speaks only for what was read (#1725).
+ */
+export function closeOutUnchanged(
+  store: DeviceStore,
+  workOrderId: string,
+  reviewed: CloseOut | null,
+): boolean {
+  const now = closeOutShown(store, workOrderId);
+  return seenMatches(
+    valuesOf(reviewed ?? emptyCloseOut(workOrderId, "")),
+    now && valuesOf(now),
+  );
+}
 
 export type ConfirmResult =
   | { ok: true; change_id: string }
   | { ok: false; problem: "nothing_to_confirm" }
+  | CloseOutChanged
+  | CantConfirm
   | { ok: false; field: "note"; problem: ReasonProblem };
 
 function queueConfirm(
   store: DeviceStore,
   workOrderId: string,
   extra: Record<string, Json>,
+  reviewed: CloseOut | null,
+  confirmFor?: string,
 ): ConfirmResult {
+  if (!takesConfirm(store, workOrderId, confirmFor)) return CANT_CONFIRM;
+  if (!closeOutUnchanged(store, workOrderId, reviewed))
+    return { ok: false, problem: "closeout_changed" };
   const shown = closeOutShown(store, workOrderId);
   if (!shown) return { ok: false, problem: "nothing_to_confirm" };
-  const change_id = store.command(CLOSE_OUT_TABLE, workOrderId, {
+  const change_id = commandAgain(store, CLOSE_OUT_TABLE, workOrderId, {
     ...extra,
     seen: valuesOf(shown) as unknown as Json,
   });
@@ -1324,22 +1504,28 @@ function queueConfirm(
 }
 
 /**
- * Queues the technician's confirm of the close-out as the phone shows it.
- * Hum refuses it if the close-out changed from what they saw.
+ * Queues the technician's confirm of the close-out they `reviewed`. Hum
+ * refuses it if the close-out changed there from what they saw.
  */
 export function confirmCloseOut(
   store: DeviceStore,
   workOrderId: string,
+  reviewed: CloseOut | null,
 ): ConfirmResult {
-  return queueConfirm(store, workOrderId, { kind: "confirm" });
+  return queueConfirm(store, workOrderId, { kind: "confirm" }, reviewed);
 }
 
-/** Queues confirming in place of a technician who can't (Q8). */
+/**
+ * Queues confirming in place of a technician who can't (Q8). Once they
+ * confirmed it themselves there is nothing to confirm for them, and a draft
+ * Hum holds for it is confirmed with it, never past it.
+ */
 export function confirmCloseOutFor(
   store: DeviceStore,
   workOrderId: string,
   input: { for: string; reason: ConfirmReason; note: string | null },
-): ConfirmResult {
+  reviewed: CloseOut | null,
+): ConfirmResult | { ok: false; problem: "draft_changed" } {
   const problem = confirmProblem({
     kind: "confirm_for",
     seen: {
@@ -1352,13 +1538,17 @@ export function confirmCloseOutFor(
     ...input,
   });
   if (problem) return { ok: false, field: "note", problem };
+  if (closeOutShown(store, workOrderId)?.confirmed_at) return CANT_CONFIRM;
+  if (closeOutDraftShown(store, workOrderId)?.state === "ready")
+    return { ok: false, problem: "draft_changed" };
   const note = input.note?.trim() ? input.note.trim() : null;
-  return queueConfirm(store, workOrderId, {
-    kind: "confirm_for",
-    for: input.for,
-    reason: input.reason,
-    note,
-  });
+  return queueConfirm(
+    store,
+    workOrderId,
+    { kind: "confirm_for", for: input.for, reason: input.reason, note },
+    reviewed,
+    input.for,
+  );
 }
 
 export type DraftIdentity = Pick<CloseOutDraft, "source_digest" | "version">;
@@ -1373,6 +1563,8 @@ function sameDraft(draft: CloseOutDraft | null, expected: DraftIdentity) {
 export type DraftCommandResult =
   | { ok: true; change_id: string }
   | { ok: false; problem: "no_draft" | "not_ready" | "draft_changed" }
+  | CloseOutChanged
+  | CantConfirm
   | ({ ok: false } & DraftConfirmProblem)
   | { ok: false; field: "note"; problem: ReasonProblem };
 
@@ -1381,6 +1573,7 @@ export type DraftCommandResult =
  * with the person's edits by field (a value of their own, or null to leave
  * Hum's out), checked against the site's lists now. Hum writes only into
  * fields still empty and refuses it if the close-out or the draft changed.
+ * So does the phone, from the draft `expected` and the close-out `reviewed`.
  */
 export function confirmCloseOutDraft(
   store: DeviceStore,
@@ -1388,10 +1581,14 @@ export function confirmCloseOutDraft(
   edits: DraftEdits,
   standIn?: { for: string; reason: ConfirmReason; note: string | null },
   expected?: DraftIdentity,
+  reviewed?: CloseOut | null,
 ): DraftCommandResult {
+  if (!takesConfirm(store, order.id, standIn?.for)) return CANT_CONFIRM;
   const draft = closeOutDraftShown(store, order.id);
   if (expected && !sameDraft(draft, expected))
     return { ok: false, problem: "draft_changed" };
+  if (reviewed !== undefined && !closeOutUnchanged(store, order.id, reviewed))
+    return { ok: false, problem: "closeout_changed" };
   if (!draft) return { ok: false, problem: "no_draft" };
   if (draft.state !== "ready" || !draft.proposal)
     return { ok: false, problem: "not_ready" };
@@ -1455,6 +1652,7 @@ export function dismissCloseOutDraft(
   workOrderId: string,
   expected?: DraftIdentity,
 ): DraftCommandResult {
+  if (!takesConfirm(store, workOrderId)) return CANT_CONFIRM;
   const draft = closeOutDraftShown(store, workOrderId);
   if (expected && !sameDraft(draft, expected))
     return { ok: false, problem: "draft_changed" };
@@ -1550,6 +1748,28 @@ function hasLiveRecording(store: DeviceStore, workOrderId: string): boolean {
 }
 
 /**
+ * A work order's status as its screens show it, read again: Hum's last copy
+ * with this phone's unsent moves, holds and resumes on it (`workOrdersOf`). A
+ * screen's own copy can be older than the last pull. Null once an undone
+ * import took the work order out.
+ */
+function statusNow(
+  store: DeviceStore,
+  order: { id: string; site_id: string; status: string },
+): WorkOrderStatus | null {
+  if (workOrderRemoved(store, order.id)) return null;
+  // Who asks and the assets shape names and priority, never the status.
+  const actor = { id: "", name: "", role: null };
+  const shown = workOrdersOf(store, order.site_id, actor, []).orders;
+  return (shown.find((o) => o.id === order.id)?.status ??
+    order.status) as WorkOrderStatus;
+}
+
+/** Whether a job at this status can be completed, whatever Hum refused before (#1725). */
+const mayComplete = (status: WorkOrderStatus | null) =>
+  status !== null && nextStatus(status, "complete")?.to === "complete";
+
+/**
  * A move with the close-out checked first: Complete and Close are queued
  * only once the close-out is ready (WO rule 11); other moves go as
  * `moveWorkOrder`.
@@ -1568,7 +1788,7 @@ export function moveWithCloseOut(
     if (!(to === "complete" ? closeout.complete.ready : closeout.ready))
       return { ok: false, closeout };
   }
-  return moveWorkOrder(store, order.id, move);
+  return moveWorkOrder(store, order.id, move, null, commandAgain);
 }
 
 /**
@@ -1621,41 +1841,212 @@ export function lateCloseOutShown(
 export type CompleteResult =
   | MoveResult
   | { ok: false; closeout: CloseOutState }
-  | { ok: false; problem: "nothing_to_confirm" };
+  | { ok: false; problem: "nothing_to_confirm" }
+  | CloseOutChanged
+  | CantConfirm
+  /** The job's status changed since, so nothing was moved. */
+  | { ok: false; moved: true };
 
 /**
  * Complete from the close-out sheet, with or without signal: saves what the
  * person typed, stops while a required field is empty (saved, so nothing
  * typed is lost), confirms it as theirs (the technician typing it confirms
- * it) and queues the move to Complete.
+ * it) and queues the move to Complete. `reviewed` is the close-out they had
+ * on screen, before `changes`: once it says something else, nothing goes.
  */
 export function completeWithCloseOut(
   store: DeviceStore,
   order: { id: string; site_id: string; work_type: string; status: string },
+  reviewed: CloseOut | null,
   changes: CloseOutChanges,
   holds: readonly WorkOrderHold[],
   now: string,
+  known?: ComponentsKnown,
 ): CompleteResult | CloseOutResult {
-  if (Object.keys(changes).length > 0) {
-    const saved = saveCloseOut(store, order, changes);
+  if (!takesConfirm(store, order.id)) return CANT_CONFIRM;
+  if (!closeOutUnchanged(store, order.id, reviewed))
+    return { ok: false, problem: "closeout_changed" };
+  if (
+    Object.keys(changes).length > 0 ||
+    refusedEdits(store, order.id).length > 0
+  ) {
+    const saved = saveCloseOut(store, order, changes, known);
     if (!saved.ok) return saved;
   }
+  const status = statusNow(store, order);
+  if (status === null || !mayComplete(status))
+    return { ok: false, moved: true };
   const state = closeOutStateOf(store, order, holds, now);
   if (state.complete.missing.length > 0) return { ok: false, closeout: state };
   // The technician typing it confirms it once every field is there; with
   // fields still empty, an AI draft on its way fills them (#165) and the
   // confirm waits for it.
   if (state.complete.unconfirmed && state.missing.length === 0) {
-    const confirmed = confirmCloseOut(store, order.id);
+    // Theirs now: what they reviewed, with what they typed on it.
+    const confirmed = confirmCloseOut(
+      store,
+      order.id,
+      closeOutShown(store, order.id),
+    );
     if (!confirmed.ok) return { ok: false, problem: "nothing_to_confirm" };
   }
   return moveWithCloseOut(
     store,
     order,
-    { kind: "complete", from: order.status as WorkOrderMove["from"] },
+    { kind: "complete", from: status },
     holds,
     now,
   );
+}
+
+/**
+ * Confirm or Done on a completed job: saves what the person typed and, when
+ * that leaves the close-out unconfirmed with every field there, confirms it
+ * as theirs. `reviewed` as in `completeWithCloseOut`.
+ */
+export function confirmWithCloseOut(
+  store: DeviceStore,
+  order: { id: string; site_id: string; work_type: string },
+  reviewed: CloseOut | null,
+  changes: CloseOutChanges,
+  holds: readonly WorkOrderHold[],
+  now: string,
+  known?: ComponentsKnown,
+):
+  | { ok: true }
+  | { ok: false; closeout: CloseOutState }
+  | Exclude<CloseOutResult | ConfirmResult, { ok: true }> {
+  if (!takesConfirm(store, order.id)) return CANT_CONFIRM;
+  if (!closeOutUnchanged(store, order.id, reviewed))
+    return { ok: false, problem: "closeout_changed" };
+  if (Object.keys(changes).length > 0) {
+    const saved = saveCloseOut(store, order, changes, known);
+    if (!saved.ok) return saved;
+  }
+  const state = closeOutStateOf(store, order, holds, now);
+  if (state.draftOpen || !state.unconfirmed) return { ok: true };
+  if (state.missing.length > 0) return { ok: false, closeout: state };
+  return confirmCloseOut(store, order.id, closeOutShown(store, order.id));
+}
+
+/**
+ * Correct and resend for a failed component Hum refused (#1725): the
+ * close-out goes again whole with another component, or none. The person had
+ * confirmed and completed it, so those go again with it when Hum refused
+ * them too. A confirm made for someone else is theirs to make again.
+ *
+ * A refused Complete says nothing about the job now. Once it's complete, or
+ * anywhere else Complete doesn't fit, only the close-out goes, with its
+ * confirm while Hum's copy has none; the refused Complete waits for its own
+ * Discard. The same goes while Hum's close-out holds something they haven't
+ * seen (`holdsUnseen`). `promised` is what the screen said would happen: when
+ * that no longer holds, nothing goes and the person decides again.
+ */
+export function correctCloseOut(
+  store: DeviceStore,
+  order: { id: string; site_id: string; work_type: string; status: string },
+  component: FailedComponent | null,
+  holds: readonly WorkOrderHold[],
+  now: string,
+  known?: ComponentsKnown,
+  promised?: boolean,
+): CompleteResult | CloseOutResult {
+  const again = refusedWithCloseOut(store, order);
+  const completes = again === "complete";
+  const status = statusNow(store, order);
+  if (
+    status === null ||
+    isLocked(status) ||
+    (promised !== undefined && promised !== completes)
+  )
+    return { ok: false, moved: true };
+  const confirmed = Boolean(
+    store.record(CLOSE_OUT_TABLE, order.id)?.data.confirmed_at,
+  );
+  const saved = saveCloseOut(store, order, { component }, known);
+  if (!saved.ok || !again || again === "review") return saved;
+  if (again === "confirm") {
+    if (!confirmed || mayComplete(status))
+      confirmCloseOut(store, order.id, closeOutShown(store, order.id));
+    return saved;
+  }
+  // `refusedWithCloseOut` found nothing in it they haven't seen.
+  const completed = completeWithCloseOut(
+    store,
+    order,
+    closeOutShown(store, order.id),
+    {},
+    holds,
+    now,
+    known,
+  );
+  // Work moved on since keeps its refusal; the corrected fields still go.
+  return completed.ok ? completed : saved;
+}
+
+/**
+ * Whether Hum's close-out, once the refused fields go again, would hold
+ * anything this person hasn't seen: a value someone else filled that theirs
+ * clashes with (`closeOutEdit` on the server keeps Hum's), or one in a field
+ * they left alone. What they saw is what their refused confirm says, and what
+ * they typed. A confirm never speaks for the rest.
+ */
+function holdsUnseen(store: DeviceStore, workOrderId: string): boolean {
+  const shown = closeOutShown(store, workOrderId);
+  if (!shown) return false;
+  const hum = store
+    .confirmedRecords(CLOSE_OUT_TABLE)
+    .find(({ id }) => id === workOrderId);
+  const confirmed = store
+    .refusedChanges(CLOSE_OUT_TABLE, workOrderId)
+    .findLast(({ change }) => change.fields.kind === "confirm");
+  const none = valuesOf(emptyCloseOut(workOrderId, shown.site_id));
+  const confirm = parseCloseOutCommand(confirmed?.change.fields);
+  const seen: CloseOutValues = {
+    ...none,
+    ...(confirm?.kind === "confirm" ? confirm.seen : null),
+  };
+  const will = valuesOf(shown);
+  for (const change of refusedEdits(store, workOrderId))
+    for (const field of Object.keys(change.fields)) {
+      const typed = { [field]: shown[field as CloseOutValueField] ?? null };
+      Object.assign(seen, typed);
+      const filled = hum?.data[field] ?? null;
+      const newer =
+        change.op === "create" || change.before_restore
+          ? filled !== null
+          : (hum?.field_versions[field] ?? 0) > (change.base[field] ?? 0);
+      if (newer) Object.assign(will, { [field]: filled });
+    }
+  return !seenMatches(seen, will);
+}
+
+/**
+ * What goes again with the close-out's fields: the confirm Hum refused with
+ * them, or completing the job while it can still be completed. `review` when
+ * the job could be, but Hum's close-out would hold something this person
+ * hasn't seen: they read it on the work order and complete it there. Only a
+ * refusal the correction answers counts (`correctable`), so none it promised
+ * to settle is left behind.
+ */
+export function refusedWithCloseOut(
+  store: DeviceStore,
+  order: { id: string; site_id: string; status: string },
+): "confirm" | "complete" | "review" | null {
+  const refused = (table: string, kind: string) =>
+    store
+      .refusedChanges(table, order.id)
+      .filter(({ change }) => change.fields.kind === kind);
+  if (refused(CLOSE_OUT_TABLE, "confirm_for").length > 0) return null;
+  if (
+    refused(TABLE, "complete").some(correctable) &&
+    mayComplete(statusNow(store, order))
+  )
+    return holdsUnseen(store, order.id) ? "review" : "complete";
+  return refused(CLOSE_OUT_TABLE, "confirm").some(correctable) &&
+    !holdsUnseen(store, order.id)
+    ? "confirm"
+    : null;
 }
 
 /** Part names typed earlier at the site as the phone has them (Q11). */

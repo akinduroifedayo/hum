@@ -14,7 +14,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useBottomInset } from "./frame";
-import { recordTextMaxScale } from "./layout.ts";
+import { recordTextMaxScale, screenMargin } from "./layout.ts";
 import { pinnedBar, pinnedBarClearance } from "./pinned-bar-surface.ts";
 import { TextScaleCap } from "./textScale.ts";
 import { useShell } from "./ui";
@@ -64,6 +64,7 @@ export function PinnedBarScope({
   bar,
   style,
   onBarHeight,
+  notice,
   children,
 }: {
   /** A PinnedActionBar, or null when the screen has none right now. */
@@ -72,6 +73,13 @@ export function PinnedBarScope({
   /** Told the docked bar's height as it lays out, not the shorter one it has
    * over a keyboard: a sheet's first field (#824 G1). */
   onBarHeight?: (height: number) => void;
+  /**
+   * A message over the page, or null while there is none. It is stacked on the
+   * bar rather than placed by the bar's height, which isn't known until after
+   * the page is first painted: so it clears this page's own bar in every frame
+   * (#1725).
+   */
+  notice?: ReactNode;
   children: (clearance: number | null) => ReactNode;
 }) {
   // Null until a bar has laid out: the page keeps its own end till then, so a
@@ -83,6 +91,18 @@ export function PinnedBarScope({
   useEffect(() => {
     if (!shown) onBarHeight?.(0);
   }, [shown, onBarHeight]);
+  const dock = keyboard ? undefined : styles.dock;
+  const docked = shown ? (
+    <View
+      style={notice === undefined ? dock : undefined}
+      onLayout={(e) => {
+        setHeight(e.nativeEvent.layout.height);
+        if (!keyboard) onBarHeight?.(e.nativeEvent.layout.height);
+      }}
+    >
+      <BarScope.Provider value={{ keyboard }}>{bar}</BarScope.Provider>
+    </View>
+  ) : null;
   return (
     <View style={[styles.fill, style]}>
       <View style={styles.fill}>
@@ -92,17 +112,40 @@ export function PinnedBarScope({
             : null,
         )}
       </View>
-      {shown ? (
-        <View
-          style={keyboard ? undefined : styles.dock}
-          onLayout={(e) => {
-            setHeight(e.nativeEvent.layout.height);
-            if (!keyboard) onBarHeight?.(e.nativeEvent.layout.height);
-          }}
-        >
-          <BarScope.Provider value={{ keyboard }}>{bar}</BarScope.Provider>
+      {notice === undefined ? (
+        docked
+      ) : docked || notice ? (
+        <View pointerEvents="box-none" style={dock}>
+          {notice ? (
+            <NoticeOverBar overBar={shown} keyboard={keyboard}>
+              {notice}
+            </NoticeOverBar>
+          ) : null}
+          {docked}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** The message, clear of the bar or, with none, of the page's end. */
+function NoticeOverBar({
+  overBar,
+  keyboard,
+  children,
+}: {
+  overBar: boolean;
+  keyboard: boolean;
+  children: ReactNode;
+}) {
+  const bottomInset = useBottomInset();
+  const end = (keyboard ? 0 : bottomInset) + spacing.lg;
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[styles.notice, { marginBottom: overBar ? pinnedBar.gap : end }]}
+    >
+      {children}
     </View>
   );
 }
@@ -148,6 +191,7 @@ export function PinnedActionBar({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   dock: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  notice: { marginHorizontal: screenMargin },
   bar: {
     paddingTop: pinnedBar.paddingTop,
     paddingHorizontal: pinnedBar.paddingHorizontal,

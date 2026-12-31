@@ -1,5 +1,10 @@
 import { perLanguage } from "@hum/i18n";
-import { recordKeyAt, recordText, t } from "@hum/i18n/session";
+import {
+  englishRecordText,
+  recordKeyAt,
+  recordText,
+  t,
+} from "@hum/i18n/session";
 import type { ChecklistGate } from "./checklist.ts";
 import type { DraftState } from "./close-out-draft.ts";
 import { viewerMay } from "./guests.ts";
@@ -85,6 +90,18 @@ export type PickList = (typeof pickLists)[number];
 export const OTHER_KEY = "other";
 export const OTHER_LABEL = t("session.close-out.OTHER_LABEL");
 export const OTHER_HINT = t("session.close-out.OTHER_HINT");
+
+/**
+ * A cause the crew looked for and couldn't establish (#1725): an answer of
+ * its own on every cause list, never stored on one. It is what the person
+ * recording the repair said, not proof of anything; no answer stays null.
+ */
+export const UNKNOWN_CAUSE_KEY = "unknown";
+export const unknownCauseLabel = () =>
+  t("session.failedComponent.causeUnknown");
+
+const isUnknownCause = (which: PickList, key: string) =>
+  which === "cause" && key === UNKNOWN_CAUSE_KEY;
 
 export interface PickEntry {
   /** Stays when the name changes. */
@@ -208,6 +225,8 @@ export const DEFAULT_PICK_LISTS: Readonly<Record<WorkType, PickLists>> =
 export interface CloseOutSetting {
   rules: Record<WorkType, CloseOutRule>;
   lists: Record<WorkType, PickLists>;
+  /** The site's names for parts that fail (#1725), for every work type that asks. */
+  components: PickEntry[];
   /** 0 while the site uses the defaults. */
   version: number;
 }
@@ -215,6 +234,7 @@ export interface CloseOutSetting {
 export const defaultCloseOutSetting: CloseOutSetting = perLanguage(() => ({
   rules: { ...DEFAULT_CLOSE_OUT_RULES },
   lists: { ...DEFAULT_PICK_LISTS },
+  components: [],
   version: 0,
 }));
 
@@ -230,10 +250,16 @@ export interface PickOption {
   hint: string | null;
 }
 
-/** What a list offers: its live entries in order, then Other, always last. */
-export function pickOptions(list: readonly PickEntry[]): PickOption[] {
+/** What a list offers: its live entries in order, Cause unknown on a cause list, then Other, always last. */
+export function pickOptions(
+  list: readonly PickEntry[],
+  which: PickList,
+): PickOption[] {
   return [
     ...livePicks(list).map((e) => ({ key: e.key, name: e.name, hint: null })),
+    ...(which === "cause"
+      ? [{ key: UNKNOWN_CAUSE_KEY, name: unknownCauseLabel(), hint: null }]
+      : []),
     { key: OTHER_KEY, name: OTHER_LABEL, hint: OTHER_HINT },
   ];
 }
@@ -307,15 +333,19 @@ function byType<T>(
   return out as Record<WorkType, T>;
 }
 
+function pickListOf(value: unknown): PickEntry[] | null {
+  if (!Array.isArray(value)) return null;
+  const read = value.map(pickEntryOf);
+  return read.every((e) => e !== null) ? read : null;
+}
+
 function pickListsOf(value: unknown): PickLists | null {
   if (!isObject(value)) return null;
   const out: Partial<PickLists> = {};
   for (const which of pickLists) {
-    const list = value[which];
-    if (!Array.isArray(list)) return null;
-    const read = list.map(pickEntryOf);
-    if (read.some((e) => e === null)) return null;
-    out[which] = read as PickEntry[];
+    const list = pickListOf(value[which]);
+    if (!list) return null;
+    out[which] = list;
   }
   return out as PickLists;
 }
@@ -325,7 +355,9 @@ export function parseCloseOutSetting(value: unknown): CloseOutSetting | null {
   if (!isObject(value)) return null;
   const rules = byType(value.rules, ruleOf);
   const lists = byType(value.lists, pickListsOf);
-  if (!rules || !lists) return null;
+  // A copy saved before the component list existed has none (#1725).
+  const components = pickListOf(value.components ?? []);
+  if (!rules || !lists || !components) return null;
   for (const type of workTypes) {
     for (const field of pickLists) {
       for (const entry of lists[type][field]) {
@@ -339,6 +371,7 @@ export function parseCloseOutSetting(value: unknown): CloseOutSetting | null {
   return {
     rules,
     lists,
+    components,
     version: typeof value.version === "number" ? value.version : 0,
   };
 }
@@ -370,6 +403,17 @@ export const confirmReasonLabels: Record<ConfirmReason, string> = perLanguage(
   }),
 );
 
+/**
+ * The part of the machine that failed (#1725), as the crew names it: one of
+ * the machine's own component assets, or a name from the site's list, which
+ * makes no asset. `text` is the name when it was recorded and outlives a
+ * rename. It never moves the work order or its cost to that asset, and a
+ * part issued to the job never sets it.
+ */
+export type FailedComponent =
+  | { kind: "asset"; asset_id: string; text: string }
+  | { kind: "entry"; key: string; text: string };
+
 export interface CloseOutValues {
   problem: PickValue | null;
   cause: PickValue | null;
@@ -377,6 +421,8 @@ export interface CloseOutValues {
   /** Null: not given. Empty: "No parts used", an explicit answer. */
   parts_used: PartUsed[] | null;
   note: string | null;
+  /** Null or left out: none recorded, as on every close-out before #1725. */
+  component?: FailedComponent | null;
 }
 
 export const closeOutValueFields = [
@@ -385,6 +431,7 @@ export const closeOutValueFields = [
   "remedy",
   "parts_used",
   "note",
+  "component",
 ] as const satisfies readonly (keyof CloseOutValues)[];
 
 export interface CloseOut extends CloseOutValues {
@@ -421,6 +468,27 @@ function pickValueOf(value: unknown): PickValue | null | undefined {
   )
     return undefined;
   return { key: value.key, text: value.text };
+}
+
+function componentOf(value: unknown): FailedComponent | null | undefined {
+  if (value === null) return null;
+  if (!isObject(value) || !isText(value.text, MAX_OTHER_LENGTH))
+    return undefined;
+  if (
+    value.kind === "asset" &&
+    exactKeys(value, ["kind", "asset_id", "text"])
+  ) {
+    const asset = id(value.asset_id);
+    return asset
+      ? { kind: "asset", asset_id: asset, text: value.text }
+      : undefined;
+  }
+  return value.kind === "entry" &&
+    exactKeys(value, ["kind", "key", "text"]) &&
+    typeof value.key === "string" &&
+    KEY.test(value.key)
+    ? { kind: "entry", key: value.key, text: value.text }
+    : undefined;
 }
 
 const PART_ASSET =
@@ -483,6 +551,11 @@ export function parseCloseOutChanges(value: unknown): CloseOutChanges | null {
     if (note !== null && !isText(note, MAX_CLOSE_OUT_NOTE_LENGTH)) return null;
     out.note = note;
   }
+  if ("component" in value) {
+    const component = componentOf(value.component);
+    if (component === undefined) return null;
+    out.component = component;
+  }
   return out;
 }
 
@@ -501,14 +574,110 @@ const isQuantity = (q: number) =>
   q <= MAX_PART_QUANTITY &&
   Number(q.toFixed(3)) === q;
 
+export const failedComponentLabel = () => t("session.failedComponent.label");
+
+/** The work types that ask which component failed (#1725). */
+export const componentOffered = (workType: string): boolean =>
+  workType === "breakdown" || workType === "corrective";
+
+interface ComponentAsset {
+  id: string;
+  parent_id?: string | null;
+  name: string;
+  code: string | null;
+  state: string;
+}
+
+/** What a failed component may name on one work order. */
+export interface ComponentsKnown {
+  workType: string;
+  /** The work order's asset; only what sits inside it is its component. */
+  assetId: string | null;
+  assets: readonly ComponentAsset[];
+  /** The site's own list. */
+  entries: readonly PickEntry[];
+}
+
+/** Everything inside an asset, at any depth, in the order given. */
+function assetsInside(
+  assetId: string | null,
+  assets: readonly ComponentAsset[],
+): ComponentAsset[] {
+  if (assetId === null) return [];
+  const inside = new Set([assetId]);
+  for (let size = 0; size !== inside.size; ) {
+    size = inside.size;
+    for (const a of assets)
+      if (a.parent_id && inside.has(a.parent_id)) inside.add(a.id);
+  }
+  inside.delete(assetId);
+  return assets.filter((a) => inside.has(a.id));
+}
+
+export interface ComponentChoice {
+  /** Stable among the choices, for a select's value or a list's key. */
+  id: string;
+  value: FailedComponent;
+  name: string;
+  /** The asset's code; null for a name from the site's list. */
+  code: string | null;
+}
+
+export const componentId = (c: FailedComponent): string =>
+  c.kind === "asset" ? `asset:${c.asset_id}` : `entry:${c.key}`;
+
+/**
+ * The components a person can pick: the machine's own, less retired ones,
+ * then the site's live list. None on a work type that doesn't ask.
+ */
+export function componentChoices(known: ComponentsKnown): ComponentChoice[] {
+  if (!componentOffered(known.workType)) return [];
+  const choice = (
+    value: FailedComponent,
+    code: string | null,
+  ): ComponentChoice => ({
+    id: componentId(value),
+    value,
+    name: value.text,
+    code,
+  });
+  return [
+    ...assetsInside(known.assetId, known.assets)
+      .filter((a) => a.state !== "retired")
+      .map((a) =>
+        choice({ kind: "asset", asset_id: a.id, text: a.name }, a.code),
+      ),
+    ...livePicks(known.entries).map((e) =>
+      choice({ kind: "entry", key: e.key, text: e.name }, null),
+    ),
+  ];
+}
+
+/** The name a component goes by now, or null when the work order can't name it. */
+function componentName(
+  component: FailedComponent,
+  known: ComponentsKnown | undefined,
+): string | null {
+  if (!known || !componentOffered(known.workType)) return null;
+  // Retired since it was picked with no signal is still what was picked.
+  return component.kind === "asset"
+    ? (assetsInside(known.assetId, known.assets).find(
+        (a) => a.id === component.asset_id,
+      )?.name ?? null)
+    : (known.entries.find((e) => e.key === component.key)?.name ?? null);
+}
+
 /**
  * What is wrong with close-out fields typed by hand, or null. A pick names
  * an entry on the work type's list at the site (retired ones too: it was
- * offered when it was picked), or Other with a short description.
+ * offered when it was picked), Cause unknown for the cause, or Other with a
+ * short description. A failed component is one `components` holds; without
+ * them none can be named.
  */
 export function closeOutChangesProblem(
   changes: CloseOutChanges,
   lists: PickLists,
+  components?: ComponentsKnown,
 ): { field: CloseOutValueField; problem: CloseOutProblem } | null {
   for (const which of pickLists) {
     const pick = changes[which];
@@ -518,9 +687,17 @@ export function closeOutChangesProblem(
       if (typed === "") return { field: which, problem: "blank" };
       if (chars(typed) > MAX_OTHER_LENGTH)
         return { field: which, problem: "too_long" };
-    } else if (!lists[which].some((e) => e.key === pick.key))
+    } else if (
+      !isUnknownCause(which, pick.key) &&
+      !lists[which].some((e) => e.key === pick.key)
+    )
       return { field: which, problem: "entry_unknown" };
   }
+  if (
+    changes.component &&
+    componentName(changes.component, components) === null
+  )
+    return { field: "component", problem: "entry_unknown" };
   if (changes.parts_used) {
     if (changes.parts_used.length > MAX_PARTS)
       return { field: "parts_used", problem: "too_many_parts" };
@@ -540,13 +717,14 @@ export function closeOutChangesProblem(
 }
 
 /**
- * The fields as Hum stores them: a list entry takes its name now, Other
+ * The fields as Hum stores them: a list entry or component takes its name now, Other
  * and part names are trimmed, a blank note is none. Call after
  * `closeOutChangesProblem` finds nothing.
  */
 export function normaliseCloseOutChanges(
   changes: CloseOutChanges,
   lists: PickLists,
+  components?: ComponentsKnown,
 ): CloseOutChanges {
   const out: CloseOutChanges = {};
   for (const which of pickLists) {
@@ -559,8 +737,10 @@ export function normaliseCloseOutChanges(
           ? { key: OTHER_KEY, text: pick.text.trim() }
           : {
               key: pick.key,
-              text:
-                lists[which].find((e) => e.key === pick.key)?.name ?? pick.text,
+              text: isUnknownCause(which, pick.key)
+                ? englishRecordText("session.failedComponent.causeUnknown")
+                : (lists[which].find((e) => e.key === pick.key)?.name ??
+                  pick.text),
             };
   }
   if ("parts_used" in changes)
@@ -574,6 +754,13 @@ export function normaliseCloseOutChanges(
     const note = changes.note?.trim() ?? "";
     out.note = note === "" ? null : note;
   }
+  if ("component" in changes) {
+    const component = changes.component ?? null;
+    out.component = component && {
+      ...component,
+      text: componentName(component, components) ?? component.text,
+    };
+  }
   return out;
 }
 
@@ -585,6 +772,8 @@ export function closeOutOf(row: unknown): CloseOut | null {
   const pick = (field: PickList) => {
     const value = pickValueOf(row[field]);
     if (!value) return null;
+    if (isUnknownCause(field, value.key))
+      return { ...value, text: unknownCauseLabel() };
     return {
       ...value,
       text: recordText(recordKeyAt(row.pick_message_keys, field), value.text),
@@ -599,6 +788,7 @@ export function closeOutOf(row: unknown): CloseOut | null {
     remedy: pick("remedy"),
     parts_used: parts ?? null,
     note: text(row.note),
+    component: componentOf(row.component ?? null) ?? null,
     confirmed_at: time(row.confirmed_at),
     confirmed_by: text(row.confirmed_by),
     confirmed_by_name: text(row.confirmed_by_name),
@@ -679,6 +869,7 @@ export function emptyCloseOut(workOrderId: string, siteId: string): CloseOut {
     remedy: null,
     parts_used: null,
     note: null,
+    component: null,
     confirmed_at: null,
     confirmed_by: null,
     confirmed_by_name: null,
@@ -1018,9 +1209,10 @@ export const closeOutCommandAction = {
 >;
 
 function valuesOf(value: unknown): CloseOutValues | null {
+  // An older phone sends no component, which reads as having seen none.
   if (
     !isObject(value) ||
-    !exactKeys(value, closeOutValueFields as readonly string[])
+    !exactKeys({ component: null, ...value }, closeOutValueFields)
   )
     return null;
   const parsed = parseCloseOutChanges(value);
@@ -1088,15 +1280,20 @@ const samePick = (a: PickValue | null, b: PickValue | null) =>
     ? a === b
     : a.key === b.key && (a.key !== OTHER_KEY || a.text === b.text);
 
+const sameComponent = (
+  a: FailedComponent | null = null,
+  b: FailedComponent | null = null,
+) => (a && componentId(a)) === (b && componentId(b));
+
 /**
  * Whether the close-out is still what the person saw when they confirmed.
- * A list entry renamed since is the same pick.
+ * A list entry or component renamed since is the same pick.
  */
 export function seenMatches(
   seen: CloseOutValues,
   now: CloseOutValues | null,
 ): boolean {
-  const current = now ?? {
+  const current: CloseOutValues = now ?? {
     problem: null,
     cause: null,
     remedy: null,
@@ -1105,6 +1302,7 @@ export function seenMatches(
   };
   return (
     pickLists.every((w) => samePick(seen[w], current[w])) &&
+    sameComponent(seen.component, current.component) &&
     (seen.note ?? null) === (current.note ?? null) &&
     JSON.stringify(seen.parts_used) === JSON.stringify(current.parts_used)
   );
@@ -1153,9 +1351,13 @@ export interface CloseOutSettingInput {
   version: number;
   rules: Record<WorkType, CloseOutRule>;
   lists: Record<WorkType, Record<PickList, PickEntryInput[]>>;
+  /** Left out by a client from before #1725: the site's list stays. */
+  components?: PickEntryInput[];
 }
 
 const MAX_PICKS = 100;
+/** The most names a site's component list holds, retired ones too (#1725). */
+export const MAX_COMPONENTS = MAX_PICKS;
 
 function entryInputsOf(value: unknown): PickEntryInput[] | null {
   if (!Array.isArray(value) || value.length > MAX_PICKS) return null;
@@ -1178,7 +1380,15 @@ function entryInputsOf(value: unknown): PickEntryInput[] | null {
 export function parseCloseOutSettingInput(
   value: unknown,
 ): CloseOutSettingInput | null {
-  if (!isObject(value) || !exactKeys(value, ["version", "rules", "lists"]))
+  if (
+    !isObject(value) ||
+    !exactKeys({ components: null, ...value }, [
+      "version",
+      "rules",
+      "lists",
+      "components",
+    ])
+  )
     return null;
   const { version } = value;
   if (typeof version !== "number" || !Number.isInteger(version) || version < 0)
@@ -1194,7 +1404,10 @@ export function parseCloseOutSettingInput(
     }
     return out as Record<PickList, PickEntryInput[]>;
   });
-  return rules && lists ? { version, rules, lists } : null;
+  if (!rules || !lists) return null;
+  if (!("components" in value)) return { version, rules, lists };
+  const components = entryInputsOf(value.components);
+  return components && { version, rules, lists, components };
 }
 
 export type CloseOutSettingError =
@@ -1206,6 +1419,8 @@ function savedList(
   before: readonly PickEntry[],
   input: readonly PickEntryInput[],
   stamp: { by: string; at: string; newKey: () => string },
+  /** Hum's own choices beside the list, which no live entry may read like. */
+  reserved: readonly string[],
 ): PickEntry[] | CloseOutSettingError {
   const was = new Map(before.map((e) => [e.key, e]));
   const keys = input.map((e) => e.key).filter((k): k is string => k !== null);
@@ -1232,7 +1447,7 @@ function savedList(
     return { key: e.key ?? stamp.newKey(), name: e.name.trim(), ...retired };
   });
   const live = [
-    OTHER_LABEL.toLowerCase(),
+    ...reserved.map((name) => name.toLowerCase()),
     ...livePicks(saved).map((e) => e.name.toLowerCase()),
   ];
   if (new Set(live).size !== live.length)
@@ -1240,16 +1455,25 @@ function savedList(
   return saved;
 }
 
+/** Whether a cause list already has a choice of its own that reads like Hum's Cause unknown. */
+export const namesUnknownCause = (
+  list: readonly Pick<PickEntry, "name">[],
+): boolean =>
+  list.some(
+    (e) => e.name.trim().toLowerCase() === unknownCauseLabel().toLowerCase(),
+  );
+
 /**
  * The setting as it will be saved: required fields in the order people see
  * them, list names trimmed, newly retired entries stamped with who and
  * when, restored ones cleared, new ones keyed. Every entry a list had stays
  * on it (`closeout_entry_kept`), and no two live names, "Other" included,
- * read the same.
+ * read the same. "Cause unknown" is taken on a cause list too, unless the
+ * site had named a choice that before Hum did (#1725).
  */
 export function savedCloseOutSetting(
-  before: Pick<CloseOutSetting, "lists">,
-  input: Pick<CloseOutSettingInput, "rules" | "lists">,
+  before: Pick<CloseOutSetting, "lists" | "components">,
+  input: Pick<CloseOutSettingInput, "rules" | "lists" | "components">,
   stamp: { by: string; at: string; newKey: () => string },
 ): Omit<CloseOutSetting, "version"> | CloseOutSettingError {
   const lists: Partial<Record<WorkType, PickLists>> = {};
@@ -1260,15 +1484,23 @@ export function savedCloseOutSetting(
         before.lists[type][which],
         input.lists[type][which],
         stamp,
+        which === "cause" && !namesUnknownCause(before.lists[type].cause)
+          ? [OTHER_LABEL, unknownCauseLabel()]
+          : [OTHER_LABEL],
       );
       if ("error" in saved) return saved;
       three[which] = saved;
     }
     lists[type] = three as PickLists;
   }
+  const components = input.components
+    ? savedList(before.components, input.components, stamp, [])
+    : before.components;
+  if ("error" in components) return components;
   return {
     rules: input.rules,
     lists: lists as Record<WorkType, PickLists>,
+    components,
   };
 }
 

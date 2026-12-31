@@ -48,7 +48,12 @@ export type Drawn = {
   props: Props;
 };
 type Choice = { value: string; words: string; off: boolean; under?: string };
-type Slot = { value?: unknown; deps?: readonly unknown[]; stop?: unknown };
+type Slot = {
+  value?: unknown;
+  deps?: readonly unknown[];
+  stop?: unknown;
+  set?: (next: unknown) => void;
+};
 
 const internals = createRequire(import.meta.url)(
   "react",
@@ -62,6 +67,8 @@ export interface Mounted {
   tree: () => unknown;
   /** The next render gets these props. */
   update: (props: Props) => void;
+  /** Takes it off the page: its effects stop, but what it sent still answers. */
+  unmount: () => void;
 }
 
 const mounted = new Set<Slot[]>();
@@ -101,15 +108,14 @@ export function mount(
   };
   const state = (initial: unknown) => {
     const s = slot(() => (typeof initial === "function" ? initial() : initial));
-    return [
-      s.value,
-      (next: unknown) => {
-        const value = typeof next === "function" ? next(s.value) : next;
-        if (Object.is(value, s.value)) return;
-        s.value = value;
-        stale = true;
-      },
-    ];
+    // One setter for good, as React gives.
+    s.set ??= (next: unknown) => {
+      const value = typeof next === "function" ? next(s.value) : next;
+      if (Object.is(value, s.value)) return;
+      s.value = value;
+      stale = true;
+    };
+    return [s.value, s.set];
   };
   const memo = (make: () => unknown, deps?: readonly unknown[]) => {
     const s = slot(() => undefined);
@@ -183,6 +189,10 @@ export function mount(
     update(next) {
       props = next;
       stale = true;
+    },
+    unmount() {
+      for (const s of slots) if (typeof s.stop === "function") s.stop();
+      mounted.delete(slots);
     },
   };
 }

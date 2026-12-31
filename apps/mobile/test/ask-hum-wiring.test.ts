@@ -349,6 +349,7 @@ describe("reviewing a drafted follow-up", () => {
       {
         WorkOrderForm: stub("WorkOrderForm"),
         words: { createdToast: "Created" },
+        useCloseOutRead: () => null,
       },
     )
       .show(() => ({

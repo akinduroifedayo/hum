@@ -219,6 +219,8 @@ type Answers = {
   online?: boolean;
   /** What is recorded on the job already. */
   shown?: Props;
+  /** What the failed component can be; none unless told. */
+  components?: object;
   save?: () => unknown;
   complete?: () => unknown;
 };
@@ -228,10 +230,19 @@ const store = (did: unknown[], answers: Answers = {}) => ({
   listsKnown: answers.listsKnown ?? true,
   aiEnabled: false,
   setting: session.defaultCloseOutSetting,
+  components: () => ({
+    workType: "corrective",
+    assetId: null,
+    assets: [],
+    entries: [],
+    ...answers.components,
+  }),
   voice: "off",
   siteCode: "NW01",
   draft: () => null,
   shown: () => null,
+  takes: () => true,
+  unchanged: () => true,
   offlineRecording: () => false,
   recordingOf: () => null,
   ledger: () => [],
@@ -246,7 +257,7 @@ const store = (did: unknown[], answers: Answers = {}) => ({
     did.push({ save: changes });
     return answers.save?.() ?? { ok: true };
   },
-  complete: (_: unknown, changes: unknown) => {
+  complete: (_: unknown, _reviewed: unknown, changes: unknown) => {
     did.push({ complete: changes });
     return answers.complete?.() ?? { ok: true };
   },
@@ -273,6 +284,14 @@ export const sheetProps = (
     workedMs: 3_600_000,
   }),
   shown: answers.shown ?? null,
+  read: {
+    reviewed: () => answers.shown ?? null,
+    stands: () => true,
+    opened: () => {},
+    write: (run: () => unknown) => run(),
+    edits: () => ({}),
+    edit: () => {},
+  },
   sheet: {
     ...session.timeSheet([], [], "2026-12-12T15:00:00Z"),
     worked_ms: 3_600_000,
@@ -333,6 +352,7 @@ export const reasonProps = (
   me: "Sam Kim",
   over: "page",
   onChanged: () => {},
+  refused: () => false,
   onSubmit: (reason: string, note: string | null) => {
     did.push({ reason, note });
     return answer(reason, note);

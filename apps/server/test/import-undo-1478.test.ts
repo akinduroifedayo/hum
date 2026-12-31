@@ -1425,6 +1425,37 @@ describe("undoing an import (#1478)", () => {
     );
   });
 
+  it("a close-out naming an imported component stops it too (#1725)", async () => {
+    await run("location", HALLS);
+    const pumps = await run("asset", PUMPS);
+    const pump = idOf(pumps, "A2");
+    const yard = await make("location", { name: "Yard" });
+    const job = await order({ location_id: yard });
+    await make("work_order_closeout", {
+      id: job,
+      component: { kind: "asset", asset_id: pump, text: "Coil pump" },
+    });
+    const blocked = await look(pumps);
+    assert.ok(blocked.state === "blocked");
+    assert.deepEqual(
+      blocked.dependents.map((d) => [d.kind, d.records.map((r) => r.id), d.on]),
+      [["work_order", [job], 1]],
+    );
+    // Once undone, no writer can name it.
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "work_order_closeout", job, { component: null }),
+    );
+    await undo(pumps);
+    await assert.rejects(
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "work_order_closeout", job, {
+          component: { kind: "asset", asset_id: pump, text: "Coil pump" },
+        }),
+      ),
+      /work_order_closeout_invalid/,
+    );
+  });
+
   it("a comment on an imported asset stops it too", async () => {
     await run("location", HALLS);
     const pumps = await run("asset", PUMPS);
