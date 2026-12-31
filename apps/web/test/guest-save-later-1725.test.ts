@@ -186,10 +186,13 @@ function hum() {
       at.write({ confirmed_at: "2026-12-30T09:05:00.000Z" });
       return at.now();
     },
-    async move() {
+    async retryDraft() {
+      return failed("retryDraft") ?? at.now();
+    },
+    async move(_ = "", { kind } = { kind: "complete" }) {
       const no = failed("move");
       if (no) return no;
-      at.become("complete");
+      at.become(kind === "start" ? "in_progress" : "complete");
       return at.now();
     },
     async logTime(_: string, { kind }: { kind: string }): Promise<Answer> {
@@ -336,8 +339,14 @@ async function open(server: ReturnType<typeof hum>) {
       await settled();
     },
     tap: (text: string) => button(text).props.onClick(),
-    /** Confirm all, on Hum's draft of the close-out. */
-    confirmAll: () => one(usable(), "CloseOutProposal").props.onConfirmAll(),
+    /** Confirm all, Dismiss or Try again, on Hum's draft of the close-out. */
+    draft: (press: "ConfirmAll" | "Dismiss" | "Retry") =>
+      one(usable(), "CloseOutProposal").props[`on${press}`](),
+    /** What a completed job shows in place of the form. */
+    summary: () => {
+      const { type, props } = one(work.tree(), "CloseOutSummary");
+      return mount(type, props).tree();
+    },
     /** Presses the page's own timer button. */
     timer: (text: string) => {
       const found = seen(work.tree()).find(
@@ -346,13 +355,14 @@ async function open(server: ReturnType<typeof hum>) {
       assert.ok(found, `no ${text} button`);
       found.props.onClick();
     },
-    /** What the page offers to press: the form, and the timer as it stands. */
+    /** What the page offers to press: the form, and Start or the timer. */
     get offers() {
       return seen(work.tree())
         .filter(
           (e) =>
             nameOf(e) === "CloseOutEditor" ||
-            (e.type === "button" && /my timer$/.test(e.props.children)),
+            (e.type === "button" &&
+              /^Start work$|my timer$/.test(e.props.children)),
         )
         .map((e) => (e.type === "button" ? e.props.children : words.heading));
     },
@@ -497,6 +507,26 @@ async function complete(guest: Guest) {
   guest.remedy("replaced_part");
   guest.tap(words.noPartsUsed);
   await guest.press(words.complete);
+}
+/** The job out of sight while Hum is asked again; `check` answers that. */
+async function checking(guest: Guest, server: ReturnType<typeof hum>) {
+  server.queue = true;
+  for (let i = 0; i < 2; i++)
+    one(guest.work(), "CloseOutEditor").props.onRefused();
+  await guest.settled();
+  const [older, newer] = server.requests.splice(0);
+  await newer?.process();
+  await guest.settled();
+  server.allowed = false;
+  await older?.process();
+  await guest.settled();
+  assert.ok(!guest.parts.includes("header"));
+  assert.ok(!guest.parts.includes("Retry"));
+  return async (allowed: boolean) => {
+    server.allowed = allowed;
+    await server.requests.shift()?.process();
+    await guest.settled();
+  };
 }
 function kept(server: ReturnType<typeof hum>, over: Props = {}) {
   const { problem, cause, remedy, component, note } = server.stored ?? {};
@@ -1820,27 +1850,6 @@ describe("a guest's notice that names a job", () => {
     assert.equal(guest.notice?.text, "Something else", "nor by a Retry later");
   });
 
-  /** The job out of sight while Hum is asked again; `check` answers that. */
-  async function checking(guest: Guest, server: ReturnType<typeof hum>) {
-    server.queue = true;
-    for (let i = 0; i < 2; i++)
-      one(guest.work(), "CloseOutEditor").props.onRefused();
-    await guest.settled();
-    const [older, newer] = server.requests.splice(0);
-    await newer?.process();
-    await guest.settled();
-    server.allowed = false;
-    await older?.process();
-    await guest.settled();
-    assert.ok(!guest.parts.includes("header"));
-    assert.ok(!guest.parts.includes("Retry"));
-    return async (allowed: boolean) => {
-      server.allowed = allowed;
-      await server.requests.shift()?.process();
-      await guest.settled();
-    };
-  }
-
   it("goes as soon as access is in doubt, and isn't said twice once confirmed", async () => {
     const server = hum();
     const guest = await saved(server);
@@ -2850,20 +2859,74 @@ describe("a guest's unsent photo", () => {
 describe("a failure after the guest left", () => {
   afterEach(unmountAll);
   const OTHER = "b0000000-0000-4000-8000-00000000000b";
-  const CHANGED: Answer = {
-    ok: false,
-    error: { error: "work_order_closeout_draft_changed" },
-  };
-  const LOCKED: Answer = { ok: false, error: { error: "work_order_locked" } };
+  // Each of these is one Hum gives (`guest-late-answers-1725.test.ts`).
+  const no = (error: string): Answer => ({ ok: false, error: { error } });
+  const CHANGED = no("work_order_closeout_draft_changed");
+  const DECIDED = no("work_order_closeout_draft_decided");
+  const LOCKED = no("work_order_locked");
+  const WAITING = no("work_order_waiting_approval");
   const START = "Start my timer";
   const STOP = "Stop my timer";
+  const WORK = "Start work";
+  /** Confirms the answers on a completed job, where no form is open. */
+  const confirmOwn = (guest: Guest) => {
+    const found = elements(guest.summary()).find(
+      (e) => e.type === "button" && e.props.children === words.confirmOwn,
+    );
+    assert.ok(found, "it can be confirmed");
+    found.props.onClick();
+  };
   type Way = {
     how: string;
-    press: "start" | "stop" | "draft" | "complete";
+    press:
+      | "work"
+      | "start"
+      | "stop"
+      | "draft"
+      | "dismiss"
+      | "retry"
+      | "confirm"
+      | "complete";
     got: Answer;
     text: string;
   };
   const WAYS: Way[] = [
+    {
+      how: "a refused Start work",
+      press: "work",
+      got: no("work_order_status_changed"),
+      text: guestCopy.startRefused,
+    },
+    {
+      how: "a Start work held for approval",
+      press: "work",
+      got: WAITING,
+      text: guestCopy.startRefused,
+    },
+    {
+      how: "an unanswered Start work",
+      press: "work",
+      got: DOWN,
+      text: guestCopy.startUnanswered,
+    },
+    {
+      how: "a refused Dismiss",
+      press: "dismiss",
+      got: DECIDED,
+      text: guestCopy.draftRefused,
+    },
+    {
+      how: "a refused Try again on a draft",
+      press: "retry",
+      got: no("work_order_closeout_draft_ai_off"),
+      text: guestCopy.draftRefused,
+    },
+    {
+      how: "a refused Confirm on a completed job",
+      press: "confirm",
+      got: no("work_order_closeout_changed"),
+      text: guestCopy.closeOutRefused,
+    },
     ...(["start", "stop"] as const).flatMap((press) => [
       {
         how: `a refused timer ${press}`,
@@ -2893,13 +2956,16 @@ describe("a failure after the guest left", () => {
   ];
 
   /** Hum's draft of the close-out, from a recording on the job. */
-  const drafted = (state: "ready" | "confirmed") => ({
+  const drafted = (
+    state: "drafting" | "ready" | "failed" | "confirmed" | "dismissed",
+  ) => ({
     media: [
       { id: "rec-1", kind: "recording", created_by: "g1", verified_at: "x" },
     ],
     closeout_draft: {
       id: WO,
       state,
+      failed_reason: state === "failed" ? "unreachable" : null,
       source_media_id: "rec-1",
       transcript: "It leaked at the seal.",
       proposal: {
@@ -2919,12 +2985,16 @@ describe("a failure after the guest left", () => {
     from?: Awaited<ReturnType<typeof at>>,
   ) {
     const { server, guest } = from ?? (await at(press));
-    const call =
-      press === "complete"
-        ? "move"
-        : press === "draft"
-          ? "confirmCloseOut"
-          : "logTime";
+    const call = {
+      work: "move",
+      start: "logTime",
+      stop: "logTime",
+      draft: "confirmCloseOut",
+      dismiss: "confirmCloseOut",
+      retry: "retryDraft",
+      confirm: "confirmCloseOut",
+      complete: "move",
+    }[press];
     const works = server.works as Record<string, unknown>;
     const real = works[call] as () => Promise<Answer>;
     let done: (got: Answer) => void = () => {};
@@ -2933,8 +3003,11 @@ describe("a failure after the guest left", () => {
         done = answer;
       });
     if (press === "complete") await complete(guest);
-    else if (press === "draft") guest.confirmAll();
-    else guest.timer(press === "start" ? START : STOP);
+    else if (press === "draft") guest.draft("ConfirmAll");
+    else if (press === "dismiss") guest.draft("Dismiss");
+    else if (press === "retry") guest.draft("Retry");
+    else if (press === "confirm") confirmOwn(guest);
+    else guest.timer({ work: WORK, start: START, stop: STOP }[press]);
     await guest.settled();
     works[call] = real;
     return {
@@ -2948,7 +3021,14 @@ describe("a failure after the guest left", () => {
   }
   async function at(press: Way["press"]) {
     const server = hum();
-    if (press === "draft") server.extra = drafted("ready");
+    if (press === "draft" || press === "dismiss")
+      server.extra = drafted("ready");
+    if (press === "retry") server.extra = drafted("failed");
+    if (press === "work") server.become("scheduled");
+    if (press === "confirm") {
+      server.write({ problem: leaking });
+      server.become("complete");
+    }
     const guest = await open(server);
     if (press === "stop") {
       guest.timer(START);
@@ -2969,7 +3049,7 @@ describe("a failure after the guest left", () => {
         ["id", "text"],
         "no job, action or code beside it",
       );
-      assert.doesNotMatch(text, /WO-|[Rr]eload|Pump|draft|locked|_/);
+      assert.doesNotMatch(text, /WO-|[Rr]eload|Pump|locked|_/);
       guest.dismiss();
       assert.equal(guest.notice, null);
       await guest.reopen();
@@ -2992,13 +3072,21 @@ describe("a failure after the guest left", () => {
       const { reads } = server;
       await answer(got);
       // A close-out's closed page asks too, as before, and can't show it.
-      const asked = press === "start" || press === "stop" ? 1 : 2;
+      const asked =
+        ["start", "stop"].includes(press) ||
+        (press === "work" && got !== WAITING)
+          ? 1
+          : 2;
       assert.equal(server.reads, reads + asked);
       assert.equal(says(guest), text);
-      assert.deepEqual(guest.offers, [
-        press === "stop" ? STOP : START,
-        words.heading,
-      ]);
+      assert.deepEqual(
+        guest.offers,
+        press === "work"
+          ? [WORK]
+          : press === "confirm"
+            ? []
+            : [press === "stop" ? STOP : START, words.heading],
+      );
       guest.dismiss();
       await guest.settled();
       assert.equal(guest.notice, null);
@@ -3066,8 +3154,17 @@ describe("a failure after the guest left", () => {
         guest.leave();
         if (order === "before") await answer(got);
         await guest.reopen();
-        if (press === "complete") await guest.press(words.complete);
-        else await complete(guest);
+        if (press === "confirm") {
+          confirmOwn(guest);
+          await guest.settled();
+        } else if (press === "complete") await guest.press(words.complete);
+        else {
+          if (press === "work") {
+            guest.timer(WORK);
+            await guest.settled();
+          }
+          await complete(guest);
+        }
         assert.equal(server.status, "complete");
         if (order === "after") await answer(got);
         guest.dismiss();
@@ -3080,14 +3177,18 @@ describe("a failure after the guest left", () => {
       const { server, guest, answer } = await pressing(press);
       guest.leave();
       await guest.reopen();
-      if (press === "complete") server.become("complete");
+      if (press === "work") server.become("in_progress");
+      else if (press === "dismiss") server.extra = drafted("dismissed");
+      else if (press === "retry") server.extra = drafted("drafting");
+      else if (press === "confirm") server.write({ confirmed_at: "x" });
+      else if (press === "complete") server.become("complete");
       else if (press === "draft") server.extra = drafted("confirmed");
       else await server.works.logTime("", { kind: press });
       await answer(got);
       assert.equal(guest.notice, null);
       assert.deepEqual(
         guest.offers,
-        press === "complete"
+        press === "complete" || press === "confirm"
           ? []
           : [press === "start" ? STOP : START, words.heading],
         "and the page shows it",
@@ -3215,6 +3316,11 @@ describe("a failure after the guest left", () => {
       ["start", hum().now()],
       ["draft", DOWN],
       ["draft", LOCKED],
+      ["dismiss", DOWN],
+      ["dismiss", LOCKED],
+      ["retry", DOWN],
+      ["retry", LOCKED],
+      ["confirm", DOWN],
       ["complete", LOCKED],
       ["complete", DOWN],
     ] as const) {
@@ -3225,6 +3331,97 @@ describe("a failure after the guest left", () => {
       unmountAll();
     }
   });
+
+  it("drops a failed Start work when the list shows the job started", async () => {
+    for (const status of ["scheduled", "in_progress"]) {
+      const { server, guest, answer } = await pressing("work");
+      guest.leave();
+      await answer(DOWN);
+      server.guests.work = async () => ({
+        ok: true,
+        value: { work_orders: [{ id: WO, status }] as never[] },
+      });
+      guest.list();
+      await guest.settled();
+      assert.equal(
+        says(guest),
+        status === "scheduled" ? guestCopy.startUnanswered : undefined,
+      );
+      unmountAll();
+    }
+  });
+
+  it("drops a failed press on Hum's draft once another one is taken", async () => {
+    const { server, guest, answer } = await pressing("retry");
+    guest.leave();
+    await answer(no("work_order_closeout_draft_ai_off"));
+    await guest.reopen();
+    assert.equal(says(guest), guestCopy.draftRefused);
+    guest.draft("Dismiss");
+    server.extra = drafted("dismissed");
+    await guest.settled();
+    guest.dismiss();
+    assert.equal(guest.notice, null);
+  });
+
+  // The completed job's page says every refusal, not only the draft's own.
+  for (const press of ["ConfirmAll", "Dismiss", "Retry"] as const)
+    it(`says a ${press} refused on a completed job taken away`, async () => {
+      const server = hum();
+      server.extra = drafted(press === "Retry" ? "failed" : "ready");
+      server.become("complete");
+      const guest = await open(server);
+      server.queue = true;
+      one(guest.summary(), "CloseOutProposal").props[`on${press}`]();
+      await guest.settled();
+      server.queue = false;
+      guest.leave();
+      server.allowed = false;
+      await server.requests.shift()?.process();
+      await guest.settled();
+      assert.equal(
+        says(guest),
+        press === "ConfirmAll"
+          ? guestCopy.closeOutRefused
+          : guestCopy.draftRefused,
+      );
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+  for (const press of ["draft", "dismiss", "retry"] as const)
+    for (const then of ["leaves", "stays", "loses it", "signs out"])
+      it(`keeps a refused ${press} told during an access check, and the guest ${then}`, async () => {
+        const { server, guest, answer } = await pressing(press);
+        const check = await checking(guest, server);
+        await answer(DECIDED);
+        assert.equal(guest.notice, null, "not while access is in doubt");
+        const text =
+          press === "draft"
+            ? guestCopy.closeOutRefused
+            : guestCopy.draftRefused;
+        if (then === "leaves") {
+          guest.leave();
+          await guest.settled();
+          assert.equal(says(guest), text);
+        } else if (then === "signs out") {
+          guest.signIn("g2");
+          await guest.settled();
+          assert.equal(guest.notice, null);
+          return;
+        } else {
+          await check(then === "stays");
+          const said = says(guest);
+          if (then === "stays") assert.ok(said && said !== text);
+          else assert.equal(said, undefined);
+          server.queue = false;
+          guest.dismiss();
+          guest.leave();
+          await guest.settled();
+        }
+        guest.dismiss();
+        assert.equal(guest.notice, null, "said once");
+      });
 
   it("leaves an unsent photo to try again", async () => {
     const { server, guest, answer } = await pressing("start");

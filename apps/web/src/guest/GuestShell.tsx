@@ -65,7 +65,7 @@ import { SimilarFixes } from "../work-orders/SimilarFixes.tsx";
 import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { Attachments, UploadCard } from "../work-orders/WorkOrdersPage.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
-import { estimatedCostFact } from "../work-orders-model.ts";
+import { estimatedCostFact, refusalReloads } from "../work-orders-model.ts";
 import {
   type CountWindow,
   countToMake,
@@ -224,18 +224,32 @@ const alreadySo = (wanted: Wanted, { error }: Refusal) =>
   (wanted === "start" && error === "work_order_timer_running") ||
   (wanted === "stop" && error === "work_order_timer_not_running");
 
-/** What to say of a failed press once its page is closed; null: nothing. */
-function lateText(wanted: Wanted, refusal: Refusal): string | null {
+/**
+ * What to say of a failed press once its page is closed; null: nothing. A
+ * close-out's page raises a notice only for a refusal that makes it read
+ * again, and an open form only for one of Hum's draft (`typing`).
+ */
+function lateText(
+  wanted: Wanted,
+  refusal: Refusal,
+  typing: boolean,
+): string | null {
   const { error } = refusal;
-  if (wanted === "draft" || wanted === "complete")
-    return error.startsWith("work_order_closeout_draft_")
-      ? guestCopy.closeOutRefused
-      : null;
   if (alreadySo(wanted, refusal)) return null;
   // No answer, or none that says what Hum did.
-  return error === "no_connection" || error === "server_error"
-    ? guestCopy.timerUnanswered
-    : guestCopy.timerRefused;
+  const unanswered = error === "no_connection" || error === "server_error";
+  if (wanted === "work")
+    return unanswered ? guestCopy.startUnanswered : guestCopy.startRefused;
+  if (wanted === "start" || wanted === "stop")
+    return unanswered ? guestCopy.timerUnanswered : guestCopy.timerRefused;
+  if (
+    !refusalReloads(refusal) ||
+    (typing && !error.startsWith("work_order_closeout_draft_"))
+  )
+    return null;
+  return wanted === "dismiss" || wanted === "retry"
+    ? guestCopy.draftRefused
+    : guestCopy.closeOutRefused;
 }
 
 const subscribeOnline = (onChange: () => void) => {
@@ -687,6 +701,17 @@ function Work({
   const latestPhotos = useRef(photos);
   /** What the job's close-out said while it was out of sight, said once it is back. */
   const unsaid = useRef<{ text: string; done?: boolean } | null>(null);
+  /** Leaves the last failure to the shell, if the guest goes with it unsaid. */
+  const handOver = useRef<(() => void) | null>(null);
+  useLayoutEffect(
+    () => () => {
+      if (!unsaid.current || unsaid.current.done) return;
+      const give = handOver.current;
+      // Once the shell knows that this page is closed.
+      if (give) queueMicrotask(give);
+    },
+    [],
+  );
   /** Says what may name the job, so only while it is known to be theirs. */
   const tell = useCallback(
     (text: string, done?: boolean) => {
@@ -792,7 +817,8 @@ function Work({
               personId,
               new Date().toISOString(),
             ),
-            drafted: got.value.closeout_draft?.state === "confirmed",
+            draft: got.value.closeout_draft?.state ?? null,
+            confirmed: !!got.value.closeout?.confirmed_at,
           },
           since,
         );
@@ -874,7 +900,7 @@ function Work({
   };
   /**
    * Says what the guest wanted of a press, so that they hear of a failure even
-   * after they left. A close-out says so only for Hum's draft.
+   * after they left.
    */
   const pressed = async (
     wanted: Wanted,
@@ -882,10 +908,14 @@ function Work({
     lastStep = true,
   ): Promise<DetailAnswer> => {
     const press = begin(id, wanted);
+    handOver.current = null;
     const got = await call;
-    const text = got.ok ? null : lateText(wanted, got.error);
-    if (text) void press.failed(text);
-    else if (lastStep && (got.ok || alreadySo(wanted, got.error))) press.done();
+    const text = got.ok ? null : lateText(wanted, got.error, editing);
+    if (text) {
+      void press.failed(text);
+      handOver.current = () => void begin(id, wanted).failed(text);
+    } else if (lastStep && (got.ok || alreadySo(wanted, got.error)))
+      press.done();
     else press.end();
     return got;
   };
@@ -1000,7 +1030,7 @@ function Work({
     setBusy(true);
     const got = await answered(
       action.kind === "move"
-        ? works.move(order.id, action.move)
+        ? pressed("work", works.move(order.id, action.move))
         : pressed(
             action.entry,
             works.logTime(order.id, { kind: action.entry }),
@@ -1074,19 +1104,24 @@ function Work({
       }),
       editCloseOut: (id: string, changes: CloseOutChanges) =>
         answered(works.editCloseOut(id, changes)),
-      confirmCloseOut: (id: string, command: CloseOutCommand) =>
-        answered(
+      confirmCloseOut: (id: string, command: CloseOutCommand) => {
+        const call = works.confirmCloseOut(id, command);
+        return answered(
           command.kind === "confirm_draft"
-            ? pressed("draft", works.confirmCloseOut(id, command))
-            : command.kind === "confirm"
-              ? // Complete goes on to its move.
-                pressed("complete", works.confirmCloseOut(id, command), false)
-              : works.confirmCloseOut(id, command),
-        ),
+            ? pressed("draft", call)
+            : command.kind === "dismiss_draft"
+              ? pressed("dismiss", call)
+              : editing
+                ? // Complete goes on to its move.
+                  pressed("complete", call, false)
+                : pressed("confirm", call),
+        );
+      },
       // The close-out moves the job only to Complete.
       move: (id: string, move: WorkOrderMove) =>
         answered(pressed("complete", works.move(id, move))),
-      retryDraft: (id: string) => answered(works.retryDraft(id)),
+      retryDraft: (id: string) =>
+        answered(pressed("retry", works.retryDraft(id))),
     },
     notify: tell,
     onRefused: () => void load(),

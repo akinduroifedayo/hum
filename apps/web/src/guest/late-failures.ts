@@ -1,13 +1,27 @@
 import type { ToastMessage } from "../shell/Toast.tsx";
 
-/** What a guest's press was for. `draft` is Confirm all. */
-export type Wanted = "start" | "stop" | "draft" | "complete";
+/**
+ * What a guest's press was for: Start work, their timer, and on Hum's draft
+ * Confirm all, Dismiss or Try again. `confirm` is their own close-out on a job
+ * already complete, and `complete` the job.
+ */
+export type Wanted =
+  | "work"
+  | "start"
+  | "stop"
+  | "draft"
+  | "dismiss"
+  | "retry"
+  | "confirm"
+  | "complete";
 
 /** What a read says of a job. The list on Today only knows the status. */
 export interface Seen {
   status: string;
   running?: boolean;
-  drafted?: boolean;
+  /** Hum's draft of the close-out; null when there is none. */
+  draft?: string | null;
+  confirmed?: boolean;
 }
 
 interface Press {
@@ -18,19 +32,37 @@ interface Press {
   message: ToastMessage | null;
 }
 
-const kindOf = (wanted: Wanted) =>
-  wanted === "start" || wanted === "stop" ? "timer" : wanted;
+const KINDS: Partial<Record<Wanted, string>> = {
+  start: "timer",
+  stop: "timer",
+  dismiss: "draft",
+  retry: "draft",
+};
+const kindOf = (wanted: Wanted) => KINDS[wanted] ?? wanted;
 
 /** Complete stops every timer, so nothing is left to say of one. */
 const finished = (status: string) =>
   status === "complete" || status === "closed";
 
-function met(wanted: Wanted, { status, running, drafted }: Seen): boolean {
-  if (wanted === "draft") return drafted === true;
-  return (
-    finished(status) ||
-    (wanted !== "complete" && running === (wanted === "start"))
-  );
+function met(wanted: Wanted, seen: Seen): boolean {
+  const { status, running, draft, confirmed } = seen;
+  switch (wanted) {
+    case "work":
+      return status === "in_progress" || finished(status);
+    case "start":
+    case "stop":
+      return finished(status) || running === (wanted === "start");
+    case "draft":
+      return draft === "confirmed";
+    case "dismiss":
+      return draft === "dismissed";
+    case "retry":
+      return draft === "drafting" || draft === "ready";
+    case "confirm":
+      return confirmed === true;
+    case "complete":
+      return finished(status);
+  }
 }
 
 /**

@@ -1865,6 +1865,12 @@ export const web = {
     "Hum didn’t answer, so your timer may have changed. Open the work order to check.",
   "web.guest-copy.guestCopy.closeOutRefused":
     "Your close-out didn’t go through. Open the work order and check it.",
+  "web.guest-copy.guestCopy.draftRefused":
+    "Your change to Hum’s draft didn’t go through. Open the work order and check it.",
+  "web.guest-copy.guestCopy.startRefused":
+    "Start work didn’t go through. Open the work order and check it.",
+  "web.guest-copy.guestCopy.startUnanswered":
+    "Hum didn’t answer, so the work may have started. Open the work order to check.",
   "web.guest-copy.guestCopy.startHeld":
     "Can’t start yet. This is waiting for approval.",
   "web.guest-copy.guestCopy.back": "Back to Today",
