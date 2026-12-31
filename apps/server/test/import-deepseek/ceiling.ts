@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { families } from "./corpus/registry.ts";
 import type { Packet } from "./packets.ts";
-import { RULE } from "./rule.ts";
 import type { Route, Shown } from "./run.ts";
-import { type Answered, same, scoreHumRules } from "./score.ts";
+import { type Answered, same, scoreHumRules, variety } from "./score.ts";
 import { modelJobs, type Target } from "./targets.ts";
 
 /**
@@ -63,17 +62,12 @@ export async function ceilingOf(
         const own = targets.filter(
           (t) => t.job === job && t.group === group && isShown(t),
         );
-        const distinct_contents = new Set(own.map((t) => t.content)).size;
         return {
           job,
           group,
           can_be_shown: own.length,
           families: new Set(own.map((t) => t.family)).size,
-          distinct_contents,
-          short_of_149: Math.max(
-            0,
-            RULE.sure_answers_for_the_bound - distinct_contents,
-          ),
+          ...variety(own),
         };
       }),
     ),

@@ -169,19 +169,30 @@ export function sampleOf(targets: readonly Target[]) {
   const answerable = targets.filter(({ answer }) => answer !== null);
   const distinct = (of: (t: Target) => string) =>
     new Set(answerable.map(of)).size;
-  const contents = distinct((t) => t.content);
   return {
     targets: targets.length,
     answerable: answerable.length,
     right_to_abstain: targets.length - answerable.length,
     answerable_kept_back: answerable.filter((t) => t.kept_back).length,
     families: distinct((t) => t.family),
-    distinct_contents: contents,
-    distinct_as_sent: new Set(
-      answerable.filter((t) => !t.kept_back).map((t) => t.as_sent),
-    ).size,
-    /** Counted on distinct contents, so a clone never closes the gap. */
-    short_of_149: Math.max(0, RULE.sure_answers_for_the_bound - contents),
+    ...variety(answerable),
+  };
+}
+
+/**
+ * How many different questions these are. A target can differ in its sheet and
+ * still look the same to the model, so the gap to 149 counts the smaller.
+ */
+export function variety(answerable: readonly Target[]) {
+  const distinct_contents = new Set(answerable.map((t) => t.content)).size;
+  const distinct_as_sent = new Set(
+    answerable.filter((t) => !t.kept_back).map((t) => t.as_sent),
+  ).size;
+  const smaller = Math.min(distinct_contents, distinct_as_sent);
+  return {
+    distinct_contents,
+    distinct_as_sent,
+    short_of_149: Math.max(0, RULE.sure_answers_for_the_bound - smaller),
   };
 }
 

@@ -38,3 +38,7 @@ The stand-in chooses fixed ids. **Its pass certifies no real model.** No real mo
 `import-ask-answers.test.ts` checks what a person would see for each question, for three summaries, and for replies that are partial, reversed or empty. Its expected facts and links are read off the fixture by hand. The replies are choices made by a stand-in too, so it says nothing about what a real model would choose.
 
 The [M6 replay and results](AI-REPLAY.md#m6-values-rules-and-category-lists-1495-1498) add independent keys for #1495 and for the exact #1498 category lists. The replay keeps the actual matching groups and treats category selection as ungrouped. The earlier count stand-in above uses synthetic confidence.
+
+## Measure DeepSeek
+
+[AI-DEEPSEEK.md](AI-DEEPSEEK.md) has a larger invented corpus and one command that rehearses a hosted model offline, and can measure it once Ife approves. It never passes this bench the `measured` mode.

@@ -50,6 +50,8 @@ On these files and this script, field proposals fell from 18 to 4 of 108 columns
 5. A coverage target, set after that first run.
 6. The time, tokens and cost of real calls, and several runs of one version, since replies vary.
 
+[AI-DEEPSEEK.md](AI-DEEPSEEK.md) prepares such a run for one hosted model.
+
 ## Score a saved reply
 
 `--packet packet.json` writes the exact body Hum sent. Give it to a model by an approved route, save the reply as `{ "proposals": [...] }`, then run with `--reply reply.json`. The result is still labelled a replay.
