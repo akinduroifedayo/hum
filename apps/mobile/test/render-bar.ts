@@ -503,6 +503,9 @@ function compiler(
         if (k === "useKeyboardShown") return () => false;
         if (k === "OverSheet")
           return ({ children }: { children: unknown }) => children;
+        // Neither draws anything: they only hand insets on.
+        if (k === "AppInsets" || k === "OwnInsets")
+          return ({ children }: { children: unknown }) => children;
         if (k === "SheetScrollView" && "ScrollView" in target)
           return target.ScrollView;
         // The real one: it only joins text.

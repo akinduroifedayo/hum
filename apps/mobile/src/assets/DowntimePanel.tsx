@@ -37,6 +37,7 @@ import {
   SegmentedField,
   TextButton,
 } from "../auth/ui";
+import { OwnInsets } from "../shell/frame";
 import { TickBox } from "../shell/SiteSheet";
 import { HumText, Press, useShell } from "../shell/ui";
 import { useLeaveForm, useSentDraft } from "../sites/leave-form.ts";
@@ -247,174 +248,180 @@ export function DowntimeForm({
   const today = siteToday(new Date(), timeZone);
   const facts = mode !== "restart" && mode !== "unlink";
   return (
-    <FormSheet
-      title={t("mobile.assets.DowntimePanel.DowntimeForm.title", {
-        name: asset.name,
-      })}
-      onClose={close}
-      scroll={scroll}
-      footer={
-        <PrimaryButton
-          label={
-            mode === "unlink"
-              ? t("mobile.stops.unlink")
-              : t("mobile.assets.DowntimePanel.DowntimeForm.label.2")
-          }
-          onPress={save}
-        />
-      }
-    >
-      {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
-      {mode === "unlink" ? (
-        <FormHint>{t("mobile.stops.unlinkHelp")}</FormHint>
-      ) : (
-        <FormHint>
-          {t("mobile.assets.DowntimePanel.DowntimeForm", { timeZone })}
-        </FormHint>
-      )}
-      <FieldGroup>
-        {mode === "restart" && interval ? (
-          // A restart keeps the stop as it was recorded.
-          <PlainField
-            label={t("mobile.assets.DowntimePanel.DowntimeForm.2")}
-            value={stopStart(interval, timeZone)}
-          />
-        ) : facts ? (
-          <>
-            <FieldPair dated>
-              <DateField
-                label={t("mobile.assets.DowntimePanel.DowntimeForm.2")}
-                value={draft.stopDay}
-                today={today}
-                maximum={today}
-                onChange={(stopDay) => set({ stopDay })}
-              />
-              <Field
-                label={t("mobile.stops.stopClock")}
-                value={draft.stopTime}
-                onChangeText={(stopTime) => set({ stopTime })}
-                placeholder={clock}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </FieldPair>
-            <Press
-              label={t("mobile.stops.uncertain")}
-              role="checkbox"
-              state={{ checked: draft.uncertain }}
-              onPress={() => set({ uncertain: !draft.uncertain })}
-              style={styles.check}
-            >
-              <TickBox on={draft.uncertain} />
-              <HumText
-                type="body-large"
-                color={colors.textPrimary}
-                style={styles.fill}
-              >
-                {t("mobile.stops.uncertain")}
-              </HumText>
-            </Press>
-          </>
-        ) : null}
-        {mode === "unlink" ? null : (
-          <>
-            <FieldPair dated>
-              <DateField
-                label={t("mobile.assets.DowntimePanel.DowntimeForm.3")}
-                value={draft.restartDay}
-                empty={t("mobile.stops.day")}
-                today={today}
-                maximum={today}
-                onChange={(restartDay) => set({ restartDay })}
-                onClear={() => set({ restartDay: "", restartTime: "" })}
-              />
-              <Field
-                label={t("mobile.stops.restartClock")}
-                value={draft.restartTime}
-                onChangeText={(restartTime) => set({ restartTime })}
-                placeholder={clock}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </FieldPair>
-            {!draft.restartTime && mode !== "earlier" ? (
-              <StepNote icon="alert" color={colors.redlineText} polite={false}>
-                {t("mobile.assets.DowntimePanel.DowntimeForm.4", {
-                  name: asset.name,
-                })}
-              </StepNote>
-            ) : null}
-            {mode === "earlier" ||
-            (mode === "correct" &&
-              orderId &&
-              interval?.work_order_id !== orderId) ? null : (
-              <TextButton
-                label={t("mobile.assets.DowntimePanel.DowntimeForm.label", {
-                  siteClock: siteClock(new Date(), timeZone),
-                })}
-                align="start"
-                onPress={() => {
-                  const now = new Date().toISOString();
-                  setExact({ ...exact, restarted_at: now });
-                  setDraft(restartedAt(draft, now, timeZone));
-                }}
-              />
-            )}
-          </>
-        )}
-        {facts ? (
-          <SegmentedField
-            label={t("mobile.stops.wasPlanned")}
-            choices={plannedChoices.map((value) => ({
-              value,
-              label: plannedLabel(value),
-            }))}
-            value={draft.planned}
-            onChange={(planned) => set({ planned })}
-          />
-        ) : null}
-        {!orderId &&
-        orders?.length &&
-        (mode === "stop" || mode === "earlier") ? (
-          <ChoiceField
-            label={t("mobile.stops.workOrderOptional")}
-            value={
-              orders.find(({ id }) => id === order)?.label ??
-              t("mobile.stops.noWorkOrder")
-            }
-            onPress={() => setPicking(true)}
-          />
-        ) : null}
-        {reasoned ? (
-          <Field
+    <OwnInsets>
+      <FormSheet
+        title={t("mobile.assets.DowntimePanel.DowntimeForm.title", {
+          name: asset.name,
+        })}
+        onClose={close}
+        scroll={scroll}
+        footer={
+          <PrimaryButton
             label={
-              mode === "correct"
-                ? t("mobile.assets.DowntimePanel.DowntimeForm.5")
-                : t("mobile.stops.unlinkReason")
+              mode === "unlink"
+                ? t("mobile.stops.unlink")
+                : t("mobile.assets.DowntimePanel.DowntimeForm.label.2")
             }
-            value={reason}
-            onChangeText={setReason}
-            autoCapitalize="none"
-            autoCorrect={false}
+            onPress={save}
+          />
+        }
+      >
+        {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
+        {mode === "unlink" ? (
+          <FormHint>{t("mobile.stops.unlinkHelp")}</FormHint>
+        ) : (
+          <FormHint>
+            {t("mobile.assets.DowntimePanel.DowntimeForm", { timeZone })}
+          </FormHint>
+        )}
+        <FieldGroup>
+          {mode === "restart" && interval ? (
+            // A restart keeps the stop as it was recorded.
+            <PlainField
+              label={t("mobile.assets.DowntimePanel.DowntimeForm.2")}
+              value={stopStart(interval, timeZone)}
+            />
+          ) : facts ? (
+            <>
+              <FieldPair dated>
+                <DateField
+                  label={t("mobile.assets.DowntimePanel.DowntimeForm.2")}
+                  value={draft.stopDay}
+                  today={today}
+                  maximum={today}
+                  onChange={(stopDay) => set({ stopDay })}
+                />
+                <Field
+                  label={t("mobile.stops.stopClock")}
+                  value={draft.stopTime}
+                  onChangeText={(stopTime) => set({ stopTime })}
+                  placeholder={clock}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </FieldPair>
+              <Press
+                label={t("mobile.stops.uncertain")}
+                role="checkbox"
+                state={{ checked: draft.uncertain }}
+                onPress={() => set({ uncertain: !draft.uncertain })}
+                style={styles.check}
+              >
+                <TickBox on={draft.uncertain} />
+                <HumText
+                  type="body-large"
+                  color={colors.textPrimary}
+                  style={styles.fill}
+                >
+                  {t("mobile.stops.uncertain")}
+                </HumText>
+              </Press>
+            </>
+          ) : null}
+          {mode === "unlink" ? null : (
+            <>
+              <FieldPair dated>
+                <DateField
+                  label={t("mobile.assets.DowntimePanel.DowntimeForm.3")}
+                  value={draft.restartDay}
+                  empty={t("mobile.stops.day")}
+                  today={today}
+                  maximum={today}
+                  onChange={(restartDay) => set({ restartDay })}
+                  onClear={() => set({ restartDay: "", restartTime: "" })}
+                />
+                <Field
+                  label={t("mobile.stops.restartClock")}
+                  value={draft.restartTime}
+                  onChangeText={(restartTime) => set({ restartTime })}
+                  placeholder={clock}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </FieldPair>
+              {!draft.restartTime && mode !== "earlier" ? (
+                <StepNote
+                  icon="alert"
+                  color={colors.redlineText}
+                  polite={false}
+                >
+                  {t("mobile.assets.DowntimePanel.DowntimeForm.4", {
+                    name: asset.name,
+                  })}
+                </StepNote>
+              ) : null}
+              {mode === "earlier" ||
+              (mode === "correct" &&
+                orderId &&
+                interval?.work_order_id !== orderId) ? null : (
+                <TextButton
+                  label={t("mobile.assets.DowntimePanel.DowntimeForm.label", {
+                    siteClock: siteClock(new Date(), timeZone),
+                  })}
+                  align="start"
+                  onPress={() => {
+                    const now = new Date().toISOString();
+                    setExact({ ...exact, restarted_at: now });
+                    setDraft(restartedAt(draft, now, timeZone));
+                  }}
+                />
+              )}
+            </>
+          )}
+          {facts ? (
+            <SegmentedField
+              label={t("mobile.stops.wasPlanned")}
+              choices={plannedChoices.map((value) => ({
+                value,
+                label: plannedLabel(value),
+              }))}
+              value={draft.planned}
+              onChange={(planned) => set({ planned })}
+            />
+          ) : null}
+          {!orderId &&
+          orders?.length &&
+          (mode === "stop" || mode === "earlier") ? (
+            <ChoiceField
+              label={t("mobile.stops.workOrderOptional")}
+              value={
+                orders.find(({ id }) => id === order)?.label ??
+                t("mobile.stops.noWorkOrder")
+              }
+              onPress={() => setPicking(true)}
+            />
+          ) : null}
+          {reasoned ? (
+            <Field
+              label={
+                mode === "correct"
+                  ? t("mobile.assets.DowntimePanel.DowntimeForm.5")
+                  : t("mobile.stops.unlinkReason")
+              }
+              value={reason}
+              onChangeText={setReason}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          ) : null}
+        </FieldGroup>
+        {picking && orders ? (
+          <OptionSheet
+            title={t("mobile.stops.workOrder")}
+            options={[
+              { id: "", label: t("mobile.stops.noWorkOrder") },
+              ...orders,
+            ]}
+            selected={order ?? ""}
+            onPick={(id) => {
+              setOrder(id || null);
+              setPicking(false);
+            }}
+            onClose={() => setPicking(false)}
           />
         ) : null}
-      </FieldGroup>
-      {picking && orders ? (
-        <OptionSheet
-          title={t("mobile.stops.workOrder")}
-          options={[
-            { id: "", label: t("mobile.stops.noWorkOrder") },
-            ...orders,
-          ]}
-          selected={order ?? ""}
-          onPick={(id) => {
-            setOrder(id || null);
-            setPicking(false);
-          }}
-          onClose={() => setPicking(false)}
-        />
-      ) : null}
-    </FormSheet>
+      </FormSheet>
+    </OwnInsets>
   );
 }
 
