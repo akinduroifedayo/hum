@@ -1,0 +1,15 @@
+    not ok 699 - Record downtime, android, changed
+      error: 'render-bar: shell/frame.tsx uses SafeAreaInsetsContext, which has no stand-in'
+    not ok 700 - Record downtime, android, untouched
+      error: 'render-bar: shell/frame.tsx uses SafeAreaInsetsContext, which has no stand-in'
+    not ok 701 - Correct downtime, android, changed
+      error: 'render-bar: shell/frame.tsx uses SafeAreaInsetsContext, which has no stand-in'
+    not ok 702 - Correct downtime, android, untouched
+      error: 'render-bar: shell/frame.tsx uses SafeAreaInsetsContext, which has no stand-in'
+    not ok 703 - Correct downtime, android, untouched while someone else changed it
+      error: 'render-bar: shell/frame.tsx uses SafeAreaInsetsContext, which has no stand-in'
+not ok 1 - Leaving a form asks before it drops what was typed (\#1363)
+  error: '5 subtests failed'
+# tests 724
+# pass 719
+# fail 5

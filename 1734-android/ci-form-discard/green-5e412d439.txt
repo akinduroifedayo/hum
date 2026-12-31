@@ -1,0 +1,13 @@
+    # Subtest: Record downtime, android, changed
+    ok 699 - Record downtime, android, changed
+    # Subtest: Record downtime, android, untouched
+    ok 700 - Record downtime, android, untouched
+    # Subtest: Correct downtime, android, changed
+    ok 701 - Correct downtime, android, changed
+    # Subtest: Correct downtime, android, untouched
+    ok 702 - Correct downtime, android, untouched
+    # Subtest: Correct downtime, android, untouched while someone else changed it
+    ok 703 - Correct downtime, android, untouched while someone else changed it
+# tests 724
+# pass 724
+# fail 0
