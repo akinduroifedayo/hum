@@ -4231,6 +4231,7 @@ export const session = {
   "session.work-report.refreshList": "Refresh list",
   "session.work-report.listFailed": "These jobs didn’t load.",
   "session.work-report.showMore": "Show {n} more",
+  "session.work-report.refused": "You can’t see Work at this site",
   "session.work-report.failed": "This report didn’t load.",
   "session.work-report.connect": "Connect to see this report.",
   "session.work-report.loading": "Loading report",

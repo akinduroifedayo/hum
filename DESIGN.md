@@ -482,7 +482,7 @@ The author's first colour is `--data-series-1`; the builder keeps its name. All 
 
 ### Reports pages
 
-These are arrangements. What each page shows, who sees it and the actions on it stay as they are today: *Read a report*, *PM compliance (#523)* and *Field review · PM compliance history*. Page names stay `Reports`, `PM compliance` and the names people gave their own reports. No page leads with a written conclusion.
+These are arrangements. What each page shows, who sees it and the actions on it stay as they are today: *Read a report*, *PM compliance (#523)* and *Field review · PM compliance history*. Page names stay `Reports`, `PM compliance` and the names people gave their own reports. Only *Work report, day by day* leads with a written answer.
 
 **Overview.** The title, site and date on the left, `Views`, `Export CSV` and `Edit report` on the right. Under it one row holds the period, the comparison and the active filters, and one line says the site days they cover and what they compare with. It opens on `Last 30 days`, today so far, beside the 30 days before up to the same time of day. `Today`, `This week`, `This month`, `Last 12 weeks`, `Choose dates` and no comparison are the other choices. A person's choice stays theirs at that site until they change it: on web it is saved with their layout, on a phone it is kept on that phone.
 
@@ -522,6 +522,20 @@ Every figure in that report follows every active filter. `Priority 1` and the pr
 | Long names | Wrap in a table, cut on an axis with the full name in the figures |
 
 **Phones.** Reports, PM compliance and Backlog keep today's order and way in. Each section is a grouped card (*Phones*, above) with the chart first and its figures beneath. Filters keep their sheets, and the active ones stay on the page. Large text stacks the figures; it never shrinks them. Saved reports open to read. Building one stays on the web.
+
+### Work report, day by day
+
+Ife approved this page on 30 December 2026 (#1707, boards W1 to W6, P1 to P6 and D1). The Overview's trend card opens it. It answers one question for some dates: how much work is unfinished, and what moved it. *Charts* and *Reports pages* hold unless a line here differs.
+
+- **Order.** Dates and `Filter`. Then one panel: the answer as a headline, how many came in and went out, the sum, the chart and its table. The jobs behind the figures are the panel's right column, `408px`. `Right now` sits under the panel, and never follows the dates.
+- **Sum.** Start, new, returned, finished, cancelled, end. Each move opens its jobs. When the start isn't known it reads `Not known`, with no plus, minus or equals signs, and the headline claims no change.
+- **Chart.** Unfinished is a `1.75px` line in `--text-primary`. Under it, what came in is `--data-series-1` above its own zero and what went out is `--data-series-2` below. Up to a week outside the dates is quiet, in `--border-control` and `--border-strong`, and is in no total. Today's bar is solid: `so far` is in the table.
+- **Sizes of time.** Bars are days up to 45 days, weeks up to 26 weeks, then months. Rows are days up to 14 days, weeks up to 12 weeks, then months. Weeks start on Monday.
+- **Ends.** Each end is a slider, `Start` or `End`: a `2px` line with a `20 × 28` grip at the top. Its press area is `44` wide and full height, outward from its line. It settles on whole days and stops dead at its limits. The words beside the grip and the date field follow it; every other figure waits for release. Escape or a lost pointer puts the old date back, and a second pointer does nothing. Left and Right move a day, with Shift a week, Home and End go to the limits, and figures load `400ms` after the last key. Enter, or a press under `4px`, opens a menu of the same moves with `Choose a date`.
+- **Table.** Each figure and each row opens its jobs. The chosen row is `--signal-focus-bg`, with the same days marked on the chart. In a narrow panel the table scrolls sideways in its own box.
+- **Jobs.** One row for each move, newest first: title, move and time, asset, and where the job stands now. Returned jobs add their path in a sentence. From `1200` they sit beside the report; below that, and at 200% zoom, a figure opens them in a `440px` drawer, full width under `768`.
+- **States.** A missing figure is `Not known` in words and `No record` on the chart, never `0`. Old figures stay while new ones load and after a failure, with `This report didn’t load.` and `Try again`. When work moves between two pages of jobs the rows stay, with `Work changed while loading.` and `Refresh list`. Dates still to come say `These dates haven’t started yet.` over `Right now`.
+- **Motion.** A press scales to `0.97` in `120ms`. Menus open in `160ms` and close in `120ms`, at once from the keyboard. The drawer takes `250ms` in and `200ms` out. Records, rows, lines, bars and figures never animate.
 
 ### Pages and panels
 

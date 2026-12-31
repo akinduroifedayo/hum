@@ -167,6 +167,8 @@ export function WorkChartPanel({
   const chosen = row && chosenRoom(chart, row);
   const last = chart.line.findLast(({ value }) => value !== null);
   const opening = chart.line[0]?.value ?? null;
+  /** On a day or two the words at each end would print over each other. */
+  const endsMeet = last !== undefined && x(last.at) - x(chart.start) < 76;
   const scale = (value: number, middle: number, id: string) => (
     <span
       key={id}
@@ -232,7 +234,7 @@ export function WorkChartPanel({
               <i />
               {t("session.work-report.wentOut")}
             </p>
-            {opening !== null ? (
+            {opening !== null && !endsMeet ? (
               <span
                 className="wkr-word"
                 style={{ left: x(chart.start) + 6, top: y(opening) - 25 }}

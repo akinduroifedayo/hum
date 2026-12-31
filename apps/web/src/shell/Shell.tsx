@@ -2175,10 +2175,12 @@ export function Shell({
   const workAddress = showsWorkReport
     ? workReportAddress(site.id, workReport.place)
     : null;
-  const workLinkRef = useRef(workReportLink(window.location.search));
+  const [workLink, setWorkLink] = useState(() =>
+    workReportLink(window.location.search),
+  );
   useEffect(() => {
-    // Not until the address the tab opened with has been read.
-    if (workLinkRef.current) return;
+    // Not until a link to the report has landed.
+    if (workLink) return;
     const here = window.location.pathname + window.location.search;
     if (workAddress) {
       if (here !== workAddress) setAddress(workAddress);
@@ -2218,33 +2220,24 @@ export function Shell({
         });
       }
     : undefined;
-  const landWorkReport = (link: NonNullable<typeof workLinkRef.current>) => {
-    if (link.siteId === site.id) {
-      workReport.show(link.place);
-      return showWorkReport();
-    }
-    if (!session.sites.some(({ id }) => id === link.siteId)) {
-      // The same page a person without access to the report sees.
-      workReport.refuse();
-      return showWorkReport();
-    }
-    setPendingWork(link);
-    sites.onSwitchSite(link.siteId);
+  const landWorkReport = (link: NonNullable<typeof workLink>) => {
+    if (
+      link.siteId !== site.id &&
+      session.sites.some(({ id }) => id === link.siteId)
+    )
+      return sites.onSwitchSite(link.siteId);
+    setWorkLink(null);
+    if (link.siteId === site.id) workReport.show(link.place);
+    // The same page a person without access to the report sees.
+    else workReport.refuse();
+    showWorkReport();
   };
-  const [pendingWork, setPendingWork] =
-    useState<ReturnType<typeof workReportLink>>(null);
   const landWorkRef = useRef(landWorkReport);
   landWorkRef.current = landWorkReport;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a link to another site lands once that site is open.
   useEffect(() => {
-    const link = workLinkRef.current;
-    workLinkRef.current = null;
-    if (link) landWorkRef.current(link);
-  }, []);
-  useEffect(() => {
-    if (pendingWork?.siteId !== site.id) return;
-    setPendingWork(null);
-    landWorkRef.current(pendingWork);
-  }, [pendingWork, site.id]);
+    if (workLink) landWorkRef.current(workLink);
+  }, [workLink, site.id]);
   // An entry from before a reload has no stamp of this visit's to read.
   const showsWork = useRef(showsWorkReport);
   showsWork.current = showsWorkReport;
@@ -2252,7 +2245,7 @@ export function Shell({
     const onPop = () => {
       const link = workReportLink(window.location.search);
       if (link) {
-        if (!showsWork.current) landWorkRef.current(link);
+        if (!showsWork.current) setWorkLink(link);
       } else if (showsWork.current) setReportView("overview");
     };
     window.addEventListener("popstate", onPop);

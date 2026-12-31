@@ -119,7 +119,7 @@ export function WorkReportPage({
     return () => watch.disconnect();
   }, [left]);
 
-  const shown = read?.report ?? null;
+  const shown = report.report;
   const at = read && workDaysAt(read);
   const size = shown && workRowSize(dayCount(shown));
 
@@ -146,7 +146,7 @@ export function WorkReportPage({
         {head()}
         <EmptyView
           className="pm-empty"
-          title={backlogCopy.accessTitle}
+          title={t("session.work-report.refused")}
           body={backlogCopy.accessBody}
         />
       </main>

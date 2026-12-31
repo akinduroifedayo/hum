@@ -55,6 +55,7 @@
   --height-input: 36px;
 }
 .wkr-day > span {
+  flex-shrink: 0;
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
@@ -268,7 +269,7 @@
 }
 .wkr-table {
   table-layout: fixed;
-  min-width: 480px;
+  min-width: 560px;
   font-size: 13px;
   line-height: 18px;
 }
@@ -320,6 +321,18 @@
   font-variant-numeric: tabular-nums;
   text-align: inherit;
   white-space: nowrap;
+}
+/* A long name of dates takes a second line, never the next column. */
+.wkr-table tbody th > button {
+  height: auto;
+  min-height: 32px;
+  padding-block: 7px;
+  white-space: normal;
+}
+@media (max-width: 1279px) {
+  .wkr .wkr-table thead th:not(:first-child, :last-child) {
+    width: 76px;
+  }
 }
 .wkr-table button[data-quiet] {
   color: var(--text-secondary);
@@ -602,7 +615,7 @@
 .wkr
   :is(
     .wkr-sum-part,
-    .wkr-table button,
+    .wkr-table button:not([aria-pressed="true"]),
     .wkr-more,
     .wkr-plain,
     .wkr-list button,
@@ -634,7 +647,7 @@
 @media (hover: hover) and (pointer: fine) {
   :is(
     button.wkr-sum-part:not([aria-pressed="true"]),
-    .wkr-table button,
+    .wkr-table button:not([aria-pressed="true"]),
     .wkr-more,
     .wkr-plain,
     .wkr-list button:enabled

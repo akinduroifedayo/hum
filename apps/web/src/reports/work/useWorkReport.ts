@@ -19,7 +19,12 @@ import {
 } from "react";
 import { createWorkReportApi } from "../../work-report-api.ts";
 import type { RecordPlace } from "../record-place.ts";
-import { openingWorkPlace, type WorkPlace } from "./work-place.ts";
+import {
+  isNotStarted,
+  openingWorkPlace,
+  startedDates,
+  type WorkPlace,
+} from "./work-place.ts";
 import {
   firstMoves,
   type MovesList,
@@ -63,7 +68,7 @@ export function useWorkReport({
   const api = useMemo(() => createWorkReportApi(), []);
   const visit = `${siteId}/${accessKey}`;
   const [chosen, setChosen] = useState({ siteId, place: openingWorkPlace });
-  const place = chosen.siteId === siteId ? chosen.place : openingWorkPlace;
+  const asked = chosen.siteId === siteId ? chosen.place : openingWorkPlace;
   const show = useCallback(
     (next: WorkPlace) => {
       setRefusedAt(null);
@@ -89,13 +94,20 @@ export function useWorkReport({
   const read = readOf.visit === visit ? readOf.read : nothingRead;
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const { dates, filters } = place;
   // Hum's day once it has answered, whatever this computer's clock says.
   const today = siteToday(
     read.value ? new Date(read.value.as_of) : new Date(),
     timeZone,
   );
-  const query = workReportQuery({ dates, filters }, today);
+  const dates = startedDates(asked.dates, today);
+  const place = dates === asked.dates ? asked : { ...asked, dates };
+  const { filters } = place;
+  /** Hum has no figures for days to come, so only what is true now is read. */
+  const notStarted = isNotStarted(dates, today);
+  const query = workReportQuery(
+    { dates: notStarted ? "today" : dates, filters },
+    today,
+  );
   const reading = active && may && online;
   useEffect(() => {
     void attempt;
@@ -127,7 +139,7 @@ export function useWorkReport({
 
   /* ---------------------------------------------------------------- jobs */
 
-  const report = read.value?.report ?? null;
+  const report = (!notStarted && read.value?.report) || null;
   const row =
     (report &&
       place.row &&
@@ -157,6 +169,7 @@ export function useWorkReport({
     show,
     today,
     read: read.value,
+    report,
     row,
     settled,
     busy,

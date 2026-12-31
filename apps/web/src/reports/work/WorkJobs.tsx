@@ -100,7 +100,7 @@ export function WorkJobs({
               )}
             </p>
           </div>
-          {place.row ? (
+          {place.row && !close ? (
             <button
               type="button"
               className="wkr-plain"
@@ -173,12 +173,7 @@ export function WorkJobs({
               </span>
               <span className="wkr-job is-quiet">
                 <span className="wkr-job-place">
-                  {[
-                    (row.asset ?? row.location)?.name,
-                    (row.asset ?? row.location)?.code,
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
+                  {(row.asset ?? row.location)?.name}
                 </span>
                 <span className="wkr-job-now">
                   {t("session.work-report.now")}

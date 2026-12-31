@@ -35,9 +35,21 @@ Sign in as Priya and open **Reports**. The tabs are **Overview**, **PM complianc
 
 Read back `GET /api/sites/:siteId/backlog`, `/backlog/change` or `/pm-compliance` with the same filters and dates. Wiring: [ReportViews.tsx](../../../../apps/web/src/reports/ReportViews.tsx), [Shell.tsx](../../../../apps/web/src/shell/Shell.tsx).
 
-### Work for selected dates, API only
+### The Work report
 
-No screen shows these figures yet. Read `GET /api/sites/:siteId/work-movement?from=…&to=…` as Priya, and `/work-movement/jobs` with the same query.
+On **Overview**, press **Work that came in and went out** under the trend. The page is **Work**, and its dates, filters, kind of move and chosen row are in the address (`/?page=work-report&site=…`).
+
+1. Read the headline, the sum, each table figure and the jobs list. Start plus new and returned, less finished and cancelled, is the end. Open every figure: the list's count is the figure. The table's last column has no list.
+2. Move an end by dragging, with the arrow keys, from its menu and by typing in **From** or **To**. All four give the same address and figures. While dragging, only the words by the grip and the date field change. Escape puts the date back.
+3. Reload, then use Back and Forward: the dates, filters and row return. Open a job, then go back: the row, scroll position and focus return.
+4. From 1200 px the jobs sit beside the report. Below that a figure opens a drawer, and closing it returns focus to the figure.
+5. With an install's records starting inside the dates, expect **Not known** at the start, no signs in the sum and **No record** on the chart. A week that is part recorded says **Not known** where nothing of a kind was recorded.
+6. In a list longer than 100, change a job between two pages: the rows stay under **Work changed while loading.** and **Refresh list** reads the figures and the list again.
+7. Open a link to a site the reader can't see: **You can’t see Work at this site**.
+
+### Work for selected dates, by API
+
+The Work report reads these. Read `GET /api/sites/:siteId/work-movement?from=…&to=…` as Priya, and `/work-movement/jobs` with the same query.
 
 1. In `current`, `opening` + `new` + `returned` − `finished` − `cancelled` is `closing`. `jobs.finished` counts a work order once, however often it finished.
 2. Start, complete, move back and complete one order through the real routes: two finishes, one return, one work order. Sign it off: nothing changes but `now.awaiting_sign_off`.

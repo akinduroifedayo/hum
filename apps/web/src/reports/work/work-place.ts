@@ -117,6 +117,17 @@ export function typedDatesProblem(
   return from > to ? { end: "end", problem: "after_to" } : null;
 }
 
+/** A saved link can ask for days still to come. To stops at today. */
+export function startedDates(dates: WorkDates, today: string): WorkDates {
+  if (typeof dates === "string" || dates.from > today || dates.to <= today)
+    return dates;
+  return { ...dates, to: today };
+}
+
+/** None of the days asked for has come yet. */
+export const isNotStarted = (dates: WorkDates, today: string): boolean =>
+  typeof dates !== "string" && dates.from > today;
+
 const JOB_ROW = 57;
 const FEWEST_JOBS = 10;
 
