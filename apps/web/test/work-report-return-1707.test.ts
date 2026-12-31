@@ -2080,6 +2080,37 @@ describe("A scroll that is ahead of the page (#1707)", () => {
     assert.equal(focusName(), "job100:0");
   });
 
+  for (const [what, type, more] of [
+    ["Page Up", "keydown", { key: "PageUp" }],
+    ["Home", "keydown", { key: "Home" }],
+    ["a wheel", "wheel", { deltaY: -9000, deltaMode: 0 }],
+  ] as const)
+    for (const first of [true, false])
+      it(`goes to the top when the browser cuts ${what} short, heard ${first ? "before" : "after"} the draw`, async () => {
+        const { from, draw } = await loading(3);
+        if (first) input(type, more);
+        await draw();
+        scroll -= from - 8;
+        if (!first) input(type, more);
+        heard();
+        window.dispatchEvent(new Event("scrollend"));
+        assert.equal(scroll, 0);
+      });
+
+  it("goes only as far as they asked when the frame that tells of a wheel has moved already", async () => {
+    const { from, draw } = await loading(3);
+    heard();
+    // Most of the way up. The position is read before the input is heard.
+    scroll -= from - 20;
+    input("wheel", { deltaY: -(from - 10), deltaMode: 0 });
+    heard();
+    await draw();
+    scroll -= 10;
+    heard();
+    window.dispatchEvent(new Event("scrollend"));
+    assert.equal(scroll, 3 * ROW + 10);
+  });
+
   it("never takes Hum's own scroll for theirs", async () => {
     const { at, top, draw } = await loading(110);
     await draw();

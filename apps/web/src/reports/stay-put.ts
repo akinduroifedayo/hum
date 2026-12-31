@@ -261,23 +261,27 @@ export function onlyHumKeepsStill(section: HTMLElement | null): () => void {
   };
 }
 
-/** Which way each key scrolls a page. */
-const KEYS: { readonly [key: string]: number } = {
-  ArrowUp: -1,
-  PageUp: -1,
-  Home: -1,
-  ArrowDown: 1,
-  PageDown: 1,
-  End: 1,
+const LINE = 40;
+/** How far each key scrolls, up or down. A page is the least browsers use. */
+const KEYS: { readonly [key: string]: (view: number) => number } = {
+  ArrowUp: () => -LINE,
+  PageUp: (view) => -0.875 * view,
+  Home: () => Number.NEGATIVE_INFINITY,
+  ArrowDown: () => LINE,
+  PageDown: (view) => 0.875 * view,
+  End: () => Number.POSITIVE_INFINITY,
 };
-/** Which way a key scrolls: up, down, or not at all. */
-function keyGoes({ key, shiftKey, target }: KeyboardEvent): number {
+/** How far a key scrolls a page this high: up, down, or not at all. */
+function keyGoes(
+  { key, shiftKey, target }: KeyboardEvent,
+  view: number,
+): number {
   const on = target instanceof Element ? target : null;
   // These have a use of their own for the keys that scroll a page.
   if (on?.closest("input,select,textarea,[role=slider],[role=radio]")) return 0;
-  if (key !== " ") return KEYS[key] ?? 0;
+  if (key !== " ") return KEYS[key]?.(view) ?? 0;
   if (on?.closest("button") || on?.closest("a")) return 0;
-  return shiftKey ? -1 : 1;
+  return (shiftKey ? -0.875 : 0.875) * view;
 }
 
 /** Whether something can scroll up (-1) or down (1) from where it is. */
@@ -309,8 +313,9 @@ function goesTo(area: Element, target: EventTarget | null, way: number) {
  * then the frame's callbacks, with the input itself in that frame. Rows drawn in between are
  * drawn from the old `scrollTop`, and the browser adds Hum's scroll to theirs.
  * A scroll that reached the top of the old list so ends as far down as Hum
- * scrolled. It is known by that: it was made before the new rows showed, and
- * is at or past what was the top. They wanted the top, so that is where it goes.
+ * scrolled, or just short of it: Hum's scroll can cut the last of theirs off.
+ * It is known by that: it was made before the new rows showed, and it got to
+ * what was the top or was going there. So the top is where it goes.
  */
 export function followScroll(
   section: () => HTMLElement | null,
@@ -326,27 +331,39 @@ export function followScroll(
   /** When the new rows had shown: input made later is about what they see now. */
   let shownAt = Number.POSITIVE_INFINITY;
   let draws = 0;
+  /** Where the page was when it last heard, and where their input takes it. */
+  let heardAt = areaOf(section())?.scrollTop ?? 0;
+  let aim: number | null = null;
   /** An input they made is still scrolling the page. */
   let going = false;
   let finger: { x: number; y: number } | null = null;
   // Without this event, each input is taken to have ended before the next.
   const tellsEnd = "onscrollend" in window;
 
-  const acts = (way: number, event: Event) => {
+  /** `far` is how far it goes, where that is known. */
+  const acts = (way: number, event: Event, far?: number) => {
     const area = areaOf(section());
     const fresh = event.timeStamp > shownAt;
     if (fresh && !(going && tellsEnd)) oldTop = null;
     if (!area || !goesTo(area, event.target, way)) return;
+    // `scrollTop` can already hold some of this scroll, so it isn't read here.
+    const to = ((going ? aim : null) ?? heardAt) + (far ?? 0);
+    aim =
+      far === undefined ? null : Math.min(Math.max(0, to), area.scrollHeight);
     going = true;
     onScrolling();
   };
   const hear: { [type: string]: (event: never) => void } = {
     wheel: (event: WheelEvent) => {
-      const { deltaX, deltaY, ctrlKey } = event;
+      const { deltaX, deltaY, deltaMode, ctrlKey } = event;
       const across = Math.abs(deltaX) > Math.abs(deltaY);
-      acts(ctrlKey || across ? 0 : Math.sign(deltaY), event);
+      const way = ctrlKey || across ? 0 : Math.sign(deltaY);
+      acts(way, event, deltaMode ? undefined : deltaY);
     },
-    keydown: (event: KeyboardEvent) => acts(keyGoes(event), event),
+    keydown: (event: KeyboardEvent) => {
+      const far = keyGoes(event, areaOf(section())?.clientHeight ?? 0);
+      acts(Math.sign(far), event, far);
+    },
     touchstart: ({ touches: [at] }: TouchEvent) => {
       finger = at ? { x: at.clientX, y: at.clientY } : null;
     },
@@ -357,7 +374,7 @@ export function followScroll(
       if (Math.abs(y) > Math.abs(x)) acts(-Math.sign(y), event);
     },
     pointerdown: (event: PointerEvent) => {
-      if (event.timeStamp > shownAt) [oldTop, going] = [null, false];
+      if (event.timeStamp > shownAt) [oldTop, going, aim] = [null, false, null];
     },
     // Focus moves the page to show itself. That is not a scroll of theirs.
     focusin: () => {
@@ -365,16 +382,18 @@ export function followScroll(
     },
     scroll: () => {
       const area = areaOf(section());
-      if (!area || oldTop === null || left - area.scrollTop < 1) return;
+      if (!area) return;
+      heardAt = area.scrollTop;
+      if (oldTop === null || left - heardAt < 1) return;
       going = true;
-      if (area.scrollTop > oldTop + 1) return;
+      if (Math.min(heardAt, aim ?? heardAt) > oldTop + 1) return;
       const go = (top: number) => area.scrollTo({ top, behavior: "instant" });
       go(oldTop);
       oldTop = null;
       atOldTop(() => go(0));
     },
     scrollend: () => {
-      going = false;
+      [going, aim] = [false, null];
     },
   };
   const all = { capture: true, passive: true };
@@ -385,7 +404,8 @@ export function followScroll(
       const area = areaOf(section());
       if (!area || Math.abs(by) < 1) return;
       oldTop = (oldTop ?? 0) + by;
-      left = area.scrollTop;
+      heardAt = left = area.scrollTop;
+      if (aim !== null) aim += by;
       shownAt = Number.POSITIVE_INFINITY;
       const draw = ++draws;
       // The next frame draws the rows. By the one after, they have shown.
@@ -394,7 +414,7 @@ export function followScroll(
           if (draw !== draws) return;
           shownAt = at;
           // A scroll begun before would have moved the page by now.
-          if (Math.abs(area.scrollTop - left) < 1) going = false;
+          if (Math.abs(area.scrollTop - left) < 1) [going, aim] = [false, null];
         }),
       );
     },
