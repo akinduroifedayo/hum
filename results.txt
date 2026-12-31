@@ -1,0 +1,22 @@
+A1 base n 10 median 57.3 p95 83.3
+A2 base n 10 median 55.7 p95 73.2
+A3 base n 10 median 82.1 p95 152.5
+A4 base n 10 median 69.1 p95 83.1
+B1 after n 10 median 69.0 p95 134.8
+B2 after n 10 median 57.8 p95 91.3
+B3 after n 10 median 69.0 p95 139.1
+B4 after n 10 median 95.9 p95 257.2
+C1 base n 10 median 60.6 p95 76.1
+C2 base n 10 median 74.2 p95 184.2
+D1 base n 10 median 52.6 p95 67.3
+D2 base n 10 median 67.0 p95 109.4
+A n 40 median 67.3 [55.8-77.1] p95 96.4 [73.2-152.5]
+B n 40 median 67.3 [58.6-91.4] p95 139.1 [91.3-257.2]
+C n 20 median 66.5 [58.4-100.9] p95 136.3 [69.4-184.2]
+D n 20 median 59.1 [51.1-69.0] p95 73.9 [64.4-109.4]
+B/A median 1.00 [0.81-1.39]
+B/A p95 1.44 [0.68-3.09]
+D/C median 0.89 [0.60-1.13]
+D/C p95 0.54 [0.37-1.58]
+AB halves median 1.07 0.97 p95 1.25 2.06
+B match-form n 40 median 239.6 [204.2-266.1] p95 352.2 [264.1-520.7] {'B1': 230, 'B2': 202, 'B3': 252, 'B4': 279}
