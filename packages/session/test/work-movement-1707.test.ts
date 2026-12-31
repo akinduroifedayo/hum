@@ -259,37 +259,45 @@ describe("what Hum can't know", () => {
   });
 
   const zone = "America/Chicago";
+  interface Days {
+    created_on?: string;
+    completed_on?: string;
+    closed_on?: string;
+  }
   const brought = (
-    days: { created_on: string | null; finished_on: string | null },
+    { created_on, completed_on, closed_on }: Days,
     status: "approved" | "closed",
   ): WorkJob => ({
     id: `job-${++jobs}`,
     status,
-    events: importedWorkEvents({ ...days, status, imported_at: on(9) }, zone),
+    events: importedWorkEvents(
+      {
+        created_on: created_on ?? null,
+        completed_on: completed_on ?? null,
+        closed_on: closed_on ?? null,
+        status,
+        imported_at: on(9),
+      },
+      zone,
+    ),
   });
 
   it("puts imported work on its own days, never the day it was uploaded", () => {
     const m = moved([
-      brought({ created_on: "2026-12-08", finished_on: null }, "approved"),
-      brought({ created_on: "2026-11-20", finished_on: null }, "approved"),
+      brought({ created_on: "2026-12-08" }, "approved"),
+      brought({ created_on: "2026-11-20" }, "approved"),
       brought(
-        { created_on: "2026-11-20", finished_on: "2026-11-25" },
+        { created_on: "2026-11-20", completed_on: "2026-11-25" },
         "closed",
       ),
-      brought(
-        { created_on: "2026-11-20", finished_on: "2026-12-08" },
-        "closed",
-      ),
+      brought({ created_on: "2026-11-20", closed_on: "2026-12-08" }, "closed"),
     ]);
     assert.deepEqual(figures(m), [2, 1, 0, 1, 0, 2]);
     reconciles(m);
   });
 
   it("says so when imported work has no date to place it by", () => {
-    const undated = brought(
-      { created_on: null, finished_on: null },
-      "approved",
-    );
+    const undated = brought({}, "approved");
     const m = moved([job(BEFORE), undated]);
     assert.partialDeepStrictEqual(m, {
       state: "incomplete",
@@ -302,15 +310,85 @@ describe("what Hum can't know", () => {
     assert.deepEqual(figures(after), [2, 0, 0, 0, 0, 2]);
     reconciles(after);
 
-    const finished = brought({ created_on: null, finished_on: null }, "closed");
+    const finished = brought({}, "closed");
     assert.deepEqual(figures(moved([finished])), [null, 0, 0, 0, 0, 0]);
     reconciles(moved([finished], period(on(10, 6))));
     // Finished before the dates, so when it arrived changes nothing.
-    reconciles(
-      moved([
-        brought({ created_on: null, finished_on: "2026-11-25" }, "closed"),
-      ]),
+    reconciles(moved([brought({ completed_on: "2026-11-25" }, "closed")]));
+  });
+
+  it("knows neither day when an import's own dates contradict each other", () => {
+    // Brought in on 9 December, the last day it can have happened.
+    const early = period(on(1, 6), on(5, 6));
+    const across = period(on(4, 6), on(7, 6));
+    const between = period(on(8, 6), on(9, 6));
+    const after = period(on(10, 6), on(12, 6));
+    const all = [early, across, between, period(), after];
+    const unknownIn = (days: Days, status: "approved" | "closed" = "closed") =>
+      all.map((window) => {
+        const m = moved([brought(days, status)], window, "2026-10-01T00:00Z");
+        if (m.state === "known") {
+          reconciles(m);
+          assert.equal(m.jobs.unplaced, 0);
+          return false;
+        }
+        assert.deepEqual(
+          [m.why, m.finished, m.jobs.unplaced],
+          ["unknown_dates", 0, 1],
+        );
+        return true;
+      });
+    const never = [false, false, false, false, false];
+    const untilImport = [true, true, true, true, false];
+    const fromCreated = [false, true, true, true, false];
+    const created_on = "2026-12-05";
+    assert.deepEqual(
+      unknownIn({ created_on, completed_on: "2026-12-04" }),
+      untilImport,
+      "completed before created",
     );
+    assert.deepEqual(
+      unknownIn({ created_on, closed_on: "2026-12-04" }),
+      untilImport,
+      "closed before created",
+    );
+    assert.deepEqual(
+      unknownIn({
+        created_on,
+        completed_on: "2026-12-07",
+        closed_on: "2026-12-04",
+      }),
+      untilImport,
+      "closed before created, whatever the completed day",
+    );
+    assert.deepEqual(
+      unknownIn({
+        created_on,
+        completed_on: "2026-12-07",
+        closed_on: "2026-12-06",
+      }),
+      fromCreated,
+      "closed before completed: created still fits both",
+    );
+    assert.deepEqual(
+      unknownIn({ created_on, completed_on: "2026-12-10" }),
+      fromCreated,
+      "completed after the import",
+    );
+    assert.deepEqual(
+      unknownIn({ created_on: "2026-12-10" }, "approved"),
+      untilImport,
+      "created after the import",
+    );
+    // These fit: same day, closed after completed, the import's own day, and a
+    // closed day still to come, which says nothing against the completed one.
+    for (const days of [
+      { created_on, completed_on: created_on },
+      { created_on, completed_on: "2026-12-06", closed_on: "2026-12-08" },
+      { created_on: "2026-12-09", closed_on: "2026-12-09" },
+      { created_on, completed_on: "2026-12-06", closed_on: "2026-12-20" },
+    ])
+      assert.deepEqual(unknownIn(days), never, JSON.stringify(days));
   });
 
   it("leaves out finished work untouched since before the period, even when an old move is missing", () => {

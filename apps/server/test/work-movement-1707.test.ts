@@ -15,14 +15,16 @@ import {
   type WorkOrderStatus,
 } from "@hum/session";
 import type { WorkMovement } from "@hum/session/work-movement";
+import type { Pool } from "pg";
 import {
   type ValidWorkOrder,
   writeImportedWorkOrders,
 } from "../src/import-work-order-store.ts";
 import { undoImportedWorkOrders } from "../src/import-work-order-undo.ts";
-import type {
-  WorkMovementAnswer,
-  WorkMovementJobs,
+import {
+  createWorkMovementService,
+  type WorkMovementAnswer,
+  type WorkMovementJobs,
 } from "../src/work-movement.ts";
 import {
   callHeaders,
@@ -141,6 +143,22 @@ beforeEach(async () => {
     });
   });
 });
+
+/** Changes rows as no route lets anyone, past the database's own rules. */
+async function rewrite(sql: string, values: unknown[] = []) {
+  const client = await h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL session_replication_role = replica");
+    await client.query(sql, values);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 
 const make = (title: string, over: Record<string, unknown> = {}) =>
   withActor(h.appPool, planner, async (tx) => {
@@ -303,6 +321,59 @@ const INVALID = {
     "This cursor isn’t for this list. Send next_cursor as Hum gave it, with the same address and filters.",
 };
 
+/** Work orders brought in from a file, through the import's own writer. */
+const bring = (...orders: Partial<ValidWorkOrder["order"]>[]) =>
+  withActor(h.appPool, h.admin, async (tx) => {
+    const id = randomUUID();
+    const role = { role: "Admin", company: true };
+    await setAuditContext(tx, {
+      role,
+      source: {
+        kind: "import",
+        id,
+        name: "orders.csv",
+        by: { personId: tx.actor, role },
+      },
+    });
+    await createRecord(tx, "import_batch", {
+      id,
+      site_id: site,
+      number: ++files,
+      kind: "asset",
+      file_name: "orders.csv",
+      headers: "[]",
+      columns: "[]",
+      digest: "0".repeat(64),
+    });
+    const batch = { id, site_id: site };
+    const rows = orders.map(
+      (order, at): ValidWorkOrder => ({
+        result: "valid",
+        source_id: null,
+        rows: [at + 2],
+        origins: [{ source: "orders.csv", row: at + 2 }],
+        people: [],
+        order: {
+          imported: true,
+          site_id: site,
+          asset_id: press,
+          location_id: line,
+          title: "Fan rattles",
+          description: null,
+          estimated_hours: null,
+          work_type: "breakdown",
+          urgency: "normal",
+          priority: 3,
+          status: "closed",
+          assignee_ids: [],
+          history: [],
+          ...order,
+        },
+      }),
+    );
+    await writeImportedWorkOrders(tx, batch, rows);
+    return batch;
+  });
 type Sum = [
   opening: number,
   added: number,
@@ -557,58 +628,6 @@ describe("work for selected dates (#1707)", () => {
   });
 
   it("imported work moves on the days its file says, and leaves with the import's Undo", async () => {
-    const bring = (...orders: Partial<ValidWorkOrder["order"]>[]) =>
-      withActor(h.appPool, h.admin, async (tx) => {
-        const id = randomUUID();
-        const role = { role: "Admin", company: true };
-        await setAuditContext(tx, {
-          role,
-          source: {
-            kind: "import",
-            id,
-            name: "orders.csv",
-            by: { personId: tx.actor, role },
-          },
-        });
-        await createRecord(tx, "import_batch", {
-          id,
-          site_id: site,
-          number: ++files,
-          kind: "asset",
-          file_name: "orders.csv",
-          headers: "[]",
-          columns: "[]",
-          digest: "0".repeat(64),
-        });
-        const batch = { id, site_id: site };
-        const rows = orders.map(
-          (order, at): ValidWorkOrder => ({
-            result: "valid",
-            source_id: null,
-            rows: [at + 2],
-            origins: [{ source: "orders.csv", row: at + 2 }],
-            people: [],
-            order: {
-              imported: true,
-              site_id: site,
-              asset_id: press,
-              location_id: line,
-              title: "Fan rattles",
-              description: null,
-              estimated_hours: null,
-              work_type: "breakdown",
-              urgency: "normal",
-              priority: 3,
-              status: "closed",
-              assignee_ids: [],
-              history: [],
-              ...order,
-            },
-          }),
-        );
-        await writeImportedWorkOrders(tx, batch, rows);
-        return batch;
-      });
     const batch = await on(MONDAY, () =>
       bring(
         { created_on: "2026-12-10", completed_on: "2026-12-11" },
@@ -630,6 +649,93 @@ describe("work for selected dates (#1707)", () => {
         withActor(h.appPool, h.admin, (tx) => undoImportedWorkOrders(tx, each)),
       );
     assert.deepEqual(await reconciled(DAYS), [0, 0, 0, 0, 0, 0]);
+  });
+
+  it("imported work whose own dates contradict each other has no known day, before, across or after them", async () => {
+    // Brought in on Monday 14 December, so only Tuesday is safely after it.
+    const TUESDAY = "from=2026-12-15&to=2026-12-15";
+    const EARLIER = "from=2026-12-01&to=2026-12-05";
+    const ACROSS = "from=2026-12-08&to=2026-12-09";
+    const LATER = "from=2026-12-11&to=2026-12-12";
+    type Days = Partial<ValidWorkOrder["order"]>;
+    const cases: [what: string, order: Days, unknown: string[]][] = [
+      [
+        "completed before it was created",
+        { created_on: "2026-12-09", completed_on: "2026-12-08" },
+        [EARLIER, ACROSS, LATER, DAYS],
+      ],
+      [
+        "closed before it was created",
+        { created_on: "2026-12-09", closed_on: "2026-12-08" },
+        [EARLIER, ACROSS, LATER, DAYS],
+      ],
+      [
+        "closed before it was completed, so only its finish is in doubt",
+        {
+          created_on: "2026-12-08",
+          completed_on: "2026-12-10",
+          closed_on: "2026-12-09",
+        },
+        [ACROSS, LATER, DAYS],
+      ],
+      [
+        "completed after the import",
+        { created_on: "2026-12-08", completed_on: "2026-12-20" },
+        [ACROSS, LATER, DAYS],
+      ],
+      [
+        "created after the import",
+        { status: "approved", created_on: "2026-12-20" },
+        [EARLIER, ACROSS, LATER, DAYS],
+      ],
+    ];
+    for (const [what, order, unknown] of cases) {
+      const batch = await on(MONDAY, () => bring(order));
+      for (const query of [EARLIER, ACROSS, LATER, DAYS, TUESDAY]) {
+        const label = `${what}: ${query}`;
+        const { current } = await read(`${query}&compare=none`);
+        const list = await jobsOf(query);
+        assert.deepEqual(list.current, current, label);
+        assert.ok(current, label);
+        if (!unknown.includes(query)) {
+          assert.equal(current.state, "known", label);
+          assert.equal(current.jobs.unplaced, 0, label);
+          continue;
+        }
+        assert.ok(current.state === "incomplete", label);
+        assert.deepEqual(
+          [current.why, current.finished, current.jobs.unplaced],
+          ["unknown_dates", 0, 1],
+          label,
+        );
+        const [row] = list.jobs;
+        assert.ok(row, label);
+        assert.ok(
+          row.unfinished_at_start === null || row.unfinished_at_end === null,
+          label,
+        );
+        assert.ok(!row.moves.some(({ kind }) => kind === "finished"), label);
+      }
+      await on(MONDAY, () =>
+        withActor(h.appPool, h.admin, (tx) =>
+          undoImportedWorkOrders(tx, batch),
+        ),
+      );
+    }
+    // Same day, closed later than completed, and the import's own day all fit.
+    await on(MONDAY, () =>
+      bring(
+        { created_on: "2026-12-11", completed_on: "2026-12-11" },
+        {
+          created_on: "2026-12-10",
+          completed_on: "2026-12-11",
+          closed_on: "2026-12-13",
+        },
+        { created_on: "2026-12-14", closed_on: "2026-12-14" },
+      ),
+    );
+    assert.deepEqual(await reconciled(DAYS), [0, 3, 0, 3, 0, 0]);
+    assert.deepEqual(await reconciled(FRIDAY_ONLY), [1, 1, 0, 2, 0, 0]);
   });
 
   it("the filters keep only their own work orders, and the figures still add up", async () => {
@@ -896,17 +1002,6 @@ describe("pages of the work behind the figures (#1707)", () => {
     const ids = await seven();
     const bare = [1, 3, 5].map((n) => ids[n] ?? "");
     // Every work order has a code today, so this database drops that rule.
-    const rewrite = async (sql: string, values: unknown[] = []) => {
-      const client = await h.pool.connect();
-      try {
-        await client.query("BEGIN");
-        await client.query("SET LOCAL session_replication_role = replica");
-        await client.query(sql, values);
-        await client.query("COMMIT");
-      } finally {
-        client.release();
-      }
-    };
     const rule = (what: "DROP" | "SET") =>
       h.pool.query(`ALTER TABLE work_order ALTER COLUMN code ${what} NOT NULL`);
     await rule("DROP");
@@ -1194,5 +1289,289 @@ describe("pages of the work behind the figures (#1707)", () => {
       { ...input, cursor: cursorOf(fresh) },
     );
     assert.deepEqual([gone.refused, gone.body.jobs], [true, undefined]);
+  });
+
+  /** A work order approved from a program's request, whose words are its title. */
+  async function quoting(agent: string, words: string, priority: number) {
+    const id = randomUUID();
+    const asked = await withActor(h.appPool, planner, (tx) =>
+      createRecord(tx, "request", {
+        id: randomUUID(),
+        site_id: site,
+        asset_id: press,
+        location_id: line,
+        description: words,
+        token_hash: randomUUID().replaceAll("-", "").repeat(2),
+        device_hash: "b".repeat(64),
+        ip_hash: "b".repeat(64),
+      }),
+    );
+    await ok(planner, "POST", `/requests/${asked.id}/decision`, {
+      kind: "approve",
+      work_order_id: id,
+      title: words,
+      work_type: "corrective",
+      urgency: "normal",
+    });
+    await rewrite("UPDATE request SET created_by = $2 WHERE id = $1", [
+      asked.id,
+      agent,
+    ]);
+    await rewrite("UPDATE work_order SET priority = $2 WHERE id = $1", [
+      id,
+      priority,
+    ]);
+    return { id, request: asked.id as string };
+  }
+  const rename = (person: string, name: string) =>
+    withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "person", person, { name }),
+    );
+
+  it("says to start again when a program a title quotes is renamed, on a page already read or still to come", async () => {
+    await seven();
+    const [first, last, unrelated, reader] = [
+      await addAgent(),
+      await addAgent(),
+      await addAgent(),
+      await addAgent(),
+    ];
+    const [early, late] = await on(THURSDAY, async () => [
+      await quoting(first.agent.id, "Bearing is loud", 1),
+      await quoting(last.agent.id, "Belt has worn", 4),
+    ]);
+    assert.ok(early && late);
+    const key = reader.key.key;
+    const query = `${DAYS}&limit=3`;
+    const input = {
+      site_id: site,
+      from: "2026-12-10",
+      to: "2026-12-14",
+      limit: 3,
+    };
+    const whole = await jobsOf(DAYS);
+    assert.deepEqual(
+      [whole.jobs[0]?.id, whole.jobs.at(-1)?.id],
+      [early.id, late.id],
+    );
+    assert.ok(whole.jobs[0]?.title_by && whole.jobs.at(-1)?.title_by);
+    const mcp = (cursor?: string) =>
+      tool<WorkMovementJobs & { error?: string; message?: string }>(
+        key,
+        "list_work_movement_jobs",
+        { ...input, ...(cursor && { cursor }) },
+      );
+    for (const [where, { agent }] of [
+      ["a page already read", first],
+      ["a page still to come", last],
+    ] as const) {
+      const person = cursorOf(await jobsOf(query));
+      const program = cursorOf(await jobsOf(query, key));
+      const overMcp = cursorOf((await mcp()).body);
+      await rename(unrelated.agent.id, `Unrelated ${randomUUID()}`);
+      assert.equal(
+        (await call(planner, "GET", pageAt(query, person))).status,
+        200,
+        where,
+      );
+      assert.equal((await mcp(overMcp)).refused, false, where);
+      await rename(agent.id, `Renamed ${randomUUID()}`);
+      assert.deepEqual(
+        await refusal(planner, pageAt(query, person)),
+        CHANGED,
+        where,
+      );
+      assert.deepEqual(
+        await refusal(key, pageAt(query, program)),
+        CHANGED,
+        where,
+      );
+      const refused = await mcp(overMcp);
+      assert.deepEqual(
+        [refused.refused, refused.body.error, refused.body.message],
+        [true, CHANGED.error, CHANGED.message],
+        where,
+      );
+    }
+    // Reading again gives the names there are now, the same on every page.
+    assert.deepEqual(
+      (await pagesOf(query)).flatMap(({ jobs }) => jobs),
+      (await jobsOf(DAYS)).jobs,
+    );
+  });
+
+  it("says to start again when any field of any job, a figure or the dates change", async () => {
+    await seven();
+    const { agent } = await addAgent();
+    const quoted = await on(THURSDAY, () =>
+      quoting(agent.id, "Belt has worn", 4),
+    );
+    await on(FRIDAY, () => finish(quoted.id));
+    const query = `${DAYS}&limit=2`;
+    const order = (set: string) => () =>
+      rewrite(`UPDATE work_order SET ${set} WHERE id = $1`, [quoted.id]);
+    const event = (set: string, to: string) => () =>
+      rewrite(
+        `UPDATE work_order_event SET ${set} WHERE work_order_id = $1 AND to_status = $2`,
+        [quoted.id, to],
+      );
+    const asset = (set: string) => () =>
+      rewrite(`UPDATE asset SET ${set} WHERE id = $1`, [press]);
+    // The last job in the list, so each change is on a page still to come.
+    const changes: [field: string, change: () => Promise<unknown>][] = [
+      ["jobs.code", order("code = 'WO-9001'")],
+      ["jobs.asset.code", asset("code = 'PR-0901'")],
+      ["jobs.asset.name", asset("name = 'Press PR-1A'")],
+      [
+        "jobs.title_by.kind",
+        () =>
+          rewrite("UPDATE agent SET kind = 'integration' WHERE id = $1", [
+            agent.id,
+          ]),
+      ],
+      ["jobs.title_by.agent_name", () => rename(agent.id, "Line Watch 2")],
+      [
+        "jobs.title_by",
+        () =>
+          rewrite("UPDATE request SET description = 'Other' WHERE id = $1", [
+            quoted.request,
+          ]),
+      ],
+      ["jobs.title", order("title = 'Fit seal'")],
+      ["jobs.moves.at", event("made_at = '2026-12-11T09:00Z'", "complete")],
+      ["jobs.status", order("status = 'closed'")],
+      [
+        "jobs.unfinished_at_start",
+        event(
+          "made_at = '2026-12-09T09:00Z', created_at = '2026-12-09T09:00Z'",
+          "approved",
+        ),
+      ],
+      [
+        "jobs.moves.kind",
+        async () => {
+          await event("to_status = 'cancelled'", "complete")();
+          await order("status = 'cancelled'")();
+        },
+      ],
+      [
+        "jobs.unfinished_at_end",
+        async () => {
+          await rewrite(
+            "DELETE FROM work_order_event WHERE work_order_id = $1 AND to_status = 'cancelled'",
+            [quoted.id],
+          );
+          await order("status = 'in_progress'")();
+        },
+      ],
+      ["jobs.asset.id", order(`asset_id = '${filler}'`)],
+      ["jobs.asset", order("asset_id = NULL")],
+      ["jobs.priority", order("priority = 1")],
+      ["jobs.id", order("undone_at = now()")],
+      [
+        "dates",
+        () =>
+          rewrite(
+            "UPDATE site SET time_zone = 'America/Denver' WHERE id = $1",
+            [site],
+          ),
+      ],
+      [
+        "current",
+        () =>
+          rewrite(
+            "UPDATE audit_entry SET created_at = '2026-12-12T00:00Z' WHERE site_id = $1",
+            [site],
+          ),
+      ],
+    ];
+    const fields = new Set<string>();
+    const note = (value: unknown, path: string) => {
+      if (Array.isArray(value)) for (const each of value) note(each, path);
+      else if (
+        value !== null &&
+        typeof value === "object" &&
+        (path === "" || path.startsWith("jobs"))
+      )
+        for (const [name, inner] of Object.entries(value))
+          note(inner, path ? `${path}.${name}` : name);
+      if (path) fields.add(path);
+    };
+    for (const [field, change] of changes) {
+      const was = await jobsOf(DAYS);
+      note(was, "");
+      const cursor = cursorOf(await jobsOf(query));
+      await change();
+      const now = await jobsOf(DAYS);
+      assert.notDeepEqual(now, was, `${field} didn't change`);
+      assert.deepEqual(
+        await refusal(planner, pageAt(query, cursor)),
+        CHANGED,
+        field,
+      );
+    }
+    // A field added to the answer later needs its change here.
+    const same = ["site_id", "as_of", "scope", "definition", "next_cursor"];
+    const covered = [...changes.map(([field]) => field), ...same];
+    assert.deepEqual(
+      [...fields].sort(),
+      [...covered, "jobs", "jobs.moves", "total"].sort(),
+    );
+  });
+
+  it("reads the whole list once a page, however many jobs, and no program's name for a page refused first", async () => {
+    await seven();
+    const asked: string[] = [];
+    const service = createWorkMovementService({
+      now: () => clock,
+      pool: {
+        connect: async () => {
+          const client = await h.appPool.connect();
+          return {
+            query: (sql: string, values?: unknown[]) => {
+              asked.push(sql);
+              return client.query(sql, values);
+            },
+            release: () => client.release(),
+          };
+        },
+      } as unknown as Pool,
+    });
+    const query = { from: "2026-12-10", to: "2026-12-14", limit: "2" };
+    const count = async (more: object, person = planner) => {
+      asked.length = 0;
+      const answer = await service.jobs(person, site, { ...query, ...more });
+      return {
+        answer,
+        reads: asked.filter((sql) => !/^(BEGIN|ROLLBACK)/.test(sql)).length,
+        of: (table: string) =>
+          asked.filter((sql) => new RegExp(`(FROM|JOIN) ${table}\\b`).test(sql))
+            .length,
+      };
+    };
+    const first = await count({});
+    assert.ok("next_cursor" in first.answer && first.answer.next_cursor);
+    const cursor = first.answer.next_cursor;
+    const next = await count({ cursor });
+    assert.equal(next.reads, first.reads);
+    for (const page of [first, next])
+      assert.deepEqual([page.of("work_order"), page.of("request")], [1, 1]);
+    for (const [more, person] of [
+      [{ cursor: "x" }, planner],
+      [{ cursor, priority: "2" }, planner],
+      [{ limit: "501" }, planner],
+      [{ cursor }, outsider],
+    ] as const) {
+      const refused = await count(more, person);
+      assert.ok("error" in refused.answer);
+      assert.deepEqual(
+        [refused.of("work_order"), refused.of("request")],
+        [0, 0],
+      );
+    }
+    await on(THURSDAY, async () => {
+      for (let n = 0; n < 20; n++) await make(`More ${n}`);
+    });
+    assert.equal((await count({ limit: "25" })).reads, first.reads);
   });
 });

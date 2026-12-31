@@ -65,7 +65,7 @@ A list comes 100 items at a time (`HUM_API_PAGE_SIZE`). Ask for another number w
 
 - Records added while you read appear only when you start again. One that was removed, or that you may no longer read, is left out, so a page can be short: read until `next_cursor` is `null`.
 - A cursor works for one hour after its last use, then answers `cursor_expired`. One sent with another path or filter is refused with `cursor_invalid`. Eight lists, such as the audit trail, keep their own cursor, which doesn't expire unless another list beside them is still being paged, and which they refuse in their own way.
-- The work orders behind a period's figures (`/api/sites/:siteId/work-movement/jobs`) come as one unchanged list or not at all. Every page has the whole list's figures and `total`, and keeps the first page's dates. If anything in the list changes before you have it all, the next page answers `records_changed`: start again from the first page.
+- The work orders behind a period's figures (`/api/sites/:siteId/work-movement/jobs`) come as one unchanged list or not at all. Every page has the whole list's figures and `total`, and keeps the first page's dates. If anything these pages say changes before you have it all, such as the name of an agent whose words a title quotes, the next page answers `records_changed`: start again from the first page.
 - When an answer has several lists, all of them move on together and one cursor serves them. A list that ends before the others is empty from then on. A list inside an item always comes whole with it.
 
 ### Every read, and how it is paged

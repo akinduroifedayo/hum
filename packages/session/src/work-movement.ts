@@ -87,7 +87,7 @@ export type WorkMovement =
   | ({ state: "known"; opening: number; closing: number } & WorkFigures)
   | ({
       state: "incomplete";
-      /** `before_history`: the period starts before Hum's records do. `unknown_dates`: a work order has no date to place it by. */
+      /** `before_history`: the period starts before Hum's records do. `unknown_dates`: a work order has no date to place it by, or its imported dates contradict each other or come after the import. */
       why: "before_history" | "unknown_dates";
       recorded_from: string | null;
       opening: number | null;
@@ -239,29 +239,46 @@ export function workMovement(
 
 /**
  * The moves an imported work order stands for: its own days in the old system,
- * never the day it was uploaded. A day the file lacks stays unknown.
+ * never the day it was uploaded. A day the file lacks stays unknown, and so
+ * does one that can't be true beside its others: nothing says which is wrong.
  */
 export function importedWorkEvents(
   {
     status,
     created_on,
-    finished_on,
+    completed_on,
+    closed_on,
     imported_at,
   }: {
     status: WorkOrderStatus;
     created_on: string | null;
-    finished_on: string | null;
+    completed_on: string | null;
+    closed_on: string | null;
     imported_at: string;
   },
   timeZone: string,
 ): WorkJobEvent[] {
   const on = (day: string | null) =>
     day === null ? null : siteDayBoundary(day, timeZone);
+  /** Days are `YYYY-MM-DD`, so they compare as text. */
+  const isAfter = (day: string | null, other: string | null) =>
+    day !== null && other !== null && day > other;
+  const isAfterImport = (day: string | null) =>
+    day !== null &&
+    Date.parse(siteDayBoundary(day, timeZone)) > Date.parse(imported_at);
+  const endsFirst =
+    isAfter(created_on, completed_on) || isAfter(created_on, closed_on);
+  const finished_on = completed_on ?? closed_on;
+  const created = endsFirst || isAfterImport(created_on) ? null : created_on;
+  const finished =
+    endsFirst || isAfter(completed_on, closed_on) || isAfterImport(finished_on)
+      ? null
+      : finished_on;
   const arrived: WorkOrderStatus = isUnfinished(status) ? status : "approved";
   const arrival: WorkJobEvent = {
     from_status: null,
     to_status: arrived,
-    at: on(created_on),
+    at: on(created),
     recorded_at: imported_at,
   };
   return isUnfinished(status)
@@ -271,7 +288,7 @@ export function importedWorkEvents(
         {
           from_status: arrived,
           to_status: status,
-          at: on(finished_on),
+          at: on(finished),
           recorded_at: imported_at,
         },
       ];

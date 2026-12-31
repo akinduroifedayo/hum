@@ -67,7 +67,7 @@ interface Asked {
 
 /**
  * Where a page starts, as its cursor says: a place in the list as it was at
- * `moment`. `asked` and `list` are digests of the question and the whole list,
+ * `moment`. `asked` and `list` are digests of the question and the whole answer,
  * so a cursor names no record and opens nothing.
  */
 interface Place {
@@ -89,6 +89,35 @@ const digest = (value: unknown) =>
 
 const cursorFor = (asked: Asked, list: string, moment: number, start: number) =>
   [moment, start, digest([asked, moment, start]), list].join(".");
+
+/**
+ * One page of the whole answer. The digest is of the answer itself, every
+ * field a reader is sent for every job, so whatever a later change adds to
+ * it is held to the same promise. Add nothing to a page but its cursor.
+ */
+function pageOf(
+  whole: Omit<WorkMovementJobs, "next_cursor">,
+  asked: Asked,
+  place: Place | null,
+  size: number,
+): WorkMovementJobs | PageRefused {
+  const list = digest(whole);
+  if (place && place.list !== list)
+    return {
+      error: "records_changed",
+      message: t("server.key-errors.recordsChanged"),
+    };
+  const start = place?.start ?? 0;
+  const end = start + size;
+  return {
+    ...whole,
+    jobs: whole.jobs.slice(start, end),
+    next_cursor:
+      end < whole.jobs.length
+        ? cursorFor(asked, list, Date.parse(whole.as_of), end)
+        : null,
+  };
+}
 
 function placeOf(cursor: string): Place | null {
   const [, moment, start, asked, list] = CURSOR.exec(cursor) ?? [];
@@ -229,6 +258,28 @@ const SCOPED = `WITH RECURSIVE place (id) AS (
           WHERE c.id = w.crew_id AND c.member_ids @> jsonb_build_array($5::text)))
   )`;
 
+// i18n-ignore: SQL
+const RECORD = `, w.code, w.title, w.priority,
+  a.id AS asset_id, a.code AS asset_code, a.name AS asset_name`;
+
+interface RecordRow extends Pick<JobRecord, "code" | "title" | "priority"> {
+  asset_id: string | null;
+  asset_code: string | null;
+  asset_name: string;
+}
+
+const recordOf = (row: MoveRow & RecordRow): JobRecord => ({
+  id: row.id,
+  code: row.code,
+  title: row.title,
+  status: row.status,
+  priority: row.priority,
+  asset:
+    row.asset_id === null
+      ? null
+      : { id: row.asset_id, code: row.asset_code, name: row.asset_name },
+});
+
 const scopeValues = (site: string, scope: Scope) => [
   site,
   scope.asset,
@@ -247,13 +298,18 @@ interface MoveRow {
   recorded_at: Date;
   imported_status: WorkOrderStatus | null;
   created_on: string | null;
-  finished_on: string | null;
+  completed_on: string | null;
+  closed_on: string | null;
 }
+
+/** What the list says of a work order besides its moves and whose words its title is. */
+type JobRecord = Omit<WorkMovementJob, keyof PlacedWorkJob | keyof TitleBy>;
 
 /**
  * The work orders that can matter from `since` on, each with its moves in and
  * out of unfinished work. One done and untouched since then is left out: it
- * adds nothing to any figure.
+ * adds nothing to any figure. With `record`, each comes with what the list
+ * says of it, in the list's order, so nothing reads the same rows again.
  */
 async function jobsSince(
   db: PoolClient,
@@ -261,14 +317,32 @@ async function jobsSince(
   scope: Scope,
   since: string,
   timeZone: string,
-): Promise<WorkJob[]> {
-  const { rows } = await db.query<MoveRow>(
+  record: true,
+): Promise<(WorkJob & { record: JobRecord })[]>;
+async function jobsSince(
+  db: PoolClient,
+  site: string,
+  scope: Scope,
+  since: string,
+  timeZone: string,
+): Promise<WorkJob[]>;
+async function jobsSince(
+  db: PoolClient,
+  site: string,
+  scope: Scope,
+  since: string,
+  timeZone: string,
+  record = false,
+): Promise<(WorkJob & { record?: JobRecord })[]> {
+  const { rows } = await db.query<MoveRow & RecordRow>(
     `${SCOPED}
      SELECT w.id, w.status, e.kind, e.from_status, e.to_status,
        least(e.made_at, e.created_at) AS at, e.created_at AS recorded_at,
        i.status AS imported_status, i.created_on::text AS created_on,
-       coalesce(i.completed_on, i.closed_on)::text AS finished_on
+       i.completed_on::text AS completed_on, i.closed_on::text AS closed_on
+       ${record ? RECORD : ""}
      FROM scoped w
+     ${record ? "LEFT JOIN asset a ON a.id = w.asset_id" : ""}
      LEFT JOIN work_order_event e ON e.work_order_id = w.id
        AND e.kind <> 'priority_changed'
        AND (e.kind = 'created'
@@ -277,18 +351,19 @@ async function jobsSince(
      WHERE w.status = ANY ($6) OR EXISTS (
        SELECT 1 FROM work_order_event late
        WHERE late.work_order_id = w.id AND late.created_at >= $7)
-     ORDER BY w.id, e.created_at, e.sync_seq`,
+     ORDER BY ${record ? "w.priority, w.code NULLS LAST," : ""} w.id, e.created_at, e.sync_seq`,
     [...scopeValues(site, scope), unfinishedStatuses, since],
   );
   const jobs = new Map<
     string,
-    WorkJob & { events: WorkJob["events"][number][] }
+    WorkJob & { events: WorkJob["events"][number][]; record?: JobRecord }
   >();
   for (const row of rows) {
     const job = jobs.get(row.id) ?? {
       id: row.id,
       status: row.status,
       events: [],
+      ...(record && { record: recordOf(row) }),
     };
     jobs.set(row.id, job);
     if (row.kind === null) continue;
@@ -299,7 +374,8 @@ async function jobsSince(
           {
             status: row.imported_status,
             created_on: row.created_on,
-            finished_on: row.finished_on,
+            completed_on: row.completed_on,
+            closed_on: row.closed_on,
             imported_at: recorded_at,
           },
           timeZone,
@@ -500,67 +576,38 @@ export function createWorkMovementService({
         false,
         async (client, { asked, answer, recorded }) => {
           const { dates } = answer;
-          const work =
-            dates.state === "dated"
-              ? await jobsSince(
-                  client,
-                  site,
-                  asked.scope,
-                  dates.current.start,
-                  dates.time_zone,
-                )
-              : [];
           const window =
             dates.state === "dated" ? windowOf(dates.current) : null;
-          const current = window && workMovement(work, window, recorded);
-          const placed = new Map(
-            work.flatMap((job) => {
-              if (!window) return [];
-              const { unplaced: _, ...at } = placeWorkJob(job, window);
-              return at.unfinished_at_start === false &&
-                at.unfinished_at_end === false &&
-                at.moves.length === 0
-                ? []
-                : [[job.id, at] as const];
-            }),
-          );
-          const { rows } = await client.query<
-            Omit<WorkMovementJob, keyof PlacedWorkJob | keyof TitleBy>
-          >(
-            `SELECT w.id, w.code, w.title, w.status, w.priority,
-               CASE WHEN a.id IS NOT NULL THEN jsonb_build_object(
-                 'id', a.id, 'code', a.code, 'name', a.name) END AS asset
-             FROM work_order w LEFT JOIN asset a ON a.id = w.asset_id
-             WHERE w.site_id = $1 AND w.id = ANY ($2::uuid[])
-             ORDER BY w.priority, w.code NULLS LAST, w.id`,
-            [site, [...placed.keys()]],
-          );
-          const jobs = rows.flatMap((row) => {
-            const at = placed.get(row.id);
-            return at ? [{ ...row, ...at }] : [];
+          const work = window
+            ? await jobsSince(
+                client,
+                site,
+                asked.scope,
+                window.start,
+                dates.time_zone,
+                true,
+              )
+            : [];
+          const jobs = work.flatMap((job) => {
+            if (!window) return [];
+            const { unplaced: _, ...at } = placeWorkJob(job, window);
+            return at.unfinished_at_start === false &&
+              at.unfinished_at_end === false &&
+              at.moves.length === 0
+              ? []
+              : [{ ...job.record, ...at }];
           });
-          const list = digest([dates, current, jobs]);
-          if (place && place.list !== list)
-            return {
-              error: "records_changed",
-              message: t("server.key-errors.recordsChanged"),
-            };
-          const start = place?.start ?? 0;
-          const end = start + (size ?? 0);
-          return {
-            ...answer,
-            current,
-            total: jobs.length,
-            jobs: await withTitleBy(
-              client,
-              jobs.slice(start, end),
-              ({ id }) => id,
-            ),
-            next_cursor:
-              end < jobs.length
-                ? cursorFor(asked, list, Date.parse(dates.as_of), end)
-                : null,
-          };
+          return pageOf(
+            {
+              ...answer,
+              current: window && workMovement(work, window, recorded),
+              total: jobs.length,
+              jobs: await withTitleBy(client, jobs, ({ id }) => id),
+            },
+            asked,
+            place,
+            size ?? 0,
+          );
         },
         (asked) => {
           if (size === null)

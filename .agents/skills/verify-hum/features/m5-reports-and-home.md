@@ -44,6 +44,8 @@ No screen shows these figures yet. Read `GET /api/sites/:siteId/work-movement?fr
 3. A fresh fixture's records start today, so dates that start today or earlier answer `incomplete` with `opening` null. To see a known opening, backdate the disposable database's `audit_entry` and `work_order_event` rows as `on()` does in `apps/server/test/work-movement-1707.test.ts`, and say so in the verdict.
 4. As Owen, a Requester, both reads answer 404.
 5. Add `limit=2` to `/jobs` and send each `next_cursor` back as `cursor` until it is null. The pages join up to the list read with `limit=500`, and each has the same `total` and `current`. Finish an order in the list between two pages: the next page answers 409 `records_changed`. Send the cursor with other dates or filters: 400 `cursor_invalid`.
+6. Approve a request an agent raised, keeping its words as the title, so the job has `title_by`. Rename that agent between two pages: 409 `records_changed`, whichever page the job is on. Renaming an agent no title quotes changes nothing.
+7. Import a Closed work order completed the day before it was created. Dates that start before the import answer `incomplete` with `unknown_dates`, and `jobs.unplaced` counts it. Dates that start after the import are known.
 
 ## Custom reports on web
 
