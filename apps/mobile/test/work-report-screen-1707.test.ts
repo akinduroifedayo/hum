@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { setTimeout as after } from "node:timers/promises";
+import { t as sessionText } from "@hum/i18n/session";
+import * as movement from "@hum/session/work-movement";
+import * as report from "@hum/session/work-report";
+import * as reportWords from "@hum/session/work-report-words";
+import * as model from "../src/reports/work-report-model.ts";
+import * as plot from "../src/reports/work-report-plot.ts";
+import * as storeOf from "../src/reports/work-report-store.ts";
+import { type Look, platforms, schemes } from "./draw-part.ts";
+import {
+  goOffline,
+  press,
+  type Step,
+  walk,
+} from "./phone-reports-1350-samples.ts";
+import { heard } from "./phone-requests-1358-draw.ts";
+import {
+  asked,
+  down,
+  jobId,
+  movesOf,
+  ok,
+  phoneWork,
+  refused,
+  reportOf,
+  sent,
+  unknownMoves,
+  ZONE,
+} from "./work-report-1707-samples.ts";
+
+const look = (over: Look = {}): Look => ({
+  ...over,
+  more: ["reports/WorkReportSheets.tsx", ...(over.more ?? [])],
+});
+/** Where a screen reader was sent, newest last. */
+const focused: unknown[] = [];
+const words = {
+  ...movement,
+  ...report,
+  ...reportWords,
+  ...model,
+  ...plot,
+  ...storeOf,
+  sessionText,
+  DetentSheet: ({ children }: { children?: unknown }) => children ?? null,
+  AccessibilityInfo: {
+    sendAccessibilityEvent: (node: unknown) => focused.push(node),
+    announceForAccessibility: () => {},
+    setAccessibilityFocus: () => {},
+  },
+};
+const page = async (
+  phone: ReturnType<typeof phoneWork>,
+  steps: Step[] = [],
+  props: Record<string, unknown> = {},
+  drawn: Look = {},
+) =>
+  walk(
+    "reports/WorkReportScreen.tsx",
+    "WorkReportBody",
+    {
+      store: phone.store,
+      timeZone: ZONE,
+      online: true,
+      covered: false,
+      openable: new Set([jobId(0), jobId(1)]),
+      onOpenOrder: () => {},
+      nowOpener: () => () => {},
+      ...props,
+    },
+    steps,
+    look(drawn),
+    words,
+  );
+const text = async (...asks: Parameters<typeof page>) =>
+  heard((await page(...asks)).drawn).join("\n");
+
+describe("the Work report on a phone", () => {
+  for (const platform of platforms)
+    for (const scheme of schemes)
+      for (const fontScale of [1, 3.1])
+        it(`says every figure, ${platform} ${scheme} ×${fontScale}`, async () => {
+          const said = await text(
+            phoneWork(),
+            [],
+            {},
+            {
+              platform,
+              scheme,
+              fontScale,
+            },
+          );
+          for (const line of [
+            "28 unfinished, up 10",
+            "21 to 27 Dec, 12 new, 6 finished, 1 cancelled, 27 unfinished at the end",
+            "This week’s plan, 1 of 14 finished",
+            "Later",
+          ])
+            assert.ok(said.includes(line), `${line}\n${said}`);
+        });
+
+  it("waits, then says it didn’t load and tries again", async () => {
+    const waiting = await text(
+      phoneWork({ report: () => new Promise(() => {}) }),
+    );
+    assert.doesNotMatch(waiting, /unfinished/);
+    const phone = phoneWork({
+      report: (query, ask) =>
+        ask === 1 ? down : ok(sent(reportOf(asked(query)))),
+    });
+    assert.match(await text(phone), /This report didn’t load/);
+    assert.match(await text(phone, ["Try again"]), /28 unfinished, up 10/);
+  });
+
+  it("offline, shows the report it holds, or says to connect", async () => {
+    assert.match(
+      await text(phoneWork(), [], { online: false }),
+      /Connect to see this report\./,
+    );
+    const held = await text(phoneWork(), [goOffline]);
+    assert.match(held, /28 unfinished, up 10/);
+    assert.match(held, /offline|connection/i);
+    const other = await text(phoneWork(), [goOffline, "Earlier"]);
+    assert.match(other, /Connect to see this report\./);
+    assert.doesNotMatch(other, /28 unfinished/, "never another's figures");
+  });
+
+  it("shows nothing to someone Hum refuses", async () => {
+    const said = await text(phoneWork({ report: () => refused("not_found") }));
+    assert.match(said, /can’t see Work/);
+    assert.doesNotMatch(said, /unfinished/);
+  });
+
+  it("never says 0 or No moves before the records start", async () => {
+    const phone = phoneWork({
+      report: (query) =>
+        ok(sent(reportOf(asked(query), { recorded: "2026-12-20" }))),
+      moves: () => ok(unknownMoves()),
+    });
+    const said = await text(phone);
+    assert.match(said, /Not known/);
+    assert.match(said, /No record/);
+    assert.doesNotMatch(said, /No moves/);
+    const sheet = await text(phone, ["30 Nov to 6 Dec"]);
+    assert.match(sheet, /New, Not known/);
+    assert.doesNotMatch(sheet, /No moves|, 0\b|No work/);
+  });
+});
+
+describe("the jobs sheet", () => {
+  it("opens from a row or a figure, and its kinds narrow it", async () => {
+    const phone = phoneWork();
+    const all = await text(phone, ["21 to 27 Dec"]);
+    assert.match(all, /All, 3/);
+    assert.match(all, /Replace the infeed belt/);
+    const finished = await text(phone, ["Finished, 1"]);
+    assert.match(finished, /Align the outfeed rollers/);
+    assert.doesNotMatch(finished, /Replace the infeed belt/);
+    assert.match(phone.lists.at(-1)?.query ?? "", /kind=finished/);
+  });
+
+  it("opens a job, and focus goes back to what opened the sheet", async () => {
+    const went: string[] = [];
+    const phone = phoneWork();
+    await page(phone, ["21 to 27 Dec", "Replace the infeed belt"], {
+      onOpenOrder: (id: string) => went.push(id),
+    });
+    assert.deepEqual(went, [jobId(0)]);
+    // The pages drawn before this one still have theirs on the way.
+    await after(500);
+    focused.length = 0;
+    const { drawn, show } = await page(phoneWork(), ["21 to 27 Dec"]);
+    await after(500);
+    const [title, ...more] = focused.splice(0);
+    assert.ok(title, "into the sheet");
+    assert.deepEqual(more, [], "once");
+    press(drawn, "Close");
+    await show();
+    await after(200);
+    assert.equal(focused.length, 1, "and out of it");
+    assert.notEqual(focused[0], title);
+    assert.ok(focused[0], "to the row that opened it");
+  });
+
+  it("offers Refresh list when work changed while loading", async () => {
+    const phone = phoneWork({
+      moves: (query, ask) =>
+        ask === 2 ? refused("records_changed") : ok(movesOf(query, 120)),
+    });
+    const said = await text(phone, ["21 to 27 Dec", "Show 20 more"]);
+    assert.match(said, /Work changed while loading/);
+    assert.match(said, /Replace the infeed belt/, "the rows stay");
+    assert.doesNotMatch(
+      await text(phone, ["Refresh list"]),
+      /Work changed while loading/,
+    );
+  });
+
+  it("says to connect where a page can’t come", async () => {
+    const phone = phoneWork({ moves: (query) => ok(movesOf(query, 120)) });
+    const said = await text(phone, ["21 to 27 Dec", goOffline]);
+    assert.match(said, /Connect to see these jobs\./);
+    assert.match(said, /Replace the infeed belt/);
+  });
+});
+
+describe("the dates sheet", () => {
+  it("changes nothing until Show is pressed", async () => {
+    const phone = phoneWork();
+    await page(phone, ["Dates, 30 Nov to 29 Dec", "This month"]);
+    assert.equal(phone.store.choice().dates, "days30");
+    await page(phone, [
+      "Dates, 30 Nov to 29 Dec",
+      "This month",
+      "Show 29 days",
+    ]);
+    assert.equal(phone.store.choice().dates, "month");
+    assert.equal(phone.reports.length > 1, true);
+  });
+
+  it("takes both ends from the calendar", async () => {
+    const phone = phoneWork();
+    await page(phone, [
+      "Dates, 30 Nov to 29 Dec",
+      "Next month",
+      "Mon 7 Dec",
+      "Fri 11 Dec",
+      "Show 5 days",
+    ]);
+    assert.deepEqual(phone.store.choice().dates, {
+      from: "2026-12-07",
+      to: "2026-12-11",
+    });
+  });
+});

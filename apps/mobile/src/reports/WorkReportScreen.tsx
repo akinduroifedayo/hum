@@ -597,6 +597,21 @@ function OpenRow({
   );
 }
 
+/** A sentence with its figure heavier. */
+function Strong({ words, figure }: { words: string; figure: string }) {
+  const { colors, type } = useShell();
+  const at = words.indexOf(figure);
+  return (
+    <>
+      {words.slice(0, at)}
+      <HumText type="body" text={type.rowTitle} color={colors.textPrimary}>
+        {figure}
+      </HumText>
+      {words.slice(at + figure.length)}
+    </>
+  );
+}
+
 /** The exact figures, newest first. Each row opens its jobs. */
 function Periods({
   report,
@@ -672,7 +687,11 @@ function Periods({
                 text={type.fact}
                 color={row.known ? colors.textPrimary : colors.textSecondary}
               >
-                {row.end}
+                {row.known ? (
+                  <Strong words={row.end} figure={row.figure} />
+                ) : (
+                  row.end
+                )}
               </HumText>
             ) : null}
           </View>

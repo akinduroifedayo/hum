@@ -1,0 +1,589 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { NO_WORK_FILTERS } from "@hum/session/work-report";
+import { workDaysAt } from "@hum/session/work-report-words";
+import {
+  calendarWeeks,
+  chartText,
+  draftDates,
+  kindChoices,
+  monthStep,
+  nowRows,
+  nowTarget,
+  openDatesDraft,
+  periodRows,
+  pickDay,
+  pickEnd,
+  pickPreset,
+  splitText,
+  sumRows,
+} from "../src/reports/work-report-model.ts";
+import { workPlot } from "../src/reports/work-report-plot.ts";
+import { workListOf } from "../src/work-orders/list.ts";
+import {
+  AS_OF,
+  asked,
+  cacheFor,
+  down,
+  jobId,
+  later,
+  movesOf,
+  ok,
+  phoneWork,
+  refused,
+  reportOf,
+  sent,
+  settle,
+  TODAY,
+  ZONE,
+} from "./work-report-1707-samples.ts";
+
+const MONTH = { from: "2026-11-30", to: TODAY };
+const dated = (...asks: Parameters<typeof reportOf>) => {
+  const read = reportOf(...asks);
+  assert.ok(read.report);
+  return { read, report: read.report, at: workDaysAt(read) };
+};
+const opened = async (...asks: Parameters<typeof phoneWork>) => {
+  const phone = phoneWork(...asks);
+  phone.store.follow(true);
+  await settle();
+  return phone;
+};
+
+describe("the dates", () => {
+  it("open on the last 30 days, and move by their own length", async () => {
+    const { store, reports } = await opened();
+    assert.deepEqual(store.days(), MONTH);
+    assert.equal(store.shifted("later"), null, "no day after today");
+    store.shift("earlier");
+    await settle();
+    assert.deepEqual(store.days(), { from: "2026-10-31", to: "2026-11-29" });
+    store.shift("later");
+    await settle();
+    assert.deepEqual(store.days(), MONTH);
+    assert.equal(store.shifted("later"), null);
+    assert.equal(reports.length, 3);
+  });
+
+  it("stay as they are until Show, and keep ready-made dates ready-made", () => {
+    const draft = openDatesDraft("days30", TODAY);
+    assert.equal(draftDates(draft), "days30");
+    assert.equal(draftDates(pickPreset("year", TODAY)), "year");
+    const start = pickDay(draft, "2026-12-07");
+    assert.equal(start.end, "to", "the end comes next");
+    assert.deepEqual(draftDates(pickDay(start, "2026-12-11")), {
+      from: "2026-12-07",
+      to: "2026-12-11",
+    });
+    assert.deepEqual(
+      draftDates(pickDay(start, "2026-12-01")),
+      { from: "2026-12-01", to: "2026-12-01" },
+      "the ends never cross",
+    );
+    assert.equal(pickEnd(draft, "to").month, "2026-12-01");
+  });
+
+  it("offer no day to come, and none before the records start", () => {
+    const at = { today: TODAY, recorded: "2026-12-03" };
+    const draft = { ...openDatesDraft("days30", TODAY), month: "2026-12-01" };
+    const weeks = calendarWeeks(draft, at);
+    assert.equal(weeks[0]?.[0], null, "1 Dec is a Tuesday");
+    const day = (number: string) =>
+      weeks.flat().find((each) => each?.number === number);
+    assert.equal(day("2")?.off, "no_record");
+    assert.match(day("2")?.spoken ?? "", /no record/);
+    assert.equal(day("3")?.off, null);
+    assert.equal(day("29")?.mark, "to");
+    assert.equal(day("30")?.off, "later");
+    assert.equal(monthStep("2026-12-01", "next", at), null);
+    assert.equal(monthStep("2026-12-01", "previous", at), null);
+    assert.equal(
+      monthStep("2026-12-01", "previous", { today: TODAY, recorded: null }),
+      "2026-11-01",
+    );
+  });
+});
+
+describe("a late answer never replaces a newer choice", () => {
+  it("Earlier, then This year before the answer comes", async () => {
+    const slow = later<ReturnType<typeof ok<ReturnType<typeof sent>>>>();
+    const { store, reports } = await opened({
+      report: (query, ask) =>
+        ask === 2 ? slow.answer : ok(sent(reportOf(asked(query)))),
+    });
+    store.shift("earlier");
+    store.choose({ dates: "year" });
+    await settle();
+    assert.equal(reports[1]?.signal.aborted, true);
+    slow.come(ok(sent(reportOf({ from: "2026-10-31", to: "2026-11-29" }))));
+    await settle();
+    assert.equal(store.answer()?.read.report?.from, "2026-01-01");
+    assert.equal(store.current(), true);
+  });
+
+  for (const [name, change] of [
+    ["typed dates", { dates: { from: "2026-12-07", to: "2026-12-11" } }],
+    ["filters", { filters: { ...NO_WORK_FILTERS, asset: jobId(1) } }],
+  ] as const)
+    it(`${name}, chosen while another answer is on its way`, async () => {
+      const slow = later<ReturnType<typeof down & never>>();
+      const { store } = await opened({
+        report: (query, ask) =>
+          ask === 2 ? slow.answer : ok(sent(reportOf(asked(query)))),
+      });
+      store.shift("earlier");
+      store.choose(change);
+      await settle();
+      const shown = store.answer();
+      slow.come(down as never);
+      await settle();
+      assert.equal(store.answer(), shown);
+      assert.equal(store.status(), "idle", "nor does its failure");
+      assert.equal(store.current(), true);
+    });
+
+  for (const [name, end] of [
+    ["leaving the page", "leave"],
+    ["signing out, or another site", "close"],
+  ] as const)
+    it(name, async () => {
+      const files = new Map<string, string>();
+      const slow = later<ReturnType<typeof ok<ReturnType<typeof sent>>>>();
+      const { store, lists } = await opened(
+        { report: () => slow.answer },
+        cacheFor("s1", "p1", files),
+      );
+      store[end]();
+      slow.come(ok(sent(reportOf(MONTH))));
+      await settle();
+      assert.equal(store.answer(), null);
+      assert.equal(files.size, 0, "nothing is kept of it");
+      assert.equal(lists.length, 0);
+    });
+
+  it("a list, once another kind or another row is open", async () => {
+    const slow = later<ReturnType<typeof ok<ReturnType<typeof movesOf>>>>();
+    const { store } = await opened({
+      moves: (query, ask) => (ask === 1 ? slow.answer : ok(movesOf(query))),
+    });
+    store.openJobs({ row: null, kind: null });
+    store.chooseKind("finished");
+    await settle();
+    slow.come(ok(movesOf("", 90)));
+    await settle();
+    assert.equal(store.jobs()?.list?.total, 1);
+  });
+});
+
+describe("what the phone keeps", () => {
+  it("opens offline on the last report, with its own dates and time", async () => {
+    const files = new Map<string, string>();
+    const first = await opened({}, cacheFor("s1", "p1", files));
+    first.store.choose({ dates: "year" });
+    await settle();
+    const { store, reports } = phoneWork({}, cacheFor("s1", "p1", files));
+    assert.equal(store.choice().dates, "year");
+    assert.equal(store.current(), true);
+    assert.equal(store.answer()?.savedAt, Date.parse(AS_OF));
+    store.shift("earlier");
+    await settle();
+    assert.equal(store.current(), false, "the saved dates aren't these");
+    assert.equal(reports.length, 0, "nothing is asked with no connection");
+  });
+
+  it("is one person's at one site, and goes at sign-out", async () => {
+    const files = new Map<string, string>();
+    await opened({}, cacheFor("s1", "p1", files));
+    assert.equal(
+      phoneWork({}, cacheFor("s2", "p1", files)).store.answer(),
+      null,
+    );
+    assert.equal(
+      phoneWork({}, cacheFor("s1", "p2", files)).store.answer(),
+      null,
+    );
+    assert.ok(phoneWork({}, cacheFor("s1", "p1", files)).store.answer());
+    cacheFor("s1", "p1", files).forget();
+    assert.equal(
+      phoneWork({}, cacheFor("s1", "p1", files)).store.answer(),
+      null,
+    );
+  });
+
+  it("goes when Hum refuses the person the report", async () => {
+    const files = new Map<string, string>();
+    await opened({}, cacheFor("s1", "p1", files));
+    const { store } = await opened(
+      { report: () => refused("access_ended") },
+      cacheFor("s1", "p1", files),
+    );
+    assert.equal(store.status(), "gone");
+    assert.equal(store.answer(), null);
+    assert.equal(files.size, 0);
+  });
+
+  it("isn't shown to someone signed out", async () => {
+    const { store, lost } = await opened({
+      report: () => refused("session_ended"),
+    });
+    assert.deepEqual(lost, ["session_ended"]);
+    assert.equal(store.answer(), null);
+  });
+
+  it("keeps the old figures while others load, and after they fail", async () => {
+    const { store } = await opened({
+      report: (query, ask) =>
+        ask === 2 ? down : ok(sent(reportOf(asked(query)))),
+    });
+    store.shift("earlier");
+    assert.equal(store.status(), "loading");
+    assert.ok(store.answer());
+    await settle();
+    assert.equal(store.status(), "failed");
+    assert.equal(store.answer()?.read.report?.from, MONTH.from);
+    store.reload();
+    await settle();
+    assert.equal(store.status(), "idle");
+    assert.equal(store.current(), true);
+  });
+});
+
+describe("the jobs behind a figure", () => {
+  it("come a page at a time", async () => {
+    const { store, lists } = await opened({
+      moves: (query) => ok(movesOf(query, 230)),
+    });
+    store.openJobs({ row: null, kind: null });
+    await settle();
+    assert.equal(store.jobs()?.list?.rows.length, 100);
+    store.moreJobs();
+    store.moreJobs();
+    await settle();
+    assert.equal(store.jobs()?.list?.rows.length, 200, "one page a press");
+    store.moreJobs();
+    await settle();
+    const list = store.jobs()?.list;
+    assert.equal(list?.rows.length, 230);
+    assert.equal(list?.cursor, null);
+    assert.equal(new Set(list?.rows.map(({ id }) => id)).size, 230);
+    assert.equal(lists.length, 3);
+  });
+
+  it("keep the pages that came when the next one fails", async () => {
+    const { store } = await opened({
+      moves: (query, ask) => (ask === 2 ? down : ok(movesOf(query, 150))),
+    });
+    store.openJobs({ row: null, kind: null });
+    await settle();
+    store.moreJobs();
+    await settle();
+    assert.equal(store.jobs()?.notice, "failed");
+    assert.equal(store.jobs()?.list?.rows.length, 100);
+    store.retryJobs();
+    await settle();
+    assert.equal(store.jobs()?.notice, null);
+    assert.equal(store.jobs()?.list?.rows.length, 150);
+  });
+
+  it("keep their rows and offer a refresh when work changed", async () => {
+    const { store, reports } = await opened({
+      moves: (query, ask) =>
+        ask === 2 ? refused("records_changed") : ok(movesOf(query, 150)),
+    });
+    store.openJobs({ row: null, kind: null });
+    await settle();
+    store.moreJobs();
+    await settle();
+    assert.equal(store.jobs()?.notice, "changed");
+    assert.equal(store.jobs()?.list?.rows.length, 100);
+    store.refreshJobs();
+    await settle();
+    assert.equal(store.jobs()?.notice, null);
+    assert.equal(reports.length, 2, "the figures are read again too");
+  });
+
+  it("stop asking when the figures change every time", async () => {
+    let from = 0;
+    const minute = (n: number) =>
+      new Date(Date.parse(AS_OF) + n * 60_000).toISOString();
+    const { store, reports, lists } = await opened({
+      report: (query, ask) =>
+        ok(sent(reportOf(asked(query), { asOf: minute(ask) }))),
+      moves: (query, ask) =>
+        from && ask > from
+          ? refused("figures_changed")
+          : ok(movesOf(query, 150)),
+    });
+    store.openJobs({ row: null, kind: null });
+    await settle();
+    from = lists.length;
+    store.moreJobs();
+    for (let n = 0; n < 5; n += 1) await settle();
+    assert.equal(reports.length, 2, "read again by itself once");
+    assert.equal(lists.length, from + 2);
+    assert.equal(store.jobs()?.notice, "changed");
+    assert.equal(store.jobs()?.busy, false);
+    assert.equal(store.jobs()?.list?.rows.length, 100, "the rows stay");
+    from = 0;
+    store.refreshJobs();
+    await settle();
+    assert.equal(store.jobs()?.notice, null);
+  });
+
+  it("mark the row they came from until the dates change", async () => {
+    const { store } = await opened();
+    store.openJobs({ row: "2026-12-28", kind: null });
+    store.closeJobs();
+    assert.equal(store.row(), "2026-12-28");
+    store.shift("earlier");
+    assert.equal(store.row(), null);
+  });
+});
+
+describe("before the records start", () => {
+  const early = dated(MONTH, { recorded: "2026-12-20" });
+  const none = dated(
+    { from: "2026-11-01", to: "2026-11-10" },
+    {
+      recorded: "2026-12-20",
+    },
+  );
+
+  it("a row says so in its text and its name, never 0 or No moves", () => {
+    const row = periodRows(early.report, early.at).at(-1);
+    assert.ok(row);
+    for (const words of [row.split, row.figure, row.end, row.spoken]) {
+      assert.match(words, /No record|Not known/);
+      assert.doesNotMatch(words, /\b0\b|No moves/);
+    }
+    assert.equal(row.known, false);
+  });
+
+  it("the sum, its names and the chart's words say Not known", () => {
+    const [start] = sumRows(early.report, early.at);
+    assert.equal(start?.figure, "Not known");
+    assert.match(start?.spoken ?? "", /Not known/);
+    assert.match(chartText(early.report, early.at), /Not known/);
+    assert.match(chartText(early.report, early.at), /No record, /);
+    assert.doesNotMatch(chartText(none.report, none.at), /\b0\b/);
+  });
+
+  it("the chart draws no mark for it", () => {
+    const plot = workPlot({
+      read: none.read,
+      report: none.report,
+      row: null,
+      width: 360,
+      scale: 1,
+      large: false,
+      today: TODAY,
+    });
+    assert.deepEqual([plot.line, plot.came, plot.went], ["", "", ""]);
+    assert.equal(plot.last, null);
+    assert.deepEqual(plot.readings, []);
+    assert.equal(plot.gap?.text, "No record");
+  });
+
+  it("the jobs' kinds stay, and say Not known", () => {
+    const row = early.report.series.sizes.at(-1)?.buckets[0] ?? null;
+    assert.equal(row?.new, null);
+    assert.deepEqual(
+      kindChoices(early.report, row, null, null).map(({ figure }) => figure),
+      [null, "Not known", "Not known", "Not known", "Not known"],
+    );
+  });
+
+  it("one kind Hum can't count is named beside those it can", () => {
+    const row = early.report.series.sizes.at(-1)?.buckets.at(-1);
+    assert.ok(row);
+    const words = splitText({ ...row, returned: null });
+    assert.match(words, /new/);
+    assert.match(words, /not known/);
+    assert.equal(
+      splitText({ ...row, new: 0, returned: 0, finished: 0, cancelled: 0 }),
+      "No moves",
+    );
+  });
+});
+
+describe("quiet days", () => {
+  const plotOf = (read: ReturnType<typeof dated>) =>
+    workPlot({
+      read: read.read,
+      report: read.report,
+      row: null,
+      width: 360,
+      scale: 1,
+      large: false,
+      today: TODAY,
+    });
+  for (const [size, dates] of [
+    ["day", MONTH],
+    ["month", { from: "2026-01-01", to: "2026-11-30" }],
+  ] as const)
+    it(`change nothing beside ${size} bars`, () => {
+      const plain = dated(dates);
+      const [busy] = dated({ from: "2025-12-25", to: "2025-12-25" }).report
+        .series.sizes;
+      const crowd = (busy?.buckets ?? []).map((each) => ({
+        ...each,
+        new: 900,
+        closing: 9_000,
+      }));
+      const report = {
+        ...plain.report,
+        series: {
+          ...plain.report.series,
+          quiet: { opening: 9_000, before: crowd, after: crowd },
+        },
+      };
+      const quiet = { ...plain, report };
+      assert.deepEqual(plotOf(quiet), plotOf(plain));
+      assert.deepEqual(
+        sumRows(report, plain.at),
+        sumRows(plain.report, plain.at),
+      );
+      assert.deepEqual(
+        periodRows(report, plain.at),
+        periodRows(plain.report, plain.at),
+      );
+      assert.equal(
+        chartText(report, plain.at),
+        chartText(plain.report, plain.at),
+      );
+    });
+
+  it("leave Earlier and Later as they are on month bars", async () => {
+    const { store } = await opened();
+    store.choose({ dates: { from: "2026-01-01", to: "2026-11-30" } });
+    await settle();
+    store.shift("earlier");
+    await settle();
+    assert.deepEqual(store.days(), { from: "2025-02-01", to: "2025-12-31" });
+    assert.equal(store.current(), true);
+    store.shift("later");
+    await settle();
+    assert.deepEqual(store.days(), { from: "2026-01-01", to: "2026-11-30" });
+  });
+});
+
+describe("Right now", () => {
+  const site = {
+    placesUnder: (id: string) => new Set([id, `${id}-below`]),
+    nameOf: (field: string, id: string) =>
+      field === "asset" && id === "a1" ? "Case Sealer CS-3" : null,
+  };
+  const job = (id: string, over: object = {}) => ({
+    id,
+    code: id,
+    title: id,
+    status: "in_progress",
+    finish_by: "2026-12-28T10:00:00Z",
+    asset_id: "a1",
+    location_id: null,
+    priority: 2,
+    lead_id: null,
+    assignee_ids: [],
+    crew_id: null,
+    readiness: [],
+    unplanned: false,
+    ...over,
+  });
+  const listed = (orders: object[], target: ReturnType<typeof nowTarget>) => {
+    assert.equal(target?.screen, "work");
+    return workListOf(
+      {
+        orders,
+        assets: [
+          { id: "a1", name: "Case Sealer CS-3", location_id: "line-below" },
+          { id: "a2", name: "Palletizer 1", location_id: "other" },
+        ],
+        places: [],
+        holds: [],
+        schedule: { shifts: [], crews: [], people: [] },
+        timeZone: ZONE,
+        personId: "me",
+        guest: false,
+      } as unknown as Parameters<typeof workListOf>[0],
+      target.choice,
+      new Date(AS_OF),
+    ).rows.map(({ id }) => id);
+  };
+  const orders = [
+    job("late here"),
+    job("late elsewhere", { asset_id: "a2" }),
+    job("due tomorrow", { finish_by: "2026-12-30T10:00:00Z" }),
+    job("finished late", { status: "complete" }),
+    job("on hold", {
+      status: "on_hold",
+      finish_by: "2026-12-30T10:00:00Z",
+      asset_id: "a2",
+    }),
+  ];
+
+  it("late opens only the overdue jobs the filters keep", () => {
+    const filters = { ...NO_WORK_FILTERS, asset: "a1" };
+    const target = nowTarget("overdue", filters, AS_OF, site);
+    assert.deepEqual(listed(orders, target), ["late here"]);
+    assert.equal(target?.screen, "work");
+    assert.match(target.choice.counted?.label ?? "", /Case Sealer CS-3/);
+  });
+
+  it("counts late by the time Hum counted, not the phone's", () => {
+    const before = nowTarget(
+      "overdue",
+      NO_WORK_FILTERS,
+      "2026-12-28T09:59:00Z",
+      site,
+    );
+    assert.deepEqual(listed(orders, before), []);
+    assert.deepEqual(
+      listed(orders, nowTarget("overdue", NO_WORK_FILTERS, AS_OF, site)),
+      ["late elsewhere", "late here"],
+    );
+  });
+
+  it("each other count opens what it counts", () => {
+    const of = (
+      what: Parameters<typeof nowTarget>[0],
+      filters = NO_WORK_FILTERS,
+    ) => listed(orders, nowTarget(what, filters, AS_OF, site)).toSorted();
+    assert.deepEqual(of("unfinished"), [
+      "due tomorrow",
+      "late elsewhere",
+      "late here",
+      "on hold",
+    ]);
+    assert.deepEqual(of("on_hold"), ["on hold"]);
+    assert.deepEqual(of("awaiting_sign_off"), ["finished late"]);
+    assert.deepEqual(
+      of("awaiting_sign_off", { ...NO_WORK_FILTERS, asset: "a2" }),
+      [],
+    );
+    assert.deepEqual(of("overdue", { ...NO_WORK_FILTERS, location: "line" }), [
+      "late here",
+    ]);
+    assert.deepEqual(of("overdue", { ...NO_WORK_FILTERS, priority: "1" }), []);
+  });
+
+  it("carries the filters to the backlog, and never opens a plan it can't narrow", () => {
+    const filters = { ...NO_WORK_FILTERS, asset: "a1" };
+    assert.deepEqual(nowTarget("backlog", filters, AS_OF, site), {
+      screen: "backlog",
+      filters,
+    });
+    assert.deepEqual(nowTarget("plan", NO_WORK_FILTERS, AS_OF, site), {
+      screen: "week",
+    });
+    assert.equal(nowTarget("plan", filters, AS_OF, site), null);
+  });
+
+  it("is red only while something is late", () => {
+    const late = (overdue: number) =>
+      nowRows(reportOf(MONTH, { now: { overdue } }).now, ZONE).rows.filter(
+        (row) => row.late,
+      ).length;
+    assert.deepEqual([late(13), late(0)], [1, 0]);
+  });
+});
