@@ -202,6 +202,8 @@ export interface TrailState {
   /** When the shown entries came from this browser's saved copy, when it was saved. */
   savedAt: string | null;
   loadedAt: string | null;
+  /** Which read said the record isn't available (`gone`); absent otherwise. */
+  gone?: number;
 }
 
 export const EMPTY_TRAIL: TrailState = {
@@ -228,7 +230,9 @@ export type TrailEvent =
       append: boolean;
       at?: string;
     }
-  | { type: "failed"; key: string; append: boolean };
+  | { type: "failed"; key: string; append: boolean }
+  /** One record's Activity only: the site's trail never sends it. */
+  | { type: "gone"; key: string; read: number };
 
 export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
   switch (event.type) {
@@ -298,7 +302,39 @@ export function trailReducer(state: TrailState, event: TrailEvent): TrailState {
         return state.more === "loading" ? { ...state, more: "failed" } : state;
       // A saved copy stays up when a refresh fails; nothing else to show is an error.
       return state.status === "loaded" ? state : { ...state, status: "failed" };
+    case "gone":
+      if (event.key !== state.key) return state;
+      return {
+        ...EMPTY_TRAIL,
+        key: state.key,
+        status: "failed",
+        gone: event.read,
+      };
   }
+}
+
+/** Hum answered that this record isn't available, not that a read failed. */
+export function recordGone(failure: { error: string }): boolean {
+  return failure.error === "not_found";
+}
+
+/**
+ * Whether a record's page reads its record again, so its own words take over
+ * once its Activity finds the record gone, and give way once it is back.
+ * `asked` is the read of Activity it last asked for, null when none.
+ * Typing on the page holds it: those words would go with the page.
+ */
+export function pageRead(
+  asked: number | null,
+  activity: { gone: number | null; loaded: boolean; typing: boolean },
+): { asked: number | null; read: boolean } {
+  if (activity.gone !== null)
+    return activity.typing || activity.gone === asked
+      ? { asked, read: false }
+      : { asked: activity.gone, read: true };
+  return activity.loaded && asked !== null
+    ? { asked: null, read: true }
+    : { asked, read: false };
 }
 
 // Saved copy: the unfiltered trail as last loaded, per organisation, person,

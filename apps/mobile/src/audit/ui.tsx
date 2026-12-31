@@ -102,6 +102,10 @@ export interface AuditAccess {
   openRecord?: (entry: AuditEntryView) => (() => void) | undefined;
   /** This phone's queued and refused changes to one record; a new function when they change. */
   localEdits: (table: RecordTable, id: string) => LocalEdit[];
+  /** This phone made the record and Hum may not have it yet. */
+  unsent?: (table: RecordTable, id: string) => boolean;
+  /** Hum said a record isn't available: brings this phone up to date with it. */
+  onGone?: () => void;
   onLost: (error: "signed_out" | "session_ended") => void;
 }
 
@@ -905,7 +909,7 @@ export function useRecordActivity(
   recordId: string,
 ): RecordActivity {
   const [kind, setKind] = useState<string | null>(null);
-  const thread = usePhoneComments(
+  const comments = usePhoneComments(
     recordId &&
       (table === "work_order" || table === "asset" || table === "request")
       ? { table, id: recordId }
@@ -923,10 +927,22 @@ export function useRecordActivity(
       scope,
       online: access?.online ?? false,
       onLost: access?.onLost ?? (() => {}),
+      record: {
+        unsent: () => access?.unsent?.(table, recordId) ?? false,
+        onGone: access?.onGone,
+      },
     },
     filter,
     access?.writes ?? 0,
   );
+  // What Hum had goes with the record; words this phone hasn't sent stay.
+  const thread =
+    pages.gone && comments
+      ? {
+          ...comments,
+          views: comments.views.filter((v) => comments.states.has(v.id)),
+        }
+      : comments;
   const allKey = filterKey({ table, record: recordId });
   const cachedAll = scope ? auditMemory.read(scope, allKey) : null;
   const all = recordActivityTotal(
@@ -996,6 +1012,10 @@ export function ActivityPanel({
   const controls = usePhoneCommentControls(thread?.ref.id);
   const zone = access?.timeZone ?? thread?.zone ?? "UTC";
   const online = access?.online ?? false;
+  const gone = load === "gone";
+  useEffect(() => {
+    if (gone) setOpen(null);
+  }, [gone]);
   const showSkeleton = useDelayed(
     t === null && load === "asking" && kind !== "Comments",
   );
@@ -1057,7 +1077,7 @@ export function ActivityPanel({
 
   return (
     <View style={[styles.panel, flush ? null : styles.inset]}>
-      {chips.length > 1 && (t || thread) ? (
+      {chips.length > 1 && (t || thread) && !gone ? (
         <KindFilter chips={chips} value={kind} onChange={activity.setKind} />
       ) : null}
       {thread ? (
@@ -1105,7 +1125,7 @@ export function ActivityPanel({
           {activityCopy.inHum(clockText(t.loadedAt, zone))}
         </HumText>
       ) : null}
-      {kind !== "Comments" && t === null && access?.maySee ? (
+      {(kind !== "Comments" || gone) && t === null && access?.maySee ? (
         load === "asking" ? (
           showSkeleton && !thread ? (
             <StepBones label={trail.loadingOlder} rows={3} />
@@ -1113,13 +1133,15 @@ export function ActivityPanel({
         ) : (
           <View style={[styles.note, styles.flush]}>
             <HumText type="body" color={colors.textSecondary}>
-              {load === "failed"
-                ? trail.errorBody
-                : activity.all === null
-                  ? activityCopy.noCache
-                  : trail.offlineNothing}
+              {gone
+                ? trail.gone
+                : load === "failed"
+                  ? trail.errorBody
+                  : activity.all === null
+                    ? activityCopy.noCache
+                    : trail.offlineNothing}
             </HumText>
-            {load === "failed" && online ? (
+            {(load === "failed" || gone) && online ? (
               <TextButton
                 label={trail.tryAgain}
                 align="start"
@@ -1129,7 +1151,10 @@ export function ActivityPanel({
           </View>
         )
       ) : null}
-      {merged.length === 0 && kind !== null && (t || kind === "Comments") ? (
+      {merged.length === 0 &&
+      kind !== null &&
+      !gone &&
+      (t || kind === "Comments") ? (
         <SearchEmpty
           title={activityCopy.noKindTitle}
           body={activityCopy.noKind(kind, name)}
@@ -1147,7 +1172,7 @@ export function ActivityPanel({
           onRetry={activity.retry}
         />
       ) : null}
-      {access?.onOpenTrail && online ? (
+      {access?.onOpenTrail && online && !gone ? (
         <TextButton
           label={activityCopy.openTrail}
           icon="history"
@@ -1161,7 +1186,7 @@ export function ActivityPanel({
           }
         />
       ) : null}
-      {open && access ? (
+      {open && access && !gone ? (
         <EntryScreen
           entry={open}
           siteName={access.siteName}

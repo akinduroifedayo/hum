@@ -1363,7 +1363,11 @@ describe("A record's Activity before its history loads", () => {
         retry: press,
         ...over,
       },
-      access: { online: load === "failed", timeZone: ZONE, maySee: true },
+      access: {
+        online: load === "failed" || load === "gone",
+        timeZone: ZONE,
+        maySee: true,
+      },
       name: "Main pump",
     });
 
@@ -1400,6 +1404,30 @@ describe("A record's Activity before its history loads", () => {
       assert.equal(
         text.includes(auditCopy.trail.offlineNothing),
         load === "unreachable",
+      );
+    }
+  });
+
+  it("says a record is no longer available, with none of its history or comments (#1701)", () => {
+    for (const look of looks) {
+      const drawn = shown(look, "gone", {
+        thread: {
+          ref: { table: "asset", id: "a1" },
+          views: [],
+          states: new Map(),
+          zone: ZONE,
+        },
+      });
+      const text = texts(drawn).map(said);
+      assert.ok(
+        text.includes("This record is no longer available at this site."),
+      );
+      assert.ok(!text.includes(auditCopy.trail.errorBody));
+      assert.ok(!text.includes(activity.noKindTitle));
+      const pressed = pressable(drawn).map((p) => String(p.props.label));
+      assert.deepEqual(
+        pressed.filter((label) => /All|Comments|Kind/.test(label)),
+        [],
       );
     }
   });

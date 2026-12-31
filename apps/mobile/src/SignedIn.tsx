@@ -1531,6 +1531,16 @@ export function SignedIn({
           },
         );
       },
+      unsent: (table, id) =>
+        store.current
+          ?.outbox()
+          .some(
+            ({ change }) =>
+              change.op === "create" &&
+              change.table === table &&
+              change.record_id === id,
+          ) ?? false,
+      onGone: () => lane.current?.sync(),
       onLost,
     };
   }, [

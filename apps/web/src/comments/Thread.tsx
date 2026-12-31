@@ -28,6 +28,8 @@ import {
 import { Menu, MenuItem, MenuTrigger } from "@/menu.tsx";
 import { createCaller, humFetch, writeSignal } from "../api-call.ts";
 import { SourceTile } from "../audit/AuditEntry.tsx";
+import { recordGoneText } from "../audit-copy.ts";
+import { recordGone } from "../audit-model.ts";
 import { ProgramName } from "../people/ProgramBadge.tsx";
 import { requesterReach } from "../requester-reach.ts";
 import { preparePhoto } from "../requests/photo.ts";
@@ -104,6 +106,8 @@ export function useCommentThread(
     key: string;
     rows: ThreadRows | null;
     failed?: boolean;
+    /** Hum said the record isn't available: its comments went with it. */
+    gone?: boolean;
   }>();
   const [reload, setReload] = useState(0);
   const [now, setNow] = useState(Date.now);
@@ -124,6 +128,8 @@ export function useCommentThread(
     ).then((result) => {
       if (controller.signal.aborted || current.current !== key) return;
       if (result.ok) setState({ key, rows: result.value });
+      else if (recordGone(result.error))
+        setState({ key, rows: null, failed: true, gone: true });
       else
         setState((previous) => ({
           key,
@@ -159,6 +165,7 @@ export function useCommentThread(
     comments,
     drafts: typed.current.drafts,
     failed: (state?.key === key && state.failed) || !online,
+    gone: state?.key === key && state.gone === true,
     online,
     reload: () => {
       setState((previous) =>
@@ -484,7 +491,8 @@ export function CommentComposer({
   };
   const valid = !commentProblem("comment", postFields);
   const mayPost = thread.rows?.viewer.may_comment;
-  if (!mayPost) return null;
+  // Words typed before the record went stay where their writer can take them.
+  if (!mayPost && !(thread.gone && typed)) return null;
   const send = async (asNew = false) => {
     if ((!valid && !saved) || !thread.online || busy) return;
     setBusy(true);
@@ -720,6 +728,13 @@ export function CommentComposer({
 }
 
 export function CommentThreadState({ thread }: { thread: WebThread }) {
+  if (thread.gone)
+    return (
+      <div className="comment-state">
+        <p role="alert">{recordGoneText(thread.ref.table)}</p>
+        {thread.online ? <TryAgain onClick={thread.reload} /> : null}
+      </div>
+    );
   if (thread.failed && !thread.rows)
     return (
       <SectionLoadFailed

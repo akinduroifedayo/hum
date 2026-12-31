@@ -90,6 +90,7 @@ import {
   type RecordActivityState,
   useRecordActivity,
 } from "../audit/RecordActivity.tsx";
+import { pageRead } from "../audit-model.ts";
 import {
   checklistBlock,
   stateOf as checklistStateOf,
@@ -792,6 +793,21 @@ export function WorkOrdersPage({
     order !== null,
     restored?.kind ?? null,
   );
+  // Activity can find first that the job is gone, or back: the page reads it
+  // again and says so itself, unless that would drop what someone is typing.
+  const goneAsked = useRef<{ id: string; read: number | null } | null>(null);
+  useEffect(() => {
+    if (!record || selected !== record.recordId) return;
+    const was =
+      goneAsked.current?.id === selected ? goneAsked.current.read : null;
+    const next = pageRead(was, {
+      gone: record.goneRead,
+      loaded: !record.gone && record.state.status === "loaded",
+      typing: unsavedDraft() !== null || typedInWindow(),
+    });
+    goneAsked.current = { id: selected, read: next.asked };
+    if (next.read) void loadDetail(selected, true);
+  });
   const liveReservations = useLiveReservations(
     reservations ? undefined : reservationClient,
     may("readSiteRecords") ? order?.id : undefined,

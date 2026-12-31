@@ -42,7 +42,7 @@ import {
 } from "../activity-return-dom.ts";
 import { writeSignal } from "../api-call.ts";
 import type { AuditApi, AuditEntryView } from "../audit-api.ts";
-import { auditCopy as words } from "../audit-copy.ts";
+import { recordGoneText, auditCopy as words } from "../audit-copy.ts";
 import {
   type ActivityTable,
   activityAsk,
@@ -54,6 +54,7 @@ import {
   groupBySiteDay,
   maySeeActivity,
   type RecordRef,
+  recordGone,
   requestKey,
   shownTime,
   type TrailState,
@@ -111,6 +112,10 @@ export interface RecordActivityState {
   recordId: string;
   label: string;
   state: TrailState;
+  /** Hum said the record isn't available: nothing of it shows. */
+  gone: boolean;
+  /** The settled read that said so (`pageRead`); null while one is out. */
+  goneRead: number | null;
   kind: string | null;
   kinds: readonly string[];
   /** For `Activity · N`: every entry on the record, whatever kind is picked. */
@@ -210,10 +215,14 @@ export function useRecordActivity(
   /** What the person last asked for, and the last of it Hum answered. */
   const opened = useRef("");
   const answered = useRef("");
-  const readAgain = useCallback(
-    () => setReloads((n) => ({ ...n, again: n.again + 1 })),
-    [],
-  );
+  const latestThread = useRef(thread);
+  latestThread.current = thread;
+  const readAgain = useCallback(() => {
+    setReloads((n) => ({ ...n, again: n.again + 1 }));
+    if (latestThread.current?.gone) latestThread.current.reload();
+  }, []);
+  /** Reads in the order asked, and the newest that settled what shows. */
+  const reads = useRef({ asked: 0, settled: 0 });
   const cursor = useRef<string | null>(null);
   cursor.current = state.key === key ? state.nextCursor : null;
 
@@ -223,13 +232,22 @@ export function useRecordActivity(
       const asking = opened.current;
       const wanted = activityFilter(table, recordId, kind);
       if (append && cursor.current) wanted.cursor = cursor.current;
+      const read = ++reads.current.asked;
       api.page(siteId, wanted, automatic).then((result) => {
         if (currentAsk.current !== ask) return;
+        if (read < reads.current.settled) return;
         if (result.ok) {
           answered.current = asking;
+          if (!append) reads.current.settled = read;
           dispatch({ type: "loaded", key, page: result.value, append });
           if (kind === null && !append)
             setAllCount({ key: recordAsk, total: result.value.total });
+          return;
+        }
+        if (recordGone(result.error)) {
+          reads.current.settled = read;
+          setAllCount(null);
+          dispatch({ type: "gone", key, read });
           return;
         }
         if (failureEffect(result.error) === "signed_out") onSignedOut?.();
@@ -267,19 +285,31 @@ export function useRecordActivity(
 
   if (!context || !allowed) return null;
   const kinds = activityKinds(table);
-  const shownTotal =
-    allCount?.key === recordAsk
+  const mine = state.key === key ? state : { ...EMPTY_TRAIL, key };
+  // A work order's comments and history are readable together, so either read
+  // can find it gone. An asset's or a request's history can outlive its comments.
+  const gone =
+    mine.gone !== undefined ||
+    (table === "work_order" && thread?.gone === true);
+  const shownTotal = gone
+    ? null
+    : allCount?.key === recordAsk
       ? allCount.total
       : kind === null && state.key === key && state.status === "loaded"
         ? state.total
         : null;
   const { onOpenTrail, onOpenRequest, onOpenRule, onReturned } = context;
   return {
-    thread,
+    thread:
+      gone && thread
+        ? { ...thread, rows: null, comments: [], failed: true, gone }
+        : thread,
     table,
     recordId,
     label,
-    state: state.key === key ? state : { ...EMPTY_TRAIL, key },
+    state: gone ? { ...EMPTY_TRAIL, key, status: "failed" } : mine,
+    gone,
+    goneRead: gone && mine.status !== "loading" ? (mine.gone ?? 0) : null,
     kind,
     kinds,
     total:
@@ -753,6 +783,24 @@ export function RecordActivity({
       </div>
     ) : (
       composerBox
+    );
+  if (activity.gone)
+    return (
+      <>
+        <div className="at-rail-failed" role="alert">
+          <p>{recordGoneText(activity.table)}</p>
+          {activity.online ? (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={activity.retry}
+            >
+              {words.tryAgain}
+            </button>
+          ) : null}
+        </div>
+        {composer}
+      </>
     );
   if (kind === "Comments" && combined.length === 0)
     return (

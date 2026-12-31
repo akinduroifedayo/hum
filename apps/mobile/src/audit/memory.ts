@@ -1,4 +1,16 @@
-import type { Trail } from "./model.ts";
+import { filterKey, type Trail } from "./model.ts";
+import type { AuditFilter } from "./types.ts";
+
+const anyKind = (key: string): string =>
+  key
+    .split("&")
+    .filter((part) => !part.startsWith("activity="))
+    .join("&");
+
+/** One key for a record's Activity, whatever Kind is picked. */
+export function recordKey(filter: AuditFilter): string {
+  return anyKind(filterKey(filter));
+}
 
 /**
  * Who is looking and with what access: the server, the person, the site and
@@ -69,6 +81,14 @@ export class AuditMemory {
   forget(scope: AuditScope, key: string): void {
     this.enter(scope);
     this.trails.delete(key);
+  }
+
+  /** The record isn't available any more: every Kind held for it goes. */
+  forgetRecord(scope: AuditScope, record: AuditFilter): void {
+    this.enter(scope);
+    const of = recordKey(record);
+    for (const key of [...this.trails.keys()])
+      if (anyKind(key) === of) this.trails.delete(key);
   }
 
   clear(): void {

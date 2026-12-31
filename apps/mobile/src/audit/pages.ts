@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import type { AuditApi } from "./api.ts";
-import { type AuditScope, auditMemory } from "./memory.ts";
+import { type AuditScope, auditMemory, recordKey } from "./memory.ts";
 import {
   filterKey,
   nearEnd,
@@ -13,7 +13,8 @@ import {
 } from "./model.ts";
 import type { AuditFilter } from "./types.ts";
 
-export type Load = "asking" | "answered" | "unreachable" | "failed";
+/** `gone`: Hum said the record isn't available. Only a record's Activity has it. */
+export type Load = "asking" | "answered" | "unreachable" | "failed" | "gone";
 
 export interface PagesSource {
   api: AuditApi;
@@ -21,12 +22,21 @@ export interface PagesSource {
   scope: AuditScope | null;
   online: boolean;
   onLost: (error: "signed_out" | "session_ended") => void;
+  /** Set for one record's Activity, never for the site's trail. */
+  record?: {
+    /** This phone made the record and Hum may not have it yet. */
+    unsent: () => boolean;
+    /** Hum said the record isn't available: once until it answers otherwise. */
+    onGone?: () => void;
+  };
 }
 
 export interface Pages {
   key: string;
   trail: Trail | null;
   load: Load;
+  /** What Hum last said, kept while it is asked again. */
+  gone: boolean;
   older: Older;
   loadOlder: () => void;
   retry: () => void;
@@ -56,6 +66,9 @@ export function useAuditPages(
   const [load, setLoad] = useState<Load>("asking");
   const [older, setOlder] = useState<Older>("idle");
   const [attempt, setAttempt] = useState(0);
+  const [goneFor, setGoneFor] = useState<string | null>(null);
+  /** The ask Hum last answered with `gone`, so a sync it starts isn't a loop. */
+  const goneAsk = useRef("");
   const request = useRef(0);
   /** What the person last asked for that Hum answered. */
   const answered = useRef("");
@@ -70,6 +83,30 @@ export function useAuditPages(
         ? auditMemory.read(scope, key)
         : null;
 
+  const about = `${scopeId} ${recordKey(filter)}`;
+  const gone = scope !== null && goneFor === about;
+  /** Takes Hum's answer that the record isn't available; false for any other. */
+  const wentGone = (
+    at: AuditScope,
+    f: AuditFilter,
+    ask: string,
+    unsent: boolean | undefined,
+    error: string,
+  ): boolean => {
+    // Hum can't have lost a record it didn't have when it was asked.
+    if (error !== "not_found" || unsent !== false) return false;
+    auditMemory.forgetRecord(at, f);
+    setLoaded(null);
+    setOlder("idle");
+    setGoneFor(about);
+    setLoad("gone");
+    if (goneAsk.current !== ask) {
+      goneAsk.current = ask;
+      latest.current.source.record?.onGone?.();
+    }
+    return true;
+  };
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: key stands for the filter, scopeId for the scope; attempt and generation ask again
   useEffect(() => {
     setOlder("idle");
@@ -81,21 +118,24 @@ export function useAuditPages(
       setLoad("unreachable");
       return;
     }
-    setLoad("asking");
     // The same ask once more is a sync's or a connection's, not the person's.
     const ask = `${scopeId} ${key} ${attempt}`;
+    if (goneAsk.current !== ask) setLoad("asking");
+    const unsent = s.record?.unsent();
     void s.api.page(f, answered.current === ask).then((answer) => {
       if (mine !== request.current) return;
       if (answer.kind === "ok") {
         answered.current = ask;
         const next = trailFrom(key, answer.value, Date.now());
         auditMemory.write(at, next);
+        goneAsk.current = "";
+        setGoneFor(null);
         setLoaded({ scopeId, trail: next });
         setLoad("answered");
       } else if (answer.kind === "unreachable") setLoad("unreachable");
       else if (lost(answer.error.error))
         latest.current.source.onLost(answer.error.error);
-      else {
+      else if (!wentGone(at, f, ask, unsent, answer.error.error)) {
         auditMemory.forget(at, key);
         setLoaded(null);
         setLoad("failed");
@@ -113,6 +153,8 @@ export function useAuditPages(
       return;
     setOlder("loading");
     const mine = request.current;
+    const ask = `${scopeId} ${key} ${attempt}`;
+    const unsent = s.record?.unsent();
     void s.api.page({ ...f, cursor: from.nextCursor }).then((answer) => {
       if (mine !== request.current) return;
       if (answer.kind === "ok") {
@@ -122,7 +164,11 @@ export function useAuditPages(
         setOlder("idle");
       } else if (answer.kind === "refused" && lost(answer.error.error))
         latest.current.source.onLost(answer.error.error);
-      else setOlder("failed");
+      else if (
+        answer.kind !== "refused" ||
+        !wentGone(at, f, ask, unsent, answer.error.error)
+      )
+        setOlder("failed");
     });
   };
   const loadOlder = () => {
@@ -132,7 +178,9 @@ export function useAuditPages(
   return {
     key,
     trail,
-    load: scope ? load : "failed",
+    // For another record this is what the last one was told.
+    load: !scope ? "failed" : load === "gone" && !gone ? "asking" : load,
+    gone,
     older,
     loadOlder,
     retry: () => {
