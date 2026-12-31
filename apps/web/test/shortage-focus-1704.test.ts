@@ -226,9 +226,12 @@ async function fill() {
     check?: Answer;
   } = {};
   let sent = 0;
+  /** A save this press sent. Refused, it is asked after in the same go (#1766). */
+  let saving = false;
   const reach: typeof fetch = async (url, init) => {
     const path = new URL(String(url), "https://hum.invalid").pathname;
-    if (init?.body) sent++;
+    if (init?.body && !(saving && path.endsWith("/resolve"))) sent++;
+    if (path.endsWith("/part-shortage-fills")) saving ||= !!init?.body;
     const kind = !init?.body
       ? "read"
       : path.endsWith("/preview")
@@ -277,6 +280,7 @@ async function fill() {
   /** One hard press, one request, and what the button says after it. */
   const step = async (label: string, requests = 1) => {
     const before = sent;
+    saving = false;
     clock.pass(HOLD);
     page.pressHard();
     if (requests) unavailable(page.control("main"));

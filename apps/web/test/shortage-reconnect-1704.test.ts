@@ -421,3 +421,103 @@ describe("while the connection is down after a fill was sent (#1704)", () => {
     assert.equal(page.sheet(), undefined);
   });
 });
+
+// #1766. Once a change is sent, the page has one change until Hum says what came
+// of it, whichever way its sheet went.
+for (const kind of ["fill", "move"] as const)
+  describe(`a ${kind} still in doubt, with its sheet away (#1766)`, () => {
+    const inDoubt = async () => {
+      const hum = shortageHum(2);
+      // The pump repair holds one of the two it needs, so it can do either.
+      hum.at.pump = 1;
+      const page = panel(hum);
+      await page.settle();
+      if (kind === "fill") page.open().onFill(id(6));
+      else page.open().onMove(id(4));
+      page.editor()?.select(kind === "fill" ? HELD : id(3));
+      await page.press();
+      hum.at.answer = "lost";
+      await page.press();
+      assert.equal(page.editor()?.inDoubt, true);
+      const sent = hum.posts().at(-1)?.id;
+      hum.at.answer = "arrives";
+      return { hum, page, sent };
+    };
+    /** Everything on the page that opens a sheet about these parts. */
+    const openers = (page: ReturnType<typeof panel>) => [
+      () => page.open().onFill(id(6)),
+      () => page.open().onMove(id(4)),
+      () => {
+        const reserve = page
+          .draw()
+          .find(
+            (e) =>
+              e.type === "button" &&
+              [e.props.children].flat().includes("Reserve part"),
+          );
+        assert.ok(reserve, "Reserve part is there");
+        reserve.props.onClick();
+      },
+    ];
+
+    it("waits for the connection put away, and comes back as itself", async () => {
+      const { hum, page, sent } = await inDoubt();
+      const asked = hum.posts().length;
+      page.now.online = false;
+      await page.settle();
+      assert.match(page.words(), /once you’re connected/);
+      page.cancel();
+      await page.settle();
+      assert.equal(page.sheet(), undefined);
+      page.open().onFill(id(6));
+      await page.settle();
+      assert.match(page.words(), /Check outcome/, "no other sheet opens");
+      page.cancel();
+      page.now.online = true;
+      await page.settle();
+      await page.press();
+      assert.equal(page.sheet(), undefined, "it was saved");
+      assert.deepEqual(hum.posts().slice(asked), [
+        { step: "resolve", id: sent },
+      ]);
+    });
+
+    it("goes when Hum won't answer, says nothing, and is what every button opens", async () => {
+      const { hum, page, sent } = await inDoubt();
+      const asked = hum.posts().length;
+      hum.at.checkRefused = true;
+      await page.press();
+      assert.equal(page.sheet(), undefined, "nobody is held in the sheet");
+      assert.ok(!page.draw().some((e) => e.props.role === "status"));
+      for (const [n] of openers(page).entries()) {
+        openers(page)[n]?.();
+        await page.settle();
+        assert.equal(page.editor()?.inDoubt, true, `button ${n}`);
+        assert.match(page.words(), /Check outcome/);
+        await page.press();
+        assert.equal(page.sheet(), undefined);
+      }
+      hum.at.checkRefused = false;
+      page.open().onFill(id(6));
+      await page.press();
+      assert.equal(page.sheet(), undefined);
+      assert.ok(page.draw().some((e) => e.props.role === "status"));
+      assert.deepEqual(
+        hum.posts().slice(asked),
+        Array(5).fill({ step: "resolve", id: sent }),
+      );
+    });
+
+    it("isn't there for the next person, who can start their own", async () => {
+      const { hum, page } = await inDoubt();
+      hum.at.checkRefused = true;
+      await page.press();
+      page.now.person = "omar";
+      await page.settle();
+      page.open().onFill(id(6));
+      await page.settle();
+      assert.equal(page.editor()?.inDoubt, false);
+      assert.equal(page.editor()?.choice, "");
+      assert.doesNotMatch(page.words(), /Check outcome/);
+    });
+  });

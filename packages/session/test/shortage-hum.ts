@@ -7,6 +7,8 @@ const SHORT = id(4);
 export const HELD = "00000000-0000-4000-8000-0000000000a1";
 const FILLS = `/api/work-orders/${id(1)}/part-shortage-fills`;
 
+const MOVES = `/api/work-orders/${id(1)}/part-reservations`;
+
 /**
  * A Hum over fetch that keeps a receipt for each fill (#1704). The pump repair
  * (1) needs `need` filters and holds none; the vent repair (3) holds one.
@@ -24,11 +26,16 @@ export function shortageHum(need = 1) {
     sourcesDown: false,
     /** A check of a saved fill waits until its connection goes. */
     checkHangs: false,
+    /** Hum won't say what came of a change: the asker's role went (#1766). */
+    checkRefused: false,
     /** Each look-up of who can give waits here for the test to answer it. */
     held: null as null | ((as: "found" | "down" | "none") => void)[],
   };
-  const calls: { method: string; path: string; body?: { fill_id: string } }[] =
-    [];
+  const calls: {
+    method: string;
+    path: string;
+    body?: { fill_id: string; reservation_id?: string };
+  }[] = [];
   const line = (of: string, job: string, requested: number, held: number) => ({
     id: of,
     work_order_id: job,
@@ -61,12 +68,47 @@ export function shortageHum(need = 1) {
     new Promise<Response>((_, reject) =>
       signal?.addEventListener("abort", () => reject(signal.reason)),
     );
+  const resolved = (changeId: unknown) => {
+    if (at.checkRefused)
+      return Response.json({ error: "role_refused" }, { status: 403 });
+    const saved = at.receipts.has(changeId);
+    if (!saved) at.retired.add(changeId);
+    return Response.json({ outcome: saved ? "saved" : "not_saved" });
+  };
   const answer: typeof fetch = async (url, init) => {
     const path = new URL(String(url), "https://hum.invalid").pathname;
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method: init?.method ?? "GET", path, ...(body && { body }) });
     if (init?.signal?.aborted) throw init.signal.reason;
     if (path.endsWith("/parts")) return Response.json(partsBody(base));
+    if (path.startsWith(MOVES) && body) {
+      const { reservation_id } = body;
+      if (path.endsWith("/resolve")) return resolved(reservation_id);
+      if (at.retired.has(reservation_id) || at.pump < 1) return refused();
+      const [vent, pump] = jobs(0, at.vent).work_orders;
+      const added = line(String(reservation_id), id(3), 1, 1);
+      const after = {
+        work_orders: [
+          pump,
+          { ...vent, reservations: [...(vent?.reservations ?? []), added] },
+        ],
+      };
+      if (path.endsWith("/preview"))
+        return Response.json({
+          ...after,
+          before: jobs(at.pump, at.vent),
+          review_token: "a".repeat(64),
+        });
+      if (at.answer === "never sent") throw TypeError("no connection");
+      at.receipts.add(reservation_id);
+      at.pump = 0;
+      if (at.answer === "lost") throw TypeError("the connection dropped");
+      return Response.json(after);
+    }
+    if (path.endsWith(`${id(3)}/part-reservations`))
+      return Response.json({
+        reservations: jobs(at.pump, at.vent).work_orders[0]?.reservations,
+      });
     if (path.endsWith("/part-reservations"))
       return Response.json({
         reservations: [line(SHORT, id(1), need, at.pump)],
@@ -99,11 +141,7 @@ export function shortageHum(need = 1) {
     const now = jobs(at.pump, at.vent);
     if (at.receipts.has(body.fill_id) && at.checkHangs)
       return untilAborted(init?.signal);
-    if (path.endsWith("/resolve")) {
-      const saved = at.receipts.has(body.fill_id);
-      if (!saved) at.retired.add(body.fill_id);
-      return Response.json({ outcome: saved ? "saved" : "not_saved" });
-    }
+    if (path.endsWith("/resolve")) return resolved(body.fill_id);
     if (at.receipts.has(body.fill_id))
       return Response.json(
         path.endsWith("/preview") ? { ...now, before: now } : now,
@@ -132,6 +170,14 @@ export function shortageHum(need = 1) {
     fills: () => calls.filter((c) => c.path === FILLS && c.body),
     previews: () => calls.filter((c) => c.path === `${FILLS}/preview`),
     checks: () => calls.filter((c) => c.path === `${FILLS}/resolve`),
+    /** Every change sent about these jobs' parts, of either kind, in order. */
+    posts: () =>
+      calls
+        .filter((c) => c.body)
+        .map((c) => ({
+          step: c.path.split("/").at(-1),
+          id: c.body?.fill_id ?? c.body?.reservation_id,
+        })),
     lookups: () => calls.filter((c) => c.path === FILLS && !c.body),
   };
 }

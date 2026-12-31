@@ -9,6 +9,7 @@ import type pg from "pg";
 import {
   applyPartReservationCommand,
   applyPartShortageFill,
+  resolvePartChange,
 } from "../src/part-reservation-store.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { loadRestore } from "../src/restore-load.ts";
@@ -45,6 +46,7 @@ it("restores a filled shortage as it stood, and still knows its retry (#1704)", 
   const dir = await mkdtemp(join(tmpdir(), "hum-part-fill-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const path = join(dir, "export.zip");
+  const retired: object[] = [];
   const made: { planner: string; pump: string; fill: object }[] = [];
   let before: Awaited<ReturnType<typeof state>> | undefined;
   const admin = await fixture(path, async (pool, admin, site, _local, h) => {
@@ -146,6 +148,13 @@ it("restores a filled shortage as it stood, and still knows its retry (#1704)", 
           await updateRecord(tx, "work_order", pump, { status: "cancelled" });
         });
       made.push({ planner, pump, fill });
+      // One Hum said wasn't saved, while its request was still on the way (#1766).
+      const late = { ...fill, fill_id: randomUUID() };
+      const settled = await withActor(pool, planner, (tx) =>
+        resolvePartChange(tx, planner, pump, late),
+      );
+      if (!cancelled) assert.deepEqual(settled, { outcome: "not_saved" });
+      if (!cancelled) retired.push(late);
     }
     before = await state(pool);
   });
@@ -181,4 +190,19 @@ it("restores a filled shortage as it stood, and still knows its retry (#1704)", 
   );
   assert.ok(!("error" in again), JSON.stringify(again));
   assert.deepEqual(await state(h.app), before);
+  assert.equal(retired.length, 1);
+  for (const preview of [true, false])
+    assert.deepEqual(
+      await withActor(h.app, kept.planner, (tx) =>
+        applyPartShortageFill(
+          tx,
+          kept.planner,
+          kept.pump,
+          retired[0] as never,
+          preview,
+        ),
+      ),
+      { error: "part_reservation_review_required" },
+      "a fill that was retired stays so",
+    );
 });

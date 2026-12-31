@@ -114,10 +114,10 @@ function phone(
       await settle();
     },
     words: () => JSON.stringify(draw().map((p) => [p.children, p.label])),
-    choose: () => {
+    choose: (value = HELD) => {
       const choice = draw().find((p) => typeof p.onChange === "function");
       assert.ok(typeof choice?.onChange === "function");
-      choice.onChange(HELD);
+      choice.onChange(value);
     },
     sheet: () => draw().some((p) => p.title === "Fill shortage"),
   };
@@ -126,6 +126,8 @@ const FILL = "Fill shortage of Filter";
 const REVIEW = "Review change";
 const CONFIRM = "Fill shortage";
 const CHECK = "Check outcome";
+const ACTIONS = "Actions for Filter · AF-220 · ea";
+const RESERVE = "Reserve part";
 
 for (const platform of ["ios", "android"] as const)
   describe(`${platform}: a fill whose answer was lost, after a reconnect (#1704)`, () => {
@@ -260,3 +262,96 @@ for (const platform of ["ios", "android"] as const)
       assert.equal(hum.fills().length, 1);
     });
   });
+
+// #1766. Once a change is sent, the page has one change until Hum says what came
+// of it, whichever way its sheet went.
+for (const platform of ["ios", "android"] as const)
+  for (const kind of ["fill", "move"] as const)
+    describe(`${platform}: a ${kind} still in doubt, with its sheet away (#1766)`, () => {
+      const openMove = async (page: ReturnType<typeof phone>) => {
+        const move = () =>
+          page
+            .draw()
+            .map((p) => String(p.label))
+            .findLast((label) => /^Move /.test(label));
+        if (!move()) await page.press(ACTIONS);
+        await page.press(move() ?? "a move");
+      };
+      const inDoubt = async (answer: "lost" | "never sent" = "lost") => {
+        const hum = shortageHum(2);
+        // The pump repair holds one of the two it needs, so it can do either.
+        hum.at.pump = 1;
+        const page = phone(platform, hum);
+        await page.settle();
+        if (kind === "fill") await page.press(FILL);
+        else await openMove(page);
+        page.choose(kind === "fill" ? HELD : id(3));
+        await page.press(kind === "fill" ? REVIEW : "Review move");
+        hum.at.answer = answer;
+        if (kind === "fill") await page.press(CONFIRM);
+        else await openMove(page);
+        assert.ok(page.button(CHECK));
+        const sent = hum.posts().at(-1)?.id;
+        hum.at.answer = "arrives";
+        return { hum, page, sent, asked: hum.posts().length };
+      };
+
+      it("waits for the connection put away, and comes back as itself", async () => {
+        const { hum, page, sent, asked } = await inDoubt();
+        page.now.online = false;
+        await page.settle();
+        assert.match(page.words(), /once you’re connected/);
+        const cancel = page.draw().find((p) => typeof p.onClose === "function");
+        assert.ok(typeof cancel?.onClose === "function");
+        cancel.onClose();
+        await page.settle();
+        assert.doesNotMatch(page.words(), /Check outcome/);
+        page.now.online = true;
+        await page.synced();
+        await page.press(CHECK);
+        assert.match(page.words(), /Reservation updated/);
+        assert.deepEqual(hum.posts().slice(asked), [
+          { step: "resolve", id: sent },
+        ]);
+      });
+
+      it("goes when Hum won't answer, says nothing, and is what every button opens", async () => {
+        const { hum, page, sent, asked } = await inDoubt("never sent");
+        hum.at.checkRefused = true;
+        await page.press(CHECK);
+        assert.ok(!page.button(CHECK), "nobody is held in the sheet");
+        assert.doesNotMatch(page.words(), /Reservation updated/);
+        for (const open of [
+          () => page.press(FILL),
+          () => openMove(page),
+          () => page.press(RESERVE),
+        ]) {
+          await open();
+          assert.ok(page.button(CHECK));
+          await page.press(CHECK);
+          assert.ok(!page.button(CHECK));
+        }
+        hum.at.checkRefused = false;
+        await page.press(RESERVE);
+        await page.press(CHECK);
+        assert.ok(!page.button(CHECK));
+        assert.ok(page.button(kind === "fill" ? REVIEW : "Review move"));
+        assert.doesNotMatch(page.words(), /Reservation updated/);
+        assert.deepEqual([hum.at.pump, hum.at.vent], [1, 1]);
+        assert.deepEqual(
+          hum.posts().slice(asked),
+          Array(5).fill({ step: "resolve", id: sent }),
+        );
+      });
+
+      it("isn't there for the next person", async () => {
+        const { hum, page, asked } = await inDoubt();
+        hum.at.checkRefused = true;
+        await page.press(CHECK);
+        page.now.person = "omar";
+        await page.settle();
+        await page.press(RESERVE);
+        assert.ok(!page.button(CHECK));
+        assert.equal(hum.posts().length, asked + 1);
+      });
+    });

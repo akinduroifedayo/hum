@@ -31,6 +31,7 @@ describe("a part change that arrives late (#1766)", () => {
   let planner: string;
   let other: string;
   let viewer: string;
+  let outsider: string;
   let siteId: string;
   let place: string;
   let seals = 0;
@@ -318,6 +319,8 @@ describe("a part change that arrives late (#1766)", () => {
       ["Planner"],
     );
     siteId = site.id;
+    outsider = await h.person("Example Outside Planner");
+    await h.createSite("Example Packaging", [outsider], ["Planner"]);
     place = await withActor(h.pool, h.admin, async (tx) => {
       await createRecord(tx, "site_member", {
         site_id: siteId,
@@ -331,7 +334,7 @@ describe("a part change that arrives late (#1766)", () => {
         })
       ).id;
     });
-    for (const who of [planner, other, viewer, h.admin])
+    for (const who of [planner, other, viewer, outsider, h.admin])
       tokens.set(who, (await h.signIn(who)).token);
     // Reserved counts as kitted, so readiness follows each change here.
     const kitting = await send(
@@ -487,5 +490,183 @@ describe("a part change that arrives late (#1766)", () => {
             assert.deepEqual(await s.stock(), s.applied);
           }
         });
+
+      const resolveUrl = (path: string) => `${path}/resolve`;
+      const rows = async (id: unknown) =>
+        (
+          await h.pool.query(
+            "SELECT person_id, site_id, outcome FROM sync_change WHERE record_id = $1",
+            [id],
+          )
+        ).rows;
+      const idOf = (body: Record<string, unknown>) =>
+        kind === "fill" ? body.fill_id : body.reservation_id;
+      /** The change as it was sent, and where, for asking Hum directly. */
+      const inTransit = async () => {
+        const s = await scene(kind);
+        const { first } = await s.inDoubt();
+        const path = s.sent.find((c) => c.body.review_token)?.path;
+        assert.ok(path);
+        const ask = (who = planner, body = first.body, at = path) =>
+          send(who, "POST", resolveUrl(at), body);
+        return { s, first, path, ask };
+      };
+
+      it("asked twice, or twice at once, it gives one answer and keeps one row", async () => {
+        const { s, first, ask } = await inTransit();
+        const both = await inOrder([() => ask(), () => ask()]);
+        const again = await ask();
+        for (const { status, json } of [...both, again])
+          assert.deepEqual([status, json], [200, { outcome: "not_saved" }]);
+        assert.equal((await rows(idOf(first.body))).length, 1);
+        assert.deepEqual(await s.stock(), s.before);
+
+        const t = await inTransit();
+        const sends = await inOrder([
+          () => t.first.deliver(),
+          () => t.first.deliver(),
+        ]);
+        assert.deepEqual(
+          sends.map((a) => a.status),
+          [200, 200],
+        );
+        for (let n = 0; n < 2; n++)
+          assert.deepEqual((await t.ask()).json, { outcome: "saved" });
+        assert.equal((await rows(idOf(t.first.body))).length, 0);
+        assert.deepEqual(await t.s.stock(), t.s.applied);
+      });
+
+      for (const [name, resolvesFirst] of [
+        ["the ask first", true],
+        ["the save first", false],
+      ] as const)
+        it(`50 races, ${name}: the answer and the stock agree`, async () => {
+          for (let n = 0; n < 50; n++) {
+            const { s, first, ask } = await inTransit();
+            const pair = [() => ask(), () => first.deliver()];
+            const done = await inOrder(resolvesFirst ? pair : pair.reverse());
+            const [asked, late] = resolvesFirst ? done : done.reverse();
+            assert.deepEqual(asked?.json, {
+              outcome: resolvesFirst ? "not_saved" : "saved",
+            });
+            assert.equal(late?.status, resolvesFirst ? 409 : 200);
+            assert.deepEqual(
+              await s.stock(),
+              resolvesFirst ? s.before : s.applied,
+            );
+          }
+        });
+
+      it("50 races let go together: the answer and the stock agree, whoever wins", async () => {
+        const seen = { saved: 0, not_saved: 0 };
+        for (let n = 0; n < 50; n++) {
+          const { s, first, ask } = await inTransit();
+          const pair = [() => ask(), () => first.deliver()];
+          if (n % 2) pair.reverse();
+          const done = await Promise.all(pair.map((go) => go()));
+          const [asked, late] = n % 2 ? done.reverse() : done;
+          const outcome = asked?.json.outcome as keyof typeof seen;
+          seen[outcome]++;
+          assert.equal(late?.status, outcome === "saved" ? 200 : 409);
+          assert.deepEqual(
+            await s.stock(),
+            outcome === "saved" ? s.applied : s.before,
+          );
+        }
+        assert.equal(seen.saved + seen.not_saved, 50);
+      });
+
+      it("settles only the asker's own: another person's change still saves", async () => {
+        const { s, first, ask } = await inTransit();
+        assert.deepEqual((await ask(other)).json, { outcome: "not_saved" });
+        assert.deepEqual(
+          (await rows(idOf(first.body))).map((r) => r.person_id),
+          [other],
+        );
+        assert.equal((await first.deliver()).status, 200);
+        assert.deepEqual(await s.stock(), s.applied);
+        // Saved, it still tells nobody else that the id is in use.
+        assert.deepEqual((await ask(other)).json, { outcome: "not_saved" });
+        assert.deepEqual((await ask()).json, { outcome: "saved" });
+      });
+
+      it("answers someone who can't move parts nothing, and leaves the change as it was", async () => {
+        const { s, first, ask } = await inTransit();
+        const no = await ask(viewer);
+        assert.deepEqual([no.status, no.json.error], [403, "role_refused"]);
+        const gone = await ask(outsider);
+        assert.deepEqual([gone.status, gone.json.error], [404, "not_found"]);
+        assert.equal((await rows(idOf(first.body))).length, 0);
+        assert.equal((await first.deliver()).status, 200);
+        assert.deepEqual(await s.stock(), s.applied);
+      });
+
+      it("keeps no row for a change no save could have been", async () => {
+        const { s, first, ask, path } = await inTransit();
+        const lines =
+          kind === "fill"
+            ? ["demand_id", "source_id"]
+            : ["source_id", "destination_work_order_id"];
+        for (const key of lines) {
+          const { status } = await ask(planner, {
+            ...first.body,
+            [key]: randomUUID(),
+          });
+          assert.equal(status, 404, key);
+        }
+        const elsewhere = path.replace(s.here.id, s.there.id);
+        assert.equal((await ask(planner, first.body, elsewhere)).status, 404);
+        assert.equal(
+          (await ask(planner, { ...first.body, quantity: 0 })).status,
+          400,
+        );
+        assert.equal((await rows(idOf(first.body))).length, 0);
+      });
+
+      it("shows no review for one that was retired", async () => {
+        const { first, ask, path } = await inTransit();
+        await ask();
+        const { review_token: _, ...unreviewed } = first.body;
+        const again = await send(
+          planner,
+          "POST",
+          `${path}/preview`,
+          unreviewed,
+        );
+        assert.deepEqual(
+          [again.status, again.json.error],
+          [409, "part_reservation_review_required"],
+        );
+      });
+
+      it("leaves nothing in the audit trail, the inbox or an event", async () => {
+        const { ask } = await inTransit();
+        const count = async () =>
+          (
+            await h.pool.query(
+              `SELECT (SELECT count(*)::int FROM audit_entry) AS audit,
+                      (SELECT count(*)::int FROM hum_event) AS events,
+                      (SELECT count(*)::int FROM sync_conflict) AS conflicts`,
+            )
+          ).rows[0];
+        const before = await count();
+        assert.equal((await ask()).status, 200);
+        assert.deepEqual(await count(), before);
+      });
+
+      it("is settled even after the other job is cancelled", async () => {
+        const { s, first, ask } = await inTransit();
+        const status = (to: string) =>
+          withActor(h.pool, h.admin, async (tx) => {
+            await tx.client.query(
+              "SELECT set_config('hum.reason', 'Example change', true)",
+            );
+            await updateRecord(tx, "work_order", s.there.id, { status: to });
+          });
+        await status("cancelled");
+        assert.deepEqual((await ask()).json, { outcome: "not_saved" });
+        assert.equal((await first.deliver()).status, 409);
+        assert.equal((await s.stock()).changes, 0);
+      });
     });
 });

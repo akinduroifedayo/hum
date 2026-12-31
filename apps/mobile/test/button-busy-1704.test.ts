@@ -97,7 +97,8 @@ for (const platform of ["ios", "android"] as const) {
       const client = partsApi("https://hum.invalid", "sample", {
         fetch: async (url, init) => {
           if (at.hold) await new Promise<void>((go) => waiting.push(go));
-          if (init?.body && at.refuse)
+          // What is refused was never saved, which Hum still says (#1766).
+          if (init?.body && at.refuse && !String(url).endsWith("/resolve"))
             return Response.json(
               { error: "part_reservation_review_required" },
               { status: 409 },
