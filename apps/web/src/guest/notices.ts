@@ -46,6 +46,8 @@ export interface Told {
   inline?: boolean;
   /** The close-out was confirmed before the guest did it. */
   confirmed?: boolean;
+  /** Hum answered no, so what became of it is known. */
+  refused?: boolean;
 }
 
 /** One thing the guest did, still on its way or told of by a notice. */
@@ -55,6 +57,10 @@ interface Deed {
   about: Thing | null;
   /** Set: a read of the close-out as confirmed says nothing new. */
   confirmed?: boolean;
+  /** Hum answered no. Unset: it gave no answer, and a read may tell. */
+  refused?: boolean;
+  /** A read showed it done before Hum answered, which counts if it never does. */
+  met?: boolean;
 }
 
 interface Held {
@@ -226,8 +232,8 @@ export function createNotices({
       told: Told,
     ) {
       if (!signedIn) return;
-      const { at, about = null, confirmed } = told;
-      const deed: Deed = { at, job, about, confirmed };
+      const { at, about = null, confirmed, refused } = told;
+      const deed: Deed = { at, job, about, confirmed, refused };
       const { late, inline } = told;
       const held: Held = {
         message: {
@@ -265,9 +271,10 @@ export function createNotices({
       };
       const later = async (text: string) => {
         await reread(job);
-        // The read, or a later press, may have settled it.
+        // A later press may have settled it, or a read if Hum gave no answer.
         if (!flying.includes(deed)) return;
         land();
+        if (deed.met && !deed.refused) return;
         const message = { id: now(), text };
         add({ message, deeds: [deed] }, false);
         ends(deed, false);
@@ -284,7 +291,8 @@ export function createNotices({
          * Answers whether its page is to say so, which it does then: with
          * `inline` beside the form, or else by `raise`.
          */
-        failed(text: string, inline: boolean): boolean {
+        failed(text: string, inline: boolean, refused: boolean): boolean {
+          deed.refused = refused;
           if (!open()) {
             void later(text);
             return false;
@@ -298,14 +306,17 @@ export function createNotices({
     /** Something with no notice of its own went well. */
     done: (job: string, about: Thing, at: number) =>
       ends({ at, job, about }, true),
-    /** A read sent at `at` shows this. */
+    /**
+     * A read sent at `at` shows this. It tells what became of a press that had
+     * no answer. A refusal was the answer, so no read ends it.
+     */
     saw(job: string, seen: Seen, at: number) {
+      const shows = (deed: Deed) =>
+        deed.job === job && deed.at <= at && met(deed, seen);
+      for (const deed of flying) if (shows(deed)) deed.met = true;
       keep(
         (deed, held) =>
-          deed.job !== job ||
-          deed.at > at ||
-          held?.message.done ||
-          !met(deed, seen),
+          !held || held.message.done || deed.refused || !shows(deed),
       );
     },
     /** The guest has seen it, or its time ended. */

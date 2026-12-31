@@ -22,6 +22,7 @@ const { GuestShell } = await import("../src/guest/GuestShell.tsx");
 const { closeOutCopy: words } = await import("../src/close-out-copy.ts");
 const { closeOutRefusal } = await import("../src/close-out-model.ts");
 const { guestCopy } = await import("../src/guest-copy.ts");
+const { createNotices } = await import("../src/guest/notices.ts");
 const { partsCopy } = await import("../src/parts-copy.ts");
 const { unsavedDraft } = await import("../src/unsaved-draft.ts");
 
@@ -3235,7 +3236,9 @@ describe("a failure after the guest left", () => {
       }
     });
 
-    it(`drops ${how} when a read shows it was done all the same`, async () => {
+    // A refusal was Hum's answer, so a read adds nothing to it.
+    const settles = got === DOWN;
+    it(`${settles ? "drops" : "keeps"} ${how} when a read shows it was done all the same`, async () => {
       const { server, guest, answer } = await pressing(press);
       guest.leave();
       await guest.reopen();
@@ -3247,7 +3250,7 @@ describe("a failure after the guest left", () => {
       else if (press === "draft") server.extra = drafted("confirmed");
       else await server.works.logTime("", { kind: press });
       await answer(got);
-      assert.equal(guest.notice, null);
+      assert.equal(says(guest), settles ? undefined : text);
       assert.deepEqual(
         guest.offers,
         press === "complete" || press === "confirm"
@@ -3305,20 +3308,27 @@ describe("a failure after the guest left", () => {
     }
   });
 
-  it("drops a failed Complete when the list shows the job complete", async () => {
-    const { server, guest, answer } = await pressing("complete");
-    guest.leave();
-    await answer(CHANGED);
-    await guest.reopen(OTHER);
-    guest.leave();
-    assert.equal(says(guest), guestCopy.closeOutPartly);
-    server.guests.work = async () => ({
-      ok: true,
-      value: { work_orders: [{ id: WO, status: "complete" }] as never[] },
-    });
-    guest.list();
-    await guest.settled();
-    assert.equal(guest.notice, null);
+  it("drops an unanswered Complete when the list shows the job complete", async () => {
+    // One Hum refused stays: that was its answer.
+    for (const [got, text, after] of [
+      [DOWN, guestCopy.closeOutUnanswered, undefined],
+      [CHANGED, guestCopy.closeOutPartly, guestCopy.closeOutPartly],
+    ] as const) {
+      const { server, guest, answer } = await pressing("complete");
+      guest.leave();
+      await answer(got);
+      await guest.reopen(OTHER);
+      guest.leave();
+      assert.equal(says(guest), text);
+      server.guests.work = async () => ({
+        ok: true,
+        value: { work_orders: [{ id: WO, status: "complete" }] as never[] },
+      });
+      guest.list();
+      await guest.settled();
+      assert.equal(says(guest), after);
+      unmountAll();
+    }
   });
 
   it("says a Complete refused at a step sent after the guest left", async () => {
@@ -3564,6 +3574,144 @@ describe("a failure after the guest left", () => {
     await guest.settled();
     guest.dismiss();
     assert.equal(guest.notice, null);
+  });
+
+  // Someone else confirmed the draft first. A refusal is Hum's answer, so the
+  // read that shows why ends nothing; one with no answer, it settles.
+  for (const press of ["dismiss", "draft", "retry"] as const) {
+    const decidedElsewhere = async () => {
+      const pressed = await pressing(press);
+      pressed.server.extra = drafted("confirmed");
+      return pressed;
+    };
+    const page = closeOutRefusal({
+      error: "work_order_closeout_draft_decided",
+    } as never);
+    const late =
+      press === "draft" ? guestCopy.closeOutRefused : guestCopy.draftRefused;
+    const readAgain = async (guest: Guest) => {
+      guest.given.reader.current.read();
+      await guest.settled();
+    };
+
+    it(`keeps a refused ${press} up when the read shows the draft decided`, async () => {
+      const { server, guest, answer } = await decidedElsewhere();
+      const { reads } = server;
+      await answer(DECIDED);
+      assert.ok(server.reads > reads, "the page read again");
+      assert.equal(says(guest), page);
+      const { notice } = guest;
+      await readAgain(guest);
+      assert.equal(guest.notice, notice, "the same one, with its own time");
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+    it(`says a refused ${press} next when a timer's notice was up`, async () => {
+      const { server, guest, answer } = await decidedElsewhere();
+      const timer = await pressing("start", { server, guest });
+      await timer.answer(LOCKED);
+      assert.equal(says(guest), guestCopy.refused);
+      const first = guest.notice;
+      await answer(DECIDED);
+      await readAgain(guest);
+      assert.equal(guest.notice, first);
+      guest.dismiss();
+      assert.equal(says(guest), late);
+      const { notice } = guest;
+      await readAgain(guest);
+      assert.equal(guest.notice, notice);
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+
+    it(`says a refused ${press} once its page has closed`, async () => {
+      for (const then of ["is on Today", "opened the job again"]) {
+        const { server, guest, answer } = await decidedElsewhere();
+        guest.leave();
+        if (then === "opened the job again") await guest.reopen();
+        await answer(DECIDED);
+        assert.equal(says(guest), late, then);
+        if (then === "is on Today") await guest.reopen();
+        else await readAgain(guest);
+        assert.ok(server.reads > 1);
+        assert.equal(says(guest), late, then);
+        guest.dismiss();
+        assert.equal(guest.notice, null);
+        unmountAll();
+      }
+    });
+
+    it(`says a refused ${press} told while the job was out of sight`, async () => {
+      const { server, guest, answer } = await decidedElsewhere();
+      const check = await checking(guest, server);
+      await answer(DECIDED);
+      assert.equal(guest.notice, null);
+      await check(true);
+      assert.equal(says(guest), page);
+    });
+
+    it(`lets the read settle a ${press} that had no answer`, async () => {
+      for (const then of ["is on Today", "opened the job again"]) {
+        const { guest, answer } = await decidedElsewhere();
+        guest.leave();
+        if (then === "opened the job again") await guest.reopen();
+        await answer(DOWN);
+        if (then === "is on Today") {
+          assert.ok(says(guest));
+          await guest.reopen();
+        }
+        assert.equal(guest.notice, null, then);
+        unmountAll();
+      }
+      // A read before Hum's silence counts too, with the job closed since.
+      const early = await decidedElsewhere();
+      early.guest.leave();
+      await early.guest.reopen();
+      early.guest.leave();
+      await early.answer(DOWN);
+      assert.equal(early.guest.notice, null);
+      unmountAll();
+      // It waits behind a timer's notice, and is settled there.
+      const { server, guest, answer } = await decidedElsewhere();
+      guest.leave();
+      await guest.reopen();
+      const timer = await pressing("start", { server, guest });
+      await timer.answer(LOCKED);
+      await answer(DOWN);
+      assert.equal(says(guest), guestCopy.refused);
+      guest.dismiss();
+      assert.equal(guest.notice, null);
+    });
+  }
+
+  it("keeps a refusal beside an unanswered press in the same words", () => {
+    for (const first of ["refused", "unanswered"]) {
+      let shown: { id: number; text: string } | null = null;
+      let clock = 0;
+      const now = () => ++clock;
+      const notices = createNotices({
+        now,
+        show: (notice) => {
+          shown = notice;
+        },
+        reread: () => null,
+      });
+      notices.signIn();
+      for (const refused of first === "refused" ? [true, false] : [false, true])
+        notices.raise("a", "The same words", false, undefined, {
+          at: now(),
+          about: refused ? "dismiss" : "start",
+          refused,
+        });
+      const seen = { status: "in_progress", running: true, draft: "confirmed" };
+      notices.saw("a", seen, now());
+      assert.equal(
+        (shown as { text: string } | null)?.text,
+        "The same words",
+        `${first} first`,
+      );
+    }
   });
 
   // The completed job's page says every refusal, not only the draft's own.
@@ -4561,8 +4709,8 @@ describe("two notices at once", () => {
     ["W!", "N!", "A B A -"],
     ["D!", "S?", "A B A -"],
     ["R!", "C!", "A B A -"],
-    // The part of Complete that went through confirmed the close-out.
-    ["R!", "C~", "A B - -"],
+    // Part of Complete went through, but it failed, and a read ends no refusal.
+    ["R!", "C~", "A B A -"],
     ["N!", "S!", "A B A -"],
     ["S?", "P+", "A B A -"],
     ["P+", "S!", "A B - -"],

@@ -234,6 +234,10 @@ const alreadySo = (wanted: Wanted, { error }: Refusal) =>
   (wanted === "start" && error === "work_order_timer_running") ||
   (wanted === "stop" && error === "work_order_timer_not_running");
 
+/** No answer, or none that says what Hum did. */
+const isUnanswered = ({ error }: Refusal) =>
+  error === "no_connection" || error === "server_error";
+
 /**
  * What to say of a failed press once its page can't; null: nothing. `partly`:
  * Hum took a step of it before.
@@ -243,10 +247,8 @@ function lateText(
   refusal: Refusal,
   partly: boolean,
 ): string | null {
-  const { error } = refusal;
   if (alreadySo(wanted, refusal)) return null;
-  // No answer, or none that says what Hum did.
-  const unanswered = error === "no_connection" || error === "server_error";
+  const unanswered = isUnanswered(refusal);
   if (wanted === "work")
     return unanswered ? guestCopy.startUnanswered : guestCopy.startRefused;
   if (wanted === "start" || wanted === "stop")
@@ -956,11 +958,12 @@ function Work({
     const got = await call;
     const text = got.ok ? null : lateText(wanted, got.error, !!act.partly);
     if (got.ok) act.partly = true;
+    else act.refused = !isUnanswered(got.error);
     if (text && !got.ok) {
       const { access, held } = now.current.page;
       const unseen = access !== "open" ? held : got.error.error === "not_found";
       const inline = saidInline(wanted, got.error, editing);
-      if (press.failed(text, inline)) {
+      if (press.failed(text, inline, !!act.refused)) {
         act.late = text;
         if (unseen && inline) notify(text, false, id, { ...act, inline: true });
       }
