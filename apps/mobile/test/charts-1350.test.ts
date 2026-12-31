@@ -860,7 +860,6 @@ describe("the phone backlog trend", () => {
     const drawn = draw("reports/TrendChart.tsx", "TrendChart", {
       current,
       previous: null,
-      weeks: 4,
       limit: 40,
       measure: "count",
       picked: 3,

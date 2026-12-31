@@ -117,10 +117,11 @@ async function firstRowOf(at: number): Promise<ReportComplianceResult> {
       async cycles(person, where, query) {
         const answer = await pms.cycles(person, where, query);
         if ("error" in answer) return answer;
-        const outcomes = query.days
-          ? (["on_time", "on_time", "on_time", "late"] as const)
-          : (["on_time", "overdue"] as const);
-        const { from } = answer.range;
+        const { from, to, today } = answer.range;
+        const outcomes =
+          to === today
+            ? (["on_time", "on_time", "on_time", "late"] as const)
+            : (["on_time", "overdue"] as const);
         return {
           ...answer,
           cycles: outcomes.map((outcome, n) => cycle(n, from, outcome)),

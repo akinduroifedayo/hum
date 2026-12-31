@@ -2,6 +2,7 @@ import {
   parseSavedReportOverviewView,
   parseSavedReportOverviewViews,
   type SaveReportOverviewView,
+  splitReportOverviewSettings,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch } from "./api-call.ts";
 import { parseReportError } from "./pm-compliance-api.ts";
@@ -12,13 +13,20 @@ export function createReportOverviewViewsApi(fetchImpl: Fetch = humFetch) {
     `/api/sites/${encodeURIComponent(site)}/report-overview-views`;
   return {
     list: (site: string) =>
-      call(at(site), { method: "GET" }, parseSavedReportOverviewViews),
-    save: (site: string, id: string, view: SaveReportOverviewView) =>
       call(
-        `${at(site)}/${encodeURIComponent(id)}`,
-        { method: "PUT", body: view },
-        parseSavedReportOverviewView,
+        `${at(site)}?with=period`,
+        { method: "GET" },
+        parseSavedReportOverviewViews,
       ),
+    save: (site: string, id: string, view: SaveReportOverviewView) => {
+      const { layout, period } = splitReportOverviewSettings(view.settings);
+      const asked = new URLSearchParams({ period: JSON.stringify(period) });
+      return call(
+        `${at(site)}/${encodeURIComponent(id)}?${asked}`,
+        { method: "PUT", body: { ...view, settings: layout } },
+        parseSavedReportOverviewView,
+      );
+    },
   };
 }
 
