@@ -74,34 +74,23 @@ import {
 } from "./assigned-count.ts";
 import { useGuestOrder } from "./guest-order.ts";
 import {
-  createLateFailures,
+  createNotices,
   type GuestNotice,
+  type Told,
   type Wanted,
-} from "./late-failures.ts";
+} from "./notices.ts";
 import { createUnsentPhotos, type UnsentPhoto } from "./unsent-photos.ts";
 
 type DetailAnswer = Awaited<ReturnType<WorkOrdersApi["detail"]>>;
-/** What a page's notice is about. */
-interface Told {
-  /** When the guest did it. */
-  at: number;
-  /** The page shows it too, so the notice need not wait its turn. */
-  shows?: boolean;
-}
 /** A press that is answered later. */
-interface Act {
-  at: number;
-  /** The shell says how it ended, so its page doesn't. */
-  given?: boolean;
-  /** Lets the shell say it, once the page can't. */
-  give?: () => void;
+interface Act extends Told {
   /** What the close-out's steps are for; null: Save for later. */
   wanted?: Wanted | null;
   /** Hum took a step of it. */
   partly?: boolean;
 }
 type Sending = ReturnType<ReturnType<typeof createUnsentPhotos>["add"]>;
-type LateFailures = ReturnType<typeof createLateFailures>;
+type Notices = ReturnType<typeof createNotices>;
 type GuestSession = Session & { guest: { ends_on: string } };
 /**
  * What the page may show. `held` keeps the job mounted out of sight, with what
@@ -344,90 +333,48 @@ export function GuestShell({
   );
   // They end with this person's sign-in, not with a job page.
   useLayoutEffect(() => () => photos.end(), [photos, personId]);
-  const [late, setLate] = useState<readonly GuestNotice[]>([]);
+  const [notice, setNotice] = useState<GuestNotice | null>(null);
   /** Reads the job open now again. */
   const reader = useRef<{ job: string; read: () => Promise<unknown> } | null>(
     null,
   );
   // Each person has their own.
-  const failures = useMemo(
+  const notices = useMemo(
     () =>
-      createLateFailures({
+      createNotices({
         now: tick,
-        show: setLate,
+        show: setNotice,
         reread: (job) =>
           reader.current?.job === job ? reader.current.read() : null,
       }),
     [personId, tick],
   );
   useLayoutEffect(() => {
-    failures.signIn();
-    return () => failures.signOut();
-  }, [failures]);
-  const [toast, setToast] = useState<(GuestNotice & Told) | null>(null);
-  /** The same, as soon as it is raised. */
-  const up = useRef(toast);
-  useLayoutEffect(() => {
-    up.current = toast;
-  }, [toast]);
-  const raise = useCallback((next: typeof toast) => {
-    up.current = next;
-    setToast(next);
-  }, []);
+    notices.signIn();
+    return () => notices.signOut();
+  }, [notices]);
   const layout = useLayout();
   const nav = useNav();
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
-  /** Whether the notice up now is of something the guest did after `at`. */
-  const newerUp = useCallback(
-    (at: number) => (up.current?.at ?? failures.at() ?? 0) > at,
-    [failures],
-  );
-  /**
-   * The one way a page raises a notice. It takes the place of one of something
-   * the guest did before, and waits behind one of something they did since.
-   */
-  const notify = useCallback(
-    (text: string, done?: boolean, job?: string, told?: Told) => {
-      const { at, shows } = told ?? { at: tick() };
-      const notice = {
-        id: tick(),
-        text,
-        ...(done ? { done } : {}),
-        ...(job ? { job } : {}),
-      };
-      if (!newerUp(at)) raise({ ...notice, at });
-      else if (!shows && up.current?.text !== text) failures.wait(notice, at);
-    },
-    [tick, newerUp, raise, failures],
-  );
-  const retract = useCallback(
-    (job: string) => {
-      if (up.current?.job === job) raise(null);
-      failures.retract(job);
-    },
-    [raise, failures],
-  );
   /** One opening of a job by one person. Opening it again is another visit. */
   const job = page === "today" && !requestLink ? open : null;
   const [visit, setVisit] = useState({ job, personId });
   if (visit.job !== job || visit.personId !== personId) {
     setVisit({ job, personId });
-    // Nobody is left to say whether its job may still be named.
-    if (toast?.job) setToast(null);
   }
   const live = useRef<typeof visit | null>(null);
   useLayoutEffect(() => {
     live.current = visit;
     return () => {
       live.current = null;
-      failures.retract();
+      notices.leave();
     };
-  }, [visit, failures]);
+  }, [visit, notices]);
   /**
    * All that a job page can do outside itself. Its requests outlive it, and a
    * closed page can't know what the page open now has learned, so what it was
    * given stops working once its visit ends. What the guest started there goes
-   * on: `photos` owns a photo already picked, and `failures` hears how a press
+   * on: `photos` owns a photo already picked, and `notices` hears how a press
    * ended, so `begin` works even for a step sent after the page closed.
    */
   const given = useMemo(() => {
@@ -436,8 +383,22 @@ export function GuestShell({
       (...args: Args) =>
         live.current === visit ? run(...args) : undefined;
     return {
-      notify: whileOpen(notify),
-      retract: whileOpen(retract),
+      /** `names`: the job, if the words may name it. */
+      notify: whileOpen(
+        (text: string, done?: boolean, names?: string, told?: Told) =>
+          notices.raise(
+            visit.job ?? "",
+            text,
+            !!done,
+            names,
+            told ?? { at: tick() },
+          ),
+      ),
+      /** The job is out of sight, back, or taken away. */
+      hide: whileOpen(notices.hide),
+      reveal: whileOpen(notices.reveal),
+      retract: whileOpen(notices.withdraw),
+      settled: whileOpen(notices.done),
       onStanding: whileOpen(photos.standing),
       addPhoto: whileOpen(photos.add),
       retryPhoto: whileOpen(photos.retry),
@@ -446,16 +407,11 @@ export function GuestShell({
       onFollow: whileOpen((id: string) => {
         if (visit.job) follow(visit.job, id);
       }),
-      onRead: whileOpen(failures.saw),
-      begin: (id: string, wanted: Wanted, at: number) =>
-        failures.begin(
-          id,
-          wanted,
-          at,
-          (inline) => live.current === visit && (inline || !newerUp(at)),
-        ),
+      onRead: whileOpen(notices.saw),
+      begin: (id: string, wanted: Wanted, act: Told) =>
+        notices.begin(id, wanted, act, () => live.current === visit),
     };
-  }, [visit, notify, newerUp, retract, photos, failures, setOpen, follow]);
+  }, [visit, tick, photos, notices, setOpen, follow]);
   const labels = { today: guestCopy.today, account: guestCopy.account };
 
   const statusBar = (
@@ -514,7 +470,7 @@ export function GuestShell({
               session={session}
               guests={guests}
               online={online}
-              failures={failures}
+              notices={notices}
               onOpen={setOpen}
             />
           )}
@@ -530,10 +486,9 @@ export function GuestShell({
       ) : null}
       <ToastRegion />
       <Toast
-        message={toast ?? late[0] ?? null}
+        message={notice}
         onDone={() => {
-          if (toast) raise(null);
-          else if (late[0]) failures.dismiss(late[0].id);
+          if (notice) notices.dismiss(notice.id);
         }}
       />
     </div>
@@ -562,29 +517,29 @@ function Today({
   session,
   guests,
   online,
-  failures,
+  notices,
   onOpen,
 }: {
   session: GuestSession;
   guests: GuestsApi;
   online: boolean;
-  failures: LateFailures;
+  notices: Notices;
   onOpen: (id: string) => void;
 }) {
   const [rows, setRows] = useState<Load<GuestWorkRow[]>>({ kind: "loading" });
   const load = useCallback(async () => {
     setRows({ kind: "loading" });
-    const since = failures.now();
+    const since = notices.now();
     const got = await guests.work();
     if (got.ok)
       for (const { id, status } of got.value.work_orders)
-        failures.saw(id, { status }, since);
+        notices.saw(id, { status }, since);
     setRows(
       got.ok
         ? { kind: "ready", value: got.value.work_orders }
         : { kind: "failed" },
     );
-  }, [guests, failures]);
+  }, [guests, notices]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -692,7 +647,10 @@ function Work({
   works,
   online,
   notify,
+  hide,
+  reveal,
   retract,
+  settled,
   onBack,
   onFollow,
 }: {
@@ -707,12 +665,12 @@ function Work({
   reader: { current: { job: string; read: () => Promise<unknown> } | null };
   /** Now, to tell what was done or sent before something from after. */
   now: () => number;
-  onRead: LateFailures["saw"];
+  onRead: Notices["saw"];
   begin: (
     id: string,
     wanted: Wanted,
-    at: number,
-  ) => ReturnType<LateFailures["begin"]>;
+    act: Told,
+  ) => ReturnType<Notices["begin"]>;
   addPhoto: (site: string, id: string, file: File) => Sending | undefined;
   retryPhoto: (photo: string) => Sending | undefined;
   dropPhoto: (photo: string) => void;
@@ -724,11 +682,13 @@ function Work({
   notify: (
     text: string,
     done: boolean | undefined,
-    job: string | undefined,
+    names: string | undefined,
     told: Told,
   ) => void;
-  /** Takes this job's notice down, held or not. */
-  retract: (job: string) => void;
+  hide: Notices["hide"];
+  reveal: Notices["reveal"];
+  retract: Notices["withdraw"];
+  settled: Notices["done"];
   onBack: () => void;
   onFollow: (id: string) => void;
 }) {
@@ -763,7 +723,11 @@ function Work({
       setPage(now.current.page);
       // Its window can no longer say that its save was refused.
       if (next.counting?.refusal && !counting)
-        notify(next.counting.refusal, false, id, { at: next.counting.at });
+        notify(next.counting.refusal, false, id, {
+          at: next.counting.at,
+          about: "count",
+          late: next.counting.refusal,
+        });
     },
     [notify, id],
   );
@@ -773,42 +737,25 @@ function Work({
     new Map<string, { own: boolean; asked: boolean; at: number }>(),
   );
   const latestPhotos = useRef(photos);
-  /**
-   * What the job's close-out said while it was out of sight, said once it is
-   * back; null: beside the close-out, so the page shows it then.
-   */
-  const unsaid = useRef<{ text: string | null; done?: boolean; act: Act }[]>(
-    [],
-  );
-  useLayoutEffect(
-    () => () => {
-      // Failures go to the shell, once it knows that this page is closed.
-      for (const { done, act } of unsaid.current)
-        if (!done && act.give) queueMicrotask(act.give);
-    },
-    [],
-  );
   /** The close-out's press under way, through all its steps. */
   const closing = useRef<Act | null>(null);
   /** What the close-out heard from last, so what it says next is about. */
   const heard = useRef<Act | null>(null);
-  /** Says what may name the job, so only while it is known to be theirs. */
+  /** Says what may name the job, so only once it is known to be theirs. */
   const tell = useCallback(
     (text: string, done?: boolean) => {
       const act = heard.current ?? { at: sentAt() };
       if (closing.current === act) closing.current = null;
-      if (act.given) return;
       const { access, held } = now.current.page;
-      if (access === "open") notify(text, done, id, act);
-      else if (held) unsaid.current.push({ text, done, act });
+      if (access === "open" || held) notify(text, done, id, act);
     },
     [notify, sentAt, id],
   );
   /** Puts the job out of sight, with its notice, while Hum is asked again. */
   const conceal = useCallback(() => {
     show({ access: "checking" });
-    retract(id);
-  }, [show, retract, id]);
+    hide(id);
+  }, [show, hide, id]);
   const send = useCallback((): Flight => {
     const flight = { refusals: now.current.refusals, met: [] };
     now.current.flights.add(flight);
@@ -849,24 +796,22 @@ function Work({
         next.media.flatMap((media) => (media.verified_at ? media.id : [])),
       );
       // One this page sent was said when its answer came.
-      const found = (landed ?? []).flatMap((photo) => {
+      for (const photo of landed ?? []) {
         const upload = uploads.current.get(photo);
-        return upload && !upload.own ? upload.at : [];
-      });
-      if (found.length > 0)
-        notify(guestCopy.photoAdded, true, undefined, {
-          at: Math.max(...found),
-          shows: true,
-        });
-      // The newest first: the others wait behind it.
-      const held = unsaid.current.splice(0);
-      for (const { text, done, act } of held.sort(
-        (a, b) => b.act.at - a.act.at,
-      ))
-        if (text) notify(text, done, id, act);
+        if (!upload) continue;
+        const told = { at: upload.at, about: `photo ${photo}` as const };
+        // Its own failure too: the answer was lost.
+        settled(id, told.about, told.at + 1);
+        if (!upload.own)
+          notify(guestCopy.photoAdded, true, undefined, {
+            ...told,
+            shows: true,
+          });
+      }
+      reveal(id);
       return doubt.length > 0 || met.some((m) => ahead(m.value, next));
     },
-    [show, notify, onStanding, id],
+    [show, notify, settled, reveal, onStanding, id],
   );
   /**
    * Reads the work order, and answers with what the page now stands on, or
@@ -927,7 +872,6 @@ function Work({
         if (open && flight.met.length > 0) return askAgain();
         if (!open && !asking) return null;
         setTyping(false);
-        unsaid.current = [];
         retract(id);
         onStanding(id, null);
         show({ ...OPENING, access: "failed" });
@@ -1006,18 +950,20 @@ function Work({
     call: Promise<DetailAnswer>,
     lastStep = true,
   ): Promise<DetailAnswer> => {
-    const press = begin(id, wanted, act.at);
+    act.about = wanted;
+    act.confirmed = !!now.current.page.value?.closeout?.confirmed_at;
+    const press = begin(id, wanted, act);
     const got = await call;
     const text = got.ok ? null : lateText(wanted, got.error, !!act.partly);
     if (got.ok) act.partly = true;
     if (text && !got.ok) {
+      const { access, held } = now.current.page;
+      const unseen = access !== "open" ? held : got.error.error === "not_found";
       const inline = saidInline(wanted, got.error, editing);
-      act.given = !press.failed(text, inline);
-      act.give = () => void begin(id, wanted, act.at).failed(text, false);
-      const unseen =
-        now.current.page.access !== "open" || got.error.error === "not_found";
-      if (inline && !act.given && unseen)
-        unsaid.current.push({ text: null, act });
+      if (press.failed(text, inline)) {
+        act.late = text;
+        if (unseen && inline) notify(text, false, id, { ...act, inline: true });
+      }
     } else if (lastStep && (got.ok || alreadySo(wanted, got.error)))
       press.done();
     else press.end();
@@ -1028,7 +974,10 @@ function Work({
     run: (act: Act) => Promise<DetailAnswer>,
     alone = false,
   ) => {
-    const act = (!alone && closing.current) || { at: sentAt() };
+    const act = (!alone && closing.current) || {
+      at: sentAt(),
+      about: "save",
+    };
     if (!alone) closing.current = act;
     const got = await answered(run(act));
     heard.current = act;
@@ -1108,10 +1057,11 @@ function Work({
             : guestCopy.refused,
           false,
           undefined,
-          { at },
+          { at, about: "open count" },
         );
         return;
       }
+      settled(id, "open count", at);
       const count = countToMake(now.current.page);
       if (count)
         show({
@@ -1162,17 +1112,16 @@ function Work({
     setBusy(false);
     if (got.ok) return;
     const held = got.error.error === "work_order_waiting_approval";
-    if (!act.given)
-      notify(
-        held
-          ? guestCopy.startHeld
-          : got.error.error === "no_connection"
-            ? guestCopy.reconnect
-            : guestCopy.refused,
-        false,
-        undefined,
-        act,
-      );
+    notify(
+      held
+        ? guestCopy.startHeld
+        : got.error.error === "no_connection"
+          ? guestCopy.reconnect
+          : guestCopy.refused,
+      false,
+      undefined,
+      act,
+    );
     if (held) void load();
   };
   const sendPhoto = async (start: () => Sending | undefined) => {
@@ -1196,7 +1145,7 @@ function Work({
       }[outcome],
       outcome === "sent",
       undefined,
-      { at, shows: outcome === "sent" },
+      { at, about: `photo ${sending.id}`, shows: outcome === "sent" },
     );
     // Told while the job is open: a photo that can't be used ends here.
     if (["unreadable", "too_large", "refused"].includes(outcome))
@@ -1283,6 +1232,7 @@ function Work({
       onPress={(press) => {
         closing.current = {
           at: sentAt(),
+          about: "save",
           wanted:
             press === "save"
               ? null
@@ -1507,7 +1457,10 @@ function Work({
             online={online}
             send={countSend(counting.key)}
             onClose={closeCount}
-            onSaved={closeCount}
+            onSaved={() => {
+              settled(id, "count", counting.at);
+              closeCount();
+            }}
             onSignedOut={closeCount}
           />
         </KeptWindow>
