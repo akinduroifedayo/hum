@@ -2132,6 +2132,8 @@ export const web = {
   "web.guestChoice.save": "Nothing was saved",
   "web.guestChoice.complete":
     "Nothing was saved, and the work order isn’t complete",
+  "web.guestChoice.confirmedIncomplete":
+    "Close-out saved and confirmed. The work order isn’t complete.",
   "web.guestChoice.partial":
     "Your close-out was saved. The work order isn’t complete.",
   "web.guestChoice.confirm": "Nothing was saved or confirmed",

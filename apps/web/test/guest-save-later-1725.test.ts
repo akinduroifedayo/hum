@@ -6491,6 +6491,36 @@ describe("guest recovery across visits", () => {
     await guest.press(words.saveForLater);
     assert.deepEqual(groupNames(), before);
   });
+  it("reports a confirmed close-out separately from an unfinished job after Check again", async () => {
+    const server = hum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.write({ note: "Staff" });
+    guest.ask();
+    await guest.settled();
+    guest.choice("note").onChange();
+    const confirm = server.works.confirmCloseOut;
+    let confirmations = 0;
+    Object.assign(server.works, {
+      confirmCloseOut: async () => {
+        confirmations++;
+        await confirm();
+        return DOWN;
+      },
+    });
+    await complete(guest);
+    await guest.press("Check again");
+    assert.equal(
+      guest.notice?.text,
+      "Close-out saved and confirmed. The work order isn’t complete.",
+    );
+    assert.equal(server.patches.length, 1);
+    assert.equal(confirmations, 1);
+    assert.equal(guest.control(words.complete).disabled, false);
+    await guest.press(words.complete);
+    assert.equal(server.patches.length, 1);
+    assert.equal(confirmations, 1);
+  });
   function independentProposal() {
     return {
       media: [

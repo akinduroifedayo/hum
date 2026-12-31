@@ -414,6 +414,20 @@ export function CloseOutEditor({
       (control as HTMLElement).focus();
   }, [busy, problem]);
   const [checking, setChecking] = useState(false);
+  const checkReturn = useRef<string | null>(null);
+  useEffect(() => {
+    if (checking || !checkReturn.current) return;
+    const target = checkReturn.current;
+    checkReturn.current = null;
+    // Check again disappears when the read settles all choices. Leave
+    // focus alone if the guest has already moved to another control.
+    if (
+      !review &&
+      typeof document !== "undefined" &&
+      document.activeElement === document.body
+    )
+      document.getElementById?.(target)?.focus();
+  }, [checking, review]);
   const choices =
     review &&
     choiceControls(
@@ -426,6 +440,7 @@ export function CloseOutEditor({
         setForm((f) => (f.review === review ? { ...f, review: next } : f)),
       async () => {
         if (!onCheck || checking) return;
+        checkReturn.current = `${base}-${review.action?.press ?? "save"}`;
         setChecking(true);
         const latest = await onCheck();
         setChecking(false);
@@ -440,16 +455,22 @@ export function CloseOutEditor({
           action?.press === "confirm_draft" &&
           decided?.state === "confirmed" &&
           decided.source_media_id === detail.closeout_draft?.source_media_id
-        )
+        ) {
+          checkReturn.current = `${base}-complete`;
           notify(words.draft.confirmedToast, true);
-        else if (
+        } else if (
           action &&
           review.unanswered &&
           seenMatches(review.unanswered, latest.closeout) &&
           latest.work_order.status === "in_progress" &&
           (action.press !== "confirm_draft" || decided?.state === "ready")
         )
-          notify(checkedMessage(action.press, action.noteOnly), true);
+          notify(
+            action.press === "complete" && latest.closeout?.confirmed_at
+              ? t("web.guestChoice.confirmedIncomplete")
+              : checkedMessage(action.press, action.noteOnly),
+            true,
+          );
       },
       online && !checking,
       detail.closeout_draft?.state === "ready",
