@@ -17,6 +17,7 @@ import {
 import {
   type ReactNode,
   type RefObject,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -26,16 +27,24 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@/segmented-control.tsx";
+import { STOPS } from "../../activity-return-dom.ts";
 import { WordsBy } from "../../people/WordsBy.tsx";
 import { onChoice } from "../../segments.ts";
 import { Icon } from "../../shell/Icon.tsx";
 import { SkeletonLines, TryAgain } from "../../shell/States.tsx";
 import type { IconId } from "../../shell-model.ts";
 import { workOrderStatusIcon } from "../../work-order-status-icon.ts";
-import { recordPlace, returnToRecord } from "../record-place.ts";
+import {
+  keepRecord,
+  pageTop,
+  type RecordPlace,
+  recordPlace,
+  returnToRecord,
+  toPageTop,
+} from "../record-place.ts";
 import type { WorkReportControl } from "./useWorkReport.ts";
 import { jobsThatFit } from "./work-place.ts";
-import { backTo, jobsDrawn, type WorkReturn } from "./work-return.ts";
+import { backTo, jobsDrawn, moveKey, type WorkReturn } from "./work-return.ts";
 
 const statusIcon = (row: WorkMoveRead): IconId =>
   isBacklogOrder(row)
@@ -44,11 +53,15 @@ const statusIcon = (row: WorkMoveRead): IconId =>
       ? "clock"
       : workOrderStatusIcon[row.status];
 
-/** What had focus has gone from the page. */
-const focusIsLost = () =>
-  !document.activeElement || document.activeElement === document.body;
+/** The row a person left from has gone, so they start at the top. */
+function startAt(heading: HTMLElement | null) {
+  toPageTop(heading, 0);
+  heading?.focus({ preventScroll: true });
+}
 
-const rowKey = (row: WorkMoveRead) => `${row.id}:${row.index}`;
+/** What had focus has gone from the page. */
+export const focusIsLost = () =>
+  !document.activeElement || document.activeElement === document.body;
 
 /** The jobs behind the figures: what moved leads, and today's status says Now. */
 export function WorkJobs({
@@ -79,15 +92,21 @@ export function WorkJobs({
   const section = useRef<HTMLElement>(null);
   const name = useRef<HTMLHeadingElement>(null);
   const refresh = useRef<HTMLButtonElement>(null);
+  const failure = useRef<HTMLDivElement>(null);
+  const showMore = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<string | null>(null);
   const listed = list?.key ?? null;
   const rows = list?.rows ?? [];
-  const keys = rows.map(rowKey);
+  const keys = rows.map(moveKey);
   // Back from a job: the list as it was left, until it has been read again.
   const [left, setLeft] = useState(() => report.recordPlace.current);
-  const [listLeft] = useState(list);
-  const restored = useRef(false);
-  const readSince = (list !== listLeft || notice !== null) && !moves.busy;
+  const [endedLeft] = useState(moves.ended);
+  const readSince = moves.ended !== endedLeft;
+  /** Where its row is on screen, once it has been put back. */
+  const at = useRef<RecordPlace | null>(null);
+  /** How far down the page was then, so the person's own scroll can be told apart. */
+  const putAt = useRef(0);
+  const old = !current || (left !== null && !readSince);
   const drawn = jobsDrawn(
     keys,
     jobsThatFit(room),
@@ -96,23 +115,75 @@ export function WorkJobs({
   );
   useLayoutEffect(() => {
     if (!left) return;
+    const forget = () => {
+      report.recordPlace.current = null;
+      if (drawn > jobsThatFit(room)) setOpen(listed);
+      setLeft(null);
+    };
+    // Another choice has its own list, which starts where the person is.
+    if (report.where !== left.where) return forget();
     const back = backTo(left, keys, readSince);
-    if (back === "there" && !restored.current)
-      restored.current = returnToRecord(section.current, left);
+    if (back === "there") {
+      if (!at.current || (readSince && focusIsLost()))
+        returnToRecord(section.current, at.current ?? left);
+      else if (readSince) keepRecord(section.current, at.current);
+      at.current ??= left;
+      putAt.current = pageTop(section.current);
+    } else at.current = null;
     if (back === "gone" && focusIsLost())
-      (close ? name : pageHeading).current?.focus({ preventScroll: true });
-    if (!readSince) return;
-    report.recordPlace.current = null;
-    if (drawn > jobsThatFit(room)) setOpen(listed);
-    setLeft(null);
+      startAt((close ? name : pageHeading).current);
+    if (readSince) forget();
   });
+  useEffect(() => {
+    if (!left) return;
+    // The person can scroll while the list is read again.
+    const moved = () => {
+      const top = pageTop(section.current);
+      if (!at.current || Math.abs(top - putAt.current) < 1) return;
+      putAt.current = top;
+      at.current = recordPlace(section.current, left.record);
+    };
+    // The page around it can still be finding its size.
+    const settle = new ResizeObserver(() => {
+      if (!at.current) return;
+      keepRecord(section.current, at.current);
+      putAt.current = pageTop(section.current);
+    });
+    if (section.current) settle.observe(section.current);
+    // With no row to show yet, they have moved on once they act.
+    const act = ({ target }: Event) => {
+      const again = target instanceof Node && failure.current?.contains(target);
+      if (at.current || again) return;
+      report.recordPlace.current = null;
+      setLeft(null);
+    };
+    const all = { capture: true, passive: true };
+    window.addEventListener("scroll", moved, all);
+    for (const type of STOPS) window.addEventListener(type, act, all);
+    return () => {
+      settle.disconnect();
+      window.removeEventListener("scroll", moved, all);
+      for (const type of STOPS) window.removeEventListener(type, act, all);
+    };
+  }, [left, report.recordPlace]);
 
   const changedAtFoot = notice === "changed" && moves.foundByMore;
+  const failedAtFoot = notice === "failed" && moves.foundByMore;
+  const wasFailed = useRef(false);
   useLayoutEffect(() => {
-    // The button that was pressed has gone.
-    if (changedAtFoot && focusIsLost())
-      refresh.current?.focus({ preventScroll: true });
-  }, [changedAtFoot]);
+    const retried = wasFailed.current && !failedAtFoot;
+    wasFailed.current = failedAtFoot;
+    // The button that was pressed has gone. What took its place has focus.
+    if (!focusIsLost()) return;
+    const next = changedAtFoot
+      ? refresh.current
+      : failedAtFoot
+        ? failure.current?.querySelector("button")
+        : retried
+          ? showMore.current
+          : null;
+    next?.focus({ preventScroll: true });
+  }, [changedAtFoot, failedAtFoot]);
   const changed = (
     <div className="wkr-changed" role="status">
       <p>{t("session.work-report.changed")}</p>
@@ -134,7 +205,8 @@ export function WorkJobs({
   const shown = rows.slice(0, drawn);
   const held = rows.length - shown.length;
   const more = list
-    ? held || Math.min(moves.pageSize, list.total - rows.length)
+    ? held ||
+      (list.cursor ? Math.min(moves.pageSize, list.total - rows.length) : 0)
     : 0;
   const kind = place.kind;
   return (
@@ -142,7 +214,7 @@ export function WorkJobs({
       className="wkr-jobs"
       ref={section}
       aria-labelledby={heading}
-      aria-busy={moves.busy || !current}
+      aria-busy={moves.busy || old}
     >
       <header className="wkr-jobs-head">
         <div className="wkr-jobs-top">
@@ -151,7 +223,7 @@ export function WorkJobs({
               {title}
             </h2>
             <p role="status">
-              {list && current ? (
+              {list && !old ? (
                 workJobsCounts(
                   { ...list, moves: list.rows, next_cursor: list.cursor },
                   kind,
@@ -197,20 +269,24 @@ export function WorkJobs({
           />
         </div>
       ) : null}
-      {list && current && list.total === 0 ? (
+      {list && !old && list.total === 0 ? (
         <p className="wkr-none">{workJobsEmpty(list.totals, kind)}</p>
       ) : null}
-      <ul className="wkr-list" data-old={!current || undefined}>
-        {shown.map((row) => (
-          <li key={rowKey(row)} data-record={rowKey(row)}>
+      <ul className="wkr-list" data-old={old || undefined}>
+        {shown.map((row, n) => (
+          <li key={moveKey(row)} data-record={moveKey(row)}>
             <button
               type="button"
               disabled={!onOpenOrder}
               onClick={() =>
                 onOpenOrder?.(
                   {
-                    ...recordPlace(section.current, rowKey(row)),
+                    ...recordPlace(section.current, moveKey(row)),
                     all: drawn > jobsThatFit(room),
+                    where: report.where,
+                    move: { id: row.id, at: row.at, index: row.index },
+                    below: rows.length - 1 - n,
+                    opener: close ? report.opener.current : null,
                   },
                   row.id,
                 )
@@ -236,7 +312,7 @@ export function WorkJobs({
                   {workStatusText(row)}
                 </span>
               </span>
-              {kind === "returned" && current ? (
+              {kind === "returned" && !old ? (
                 <span className="wkr-job-path">
                   {workPath(row, timeZone, today)}
                 </span>
@@ -246,10 +322,15 @@ export function WorkJobs({
         ))}
       </ul>
       {notice === "failed" ? (
-        <div className="wkr-list-failed" role="alert">
+        <div className="wkr-list-failed" role="alert" ref={failure}>
           <p>{t("session.work-report.listFailed")}</p>
           <TryAgain
-            onClick={rows.length && current ? moves.more : moves.retry}
+            onClick={() => {
+              if (moves.foundByMore && current) return moves.more();
+              // This button goes, and the row is still being looked for.
+              if (left) returnToRecord(section.current, at.current);
+              moves.retry();
+            }}
             busy={moves.busy}
             disabled={!online}
           />
@@ -260,11 +341,14 @@ export function WorkJobs({
         <button
           type="button"
           className="wkr-more is-jobs"
-          aria-disabled={moves.busy || !current || (held === 0 && !online)}
+          ref={showMore}
+          aria-disabled={
+            moves.busy || !current || (held === 0 && (!online || old))
+          }
           onClick={() => {
             if (!current) return;
             if (held) setOpen(listed);
-            else moves.more();
+            else if (!old) moves.more();
           }}
         >
           {workMoreText(more)}

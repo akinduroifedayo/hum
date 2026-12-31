@@ -1,9 +1,11 @@
+import { newestMoveFirst } from "@hum/session/work-movement";
 import type {
   WorkMoveRead,
   WorkMovesRead,
   WorkMoveTotalsRead,
 } from "@hum/session/work-report";
 import type { Result } from "../../api-call.ts";
+import { moveKey, type WorkReturn } from "./work-return.ts";
 
 /** What a read shows: the last good answer stays until a newer one arrives. */
 export interface ReadState<T> {
@@ -45,18 +47,34 @@ export interface MovesList {
 }
 
 /**
- * How many rows to read before the list is shown again. Back from a job it
- * goes as far down as before, and a page more if work has moved since, which
- * can push the job's row down.
+ * Whether to read the next page before the list is shown. The same figures
+ * read again go as far down as before. Back from a job it goes on until the
+ * job's row is there with what was below it, or the pages are past where the
+ * row would be.
  */
-export function rowsWanted(
-  was: { key: string; selection: string; rows: readonly unknown[] } | null,
-  now: { key: string; selection: string },
-  back: boolean,
-): number {
-  if (was?.key === now.key) return was.rows.length;
-  return back && was?.selection === now.selection ? was.rows.length + 1 : 0;
+export function readsOn(
+  list: MovesList,
+  was: { key: string; rows: readonly unknown[] } | null,
+  back: Pick<WorkReturn, "move" | "below"> | null,
+): boolean {
+  if (list.cursor === null || list.rows.length >= list.total) return false;
+  if (!back) return was?.key === list.key && list.rows.length < was.rows.length;
+  const wanted = moveKey(back.move);
+  const at = list.rows.findIndex((row) => moveKey(row) === wanted);
+  if (at >= 0) return list.rows.length - 1 - at < back.below;
+  const last = list.rows.at(-1);
+  return last !== undefined && newestMoveFirst(last, back.move) < 0;
 }
+
+/** A list whose next page was already read, or that brought no rows, ends there. */
+export const endedAt = (
+  list: MovesList,
+  asked: ReadonlySet<string>,
+  brought: number,
+): MovesList =>
+  list.cursor !== null && (brought === 0 || asked.has(list.cursor))
+    ? { ...list, cursor: null }
+    : list;
 
 export type MovesNotice = "changed" | "failed" | null;
 

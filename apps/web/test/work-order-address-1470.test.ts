@@ -110,6 +110,7 @@ function shellOn(tab: ReturnType<typeof fakeTab>) {
             ? "request:r1"
             : state.page,
       settling: false,
+      landing: false,
       order: state.order && links.workOrderAddress(state.site, state.order),
     });
     now = { ...state, show, history };

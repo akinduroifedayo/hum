@@ -34,7 +34,7 @@ import type { WorkReportControl } from "./useWorkReport.ts";
 import { WorkChartPanel } from "./WorkChartPanel.tsx";
 import { type WorkChoices, WorkControls } from "./WorkControls.tsx";
 import { WorkAnswer, WorkRightNow, WorkTable } from "./WorkFigures.tsx";
-import { WorkJobs } from "./WorkJobs.tsx";
+import { focusIsLost, WorkJobs } from "./WorkJobs.tsx";
 import type { WorkPlace } from "./work-place.ts";
 import type { WorkReturn } from "./work-return.ts";
 import "../../pm-compliance.css";
@@ -76,6 +76,7 @@ export function WorkReportPage({
     );
 
   const openJobs = (choice: Pick<WorkPlace, "kind" | "row">) => {
+    report.recordPlace.current = null;
     show({ ...place, ...choice });
     if (report.beside) return;
     const from = document.activeElement;
@@ -99,6 +100,15 @@ export function WorkReportPage({
     if (!beside && !drawer) report.recordPlace.current = null;
   });
   useEffect(() => start(), []);
+  const { may } = report;
+  useEffect(() => {
+    // The row or drawer a person was in went with their access.
+    if (may) return;
+    const frame = requestAnimationFrame(() => {
+      if (focusIsLost()) heading.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [may]);
   useEffect(() => {
     if (beside) setDrawer(false);
   }, [beside, setDrawer]);
@@ -153,7 +163,7 @@ export function WorkReportPage({
   const openOrder =
     onOpenOrder &&
     ((place: WorkReturn, id: string) => {
-      report.recordPlace.current = place;
+      report.leave(place);
       onOpenOrder(id);
     });
   const jobs = (close?: ReactNode) =>
@@ -286,13 +296,14 @@ export function WorkReportPage({
           isOpen={drawer}
           onOpenChange={(open) => {
             setDrawer(open);
-            if (!open)
-              requestAnimationFrame(() =>
-                (
-                  returnToOpener(page.current, report.opener.current) ??
-                  heading.current
-                )?.focus({ preventScroll: true }),
-              );
+            if (open) return;
+            report.recordPlace.current = null;
+            requestAnimationFrame(() =>
+              (
+                returnToOpener(page.current, report.opener.current) ??
+                heading.current
+              )?.focus({ preventScroll: true }),
+            );
           }}
           isDismissable
           aria-label={workJobsTitle(shown, report.row, size, at)}

@@ -15,8 +15,10 @@ import {
 } from "@hum/session/work-report";
 import { type WorkPoint, workChart } from "@hum/session/work-report-chart";
 import {
+  besideTip,
   chartAtEnds,
   endFigures,
+  figureBoxes,
   gapWords,
 } from "../src/reports/work/work-ends.ts";
 import {
@@ -24,9 +26,9 @@ import {
   pickedIn,
   pickersFor,
 } from "../src/reports/work/work-pickers.ts";
-import { workPlot } from "../src/reports/work/work-plot.ts";
-import { rowsWanted } from "../src/reports/work/work-read.ts";
+import { tipRoom, workPlot } from "../src/reports/work/work-plot.ts";
 import { backTo, jobsDrawn } from "../src/reports/work/work-return.ts";
+import { chartEndTip } from "../src/ui/chart-end-tip.ts";
 
 type Closing = (day: string) => number | null;
 
@@ -91,9 +93,16 @@ interface Box {
   top: number;
   bottom: number;
 }
-const boxOf = ({ text, left, top }: NonNullable<Figure>): Box => ({
+/** As Geist draws them: a digit at 14px and 600, and `No record` at 12px. */
+const figureWide = (text: string) => text.length * 8.75;
+const NO_RECORD = 53.75;
+const boxOf = ({
+  text,
   left,
-  right: left + text.length * 9,
+  top,
+}: Omit<NonNullable<Figure>, "top"> & { top: number }): Box => ({
+  left,
+  right: left + figureWide(text),
   top,
   bottom: top + 20,
 });
@@ -115,7 +124,8 @@ function drawn(
   const plot = workPlot(chart, width);
   const at = chartAtEnds(chart, report, asked, today);
   const { x, y, foot } = plot;
-  const figures = endFigures(plot, at, String);
+  const figures = endFigures(plot, at, String, figureWide);
+  const gap = gapWords(plot, at, chart.gap, NO_RECORD, figures, figureWide);
   const ink: Box[] = [];
   const walk = (points: readonly WorkPoint[]) =>
     points.forEach((b, n) => {
@@ -151,13 +161,35 @@ function drawn(
       top: y(at.closing) - 4,
       bottom: y(at.closing) + 4,
     });
-  return { figures, ink, marks, from, to, plot, chart, at };
+  // The scale, on whichever side it is, and the bars and their names.
+  const scaleAt = plot.narrow ? x(chart.length) + 6 : 76;
+  for (const middle of [
+    ...chart.lineTicks.map(y),
+    plot.mid - 44,
+    plot.mid + 44,
+  ])
+    marks.push({
+      left: scaleAt,
+      right: scaleAt + 32,
+      top: middle - 8,
+      bottom: middle + 8,
+    });
+  if (!plot.narrow)
+    for (const top of [65, plot.mid - 31, plot.mid + 13])
+      marks.push({ left: 0, right: 90, top, bottom: top + 18 });
+  for (const { from, to, came } of chart.bars)
+    if (came)
+      marks.push({
+        left: x(from),
+        right: x(to),
+        top: plot.mid - came * plot.unit,
+        bottom: plot.mid,
+      });
+  return { figures, gap, ink, marks, from, to, plot, chart, at };
 }
 
-function holds(
-  { figures, ink, marks, from, to }: ReturnType<typeof drawn>,
-  what: string,
-) {
+function holds(view: ReturnType<typeof drawn>, what: string) {
+  const { figures, gap, ink, marks, from, to, plot, at } = view;
   const [start, end] = [figures.start, figures.end].map(
     (each) => each && boxOf(each),
   );
@@ -174,10 +206,56 @@ function holds(
     assert.ok(!touch(start, end), `both: ${what}`);
     assert.ok(start.left < end.left, `swapped: ${what}`);
   }
+  if (gap) {
+    const words = {
+      left: gap.left,
+      right: gap.left + NO_RECORD,
+      top: gap.top,
+      bottom: gap.top + 16,
+    };
+    for (const box of [...ink, ...marks, start, end])
+      assert.ok(!box || !touch(box, words), `no record: ${what}`);
+  }
+  // A figure is left out only when neither place, above or below, is clear.
+  for (const [side, value, other] of [
+    ["end", at.closing, null],
+    ["start", at.opening, end],
+  ] as const) {
+    if (value === null || figures[side]) continue;
+    const text = String(value);
+    const wide = figureWide(text);
+    const left = side === "start" ? from + 6 : to - 6 - wide;
+    const off = side === "start" ? 5 : 7;
+    for (const top of [plot.y(value) - off - 20, plot.y(value) + off]) {
+      const box = boxOf({ text, left, top });
+      const near = {
+        left: box.left - 1,
+        right: box.right + 1,
+        top: box.top - 1,
+        bottom: box.bottom + 1,
+      };
+      const taken =
+        left < from + 6 ||
+        box.right > to - 6 ||
+        [...ink, ...marks].some((each) => touch(each, near)) ||
+        (other && touch(other, near));
+      assert.ok(taken, `${side} left out of a clear place: ${what}`);
+    }
+  }
 }
 
+/** How wide the chart itself is in a window of each width. */
+const WINDOWS = {
+  320: 254,
+  390: 324,
+  720: 654,
+  1024: 842,
+  1200: 610,
+  1440: 850,
+} as const;
 const WIDTHS = [
-  258, 280, 296, 320, 358, 390, 440, 559, 560, 640, 768, 848, 902, 1024, 1440,
+  ...Object.values(WINDOWS),
+  ...[258, 280, 296, 358, 390, 440, 559, 560, 768, 902, 1024, 1440],
 ];
 
 describe("The figures at the ends, on every kind of day (#1707, F3 and F4)", () => {
@@ -280,7 +358,7 @@ describe("The figures at the ends, on every kind of day (#1707, F3 and F4)", () 
     }
   });
 
-  it("leaves out a figure the line runs through", () => {
+  it("goes just below the line when the place above is taken", () => {
     const today = "2026-12-29";
     const days = { from: "2026-12-21", to: today };
     const read = {
@@ -289,10 +367,49 @@ describe("The figures at the ends, on every kind of day (#1707, F3 and F4)", () 
     };
     // A peak just before the end, as in the review's `12`.
     const peak: Closing = (day) =>
-      day === today ? 12 : day >= "2026-12-27" ? 15 : 6;
-    const view = drawn(days, days, read, today, peak, 324);
+      day === today ? 12 : day >= "2026-12-25" ? 14 : 6;
+    for (const [window, width] of Object.entries(WINDOWS)) {
+      const view = drawn(days, days, read, today, peak, width);
+      const { end } = view.figures;
+      assert.ok(end, window);
+      assert.equal(end.top, view.plot.y(12) + 7, window);
+      holds(view, `peak ${window}`);
+    }
+    // A peak and then a dip take both.
+    const both: Closing = (day) =>
+      day === today ? 12 : day === "2026-12-28" ? 5 : 20;
+    const view = drawn(days, days, read, today, both, 324);
     assert.equal(view.figures.end, null);
-    holds(view, "peak");
+    holds(view, "peak and dip");
+  });
+
+  it("holds for ended dates and for a start nobody knows", () => {
+    const today = "2026-12-29";
+    const read = {
+      as_of: "2026-12-29T13:02:00.000Z",
+      time_zone: "America/Chicago",
+    };
+    let shown = 0;
+    for (const [window, width] of Object.entries(WINDOWS))
+      for (let seed = 1; seed < 20; seed += 1)
+        for (const [from, to, first] of [
+          ["2026-11-30", "2026-12-13", "2026-01-01"],
+          ["2026-12-01", "2026-12-20", "2026-01-01"],
+          ["2026-11-30", today, "2026-12-14"],
+          ["2026-12-20", today, "2026-12-24"],
+          ["2026-10-06", today, "2026-01-01"],
+          ["2026-10-06", today, "2026-11-12"],
+        ] as const) {
+          const closing: Closing = (day) =>
+            day < first
+              ? null
+              : 12 + ((Number(day.slice(8)) * 7 * seed + seed) % 19);
+          const days = { from, to };
+          const view = drawn(days, days, read, today, closing, width);
+          holds(view, `${from} to ${to}, ${first}, ${seed} at ${window}`);
+          shown += view.figures.end ? 1 : 0;
+        }
+    assert.ok(shown > 100, `${shown}`);
   });
 });
 
@@ -312,11 +429,7 @@ describe("`No record` on the chart (#1707, F2)", () => {
       (day) => (day < first ? null : least + Number(day.slice(8)) / 3),
       width,
     );
-    const { plot, at, chart, figures } = view;
-    return {
-      ...view,
-      left: gapWords(plot, at, chart.gap, "No record", figures)?.left,
-    };
+    return { ...view, left: view.gap?.left };
   };
 
   it("is clear inside the days without one, or not there", () => {
@@ -350,14 +463,6 @@ describe("`No record` on the chart (#1707, F2)", () => {
             assert.ok(chart.gap, what);
             assert.ok(box.left >= plot.x(chart.gap.from), what);
             assert.ok(box.left < plot.x(chart.gap.to), what);
-            // In a narrow chart it never runs under the line either.
-            if (plot.narrow)
-              assert.ok(
-                !ink.some(
-                  (dot) => dot.left < box.right && dot.right > box.left,
-                ),
-                what,
-              );
             assert.ok(!ink.some((dot) => touch(dot, box)), what);
             for (const line of [from, to])
               assert.ok(line + 1 <= box.left || line - 1 >= box.right, what);
@@ -379,9 +484,22 @@ describe("`No record` on the chart (#1707, F2)", () => {
       }
   });
 
-  it("is there in a narrow chart that has room for it", () => {
-    assert.ok(place("2026-12-14", 324).left);
-    assert.equal(place("2026-12-02", 258).left, undefined);
+  it("is there at every width where it is clear", () => {
+    for (const [window, width] of Object.entries(WINDOWS))
+      for (let n = 1; n < 25; n += 1) {
+        const first = addDays(days.from, n);
+        const view = place(first, width, days, 12);
+        holds(view, `${first} at ${window}`);
+        assert.ok(view.left, `${first} at ${window}`);
+      }
+  });
+
+  it("stays in the days without one while it fits there", () => {
+    for (const width of [254, 324]) {
+      const { left, plot, chart } = place("2026-12-14", width);
+      assert.ok(left && chart.gap);
+      assert.ok(left + NO_RECORD <= plot.x(chart.gap.to));
+    }
   });
 });
 
@@ -405,7 +523,15 @@ function instantOf(day: string, hour: string, timeZone: string): string {
 
 describe("Back to the job a person opened (#1707, F1)", () => {
   const rows = Array.from({ length: 250 }, (_, n) => `job${n + 1}`);
-  const back = (record: string, all = false) => ({ record, top: 300, all });
+  const back = (record: string, all = false) => ({
+    record,
+    top: 300,
+    all,
+    where: "days",
+    opener: null,
+    move: { id: record, at: null, index: 0 },
+    below: 0,
+  });
 
   it("draws the row at once, wherever it is in the list kept", () => {
     for (const n of [1, 10, 11, 26, 100, 101, 250])
@@ -430,19 +556,6 @@ describe("Back to the job a person opened (#1707, F1)", () => {
     assert.equal(backTo(back("job999"), rows, false), "waiting");
     assert.equal(backTo(back("job1"), [], false), "waiting");
     assert.equal(backTo(back("job999"), rows, true), "gone");
-  });
-
-  it("reads as far down as before, and further if work has moved", () => {
-    const was = { key: "v1", selection: "days", rows };
-    const same = { key: "v1", selection: "days" };
-    const moved = { key: "v2", selection: "days" };
-    assert.equal(rowsWanted(was, same, true), 250);
-    assert.equal(rowsWanted(was, same, false), 250);
-    assert.equal(rowsWanted(was, moved, true), 251);
-    // Without a job to go back to, new figures start the list again.
-    assert.equal(rowsWanted(was, moved, false), 0);
-    assert.equal(rowsWanted(was, { key: "x", selection: "week" }, true), 0);
-    assert.equal(rowsWanted(null, same, true), 0);
   });
 });
 
@@ -472,5 +585,72 @@ describe("The filter fields (#1707, F6)", () => {
     assert.deepEqual(after, { filters: none, round: 1 });
     // Forward to the same choice is from outside too.
     assert.equal(pickersFor(after, asset).round, 2);
+  });
+});
+
+describe("The date beside a grip on its way (#1707, F3)", () => {
+  it("never lies on a figure, at any width or day", () => {
+    const today = "2026-12-29";
+    const days = { from: "2026-11-30", to: today };
+    const read = {
+      as_of: "2026-12-29T13:02:00.000Z",
+      time_zone: "America/Chicago",
+    };
+    let [covered, seen] = [0, 0];
+    for (const [window, width] of Object.entries(WINDOWS))
+      for (const flat of [12, 24, 30])
+        for (let n = 0; n < 30; n += 1)
+          for (const side of ["start", "end"] as const) {
+            const day = addDays(days.from, n);
+            const asked =
+              side === "start"
+                ? { from: day, to: today }
+                : { from: days.from, to: day };
+            const closing: Closing = (each) =>
+              flat - (Number(each.slice(8)) % 4);
+            const { figures, from, to, plot, chart, marks } = drawn(
+              days,
+              asked,
+              read,
+              today,
+              closing,
+              width,
+            );
+            const words = n % 2 ? 88 : 170;
+            const spot = (clearOf: Box[]) => {
+              const { left, top } = chartEndTip({
+                side,
+                start: from,
+                end: to,
+                width,
+                words,
+                clearOf,
+                under: tipRoom(plot, chart.length),
+              });
+              return { left, top, right: left + words, bottom: top + 26 };
+            };
+            const boxes = figureBoxes(figures, figureWide);
+            const tip = spot(boxes);
+            if (plot.narrow)
+              for (const scale of marks.filter(
+                (each) => each.left === plot.x(chart.length) + 6,
+              ))
+                assert.ok(!touch(scale, tip), `${side} ${day} at ${window}`);
+            const left = Object.values(besideTip(figures, tip, figureWide));
+            for (const figure of left)
+              assert.ok(
+                !figure || !touch(boxOf(figure), tip),
+                `${side} ${day} at ${window}`,
+              );
+            const hidden = boxes.length - left.filter(Boolean).length;
+            covered += hidden;
+            seen += boxes.length;
+            // It moves only for a figure, and a figure goes only for it.
+            if (!boxes.some((box) => touch(box, spot([])))) {
+              assert.deepEqual(tip, spot([]));
+              assert.equal(hidden, 0);
+            }
+          }
+    assert.ok(covered > 0 && covered < seen / 4, `${covered} of ${seen}`);
   });
 });
