@@ -2,6 +2,11 @@ import { isDeepStrictEqual } from "node:util";
 import { withActor } from "@hum/db";
 import { forReader, t } from "@hum/i18n/server";
 import {
+  type LabelRef,
+  MATCH_WORDS_SHARED,
+  type MatchDraft,
+  matchWords,
+  type RequestMatch,
   type RequestSuggestion,
   requestSuggestionOf,
   urgencySuggestionOf,
@@ -36,32 +41,71 @@ const duplicateReasonKeys = {
 type DuplicateReasonKey =
   (typeof duplicateReasonKeys)[keyof typeof duplicateReasonKeys];
 
-/** Ignore short words and compare the actual text, within one asset or place. */
-const terms = (text: string) =>
-  new Set(
-    text
-      .normalize("NFKC")
-      .toLowerCase()
-      .match(/[\p{L}\p{N}]{4,}/gu) ?? [],
-  );
-
-function match(source: string, candidates: readonly Compare[]) {
-  const text = terms(source);
-  const ranked = candidates
+/**
+ * Candidates sharing enough words with `source`, best first. `size` is
+ * what the shared words are measured against, from both texts' word counts.
+ */
+function ranked<T extends Compare>(
+  source: string,
+  candidates: readonly T[],
+  size: (a: number, b: number) => number,
+  least: number,
+) {
+  const text = matchWords(source);
+  return candidates
     .map((candidate) => {
-      const words = terms(candidate.context);
+      const words = matchWords(candidate.context);
       const shared = [...text].filter((word) => words.has(word));
       return {
-        id: candidate.id,
+        candidate,
         shared,
-        score: shared.length / Math.max(text.size, words.size, 1),
+        score: shared.length / Math.max(size(text.size, words.size), 1),
       };
     })
     .filter(
-      (candidate) => candidate.shared.length >= 2 && candidate.score >= 0.3,
-    );
-  ranked.sort((a, b) => b.score - a.score || b.shared.length - a.shared.length);
-  return ranked[0];
+      ({ shared, score }) =>
+        shared.length >= MATCH_WORDS_SHARED && score >= least,
+    )
+    .sort((a, b) => b.score - a.score || b.shared.length - a.shared.length);
+}
+
+function match(source: string, candidates: readonly Compare[]) {
+  const best = ranked(source, candidates, Math.max, 0.3)[0];
+  return best && { id: best.candidate.id, shared: best.shared };
+}
+
+/** The most matches a draft gets. The form has to stay quick to send. */
+const DRAFT_MATCHES = 3;
+
+/**
+ * The waiting requests like a draft, about the same asset, or the same place
+ * when it names no asset. The caller has checked that the person may read
+ * every request at the site. It uses no AI and writes nothing.
+ *
+ * A draft is a few words while it is typed, so the shared words are measured
+ * against the shorter text: triage compares two finished ones.
+ */
+export async function requestsLikeDraft(
+  db: Db,
+  site: string,
+  ref: LabelRef,
+  draft: MatchDraft,
+): Promise<RequestMatch[]> {
+  const asset = ref.kind === "asset";
+  const waiting = await db.query<Compare & { created_at: Date }>(
+    `SELECT id::text, description AS context, created_at FROM request
+     WHERE site_id = $1 AND ${asset ? "asset_id = $2" : "location_id = $2 AND asset_id IS NULL"}
+       AND id IS DISTINCT FROM $3::uuid AND deleted_at IS NULL AND state = 'sent'
+     ORDER BY created_at DESC, id LIMIT 100`,
+    [site, ref.id, draft.draft_id],
+  );
+  return ranked(draft.description, waiting.rows, Math.min, 0.5)
+    .slice(0, DRAFT_MATCHES)
+    .map(({ candidate }) => ({
+      id: candidate.id,
+      description: candidate.context,
+      sent_at: candidate.created_at.toISOString(),
+    }));
 }
 
 async function sourceOf(
