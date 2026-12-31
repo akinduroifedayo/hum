@@ -410,7 +410,7 @@ describe("every read a key is offered is open to it (#1467)", () => {
             },
           },
           similarFixes: svc.workOrders.similarFixes,
-          workOrderDocuments: svc.documents.forWorkOrder,
+          technicalDocuments: svc.documents.technicalFor,
           pagesOf: async () => ({ problem: "no_text" }),
         }),
       },

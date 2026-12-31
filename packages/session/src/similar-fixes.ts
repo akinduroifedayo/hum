@@ -48,12 +48,35 @@ export interface SimilarFixClaim {
 }
 
 /**
+ * The one listed work order with the same recorded problem as the open one
+ * (#1695), as the list's own order found it. Hum's record, never the AI's, so
+ * no AI mark goes on it. It says what was recorded as tried there: one case
+ * shows no cause and nothing usual, so it has neither.
+ */
+export interface SameProblemEvidence {
+  work_order_id: string;
+  code: string;
+  /** Its own words for the problem, remedy and parts, as recorded. */
+  problem: string;
+  remedy: string | null;
+  parts: SimilarFix["parts"];
+  /** The page that names one of its parts, or else its remedy. */
+  manual_page: (ManualPage & { names: "part" | "remedy" }) | null;
+}
+
+/**
  * The AI lines over the list (#1477). `ai_on` is whether this feature's AI is
  * on at the site, whatever the list holds. `ready` is false while Hum wouldn't
  * write any lines: AI is off, or the list holds nothing to sum up.
  */
 export type SimilarFixSummary =
-  | { ai_on: boolean; ready: false; summary: null }
+  | {
+      ai_on: boolean;
+      ready: false;
+      summary: null;
+      /** Absent unless exactly one listed work order matches, and with AI off. */
+      same_problem?: SameProblemEvidence;
+    }
   | {
       ai_on: true;
       ready: true;
@@ -65,6 +88,8 @@ export type SimilarFixSummary =
         /** The list it was written from, as this person may see it. */
         fixes: SimilarFix[];
       } | null;
+      /** As above. Read it apart from `summary`: it holds while there is none. */
+      same_problem?: SameProblemEvidence;
     };
 
 /** An earlier work order like the one a person has open, with what fixed it (AI rule 14). */
@@ -123,6 +148,15 @@ export const compareFixes = (a: FixRank, b: FixRank): number =>
   b.at - a.at ||
   b.id.localeCompare(a.id);
 
+const parseParts = (raw: unknown): SimilarFix["parts"] =>
+  list(raw, "similar.parts").map((raw) => {
+    const part = object(raw, "similar.parts");
+    return {
+      name: str(part.name, "similar.parts.name"),
+      quantity: amount(part.quantity, "similar.parts.quantity"),
+    };
+  });
+
 export function parseSimilarFixes(body: unknown): SimilarFix[] {
   return list(object(body, "similar").fixes, "similar.fixes").map((raw) => {
     const fix = object(raw, "similar.fixes");
@@ -135,13 +169,7 @@ export function parseSimilarFixes(body: unknown): SimilarFix[] {
       ...(by ? { problem_by: by } : {}),
       cause: strOrNull(fix.cause, "similar.cause"),
       remedy: strOrNull(fix.remedy, "similar.remedy"),
-      parts: list(fix.parts, "similar.parts").map((raw) => {
-        const part = object(raw, "similar.parts");
-        return {
-          name: str(part.name, "similar.parts.name"),
-          quantity: amount(part.quantity, "similar.parts.quantity"),
-        };
-      }),
+      parts: parseParts(fix.parts),
       worked_ms: amount(fix.worked_ms, "similar.worked_ms"),
       completed_at: str(fix.completed_at, "similar.completed_at"),
       other_asset: isObject(other)
@@ -195,15 +223,48 @@ function parseManualPage(raw: unknown): ManualPage {
   };
 }
 
+function parseSameProblem(raw: unknown): {
+  same_problem?: SameProblemEvidence;
+} {
+  if (raw === undefined) return {};
+  const found = object(raw, "similar.same_problem");
+  const page = found.manual_page;
+  const names = isObject(page) ? page.names : null;
+  return {
+    same_problem: {
+      work_order_id: isUuid(found.work_order_id)
+        ? found.work_order_id
+        : unreadable("similar.same_problem.work_order_id"),
+      code: str(found.code, "similar.same_problem.code"),
+      problem: str(found.problem, "similar.same_problem.problem"),
+      remedy: strOrNull(found.remedy, "similar.same_problem.remedy"),
+      parts: parseParts(found.parts),
+      manual_page:
+        page === null
+          ? null
+          : {
+              ...parseManualPage(page),
+              names:
+                names === "part" || names === "remedy"
+                  ? names
+                  : unreadable("similar.same_problem.names"),
+            },
+    },
+  };
+}
+
 export function parseSimilarFixSummary(body: unknown): SimilarFixSummary {
   const answer = object(body, "similar.summary");
   const ai_on = bool(answer.ai_on, "similar.ai_on");
+  const same = parseSameProblem(answer.same_problem);
+  if (same.same_problem && !ai_on) return unreadable("similar.same_problem");
   if (!bool(answer.ready, "similar.ready"))
     return answer.summary === null
-      ? { ai_on, ready: false, summary: null }
+      ? { ai_on, ready: false, summary: null, ...same }
       : unreadable("similar.summary");
   if (!ai_on) return unreadable("similar.ai_on");
-  if (answer.summary === null) return { ai_on, ready: true, summary: null };
+  if (answer.summary === null)
+    return { ai_on, ready: true, summary: null, ...same };
   const summary = object(answer.summary, "similar.summary");
   const fixes = parseSimilarFixes(summary);
   return {
@@ -215,5 +276,6 @@ export function parseSimilarFixSummary(body: unknown): SimilarFixSummary {
       claims: parseClaims(summary.claims, fixes),
       fixes,
     },
+    ...same,
   };
 }

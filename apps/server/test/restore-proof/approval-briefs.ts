@@ -160,7 +160,7 @@ function humAt(pool: Pool, provider: LoopbackProvider) {
         pool,
         gateway,
         similarFixes: api.workOrders.similarFixes,
-        workOrderDocuments: api.documents.forWorkOrder,
+        technicalDocuments: api.documents.technicalFor,
         pagesOf: async () => ({ problem: "no_text" }),
       }),
     },

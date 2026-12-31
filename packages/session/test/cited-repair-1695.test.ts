@@ -61,3 +61,55 @@ for (const [what, over] of [
 ] as const)
   it(`refuses a sentence with ${what}`, () =>
     assert.throws(() => parseSimilarFixSummary(body([{ ...claim, ...over }]))));
+
+const evidence = {
+  work_order_id: id(1),
+  code: "WO-1011",
+  problem: "Leaking",
+  remedy: "Replaced",
+  parts: [{ name: "Shaft seal", quantity: 1 }],
+  manual_page: { ...page, names: "part" },
+};
+
+it("reads the work order with the same problem apart from the AI's lines, written or not", () => {
+  for (const answer of [
+    { ai_on: true, ready: false, summary: null },
+    { ai_on: true, ready: true, summary: null },
+    body([claim]),
+  ]) {
+    const parsed = parseSimilarFixSummary({
+      ...answer,
+      same_problem: evidence,
+    });
+    assert.deepEqual(parsed.same_problem, evidence);
+    assert.deepEqual(
+      parsed.summary?.claims ?? [],
+      answer.summary ? [claim] : [],
+    );
+    assert.ok(!("same_problem" in parseSimilarFixSummary(answer)));
+  }
+});
+
+for (const [what, over] of [
+  ["no work order", { work_order_id: null }],
+  ["a page for its cause", { manual_page: { ...page, names: "cause" } }],
+  ["nothing said about a page", { manual_page: undefined }],
+] as const)
+  it(`refuses evidence with ${what}`, () =>
+    assert.throws(() =>
+      parseSimilarFixSummary({
+        ...body([claim]),
+        same_problem: { ...evidence, ...over },
+      }),
+    ));
+
+it("refuses evidence with AI off, where Hum adds none", () => {
+  assert.throws(() =>
+    parseSimilarFixSummary({
+      ai_on: false,
+      ready: false,
+      summary: null,
+      same_problem: evidence,
+    }),
+  );
+});

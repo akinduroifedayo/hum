@@ -31,6 +31,21 @@ it("keeps the lines for no signal, and nothing of the manual behind them", async
   const value: SimilarFixSummary = {
     ai_on: true,
     ready: true,
+    same_problem: {
+      work_order_id: "b0000000-0000-4000-8000-000000000001",
+      code: "WO-1011",
+      problem: "Leaking",
+      remedy: "Replaced",
+      parts: [],
+      manual_page: {
+        document_id: "d0000000-0000-4000-8000-000000000001",
+        version_id: "e0000000-0000-4000-8000-000000000001",
+        title: "Pump service manual",
+        number: 1,
+        page: 42,
+        names: "part",
+      },
+    },
     summary: {
       text,
       written_at: "2026-08-20T07:58:00.000Z",
@@ -72,5 +87,5 @@ it("keeps the lines for no signal, and nothing of the manual behind them", async
     .flatMap((data) => [...data.values()])
     .join();
   assert.match(stored, /same part/);
-  assert.doesNotMatch(stored, /manual|d0000000|e0000000/i);
+  assert.doesNotMatch(stored, /manual|same_problem|WO-1011|d0000000|e0000000/i);
 });

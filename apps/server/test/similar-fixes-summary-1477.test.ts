@@ -237,7 +237,7 @@ function freshApp(waitMs?: number) {
         pool: h.appPool,
         gateway: createAiGateway({ pool: h.appPool, config }),
         similarFixes: all.workOrders.similarFixes,
-        workOrderDocuments: all.documents.forWorkOrder,
+        technicalDocuments: all.documents.technicalFor,
         pagesOf: async () => ({ problem: "no_text" }),
         now: () => clock,
         waitMs,

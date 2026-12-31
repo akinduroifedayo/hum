@@ -440,7 +440,7 @@ const services = databaseUrl
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),
         similarFixes: workOrders.similarFixes,
-        workOrderDocuments: documents.forWorkOrder,
+        technicalDocuments: documents.technicalFor,
         pagesOf,
       }),
       approvalBriefs: createApprovalBriefs({

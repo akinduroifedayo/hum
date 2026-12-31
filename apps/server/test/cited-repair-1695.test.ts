@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import { parseSimilarFixSummary, type Role } from "@hum/session";
+import { AI_FEATURES, parseSimilarFixSummary, type Role } from "@hum/session";
 import type { AiGateway } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
 import { createDocumentPages, type PagesOf } from "../src/document-pages.ts";
@@ -64,6 +64,7 @@ async function job(
   {
     status = "closed",
     asset = pump,
+    problem = null as string | null,
     cause = null as string | null,
     remedy = "Replaced",
     parts = [SEAL],
@@ -90,10 +91,17 @@ async function job(
   );
   const pick = (text: string | null) =>
     text === null ? null : JSON.stringify({ key: "other", text });
-  if (status === "closed")
+  if (status === "closed" || problem)
     await direct(
-      `INSERT INTO work_order_closeout (id, site_id, cause, remedy, parts_used) VALUES ($1, $2, $3, $4, $5)`,
-      [id, site, pick(cause), pick(remedy), JSON.stringify(parts)],
+      `INSERT INTO work_order_closeout (id, site_id, problem, cause, remedy, parts_used) VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        id,
+        site,
+        problem && JSON.stringify({ key: problem, text: "Leaking" }),
+        pick(cause),
+        pick(status === "closed" ? remedy : null),
+        JSON.stringify(status === "closed" ? parts : []),
+      ],
     );
   return id;
 }
@@ -187,7 +195,7 @@ function freshApp() {
         pool: h.appPool,
         gateway,
         similarFixes: all.workOrders.similarFixes,
-        workOrderDocuments: all.documents.forWorkOrder,
+        technicalDocuments: all.documents.technicalFor,
         pagesOf: (version) => pagesOf(version),
         waitMs: 1_000,
       }),
@@ -528,4 +536,275 @@ describe("without the AI or a readable manual", () => {
       assert.equal(pageIn(written), null, problem);
     }
   });
+});
+
+describe("one earlier job with the same recorded problem", () => {
+  let match = "";
+  const OTHER_WORK = { remedy: "Cleaned", parts: [] };
+  const NONE = { ai_on: true, ready: false, summary: null };
+  /** An older seal repair behind three newer jobs with nothing in common. */
+  beforeEach(async () => {
+    await direct("DELETE FROM work_order_closeout");
+    await direct("DELETE FROM work_order");
+    open = await job(20, { status: "in_progress", problem: "leaking" });
+    match = await job(2, { problem: "leaking", cause: "Dry running" });
+    await job(9, OTHER_WORK);
+    await job(10, { ...OTHER_WORK, remedy: "Adjusted", problem: "noisy" });
+    await job(11, { ...OTHER_WORK, remedy: "Tightened" });
+  });
+  const problemOf = (id: string, value: object | null) =>
+    direct("UPDATE work_order_closeout SET problem = $2 WHERE id = $1", [
+      id,
+      value && JSON.stringify(value),
+    ]);
+  const evidence = async (method: "GET" | "POST" = "GET", who?: string) =>
+    (await ask(method, who)).same_problem;
+  /** The page can come a read later than the manual. */
+  async function until(page: number | null) {
+    let found = await evidence();
+    for (
+      let i = 0;
+      i < 100 && (found?.manual_page?.page ?? null) !== page;
+      i++
+    ) {
+      await new Promise((done) => setTimeout(done, 50));
+      found = await evidence();
+    }
+    assert.equal(found?.manual_page?.page ?? null, page);
+    return found;
+  }
+
+  it("is named alone, with what was tried and the page, and asks the AI nothing", async () => {
+    const { document_id, version_id } = await manual(PAGES);
+    for (const method of ["GET", "POST"] as const) {
+      const { raw } = await ask(method);
+      assert.deepEqual(JSON.parse(raw), {
+        ...NONE,
+        same_problem: {
+          work_order_id: match,
+          code: `WO-${7000 + codes - 3}`,
+          problem: "Leaking",
+          remedy: "Replaced",
+          parts: [SEAL],
+          manual_page: {
+            document_id,
+            version_id,
+            title: "Pump service manual",
+            number: 1,
+            page: 3,
+            names: "part",
+          },
+        },
+      });
+      // The cause stays in the list: one job establishes none.
+      assert.doesNotMatch(raw, /Dry running|cause/);
+    }
+    assert.equal(sent.length, 0);
+  });
+
+  it("stands beside the AI's lines and never inside them, over the same six counts", async () => {
+    await manual(PAGES);
+    await direct(
+      "UPDATE work_order_closeout SET parts_used = $1 WHERE id <> $2",
+      [JSON.stringify([SEAL]), open],
+    );
+    answer = shows("same_part");
+    const { summary, same_problem } = await write();
+    assert.deepEqual(
+      summary?.claims.map(({ about }) => about),
+      ["same_part"],
+    );
+    assert.equal(same_problem?.work_order_id, match);
+    assert.deepEqual(sent, [{ work_orders: 3, same_part: 3, same_asset: 3 }]);
+    assert.deepEqual(
+      AI_FEATURES.similar_fixes.sends.map(({ field }) => field),
+      [
+        "work_orders",
+        "same_cause",
+        "same_remedy",
+        "same_part",
+        "same_asset",
+        "usual_minutes",
+      ],
+    );
+  });
+
+  it("cites a remedy's page only when no page names a part, and never a cause's", async () => {
+    await direct("UPDATE work_order_closeout SET remedy = $1 WHERE id = $2", [
+      JSON.stringify({ key: "other", text: "Replaced the gland" }),
+      match,
+    ]);
+    const { document_id } = await manual([
+      "Dry running",
+      "Replaced the gland?",
+    ]);
+    assert.equal((await until(2))?.manual_page?.names, "remedy");
+    await manual(["Dry running"], { of: document_id });
+    assert.equal((await until(null))?.work_order_id, match);
+  });
+
+  for (const [what, value] of [
+    ["has no recorded problem", null],
+    ["says Other", { key: "other", text: "Leaking" }],
+    ["has a problem no listed job has", { key: "stuck", text: "Leaking" }],
+  ] as const)
+    it(`is absent when the open job ${what}`, async () => {
+      await manual(PAGES);
+      await problemOf(open, value);
+      for (const { raw } of [await read(), await write()])
+        assert.deepEqual(JSON.parse(raw), NONE);
+    });
+
+  it("is absent for another asset's job, and when two jobs match", async () => {
+    await direct("UPDATE work_order SET asset_id = $1 WHERE id = $2", [
+      twin,
+      match,
+    ]);
+    assert.equal(await evidence(), undefined);
+    await direct("UPDATE work_order SET asset_id = $1 WHERE id = $2", [
+      pump,
+      match,
+    ]);
+    assert.ok(await evidence());
+    await job(3, { problem: "leaking" });
+    assert.equal(await evidence(), undefined);
+  });
+
+  it("isn't in the list's own answer, and AI off answers as before", async () => {
+    await manual(PAGES);
+    assert.deepEqual(Object.keys((await listed()) as object), ["fixes"]);
+    const was = await listed();
+    ready = false;
+    for (const { raw } of [await read(), await write()])
+      assert.deepEqual(JSON.parse(raw), {
+        ai_on: false,
+        ready: false,
+        summary: null,
+      });
+    assert.deepEqual(await listed(), was);
+  });
+
+  for (const [what, reply] of [
+    ["fails", async () => ({ status: 503, body: null })],
+    [
+      "is malformed",
+      async () => ({ status: 200, body: { show: "same_part" } }),
+    ],
+    [
+      "is slow",
+      () =>
+        new Promise<{ status: number; body: unknown }>((done) =>
+          setTimeout(done, 1_200, { status: 504, body: null }),
+        ),
+    ],
+  ] as const)
+    it(`is right, and nothing is the AI's, when the AI ${what}`, async () => {
+      await manual(PAGES);
+      await direct(
+        "UPDATE work_order_closeout SET parts_used = $1 WHERE id <> $2",
+        [JSON.stringify([SEAL]), open],
+      );
+      answer = reply;
+      const { ready, summary, same_problem } = await write();
+      assert.deepEqual([ready, summary], [true, null]);
+      assert.equal(same_problem?.work_order_id, match);
+      assert.equal(same_problem?.manual_page?.page, 3);
+      assert.equal(sent.length, 1);
+    });
+
+  it("follows the problem, the job, its part, its remedy and the manual's version", async () => {
+    const { document_id } = await manual([...PAGES, "Fit the gasket"]);
+    await until(3);
+    await direct(
+      "UPDATE work_order_closeout SET parts_used = $1 WHERE id = $2",
+      [JSON.stringify([{ name: "Gasket", quantity: 1 }]), match],
+    );
+    assert.deepEqual((await until(4))?.parts, [
+      { name: "Gasket", quantity: 1 },
+    ]);
+    await direct("UPDATE work_order_closeout SET remedy = $1 WHERE id = $2", [
+      JSON.stringify({ key: "adjusted", text: "Adjusted" }),
+      match,
+    ]);
+    assert.equal((await evidence())?.remedy, "Adjusted");
+    await manual(["Gasket"], { of: document_id });
+    assert.equal((await until(1))?.manual_page?.number, 2);
+    await problemOf(match, { key: "noisy", text: "Noisy" });
+    assert.equal(await evidence(), undefined);
+    await problemOf(open, { key: "noisy", text: "Noisy" });
+    // The other noisy job matches too now, so neither stands alone.
+    assert.equal(await evidence(), undefined);
+  });
+
+  for (const when of ["before a read", "during a read", "during a write"])
+    it(`is gone from the next answer when access ends ${when}`, async () => {
+      if (when === "during a write")
+        await direct(
+          "UPDATE work_order_closeout SET parts_used = $1 WHERE id <> $2",
+          [JSON.stringify([SEAL]), open],
+        );
+      const member = [site, people.get("Technician")?.id];
+      const set = (to: string) => () =>
+        direct(
+          `UPDATE site_member SET ${to} WHERE site_id = $1 AND person_id = $2`,
+          member,
+        );
+      const orders = (to: string) => () =>
+        direct(`UPDATE work_order SET deleted_at = ${to} WHERE id = $1`, [
+          match,
+        ]);
+      let doc = "";
+      const none = async () => {};
+      for (const [what, end, back] of [
+        [
+          "document",
+          async () =>
+            assert.ok((await call("POST", `/api/documents/${doc}/archive`)).ok),
+          none,
+        ],
+        ["job", orders("now()"), orders("NULL")],
+        ["role", set("roles = '{Requester}'"), set("roles = '{Technician}'")],
+        ["site", set("deleted_at = now()"), set("deleted_at = NULL")],
+      ] as const) {
+        freshApp();
+        const made = await manual(PAGES);
+        doc = made.document_id;
+        const real = createDocumentPages({ pool: h.appPool });
+        pagesOf = real;
+        answer = shows("same_part");
+        if (when === "before a read") {
+          assert.ok((await evidence())?.manual_page, what);
+          await end();
+        } else if (when === "during a read")
+          pagesOf = async (version) => {
+            const pages = await real(version);
+            await end();
+            return pages;
+          };
+        else
+          answer = async () => {
+            await end();
+            return shows("same_part")();
+          };
+        const res = await call(
+          when === "during a write" ? "POST" : "GET",
+          summaryAt(open),
+          undefined,
+          "Technician",
+        );
+        const raw = await res.text();
+        await back();
+        assert.doesNotMatch(raw, /service manual/, what);
+        assert.ok(!raw.includes(made.version_id), what);
+        if (what === "document") {
+          assert.equal(JSON.parse(raw).same_problem.work_order_id, match);
+          assert.equal(JSON.parse(raw).same_problem.manual_page, null);
+        } else {
+          assert.ok(!raw.includes(match), what);
+          assert.doesNotMatch(raw, /same_problem/, what);
+          assert.equal(res.status, what === "job" ? 200 : 404, what);
+        }
+        await direct("UPDATE document SET deleted_at = now()");
+      }
+    });
 });

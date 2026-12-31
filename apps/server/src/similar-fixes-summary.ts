@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { t } from "@hum/i18n/server";
 import type {
   SimilarFixFact as Fact,
+  SameProblemEvidence,
   SimilarFix,
   SimilarFixClaim,
   SimilarFixSummary,
@@ -21,6 +22,8 @@ import type { WorkOrdersService } from "./work-orders.ts";
 const FEATURE = "similar_fixes";
 /** Past the reader's three seconds, so a slow answer is there the next time. */
 const WAIT_MS = 10_000;
+/** The facts a manual page can back. */
+const BACKED = ["same_part", "same_remedy"] as const;
 /** What the lines wait for a manual, inside the reader's three seconds. */
 const MANUAL_WAIT_MS = 1_500;
 /** Each request holds a database connection until the AI answers. */
@@ -32,8 +35,6 @@ type Refused = Extract<
 >;
 
 const OFF = { ai_on: false, ready: false, summary: null } as const;
-const NOTHING = { ai_on: true, ready: false, summary: null } as const;
-const UNWRITTEN = { ai_on: true, ready: true, summary: null } as const;
 
 /**
  * All Hum sends: how many work orders are on the list, and what it counted in
@@ -146,6 +147,9 @@ function usualMinutes(fixes: readonly SimilarFix[]): Counted | null {
     : null;
 }
 
+/** One word such as `Replaced` is on any page. */
+const saysEnough = (remedy: string) => /\S\s+\S/u.test(remedy);
+
 /** What the listed work orders have in common, or null when Hum can't tell. */
 function factsOf(
   fixes: readonly SimilarFix[],
@@ -163,11 +167,10 @@ function factsOf(
       : null;
   const facts: Facts = { work_orders: fixes.length };
   const support: Partial<Record<Fact, Support>> = {};
-  // A manual that names a cause would make a recorded one look established,
-  // and one word such as `Replaced` is on any page.
+  // A manual that names a cause would make a recorded one look established.
   for (const [fact, counted, backs] of [
     ["same_cause", same_cause, () => false],
-    ["same_remedy", same_remedy, (text: string) => /\S\s+\S/u.test(text)],
+    ["same_remedy", same_remedy, saysEnough],
     ["same_part", same_part, () => true],
     ["same_asset", same_asset, () => false],
     ["usual_minutes", usual_minutes, () => false],
@@ -212,12 +215,16 @@ function picksFrom(body: unknown, facts: Facts): Fact[] | null {
  * when Hum itself found the shared part or remedy on it, word for word (#1695).
  * The AI is never told of a manual and can't name one. Which manuals the
  * reader may open is asked again on every read.
+ *
+ * `same_problem` is Hum's own evidence beside those lines, for the one listed
+ * work order with the same recorded problem. It needs no answer from the AI and
+ * nothing about it is sent.
  */
 export function createSimilarFixSummaries({
   pool,
   gateway,
   similarFixes,
-  workOrderDocuments,
+  technicalDocuments,
   pagesOf,
   now = Date.now,
   waitMs = WAIT_MS,
@@ -225,7 +232,7 @@ export function createSimilarFixSummaries({
   pool: Pool;
   gateway: AiGateway;
   similarFixes: WorkOrdersService["similarFixes"];
-  workOrderDocuments: DocumentsService["forWorkOrder"];
+  technicalDocuments: DocumentsService["technicalFor"];
   pagesOf: PagesOf;
   now?: () => number;
   waitMs?: number;
@@ -246,21 +253,99 @@ export function createSimilarFixSummaries({
     const { site, on_asset } = rows[0] ?? {};
     if (!site || !(await gateway.ready(site, FEATURE))) return OFF;
     const counted = factsOf(list.fixes, on_asset === true);
-    if (!counted) return NOTHING;
-    const { facts, support } = counted;
-    const key = createHash("sha256")
-      .update(JSON.stringify([id, site, facts, list.fixes]))
-      .digest("hex");
-    // A guest may read the work and not its documents: then there are none.
-    const documents = await workOrderDocuments(person, id);
-    const manuals = "error" in documents ? [] : manualsIn(documents.groups);
-    return { site, fixes: list.fixes, facts, support, manuals, key };
+    const matching = list.fixes.filter(({ id }) =>
+      list.same_problem.includes(id),
+    );
+    return {
+      site,
+      fixes: list.fixes,
+      match: matching.length === 1 ? matching[0] : undefined,
+      counted: counted && {
+        ...counted,
+        key: createHash("sha256")
+          .update(JSON.stringify([id, site, counted.facts, list.fixes]))
+          .digest("hex"),
+      },
+    };
   }
-  type Found = Extract<Awaited<ReturnType<typeof look>>, { key: string }>;
+  type Found = Extract<Awaited<ReturnType<typeof look>>, { site: string }>;
+  type Writable = Found & { counted: NonNullable<Found["counted"]> };
+
+  /**
+   * The manuals the reader may open now, asked only where a page could be
+   * cited. A guest may read the work and not its documents: then none.
+   */
+  async function manualsFor(
+    person: string,
+    id: string,
+    { match, counted }: Found,
+    shown: readonly Fact[],
+  ): Promise<Manual[]> {
+    if (!match && !shown.some((fact) => counted?.support[fact]?.phrases.length))
+      return [];
+    const documents = await technicalDocuments(person, id);
+    return "error" in documents ? [] : manualsIn(documents.groups);
+  }
+
+  /** What a page could name for the matching work order, in the order it is tried. */
+  const namesOf = (match: SimilarFix) =>
+    [
+      ["part", match.parts.map(({ name }) => name)],
+      [
+        "remedy",
+        match.remedy && saysEnough(match.remedy) ? [match.remedy] : [],
+      ],
+    ] as const;
+
+  async function lookUpMatch({ match }: Found, manuals: Manual[]) {
+    if (!match) return;
+    for (const [, phrases] of namesOf(match)) {
+      if (phrases.length === 0) continue;
+      await manualSupport.look(manuals, phrases);
+      if (manualSupport.find(manuals, phrases)) return;
+    }
+  }
+
+  function pageFor(
+    match: SimilarFix,
+    manuals: Manual[],
+  ): SameProblemEvidence["manual_page"] {
+    for (const [names, phrases] of namesOf(match)) {
+      if (phrases.length === 0) continue;
+      const page = manualSupport.find(manuals, phrases);
+      if (page) return { ...page, names };
+      // A part's page may still come, and would go before a remedy's.
+      if (!manualSupport.read(manuals, phrases)) return null;
+    }
+    return null;
+  }
+
+  function evidenceOf(
+    found: Found,
+    manuals: Manual[],
+  ): { same_problem?: SameProblemEvidence } {
+    const { match } = found;
+    if (!match) return {};
+    void lookUpMatch(found, manuals);
+    return {
+      same_problem: {
+        work_order_id: match.id,
+        code: match.code,
+        problem: match.problem,
+        remedy: match.remedy,
+        parts: match.parts,
+        manual_page: pageFor(match, manuals),
+      },
+    };
+  }
+
+  const atMost = (reading: Promise<unknown>) =>
+    Promise.race([reading, delay(MANUAL_WAIT_MS, undefined, { ref: false })]);
 
   /** Reads the manuals for each sentence that a page could back. */
   const lookUp = (
-    { support, manuals }: { support: Found["support"]; manuals: Manual[] },
+    { counted: { support } }: Writable,
+    manuals: Manual[],
     facts: readonly Fact[],
   ) =>
     Promise.all(
@@ -272,12 +357,20 @@ export function createSimilarFixSummaries({
       }),
     );
 
-  function answerFrom(found: Found): SimilarFixSummary {
-    const { fixes, facts, support, manuals, key } = found;
-    const written = kept.get(key);
-    if (!written) return UNWRITTEN;
+  async function answerFrom(
+    person: string,
+    id: string,
+    found: Found,
+  ): Promise<SimilarFixSummary> {
+    const { fixes, counted } = found;
+    const written = counted && kept.get(counted.key);
+    const manuals = await manualsFor(person, id, found, written?.show ?? []);
+    const same = evidenceOf(found, manuals);
+    if (!counted) return { ai_on: true, ready: false, summary: null, ...same };
+    const { facts, support } = counted;
+    if (!written) return { ai_on: true, ready: true, summary: null, ...same };
     // For a manual added since: the lines don't wait, and the next read has it.
-    void lookUp(found, written.show);
+    void lookUp({ ...found, counted }, manuals, written.show);
     const claims = written.show.map((fact): SimilarFixClaim => {
       const { work_order_ids = [], phrases = [] } = support[fact] ?? {};
       return {
@@ -296,10 +389,11 @@ export function createSimilarFixSummaries({
         claims,
         fixes,
       },
+      ...same,
     };
   }
 
-  async function writeFor({ site, facts, key }: Found) {
+  async function writeFor({ site, counted: { facts, key } }: Writable) {
     const sent = await gateway.send(
       site,
       FEATURE,
@@ -316,13 +410,30 @@ export function createSimilarFixSummaries({
     kept.set(key, { show, written_at: new Date(now()).toISOString() });
   }
 
+  /** The answer as things stand: access is asked again after every wait. */
+  async function current(
+    person: string,
+    id: string,
+  ): Promise<SimilarFixSummary | Refused> {
+    const found = await look(person, id);
+    return "site" in found ? answerFrom(person, id, found) : found;
+  }
+
   /** What is written for the list now. Asks the AI nothing. */
   async function read(
     person: string,
     id: string,
   ): Promise<SimilarFixSummary | Refused> {
     const found = await look(person, id);
-    return "key" in found ? answerFrom(found) : found;
+    if (!("site" in found)) return found;
+    if (found.counted || !found.match) return answerFrom(person, id, found);
+    // No lines will follow, so this answer is the one that can have the page.
+    await atMost(
+      manualsFor(person, id, found, []).then((manuals) =>
+        lookUpMatch(found, manuals),
+      ),
+    );
+    return current(person, id);
   }
 
   return {
@@ -333,25 +444,33 @@ export function createSimilarFixSummaries({
       person: string,
       id: string,
     ): Promise<SimilarFixSummary | Refused> {
-      const asked = await look(person, id);
-      if (!("key" in asked)) return asked;
-      if (kept.has(asked.key)) return answerFrom(asked);
-      let job = writing.get(asked.key);
+      const found = await look(person, id);
+      if (!("site" in found)) return found;
+      const { counted } = found;
+      if (!counted) return read(person, id);
+      const { key } = counted;
+      if (kept.has(key)) return answerFrom(person, id, found);
+      const asked = { ...found, counted };
+      let job = writing.get(key);
       if (!job) {
-        if (writing.size >= MAX_WRITING) return UNWRITTEN;
-        job = writeFor(asked).finally(() => writing.delete(asked.key));
-        writing.set(asked.key, job);
+        if (writing.size >= MAX_WRITING) return answerFrom(person, id, found);
+        job = writeFor(asked).finally(() => writing.delete(key));
+        writing.set(key, job);
       }
       // Side by side: a manual that takes longer is there the next time.
       await Promise.all([
         job,
-        Promise.race([
-          lookUp(asked, ["same_part", "same_remedy"]),
-          delay(MANUAL_WAIT_MS, undefined, { ref: false }),
-        ]),
+        atMost(
+          manualsFor(person, id, asked, BACKED).then((manuals) =>
+            Promise.all([
+              lookUp(asked, manuals, BACKED),
+              lookUpMatch(asked, manuals),
+            ]),
+          ),
+        ),
       ]);
       // Access, the switch or the list may have changed while the AI wrote.
-      return read(person, id);
+      return current(person, id);
     },
   };
 }

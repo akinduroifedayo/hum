@@ -333,7 +333,7 @@ before(async () => {
           pool,
           gateway: createAiGateway({ pool, config }),
           similarFixes: all.workOrders.similarFixes,
-          workOrderDocuments: all.documents.forWorkOrder,
+          technicalDocuments: all.documents.technicalFor,
           pagesOf: async () => ({ problem: "no_text" }),
         }),
       },

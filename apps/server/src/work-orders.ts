@@ -162,7 +162,7 @@ import {
   type ScheduleService,
   shiftsOf,
 } from "./schedule.ts";
-import { readSimilarFixes } from "./similar-fixes.ts";
+import { type RankedFixes, readRankedFixes } from "./similar-fixes.ts";
 import {
   breakInWorkOrderIds,
   createWeekLockService,
@@ -215,10 +215,11 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     id: string,
     automatic?: boolean,
   ): Promise<WorkOrderDetail | WorkOrderError>;
+  /** `same_problem` is for the summary: the list's own answer leaves it out. */
   similarFixes(
     personId: string,
     id: string,
-  ): Promise<{ fixes: SimilarFix[] } | WorkOrderError>;
+  ): Promise<RankedFixes | WorkOrderError>;
   estimatedCostSuggestion(
     personId: string,
     id: string,
@@ -1571,12 +1572,7 @@ export function createWorkOrdersService({
       const visible = await visibleOrder(personId, id);
       if (!visible) return { error: "not_found" };
       const guest = visible.held.guest === true;
-      return {
-        fixes: await readSimilarFixes(pool, personId, id, {
-          guest,
-          now: now(),
-        }),
-      };
+      return readRankedFixes(pool, personId, id, { guest, now: now() });
     },
 
     async estimatedCostSuggestion(personId, id) {

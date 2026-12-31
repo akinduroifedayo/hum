@@ -83,6 +83,8 @@ export function createManualSupport(pagesOf: PagesOf) {
   const kept = new Map<string, number | null>();
   const searching = new Map<string, Promise<void>>();
   let queue = Promise.resolve();
+  /** The last manual read, since a part and a remedy are often asked for together. */
+  let last: { version_id: string; pages: PmDraftPage[] } | null = null;
 
   const keyOf = ({ version_id }: Manual, phrases: readonly string[]) =>
     JSON.stringify([version_id, phrases]);
@@ -95,7 +97,10 @@ export function createManualSupport(pagesOf: PagesOf) {
     // One file at a time, so a planner's PM draft always finds a free reader.
     const job = queue
       .then(async () => {
-        const read = await pagesOf(manual.version_id);
+        const { version_id } = manual;
+        const read =
+          last?.version_id === version_id ? last : await pagesOf(version_id);
+        if ("pages" in read) last = { version_id, pages: read.pages };
         // `busy` passes, so the next look tries again.
         if ("problem" in read && read.problem === "busy") return;
         const oldest = kept.size >= MAX_KEPT && kept.keys().next().value;
@@ -120,6 +125,10 @@ export function createManualSupport(pagesOf: PagesOf) {
   }
 
   return {
+    /** Whether every manual that matters has been read for these phrases. */
+    read: (manuals: readonly Manual[], phrases: readonly string[]) =>
+      known(manuals, phrases).unread === null,
+
     find: (manuals: readonly Manual[], phrases: readonly string[]) =>
       known(manuals, phrases).found,
 
