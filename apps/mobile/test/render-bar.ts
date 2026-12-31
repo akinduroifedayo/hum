@@ -416,6 +416,12 @@ function compiler(
       currentState: "active",
       addEventListener: () => ({ remove() {} }),
     },
+    // What is drawn is on the screen at once.
+    requestAnimationFrame: (run: () => void) => {
+      run();
+      return 0;
+    },
+    cancelAnimationFrame: () => {},
     useSafeWidth: () => world.width,
     useWindowDimensions: () => ({ width: world.width, height: 800 }),
     useTopInset: () => 0,

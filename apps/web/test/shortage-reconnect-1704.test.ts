@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { afterEach, describe, it } from "node:test";
-import type { ReservationEditor, ReservationSource } from "@hum/session";
+import { after, afterEach, describe, it } from "node:test";
+import {
+  REVIEW_HOLD_MS,
+  type ReservationEditor,
+  type ReservationSource,
+} from "@hum/session";
+import { heldClock } from "../../../packages/session/test/held-clock.ts";
 import { id } from "../../../packages/session/test/reservation-fixture.ts";
 import {
   HELD,
@@ -21,7 +26,10 @@ import {
 const { PartsRequired, useLiveReservations } = await import(
   "../src/work-orders/PartsRequired.tsx"
 );
-// A review can be confirmed once it is painted, which here is at once.
+/** A review can't be confirmed until it has been up for 600 ms. */
+const clock = heldClock();
+after(clock.restore);
+// Here it is painted at once.
 globalThis.requestAnimationFrame ??= (painted) => {
   painted(0);
   return 0;
@@ -91,6 +99,8 @@ function panel(hum: ReturnType<typeof shortageHum>, mayMove = true) {
       const props = sheet();
       assert.ok(props, "the review sheet is open");
       const dialog = mount(sheetType(draw()), props);
+      dialog.tree();
+      clock.pass(REVIEW_HOLD_MS);
       const drawn = elements(dialog.tree());
       const main = drawn.find((e) =>
         e.props.className?.includes?.("hum-btn--primary"),
@@ -227,6 +237,15 @@ it("puts a part's worded buttons under its counts on a narrow page (#1704)", () 
     narrow,
     /\.nq-part-actions:has\(> \.hum-btn\) \{\s+grid-row: 4;\s+grid-column: 1 \/ -1;/,
   );
+});
+
+it("cuts a long job name inside its picker, with the words read aloud (#1704)", () => {
+  const picker = readFileSync(
+    new URL("../src/ui/select.tsx", import.meta.url),
+    "utf8",
+  );
+  // The hidden copy is placed from the nearest `relative` box around it.
+  assert.match(picker, /value: "relative min-w-0 flex-1 truncate /);
 });
 
 it("links to the job a saved fill took from in Hum's link style (#1704)", async () => {

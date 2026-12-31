@@ -62,16 +62,20 @@ export interface Mounted {
   tree: () => unknown;
   /** The next render gets these props. */
   update: (props: Props) => void;
+  /** It goes from the page: every effect's cleanup runs. */
+  unmount: () => void;
 }
 
 const mounted = new Set<Slot[]>();
+function stop(slots: Slot[]) {
+  mounted.delete(slots);
+  for (const s of slots) if (typeof s.stop === "function") s.stop();
+}
 /** The page a component listens to for presses, where a test made none. */
 let page: EventTarget | undefined;
 /** Runs every effect's cleanup, so no timer outlives its test. */
 export function unmountAll() {
-  for (const slots of mounted)
-    for (const s of slots) if (typeof s.stop === "function") s.stop();
-  mounted.clear();
+  for (const slots of mounted) stop(slots);
   if (page) Reflect.deleteProperty(globalThis, "document");
   page = undefined;
 }
@@ -184,6 +188,7 @@ export function mount(
       props = next;
       stale = true;
     },
+    unmount: () => stop(slots),
   };
 }
 

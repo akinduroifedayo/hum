@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import { t as panelText } from "@hum/i18n/session";
 import type { WorkOrderApproval } from "@hum/session";
@@ -10,6 +10,7 @@ import * as panel from "@hum/session";
 import type { SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { heldClock } from "../../../packages/session/test/held-clock.ts";
 import { reservationFixture } from "../../../packages/session/test/reservation-fixture.ts";
 import { correctsWork } from "../src/work-orders/approval.ts";
 import {
@@ -655,6 +656,11 @@ type Move = Extract<
 >;
 
 describe("the parts of rejected work", () => {
+  let clock: ReturnType<typeof heldClock>;
+  before(() => {
+    clock = heldClock();
+  });
+  after(() => clock.restore());
   function parts() {
     const host = reservationFixture();
     const rejected = new Set<string>();
@@ -709,8 +715,12 @@ describe("the parts of rejected work", () => {
         }))
         .at(-1)
         ?.parts.map((p) => p.props) ?? [];
-    const find = (label: string) =>
-      draw().find((p) => p.label === label && p.onPress);
+    const find = (label: string) => {
+      // A review can't be confirmed until it has been up for 600 ms.
+      draw();
+      clock.pass(panel.REVIEW_HOLD_MS);
+      return draw().find((p) => p.label === label && p.onPress);
+    };
     const note = () => draw().some((p) => p.children === ON_WEB);
     return {
       host,

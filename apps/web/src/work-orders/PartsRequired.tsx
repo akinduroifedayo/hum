@@ -7,6 +7,7 @@ import {
   ReservationEditor,
   type ReservationHost,
   type ReservationSource,
+  ReviewHold,
   reservationAccess,
   reservationOther,
   reservationResultLink,
@@ -345,9 +346,7 @@ function ReservationDialog({
   const finished = useRef<ReservationEditor | null>(null);
   const main = useRef<HTMLButtonElement>(null);
   const warning = useRef<HTMLElement>(null);
-  /** When the review now drawn was first on screen, and when a press began. */
-  const shown = useRef(Number.POSITIVE_INFINITY);
-  const began = useRef<number | null>(null);
+  const [hold] = useState(() => new ReviewHold(render));
   const entered = { choice: editor.choice, quantity: editor.quantity };
   const [opened] = useState(entered);
   const leave = useLeaveAsk({
@@ -367,15 +366,15 @@ function ReservationDialog({
   useLayoutEffect(() => {
     if (!review) return;
     // The second frame starts once the first, with this review, is painted.
-    shown.current = Number.POSITIVE_INFINITY;
     let frame = 0;
     frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        shown.current = performance.now();
-      });
+      frame = requestAnimationFrame(() => hold.show(review));
     });
-    return () => cancelAnimationFrame(frame);
-  }, [review]);
+    return () => {
+      cancelAnimationFrame(frame);
+      hold.drop();
+    };
+  }, [review, hold]);
   useLayoutEffect(() => {
     if (!ref.current?.open) return;
     const at = document.activeElement;
@@ -418,13 +417,11 @@ function ReservationDialog({
   /**
    * The confirm button stands where the review button was. A press meant for
    * that one is not for this: the second of a double click or double tap (its
-   * count carries over), and any press that began before this review showed. A
-   * screen reader's click has no press of its own.
+   * count carries over), and any press that began before this one came on.
    */
   const stray = ({ detail }: { detail: number }) =>
-    detail > 1 ||
-    shown.current === Number.POSITIVE_INFINITY ||
-    (began.current !== null && began.current < shown.current);
+    detail > 1 || !hold.takes(review, detail ? "pointer" : "key");
+  const confirmOff = unavailable || !hold.isOn(review);
   /** The only way to confirm. */
   const confirm = () => {
     if (review && editor.review === review) void send();
@@ -445,16 +442,16 @@ function ReservationDialog({
             e.preventDefault();
             void next();
           }}
-          onPointerDownCapture={(e) => {
-            began.current = e.timeStamp;
+          onPointerDownCapture={(e) => hold.press("pointer", e.timeStamp)}
+          onPointerCancel={() => hold.lift("pointer")}
+          onClick={(e) => {
+            if (e.detail) hold.done("pointer");
           }}
-          onClick={() => {
-            began.current = null;
-          }}
+          onKeyUp={() => hold.lift("key")}
           onKeyDown={(e) => {
             if (e.key !== "Enter" && e.key !== " ") return;
             // A held key is one press, whatever the button becomes.
-            if (!e.repeat) began.current = e.timeStamp;
+            if (!e.repeat) hold.press("key", e.timeStamp);
             else if (e.key === "Enter") e.preventDefault();
           }}
         >
@@ -575,9 +572,9 @@ function ReservationDialog({
               <button
                 key="confirm"
                 ref={main}
-                className={`hum-btn hum-btn--primary${unavailable ? " is-locked" : ""}`}
+                className={`hum-btn hum-btn--primary${confirmOff ? " is-locked" : ""}`}
                 type="button"
-                aria-disabled={unavailable || undefined}
+                aria-disabled={confirmOff || undefined}
                 onMouseDown={(e) => {
                   // It doesn't take focus off the review either.
                   if (stray(e)) e.preventDefault();

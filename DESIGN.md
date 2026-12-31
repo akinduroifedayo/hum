@@ -3192,6 +3192,7 @@ Rules: [#159 comment](https://github.com/akinduroifedayo/hum/issues/159#issuecom
 - Show both jobs with a link to each, and Before and After for each: reserved versus required, shortage and readiness. Warn when the other job loses readiness.
 - It fills the need that is already there and never adds a second one. The other job keeps its own need and shows the shortage.
 - If anything changed since the review, refuse, refresh and require a new review.
+- Here and in `Move reservation`, confirm stays off for 600 ms after each new review shows, on web and phones (Ife, 2026-12-30). Only a press that starts after that counts.
 - A lost answer keeps the sheet, with `Check outcome`, through an outage, a reconnect and a refresh of the parts, even when no shortage is left. While there is no connection the button is off, the sheet says why, and `Cancel` only puts it away until the connection is back. Closing or reloading the page or app ends it. It checks the fill already sent and never sends another. Nothing of it shows after a change of person, site or work order.
 - When Hum can’t check who can give a part, the parts, stock and kit still show. `Couldn’t check which work orders can give these parts.` sits under them, with a `Try again` that repeats only that check. Someone who can’t fill a shortage never sees it.
 

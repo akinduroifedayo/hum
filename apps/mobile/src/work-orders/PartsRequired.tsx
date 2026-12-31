@@ -8,6 +8,7 @@ import {
   ReservationEditor,
   type ReservationHost,
   type ReservationSource,
+  ReviewHold,
   reservationAccess,
   reservationOther,
   reservationResultLink,
@@ -17,7 +18,7 @@ import {
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { AppState, ScrollView, StyleSheet, View } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { useTopInset } from "../shell/frame";
 import { KeyboardRoom } from "../shell/keyboard-room";
@@ -230,7 +231,39 @@ function ReservationSheet({
   const { colors, platform, reduceMotion } = useShell();
   const top = useTopInset();
   const [, render] = useReducer((n) => n + 1, 0);
+  const [hold] = useState(() => new ReviewHold(render));
   const view = editor.view;
+  /** The review to confirm; null when the next step is anything else. */
+  const review =
+    view?.command && !editor.stale && !editor.uncertain && !waiting
+      ? editor.review
+      : null;
+  useEffect(() => {
+    if (!review) return;
+    let frame = 0;
+    const show = () => {
+      // The second frame starts once the first, with this review, is drawn.
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => hold.show(review));
+      });
+    };
+    const hide = () => {
+      cancelAnimationFrame(frame);
+      hold.drop();
+    };
+    const { currentState } = AppState;
+    if (currentState !== "background" && currentState !== "inactive") show();
+    // Time spent away isn't time to read it, so coming back starts it again.
+    const app = AppState.addEventListener("change", (state) => {
+      if (hold.isOn(review)) return;
+      hide();
+      if (state === "active") show();
+    });
+    return () => {
+      app.remove();
+      hide();
+    };
+  }, [review, hold]);
   if (!view) return null;
   const locked = editor.busy || editor.uncertain;
   const canLeave = !locked || waiting;
@@ -295,8 +328,20 @@ function ReservationSheet({
                       : view.action
                 }
                 loading={editor.busy}
-                disabled={!view.command || editor.busy || stopped || waiting}
-                onPress={() => void submit()}
+                disabled={
+                  !view.command ||
+                  editor.busy ||
+                  stopped ||
+                  waiting ||
+                  (!!review && !hold.isOn(review))
+                }
+                onPressIn={() => hold.press("pointer")}
+                onPressOut={() => hold.lift("pointer")}
+                onPress={() => {
+                  // One that began before this review could be confirmed.
+                  if (review && !hold.takes(review, "pointer")) return;
+                  void submit();
+                }}
               />
             </PinnedActionBar>
           }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/session";
 import * as panel from "@hum/session";
+import { heldClock } from "../../../packages/session/test/held-clock.ts";
 import {
   id,
   reservationFixture,
@@ -397,6 +398,7 @@ for (const platform of ["ios", "android"] as const) {
       host.open = (job) => {
         opened = job;
       };
+      const clock = heldClock();
       const at = screen(host);
       try {
         at.press(FILL);
@@ -418,6 +420,8 @@ for (const platform of ["ios", "android"] as const) {
             String(p.accessibilityLabel ?? "").includes("Open WO-2"),
           );
         assert.ok(link && typeof link.onPress === "function");
+        // A review can't be confirmed until it has been up for 600 ms.
+        clock.pass(panel.REVIEW_HOLD_MS);
         at.press(t("session.shortage-fill.title"));
         await tick();
         assert.equal(sent[0]?.source_id, HELD);
@@ -426,6 +430,7 @@ for (const platform of ["ios", "android"] as const) {
         assert.equal(opened, id(3));
       } finally {
         at.unmount();
+        clock.restore();
       }
     });
 

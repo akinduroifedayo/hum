@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { after, afterEach, describe, it } from "node:test";
 import type { ReservationSource } from "@hum/session";
+import { heldClock } from "../../../packages/session/test/held-clock.ts";
 import {
   id,
   reservationFixture,
@@ -30,19 +31,25 @@ import {
 const { PartsRequired, useLiveReservations } = await import(
   "../src/work-orders/PartsRequired.tsx"
 );
+/** Ife's 600 ms before a new review can be confirmed (2026-12-30). */
+const HOLD = 600;
+const clock = heldClock();
+after(clock.restore);
 /** While it is an array, a review is drawn but not painted yet. */
-let unpainted: FrameRequestCallback[] | null = null;
+let unpainted: (FrameRequestCallback | null)[] | null = null;
 globalThis.requestAnimationFrame ??= (painted) => {
-  if (unpainted) unpainted.push(painted);
-  else painted(0);
+  if (unpainted) return unpainted.push(painted);
+  painted(0);
   return 0;
 };
-globalThis.cancelAnimationFrame ??= () => {};
+globalThis.cancelAnimationFrame ??= (frame) => {
+  if (unpainted && frame) unpainted[frame - 1] = null;
+};
 /** Every frame that waits, and those they ask for. */
 function paint() {
   const frames = unpainted ?? [];
   unpainted = null;
-  for (const frame of frames) frame(0);
+  for (const frame of frames) frame?.(0);
 }
 afterEach(() => {
   unpainted = null;
@@ -103,6 +110,7 @@ function sheet(props: () => Props) {
   const draw = () => {
     const drawn = panel().find((e) => nameOf(e) === "ReservationDialog");
     if (!drawn) {
+      dialog?.unmount();
       dialog = undefined;
       return [];
     }
@@ -130,6 +138,7 @@ function sheet(props: () => Props) {
   const submit = () => form().props.onSubmit({ preventDefault() {} });
   /** Presses this drawing of the main button, whatever has come since. */
   const pressOn = (drawn: Drawn, form: Drawn, how: Press) => {
+    clock.pass(0);
     if (how.began !== undefined) {
       const timeStamp = how.began === "now" ? performance.now() : how.began;
       if (how.detail) form.props.onPointerDownCapture?.({ timeStamp });
@@ -138,7 +147,8 @@ function sheet(props: () => Props) {
     if (drawn.props.type === "submit")
       form.props.onSubmit({ preventDefault() {} });
     else drawn.props.onClick(how);
-    form.props.onClick?.({});
+    form.props.onClick?.(how);
+    form.props.onKeyUp?.({});
   };
   const press = (how: Press = KEY) => pressOn(control("main"), form(), how);
   return {
@@ -180,6 +190,8 @@ function sheet(props: () => Props) {
       submit();
     },
     isOpen: () => draw().length > 0,
+    sheetProps: () =>
+      panel().find((e) => nameOf(e) === "ReservationDialog")?.props,
   };
 }
 
@@ -253,6 +265,7 @@ async function fill() {
   /** One hard press, one request, and what the button says after it. */
   const step = async (label: string, requests = 1) => {
     const before = sent;
+    clock.pass(HOLD);
     page.pressHard();
     if (requests) unavailable(page.control("main"));
     assert.equal(sent - before, requests, `${label}: requests while busy`);
@@ -274,7 +287,7 @@ describe("keyboard focus in Fill shortage (#1704)", () => {
     available(page.control("main"));
     assert.equal(page.control("main").props.type, "submit");
     await step("Fill shortage");
-    available(page.control("main"));
+    unavailable(page.control("main"));
     assert.equal(page.control("main").props.type, "button");
     assert.equal(page.at(), "strong", "the readiness warning is read first");
     page.submit();
@@ -438,6 +451,7 @@ describe("confirming a review in Fill shortage (#1704)", () => {
         }
         if (again) await step("Fill shortage");
         const before = hum.fills().length;
+        clock.pass(HOLD);
         page.press(how);
         await settle();
         assert.equal(hum.fills().length - before, fills ? 1 : 0);
@@ -474,7 +488,8 @@ describe("confirming a review in Fill shortage (#1704)", () => {
     assert.equal(hum.fills().length, 0);
     const early = performance.now();
     paint();
-    page.press({ detail: 1, began: early - 1 });
+    clock.pass(HOLD);
+    page.press({ detail: 1, began: early });
     await settle();
     assert.equal(hum.fills().length, 0);
     page.press({ detail: 1, began: "now" });
@@ -491,6 +506,7 @@ describe("confirming a review in Fill shortage (#1704)", () => {
       const { hum, at, instead, page, settle, step } = await fill();
       await step("Fill shortage");
       page.focus("main");
+      clock.pass(HOLD);
       if (reach === "refresh") {
         instead.fill = refused;
         instead.read = down;
@@ -521,6 +537,7 @@ describe("confirming a review in Fill shortage (#1704)", () => {
       assert.equal(page.at(), "strong");
       assert.equal(hum.fills().length, before);
       page.focus("main");
+      clock.pass(HOLD);
       await enter();
       assert.equal(hum.fills().length, before + 1);
       assert.equal(hum.at.receipts.size, 1);
@@ -645,6 +662,7 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
         ),
       };
     };
+    clock.pass(HOLD);
     const old = performance.now();
     unpainted = [];
     page.press();
@@ -654,6 +672,7 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
     await tick();
     assert.equal(answers.length, 0, "it isn't on screen yet");
     paint();
+    clock.pass(HOLD);
     page.press({ detail: 1, began: old });
     await tick();
     assert.equal(answers.length, 0);
@@ -674,6 +693,7 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
     page.submit();
     await tick();
     assert.equal(answers.length, 0);
+    clock.pass(HOLD);
     page.pressHard();
     unavailable(page.control("main"));
     await tick();
@@ -687,4 +707,359 @@ describe("keyboard focus in the sheet's other two uses (#1704)", () => {
     assert.equal(page.isOpen(), false);
     assert.deepEqual(page.lost, []);
   });
+});
+
+// Ife approved it on 2026-12-30: confirm stays off for 600 ms after each new
+// review shows. Nothing in a press tells a tap meant for the button that was
+// there from one meant for this, so time decides, and these tests hold it.
+describe("the 600 ms before a review can be confirmed (#1704)", () => {
+  const tick = () => new Promise((done) => setImmediate(done));
+  const TAP = (): Press => ({ detail: 1, began: "now" });
+  const reviewed = {
+    fill: async () => {
+      const { hum, page, settle, instead } = await fill();
+      const review = async () => {
+        page.press();
+        await settle();
+      };
+      await review();
+      return {
+        page,
+        settle,
+        review,
+        again: () => page.choose(HELD),
+        reopen: () => {
+          page
+            .panel()
+            .find((e) => nameOf(e) === "PartsTable")
+            ?.props.onFill(id(6));
+          page.choose(HELD);
+        },
+        refuse: (on: boolean) => {
+          instead.fill = on ? refused : undefined;
+          instead.read = on ? down : undefined;
+        },
+        lose: (on: boolean) => {
+          instead.fill = on ? down : undefined;
+        },
+        delay: (gate: Promise<void> | null) => {
+          instead.preview = undefined;
+          if (!gate) return;
+          instead.preview = async () => {
+            await gate;
+            instead.preview = undefined;
+            return hum.fetch(
+              `https://hum.invalid/api/work-orders/${id(1)}/part-shortage-fills/preview`,
+              { method: "POST", body: JSON.stringify({ fill_id: "x" }) },
+            );
+          };
+        },
+        saves: () => hum.fills().length,
+      };
+    },
+    move: async () => {
+      const host = reservationFixture();
+      let saves = 0;
+      let refusing = false;
+      let losing = false;
+      let gate: Promise<void> | null = null;
+      const { preview } = host.source;
+      host.source.preview = async (command) => {
+        await gate;
+        const at = await preview(command);
+        return at && { ...at, review_token: "a".repeat(64) };
+      };
+      host.source.commit = async () => {
+        if (refusing) return "stale";
+        if (losing) return "unknown";
+        saves++;
+        return "saved";
+      };
+      // Not saved, so the figures it was reviewed on are out of date.
+      host.source.outcome = async () => "stale";
+      let up = true;
+      host.source.refresh = () => {};
+      host.source.refreshReview = async () => {
+        if (!up) throw Error("down");
+        host.source = { ...host.source, revision: `${Math.random()}` };
+      };
+      const page = sheet(() => ({ ...host }));
+      const settle = async () => {
+        for (let i = 0; i < 6; i++) {
+          page.draw();
+          await tick();
+        }
+        page.draw();
+      };
+      const reopen = () => {
+        page
+          .panel()
+          .find((e) => nameOf(e) === "PartsTable")
+          ?.props.onMove(id(4));
+        page.choose(id(3));
+      };
+      reopen();
+      page.focus("main");
+      const review = async () => {
+        page.press();
+        await settle();
+      };
+      await review();
+      return {
+        page,
+        settle,
+        review,
+        again: () => page.choose(id(3)),
+        reopen,
+        refuse: (on: boolean) => {
+          refusing = on;
+          up = !on;
+        },
+        lose: (on: boolean) => {
+          losing = on;
+        },
+        delay: (as: Promise<void> | null) => {
+          gate = as;
+        },
+        saves: () => saves,
+      };
+    },
+  };
+  for (const [kind, label] of [
+    ["fill", "Fill shortage"],
+    ["move", "Move reservation"],
+  ] as const)
+    describe(label, () => {
+      const main = (of: { page: ReturnType<typeof sheet> }) =>
+        of.page.control("main");
+
+      for (const [ms, saves] of [
+        [0, false],
+        [599, false],
+        [600, true],
+        [601, true],
+      ] as const)
+        it(`${ms} ms after it shows, a press ${saves ? "saves once" : "does nothing, then or later"}`, async () => {
+          for (const how of [TAP(), { detail: 1 }, KEY] as Press[]) {
+            const on = await reviewed[kind]();
+            assert.equal(main(on).props.children, label);
+            clock.pass(ms);
+            (saves ? available : unavailable)(main(on));
+            on.page.press(how);
+            await on.settle();
+            assert.equal(on.saves(), saves ? 1 : 0);
+            if (!saves) {
+              clock.pass(2000);
+              await on.settle();
+              assert.equal(on.saves(), 0, "a dropped press is never replayed");
+              available(main(on));
+              on.page.press(how);
+              await on.settle();
+              assert.equal(on.saves(), 1);
+            }
+            assert.equal(on.page.isOpen(), false);
+          }
+        });
+
+      it("drops a press that starts at 599 ms and ends at 601", async () => {
+        for (const detail of [1, 0]) {
+          const on = await reviewed[kind]();
+          clock.pass(599);
+          const began = performance.now();
+          clock.pass(2);
+          available(main(on));
+          on.page.press({ detail, began });
+          await on.settle();
+          assert.equal(on.saves(), 0);
+          on.page.press({ detail, began: "now" });
+          await on.settle();
+          assert.equal(on.saves(), 1);
+        }
+      });
+
+      it("needs a fresh Enter after one held across it", async () => {
+        const on = await reviewed[kind]();
+        clock.pass(590);
+        on.page.focus("main");
+        on.page.press();
+        let clicks = 0;
+        for (let i = 0; i < 20; i++) {
+          clock.pass(30);
+          let stopped = false;
+          on.page.form().props.onKeyDown({
+            key: "Enter",
+            repeat: true,
+            timeStamp: performance.now(),
+            preventDefault: () => {
+              stopped = true;
+            },
+          });
+          if (!stopped) clicks++;
+        }
+        await on.settle();
+        assert.deepEqual([clicks, on.saves()], [0, 0]);
+        on.page.press();
+        await on.settle();
+        assert.equal(on.saves(), 1);
+      });
+
+      it("takes a screen reader's click after a key that made no click", async () => {
+        const on = await reviewed[kind]();
+        clock.pass(100);
+        const form = on.page.form().props;
+        form.onKeyDown({ key: "Enter", timeStamp: performance.now() });
+        form.onKeyUp?.({ key: "Enter" });
+        form.onPointerDownCapture({ timeStamp: performance.now() });
+        form.onPointerCancel?.({});
+        clock.pass(HOLD);
+        on.page.press({ detail: 1 });
+        await on.settle();
+        assert.equal(on.saves(), 1);
+      });
+
+      it("starts again for the same review asked for at 599 ms", async () => {
+        const on = await reviewed[kind]();
+        clock.pass(599);
+        on.again();
+        await on.review();
+        assert.equal(main(on).props.children, label);
+        for (const ms of [0, 1, 1, 597]) {
+          clock.pass(ms);
+          unavailable(main(on));
+          on.page.press(TAP());
+        }
+        await on.settle();
+        assert.equal(on.saves(), 0);
+        clock.pass(1);
+        available(main(on));
+        on.page.press(TAP());
+        await on.settle();
+        assert.equal(on.saves(), 1);
+      });
+
+      it("starts again after a 409 and Refresh", async () => {
+        const on = await reviewed[kind]();
+        clock.pass(HOLD);
+        on.refuse(true);
+        on.page.press();
+        await on.settle();
+        assert.equal(main(on).props.children, "Refresh");
+        available(main(on));
+        on.refuse(false);
+        const before = on.saves();
+        await on.review();
+        available(main(on));
+        await on.review();
+        assert.equal(main(on).props.children, label);
+        clock.pass(599);
+        unavailable(main(on));
+        on.page.press(TAP());
+        await on.settle();
+        assert.equal(on.saves(), before);
+        clock.pass(1);
+        on.page.press(TAP());
+        await on.settle();
+        assert.equal(on.saves(), before + 1);
+      });
+
+      it("starts again after a lost save and Check outcome", async () => {
+        const on = await reviewed[kind]();
+        clock.pass(HOLD);
+        on.lose(true);
+        on.page.press();
+        await on.settle();
+        assert.equal(main(on).props.children, "Check outcome");
+        on.lose(false);
+        const before = on.saves();
+        // Three quick presses, none counted with the last: 4 px apart.
+        for (let i = 0; i < 3; i++) {
+          on.page.press(TAP());
+          await on.settle();
+          clock.pass(150);
+        }
+        on.page.draw();
+        assert.equal(main(on).props.children, label);
+        assert.equal(on.saves(), before);
+        clock.pass(HOLD);
+        available(main(on));
+        on.page.press(TAP());
+        await on.settle();
+        assert.equal(on.saves(), before + 1);
+      });
+
+      it("drops four rapid presses, whose count starts again at the fourth", async () => {
+        const on = await reviewed[kind]();
+        on.again();
+        for (const detail of [1, 2, 3, 1]) {
+          on.page.press({ detail, began: "now" });
+          await on.settle();
+          clock.pass(110);
+        }
+        assert.equal(main(on).props.children, label);
+        assert.equal(on.saves(), 0);
+        clock.pass(HOLD);
+        on.page.press(TAP());
+        await on.settle();
+        assert.equal(on.saves(), 1);
+      });
+
+      for (const ms of [600, 2000])
+        it(`counts from when it shows, not from the press ${ms} ms before`, async () => {
+          const on = await reviewed[kind]();
+          on.again();
+          let answer = () => {};
+          on.delay(
+            new Promise((done) => {
+              answer = done;
+            }),
+          );
+          unpainted = [];
+          await on.review();
+          clock.pass(ms);
+          on.delay(null);
+          answer();
+          await on.settle();
+          assert.equal(main(on).props.children, label);
+          clock.pass(1000);
+          unavailable(main(on));
+          paint();
+          clock.pass(599);
+          unavailable(main(on));
+          on.page.press(TAP());
+          await on.settle();
+          assert.equal(on.saves(), 0);
+          clock.pass(1);
+          on.page.press(TAP());
+          await on.settle();
+          assert.equal(on.saves(), 1);
+        });
+
+      it("leaves no timer behind when closed at 300 ms, and starts again", async () => {
+        const on = await reviewed[kind]();
+        clock.pass(300);
+        on.page.draw();
+        const closed = on.page.sheetProps();
+        closed?.close();
+        assert.equal(on.page.isOpen(), false);
+        assert.equal(clock.waiting(), 0);
+        on.reopen();
+        await on.review();
+        for (const ms of [300, 299]) {
+          clock.pass(ms);
+          unavailable(main(on));
+        }
+        clock.pass(1);
+        available(main(on));
+      });
+
+      it("keeps focus where it was as it goes off and on", async () => {
+        const on = await reviewed[kind]();
+        assert.equal(on.page.at(), "strong");
+        on.page.focus("main");
+        clock.pass(HOLD);
+        on.page.draw();
+        assert.equal(on.page.at(), "button button");
+        assert.deepEqual(on.page.lost, []);
+      });
+    });
 });

@@ -183,6 +183,7 @@ export * from "./reservation-client.ts";
 export * from "./reservation-panel.ts";
 export * from "./reservation-view.ts";
 export * from "./review.ts";
+export * from "./review-hold.ts";
 export * from "./role-matrix.ts";
 export * from "./roles.ts";
 export * from "./route-view.ts";

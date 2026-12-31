@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { after, afterEach, describe, it } from "node:test";
 import { t } from "@hum/i18n/session";
 import * as session from "@hum/session";
+import { heldClock } from "../../../packages/session/test/held-clock.ts";
 import { id } from "../../../packages/session/test/reservation-fixture.ts";
 import {
   HELD,
@@ -10,6 +11,9 @@ import {
 import { partsApi } from "../src/parts/api.ts";
 import { h, mount } from "./render-bar.ts";
 
+/** A review can't be confirmed until it has been up for 600 ms. */
+const clock = heldClock();
+after(clock.restore);
 const open: { unmount: () => void }[] = [];
 afterEach(() => {
   for (const tree of open.splice(0)) tree.unmount();
@@ -92,6 +96,7 @@ function phone(
         [p.label, p.accessibilityLabel].some((l) => l === label),
     );
   const press = async (label: string) => {
+    clock.pass(session.REVIEW_HOLD_MS);
     const found = button(label);
     assert.ok(typeof found?.onPress === "function", label);
     found.onPress();

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { after, afterEach, describe, it } from "node:test";
 import { t } from "@hum/i18n/session";
 import * as session from "@hum/session";
+import { heldClock } from "../../../packages/session/test/held-clock.ts";
 import {
   HELD,
   shortageHum,
@@ -13,6 +14,9 @@ import { nativeButton } from "./spoken-native-1704.ts";
 
 // A button that was busy stops saying so once it can be pressed again (#1704).
 
+/** A review can't be confirmed until it has been up for 600 ms. */
+const clock = heldClock();
+after(clock.restore);
 const open: { unmount: () => void }[] = [];
 afterEach(() => {
   for (const one of open.splice(0)) one.unmount();
@@ -197,6 +201,7 @@ for (const platform of ["ios", "android"] as const) {
             await settle();
           }
           waiting = [];
+          clock.pass(session.REVIEW_HOLD_MS);
         },
         /** Every other button on the page and in the sheet. */
         others: () =>
