@@ -25,7 +25,14 @@ import {
   workMoreText,
 } from "@hum/session/work-report-words";
 import { phoneSizes, spacing } from "@hum/tokens";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
   type HostInstance,
@@ -114,14 +121,14 @@ export function WorkJobsSheet({
   const backRow = useRef<HostInstance>(null);
   const { back } = jobs;
   /** Puts the row back where it stood, wherever newer moves have put it. */
-  const settle = (key: string | null) => {
+  const settle = useCallback((key: string | null) => {
     const top = key === null ? undefined : tops.current.get(key);
     if (top === undefined || !returning.current) return;
     scroll.current?.scrollTo({
       y: Math.max(0, rowsTop.current + top - returning.current.gap),
       animated: false,
     });
-  };
+  }, []);
   const up = useRef(false);
   useEffect(() => {
     left.current = null;
@@ -138,15 +145,53 @@ export function WorkJobsSheet({
     if (stood.current === back) return;
     stood.current = back;
     if (!returning.current) return;
-    settleNow.current(back);
+    settle(back);
     if (up.current) moveFocus(backRow.current ?? title.current);
-  }, [back]);
-  const settleNow = useRef(settle);
-  useEffect(() => {
-    settleNow.current = settle;
-  });
+  }, [back, settle]);
 
   const { list, kind, notice, busy } = jobs;
+  const openOrder = useRef(onOpenOrder);
+  useEffect(() => {
+    openOrder.current = onOpenOrder;
+  });
+  const rows = list?.rows;
+  // A page is 100 rows: drawn when they change, not each time the shell is.
+  const drawn = useMemo(
+    () =>
+      rows?.map((each) => {
+        const job = jobRow(each, { kind, timeZone, today: at.today });
+        return (
+          <View
+            key={job.key}
+            onLayout={({ nativeEvent }) => {
+              tops.current.set(job.key, nativeEvent.layout.y);
+              if (job.key === back) settle(back);
+            }}
+          >
+            <Job
+              job={job}
+              by={each.title_by}
+              spoken={creditedWords(job.spoken, each.title_by)}
+              rowRef={job.key === back ? backRow : undefined}
+              onPress={
+                openable?.has(job.id)
+                  ? () => {
+                      const top = tops.current.get(job.key) ?? 0;
+                      left.current = {
+                        y: y.current,
+                        gap: rowsTop.current + top - y.current,
+                      };
+                      store.leaveFor(job.key);
+                      openOrder.current(job.id);
+                    }
+                  : null
+              }
+            />
+          </View>
+        );
+      }),
+    [rows, kind, timeZone, at.today, openable, back, left, store, settle],
+  );
   const more = list
     ? Math.min(WORK_MOVES_PAGE, list.total - list.rows.length)
     : 0;
@@ -234,38 +279,7 @@ export function WorkJobsSheet({
           }}
           style={{ borderTopWidth: 1, borderTopColor: colors.headerRule }}
         >
-          {list?.rows.map((each) => {
-            const job = jobRow(each, { kind, timeZone, today: at.today });
-            return (
-              <View
-                key={job.key}
-                onLayout={({ nativeEvent }) => {
-                  tops.current.set(job.key, nativeEvent.layout.y);
-                  if (job.key === back) settle(back);
-                }}
-              >
-                <Job
-                  job={job}
-                  by={each.title_by}
-                  spoken={creditedWords(job.spoken, each.title_by)}
-                  rowRef={job.key === back ? backRow : undefined}
-                  onPress={
-                    openable?.has(job.id)
-                      ? () => {
-                          const top = tops.current.get(job.key) ?? 0;
-                          left.current = {
-                            y: y.current,
-                            gap: rowsTop.current + top - y.current,
-                          };
-                          store.leaveFor(job.key);
-                          onOpenOrder(job.id);
-                        }
-                      : null
-                  }
-                />
-              </View>
-            );
-          })}
+          {drawn}
         </View>
         {list && list.total === 0 ? (
           <HumText

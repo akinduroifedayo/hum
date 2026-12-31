@@ -122,12 +122,16 @@ export function WorkReportBody({
   // With no connection only the report for these dates is shown, never
   // another's figures under them.
   const shown = answer && (online || store.current()) ? answer : null;
-  const at: WorkDaysAt = shown
-    ? workDaysAt(shown.read)
-    : { today: store.today(), recorded: null, movedBefore: [] };
-  const report = shown?.read.report ?? null;
+  const read = shown?.read ?? null;
+  const today = store.today();
+  const at = useMemo<WorkDaysAt>(
+    () =>
+      read ? workDaysAt(read) : { today, recorded: null, movedBefore: [] },
+    [read, today],
+  );
+  const report = read?.report ?? null;
   const jobs = store.jobs();
-  const row = report && chosenRow(report, store.row());
+  const from = store.row();
 
   const focus = (node: HostInstance | null) => {
     // The sheet's window goes first, or its going would take the focus.
@@ -135,12 +139,40 @@ export function WorkReportBody({
       if (node) AccessibilityInfo.sendAccessibilityEvent(node, "focus");
     }, 100);
   };
-  const open =
-    (from: string | null, kind: WorkMovementKind | null) =>
-    (node: HostInstance | null) => {
+  // The shell draws again far more often than these figures change, and a
+  // slow phone would lose a press while it drew them all.
+  const figures = useMemo(() => {
+    if (!read || !report) return null;
+    const row = chosenRow(report, from);
+    const open = (
+      day: string | null,
+      kind: WorkMovementKind | null,
+      node: HostInstance | null,
+    ) => {
       opener.current = node;
-      store.openJobs({ row: from, kind });
+      store.openJobs({ row: day, kind });
     };
+    return (
+      <>
+        <Card>
+          <Answer report={report} at={at} />
+          <MovementChart read={read} report={report} at={at} row={row} />
+          <Periods
+            key={`${report.from}:${report.to}`}
+            report={report}
+            at={at}
+            chosen={row?.from ?? null}
+            onOpen={(day, node) => open(day, null, node)}
+          />
+        </Card>
+        <Sum
+          report={report}
+          at={at}
+          onOpen={(kind, node) => open(null, kind, node)}
+        />
+      </>
+    );
+  }, [read, report, at, from, store]);
 
   if (status === "gone")
     return (
@@ -189,31 +221,7 @@ export function WorkReportBody({
           <Line>{sessionText("session.work-report.notStarted")}</Line>
         </Card>
       ) : null}
-      {shown && report ? (
-        <>
-          <Card>
-            <Answer report={report} at={at} />
-            <MovementChart
-              read={shown.read}
-              report={report}
-              at={at}
-              row={row}
-            />
-            <Periods
-              key={`${report.from}:${report.to}`}
-              report={report}
-              at={at}
-              chosen={row?.from ?? null}
-              onOpen={(from, node) => open(from, null)(node)}
-            />
-          </Card>
-          <Sum
-            report={report}
-            at={at}
-            onOpen={(kind, node) => open(null, kind)(node)}
-          />
-        </>
-      ) : null}
+      {figures}
       {shown ? (
         <RightNow
           read={shown.read}
