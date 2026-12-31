@@ -493,6 +493,38 @@ describe("back from a job", () => {
     }
   });
 
+  it("comes back where the dates asked for end after today", async () => {
+    const ahead = { from: "2026-11-30", to: "2027-01-08" };
+    let newer = 0;
+    const phone = phoneWork({
+      // Hum answers for the days there have been.
+      report: () =>
+        ok(sent(reportOf(MONTH, newer ? { asOf: LATER } : undefined))),
+      moves: (query) => ok(movesOf(query, 150 + newer, newer)),
+    });
+    const { store } = phone;
+    store.follow(true);
+    store.choose({ dates: ahead });
+    await settle();
+    assert.equal(store.answer()?.read.report?.to, TODAY, "cut to today");
+    store.openJobs(ROW);
+    await settle();
+    for (const _ of [1, 2, 3]) {
+      store.leaveFor(keyOf(99));
+      store.follow(false);
+      newer += 60;
+      store.follow(true);
+      await settle();
+      assert.deepEqual(store.choice().dates, ahead, "as they were asked");
+      const { back, list } = store.jobs() ?? {};
+      assert.equal(back, keyOf(99));
+      assert.equal(
+        list?.rows.findIndex(({ id }) => id === jobId(99)),
+        99 + newer,
+      );
+    }
+  });
+
   it("keeps every row there was when nothing changed", async () => {
     const phone = await returned((query) => movesOf(query, 150), AS_OF);
     phone.store.follow(true);
