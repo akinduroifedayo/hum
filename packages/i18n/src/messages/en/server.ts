@@ -1118,12 +1118,6 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.checklist_result.reading": "Reading",
   "server.audit-columns.AUDIT_COLUMNS.checklist_result.note": "Note",
   "server.audit-columns.AUDIT_COLUMNS.checklist_result.recorded_at": "Recorded",
-  "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.step_id":
-    "Step",
-  "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.linked_work_order_id":
-    "Linked work order",
-  "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.reason":
-    "Why no action is needed",
   "server.audit-columns.AUDIT_COLUMNS.checklist_finding_response.decided_at":
     "Decided",
   "server.audit-columns.AUDIT_COLUMNS.checkpoint_result.checkpoint_id":

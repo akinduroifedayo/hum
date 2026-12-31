@@ -259,6 +259,12 @@ export const auditDisplayWords = {
   get note() {
     return t("session.audit.display.note");
   },
+  get linkedWorkOrder() {
+    return t("session.audit.display.linkedWorkOrder");
+  },
+  get whyNoAction() {
+    return t("session.findings.reason");
+  },
 };
 
 const auditCreatedFields: Partial<
@@ -267,6 +273,7 @@ const auditCreatedFields: Partial<
   work_order: ["finishBy", "priorityGiven"],
   checkpoint_result: ["checkpoint", "reasonForSkipping"],
   checklist_result: ["step", "result", "reading", "note"],
+  checklist_finding_response: ["step", "linkedWorkOrder", "whyNoAction"],
 };
 
 export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
