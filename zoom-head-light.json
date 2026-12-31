@@ -1,0 +1,301 @@
+{
+ "engine": "zoom",
+ "which": "head",
+ "theme": "light",
+ "entries": {
+  "linked": {
+   "title": "Work order linked to finding",
+   "openFocus": "Close entry",
+   "before": {
+    "scrollTop": 0,
+    "scrollHeight": 473,
+    "clientHeight": 307,
+    "last": "WO-0002 Check cooling fan F-304 vibration",
+    "lastInView": false,
+    "tabindex": "0",
+    "role": "group",
+    "name": "Work order linked to finding",
+    "outline": "none",
+    "inner": []
+   },
+   "axe": [],
+   "tabs": [
+    "ENTRY BODY",
+    "outside: BODY"
+   ],
+   "ringAt": "ENTRY BODY",
+   "arrows": {
+    "scrollTop": 166,
+    "scrollHeight": 473,
+    "clientHeight": 307,
+    "last": "WO-0002 Check cooling fan F-304 vibration",
+    "lastInView": true,
+    "tabindex": "0",
+    "role": "group",
+    "name": "Work order linked to finding",
+    "outline": "2px rgb(48, 79, 211) offset -2px",
+    "inner": []
+   },
+   "home": 0,
+   "pageDown": [
+    166,
+    true
+   ],
+   "end": [
+    166,
+    true
+   ],
+   "shiftTab": "Close entry",
+   "escapeCloses": true
+  },
+  "noaction": {
+   "title": "Finding needs no action",
+   "openFocus": "Close entry",
+   "before": {
+    "scrollTop": 0,
+    "scrollHeight": 453,
+    "clientHeight": 307,
+    "last": "Panel was off for cleaning and is refitted",
+    "lastInView": false,
+    "tabindex": "0",
+    "role": "group",
+    "name": "Finding needs no action",
+    "outline": "none",
+    "inner": []
+   },
+   "axe": [],
+   "tabs": [
+    "ENTRY BODY",
+    "outside: BODY"
+   ],
+   "ringAt": "ENTRY BODY",
+   "arrows": {
+    "scrollTop": 146,
+    "scrollHeight": 453,
+    "clientHeight": 307,
+    "last": "Panel was off for cleaning and is refitted",
+    "lastInView": true,
+    "tabindex": "0",
+    "role": "group",
+    "name": "Finding needs no action",
+    "outline": "2px rgb(48, 79, 211) offset -2px",
+    "inner": []
+   },
+   "home": 0,
+   "pageDown": [
+    146,
+    true
+   ],
+   "end": [
+    146,
+    true
+   ],
+   "shiftTab": "Close entry",
+   "escapeCloses": true
+  },
+  "checklist": {
+   "title": "Checklist result recorded",
+   "openFocus": "Close entry",
+   "before": {
+    "scrollTop": 0,
+    "scrollHeight": 453,
+    "clientHeight": 307,
+    "last": "Fail",
+    "lastInView": false,
+    "tabindex": "0",
+    "role": "group",
+    "name": "Checklist result recorded",
+    "outline": "none",
+    "inner": []
+   },
+   "axe": [],
+   "tabs": [
+    "ENTRY BODY",
+    "outside: BODY"
+   ],
+   "ringAt": "ENTRY BODY",
+   "arrows": {
+    "scrollTop": 146,
+    "scrollHeight": 453,
+    "clientHeight": 307,
+    "last": "Fail",
+    "lastInView": true,
+    "tabindex": "0",
+    "role": "group",
+    "name": "Checklist result recorded",
+    "outline": "2px rgb(48, 79, 211) offset -2px",
+    "inner": []
+   },
+   "home": 0,
+   "pageDown": [
+    146,
+    true
+   ],
+   "end": [
+    146,
+    true
+   ],
+   "shiftTab": "Close entry",
+   "escapeCloses": true
+  },
+  "short": {
+   "title": "Added",
+   "openFocus": "Close entry",
+   "before": {
+    "scrollTop": 0,
+    "scrollHeight": 267,
+    "clientHeight": 267,
+    "last": "31 Dec 2026 · 00:50 · Central Time (Chicago) ",
+    "lastInView": true,
+    "tabindex": null,
+    "role": null,
+    "name": null,
+    "outline": "none",
+    "inner": []
+   },
+   "axe": [],
+   "tabs": [
+    "Open LOC-0003, Dock 1",
+    "outside: BODY"
+   ],
+   "ringAt": "Open LOC-0003, Dock 1",
+   "arrows": {
+    "scrollTop": 0,
+    "scrollHeight": 267,
+    "clientHeight": 267,
+    "last": "31 Dec 2026 · 00:50 · Central Time (Chicago) ",
+    "lastInView": true,
+    "tabindex": null,
+    "role": null,
+    "name": null,
+    "outline": "none",
+    "inner": []
+   },
+   "home": 0,
+   "pageDown": [
+    0,
+    true
+   ],
+   "end": [
+    0,
+    true
+   ],
+   "shiftTab": "Close entry",
+   "escapeCloses": true
+  },
+  "child": {
+   "title": "Edited Description",
+   "openFocus": "Close entry",
+   "before": {
+    "scrollTop": 0,
+    "scrollHeight": 431,
+    "clientHeight": 267,
+    "last": "Listen at the fan housing for a dry bearing n",
+    "lastInView": false,
+    "tabindex": null,
+    "role": null,
+    "name": null,
+    "outline": "none",
+    "inner": [
+     "Show full value"
+    ]
+   },
+   "axe": [],
+   "tabs": [
+    "Show full value",
+    "Open WO-0002, Check cooling fan F-304 vi",
+    "outside: BODY"
+   ],
+   "ringAt": "Show full value",
+   "arrows": {
+    "scrollTop": 164,
+    "scrollHeight": 431,
+    "clientHeight": 267,
+    "last": "Listen at the fan housing for a dry bearing n",
+    "lastInView": true,
+    "tabindex": null,
+    "role": null,
+    "name": null,
+    "outline": "none",
+    "inner": [
+     "Show full value"
+    ]
+   },
+   "home": 0,
+   "pageDown": [
+    164,
+    true
+   ],
+   "end": [
+    164,
+    true
+   ],
+   "shiftTab": "Close entry",
+   "showFull": [
+    "outside: BODY",
+    "tabindex 0",
+    "829/267",
+    "ENTRY BODY",
+    562,
+    true
+   ],
+   "escapeCloses": true
+  }
+ },
+ "version": "real 200% zoom",
+ "env": {
+  "w": 720,
+  "h": 450,
+  "dpr": 2,
+  "hasFocus": true,
+  "dark": false,
+  "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+ },
+ "resize": [
+  [
+   "720x450, Tab from Close",
+   "ENTRY BODY",
+   "tabindex 0",
+   "473/307"
+  ],
+  [
+   "grown to 720x900",
+   "ENTRY BODY",
+   "tabindex 0",
+   "757/757"
+  ],
+  [
+   "Tab",
+   "outside: BODY",
+   "tabindex null",
+   "757/757"
+  ],
+  [
+   "Shift+Tab",
+   "Close entry",
+   "tabindex null",
+   "757/757"
+  ],
+  [
+   "back to 720x450",
+   "Close entry",
+   "tabindex 0",
+   "473/307"
+  ],
+  [
+   "Tab from Close",
+   "ENTRY BODY",
+   "tabindex 0",
+   "473/307"
+  ],
+  [
+   "opened at 1440x900",
+   "outside: Work order linked to finding, WO-0001, R",
+   "tabindex null",
+   "735/735"
+  ]
+ ],
+ "wideTabs": [
+  "outside: Command menu\nCtrl+K"
+ ]
+}

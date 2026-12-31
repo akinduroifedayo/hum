@@ -1,0 +1,348 @@
+{
+ "engine": "firefox",
+ "which": "head",
+ "theme": "light",
+ "entries": {
+  "linked": {
+   "title": "Work order linked to finding",
+   "openFocus": "Close entry",
+   "before": {
+    "clientHeight": 307,
+    "inner": [],
+    "last": "WO-0002 Check cooling fan F-304 vibration",
+    "lastInView": false,
+    "name": "Work order linked to finding",
+    "outline": "none",
+    "role": "group",
+    "scrollHeight": 473,
+    "scrollTop": 0,
+    "tabindex": "0"
+   },
+   "axe": [],
+   "tabs": [
+    "ENTRY BODY",
+    "outside: BODY"
+   ],
+   "ringAt": "ENTRY BODY",
+   "arrows": {
+    "clientHeight": 307,
+    "inner": [],
+    "last": "WO-0002 Check cooling fan F-304 vibration",
+    "lastInView": true,
+    "name": "Work order linked to finding",
+    "outline": "none",
+    "role": "group",
+    "scrollHeight": 473,
+    "scrollTop": 167,
+    "tabindex": "0"
+   },
+   "home": 0,
+   "pageDown": [
+    167,
+    true
+   ],
+   "end": [
+    167,
+    true
+   ],
+   "shiftTab": "Close entry",
+   "escapeCloses": true
+  },
+  "noaction": {
+   "title": "Finding needs no action",
+   "openFocus": "Close entry",
+   "before": {
+    "clientHeight": 307,
+    "inner": [],
+    "last": "Panel was off for cleaning and is refitted",
+    "lastInView": false,
+    "name": "Finding needs no action",
+    "outline": "none",
+    "role": "group",
+    "scrollHeight": 453,
+    "scrollTop": 0,
+    "tabindex": "0"
+   },
+   "axe": [],
+   "tabs": [
+    "ENTRY BODY",
+    "Close entry",
+    "ENTRY BODY",
+    "Close entry",
+    "ENTRY BODY",
+    "Close entry"
+   ],
+   "ringAt": "ENTRY BODY",
+   "arrows": {
+    "clientHeight": 307,
+    "inner": [],
+    "last": "Panel was off for cleaning and is refitted",
+    "lastInView": true,
+    "name": "Finding needs no action",
+    "outline": "none",
+    "role": "group",
+    "scrollHeight": 453,
+    "scrollTop": 147,
+    "tabindex": "0"
+   },
+   "home": 0,
+   "pageDown": [
+    147,
+    true
+   ],
+   "end": [
+    147,
+    true
+   ],
+   "shiftTab": "outside: Load older entries",
+   "escapeCloses": true
+  },
+  "checklist": {
+   "title": "Checklist result recorded",
+   "openFocus": "Close entry",
+   "before": {
+    "clientHeight": 307,
+    "inner": [],
+    "last": "Fail",
+    "lastInView": false,
+    "name": "Checklist result recorded",
+    "outline": "none",
+    "role": "group",
+    "scrollHeight": 453,
+    "scrollTop": 0,
+    "tabindex": "0"
+   },
+   "axe": [],
+   "tabs": [
+    "ENTRY BODY",
+    "Close entry",
+    "ENTRY BODY",
+    "Close entry",
+    "ENTRY BODY",
+    "Close entry"
+   ],
+   "ringAt": "ENTRY BODY",
+   "arrows": {
+    "clientHeight": 307,
+    "inner": [],
+    "last": "Fail",
+    "lastInView": true,
+    "name": "Checklist result recorded",
+    "outline": "none",
+    "role": "group",
+    "scrollHeight": 453,
+    "scrollTop": 147,
+    "tabindex": "0"
+   },
+   "home": 0,
+   "pageDown": [
+    147,
+    true
+   ],
+   "end": [
+    147,
+    true
+   ],
+   "shiftTab": "outside: Load older entries",
+   "escapeCloses": true
+  },
+  "short": {
+   "title": "Added",
+   "openFocus": "Close entry",
+   "before": {
+    "clientHeight": 267,
+    "inner": [],
+    "last": "31 Dec 2026 · 00:50 · Central Time (Chicago) ",
+    "lastInView": true,
+    "name": null,
+    "outline": "none",
+    "role": null,
+    "scrollHeight": 267,
+    "scrollTop": 0,
+    "tabindex": null
+   },
+   "axe": [],
+   "tabs": [
+    "Open LOC-0003, Dock 1",
+    "Close entry",
+    "Open LOC-0003, Dock 1",
+    "Close entry",
+    "Open LOC-0003, Dock 1",
+    "Close entry"
+   ],
+   "ringAt": "Open LOC-0003, Dock 1",
+   "arrows": {
+    "clientHeight": 267,
+    "inner": [],
+    "last": "31 Dec 2026 · 00:50 · Central Time (Chicago) ",
+    "lastInView": true,
+    "name": null,
+    "outline": "none",
+    "role": null,
+    "scrollHeight": 267,
+    "scrollTop": 0,
+    "tabindex": null
+   },
+   "home": 0,
+   "pageDown": [
+    0,
+    true
+   ],
+   "end": [
+    0,
+    true
+   ],
+   "shiftTab": "outside: Load older entries",
+   "escapeCloses": true
+  },
+  "child": {
+   "title": "Edited Description",
+   "openFocus": "Close entry",
+   "before": {
+    "clientHeight": 267,
+    "inner": [
+     "Show full value"
+    ],
+    "last": "Listen at the fan housing for a dry bearing n",
+    "lastInView": false,
+    "name": null,
+    "outline": "none",
+    "role": null,
+    "scrollHeight": 431,
+    "scrollTop": 0,
+    "tabindex": null
+   },
+   "axe": [],
+   "tabs": [
+    "ENTRY BODY",
+    "Close entry",
+    "ENTRY BODY",
+    "Close entry",
+    "ENTRY BODY",
+    "Close entry"
+   ],
+   "ringAt": "ENTRY BODY",
+   "arrows": {
+    "clientHeight": 267,
+    "inner": [
+     "Show full value"
+    ],
+    "last": "Listen at the fan housing for a dry bearing n",
+    "lastInView": true,
+    "name": null,
+    "outline": "none",
+    "role": null,
+    "scrollHeight": 431,
+    "scrollTop": 165,
+    "tabindex": null
+   },
+   "home": 0,
+   "pageDown": [
+    165,
+    true
+   ],
+   "end": [
+    165,
+    true
+   ],
+   "shiftTab": "outside: Load older entries",
+   "showFull": [
+    "ENTRY BODY",
+    "tabindex null",
+    "431/267",
+    "ENTRY BODY",
+    165,
+    true
+   ],
+   "escapeCloses": true
+  }
+ },
+ "version": "162.0.2",
+ "env": {
+  "dark": false,
+  "dpr": 2,
+  "h": 450,
+  "hasFocus": true,
+  "ua": "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
+  "w": 720
+ },
+ "clicked": [
+  [
+   "Finding needs no action",
+   "outside: Finding needs no action, WO-0001, Replac",
+   "outside: Finding needs no action, WO-0001, Replac"
+  ],
+  [
+   "Checklist result recorded",
+   "outside: Checklist result recorded, WO-0001, Repl",
+   "outside: Checklist result recorded, WO-0001, Repl"
+  ],
+  [
+   "Added, LOC",
+   "outside: Added, LOC-0003, Dock 1, 00:50",
+   "outside: Added, LOC-0003, Dock 1, 00:50"
+  ],
+  [
+   "(Description changed|Plan changed|Edited|Description)",
+   "outside: Edited, Description, WO-0002, Check cool",
+   "outside: Edited, Description, WO-0002, Check cool"
+  ],
+  [
+   "Work order linked to finding",
+   "outside: Work order linked to finding, WO-0001, R",
+   "outside: Work order linked to finding, WO-0001, R"
+  ],
+  [
+   "Work order linked to finding",
+   "outside: Work order linked to finding, WO-0001, R",
+   "outside: Work order linked to finding, WO-0001, R"
+  ]
+ ],
+ "resize": [
+  [
+   "720x450, Tab from Close",
+   "ENTRY BODY",
+   "tabindex 0",
+   "473/307"
+  ],
+  [
+   "grown to 720x900",
+   "ENTRY BODY",
+   "tabindex 0",
+   "757/757"
+  ],
+  [
+   "Tab",
+   "Close entry",
+   "tabindex 0",
+   "757/757"
+  ],
+  [
+   "Shift+Tab",
+   "outside: Load older entries",
+   "tabindex 0",
+   "757/757"
+  ],
+  [
+   "back to 720x450",
+   "outside: Load older entries",
+   "tabindex 0",
+   "473/307"
+  ],
+  [
+   "Tab from Close",
+   "ENTRY BODY",
+   "tabindex 0",
+   "473/307"
+  ],
+  [
+   "opened at 1440x900",
+   "outside: Work order linked to finding, WO-0001, R",
+   "tabindex null",
+   "735/735"
+  ]
+ ],
+ "wideTabs": [
+  "outside: Command menu\nCtrl+K"
+ ]
+}

@@ -1,0 +1,99 @@
+
+## chromium-base-dark.json 159.0.8154.112 720x450@2 dark=true 
+linked 473/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > outside: BODY | arrows 166 true 2px rgb(156, 182, 255) offset 2px | home 0 pgdn 166,true end 166,true | sh Close entry esc true 
+noaction 453/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(156, 182, 255) offset 2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+checklist 453/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(156, 182, 255) offset 2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+short 267/267 ti null axe - | tabs Open LOC-0003, Dock 1 > outside: BODY | arrows 0 true none | home 0 pgdn 0,true end 0,true | sh Close entry esc true 
+child 431/267 ti null axe - | tabs Show full value > Open WO-0002, Check cooling fan F-304 vi > outside: BODY | arrows 164 true none | home 0 pgdn 164,true end 164,true | sh Close entry esc true full outside: BODY / tabindex null / 829/267 / ENTRY BODY / 562 / true
+resize 720x450, Tab from Close, ENTRY BODY, tabindex null, 473/307  ||  grown to 720x900, outside: BODY, tabindex null, 757/757  ||  Tab, outside: BODY, tabindex null, 757/757  ||  Shift+Tab, Close entry, tabindex null, 757/757  ||  back to 720x450, Close entry, tabindex null, 473/307  ||  Tab from Close, ENTRY BODY, tabindex null, 473/307  ||  opened at 1440x900, outside: Work order linked to finding, WO-0001, R, tabindex null, 735/735
+wide outside: Command menu Ctrl+K
+
+## chromium-base-light.json 159.0.8154.112 720x450@2 dark=false 
+linked 473/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > outside: BODY | arrows 166 true 2px rgb(48, 79, 211) offset 2px | home 0 pgdn 166,true end 166,true | sh Close entry esc true 
+noaction 453/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(48, 79, 211) offset 2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+checklist 453/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(48, 79, 211) offset 2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+short 267/267 ti null axe - | tabs Open LOC-0003, Dock 1 > outside: BODY | arrows 0 true none | home 0 pgdn 0,true end 0,true | sh Close entry esc true 
+child 431/267 ti null axe - | tabs Show full value > Open WO-0002, Check cooling fan F-304 vi > outside: BODY | arrows 164 true none | home 0 pgdn 164,true end 164,true | sh Close entry esc true full outside: BODY / tabindex null / 829/267 / ENTRY BODY / 562 / true
+resize 720x450, Tab from Close, ENTRY BODY, tabindex null, 473/307  ||  grown to 720x900, outside: BODY, tabindex null, 757/757  ||  Tab, outside: BODY, tabindex null, 757/757  ||  Shift+Tab, Close entry, tabindex null, 757/757  ||  back to 720x450, Close entry, tabindex null, 473/307  ||  Tab from Close, ENTRY BODY, tabindex null, 473/307  ||  opened at 1440x900, outside: Work order linked to finding, WO-0001, R, tabindex null, 735/735
+wide outside: Command menu Ctrl+K
+
+## chromium-head-dark.json 159.0.8154.112 720x450@2 dark=true 
+linked 473/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 166 true 2px rgb(156, 182, 255) offset -2px | home 0 pgdn 166,true end 166,true | sh Close entry esc true 
+noaction 453/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(156, 182, 255) offset -2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+checklist 453/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(156, 182, 255) offset -2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+short 267/267 ti null axe - | tabs Open LOC-0003, Dock 1 > outside: BODY | arrows 0 true none | home 0 pgdn 0,true end 0,true | sh Close entry esc true 
+child 431/267 ti null axe - | tabs Show full value > Open WO-0002, Check cooling fan F-304 vi > outside: BODY | arrows 164 true none | home 0 pgdn 164,true end 164,true | sh Close entry esc true full outside: BODY / tabindex 0 / 829/267 / ENTRY BODY / 562 / true
+resize 720x450, Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  grown to 720x900, ENTRY BODY, tabindex 0, 757/757  ||  Tab, outside: BODY, tabindex null, 757/757  ||  Shift+Tab, Close entry, tabindex null, 757/757  ||  back to 720x450, Close entry, tabindex 0, 473/307  ||  Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  opened at 1440x900, outside: Work order linked to finding, WO-0001, R, tabindex null, 735/735
+wide outside: Command menu Ctrl+K
+
+## chromium-head-light.json 159.0.8154.112 720x450@2 dark=false 
+linked 473/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 166 true 2px rgb(48, 79, 211) offset -2px | home 0 pgdn 166,true end 166,true | sh Close entry esc true 
+noaction 453/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(48, 79, 211) offset -2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+checklist 453/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(48, 79, 211) offset -2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+short 267/267 ti null axe - | tabs Open LOC-0003, Dock 1 > outside: BODY | arrows 0 true none | home 0 pgdn 0,true end 0,true | sh Close entry esc true 
+child 431/267 ti null axe - | tabs Show full value > Open WO-0002, Check cooling fan F-304 vi > outside: BODY | arrows 164 true none | home 0 pgdn 164,true end 164,true | sh Close entry esc true full outside: BODY / tabindex 0 / 829/267 / ENTRY BODY / 562 / true
+resize 720x450, Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  grown to 720x900, ENTRY BODY, tabindex 0, 757/757  ||  Tab, outside: BODY, tabindex null, 757/757  ||  Shift+Tab, Close entry, tabindex null, 757/757  ||  back to 720x450, Close entry, tabindex 0, 473/307  ||  Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  opened at 1440x900, outside: Work order linked to finding, WO-0001, R, tabindex null, 735/735
+wide outside: Command menu Ctrl+K
+
+## firefox-base-light.json 162.0.2 720x450@2 dark=false 
+linked 473/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > outside: BODY | arrows 167 true none | home 0 pgdn 167,true end 167,true | sh Close entry esc true 
+noaction 453/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > Close entry > ENTRY BODY > Close entry > ENTRY BODY > Close entry | arrows 147 true none | home 0 pgdn 147,true end 147,true | sh outside: Load older entries esc true 
+checklist 453/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > Close entry > ENTRY BODY > Close entry > ENTRY BODY > Close entry | arrows 147 true none | home 0 pgdn 147,true end 147,true | sh outside: Load older entries esc true 
+short 267/267 ti null axe - | tabs Open LOC-0003, Dock 1 > Close entry > Open LOC-0003, Dock 1 > Close entry > Open LOC-0003, Dock 1 > Close entry | arrows 0 true none | home 0 pgdn 0,true end 0,true | sh outside: Load older entries esc true 
+child 431/267 ti null axe - | tabs ENTRY BODY > Close entry > ENTRY BODY > Close entry > ENTRY BODY > Close entry | arrows 165 true none | home 0 pgdn 165,true end 165,true | sh outside: Load older entries esc true full ENTRY BODY / tabindex null / 431/267 / ENTRY BODY / 165 / true
+resize 720x450, Tab from Close, ENTRY BODY, tabindex null, 473/307  ||  grown to 720x900, outside: BODY, tabindex null, 757/757  ||  Tab, Close entry, tabindex null, 757/757  ||  Shift+Tab, outside: Load older entries, tabindex null, 757/757  ||  back to 720x450, outside: Load older entries, tabindex null, 473/307  ||  Tab from Close, ENTRY BODY, tabindex null, 473/307  ||  opened at 1440x900, outside: Work order linked to finding, WO-0001, R, tabindex null, 735/735
+wide outside: Command menu Ctrl+K
+
+## firefox-head-light.json 162.0.2 720x450@2 dark=false 
+linked 473/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 167 true none | home 0 pgdn 167,true end 167,true | sh Close entry esc true 
+noaction 453/307 ti 0 axe - | tabs ENTRY BODY > Close entry > ENTRY BODY > Close entry > ENTRY BODY > Close entry | arrows 147 true none | home 0 pgdn 147,true end 147,true | sh outside: Load older entries esc true 
+checklist 453/307 ti 0 axe - | tabs ENTRY BODY > Close entry > ENTRY BODY > Close entry > ENTRY BODY > Close entry | arrows 147 true none | home 0 pgdn 147,true end 147,true | sh outside: Load older entries esc true 
+short 267/267 ti null axe - | tabs Open LOC-0003, Dock 1 > Close entry > Open LOC-0003, Dock 1 > Close entry > Open LOC-0003, Dock 1 > Close entry | arrows 0 true none | home 0 pgdn 0,true end 0,true | sh outside: Load older entries esc true 
+child 431/267 ti null axe - | tabs ENTRY BODY > Close entry > ENTRY BODY > Close entry > ENTRY BODY > Close entry | arrows 165 true none | home 0 pgdn 165,true end 165,true | sh outside: Load older entries esc true full ENTRY BODY / tabindex null / 431/267 / ENTRY BODY / 165 / true
+resize 720x450, Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  grown to 720x900, ENTRY BODY, tabindex 0, 757/757  ||  Tab, Close entry, tabindex 0, 757/757  ||  Shift+Tab, outside: Load older entries, tabindex 0, 757/757  ||  back to 720x450, outside: Load older entries, tabindex 0, 473/307  ||  Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  opened at 1440x900, outside: Work order linked to finding, WO-0001, R, tabindex null, 735/735
+wide outside: Command menu Ctrl+K
+
+## webkit-base-light.json 2.52.6 720x450@1 dark=false 
+linked 473/307 ti null axe scrollable-region-focusable | tabs outside: Search and commands | arrows 0 false none | home 0 pgdn 0,false end 0,false | sh Close entry esc false 
+noaction 453/307 ti null axe scrollable-region-focusable | tabs outside: Search and commands | arrows 0 false none | home 0 pgdn 0,false end 0,false | sh Close entry esc false 
+checklist 453/307 ti null axe scrollable-region-focusable | tabs outside: Search and commands | arrows 0 false none | home 0 pgdn 0,false end 0,false | sh Close entry esc false 
+short 267/267 ti null axe - | tabs Open LOC-0003, Dock 1 > outside: Search and commands | arrows 0 true none | home 0 pgdn 0,true end 0,true | sh Close entry esc true 
+child 431/267 ti null axe - | tabs Show full value > Open WO-0002, Check cooling fan F-304 vi > outside: Search and commands | arrows 164 true none | home 0 pgdn 164,true end 164,true | sh Close entry esc true full outside: BODY / tabindex null / 829/267 / Open WO-0002, Check cooling fan F-304 vi / 164 / false
+resize 720x450, Tab from Close, outside: Search and commands, tabindex null, 473/307  ||  grown to 720x900, outside: Search and commands, tabindex null, 757/757  ||  Tab, outside: Ask Hum, tabindex null, 757/757  ||  Shift+Tab, outside: Search and commands, tabindex null, 757/757  ||  back to 720x450, outside: Search and commands, tabindex null, 473/307  ||  Tab from Close, outside: Search and commands, tabindex null, 473/307  ||  opened at 1440x900, outside: Work order linked to finding, WO-0001, R, tabindex null, 735/735
+wide outside: Command menu Ctrl+K
+
+## webkit-head-light.json 2.52.6 720x450@1 dark=false 
+linked 473/307 ti 0 axe - | tabs ENTRY BODY > outside: Search and commands | arrows 166 true 2px rgb(48, 79, 211) offset -2px | home 0 pgdn 166,true end 166,true | sh Close entry esc true 
+noaction 453/307 ti 0 axe - | tabs ENTRY BODY > outside: Search and commands | arrows 146 true 2px rgb(48, 79, 211) offset -2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+checklist 453/307 ti 0 axe - | tabs ENTRY BODY > outside: Search and commands | arrows 146 true 2px rgb(48, 79, 211) offset -2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+short 267/267 ti null axe - | tabs Open LOC-0003, Dock 1 > outside: Search and commands | arrows 0 true none | home 0 pgdn 0,true end 0,true | sh Close entry esc true 
+child 431/267 ti null axe - | tabs Show full value > Open WO-0002, Check cooling fan F-304 vi > outside: Search and commands | arrows 164 true none | home 0 pgdn 164,true end 164,true | sh Close entry esc true full outside: BODY / tabindex 0 / 829/267 / ENTRY BODY / 562 / true
+resize 720x450, Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  grown to 720x900, ENTRY BODY, tabindex 0, 757/757  ||  Tab, outside: Search and commands, tabindex null, 757/757  ||  Shift+Tab, Close entry, tabindex null, 757/757  ||  back to 720x450, Close entry, tabindex 0, 473/307  ||  Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  opened at 1440x900, outside: Work order linked to finding, WO-0001, R, tabindex null, 735/735
+wide outside: Command menu Ctrl+K
+
+## zoom-base-light.json real 200% zoom 720x450@2 dark=false 
+linked 473/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > outside: BODY | arrows 166 true 2px rgb(48, 79, 211) offset 2px | home 0 pgdn 166,true end 166,true | sh Close entry esc true 
+noaction 453/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(48, 79, 211) offset 2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+checklist 453/307 ti null axe scrollable-region-focusable | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(48, 79, 211) offset 2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+short 267/267 ti null axe - | tabs Open LOC-0003, Dock 1 > outside: BODY | arrows 0 true none | home 0 pgdn 0,true end 0,true | sh Close entry esc true 
+child 431/267 ti null axe - | tabs Show full value > Open WO-0002, Check cooling fan F-304 vi > outside: BODY | arrows 164 true none | home 0 pgdn 164,true end 164,true | sh Close entry esc true full outside: BODY / tabindex null / 829/267 / ENTRY BODY / 562 / true
+resize 720x450, Tab from Close, ENTRY BODY, tabindex null, 473/307  ||  grown to 720x900, outside: BODY, tabindex null, 757/757  ||  Tab, outside: BODY, tabindex null, 757/757  ||  Shift+Tab, Close entry, tabindex null, 757/757  ||  back to 720x450, Close entry, tabindex null, 473/307  ||  Tab from Close, ENTRY BODY, tabindex null, 473/307  ||  opened at 1440x900, outside: Work order linked to finding, WO-0001, R, tabindex null, 735/735
+wide outside: Command menu Ctrl+K
+
+## zoom-head-dark.json real 200% zoom 720x450@2 dark=true 
+linked 473/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 166 true 2px rgb(156, 182, 255) offset -2px | home 0 pgdn 166,true end 166,true | sh Close entry esc true 
+noaction 453/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(156, 182, 255) offset -2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+checklist 453/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(156, 182, 255) offset -2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+short 267/267 ti null axe - | tabs Open LOC-0003, Dock 1 > outside: BODY | arrows 0 true none | home 0 pgdn 0,true end 0,true | sh Close entry esc true 
+child 431/267 ti null axe - | tabs Show full value > Open WO-0002, Check cooling fan F-304 vi > outside: BODY | arrows 164 true none | home 0 pgdn 164,true end 164,true | sh Close entry esc true full outside: BODY / tabindex 0 / 829/267 / ENTRY BODY / 562 / true
+resize 720x450, Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  grown to 720x900, ENTRY BODY, tabindex 0, 757/757  ||  Tab, outside: BODY, tabindex null, 757/757  ||  Shift+Tab, Close entry, tabindex null, 757/757  ||  back to 720x450, Close entry, tabindex 0, 473/307  ||  Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  opened at 1440x900, outside: Work order linked to finding, WO-0001, R, tabindex null, 735/735
+wide outside: Command menu Ctrl+K
+
+## zoom-head-light.json real 200% zoom 720x450@2 dark=false 
+linked 473/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 166 true 2px rgb(48, 79, 211) offset -2px | home 0 pgdn 166,true end 166,true | sh Close entry esc true 
+noaction 453/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(48, 79, 211) offset -2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+checklist 453/307 ti 0 axe - | tabs ENTRY BODY > outside: BODY | arrows 146 true 2px rgb(48, 79, 211) offset -2px | home 0 pgdn 146,true end 146,true | sh Close entry esc true 
+short 267/267 ti null axe - | tabs Open LOC-0003, Dock 1 > outside: BODY | arrows 0 true none | home 0 pgdn 0,true end 0,true | sh Close entry esc true 
+child 431/267 ti null axe - | tabs Show full value > Open WO-0002, Check cooling fan F-304 vi > outside: BODY | arrows 164 true none | home 0 pgdn 164,true end 164,true | sh Close entry esc true full outside: BODY / tabindex 0 / 829/267 / ENTRY BODY / 562 / true
+resize 720x450, Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  grown to 720x900, ENTRY BODY, tabindex 0, 757/757  ||  Tab, outside: BODY, tabindex null, 757/757  ||  Shift+Tab, Close entry, tabindex null, 757/757  ||  back to 720x450, Close entry, tabindex 0, 473/307  ||  Tab from Close, ENTRY BODY, tabindex 0, 473/307  ||  opened at 1440x900, outside: Work order linked to finding, WO-0001, R, tabindex null, 735/735
+wide outside: Command menu Ctrl+K
