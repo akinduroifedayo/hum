@@ -1,0 +1,7 @@
+Button | Close | clickable focusable  [14,163][176,325]
+View | No action needed on step 1 |   [189,207][1026,281]
+Button | Save reason | clickable focusable DISABLED [54,352][1026,514]
+TextView | Save reason |   [390,397][690,468]
+ScrollView |  | focusable  [0,541][1080,2400]
+TextView | The Fail stays on the record, with your reason under it. |   [54,595][1026,730]
+EditText | Why no action is needed | clickable focusable  [60,885][1020,1209]

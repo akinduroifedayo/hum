@@ -1,0 +1,8 @@
+Button | Cancel |   
+Button | Link existing work order |  NOT-ENABLED 
+StaticText | Link work to step 1 |   
+StaticText | Link work to step 1 |   
+StaticText | Choose the work order that fixes this. The result stays as recorded. |   
+StaticText | Choose the work order that fixes this. The result stays as recorded. |   
+Button | Work order, Search |   
+Other | Vertical scroll bar, 1 page | =0%  

@@ -1,0 +1,9 @@
+Button | Cancel |   
+Button | Save reason |  NOT-ENABLED 
+StaticText | No action needed on step 1 |   
+StaticText | No action needed on step 1 |   
+StaticText | The Fail stays on the record, with your reason under it. |   
+StaticText | The Fail stays on the record, with your reason under it. |   
+TextView | Why no action is needed |  focused 
+Other | Vertical scroll bar, 1 page | =0%  
+Other | Horizontal scroll bar, 1 page | =0%  

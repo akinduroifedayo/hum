@@ -1,0 +1,8 @@
+Button | Close | clickable focusable  [14,163][176,325]
+View | Link work to step 1 |   [189,207][1026,281]
+Button | Link existing work order | clickable focusable DISABLED [54,352][1026,514]
+TextView | Link existing work order |   [246,397][834,468]
+ScrollView |  | focusable  [0,541][1080,2400]
+TextView | Choose the work order that fixes this. The result stays as recorded. |   [54,595][1026,730]
+Button | Work order, Search | clickable focusable  [54,879][1026,1069]
+TextView | Search |   [108,936][885,1011]
