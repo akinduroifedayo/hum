@@ -4363,7 +4363,9 @@ export function createApp({
             ? 403
             : result.error === "not_found"
               ? 404
-              : "review" in result || result.error === "records_changed"
+              : "review" in result ||
+                  result.error === "records_changed" ||
+                  result.error === "figures_changed"
                 ? 409
                 : 400,
         );
@@ -4437,6 +4439,13 @@ export function createApp({
       reportRoute((person, site, c) => {
         const { query, limit } = ownPage(c, "cursor");
         return workMovement.jobs(person, site, query, limit);
+      }),
+    );
+    app.get(
+      "/api/sites/:siteId/work-movement/moves",
+      reportRoute((person, site, c) => {
+        const { query, limit } = ownPage(c, "cursor");
+        return workMovement.moves(person, site, query, limit);
       }),
     );
   }

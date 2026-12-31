@@ -163,6 +163,7 @@ const ANSWERS: Readonly<Record<string, (body: Answer) => void>> = {
     statuses(inField(body.after, "orders"));
   },
   "/api/sites/:siteId/work-movement/jobs": (body) => statuses(body.jobs),
+  "/api/sites/:siteId/work-movement/moves": (body) => statuses(body.moves),
   "/api/sites/:siteId/pick-list": (body) => statuses(body.items),
   "/api/sites/:siteId/pms": (body) =>
     each(body.pms, (pm) => rename(pm.open_work_order, "status")),
