@@ -1716,7 +1716,9 @@ describe("the dates day by day (#1707)", () => {
         ["2026-12-14", "2026-12-15", true],
       ],
     );
-    assert.deepEqual(weeks[1], {
+    const [, { version, ...middle }] = weeks as [WorkBucket, WorkBucket];
+    assert.match(version, /^[\w-]{22}$/);
+    assert.deepEqual(middle, {
       from: "2026-12-07",
       to: "2026-12-13",
       counted_at: "2026-12-14T06:00:00.000Z",
