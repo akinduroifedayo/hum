@@ -60,7 +60,7 @@ import { CopyButton, copyText } from "../people/CopyLink.tsx";
 import { ProgramName } from "../people/ProgramBadge.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { EmptyView, LoadFailed, SkeletonLines } from "../shell/States.tsx";
-import type { ToastState } from "../shell/Toast.tsx";
+import type { VisitNotices } from "../shell/toast-line.ts";
 import { copy } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
@@ -82,8 +82,7 @@ export function MachineFeedsPage({
   online,
   compact,
   tray,
-  notify,
-  notifyState,
+  notices,
   settleStates,
   onDirty,
   onMachine,
@@ -96,9 +95,8 @@ export function MachineFeedsPage({
     ComponentProps<typeof SettingsTray>,
     "current" | "notify" | "onClose"
   >;
-  notify: (message: string) => void;
-  /** A message that goes once the feed is no longer in the state it names. */
-  notifyState: (message: string, about: ToastState) => void;
+  /** Everything the page says goes through these, so it ends with this visit. */
+  notices: VisitNotices;
   settleStates: (
     siteId: string,
     still: (feedId: string, state: string) => boolean,
@@ -113,7 +111,12 @@ export function MachineFeedsPage({
   const trigger = useRef<HTMLButtonElement>(null);
   const refused = useRef(onRefused);
   refused.current = onRefused;
-  const gone = useRef<(feeds: readonly MachineFeedView[]) => void>(() => {});
+  const { notify } = notices;
+  const latest = useRef(notices);
+  latest.current = notices;
+  const gone = useRef<
+    (feeds: readonly MachineFeedView[], notices: VisitNotices) => void
+  >(() => {});
   const [openId, setOpenId] = useState<string | null>(null);
   const [over, setOver] = useState<Over | null>(null);
   const [land, setLand] = useState<string | null>(null);
@@ -124,9 +127,10 @@ export function MachineFeedsPage({
       quiet: createMachineFeedsApi(site.id, automaticFetch),
       desk: createMachineFeedsDesk({
         api,
+        notices: () => latest.current,
         onRefused: () => refused.current(),
-        onGone: (feeds) => gone.current(feeds),
-        onTurned: ({ id, name, state }) => {
+        onGone: (...lost) => gone.current(...lost),
+        onTurned: ({ id, name, state }, { notifyState }) => {
           // With its question, or the toast would start in the dialog that closes.
           setOver(null);
           setLand("main");
@@ -178,7 +182,7 @@ export function MachineFeedsPage({
     setOpenId(feedId);
     setLand(feedId ? "title" : (was ?? "title"));
   };
-  gone.current = (feeds) => {
+  gone.current = (feeds, { notify }) => {
     const lost = feeds.find(({ id }) => id === openId);
     if (!lost) return;
     setOver(null);

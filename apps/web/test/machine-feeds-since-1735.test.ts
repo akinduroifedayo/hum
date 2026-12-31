@@ -104,6 +104,7 @@ async function hum() {
       rename,
     } as never,
     onRefused: () => {},
+    notices: () => ({ notify() {}, notifyState() {} }),
     onGone: () => {},
     onTurned: () => {},
   });

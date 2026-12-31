@@ -10,6 +10,7 @@ import {
   seenFeed,
   type TurnLook,
 } from "./machine-feeds-model.ts";
+import type { VisitNotices } from "./shell/toast-line.ts";
 
 export interface MachineFeedsState {
   load: "loading" | "ready" | "failed" | "refused";
@@ -78,20 +79,23 @@ const empty: MachineFeedsState = { load: "loading", feeds: [], busy: false };
 /** What Settings › Machine feeds holds for one site, without the drawing. */
 export function createMachineFeedsDesk({
   api,
+  notices,
   onRefused,
   onGone,
   onTurned,
 }: {
   api: MachineFeedsApi;
+  /** The page's messages as they are now. A read or a change takes them as it starts. */
+  notices: () => VisitNotices;
   /** The session or the role has ended. */
   onRefused: () => void;
   /** Feeds that were shown and are no longer there. Hum doesn't say who removed them. */
-  onGone: (feeds: readonly MachineFeedView[]) => void;
+  onGone: (feeds: readonly MachineFeedView[], notices: VisitNotices) => void;
   /**
    * A turn on or off was saved. Called before the feeds show it, so what is said
    * takes the place of an older state, which the feeds would drop.
    */
-  onTurned: (feed: MachineFeedView) => void;
+  onTurned: (feed: MachineFeedView, notices: VisitNotices) => void;
 }): MachineFeedsDesk {
   let state = empty;
   let visit = 0;
@@ -113,19 +117,22 @@ export function createMachineFeedsDesk({
   };
 
   /** True once the feeds shown are the ones Hum has now. */
-  async function read(from: Pick<MachineFeedsApi, "list">): Promise<boolean> {
+  async function read(
+    from: Pick<MachineFeedsApi, "list">,
+    said = notices(),
+  ): Promise<boolean> {
     const mine = visit;
     const seen = changes;
     if (state.load === "failed") set({ load: "loading" });
     const answer = await from.list();
     if (mine !== visit) return false;
-    if (seen !== changes) return read(from);
+    if (seen !== changes) return read(from, said);
     if (answer.ok) {
       const gone = state.feeds.filter(
         ({ id }) => !answer.value.some((feed) => feed.id === id),
       );
       set({ load: "ready", feeds: answer.value });
-      if (gone.length > 0) onGone(gone);
+      if (gone.length > 0) onGone(gone, said);
       return true;
     }
     heard(answer.error);
@@ -139,6 +146,7 @@ export function createMachineFeedsDesk({
   async function run<T>(
     send: () => Promise<Result<T, MachineFailure>>,
     saved: (value: T) => readonly MachineFeedView[],
+    said = notices(),
   ): Promise<{ failure: MachineFailure | null; fresh: boolean }> {
     const mine = visit;
     set({ busy: true });
@@ -156,7 +164,7 @@ export function createMachineFeedsDesk({
         answer.error.error,
       ) &&
       state.load === "ready" &&
-      (await read(api));
+      (await read(api, said));
     if (mine === visit) set({ busy: false });
     return { failure: answer.error, fresh };
   }
@@ -165,6 +173,7 @@ export function createMachineFeedsDesk({
     send: (
       api: MachineFeedsApi,
     ) => Promise<Result<MachineFeedView, MachineFailure>>,
+    said?: VisitNotices,
   ) =>
     run(
       () => send(api),
@@ -172,6 +181,7 @@ export function createMachineFeedsDesk({
         state.feeds.some(({ id }) => id === feed.id)
           ? state.feeds.map((old) => (old.id === feed.id ? feed : old))
           : [...state.feeds, feed],
+      said,
     );
 
   return {
@@ -192,6 +202,7 @@ export function createMachineFeedsDesk({
     change: async (sent) => (await send(sent)).failure,
     async turn(to, seen) {
       const mine = visit;
+      const said = notices();
       // Hum answers a turn that is done already as if this one did it, so look
       // first. A look that fails decides nothing: the send does.
       set({ busy: true });
@@ -210,9 +221,9 @@ export function createMachineFeedsDesk({
         const answer = await (to === "on"
           ? api.turnOn(seen.id, seenFeed(seen))
           : api.turnOff(seen.id, seenFeed(seen)));
-        if (answer.ok && mine === visit) onTurned(answer.value);
+        if (answer.ok && mine === visit) onTurned(answer.value, said);
         return answer;
-      });
+      }, said);
       const latest = fresh && state.feeds.find(({ id }) => id === seen.id);
       if (failure && latest && maybeSaved(failure)) {
         if (nothingToTurn(to, latest))

@@ -479,6 +479,7 @@ describe("the machine feeds desk", () => {
       onRefused: () => {
         refused += 1;
       },
+      notices: () => ({ notify() {}, notifyState() {} }),
       onGone: (feeds) => gone.push(...feeds.map(({ name }) => name)),
       onTurned: () => {},
     });

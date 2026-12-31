@@ -355,7 +355,6 @@ import {
   Toast,
   type ToastAction,
   type ToastMessage,
-  type ToastState,
   toastFor,
 } from "./Toast.tsx";
 import { ToastRegion } from "./ToastRegion.tsx";
@@ -368,6 +367,7 @@ import {
   sayToast,
   settleToasts,
   toastWaited,
+  visitNotices,
 } from "./toast-line.ts";
 import { WorkSheet } from "./WorkSheet.tsx";
 
@@ -753,27 +753,19 @@ export function Shell({
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
 
+  const say = useCallback((message: Omit<ToastMessage, "id">) => {
+    const waits = keepsToasts.current;
+    setToasts((line) => sayToast(line, message, waits));
+  }, []);
   const notify = useCallback(
-    (text: string, done = false, action?: ToastAction, access?: string) => {
-      const waits = keepsToasts.current;
-      setToasts((line) =>
-        sayToast(
-          line,
-          { text, done, action, ...(access !== undefined && { access }) },
-          waits,
-        ),
-      );
-    },
-    [],
+    (text: string, done = false, action?: ToastAction, access?: string) =>
+      say({ text, done, action, ...(access !== undefined && { access }) }),
+    [say],
   );
   useEffect(() => {
     setToasts((line) => eachToast(line, (each) => toastFor(each, visitKey)));
   }, [visitKey]);
   const clearToast = useCallback(() => setToasts(nextToast), []);
-  const notifyState = useCallback((text: string, about: ToastState) => {
-    const waits = keepsToasts.current;
-    setToasts((line) => sayToast(line, { text, about }, waits));
-  }, []);
   const settleStates = useCallback(
     (at: string, still: (id: string, state: string) => boolean) =>
       setToasts((line) => settleToasts(line, at, still)),
@@ -1138,11 +1130,24 @@ export function Shell({
   useEffect(() => {
     if (lostMachineFeeds) {
       if (machineFeedsSiteWas.current === site.id)
-        notify(t("web.machineFeeds.onlyAdmin", { site: site.name }));
+        notify(
+          t("web.machineFeeds.onlyAdmin", { site: site.name }),
+          false,
+          undefined,
+          visitKey,
+        );
       setPage(managesSites(session) ? "sites" : "assets");
     }
     machineFeedsSiteWas.current = site.id;
-  }, [lostMachineFeeds, notify, session, site.id, site.name, setPage]);
+  }, [
+    lostMachineFeeds,
+    notify,
+    session,
+    site.id,
+    site.name,
+    setPage,
+    visitKey,
+  ]);
   const [webhookLog, setWebhookLog] = useState<{
     siteId: string;
     filters: WebhookLogFilters;
@@ -3543,10 +3548,14 @@ export function Shell({
   );
 
   // A late refusal names a record. Keep it in the visit that sent the choice,
-  // without displacing another viewer's toast.
+  // without displacing another viewer's toast. Machine feeds' messages too.
   const proposalVisit = useMemo(() => ({ access: visitKey }), [visitKey]);
   const currentVisit = useRef(proposalVisit);
   currentVisit.current = proposalVisit;
+  const machineFeedNotices = useMemo(
+    () => visitNotices(proposalVisit, () => currentVisit.current, say),
+    [proposalVisit, say],
+  );
   const notifyStaleProposal = useMemo(
     () =>
       proposalFeedback((id, text, order) => {
@@ -4691,8 +4700,7 @@ export function Shell({
               site={site}
               online={sites.online}
               compact={layout === "compact"}
-              notify={notify}
-              notifyState={notifyState}
+              notices={machineFeedNotices}
               settleStates={settleStates}
               tray={{
                 ...settingsLinks,

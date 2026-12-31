@@ -1,4 +1,4 @@
-import type { ToastMessage } from "./Toast.tsx";
+import type { ToastAction, ToastMessage, ToastState } from "./Toast.tsx";
 
 /** The shell's messages: the one that shows, or waits to, and those after it. */
 export interface ToastLine {
@@ -78,6 +78,34 @@ export const nextToast = (line: ToastLine): ToastLine =>
 /** The one that would show has to wait. */
 export const toastWaited = (line: ToastLine): ToastLine =>
   line.waited || !line.now ? line : { ...line, waited: true };
+
+/** What a page can say, and only in the visit it was given this in. */
+export interface VisitNotices {
+  notify: (text: string, done?: boolean, action?: ToastAction) => void;
+  /** A message that goes once the record is no longer in the state it names. */
+  notifyState: (text: string, about: ToastState) => void;
+}
+
+/**
+ * Messages for one visit to a site: `access` is its `siteVisitKey`, and `now`
+ * gives the visit the shell is on. A return has the same key but is another
+ * visit. Take these when an action starts, so an answer that comes after the
+ * visit says nothing, and what was said goes with the visit.
+ */
+export function visitNotices<V extends { access: string }>(
+  visit: V,
+  now: () => V,
+  say: (message: Omit<ToastMessage, "id">) => void,
+): VisitNotices {
+  const { access } = visit;
+  const here = (message: Omit<ToastMessage, "id">) => {
+    if (now() === visit) say({ ...message, access });
+  };
+  return {
+    notify: (text, done = false, action) => here({ text, done, action }),
+    notifyState: (text, about) => here({ text, about }),
+  };
+}
 
 /** A proposal's late refusal: `tell` gives what to say in place of the one it is given. */
 export function retellToast(

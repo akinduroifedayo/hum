@@ -90,6 +90,7 @@ async function hum(
       turnOff: turn("off"),
     } as never,
     onRefused: () => {},
+    notices: () => ({ notify() {}, notifyState() {} }),
     onGone: () => {},
     onTurned: (feed) => {
       said.push(`${feed.id} ${feed.state}`);
