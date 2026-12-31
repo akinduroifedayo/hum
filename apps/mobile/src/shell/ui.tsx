@@ -19,6 +19,7 @@ import {
   type Ref,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -75,17 +76,20 @@ export function ShellProvider({
   const appearance = useHumAppearance();
   const override = useContext(TextScaleOverride);
   const { fontScale } = useWindowDimensions();
+  const scale = override ?? fontScale;
+  // The same value while nothing in it changes: every text on every open page
+  // reads it, and the shell draws again at each step of a sync.
+  const shell = useMemo(
+    () => ({
+      ...appearance,
+      platform,
+      fontScale: scale,
+      type: phoneType[platform],
+    }),
+    [appearance, platform, scale],
+  );
   return (
-    <ShellContext.Provider
-      value={{
-        ...appearance,
-        platform,
-        fontScale: override ?? fontScale,
-        type: phoneType[platform],
-      }}
-    >
-      {children}
-    </ShellContext.Provider>
+    <ShellContext.Provider value={shell}>{children}</ShellContext.Provider>
   );
 }
 

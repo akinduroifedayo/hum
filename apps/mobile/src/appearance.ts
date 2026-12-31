@@ -5,7 +5,7 @@ import {
   type Scheme,
   themeForScheme,
 } from "@hum/tokens";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, useColorScheme } from "react-native";
 
 /** Follows the system Reduce Motion setting (iOS Reduce Motion, Android Remove animations). */
@@ -39,10 +39,13 @@ export interface HumAppearance {
 export function useHumAppearance(): HumAppearance {
   const system = useColorScheme();
   const reduceMotion = useReduceMotion();
-  return {
-    scheme: system === "dark" ? "dark" : "light",
-    colors: themeForScheme(system),
-    reduceMotion,
-    motion: motionFor(reduceMotion),
-  };
+  return useMemo(
+    () => ({
+      scheme: system === "dark" ? "dark" : "light",
+      colors: themeForScheme(system),
+      reduceMotion,
+      motion: motionFor(reduceMotion),
+    }),
+    [system, reduceMotion],
+  );
 }
