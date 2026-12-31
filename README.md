@@ -1,4 +1,4 @@
-# #1774 at 664d4392: native visual review, iPhone 17 simulator and Pixel 7 emulator
+# #1774 at 664d4392: native visual review, iPhone 18 Pro simulator and Pixel 7 emulator
 
 Verdicts: iPhone PASS, Android PASS. Invented sample data. Exact-head JavaScript in reused native shells.
 
