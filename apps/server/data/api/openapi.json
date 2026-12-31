@@ -25387,13 +25387,13 @@
               "counts": {
                "type": "object",
                "properties": {
+                "late": {
+                 "type": "number"
+                },
                 "skipped": {
                  "type": "number"
                 },
                 "paused": {
-                 "type": "number"
-                },
-                "late": {
                  "type": "number"
                 },
                 "switched_off": {
@@ -25410,9 +25410,9 @@
                 }
                },
                "required": [
+                "late",
                 "skipped",
                 "paused",
-                "late",
                 "switched_off",
                 "on_time",
                 "early",
@@ -25423,13 +25423,13 @@
                "description": "Each counted outcome over due, rounded on its own.",
                "type": "object",
                "properties": {
-                "skipped": {
+                "late": {
                  "type": [
                   "null",
                   "number"
                  ]
                 },
-                "late": {
+                "skipped": {
                  "type": [
                   "null",
                   "number"
@@ -25455,8 +25455,8 @@
                 }
                },
                "required": [
-                "skipped",
                 "late",
+                "skipped",
                 "on_time",
                 "early",
                 "overdue"
@@ -25518,13 +25518,13 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "late": {
+                  "type": "number"
+                 },
                  "skipped": {
                   "type": "number"
                  },
                  "paused": {
-                  "type": "number"
-                 },
-                 "late": {
                   "type": "number"
                  },
                  "switched_off": {
@@ -25541,9 +25541,9 @@
                  }
                 },
                 "required": [
+                 "late",
                  "skipped",
                  "paused",
-                 "late",
                  "switched_off",
                  "on_time",
                  "early",
@@ -25554,13 +25554,13 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "skipped": {
+                 "late": {
                   "type": [
                    "null",
                    "number"
                   ]
                  },
-                 "late": {
+                 "skipped": {
                   "type": [
                    "null",
                    "number"
@@ -25586,8 +25586,8 @@
                  }
                 },
                 "required": [
-                 "skipped",
                  "late",
+                 "skipped",
                  "on_time",
                  "early",
                  "overdue"
@@ -25636,13 +25636,13 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "late": {
+                  "type": "number"
+                 },
                  "skipped": {
                   "type": "number"
                  },
                  "paused": {
-                  "type": "number"
-                 },
-                 "late": {
                   "type": "number"
                  },
                  "switched_off": {
@@ -25659,9 +25659,9 @@
                  }
                 },
                 "required": [
+                 "late",
                  "skipped",
                  "paused",
-                 "late",
                  "switched_off",
                  "on_time",
                  "early",
@@ -25672,13 +25672,13 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "skipped": {
+                 "late": {
                   "type": [
                    "null",
                    "number"
                   ]
                  },
-                 "late": {
+                 "skipped": {
                   "type": [
                    "null",
                    "number"
@@ -25704,8 +25704,8 @@
                  }
                 },
                 "required": [
-                 "skipped",
                  "late",
+                 "skipped",
                  "on_time",
                  "early",
                  "overdue"
@@ -25746,13 +25746,13 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "late": {
+                  "type": "number"
+                 },
                  "skipped": {
                   "type": "number"
                  },
                  "paused": {
-                  "type": "number"
-                 },
-                 "late": {
                   "type": "number"
                  },
                  "switched_off": {
@@ -25769,9 +25769,9 @@
                  }
                 },
                 "required": [
+                 "late",
                  "skipped",
                  "paused",
-                 "late",
                  "switched_off",
                  "on_time",
                  "early",
@@ -25782,13 +25782,13 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "skipped": {
+                 "late": {
                   "type": [
                    "null",
                    "number"
                   ]
                  },
-                 "late": {
+                 "skipped": {
                   "type": [
                    "null",
                    "number"
@@ -25814,8 +25814,8 @@
                  }
                 },
                 "required": [
-                 "skipped",
                  "late",
+                 "skipped",
                  "on_time",
                  "early",
                  "overdue"
@@ -25863,13 +25863,13 @@
                "counts": {
                 "type": "object",
                 "properties": {
+                 "late": {
+                  "type": "number"
+                 },
                  "skipped": {
                   "type": "number"
                  },
                  "paused": {
-                  "type": "number"
-                 },
-                 "late": {
                   "type": "number"
                  },
                  "switched_off": {
@@ -25886,9 +25886,9 @@
                  }
                 },
                 "required": [
+                 "late",
                  "skipped",
                  "paused",
-                 "late",
                  "switched_off",
                  "on_time",
                  "early",
@@ -25899,13 +25899,13 @@
                 "description": "Each counted outcome over due, rounded on its own.",
                 "type": "object",
                 "properties": {
-                 "skipped": {
+                 "late": {
                   "type": [
                    "null",
                    "number"
                   ]
                  },
-                 "late": {
+                 "skipped": {
                   "type": [
                    "null",
                    "number"
@@ -25931,8 +25931,8 @@
                  }
                 },
                 "required": [
-                 "skipped",
                  "late",
+                 "skipped",
                  "on_time",
                  "early",
                  "overdue"
@@ -73807,12 +73807,6 @@
        "whole"
       ]
      },
-     "cancelled": {
-      "type": [
-       "null",
-       "number"
-      ]
-     },
      "new": {
       "type": [
        "null",
@@ -73826,6 +73820,12 @@
       ]
      },
      "finished": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "cancelled": {
       "type": [
        "null",
        "number"
@@ -73859,10 +73859,10 @@
      "running",
      "version",
      "records",
-     "cancelled",
      "new",
      "returned",
      "finished",
+     "cancelled",
      "closing",
      "may_be_short"
     ]
@@ -73946,12 +73946,6 @@
        "whole"
       ]
      },
-     "all": {
-      "$ref": "#/components/schemas/WorkMoveTotal"
-     },
-     "cancelled": {
-      "$ref": "#/components/schemas/WorkMoveTotal"
-     },
      "new": {
       "$ref": "#/components/schemas/WorkMoveTotal"
      },
@@ -73960,17 +73954,23 @@
      },
      "finished": {
       "$ref": "#/components/schemas/WorkMoveTotal"
+     },
+     "cancelled": {
+      "$ref": "#/components/schemas/WorkMoveTotal"
+     },
+     "all": {
+      "$ref": "#/components/schemas/WorkMoveTotal"
      }
     },
     "required": [
      "unfinished_before",
      "unfinished_after",
      "records",
-     "all",
-     "cancelled",
      "new",
      "returned",
-     "finished"
+     "finished",
+     "cancelled",
+     "all"
     ]
    },
    "WorkMovementAnswer": {
