@@ -2710,7 +2710,9 @@ export function Shell({
     const { filters } = workReport.place;
     if (what !== "backlog") {
       activityHistory.openedScreens("work-report", "work_order:");
-      return openBoard(what === "plan" ? "week" : workNowQueue(what, filters));
+      return openBoard(
+        what === "plan" ? "week" : workNowQueue(what, filters, workChoices),
+      );
     }
     guard(() => {
       activityHistory.openedScreens("work-report", "reports");

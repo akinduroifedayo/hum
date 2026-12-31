@@ -17,9 +17,13 @@ import { workPlot } from "../src/reports/work/work-plot.ts";
 import { chartEndTip } from "../src/ui/chart-end-tip.ts";
 import { filtersBeyondTab, tabFilters } from "../src/work-orders/queue-tabs.ts";
 import {
+  carriedIn,
+  carriedText,
   initialQueue,
   locationsHolding,
+  type QueueFilters,
   queueOf,
+  withStatuses,
 } from "../src/work-orders-model.ts";
 
 const TODAY = "2026-12-29";
@@ -261,19 +265,33 @@ describe("What Right now opens (#1707)", () => {
     ["bay", { parent_id: "hall" }],
     ["yard", { parent_id: "plant" }],
   ]);
+  const CHOICES = {
+    asset: [
+      { id: "pump", code: "WD-1", name: "Pump" },
+      { id: "press", code: "WD-2", name: "Pump" },
+    ],
+    // Two halls read the same, so each says where it is.
+    location: [
+      { id: "hall", name: "Hall", detail: "Plant › Hall" },
+      { id: "annex", name: "Hall", detail: "Annex › Hall" },
+      { id: "plant", name: "Plant" },
+    ],
+    assignee: [{ id: "lee", name: "Lee" }],
+  };
   const opened = (
     orders: WorkOrder[],
     what: Parameters<typeof workNowQueue>[0],
     filters: Partial<BacklogFilters>,
   ) => {
-    const { priorities, ...queue } = workNowQueue(what, {
-      ...none,
-      ...filters,
-    });
+    const { priorities, ...queue } = workNowQueue(
+      what,
+      { ...none, ...filters },
+      CHOICES,
+    );
     return queueOf(
       orders,
       "open",
-      "",
+      carriedText(queue.carried),
       priorities as (1 | 2 | 3 | 4)[],
       { ...initialQueue, ...queue, statuses: [...queue.statuses] },
       undefined,
@@ -329,13 +347,101 @@ describe("What Right now opens (#1707)", () => {
     ]);
   });
 
-  it("says the list is narrowed, and another tab ends it", () => {
+  it("names each carried record in the search box, and drops one alone", () => {
+    const { carried, late, statuses } = workNowQueue(
+      "overdue",
+      { asset: "pump", location: "hall", assignee: "lee", priority: "2" },
+      CHOICES,
+    );
+    assert.equal(carriedText(carried), "WD-1 Pump · Plant › Hall · Lee");
+    const kept = (query: string) => {
+      const { records, words } = carriedIn(query, carried);
+      return [records.map(({ field }) => field), words];
+    };
+    assert.deepEqual(kept("WD-1 Pump · Plant › Hall · Lee"), [
+      ["asset", "location", "assignee"],
+      "",
+    ]);
+    assert.deepEqual(kept("Plant › Hall · Lee"), [
+      ["location", "assignee"],
+      "",
+    ]);
+    assert.deepEqual(kept("WD-1 Pump · Lee · seal"), [
+      ["asset", "assignee"],
+      "seal",
+    ]);
+    assert.deepEqual(kept("WD-1 Pump · "), [["asset"], ""]);
+    // Part of a name is only words to search for, and an empty box is nothing.
+    assert.deepEqual(kept("WD-1 Pum"), [[], "WD-1 Pum"]);
+    assert.deepEqual(kept(""), [[], ""]);
+    const filters = {
+      ...initialQueue,
+      late,
+      statuses: [...statuses],
+      carried,
+    };
+    assert.deepEqual(withStatuses(filters, []), {
+      ...initialQueue,
+      late: false,
+      statuses: [],
+      carried,
+    });
+  });
+
+  it("clears Late alone, then the asset alone", () => {
+    const orders = [
+      order("late"),
+      order("other-asset", { asset_id: "press" }),
+      // The same name and code in its title: words would find it too.
+      order("twin", { asset_id: "press", title: "WD-1 Pump" }),
+      order("tomorrow", { finish_by: "2026-12-30T12:00:00.000Z" }),
+    ];
+    const queue = workNowQueue("overdue", { ...none, asset: "pump" }, CHOICES);
+    const list = (query: string, filters: QueueFilters) => {
+      const { rows, byStatus } = queueOf(
+        orders,
+        "open",
+        query,
+        [],
+        filters,
+        undefined,
+        undefined,
+        { now: NOW, locationsOf: () => [] },
+      );
+      return {
+        ids: rows.map(({ id }) => id).toSorted(),
+        scheduled: byStatus.get("scheduled"),
+      };
+    };
+    const filters: QueueFilters = {
+      ...initialQueue,
+      ...queue,
+      statuses: [...queue.statuses],
+    };
+    const box = carriedText(queue.carried);
+    // The Status menu counts what picking a status would show.
+    assert.deepEqual(list(box, filters), { ids: ["late"], scheduled: 2 });
+    assert.deepEqual(list(box, withStatuses(filters, [])).ids, [
+      "late",
+      "tomorrow",
+    ]);
+    assert.equal(list("", withStatuses(filters, [])).ids.length, 4);
+    assert.deepEqual(list("", filters).ids, ["late", "other-asset", "twin"]);
+  });
+
+  it("shows a record Hum can't name as something to take out", () => {
+    const { carried } = workNowQueue(
+      "unfinished",
+      { ...none, assignee: "gone" },
+      { ...CHOICES, assignee: [] },
+    );
+    assert.notEqual(carriedText(carried), "");
+    assert.equal(carriedIn(carriedText(carried), carried).records.length, 1);
+  });
+
+  it("says the list is narrowed, and another tab ends Late", () => {
     const late = { ...initialQueue, late: true };
     assert.equal(filtersBeyondTab("open", late, []), true);
-    const tab = tabFilters("open", {
-      ...late,
-      scope: { asset: "pump", location: null, assignee: null },
-    });
-    assert.equal(filtersBeyondTab("open", tab, []), false);
+    assert.equal(filtersBeyondTab("open", tabFilters("open", late), []), false);
   });
 });

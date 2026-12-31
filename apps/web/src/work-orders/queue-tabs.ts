@@ -1,4 +1,8 @@
-import type { QueueFilters, WorkOrderView } from "../work-orders-model.ts";
+import {
+  type QueueFilters,
+  type WorkOrderView,
+  withStatuses,
+} from "../work-orders-model.ts";
 
 export type QueueTab = "open" | "waiting" | "progress" | "closed";
 
@@ -15,11 +19,8 @@ export function queueTab(
 
 export function tabFilters(tab: QueueTab, filters: QueueFilters): QueueFilters {
   return {
-    ...filters,
-    statuses: tab === "progress" ? ["in_progress"] : [],
+    ...withStatuses(filters, tab === "progress" ? ["in_progress"] : []),
     notReady: tab === "waiting",
-    late: false,
-    scope: null,
   };
 }
 
@@ -35,7 +36,6 @@ export function filtersBeyondTab(
     filters.mine ||
     filters.unplanned ||
     !!filters.late ||
-    !!filters.scope ||
     (tab !== "progress" && filters.statuses.length > 0)
   );
 }

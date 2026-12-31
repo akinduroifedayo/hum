@@ -6,6 +6,7 @@ import {
   dayCount,
   type WorkEnd,
   workDays,
+  workFilterCount,
   workRowSize,
 } from "@hum/session/work-report";
 import {
@@ -260,7 +261,12 @@ export function WorkReportPage({
         </div>
       ) : null}
       {read ? (
-        <WorkRightNow now={read.now} timeZone={timeZone} onOpen={onOpenNow} />
+        <WorkRightNow
+          now={read.now}
+          timeZone={timeZone}
+          filtered={workFilterCount(place.filters) > 0}
+          onOpen={onOpenNow}
+        />
       ) : null}
       {!beside && shown && at && size ? (
         <Drawer

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { addDays } from "@hum/session";
 import { workBucketDays } from "@hum/session/work-movement";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { openingWorkPlace } from "../src/reports/work/work-place.ts";
 // Before any screen, so it can hold React's hooks.
 import { type Drawn, elements, mount, nameOf, one } from "./drive-component.ts";
@@ -10,6 +12,7 @@ const { useWorkReport } = await import("../src/reports/work/useWorkReport.ts");
 const { WorkReportPage } = await import(
   "../src/reports/work/WorkReportPage.tsx"
 );
+const { WorkRightNow } = await import("../src/reports/work/WorkFigures.tsx");
 const SITE = "0b8f6c1e-5a52-4d0c-9f3e-2f1f6f0a7c11";
 const ASSET = "3d0c9a52-77e1-4b8c-8c39-9b1f4a6e2d10";
 const TODAY = "2026-12-29";
@@ -400,5 +403,50 @@ describe("Figures Hum can't know (#1707)", () => {
 
   it("says nothing moved when it knows that", async () => {
     assert.equal((await said(true)).empty, "No work moved in these dates.");
+  });
+});
+
+describe("the week's plan link (#1707)", () => {
+  const link = (filtered: boolean) => {
+    const now = {
+      as_of: "2026-12-29T13:02:00.000Z",
+      unfinished: 28,
+      overdue: 2,
+      on_hold: 1,
+      awaiting_sign_off: 1,
+      backlog: 1,
+      locked_plan: { planned: 14, finished: 1 },
+    } as unknown as Parameters<typeof WorkRightNow>[0]["now"];
+    const html = renderToStaticMarkup(
+      createElement(WorkRightNow, {
+        now,
+        timeZone: "America/Chicago",
+        filtered,
+        onOpen: () => {},
+      }),
+    );
+    const plan = html.slice(html.indexOf('data-kind="plan"'));
+    return {
+      name: plan
+        .slice(plan.indexOf(">") + 1)
+        // Hum speaks a dot between words as a comma.
+        .replace(/<span aria-hidden="true">[^<]*<\/span>/g, "")
+        .replace(/<[^>]+>/g, "")
+        .replace(/\s+(?=,|$)/g, ""),
+      hidden: plan.includes('</b> <span class="sr-only">'),
+    };
+  };
+
+  it("always says in its name that it opens the whole week", () => {
+    for (const filtered of [false, true])
+      assert.equal(
+        link(filtered).name,
+        "This week’s plan: 1 of 14 finished, opens the whole week",
+      );
+  });
+
+  it("says it in sight only while a filter makes the count differ", () => {
+    assert.equal(link(false).hidden, true);
+    assert.equal(link(true).hidden, false);
   });
 });

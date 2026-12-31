@@ -206,13 +206,13 @@ export type QueueFilters = {
   /** Past its finish time, by the rule the late mark uses. */
   late?: boolean;
   /** What a report's filters narrowed the list to. */
-  scope?: QueueScope | null;
+  carried?: readonly CarriedRecord[];
 };
-/** An asset, a location with everything in it, and a person. */
-export interface QueueScope {
-  asset: string | null;
-  location: string | null;
-  assignee: string | null;
+/** A record a report's own filter named: an asset, a location with everything in it, or a person. */
+export interface CarriedRecord {
+  field: "asset" | "location" | "assignee";
+  id: string;
+  name: string;
 }
 
 export const initialQueue: QueueFilters = {
@@ -222,6 +222,45 @@ export const initialQueue: QueueFilters = {
   unplanned: false,
   sort: null,
 };
+
+/** The statuses a person picks. They replace `Late`, which the same label shows. */
+export const withStatuses = (
+  filters: QueueFilters,
+  statuses: readonly WorkOrderStatus[],
+): QueueFilters => ({ ...filters, statuses: [...statuses], late: false });
+
+const CARRIED_BETWEEN = " · ";
+/** What a report carried in, as the search box shows it. */
+export const carriedText = (carried: readonly CarriedRecord[]) =>
+  carried.map(({ name }) => name).join(CARRIED_BETWEEN);
+
+/**
+ * The carried records still named in the search box, each a part of its own,
+ * and the words left to search for. A named one is matched by its id, so it
+ * never finds a second record of the same name; taken out of the box, it no
+ * longer narrows the list.
+ */
+export function carriedIn(
+  query: string,
+  carried: readonly CarriedRecord[],
+): { records: CarriedRecord[]; words: string } {
+  let left = `${CARRIED_BETWEEN}${query.trim()}${CARRIED_BETWEEN}`;
+  const records = carried.filter(({ name }) => {
+    const part = `${CARRIED_BETWEEN}${name}${CARRIED_BETWEEN}`;
+    if (!left.includes(part)) return false;
+    left = left.replace(part, () => CARRIED_BETWEEN);
+    return true;
+  });
+  if (records.length === 0) return { records, words: query };
+  return {
+    records,
+    words: left
+      .split(/(?<=^|\s)·(?=\s|$)/)
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join(CARRIED_BETWEEN),
+  };
+}
 
 /** A location and every one above it. */
 export function locationsHolding(
@@ -289,15 +328,14 @@ export function queueOf<W extends WorkOrder>(
 ) {
   const lists = workOrderLists(orders);
   const all = lists[view];
-  const { late = false, scope = null } = filters;
-  const inside = (w: W) =>
-    (!late || (!!narrowing && isLate(w, narrowing.now))) &&
-    (!scope ||
-      ((scope.asset === null || w.asset_id === scope.asset) &&
-        (scope.location === null ||
-          !!narrowing?.locationsOf(w).includes(scope.location)) &&
-        (scope.assignee === null ||
-          isAssignedTo(w, scope.assignee, viewer?.crews ?? []))));
+  const { late = false } = filters;
+  const { records, words: find } = carriedIn(query, filters.carried ?? []);
+  const isOn = (w: W, { field, id }: CarriedRecord) =>
+    field === "asset"
+      ? w.asset_id === id
+      : field === "location"
+        ? !!narrowing?.locationsOf(w).includes(id)
+        : isAssignedTo(w, id, viewer?.crews ?? []);
   const byPriority: Record<Priority, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
   const byStatus = new Map<WorkOrderStatus, number>();
   let notReady = 0;
@@ -305,8 +343,9 @@ export function queueOf<W extends WorkOrder>(
   let personal = 0;
   const assigned = (w: W) =>
     !!viewer && isAssignedTo(w, viewer.personId, viewer.crews);
-  const rows = searchWorkOrders(all, query, place).filter((w) => {
-    if (!inside(w)) return false;
+  const rows = searchWorkOrders(all, find, place).filter((w) => {
+    if (!records.every((record) => isOn(w, record))) return false;
+    const inTime = !late || (!!narrowing && isLate(w, narrowing.now));
     const status =
       filters.statuses.length === 0 || filters.statuses.includes(w.status);
     const priority = chosen.length === 0 || chosen.includes(w.priority);
@@ -314,6 +353,12 @@ export function queueOf<W extends WorkOrder>(
     const readiness = !filters.notReady || unmet;
     const planning = !filters.unplanned || w.unplanned;
     const mine = assigned(w);
+    // Picking a status ends `Late`, so its counts are of all the work.
+    if (!inTime) {
+      if (priority && readiness && planning && (!filters.mine || mine))
+        byStatus.set(w.status, (byStatus.get(w.status) ?? 0) + 1);
+      return false;
+    }
     if (status && priority && readiness && planning && mine) personal++;
     if (filters.mine && !mine) return false;
     if (status && readiness && planning) byPriority[w.priority]++;

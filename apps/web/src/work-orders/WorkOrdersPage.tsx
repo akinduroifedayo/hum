@@ -210,6 +210,9 @@ import {
 } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
+  type CarriedRecord,
+  carriedIn,
+  carriedText,
   clockTime,
   codeOf,
   costRefreshKey,
@@ -241,6 +244,7 @@ import {
   togglePriority,
   type WorkOrderDialog,
   type WorkOrderView,
+  withStatuses,
   workOrdersEmptyOf,
 } from "../work-orders-model.ts";
 import type { ApprovalAsker } from "./ApprovalAsk.tsx";
@@ -301,7 +305,7 @@ import {
 import { QueuePane } from "./QueuePane.tsx";
 import { GroupedRows, type QueueRowsProps } from "./QueueRows.tsx";
 import { queueList } from "./queue-groups.ts";
-import { filtersBeyondTab } from "./queue-tabs.ts";
+import { filtersBeyondTab, tabFilters } from "./queue-tabs.ts";
 import {
   LeadAction,
   NextStepBlock,
@@ -550,11 +554,8 @@ export function WorkOrdersPage({
     if (next === shown) return;
     revealGroups();
     setFilters((previous) => ({
-      ...previous,
+      ...withStatuses(previous, []),
       notReady: false,
-      statuses: [],
-      late: false,
-      scope: null,
     }));
     changeView(next);
   };
@@ -722,8 +723,8 @@ export function WorkOrdersPage({
     if (statuses) {
       changeView("open");
       // The list holds what was counted, so nothing chosen before narrows it.
-      setQuery("");
-      const counted = at && "scope" in at ? at : null;
+      const counted = at && "carried" in at ? at : null;
+      setQuery(carriedText(counted?.carried ?? []));
       setChosen(
         priorities.filter((p) => counted?.priorities.includes(p) ?? false),
       );
@@ -731,7 +732,7 @@ export function WorkOrdersPage({
         ...initialQueue,
         statuses: [...statuses],
         late: counted?.late ?? false,
-        scope: counted?.scope ?? null,
+        carried: counted?.carried ?? [],
       });
     }
     if (creating && online && may("planWorkOrders")) setDialog({ kind: "new" });
@@ -1009,8 +1010,7 @@ export function WorkOrdersPage({
     filters.statuses.length > 0 ||
     filters.notReady ||
     filters.unplanned ||
-    !!filters.late ||
-    !!filters.scope;
+    !!filters.late;
   const clearQueue = () => {
     searchQueue("");
     setChosen([]);
@@ -1805,7 +1805,12 @@ export function WorkOrdersPage({
       searching={query.trim() !== ""}
       clear={clearQueue}
       search={
-        <Search query={query} filterRef={filterRef} onQuery={searchQueue} />
+        <Search
+          query={query}
+          carried={filters.carried}
+          filterRef={filterRef}
+          onQuery={searchQueue}
+        />
       }
       boards={boardSwitch(
         list.kind === "loading" || view === null
@@ -2988,15 +2993,30 @@ function RecordSections({ body }: { body: RefObject<HTMLDivElement | null> }) {
 
 function Search({
   query,
+  carried = [],
   filterRef,
   onQuery,
 }: {
   query: string;
+  carried?: readonly CarriedRecord[] | undefined;
   filterRef: RefObject<HTMLInputElement | null>;
   onQuery: (q: string) => void;
 }) {
+  // Names a report carried in narrow the list, so none of them is cut.
+  const names = carriedIn(query, carried).records.length > 0;
+  const room = `min(100%, ${query.length}ch + 72px)`;
   return (
-    <label className="tray-filter wo-search">
+    <label
+      className="tray-filter wo-search"
+      style={
+        names
+          ? {
+              flexBasis: `max(230px, ${room})`,
+              maxWidth: `max(420px, ${room})`,
+            }
+          : undefined
+      }
+    >
       <Icon id="search" size={14} />
       <span className="sr-only">{t("web.workQueue.findLabel")}</span>
       <input
@@ -3157,13 +3177,7 @@ function WorkOrderList({
           selectedKeys={[active]}
           onSelectionChange={onChoice<(typeof views)[number][0]>((key) => {
             onShow(key === "closed" ? "closed" : "open");
-            change({
-              ...filters,
-              statuses: key === "progress" ? ["in_progress"] : [],
-              notReady: key === "waiting",
-              late: false,
-              scope: null,
-            });
+            change(tabFilters(key, filters));
           })}
         >
           {views.map(([id, label, count]) => (
@@ -3192,7 +3206,12 @@ function WorkOrderList({
         {layoutTools}
       </div>
       <div className="wo-list-tools wash-ground">
-        <Search query={query} filterRef={filterRef} onQuery={onQuery} />
+        <Search
+          query={query}
+          carried={filters.carried}
+          filterRef={filterRef}
+          onQuery={onQuery}
+        />
         <ChipMenu
           label={priorityChipText(chosen)}
           name={words.priorityChip}

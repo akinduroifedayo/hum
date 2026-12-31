@@ -202,10 +202,13 @@ export function WorkTable({
 export function WorkRightNow({
   now,
   timeZone,
+  filtered,
   onOpen,
 }: {
   now: WorkNowRead;
   timeZone: string;
+  /** The report has a filter on. */
+  filtered: boolean;
   onOpen: ((what: WorkNowKind | "plan") => void) | undefined;
 }) {
   const { time, counts, plan } = workNow(now, timeZone);
@@ -239,7 +242,11 @@ export function WorkRightNow({
         >
           <Icon id="lock" size={14} />
           <span>
-            <Words of={plan} />
+            <Words of={plan} />{" "}
+            {/* The page it opens has no filters, so a filtered count says so. */}
+            <span className={filtered ? undefined : "sr-only"}>
+              {t("session.work-report.planOpens")}
+            </span>
           </span>
           <Icon id="chevron-right" size={12} />
         </button>

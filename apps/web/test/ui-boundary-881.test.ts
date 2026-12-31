@@ -30,6 +30,7 @@ const SHIPPED_PARTS = [
   "src/ui/badge.tsx",
   "src/ui/button-group.tsx",
   "src/ui/button.tsx",
+  "src/ui/chart-end-tip.ts",
   "src/ui/chart-ends.tsx",
   "src/ui/chart.tsx",
   "src/ui/checkbox-glyph.tsx",
