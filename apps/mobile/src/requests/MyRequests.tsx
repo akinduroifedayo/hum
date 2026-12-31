@@ -412,6 +412,11 @@ function decisionPill(state: SiteRequest["state"]): Pill {
   };
 }
 
+/** A request's state as an icon and a word. */
+export function RequestStateLine({ state }: { state: SiteRequest["state"] }) {
+  return <RowPill pill={decisionPill(state)} />;
+}
+
 function RequestRow({
   description,
   state,

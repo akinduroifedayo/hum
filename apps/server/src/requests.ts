@@ -16,6 +16,7 @@ import {
   type LabelKind,
   type LabelRef,
   labelToken,
+  type MatchDraft,
   type MediaError,
   type MediaParts,
   type MyRequestDecision,
@@ -31,6 +32,7 @@ import {
   type RequestCode,
   type RequestDecision,
   type RequestForm,
+  type RequestMatch,
   type RequestPlace,
   type RequestRaisedBy,
   type RequestSendError,
@@ -74,6 +76,7 @@ import {
   requestEmailAddress,
   type SiteCanEmail,
 } from "./request-email.ts";
+import { requestsLikeDraft } from "./request-suggestions.ts";
 import {
   createTriageService,
   type TriageRefused,
@@ -159,6 +162,15 @@ export interface RequestsService {
   /** What opening a label comes to for this caller. */
   label(personId: string | null, ref: LabelRef): Promise<PublicLabel>;
   appLabel(personId: string, ref: LabelRef): Promise<AppRequestLabel>;
+  /**
+   * Open requests like a staff member's draft (#1693), before they send it.
+   * Anyone else gets what a label Hum doesn't know gets.
+   */
+  matches(
+    personId: string,
+    ref: LabelRef,
+    draft: MatchDraft,
+  ): Promise<RequestMatch[] | { error: "not_found" }>;
   /**
    * An asset label's main photo (#298), wherever its form shows: that one
    * picture, by the label alone, and nothing that names its file.
@@ -1120,6 +1132,19 @@ export function createRequestsService({
         site_id: row.site_id,
         form: await formOf(pool, ref, row),
       };
+    },
+
+    async matches(personId, ref, draft) {
+      const row = await labelRow(pool, ref);
+      if (!row || row.retired) return { error: "not_found" };
+      const who = await standing(pool, personId, row.site_id);
+      const staff =
+        who.kind === "reader" &&
+        appRequestSender(heldList(who.held), row.request_sign_in_required) ===
+          "staff";
+      return staff
+        ? requestsLikeDraft(pool, row.site_id, ref, draft)
+        : { error: "not_found" };
     },
 
     async labelPhoto(personId, ref) {
