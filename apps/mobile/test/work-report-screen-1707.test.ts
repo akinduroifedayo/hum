@@ -102,6 +102,32 @@ describe("the Work report on a phone", () => {
             assert.ok(said.includes(line), `${line}\n${said}`);
         });
 
+  it("draws each word once after the dates change on the open page", async () => {
+    /** Every text drawn, the chart's own too, and siblings with one key. */
+    const read = ({ parts }: Awaited<ReturnType<typeof page>>["drawn"]) => {
+      const said: string[] = [];
+      const twice: unknown[] = [];
+      for (const { props } of parts) {
+        const inside = [props.children].flat();
+        if (inside.length && inside.every((one) => typeof one !== "object"))
+          said.push(inside.join(""));
+        for (const list of [props.children, ...inside])
+          if (Array.isArray(list)) {
+            const keys = list.flatMap((each) => each?.props?.key ?? []);
+            twice.push(...keys.filter((key, n) => keys.indexOf(key) !== n));
+          }
+      }
+      return { said, twice };
+    };
+    const phone = phoneWork();
+    const open = await page(phone, ["Earlier", "Earlier", "Later"]);
+    const fresh = await page(phoneWork(), ["Earlier"]);
+    const changed = read(open.drawn);
+    assert.ok(changed.said.length > 40, "the walk reads the page");
+    assert.deepEqual(changed.said, read(fresh.drawn).said);
+    assert.deepEqual(changed.twice, []);
+  });
+
   it("waits, then says it didn’t load and tries again", async () => {
     const waiting = await text(
       phoneWork({ report: () => new Promise(() => {}) }),

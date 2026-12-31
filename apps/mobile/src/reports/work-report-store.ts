@@ -42,6 +42,20 @@ export interface WorkAnswer {
 
 export type WorkStatus = "idle" | "loading" | "failed" | "gone";
 
+/** A move's own name in its list, whatever comes before it. */
+export const moveKey = ({ id, index }: Pick<WorkMoveRead, "id" | "index">) =>
+  `${id}:${index}`;
+
+/**
+ * Whether a move comes after another in Hum's order: newest first, then by
+ * work order, then its last move first. One with no day comes last.
+ */
+function comesAfter(a: WorkMoveRead, b: WorkMoveRead): boolean {
+  if (a.at !== b.at) return (a.at ?? "") < (b.at ?? "");
+  if (a.id !== b.id) return a.id > b.id;
+  return a.index < b.index;
+}
+
 /** The jobs a sheet is opened on: a row's first day, or all the dates. */
 export interface JobsChoice {
   row: string | null;
@@ -69,6 +83,8 @@ export interface JobsState extends JobsChoice {
   totals: WorkMoveTotalsRead | null;
   busy: boolean;
   notice: JobsNotice;
+  /** The row to come back to after a job. Null for a list newly opened. */
+  back: string | null;
 }
 
 export interface WorkReportStore {
@@ -96,6 +112,8 @@ export interface WorkReportStore {
   row(): string | null;
   /** Null with no list open. */
   jobs(): JobsState | null;
+  /** The list closes under a job of its own. It opens on that row again. */
+  leaveFor(key: string): void;
   openJobs(choice: JobsChoice): void;
   chooseKind(kind: WorkMovementKind | null): void;
   closeJobs(): void;
@@ -206,6 +224,10 @@ export function workReportStore({
   let totals: WorkMoveTotalsRead | null = null;
   let list: JobsList | null = null;
   let notice: JobsNotice = null;
+  /** The row a job was opened from, until the list has been read again. */
+  let left: WorkMoveRead | null = null;
+  /** The row to come back to: that one, or the next where it has gone. */
+  let back: string | null = null;
   /** The choice of jobs Hum's changed figures sent back, and how often. */
   let sentBack = { key: "", times: 0 };
 
@@ -234,6 +256,8 @@ export function workReportStore({
     list = null;
     totals = null;
     notice = null;
+    left = null;
+    back = null;
   };
   const drop = () => {
     answer = null;
@@ -303,9 +327,17 @@ export function workReportStore({
     const mine = new AbortController();
     listing = mine;
     notice = null;
-    // Read as far down as before, so the row a job was opened from is there.
     const selected = selection();
+    // As far down as before if nothing changed. After a job, as far as its
+    // row, or as where it would be: newer moves may have pushed it down.
     const wanted = list?.key === ask.key ? list.rows.length : 0;
+    const target = left;
+    const reached = (moves: readonly WorkMoveRead[]) =>
+      !target ||
+      moves.some(
+        (each) => moveKey(each) === moveKey(target) || comesAfter(each, target),
+      );
+    let far = false;
     changed();
     let next: JobsList | null = null;
     do {
@@ -321,8 +353,11 @@ export function workReportStore({
       }
       const { totals: counts, total, moves, next_cursor } = result.value;
       const was = next as JobsList | null;
+      // A cursor that leads nowhere new would be read for ever.
+      const cursor = next_cursor === was?.cursor ? null : next_cursor;
+      far ||= reached(moves);
       next = was
-        ? { ...was, rows: [...was.rows, ...moves], cursor: next_cursor }
+        ? { ...was, rows: [...was.rows, ...moves], cursor }
         : {
             key: ask.key,
             selection: selected,
@@ -330,10 +365,19 @@ export function workReportStore({
             totals: counts,
             total,
             rows: moves,
-            cursor: next_cursor,
+            cursor,
           };
-    } while (next.cursor !== null && next.rows.length < wanted);
+    } while (next.cursor !== null && (next.rows.length < wanted || !far));
     listing = null;
+    if (target) {
+      const { rows } = next;
+      const row =
+        rows.find((each) => moveKey(each) === moveKey(target)) ??
+        rows.find((each) => comesAfter(each, target)) ??
+        rows.at(-1);
+      back = row ? moveKey(row) : null;
+      left = null;
+    }
     list = next;
     totals = next.totals;
     sentBack = { key: "", times: 0 };
@@ -447,6 +491,7 @@ export function workReportStore({
         totals,
         busy: listing !== null || (status === "loading" && on),
         notice,
+        back,
       };
     },
     openJobs: (next) => {
@@ -457,8 +502,14 @@ export function workReportStore({
       void loadJobs();
       changed();
     },
+    leaveFor: (key) => {
+      left = list?.rows.find((each) => moveKey(each) === key) ?? null;
+      back = left && key;
+    },
     chooseKind: (kind) => {
       if (!opened || opened.kind === kind) return;
+      left = null;
+      back = null;
       opened = { ...opened, kind };
       stopList();
       notice = null;

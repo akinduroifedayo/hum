@@ -207,6 +207,8 @@ export function movesBehind(query: string, site?: Site): WorkMovesRead {
 export function movesOf(
   query: string,
   made: number | WorkMovementKind[] = 3,
+  /** How many came first since, all on the last day and newer than the rest. */
+  newer = 0,
 ): WorkMovesRead {
   const from = new URLSearchParams(query);
   const kind = from.get("kind") as WorkMovementKind | null;
@@ -228,7 +230,9 @@ export function movesOf(
   const days = dayCount({ from: dates.from, to });
   /** Newest first, through the dates asked for. */
   const timeOf = (n: number) =>
-    `${addDays(to, -Math.floor((n * days) / total))}T12:30:00.000Z`;
+    n < newer
+      ? `${to}T12:45:00.000Z`
+      : `${addDays(to, -Math.floor(((n - newer) * days) / (total - newer)))}T12:30:00.000Z`;
   const start = Number(from.get("cursor") ?? 0);
   const end = start + 100;
   return {
@@ -242,7 +246,7 @@ export function movesOf(
     },
     total: listed.length,
     moves: listed.slice(start, end).map(([each, n]) => ({
-      id: jobId(n),
+      id: jobId(n < newer ? 500 + n : n - newer),
       index: 0,
       code: `WO-${2601 + n}`,
       title: TITLES[n % TITLES.length] as string,

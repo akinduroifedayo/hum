@@ -442,11 +442,11 @@ function MovementChart({
     [read, report, row, width, scale, fontScale, at.today],
   );
   const word = (
-    { text, left, right, top, strong }: PlotWord,
+    { id, text, left, right, top, strong }: PlotWord,
     look: "axis" | "reading",
   ) => (
     <HumText
-      key={`${look}:${text}:${left ?? right}:${top}`}
+      key={id}
       type="meta"
       text={look === "axis" ? chartWord.axis : chartWord.reading}
       maxScale={CHART_WORDS}

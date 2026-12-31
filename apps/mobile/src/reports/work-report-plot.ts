@@ -21,6 +21,8 @@ const BAR_PLOT = 36;
 export const PLOT_LEFT = 16;
 
 export interface PlotWord {
+  /** What it says, whatever it reads now: its own among the chart's words. */
+  id: string;
   text: string;
   left?: number;
   right?: number;
@@ -156,7 +158,8 @@ export function workPlot({
     final && final.value !== null
       ? { x: x(final.at), y: y(final.value) }
       : null;
-  const beside = (value: number, middleAt: number): PlotWord => ({
+  const beside = (id: string, value: number, middleAt: number): PlotWord => ({
+    id,
     text: workFigure(value),
     left: right + 6,
     top: middleAt - 8 * scale,
@@ -179,30 +182,34 @@ export function workPlot({
   };
   const begun = x(chart.start);
   const now = x(chart.end);
-  /** A figure beside its end of the line, or null with no clear room there. */
-  const figure = (value: number, end: "start" | "end") => {
+  /**
+   * A figure above its end of the line, or just below it. Null with no clear
+   * room in either place.
+   */
+  const figure = (value: number, end: "start" | "end", other: Box | null) => {
     const text = workFigure(value);
     const wide = text.length * DIGIT * scale;
     const left = end === "start" ? begun + 6 : now - 6 - wide;
-    const top = y(value) - (end === "start" ? 25 : 27) * scale;
-    const box = { left, right: left + wide, top, foot: top + 20 * scale };
+    const right = left + wide;
     // Early in the day the ends are too near for a figure to keep its side.
-    return left < begun ||
-      box.right > now ||
-      meet(box, key) ||
-      crossed(box, spots)
-      ? null
-      : { text, box };
+    if (left < begun || right > now) return null;
+    if (other && right + CLEAR > other.left) return null;
+    const above = y(value) - (end === "start" ? 25 : 27) * scale;
+    const box = [above, y(value) + 5 * scale]
+      .map((high) => ({ left, right, top: high, foot: high + 20 * scale }))
+      .find(
+        (each) =>
+          each.foot <= zero && !meet(each, key) && !crossed(each, spots),
+      );
+    return box ? { text, box } : null;
   };
-  const ended =
-    final && final.value !== null ? figure(final.value, "end") : null;
-  const opened =
-    first && first.value !== null ? figure(first.value, "start") : null;
   // With room for one, the latest stays.
+  const ended =
+    final && final.value !== null ? figure(final.value, "end", null) : null;
   const started =
-    opened && ended && opened.box.right + CLEAR > ended.box.left
-      ? null
-      : opened;
+    first && first.value !== null
+      ? figure(first.value, "start", ended?.box ?? null)
+      : null;
 
   const gapText = workFigure(null, "none");
   const gapLeft = chart.gap && x(chart.gap.from);
@@ -240,15 +247,16 @@ export function workPlot({
     },
     scale: [
       ...(large ? [most] : chart.lineTicks).map((tick) =>
-        beside(tick, y(tick)),
+        beside(`tick:${tick}`, tick, y(tick)),
       ),
-      beside(chart.barTop, middle - BAR_PLOT),
-      beside(chart.barTop, middle + BAR_PLOT),
+      beside("came", chart.barTop, middle - BAR_PLOT),
+      beside("went", chart.barTop, middle + BAR_PLOT),
     ],
     readings: [
       ...(started
         ? [
             {
+              id: "opening",
               text: started.text,
               left: started.box.left,
               top: started.box.top,
@@ -259,6 +267,7 @@ export function workPlot({
       ...(ended
         ? [
             {
+              id: "closing",
               text: ended.text,
               right: width - ended.box.right,
               top: ended.box.top,
@@ -271,7 +280,13 @@ export function workPlot({
     gap:
       gapLeft === null || gapTop === undefined
         ? null
-        : { text: gapText, left: gapLeft, top: gapTop, strong: false },
+        : {
+            id: "gap",
+            text: gapText,
+            left: gapLeft,
+            top: gapTop,
+            strong: false,
+          },
     keys: {
       unfinished: 0,
       came: zero + 7 * scale,
@@ -302,6 +317,7 @@ export function workPlot({
       ...[start, middleDay]
         .filter((day) => day !== undefined)
         .map((day) => ({
+          id: day === start ? "first" : "middle",
           text: words(day),
           left: place(day) + 2,
           top: foot + 5,
@@ -311,6 +327,7 @@ export function workPlot({
         ? []
         : [
             {
+              id: "last",
               text: words(end),
               ...(start === undefined
                 ? { left: place(end) + 2 }

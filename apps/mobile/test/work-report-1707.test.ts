@@ -353,6 +353,155 @@ describe("the jobs behind a figure", () => {
   });
 });
 
+describe("back from a job", () => {
+  const ROW = { row: "2026-12-21", kind: null } as const;
+  const LATER = "2026-12-29T13:20:00.000Z";
+  const keyOf = (n: number) => `${jobId(n)}:0`;
+  type Moves = (query: string) => ReturnType<typeof movesOf>;
+  /** Row 100 is opened, and Hum answers `then` once it is closed. */
+  const returned = async (then: Moves, asOf = LATER, had = 150) => {
+    let away = false;
+    const phone = await opened({
+      report: (query) =>
+        ok(sent(reportOf(asked(query), away ? { asOf } : undefined))),
+      moves: (query) => ok(away ? then(query) : movesOf(query, had)),
+    });
+    const { store } = phone;
+    store.openJobs(ROW);
+    await settle();
+    store.leaveFor(keyOf(99));
+    store.follow(false);
+    away = true;
+    phone.lists.length = 0;
+    return phone;
+  };
+  const rows = ({ store }: Awaited<ReturnType<typeof returned>>) =>
+    store.jobs()?.list?.rows.map(({ id, index }) => `${id}:${index}`) ?? [];
+
+  it("finds the row under 110 newer moves, across the pages", async () => {
+    const phone = await returned((query) => movesOf(query, 260, 110));
+    phone.store.follow(true);
+    await settle();
+    assert.equal(rows(phone).indexOf(keyOf(99)), 209);
+    assert.equal(phone.store.jobs()?.back, keyOf(99));
+    assert.equal(phone.lists.length, 3, "no page after the one it is on");
+  });
+
+  it("stops where a row that has gone would sort, at the next one", async () => {
+    const phone = await returned(
+      (query) => {
+        const page = movesOf(query, 560, 110);
+        const moves = page.moves.filter(({ id }) => id !== jobId(99));
+        return { ...page, moves };
+      },
+      LATER,
+      450,
+    );
+    phone.store.follow(true);
+    await settle();
+    assert.equal(rows(phone).includes(keyOf(99)), false, "the old row went");
+    assert.equal(phone.store.jobs()?.back, keyOf(100));
+    assert.ok(phone.lists.length < 6, "without reading to the end");
+  });
+
+  it("ends at the last page, on the last row left", async () => {
+    const phone = await returned((query) => ({
+      ...movesOf(query, 150),
+      moves: movesOf(query, 150).moves.slice(0, 40),
+      next_cursor: null,
+    }));
+    phone.store.follow(true);
+    await settle();
+    assert.equal(rows(phone).length, 40);
+    assert.equal(phone.store.jobs()?.back, keyOf(39));
+    const none = await returned((query) => movesOf(query, 0));
+    none.store.follow(true);
+    await settle();
+    assert.deepEqual([rows(none), none.store.jobs()?.back], [[], null]);
+  });
+
+  it("ends when a page brings no new cursor", async () => {
+    const phone = await returned((query) => ({
+      ...movesOf("from=2026-12-21&to=2026-12-27", 300, 200),
+      next_cursor: "100",
+      total: query.length,
+    }));
+    phone.store.follow(true);
+    await settle();
+    assert.equal(phone.lists.length, 2);
+    assert.equal(phone.store.jobs()?.busy, false);
+  });
+
+  it("stops when another list is chosen, or the page is left", async () => {
+    for (const stop of ["kind", "dates", "leave", "covered"] as const) {
+      const held = later<ReturnType<typeof ok<ReturnType<typeof movesOf>>>>();
+      let away = false;
+      const { store, lists } = await opened({
+        report: (query) =>
+          ok(sent(reportOf(asked(query), away ? { asOf: LATER } : undefined))),
+        moves: (query) =>
+          !away
+            ? ok(movesOf(query, 150))
+            : query.includes("cursor")
+              ? held.answer
+              : ok(movesOf(query, 260, 110)),
+      });
+      store.openJobs(ROW);
+      await settle();
+      store.leaveFor(keyOf(99));
+      store.follow(false);
+      away = true;
+      store.follow(true);
+      await settle();
+      const search = lists.at(-1);
+      assert.match(search?.query ?? "", /cursor=100/, "it was looking");
+      if (stop === "kind") store.chooseKind("finished");
+      if (stop === "dates") store.shift("earlier");
+      if (stop === "leave") store.leave();
+      if (stop === "covered") store.follow(false);
+      assert.equal(search?.signal.aborted, true, stop);
+      const asks = lists.length;
+      held.come(ok(movesOf(search?.query ?? "", 260, 110)));
+      await settle();
+      assert.ok(
+        !lists.slice(asks).some(({ query }) => query.includes("cursor=200")),
+        `${stop}: no more pages`,
+      );
+      if (stop === "kind") assert.equal(store.jobs()?.back, null);
+    }
+  });
+
+  it("comes back every time, for the same job and for another", async () => {
+    let newer = 0;
+    const { store } = await opened({
+      report: (query) =>
+        ok(sent(reportOf(asked(query), newer ? { asOf: LATER } : undefined))),
+      moves: (query) => ok(movesOf(query, 150 + newer, newer)),
+    });
+    store.openJobs(ROW);
+    await settle();
+    for (const row of [99, 99, 42, 99, 7]) {
+      store.leaveFor(keyOf(row));
+      store.follow(false);
+      newer += 60;
+      store.follow(true);
+      await settle();
+      const at = store
+        .jobs()
+        ?.list?.rows.findIndex(({ id }) => id === jobId(row));
+      assert.deepEqual([store.jobs()?.back, at], [keyOf(row), row + newer]);
+    }
+  });
+
+  it("keeps every row there was when nothing changed", async () => {
+    const phone = await returned((query) => movesOf(query, 150), AS_OF);
+    phone.store.follow(true);
+    await settle();
+    assert.equal(phone.store.jobs()?.back, keyOf(99));
+    assert.equal(rows(phone)[99], keyOf(99));
+  });
+});
+
 describe("before the records start", () => {
   const early = dated(MONTH, { recorded: "2026-12-20" });
   const none = dated(
@@ -504,6 +653,40 @@ describe("the words on the chart", () => {
     const steep = dated(MONTH);
     steep.report.series.opening = 2;
     assert.deepEqual(texts(steep), ["28"], "the line climbs through the start");
+  });
+
+  it("put a figure under the line where it has no room above", () => {
+    const falling = dated({ from: "2026-12-14", to: "2026-12-20" });
+    const { series, figures } = falling.report;
+    figures.opening = series.opening = 40;
+    const closes = [40, 40, 40, 40, 40, 32, 16];
+    for (const { size, buckets } of series.sizes)
+      buckets.forEach((bucket, n) => {
+        bucket.closing = (size === "day" ? closes[n] : closes.at(-1)) ?? 16;
+      });
+    figures.closing = 16;
+    for (const size of sizes.slice(0, 2)) {
+      const { plot, spots, figures: boxes, onLine } = drawn(falling, size);
+      const ended = plot.readings.findIndex(({ text }) => text === "16");
+      const [end, last] = [boxes[ended], spots.at(-1)];
+      assert.ok(end && last, "it is there");
+      assert.ok(end.top > last.y, "under its end of the line");
+      assert.ok(end.foot <= plot.zero && !onLine(end));
+      assert.ok(end.right <= last.x && end.left >= (spots[0]?.x ?? 0));
+    }
+  });
+
+  it("each keep one name while the dates and filters change", () => {
+    for (const size of sizes)
+      for (const choice of Object.values(choices)) {
+        const { plot } = drawn(choice, size);
+        const axis = [...plot.scale, ...plot.labels];
+        if (plot.gap) axis.push(plot.gap);
+        for (const words of [axis, plot.readings]) {
+          const ids = words.map(({ id }) => id);
+          assert.equal(new Set(ids).size, ids.length, ids.join());
+        }
+      }
   });
 
   for (const [zone, day] of [

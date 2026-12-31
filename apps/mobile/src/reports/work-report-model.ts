@@ -66,6 +66,8 @@ const KIND_WORDS: Record<WorkMovementKind, (count: number) => string> = {
     sessionText("session.work-report.sum.cancelled", { count }),
 };
 
+import { moveKey } from "./work-report-store.ts";
+
 /** A label that starts its row. */
 const sentence = (words: string): string =>
   words.charAt(0).toLocaleUpperCase() + words.slice(1);
@@ -270,7 +272,7 @@ export function jobRow(
   const status = workStatusText(row);
   const path = kind === "returned" ? workPath(row, timeZone, today) : null;
   return {
-    key: `${row.id}:${row.index}`,
+    key: moveKey(row),
     id: row.id,
     title: row.title,
     move,

@@ -30,6 +30,7 @@ import {
   AccessibilityInfo,
   type HostInstance,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   View,
 } from "react-native";
@@ -66,10 +67,10 @@ const moveFocus = (node: HostInstance | null) => {
   if (node) AccessibilityInfo.sendAccessibilityEvent(node, "focus");
 };
 
-/** The job a list was left for, and how far down it was. */
+/** How far down a list was left, and where its row then stood on screen. */
 export interface JobsPlace {
-  job: string;
   y: number;
+  gap: number;
 }
 
 /** The jobs behind a figure: one row for each move, newest first. */
@@ -103,18 +104,47 @@ export function WorkJobsSheet({
   const large = fontScale >= largeTextScale;
   const bottom = useBottomInset();
   const title = useRef<HostInstance>(null);
-  const [back] = useState(() => left.current);
-  const y = useRef(back?.y ?? 0);
+  const [place] = useState(() => left.current);
+  const y = useRef(place?.y ?? 0);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const rowsTop = useRef(0);
+  const tops = useRef(new Map<string, number>());
+  /** Held until the person moves the list themselves. */
+  const returning = useRef(place);
   const backRow = useRef<HostInstance>(null);
+  const { back } = jobs;
+  /** Puts the row back where it stood, wherever newer moves have put it. */
+  const settle = (key: string | null) => {
+    const top = key === null ? undefined : tops.current.get(key);
+    if (top === undefined || !returning.current) return;
+    scroll.current?.scrollTo({
+      y: Math.max(0, rowsTop.current + top - returning.current.gap),
+      animated: false,
+    });
+  };
+  const up = useRef(false);
   useEffect(() => {
     left.current = null;
     // Once the sheet is up: its window coming up moves the focus first.
-    const up = setTimeout(
-      () => moveFocus(backRow.current ?? title.current),
-      400,
-    );
-    return () => clearTimeout(up);
+    const timer = setTimeout(() => {
+      up.current = true;
+      moveFocus(backRow.current ?? title.current);
+    }, 400);
+    return () => clearTimeout(timer);
   }, [left]);
+  // The row went while the job was open: the one in its place is next.
+  const stood = useRef(back);
+  useEffect(() => {
+    if (stood.current === back) return;
+    stood.current = back;
+    if (!returning.current) return;
+    settleNow.current(back);
+    if (up.current) moveFocus(backRow.current ?? title.current);
+  }, [back]);
+  const settleNow = useRef(settle);
+  useEffect(() => {
+    settleNow.current = settle;
+  });
 
   const { list, kind, notice, busy } = jobs;
   const more = list
@@ -151,8 +181,12 @@ export function WorkJobsSheet({
         onClose={onClose}
       />
       <SheetScrollView
+        ref={scroll}
         style={styles.fill}
-        contentOffset={back ? { x: 0, y: back.y } : undefined}
+        contentOffset={place ? { x: 0, y: place.y } : undefined}
+        onScrollBeginDrag={() => {
+          returning.current = null;
+        }}
         onScroll={(event) => {
           y.current = event.nativeEvent.contentOffset.y;
         }}
@@ -193,25 +227,43 @@ export function WorkJobsSheet({
             {kinds}
           </ScrollView>
         )}
-        <View style={{ borderTopWidth: 1, borderTopColor: colors.headerRule }}>
+        <View
+          onLayout={({ nativeEvent }) => {
+            rowsTop.current = nativeEvent.layout.y;
+            settle(back);
+          }}
+          style={{ borderTopWidth: 1, borderTopColor: colors.headerRule }}
+        >
           {list?.rows.map((each) => {
             const job = jobRow(each, { kind, timeZone, today: at.today });
             return (
-              <Job
+              <View
                 key={job.key}
-                job={job}
-                by={each.title_by}
-                spoken={creditedWords(job.spoken, each.title_by)}
-                rowRef={job.key === back?.job ? backRow : undefined}
-                onPress={
-                  openable?.has(job.id)
-                    ? () => {
-                        left.current = { job: job.key, y: y.current };
-                        onOpenOrder(job.id);
-                      }
-                    : null
-                }
-              />
+                onLayout={({ nativeEvent }) => {
+                  tops.current.set(job.key, nativeEvent.layout.y);
+                  if (job.key === back) settle(back);
+                }}
+              >
+                <Job
+                  job={job}
+                  by={each.title_by}
+                  spoken={creditedWords(job.spoken, each.title_by)}
+                  rowRef={job.key === back ? backRow : undefined}
+                  onPress={
+                    openable?.has(job.id)
+                      ? () => {
+                          const top = tops.current.get(job.key) ?? 0;
+                          left.current = {
+                            y: y.current,
+                            gap: rowsTop.current + top - y.current,
+                          };
+                          store.leaveFor(job.key);
+                          onOpenOrder(job.id);
+                        }
+                      : null
+                  }
+                />
+              </View>
             );
           })}
         </View>
