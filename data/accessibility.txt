@@ -1,0 +1,95 @@
+[link: button] - button "Link existing work order"
+[link: open]
+dialog "Link work to step 1" description="Choose the work order that fixes this. The result stays as recorded." modal=true
+  form "" 
+    banner "" 
+      heading "Link work to step 1" 
+      paragraph "" 
+      button "Close" 
+    LabelText "" 
+    group "" 
+      combobox "Work order" focused=true hasPopup=listbox
+      button "Show suggestions Work order" hasPopup=listbox
+    contentinfo "" 
+      paragraph "" live=polite
+      button "Cancel" 
+      button "Link existing work order" 
+  status "" live=polite
+[link: Tab]
+  start INPUT.m-0 "" in dialog in view
+  BUTTON.hum-btn "Cancel" in dialog in view
+  BUTTON.hum-btn "Link existing work order" in dialog in view
+  BODY. "D02 Home Work orders PMs Assets Parts Reports Notifications "  in view
+  BUTTON.site-form-close "Close" in dialog in view
+  INPUT.m-0 "" in dialog in view
+  BUTTON.hum-btn "Cancel" in dialog in view
+[link: Shift+Tab]
+  INPUT.m-0 "" in dialog in view
+  BUTTON.site-form-close "Close" in dialog in view
+  BODY. "D02 Home Work orders PMs Assets Parts Reports Notifications "  in view
+  BUTTON.hum-btn "Link existing work order" in dialog in view
+  BUTTON.hum-btn "Cancel" in dialog in view
+  INPUT.m-0 "" in dialog in view
+[link: pressed empty]
+dialog "Link work to step 1" description="Choose the work order that fixes this. The result stays as recorded." modal=true
+  form "" 
+    banner "" 
+      heading "Link work to step 1" 
+      paragraph "" 
+      button "Close" 
+    LabelText "" 
+    group "" 
+      combobox "Work order" description="Choose a work order." invalid=true focused=true hasPopup=listbox
+      button "Show suggestions Work order" hasPopup=listbox
+    contentinfo "" 
+      paragraph "" live=polite
+      button "Cancel" 
+      button "Link existing work order" 
+  status "" live=polite
+[link: after Escape] dialogs 0, focus BUTTON.hum-btn "Link existing work order" in step in view
+[reason: button] - button "No action needed"
+[reason: open]
+dialog "No action needed on step 1" description="The Fail stays on the record, with your reason under it." modal=true
+  form "" 
+    banner "" 
+      heading "No action needed on step 1" 
+      paragraph "" 
+      button "Close" 
+    LabelText "" 
+    textbox "Why no action is needed" focused=true required=true
+    contentinfo "" 
+      paragraph "" live=polite
+      button "Cancel" 
+      button "Save reason" 
+  status "" live=polite
+[reason: Tab]
+  start TEXTAREA.hum-input "" in dialog in view
+  BUTTON.hum-btn "Cancel" in dialog in view
+  BUTTON.hum-btn "Save reason" in dialog in view
+  BODY. "D02 Home Work orders PMs Assets Parts Reports Notifications "  in view
+  BUTTON.site-form-close "Close" in dialog in view
+  TEXTAREA.hum-input "" in dialog in view
+  BUTTON.hum-btn "Cancel" in dialog in view
+[reason: Shift+Tab]
+  TEXTAREA.hum-input "" in dialog in view
+  BUTTON.site-form-close "Close" in dialog in view
+  BODY. "D02 Home Work orders PMs Assets Parts Reports Notifications "  in view
+  BUTTON.hum-btn "Save reason" in dialog in view
+  BUTTON.hum-btn "Cancel" in dialog in view
+  TEXTAREA.hum-input "" in dialog in view
+[reason: pressed empty]
+dialog "No action needed on step 1" description="The Fail stays on the record, with your reason under it." modal=true
+  form "" 
+    banner "" 
+      heading "No action needed on step 1" 
+      paragraph "" 
+      button "Close" 
+    LabelText "" 
+    textbox "Why no action is needed" description="Say why no action is needed." invalid=true focused=true required=true
+    alert "" live=assertive
+    contentinfo "" 
+      paragraph "" live=polite
+      button "Cancel" 
+      button "Save reason" 
+  status "" live=polite
+[reason: after Escape] dialogs 0, focus BUTTON.hum-btn "No action needed" in step in view

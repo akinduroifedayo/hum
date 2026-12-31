@@ -1,0 +1,69 @@
+1 cancel link: focus BUTTON.hum-btn "Link existing work order" in step in view, 0 rows
+1-link: ok-line | focus LI.cl-step "1 Step 1: Guard in place · Required , Required Pass / Fail F" in step in view | step "1 Step 1: Guard in place · Required , Required Pass / Fail Fail Dana Reyes · 21:10 Dana Reyes, 21:10 WO-0010 · Refit M-304 belt cover WO-0010, Refit M-304 belt cover To plan Responsible: Marco Vélez" | rows [{"kind":"link","linked":"WO-0010","reason":null,"decided_by_name":"Dana Reyes"}] | api linked | posts 1 | same after reload true
+3 link while offline: Hum answered 201, 1 row, dialog "Link work to step 1 Choose the work order that fixes this. The result stays as recorded. Work order Hum’s answer didn’t arrive, so this may be saved already. You can save it again: it’s kept only once. Cancel Link existing work order", save disabled true
+3 link closed 408 ms after reconnecting
+3-link-reconnected: ok-line | focus LI.cl-step "1 Step 1: Guard in place · Required , Required Pass / Fail F" in step in view | step "1 Step 1: Guard in place · Required , Required Pass / Fail Fail Dana Reyes · 21:10 Dana Reyes, 21:10 WO-0014 · Replace M-304 coupling guard WO-0014, Replace M-304 coupling guard To plan Responsible: Dana Reyes" | rows [{"kind":"link","linked":"WO-0014","reason":null,"decided_by_name":"Dana Reyes"}] | api linked | posts 1 | same after reload true
+4 stale link: pressed true, 1 requests, choice "WO-0022 · Refit M-304 belt cover", focus BUTTON.hum-btn "Cancel" in dialog in view
+4 the same link by API: 409 checklist_finding_decided
+4-stale: ok-line | focus LI.cl-step "1 Step 1: Guard in place · Required , Required Pass / Fail F" in step in view | step "1 Step 1: Guard in place · Required , Required Pass / Fail Fail Dana Reyes · 21:11 Dana Reyes, 21:11 No action needed · Guard is not fitted on this motor No action needed, Guard is not fitted on this motor Priya Nair · Wed 30 Dec, 21:11 Priya Nair, Wed 30 Dec, 21:11" | rows [{"kind":"no_action","linked":null,"reason":"Guard is not fitted on this motor","decided_by_name":"Priya Nair"}] | api no_action | posts 1 | same after reload true
+console: [
+ "http 401 GET /api/session",
+ "console error: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session",
+ "failed GET /api/sites/:id/monitor/assigned_work net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/maintenance net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/low_stock net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/recent_activity net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/backlog net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/pins net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/crew net::ERR_ABORTED",
+ "http 404 GET /api/first-week",
+ "console error: Failed to load resource: the server responded with a status of 404 (Not Found) /api/first-week",
+ "console warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. /@vite/client",
+ "failed GET /api/sites/:id/part-issues net::ERR_ABORTED",
+ "failed GET /api/sites/:id/part-costs net::ERR_ABORTED",
+ "failed GET /api/sites/:id/work-orders/:id/serial-repair net::ERR_ABORTED",
+ "failed POST /api/work-orders/:id/checklist/findings/:id/responses net::ERR_INTERNET_DISCONNECTED",
+ "console error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED /api/work-orders/:id/checklist/findings/:id/responses",
+ "failed GET /api/sites/:id/work-orders net::ERR_INTERNET_DISCONNECTED",
+ "console error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED /api/sites/:id/work-orders?break_in=1",
+ "failed GET /api/sites/:id/assets net::ERR_INTERNET_DISCONNECTED",
+ "console error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED /api/sites/:id/assets",
+ "failed GET /api/sites/:id/asset-types net::ERR_INTERNET_DISCONNECTED",
+ "console error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED /api/sites/:id/asset-types?archived=include",
+ "failed GET /api/work-orders/:id/checklist net::ERR_INTERNET_DISCONNECTED",
+ "console error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED /api/work-orders/:id/checklist",
+ "http 409 POST /api/work-orders/:id/checklist/findings/:id/responses",
+ "console error: Failed to load resource: the server responded with a status of 409 (Conflict) /api/work-orders/:id/checklist/findings/:id/responses"
+]2 cancel reason: focus BUTTON.hum-btn "No action needed" in step in view, 0 rows
+2 blank and spaces: refused, focus TEXTAREA.hum-input " " in dialog in view, 0 requests
+2-reason: ok-line | focus LI.cl-step "1 Step 1: Guard in place · Required , Required Pass / Fail F" in step in view | step "1 Step 1: Guard in place · Required , Required Pass / Fail Fail Dana Reyes · 21:11 Dana Reyes, 21:11 No action needed · Guard was refitted during the walk No action needed, Guard was refitted during the walk Dana Reyes · Wed 30 Dec, 21:11 Dana Reyes, Wed 30 Dec, 21:11" | rows [{"kind":"no_action","linked":null,"reason":"Guard was refitted during the walk","decided_by_name":"Dana Reyes"}] | api no_action | posts 1 | same after reload true
+3 reason while offline: Hum answered 201, 1 row, dialog "No action needed on step 1 The Fail stays on the record, with your reason under it. Why no action is needed Hum’s answer didn’t arrive, so this may be saved already. You can save it again: it’s kept only once. Cancel Save reason", save disabled true
+3 reason closed 520 ms after reconnecting
+3-reason-reconnected: ok-line | focus LI.cl-step "1 Step 1: Guard in place · Required , Required Pass / Fail F" in step in view | step "1 Step 1: Guard in place · Required , Required Pass / Fail Fail Dana Reyes · 21:11 Dana Reyes, 21:11 No action needed · Guard was refitted during the walk No action needed, Guard was refitted during the walk Dana Reyes · Wed 30 Dec, 21:11 Dana Reyes, Wed 30 Dec, 21:11" | rows [{"kind":"no_action","linked":null,"reason":"Guard was refitted during the walk","decided_by_name":"Dana Reyes"}] | api no_action | posts 1 | same after reload true
+console: [
+ "http 401 GET /api/session",
+ "console error: Failed to load resource: the server responded with a status of 401 (Unauthorized) /api/session",
+ "failed GET /api/sites/:id/monitor/assigned_work net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/maintenance net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/low_stock net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/recent_activity net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/backlog net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/pins net::ERR_ABORTED",
+ "failed GET /api/sites/:id/monitor/crew net::ERR_ABORTED",
+ "http 404 GET /api/first-week",
+ "console error: Failed to load resource: the server responded with a status of 404 (Not Found) /api/first-week",
+ "console warning: A PressResponder was rendered without a pressable child. Either call the usePress hook, or wrap your DOM node with <Pressable> component. /@vite/client",
+ "failed GET /api/sites/:id/part-issues net::ERR_ABORTED",
+ "failed GET /api/sites/:id/part-costs net::ERR_ABORTED",
+ "failed GET /api/sites/:id/work-orders/:id/serial-repair net::ERR_ABORTED",
+ "failed POST /api/work-orders/:id/checklist/findings/:id/responses net::ERR_INTERNET_DISCONNECTED",
+ "console error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED /api/work-orders/:id/checklist/findings/:id/responses",
+ "failed GET /api/sites/:id/work-orders net::ERR_INTERNET_DISCONNECTED",
+ "console error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED /api/sites/:id/work-orders?break_in=1",
+ "failed GET /api/sites/:id/assets net::ERR_INTERNET_DISCONNECTED",
+ "console error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED /api/sites/:id/assets",
+ "failed GET /api/sites/:id/asset-types net::ERR_INTERNET_DISCONNECTED",
+ "console error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED /api/sites/:id/asset-types?archived=include",
+ "failed GET /api/work-orders/:id/checklist net::ERR_INTERNET_DISCONNECTED",
+ "console error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED /api/work-orders/:id/checklist"
+]
