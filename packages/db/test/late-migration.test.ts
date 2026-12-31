@@ -169,6 +169,8 @@ const EXCEPTIONS = "0261_pm_coverage_exceptions.sql";
 const ORDERS_BATCH = "0228_import_work_orders.sql";
 // Replaces a function of ORDERS_UNDO's.
 const ORDERS_BACK = "0231_reimport_cancelled_work_orders.sql";
+// Guards a link with a function 0169 makes, so an install without that lacks this too.
+const FAILED_COMPONENT = "0245_failed_component.sql";
 // Guards its links with functions 0169 and 0227 make, so an install without those lacks this too.
 const STOPS = "0258_stop_without_work_order.sql";
 // In the order they run: 0258 comes between the other two.
@@ -338,6 +340,7 @@ const ORDERS = {
     WEBHOOK_CLAIMS,
     "0238_import_equipment_refresh.sql",
     "0239_import_work_order_refresh.sql",
+    FAILED_COMPONENT,
     "0256_part_shortage_fill.sql",
     ...FINDINGS_AND_STOPS,
     // Uses 0169's guard.
@@ -358,6 +361,28 @@ describe("every order the restore's files can land in ends the same", () => {
       name,
       missing: [...files, ...PM_IMPORTS].sort(),
     })),
+    {
+      name: "the inspection findings before the failed component",
+      missing: [FAILED_COMPONENT],
+    },
+    {
+      name: "the failed component before the inspection findings",
+      missing: FINDINGS,
+    },
+    {
+      name: "the inspection findings before the failed component and the shortage fills",
+      missing: [FAILED_COMPONENT, "0256_part_shortage_fill.sql"],
+    },
+    {
+      name: "the inspection findings before the failed component, the shortage fills, the stops, the machine feeds and the coverage exceptions",
+      missing: [
+        FAILED_COMPONENT,
+        "0256_part_shortage_fill.sql",
+        STOPS,
+        MACHINE_FEEDS,
+        EXCEPTIONS,
+      ],
+    },
     {
       // 0257 and 0260 ran on a findings install before main had 0240 (#1701), 0256, 0258 or 0261.
       name: "the inspection findings before the saved report dates",

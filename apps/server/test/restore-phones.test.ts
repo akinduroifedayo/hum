@@ -109,6 +109,7 @@ const LATER_IMPORTS = [
   "0260_checklist_first_answer.sql",
 ];
 /** It guards a link with a function 0169 makes, and landed after every import. */
+const FAILED_COMPONENT = "0245_failed_component.sql";
 const STOPS = "0258_stop_without_work_order.sql";
 /** It changes a function 0169 makes, so no release has it without that one. */
 const SOURCES = "0171_import_sources.sql";
@@ -317,6 +318,7 @@ before(async () => {
       !n.startsWith("0169_") &&
       n !== SOURCES &&
       !LATER_IMPORTS.includes(n) &&
+      n !== FAILED_COMPONENT &&
       n !== STOPS &&
       !WEBHOOK_MIGRATIONS.includes(n) &&
       !RESTORES.includes(n),
@@ -389,6 +391,7 @@ before(async () => {
       ...RESTORES,
       ...LATER_IMPORTS,
       ...WEBHOOK_MIGRATIONS,
+      FAILED_COMPONENT,
       STOPS,
     ].sort(),
   );

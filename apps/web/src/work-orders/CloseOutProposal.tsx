@@ -361,7 +361,7 @@ function RowEditor({
             }}
           >
             <option value="">{closeOutCopy.choose}</option>
-            {pickChoices(lists[which], working[which]).map((o) => (
+            {pickChoices(lists[which], which, working[which]).map((o) => (
               <option key={o.key} value={o.key}>
                 {o.name}
               </option>

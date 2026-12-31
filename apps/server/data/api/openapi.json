@@ -54868,6 +54868,57 @@
        "null",
        "string"
       ]
+     },
+     "component": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "asset"
+          ]
+         },
+         "asset_id": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "asset_id",
+         "text"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "entry"
+          ]
+         },
+         "key": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "key",
+         "text"
+        ]
+       }
+      ]
      }
     },
     "required": [
@@ -55187,6 +55238,13 @@
        "improvement"
       ]
      },
+     "components": {
+      "description": "The site's names for parts that fail, for every work type that asks.",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PickEntry"
+      }
+     },
      "version": {
       "description": "0 while the site uses the defaults.",
       "type": "number"
@@ -55195,6 +55253,7 @@
     "required": [
      "rules",
      "lists",
+     "components",
      "version"
     ]
    },

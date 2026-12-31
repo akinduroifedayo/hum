@@ -533,7 +533,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
       if (omitted.size > 0) for (const n of WEBHOOK_MIGRATIONS) omitted.add(n);
       // 0209 checks 0172/0173 links and 0210 follows it. 0212, 0213, 0214, 0217
       // and 0228 extend 0171's row format, and 0224 replaces its link guard. No
-      // release from before 0171 has 0226, 0227, 0231 or 0258.
+      // release from before 0171 has 0226, 0227, 0231, 0245 or 0258.
       if (omitted.has(COMMENTS)) {
         omitted.add("0209_work_order_status_from_keys.sql");
         omitted.add("0210_requests_from_keys.sql");
@@ -551,6 +551,7 @@ describe("packages from before 0172 or 0173 (#1487)", () => {
         omitted.add("0236_import_part_refresh.sql");
         omitted.add("0238_import_equipment_refresh.sql");
         omitted.add("0239_import_work_order_refresh.sql");
+        omitted.add("0245_failed_component.sql");
         omitted.add("0256_part_shortage_fill.sql");
         // Reads what 0227 adds to a work order.
         omitted.add("0257_checklist_findings.sql");

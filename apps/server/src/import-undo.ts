@@ -443,7 +443,8 @@ const DEPENDENTS: Record<ImportDependentKind, readonly Dependent[]> = {
     },
     {
       from: "work_order_closeout x JOIN work_order w ON w.id = x.id",
-      links: "x.confirmed_for::text, x.confirmed_by",
+      links:
+        "x.confirmed_for::text, x.confirmed_by, x.component ->> 'asset_id'",
       id: "w.id",
       code: "w.code",
       name: "w.title",

@@ -793,6 +793,7 @@ export function mount(
         const root = box({ width: world.width }, top ? [top] : []);
         root.calculateLayout(world.width, undefined);
         frames.push({ root, parts });
+        everyFrame.see?.({ root, parts });
         const before = hooks.snapshot();
         for (const run of hooks.due.splice(0)) run();
         for (const part of parts) {
@@ -821,6 +822,11 @@ export function mount(
     },
   };
 }
+
+/** Told each frame as a phone could paint it: laid out, before its onLayout. */
+export const everyFrame: { see: ((frame: Drawn) => void) | null } = {
+  see: null,
+};
 
 /** `mount` and one `show`. */
 export const render = (

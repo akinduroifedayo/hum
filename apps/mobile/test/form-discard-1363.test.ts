@@ -4,8 +4,14 @@ import { describe, it, mock } from "node:test";
 import { pmDraftReviewCopy } from "@hum/session";
 import { type Look, platforms } from "./draw-part.ts";
 import { forms, NEW } from "./form-cases-1363.ts";
-import { closeOut, press, workForms } from "./form-cases-1363-work.ts";
+import {
+  closeOut,
+  press,
+  refusedComponent,
+  workForms,
+} from "./form-cases-1363-work.ts";
 import { type FormCase, openForm } from "./form-exits-1363.ts";
+import { heard } from "./phone-requests-1358-draw.ts";
 import { answer, asked } from "./phone-settings-1361-draw.ts";
 import { block, change } from "./proposals-1352.ts";
 import { h } from "./render-bar.ts";
@@ -271,6 +277,197 @@ it("a form that was sent leaves nothing for its page to ask about", async () => 
   await screen.tap("Cancel work order");
   exits()["Android Back"]?.();
   assert.deepEqual(asked, []);
+});
+
+describe("a corrected component outlives the form it was picked in (#1725)", () => {
+  type Job = NonNullable<Parameters<typeof refusedComponent>[0]>;
+  const MOVED = /^This job changed while you were here, so nothing was sent\./;
+  const both = ["Leave out", "Jaw heater"] as const;
+
+  /** Picks one, and sends it for a job that has moved since: back to what happens now. */
+  const stopped = async (
+    platform: (typeof platforms)[number],
+    pick: string,
+    completes: boolean,
+    found: "by a refresh" | "by the send",
+    to: boolean | null = !completes,
+  ) => {
+    const job: Job = { completes };
+    const did: unknown[][] = [];
+    const page = await openForm(refusedComponent(job, did), { platform });
+    await page.screen.tap(pick);
+    if (found === "by a refresh") job.completes = to;
+    else
+      job.onSend = () => {
+        job.completes = to;
+      };
+    await page.screen.redraw();
+    await page.screen.tap("Send again");
+    await page.screen.redraw();
+    assert.deepEqual(did, []);
+    assert.ok(heard(page.screen.drawn()).some((s) => MOVED.test(s)));
+    return { ...page, job, did };
+  };
+
+  for (const platform of platforms)
+    for (const pick of both)
+      for (const completes of [true, false])
+        for (const found of ["by a refresh", "by the send"] as const)
+          it(`${pick}, ${platform}, ${completes ? "completing the job" : "the close-out only"} until found otherwise ${found}`, async () => {
+            const args = [platform, pick, completes, found] as const;
+            for (const exit of Object.keys((await stopped(...args)).exits())) {
+              const { exits, closed, screen, did } = await stopped(...args);
+              exits()[exit]?.();
+              assert.ok(!closed(), `${exit} dropped the choice`);
+              assert.equal(asked.length, 1, exit);
+              assert.equal(asked[0]?.body, NEW);
+              answer("Keep editing");
+              // Still there, still asked about in the form, and sent as picked.
+              await screen.tap("Correct and resend");
+              await screen.redraw();
+              asked.length = 0;
+              exits()[exit]?.();
+              assert.equal(asked.length, 1, `${exit}, back in the form`);
+              answer("Keep editing");
+              await screen.tap("Send again");
+              assert.deepEqual(did, [
+                ["sent", pick === "Leave out" ? null : pick, !completes],
+                ["open", null],
+              ]);
+              // Sent, so nothing is left to ask about.
+              await screen.redraw();
+              asked.length = 0;
+              exits()[exit]?.();
+              closesAtOnce(closed, exit);
+            }
+            const { exits, closed } = await stopped(...args);
+            const [exit = ""] = Object.keys(exits());
+            exits()[exit]?.();
+            answer("Discard");
+            assert.ok(closed());
+          });
+
+  it("asks about a pick in the open form, and not once sending it went", async () => {
+    const did: unknown[][] = [];
+    const { screen, exits, closed } = await openForm(
+      refusedComponent({ completes: true }, did),
+      { platform: "android" },
+    );
+    await screen.tap("Leave out");
+    await screen.redraw();
+    exits()["Android Back"]?.();
+    assert.equal(asked.length, 1);
+    answer("Keep editing");
+    asked.length = 0;
+    await screen.tap("Send again");
+    assert.deepEqual(did, [
+      ["sent", null, true],
+      ["open", null],
+    ]);
+    await screen.redraw();
+    exits()["Android Back"]?.();
+    closesAtOnce(closed, "sent");
+  });
+
+  it("asks nothing when the job moved with nothing picked, or once the pick is cancelled", async () => {
+    const job: Job = { completes: true };
+    const { screen, exits, closed } = await openForm(refusedComponent(job), {
+      platform: "android",
+    });
+    job.completes = false;
+    await screen.redraw();
+    await screen.tap("Send again");
+    await screen.redraw();
+    exits()["Android Back"]?.();
+    closesAtOnce(closed, "nothing picked");
+
+    const picked = await stopped("android", "Leave out", true, "by the send");
+    await picked.screen.tap("Correct and resend");
+    await picked.screen.tap("Cancel");
+    assert.equal(asked.length, 1);
+    answer("Discard");
+    await picked.screen.redraw();
+    asked.length = 0;
+    picked.exits()["Android Back"]?.();
+    closesAtOnce(picked.closed, "cancelled");
+  });
+
+  it("asks nothing once the choice is put back to what was entered", async () => {
+    const jaw = {
+      key: "asset:5a1e0000-0000-4000-8000-0000000000a2",
+      name: "Seal jaw",
+      value: {
+        kind: "asset",
+        asset_id: "5a1e0000-0000-4000-8000-0000000000a2",
+        text: "Seal jaw",
+      },
+    };
+    const job: Job = { completes: true };
+    const form = refusedComponent(job);
+    const { screen, exits, closed } = await openForm(
+      {
+        ...form,
+        props: (onClose) => {
+          const props = form.props(onClose);
+          const actions = props.actions as {
+            componentCorrection: () => { options: object[] } | null;
+          };
+          return {
+            ...props,
+            actions: {
+              ...actions,
+              componentCorrection: () => {
+                const now = actions.componentCorrection();
+                return now && { ...now, options: [jaw, ...now.options] };
+              },
+            },
+          };
+        },
+      },
+      { platform: "android" },
+    );
+    const back = () => exits()["Android Back"]?.();
+    await screen.tap("Leave out");
+    job.completes = false;
+    await screen.redraw();
+    await screen.tap("Send again");
+    await screen.redraw();
+    back();
+    assert.equal(asked.length, 1);
+    answer("Keep editing");
+    asked.length = 0;
+    // What it opened with is still what it is compared to.
+    await screen.tap("Correct and resend");
+    await screen.tap("Seal jaw");
+    await screen.redraw();
+    back();
+    closesAtOnce(closed, "put back");
+  });
+
+  it("asks nothing once the job can't take it any more: there is only Discard", async () => {
+    const { exits, closed, screen } = await stopped(
+      "android",
+      "Leave out",
+      true,
+      "by the send",
+      null,
+    );
+    assert.ok(!heard(screen.drawn()).includes("[Correct and resend]"));
+    exits()["Android Back"]?.();
+    closesAtOnce(closed, "Android Back");
+  });
+
+  it("discards the refusal itself with its own button, which asks nothing", async () => {
+    const { screen, did } = await stopped(
+      "ios",
+      "Leave out",
+      true,
+      "by the send",
+    );
+    await screen.tap("Discard");
+    assert.deepEqual(asked, []);
+    assert.deepEqual(did, [["discard"], ["open", null]]);
+  });
 });
 
 it("Confirm for someone asks before a half-typed part goes, then opens", async () => {

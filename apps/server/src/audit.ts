@@ -2750,6 +2750,22 @@ function closeOutSettingFields(row: Row): AuditField[] {
     e.retired_at === null
       ? e.name
       : t("server.audit.closeOutSettingFields.state", { name: e.name });
+  const changed = (
+    name: string,
+    before: readonly PickEntry[],
+    after: readonly PickEntry[],
+  ) => {
+    const old = new Map(before.map((e) => [e.key, e]));
+    for (const e of after) {
+      const prior = old.get(e.key);
+      if (!prior || state(prior) !== state(e))
+        fields.push({
+          name,
+          before: prior ? state(prior) : null,
+          after: state(e),
+        });
+    }
+  };
   for (const type of workTypes) {
     const before = was.rules[type];
     const after = now.rules[type];
@@ -2765,22 +2781,17 @@ function closeOutSettingFields(row: Row): AuditField[] {
         before: ruleText(before),
         after: ruleText(after),
       });
-    for (const which of pickLists) {
-      const old = new Map(was.lists[type][which].map((e) => [e.key, e]));
-      for (const e of now.lists[type][which]) {
-        const prior = old.get(e.key);
-        if (!prior || state(prior) !== state(e))
-          fields.push({
-            name: t("server.audit.closeOutSettingFields.pickName", {
-              type: workTypeLabels[type],
-              field: closeOutFieldLabels[which].toLowerCase(),
-            }),
-            before: prior ? state(prior) : null,
-            after: state(e),
-          });
-      }
-    }
+    for (const which of pickLists)
+      changed(
+        t("server.audit.closeOutSettingFields.pickName", {
+          type: workTypeLabels[type],
+          field: closeOutFieldLabels[which].toLowerCase(),
+        }),
+        was.lists[type][which],
+        now.lists[type][which],
+      );
   }
+  changed(t("server.failedComponent.list"), was.components, now.components);
   return fields;
 }
 

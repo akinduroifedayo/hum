@@ -209,6 +209,38 @@ export interface PullResponse {
 
 export const MAX_CHANGES_PER_PUSH = 500;
 
+/** The commands a person may send again after Hum refused them, by table (#1725). */
+const RESENDABLE: Readonly<Record<string, readonly string[]>> = {
+  work_order: ["complete", "close"],
+  work_order_closeout: ["confirm", "confirm_for"],
+};
+const PERSON_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * Whether `again` is the refused command sent again, so it may answer for it
+ * (WO rule 21): the same kind and, for a confirm in someone's place, the
+ * same technician. One that names nobody, or not a person, answers nothing.
+ */
+export function sameCommandAgain(
+  table: string,
+  refused: Readonly<Record<string, unknown>>,
+  again: Readonly<Record<string, unknown>>,
+): boolean {
+  if (
+    refused.kind !== again.kind ||
+    !RESENDABLE[table]?.includes(String(again.kind))
+  )
+    return false;
+  if (again.kind !== "confirm_for")
+    return refused.for === undefined && again.for === undefined;
+  return (
+    typeof refused.for === "string" &&
+    typeof again.for === "string" &&
+    PERSON_ID.test(again.for) &&
+    refused.for.toLowerCase() === again.for.toLowerCase()
+  );
+}
+
 export class ProtocolError extends Error {
   override name = "ProtocolError";
 }

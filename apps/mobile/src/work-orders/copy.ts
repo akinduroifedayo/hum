@@ -54,6 +54,7 @@ export type RefusalReasonText =
   | "notAssigned"
   | "stepRemoved"
   | "signedOff"
+  | "closeOut"
   | "noChecklist";
 
 export const workOrderCopy = {
@@ -200,6 +201,7 @@ export const workOrderCopy = {
     notAssigned: t("mobile.work-orders.copy.workOrderCopy.why.notAssigned"),
     stepRemoved: t("mobile.work-orders.copy.workOrderCopy.why.stepRemoved"),
     signedOff: t("mobile.work-orders.copy.workOrderCopy.why.signedOff"),
+    closeOut: t("mobile.work-orders.copy.workOrderCopy.why.closeOut"),
     // `noChecklist` names the work type: `closeOutCopy.needsChecklist` (#400).
   } satisfies Record<Exclude<RefusalReasonText, "noChecklist">, string>,
 
@@ -772,6 +774,12 @@ export const closeOutCopy = {
     parts: t("mobile.work-orders.copy.closeOutCopy.fieldName.parts"),
     checklist: t("mobile.work-orders.copy.closeOutCopy.fieldName.checklist"),
   },
+  /** The failed component (#1725). */
+  chooseComponent: t("mobile.failedComponent.choose"),
+  componentIntro: (asset: string | null, site: string) =>
+    asset
+      ? t("mobile.failedComponent.intro", { asset, site })
+      : t("mobile.failedComponent.introList", { site }),
   listIntro: (site: string, types: string) =>
     t("mobile.work-orders.copy.closeOutCopy.listIntro", { site, types }),
   otherPlaceholder: t("mobile.work-orders.copy.closeOutCopy.otherPlaceholder"),
@@ -919,6 +927,10 @@ export const closeOutCopy = {
   confirmedFor: (name: string) =>
     t("mobile.work-orders.copy.closeOutCopy.confirmedFor", { name }),
   confirmChanged: t("mobile.work-orders.copy.closeOutCopy.confirmChanged"),
+  cantDecide: t("mobile.work-orders.copy.closeOutCopy.cantDecide"),
+  cantConfirmFor: (first: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.cantConfirmFor", { first }),
+  nothingFilledIn: t("mobile.work-orders.copy.closeOutCopy.nothingFilledIn"),
   lateTitle: t("mobile.work-orders.copy.closeOutCopy.lateTitle"),
   lateBody: t("mobile.work-orders.copy.closeOutCopy.lateBody"),
 } as const;

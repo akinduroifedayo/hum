@@ -979,6 +979,7 @@ export const server = {
     "Close-out fields",
   "server.audit-columns.AUDIT_COLUMNS.site_closeout_setting.lists":
     "Problem, cause and remedy lists",
+  "server.failedComponent.list": "Failed component list",
   "server.audit-columns.AUDIT_COLUMNS.site_shift.name": "Name",
   "server.audit-columns.AUDIT_COLUMNS.site_shift.start_time": "Starts",
   "server.audit-columns.AUDIT_COLUMNS.site_shift.end_time": "Ends",

@@ -197,6 +197,11 @@ export function refusalWhy<
   if (refusal.detail === "checklist_signed_off") return "signedOff";
   if (refusal.detail === "work_order_closeout_no_checklist")
     return "noChecklist";
+  if (
+    refusal.detail === "work_order_closeout_incomplete" ||
+    refusal.detail === "work_order_closeout_unconfirmed"
+  )
+    return "closeOut";
   const plan = PLAN_REFUSALS[refusal.detail ?? ""];
   if (plan) return plan;
   return "invalid";

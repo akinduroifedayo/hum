@@ -511,13 +511,13 @@ const composed = (name: string): Shown => ({ name, show: () => UNSHOWN });
 const hidden = (...columns: string[]): Record<string, "hidden"> =>
   Object.fromEntries(columns.map((c) => [c, "hidden"]));
 
-/** A pick from a Problem, Cause or Remedy list: its name as given, or Other with its words (#162). */
+/** A pick from a Problem, Cause or Remedy list: its name as given, or Other with its words (#162). A failed component reads the same (#1725). */
 const pick = (name: string): Shown => ({
   name,
   show: (v) => {
     if (typeof v !== "object" || v === null) return UNSHOWN;
     const { key, text } = v as Record<string, unknown>;
-    if (typeof key !== "string" || typeof text !== "string") return UNSHOWN;
+    if (typeof text !== "string") return UNSHOWN;
     return key === "other"
       ? t("server.audit-columns.pick.show", { text })
       : text;
@@ -1384,6 +1384,7 @@ export const AUDIT_COLUMNS = perLanguage(
         lists: composed(
           t("server.audit-columns.AUDIT_COLUMNS.site_closeout_setting.lists"),
         ),
+        components: composed(t("server.failedComponent.list")),
       },
       approval_rule: {
         ...RECORD,
@@ -2011,6 +2012,7 @@ export const AUDIT_COLUMNS = perLanguage(
         note: literal(
           t("server.audit-columns.AUDIT_COLUMNS.work_order_closeout.note"),
         ),
+        component: pick(sessionText("session.failedComponent.label")),
         confirmed_at: siteTime(
           t(
             "server.audit-columns.AUDIT_COLUMNS.work_order_closeout.confirmed_at",
