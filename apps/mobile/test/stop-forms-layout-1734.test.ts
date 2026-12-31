@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, describe, it, mock } from "node:test";
 import { t } from "@hum/i18n/mobile";
-import type { Action } from "@hum/session";
+import { type Action, dayWithYear } from "@hum/session";
 import type { PhoneStop } from "../src/assets/downtime.ts";
 import { stopRights } from "../src/assets/stops.ts";
+import { dateRoom } from "../src/auth/date-field.ts";
 import * as reportModel from "../src/reports/custom-report-model.ts";
 import { type Look, type Part, platforms, stage } from "./draw-part.ts";
+import { datesIn, drawInGeist, geist, textSizes, wholeDates } from "./geist.ts";
 import { isIn } from "./phone-assets-scene.ts";
 import {
   button,
@@ -17,11 +19,12 @@ import {
   tap,
 } from "./phone-record-scene.ts";
 import { asShipped, type Drawn, h } from "./render-bar.ts";
-import { advance, frame } from "./yoga-style.ts";
+import { frame } from "./yoga-style.ts";
 
 // Where a stop's forms sit on the phone (#1734): clear of both system bars in
 // a window of their own, and their dates whole on a narrow one. Invented data.
 
+drawInGeist();
 mock.timers.enable({ apis: ["Date", "setInterval"], now: NOW });
 after(() => mock.timers.reset());
 
@@ -196,8 +199,16 @@ const place = (
       ...extra,
     },
   );
-  return () =>
-    show({ from, onClose: () => {}, onOpenOrder: () => {}, ...props });
+  return () => {
+    const drawn = show({
+      from,
+      onClose: () => {},
+      onOpenOrder: () => {},
+      ...props,
+    });
+    wholeDates(drawn, look.fontScale ?? 1);
+    return drawn;
+  };
 };
 
 const dataOf = (over: Partial<PhoneStop> = {}, orders = 1) => ({
@@ -419,7 +430,7 @@ const recorded = (
       },
       state: { definition: { charts: [] }, results: [] },
       timeZone: TZ,
-      openable: new Set(),
+      openable: new Set(dataOf({}, orders).orders.map(({ id }) => id)),
       left: { current: null },
       onOpenOrder: (id: string) => opened.push(id),
     },
@@ -586,20 +597,7 @@ const DAYS = {
 };
 const CLEAR = say("mobile.date.clearSpoken", { label: DAYS.restart });
 
-/** Every word of a date is narrower than the room its text has. */
-const wholeWords = (drawn: Drawn, day: Part, fontScale: number) => {
-  const said = drawn.parts.filter(isIn(day)).find((p) => p.type === "HumText");
-  assert.ok(said);
-  const { width } = frame(said.node);
-  const size = (said.props.text as { fontSize: number }).fontSize * fontScale;
-  for (const word of String(said.props.children).split(" "))
-    assert.ok(
-      [...word].reduce((sum, glyph) => sum + advance(glyph), 0) * size <= width,
-      `"${word}" breaks in ${width}`,
-    );
-};
-
-describe("a stop's dates on a narrow phone", () => {
+describe("a stop's dates, whole at every width", () => {
   const device = bars.gestures;
   const forms = {
     record: (look: Look) => direct("stop", { ...look, device }),
@@ -614,54 +612,94 @@ describe("a stop's dates on a narrow phone", () => {
     },
     restart: (look: Look) => fromStop(RESTART, { ...look, device }),
     correct: (look: Look) =>
-      fromStop(CORRECT, { ...look, device }, { restarted_at: minutes(-5) }),
+      fromStop(
+        CORRECT,
+        { ...look, device },
+        // The widest days and months Geist sets.
+        {
+          stopped_at: "2026-11-30T18:00:00.000Z",
+          restarted_at: "2026-12-30T18:00:00.000Z",
+        },
+      ),
   };
   const now = words("DowntimeForm.label").split("{")[0] as string;
   // A 1080 px Android phone set to 400 wide: its density is a 32-bit 2.7, so
   // React Native says 399.99999.
   const android400 = 1080 / Math.fround(2.7);
   assert.ok(android400 < 400);
+  const WIDTHS = [320, 360, 375, 390, 399, android400, 400, 402, 411, 430, 834];
+  // Beside `Clear` the year is the word that no longer fits.
+  const fits = (width: number, fontScale: number) =>
+    (geist("2026") + geist("Clear", "600")) * 16 * fontScale <=
+    (width - 44) / 2 - 82;
   for (const platform of platforms)
-    for (const width of [320, 360, 375, 390, 399, android400, 400, 402, 412])
-      for (const fontScale of [1, 1.3, 2])
+    for (const width of WIDTHS)
+      for (const fontScale of textSizes[platform])
         for (const [mode, open] of Object.entries(forms))
           it(`${mode}, ${width} wide at ${fontScale}x, ${platform}`, () => {
             const draw = open({ platform, width, fontScale });
-            const stacked = width < 399.5 || fontScale >= 1.5;
             const pairs =
               mode === "restart"
                 ? (["restart"] as const)
                 : (["stop", "restart"] as const);
             const check = () => {
               const drawn = draw();
+              const stacks = new Set<boolean>();
               for (const pair of pairs) {
                 const day = button(drawn, DAYS[pair]);
                 const clock = input(drawn, CLOCKS[pair]);
                 assert.ok(day && clock);
                 const [a, b] = [frame(day.node), frame(clock.node)];
-                assert.equal(b.y >= a.y + a.height, stacked, pair);
+                const stacked = b.y >= a.y + a.height;
+                stacks.add(stacked);
+                if (width < 399.5 || fontScale >= 1.5) assert.ok(stacked, pair);
+                else if (fontScale === 1 || width > 600)
+                  assert.ok(!stacked, pair);
+                else if (!fits(width, fontScale)) assert.ok(stacked, pair);
                 assert.ok(
                   drawn.parts.indexOf(day) < drawn.parts.indexOf(clock),
                 );
                 assert.ok(a.x >= 0 && b.x + b.width <= width);
-                wholeWords(drawn, day, fontScale);
               }
+              assert.equal(stacks.size, 1, "one form, one way");
+              return stacks;
             };
+            let before: Set<boolean> | null = null;
             const clears = () =>
               draw().parts.some((p) => p.props.label === CLEAR);
             if (mode === "correct") {
               assert.ok(clears());
-              check();
+              assert.deepEqual(
+                datesIn(draw()).map(({ said }) => said),
+                ["Mon 30 Nov 2026", "Wed 30 Dec 2026"],
+              );
+              before = check();
               tap(draw(), CLEAR);
             } else if (mode !== "earlier") {
               tap(draw(), now);
               assert.ok(clears());
-              check();
+              before = check();
               tap(draw(), CLEAR);
             }
             assert.ok(!clears());
-            check();
+            // Clearing or choosing a date never moves the clock beside it.
+            if (before) assert.deepEqual(check(), before);
+            else check();
           });
+
+  it("keeps the room every day of a year needs, in Geist", () => {
+    const words = new Set(
+      Array.from({ length: 366 }, (_, day) =>
+        dayWithYear(
+          new Date(Date.UTC(2028, 0, day + 1)).toISOString().slice(0, 10),
+        ).split(" "),
+      ).flat(),
+    );
+    const widest = Math.max(...[...words].map((word) => geist(word)));
+    // Its icon, the gap after it, and the padding at both sides.
+    for (const scale of [1, 1.3, 2, 3.571])
+      assert.ok(dateRoom(16, scale) >= widest * 16 * scale + 18 + 8 + 32);
+  });
 
   it("leaves other pairs side by side", () => {
     const drawn = stage("auth/ui.tsx", "FieldPair", { width: 320 })({

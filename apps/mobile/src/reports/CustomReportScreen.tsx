@@ -35,6 +35,7 @@ import {
 import { Layer, PushedPage, usePad } from "../pms/PmPages";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
+import { useWindowLeave } from "../shell/window-leave.ts";
 import { ChartInsight } from "./ChartInsight";
 import { CombinedReports } from "./CombinedReports";
 import { CustomReportChart, ReportCard } from "./CustomReportChart";
@@ -82,8 +83,13 @@ interface ScreenProps {
 /** The stops this phone holds, for a record with no work order to open (#1734). */
 export interface StopSource {
   holds: (assetId: string, id: string) => boolean;
-  /** The stop, over the records. */
-  sheet: (assetId: string, id: string, onClose: () => void) => ReactNode;
+  /** The stop, over the records. A work order it opens goes through them. */
+  sheet: (
+    assetId: string,
+    id: string,
+    onClose: () => void,
+    onOpenOrder: (id: string) => void,
+  ) => ReactNode;
 }
 
 /** A published custom report, read and filtered here and written on the web. */
@@ -700,9 +706,16 @@ function Records({
   const { ask, pages, next, loading, problem } = records;
   const scroll = useRef<ScrollViewInstance>(null);
   const y = useRef(0);
+  // The job opens in a window of its own over the report, so this one goes
+  // first. It comes back if the job left the phone on the way.
+  const { modal, leave } = useWindowLeave(() => {});
+  const held = useRef(openable);
+  held.current = openable;
   const openOrder = (id: string) => {
     left.current = { ask, y: y.current };
-    onOpenOrder(id);
+    leave(() => {
+      if (held.current?.has(id)) onOpenOrder(id);
+    });
   };
   // Its rows are read again on the way back, so the place waits for them. Once
   // a page fails it goes as far as they reach, and on when the rest is there.
@@ -736,6 +749,7 @@ function Records({
       onClose={store.closeRecords}
       scroll={scroll}
       scrollY={y}
+      modal={modal}
       androidSystemInsets
     >
       {rows.length > 0 ? (
@@ -835,7 +849,9 @@ function Records({
           onPress={() => void store.moreRecords()}
         />
       ) : null}
-      {stop ? source?.sheet(stop.asset_id, stop.id, () => setStop(null)) : null}
+      {stop
+        ? source?.sheet(stop.asset_id, stop.id, () => setStop(null), openOrder)
+        : null}
     </FormSheet>
   );
 }

@@ -905,6 +905,12 @@ export function PickRow({
   );
 }
 
+/** From `useWindowLeave`, for a window that makes way for another. */
+type LeavingModal = Pick<
+  ComponentProps<typeof Modal>,
+  "visible" | "onDismiss" | "window"
+>;
+
 export interface SheetOption {
   id: string;
   label: string;
@@ -922,12 +928,14 @@ export function OptionSheet({
   selected,
   onPick,
   onClose,
+  modal = { visible: true },
 }: {
   title: string;
   options: readonly SheetOption[];
   selected?: string;
   onPick: (id: string) => void;
   onClose: () => void;
+  modal?: LeavingModal;
 }) {
   const { colors, platform, scheme, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
@@ -1042,7 +1050,7 @@ export function OptionSheet({
   );
   if (ios && options.length <= 5)
     return (
-      <Modal visible transparent {...motion.modal} onRequestClose={close}>
+      <Modal {...modal} transparent {...motion.modal} onRequestClose={close}>
         <View style={styles.shortSheet}>
           <SheetScrim motion={motion} onPress={close} />
           <SheetCard
@@ -1085,7 +1093,7 @@ export function OptionSheet({
   if (ios)
     return (
       <Modal
-        visible
+        {...modal}
         animationType={reduceMotion ? "fade" : "slide"}
         presentationStyle="pageSheet"
         onRequestClose={onClose}
@@ -1303,11 +1311,7 @@ export function FormSheet({
   scroll?: Ref<ScrollViewInstance>;
   scrollY?: { current: number };
   footer?: ReactNode;
-  /** From `useWindowLeave`, for one that makes way for another. */
-  modal?: Pick<
-    ComponentProps<typeof Modal>,
-    "visible" | "onDismiss" | "window"
-  >;
+  modal?: LeavingModal;
   children: ReactNode;
 }) {
   const { colors, platform, scheme, reduceMotion, fontScale } = useShell();

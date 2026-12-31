@@ -28,15 +28,17 @@ export function StopWindowsProbe({
           stops={{
             holds: (assetId: string, id: string) =>
               data.stopsOf?.(assetId).some((s) => s.id === id) ?? false,
-            sheet: (assetId: string, id: string, onClose: () => void) => (
+            sheet: (
+              assetId: string,
+              id: string,
+              onClose: () => void,
+              onOpenOrder: (id: string) => void,
+            ) => (
               <StopsSheet
                 data={data}
                 assetId={assetId}
                 start={{ kind: "stop", id }}
-                onOpenOrder={(order) => {
-                  onClose();
-                  (props.onOpenOrder as (id: string) => void)(order);
-                }}
+                onOpenOrder={onOpenOrder}
                 onClose={onClose}
               />
             ),

@@ -10,7 +10,7 @@ import {
   stopStart,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   FormSheet,
@@ -23,6 +23,7 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { stateTag } from "../locations/view.ts";
 import { OwnInsets } from "../shell/frame";
 import { HumText, useShell } from "../shell/ui";
+import { useWindowLeave } from "../shell/window-leave.ts";
 import { ListRow, PanelRow, StatusLine } from "../work-orders/blocks";
 import { codeOf } from "../work-orders/model.ts";
 import type {
@@ -274,10 +275,7 @@ export function StopsSection({
           data={data}
           assetId={asset.id}
           start={open}
-          onOpenOrder={(id) => {
-            setOpen(null);
-            onOpenOrder(id);
-          }}
+          onOpenOrder={onOpenOrder}
           onClose={() => setOpen(null)}
         />
       ) : null}
@@ -331,7 +329,9 @@ type StopsOpen = { kind: "all" } | { kind: "stop"; id: string };
 
 /**
  * One stop, or every stop of a machine and then one of them (#1734). A work
- * order this person can't open isn't mentioned.
+ * order this person can't open isn't mentioned. One that is opened comes in a
+ * window of its own, so the sheet closes first and `onOpenOrder` follows once
+ * it has gone.
  */
 export function StopsSheet({
   data,
@@ -352,7 +352,16 @@ export function StopsSheet({
   const now = useClock(stops[0]?.restarted_at === null);
   const stop = at.kind === "stop" && stops.find(({ id }) => id === at.id);
   const listed = start.kind === "all" && at.kind === "stop";
-  const back = listed ? () => setAt(start) : onClose;
+  const { modal, leave } = useWindowLeave(onClose);
+  // Swiped away on its way out, it drops the work order too.
+  const back = listed && modal.visible ? () => setAt(start) : onClose;
+  // A work order can leave the phone while the sheet goes.
+  const orders = useRef(data.orders);
+  orders.current = data.orders;
+  const openOrder = (id: string) =>
+    leave(() => {
+      if (orders.current.some((order) => order.id === id)) onOpenOrder(id);
+    });
   return (
     <FormSheet
       title={t("mobile.assets.DowntimePanel.DowntimeForm.title", {
@@ -363,6 +372,7 @@ export function StopsSheet({
         back: listed,
       }}
       onClose={back}
+      modal={modal}
       androidSystemInsets
     >
       {at.kind === "all" ? (
@@ -383,7 +393,7 @@ export function StopsSheet({
           asset={asset}
           stop={stop}
           now={now}
-          onOpenOrder={onOpenOrder}
+          onOpenOrder={openOrder}
         />
       ) : (
         <Section flush>
@@ -410,6 +420,9 @@ function OneStop({
   const { colors, type } = useShell();
   const [mode, setMode] = useState<StopMode | null>(null);
   const [linking, setLinking] = useState(false);
+  // Its list still stands over the stop while it goes: a work order pressed
+  // then waits for it.
+  const list = useWindowLeave(() => setLinking(false));
   const rights = stopRights(data, asset);
   const does = rights.on(stop);
   const { order } = does;
@@ -458,7 +471,11 @@ function OneStop({
           <InfoRow
             label={t("mobile.stops.workOrder")}
             detail={orderLabel(order)}
-            onPress={() => onOpenOrder(order.id)}
+            onPress={() =>
+              linking
+                ? list.leave(() => onOpenOrder(order.id))
+                : onOpenOrder(order.id)
+            }
           />
         ) : null}
       </Section>
@@ -500,8 +517,10 @@ function OneStop({
               id: each.id,
               label: orderLabel(each),
             }))}
+            modal={list.modal}
             onPick={(work_order_id) => {
-              setLinking(false);
+              if (!list.modal.visible) return;
+              if (!list.leave(() => {})) setLinking(false);
               data.downtime.change(stop.id, {
                 kind: "downtime_link",
                 work_order_id,

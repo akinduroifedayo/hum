@@ -941,7 +941,7 @@ The one filled button sits in the bottom bar at `56` and rises with the keyboard
 
 **Keyboard.** Left and Right move between the parts, Up and Down change one, and digits type it. `Alt` with Down opens the calendar. In it the arrows move by day and week, `Page Up` and `Page Down` by month, with `Shift` by year, `Home` and `End` to the first and last day of the month, and `Enter` chooses.
 
-**Two dates.** A range is two date fields side by side, `From` and `To`, stacked under `400px`. When the calendar is open the days between are filled in `--signal-focus-bg`. An end before the start is an error on the end, and neither date is moved for the person. Ready-made ranges, such as those in Reports, stay as they are.
+**Two dates.** A range is two date fields side by side, `From` and `To`, stacked under `400px`, and on a phone also wherever a date can’t keep each word whole beside its `Clear`. When the calendar is open the days between are filled in `--signal-focus-bg`. An end before the start is an error on the end, and neither date is moved for the person. Ready-made ranges, such as those in Reports, stay as they are.
 
 **Time.** It stays the browser’s own time input at the same height, typed in place, in the 12 or 24 hour form the person’s browser uses today. Hum adds no clock face and no list. A shift that ends the next day says `next day` beside the end. A date with a time is the two fields in one row under one label.
 

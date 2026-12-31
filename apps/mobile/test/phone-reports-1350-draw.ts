@@ -310,9 +310,12 @@ export const at = (
   stage(file, name, {
     ...look,
     // Two folders each have a `TrendFigures`: a page draws its own folder's.
-    more: more
-      .filter((each) => each !== file)
-      .sort((a, b) => Number(near(b, file)) - Number(near(a, file))),
+    more: [
+      ...more
+        .filter((each) => each !== file)
+        .sort((a, b) => Number(near(b, file)) - Number(near(a, file))),
+      ...(look.more ?? []),
+    ],
     extra: {
       ...base,
       Platform: { OS: look.platform ?? "ios" },

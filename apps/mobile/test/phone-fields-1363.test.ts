@@ -6,7 +6,7 @@ import { dayWithYear, spokenText } from "@hum/session";
 import { humTheme, phoneSizes, phoneType } from "@hum/tokens";
 import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
 import { firstRun, server as serverCopy } from "../src/auth/copy.ts";
-import { atNoon, openingDay } from "../src/auth/date-field.ts";
+import { atNoon, dateRoom, openingDay } from "../src/auth/date-field.ts";
 import * as fieldLook from "../src/auth/look.ts";
 import { calendarDay } from "../src/pm-compliance/model.ts";
 import { filterOptions } from "../src/shell/filter-options.ts";
@@ -892,6 +892,7 @@ describe("a date", () => {
     ...form(busy),
     openingDay,
     atNoon,
+    dateRoom,
     dayWithYear,
     calendarDay,
     DateTimePicker,

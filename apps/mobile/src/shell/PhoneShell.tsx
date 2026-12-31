@@ -4548,19 +4548,12 @@ function Frame({
             workOrders?.stopsOf && {
               holds: (assetId, id) =>
                 workOrders.stopsOf?.(assetId).some((s) => s.id === id) ?? false,
-              sheet: (assetId, id, onClose) => (
+              sheet: (assetId, id, onClose, onOpenOrder) => (
                 <StopsSheet
                   data={workOrders}
                   assetId={assetId}
                   start={{ kind: "stop", id }}
-                  onOpenOrder={(order) => {
-                    onClose();
-                    setWorkOrderOpen({
-                      kind: "page",
-                      id: order,
-                      returnLabel: customName,
-                    });
-                  }}
+                  onOpenOrder={onOpenOrder}
                   onClose={onClose}
                 />
               ),

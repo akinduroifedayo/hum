@@ -51,6 +51,7 @@ import { TextScaleOverride } from "../shell/textScale.ts";
 import { HumText, Press, useSegmentStack, useShell } from "../shell/ui";
 import { Notice, Panel, PanelRow } from "../work-orders/blocks";
 import { firstRun, server as serverCopy, signIn } from "./copy.ts";
+import { datesSideBySide } from "./date-field.ts";
 import {
   fieldBox,
   fieldGap,
@@ -602,8 +603,8 @@ export function FieldGroup({ children }: { children: ReactNode }) {
 
 /**
  * Two short fields in one row, one under the other at large text. A date needs
- * more room than a number: `dated` also stacks them on a phone under 400 wide
- * (DESIGN.md, Two dates).
+ * more room than a number: `dated` also stacks them where its words don't fit
+ * whole (DESIGN.md, Two dates).
  */
 export function FieldPair({
   dated = false,
@@ -612,10 +613,11 @@ export function FieldPair({
   dated?: boolean;
   children: ReactNode;
 }) {
-  // Android can report a phone 400 wide as 399.99999.
-  const width = Math.round(useSafeWidth());
-  const stack =
-    useShell().fontScale >= largeTextScale || (dated && width < 400);
+  const width = useSafeWidth();
+  const { fontScale, type } = useShell();
+  const stack = dated
+    ? !datesSideBySide({ width, size: type.fact.fontSize, fontScale })
+    : fontScale >= largeTextScale;
   return (
     <View style={stack ? styles.fields : styles.pair}>
       {Children.toArray(children).map((child, i) => (
