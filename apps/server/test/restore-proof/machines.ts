@@ -85,6 +85,10 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
       name,
       sender_id: agent.id,
     });
+  const seen = ({ version, signals }: MachineFeedView) => ({
+    version,
+    signals: signals.map(({ id, mapping }) => ({ id, mapping })),
+  });
   async function turnedOn(name: string, named: string[]) {
     let feed = await add(name);
     for (const signal of named)
@@ -93,15 +97,16 @@ export async function seedMachines(h: SyncHarness): Promise<string[]> {
         name: signal,
         ...signals[signal],
       });
-    return ask<MachineFeedView>(admin, `${base}/${feed.id}/turn-on`, {
-      version: feed.version,
-      signals: feed.signals.map(({ id, mapping }) => ({ id, mapping })),
-    });
+    return ask<MachineFeedView>(
+      admin,
+      `${base}/${feed.id}/turn-on`,
+      seen(feed),
+    );
   }
 
   await add("Being tested");
   const off = await turnedOn("Turned off", ["run"]);
-  await ask(admin, `${base}/${off.id}/turn-off`, { version: off.version });
+  await ask(admin, `${base}/${off.id}/turn-off`, seen(off));
   const before = await turnedOn("Restored before", ["run"]);
   await change((tx) =>
     updateRecord(tx, "machine_feed", before.id, {

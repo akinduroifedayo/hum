@@ -872,11 +872,11 @@ describe("the machine feeds API client", () => {
       return Response.json(feed);
     });
     assert.ok((await api.turnOn("f1", { version: 3, signals: [] })).ok);
-    assert.ok((await api.turnOff("f1", 4)).ok);
+    assert.ok((await api.turnOff("f1", { version: 4, signals: [] })).ok);
     const path = "/api/sites/site%201/machine-feeds/f1";
     assert.deepEqual(asked, [
       [`${path}/turn-on`, { version: 3, signals: [] }],
-      [`${path}/turn-off`, { version: 4 }],
+      [`${path}/turn-off`, { version: 4, signals: [] }],
     ]);
   });
 });

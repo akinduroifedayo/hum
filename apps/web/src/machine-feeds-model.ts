@@ -444,7 +444,7 @@ export function turnWords(
   };
 }
 
-/** What the Admin sees, so nothing changed since is turned on with it. */
+/** What the Admin sees, so nothing changed since is turned on or off with it. */
 export const seenFeed = ({ version, signals }: MachineFeedView) => ({
   version,
   signals: signals.map(({ id, mapping }) => ({ id, mapping })),

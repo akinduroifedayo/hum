@@ -47,10 +47,9 @@ const on: MachineFeedView = {
   state: "on",
   signals: [{ ...signal, approved: true }],
 };
-/** The same feed after another Admin gave its signal another unit. */
+/** The same feed after another Admin gave its signal another unit, which leaves its version. */
 const inFahrenheit = (feed: MachineFeedView): MachineFeedView => ({
   ...feed,
-  version: feed.version + 1,
   signals: [{ ...signal, unit: "°F", mapping: 3, approved: false }],
 });
 
@@ -72,15 +71,14 @@ async function hum(
   const said: string[] = [];
   const turn = (state: "on" | "off") => async (_id: string, seen: unknown) => {
     sent.push(seen);
+    // Both turns take what was seen, as the server does.
     const { version, signals } = held.feed;
     const same =
-      state === "off"
-        ? seen === version
-        : JSON.stringify(seen) ===
-          JSON.stringify({
-            version,
-            signals: signals.map(({ id, mapping }) => ({ id, mapping })),
-          });
+      JSON.stringify(seen) ===
+      JSON.stringify({
+        version,
+        signals: signals.map(({ id, mapping }) => ({ id, mapping })),
+      });
     if (!same) return { ok: false, error: { error: "changed" } } as const;
     held.feed = { ...held.feed, state };
     return { ok: true, value: held.feed } as const;
@@ -144,42 +142,65 @@ function open(server: Awaited<ReturnType<typeof hum>>, to: "on" | "off") {
 describe("a feed that changed while its turn on or off was open", () => {
   afterEach(unmountAll);
 
+  /** What another Admin can do to the signals. The feed's version stays. */
+  const changes: [
+    string,
+    RegExp,
+    (signals: MachineSignalView[]) => MachineSignalView[],
+  ][] = [
+    [
+      "a unit",
+      /Bearing temperature, in\/s/,
+      ([first, ...rest]) => [
+        { ...signal, ...first, unit: "in/s", mapping: 4, approved: false },
+        ...rest,
+      ],
+    ],
+    [
+      "a signal added",
+      /m304\.new/,
+      (signals) => [...signals, { ...signal, id: "s3", name: "m304.new" }],
+    ],
+    ["a signal removed", /m304\.temp/, ([first]) => (first ? [first] : [])],
+  ];
   for (const [to, name, feed] of cases)
-    it(`only closes, and sends nothing more: ${name}`, async () => {
-      const server = await hum(feed);
-      const dialog = open(server, to);
-      assert.equal(dialog.buttons().length, 2);
-      const theirs = {
-        ...inFahrenheit(feed),
-        signals: [{ ...signal, unit: "in/s", mapping: 4, approved: false }],
-      };
-      server.held.feed = theirs;
-      await dialog.submit();
-      assert.equal(server.sent.length, 1);
-      assert.deepEqual(dialog.buttons(), ["Close"]);
-      const { title, body } = dialog.modal();
-      assert.equal(title, "Line 3 gateway has changed");
-      assert.match(JSON.stringify(body), /close this, check the setup/);
-      assert.match(JSON.stringify(body), /Bearing temperature, in\/s/);
-      assert.deepEqual(dialog.focused, ["notice"]);
-      for (let press = 0; press < 10; press++) await dialog.submit();
-      assert.equal(server.sent.length, 1);
-      assert.equal(server.held.feed, theirs);
-      assert.deepEqual(server.said, []);
+    for (const [what, shown, change] of changes)
+      it(`only closes, and sends nothing more: ${name}, ${what}`, async () => {
+        const wind = { ...signal, id: "s2", name: "m304.wind" };
+        const server = await hum({ ...feed, signals: [...feed.signals, wind] });
+        const dialog = open(server, to);
+        assert.equal(dialog.buttons().length, 2);
+        const before = server.held.feed;
+        const theirs = { ...before, signals: change(before.signals) };
+        server.held.feed = theirs;
+        await dialog.submit();
+        assert.equal(server.sent.length, 1);
+        assert.deepEqual(dialog.buttons(), ["Close"]);
+        const { title, body } = dialog.modal();
+        assert.equal(title, "Line 3 gateway has changed");
+        assert.match(JSON.stringify(body), /close this, check the setup/);
+        assert.match(JSON.stringify(body), shown);
+        assert.equal(
+          JSON.stringify(body).includes("m304.wind"),
+          what !== "a signal removed",
+        );
+        assert.deepEqual(dialog.focused, ["notice"]);
+        for (let press = 0; press < 10; press++) await dialog.submit();
+        assert.equal(server.sent.length, 1);
+        assert.equal(server.held.feed, theirs);
+        assert.deepEqual(server.said, []);
 
-      // Opened again on purpose, it asks for the feed as it is now.
-      const again = open(server, to);
-      assert.equal(again.buttons().length, 2);
-      await again.submit();
-      assert.deepEqual(
-        server.sent[1],
-        to === "off"
-          ? theirs.version
-          : { version: theirs.version, signals: [{ id: "s1", mapping: 4 }] },
-      );
-      assert.equal(server.held.feed.state, to);
-      assert.deepEqual(server.said, [`f1 ${to}`]);
-    });
+        // Opened again on purpose, it asks for the feed as it is now.
+        const again = open(server, to);
+        assert.equal(again.buttons().length, 2);
+        await again.submit();
+        assert.deepEqual(server.sent[1], {
+          version: before.version,
+          signals: theirs.signals.map(({ id, mapping }) => ({ id, mapping })),
+        });
+        assert.equal(server.held.feed.state, to);
+        assert.deepEqual(server.said, [`f1 ${to}`]);
+      });
 });
 
 describe("what a toast says about a feed's state", () => {

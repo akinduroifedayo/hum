@@ -11,7 +11,7 @@ import type {
   MachineSignalCreate,
   MachineSignalEdit,
   MachineTests,
-  MachineTurnOn,
+  MachineTurn,
   MachineWord,
 } from "@hum/session";
 import { isMachineResult } from "@hum/session";
@@ -120,13 +120,12 @@ const isSignal = only<MachineSignalCreate>({
   ...mapping,
 });
 const isSignalEdit = only<MachineSignalEdit>({ ...mapping, mapping: count });
-const isTurnOn = only<MachineTurnOn>({
+const isTurn = only<MachineTurn>({
   version: count,
   signals: listOf(
     only<{ id: string; mapping: number }>({ id: uuid, mapping: count }),
   ),
 });
-const isTurnOff = only<{ version: number }>({ version: count });
 const anything = (_: unknown): _ is unknown => true;
 
 /** One delivery of 100 events, each at its longest, fits. */
@@ -242,13 +241,13 @@ export function mountMachineRoutes(
   gate.post(`${FEED}/turn-on`, (c, { actor, siteId }) => {
     const [id] = ids(c, "id") ?? [];
     return id
-      ? withBody(c, isTurnOn, (body) => feeds.turnOn(actor, siteId, id, body))
+      ? withBody(c, isTurn, (body) => feeds.turnOn(actor, siteId, id, body))
       : gone(c);
   });
   gate.post(`${FEED}/turn-off`, (c, { actor, siteId }) => {
     const [id] = ids(c, "id") ?? [];
     return id
-      ? withBody(c, isTurnOff, (body) => feeds.turnOff(actor, siteId, id, body))
+      ? withBody(c, isTurn, (body) => feeds.turnOff(actor, siteId, id, body))
       : gone(c);
   });
   gate.get(`${FEED}/events`, async (c, { actor, siteId }) => {

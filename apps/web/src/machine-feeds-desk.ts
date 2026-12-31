@@ -209,7 +209,7 @@ export function createMachineFeedsDesk({
       const { failure, fresh } = await send(async (api) => {
         const answer = await (to === "on"
           ? api.turnOn(seen.id, seenFeed(seen))
-          : api.turnOff(seen.id, seen.version));
+          : api.turnOff(seen.id, seenFeed(seen)));
         if (answer.ok && mine === visit) onTurned(answer.value);
         return answer;
       });

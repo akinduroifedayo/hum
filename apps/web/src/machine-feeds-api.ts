@@ -20,7 +20,7 @@ import {
   type MachineSignalEdit,
   type MachineSignalView,
   type MachineTestView,
-  type MachineTurnOn,
+  type MachineTurn,
   type MachineWord,
   machineMeanings,
 } from "@hum/session";
@@ -49,8 +49,8 @@ export interface MachineFeedsApi {
     signal: string,
     mapping: number,
   ): Answer<MachineFeedView>;
-  turnOn(id: string, body: MachineTurnOn): Answer<MachineFeedView>;
-  turnOff(id: string, version: number): Answer<MachineFeedView>;
+  turnOn(id: string, body: MachineTurn): Answer<MachineFeedView>;
+  turnOff(id: string, body: MachineTurn): Answer<MachineFeedView>;
   events(
     id: string,
     ask: { result: MachineResult | null; before: string | null },
@@ -322,12 +322,8 @@ export function createMachineFeedsApi(
       ),
     turnOn: (id, body) =>
       call(at(id, "/turn-on"), { method: "POST", body }, parseFeed),
-    turnOff: (id, version) =>
-      call(
-        at(id, "/turn-off"),
-        { method: "POST", body: { version } },
-        parseFeed,
-      ),
+    turnOff: (id, body) =>
+      call(at(id, "/turn-off"), { method: "POST", body }, parseFeed),
     events(id, ask, signal) {
       const query = new URLSearchParams();
       if (ask.result) query.set("result", ask.result);

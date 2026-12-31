@@ -166,9 +166,8 @@ describe("machine feeds", () => {
   });
   const turnOn = (feed: MachineFeedView, site = home) =>
     ok<MachineFeedView>("POST", at(`/${feed.id}/turn-on`, site), seen(feed));
-  const offOf = ({ version }: MachineFeedView) => ({ version });
   const turnOff = (feed: MachineFeedView, who = ada) =>
-    ok<MachineFeedView>("POST", at(`/${feed.id}/turn-off`), offOf(feed), who);
+    ok<MachineFeedView>("POST", at(`/${feed.id}/turn-off`), seen(feed), who);
 
   const event = (id: string, over: Partial<MachineSent> = {}): Event => ({
     event_id: id,
@@ -277,7 +276,7 @@ describe("machine feeds", () => {
         { mapping: 1, ...temperature({ unit: "°F" }) },
       ],
       ["POST", at(`/${feed.id}/turn-on`, site), seen(feed)],
-      ["POST", at(`/${feed.id}/turn-off`, site), offOf(feed)],
+      ["POST", at(`/${feed.id}/turn-off`, site), seen(feed)],
       ["GET", at(`/${feed.id}/events`, site)],
       ["GET", at(`/${feed.id}/events/${randomUUID()}`, site)],
       ["GET", at(`/${feed.id}/tests`, site)],
@@ -498,7 +497,7 @@ describe("machine feeds", () => {
       who: Headers,
       feed: MachineFeedView,
       turn: "on" | "off",
-      body: unknown = turn === "on" ? seen(feed) : offOf(feed),
+      body: unknown = seen(feed),
     ) =>
       ask<MachineFeedView & { error?: string }>(
         who,
@@ -562,6 +561,164 @@ describe("machine feeds", () => {
         (await sent(bridge, on.id, event("still-on"))).result,
         "accepted",
       );
+    });
+
+    it("turns off no feed whose signals another Admin changed since", async () => {
+      const ben = await second("Ben Changes");
+      const both = { "m304.temp": temperature(), "cp04.run": running() };
+      const changes: [string, (feed: MachineFeedView) => Promise<unknown>][] = [
+        [
+          "the unit",
+          ({ id, signals: [signal] }) =>
+            ok(
+              "PUT",
+              at(`/${id}/signals/${signal?.id}`),
+              { mapping: 1, ...temperature({ unit: "°F" }) },
+              ben,
+            ),
+        ],
+        [
+          "a signal added",
+          ({ id }) =>
+            ok(
+              "POST",
+              at(`/${id}/signals`),
+              { id: randomUUID(), name: "late", ...temperature() },
+              ben,
+            ),
+        ],
+        [
+          "a signal removed",
+          ({ id, signals: [signal] }) =>
+            ok(
+              "DELETE",
+              at(`/${id}/signals/${signal?.id}?mapping=1`),
+              undefined,
+              ben,
+            ),
+        ],
+      ];
+      for (const [what, change] of changes) {
+        const on = await turnOn(await feedWith(bridge, both));
+        await change(on);
+        const now = await ok<MachineFeedView>("GET", at(`/${on.id}`));
+        assert.equal(now.version, on.version, `${what} leaves the version`);
+        assert.notDeepEqual(seen(now), seen(on), what);
+        const before = await kept(on);
+        const late = await asked(ada, on, "off");
+        assert.deepEqual(
+          [late.status, late.body.error, (await kept(on)).feed.state],
+          [409, "changed", "on"],
+          what,
+        );
+        assert.deepEqual(await kept(on), before, `${what}: nothing written`);
+        assert.equal((await turnOff(now)).state, "off", what);
+      }
+    });
+
+    it("lets no signal change between a turn off's look and its write, in either order", async () => {
+      const ben = await second("Ben In Between");
+      /** How many wait for a lock, and for what they wait. */
+      const waiting = async (): Promise<string[]> =>
+        (
+          await h.pool.query(
+            `SELECT a.query FROM pg_stat_activity a
+             WHERE a.datname = current_database() AND cardinality(pg_blocking_pids(a.pid)) > 0
+             ORDER BY a.query_start`,
+          )
+        ).rows.map(({ query }) => query);
+      const wait = async (n: number) => {
+        for (let tries = 0; tries < 200; tries += 1) {
+          const found = await waiting();
+          if (found.length === n) return found;
+          await new Promise((done) => setTimeout(done, 20));
+        }
+        throw new Error(`never ${n} waiting: ${await waiting()}`);
+      };
+      const signalAt = ({ id, signals: [signal] }: MachineFeedView) =>
+        at(`/${id}/signals/${signal?.id}`);
+      type Call = (
+        feed: MachineFeedView,
+      ) => ReturnType<typeof ask<{ error?: string }>>;
+      const changes: Record<string, Call> = {
+        edit: (feed) =>
+          ask(ben, "PUT", signalAt(feed), {
+            mapping: 1,
+            ...temperature({ unit: "°F" }),
+          }),
+        add: (feed) =>
+          ask(ben, "POST", at(`/${feed.id}/signals`), {
+            id: randomUUID(),
+            name: "late",
+            ...temperature(),
+          }),
+        remove: (feed) => ask(ben, "DELETE", `${signalAt(feed)}?mapping=1`),
+      };
+      const off: Call = (feed) => asked(ada, feed, "off");
+      for (const [what, change] of Object.entries(changes))
+        for (const offFirst of [true, false]) {
+          const on = await turnOn(await feedWith(bridge));
+          const [first, then] = offFirst ? [off, change] : [change, off];
+          // Each write is audited, so the first stops after its look, before it commits.
+          const stop = await h.pool.connect();
+          await stop.query("BEGIN; LOCK TABLE audit_entry IN SHARE MODE");
+          const one = first(on);
+          await wait(1);
+          const two = then(on);
+          const [, held] = await wait(2);
+          assert.match(held ?? "", /machine_feed[\s\S]*FOR NO KEY UPDATE/);
+          await stop.query("COMMIT");
+          stop.release();
+          const answers = [await one, await two];
+          const now = await ok<MachineFeedView>("GET", at(`/${on.id}`));
+          const order = `${what}, turn off ${offFirst ? "first" : "second"}`;
+          assert.deepEqual(
+            [...answers.map(({ status }) => status), now.state],
+            offFirst ? [200, 200, "off"] : [200, 409, "on"],
+            order,
+          );
+          assert.notDeepEqual(now.signals, on.signals, order);
+          assert.equal(now.version, on.version + (offFirst ? 1 : 0), order);
+        }
+    });
+
+    it("answers a turn off by whether the feed is on, then by what was seen", async () => {
+      const ben = await second("Ben After");
+      const feed = await feedWith(bridge);
+      // Not on: left as it is, also with an old look or none of its signals.
+      for (const body of [seen(feed), { version: 99, signals: [] }]) {
+        const before = await kept(feed);
+        const answer = await asked(ada, feed, "off", body);
+        assert.deepEqual([answer.status, answer.body.state], [200, "testing"]);
+        assert.deepEqual(await kept(feed), before);
+      }
+      // The reply to a turn off was lost, and a signal has changed since.
+      const on = await turnOn(feed);
+      await turnOff(on);
+      const signal = `/${feed.id}/signals/${feed.signals[0]?.id}`;
+      await ok(
+        "PUT",
+        at(signal),
+        { mapping: 1, ...temperature({ unit: "°F" }) },
+        ben,
+      );
+      const before = await kept(feed);
+      const again = await asked(ada, on, "off");
+      assert.deepEqual([again.status, again.body.state], [200, "off"]);
+      assert.deepEqual(await kept(feed), before);
+      // On with no signals left.
+      const last = await turnOn(await feedWith(bridge));
+      const bare = await ok<MachineFeedView>(
+        "DELETE",
+        at(`/${last.id}/signals/${last.signals[0]?.id}?mapping=1`),
+      );
+      assert.deepEqual([bare.state, bare.signals], ["on", []]);
+      assert.equal((await turnOff(bare)).state, "off");
+      // Without what was seen there is nothing to compare, so it isn't taken.
+      const old = await turnOn(await feedWith(bridge));
+      const { version } = old;
+      const short = await asked(ada, old, "off", { version });
+      assert.deepEqual([short.status, short.body.error], [400, "bad_request"]);
     });
 
     it("approves no changed signal from an older look", async () => {

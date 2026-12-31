@@ -28,7 +28,7 @@ import {
   type MachineSignalView,
   type MachineTests,
   type MachineTestView,
-  type MachineTurnOn,
+  type MachineTurn,
   machineNameProblem,
   mappingProblem,
   tidyMapping,
@@ -378,6 +378,25 @@ export function createMachineFeeds({
     return rows;
   }
 
+  /**
+   * The feed's signals, once each is known to be as the Admin saw it. Call it
+   * with the feed `held()`: each change to a signal holds the feed too.
+   */
+  async function signalsAsSeen(
+    client: PoolClient,
+    feedId: string,
+    body: Pick<MachineTurn, "signals">,
+  ) {
+    const live = (await signalsOf(client, feedId)).filter((s) => !s.deleted_at);
+    const seen = new Map(
+      body.signals.map((s) => [s.id.toLowerCase(), s.mapping]),
+    );
+    return seen.size === live.length &&
+      live.every((s) => seen.get(s.id) === s.mapping)
+      ? live
+      : refuse({ error: "changed" });
+  }
+
   /** The mapping as it is saved, once its asset is known to be in use here. */
   async function mappingAt(
     client: PoolClient,
@@ -623,21 +642,11 @@ export function createMachineFeeds({
       actorId: string,
       siteId: string,
       feedId: string,
-      body: MachineTurnOn,
+      body: MachineTurn,
     ) =>
       change(actorId, siteId, async (tx) => {
         const feed = await held(tx.client, siteId, feedId);
-        const live = (await signalsOf(tx.client, feedId)).filter(
-          (s) => !s.deleted_at,
-        );
-        const seen = new Map(
-          body.signals.map((s) => [s.id.toLowerCase(), s.mapping]),
-        );
-        if (
-          seen.size !== live.length ||
-          live.some((s) => seen.get(s.id) !== s.mapping)
-        )
-          return refuse({ error: "changed" });
+        const live = await signalsAsSeen(tx.client, feedId, body);
         if (live.length === 0) return refuse({ error: "no_signals" });
         const waiting = live.filter((s) => s.approved !== s.mapping);
         if (feed.state === "on" && waiting.length === 0)
@@ -656,16 +665,20 @@ export function createMachineFeeds({
         return viewOf(tx.client, siteId, feedId);
       }),
 
-    /** Turns off the feed the Admin saw. One that isn't on is left as it is. */
+    /**
+     * Turns off exactly the feed and signals the Admin saw. One that isn't on is
+     * left as it is, whatever they saw, so a turn off sent again answers the same.
+     */
     turnOff: (
       actorId: string,
       siteId: string,
       feedId: string,
-      body: { version: number },
+      body: MachineTurn,
     ) =>
       change(actorId, siteId, async (tx) => {
         const feed = await held(tx.client, siteId, feedId);
         if (feed.state === "on") {
+          await signalsAsSeen(tx.client, feedId, body);
           if (feed.version !== body.version)
             return refuse({ error: "changed" });
           await updateRecord(tx, "machine_feed", feed.id, {
