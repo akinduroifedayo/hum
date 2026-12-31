@@ -612,3 +612,10 @@
     gap: 6px;
   }
 }
+
+.co-choice-plain,
+.co-choice-plain > div,
+.co-choice-plain > div > div,
+.co-choice-plain > div > div > div {
+  display: contents;
+}

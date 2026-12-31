@@ -312,7 +312,7 @@ export interface CloseOutForm {
   uncertain?: readonly Submission[] | undefined;
   sending?: Submission | undefined;
   draft: CloseOutDraft;
-  /** Only this editor owns unsent typing. The shell retains the last submission. */
+  /** Fields edited locally, including edits since a failed submission. */
   edited?: ReadonlySet<CloseOutValueField>;
   beforeParts?: readonly PartRow[];
   recovered?: {
@@ -366,6 +366,7 @@ export function partOrigins({ beforeParts, draft }: CloseOutForm): PartOrigins {
 }
 
 export interface CloseOutRecovery {
+  original?: CloseOutForm | undefined;
   rebased: ReadonlySet<CloseOutValueField>;
   expected: CloseOutValues;
   seen: CloseOutValues;

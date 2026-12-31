@@ -3,9 +3,11 @@ import {
   type CloseOutChanges,
   type CloseOutValues,
   closeOutValueFields,
+  type DraftEdits,
   type WorkOrderDetail,
 } from "@hum/session";
 import {
+  type CloseOutForm,
   closeOutChanges,
   type PartOrigins,
   seenOf,
@@ -18,6 +20,7 @@ export interface PriorSubmission {
 }
 
 interface Save {
+  original?: CloseOutForm | undefined;
   prior: PriorSubmission[] | undefined;
   origins: PartOrigins;
   held: CloseOut | null;
@@ -33,11 +36,29 @@ interface Save {
   from: object;
 }
 
-/** Only a submitted PATCH outlives its page. Each sign-in owns its own map. */
+interface Editor {
+  form: CloseOutForm;
+  edits: DraftEdits;
+  proposal: string | undefined;
+  nextRow: number;
+}
+
+/** A request owns its reply. A verified visit owns the latest local edits. */
 export function guestSaves() {
   const saves = new Map<string, Save>();
+  const proposals = new Map<string, Pick<Editor, "proposal" | "edits">>();
+  const editors = new Map<string, Editor>();
+  function clear(id: string) {
+    saves.delete(id);
+    editors.delete(id);
+    proposals.delete(id);
+  }
   return {
-    end: () => saves.clear(),
+    end: () => {
+      saves.clear();
+      editors.clear();
+      proposals.clear();
+    },
     visit(
       id: string,
       open: () => boolean,
@@ -46,23 +67,50 @@ export function guestSaves() {
       ) => void,
     ) {
       const visit = {};
+      let original: CloseOutForm | undefined;
       const canSubmit = () => open() && !saves.get(id)?.pending;
       const forget = () => {
-        if (canSubmit()) saves.delete(id);
+        if (canSubmit()) clear(id);
       };
       return {
         canSubmit,
+        begin() {
+          if (!canSubmit()) return;
+          original = editors.get(id)?.form;
+          editors.delete(id);
+          saves.delete(id);
+        },
+        proposal: () => (open() ? proposals.get(id) : undefined),
+        resume: () => (open() ? editors.get(id) : undefined),
+        remember(editor: Editor | undefined) {
+          if (!open()) return;
+          if (editor?.proposal && Object.keys(editor.edits).length)
+            proposals.set(id, {
+              proposal: editor.proposal,
+              edits: editor.edits,
+            });
+          else proposals.delete(id);
+          if (!canSubmit()) return;
+          const request = saves.get(id);
+          if (request && !request.failure) return;
+          if (editor) editors.set(id, editor);
+          else {
+            editors.delete(id);
+            saves.delete(id);
+          }
+        },
         forget,
         invalidate() {
-          if (open()) saves.delete(id);
+          if (open()) clear(id);
         },
         recover(detail: WorkOrderDetail) {
           const save = saves.get(id);
-          if (!open() || !save) return;
+          if (!open()) return;
           if (detail.work_order.status !== "in_progress") {
-            saves.delete(id);
+            clear(id);
             return;
           }
+          if (!save || editors.has(id)) return;
           // A read can reflect an earlier submission in one field while
           // staff edited another. Restore later typing over that field only.
           // Never turn a partial match into a new alternative for the PATCH.
@@ -93,6 +141,9 @@ export function guestSaves() {
             const changes = { ...save.changes };
             for (const key of save.superseded) delete changes[key];
             return {
+              original: [...save.superseded].some((k) => k in remaining)
+                ? save.original
+                : undefined,
               expected: save.expected,
               seen: save.seen,
               rebased: new Set(save.rebased.keys()),
@@ -114,6 +165,7 @@ export function guestSaves() {
         ) {
           if (!open()) return;
           const save: Save = {
+            original: saveForLater ? original : undefined,
             prior,
             origins,
             held,
@@ -129,6 +181,7 @@ export function guestSaves() {
               pending: { values: { ...seen, ...changes }, origins },
             }),
           };
+          original = undefined;
           saves.set(id, save);
           const got = await call;
           if (saves.get(id) !== save) return;
@@ -138,9 +191,10 @@ export function guestSaves() {
             ["not_found", "work_order_not_assigned", "role_refused"].includes(
               got.error.error,
             )
-          )
-            saves.delete(id);
-          else save.failure = got.error;
+          ) {
+            if (got.ok) saves.delete(id);
+            else clear(id);
+          } else save.failure = got.error;
           // Complete's failure notice already asks the reopened page to read.
           if (!open() && (saveForLater || got.ok))
             reread(saveForLater ? got : undefined);

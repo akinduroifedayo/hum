@@ -110,6 +110,20 @@ export function refreshGuest(
   if (!Object.keys(changed).length) return { ...form, held: answer };
   const receipts = [form.sending, ...(form.uncertain ?? [])];
   const own = receipts.find((r) => r && seenMatches(r.expected, answer));
+  if (
+    own &&
+    form.review &&
+    own === form.uncertain?.[0] &&
+    !outstanding(form.review, form.draft).length
+  ) {
+    // Check again observed the entire selected list and all other fields.
+    // Retire this comparison, without sending the action again.
+    return withSaved(
+      { ...form, review: undefined, draft: selectedDraft(form) },
+      answer,
+      id,
+    );
+  }
   if (own && !form.review) return withSaved(form, answer, id);
   const old = form.review;
   const fields = { ...old?.fields };

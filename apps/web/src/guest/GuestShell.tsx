@@ -1341,6 +1341,7 @@ function Work({
     <CloseOutEditor
       key={`${order.id}-${cancels}`}
       {...shared}
+      memory={order.status === "in_progress" ? saves : undefined}
       readAfterPatch={page.readAfterPatch}
       onCheck={async () => !!(await load())?.ok}
       recovery={recovery?.failure ? recovery : undefined}
@@ -1358,7 +1359,7 @@ function Work({
       }}
       onCompleted={afterSave}
       onPress={(press, origins, expected, prior) => {
-        saves.forget();
+        saves.begin();
         setRecovery(undefined);
         closing.current = {
           origins,

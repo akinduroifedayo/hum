@@ -31,7 +31,14 @@ import {
   seenMatches,
   type WorkOrderDetail,
 } from "@hum/session";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Checkbox } from "@/checkbox.tsx";
 import { Radio, RadioGroup } from "@/radio.tsx";
 import { Select } from "@/select.tsx";
@@ -95,7 +102,11 @@ import {
   withSaved,
   workedMsOf,
 } from "../close-out-model.ts";
-import { choiceControls, dismissHelp } from "../guest/CloseOutChoices.tsx";
+import {
+  choiceControls,
+  dismissHelp,
+  plainChoice,
+} from "../guest/CloseOutChoices.tsx";
 import {
   type Attempt,
   refreshGuest,
@@ -187,6 +198,7 @@ export function CloseOutEditor({
   mayDecideDraft,
   recovery,
   pendingSave,
+  memory,
   canSubmit,
   saveForLater = false,
   guest = saveForLater,
@@ -203,6 +215,7 @@ export function CloseOutEditor({
   saveForLater?: boolean;
   guest?: boolean;
   recovery?: CloseOutRecovery | undefined;
+  memory?: import("../guest/close-out-saves.ts").GuestSaves | undefined;
   pendingSave?: { values: CloseOutValues; origins: PartOrigins } | undefined;
   canSubmit?: () => boolean;
   catalogueParts?: boolean;
@@ -256,19 +269,51 @@ export function CloseOutEditor({
     if (reconnected.current(!online)) reconnect.current();
   }, [online]);
   const base = useId();
-  const nextRow = useRef(1);
+  const proposalKey =
+    detail.closeout_draft?.state === "ready"
+      ? JSON.stringify(detail.closeout_draft)
+      : undefined;
+  const [resume] = useState(() => memory?.resume());
+  const nextRow = useRef(resume?.nextRow ?? 1);
   const newId = () => `${base}-part-${nextRow.current++}`;
-  const [form, setForm] = useState<CloseOutForm>(() =>
-    recoverCloseOut(
-      {
-        held: detail.closeout,
-        draft: draftOfCloseOut(detail.closeout, newId),
-      },
+  const [edits, setEdits] = useState<DraftEdits>(() => {
+    const previous = memory?.proposal();
+    return previous && previous.proposal === proposalKey ? previous.edits : {};
+  });
+  const [identity, setIdentity] = useState(proposalKey);
+  if (identity !== proposalKey) {
+    setIdentity(proposalKey);
+    setEdits({});
+  }
+  const [form, setForm] = useState<CloseOutForm>(() => {
+    if (resume) {
+      // Opening the job is a fresh read. Compare before retiring the
+      // unanswered requests, keeping edits typed after the last press.
+      const next = refreshGuest(
+        resume.form,
+        detail.closeout,
+        newId,
+        edits,
+        null,
+      );
+      return next.uncertain?.length === MAX_CLOSE_OUT_SUBMISSIONS
+        ? { ...next, uncertain: undefined }
+        : next;
+    }
+    if (recovery?.original)
+      return refreshGuest(
+        recovery.original,
+        detail.closeout,
+        newId,
+        edits,
+        null,
+      );
+    return recoverCloseOut(
+      { held: detail.closeout, draft: draftOfCloseOut(detail.closeout, newId) },
       recovery,
       newId,
-    ),
-  );
-  const [edits, setEdits] = useState<DraftEdits>({});
+    );
+  });
   const attempt = useRef<Attempt | null>(null);
   const refused = useRef<Attempt | null>(null);
   const [read, setRead] = useState({ detail, recovery });
@@ -288,6 +333,14 @@ export function CloseOutEditor({
         read.detail !== detail
       )
         return { ...next, uncertain: undefined };
+      if (recovery?.original && !form.edited)
+        return refreshGuest(
+          recovery.original,
+          detail.closeout,
+          newId,
+          edits,
+          null,
+        );
       return recoverCloseOut(next, recovery, newId);
     });
   }
@@ -317,6 +370,14 @@ export function CloseOutEditor({
   const failed = recoveryFailure(form);
   const dirty = isCloseOutDirty(held, form.draft);
   useUnsavedDraft("close-out", dirty || Object.keys(edits).length > 0);
+  useLayoutEffect(() => {
+    if (!memory || pendingSave || saving) return;
+    memory.remember(
+      dirty || form.review || Object.keys(edits).length
+        ? { form, edits, proposal: proposalKey, nextRow: nextRow.current }
+        : undefined,
+    );
+  }, [memory, pendingSave, form, saving, dirty, edits, proposalKey]);
   const inline =
     problem ??
     (failed ? refusalText(failed, codeOf(order), null, checklistFor) : null);
@@ -373,7 +434,11 @@ export function CloseOutEditor({
   const lock = useRef(false);
   lock.current = !!choices?.locked;
   const wrap = (key: keyof CloseOutValues, content: React.ReactNode) =>
-    choices ? choices.field(key, content) : content;
+    choices
+      ? choices.field(key, content)
+      : guest
+        ? plainChoice(content)
+        : content;
   const summaryRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLHeadingElement>(null);
   const known = settingOf(setting);
@@ -465,7 +530,11 @@ export function CloseOutEditor({
   useEffect(() => {
     if (!review || typeof document === "undefined") return;
     refused.current = null;
-    if (review.action || review.check)
+    if (
+      (review.action || review.check) &&
+      // i18n-ignore: CSS selector for controls that retain focus.
+      !document.activeElement?.matches?.("input, textarea, select")
+    )
       document.getElementById?.(`${base}-review`)?.focus();
   }, [base, review?.revision, review?.check]);
 

@@ -5374,7 +5374,7 @@ describe("guest recovery across visits", () => {
 
   // Premise 1: does an edit on this visit replace the last failed submission?
   for (const undo of [false, true])
-    it(`recovers the submitted note after leaving a later ${undo ? "edit and undo" : "edit"}`, async () => {
+    it(`keeps the latest note after leaving a later ${undo ? "edit and undo" : "edit"}`, async () => {
       const { server, guest, answer } = await left();
       await answer(DOWN);
       await guest.reopen();
@@ -5382,7 +5382,10 @@ describe("guest recovery across visits", () => {
       if (undo) guest.note(NOTE);
       guest.leave();
       await guest.reopen();
-      assert.deepEqual(guest.shows, SAVED);
+      assert.deepEqual(guest.shows, {
+        ...SAVED,
+        note: undo ? NOTE : "Another note",
+      });
       assert.ok(guest.alert());
       assert.equal(server.patches.length, 0);
     });
@@ -5730,8 +5733,8 @@ describe("guest recovery across visits", () => {
       assert.equal(guest.alert(), undefined);
       guest.leave();
       await guest.reopen();
-      assert.equal(guest.partValue(name), "Seal");
-      assert.ok(guest.alert());
+      assert.deepEqual(guest.partNames(), ["Gasket"]);
+      assert.equal(guest.alert(), undefined);
     });
 
     it("drops the warning when a recovered quantity returns to its baseline beside a new part", async () => {
@@ -5760,15 +5763,15 @@ describe("guest recovery across visits", () => {
       ]);
     });
 
-    it("respects No parts used on this visit without discarding the earlier submission", async () => {
+    it("respects No parts used across visits after the earlier submission fails", async () => {
       const { guest, answer } = await overlap();
       await guest.press(words.noPartsUsed);
       await answer(DOWN);
       assert.equal(guest.alert(), undefined);
       guest.leave();
       await guest.reopen();
-      assert.equal(guest.partValue(name), "Seal");
-      assert.ok(guest.alert());
+      assert.deepEqual(guest.partNames(), []);
+      assert.equal(guest.alert(), undefined);
     });
 
     it("keeps a removed baseline row out of the merged parts", async () => {
@@ -6198,8 +6201,155 @@ describe("guest recovery across visits", () => {
     guest.leave();
     server.write({ note: "A" });
     await guest.reopen();
+    assert.equal(guest.shows.note, "C");
+    assert.equal(guest.choice("note", "saved").checked, false);
+    assert.equal(guest.control(words.saveForLater).disabled, true);
+    assert.equal(server.stored?.note, "A");
+    guest.choice("note", "saved").onChange();
+    await guest.press(words.saveForLater);
     assert.equal(guest.shows.note, "A");
   });
+
+  for (const field of ["cause", "parts_used"] as const)
+    it(`keeps Leave out for ${field} across saving a note and reopening`, async () => {
+      const { server } = guardedHum();
+      server.extra = {
+        media: [
+          { id: "rec", kind: "recording", created_by: "g1", verified_at: "x" },
+        ],
+        closeout_draft: {
+          id: WO,
+          state: "ready",
+          failed_reason: null,
+          source_media_id: "rec",
+          proposal: {
+            problem: leaking,
+            cause: wear,
+            remedy: null,
+            parts_used: [{ name: "Seal", quantity: 2 }],
+            note: null,
+            follow_up: null,
+          },
+        },
+      };
+      let sent: Props | undefined;
+      Object.assign(server.works, {
+        confirmCloseOut: async (_: string, command: Props) => {
+          sent = command.edits;
+          return server.now();
+        },
+      });
+      const guest = await open(server);
+      guest.proposal().onEdits({ [field]: null });
+      guest.note(NOTE);
+      await guest.press(words.saveForLater);
+      guest.leave();
+      await guest.reopen();
+      guest.draft("ConfirmAll");
+      await guest.settled();
+      assert.equal(sent?.[field], null);
+    });
+
+  it("compares a pending dropped Seal against a staff addition on verified reopen", async () => {
+    const server = hum();
+    const guest = await open(server);
+    await guest.press(words.addPart);
+    guest.part(words.partNameLabel(1), "Seal");
+    guest.part(words.quantityLabel(1), "2");
+    const { answer } = await submitAndLeave(server, guest);
+    server.write({ parts_used: [{ name: "Gasket", quantity: 1 }] });
+    await guest.reopen();
+    await answer(DOWN);
+    assert.deepEqual(guest.partNames(), ["Gasket", "Seal"]);
+    assert.equal(guest.choice("parts_used").checked, false);
+    assert.equal(server.attempts.length, 1);
+  });
+
+  it("keeps local typing only until Cancel or access loss", async () => {
+    const server = hum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    guest.leave();
+    await guest.reopen();
+    assert.equal(guest.shows.note, NOTE);
+    await guest.press(words.cancel);
+    guest.leave();
+    await guest.reopen();
+    assert.equal(guest.shows.note, "");
+    guest.note("Further checks");
+    guest.leave();
+    server.allowed = false;
+    await guest.reopen();
+    server.allowed = true;
+    await guest.retry();
+    assert.equal(guest.shows.note, "");
+  });
+
+  it("keeps typing past the retry bound on same-tab reopen", async () => {
+    const { server, outcomes, supplied } = guardedHum();
+    const guest = await open(server);
+    server.hold = true;
+    for (const value of "ABCDE") {
+      if (value !== "E") outcomes.push("drop");
+      guest.note(value);
+      await guest.press(words.saveForLater);
+    }
+    server.hold = false;
+    guest.leave();
+    await guest.reopen();
+    assert.equal(supplied.length, 4);
+    assert.equal(guest.shows.note, "E");
+    await guest.press(words.saveForLater);
+    assert.equal(server.stored?.note, "E");
+  });
+
+  it("retains newer words and reopens the choice after a second staff edit", async () => {
+    const { server } = guardedHum();
+    const guest = await open(server);
+    guest.note(NOTE);
+    server.write({ note: "Staff" });
+    await guest.press(words.saveForLater);
+    guest.note("Newest");
+    guest.choice("note").onChange();
+    guest.leave();
+    server.write({ note: "Staff again" });
+    await guest.reopen();
+    assert.equal(guest.shows.note, "Newest");
+    assert.equal(guest.choice("note").checked, false);
+    assert.equal(guest.control(words.saveForLater).disabled, true);
+  });
+
+  for (const removed of [true, false])
+    it(`keeps independent parts across a dropped PATCH and reopen, removed=${removed}`, async () => {
+      const { server, outcomes } = guardedHum();
+      const seal = { name: "Seal", quantity: 2 };
+      if (removed)
+        server.write({ parts_used: [seal, { name: "Pin", quantity: 1 }] });
+      const guest = await open(server);
+      if (removed) guest.removePart("Pin", 2);
+      else {
+        await guest.press(words.addPart);
+        guest.part(words.partNameLabel(1), "Seal");
+        guest.part(words.quantityLabel(1), "2");
+      }
+      outcomes.push("drop");
+      await guest.press(words.saveForLater);
+      await guest.press(words.addPart);
+      guest.part(words.partNameLabel(2), "Oil");
+      guest.leave();
+      server.write({
+        parts_used: [
+          ...(server.stored?.parts_used ?? []),
+          { name: "Gasket", quantity: 1 },
+        ],
+      });
+      await guest.reopen();
+      assert.deepEqual(
+        guest.partNames(),
+        removed ? ["Seal", "Gasket", "Oil"] : ["Gasket", "Seal", "Oil"],
+      );
+      assert.equal(guest.choice("parts_used").checked, false);
+    });
 
   it("checks a committed conflict submission without a second write", async () => {
     const { server, outcomes, supplied } = guardedHum();
@@ -6218,6 +6368,9 @@ describe("guest recovery across visits", () => {
     assert.equal(server.patches.length, 1);
     assert.equal(server.stored?.note, NOTE);
     assert.equal(guest.shows.note, NOTE);
+    assert.ok(
+      !guest.rows().some((e) => e.props.className === "co-choice-summary"),
+    );
   });
 
   for (const save of ["direct", "note", "unchanged", "manual", "inflight"]) {
@@ -6971,7 +7124,9 @@ describe("guest recovery across visits", () => {
       ok: false,
       error: { error: "work_order_closeout_changed" },
     });
-    assert.deepEqual(guest.shows, { ...SAVED, problem: "noisy" });
+    assert.deepEqual(guest.shows, SAVED);
+    assert.equal(guest.choice("problem").checked, false);
+    guest.choice("problem", "saved").onChange();
     assert.equal(server.attempts.length, 1);
     await guest.press(words.saveForLater);
     assert.equal(server.patches.length, 1);

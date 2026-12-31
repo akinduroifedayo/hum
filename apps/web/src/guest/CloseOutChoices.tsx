@@ -6,7 +6,7 @@ import {
   failedComponentLabel,
   proposalFieldLabels,
 } from "@hum/session";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { closeOutCopy as words } from "../close-out-copy.ts";
 import type { CloseOutDraft } from "../close-out-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -45,6 +45,22 @@ function focus(id: string) {
   const node = document.getElementById(id);
   node?.focus({ preventScroll: true });
   node?.scrollIntoView({ block: "center" });
+}
+
+// Keep the input at the same keyed React path when comparison appears.
+// The inactive wrappers generate no boxes.
+export function plainChoice(children: ReactNode) {
+  return (
+    <fieldset className="co-choice-plain">
+      <div key="columns">
+        <div key="mine">
+          <div key="control">
+            <Fragment key="input">{children}</Fragment>
+          </div>
+        </div>
+      </div>
+    </fieldset>
+  );
 }
 
 function message(review: Review) {
@@ -172,7 +188,7 @@ export function choiceControls(
   );
   const field = (key: Field, children: ReactNode) => {
     const item = review.fields[key];
-    if (!item) return children;
+    if (!item) return plainChoice(children);
     const parts = key === "parts_used";
     const unresolved = missing.includes(key);
     const radio = (side: "saved" | "mine", text: string) => (
@@ -214,10 +230,13 @@ export function choiceControls(
                 ? t("web.guestChoice.changedAgain")
                 : t("web.guestChoice.changed")}
         </strong>
-        <div className={parts ? "co-choice-stack" : "co-choice-columns"}>
+        <div
+          key="columns"
+          className={parts ? "co-choice-stack" : "co-choice-columns"}
+        >
           <div>
             {radio("saved", t("web.guestChoice.current"))}
-            <div className="co-choice-indent">
+            <div key="control" className="co-choice-indent">
               {parts ? (
                 saved.parts_used?.length ? (
                   saved.parts_used.map((p, i) => (
@@ -238,7 +257,7 @@ export function choiceControls(
               )}
             </div>
           </div>
-          <div>
+          <div key="mine">
             {radio(
               "mine",
               parts
@@ -247,7 +266,7 @@ export function choiceControls(
                   : t("web.guestChoice.thisList")
                 : t("web.guestChoice.yours"),
             )}
-            <div className="co-choice-indent">
+            <div key="control" className="co-choice-indent">
               {parts ? (
                 <p>
                   {draft.noParts
@@ -266,7 +285,7 @@ export function choiceControls(
               {key === "note" && !draft.note ? (
                 <p>{t("web.guestChoice.youCleared")}</p>
               ) : null}
-              {children}
+              <Fragment key="input">{children}</Fragment>
               {parts
                 ? repeated.map(({ name, rows, id }) => (
                     <div className="co-choice-repeat" key={id}>
