@@ -1,0 +1,996 @@
+TAP version 13
+# (node:7182) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: iPhone: a job opened from a stop
+    # Subtest: Records, a stop alone, already linked: each window goes, then the job comes, once
+    ok 1 - Records, a stop alone, already linked: each window goes, then the job comes, once
+      ---
+      duration_ms: 726.607995
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, already linked: pressed twice, one job
+    ok 2 - Records, a stop alone, already linked: pressed twice, one job
+      ---
+      duration_ms: 166.153458
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, already linked: swiped away on its way, no job and nothing left over
+    ok 3 - Records, a stop alone, already linked: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 560.641225
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, already linked: the job taken away on the way, the page is there again
+    ok 4 - Records, a stop alone, already linked: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 147.285944
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: each window goes, then the job comes, once
+    ok 5 - Records, a stop alone, just linked from a short list: each window goes, then the job comes, once
+      ---
+      duration_ms: 282.40446
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: pressed twice, one job
+    ok 6 - Records, a stop alone, just linked from a short list: pressed twice, one job
+      ---
+      duration_ms: 258.000901
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: swiped away on its way, no job and nothing left over
+    ok 7 - Records, a stop alone, just linked from a short list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 804.319874
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list: the job taken away on the way, the page is there again
+    ok 8 - Records, a stop alone, just linked from a short list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 318.723044
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: each window goes, then the job comes, once
+    ok 9 - Records, a stop alone, just linked from a long list: each window goes, then the job comes, once
+      ---
+      duration_ms: 277.235996
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: pressed twice, one job
+    ok 10 - Records, a stop alone, just linked from a long list: pressed twice, one job
+      ---
+      duration_ms: 271.0757
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: swiped away on its way, no job and nothing left over
+    ok 11 - Records, a stop alone, just linked from a long list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 831.885432
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list: the job taken away on the way, the page is there again
+    ok 12 - Records, a stop alone, just linked from a long list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 251.231729
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked: each window goes, then the job comes, once
+    ok 13 - Records, a stop among several, already linked: each window goes, then the job comes, once
+      ---
+      duration_ms: 154.676806
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked: pressed twice, one job
+    ok 14 - Records, a stop among several, already linked: pressed twice, one job
+      ---
+      duration_ms: 165.997127
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked: swiped away on its way, no job and nothing left over
+    ok 15 - Records, a stop among several, already linked: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 572.727129
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked: the job taken away on the way, the page is there again
+    ok 16 - Records, a stop among several, already linked: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 154.82475
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: each window goes, then the job comes, once
+    ok 17 - Records, a stop among several, just linked from a short list: each window goes, then the job comes, once
+      ---
+      duration_ms: 316.150837
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: pressed twice, one job
+    ok 18 - Records, a stop among several, just linked from a short list: pressed twice, one job
+      ---
+      duration_ms: 280.900853
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: swiped away on its way, no job and nothing left over
+    ok 19 - Records, a stop among several, just linked from a short list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 804.76264
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list: the job taken away on the way, the page is there again
+    ok 20 - Records, a stop among several, just linked from a short list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 276.441297
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: each window goes, then the job comes, once
+    ok 21 - Records, a stop among several, just linked from a long list: each window goes, then the job comes, once
+      ---
+      duration_ms: 246.135512
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: pressed twice, one job
+    ok 22 - Records, a stop among several, just linked from a long list: pressed twice, one job
+      ---
+      duration_ms: 230.673967
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: swiped away on its way, no job and nothing left over
+    ok 23 - Records, a stop among several, just linked from a long list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 842.020832
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list: the job taken away on the way, the page is there again
+    ok 24 - Records, a stop among several, just linked from a long list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 286.574694
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked: each window goes, then the job comes, once
+    ok 25 - a machine’s page, already linked: each window goes, then the job comes, once
+      ---
+      duration_ms: 52.838812
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked: pressed twice, one job
+    ok 26 - a machine’s page, already linked: pressed twice, one job
+      ---
+      duration_ms: 30.927772
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked: swiped away on its way, no job and nothing left over
+    ok 27 - a machine’s page, already linked: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 54.440911
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked: the job taken away on the way, the page is there again
+    ok 28 - a machine’s page, already linked: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 27.770691
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list: each window goes, then the job comes, once
+    ok 29 - a machine’s page, just linked from a short list: each window goes, then the job comes, once
+      ---
+      duration_ms: 75.01287
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list: pressed twice, one job
+    ok 30 - a machine’s page, just linked from a short list: pressed twice, one job
+      ---
+      duration_ms: 66.026096
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list: swiped away on its way, no job and nothing left over
+    ok 31 - a machine’s page, just linked from a short list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 95.737454
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list: the job taken away on the way, the page is there again
+    ok 32 - a machine’s page, just linked from a short list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 108.058725
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list: each window goes, then the job comes, once
+    ok 33 - a machine’s page, just linked from a long list: each window goes, then the job comes, once
+      ---
+      duration_ms: 82.291417
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list: pressed twice, one job
+    ok 34 - a machine’s page, just linked from a long list: pressed twice, one job
+      ---
+      duration_ms: 75.612013
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list: swiped away on its way, no job and nothing left over
+    ok 35 - a machine’s page, just linked from a long list: swiped away on its way, no job and nothing left over
+      ---
+      duration_ms: 100.65331
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list: the job taken away on the way, the page is there again
+    ok 36 - a machine’s page, just linked from a long list: the job taken away on the way, the page is there again
+      ---
+      duration_ms: 77.639117
+      type: 'test'
+      ...
+    # Subtest: Link leaves the app nothing the linked stop didn’t have
+    ok 37 - Link leaves the app nothing the linked stop didn’t have
+      ---
+      duration_ms: 492.877867
+      type: 'test'
+      ...
+    # Subtest: pressed while Link’s list of 5 is still going, waits for it too
+    ok 38 - pressed while Link’s list of 5 is still going, waits for it too
+      ---
+      duration_ms: 262.040346
+      type: 'test'
+      ...
+    # Subtest: pressed while Link’s list of 12 is still going, waits for it too
+    ok 39 - pressed while Link’s list of 12 is still going, waits for it too
+      ---
+      duration_ms: 259.743663
+      type: 'test'
+      ...
+    # Subtest: a site left on the way opens no job and leaves no window
+    ok 40 - a site left on the way opens no job and leaves no window
+      ---
+      duration_ms: 131.677401
+      type: 'test'
+      ...
+    1..40
+ok 1 - iPhone: a job opened from a stop
+  ---
+  duration_ms: 11224.621852
+  type: 'suite'
+  ...
+# Subtest: iPhone: a job opened from Records’ own rows
+    # Subtest: alone: Records goes, then the job comes
+    ok 1 - alone: Records goes, then the job comes
+      ---
+      duration_ms: 67.610935
+      type: 'test'
+      ...
+    # Subtest: among several: Records goes, then the job comes
+    ok 2 - among several: Records goes, then the job comes
+      ---
+      duration_ms: 73.646212
+      type: 'test'
+      ...
+    1..2
+ok 2 - iPhone: a job opened from Records’ own rows
+  ---
+  duration_ms: 141.56686
+  type: 'suite'
+  ...
+# Subtest: iPhone: the job shows, whenever the last window’s event comes
+    # Subtest: held: Records, a stop alone, already linked
+    not ok 1 - held: Records, a stop alone, already linked
+      ---
+      duration_ms: 208.418544
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Promise.all (index 0)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: Records, a stop alone, just linked from a short list
+    not ok 2 - held: Records, a stop alone, just linked from a short list
+      ---
+      duration_ms: 282.648995
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: Records, a stop alone, just linked from a long list
+    not ok 3 - held: Records, a stop alone, just linked from a long list
+      ---
+      duration_ms: 292.559849
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: Records, a stop among several, already linked
+    not ok 4 - held: Records, a stop among several, already linked
+      ---
+      duration_ms: 167.270819
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: Records, a stop among several, just linked from a short list
+    not ok 5 - held: Records, a stop among several, just linked from a short list
+      ---
+      duration_ms: 294.864346
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: Records, a stop among several, just linked from a long list
+    not ok 6 - held: Records, a stop among several, just linked from a long list
+      ---
+      duration_ms: 299.493195
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: a machine’s page, already linked
+    not ok 7 - held: a machine’s page, already linked
+      ---
+      duration_ms: 33.075999
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: a machine’s page, just linked from a short list
+    not ok 8 - held: a machine’s page, just linked from a short list
+      ---
+      duration_ms: 82.493888
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: a machine’s page, just linked from a long list
+    not ok 9 - held: a machine’s page, just linked from a long list
+      ---
+      duration_ms: 83.076385
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: Records’ own row, alone
+    not ok 10 - held: Records’ own row, alone
+      ---
+      duration_ms: 75.832765
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: Records’ own row, among several
+    not ok 11 - held: Records’ own row, among several
+      ---
+      duration_ms: 73.473712
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: Records, a stop alone, already linked
+    not ok 12 - never: Records, a stop alone, already linked
+      ---
+      duration_ms: 150.169458
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: Records, a stop alone, just linked from a short list
+    not ok 13 - never: Records, a stop alone, just linked from a short list
+      ---
+      duration_ms: 279.88449
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: Records, a stop alone, just linked from a long list
+    not ok 14 - never: Records, a stop alone, just linked from a long list
+      ---
+      duration_ms: 338.523558
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: Records, a stop among several, already linked
+    not ok 15 - never: Records, a stop among several, already linked
+      ---
+      duration_ms: 155.829722
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: Records, a stop among several, just linked from a short list
+    not ok 16 - never: Records, a stop among several, just linked from a short list
+      ---
+      duration_ms: 296.631645
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: Records, a stop among several, just linked from a long list
+    not ok 17 - never: Records, a stop among several, just linked from a long list
+      ---
+      duration_ms: 297.830512
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: a machine’s page, already linked
+    not ok 18 - never: a machine’s page, already linked
+      ---
+      duration_ms: 36.825874
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: a machine’s page, just linked from a short list
+    not ok 19 - never: a machine’s page, just linked from a short list
+      ---
+      duration_ms: 76.378721
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: a machine’s page, just linked from a long list
+    not ok 20 - never: a machine’s page, just linked from a long list
+      ---
+      duration_ms: 93.47623
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: Records’ own row, alone
+    not ok 21 - never: Records’ own row, alone
+      ---
+      duration_ms: 71.086381
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: Records’ own row, among several
+    not ok 22 - never: Records’ own row, among several
+      ---
+      duration_ms: 78.719716
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:591:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:594:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: Refresh in between loses nothing
+    not ok 23 - held: Refresh in between loses nothing
+      ---
+      duration_ms: 180.836755
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:609:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:617:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: a check of the report in between loses nothing
+    ok 24 - held: a check of the report in between loses nothing
+      ---
+      duration_ms: 185.145044
+      type: 'test'
+      ...
+    # Subtest: held: Records closed in between loses nothing
+    not ok 25 - held: Records closed in between loses nothing
+      ---
+      duration_ms: 176.934463
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:609:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:617:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: Refresh in between loses nothing
+    not ok 26 - never: Refresh in between loses nothing
+      ---
+      duration_ms: 176.120529
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:609:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:617:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: a check of the report in between loses nothing
+    not ok 27 - never: a check of the report in between loses nothing
+      ---
+      duration_ms: 186.974252
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:609:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:617:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: never: Records closed in between loses nothing
+    not ok 28 - never: Records closed in between loses nothing
+      ---
+      duration_ms: 179.562623
+      type: 'test'
+      location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:609:7'
+      failureType: 'testCodeFailure'
+      error: |-
+        up: 
+        
+        false !== true
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected: true
+      actual: false
+      operator: 'strictEqual'
+      stack: |-
+        TestContext.<anonymous> (file:///home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:617:16)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:744:7)
+      ...
+    # Subtest: held: a touch brings a waiting event before what it presses
+    ok 29 - held: a touch brings a waiting event before what it presses
+      ---
+      duration_ms: 188.992252
+      type: 'test'
+      ...
+    1..29
+not ok 3 - iPhone: the job shows, whenever the last window’s event comes
+  ---
+  duration_ms: 5045.830528
+  type: 'suite'
+  location: '/home/user/hum/apps/mobile/test/stop-handoff-1734.test.ts:554:1'
+  failureType: 'subtestsFailed'
+  error: '27 subtests failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: ios: Back from a job
+    # Subtest: from a stop comes to the same Records, as far down
+    ok 1 - from a stop comes to the same Records, as far down
+      ---
+      duration_ms: 1973.642526
+      type: 'test'
+      ...
+    # Subtest: from a row of its own comes to the same Records, as far down
+    ok 2 - from a row of its own comes to the same Records, as far down
+      ---
+      duration_ms: 1276.623433
+      type: 'test'
+      ...
+    1..2
+ok 4 - ios: Back from a job
+  ---
+  duration_ms: 3250.540891
+  type: 'suite'
+  ...
+# Subtest: android: Back from a job
+    # Subtest: from a stop comes to the same Records, as far down
+    ok 1 - from a stop comes to the same Records, as far down
+      ---
+      duration_ms: 1751.999567
+      type: 'test'
+      ...
+    # Subtest: from a row of its own comes to the same Records, as far down
+    ok 2 - from a row of its own comes to the same Records, as far down
+      ---
+      duration_ms: 1668.833427
+      type: 'test'
+      ...
+    1..2
+ok 5 - android: Back from a job
+  ---
+  duration_ms: 3421.117539
+  type: 'suite'
+  ...
+# Subtest: Android opens the job at once
+    # Subtest: Records, a stop alone, already linked
+    ok 1 - Records, a stop alone, already linked
+      ---
+      duration_ms: 81.378818
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a short list
+    ok 2 - Records, a stop alone, just linked from a short list
+      ---
+      duration_ms: 229.310177
+      type: 'test'
+      ...
+    # Subtest: Records, a stop alone, just linked from a long list
+    ok 3 - Records, a stop alone, just linked from a long list
+      ---
+      duration_ms: 262.907571
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, already linked
+    ok 4 - Records, a stop among several, already linked
+      ---
+      duration_ms: 100.835631
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a short list
+    ok 5 - Records, a stop among several, just linked from a short list
+      ---
+      duration_ms: 206.649299
+      type: 'test'
+      ...
+    # Subtest: Records, a stop among several, just linked from a long list
+    ok 6 - Records, a stop among several, just linked from a long list
+      ---
+      duration_ms: 203.246444
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, already linked
+    ok 7 - a machine’s page, already linked
+      ---
+      duration_ms: 17.662041
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a short list
+    ok 8 - a machine’s page, just linked from a short list
+      ---
+      duration_ms: 49.361028
+      type: 'test'
+      ...
+    # Subtest: a machine’s page, just linked from a long list
+    ok 9 - a machine’s page, just linked from a long list
+      ---
+      duration_ms: 53.312227
+      type: 'test'
+      ...
+    1..9
+ok 6 - Android opens the job at once
+  ---
+  duration_ms: 1205.595295
+  type: 'suite'
+  ...
+1..6
+# tests 84
+# suites 6
+# pass 57
+# fail 27
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 25452.842941

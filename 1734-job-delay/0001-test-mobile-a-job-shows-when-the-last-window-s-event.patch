@@ -1,0 +1,233 @@
+From 32563e2051c168b1ac4e5f36a127931ac7d05741 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 03:26:55 +0000
+Subject: [PATCH] test(mobile): a job shows when the last window's event is
+ late or never comes (#1734)
+
+Fails on this source: the job still waits for that event.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0164NbrYAfR6TSh47U4rXVca
+---
+ apps/mobile/test/ios-windows.ts            |  27 ++++-
+ apps/mobile/test/stop-handoff-1734.test.ts | 120 +++++++++++++++++++--
+ 2 files changed, 135 insertions(+), 12 deletions(-)
+
+diff --git a/apps/mobile/test/ios-windows.ts b/apps/mobile/test/ios-windows.ts
+index b809c81b8..0d45bd428 100644
+--- a/apps/mobile/test/ios-windows.ts
++++ b/apps/mobile/test/ios-windows.ts
+@@ -10,6 +10,12 @@ import { type Drawn, h, standInHooks } from "./render-bar.ts";
+ // - One that turns `visible: false` or unmounts is dismissed. It says
+ //   `onDismiss` once it has gone, but only to a `Modal` still mounted.
+ // - It says `onShow` once it is up. A refused one never says it.
++//   Nor does it always come at once: UIKit's completion only queues it, and
++//   the queue empties as the main run loop is about to sleep
++//   (`AppleEventBeat`, `BeforeWaiting` alone). One queued after that waits for
++//   the phone's next wake, and on the phone the last window's came seconds
++//   late, or not at all (#1734). `last` says how a window that leaves nothing
++//   over the app does it; the ones above it were prompt.
+ // - Within one commit what goes is dismissed, deepest first, before what
+ //   comes is presented.
+ // From UIKit's own log on the phone (#1734): a window that is presenting or
+@@ -28,7 +34,15 @@ interface Win {
+   mounted: boolean;
+ }
+ 
+-export function iosWindows(nameOf: (path: string) => string) {
++/** When the last window's `onDismiss` reaches JavaScript. */
++export type LastDismiss = "prompt" | "held" | "never";
++
++export function iosWindows(
++  nameOf: (path: string) => string,
++  last: LastDismiss = "prompt",
++) {
++  /** Queued events, first in first out, until the phone wakes. */
++  const queue: (() => void)[] = [];
+   const known: Win[] = [];
+   /** What the iPhone did, in order. */
+   const log: string[] = [];
+@@ -136,10 +150,17 @@ export function iosWindows(nameOf: (path: string) => string) {
+       }
+       win.at = "gone";
+       log.push(`${win.name} gone`);
+-      if (win.mounted) {
++      const dismissed = () => {
++        if (!win.mounted) return;
+         win.rendered = false;
+         (win.props.onDismiss as (() => void) | undefined)?.();
+-      }
++      };
++      if (last === "prompt" || over(null).length > 0) dismissed();
++      else if (last === "held") queue.push(dismissed);
++    },
++    /** Something wakes the phone, as a finger does: what was queued goes first. */
++    wake() {
++      for (const event of queue.splice(0)) event();
+     },
+     /** A swipe down, which an iPhone only asks about (`onRequestClose`). */
+     swipe: (name: string) => (named(name).props.onRequestClose as () => void)(),
+diff --git a/apps/mobile/test/stop-handoff-1734.test.ts b/apps/mobile/test/stop-handoff-1734.test.ts
+index 3b146d9c4..715adf58a 100644
+--- a/apps/mobile/test/stop-handoff-1734.test.ts
++++ b/apps/mobile/test/stop-handoff-1734.test.ts
+@@ -6,7 +6,7 @@ import type { ReportEvidenceAsk, ReportEvidencePage } from "@hum/session";
+ import ts from "typescript";
+ import { stateTag } from "../src/locations/view.ts";
+ import { type Look, platforms } from "./draw-part.ts";
+-import { iosWindows } from "./ios-windows.ts";
++import { iosWindows, type LastDismiss } from "./ios-windows.ts";
+ import {
+   chartId,
+   customProps,
+@@ -125,6 +125,8 @@ interface Scene {
+   orders?: number;
+   /** More records than one page holds. */
+   many?: boolean;
++  /** How the phone tells that the last window has gone. */
++  last?: LastDismiss;
+ }
+ /** The shell's root with a report or a machine open in it, on one phone. */
+ async function phone(
+@@ -135,16 +137,19 @@ async function phone(
+     linked = false,
+     orders = 1,
+     many,
++    last,
+   }: Scene = {},
+ ) {
+-  const windows = iosWindows((path) =>
+-    /OptionSheet/.test(path)
+-      ? "Link"
+-      : /StopsSheet/.test(path)
+-        ? "stop"
+-        : /RecordsSheet/.test(path)
+-          ? "Records"
+-          : "job",
++  const windows = iosWindows(
++    (path) =>
++      /OptionSheet/.test(path)
++        ? "Link"
++        : /StopsSheet/.test(path)
++          ? "stop"
++          : /RecordsSheet/.test(path)
++            ? "Records"
++            : "job",
++    last,
+   );
+   let stop = {
+     id: uuid(710),
+@@ -327,6 +332,21 @@ async function phone(
+       press(await read(), label);
+       return read();
+     },
++    /**
++     * What the person sees once the phone stands still: the job, in a window
++     * or in the app's own, with nothing over it.
++     */
++    async jobShown() {
++      const drawn = await this.all();
++      const job = drawn.parts.find(({ props }) => props.label === "job");
++      if (!job) return false;
++      const up = windows.up();
++      return up.length === 0
++        ? !drawn.parts.some(
++            ({ path, props }) => props.native && job.path.startsWith(path),
++          )
++        : up.length === 1 && up[0] === "job";
++    },
+     /** To the stop's own sheet. */
+     async toStop() {
+       if (from === "records") {
+@@ -529,6 +549,88 @@ describe("iPhone: a job opened from Records’ own rows", () => {
+     });
+ });
+ 
++// On the phone the last window's `onDismiss` came seconds late, or never, and
++// the bare report stood there. Nobody touches it in these.
++describe("iPhone: the job shows, whenever the last window’s event comes", () => {
++  const ways: [
++    string,
++    Scene,
++    (at: Awaited<ReturnType<typeof phone>>) => Promise<unknown>,
++  ][] = [
++    ...starts.map(
++      ([name, scene]) =>
++        [
++          name,
++          scene,
++          async (at) => {
++            await at.toStop();
++            if (!scene.linked) await at.link();
++            await at.press(ORDER);
++          },
++        ] as (typeof ways)[number],
++    ),
++    ...(
++      [
++        ["alone", "CP-1 Case packer 1,"],
++        ["among several", "Open WO-0711"],
++      ] as const
++    ).map(
++      ([row, label]) =>
++        [
++          `Records’ own row, ${row}`,
++          { row },
++          async (at) => {
++            press(await at.read(), RECORDS);
++            press(await at.all(), label);
++          },
++        ] as (typeof ways)[number],
++    ),
++  ];
++  for (const last of ["held", "never"] as const)
++    for (const [name, scene, open] of ways)
++      it(`${last}: ${name}`, async () => {
++        const at = await phone("ios", { ...scene, last });
++        await open(at);
++        assert.equal(await at.jobShown(), true, `up: ${at.windows.up()}`);
++        assert.deepEqual(at.shell.asked, [order(ROW_ORDER).id]);
++        sound(at);
++        // Its event, when it comes, changes nothing.
++        at.windows.wake();
++        assert.equal(await at.jobShown(), true);
++        assert.deepEqual(at.shell.asked, [order(ROW_ORDER).id]);
++      });
++
++  for (const last of ["held", "never"] as const)
++    for (const [how, meanwhile] of [
++      ["Refresh", (at) => void at.report.store.refresh()],
++      ["a check of the report", (at) => void at.report.store.recheck()],
++      ["Records closed", (at) => at.report.store.closeRecords()],
++    ] as [string, (at: Awaited<ReturnType<typeof phone>>) => void][])
++      it(`${last}: ${how} in between loses nothing`, async () => {
++        const at = await phone("ios", { linked: true, last });
++        await at.toStop();
++        await at.press(ORDER);
++        await at.all();
++        meanwhile(at);
++        await at.all();
++        at.windows.wake();
++        assert.equal(await at.jobShown(), true, `up: ${at.windows.up()}`);
++      });
++
++  // A finger on Refresh wakes the phone before the press lands, so an event
++  // that was only waiting brings the job first (#1734’s v02 didn’t).
++  it("held: a touch brings a waiting event before what it presses", async () => {
++    const at = await phone("ios", { linked: true, last: "held" });
++    await at.toStop();
++    await at.press(ORDER);
++    await at.all();
++    at.windows.wake();
++    await at.all();
++    void at.report.store.refresh();
++    assert.equal(await at.jobShown(), true);
++  });
++});
++
+ /** A report’s Records read on to a second page, and down it. */
+ const scrolledTo = (drawn: Drawn, y: number) => {
+   const scrolling = drawn.parts.filter((p) => p.props.onScroll).at(-1);
+-- 
+2.43.0
+
