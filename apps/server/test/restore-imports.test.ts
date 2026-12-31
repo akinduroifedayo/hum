@@ -2177,10 +2177,16 @@ test("six kinds refresh after restore with the exact proposal receipt and Undo h
 
 // Each package comes from a database those migrations built, not from today's
 // with names taken off its list.
-for (const [made, before, proposals] of [
-  ["before import proposals", "0230_", false],
-  ["before the failed component", "0245_", true],
-  ["today", "9999_", true],
+const FINDINGS = "checklist_finding_response";
+for (const [made, before, missing] of [
+  [
+    "before import proposals",
+    "0230_",
+    ["import_proposal_decision", "import_proposal_set", FINDINGS],
+  ],
+  ["before the failed component", "0245_", [FINDINGS]],
+  ["before the inspection findings", "0257_", [FINDINGS]],
+  ["today", "9999_", []],
 ] as const)
   test(`a package made ${made} restores its close-outs and the site's component list (#1725)`, async (t) => {
     const dir = await mkdtemp(join(tmpdir(), "hum-component-zip-"));
@@ -2190,7 +2196,8 @@ for (const [made, before, proposals] of [
     const source = await restoreDatabase(dir);
     t.after(() => source.close());
     const { admin, site } = await startImports(source.app);
-    const current = before === "9999_";
+    // Its database holds a failed component and the site's list.
+    const current = before > "0245_";
     const wear = { key: "wear", text: "Wear" };
     const list = [
       { key: "casing", name: "Casing", retired_at: null, retired_by: null },
@@ -2250,14 +2257,12 @@ for (const [made, before, proposals] of [
       ];
     });
 
-    const absent = proposals
-      ? []
-      : ["import_proposal_decision", "import_proposal_set"].map((name) => {
-          const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
-          assert.ok(entry);
-          Reflect.deleteProperty(EXPORT_RECORDS, name);
-          return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
-        });
+    const absent = missing.map((name) => {
+      const entry = Object.getOwnPropertyDescriptor(EXPORT_RECORDS, name);
+      assert.ok(entry);
+      Reflect.deleteProperty(EXPORT_RECORDS, name);
+      return () => Object.defineProperty(EXPORT_RECORDS, name, entry);
+    });
     let zip: Awaited<ReturnType<typeof exported>>;
     try {
       zip = await exported(source.app, admin, join(dir, "made.zip"));
